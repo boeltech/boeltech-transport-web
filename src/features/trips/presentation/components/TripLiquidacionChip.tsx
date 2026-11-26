@@ -13,6 +13,12 @@ import { AlertCircle, FileText } from "lucide-react";
 import { Alert, AlertDescription } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@shared/ui/card";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -75,16 +81,27 @@ export interface TripLiquidacionIntentActions {
   clearError: () => void;
 }
 
+export type TripLiquidacionChipLayout = "strip" | "panel";
+
 interface TripLiquidacionChipProps {
   trip: Trip;
   governance?: TripLiquidacionGovernance | null;
   actions?: TripLiquidacionIntentActions | null;
+  /**
+   * `strip` — franja (tests / legado).
+   * `panel` — card «Factura del viaje» para tab Facturación/Cobro (F12 / FJ-5).
+   */
+  layout?: TripLiquidacionChipLayout;
+  /** En panel Cobro: aviso de freeze aunque el actor no pueda regularizar. */
+  showCashFreeze?: boolean;
 }
 
 export function TripLiquidacionChip({
   trip,
   governance = null,
   actions = null,
+  layout = "strip",
+  showCashFreeze = false,
 }: TripLiquidacionChipProps) {
   const intent = trip.cfdiEmissionIntent ?? "emitir_cfdi";
   const isSinFactura = intent === "sin_cfdi_efectivo";
@@ -202,14 +219,40 @@ export function TripLiquidacionChip({
     </>
   );
 
+  const strip = (
+    <TripLiquidacionHeaderStrip
+      mode={isSinFactura ? "sin_factura" : "con_factura"}
+      lockReason={null}
+      actions={stripActions}
+      onOpenHistory={() => setHistoryOpen(true)}
+    />
+  );
+
+  const showFreezeNotice =
+    showCashFreeze || governance?.regularizeCashLocked === true;
+
+  const surface =
+    layout === "panel" ? (
+      <Card data-testid="trip-factura-viaje-panel">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">{copy.field.label}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {strip}
+          {showFreezeNotice ? (
+            <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              {g.cashFreeze}
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+    ) : (
+      strip
+    );
+
   return (
     <>
-      <TripLiquidacionHeaderStrip
-        mode={isSinFactura ? "sin_factura" : "con_factura"}
-        lockReason={null}
-        actions={stripActions}
-        onOpenHistory={() => setHistoryOpen(true)}
-      />
+      {surface}
 
       <Dialog
         open={dialog != null}

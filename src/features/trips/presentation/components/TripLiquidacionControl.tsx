@@ -24,6 +24,7 @@ import { tripsApi } from "../../infrastructure/api/tripsApi";
 import { cfdiEmissionIntentCopy } from "../copy/cfdiEmissionIntentCopy";
 import {
   TripLiquidacionChip,
+  type TripLiquidacionChipLayout,
   type TripLiquidacionIntentActions,
 } from "./TripLiquidacionChip";
 import {
@@ -47,9 +48,13 @@ function errorMessage(error: unknown): string {
 export function TripLiquidacionControl({
   trip,
   isLeanTripPortal = false,
+  layout = "strip",
+  showCashFreeze = false,
 }: {
   trip: Trip;
   isLeanTripPortal?: boolean;
+  layout?: TripLiquidacionChipLayout;
+  showCashFreeze?: boolean;
 }) {
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
@@ -230,6 +235,8 @@ export function TripLiquidacionControl({
       trip={trip}
       governance={governance}
       actions={actions}
+      layout={layout}
+      showCashFreeze={showCashFreeze}
     />
   );
 }

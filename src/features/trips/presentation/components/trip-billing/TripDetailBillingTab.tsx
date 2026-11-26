@@ -20,6 +20,7 @@ import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 
 import { billingCopy } from "../../copy/tripDetail/billingCopy";
 import { tripInvoiceNavState } from "../../utils/tripWayfinding";
+import { TripLiquidacionControl } from "../TripLiquidacionControl";
 import { TripFleetSnapshotCard } from "../trip-fleet-snapshot";
 import { buildTripBillingCobroSummary } from "./buildTripBillingCobroSummary";
 import { buildTripBillingInvoiceRows } from "./buildTripBillingInvoiceRows";
@@ -95,17 +96,10 @@ export function TripDetailBillingTab({
       : trip.invoicing.invoiceId;
 
   if (isSinCfdi) {
-    return (
-      <TripSinCfdiCobroPanel
-        tripId={trip.id}
-        baseRate={trip.costs.baseRate}
-        operationalCash={trip.operationalCash}
-        operationalCashAmount={trip.operationalCashAmount}
-        settlementException={trip.settlementException ?? null}
-      />
-    );
+    return <TripSinCfdiCobroPanel trip={trip} />;
   }
 
+  // FJ-8: traslado no monta gobierno «Factura del viaje».
   if (isTraslado) {
     return (
       <div className="space-y-4" data-testid="trip-billing-traslado">
@@ -218,6 +212,9 @@ export function TripDetailBillingTab({
       </div>
 
       <aside className="space-y-4">
+        {/* F12 / FJ-3: gobierno Con→Sin + Historial en tab Facturación. */}
+        <TripLiquidacionControl trip={trip} layout="panel" />
+
         <Card data-testid="trip-billing-cobro-rail">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">{copy.cobroRail.title}</CardTitle>

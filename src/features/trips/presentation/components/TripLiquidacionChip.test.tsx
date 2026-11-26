@@ -246,6 +246,66 @@ describe("TripLiquidacionChip — header meta (ADR-0096)", () => {
   });
 });
 
+describe("TripLiquidacionChip — panel Factura del viaje (F12)", () => {
+  it("layout panel: card con título y CTAs; Historial en el panel", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <TripLiquidacionChip
+          trip={makeTrip({ cfdiEmissionIntent: "emitir_cfdi" })}
+          governance={{
+            canOpenSinCfdi: true,
+            changeKind: "apply",
+            canRegularize: false,
+            regularizeCashLocked: false,
+            openRequest: null,
+            canApprove: false,
+            canCancel: false,
+            approvalsHref: null,
+          }}
+          layout="panel"
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId("trip-factura-viaje-panel")).toBeInTheDocument();
+    expect(
+      screen.getByText(cfdiEmissionIntentCopy.field.label),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: cfdiEmissionIntentCopy.governance.changeCta,
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: cfdiEmissionIntentCopy.governance.history,
+      }),
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: cfdiEmissionIntentCopy.governance.historyTitle,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("layout panel + showCashFreeze: aviso de cobros activos", () => {
+    render(
+      <MemoryRouter>
+        <TripLiquidacionChip
+          trip={makeTrip({ cfdiEmissionIntent: "sin_cfdi_efectivo" })}
+          layout="panel"
+          showCashFreeze
+        />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByText(cfdiEmissionIntentCopy.governance.cashFreeze),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("TripLiquidacionChip — Sheet Historial (F1 Conform)", () => {
   const g = cfdiEmissionIntentCopy.governance;
 

@@ -86,6 +86,27 @@ vi.mock("@features/trips/presentation/components/trip-fleet-snapshot", () => ({
   TripFleetSnapshotCard: () => null,
 }));
 
+vi.mock(
+  "@features/trips/presentation/components/TripLiquidacionControl",
+  () => ({
+    TripLiquidacionControl: ({
+      layout,
+      showCashFreeze,
+    }: {
+      layout?: string;
+      showCashFreeze?: boolean;
+    }) => (
+      <div
+        data-testid="trip-factura-viaje-panel"
+        data-layout={layout ?? "strip"}
+        data-freeze={showCashFreeze ? "1" : "0"}
+      >
+        Factura del viaje
+      </div>
+    ),
+  }),
+);
+
 vi.mock("@features/finance/presentation/components", () => ({
   OperationalReceiptBatchSheet: () => null,
   CollectionDetailSheet: () => null,

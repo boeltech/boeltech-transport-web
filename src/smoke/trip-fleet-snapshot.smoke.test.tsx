@@ -93,6 +93,15 @@ vi.mock(
   () => ({ TripScheduleInlineEditor: () => null }),
 );
 
+vi.mock(
+  "@features/trips/presentation/components/TripLiquidacionControl",
+  () => ({
+    TripLiquidacionControl: () => (
+      <div data-testid="trip-factura-viaje-panel">Factura del viaje</div>
+    ),
+  }),
+);
+
 const REASON = "La placa se capturó como ABC1234; la correcta es ABC1243 según la tarjeta.";
 const CP_INVOICE = { id: "inv-1", serie: "A", folio: 15, stampedAt: "2026-10-02T10:00:00.000Z" };
 

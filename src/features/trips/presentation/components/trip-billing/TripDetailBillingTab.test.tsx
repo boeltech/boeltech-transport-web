@@ -14,6 +14,28 @@ vi.mock("../trip-fleet-snapshot", () => ({
   ),
 }));
 
+/** F12: stub del gobierno — el chip/control se prueba en TripLiquidacionChip.test. */
+vi.mock("../TripLiquidacionControl", () => ({
+  TripLiquidacionControl: ({
+    trip,
+    layout,
+    showCashFreeze,
+  }: {
+    trip: { cfdiEmissionIntent?: string | null };
+    layout?: string;
+    showCashFreeze?: boolean;
+  }) => (
+    <div
+      data-testid="trip-factura-viaje-panel"
+      data-layout={layout ?? "strip"}
+      data-freeze={showCashFreeze ? "1" : "0"}
+      data-intent={trip.cfdiEmissionIntent ?? "emitir_cfdi"}
+    >
+      Factura del viaje
+    </div>
+  ),
+}));
+
 vi.mock("@features/invoicing/application", () => ({
   buildInvoiceCreateHref: (params: {
     tripId: string;
@@ -249,6 +271,36 @@ describe("TripDetailBillingTab (F5)", () => {
     );
     expect(screen.getByTestId("trip-billing-sin-cfdi-cobro")).toBeInTheDocument();
     expect(screen.getByText(billingCopy.sinCfdi.tableTitle)).toBeInTheDocument();
+  });
+
+  it("F12: Con factura monta panel Factura del viaje en Facturación", () => {
+    renderTab(baseTrip());
+    const panel = screen.getByTestId("trip-factura-viaje-panel");
+    expect(panel).toHaveAttribute("data-layout", "panel");
+    expect(panel).toHaveAttribute("data-intent", "emitir_cfdi");
+  });
+
+  it("F12: Sin factura monta el mismo panel en Cobro (FJ-7)", () => {
+    renderTab(
+      baseTrip({
+        cfdiEmissionIntent: "sin_cfdi_efectivo",
+        invoicing: tripInvoicingFixture(),
+      }),
+    );
+    const panel = screen.getByTestId("trip-factura-viaje-panel");
+    expect(panel).toHaveAttribute("data-layout", "panel");
+    expect(panel).toHaveAttribute("data-intent", "sin_cfdi_efectivo");
+    expect(screen.getByTestId("trip-billing-sin-cfdi-invoice-card")).toContainElement(
+      panel,
+    );
+  });
+
+  it("F12 / FJ-8: traslado no monta gobierno Factura del viaje", () => {
+    renderTab(baseTrip({ cfdiDocumentIntent: "traslado" }));
+    expect(screen.getByTestId("trip-billing-traslado")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("trip-factura-viaje-panel"),
+    ).not.toBeInTheDocument();
   });
 
   it("solo traslado: sin documentos (D24)", () => {

@@ -338,4 +338,36 @@ describe("gobierno Sin factura", () => {
     expect(cfdiEmissionIntentCopy.banner).toMatch(/tab Cobro/);
     expect(cfdiEmissionIntentCopy.banner).not.toMatch(/Costos/);
   });
+
+  it("F12: panel Factura del viaje con Cambiar a Sin factura e Historial", async () => {
+    const user = userEvent.setup();
+    render(
+      <Providers>
+        <TripLiquidacionChip
+          trip={makeTrip({ cfdiEmissionIntent: "emitir_cfdi" })}
+          governance={dialogGovernance("apply")}
+          layout="panel"
+        />
+      </Providers>,
+    );
+    expect(screen.getByTestId("trip-factura-viaje-panel")).toBeInTheDocument();
+    expect(
+      screen.getByText(cfdiEmissionIntentCopy.field.label),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: cfdiEmissionIntentCopy.governance.changeCta,
+      }),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", {
+        name: cfdiEmissionIntentCopy.governance.history,
+      }),
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: cfdiEmissionIntentCopy.governance.historyTitle,
+      }),
+    ).toBeInTheDocument();
+  });
 });

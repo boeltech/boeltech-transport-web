@@ -2,6 +2,7 @@
  * Tab Cobro (Sin factura) — Q11 / Q24 puente F3.
  * Tabla «Cobros de este viaje»; Ver cobro en todas las filas → hoja Cobro;
  * Anular solo en la hoja (no en fila).
+ * F12: panel «Factura del viaje» = TripLiquidacionControl (Pasar a Con factura / Historial).
  */
 
 import { useMemo, useState } from "react";
@@ -15,14 +16,13 @@ import {
   canRegisterOperationalCashAbono,
   resolveOperationalCashSummary,
   type OperationalCashReceipt,
-  type OperationalCashSummary,
-  type TripSettlementException,
+  type Trip,
 } from "@features/trips/domain";
 import { usePermissions } from "@shared/permissions";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@shared/ui/card";
-import { DetailAlertCard, InfoRow } from "@shared/ui/data-display";
+import { DetailAlertCard } from "@shared/ui/data-display";
 import { Skeleton } from "@shared/ui/skeleton";
 import {
   EntityListTable,
@@ -37,11 +37,11 @@ import {
   operationalCashStatusBadgeVariant,
   operationalCashStatusLabel,
 } from "../../utils/operationalCashUi";
+import { TripLiquidacionControl } from "../TripLiquidacionControl";
 import { buildOperationalCashBalanceRows } from "./buildOperationalCashBalanceRows";
 
 const copy = billingCopy.sinCfdi;
 const cashCopy = cfdiEmissionIntentCopy.cash;
-const govCopy = cfdiEmissionIntentCopy.governance;
 
 type CobroRow = {
   id: string;
@@ -50,25 +50,20 @@ type CobroRow = {
 };
 
 export interface TripSinCfdiCobroPanelProps {
-  tripId: string;
-  baseRate: number;
-  operationalCash?: OperationalCashSummary | null;
-  operationalCashAmount?: number | null;
-  settlementException?: TripSettlementException | null;
+  trip: Trip;
 }
 
-export function TripSinCfdiCobroPanel({
-  tripId,
-  baseRate,
-  operationalCash,
-  operationalCashAmount,
-  settlementException,
-}: TripSinCfdiCobroPanelProps) {
+export function TripSinCfdiCobroPanel({ trip }: TripSinCfdiCobroPanelProps) {
+  const tripId = trip.id;
+  const baseRate = trip.costs.baseRate;
   const { hasPermission } = usePermissions();
   const canCreate = hasPermission("operational_cash", "create");
 
   const cashSummary = resolveOperationalCashSummary(
-    { operationalCash, operationalCashAmount },
+    {
+      operationalCash: trip.operationalCash,
+      operationalCashAmount: trip.operationalCashAmount,
+    },
     baseRate,
   );
   const canRegister = canCreate && canRegisterOperationalCashAbono(cashSummary);
@@ -335,48 +330,13 @@ export function TripSinCfdiCobroPanel({
         </Card>
       </div>
 
-      <aside className="space-y-4">
-        <Card data-testid="trip-billing-sin-cfdi-invoice-card">
-          <CardHeader className="pb-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <CardTitle className="text-base">{copy.invoiceCardTitle}</CardTitle>
-              <Badge variant="warning" tone="soft">
-                {copy.invoiceCardSin}
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            {settlementException ? (
-              <>
-                <InfoRow
-                  variant="inline"
-                  label={govCopy.requesterLabel}
-                  value={
-                    settlementException.requestedByName?.trim() ||
-                    govCopy.requesterUnknown
-                  }
-                />
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    {govCopy.reasonLabel}
-                  </p>
-                  <p className="mt-0.5 text-foreground">
-                    {settlementException.reason}
-                  </p>
-                </div>
-              </>
-            ) : (
-              <p className="text-muted-foreground">
-                {govCopy.historyEmptyByProfile}
-              </p>
-            )}
-            {activeCount > 0 ? (
-              <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                {copy.cashFreeze}
-              </p>
-            ) : null}
-          </CardContent>
-        </Card>
+      <aside className="space-y-4" data-testid="trip-billing-sin-cfdi-invoice-card">
+        {/* F12 / FJ-7: una sola superficie — control con Pasar a Con factura + Historial. */}
+        <TripLiquidacionControl
+          trip={trip}
+          layout="panel"
+          showCashFreeze={activeCount > 0}
+        />
 
         <Card>
           <CardHeader className="pb-2">
