@@ -2,12 +2,9 @@
  * Auditoría AA de tokens Ops (L3 · cierra AUDIT-D10).
  * Usa helpers `contrast*` de `@shared/ui/theme` solo aquí / tests — no ThemeCycle.
  */
-import { converter, parse, wcagContrast } from "culori";
 import type { ContrastPair } from "@shared/ui/theme/contrastPairs";
 import {
   auditContrastPairs,
-  resolveCssVar,
-  type ContrastAuditResult,
   type CssTokenMap,
 } from "@shared/ui/theme/contrastCompute";
 
@@ -47,43 +44,76 @@ export const OPS_CONTRAST_PAIRS: readonly ContrastPair[] = [
   { fg: "ops-ok", bg: "ops-surface", min: 4.5, label: "ok sobre surface" },
   { fg: "ops-warn", bg: "ops-surface", min: 4.5, label: "warn sobre surface" },
   { fg: "ops-danger", bg: "ops-surface", min: 4.5, label: "danger sobre surface" },
-  { fg: "ops-lime", bg: "ops-bg", min: 4.5, label: "lime sobre bg" },
-  { fg: "ops-lime", bg: "ops-surface", min: 4.5, label: "lime sobre surface" },
   {
     fg: "ops-accent-fg",
     bg: "ops-danger",
     min: 4.5,
     label: "texto de botón danger",
   },
-  { fg: "ops-fg", bg: "ops-rail", min: 4.5, label: "accent sobre rail" },
+  { fg: "ops-fg", bg: "ops-rail", min: 4.5, label: "fg sobre rail" },
 ] as const;
 
 /**
- * Marca de carga sobre superficie. No es texto: no entra al piso AA 4.5.
- * La pista del medidor reutiliza `--ops-border` (no hay color nuevo).
+ * Marca de carga sobre superficie: decorativa. Se mide a título informativo,
+ * sin mínimo ni pasa/falla.
  */
-export const OPS_NON_TEXT_PAIRS: readonly ContrastPair[] = [
+export const OPS_DECORATIVE_PAIRS: readonly Omit<ContrastPair, "min">[] = [
   {
     fg: "ops-skeleton",
     bg: "ops-surface",
-    min: 3,
-    label: "skeleton sobre surface (no es texto)",
+    label: "skeleton sobre surface (decorativo)",
   },
-] as const;
+];
 
-/** Señal de badge suave: 18% sobre la superficie, igual que `.ops-badge-*`. */
-export const OPS_SOFT_BADGE_SIGNALS = [
-  "ops-ok",
-  "ops-warn",
-  "ops-danger",
-  "ops-lime",
-] as const;
+/** Tonos de estado con tokens sólidos `-soft` / `-line` (POL-03 · ops-ds 0.2). */
+export const OPS_STATE_TONES = ["ok", "warn", "danger", "notice"] as const;
 
-export const OPS_SOFT_BADGE_SURFACES = [
-  "ops-bg",
-  "ops-surface",
-  "ops-bg-elevated",
-] as const;
+/**
+ * Pares no-texto WCAG 1.4.11 (POL-09 · D9) — mínimo 3:1.
+ * Borde de control vs superficies donde vive un campo; anillo de foco (acero) vs superficies.
+ */
+export const OPS_CONTROL_PAIRS: readonly ContrastPair[] = [
+  ...(["ops-bg", "ops-surface", "ops-bg-elevated"] as const).map((bg) => ({
+    fg: "ops-border-control",
+    bg,
+    min: 3,
+    label: `border-control vs ${bg.replace("ops-", "")}`,
+  })),
+  ...(["ops-bg", "ops-surface", "ops-bg-elevated", "ops-rail"] as const).map(
+    (bg) => ({
+      fg: "ops-accent",
+      bg,
+      min: 3,
+      label: `foco (accent) vs ${bg.replace("ops-", "")}`,
+    }),
+  ),
+  /* El borde de campo con error usa el tono base, no `-line`. */
+  ...(["ops-surface", "ops-bg-elevated"] as const).map((bg) => ({
+    fg: "ops-danger",
+    bg,
+    min: 3,
+    label: `borde de error (danger) vs ${bg.replace("ops-", "")}`,
+  })),
+];
+
+/** Texto/icono de tono sobre su fondo `-soft` — AA ≥4.5:1 (badges, sellos, alertas). */
+export const OPS_STATE_SOFT_TEXT_PAIRS: readonly ContrastPair[] =
+  OPS_STATE_TONES.map((tone) => ({
+    fg: `ops-${tone}`,
+    bg: `ops-${tone}-soft`,
+    min: 4.5,
+    label: `${tone} sobre ${tone}-soft`,
+  }));
+
+/** Borde `-line` perceptible sobre su `-soft` — ≥1.5:1. */
+export const OPS_STATE_LINE_PAIRS: readonly ContrastPair[] = OPS_STATE_TONES.map(
+  (tone) => ({
+    fg: `ops-${tone}-line`,
+    bg: `ops-${tone}-soft`,
+    min: 1.5,
+    label: `${tone}-line vs ${tone}-soft`,
+  }),
+);
 
 /**
  * Valores B1 PRD §C — espejo de `opsTokens.css` (tema).
@@ -91,36 +121,60 @@ export const OPS_SOFT_BADGE_SURFACES = [
  */
 export const OPS_THEME_TOKENS: Record<OpsThemeId, CssTokenMap> = {
   light: {
-    "ops-bg": "oklch(0.972 0.003 250)",
-    "ops-rail": "oklch(0.94 0.008 250)",
-    "ops-surface": "oklch(0.985 0.002 250)",
-    "ops-bg-elevated": "oklch(0.995 0.001 250)",
-    "ops-border": "oklch(0.855 0.012 250)",
+    "ops-bg": "oklch(0.962 0.004 250)",
+    "ops-rail": "oklch(0.935 0.008 250)",
+    "ops-surface": "oklch(0.99 0.002 250)",
+    "ops-bg-elevated": "oklch(1 0 0)",
+    "ops-border-subtle": "oklch(0.915 0.008 250)",
+    "ops-border": "oklch(0.83 0.012 250)",
+    "ops-border-control": "oklch(0.62 0.015 250)",
     "ops-fg": "oklch(0.28 0.02 250)",
     "ops-fg-muted": "oklch(0.46 0.015 250)",
     "ops-accent": "oklch(0.45 0.07 250)",
     "ops-accent-fg": "var(--ops-bg-elevated)",
+    "ops-accent-hover": "oklch(0.39 0.07 250)",
+    "ops-danger-hover": "oklch(0.38 0.145 27)",
     "ops-ok": "oklch(0.42 0.11 158)",
-    "ops-warn": "oklch(0.44 0.11 58)",
+    "ops-warn": "oklch(0.47 0.12 60)",
     "ops-danger": "oklch(0.44 0.16 27)",
-    "ops-lime": "oklch(0.44 0.13 118)",
-    "ops-skeleton": "oklch(0.72 0.01 250)",
+    "ops-notice": "oklch(0.48 0.06 250)",
+    "ops-ok-soft": "oklch(0.95 0.035 158)",
+    "ops-ok-line": "oklch(0.78 0.08 158)",
+    "ops-warn-soft": "oklch(0.955 0.045 80)",
+    "ops-warn-line": "oklch(0.8 0.1 75)",
+    "ops-danger-soft": "oklch(0.95 0.03 27)",
+    "ops-danger-line": "oklch(0.78 0.09 27)",
+    "ops-notice-soft": "oklch(0.955 0.015 250)",
+    "ops-notice-line": "oklch(0.8 0.03 250)",
+    "ops-skeleton": "oklch(0.90 0.008 250)",
   },
   dark: {
     "ops-bg": "oklch(0.185 0.01 255)",
     "ops-rail": "oklch(0.155 0.01 255)",
     "ops-surface": "oklch(0.228 0.011 255)",
     "ops-bg-elevated": "oklch(0.275 0.012 255)",
-    "ops-border": "oklch(0.45 0.014 255)",
+    "ops-border-subtle": "oklch(0.32 0.012 255)",
+    "ops-border": "oklch(0.42 0.014 255)",
+    "ops-border-control": "oklch(0.6 0.015 255)",
     "ops-fg": "oklch(0.925 0.008 255)",
     "ops-fg-muted": "oklch(0.76 0.012 255)",
     "ops-accent": "oklch(0.78 0.08 250)",
     "ops-accent-fg": "var(--ops-bg)",
+    "ops-accent-hover": "oklch(0.84 0.08 250)",
+    "ops-danger-hover": "oklch(0.7 0.17 22)",
     "ops-ok": "oklch(0.78 0.13 158)",
     "ops-warn": "oklch(0.85 0.14 78)",
     "ops-danger": "oklch(0.76 0.17 22)",
-    "ops-lime": "oklch(0.84 0.14 118)",
-    "ops-skeleton": "oklch(0.55 0.012 255)",
+    "ops-notice": "oklch(0.74 0.07 250)",
+    "ops-ok-soft": "oklch(0.29 0.045 158)",
+    "ops-ok-line": "oklch(0.48 0.08 158)",
+    "ops-warn-soft": "oklch(0.3 0.05 75)",
+    "ops-warn-line": "oklch(0.52 0.09 75)",
+    "ops-danger-soft": "oklch(0.29 0.06 22)",
+    "ops-danger-line": "oklch(0.5 0.11 22)",
+    "ops-notice-soft": "oklch(0.28 0.025 250)",
+    "ops-notice-line": "oklch(0.48 0.04 250)",
+    "ops-skeleton": "oklch(0.34 0.012 255)",
   },
 };
 
@@ -162,53 +216,6 @@ export function auditOpsTheme(
   pairs: readonly ContrastPair[] = OPS_CONTRAST_PAIRS,
 ) {
   return auditContrastPairs(tokens, pairs);
-}
-
-const toRgb = converter("rgb");
-
-/** Compuesto de `color-mix(signal 18%, transparent)` sobre la superficie. */
-function compositeSoft(signal: string, base: string, alpha = 0.18) {
-  const fg = toRgb(parse(signal));
-  const bg = toRgb(parse(base));
-  if (!fg || !bg) return null;
-  return {
-    mode: "rgb" as const,
-    r: fg.r * alpha + bg.r * (1 - alpha),
-    g: fg.g * alpha + bg.g * (1 - alpha),
-    b: fg.b * alpha + bg.b * (1 - alpha),
-  };
-}
-
-export function auditOpsSoftBadges(
-  tokens: CssTokenMap,
-  surfaces: readonly string[] = OPS_SOFT_BADGE_SURFACES,
-): ContrastAuditResult[] {
-  const results: ContrastAuditResult[] = [];
-  for (const signal of OPS_SOFT_BADGE_SIGNALS) {
-    for (const surface of surfaces) {
-      const signalValue = resolveCssVar(tokens[signal] ?? "", tokens);
-      const surfaceValue = resolveCssVar(tokens[surface] ?? "", tokens);
-      const mixed = compositeSoft(signalValue, surfaceValue);
-      const ratio =
-        mixed && parse(signalValue)
-          ? wcagContrast(parse(signalValue)!, mixed)
-          : 0;
-      const pair: ContrastPair = {
-        fg: signal,
-        bg: `${surface}-soft`,
-        min: 4.5,
-        label: `${signal.replace("ops-", "")} badge sobre ${surface.replace("ops-", "")}`,
-      };
-      results.push({
-        pair,
-        fgValue: signalValue,
-        bgValue: surfaceValue,
-        ratio,
-        pass: ratio >= pair.min,
-      });
-    }
-  }
-  return results;
 }
 
 export function formatContrastRatio(ratio: number): string {

@@ -43,6 +43,13 @@
   --ops-type-body-size: 15px;
   --ops-type-body-weight: 400;
   --ops-type-body-lh: 1.45;
+  /* POL-05 · control (botones, tabs, nav, menú, ⌘K) y label (formularios, dt) */
+  --ops-type-control-size: 13.5px;
+  --ops-type-control-weight: 500;
+  --ops-type-control-lh: 1.25;
+  --ops-type-label-size: 13px;
+  --ops-type-label-weight: 500;
+  --ops-type-label-lh: 1.35;
   --ops-type-caption-size: 12.5px;
   --ops-type-caption-weight: 500;
   --ops-type-caption-lh: 1.35;
@@ -58,7 +65,7 @@
   --muted: var(--ops-surface);
   --muted-foreground: var(--ops-fg-muted);
   --border: var(--ops-border);
-  --input: var(--ops-border);
+  --input: var(--ops-border-control);
   --ring: var(--ops-accent);
   --primary: var(--ops-accent);
   --primary-foreground: var(--ops-accent-fg);
@@ -77,26 +84,39 @@
   line-height: var(--ops-type-body-lh);
 }
 
-/* Light — neutros fríos hue ~250. Ladder: rail < canvas < surface < elevated. */
+/* Light — neutros fríos hue ~250. Ladder: rail < canvas < surface < elevated (POL-02 · 0.2). */
 .platform-ops[data-ops-theme="light"] {
   color-scheme: light;
-  --ops-bg: oklch(0.972 0.003 250); /* canvas · ~#F6F8FA */
-  --ops-rail: oklch(0.94 0.008 250);
-  --ops-surface: oklch(0.985 0.002 250);
-  --ops-bg-elevated: oklch(0.995 0.001 250);
-  /* Hairline 1px legible (oficio GH · no thick aesthetic) */
-  --ops-border: oklch(0.855 0.012 250);
+  --ops-bg: oklch(0.962 0.004 250); /* canvas */
+  --ops-rail: oklch(0.935 0.008 250);
+  --ops-surface: oklch(0.99 0.002 250);
+  --ops-bg-elevated: oklch(1 0 0);
+  /* POL-01 · tres bordes: divisor · contorno · control (≥3:1 WCAG 1.4.11) */
+  --ops-border-subtle: oklch(0.915 0.008 250);
+  --ops-border: oklch(0.83 0.012 250);
+  --ops-border-control: oklch(0.62 0.015 250);
   --ops-fg: oklch(0.28 0.02 250);
   --ops-fg-muted: oklch(0.46 0.015 250);
   --ops-accent: oklch(0.45 0.07 250); /* acero Mando · CTA / focus / tick · ≠ #0969DA */
   --ops-accent-fg: var(--ops-bg-elevated);
+  /* Hover de botón sólido: ±0.06 de L, mismo tono. */
+  --ops-accent-hover: oklch(0.39 0.07 250);
+  --ops-danger-hover: oklch(0.38 0.145 27);
   --ops-ok: oklch(0.42 0.11 158);
-  --ops-warn: oklch(0.44 0.11 58);
+  --ops-warn: oklch(0.47 0.12 60);
   --ops-danger: oklch(0.44 0.16 27);
-  --ops-lime: oklch(0.44 0.13 118); /* instrumento, no lifecycle */
-  /* F2 · alert notice/info fill signal — acero tintado, no CTA, no azul GH */
-  --ops-notice: oklch(0.5 0.055 250);
-  --ops-skeleton: oklch(0.72 0.01 250);
+  /* Señal notice/info — acero tintado, no CTA, no azul GH */
+  --ops-notice: oklch(0.48 0.06 250);
+  /* POL-03 · estado sólido: -soft fondo, -line borde (sin color-mix) */
+  --ops-ok-soft: oklch(0.95 0.035 158);
+  --ops-ok-line: oklch(0.78 0.08 158);
+  --ops-warn-soft: oklch(0.955 0.045 80);
+  --ops-warn-line: oklch(0.8 0.1 75);
+  --ops-danger-soft: oklch(0.95 0.03 27);
+  --ops-danger-line: oklch(0.78 0.09 27);
+  --ops-notice-soft: oklch(0.955 0.015 250);
+  --ops-notice-line: oklch(0.8 0.03 250);
+  --ops-skeleton: oklch(0.90 0.008 250);
   --ops-scrim: oklch(0.28 0.02 250 / 0.4);
   --ops-shadow-overlay: 0 16px 48px oklch(0.28 0.02 250 / 0.16);
 }
@@ -108,20 +128,33 @@
   --ops-rail: oklch(0.155 0.01 255);
   --ops-surface: oklch(0.228 0.011 255);
   --ops-bg-elevated: oklch(0.275 0.012 255);
-  /* Hairline 1px legible sobre canvas oscuro */
-  --ops-border: oklch(0.45 0.014 255);
+  /* POL-01 · tres bordes: divisor · contorno · control (≥3:1 WCAG 1.4.11) */
+  --ops-border-subtle: oklch(0.32 0.012 255);
+  --ops-border: oklch(0.42 0.014 255);
+  --ops-border-control: oklch(0.6 0.015 255);
   --ops-fg: oklch(0.925 0.008 255);
   --ops-fg-muted: oklch(0.76 0.012 255);
   --ops-accent: oklch(0.78 0.08 250); /* acero Mando · CTA / focus / tick · ≠ #0969DA */
   --ops-accent-fg: var(--ops-bg);
+  /* Hover de botón sólido: ±0.06 de L, mismo tono. */
+  --ops-accent-hover: oklch(0.84 0.08 250);
+  --ops-danger-hover: oklch(0.7 0.17 22);
   --ops-ok: oklch(0.78 0.13 158);
   /* P1 ancla: warn ámbar vs danger rojo — más hue separation; L en danger para AA soft badge */
   --ops-warn: oklch(0.85 0.14 78);
   --ops-danger: oklch(0.76 0.17 22);
-  --ops-lime: oklch(0.84 0.14 118); /* instrumento, no lifecycle */
-  /* F2 · alert notice/info fill signal — acero tintado, no CTA, no azul GH */
-  --ops-notice: oklch(0.72 0.07 250);
-  --ops-skeleton: oklch(0.55 0.012 255);
+  /* Señal notice/info — acero tintado, no CTA, no azul GH */
+  --ops-notice: oklch(0.74 0.07 250);
+  /* POL-03 · estado sólido: -soft fondo, -line borde (sin color-mix) */
+  --ops-ok-soft: oklch(0.29 0.045 158);
+  --ops-ok-line: oklch(0.48 0.08 158);
+  --ops-warn-soft: oklch(0.3 0.05 75);
+  --ops-warn-line: oklch(0.52 0.09 75);
+  --ops-danger-soft: oklch(0.29 0.06 22);
+  --ops-danger-line: oklch(0.5 0.11 22);
+  --ops-notice-soft: oklch(0.28 0.025 250);
+  --ops-notice-line: oklch(0.48 0.04 250);
+  --ops-skeleton: oklch(0.34 0.012 255);
   --ops-scrim: oklch(0.12 0.01 255 / 0.72);
   --ops-shadow-overlay: 0 16px 48px oklch(0 0 0 / 0.45);
 }
@@ -133,7 +166,8 @@
 }
 
 /* Portal mount — no layout; overlays inherit --ops-* / remaps from .platform-ops */
-.platform-ops #ops-portal-root {
+.platform-ops #ops-portal-root,
+.platform-ops #ops-ds-preview-portal-root {
   position: absolute;
   width: 0;
   height: 0;
@@ -188,13 +222,10 @@
   color: var(--ops-accent-fg);
 }
 .platform-ops .ops-bg-ok-soft {
-  background: color-mix(in oklch, var(--ops-ok) 18%, transparent);
-}
-.platform-ops .ops-bg-warn-soft {
-  background: color-mix(in oklch, var(--ops-warn) 18%, transparent);
+  background: var(--ops-ok-soft);
 }
 .platform-ops .ops-bg-danger-soft {
-  background: color-mix(in oklch, var(--ops-danger) 18%, transparent);
+  background: var(--ops-danger-soft);
 }
 .platform-ops .ops-ring-accent:focus-visible {
   outline: var(--ops-focus-ring-w) solid var(--ops-accent);
@@ -214,7 +245,7 @@
 .platform-ops .ops-select-trigger:focus-visible {
   outline: var(--ops-focus-ring-w) solid var(--ops-accent);
   outline-offset: 2px;
-  border-color: color-mix(in oklch, var(--ops-accent) 55%, var(--ops-border));
+  border-color: color-mix(in oklch, var(--ops-accent) 55%, var(--ops-border-control));
 }
 .platform-ops .ops-rounded {
   border-radius: var(--ops-radius);
@@ -230,13 +261,15 @@
   height: 34px;
   padding: 0 0.75rem;
   border-radius: var(--ops-radius);
-  font-size: var(--ops-type-caption-size);
-  font-weight: 500;
+  font-size: var(--ops-type-control-size);
+  font-weight: var(--ops-type-control-weight);
+  line-height: var(--ops-type-control-lh);
   border: 1px solid transparent;
   cursor: pointer;
   white-space: nowrap;
 }
-.platform-ops .ops-btn:disabled {
+/* POL-06 · cargando ≠ deshabilitado: solo :disabled sin data-loading va a muted */
+.platform-ops .ops-btn:disabled:not([data-loading="true"]) {
   color: var(--ops-fg-muted);
   opacity: 1;
   cursor: not-allowed;
@@ -257,17 +290,17 @@
 }
 .platform-ops .ops-btn-solid:hover:not(:disabled),
 .platform-ops .ops-btn-primary:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--ops-fg) 6%, var(--ops-accent));
+  background: var(--ops-accent-hover);
 }
 .platform-ops .ops-btn-outline {
   background: var(--ops-btn-outline-bg);
   color: var(--ops-fg);
-  border-color: var(--ops-border);
+  border-color: var(--ops-border-control);
   box-shadow: none;
 }
 .platform-ops .ops-btn-outline:hover:not(:disabled) {
-  background: var(--ops-btn-outline-bg);
-  border-color: color-mix(in oklch, var(--ops-fg) 22%, var(--ops-border));
+  background: color-mix(in oklch, var(--ops-fg) 6%, var(--ops-btn-outline-bg));
+  border-color: color-mix(in oklch, var(--ops-fg) 22%, var(--ops-border-control));
 }
 .platform-ops .ops-btn-ghost {
   background: transparent;
@@ -285,24 +318,31 @@
   box-shadow: none;
 }
 .platform-ops .ops-btn-danger:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--ops-fg) 6%, var(--ops-danger));
+  background: var(--ops-danger-hover);
 }
-.platform-ops .ops-btn-solid:disabled,
-.platform-ops .ops-btn-primary:disabled,
-.platform-ops .ops-btn-outline:disabled,
-.platform-ops .ops-btn-ghost:disabled,
-.platform-ops .ops-btn-danger:disabled,
-.platform-ops .ops-btn[data-loading="true"] {
+.platform-ops .ops-btn-solid:disabled:not([data-loading="true"]),
+.platform-ops .ops-btn-primary:disabled:not([data-loading="true"]),
+.platform-ops .ops-btn-outline:disabled:not([data-loading="true"]),
+.platform-ops .ops-btn-ghost:disabled:not([data-loading="true"]),
+.platform-ops .ops-btn-danger:disabled:not([data-loading="true"]) {
   color: var(--ops-fg-muted);
   background: transparent;
   border-color: var(--ops-border);
   opacity: 1;
   cursor: not-allowed;
 }
+/* Cargando conserva variante y color; bloquea interacción sin apagarse. */
+.platform-ops .ops-btn[data-loading="true"] {
+  cursor: progress;
+}
+/* Spinner en la tinta del botón (legible sobre solid/danger) */
+.platform-ops .ops-btn .ops-spinner-ring {
+  border-color: color-mix(in oklch, currentColor 30%, transparent);
+  border-top-color: currentColor;
+}
 .platform-ops .ops-btn-sm {
   height: 30px;
   padding: 0 0.6rem;
-  font-size: 12px;
 }
 .platform-ops .ops-btn-loading {
   gap: 0.5rem;
@@ -323,6 +363,12 @@
   letter-spacing: 0.01em;
   white-space: nowrap;
 }
+/* POL-04 · icono de estado (sello, badge, error de campo) */
+.platform-ops .ops-status-icon {
+  width: 0.75rem;
+  height: 0.75rem;
+  flex-shrink: 0;
+}
 .platform-ops .ops-badge-default {
   background: var(--ops-surface);
   color: var(--ops-fg);
@@ -333,22 +379,25 @@
   color: var(--ops-fg-muted);
   border-color: var(--ops-border);
 }
-/* Trial y meta sin semáforo: contorno de tinta, no muted ni lime. */
+/* Trial y meta sin semáforo: contorno de tinta, no muted. */
 .platform-ops .ops-badge-accent {
   background: var(--ops-surface);
   color: var(--ops-fg);
   border-color: var(--ops-fg);
 }
 .platform-ops .ops-badge-ok {
-  background: color-mix(in oklch, var(--ops-ok) 18%, transparent);
+  background: var(--ops-ok-soft);
+  border-color: var(--ops-ok-line);
   color: var(--ops-ok);
 }
 .platform-ops .ops-badge-warn {
-  background: color-mix(in oklch, var(--ops-warn) 18%, transparent);
+  background: var(--ops-warn-soft);
+  border-color: var(--ops-warn-line);
   color: var(--ops-warn);
 }
 .platform-ops .ops-badge-danger {
-  background: color-mix(in oklch, var(--ops-danger) 18%, transparent);
+  background: var(--ops-danger-soft);
+  border-color: var(--ops-danger-line);
   color: var(--ops-danger);
 }
 .platform-ops .ops-panel {
@@ -394,17 +443,28 @@
 .platform-ops .ops-table thead th {
   height: var(--ops-row-h);
   padding: 0 0.65rem;
-  text-align: left;
   font-size: var(--ops-type-caption-size);
   font-weight: var(--ops-type-caption-weight);
   color: var(--ops-fg-muted);
   border-bottom: 1px solid var(--ops-border);
   background: var(--ops-surface);
 }
+/*
+ * Alineación por defecto en capa `base`: las utilidades de Tailwind v4 viven en
+ * una capa posterior y una regla sin capa les ganaría siempre.
+ */
+@layer base {
+  .platform-ops .ops-table thead th {
+    text-align: left;
+  }
+}
+.platform-ops .ops-table thead th.ops-th-amount {
+  text-align: right;
+}
 .platform-ops .ops-table tbody td {
   height: var(--ops-row-h);
   padding: 0 0.65rem;
-  border-bottom: 1px solid color-mix(in oklch, var(--ops-border) 70%, transparent);
+  border-bottom: 1px solid var(--ops-border-subtle);
   color: var(--ops-fg);
   vertical-align: middle;
 }
@@ -422,27 +482,27 @@
   width: 1.125rem;
   height: 1.125rem;
   flex-shrink: 0;
-  border-radius: 9999px;
-  color: var(--ops-bg-elevated);
+  color: var(--ops-fg-muted);
 }
+/* POL-04 · forma por significado (icono Lucide en tono, sin disco relleno) */
 .platform-ops .ops-table-status-icon {
-  width: 0.7rem;
-  height: 0.7rem;
-}
-.platform-ops .ops-table-status-dot {
-  width: 0.35rem;
-  height: 0.35rem;
-  border-radius: 9999px;
-  background: var(--ops-bg-elevated);
+  width: 1rem;
+  height: 1rem;
 }
 .platform-ops .ops-table-status[data-ops-table-status="ok"] {
-  background: var(--ops-ok);
+  color: var(--ops-ok);
 }
 .platform-ops .ops-table-status[data-ops-table-status="warn"] {
-  background: var(--ops-warn);
+  color: var(--ops-warn);
 }
 .platform-ops .ops-table-status[data-ops-table-status="danger"] {
-  background: var(--ops-danger);
+  color: var(--ops-danger);
+}
+.platform-ops .ops-table-status[data-ops-table-status="trial"] {
+  color: var(--ops-fg);
+}
+.platform-ops .ops-table-status[data-ops-table-status="notice"] {
+  color: var(--ops-notice);
 }
 .platform-ops .ops-table-primary {
   display: flex;
@@ -507,7 +567,7 @@
 .platform-ops .ops-money-table tbody td {
   height: var(--ops-row-h);
   font-size: var(--ops-type-body-size);
-  border-bottom: 1px solid color-mix(in oklch, var(--ops-border) 55%, transparent);
+  border-bottom: 1px solid var(--ops-border-subtle);
 }
 .platform-ops .ops-money-toolbar {
   display: flex;
@@ -528,7 +588,7 @@
   min-width: 8rem;
 }
 .platform-ops .ops-money-filter-field .ops-label {
-  font-size: var(--ops-type-caption-size);
+  font-size: var(--ops-type-label-size);
 }
 .platform-ops .ops-sheet-backdrop {
   position: fixed;
@@ -574,6 +634,9 @@
 .platform-ops .ops-sheet-body {
   flex: 1 1 auto;
   min-height: 0;
+  /* Aire para el anillo de foco: el scroll recorta lo que sale de la caja. */
+  padding: 4px;
+  margin: -4px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -648,7 +711,7 @@
   font-size: var(--ops-type-body-size);
 }
 .platform-ops .ops-dialog-content[data-tone="danger"] {
-  border-color: color-mix(in oklch, var(--ops-danger) 45%, var(--ops-border));
+  border-color: var(--ops-danger-line);
 }
 .platform-ops .ops-dialog-content .ops-type-title {
   color: var(--ops-fg);
@@ -659,11 +722,19 @@
   height: 36px;
   padding: 0 0.75rem;
   border-radius: var(--ops-radius);
-  border: 1px solid var(--ops-border);
-  background: var(--ops-bg);
+  border: 1px solid var(--ops-border-control);
+  background: var(--ops-bg-elevated);
   color: var(--ops-fg);
   font-family: var(--ops-font);
   font-size: var(--ops-type-body-size);
+}
+/* POL-06 · hover de control: ops-fg al 40 % sobre el borde de control */
+.platform-ops .ops-input:hover:not(:disabled):not([data-error="true"]),
+.platform-ops .ops-textarea:hover:not(:disabled):not([data-error="true"]),
+.platform-ops .ops-select-trigger:hover:not(:disabled):not([data-error="true"]),
+.platform-ops .ops-checkbox:hover:not(:disabled):not(:checked),
+.platform-ops .ops-radio:hover:not(:disabled):not(:checked) {
+  border-color: color-mix(in oklch, var(--ops-fg) 40%, var(--ops-border-control));
 }
 .platform-ops .ops-input::placeholder {
   color: var(--ops-fg-muted);
@@ -678,11 +749,13 @@
 .platform-ops .ops-input.ops-font-mono {
   font-family: var(--ops-font-mono);
 }
+/* POL-05 · rol label 13/500 en ops-fg (no muted) */
 .platform-ops .ops-label {
   display: block;
-  font-size: var(--ops-type-caption-size);
-  font-weight: var(--ops-type-caption-weight);
-  color: var(--ops-fg-muted);
+  font-size: var(--ops-type-label-size);
+  font-weight: var(--ops-type-label-weight);
+  line-height: var(--ops-type-label-lh);
+  color: var(--ops-fg);
 }
 .platform-ops .ops-label-mark {
   margin-left: 0.15rem;
@@ -694,8 +767,8 @@
   min-height: 4.5rem;
   padding: 0.5rem 0.75rem;
   border-radius: var(--ops-radius);
-  border: 1px solid var(--ops-border);
-  background: var(--ops-bg);
+  border: 1px solid var(--ops-border-control);
+  background: var(--ops-bg-elevated);
   color: var(--ops-fg);
   font-family: var(--ops-font);
   font-size: var(--ops-type-body-size);
@@ -734,8 +807,8 @@
   gap: 0.5rem;
   padding: 0 0.75rem;
   border-radius: var(--ops-radius);
-  border: 1px solid var(--ops-border);
-  background: var(--ops-bg);
+  border: 1px solid var(--ops-border-control);
+  background: var(--ops-bg-elevated);
   color: var(--ops-fg);
   font-family: var(--ops-font);
   font-size: var(--ops-type-body-size);
@@ -837,8 +910,8 @@
 }
 .platform-ops .ops-alert[data-tone="notice"],
 .platform-ops .ops-alert[data-tone="default"] {
-  border-color: color-mix(in oklch, var(--ops-notice) 35%, var(--ops-border));
-  background: color-mix(in oklch, var(--ops-notice) 10%, var(--ops-surface));
+  border-color: var(--ops-notice-line);
+  background: var(--ops-notice-soft);
   color: var(--ops-fg);
 }
 .platform-ops .ops-alert[data-tone="notice"] .ops-alert-icon,
@@ -846,16 +919,16 @@
   color: var(--ops-notice);
 }
 .platform-ops .ops-alert[data-tone="danger"] {
-  border-color: color-mix(in oklch, var(--ops-danger) 45%, var(--ops-border));
-  background: color-mix(in oklch, var(--ops-danger) 12%, var(--ops-surface));
+  border-color: var(--ops-danger-line);
+  background: var(--ops-danger-soft);
   color: var(--ops-fg);
 }
 .platform-ops .ops-alert[data-tone="danger"] .ops-alert-icon {
   color: var(--ops-danger);
 }
 .platform-ops .ops-alert[data-tone="warn"] {
-  border-color: color-mix(in oklch, var(--ops-warn) 40%, var(--ops-border));
-  background: color-mix(in oklch, var(--ops-warn) 10%, var(--ops-surface));
+  border-color: var(--ops-warn-line);
+  background: var(--ops-warn-soft);
 }
 .platform-ops .ops-alert[data-tone="warn"] .ops-alert-icon {
   color: var(--ops-warn);
@@ -873,7 +946,10 @@
   color: var(--ops-fg);
 }
 .platform-ops .ops-preview dt {
-  color: var(--ops-fg-muted);
+  font-size: var(--ops-type-label-size);
+  font-weight: var(--ops-type-label-weight);
+  line-height: var(--ops-type-label-lh);
+  color: var(--ops-fg);
 }
 .platform-ops .ops-risk-header {
   display: flex;
@@ -887,29 +963,36 @@
   padding-left: 0;
 }
 .platform-ops .ops-risk-header[data-tone="danger"] {
-  border-bottom-color: color-mix(
-    in oklch,
-    var(--ops-danger) 35%,
-    var(--ops-border)
-  );
+  border-bottom-color: var(--ops-danger-line);
 }
 .platform-ops .ops-risk-header[data-tone="warn"] {
-  border-bottom-color: color-mix(
-    in oklch,
-    var(--ops-warn) 35%,
-    var(--ops-border)
-  );
+  border-bottom-color: var(--ops-warn-line);
 }
 .platform-ops .ops-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3rem;
   font-size: var(--ops-type-caption-size);
+  line-height: var(--ops-type-caption-lh);
   color: var(--ops-danger);
+}
+.platform-ops .ops-field-error .ops-status-icon {
+  margin-top: 0.1rem;
 }
 .platform-ops .ops-form-errors {
   border-radius: var(--ops-radius);
-  border: 1px solid color-mix(in oklch, var(--ops-danger) 45%, var(--ops-border));
-  background: color-mix(in oklch, var(--ops-danger) 12%, var(--ops-surface));
+  border: 1px solid var(--ops-danger-line);
+  background: var(--ops-danger-soft);
   padding: 0.65rem 0.75rem;
   font-size: var(--ops-type-caption-size);
+}
+.platform-ops .ops-form-errors-title {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.platform-ops .ops-form-errors-title .ops-status-icon {
+  color: var(--ops-danger);
 }
 .platform-ops .ops-form-errors ul {
   margin: 0.25rem 0 0;
@@ -938,8 +1021,8 @@
   border: 1px solid var(--ops-border);
   background: transparent;
   color: var(--ops-fg-muted);
-  font-size: var(--ops-type-caption-size);
-  font-weight: 500;
+  font-size: var(--ops-type-control-size);
+  font-weight: var(--ops-type-control-weight);
   cursor: pointer;
 }
 .platform-ops .ops-chip[data-active="true"] {
@@ -1023,7 +1106,8 @@
   gap: 0.5rem;
   border-radius: var(--ops-radius);
   padding: 0.45rem 0.5rem;
-  font-size: var(--ops-type-body-size);
+  font-size: var(--ops-type-control-size);
+  font-weight: var(--ops-type-control-weight);
   outline: none;
   color: var(--ops-fg);
 }
@@ -1040,6 +1124,9 @@
 .platform-ops .ops-empty {
   padding: 0.5rem 0 0.5rem 0.15rem;
   text-align: left;
+}
+.platform-ops .ops-empty[data-ops-tick] {
+  padding-left: 0.75rem;
 }
 .platform-ops .ops-empty-title {
   font-size: var(--ops-type-body-size);
@@ -1075,8 +1162,8 @@
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--ops-fg-muted);
-  font-size: var(--ops-type-caption-size);
-  font-weight: 500;
+  font-size: var(--ops-type-control-size);
+  font-weight: var(--ops-type-control-weight);
   cursor: pointer;
 }
 .platform-ops .ops-tab[data-active="true"] {
@@ -1092,8 +1179,8 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.375rem 0.5rem;
-  font-size: var(--ops-type-caption-size);
-  font-weight: 500;
+  font-size: var(--ops-type-control-size);
+  font-weight: var(--ops-type-control-weight);
   color: var(--ops-fg-muted);
   text-decoration: none;
 }
@@ -1112,13 +1199,13 @@
 .platform-ops .ops-btn.ops-topbar-search {
   height: 30px;
   background: var(--ops-bg);
-  border-color: var(--ops-border);
+  border-color: var(--ops-border-control);
   color: var(--ops-fg-muted);
   box-shadow: none;
 }
 .platform-ops .ops-btn.ops-topbar-search:hover:not(:disabled) {
   background: var(--ops-bg);
-  border-color: color-mix(in oklch, var(--ops-fg) 22%, var(--ops-border));
+  border-color: color-mix(in oklch, var(--ops-fg) 22%, var(--ops-border-control));
   color: var(--ops-fg);
 }
 .platform-ops .ops-menu-item {
@@ -1126,7 +1213,8 @@
   width: 100%;
   padding: 0.375rem 0.75rem;
   text-align: left;
-  font-size: var(--ops-type-caption-size);
+  font-size: var(--ops-type-control-size);
+  font-weight: var(--ops-type-control-weight);
   background: transparent;
   border: none;
   color: var(--ops-fg);
@@ -1228,6 +1316,18 @@
   font-weight: var(--ops-type-body-weight);
   line-height: var(--ops-type-body-lh);
 }
+.platform-ops .ops-type-control {
+  font-family: var(--ops-font);
+  font-size: var(--ops-type-control-size);
+  font-weight: var(--ops-type-control-weight);
+  line-height: var(--ops-type-control-lh);
+}
+.platform-ops .ops-type-label {
+  font-family: var(--ops-font);
+  font-size: var(--ops-type-label-size);
+  font-weight: var(--ops-type-label-weight);
+  line-height: var(--ops-type-label-lh);
+}
 .platform-ops .ops-type-caption {
   font-family: var(--ops-font);
   font-size: var(--ops-type-caption-size);
@@ -1235,8 +1335,11 @@
   line-height: var(--ops-type-caption-lh);
   letter-spacing: var(--ops-type-caption-tracking);
 }
-.platform-ops .ops-text-lime {
-  color: var(--ops-lime);
+/* Rol tipográfico + mono: la familia mono gana (IDs, RFC, secretos) */
+.platform-ops .ops-type-caption.ops-font-mono,
+.platform-ops .ops-type-label.ops-font-mono,
+.platform-ops .ops-type-body.ops-font-mono {
+  font-family: var(--ops-font-mono);
 }
 
 /* ——— L2 motifs (M1–M6 · Mando acero) ——— */
@@ -1368,11 +1471,66 @@
   color: var(--ops-fg);
 }
 .platform-ops .ops-kpi-label {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
   margin: 0;
   font-size: var(--ops-type-caption-size);
   font-weight: var(--ops-type-caption-weight);
   line-height: var(--ops-type-caption-lh);
   letter-spacing: var(--ops-type-caption-tracking);
+  color: var(--ops-fg-muted);
+}
+/* OpsHint (ops-ds 0.2 · POL-07) — icono 14px muted, objetivo táctil 24px */
+.platform-ops .ops-hint-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  margin-block: -0.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ops-radius);
+  background: transparent;
+  color: var(--ops-fg-muted);
+  cursor: help;
+}
+.platform-ops .ops-hint-trigger:hover,
+.platform-ops .ops-hint-trigger[data-ops-hint-state="pinned"] {
+  color: var(--ops-fg);
+}
+.platform-ops .ops-hint-trigger:focus-visible {
+  outline: var(--ops-focus-ring-w) solid var(--ops-accent);
+  outline-offset: 0;
+}
+.platform-ops .ops-hint-icon {
+  inline-size: 14px;
+  block-size: 14px;
+}
+.platform-ops .ops-hint-content {
+  z-index: 70;
+  max-inline-size: min(18rem, calc(100vw - 2rem));
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--ops-border);
+  border-radius: var(--ops-radius);
+  background: var(--ops-bg-elevated);
+  color: var(--ops-fg);
+  box-shadow: var(--ops-shadow-overlay);
+  font-family: var(--ops-font);
+}
+.platform-ops .ops-hint-term {
+  margin: 0 0 0.125rem;
+  font-size: var(--ops-type-label-size);
+  font-weight: var(--ops-type-label-weight);
+  line-height: var(--ops-type-label-lh);
+}
+.platform-ops .ops-hint-body {
+  margin: 0;
+  font-size: var(--ops-type-label-size);
+  font-weight: 400;
+  line-height: var(--ops-type-body-lh);
   color: var(--ops-fg-muted);
 }
 .platform-ops .ops-kpi-value {
@@ -1527,6 +1685,7 @@
 .platform-ops .ops-lifecycle-seal {
   display: inline-flex;
   align-items: center;
+  gap: 0.3rem;
   height: 24px;
   padding: 0 0.5rem;
   border-radius: var(--ops-radius);
@@ -1540,20 +1699,20 @@
   white-space: nowrap;
 }
 .platform-ops .ops-lifecycle-seal[data-tone="ok"] {
-  border-color: transparent;
-  background: color-mix(in oklch, var(--ops-ok) 18%, transparent);
+  border-color: var(--ops-ok-line);
+  background: var(--ops-ok-soft);
   color: var(--ops-ok);
   box-shadow: inset var(--ops-tick-w) 0 0 0 var(--ops-ok);
 }
 .platform-ops .ops-lifecycle-seal[data-tone="warn"] {
-  border-color: transparent;
-  background: color-mix(in oklch, var(--ops-warn) 18%, transparent);
+  border-color: var(--ops-warn-line);
+  background: var(--ops-warn-soft);
   color: var(--ops-warn);
   box-shadow: inset var(--ops-tick-w) 0 0 0 var(--ops-warn);
 }
 .platform-ops .ops-lifecycle-seal[data-tone="danger"] {
-  border-color: transparent;
-  background: color-mix(in oklch, var(--ops-danger) 18%, transparent);
+  border-color: var(--ops-danger-line);
+  background: var(--ops-danger-soft);
   color: var(--ops-danger);
   box-shadow: inset var(--ops-tick-w) 0 0 0 var(--ops-danger);
 }
@@ -1604,7 +1763,7 @@
   gap: 0.5rem 0.65rem;
   min-height: var(--ops-row-h);
   padding: 0 0.5rem 0 0.75rem;
-  border-bottom: 1px solid var(--ops-border);
+  border-bottom: 1px solid var(--ops-border-subtle);
   background: transparent;
 }
 .platform-ops .ops-tenant-row:hover {
@@ -1682,7 +1841,7 @@
   gap: 0.5rem;
   min-height: var(--ops-row-h);
   padding: 0 0.75rem;
-  border-right: 1px solid var(--ops-border);
+  border-right: 1px solid var(--ops-border-subtle);
   min-width: 0;
 }
 .platform-ops .ops-collections-bucket[data-overdue="true"] {
@@ -1723,7 +1882,7 @@
   gap: 0.35rem 0.65rem;
   min-height: var(--ops-row-h);
   padding: 0.35rem 0.75rem;
-  border-bottom: 1px solid var(--ops-border);
+  border-bottom: 1px solid var(--ops-border-subtle);
 }
 .platform-ops .ops-audit-time {
   flex-shrink: 0;
@@ -1770,10 +1929,17 @@
 .platform-ops .ops-table-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+}
+.platform-ops .ops-table-skeleton-row {
+  display: flex;
+  align-items: center;
+  height: var(--ops-row-h);
+  border-bottom: 1px solid var(--ops-border-subtle);
 }
 .platform-ops .ops-table-skeleton-bar {
-  height: var(--ops-row-h);
+  flex: 1 1 auto;
+  height: 12px;
+  margin-inline: 0.75rem;
   background: var(--ops-skeleton);
   border-radius: var(--ops-radius);
   animation: none;
@@ -1781,12 +1947,19 @@
 
 /* Ledger de salud — el número lleva el tono; las señales no. */
 .platform-ops .ops-health-score {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
   margin: 0.35rem 0 0;
   font-family: var(--ops-font-mono);
   font-size: 1.25rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
+}
+.platform-ops .ops-health-score .ops-status-icon {
+  width: 1rem;
+  height: 1rem;
 }
 .platform-ops .ops-health-signals {
   list-style: none;
@@ -1799,7 +1972,7 @@
   align-items: center;
   column-gap: 0.75rem;
   min-height: var(--ops-row-h);
-  border-bottom: 1px solid var(--ops-border);
+  border-bottom: 1px solid var(--ops-border-subtle);
 }
 .platform-ops .ops-health-signal-name {
   min-width: 0;
@@ -1822,15 +1995,25 @@
   font-size: var(--ops-type-caption-size);
 }
 
-/* Medidor de cupo. La pista es --ops-border; lime solo bajo 70% de timbres. */
+/* Medidor de cupo (POL-08). Pista --ops-border; tinta < 80 %, warn 80–99 %, danger ≥ 100 %. */
 .platform-ops .ops-quota-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.25rem 0.75rem;
   min-height: var(--ops-row-h);
+  /*
+   * Aire para el tick de 3 px; todas las filas, para alinear etiquetas.
+   * El margen negativo saca ese aire al margen del contenedor: la etiqueta
+   * queda alineada con el texto vecino y la barra no se pega a la letra.
+   */
+  padding-inline-start: 0.625rem;
+  margin-inline-start: -0.625rem;
 }
 .platform-ops .ops-quota-label {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
   min-width: 0;
   color: var(--ops-fg);
   font-size: var(--ops-type-caption-size);
@@ -1853,9 +2036,6 @@
   height: 100%;
   border-radius: var(--ops-radius);
 }
-.platform-ops .ops-quota-fill[data-ops-quota-fill="lime"] {
-  background: var(--ops-lime);
-}
 .platform-ops .ops-quota-fill[data-ops-quota-fill="ink"] {
   background: var(--ops-fg);
 }
@@ -1875,13 +2055,13 @@
   display: flex;
   align-items: center;
   min-height: var(--ops-row-h);
-  border-bottom: 1px solid var(--ops-border);
+  border-bottom: 1px solid var(--ops-border-subtle);
   font-family: var(--ops-font-mono);
   font-size: var(--ops-type-caption-size);
   color: var(--ops-fg);
 }
 
-/* F2 · spinner (alineado a --ops-skeleton; sin pulse ERP) */
+/* F2 · spinner (pista --ops-border; sin pulse ERP). El tamaño va al anillo. */
 .platform-ops .ops-spinner {
   display: inline-flex;
   align-items: center;
@@ -1889,29 +2069,34 @@
   flex-shrink: 0;
 }
 .platform-ops .ops-spinner[data-size="sm"] {
-  width: 0.875rem;
-  height: 0.875rem;
+  --ops-spinner-d: 0.875rem;
+  width: var(--ops-spinner-d);
+  height: var(--ops-spinner-d);
 }
 .platform-ops .ops-spinner[data-size="md"] {
-  width: 1.125rem;
-  height: 1.125rem;
+  --ops-spinner-d: 1.125rem;
+  width: var(--ops-spinner-d);
+  height: var(--ops-spinner-d);
 }
 .platform-ops .ops-spinner[data-size="lg"] {
-  width: 1.5rem;
-  height: 1.5rem;
+  --ops-spinner-d: 1.5rem;
+  width: var(--ops-spinner-d);
+  height: var(--ops-spinner-d);
 }
-.platform-ops .ops-spinner-block {
+.platform-ops .ops-spinner.ops-spinner-block[data-size] {
   display: flex;
   width: 100%;
+  height: auto;
   min-height: var(--ops-row-h);
   padding: 0.75rem 0;
 }
 .platform-ops .ops-spinner-ring {
   display: block;
-  width: 100%;
-  height: 100%;
+  flex-shrink: 0;
+  width: var(--ops-spinner-d);
+  height: var(--ops-spinner-d);
   border-radius: 999px;
-  border: 2px solid color-mix(in oklch, var(--ops-skeleton) 55%, transparent);
+  border: 2px solid var(--ops-border);
   border-top-color: var(--ops-fg-muted);
   animation: ops-spin 0.7s linear infinite;
 }
@@ -1946,8 +2131,8 @@
   height: 1rem;
   flex-shrink: 0;
   margin: 0;
-  border: 1px solid var(--ops-border);
-  background: var(--ops-bg);
+  border: 1px solid var(--ops-border-control);
+  background: var(--ops-bg-elevated);
   color: var(--ops-accent-fg);
   cursor: pointer;
 }
@@ -2014,7 +2199,7 @@
   height: 1.125rem;
   flex-shrink: 0;
   align-items: center;
-  border: 1px solid var(--ops-border);
+  border: 1px solid var(--ops-border-control);
   border-radius: 999px;
   background: var(--ops-surface);
   cursor: pointer;
@@ -2049,17 +2234,17 @@
 }
 .platform-ops .ops-btn[data-ops-force="hover"].ops-btn-solid,
 .platform-ops .ops-btn[data-ops-force="hover"].ops-btn-primary {
-  background: color-mix(in oklch, var(--ops-fg) 6%, var(--ops-accent));
+  background: var(--ops-accent-hover);
 }
 .platform-ops .ops-btn[data-ops-force="hover"].ops-btn-outline {
-  background: var(--ops-btn-outline-bg);
-  border-color: color-mix(in oklch, var(--ops-fg) 22%, var(--ops-border));
+  background: color-mix(in oklch, var(--ops-fg) 6%, var(--ops-btn-outline-bg));
+  border-color: color-mix(in oklch, var(--ops-fg) 22%, var(--ops-border-control));
 }
 .platform-ops .ops-btn[data-ops-force="hover"].ops-btn-ghost {
   background: color-mix(in oklch, var(--ops-fg) 6%, transparent);
 }
 .platform-ops .ops-btn[data-ops-force="hover"].ops-btn-danger {
-  background: color-mix(in oklch, var(--ops-fg) 6%, var(--ops-danger));
+  background: var(--ops-danger-hover);
 }
 .platform-ops .ops-btn[data-ops-force="focus"],
 .platform-ops .ops-input[data-ops-force="focus"],
@@ -2074,5 +2259,5 @@
 .platform-ops .ops-input[data-ops-force="focus"],
 .platform-ops .ops-textarea[data-ops-force="focus"],
 .platform-ops .ops-select-trigger[data-ops-force="focus"] {
-  border-color: color-mix(in oklch, var(--ops-accent) 55%, var(--ops-border));
+  border-color: color-mix(in oklch, var(--ops-accent) 55%, var(--ops-border-control));
 }

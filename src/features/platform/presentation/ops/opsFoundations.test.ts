@@ -25,6 +25,17 @@ describe("Ops foundations F1 (Primer denso × Mando acero)", () => {
     expect(css).toMatch(/IBM Plex Mono/);
   });
 
+  it("la alineación por defecto del thead va en @layer base (la columna manda)", () => {
+    expect(css).toMatch(
+      /@layer base\s*\{\s*\.platform-ops \.ops-table thead th\s*\{\s*text-align:\s*left;/,
+    );
+    const unlayered = css.match(
+      /^\.platform-ops \.ops-table thead th\s*\{[^}]*\}/m,
+    )?.[0];
+    expect(unlayered).toBeDefined();
+    expect(unlayered).not.toContain("text-align");
+  });
+
   it("declares outline + notice tokens and wires the outline button", () => {
     expect(css).toMatch(/--ops-btn-outline-bg:\s*var\(--ops-bg-elevated\)/);
     expect(css).toMatch(/--ops-notice:/);

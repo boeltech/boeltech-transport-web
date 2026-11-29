@@ -63,7 +63,10 @@ export function tenantListTick(tenant: {
   return undefined;
 }
 
-/** Sello de etapa. Trial es tinta; at_risk es atención, no suspensión. */
+/**
+ * Sello de etapa (ops-ds 0.2 · status-lifecycle). Trial y onboarding son tinta
+ * (`Clock`); provisioning es neutro; at_risk es atención, no suspensión.
+ */
 export function lifecycleStageSealTone(
   stage: PlatformLifecycleStageType,
 ): OpsLifecycleSealTone {
@@ -73,10 +76,9 @@ export function lifecycleStageSealTone(
     case "suspended":
       return "danger";
     case "at_risk":
-    case "onboarding":
       return "warn";
     case "trialing":
-    case "provisioning":
+    case "onboarding":
       return "trial";
     default:
       return "muted";
