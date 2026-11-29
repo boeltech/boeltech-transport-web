@@ -4,14 +4,17 @@ import {
   type StampUsageAlertLevel,
 } from "@features/billing/presentation/utils/stampUsageThresholds";
 import { opsCopy } from "../opsCopy";
+import { OpsHint } from "../ui/OpsHint";
 
-type StampFill = "lime" | "ink" | "warn" | "danger";
+type StampFill = "ink" | "warn" | "danger";
 
 export interface OpsQuotaStampsProps {
   kind: "stamps";
   label: string;
   used: number;
   included: number;
+  /** Definición del glosario (POL-07): muestra `OpsHint` junto a la etiqueta. */
+  hint?: string;
 }
 
 export interface OpsQuotaBranchesProps {
@@ -34,16 +37,15 @@ export type OpsQuotaLineProps =
   | OpsQuotaBranchesProps
   | OpsQuotaHistoryProps;
 
+/** POL-08: tinta < 80 %, warn 80–99 %, danger ≥ 100 % (sin lime). */
 function stampFill(level: StampUsageAlertLevel): StampFill {
   switch (level) {
-    case "watch":
-      return "ink";
     case "warning":
       return "warn";
     case "exhausted":
       return "danger";
     default:
-      return "lime";
+      return "ink";
   }
 }
 
@@ -52,7 +54,7 @@ function ratio(used: number, included: number): string {
 }
 
 /**
- * Cupo ya existente. Timbres usan 70/80/100 del paquete de billing.
+ * Cupo ya existente. Timbres usan los umbrales 80/100 del paquete de billing.
  * Sucursales no inventan un porcentaje. Meses solo muestran el granted.
  */
 export function OpsQuotaLine(props: OpsQuotaLineProps) {
@@ -67,7 +69,12 @@ export function OpsQuotaLine(props: OpsQuotaLineProps) {
         data-ops-quota-kind="stamps"
         data-ops-tick={level === "exhausted" ? "danger" : undefined}
       >
-        <span className="ops-quota-label">{props.label}</span>
+        <span className="ops-quota-label">
+          {props.label}
+          {props.hint ? (
+            <OpsHint term={props.label}>{props.hint}</OpsHint>
+          ) : null}
+        </span>
         <span className="ops-quota-value">
           {ratio(props.used, props.included)}
         </span>

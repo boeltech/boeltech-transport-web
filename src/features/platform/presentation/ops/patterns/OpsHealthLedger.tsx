@@ -2,6 +2,7 @@ import { cn } from "@shared/lib/utils/cn";
 import { opsCopy } from "../opsCopy";
 import { healthScoreTone } from "../opsStatusTones";
 import type { OpsBadgeTone } from "../ui/OpsBadge";
+import { OPS_STATUS_ICON } from "../ui/opsStatusIcons";
 import { OpsSectionRule } from "./OpsSectionRule";
 
 export interface OpsHealthSignalLine {
@@ -40,6 +41,10 @@ export function OpsHealthLedger({
 }: OpsHealthLedgerProps) {
   const tone = healthScoreTone(score);
   const scoreText = score == null ? "—" : String(score);
+  // POL-04: el score con tono lleva forma por significado (no solo color).
+  const meaning =
+    tone === "ok" || tone === "warn" || tone === "danger" ? tone : null;
+  const Icon = meaning ? OPS_STATUS_ICON[meaning] : null;
 
   return (
     <div data-testid="ops-health-ledger">
@@ -51,8 +56,17 @@ export function OpsHealthLedger({
         className={cn("ops-health-score", SCORE_CLASS[tone])}
         data-testid="ops-health-score"
         data-ops-health-tone={tone}
+        data-ops-status-icon={meaning ?? undefined}
       >
+        {Icon ? (
+          <Icon className="ops-status-icon" strokeWidth={2} aria-hidden />
+        ) : null}
         {scoreText}
+        {meaning ? (
+          <span className="sr-only">
+            {` · ${opsCopy.hub.semaphoreTones[meaning]}`}
+          </span>
+        ) : null}
       </p>
       {signals && signals.length > 0 ? (
         <ul className="ops-health-signals">

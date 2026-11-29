@@ -66,4 +66,21 @@ describe("OpsKpiStrip (M6 · Mando acero)", () => {
     );
     expect(screen.getByText("≤ 7 días restantes")).toBeInTheDocument();
   });
+
+  it("muestra OpsHint solo en celdas con definición (POL-07)", () => {
+    render(
+      <OpsShell>
+        <OpsKpiStrip
+          cells={[
+            { id: "mora", label: "Saldo vencido", value: "$1k", hint: "Cobros vencidos." },
+            { id: "activation", label: "Activación", value: 3 },
+          ]}
+        />
+      </OpsShell>,
+    );
+    const hint = screen.getByRole("button", { name: "Qué es Saldo vencido" });
+    expect(hint).toHaveAccessibleDescription("Cobros vencidos.");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByText("Saldo vencido")).toBeInTheDocument();
+  });
 });

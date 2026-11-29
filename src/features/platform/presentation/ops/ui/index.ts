@@ -1,6 +1,8 @@
 export { OpsButton } from "./OpsButton";
 export type { OpsButtonProps, OpsButtonVariant } from "./OpsButton";
 
+export { OPS_STATUS_ICON } from "./opsStatusIcons";
+export type { OpsStatusMeaning } from "./opsStatusIcons";
 export { OpsBadge } from "./OpsBadge";
 export type { OpsBadgeProps, OpsBadgeTone } from "./OpsBadge";
 
@@ -113,6 +115,9 @@ export type { OpsRadioGroupProps, OpsRadioProps } from "./OpsRadio";
 
 export { OpsSwitch } from "./OpsSwitch";
 export type { OpsSwitchProps } from "./OpsSwitch";
+
+export { OpsHint } from "./OpsHint";
+export type { OpsHintProps } from "./OpsHint";
 
 export { OpsSpinner } from "./OpsSpinner";
 export type {

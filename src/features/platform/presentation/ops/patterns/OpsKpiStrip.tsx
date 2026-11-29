@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
+import { OpsHint } from "../ui/OpsHint";
 
 export type OpsKpiTone = "default" | "warn" | "danger";
 
 export interface OpsKpiCell {
   id: string;
-  /** Caption superior muted (p. ej. «Mora abierta»). */
+  /** Caption superior muted (p. ej. «Saldo vencido»). */
   label: string;
+  /** Definición del glosario (POL-07): muestra `OpsHint` junto a la etiqueta. */
+  hint?: string;
   /** Número / monto protagonista (≥28–32px vía CSS). */
   value: ReactNode;
   /** Caption inferior muted. */
@@ -43,7 +46,12 @@ export function OpsKpiStrip({
             className="ops-kpi-cell"
             data-ops-kpi-cell={cell.id}
           >
-            <p className="ops-kpi-label">{cell.label}</p>
+            <p className="ops-kpi-label">
+              <span>{cell.label}</span>
+              {cell.hint ? (
+                <OpsHint term={cell.label}>{cell.hint}</OpsHint>
+              ) : null}
+            </p>
             <p
               className="ops-kpi-value"
               data-tone={tone}

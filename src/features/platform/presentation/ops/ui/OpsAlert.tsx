@@ -1,6 +1,7 @@
 import * as React from "react";
-import { AlertCircle, AlertTriangle, Info, X } from "lucide-react";
+import { X } from "lucide-react";
 import { cn } from "@shared/lib/utils/cn";
+import { OPS_STATUS_ICON, type OpsStatusMeaning } from "./opsStatusIcons";
 
 export type OpsAlertTone = "default" | "notice" | "danger" | "warn";
 
@@ -12,14 +13,12 @@ export interface OpsAlertProps extends React.HTMLAttributes<HTMLDivElement> {
   dismissLabel?: string;
 }
 
-const toneIcon: Record<
-  OpsAlertTone,
-  React.ComponentType<{ className?: string; strokeWidth?: number }>
-> = {
-  default: Info,
-  notice: Info,
-  warn: AlertTriangle,
-  danger: AlertCircle,
+/** Forma por significado (POL-04): default y notice comparten Info. */
+const toneMeaning: Record<OpsAlertTone, OpsStatusMeaning> = {
+  default: "notice",
+  notice: "notice",
+  warn: "warn",
+  danger: "danger",
 };
 
 export function OpsAlert({
@@ -32,11 +31,12 @@ export function OpsAlert({
   ...props
 }: OpsAlertProps) {
   const assertive = tone === "warn" || tone === "danger";
-  const Icon = toneIcon[tone];
+  const Icon = OPS_STATUS_ICON[toneMeaning[tone]];
   return (
     <div
       role={assertive ? "alert" : "status"}
       data-tone={tone}
+      data-ops-status-icon={toneMeaning[tone]}
       data-testid="ops-alert"
       className={cn("ops-alert", className)}
       {...props}

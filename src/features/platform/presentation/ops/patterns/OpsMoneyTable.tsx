@@ -102,7 +102,7 @@ export function OpsArStatusBadge({
   status: PlatformSaasInvoiceStatusType;
 }) {
   return (
-    <OpsBadge tone={statusTone(status)} data-ops-ar-status={status}>
+    <OpsBadge tone={statusTone(status)} status data-ops-ar-status={status}>
       {platformCopy.ar.status[status]}
     </OpsBadge>
   );
@@ -149,7 +149,7 @@ export function OpsAutoChargeBadge({
         ? copy.requiresAction
         : copy[kind];
   return (
-    <OpsBadge tone={chargeTone(kind)} data-ops-ar-charge={kind}>
+    <OpsBadge tone={chargeTone(kind)} status data-ops-ar-charge={kind}>
       {label}
     </OpsBadge>
   );

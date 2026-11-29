@@ -15,7 +15,9 @@ export function OpsTableSkeleton({ rows = DEFAULT_ROWS }: OpsTableSkeletonProps)
       data-testid="ops-table-skeleton"
     >
       {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className="ops-table-skeleton-bar" />
+        <div key={index} className="ops-table-skeleton-row">
+          <div className="ops-table-skeleton-bar" />
+        </div>
       ))}
     </div>
   );

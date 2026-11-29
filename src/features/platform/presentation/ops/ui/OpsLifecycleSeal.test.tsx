@@ -28,6 +28,33 @@ describe("OpsLifecycleSeal", () => {
     expect(trial).toHaveAttribute("data-tone", "trial");
     expect(trial.className).not.toMatch(/ops-text-lime|ops-badge-ok/);
   });
+
+  it("carries a shape per meaning (POL-04), hidden from assistive tech", () => {
+    render(
+      <div className="platform-ops">
+        <OpsLifecycleSeal tone="ok">Activa</OpsLifecycleSeal>
+        <OpsLifecycleSeal tone="trial">En prueba</OpsLifecycleSeal>
+        <OpsLifecycleSeal tone="warn">En riesgo</OpsLifecycleSeal>
+        <OpsLifecycleSeal tone="danger">Suspendida</OpsLifecycleSeal>
+        <OpsLifecycleSeal tone="muted">Baja</OpsLifecycleSeal>
+      </div>,
+    );
+
+    const expected: Array<[string, string]> = [
+      ["Activa", "ok"],
+      ["En prueba", "trial"],
+      ["En riesgo", "warn"],
+      ["Suspendida", "danger"],
+      ["Baja", "neutral"],
+    ];
+    for (const [word, meaning] of expected) {
+      const seal = screen.getByText(word);
+      expect(seal).toHaveAttribute("data-ops-status-icon", meaning);
+      const icon = seal.querySelector("svg.ops-status-icon");
+      expect(icon).toBeTruthy();
+      expect(icon).toHaveAttribute("aria-hidden", "true");
+    }
+  });
 });
 
 describe("OpsPlanSeal", () => {

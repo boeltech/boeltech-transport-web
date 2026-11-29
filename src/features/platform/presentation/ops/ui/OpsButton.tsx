@@ -69,7 +69,7 @@ export const OpsButton = React.forwardRef<HTMLButtonElement, OpsButtonProps>(
       >
         {showLoading ? (
           <>
-            <OpsSpinner size="sm" label="Cargando" />
+            <OpsSpinner size="sm" decorative />
             <span className="ops-btn-loading-label">{children}</span>
           </>
         ) : (

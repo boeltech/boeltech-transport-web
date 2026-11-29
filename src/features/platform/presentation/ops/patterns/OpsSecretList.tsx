@@ -34,9 +34,9 @@ export function OpsSecretList({
     >
       <OpsSectionRule label={copy.rule} />
       {example ? (
-        <p className="mt-1 text-[11px] ops-text-muted">{copy.example}</p>
+        <p className="mt-1 ops-type-caption ops-text-muted">{copy.example}</p>
       ) : null}
-      {hint ? <p className="mt-1 text-[11px] ops-text-muted">{hint}</p> : null}
+      {hint ? <p className="mt-1 ops-type-caption ops-text-muted">{hint}</p> : null}
       <ul className="ops-secret-list">
         {codes.map((code) => (
           <li key={code} className="ops-secret-code">

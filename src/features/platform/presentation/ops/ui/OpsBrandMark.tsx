@@ -41,7 +41,7 @@ export function OpsBrandMark({
           "ops-bg-accent ops-rounded ops-font-mono shrink-0 font-semibold leading-none",
           isHero
             ? "flex h-14 w-14 items-center justify-center text-xl"
-            : "flex h-8 w-8 items-center justify-center text-xs",
+            : "flex h-8 w-8 items-center justify-center text-[12px]",
         )}
         aria-hidden="true"
       >

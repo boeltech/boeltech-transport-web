@@ -89,7 +89,7 @@ export function OpsHubHeader({
                 <OpsLifecycleSeal tone={lifecycleStageSealTone(lifecycleStage)}>
                   {getLifecycleStageLabel(lifecycleStage)}
                 </OpsLifecycleSeal>
-                <OpsBadge tone={accessTone(accessStatus)}>
+                <OpsBadge tone={accessTone(accessStatus)} status>
                   {PLATFORM_TENANT_STATUS_LABELS[accessStatus]}
                 </OpsBadge>
               </div>
@@ -98,8 +98,12 @@ export function OpsHubHeader({
               ) : null}
               {pastDueLabel ? (
                 <div
-                  className="ops-type-body ops-text m-0 flex flex-wrap items-center gap-2"
-                  data-ops-tick="warn"
+                  className="ops-type-body ops-text m-0 flex flex-wrap items-center gap-2 pl-3"
+                  data-ops-tick={
+                    accessStatus === PlatformTenantStatus.SUSPENDED
+                      ? "danger"
+                      : "warn"
+                  }
                 >
                   <span>{pastDueLabel}</span>
                   {onViewCollections ? (

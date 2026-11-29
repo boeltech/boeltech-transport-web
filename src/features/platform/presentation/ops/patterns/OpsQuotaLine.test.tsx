@@ -12,12 +12,12 @@ function stamps(used: number, included: number) {
 }
 
 describe("OpsQuotaLine", () => {
-  it("fills stamp usage with lime, ink, warn and danger at 70/80/100", () => {
+  it("fills stamp usage with ink below 80, warn 80–99 and danger at 100 (no lime)", () => {
     const { rerender } = stamps(69, 100);
     expect(screen.getByText("69 / 100")).toBeInTheDocument();
     expect(document.querySelector("[data-ops-quota-fill]")).toHaveAttribute(
       "data-ops-quota-fill",
-      "lime",
+      "ink",
     );
     expect(screen.getByTestId("ops-quota-line")).not.toHaveAttribute("data-ops-tick");
 

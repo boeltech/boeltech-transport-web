@@ -1,6 +1,9 @@
 import { cn } from "@shared/lib/utils/cn";
+import { OPS_STATUS_ICON } from "./opsStatusIcons";
 
-/** Error bajo campo — tokens ops (evita Alert ERP en FormValidationSummary). */
+const ErrorIcon = OPS_STATUS_ICON.danger;
+
+/** Error bajo campo — tokens ops; icono por significado (POL-06). */
 export function OpsFieldError({
   fieldId,
   message,
@@ -17,6 +20,7 @@ export function OpsFieldError({
       className={cn("ops-field-error", className)}
       role="alert"
     >
+      <ErrorIcon className="ops-status-icon" strokeWidth={2} aria-hidden />
       {message}
     </p>
   );
@@ -42,7 +46,10 @@ export function OpsFormErrors({
   if (messages.length === 0) return null;
   return (
     <div className={cn("ops-form-errors", className)} role="alert">
-      <p className="font-semibold">{title}</p>
+      <p className="ops-form-errors-title font-semibold">
+        <ErrorIcon className="ops-status-icon" strokeWidth={2} aria-hidden />
+        {title}
+      </p>
       <ul>
         {messages.map((entry) =>
           isLinkedError(entry) ? (

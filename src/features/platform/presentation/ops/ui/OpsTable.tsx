@@ -1,6 +1,7 @@
 import * as React from "react";
-import { Check, MoreHorizontal, X } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { cn } from "@shared/lib/utils/cn";
+import { OPS_STATUS_ICON, type OpsStatusMeaning } from "./opsStatusIcons";
 
 /**
  * Skeleton denso Ops. Consumir para listados/money tables;
@@ -51,11 +52,21 @@ export const OpsTableRow = React.forwardRef<
 ));
 OpsTableRow.displayName = "OpsTableRow";
 
+export interface OpsTableHeadProps
+  extends React.ThHTMLAttributes<HTMLTableCellElement> {
+  /** Columna de importe: el encabezado se alinea a la derecha, como la cifra. */
+  amount?: boolean;
+}
+
 export const OpsTableHead = React.forwardRef<
   HTMLTableCellElement,
-  React.ThHTMLAttributes<HTMLTableCellElement>
->(({ className, ...props }, ref) => (
-  <th ref={ref} className={className} {...props} />
+  OpsTableHeadProps
+>(({ className, amount, ...props }, ref) => (
+  <th
+    ref={ref}
+    className={cn(amount && "ops-th-amount", className)}
+    {...props}
+  />
 ));
 OpsTableHead.displayName = "OpsTableHead";
 
@@ -67,16 +78,8 @@ export const OpsTableCell = React.forwardRef<
 ));
 OpsTableCell.displayName = "OpsTableCell";
 
-export type OpsTableStatusTone = "ok" | "warn" | "danger";
-
-const statusGlyph: Record<
-  OpsTableStatusTone,
-  React.ComponentType<{ className?: string; strokeWidth?: number }> | null
-> = {
-  ok: Check,
-  warn: null,
-  danger: X,
-};
+/** Significado de estado de fila; misma forma que sello, badge y alerta. */
+export type OpsTableStatusTone = OpsStatusMeaning;
 
 export interface OpsTableStatusProps
   extends React.HTMLAttributes<HTMLSpanElement> {
@@ -84,14 +87,14 @@ export interface OpsTableStatusProps
   label: string;
 }
 
-/** Disco circular semántico a la izquierda de fila (oficio GH ✓/✗). */
+/** Icono de estado a la izquierda de fila: forma por significado (POL-04). */
 export function OpsTableStatus({
   tone,
   label,
   className,
   ...props
 }: OpsTableStatusProps) {
-  const Icon = statusGlyph[tone];
+  const Icon = OPS_STATUS_ICON[tone];
   return (
     <span
       data-ops-table-status={tone}
@@ -99,11 +102,7 @@ export function OpsTableStatus({
       title={label}
       {...props}
     >
-      {Icon ? (
-        <Icon className="ops-table-status-icon" strokeWidth={2.5} aria-hidden />
-      ) : (
-        <span className="ops-table-status-dot" aria-hidden />
-      )}
+      <Icon className="ops-table-status-icon" strokeWidth={2} aria-hidden />
       <span className="sr-only">{label}</span>
     </span>
   );

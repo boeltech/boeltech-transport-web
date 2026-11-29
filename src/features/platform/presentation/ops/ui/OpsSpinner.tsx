@@ -9,22 +9,26 @@ export interface OpsSpinnerProps extends React.HTMLAttributes<HTMLDivElement> {
   /** `inline` = in-flow (botones); `block` = centrado en contenedor. */
   variant?: OpsSpinnerVariant;
   label?: string;
+  /** Solo adorno: sin role ni nombre. El contenedor ya anuncia la carga. */
+  decorative?: boolean;
 }
 
 /**
- * Spinner Ops — alineado a `--ops-skeleton` / row 37. Sin pulse ERP.
+ * Spinner Ops — pista `--ops-border` / row 37. Sin pulse ERP.
  */
 export function OpsSpinner({
   size = "md",
   variant = "inline",
   label = "Cargando",
+  decorative = false,
   className,
   ...props
 }: OpsSpinnerProps) {
   return (
     <div
-      role="status"
-      aria-label={label}
+      role={decorative ? undefined : "status"}
+      aria-label={decorative ? undefined : label}
+      aria-hidden={decorative || undefined}
       data-ops-spinner={variant}
       data-size={size}
       className={cn(
@@ -35,7 +39,7 @@ export function OpsSpinner({
       {...props}
     >
       <span className="ops-spinner-ring" aria-hidden />
-      <span className="sr-only">{label}</span>
+      {decorative ? null : <span className="sr-only">{label}</span>}
     </div>
   );
 }

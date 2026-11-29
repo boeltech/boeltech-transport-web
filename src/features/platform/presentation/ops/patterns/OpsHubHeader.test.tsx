@@ -64,6 +64,31 @@ describe("OpsHubHeader", () => {
     );
   });
 
+  it.each([
+    [PlatformTenantStatus.ACTIVE, "warn"],
+    [PlatformTenantStatus.SUSPENDED, "danger"],
+    [PlatformTenantStatus.CANCELLED, "warn"],
+  ])("tones the past due notice by access %s as %s", (accessStatus, tone) => {
+    render(
+      <MemoryRouter>
+        <div className="platform-ops">
+          <OpsHubHeader
+            tenantName="Acme Transport"
+            subdomain="acme"
+            tenantIdShort="abcd1234"
+            accessStatus={accessStatus}
+            lifecycleStage={PlatformLifecycleStage.ACTIVE}
+            pastDueLabel="Aviso de cobro"
+          />
+        </div>
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText("Aviso de cobro").closest("[data-ops-tick]"),
+    ).toHaveAttribute("data-ops-tick", tone);
+  });
+
   it("prints the commercial name when there is no plan code", () => {
     render(
       <MemoryRouter>

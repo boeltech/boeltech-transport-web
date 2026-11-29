@@ -5,8 +5,12 @@ import userEvent from "@testing-library/user-event";
 import "../opsTokens.css";
 import {
   OpsAlert,
+  OpsBadge,
   OpsButton,
   OpsCheckbox,
+  OpsFieldError,
+  OpsInput,
+  OpsLabel,
   OpsCommand,
   OpsCommandEmpty,
   OpsCommandInput,
@@ -70,7 +74,7 @@ describe("Ops primitives F2 (Primer denso)", () => {
       "primary",
     );
 
-    const loading = screen.getByRole("button", { name: /Guardando/ });
+    const loading = screen.getByRole("button", { name: "Guardando" });
     expect(loading).toBeDisabled();
     expect(loading).toHaveAttribute("data-loading", "true");
     expect(loading).toHaveAttribute("aria-busy", "true");
@@ -161,6 +165,96 @@ describe("Ops primitives F2 (Primer denso)", () => {
       "data-ops-table-ellipsis",
       "",
     );
+  });
+
+  it("keeps the variant while loading; only disabled drops it (POL-06)", () => {
+    render(
+      <OpsDemoShell>
+        <OpsButton variant="solid" loading>
+          Guardar
+        </OpsButton>
+        <OpsButton variant="solid" disabled>
+          Bloqueado
+        </OpsButton>
+      </OpsDemoShell>,
+    );
+
+    const loading = screen.getByRole("button", { name: /Guardar/ });
+    expect(loading).toHaveClass("ops-btn-solid");
+    expect(loading).toHaveAttribute("data-loading", "true");
+    expect(loading.querySelector("[data-ops-spinner]")).toBeTruthy();
+
+    const disabled = screen.getByRole("button", { name: "Bloqueado" });
+    expect(disabled).toBeDisabled();
+    expect(disabled).not.toHaveAttribute("data-loading");
+    expect(disabled.querySelector("[data-ops-spinner]")).toBeNull();
+  });
+
+  it("puts a status shape on semantic badges only (POL-04)", () => {
+    render(
+      <OpsDemoShell>
+        <OpsBadge tone="ok">Pagada</OpsBadge>
+        <OpsBadge tone="warn">Por vencer</OpsBadge>
+        <OpsBadge tone="danger">Vencida</OpsBadge>
+        <OpsBadge tone="accent" status>
+          Prueba
+        </OpsBadge>
+        <OpsBadge tone="muted" status>
+          Baja
+        </OpsBadge>
+        <OpsBadge tone="muted">main</OpsBadge>
+      </OpsDemoShell>,
+    );
+
+    const expected: Array<[string, string]> = [
+      ["Pagada", "ok"],
+      ["Por vencer", "warn"],
+      ["Vencida", "danger"],
+      ["Prueba", "trial"],
+      ["Baja", "neutral"],
+    ];
+    for (const [word, meaning] of expected) {
+      const badge = screen.getByText(word);
+      expect(badge).toHaveAttribute("data-ops-status-icon", meaning);
+      expect(badge.querySelector("svg[aria-hidden='true']")).toBeTruthy();
+    }
+    const meta = screen.getByText("main");
+    expect(meta).not.toHaveAttribute("data-ops-status-icon");
+    expect(meta.querySelector("svg")).toBeNull();
+  });
+
+  it("maps alert, table status and field error to the same shapes", () => {
+    render(
+      <OpsDemoShell>
+        <OpsAlert tone="danger">Falló</OpsAlert>
+        <OpsTableStatus tone="warn" label="En riesgo" />
+        <OpsFieldError fieldId="rfc" message="RFC inválido" />
+      </OpsDemoShell>,
+    );
+
+    expect(screen.getByTestId("ops-alert")).toHaveAttribute(
+      "data-ops-status-icon",
+      "danger",
+    );
+    const status = screen.getByTitle("En riesgo");
+    expect(status.querySelector("svg.ops-table-status-icon")).toBeTruthy();
+    const error = screen.getByText("RFC inválido");
+    expect(error).toHaveClass("ops-field-error");
+    expect(error.querySelector("svg[aria-hidden='true']")).toBeTruthy();
+  });
+
+  it("renders OpsLabel in the label role", () => {
+    render(
+      <OpsDemoShell>
+        <OpsLabel htmlFor="x" required>
+          Nombre
+        </OpsLabel>
+        <OpsInput id="x" />
+      </OpsDemoShell>,
+    );
+
+    expect(screen.getByText("Nombre")).toHaveClass("ops-label");
+    expect(screen.getByRole("textbox")).toHaveAttribute("data-ops-input", "");
   });
 
   it("renders OpsCommand input list and empty", () => {
