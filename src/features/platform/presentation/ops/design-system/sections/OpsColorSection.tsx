@@ -40,15 +40,29 @@ const ROLES: readonly ColorRole[] = [
     role: "elevated",
     token: "--ops-bg-elevated",
     swatch: "var(--ops-bg-elevated)",
-    use: "Topbar, popovers, sheets, outline btn (F2) — ladder más clara",
+    use: "Topbar, popovers, sheets, inputs, outline btn — ladder más clara",
     avoid: "Canvas full-page sin sheet",
+  },
+  {
+    role: "border-subtle",
+    token: "--ops-border-subtle",
+    swatch: "var(--ops-border-subtle)",
+    use: "Divisor: filas de tabla, separadores internos de panel",
+    avoid: "Contorno de paneles o de controles",
   },
   {
     role: "border",
     token: "--ops-border",
     swatch: "var(--ops-border)",
-    use: "Hairline 1px (oficio GH), inputs",
-    avoid: "Borders brand purple / thick aesthetic / #0969DA",
+    use: "Contorno 1px de paneles, tablas, KPI y overlays",
+    avoid: "Borde de inputs y checks (usa border-control); purple / #0969DA",
+  },
+  {
+    role: "border-control",
+    token: "--ops-border-control",
+    swatch: "var(--ops-border-control)",
+    use: "Input, select, textarea, checkbox, radio, botón outline (≥3:1)",
+    avoid: "Divisores o contorno de paneles",
   },
   {
     role: "fg",
@@ -61,7 +75,7 @@ const ROLES: readonly ColorRole[] = [
     role: "muted",
     token: "--ops-fg-muted",
     swatch: "var(--ops-fg-muted)",
-    use: "Labels, secondary, thead",
+    use: "Meta, texto secundario, encabezados de tabla",
     avoid: "Texto muted bajo AA",
   },
   {
@@ -75,7 +89,7 @@ const ROLES: readonly ColorRole[] = [
     role: "notice",
     token: "--ops-notice",
     swatch: "var(--ops-notice)",
-    use: "F2 · señal banner info (Alert notice); acero tintado",
+    use: "Señal banner info (Alert notice); acero tintado",
     avoid: "Usar como CTA/accent; azul Primer de marca",
   },
   {
@@ -99,13 +113,22 @@ const ROLES: readonly ColorRole[] = [
     use: "Suspendido, cobro fallido, destructive, errores form",
     avoid: "Usar en mora operable (eso es warn)",
   },
-  {
-    role: "lime",
-    token: "--ops-lime",
-    swatch: "var(--ops-lime)",
-    use: "Marca de instrumento (cupo). Hue distinto de ok",
-    avoid: "Sustituto de accent u ok en sellos de etapa",
-  },
+  ...(["ok", "warn", "danger", "notice"] as const).flatMap((tone) => [
+    {
+      role: `${tone}-soft`,
+      token: `--ops-${tone}-soft`,
+      swatch: `var(--ops-${tone}-soft)`,
+      use: `Fondo sólido de badge, sello y alerta ${tone}`,
+      avoid: "color-mix con surface (vuelve lavanda el estado)",
+    },
+    {
+      role: `${tone}-line`,
+      token: `--ops-${tone}-line`,
+      swatch: `var(--ops-${tone}-line)`,
+      use: `Borde de badge, sello y alerta ${tone} (≥1.5:1 vs su -soft)`,
+      avoid: "Texto o icono (usa el tono base)",
+    },
+  ]),
   {
     role: "accent-fg",
     token: "--ops-accent-fg",
@@ -136,9 +159,10 @@ export function OpsColorSection() {
         <OpsPanelHeader>
           <OpsPanelTitle>Roles de color</OpsPanelTitle>
           <OpsPanelDescription>
-            Pares light/dark «Mando acero» × craft A (neutros fríos hue ~250 ·
-            accent acero · notice banner). Semánticos solo estado. Dinero SaaS ≠
-            CFDI. Sin Conform ERP · sin #0969DA.
+            ops-ds 0.2 · pares light/dark «Mando acero» (neutros fríos hue ~250,
+            acento acero). Tres bordes: divisor, contorno y control. Estado
+            sólido con -soft (fondo) y -line (borde), sin color-mix. Sin
+            ops-lime. Sin Conform ERP · sin #0969DA.
           </OpsPanelDescription>
         </OpsPanelHeader>
         <OpsPanelBody className="space-y-2">

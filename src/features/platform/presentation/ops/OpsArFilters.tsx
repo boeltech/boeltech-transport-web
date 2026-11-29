@@ -118,7 +118,7 @@ export function OpsArFilters({
             />
             <OpsCommandList>
               {isFetching ? (
-                <div className="flex items-center gap-2 px-3 py-2 text-xs ops-text-muted">
+                <div className="flex items-center gap-2 px-3 py-2 ops-type-caption ops-text-muted">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   {copy.tenantSearching}
                 </div>
@@ -143,7 +143,7 @@ export function OpsArFilters({
                     />
                     <span className="truncate">
                       {t.name}{" "}
-                      <span className="ops-text-muted ops-font-mono text-[11px]">
+                      <span className="ops-text-muted ops-font-mono ops-type-caption">
                         ({t.subdomain})
                       </span>
                     </span>

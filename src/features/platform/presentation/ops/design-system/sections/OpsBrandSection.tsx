@@ -21,7 +21,7 @@ const MOTIFS: readonly MotifRow[] = [
   {
     id: "m1",
     name: "M1 · Regla de sección",
-    yes: "Hoy, Hub, encabezados de bloque Operate",
+    yes: "Hoy, ficha, encabezados de bloque Operate",
     no: "Grid de 4 KPI cards, headers marketing",
   },
   {
@@ -33,7 +33,7 @@ const MOTIFS: readonly MotifRow[] = [
   {
     id: "m3",
     name: "M3 · Folio (montos)",
-    yes: "Tablas Money / AR · IDs mono",
+    yes: "Tablas Money / cobranza · IDs mono",
     no: "Números decorativos o con `$` + MXN",
   },
   {
@@ -46,12 +46,12 @@ const MOTIFS: readonly MotifRow[] = [
     id: "m5",
     name: "M5 · Contadores de cola",
     yes: "Hoy — display mono en chips de cola (bajo el KPI strip)",
-    no: "Sustituto del KPI strip; semáforos Hub",
+    no: "Sustituto del KPI strip; semáforos de la ficha",
   },
   {
     id: "m6",
     name: "M6 · KPI strip",
-    yes: "Hoy — 4 celdas (mora $, suspendidos, activación, trial); número ≥28–32px",
+    yes: "Hoy — 4 celdas (saldo vencido $, suspendidas, activación, prueba) con OpsHint; número ≥28–32px",
     no: "Cards con sombra; sparklines en ancla; radio ≠ 3 px; lavanda",
   },
 ] as const;

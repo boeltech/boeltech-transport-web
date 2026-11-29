@@ -112,7 +112,7 @@ export function OpsSecurityPage() {
     <div data-testid="platform-ops-security" className="space-y-3">
       <div>
         <h1 className="ops-type-h2 ops-text m-0">{opsSec.title}</h1>
-        <p className="mt-1 max-w-xl text-xs ops-text-muted">
+        <p className="mt-1 max-w-xl ops-type-caption ops-text-muted">
           {opsSec.description}
         </p>
       </div>
@@ -120,7 +120,7 @@ export function OpsSecurityPage() {
       {mustEnroll ? (
         <OpsAlert tone="warn" title={copy.mfaRequiredTitle}>
           <div className="space-y-2">
-            <p className="text-xs">{copy.mfaRequiredBanner}</p>
+            <p className="ops-type-caption">{copy.mfaRequiredBanner}</p>
             {!setup ? (
               <OpsButton
                 variant="primary"
@@ -147,13 +147,13 @@ export function OpsSecurityPage() {
             <OpsPanelTitle>{copy.title}</OpsPanelTitle>
             <OpsPanelDescription>{copy.description}</OpsPanelDescription>
           </div>
-          <OpsBadge tone={enabled ? "ok" : "muted"}>
+          <OpsBadge tone={enabled ? "ok" : "muted"} status>
             {enabled ? opsSec.statusEnabled : opsSec.statusDisabled}
           </OpsBadge>
         </OpsPanelHeader>
         <OpsPanelBody className="space-y-4">
           {statusQuery.data?.enabledAt ? (
-            <p className="text-xs ops-text-muted">
+            <p className="ops-type-caption ops-text-muted">
               {copy.enabledAt(statusQuery.data.enabledAt)}
             </p>
           ) : null}
@@ -171,14 +171,14 @@ export function OpsSecurityPage() {
 
           {setup ? (
             <div className="space-y-3">
-              <p className="text-xs ops-text">{copy.secretHint}</p>
+              <p className="ops-type-caption ops-text">{copy.secretHint}</p>
               <PlatformTotpSetupQr
                 otpauthUrl={setup.otpauthUrl}
                 alt={copy.qrAlt}
                 errorMessage={copy.qrError}
                 loadingLabel={copy.qrLoading}
               />
-              <p className="ops-font-mono text-[11px] break-all ops-text-muted">
+              <p className="ops-font-mono ops-type-caption break-all ops-text-muted">
                 {setup.secret}
               </p>
               <div className="space-y-1">

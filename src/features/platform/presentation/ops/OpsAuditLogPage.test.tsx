@@ -52,7 +52,7 @@ describe("OpsAuditLogPage", () => {
     expect(screen.queryByTestId("ops-table")).not.toBeInTheDocument();
     const line = screen.getByTestId("ops-audit-line");
     expect(line).toHaveTextContent("ops@test.com");
-    expect(line).toHaveTextContent("Empresa creada");
+    expect(line).toHaveTextContent("Cuenta creada");
     expect(line.querySelector("[data-destructive]")).toHaveAttribute(
       "data-destructive",
       "false",

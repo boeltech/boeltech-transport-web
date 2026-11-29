@@ -88,9 +88,9 @@ const HUB_DEMO = {
 
 const HOY_CHIPS = [
   { id: "activation" as HoyQueueId, label: "Activar admin", count: 2 },
-  { id: "trial" as HoyQueueId, label: "Trial ≤7d", count: 0 },
+  { id: "trial" as HoyQueueId, label: opsCopy.hoy.chips.trial, count: 0 },
   { id: "past_due" as HoyQueueId, label: "Cobro pendiente", count: 1 },
-  { id: "suspended" as HoyQueueId, label: "Suspendidos", count: 0 },
+  { id: "suspended" as HoyQueueId, label: opsCopy.hoy.chips.suspended, count: 0 },
 ];
 
 export function OpsPatternsCatalogSection() {
@@ -114,10 +114,10 @@ export function OpsPatternsCatalogSection() {
 
       <OpsPanel>
         <OpsPanelHeader>
-          <OpsPanelTitle>Hub / Hoy</OpsPanelTitle>
+          <OpsPanelTitle>Ficha / Hoy</OpsPanelTitle>
           <OpsPanelDescription>
-            HubHeader · SectionRule · KpiStrip · HoyQueues. Estructura KPI →
-            colas → filas. No shells ERP.
+            HubHeader (ficha) · SectionRule · KpiStrip con OpsHint · HoyQueues.
+            Estructura KPI → colas → filas. No shells ERP.
           </OpsPanelDescription>
         </OpsPanelHeader>
         <OpsPanelBody className="space-y-4">
@@ -151,27 +151,31 @@ export function OpsPatternsCatalogSection() {
             cells={[
               {
                 id: "mora",
-                label: "Mora abierta",
+                label: opsCopy.hoy.kpi.mora.label,
+                hint: opsCopy.glossary.saldoVencido,
                 value: "$36.6k",
-                caption: "4 empresas · cobro pendiente",
+                caption: opsCopy.hoy.kpi.mora.caption(4),
                 tone: "warn",
               },
               {
                 id: "suspended",
-                label: "Suspendidos",
+                label: opsCopy.hoy.kpi.suspended.label,
+                hint: opsCopy.glossary.suspendidas,
                 value: 2,
                 caption: "Acceso cortado",
                 tone: "danger",
               },
               {
                 id: "activation",
-                label: "Activación",
+                label: opsCopy.hoy.kpi.activation.label,
+                hint: opsCopy.glossary.activacionHoy,
                 value: 3,
                 caption: "Admin pendiente",
               },
               {
                 id: "trial",
-                label: "Trial",
+                label: opsCopy.hoy.kpi.trial.label,
+                hint: opsCopy.glossary.prueba,
                 value: 5,
                 caption: "≤ 7 días restantes",
               },
@@ -184,7 +188,7 @@ export function OpsPatternsCatalogSection() {
             onQueueChange={setQueue}
             isEmpty={queue === "trial"}
             emptyTitle="Cola vacía"
-            emptyDescription="No hay empresas en esta cola ahora."
+            emptyDescription={opsCopy.hoy.empty.description}
           >
             {queue !== "trial" ? (
               <p className="ops-type-caption ops-text-muted px-1">
@@ -199,8 +203,9 @@ export function OpsPatternsCatalogSection() {
         <OpsPanelHeader>
           <OpsPanelTitle>Salud, cupo, rol y códigos</OpsPanelTitle>
           <OpsPanelDescription>
-            El número lleva el tono 40/70. Las señales no tienen barra. El
-            cupo no muestra precio.
+            El número lleva tono e icono por significado (40/70). Las señales no
+            tienen barra. Cupo (D8): tinta bajo 80 %, warn 80–99 %, danger desde
+            100 %; sin lime ni precio.
           </OpsPanelDescription>
         </OpsPanelHeader>
         <OpsPanelBody className="space-y-4">
@@ -222,13 +227,13 @@ export function OpsPatternsCatalogSection() {
             <OpsQuotaLine
               kind="stamps"
               label={opsCopy.quota.stamps}
-              used={69}
+              used={50}
               included={100}
             />
             <OpsQuotaLine
               kind="stamps"
               label={opsCopy.quota.stamps}
-              used={70}
+              used={79}
               included={100}
             />
             <OpsQuotaLine
@@ -380,7 +385,7 @@ export function OpsPatternsCatalogSection() {
             <OpsMoneyTableHeader>
               <OpsMoneyTableRow>
                 <OpsMoneyTableHead>Periodo</OpsMoneyTableHead>
-                <OpsMoneyTableHead>Total</OpsMoneyTableHead>
+                <OpsMoneyTableHead amount>Total</OpsMoneyTableHead>
                 <OpsMoneyTableHead>Estado</OpsMoneyTableHead>
               </OpsMoneyTableRow>
             </OpsMoneyTableHeader>
@@ -430,7 +435,7 @@ export function OpsPatternsCatalogSection() {
             description="Nada que revisar en esta cola."
             action={
               <OpsButton size="sm" variant="ghost">
-                Buscar empresa
+                Buscar cuenta
               </OpsButton>
             }
           />
@@ -459,7 +464,7 @@ export function OpsPatternsCatalogSection() {
         open={riskOpen}
         onOpenChange={setRiskOpen}
         tone="danger"
-        title="Suspender empresa"
+        title="Suspender cuenta"
         description="Acción destructiva — confirmación tipada en producción."
         footer={
           <OpsButton variant="ghost" size="sm" onClick={() => setRiskOpen(false)}>

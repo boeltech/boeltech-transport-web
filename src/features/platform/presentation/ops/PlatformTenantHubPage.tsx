@@ -224,13 +224,16 @@ export function PlatformTenantHubPage() {
   const tabs = opsCopy.hub.tabs;
   const kpiCopy = opsCopy.hub.kpi;
   const isPastDue = subscriptionStatus === "past_due";
-  const graceDeadline = isPastDue
-    ? resolvePastDueGraceDeadline(subscription?.currentPeriodStart)
-    : null;
+  // La fecha de gracia solo aplica mientras la cuenta tiene acceso.
+  const graceDeadline =
+    isPastDue && tenant.status === PlatformTenantStatus.ACTIVE
+      ? resolvePastDueGraceDeadline(subscription?.currentPeriodStart)
+      : null;
+  const pastDueNotice = opsCopy.hub.strip.pastDueNotice[tenant.status];
   const pastDueLabel = isPastDue
     ? graceDeadline
-      ? `${opsCopy.hub.strip.pastDueOperating} · ${formatDate(graceDeadline.toISOString())}`
-      : opsCopy.hub.strip.pastDueOperating
+      ? `${pastDueNotice} · ${formatDate(graceDeadline.toISOString())}`
+      : pastDueNotice
     : null;
   const trialEndsLabel =
     subscriptionStatus === "trialing" && subscription?.trialEndsAt
@@ -248,6 +251,7 @@ export function PlatformTenantHubPage() {
     {
       id: "health",
       label: kpiCopy.health.label,
+      hint: opsCopy.glossary.salud,
       value:
         health.score == null ? kpiCopy.health.empty : Math.round(health.score),
       caption: kpiCopy.health.caption,
@@ -260,6 +264,7 @@ export function PlatformTenantHubPage() {
     {
       id: "open-ar",
       label: kpiCopy.openAr.label,
+      hint: opsCopy.glossary.saldoPorCobrar,
       value: openInvoiceCount,
       caption: kpiCopy.openAr.caption(openInvoiceCount),
       tone: openInvoiceCount > 0 || isPastDue ? "warn" : undefined,
@@ -267,6 +272,7 @@ export function PlatformTenantHubPage() {
     {
       id: "access",
       label: kpiCopy.access.label,
+      hint: opsCopy.glossary.acceso,
       value: PLATFORM_TENANT_STATUS_LABELS[tenant.status] ?? tenant.status,
       caption: kpiCopy.access.caption,
       tone:
@@ -277,6 +283,7 @@ export function PlatformTenantHubPage() {
     {
       id: "activation",
       label: kpiCopy.activation.label,
+      hint: opsCopy.glossary.activacion,
       value:
         platformCopy.tenants.detail.adminActivation.statusLabels[
           activationStatus
@@ -290,6 +297,7 @@ export function PlatformTenantHubPage() {
     {
       id: "modules",
       label: kpiCopy.modules.label,
+      hint: opsCopy.glossary.complementos,
       value: tenant.activeModuleCount ?? 0,
       caption: kpiCopy.modules.caption(tenant.activeModuleCount ?? 0),
     },
@@ -442,7 +450,7 @@ export function PlatformTenantHubPage() {
       <div
         className="ops-border flex flex-wrap gap-0 border-b"
         role="tablist"
-        aria-label="Hub"
+        aria-label="Ficha de la cuenta"
       >
         {(
           [

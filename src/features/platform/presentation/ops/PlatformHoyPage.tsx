@@ -230,13 +230,15 @@ export function PlatformHoyPage() {
       {
         id: "mora",
         label: copy.kpi.mora.label,
+        hint: opsCopy.glossary.saldoVencido,
         value: loading ? "…" : formatCompactMora(moraCents),
-        caption: copy.kpi.mora.caption(counts.past_due),
+        caption: loading ? "…" : copy.kpi.mora.caption(counts.past_due),
         tone: !loading && moraCents > 0 ? "warn" : undefined,
       },
       {
         id: "suspended",
         label: copy.kpi.suspended.label,
+        hint: opsCopy.glossary.suspendidas,
         value: loading ? "…" : counts.suspended,
         caption: copy.kpi.suspended.caption,
         tone: !loading && counts.suspended > 0 ? "danger" : undefined,
@@ -244,12 +246,14 @@ export function PlatformHoyPage() {
       {
         id: "activation",
         label: copy.kpi.activation.label,
+        hint: opsCopy.glossary.activacionHoy,
         value: loading ? "…" : counts.activation,
         caption: copy.kpi.activation.caption,
       },
       {
         id: "trial",
         label: copy.kpi.trial.label,
+        hint: opsCopy.glossary.prueba,
         value: loading ? "…" : counts.trial,
         caption: copy.kpi.trial.caption,
       },
@@ -316,7 +320,7 @@ export function PlatformHoyPage() {
                 <OpsTableRow>
                   <OpsTableHead>{copy.columns.tenant}</OpsTableHead>
                   <OpsTableHead>{copy.columns.plan}</OpsTableHead>
-                  <OpsTableHead>{copy.columns.balance}</OpsTableHead>
+                  <OpsTableHead amount>{copy.columns.balance}</OpsTableHead>
                   <OpsTableHead>{copy.columns.days}</OpsTableHead>
                   <OpsTableHead className="text-right">
                     {copy.columns.actions}
@@ -341,11 +345,11 @@ export function PlatformHoyPage() {
                       {planColumnLabel(item)}
                     </OpsTableCell>
                     <OpsTableCell>
-                      {item.cxcOverdueCents > 0 ? (
-                        <OpsMoneyAmount cents={item.cxcOverdueCents} />
-                      ) : (
-                        <span className="ops-text-muted">—</span>
-                      )}
+                      <OpsMoneyAmount
+                        cents={
+                          item.cxcOverdueCents > 0 ? item.cxcOverdueCents : null
+                        }
+                      />
                     </OpsTableCell>
                     <OpsTableCell>
                       <div className="flex flex-wrap gap-1">

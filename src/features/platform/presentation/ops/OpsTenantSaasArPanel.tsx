@@ -45,7 +45,7 @@ import { OpsEmptyState } from "./patterns/OpsEmptyState";
 import { OpsBadge } from "./ui/OpsBadge";
 import { OpsButton } from "./ui/OpsButton";
 import { OpsInput } from "./ui/OpsInput";
-import { OpsPanel, OpsPanelBody } from "./ui/OpsPanel";
+import { OpsAlert } from "./ui/OpsAlert";
 
 interface OpsTenantSaasArPanelProps {
   tenantId: string;
@@ -262,23 +262,19 @@ export function OpsTenantSaasArPanel({
         </div>
 
         {closeRunItem ? (
-          <OpsPanel
-            className={
-              isPolicySkip ? undefined : "ops-bg-warn-soft"
+          <OpsAlert
+            tone={isPolicySkip ? "notice" : "warn"}
+            title={
+              isPolicySkip
+                ? copy.card.skipBannerPolicy
+                : copy.card.skipBannerTitle
             }
             data-testid="ops-ar-skip-banner"
           >
-            <OpsPanelBody>
-              <p className="ops-type-body font-medium ops-text">
-                {isPolicySkip
-                  ? copy.card.skipBannerPolicy
-                  : copy.card.skipBannerTitle}
-              </p>
-              <p className="mt-1 ops-type-caption ops-text-muted">
-                {copy.skipReasons[closeRunItem.skipReason]}
-              </p>
-            </OpsPanelBody>
-          </OpsPanel>
+            <p className="m-0 ops-text-muted">
+              {copy.skipReasons[closeRunItem.skipReason]}
+            </p>
+          </OpsAlert>
         ) : null}
 
         {canExport ? (
@@ -343,7 +339,7 @@ export function OpsTenantSaasArPanel({
               <OpsMoneyTableRow>
                 <OpsMoneyTableHead>{copy.columns.period}</OpsMoneyTableHead>
                 <OpsMoneyTableHead>{copy.columns.status}</OpsMoneyTableHead>
-                <OpsMoneyTableHead>{copy.columns.total}</OpsMoneyTableHead>
+                <OpsMoneyTableHead amount>{copy.columns.total}</OpsMoneyTableHead>
                 <OpsMoneyTableHead>
                   {copy.columns.dueAndOverdue}
                 </OpsMoneyTableHead>

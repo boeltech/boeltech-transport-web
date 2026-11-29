@@ -112,7 +112,9 @@ function ExceptionsMoneyTable({
         <OpsMoneyTableRow>
           <OpsMoneyTableHead>{copy.exceptions.columns.tenant}</OpsMoneyTableHead>
           <OpsMoneyTableHead>{copy.exceptions.columns.reason}</OpsMoneyTableHead>
-          <OpsMoneyTableHead>{copy.exceptions.columns.amount}</OpsMoneyTableHead>
+          <OpsMoneyTableHead amount>
+            {copy.exceptions.columns.amount}
+          </OpsMoneyTableHead>
           <OpsMoneyTableHead>
             {copy.exceptions.columns.actions}
           </OpsMoneyTableHead>
@@ -128,7 +130,7 @@ function ExceptionsMoneyTable({
               >
                 {item.tenantName}
               </Link>
-              <div className="ops-font-mono text-[11px] ops-text-muted">
+              <div className="ops-font-mono ops-type-caption ops-text-muted">
                 {item.subdomain}
               </div>
             </OpsMoneyTableCell>
@@ -136,11 +138,9 @@ function ExceptionsMoneyTable({
               {copy.skipReasons[item.skipReason]}
             </OpsMoneyTableCell>
             <OpsMoneyTableCell>
-              {item.hasFrozenAmount ? (
-                <OpsMoneyAmount cents={item.estimatedTotalCents} />
-              ) : (
-                <span className="ops-text-muted">—</span>
-              )}
+              <OpsMoneyAmount
+                cents={item.hasFrozenAmount ? item.estimatedTotalCents : null}
+              />
             </OpsMoneyTableCell>
             <OpsMoneyTableCell>
               <div className="flex flex-wrap gap-1">
@@ -566,7 +566,14 @@ export function PlatformArWorkbenchPage() {
                   ? label
                   : copy.views.chipWithCount(label, count)}
                 {exceptionsNeedAttention ? (
-                  <OpsBadge tone="warn">!</OpsBadge>
+                  <OpsBadge
+                    tone="warn"
+                    data-testid="ops-ar-exceptions-attention"
+                  >
+                    <span className="sr-only">
+                      {opsCopy.ar.exceptionsAttention}
+                    </span>
+                  </OpsBadge>
                 ) : null}
               </button>
             );
@@ -709,7 +716,7 @@ export function PlatformArWorkbenchPage() {
               <OpsMoneyTableHead>{copy.columns.tenant}</OpsMoneyTableHead>
               <OpsMoneyTableHead>{copy.columns.period}</OpsMoneyTableHead>
               <OpsMoneyTableHead>{copy.columns.status}</OpsMoneyTableHead>
-              <OpsMoneyTableHead>{copy.columns.total}</OpsMoneyTableHead>
+              <OpsMoneyTableHead amount>{copy.columns.total}</OpsMoneyTableHead>
               <OpsMoneyTableHead>
                 {copy.columns.dueAndOverdue}
               </OpsMoneyTableHead>
@@ -733,7 +740,7 @@ export function PlatformArWorkbenchPage() {
                     >
                       {row.tenantName}
                     </Link>
-                    <div className="ops-font-mono text-[11px] ops-text-muted">
+                    <div className="ops-font-mono ops-type-caption ops-text-muted">
                       {row.subdomain}
                     </div>
                   </OpsMoneyTableCell>

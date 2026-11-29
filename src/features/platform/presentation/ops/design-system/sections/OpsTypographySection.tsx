@@ -22,7 +22,7 @@ const LEVELS = [
     alias: "ops-type-title",
     label: "H2 / title",
     spec: "19px / 600 / lh 1.25",
-    sample: "Hub · Cobranza SaaS",
+    sample: "Ficha de cuenta · Cobranza SaaS",
     note: "Page + sheet titles",
   },
   {
@@ -45,13 +45,31 @@ const LEVELS = [
     note: "Default .platform-ops",
   },
   {
+    id: "control",
+    className: "ops-type-control",
+    alias: null,
+    label: "control",
+    spec: "13.5px / 500 / lh 1.25",
+    sample: "Registrar pago · Resumen · Cobranza · ⌘K",
+    note: "Botones, tabs, nav, menú, ⌘K (0.2 · D5)",
+  },
+  {
+    id: "label",
+    className: "ops-type-label",
+    alias: null,
+    label: "label",
+    spec: "13px / 500 / lh 1.35 · --ops-fg",
+    sample: "Razón (auditoría)",
+    note: "Etiquetas de formulario y de dato, en tinta (no muted)",
+  },
+  {
     id: "caption",
     className: "ops-type-caption",
     alias: null,
     label: "caption",
     spec: "12.5px / 500 / lh 1.35",
     sample: "Factura SaaS · no es CFDI de transporte",
-    note: "Labels, thead, badges",
+    note: "Solo meta: filas, hints, timestamps, thead, badges. Mínimo 12px",
   },
   {
     id: "mono",
@@ -72,8 +90,9 @@ export function OpsTypographySection() {
           <OpsPanelTitle>Escala tipográfica</OpsPanelTitle>
           <OpsPanelDescription>
             IBM Plex Sans (400 / 500 / 600) e IBM Plex Mono. Sin peso 700.
-            Display solo en el título de la vista. Folio e identificadores en
-            mono.
+            Display solo en el título de la vista. Roles 0.2: control 13.5 y
+            label 13 en tinta. Caption solo para meta; nada bajo 12px. Folio e
+            identificadores en mono.
           </OpsPanelDescription>
         </OpsPanelHeader>
         <OpsPanelBody className="space-y-4">

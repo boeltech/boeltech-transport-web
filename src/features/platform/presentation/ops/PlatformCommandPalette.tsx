@@ -71,7 +71,7 @@ export function PlatformCommandPalette({
                 >
                   <Search className="h-4 w-4 opacity-50" aria-hidden />
                   <span className="truncate">{tenant.name}</span>
-                  <span className="ml-auto text-xs ops-text-muted">
+                  <span className="ml-auto ops-type-caption ops-text-muted">
                     {tenant.subdomain}
                   </span>
                 </OpsCommandItem>

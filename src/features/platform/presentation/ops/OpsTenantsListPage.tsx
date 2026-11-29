@@ -235,7 +235,7 @@ export function OpsTenantsListPage() {
           description={
             hasFilter
               ? "Prueba otro texto o limpia el filtro de acceso o complemento."
-              : "Crea una empresa para empezar."
+              : "Crea una cuenta para empezar."
           }
         />
       ) : null}

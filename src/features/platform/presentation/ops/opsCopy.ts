@@ -13,21 +13,21 @@ export const opsCopy = {
     dark: "Oscuro",
   },
   cmdk: {
-    placeholder: "Buscar empresa, cobro o acción…",
+    placeholder: "Buscar cuenta, cobro o acción…",
     trigger: "Buscar…",
-    empty: "Sin empresas que coincidan.",
+    empty: "Sin cuentas que coincidan.",
     emptyHint: "Prueba otro nombre o identificador.",
-    groupTenants: "Empresas",
+    groupTenants: "Cuentas",
     shortcutHint: "⌘K",
   },
   a11y: {
     cmdkTitle: "Buscar en Boeltech Ops",
-    cmdkDescription: "Escribe para filtrar empresas y acciones. Escape cierra.",
+    cmdkDescription: "Escribe para filtrar cuentas y acciones. Escape cierra.",
   },
 
   nav: {
     hoy: "Hoy",
-    empresas: "Empresas",
+    empresas: "Cuentas",
     cobranza: "Cobranza",
     catalogo: "Catálogo",
     uso: "Uso",
@@ -42,7 +42,7 @@ export const opsCopy = {
     brand: "Boeltech Ops",
     badge: "Design System",
     subtitle:
-      "SoT visual craft A «Primer denso» × «Mando acero» (`--ops-*`). Hairline · status icon · pills · outline. Accent acero (≠ #0969DA) · light + dark aislado del ERP.",
+      "ops-ds 0.2 · polish de legibilidad: tres bordes, estado sólido -soft/-line, forma por significado, roles control y label, inputs elevados, léxico único y OpsHint. Acento acero (≠ #0969DA) · light + dark aislado del ERP.",
     preview: {
       label: "Vista previa",
       light: "Claro",
@@ -67,6 +67,34 @@ export const opsCopy = {
   money: {
     currency: "MXN",
   },
+  /**
+   * Glosario D7 (ops-ds 0.2 · POL-07): definición de cada KPI y término de
+   * dominio. Se muestra con `OpsHint`; qué mide y, si aplica, cómo se calcula.
+   */
+  glossary: {
+    hintAria: (term: string) => `Qué es ${term}`,
+    mrr: "Estimado de lo que las suscripciones activas facturan cada mes. No incluye cargos únicos ni excedentes.",
+    saldoVencido:
+      "Cobros SaaS que pasaron su fecha de vencimiento sin pagarse. En Hoy se suma el de las cuentas con cobro pendiente.",
+    saldoPorCobrar:
+      "Cobros SaaS de la cuenta que siguen abiertos, vencidos o no. El número es cuántas facturas abiertas tiene. No es CFDI de transporte.",
+    salud:
+      "Puntaje de 0 a 100 calculado con las señales fiscal, pago, adopción, flota y engagement. Menos de 40 se considera en riesgo.",
+    suspendidas:
+      "Cuentas con el acceso cortado: nadie de la cuenta puede entrar al ERP hasta reactivarla.",
+    activacionHoy:
+      "Cuentas en alta cuyo administrador todavía no activa su acceso.",
+    prueba:
+      "Cuentas en periodo de prueba, incluidas las que vencen en 7 días o menos.",
+    acceso:
+      "Si la cuenta puede entrar al ERP. Es distinto del estado de su suscripción.",
+    activacion:
+      "Estado de la invitación al administrador de la cuenta: pendiente, falló el email, expirada o activada.",
+    complementos:
+      "Complementos y packs contratados aparte del plan, con precio mensual congelado al activarlos.",
+    timbres:
+      "Timbres usados en el periodo contra los incluidos en el plan. Desde 80 % se marca en ámbar; al 100 %, en rojo.",
+  },
   hoy: {
     title: "Hoy",
     description:
@@ -76,14 +104,14 @@ export const opsCopy = {
     generatedAt: (iso: string) => `Actualizado ${iso}`,
     kpi: {
       mora: {
-        label: "Mora abierta",
+        label: "Saldo vencido",
         caption: (n: number) =>
           n === 1
-            ? "1 empresa · cobro pendiente"
-            : `${n} empresas · cobro pendiente`,
+            ? "1 cuenta · cobro pendiente"
+            : `${n} cuentas · cobro pendiente`,
       },
       suspended: {
-        label: "Suspendidos",
+        label: "Suspendidas",
         caption: "Acceso cortado",
       },
       activation: {
@@ -91,18 +119,18 @@ export const opsCopy = {
         caption: "Admin pendiente",
       },
       trial: {
-        label: "Trial",
+        label: "Prueba",
         caption: "≤ 7 días restantes",
       },
     },
     chips: {
       activation: "Activar admin",
-      trial: "Trial ≤7d",
+      trial: "Prueba ≤7 d",
       pastDue: "Cobro pendiente",
-      suspended: "Suspendidos",
+      suspended: "Suspendidas",
     },
     columns: {
-      tenant: "Empresa",
+      tenant: "Cuenta",
       plan: "Plan",
       balance: "Saldo",
       days: "Señal",
@@ -110,7 +138,7 @@ export const opsCopy = {
     },
     empty: {
       title: "Cola vacía",
-      description: "No hay empresas en esta cola ahora.",
+      description: "No hay cuentas en esta cola ahora.",
     },
     error: {
       title: "No se pudo cargar Hoy",
@@ -119,7 +147,7 @@ export const opsCopy = {
     },
     cta: {
       resend: "Reenviar activación",
-      viewHub: "Ver empresa",
+      viewHub: "Ver ficha",
       registerPayment: "Registrar pago",
       reactivate: "Reactivar",
       suspend: "Suspender",
@@ -130,7 +158,7 @@ export const opsCopy = {
     title: "Registrar pago",
     description:
       "Elige un cobro SaaS abierto. Factura SaaS · no es CFDI de transporte.",
-    empty: "No hay cobros abiertos para esta empresa.",
+    empty: "No hay cobros abiertos para esta cuenta.",
     emptyHint: "Emite un cobro desde Cobranza o revisa Cobranza.",
     loading: "Cargando cobros…",
     columns: {
@@ -144,10 +172,10 @@ export const opsCopy = {
     goCobranza: "Ver Cobranza",
   },
   hub: {
-    back: "Empresas",
+    back: "Cuentas",
     saasBanner: "Factura SaaS · no es CFDI de transporte",
     statusRule: "Estado",
-    kpiAria: "Indicadores de la empresa",
+    kpiAria: "Indicadores de la cuenta",
     kpi: {
       health: {
         label: "Salud",
@@ -155,7 +183,7 @@ export const opsCopy = {
         empty: "—",
       },
       openAr: {
-        label: "CxC abierta",
+        label: "Saldo por cobrar",
         caption: (n: number) =>
           n === 1 ? "1 factura abierta" : `${n} facturas abiertas`,
       },
@@ -181,7 +209,12 @@ export const opsCopy = {
       subscriptionMissing: "Sin suscripción",
       lifecycleLabel: "Etapa",
       viewAr: "Cobros",
-      pastDueOperating: "Sigue operando · cobro pendiente",
+      /** Aviso de cobro pendiente según el acceso de la cuenta. */
+      pastDueNotice: {
+        active: "Sigue operando · cobro pendiente",
+        suspended: "Acceso suspendido · cobro pendiente",
+        cancelled: "Acceso cancelado · cobro pendiente",
+      },
     },
     tabs: {
       resumen: "Resumen",
@@ -208,22 +241,22 @@ export const opsCopy = {
       resendActivation: "Reenviar activación",
       registerPayment: "Registrar pago",
       changePlan: "Cambiar plan",
-      reactivate: "Reactivar empresa",
+      reactivate: "Reactivar cuenta",
       attachAddon: "Adjuntar complemento",
     },
     overflow: {
       more: "Más",
-      suspend: "Suspender empresa",
+      suspend: "Suspender cuenta",
       rotate: "Rotar enlace",
       resend: "Reenviar activación",
       attachAddon: "Adjuntar complemento",
     },
     loadError: {
-      title: "No se pudo cargar la empresa",
+      title: "No se pudo cargar la cuenta",
       description: "Intenta recargar o vuelve al listado.",
       retry: "Reintentar",
     },
-    notFound: "Empresa no encontrada",
+    notFound: "Cuenta no encontrada",
     modules: {
       title: "Complementos contratados",
       description:
@@ -238,7 +271,7 @@ export const opsCopy = {
       empty: {
         title: "Sin complementos",
         description:
-          "La empresa opera solo con su plan. Los complementos contratados aparecerán aquí.",
+          "La cuenta opera solo con su plan. Los complementos contratados aparecerán aquí.",
       },
       columns: {
         module: "Complemento",
@@ -265,7 +298,7 @@ export const opsCopy = {
       removeDialog: {
         title: "Quitar complemento",
         description: (name: string) =>
-          `Se quitará «${name}» de la empresa. Su ERP puede tardar hasta 2 minutos en reflejarlo.`,
+          `Se quitará «${name}» de la cuenta. Su ERP puede tardar hasta 2 minutos en reflejarlo.`,
         lockedPrice: "Precio mensual congelado",
         modulesLost: "Módulos que deja de tener",
         loadingPreview: "Calculando impacto…",
@@ -326,7 +359,7 @@ export const opsCopy = {
       MODULES_REQUIRE_OPERATIONAL_MOTRIZ:
         "Hay complementos que requieren suscripción operativa motriz",
       ADDONS_WILL_BE_REVOKED:
-        "Se quitarán los complementos activos de esta empresa",
+        "Se quitarán los complementos activos de esta cuenta",
       PERIOD_IN_PROGRESS_BILLED_FULL:
         "El periodo en curso se cobra completo. A partir del siguiente ya no.",
       PLAN_PREREQUISITE_NOT_MET: "El plan actual no admite este complemento",
@@ -345,6 +378,7 @@ export const opsCopy = {
     saasBanner: "Factura SaaS · no es CFDI de transporte",
     agingCurrent: "Al corriente",
     agingPage: "En esta página",
+    exceptionsAttention: "Requiere atención",
     chargeNotYetTitle: "Aún no corre el cobro automático",
     chargeNotYetDescription:
       "Si hay cargo pendiente y tarjeta, Ops intenta cobrar solo.",
@@ -365,12 +399,12 @@ export const opsCopy = {
       capacity: "Capacidad",
       stamps: "Timbres",
       price: "Precio",
-      activeTenants: "Empresas activas",
+      activeTenants: "Cuentas activas",
       action: "Acción",
     },
-    useInTenant: "Usar en empresa…",
+    useInTenant: "Usar en cuenta…",
     activeTenantsLink: (count: number) =>
-      count === 1 ? "1 empresa" : `${count} empresas`,
+      count === 1 ? "1 cuenta" : `${count} cuentas`,
     activeTenantsEmpty: "Ninguna",
     empty: "No hay ítems en el catálogo.",
     loading: "Cargando catálogo…",
@@ -379,17 +413,17 @@ export const opsCopy = {
     satLink: "Catálogos SAT (importación)",
     motrizBand: (min: number | null, max: number | null) => {
       if (min == null && max == null) return "—";
-      if (min != null && max != null) return `${min}–${max} motrizes`;
-      if (min != null) return `≥${min} motrizes`;
-      return `≤${max} motrizes`;
+      if (min != null && max != null) return `${min}–${max} motrices`;
+      if (min != null) return `≥${min} motrices`;
+      return `≤${max} motrices`;
     },
     packStamps: (n: number) => `${n} timbres`,
   },
   useInTenant: {
-    title: "Usar en empresa",
-    description: "Elige la empresa para abrir el Hub con vista previa.",
+    title: "Usar en cuenta",
+    description: "Elige la cuenta para abrir su ficha con vista previa.",
     searchPlaceholder: "Buscar por nombre o identificador…",
-    empty: "Sin empresas que coincidan.",
+    empty: "Sin cuentas que coincidan.",
     loading: "Buscando…",
     cancel: "Cancelar",
     open: "Abrir vista previa",
@@ -397,24 +431,24 @@ export const opsCopy = {
   usage: {
     title: "Uso",
     description:
-      "Motrizes activas y timbres del periodo (hora CDMX). Ábrelo en el Hub → Uso.",
+      "Motrices activas y timbres del periodo (hora CDMX). Ábrelo en la ficha → Uso.",
     period: (key: string) => `Periodo ${key} (CDMX)`,
     motrizHelp:
       "Motriz activa: unidades del periodo (tracto, torton, rabón, pickup) con actividad.",
     columns: {
-      tenant: "Empresa",
+      tenant: "Cuenta",
       plan: "Plan",
       stamps: "Timbres",
       overage: "Excedente",
-      motrices: "Motrizes",
+      motrices: "Motrices",
       action: "Acción",
     },
-    selectTenant: "Selecciona una fila para ver motrizes activas.",
+    selectTenant: "Selecciona una fila para ver motrices activas.",
     motricesValue: (q: number | null | undefined) =>
       q == null || !Number.isFinite(q) ? "—" : String(q),
     stampsValue: (used: number, included: number) =>
       `${used} / ${included}`,
-    openHub: "Ver en Hub",
+    openHub: "Ver ficha",
     empty: "Sin filas de uso para este periodo.",
     loading: "Cargando uso…",
     error: "No se pudo cargar el uso",
@@ -428,24 +462,24 @@ export const opsCopy = {
       date: "Fecha",
       operator: "Operador",
       action: "Acción",
-      tenant: "Empresa",
+      tenant: "Cuenta",
       details: "Detalle",
     },
     empty: "Sin eventos de auditoría.",
     loading: "Cargando auditoría…",
     error: "No se pudo cargar la auditoría",
     retry: "Reintentar",
-    clearTenant: "Quitar filtro de empresa",
+    clearTenant: "Quitar filtro de cuenta",
     filterAction: "Acción",
     filterAll: "Todas",
   },
   tenants: {
-    title: "Empresas",
-    description: "Etapa y plan. Abre el Hub para salud y cobro.",
-    create: "Crear empresa",
+    title: "Cuentas",
+    description: "Etapa y plan. Abre la ficha para salud y cobro.",
+    create: "Crear cuenta",
     searchPlaceholder: "Buscar por nombre o identificador…",
     columns: {
-      name: "Empresa",
+      name: "Cuenta",
       plan: "Plan",
       stage: "Etapa",
       modules: "Complementos",
@@ -459,10 +493,10 @@ export const opsCopy = {
     modulesCell: (count: number, names: string) =>
       names ? `${count} · ${names}` : String(count),
     modulesMore: (extra: number) => ` +${extra}`,
-    empty: "No hay empresas.",
-    emptyFiltered: "Ninguna empresa coincide con el filtro.",
-    loading: "Cargando empresas…",
-    readOnly: "Solo lectura: no puedes crear ni mutar empresas.",
+    empty: "No hay cuentas.",
+    emptyFiltered: "Ninguna cuenta coincide con el filtro.",
+    loading: "Cargando cuentas…",
+    readOnly: "Solo lectura: no puedes crear ni mutar cuentas.",
     filterAccess: "Acceso",
     filterModule: "Complemento",
     filterAll: "Todos",
@@ -499,7 +533,7 @@ export const opsCopy = {
         : `${count} timbres fuera del paquete`,
   },
   create: {
-    title: "Crear empresa",
+    title: "Crear cuenta",
     description: "Alta SaaS + activación admin. Factura SaaS · no es CFDI.",
   },
 } as const;

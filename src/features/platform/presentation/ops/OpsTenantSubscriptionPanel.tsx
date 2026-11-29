@@ -73,7 +73,7 @@ export function OpsTenantSubscriptionPanel({
               <span className="ops-type-body font-medium ops-text">
                 {subscription.planName}
               </span>
-              <OpsBadge tone={subscriptionStatusTone(subscription.status)}>
+              <OpsBadge tone={subscriptionStatusTone(subscription.status)} status>
                 {getPlatformSubscriptionStatusLabel(subscription.status)}
               </OpsBadge>
             </div>

@@ -248,6 +248,11 @@ export function OpsManageSubscriptionSheet({
   const suggestedPlanCode = recommendOperationalPlanCode({ band: fleetBand });
   const suggestedPlanName = resolvePlanDisplayName(suggestedPlanCode, plans);
 
+  const statusEffect =
+    status === "past_due"
+      ? copy.statusEffects.past_due[tenant?.status ?? "active"]
+      : copy.statusEffects[status];
+
   const modulesToRevoke = preview?.modulesToRevoke ?? [];
   const showRevokePreview =
     Boolean(preview?.losesOperationalMotriz) || modulesToRevoke.length > 0;
@@ -297,7 +302,7 @@ export function OpsManageSubscriptionSheet({
                 message={form.formState.errors.planCode?.message}
               />
               {fleetBand ? (
-                <p className="text-xs ops-text-muted">
+                <p className="ops-type-caption ops-text-muted">
                   {copy.fleetHint(
                     createCopy.fleetBands[fleetBand],
                     suggestedPlanName,
@@ -360,9 +365,9 @@ export function OpsManageSubscriptionSheet({
                   ))}
                 </OpsSelectContent>
               </OpsSelect>
-              {status && copy.statusEffects[status] ? (
-                <p className="text-xs ops-text-muted">
-                  {copy.statusEffects[status]}
+              {statusEffect ? (
+                <p className="ops-type-caption ops-text-muted">
+                  {statusEffect}
                 </p>
               ) : null}
             </div>
@@ -388,12 +393,12 @@ export function OpsManageSubscriptionSheet({
           </div>
 
           {previewLoading ? (
-            <p className="text-xs ops-text-muted" role="status">
+            <p className="ops-type-caption ops-text-muted" role="status">
               {copy.loadingPreview}
             </p>
           ) : null}
           {previewError ? (
-            <p className="text-xs ops-text-danger" role="alert">
+            <p className="ops-type-caption ops-text-danger" role="alert">
               {copy.previewError}: {previewError}
             </p>
           ) : null}
@@ -402,7 +407,7 @@ export function OpsManageSubscriptionSheet({
               className="space-y-2 rounded-md border ops-border p-3"
               data-testid="ops-subscription-revoke-preview"
             >
-              <p className="text-xs font-medium ops-text-muted">
+              <p className="ops-type-caption font-medium ops-text-muted">
                 {copy.modulesToRevoke}
               </p>
               <p className="text-sm ops-text">
@@ -413,12 +418,12 @@ export function OpsManageSubscriptionSheet({
                   : copy.none}
               </p>
               {modulesToRevoke.length > 0 ? (
-                <p className="text-xs ops-text-warn">{copy.periodBilledFull}</p>
+                <p className="ops-type-caption ops-text-warn">{copy.periodBilledFull}</p>
               ) : null}
               {preview.warnings.filter(
                 (w) => w !== "PERIOD_IN_PROGRESS_BILLED_FULL",
               ).length > 0 ? (
-                <ul className="space-y-1 text-xs ops-text-warn">
+                <ul className="space-y-1 ops-type-caption ops-text-warn">
                   {preview.warnings
                     .filter((w) => w !== "PERIOD_IN_PROGRESS_BILLED_FULL")
                     .map((w) => (
@@ -439,7 +444,7 @@ export function OpsManageSubscriptionSheet({
                 placeholder={copy.placeholders.notes}
                 {...form.register("notes")}
               />
-              <p className="text-xs ops-text-muted">{copy.notesHint}</p>
+              <p className="ops-type-caption ops-text-muted">{copy.notesHint}</p>
               <OpsFieldError
                 fieldId="ops-sub-notes"
                 message={form.formState.errors.notes?.message}
@@ -457,7 +462,7 @@ export function OpsManageSubscriptionSheet({
             >
               {copy.cancel}
             </OpsButton>
-            <OpsButton type="submit" disabled={upsertMutation.isPending}>
+            <OpsButton type="submit" loading={upsertMutation.isPending}>
               {upsertMutation.isPending ? copy.submitting : copy.submit}
             </OpsButton>
           </OpsSheetFooter>

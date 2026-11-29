@@ -149,7 +149,7 @@ describe("PlatformOpsDesignSystemPage", () => {
     expect(ledgers).toHaveLength(2);
     const scores = within(preview).getAllByTestId("ops-health-score");
     expect(scores.map((node) => node.textContent)).toEqual(
-      expect.arrayContaining(["40", "—"]),
+      expect.arrayContaining([expect.stringMatching(/^40/), "—"]),
     );
     expect(preview.querySelectorAll(".ops-health-signal")).toHaveLength(5);
     expect(preview.querySelector(".ops-health-signal .ops-quota-track")).toBeNull();
@@ -158,7 +158,7 @@ describe("PlatformOpsDesignSystemPage", () => {
     const fills = quotas
       .map((node) => node.querySelector("[data-ops-quota-fill]")?.getAttribute("data-ops-quota-fill"))
       .filter(Boolean);
-    expect(fills).toEqual(["lime", "ink", "warn", "danger"]);
+    expect(fills).toEqual(["ink", "ink", "warn", "danger"]);
     const branches = quotas.filter(
       (node) => node.getAttribute("data-ops-quota-kind") === "branches",
     );
@@ -237,6 +237,92 @@ describe("PlatformOpsDesignSystemPage", () => {
     expect(
       within(color).getByText("Marca de carga. No es texto y no anima."),
     ).toBeInTheDocument();
+  });
+
+  it("vitrina 0.2: bordes, -soft/-line, roles control/label, iconos, hint y no-texto", async () => {
+    authState.platformRole = "platform_owner";
+    const user = userEvent.setup();
+
+    renderWithTheme(
+      <OpsWrap>
+        <PlatformOpsDesignSystemPage />
+      </OpsWrap>,
+      { route: ["/platform/design-system"] },
+    );
+
+    await user.click(screen.getByTestId("ops-ds-nav-color"));
+    const color = screen.getByTestId("ops-ds-preview-root");
+    for (const token of [
+      "--ops-border-subtle",
+      "--ops-border-control",
+      "--ops-warn-soft",
+      "--ops-notice-line",
+    ]) {
+      expect(within(color).getByText(token)).toBeInTheDocument();
+    }
+    expect(color).not.toHaveTextContent(/Hairline 1px \(oficio GH\), inputs/);
+
+    await user.click(screen.getByTestId("ops-ds-nav-typography"));
+    const type = screen.getByTestId("ops-ds-preview-root");
+    expect(within(type).getByText(".ops-type-control")).toBeInTheDocument();
+    expect(within(type).getByText(".ops-type-label")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("ops-ds-nav-components"));
+    const comps = screen.getByTestId("ops-ds-preview-root");
+    expect(
+      within(comps).getByTestId("ops-ds-status-icons").querySelectorAll(
+        "[data-ops-status-icon]",
+      ),
+    ).toHaveLength(6);
+    expect(
+      within(comps)
+        .getByTestId("ops-ds-badge-status")
+        .querySelector('[data-ops-status-icon="trial"]'),
+    ).not.toBeNull();
+    expect(
+      within(comps).getAllByRole("button", {
+        name: opsCopy.glossary.hintAria("Saldo vencido"),
+      }),
+    ).toHaveLength(1);
+
+    await user.click(screen.getByTestId("ops-ds-nav-contrast"));
+    const control = screen.getByTestId(
+      "ops-ds-contrast-nontext-light-ops-border-control-ops-surface",
+    );
+    expect(control).toHaveAttribute("data-ops-contrast-pass", "true");
+    expect(
+      screen.getByTestId("ops-ds-contrast-nontext-dark-ops-warn-line-ops-warn-soft"),
+    ).toHaveAttribute("data-ops-contrast-pass", "true");
+    const skeletonPair = screen.getByTestId(
+      "ops-ds-contrast-decorative-light-ops-skeleton",
+    );
+    expect(skeletonPair).not.toHaveAttribute("data-ops-contrast-pass");
+    expect(skeletonPair).not.toHaveTextContent(/Pasa|Falla|min /);
+    expect(screen.getByTestId("ops-ds-contrast-light").style.background).toBe(
+      "var(--ops-surface)",
+    );
+  });
+
+  it("mounts preview overlays inside the preview theme root", async () => {
+    authState.platformRole = "platform_owner";
+    const user = userEvent.setup();
+
+    renderWithTheme(
+      <OpsWrap>
+        <PlatformOpsDesignSystemPage />
+      </OpsWrap>,
+      { route: ["/platform/design-system"] },
+    );
+
+    await user.click(screen.getByTestId("ops-ds-preview-dark"));
+    await user.click(screen.getByTestId("ops-ds-nav-components"));
+    const preview = screen.getByTestId("ops-ds-preview-root");
+    await user.click(
+      within(preview).getByRole("button", {
+        name: opsCopy.glossary.hintAria("Saldo vencido"),
+      }),
+    );
+    expect(preview).toContainElement(screen.getByTestId("ops-hint-content"));
   });
 
   it("F3 Components matrix covers forced hover/focus, outline, command empty", async () => {

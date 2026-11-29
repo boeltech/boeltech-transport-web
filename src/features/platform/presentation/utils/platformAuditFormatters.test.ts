@@ -72,10 +72,10 @@ describe("platformAuditFormatters", () => {
       ),
     ).toBe("Suscripción → activa (auto)");
     expect(getAuditActionLabel(PlatformAuditAction.TENANT_VIEWED)).toBe(
-      "Empresa consultada",
+      "Cuenta consultada",
     );
     expect(getAuditActionLabel(PlatformAuditAction.PLATFORM_PULSE_VIEWED)).toBe(
-      "Pulso consultado",
+      "Hoy consultado",
     );
     expect(
       getAuditActionLabel(

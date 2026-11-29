@@ -6,6 +6,7 @@ import { platformCopy } from "../copy/platformCopy";
 
 const previewTenantSubscription = vi.fn();
 const upsertMutateAsync = vi.fn();
+let subscriptionStatus = "paused";
 
 vi.mock("../../infrastructure/platformApi", () => ({
   platformApi: {
@@ -32,7 +33,7 @@ vi.mock("../../application/hooks/usePlatformBilling", () => ({
   usePlatformTenantSubscription: () => ({
     data: {
       planCode: "operacion_micro",
-      status: "paused",
+      status: subscriptionStatus,
       billingCycle: "monthly",
       trialEndsAt: null,
       notes: null,
@@ -73,6 +74,7 @@ const tenant = {
 describe("OpsManageSubscriptionSheet", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    subscriptionStatus = "paused";
     previewTenantSubscription.mockResolvedValue({
       currentStatus: "paused",
       targetStatus: "paused",
@@ -86,6 +88,27 @@ describe("OpsManageSubscriptionSheet", () => {
       effectiveAt: "2026-11-13T18:00:00.000Z",
     });
     upsertMutateAsync.mockResolvedValue({});
+  });
+
+  it.each([
+    ["active", "Sigue operando · cobro pendiente."],
+    ["suspended", "Acceso suspendido · cobro pendiente."],
+    ["cancelled", "Acceso cancelado · cobro pendiente."],
+  ] as const)("explains past_due according to access %s", (access, text) => {
+    subscriptionStatus = "past_due";
+    renderWithTheme(
+      <OpsManageSubscriptionSheet
+        tenant={{ ...tenant, status: access }}
+        open
+        onOpenChange={vi.fn()}
+      />,
+      { route: ["/platform/tenants/t1"] },
+    );
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+    if (access !== "active") {
+      expect(screen.queryByText(/sigue operando/i)).not.toBeInTheDocument();
+    }
   });
 
   it("shows modules_to_revoke + D7 copy when status loses motriz", async () => {

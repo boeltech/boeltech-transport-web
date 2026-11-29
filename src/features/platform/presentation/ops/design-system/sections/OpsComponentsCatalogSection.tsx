@@ -19,6 +19,7 @@ import {
   OpsDialogTitle,
   OpsFieldError,
   OpsFormErrors,
+  OpsHint,
   OpsInput,
   OpsLabel,
   OpsLifecycleSeal,
@@ -53,8 +54,20 @@ import {
   OpsTableRow,
   OpsTableStatus,
   OpsTextarea,
+  OPS_STATUS_ICON,
   type OpsButtonVariant,
+  type OpsStatusMeaning,
 } from "../../ui";
+import { opsCopy } from "../../opsCopy";
+
+const STATUS_MEANINGS: readonly { meaning: OpsStatusMeaning; label: string; icon: string }[] = [
+  { meaning: "ok", label: "Al corriente / activa", icon: "CircleCheck" },
+  { meaning: "trial", label: "Prueba", icon: "Clock" },
+  { meaning: "warn", label: "Atención / cobro pendiente", icon: "TriangleAlert" },
+  { meaning: "danger", label: "Suspendida / falló", icon: "OctagonX" },
+  { meaning: "neutral", label: "Neutro / sin dato", icon: "CircleDashed" },
+  { meaning: "notice", label: "Aviso", icon: "Info" },
+];
 
 function MatrixCaption({ children }: { children: ReactNode }) {
   return (
@@ -142,6 +155,14 @@ export function OpsComponentsCatalogSection() {
               </MatrixRow>
             </div>
           ))}
+          <MatrixRow label="cargando ≠ deshabilitado">
+            <OpsButton loading>Guardando</OpsButton>
+            <OpsButton disabled>Guardar</OpsButton>
+            <span className="ops-type-caption ops-text-muted">
+              Cargando conserva la variante + spinner + aria-busy; deshabilitado
+              se apaga.
+            </span>
+          </MatrixRow>
           <MatrixRow label="sizes">
             <OpsButton size="sm">Small</OpsButton>
             <OpsButton variant="primary" disabled>
@@ -155,8 +176,9 @@ export function OpsComponentsCatalogSection() {
         <OpsPanelHeader>
           <OpsPanelTitle>Badges & sellos</OpsPanelTitle>
           <OpsPanelDescription>
-            Pills metadata (tono suave + texto) · sellos lifecycle/plan. No chips
-            marketing.
+            Forma por significado (0.2 · POL-04): ok/warn/danger llevan icono
+            siempre; <code>status</code> lo agrega en badges de estado neutros o
+            de prueba. Fondo -soft + borde -line. No chips marketing.
           </OpsPanelDescription>
         </OpsPanelHeader>
         <OpsPanelBody className="space-y-3">
@@ -167,6 +189,44 @@ export function OpsComponentsCatalogSection() {
             <OpsBadge tone="ok">ok</OpsBadge>
             <OpsBadge tone="warn">warn</OpsBadge>
             <OpsBadge tone="danger">danger</OpsBadge>
+          </div>
+          <div
+            className="flex flex-wrap items-center gap-2"
+            data-testid="ops-ds-badge-status"
+          >
+            <OpsBadge tone="accent" status>
+              En prueba
+            </OpsBadge>
+            <OpsBadge tone="muted" status>
+              Sin dato
+            </OpsBadge>
+            <OpsBadge tone="muted" status="notice">
+              Aviso
+            </OpsBadge>
+            <OpsBadge tone="warn" status={false}>
+              warn sin icono (metadata)
+            </OpsBadge>
+          </div>
+          <div
+            className="grid gap-2 sm:grid-cols-3"
+            data-testid="ops-ds-status-icons"
+          >
+            {STATUS_MEANINGS.map(({ meaning, label, icon }) => {
+              const Icon = OPS_STATUS_ICON[meaning];
+              return (
+                <div
+                  key={meaning}
+                  className="ops-rounded ops-hairline flex items-center gap-2 p-2"
+                  data-ops-status-icon={meaning}
+                >
+                  <Icon className="h-4 w-4 ops-text" strokeWidth={2} aria-hidden />
+                  <span className="ops-type-label ops-text">{label}</span>
+                  <code className="ops-type-caption ops-text-muted ml-auto">
+                    {icon}
+                  </code>
+                </div>
+              );
+            })}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <OpsLifecycleSeal tone="ok">Activa</OpsLifecycleSeal>
@@ -194,14 +254,15 @@ export function OpsComponentsCatalogSection() {
         <OpsPanelHeader>
           <OpsPanelTitle>Formularios — matriz</OpsPanelTitle>
           <OpsPanelDescription>
-            Hairline idle · focus acero · placeholder muted · error · disabled ·
+            Campos en <code>--ops-bg-elevated</code> + <code>--ops-border-control</code>
+            (≥3:1) · label 13/500 en tinta · focus acero · error · disabled ·
             Select · FormErrors.
           </OpsPanelDescription>
         </OpsPanelHeader>
         <OpsPanelBody className="grid max-w-lg gap-4">
           <div className="space-y-1">
             <OpsLabel htmlFor="ops-ds-input">default</OpsLabel>
-            <OpsInput id="ops-ds-input" placeholder="Subdomain…" />
+            <OpsInput id="ops-ds-input" placeholder="Subdominio…" />
           </div>
           <div className="space-y-1">
             <OpsLabel htmlFor="ops-ds-focus">focus (forzado)</OpsLabel>
@@ -268,7 +329,7 @@ export function OpsComponentsCatalogSection() {
           <OpsPanelTitle>Checks · radios · switch · spinner</OpsPanelTitle>
           <OpsPanelDescription>
             Controles in-kit (craft A). No Checkbox/Switch ERP. Spinner inline +
-            bloque (= <code>--ops-skeleton</code>).
+            bloque (pista <code>--ops-border</code>).
           </OpsPanelDescription>
         </OpsPanelHeader>
         <OpsPanelBody className="space-y-4">
@@ -284,7 +345,7 @@ export function OpsComponentsCatalogSection() {
             <OpsRadio
               name="ops-ds-scope"
               value="tenant"
-              label="Empresa"
+              label="Cuenta"
               defaultChecked
             />
             <OpsRadio name="ops-ds-scope" value="plan" label="Plan" />
@@ -309,7 +370,7 @@ export function OpsComponentsCatalogSection() {
         <OpsPanelHeader>
           <OpsPanelTitle>Panel & tabla</OpsPanelTitle>
           <OpsPanelDescription>
-            Status-icon circular (✓/✗) a la izquierda · título/meta · menú ….
+            Icono por significado (D4) a la izquierda · título/meta · menú ….
             Densidad row 37 · hairline, no card elevada · sin barra danger gruesa.
           </OpsPanelDescription>
         </OpsPanelHeader>
@@ -359,15 +420,15 @@ export function OpsComponentsCatalogSection() {
               <OpsTableRow>
                 <OpsTableCell>
                   <div className="ops-table-cell-lead">
-                    <OpsTableStatus tone="warn" label="En curso" />
+                    <OpsTableStatus tone="warn" label="Por vencer" />
                     <OpsTablePrimary
-                      title="backfill-fleet"
-                      meta="branch · ops"
+                      title="INV-2026-09"
+                      meta="vence en 3 días"
                     />
                   </div>
                 </OpsTableCell>
                 <OpsTableCell>
-                  <OpsBadge tone="warn">En curso</OpsBadge>
+                  <OpsBadge tone="warn">Por vencer</OpsBadge>
                 </OpsTableCell>
                 <OpsTableCell>
                   <OpsTableEllipsis />
@@ -397,7 +458,7 @@ export function OpsComponentsCatalogSection() {
                 <OpsCommandEmpty>Sin resultados</OpsCommandEmpty>
                 <OpsCommandGroup heading="Navegación">
                   <OpsCommandItem value="hoy">Hoy</OpsCommandItem>
-                  <OpsCommandItem value="tenants">Empresas</OpsCommandItem>
+                  <OpsCommandItem value="tenants">Cuentas</OpsCommandItem>
                   <OpsCommandItem value="ar">Cobranza SaaS</OpsCommandItem>
                 </OpsCommandGroup>
               </OpsCommandList>
@@ -417,11 +478,38 @@ export function OpsComponentsCatalogSection() {
                 <OpsCommandEmpty>Sin resultados</OpsCommandEmpty>
                 <OpsCommandGroup heading="Navegación">
                   <OpsCommandItem value="hoy">Hoy</OpsCommandItem>
-                  <OpsCommandItem value="tenants">Empresas</OpsCommandItem>
+                  <OpsCommandItem value="tenants">Cuentas</OpsCommandItem>
                 </OpsCommandGroup>
               </OpsCommandList>
             </OpsCommand>
           </div>
+        </OpsPanelBody>
+      </OpsPanel>
+
+      <OpsPanel data-testid="ops-ds-matrix-hint">
+        <OpsPanelHeader>
+          <OpsPanelTitle>OpsHint — ayuda contextual</OpsPanelTitle>
+          <OpsPanelDescription>
+            Tooltip al pasar el mouse o enfocar; popover fijo al clic/tap;
+            Escape cierra. Va en toda etiqueta de KPI y término del glosario
+            (definiciones en <code>opsCopy.glossary</code>).
+          </OpsPanelDescription>
+        </OpsPanelHeader>
+        <OpsPanelBody className="flex flex-wrap items-center gap-4">
+          <span className="ops-type-label ops-text inline-flex items-center gap-0.5">
+            Ingreso recurrente mensual (MRR)
+            <OpsHint term="Ingreso recurrente mensual (MRR)">
+              {opsCopy.glossary.mrr}
+            </OpsHint>
+          </span>
+          <span className="ops-type-label ops-text inline-flex items-center gap-0.5">
+            Saldo vencido
+            <OpsHint term="Saldo vencido">{opsCopy.glossary.saldoVencido}</OpsHint>
+          </span>
+          <span className="ops-type-label ops-text inline-flex items-center gap-0.5">
+            Salud
+            <OpsHint term="Salud">{opsCopy.glossary.salud}</OpsHint>
+          </span>
         </OpsPanelBody>
       </OpsPanel>
 

@@ -102,12 +102,12 @@ export function OpsRegisterPaymentSheet({
             ) : (
               <div className="overflow-x-auto ops-rounded ops-hairline">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b text-xs ops-text-muted">
+                  <thead className="border-b ops-type-caption ops-text-muted">
                     <tr>
                       <th className="px-3 py-2 font-medium">
                         {copy.columns.period}
                       </th>
-                      <th className="px-2 py-2 font-medium">
+                      <th className="px-2 py-2 font-medium text-right">
                         {copy.columns.total}
                       </th>
                       <th className="px-2 py-2 font-medium">
@@ -124,7 +124,7 @@ export function OpsRegisterPaymentSheet({
                         <td className="px-3 py-2">
                           {formatBillingPeriodKey(invoice.periodKey)}
                         </td>
-                        <td className="px-2 py-2 tabular-nums">
+                        <td className="px-2 py-2 text-right tabular-nums">
                           {formatBillingPriceCents(invoice.totalCents)}
                         </td>
                         <td className="px-2 py-2 ops-text-muted">

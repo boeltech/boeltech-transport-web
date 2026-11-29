@@ -100,7 +100,7 @@ export function OpsUseInTenantSheet({
                   <li key={tenant.id}>
                     <button
                       type="button"
-                      className={`ops-rounded ops-hairline w-full px-2 py-1.5 text-left text-xs ${
+                      className={`ops-rounded ops-hairline w-full px-2 py-1.5 text-left ops-type-control ${
                         selected ? "ops-bg-accent" : "ops-bg-surface"
                       }`}
                       onClick={() => setSelectedId(tenant.id)}

@@ -180,7 +180,7 @@ export function OpsChargeSaasInvoiceStripeSheet({
                 ? formatBillingPriceCents(invoice.amountDueCents)
                 : "—"}
             </p>
-            <p className="text-xs ops-text-muted">{copy.amountHint}</p>
+            <p className="ops-type-caption ops-text-muted">{copy.amountHint}</p>
           </div>
 
           <div className="space-y-2">
@@ -211,7 +211,8 @@ export function OpsChargeSaasInvoiceStripeSheet({
           </OpsButton>
           <OpsButton
             type="button"
-            disabled={!canSubmit || busy}
+            disabled={!canSubmit}
+            loading={busy}
             onClick={() => void handleConfirm()}
           >
             {authenticating

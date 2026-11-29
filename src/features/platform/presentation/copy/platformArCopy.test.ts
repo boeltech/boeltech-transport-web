@@ -81,7 +81,7 @@ describe("platformCopy.ar views counts", () => {
 
   it("scopes the tenant card as subscription cargos, not freight CFDI", () => {
     const { card } = platformCopy.ar;
-    expect(card.description).toBe("Cargos de esta empresa · últimos 12 meses.");
+    expect(card.description).toBe("Cargos de esta cuenta · últimos 12 meses.");
     expect(card.viewAll).toBe("Ver todos en Cobros");
     expect(card.paidCaption).toBe("Cobrado");
     expect(card.description).not.toMatch(/CFDI|flete/i);

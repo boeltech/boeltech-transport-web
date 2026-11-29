@@ -104,7 +104,7 @@ export function OpsTenantModulesPanel({
                   <OpsMoneyTableHead>
                     {copy.columns.activatedAt}
                   </OpsMoneyTableHead>
-                  <OpsMoneyTableHead>{copy.columns.price}</OpsMoneyTableHead>
+                  <OpsMoneyTableHead amount>{copy.columns.price}</OpsMoneyTableHead>
                   {canMutate ? (
                     <OpsMoneyTableHead>{copy.columns.actions}</OpsMoneyTableHead>
                   ) : null}

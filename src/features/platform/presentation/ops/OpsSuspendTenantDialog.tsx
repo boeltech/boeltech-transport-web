@@ -291,7 +291,7 @@ export function OpsSuspendTenantDialog({
                 {suspendCopy.confirmationLabel}
               </OpsLabel>
               {tenant ? (
-                <p className="text-xs ops-text-muted">
+                <p className="ops-type-caption ops-text-muted">
                   {suspendCopy.confirmationHint(tenant.subdomain, tenant.name)}
                 </p>
               ) : null}
@@ -321,7 +321,8 @@ export function OpsSuspendTenantDialog({
               <OpsButton
                 type="submit"
                 variant="danger"
-                disabled={updateMutation.isPending || !confirmationMatches}
+                disabled={!confirmationMatches}
+                loading={updateMutation.isPending}
                 data-ops-tick={confirmationMatches ? "danger" : undefined}
               >
                 {copy?.confirm}
@@ -382,7 +383,7 @@ export function OpsSuspendTenantDialog({
                     ? "primary"
                     : "danger"
                 }
-                disabled={updateMutation.isPending}
+                loading={updateMutation.isPending}
               >
                 {copy?.confirm}
               </OpsButton>

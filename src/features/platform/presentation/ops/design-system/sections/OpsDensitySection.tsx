@@ -15,33 +15,33 @@ export function OpsDensitySection() {
           <OpsPanelTitle>Densidad / Espaciado</OpsPanelTitle>
           <OpsPanelDescription>
             Craft A · Primer denso: row 37, radius 3, hairline 1px antes que
-            sombra. Ladder: flat → Panel (surface) → elevated (sheets/CmdK).
+            sombra. Ladder: flat → Panel (surface) → elevated (sheets/CmdK, inputs).
           </OpsPanelDescription>
         </OpsPanelHeader>
         <OpsPanelBody className="space-y-4">
           <dl className="ops-type-caption grid gap-2 sm:grid-cols-2">
             <div>
-              <dt className="ops-text-muted">--ops-row-h</dt>
+              <dt className="ops-type-label ops-text">--ops-row-h</dt>
               <dd className="ops-text">37px (tablas / listas)</dd>
             </div>
             <div>
-              <dt className="ops-text-muted">Money row</dt>
+              <dt className="ops-type-label ops-text">Money row</dt>
               <dd className="ops-text">37px (= row-h)</dd>
             </div>
             <div>
-              <dt className="ops-text-muted">--ops-radius</dt>
+              <dt className="ops-type-label ops-text">--ops-radius</dt>
               <dd className="ops-text">3px (+2 dialog/cmdk)</dd>
             </div>
             <div>
-              <dt className="ops-text-muted">Chrome</dt>
+              <dt className="ops-type-label ops-text">Chrome</dt>
               <dd className="ops-text">topbar 42 · rail 168</dd>
             </div>
             <div>
-              <dt className="ops-text-muted">Button / Input</dt>
+              <dt className="ops-type-label ops-text">Button / Input</dt>
               <dd className="ops-text">h 34 (sm 30) / h 36</dd>
             </div>
             <div>
-              <dt className="ops-text-muted">Gaps toolbar</dt>
+              <dt className="ops-type-label ops-text">Gaps toolbar</dt>
               <dd className="ops-text">0.5–0.75rem · labels 0.25rem</dd>
             </div>
           </dl>
@@ -74,15 +74,6 @@ export function OpsDensitySection() {
             <OpsButton variant="ghost" size="sm">
               Ghost sm 30
             </OpsButton>
-            <span
-              className="ops-rounded ops-bg-accent inline-block"
-              style={{
-                width: "var(--ops-radius)",
-                height: "var(--ops-radius)",
-              }}
-              title="radius 3px"
-              aria-label="Muestra radius 3px"
-            />
           </div>
         </OpsPanelBody>
       </OpsPanel>

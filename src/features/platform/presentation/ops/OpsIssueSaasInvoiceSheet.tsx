@@ -182,7 +182,7 @@ export function OpsIssueSaasInvoiceSheet({
               </OpsSelectContent>
             </OpsSelect>
             {isDraft ? (
-              <p className="text-xs ops-text-muted">{copy.statusDraftHint}</p>
+              <p className="ops-type-caption ops-text-muted">{copy.statusDraftHint}</p>
             ) : null}
           </div>
 
@@ -220,13 +220,13 @@ export function OpsIssueSaasInvoiceSheet({
                     {formatBillingPriceCents(preview.totalCents)}
                   </dd>
                 </div>
-                <div className="flex justify-between gap-2 text-xs ops-text-muted">
+                <div className="flex justify-between gap-2 ops-type-caption ops-text-muted">
                   <dt>{copy.subtotal}</dt>
                   <dd className="tabular-nums">
                     {formatBillingPriceCents(preview.subtotalCents)}
                   </dd>
                 </div>
-                <div className="flex justify-between gap-2 text-xs ops-text-muted">
+                <div className="flex justify-between gap-2 ops-type-caption ops-text-muted">
                   <dt>{copy.iva}</dt>
                   <dd className="tabular-nums">
                     {formatBillingPriceCents(preview.ivaCents)}
@@ -236,7 +236,7 @@ export function OpsIssueSaasInvoiceSheet({
             ) : periodIsClosed ? (
               <OpsAlert tone="warn" title={copy.previewEmpty} />
             ) : (
-              <p className="ops-text-muted text-xs">{copy.previewHint}</p>
+              <p className="ops-text-muted ops-type-caption">{copy.previewHint}</p>
             )}
           </div>
 
@@ -250,7 +250,8 @@ export function OpsIssueSaasInvoiceSheet({
             </OpsButton>
             <OpsButton
               type="submit"
-              disabled={!periodIsClosed || issueMutation.isPending}
+              disabled={!periodIsClosed}
+              loading={issueMutation.isPending}
             >
               {issueMutation.isPending
                 ? isDraft

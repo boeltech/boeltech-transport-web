@@ -13,7 +13,7 @@ export function PlatformOpsRail({ pathname }: PlatformOpsRailProps) {
       aria-label="Navegación Ops"
     >
       <div className="flex h-[var(--ops-topbar-h)] items-center border-b ops-border px-3">
-        <OpsBrandMark showEnv />
+        <OpsBrandMark />
       </div>
       <PlatformOpsNav pathname={pathname} />
     </aside>

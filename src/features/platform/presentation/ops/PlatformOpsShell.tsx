@@ -49,7 +49,7 @@ function PlatformOpsShellLayout() {
     >
       <a
         href="#contenido-platform-ops"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 ops-bg-accent ops-rounded px-3 py-2 text-xs"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 ops-bg-accent ops-rounded px-3 py-2 ops-type-control"
       >
         Saltar al contenido
       </a>

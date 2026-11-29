@@ -14,6 +14,7 @@ import { usePlatformAuth } from "../../providers/PlatformAuthProvider";
 import { opsCopy } from "../opsCopy";
 import { OpsBadge } from "../ui/OpsBadge";
 import { OpsButton } from "../ui/OpsButton";
+import { OpsPortalContext } from "../ui/opsPortalContext";
 import {
   OpsPanel,
   OpsPanelBody,
@@ -59,14 +60,15 @@ const SECTIONS: readonly SectionConfig[] = [
     label: opsCopy.designSystem.sections.color,
     icon: Palette,
     description:
-      "Roles --ops-* · acero Mando · notice · neutros fríos · anti #0969DA",
+      "Roles --ops-* 0.2 · tres bordes · -soft/-line por tono · acero Mando · anti #0969DA",
     group: "Foundations",
   },
   {
     key: "typography",
     label: opsCopy.designSystem.sections.typography,
     icon: Type,
-    description: "IBM Plex Sans + Mono · display / title / body / caption",
+    description:
+      "IBM Plex Sans + Mono · display / title / body / control / label / caption",
     group: "Foundations",
   },
   {
@@ -80,7 +82,7 @@ const SECTIONS: readonly SectionConfig[] = [
     key: "contrast",
     label: opsCopy.designSystem.sections.contrast,
     icon: Contrast,
-    description: "AA medido light+dark · ratios calculados",
+    description: "AA medido light+dark · texto y no-texto (control, foco, -line)",
     group: "Foundations",
   },
   {
@@ -88,7 +90,7 @@ const SECTIONS: readonly SectionConfig[] = [
     label: opsCopy.designSystem.sections.components,
     icon: Layers,
     description:
-      "Matriz estados · outline/loading · checks · spinner · Command · overlays",
+      "Matriz estados · iconos por significado · badge status · inputs elevados · cargando vs deshabilitado · OpsHint · overlays",
     group: "Components",
   },
   {
@@ -96,7 +98,7 @@ const SECTIONS: readonly SectionConfig[] = [
     label: opsCopy.designSystem.sections.patterns,
     icon: LayoutTemplate,
     description:
-      "Inventario craft A · Hub/Hoy · Money · Empty/loading · Risk",
+      "Inventario craft A · Ficha/Hoy · Money · cupo 80/100 · Empty/loading · Risk",
     group: "Patterns",
   },
 ] as const;
@@ -116,6 +118,7 @@ function PreviewRoot({
   theme: PreviewTheme;
   children: ReactNode;
 }) {
+  const [portalEl, setPortalEl] = useState<HTMLElement | null>(null);
   return (
     <div
       className="platform-ops ops-rounded ops-hairline ops-bg space-y-4 p-4"
@@ -123,7 +126,11 @@ function PreviewRoot({
       data-testid="ops-ds-preview-root"
       data-ops-ds-preview={theme}
     >
-      {children}
+      {/* Overlays de la muestra se montan aquí para heredar el tema de la vista previa. */}
+      <OpsPortalContext.Provider value={portalEl}>
+        {children}
+      </OpsPortalContext.Provider>
+      <div id="ops-ds-preview-portal-root" ref={setPortalEl} />
     </div>
   );
 }

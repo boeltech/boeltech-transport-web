@@ -107,8 +107,8 @@ export function OpsAuditLogPage() {
 
       {targetTenantId ? (
         <div className="ops-rounded ops-hairline ops-bg-surface flex flex-wrap items-center justify-between gap-2 p-3">
-          <p className="text-xs ops-text">
-            Filtro empresa:{" "}
+          <p className="ops-type-caption ops-text">
+            Filtro cuenta:{" "}
             <span className="font-medium">
               {tenantFilterLabel ?? targetTenantId.slice(0, 8)}
             </span>

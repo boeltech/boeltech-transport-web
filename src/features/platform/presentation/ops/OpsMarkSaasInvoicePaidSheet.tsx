@@ -183,7 +183,8 @@ export function OpsMarkSaasInvoicePaidSheet({
             </OpsButton>
             <OpsButton
               type="submit"
-              disabled={!invoice || markMutation.isPending}
+              disabled={!invoice}
+              loading={markMutation.isPending}
             >
               {markMutation.isPending ? copy.submitting : copy.submit}
             </OpsButton>

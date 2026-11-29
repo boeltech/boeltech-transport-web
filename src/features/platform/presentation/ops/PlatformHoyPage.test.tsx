@@ -298,7 +298,7 @@ describe("PlatformHoyPage", () => {
     expect(planCell).toHaveTextContent(
       platformCopy.tenants.detail.subscription.statusLabels.trialing,
     );
-    expect(planCell?.textContent).not.toMatch(/Trial por vencer/);
+    expect(planCell?.textContent).not.toMatch(/Prueba por vencer/);
   });
 
   it("hides mutation buttons for platform_support and keeps view links", async () => {

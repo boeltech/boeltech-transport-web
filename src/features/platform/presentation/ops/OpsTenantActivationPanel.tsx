@@ -110,7 +110,7 @@ export function OpsTenantActivationPanel({
         <span className="ops-type-caption font-medium ops-text">
           {copy.title}
         </span>
-        <OpsBadge tone={activationStatusTone(status)}>
+        <OpsBadge tone={activationStatusTone(status)} status>
           {copy.statusLabels[status] ??
             ADMIN_ACTIVATION_STATUS_LABELS[status] ??
             status}
@@ -141,7 +141,7 @@ export function OpsTenantActivationPanel({
             <OpsPanelTitle>{copy.title}</OpsPanelTitle>
             <OpsPanelDescription>{copy.description}</OpsPanelDescription>
           </div>
-          <OpsBadge tone={activationStatusTone(status)}>
+          <OpsBadge tone={activationStatusTone(status)} status>
             {copy.statusLabels[status] ??
               ADMIN_ACTIVATION_STATUS_LABELS[status] ??
               status}

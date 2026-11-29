@@ -41,8 +41,8 @@ export function PlatformUsagePage() {
     <div data-testid="platform-usage-page" className="space-y-3">
       <div>
         <h1 className="ops-type-h2 ops-text m-0">{copy.title}</h1>
-        <p className="mt-1 max-w-xl text-xs ops-text-muted">{copy.description}</p>
-        <p className="mt-1 text-xs ops-text-muted">{copy.period(periodKey)}</p>
+        <p className="mt-1 max-w-xl ops-type-caption ops-text-muted">{copy.description}</p>
+        <p className="mt-1 ops-type-caption ops-text-muted">{copy.period(periodKey)}</p>
         <p className="mt-2 max-w-xl ops-type-caption ops-text-muted">
           {copy.motrizHelp}
         </p>
@@ -131,9 +131,9 @@ export function PlatformUsagePage() {
       <OpsPanel>
         <OpsPanelBody>
           {!selectedTenantId ? (
-            <p className="text-xs ops-text-muted">{copy.selectTenant}</p>
+            <p className="ops-type-caption ops-text-muted">{copy.selectTenant}</p>
           ) : (
-            <div className="space-y-1 text-xs">
+            <div className="space-y-1 ops-type-caption">
               <p className="ops-type-caption ops-text-muted">
                 {copy.columns.motrices}
               </p>

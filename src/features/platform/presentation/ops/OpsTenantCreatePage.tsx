@@ -57,7 +57,7 @@ const FLEET_BAND_NONE = "__none__";
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-wrap justify-between gap-2 text-xs">
+    <div className="flex flex-wrap justify-between gap-2 ops-type-caption">
       <span className="ops-text-muted">{label}</span>
       <span className="ops-text tabular-nums">{value}</span>
     </div>
@@ -252,14 +252,14 @@ export function OpsTenantCreatePage() {
         <div>
           <Link
             to="/platform/tenants"
-            className="text-xs ops-text-accent hover:underline"
+            className="ops-type-control ops-text-accent hover:underline"
           >
             ← {copy.back}
           </Link>
           <h1 className="mt-2 ops-type-h2 ops-text m-0">
             {opsCreate.title}
           </h1>
-          <p className="mt-1 max-w-xl text-xs ops-text-muted">
+          <p className="mt-1 max-w-xl ops-type-caption ops-text-muted">
             {opsCreate.description}
           </p>
         </div>
@@ -315,10 +315,10 @@ export function OpsTenantCreatePage() {
                     errors.subdomain?.message,
                   )}
                 />
-                <p className="text-[11px] ops-text-muted">
+                <p className="ops-type-caption ops-text-muted">
                   {copy.hints.subdomain}
                 </p>
-                <p className="text-[11px] font-medium ops-text-muted">
+                <p className="ops-type-caption font-medium ops-text-muted">
                   {copy.hints.subdomainPreview(normalizedSubdomain)}
                 </p>
                 <OpsFieldError
@@ -351,7 +351,7 @@ export function OpsTenantCreatePage() {
                     errors.adminEmail?.message,
                   )}
                 />
-                <p className="text-[11px] ops-text-muted">
+                <p className="ops-type-caption ops-text-muted">
                   {copy.hints.adminEmail}
                 </p>
                 <OpsFieldError
@@ -407,7 +407,7 @@ export function OpsTenantCreatePage() {
                     </OpsButton>
                   </div>
                 </div>
-                <p className="text-[11px] ops-text-muted">
+                <p className="ops-type-caption ops-text-muted">
                   {copy.hints.adminPassword}
                 </p>
                 <OpsFieldError
@@ -486,7 +486,7 @@ export function OpsTenantCreatePage() {
                     ))}
                   </OpsSelectContent>
                 </OpsSelect>
-                <p className="text-[11px] ops-text-muted">
+                <p className="ops-type-caption ops-text-muted">
                   {copy.hints.fleetBand}
                 </p>
               </div>
@@ -524,13 +524,13 @@ export function OpsTenantCreatePage() {
                   </OpsSelectContent>
                 </OpsSelect>
                 {plansLoading ? (
-                  <p className="text-[11px] ops-text-muted">
+                  <p className="ops-type-caption ops-text-muted">
                     {copy.plansLoading}
                   </p>
                 ) : !plans?.length ? (
-                  <p className="text-[11px] ops-text-danger">{copy.plansEmpty}</p>
+                  <p className="ops-type-caption ops-text-danger">{copy.plansEmpty}</p>
                 ) : (
-                  <p className="text-[11px] ops-text-muted">
+                  <p className="ops-type-caption ops-text-muted">
                     {copy.hints.planOverride}
                   </p>
                 )}
@@ -542,7 +542,7 @@ export function OpsTenantCreatePage() {
 
               {selectedPlan ? (
                 <div className="ops-rounded ops-hairline ops-bg-surface space-y-2 p-3">
-                  <p className="text-xs font-medium ops-text">
+                  <p className="ops-type-caption font-medium ops-text">
                     {copy.planPreview.title}
                   </p>
                   <p className="text-sm font-semibold ops-text">

@@ -79,8 +79,8 @@ export const platformCopy = {
     disabledToast: "MFA desactivado",
   },
   nav: {
-    dashboard: "Pulso",
-    tenants: "Empresas",
+    dashboard: "Hoy",
+    tenants: "Cuentas",
     ar: "Cobros",
     catalogs: "Catálogos globales",
     audit: "Historial",
@@ -89,49 +89,49 @@ export const platformCopy = {
     erpLink: `Ir a ${BRAND.productName}`,
   },
   pulse: {
-    title: "Pulso",
+    title: "Hoy",
     description:
-      "Cola de atención y KPIs del parque. Prioriza empresas en riesgo o trial por vencer.",
+      "Cola de atención e indicadores. Prioriza cuentas en riesgo o con prueba por vencer.",
     generatedAt: (iso: string) => `Generado ${iso}`,
     healthAsOf: (iso: string) => `Health actualizado ${iso}`,
     healthPending: "Health pendiente de primer refresh",
     kpis: {
-      mrr: "MRR",
+      mrr: "Ingreso recurrente mensual (MRR)",
       mrrHint: "Ingreso recurrente mensual estimado",
-      mrrAria: "Ver empresas",
-      cxcOverdue: "CxC vencida",
+      mrrAria: "Ver cuentas",
+      cxcOverdue: "Saldo vencido",
       cxcOverdueHint: "Saldo abierto vencido",
-      cxcOverdueAria: "Ver CxC vencida",
+      cxcOverdueAria: "Ver saldo vencido",
       atRisk: "En riesgo",
-      atRiskHint: "Empresas at-risk o score < 40",
-      atRiskAria: "Ver empresas en riesgo",
-      trials: "Trials activos",
+      atRiskHint: "Cuentas en riesgo o salud < 40",
+      atRiskAria: "Ver cuentas en riesgo",
+      trials: "Pruebas activas",
       trialsHint: "Suscripciones en prueba",
-      trialsAria: "Ver trials activos",
+      trialsAria: "Ver pruebas activas",
     },
     queue: {
       title: "Cola de atención",
-      description: "Empresas que requieren revisión hoy.",
+      description: "Cuentas que requieren revisión hoy.",
       empty: {
         title: "Sin pendientes",
-        description: "No hay empresas en la cola de atención.",
+        description: "No hay cuentas en la cola de atención.",
       },
       columns: {
-        tenant: "Empresa",
+        tenant: "Cuenta",
         stage: "Etapa",
         health: "Health",
         reasons: "Motivos",
       },
     },
     reasonCodes: {
-      health_below_threshold: "Health bajo",
-      cxc_overdue: "CxC vencida",
+      health_below_threshold: "Salud baja",
+      cxc_overdue: "Saldo vencido",
       past_due: "Cobro pendiente",
-      trial_ending: "Trial por vencer",
+      trial_ending: "Prueba por vencer",
       suspended: "Suspendida",
     } as Record<string, string>,
     error: {
-      title: "No se pudo cargar el Pulso",
+      title: "No se pudo cargar Hoy",
       description:
         "Revisa la conexión con la API de plataforma e intenta recargar la página.",
       retry: "Reintentar",
@@ -153,7 +153,7 @@ export const platformCopy = {
   health: {
     nullLabel: "—",
     scoreLabel: (score: number) => String(score),
-    breakdownTitle: "Salud de la empresa",
+    breakdownTitle: "Salud de la cuenta",
     breakdownDescription: "Señales ponderadas del último refresh (solo lectura).",
     asOf: (iso: string) => `Actualizado ${iso}`,
     pending: "Sin score aún (primer refresh pendiente).",
@@ -175,37 +175,37 @@ export const platformCopy = {
     title: "Panel de plataforma",
     description: `Indicadores del parque de clientes ${BRAND.productName}.`,
     cards: {
-      totalTenants: "Empresas registradas",
-      totalTenantsHint: "Empresas dadas de alta en plataforma",
-      activeTenants: "Empresas activas",
+      totalTenants: "Cuentas registradas",
+      totalTenantsHint: "Cuentas dadas de alta en plataforma",
+      activeTenants: "Cuentas activas",
       activeTenantsHint: "Sin suspensión de acceso",
-      suspendedTenants: "Empresas suspendidas",
+      suspendedTenants: "Cuentas suspendidas",
       suspendedTenantsHint: "Requieren revisión o reactivación",
       totalUsers: "Usuarios activos",
-      totalUsersHint: "Suma en todas las empresas",
+      totalUsersHint: "Suma en todas las cuentas",
       newTenants: "Altas últimos 30 días",
-      newTenantsHint: "Nuevas empresas en los últimos 30 días",
+      newTenantsHint: "Nuevas cuentas en los últimos 30 días",
     },
     plans: {
       title: "Distribución por plan",
-      description: "Cuántas empresas tiene asignado cada plan comercial.",
+      description: "Cuántas cuentas tiene asignado cada plan comercial.",
       columns: {
         plan: "Plan",
-        tenants: "Empresas",
+        tenants: "Cuentas",
         share: "Participación",
       },
       tenantCount: (count: number) =>
-        count === 1 ? "1 empresa" : `${count} empresas`,
+        count === 1 ? "1 cuenta" : `${count} cuentas`,
       empty: {
-        title: "Sin empresas con plan",
-        description: "Aún no hay empresas con plan comercial asignado.",
+        title: "Sin cuentas con plan",
+        description: "Aún no hay cuentas con plan comercial asignado.",
       },
     },
     quickLinks: {
       title: "Accesos rápidos",
       description: "Tareas frecuentes de la consola.",
       tenants: {
-        label: "Empresas",
+        label: "Cuentas",
         description: "Lista, alta y detalle.",
       },
       audit: {
@@ -225,13 +225,13 @@ export const platformCopy = {
   },
   tenants: {
     list: {
-      title: "Empresas",
-      description: "Consulta acceso, suscripción, etapa y health de cada empresa.",
-      entityLabelPlural: "empresas",
+      title: "Cuentas",
+      description: "Consulta acceso, suscripción, etapa y salud de cada cuenta.",
+      entityLabelPlural: "cuentas",
       searchPlaceholder: "Buscar por nombre o identificador…",
-      create: "Nueva empresa",
+      create: "Nueva cuenta",
       readOnlyHint:
-        "Tu rol es de soporte: puedes consultar empresas, pero no crear ni cambiar su estado.",
+        "Tu rol es de soporte: puedes consultar cuentas, pero no crear ni cambiar su estado.",
       readOnlyTitle: "Solo lectura",
       filters: {
         showFilters: "Filtros",
@@ -259,7 +259,7 @@ export const platformCopy = {
         healthChip: (label: string) => `Health: ${label}`,
       },
       columns: {
-        name: "Empresa",
+        name: "Cuenta",
         plan: "Plan",
         health: "Health",
         stage: "Etapa",
@@ -267,25 +267,25 @@ export const platformCopy = {
         commercial: "Suscripción",
       },
       commercialEmpty: "Sin suscripción",
-      openTenantAria: (name: string) => `Abrir empresa ${name}`,
+      openTenantAria: (name: string) => `Abrir cuenta ${name}`,
       empty: {
-        title: "Sin empresas",
-        description: "Crea la primera empresa desde aquí.",
+        title: "Sin cuentas",
+        description: "Crea la primera cuenta desde aquí.",
         searchTitle: "Sin coincidencias",
         searchDescription:
-          "No hay empresas que coincidan con la búsqueda o filtros actuales.",
+          "No hay cuentas que coincidan con la búsqueda o filtros actuales.",
       },
       refreshSuccess: "Lista actualizada",
     },
     detail: {
-      title: "Detalle de empresa",
-      back: "Volver a empresas",
+      title: "Detalle de cuenta",
+      back: "Volver a cuentas",
       notFound: {
-        title: "Empresa no encontrada",
-        description: "La empresa no existe o fue eliminada.",
+        title: "Cuenta no encontrada",
+        description: "La cuenta no existe o fue eliminada.",
       },
       loadError: {
-        title: "No se pudo cargar la empresa",
+        title: "No se pudo cargar la cuenta",
         description: "Revisa tu conexión e intenta de nuevo.",
         retry: "Reintentar",
       },
@@ -296,10 +296,10 @@ export const platformCopy = {
       },
       activity: {
         title: "Actividad reciente",
-        description: "Eventos de auditoría de esta empresa.",
+        description: "Eventos de auditoría de esta cuenta.",
         empty: {
           title: "Sin eventos",
-          description: "Aún no hay actividad registrada para esta empresa.",
+          description: "Aún no hay actividad registrada para esta cuenta.",
         },
         error: {
           title: "No se pudo cargar la actividad",
@@ -322,7 +322,7 @@ export const platformCopy = {
         planFallback: "Plan comercial",
         overview: "Datos de alta",
         usage: "Capacidad",
-        capacity: "Capacidad de la empresa",
+        capacity: "Capacidad de la cuenta",
         /** usage · branches; con granted (ADR-0095) muestra usage/granted. */
         capacitySummary: (
           users: number,
@@ -344,7 +344,7 @@ export const platformCopy = {
         plan: "Plan comercial",
         subscription: "Detalle del plan",
         stampUsage: "Consumo de timbres",
-        governance: "Estado de la empresa",
+        governance: "Estado de la cuenta",
         advanced: "Más detalle",
         advancedShow: "Ver detalle del plan",
         advancedHide: "Ocultar detalle del plan",
@@ -378,10 +378,10 @@ export const platformCopy = {
         statusHints: {
           pending: "El administrador aún no activó el acceso.",
           email_failed:
-            "La empresa quedó creada, pero el email no se envió. Reenvía la invitación.",
+            "La cuenta quedó creada, pero el email no se envió. Reenvía la invitación.",
           expired: "El enlace venció. Reenvía para emitir uno nuevo.",
           activated: "El administrador ya activó su acceso.",
-          none: "Empresa anterior al flujo de activación; sin fila de invite.",
+          none: "Cuenta anterior al flujo de activación; sin fila de invite.",
         } as Record<string, string>,
         resend: "Reenviar invitación",
         resending: "Reenviando…",
@@ -425,7 +425,7 @@ export const platformCopy = {
           `Etapa del ciclo de vida: ${stageLabel}. Síntesis secundaria; no sustituye Acceso ni Suscripción.`,
       },
       governance: {
-        title: "Estado de la empresa",
+        title: "Estado de la cuenta",
         helpLabel: "¿Por qué hay dos estados?",
         helpHide: "Ocultar explicación",
         helpBody:
@@ -489,10 +489,10 @@ export const platformCopy = {
         cargoHint: (unit: string, q: number) =>
           q === 1
             ? `${unit}/motriz · 1 motriz`
-            : `${unit}/motriz · ${q} motrizes`,
+            : `${unit}/motriz · ${q} motrices`,
         bolsaHint: (stampsPer: number, q: number) =>
           `Bolsa: ${stampsPer} × ${q}`,
-        labelCargo: "Cargo por motrizes",
+        labelCargo: "Cargo por motrices",
         labelUnit: "Precio por motriz",
         labelQuote: "Precio",
         labelLegacy: "Precio de lista",
@@ -516,7 +516,7 @@ export const platformCopy = {
           "En prueba: cupo de 15 timbres. Al pasar a Activa se restaura el paquete del plan.",
         trialExhaustedTitle: "Cupo de prueba agotado",
         trialExhaustedDescription:
-          "La empresa usó los 15 timbres de prueba. El timbrado está bloqueado hasta reactivar el plan.",
+          "La cuenta usó los 15 timbres de prueba. El timbrado está bloqueado hasta reactivar el plan.",
         trialExpiredTitle: "Periodo de prueba vencido",
         trialExpiredDescription:
           "La fecha de fin de prueba ya pasó. El timbrado está bloqueado hasta reactivar el plan.",
@@ -596,20 +596,20 @@ export const platformCopy = {
             title: "Consumo en seguimiento (70%)",
             description: (remaining: number) =>
               remaining <= 0
-                ? "La empresa alcanzó el umbral de seguimiento del paquete incluido."
+                ? "La cuenta alcanzó el umbral de seguimiento del paquete incluido."
                 : `≥70% del paquete. Quedan ${remaining} timbre${remaining === 1 ? "" : "s"} en el periodo.`,
           },
           warning: {
             title: "Paquete casi agotado (80%)",
             description: (remaining: number) =>
               remaining <= 0
-                ? "La empresa agotó el paquete incluido. Revisa la política de excedente o contacta a facturación."
+                ? "La cuenta agotó el paquete incluido. Revisa la política de excedente o contacta a facturación."
                 : `Quedan ${remaining} timbre${remaining === 1 ? "" : "s"} del paquete incluido.`,
           },
           exhausted: {
             title: "Paquete agotado (100%)",
             description:
-              "La empresa consumió el 100% de los timbres incluidos. Si permite excedente, puede seguir timbrando; el excedente se cobra por timbre adicional.",
+              "La cuenta consumió el 100% de los timbres incluidos. Si permite excedente, puede seguir timbrando; el excedente se cobra por timbre adicional.",
           },
         },
         exportCsv: "Descargar estimado",
@@ -659,13 +659,13 @@ export const platformCopy = {
         count === 1 ? "1 timbre" : `${count} timbres`,
     },
     create: {
-      title: "Nueva empresa",
+      title: "Nueva cuenta",
       description: "Alta con administrador inicial y plan comercial.",
-      back: "Volver a empresas",
+      back: "Volver a cuentas",
       sections: {
-        company: "Empresa",
+        company: "Cuenta",
         companyDescription:
-          "Datos que identifican a la empresa en la consola y en el sistema.",
+          "Datos que identifican a la cuenta en la consola y en el sistema.",
         admin: "Administrador inicial",
         adminDescription:
           "Usuario administrador que recibirá acceso al entorno recién creado.",
@@ -680,7 +680,7 @@ export const platformCopy = {
         adminPassword: "Contraseña inicial",
         adminFirstName: "Nombre",
         adminLastName: "Apellido",
-        fleetBand: "¿Cuántas unidades opera la empresa?",
+        fleetBand: "¿Cuántas unidades opera la cuenta?",
         fleetBandPlaceholder: "Opcional — tip de plan",
         fleetBandNone: "Sin declarar (default Micro)",
         plan: "Plan comercial",
@@ -736,7 +736,7 @@ export const platformCopy = {
       notice: {
         title: "Qué ocurre al crear",
         description:
-          "Se crea la empresa y se envía un enlace de activación al administrador. La contraseña no va en el correo: cópiala y entrégala por un canal seguro. El admin activa el acceso con el enlace y luego inicia sesión en el ERP.",
+          "Se crea la cuenta y se envía un enlace de activación al administrador. La contraseña no va en el correo: cópiala y entrégala por un canal seguro. El admin activa el acceso con el enlace y luego inicia sesión en el ERP.",
       },
       validation: {
         companyNameRequired: "El nombre comercial es requerido",
@@ -755,24 +755,24 @@ export const platformCopy = {
         adminLastNameRequired: "Apellido requerido",
         adminLastNameMax: "Máximo 100 caracteres",
         planRequired: "Selecciona un plan",
-        summaryTitle: "Revisa los datos de la empresa",
+        summaryTitle: "Revisa los datos de la cuenta",
       },
       cancel: "Cancelar",
-      submit: "Crear empresa",
-      submitting: "Creando empresa…",
-      success: "Empresa creada correctamente",
+      submit: "Crear cuenta",
+      submitting: "Creando cuenta…",
+      success: "Cuenta creada correctamente",
       successPending:
-        "Empresa creada. Se envió la invitación de activación al administrador.",
+        "Cuenta creada. Se envió la invitación de activación al administrador.",
       successEmailFailed:
-        "Empresa creada, pero no se pudo enviar el email de activación.",
+        "Cuenta creada, pero no se pudo enviar el email de activación.",
       successEmailFailedHint:
-        "Reenvía la invitación desde el detalle de la empresa.",
-      error: "No se pudo crear la empresa",
-      accessDenied: "No tienes permiso para crear empresas.",
+        "Reenvía la invitación desde el detalle de la cuenta.",
+      error: "No se pudo crear la cuenta",
+      accessDenied: "No tienes permiso para crear cuentas.",
     },
     manageSubscription: {
       title: "Gestionar suscripción",
-      description: "Cambia el plan y cómo puede operar esta empresa.",
+      description: "Cambia el plan y cómo puede operar esta cuenta.",
       fleetHint: (bandLabel: string, planName: string) =>
         `Con flota ${bandLabel}, suele encajar ${planName}. Puedes elegir otro.`,
       fields: {
@@ -790,7 +790,11 @@ export const platformCopy = {
       statusEffects: {
         trialing: "Puede operar en periodo de prueba.",
         active: "Puede operar con el plan.",
-        past_due: "Sigue operando · cobro pendiente.",
+        past_due: {
+          active: "Sigue operando · cobro pendiente.",
+          suspended: "Acceso suspendido · cobro pendiente.",
+          cancelled: "Acceso cancelado · cobro pendiente.",
+        },
         paused: "No puede operar.",
         canceled: "No puede operar.",
       },
@@ -810,15 +814,15 @@ export const platformCopy = {
       none: "Ninguno",
     },
     suspend: {
-      suspendTitle: "Suspender empresa",
-      reactivateTitle: "Reactivar empresa",
+      suspendTitle: "Suspender cuenta",
+      reactivateTitle: "Reactivar cuenta",
       cancelTitle: "Cancelar cuenta (acceso)",
       suspendDescription:
         "Bloquea el inicio de sesión de todos los usuarios hasta reactivar. No cambia la suscripción ni los módulos.",
       suspendImpact:
-        "Impacto: nadie de esta empresa podrá entrar al ERP hasta que la reactives. La factura SaaS y el saldo AR no se borran.",
+        "Impacto: nadie de esta cuenta podrá entrar al ERP hasta que la reactives. La factura SaaS y el saldo por cobrar no se borran.",
       reactivateDescription:
-        "Restaura el inicio de sesión. Si la suscripción está pausada o cancelada, la empresa podría seguir sin poder operar.",
+        "Restaura el inicio de sesión. Si la suscripción está pausada o cancelada, la cuenta podría seguir sin poder operar.",
       reactivatePastDueHint:
         "Hay saldo o cobro pendiente. Registra el pago SaaS antes de reactivar si la política lo exige.",
       reactivateRegisterPayment: "Registrar pago",
@@ -835,12 +839,12 @@ export const platformCopy = {
       },
       reasonDetailLabel: "Detalle del motivo",
       reasonDetailPlaceholder: "Describe el motivo (obligatorio si eliges Otro)",
-      confirmationLabel: "Escribe el identificador de la empresa para confirmar",
+      confirmationLabel: "Escribe el identificador de la cuenta para confirmar",
       confirmationHint: (subdomain: string, name: string) =>
         `Escribe «${subdomain}» o «${name}» exactamente.`,
       confirmationMismatch: "No suspendimos: el nombre no coincide.",
       confirmSuspend: "Confirmar suspensión",
-      confirmReactivate: "Reactivar empresa",
+      confirmReactivate: "Reactivar cuenta",
       confirmCancel: "Confirmar cancelación de acceso",
       cancel: "Cancelar",
       success: "Acceso actualizado",
@@ -850,7 +854,7 @@ export const platformCopy = {
   catalogs: {
     title: "Catálogos globales",
     description:
-      "Actualiza las tablas oficiales SAT que usan todas las empresas (release kit).",
+      "Actualiza las tablas oficiales SAT que usan todas las cuentas (release kit).",
     entityLabelPlural: "catálogos",
     search: {
       placeholder: "Buscar por nombre o código…",
@@ -908,7 +912,7 @@ export const platformCopy = {
     description: "Cambios de operadores y del sistema.",
     entityLabelPlural: "eventos",
     tenantFilter: {
-      title: "Filtrando por empresa",
+      title: "Filtrando por cuenta",
       description: (tenantName: string) =>
         `Mostrando solo eventos de ${tenantName}.`,
       clear: "Ver todos los eventos",
@@ -924,7 +928,7 @@ export const platformCopy = {
       dateFrom: "Desde",
       dateTo: "Hasta",
       applyDates: "Aplicar fechas",
-      tenantChip: (label: string) => `Empresa: ${label}`,
+      tenantChip: (label: string) => `Cuenta: ${label}`,
       actionChip: (label: string) => `Acción: ${label}`,
       dateFromChip: (label: string) => `Desde: ${label}`,
       dateToChip: (label: string) => `Hasta: ${label}`,
@@ -934,12 +938,12 @@ export const platformCopy = {
       date: "Fecha",
       operator: "Quién",
       action: "Qué",
-      tenant: "Empresa",
+      tenant: "Cuenta",
       details: "Detalle",
     },
     actions: {
-      tenant_created: "Empresa creada",
-      tenant_status_changed: "Acceso de empresa",
+      tenant_created: "Cuenta creada",
+      tenant_status_changed: "Acceso de cuenta",
       tenant_plan_assigned: "Plan asignado",
       tenant_fleet_declared: "Flota declarada",
       tenant_self_serve_registered: "Alta pública",
@@ -961,8 +965,8 @@ export const platformCopy = {
       saas_stripe_charge_failed: "Cobro con tarjeta rechazado",
       saas_stripe_charge_requires_action: "Cobro requiere autenticación",
       tenant_approval_policies_viewed: "Reglas de autorización consultadas",
-      tenant_viewed: "Empresa consultada",
-      tenant_health_viewed: "Salud de empresa consultada",
+      tenant_viewed: "Cuenta consultada",
+      tenant_health_viewed: "Salud de cuenta consultada",
       tenant_usage_viewed: "Uso consultado",
       tenant_subscription_viewed: "Suscripción consultada",
       tenant_q_fact_viewed: "Diagnóstico de facturación consultado",
@@ -971,9 +975,9 @@ export const platformCopy = {
       tenant_saas_invoices_viewed: "Cobros consultados",
       tenant_saas_invoice_viewed: "Cobro consultado",
       tenant_payment_methods_viewed: "Métodos de pago consultados",
-      tenants_listed: "Listado de empresas consultado",
+      tenants_listed: "Listado de cuentas consultado",
       platform_metrics_viewed: "Métricas consultadas",
-      platform_pulse_viewed: "Pulso consultado",
+      platform_pulse_viewed: "Hoy consultado",
       platform_ar_listed: "Cobranza consultada",
       platform_ar_close_run_viewed: "Cierre de mes consultado",
       platform_ar_charge_run_viewed: "Cobro automático consultado",
@@ -984,10 +988,10 @@ export const platformCopy = {
     },
     systemOperator: "Sistema",
     selfServeOperator: "Alta pública",
-    unknownTenant: "Empresa desconocida",
+    unknownTenant: "Cuenta desconocida",
     noDetail: "Sin detalle",
     viewTenantAudit: "Historial",
-    openTenantAria: (name: string) => `Abrir empresa ${name}`,
+    openTenantAria: (name: string) => `Abrir cuenta ${name}`,
     empty: {
       title: "Sin eventos",
       description: "No hay registros con los filtros actuales.",
@@ -1120,7 +1124,7 @@ export const platformCopy = {
     entityLabelPlural: "cobros",
     navHint: "Cobros",
     columns: {
-      tenant: "Empresa",
+      tenant: "Cuenta",
       period: "Mes",
       status: "Estado",
       total: "Monto",
@@ -1150,7 +1154,7 @@ export const platformCopy = {
       autoHint: "Emitido solo al cerrar el mes",
     },
     skipReasons: {
-      NOT_CUSTOMER: "No es una empresa de clientes",
+      NOT_CUSTOMER: "No es una cuenta de cliente",
       SUB_NOT_ELIGIBLE:
         "La suscripción no se cobra (prueba, pausada o cancelada)",
       NO_CUT: "No hay corte de este mes",
@@ -1256,7 +1260,7 @@ export const platformCopy = {
       emptyTitle: "Sin excepciones",
       emptyDescription: "No hay excepciones accionables con los filtros actuales.",
       columns: {
-        tenant: "Empresa",
+        tenant: "Cuenta",
         reason: "Motivo",
         amount: "Monto",
         actions: "Acciones",
@@ -1271,12 +1275,12 @@ export const platformCopy = {
       periodChip: (label: string) => `Mes: ${label}`,
       minDaysOverdue: "Días de atraso mín.",
       overdueNone: "Sin mínimo",
-      tenant: "Empresa",
-      tenantPlaceholder: "Buscar empresa…",
-      tenantEmpty: "No hay empresas con ese nombre",
-      tenantClear: "Quitar filtro de empresa",
+      tenant: "Cuenta",
+      tenantPlaceholder: "Buscar cuenta…",
+      tenantEmpty: "No hay cuentas con ese nombre",
+      tenantClear: "Quitar filtro de cuenta",
       tenantSearching: "Buscando…",
-      tenantChip: (label: string) => `Empresa: ${label}`,
+      tenantChip: (label: string) => `Cuenta: ${label}`,
     },
     actions: {
       issue: "Nuevo cobro",
@@ -1287,7 +1291,7 @@ export const platformCopy = {
       markPaid: "Registrar pago",
       chargeStripe: "Cobrar con Stripe",
       void: "Anular",
-      viewTenant: "Ver empresa",
+      viewTenant: "Ver cuenta",
       viewAr: "Ver en Cobros",
       menuAria: "Acciones del cobro",
     },
@@ -1305,7 +1309,7 @@ export const platformCopy = {
     refreshAria: "Actualizar lista",
     card: {
       title: "Cobros",
-      description: "Cargos de esta empresa · últimos 12 meses.",
+      description: "Cargos de esta cuenta · últimos 12 meses.",
       loading: "Cargando…",
       emptyTitle: "Sin cobros",
       empty: "Aún no hay cobros emitidos.",
@@ -1334,17 +1338,17 @@ export const platformCopy = {
       cardMissing: "Sin tarjeta",
       cardLoading: "Tarjeta…",
       chargeNeedsCard:
-        "La empresa no tiene tarjeta guardada para cargos de suscripción. Pídele que la agregue en Ajustes → Suscripción.",
+        "La cuenta no tiene tarjeta guardada para cargos de suscripción. Pídele que la agregue en Ajustes → Suscripción.",
     },
     chargeStripe: {
       title: "Cobrar con Stripe",
       description:
-        "Cargo de suscripción SaaS Boeltech a la tarjeta guardada de la empresa. No es un cobro de flete ni CFDI de viaje.",
+        "Cargo de suscripción SaaS Boeltech a la tarjeta guardada de la cuenta. No es un cobro de flete ni CFDI de viaje.",
       amountLabel: "Monto a cobrar",
       amountHint: "Igual al saldo pendiente del cobro (no editable).",
       cardLabel: "Tarjeta",
       cardMissing:
-        "Sin tarjeta predeterminada. No se puede cobrar hasta que la empresa guarde un método de pago.",
+        "Sin tarjeta predeterminada. No se puede cobrar hasta que la cuenta guarde un método de pago.",
       cancel: "Cancelar",
       submit: "Confirmar cobro",
       submitting: "Cobrando…",

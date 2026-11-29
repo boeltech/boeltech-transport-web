@@ -135,7 +135,8 @@ export function OpsVoidSaasInvoiceDialog({
             <OpsButton
               type="submit"
               variant="danger"
-              disabled={!invoice || voidMutation.isPending}
+              disabled={!invoice}
+              loading={voidMutation.isPending}
             >
               {voidMutation.isPending ? copy.cancelling : copy.confirm}
             </OpsButton>

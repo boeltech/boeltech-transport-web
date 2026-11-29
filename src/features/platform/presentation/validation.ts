@@ -109,7 +109,7 @@ export const typedSuspendPlatformTenantSchema = z
     confirmation: z
       .string()
       .trim()
-      .min(1, "Escribe el identificador de la empresa para confirmar"),
+      .min(1, "Escribe el identificador de la cuenta para confirmar"),
   })
   .superRefine((data, ctx) => {
     if (data.reasonCode === "other" && !data.reasonDetail?.trim()) {

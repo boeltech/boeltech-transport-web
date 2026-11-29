@@ -119,6 +119,7 @@ export function OpsTenantUsagePanel({
                 <OpsQuotaLine
                   kind="stamps"
                   label={opsCopy.quota.stamps}
+                  hint={opsCopy.glossary.timbres}
                   used={stampsUsed}
                   included={includedStamps}
                 />

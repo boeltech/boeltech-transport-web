@@ -171,7 +171,8 @@ function RemoveAddonBody({
         <OpsButton
           type="button"
           variant="danger"
-          disabled={previewLoading || mutation.isPending}
+          disabled={previewLoading}
+          loading={mutation.isPending}
           onClick={() => void handleConfirm()}
         >
           {mutation.isPending ? copy.confirming : copy.confirm}

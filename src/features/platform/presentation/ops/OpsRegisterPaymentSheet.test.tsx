@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PlatformSaasInvoice } from "../../domain/entities";
@@ -7,13 +8,14 @@ import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { opsCopy } from "./opsCopy";
 
 const mockInvoices = vi.fn();
+const mockMarkPending = vi.hoisted(() => ({ value: false }));
 
 vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
   usePlatformTenantSaasInvoices: (...args: unknown[]) =>
     mockInvoices(...args),
   useMarkSaasInvoicePaid: () => ({
     mutateAsync: vi.fn(),
-    isPending: false,
+    isPending: mockMarkPending.value,
   }),
 }));
 
@@ -72,6 +74,34 @@ describe("OpsRegisterPaymentSheet", () => {
     expect(
       screen.getByRole("button", { name: opsCopy.registerPayment.select }),
     ).toBeInTheDocument();
+  });
+
+  it("alinea «Total» y su importe a la derecha", () => {
+    mockInvoices.mockReturnValue({ data: [openInvoice], isLoading: false });
+
+    renderSheet();
+
+    const header = screen.getByRole("columnheader", {
+      name: opsCopy.registerPayment.columns.total,
+    });
+    expect(header).toHaveClass("text-right");
+    const row = screen.getAllByRole("row")[1];
+    expect(row.querySelectorAll("td")[1]).toHaveClass("text-right");
+  });
+
+  it("el envío en curso usa loading, no un botón apagado (D6)", async () => {
+    mockInvoices.mockReturnValue({ data: [openInvoice], isLoading: false });
+    mockMarkPending.value = true;
+
+    renderSheet();
+    await userEvent.click(
+      screen.getByRole("button", { name: opsCopy.registerPayment.select }),
+    );
+
+    const submit = document.querySelector('button[type="submit"]');
+    expect(submit).toHaveAttribute("data-loading", "true");
+    expect(submit).toHaveAttribute("aria-busy", "true");
+    mockMarkPending.value = false;
   });
 
   it("shows empty state when no open invoices", () => {

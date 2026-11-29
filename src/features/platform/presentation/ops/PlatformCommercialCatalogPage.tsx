@@ -63,8 +63,8 @@ export function PlatformCommercialCatalogPage() {
     <div data-testid="platform-commercial-catalog" className="space-y-3">
       <div>
         <h1 className="ops-type-h2 ops-text m-0">{copy.title}</h1>
-        <p className="mt-1 max-w-xl text-xs ops-text-muted">{copy.description}</p>
-        <p className="mt-1 text-xs ops-text-warn">{copy.pricePending}</p>
+        <p className="mt-1 max-w-xl ops-type-caption ops-text-muted">{copy.description}</p>
+        <p className="mt-1 ops-type-caption ops-text-warn">{copy.pricePending}</p>
       </div>
 
       <div
@@ -183,13 +183,13 @@ export function PlatformCommercialCatalogPage() {
                       {count > 0 ? (
                         <Link
                           to={filterHref}
-                          className="text-xs ops-text-accent hover:underline"
+                          className="ops-type-caption ops-text-accent hover:underline"
                           data-testid={`ops-catalog-active-tenants-${mod.code}`}
                         >
                           {copy.activeTenantsLink(count)}
                         </Link>
                       ) : (
-                        <span className="ops-text-muted text-xs">
+                        <span className="ops-text-muted ops-type-caption">
                           {copy.activeTenantsEmpty}
                         </span>
                       )}
@@ -252,7 +252,7 @@ export function PlatformCommercialCatalogPage() {
 
       <Link
         to="/platform/catalogs"
-        className="inline-flex text-xs ops-text-accent hover:underline"
+        className="inline-flex ops-type-caption ops-text-accent hover:underline"
       >
         {copy.satLink}
       </Link>

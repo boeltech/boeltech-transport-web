@@ -193,10 +193,10 @@ export function OpsChangePlanSheet({
           </div>
 
           {previewLoading ? (
-            <p className="text-xs ops-text-muted">{copy.loadingPreview}</p>
+            <p className="ops-type-caption ops-text-muted">{copy.loadingPreview}</p>
           ) : null}
           {previewError ? (
-            <p className="text-xs ops-text-danger" role="alert">
+            <p className="ops-type-caption ops-text-danger" role="alert">
               {copy.previewError}: {previewError}
             </p>
           ) : null}
@@ -215,7 +215,7 @@ export function OpsChangePlanSheet({
                 {formatPreviewPriceEstimate(preview.priceEstimate)}
               </p>
               <div>
-                <p className="text-xs font-medium ops-text-muted">
+                <p className="ops-type-caption font-medium ops-text-muted">
                   {copy.modulesGained}
                 </p>
                 <p>
@@ -225,7 +225,7 @@ export function OpsChangePlanSheet({
                 </p>
               </div>
               <div>
-                <p className="text-xs font-medium ops-text-muted">
+                <p className="ops-type-caption font-medium ops-text-muted">
                   {copy.modulesLost}
                 </p>
                 <p>
@@ -235,10 +235,10 @@ export function OpsChangePlanSheet({
                 </p>
               </div>
               <div className="space-y-1">
-                <p className="text-xs font-medium ops-text-muted">
+                <p className="ops-type-caption font-medium ops-text-muted">
                   {copy.capacity.title}
                 </p>
-                <ul className="space-y-0.5 text-xs">
+                <ul className="space-y-0.5 ops-type-caption">
                   <li>
                     {copy.capacity.maxUsers}:{" "}
                     {formatCapacityMetric(preview.capacityDelta.maxUsers)}
@@ -258,7 +258,7 @@ export function OpsChangePlanSheet({
                 </ul>
               </div>
               {preview.warnings.length > 0 ? (
-                <ul className="space-y-1 text-xs ops-text-warn">
+                <ul className="space-y-1 ops-type-caption ops-text-warn">
                   {preview.warnings.map((w) => (
                     <li key={w}>{previewWarningLabel(w)}</li>
                   ))}
@@ -297,12 +297,8 @@ export function OpsChangePlanSheet({
             </OpsButton>
             <OpsButton
               type="submit"
-              disabled={
-                !preview ||
-                previewLoading ||
-                Boolean(previewError) ||
-                assignMutation.isPending
-              }
+              disabled={!preview || previewLoading || Boolean(previewError)}
+              loading={assignMutation.isPending}
             >
               {copy.apply}
             </OpsButton>
