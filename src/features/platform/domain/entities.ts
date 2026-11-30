@@ -148,6 +148,10 @@ export interface PlatformTenantListItem {
   activeModuleCount: number;
   /** Direct active module codes, ORDER BY activated_at ASC, module_code ASC. */
   activeModuleCodes: string[];
+  /** PLT-0001 (aditivo): cuenta dueña de esta suscripción. */
+  account?: { id: string; displayName: string | null } | null;
+  /** PLT-0001 (aditivo): producto de la suscripción. */
+  productCode?: string;
 }
 
 /** Derived admin-activation status from platform GET/POST tenants (ADR-0073). */

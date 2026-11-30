@@ -215,6 +215,12 @@ export const opsCopy = {
         suspended: "Acceso suspendido · cobro pendiente",
         cancelled: "Acceso cancelado · cobro pendiente",
       },
+      /**
+       * Fecha de referencia de gracia (inicio de periodo + 14 días). El corte
+       * es manual: la fecha dice hasta cuándo, o desde cuándo ya venció.
+       */
+      graceUntil: (date: string) => `gracia hasta el ${date}`,
+      graceExpired: (date: string) => `gracia vencida el ${date}`,
     },
     tabs: {
       resumen: "Resumen",

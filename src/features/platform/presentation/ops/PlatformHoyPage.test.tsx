@@ -379,4 +379,131 @@ describe("PlatformHoyPage", () => {
       }),
     ).not.toBeInTheDocument();
   });
+  it("does not offer Suspender to an already suspended account in cobro pendiente", async () => {
+    const user = userEvent.setup();
+    mockUsePlatformPulse.mockReturnValue({
+      data: {
+        generatedAt: "2026-10-27T12:00:00.000Z",
+        healthAsOf: null,
+        kpis: {},
+        attentionQueue: [
+          {
+            tenantId: "t-susp",
+            name: "Morosa",
+            subdomain: "morosa",
+            lifecycleStage: "suspended",
+            healthScore: 20,
+            reasonCodes: ["past_due", "suspended"],
+            cxcOverdueCents: 90000,
+            subscriptionStatus: "past_due",
+            accessStatus: "suspended",
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
+
+    await user.click(
+      screen.getByRole("tab", {
+        name: new RegExp(opsCopy.hoy.chips.pastDue),
+      }),
+    );
+
+    const desktop = hoyDesktop();
+    expect(
+      within(desktop).getByRole("button", {
+        name: opsCopy.hoy.cta.registerPayment,
+      }),
+    ).toBeEnabled();
+    expect(
+      within(desktop).queryByRole("button", { name: opsCopy.hoy.cta.suspend }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(desktop).getByRole("button", { name: opsCopy.hoy.cta.reactivate }),
+    ).toBeEnabled();
+  });
+
+  it("gives every Hoy state an icon: reason badges, KPI and queue counts", async () => {
+    const user = userEvent.setup();
+    mockUsePlatformPulse.mockReturnValue({
+      data: {
+        generatedAt: "2026-10-27T12:00:00.000Z",
+        healthAsOf: null,
+        kpis: {},
+        attentionQueue: [
+          {
+            tenantId: "t1",
+            name: "Acme",
+            subdomain: "acme",
+            lifecycleStage: "active",
+            healthScore: 30,
+            reasonCodes: ["past_due", "health_below_threshold"],
+            cxcOverdueCents: 120000,
+            subscriptionStatus: "past_due",
+            accessStatus: "active",
+          },
+          {
+            tenantId: "t2",
+            name: "Cortada",
+            subdomain: "cortada",
+            lifecycleStage: "suspended",
+            healthScore: 10,
+            reasonCodes: ["suspended"],
+            cxcOverdueCents: 0,
+            subscriptionStatus: "canceled",
+            accessStatus: "suspended",
+          },
+          {
+            tenantId: "t3",
+            name: "Prueba",
+            subdomain: "prueba",
+            lifecycleStage: "trialing",
+            healthScore: 80,
+            reasonCodes: ["trial_ending", "codigo_nuevo"],
+            cxcOverdueCents: 0,
+            subscriptionStatus: "trialing",
+            accessStatus: "active",
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
+
+    const reasonIcon = (code: string) =>
+      hoyDesktop()
+        .querySelector(`[data-ops-reason="${code}"]`)
+        ?.getAttribute("data-ops-status-icon");
+
+    expect(reasonIcon("past_due")).toBe("warn");
+    expect(reasonIcon("health_below_threshold")).toBe("warn");
+
+    for (const id of ["mora", "suspended"]) {
+      const value = screen.getByTestId(`ops-kpi-value-${id}`);
+      expect(value.querySelector("svg.ops-status-icon")).not.toBeNull();
+    }
+    for (const id of ["past_due", "suspended"]) {
+      const chip = document.querySelector(`[data-ops-hoy-chip="${id}"]`);
+      expect(chip?.querySelector("svg.ops-status-icon")).not.toBeNull();
+    }
+
+    await user.click(
+      screen.getByRole("tab", { name: new RegExp(opsCopy.hoy.chips.suspended) }),
+    );
+    expect(reasonIcon("suspended")).toBe("danger");
+
+    await user.click(
+      screen.getByRole("tab", { name: new RegExp(opsCopy.hoy.chips.trial) }),
+    );
+    expect(reasonIcon("trial_ending")).toBe("trial");
+    expect(reasonIcon("codigo_nuevo")).toBe("neutral");
+  });
 });
+

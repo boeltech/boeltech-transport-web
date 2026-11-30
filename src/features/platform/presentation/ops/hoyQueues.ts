@@ -19,6 +19,18 @@ export function pickHoyLandingQueue(
   return "past_due";
 }
 
+/**
+ * Acceso ya cortado. Define la cola «Suspendidas» y, en «Cobro pendiente»,
+ * cambia Suspender por Reactivar.
+ */
+export function isHoyItemSuspended(item: PlatformPulseAttentionItem): boolean {
+  return (
+    item.accessStatus === "suspended" ||
+    item.lifecycleStage === "suspended" ||
+    item.reasonCodes.includes("suspended")
+  );
+}
+
 const ACTIVATION_STAGES = new Set(["prospect", "provisioning", "onboarding"]);
 
 export function filterHoyQueue(
@@ -48,12 +60,7 @@ export function filterHoyQueue(
           item.cxcOverdueCents > 0,
       );
     case "suspended":
-      return items.filter(
-        (item) =>
-          item.accessStatus === "suspended" ||
-          item.lifecycleStage === "suspended" ||
-          item.reasonCodes.includes("suspended"),
-      );
+      return items.filter(isHoyItemSuspended);
     default:
       return items;
   }

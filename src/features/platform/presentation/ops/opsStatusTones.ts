@@ -49,21 +49,6 @@ export function lifecycleStageTone(
 }
 
 /**
- * Un tick en la fila de empresas. Suspensión gana; past_due es atención.
- */
-export function tenantListTick(tenant: {
-  status: PlatformTenantStatusType;
-  lifecycleStage: PlatformLifecycleStageType;
-  subscriptionStatus: string | null;
-}): "warn" | "danger" | undefined {
-  if (tenant.status === PlatformTenantStatus.SUSPENDED) return "danger";
-  const seal = lifecycleStageSealTone(tenant.lifecycleStage);
-  if (seal === "danger") return "danger";
-  if (seal === "warn" || tenant.subscriptionStatus === "past_due") return "warn";
-  return undefined;
-}
-
-/**
  * Sello de etapa (ops-ds 0.2 · status-lifecycle). Trial y onboarding son tinta
  * (`Clock`); provisioning es neutro; at_risk es atención, no suspensión.
  */

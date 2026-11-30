@@ -129,6 +129,9 @@ export interface ApiPlatformTenantListItem {
   health_as_of?: string | null;
   active_module_count?: number;
   active_module_codes?: string[];
+  /** PLT-0001 (aditivo). */
+  account?: { id: string; display_name: string | null } | null;
+  product_code?: string;
 }
 
 export interface ApiPlatformPulse {
@@ -313,6 +316,13 @@ export const mapPlatformTenantListItem = (
   activeModuleCodes: Array.isArray(raw.active_module_codes)
     ? raw.active_module_codes
     : [],
+  account:
+    raw.account === undefined
+      ? undefined
+      : raw.account
+        ? { id: raw.account.id, displayName: raw.account.display_name ?? null }
+        : null,
+  productCode: raw.product_code,
 });
 
 export const mapAdminActivation = (

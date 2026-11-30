@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { OpsButton } from "../ui/OpsButton";
+import { OPS_STATUS_ICON } from "../ui/opsStatusIcons";
 import type { HoyQueueId } from "../hoyQueues";
 import { OpsEmptyState } from "./OpsEmptyState";
 import { OpsTableSkeleton } from "./OpsTableSkeleton";
@@ -40,7 +41,8 @@ export interface OpsHoyQueuesProps {
 }
 
 /**
- * Colas Hoy — contadores mono display (M5) + empty/error Ops.
+ * Colas Hoy — contadores mono display (M5) + empty/error Ops. Un contador con
+ * tono (mora → warn, suspendidas → danger) lleva icono de forma propia (POL-04).
  */
 export function OpsHoyQueues({
   chips,
@@ -79,6 +81,7 @@ export function OpsHoyQueues({
             !isLoading && numeric != null
               ? hoyCountTone(chip.id, numeric)
               : undefined;
+          const Icon = tone ? OPS_STATUS_ICON[tone] : null;
           return (
             <button
               key={chip.id}
@@ -93,6 +96,14 @@ export function OpsHoyQueues({
               className="ops-hoy-queue-chip"
               onClick={() => onQueueChange(chip.id)}
             >
+              {Icon ? (
+                <Icon
+                  className="ops-status-icon ops-hoy-queue-icon"
+                  data-count-tone={tone}
+                  strokeWidth={2}
+                  aria-hidden
+                />
+              ) : null}
               <span
                 className="ops-hoy-queue-count"
                 data-ops-hoy-count=""

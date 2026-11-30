@@ -19,6 +19,7 @@ import { opsCopy } from "./opsCopy";
 import {
   filterHoyQueue,
   HOY_QUEUE_ORDER,
+  isHoyItemSuspended,
   pickHoyLandingQueue,
   type HoyQueueId,
 } from "./hoyQueues";
@@ -26,7 +27,8 @@ import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsHoyQueues } from "./patterns/OpsHoyQueues";
 import { OpsKpiStrip, type OpsKpiCell } from "./patterns/OpsKpiStrip";
 import { OpsMoneyAmount } from "./patterns/OpsMoneyTable";
-import { OpsBadge } from "./ui/OpsBadge";
+import { OpsBadge, type OpsBadgeTone } from "./ui/OpsBadge";
+import type { OpsStatusMeaning } from "./ui/opsStatusIcons";
 import { OpsButton } from "./ui/OpsButton";
 import {
   OpsTable,
@@ -46,6 +48,38 @@ const QUEUE_LABEL: Record<HoyQueueId, string> = {
 
 function reasonLabel(code: string): string {
   return platformCopy.pulse.reasonCodes[code] ?? code;
+}
+
+/**
+ * Señal de Hoy → tono + icono (POL-04). Cobro y salud son atención; suspendida
+ * es riesgo; prueba por vencer es tinta (`Clock`). Un código sin mapear queda
+ * neutro (`CircleDashed`), nunca sin forma.
+ */
+const REASON_BADGE: Record<
+  string,
+  { tone: OpsBadgeTone; status: OpsStatusMeaning }
+> = {
+  past_due: { tone: "warn", status: "warn" },
+  cxc_overdue: { tone: "warn", status: "warn" },
+  health_below_threshold: { tone: "warn", status: "warn" },
+  suspended: { tone: "danger", status: "danger" },
+  trial_ending: { tone: "muted", status: "trial" },
+};
+
+function hoyReasonBadge(code: string): {
+  tone: OpsBadgeTone;
+  status: OpsStatusMeaning;
+} {
+  return REASON_BADGE[code] ?? { tone: "muted", status: "neutral" };
+}
+
+function HoyReasonBadge({ code }: { code: string }) {
+  const badge = hoyReasonBadge(code);
+  return (
+    <OpsBadge tone={badge.tone} status={badge.status} data-ops-reason={code}>
+      {reasonLabel(code)}
+    </OpsBadge>
+  );
 }
 
 function itemNeedsPaymentPush(item: PlatformPulseAttentionItem): boolean {
@@ -123,6 +157,9 @@ function HoyRowActions({
   onReactivate,
 }: HoyRowActionsProps) {
   const copy = opsCopy.hoy;
+  // Una cuenta suspendida también puede estar en «Cobro pendiente»: ahí se
+  // ofrece Reactivar, no Suspender.
+  const suspended = isHoyItemSuspended(item);
   return (
     <>
       {queue === "trial" ? (
@@ -147,12 +184,14 @@ function HoyRowActions({
           <OpsButton variant="primary" size="sm" onClick={onRegisterPayment}>
             {copy.cta.registerPayment}
           </OpsButton>
-          <OpsButton variant="ghost" size="sm" onClick={onSuspend}>
-            {copy.cta.suspend}
-          </OpsButton>
+          {suspended ? null : (
+            <OpsButton variant="ghost" size="sm" onClick={onSuspend}>
+              {copy.cta.suspend}
+            </OpsButton>
+          )}
         </>
       ) : null}
-      {canMutate && queue === "suspended" ? (
+      {canMutate && (queue === "suspended" || (queue === "past_due" && suspended)) ? (
         <OpsButton variant="primary" size="sm" onClick={onReactivate}>
           {copy.cta.reactivate}
         </OpsButton>
@@ -234,6 +273,7 @@ export function PlatformHoyPage() {
         value: loading ? "…" : formatCompactMora(moraCents),
         caption: loading ? "…" : copy.kpi.mora.caption(counts.past_due),
         tone: !loading && moraCents > 0 ? "warn" : undefined,
+        toneLabel: opsCopy.hub.semaphoreTones.warn,
       },
       {
         id: "suspended",
@@ -242,6 +282,7 @@ export function PlatformHoyPage() {
         value: loading ? "…" : counts.suspended,
         caption: copy.kpi.suspended.caption,
         tone: !loading && counts.suspended > 0 ? "danger" : undefined,
+        toneLabel: opsCopy.hub.semaphoreTones.danger,
       },
       {
         id: "activation",
@@ -354,9 +395,7 @@ export function PlatformHoyPage() {
                     <OpsTableCell>
                       <div className="flex flex-wrap gap-1">
                         {item.reasonCodes.slice(0, 2).map((code) => (
-                          <OpsBadge key={code} tone="muted">
-                            {reasonLabel(code)}
-                          </OpsBadge>
+                          <HoyReasonBadge key={code} code={code} />
                         ))}
                       </div>
                     </OpsTableCell>
@@ -431,9 +470,7 @@ export function PlatformHoyPage() {
                     {copy.columns.plan}: {planColumnLabel(item)}
                   </span>
                   {item.reasonCodes.slice(0, 2).map((code) => (
-                    <OpsBadge key={code} tone="muted">
-                      {reasonLabel(code)}
-                    </OpsBadge>
+                    <HoyReasonBadge key={code} code={code} />
                   ))}
                 </div>
                 <div className="ops-hoy-card-actions">
