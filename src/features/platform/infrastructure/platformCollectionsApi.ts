@@ -1,0 +1,204 @@
+import { apiClient, type ApiSingleResponse, type MappedPaginatedResult } from "@shared/api";
+import type {
+  PlatformArAging,
+  PlatformArCloseSummary,
+  PlatformArCounts,
+  PlatformArLastAttempt,
+  PlatformArNextAction,
+  PlatformCollectionRow,
+  PlatformCollectionsListParams,
+  PlatformFailureLabelKey,
+} from "../domain/collections";
+import { mapPlatformSaasArRow, type ApiPlatformSaasArRow } from "./mappers";
+
+/** Fila de /billing/ar con los aditivos de F2 (handoff-tec §C.5). Todos opcionales para tolerar la API anterior. */
+export interface ApiPlatformCollectionRow extends ApiPlatformSaasArRow {
+  folio?: string | null;
+  account?: { id: string; name: string } | null;
+  product_code?: string;
+  concept?: { period_key: string; plan_code: string; motrices: number | null; addons: string[] };
+  collection?: {
+    mode: "auto_stripe" | "manual";
+    has_payment_method: boolean;
+    last_attempt: {
+      outcome: PlatformArLastAttempt["outcome"];
+      failure_code: string | null;
+      failure_label_key: PlatformFailureLabelKey | null;
+      at: string;
+    } | null;
+  };
+  next_action?: PlatformArNextAction | null;
+}
+
+export interface ApiPlatformArCloseSummary {
+  period_key: string;
+  issuance: {
+    ran: boolean;
+    issued: number;
+    issued_at: string | null;
+    exceptions: Array<{ account: { id: string; name: string }; tenant_id: string; product_code: string; reason: string }>;
+  };
+  auto_charge: { charged: number; charged_cents: number; failed: number; requires_action: number; processing: number };
+  manual: { open: number; open_cents: number; accounts: Array<{ id: string; name: string }> };
+  carry_over_overdue: { invoices: number; cents: number; accounts: number };
+}
+
+export interface ApiPlatformArAging {
+  total_open_cents: number;
+  buckets: PlatformArAging["buckets"];
+}
+
+export interface ApiPlatformArCounts {
+  to_collect: number;
+  overdue: number;
+  exceptions: number;
+  exceptions_detail?: { auto_charge: number; issuance: number; issuance_period_key: string | null };
+  paid: number;
+  all: number;
+}
+
+export function mapPlatformCollectionRow(raw: ApiPlatformCollectionRow): PlatformCollectionRow {
+  const base = mapPlatformSaasArRow(raw);
+  const c = raw.collection;
+  return {
+    ...base,
+    folio: raw.folio ?? null,
+    account: raw.account ?? null,
+    productCode: raw.product_code ?? "tlamx",
+    concept: {
+      periodKey: raw.concept?.period_key ?? raw.period_key,
+      planCode: raw.concept?.plan_code ?? raw.plan_code,
+      motrices: raw.concept?.motrices ?? null,
+      addons: raw.concept?.addons ?? [],
+    },
+    collection: {
+      mode: c?.mode ?? "manual",
+      hasPaymentMethod: c?.has_payment_method ?? false,
+      lastAttempt: c?.last_attempt
+        ? {
+            outcome: c.last_attempt.outcome,
+            failureCode: c.last_attempt.failure_code,
+            failureLabelKey: c.last_attempt.failure_label_key,
+            at: c.last_attempt.at,
+          }
+        : null,
+    },
+    nextAction: raw.next_action ?? null,
+  };
+}
+
+export function mapPlatformArCloseSummary(raw: ApiPlatformArCloseSummary): PlatformArCloseSummary {
+  return {
+    periodKey: raw.period_key,
+    issuance: {
+      ran: raw.issuance.ran,
+      issued: raw.issuance.issued,
+      issuedAt: raw.issuance.issued_at,
+      exceptions: raw.issuance.exceptions.map((e) => ({
+        account: e.account,
+        tenantId: e.tenant_id,
+        productCode: e.product_code,
+        reason: e.reason,
+      })),
+    },
+    autoCharge: {
+      charged: raw.auto_charge.charged,
+      chargedCents: raw.auto_charge.charged_cents,
+      failed: raw.auto_charge.failed,
+      requiresAction: raw.auto_charge.requires_action,
+      processing: raw.auto_charge.processing,
+    },
+    manual: {
+      open: raw.manual.open,
+      openCents: raw.manual.open_cents,
+      accounts: raw.manual.accounts,
+    },
+    carryOverOverdue: { ...raw.carry_over_overdue },
+  };
+}
+
+export function mapPlatformArCounts(raw: ApiPlatformArCounts): PlatformArCounts {
+  return {
+    toCollect: raw.to_collect,
+    overdue: raw.overdue,
+    exceptions: raw.exceptions,
+    exceptionsDetail: {
+      autoCharge: raw.exceptions_detail?.auto_charge ?? raw.exceptions,
+      issuance: raw.exceptions_detail?.issuance ?? 0,
+      issuancePeriodKey: raw.exceptions_detail?.issuance_period_key ?? null,
+    },
+    paid: raw.paid,
+    all: raw.all,
+  };
+}
+
+const BASE = "/platform/billing/ar";
+
+/** Cobranza (pedido consola-hoy-y-cobranza F2). */
+export const platformCollectionsApi = {
+  list: async (
+    params: PlatformCollectionsListParams,
+  ): Promise<MappedPaginatedResult<PlatformCollectionRow>> => {
+    const query: Record<string, unknown> = {
+      view: params.view,
+      page: params.page ?? 1,
+      page_size: params.pageSize ?? 25,
+    };
+    if (params.periodKey) query.period_key = params.periodKey;
+    if (params.tenantId) query.tenant_id = params.tenantId;
+    if (params.product) query.product = params.product;
+    const response = await apiClient.get<{
+      data: ApiPlatformCollectionRow[];
+      pagination: { page: number; page_size: number; total: number };
+    }>(BASE, { params: query, authScope: "platform" });
+    const pageSize = response.pagination.page_size;
+    const total = response.pagination.total;
+    return {
+      data: response.data.map(mapPlatformCollectionRow),
+      pagination: {
+        page: response.pagination.page,
+        limit: pageSize,
+        total,
+        totalPages: pageSize > 0 ? Math.ceil(total / pageSize) : 0,
+      },
+    };
+  },
+
+  getCloseSummary: async (periodKey: string | null, product: string | null): Promise<PlatformArCloseSummary> => {
+    const params: Record<string, string> = {};
+    if (periodKey) params.period_key = periodKey;
+    if (product) params.product = product;
+    const response = await apiClient.get<ApiSingleResponse<ApiPlatformArCloseSummary>>(`${BASE}/close-summary`, {
+      params,
+      authScope: "platform",
+    });
+    return mapPlatformArCloseSummary(response.data);
+  },
+
+  getAging: async (product: string | null, tenantId: string | null): Promise<PlatformArAging> => {
+    const params: Record<string, string> = {};
+    if (product) params.product = product;
+    if (tenantId) params.tenant_id = tenantId;
+    const response = await apiClient.get<ApiSingleResponse<ApiPlatformArAging>>(`${BASE}/aging`, {
+      params,
+      authScope: "platform",
+    });
+    return { totalOpenCents: response.data.total_open_cents, buckets: response.data.buckets };
+  },
+
+  getCounts: async (filters: {
+    periodKey?: string;
+    tenantId?: string;
+    product: string | null;
+  }): Promise<PlatformArCounts> => {
+    const params: Record<string, string> = {};
+    if (filters.periodKey) params.period_key = filters.periodKey;
+    if (filters.tenantId) params.tenant_id = filters.tenantId;
+    if (filters.product) params.product = filters.product;
+    const response = await apiClient.get<ApiSingleResponse<ApiPlatformArCounts>>(`${BASE}/counts`, {
+      params,
+      authScope: "platform",
+    });
+    return mapPlatformArCounts(response.data);
+  },
+};

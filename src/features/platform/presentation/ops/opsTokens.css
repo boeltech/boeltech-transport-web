@@ -2357,3 +2357,166 @@
 }
 
 /* Cobranza (pedido consola-hoy-y-cobranza F2 · artboard Cobranza.dc.html) */
+.platform-ops .ops-collections-h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ops-fg);
+}
+.platform-ops .ops-collections-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0.875rem;
+  border-bottom: 1px solid var(--ops-border-subtle);
+}
+.platform-ops .ops-collections-panel-head > :first-child {
+  flex: 1 1 auto;
+}
+.platform-ops .ops-collections-month {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--ops-type-control-size);
+}
+.platform-ops .ops-collections-month-select {
+  height: 28px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--ops-border);
+  border-radius: var(--ops-radius);
+  background: var(--ops-bg-elevated);
+  color: var(--ops-fg);
+  font: inherit;
+}
+.platform-ops .ops-collections-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.platform-ops .ops-collections-steps > li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.75rem 0.875rem;
+  border-right: 1px solid var(--ops-border-subtle);
+}
+.platform-ops .ops-collections-steps > li:last-child {
+  border-right: none;
+}
+.platform-ops .ops-collections-step-title {
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--ops-fg);
+}
+.platform-ops .ops-collections-step-line {
+  font-size: 0.8125rem;
+  color: var(--ops-fg);
+}
+.platform-ops .ops-collections-step-meta {
+  font-size: 0.78125rem;
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-collections-link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ops-accent);
+  cursor: pointer;
+}
+.platform-ops .ops-collections-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.platform-ops .ops-collections-aging-bar {
+  display: flex;
+  height: 10px;
+  border-radius: var(--ops-radius);
+  overflow: hidden;
+  background: var(--ops-border-subtle);
+}
+.platform-ops .ops-collections-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--ops-border);
+}
+.platform-ops .ops-collections-table {
+  min-width: 960px;
+  border-collapse: collapse;
+}
+.platform-ops .ops-collections-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+.platform-ops .ops-collections-group td {
+  background: var(--ops-bg-elevated);
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+.platform-ops .ops-collections-menu {
+  position: relative;
+  display: inline-block;
+}
+.platform-ops .ops-collections-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem;
+  border: 1px solid var(--ops-border);
+  border-radius: var(--ops-radius);
+  background: var(--ops-bg-elevated);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+  text-align: left;
+}
+.platform-ops .ops-collections-menu-list > a,
+.platform-ops .ops-collections-menu-list > button {
+  display: block;
+  padding: 0.375rem 0.5rem;
+  border: none;
+  border-radius: var(--ops-radius);
+  background: none;
+  color: var(--ops-fg);
+  font-size: var(--ops-type-control-size);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.platform-ops .ops-collections-menu-list > a:hover,
+.platform-ops .ops-collections-menu-list > button:hover {
+  background: var(--ops-border-subtle);
+}
+.platform-ops .ops-collections-menu-list > [data-tone="danger"] {
+  color: var(--ops-danger);
+}
+.platform-ops .ops-collections-exception {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-top: 1px solid var(--ops-border-subtle);
+}
+@media (max-width: 47.99rem) {
+  .platform-ops .ops-collections-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .platform-ops .ops-collections-steps > li {
+    border-right: none;
+    border-bottom: 1px solid var(--ops-border-subtle);
+  }
+  .platform-ops .ops-collections-exception {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

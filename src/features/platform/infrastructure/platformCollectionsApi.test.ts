@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import {
+  mapPlatformArCloseSummary,
+  mapPlatformArCounts,
+  mapPlatformCollectionRow,
+  type ApiPlatformCollectionRow,
+} from "./platformCollectionsApi";
+
+const BASE: ApiPlatformCollectionRow = {
+  id: "inv-1",
+  tenant_id: "t-1",
+  subscription_id: null,
+  period_key: "2026-10",
+  period_start: "2026-10-01T06:00:00.000Z",
+  period_end: "2026-11-01T06:00:00.000Z",
+  status: "open",
+  currency: "MXN",
+  plan_code: "TALENTO",
+  stamps_included: 0,
+  stamps_used: 0,
+  stamps_overage: 0,
+  subtotal_cents: 190517,
+  tax_cents: 30483,
+  total_cents: 221000,
+  amount_due_cents: 221000,
+  amount_paid_cents: 0,
+  issued_at: "2026-11-01T12:00:00.000Z",
+  due_date: "2026-11-30T18:00:00.000Z",
+  paid_at: null,
+  voided_at: null,
+  void_reason: null,
+  notes: null,
+  days_overdue: 0,
+  origin: "auto_period_issue",
+  created_at: "2026-11-01T12:00:00.000Z",
+  updated_at: "2026-11-01T12:00:00.000Z",
+  tenant_name: "ruta57",
+  subdomain: "ruta57",
+  subscription_status: "active",
+} as ApiPlatformCollectionRow;
+
+describe("platformCollectionsApi mappers (consola Cobranza F2)", () => {
+  it("maps the F2 additive fields of /billing/ar", () => {
+    const row = mapPlatformCollectionRow({
+      ...BASE,
+      folio: "SAAS-2610-0027",
+      account: { id: "acc-2", name: "Autotransportes Ruta 57" },
+      product_code: "tlamx",
+      concept: { period_key: "2026-10", plan_code: "TALENTO", motrices: 64, addons: ["GPS"] },
+      collection: {
+        mode: "auto_stripe",
+        has_payment_method: true,
+        last_attempt: { outcome: "failed", failure_code: "expired_card", failure_label_key: "expired_card", at: "2026-11-20T12:00:00.000Z" },
+      },
+      next_action: "open_subscription_billing",
+    });
+    expect(row).toMatchObject({
+      id: "inv-1",
+      tenantName: "ruta57",
+      folio: "SAAS-2610-0027",
+      account: { id: "acc-2", name: "Autotransportes Ruta 57" },
+      productCode: "tlamx",
+      concept: { periodKey: "2026-10", planCode: "TALENTO", motrices: 64, addons: ["GPS"] },
+      collection: {
+        mode: "auto_stripe",
+        hasPaymentMethod: true,
+        lastAttempt: { outcome: "failed", failureCode: "expired_card", failureLabelKey: "expired_card" },
+      },
+      nextAction: "open_subscription_billing",
+    });
+  });
+
+  it("tolerates rows from the previous API (no F2 fields)", () => {
+    const row = mapPlatformCollectionRow(BASE);
+    expect(row.folio).toBeNull();
+    expect(row.account).toBeNull();
+    expect(row.productCode).toBe("tlamx");
+    expect(row.concept).toEqual({ periodKey: "2026-10", planCode: "TALENTO", motrices: null, addons: [] });
+    expect(row.collection).toEqual({ mode: "manual", hasPaymentMethod: false, lastAttempt: null });
+    expect(row.nextAction).toBeNull();
+  });
+
+  it("maps close-summary and counts", () => {
+    const s = mapPlatformArCloseSummary({
+      period_key: "2026-10",
+      issuance: {
+        ran: true,
+        issued: 28,
+        issued_at: "2026-11-01T12:00:00.000Z",
+        exceptions: [{ account: { id: "a", name: "SG" }, tenant_id: "t", product_code: "tlamx", reason: "NO_CUT" }],
+      },
+      auto_charge: { charged: 24, charged_cents: 2705000, failed: 1, requires_action: 1, processing: 0 },
+      manual: { open: 1, open_cents: 348000, accounts: [{ id: "f", name: "Fletes" }] },
+      carry_over_overdue: { invoices: 2, cents: 824000, accounts: 1 },
+    });
+    expect(s.issuance.exceptions[0]).toEqual({ account: { id: "a", name: "SG" }, tenantId: "t", productCode: "tlamx", reason: "NO_CUT" });
+    expect(s.autoCharge).toEqual({ charged: 24, chargedCents: 2705000, failed: 1, requiresAction: 1, processing: 0 });
+    expect(s.manual.openCents).toBe(348000);
+
+    expect(
+      mapPlatformArCounts({
+        to_collect: 6,
+        overdue: 2,
+        exceptions: 3,
+        exceptions_detail: { auto_charge: 2, issuance: 1, issuance_period_key: "2026-10" },
+        paid: 24,
+        all: 30,
+      }),
+    ).toEqual({
+      toCollect: 6,
+      overdue: 2,
+      exceptions: 3,
+      exceptionsDetail: { autoCharge: 2, issuance: 1, issuancePeriodKey: "2026-10" },
+      paid: 24,
+      all: 30,
+    });
+  });
+});

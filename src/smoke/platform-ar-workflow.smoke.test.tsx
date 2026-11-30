@@ -1,5 +1,7 @@
 /**
  * Smoke ADR-0072 WS-B — Cobros: emitir → open → marcar pagado.
+ * Pedido consola-hoy-y-cobranza F2: la ruta `/platform/billing/ar` es la pantalla Cobranza
+ * (cierre en 3 pasos, antigüedad, vistas con conteo, una acción por fila).
  * Mock de API; no requiere backend ni Playwright.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
@@ -19,6 +21,8 @@ import {
   platformTokenStorage,
 } from "@features/platform/infrastructure/platformTokenStorage";
 import { platformCopy } from "@features/platform/presentation/copy/platformCopy";
+import { opsCollectionsCopy } from "@features/platform/presentation/ops/opsCollectionsCopy";
+import type { PlatformCollectionRow } from "@features/platform/domain/collections";
 
 const TENANT_ID = "tenant-ar-1";
 
@@ -156,6 +160,51 @@ vi.mock("@features/platform/infrastructure/platformApi", () => ({
   },
 }));
 
+/** F2: Cobranza lee /billing/ar (con vista y aditivos) y los agregados close-summary · aging · counts. */
+function asCollectionRow(row: PlatformSaasArRow): PlatformCollectionRow {
+  return {
+    ...row,
+    folio: row.status === "draft" ? null : "SAAS-2607-0001",
+    account: { id: "acc-ar-1", name: "AR Demo" },
+    productCode: "tlamx",
+    concept: { periodKey: row.periodKey, planCode: row.planCode, motrices: 12, addons: [] },
+    collection: { mode: "manual", hasPaymentMethod: false, lastAttempt: null },
+    nextAction: row.status === "open" ? "register_payment" : null,
+  };
+}
+
+const mockCollectionsList = vi.fn();
+
+vi.mock("@features/platform/infrastructure/platformCollectionsApi", () => ({
+  platformCollectionsApi: {
+    list: (...args: unknown[]) => mockCollectionsList(...args),
+    getCounts: vi.fn(async () => ({
+      toCollect: 0,
+      overdue: 0,
+      exceptions: 0,
+      exceptionsDetail: { autoCharge: 0, issuance: 0, issuancePeriodKey: "2026-07" },
+      paid: 0,
+      all: 0,
+    })),
+    getAging: vi.fn(async () => ({
+      totalOpenCents: 0,
+      buckets: [
+        { id: "current", cents: 0, invoices: 0, accounts: 0 },
+        { id: "d1_30", cents: 0, invoices: 0, accounts: 0 },
+        { id: "d31_60", cents: 0, invoices: 0, accounts: 0 },
+        { id: "d60_plus", cents: 0, invoices: 0, accounts: 0 },
+      ],
+    })),
+    getCloseSummary: vi.fn(async (periodKey: string) => ({
+      periodKey,
+      issuance: { ran: true, issued: 0, issuedAt: "2026-08-01T06:05:00.000Z", exceptions: [] },
+      autoCharge: { charged: 0, chargedCents: 0, failed: 0, requiresAction: 0, processing: 0 },
+      manual: { open: 0, openCents: 0, accounts: [] },
+      carryOverOverdue: { invoices: 0, cents: 0, accounts: 0 },
+    })),
+  },
+}));
+
 vi.mock("@shared/hooks", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shared/hooks")>();
   return {
@@ -245,6 +294,13 @@ describe("platform-ar-workflow smoke", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     seedPlatformSession();
+    mockCollectionsList.mockImplementation(async (...args: unknown[]) => {
+      const res = (await mockListAr(...args)) as {
+        data: PlatformSaasArRow[];
+        pagination: { page: number; limit: number; total: number; totalPages: number };
+      };
+      return { ...res, data: res.data.map(asCollectionRow) };
+    });
     mockListAr.mockResolvedValue({
       data: [],
       pagination: { page: 1, limit: 25, total: 0, totalPages: 0 },
@@ -311,11 +367,17 @@ describe("platform-ar-workflow smoke", () => {
     renderAr();
 
     expect(
-      await screen.findByText(platformCopy.ar.empty.title),
+      await screen.findByText(opsCollectionsCopy.empty.to_collect.title),
     ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /^Cierre de / }),
+    ).toBeInTheDocument();
+    expect(mockCollectionsList).toHaveBeenCalledWith(
+      expect.objectContaining({ view: "to_collect", tenantId: TENANT_ID }),
+    );
 
     await user.click(
-      screen.getByRole("button", { name: platformCopy.ar.actions.issue }),
+      screen.getByRole("button", { name: opsCollectionsCopy.issueManual }),
     );
 
     const issueDialog = await screen.findByRole("dialog");
@@ -347,8 +409,9 @@ describe("platform-ar-workflow smoke", () => {
     });
 
     expect((await screen.findAllByText("AR Demo")).length).toBeGreaterThan(0);
+    expect(screen.getByText("SAAS-2607-0001")).toBeInTheDocument();
     expect(
-      screen.getAllByText(platformCopy.ar.status.open).length,
+      screen.getAllByText(opsCollectionsCopy.rowStatus.warn).length,
     ).toBeGreaterThan(0);
 
     await user.click(
@@ -371,7 +434,7 @@ describe("platform-ar-workflow smoke", () => {
     });
 
     expect(
-      (await screen.findAllByText(platformCopy.ar.status.paid)).length,
+      (await screen.findAllByText(opsCollectionsCopy.rowStatus.ok)).length,
     ).toBeGreaterThan(0);
   });
 });
