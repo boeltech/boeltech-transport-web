@@ -2016,7 +2016,7 @@
   font-size: var(--ops-type-caption-size);
 }
 
-/* Medidor de cupo (POL-08). Pista --ops-border; tinta < 80 %, warn 80–99 %, danger ≥ 100 %. */
+/* Medidor de cupo (POL-08). Pista --ops-border; tinta < 90 %, warn 90–99 %, danger ≥ 100 % (0.2.1). */
 .platform-ops .ops-quota-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

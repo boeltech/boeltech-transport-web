@@ -10,7 +10,6 @@ export { PlatformSecurityPage } from "./pages/PlatformSecurityPage";
 export { PlatformShell } from "./layout/PlatformShell";
 export { PlatformOpsShell } from "./ops/PlatformOpsShell";
 export { PlatformHoyPage } from "./ops/PlatformHoyPage";
-export { PlatformTenantHubPage } from "./ops/PlatformTenantHubPage";
 export { PlatformCommercialCatalogPage } from "./ops/PlatformCommercialCatalogPage";
 export { PlatformUsagePage } from "./ops/PlatformUsagePage";
 export { PlatformAuthProvider, usePlatformAuth } from "./providers/PlatformAuthProvider";

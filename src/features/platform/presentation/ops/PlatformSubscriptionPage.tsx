@@ -27,6 +27,7 @@ import { opsFichasCopy } from "./opsFichasCopy";
 import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { accessStatusTone, lifecycleStageSealTone } from "./opsStatusTones";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
+import { useOpsTopbarTrail } from "./OpsTopbarTrail";
 import { OpsTenantSaasArPanel } from "./OpsTenantSaasArPanel";
 import { OpsTenantHealthPanel } from "./OpsTenantHealthPanel";
 import { OpsTenantFiscalPolicyPanel } from "./OpsTenantFiscalPolicyPanel";
@@ -81,6 +82,26 @@ export function PlatformSubscriptionPage() {
   const { data: saasInvoices } = usePlatformTenantSaasInvoices(tenantId);
   const { activeTab, setActiveTab } = useTabParam(TABS, "plan");
   const copy = opsFichasCopy.subscription;
+
+  // F-V5-1: miga «Cuentas / {cuenta} / {producto}» en la topbar.
+  const trailAccount = tenant?.account ?? null;
+  const trailProductCode = tenant?.productCode ?? "tlamx";
+  const trailProductName =
+    products.find((p) => p.code === trailProductCode)?.name ?? trailProductCode;
+  useOpsTopbarTrail(
+    tenant
+      ? [
+          { label: opsFichasCopy.account.back, href: "/platform/tenants" },
+          trailAccount
+            ? {
+                label: trailAccount.displayName ?? tenant.name,
+                href: `/platform/accounts/${trailAccount.id}`,
+              }
+            : { label: tenant.name },
+          { label: trailProductName },
+        ]
+      : null,
+  );
 
   const [manageOpen, setManageOpen] = useState(false);
   const [rotateOpen, setRotateOpen] = useState(false);

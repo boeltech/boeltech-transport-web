@@ -11,6 +11,7 @@ import { PlatformOpsRail } from "./PlatformOpsRail";
 import { PlatformOpsTopbar } from "./PlatformOpsTopbar";
 import { OpsProductScopeProvider } from "./OpsProductScopeProvider";
 import { OpsProductScopeNotice } from "./OpsProductScopeSelect";
+import { OpsTopbarTrailProvider } from "./OpsTopbarTrail";
 import { OpsPortalHost, OpsSheet, OpsSheetContent } from "./ui";
 import "./opsTokens.css";
 
@@ -23,7 +24,9 @@ export function PlatformOpsShell() {
       <PlatformMfaEnrollmentGate>
         <OpsThemeProvider>
           <OpsProductScopeProvider>
-            <PlatformOpsShellLayout />
+            <OpsTopbarTrailProvider>
+              <PlatformOpsShellLayout />
+            </OpsTopbarTrailProvider>
           </OpsProductScopeProvider>
         </OpsThemeProvider>
       </PlatformMfaEnrollmentGate>

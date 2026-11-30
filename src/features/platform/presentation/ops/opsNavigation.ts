@@ -113,3 +113,17 @@ export function isOpsNavItemActive(pathname: string, href: string): boolean {
   }
   return pathname.startsWith(href);
 }
+
+/**
+ * Título de sección de la topbar (F-7): el nombre del ítem del nav que
+ * corresponde a la ruta. `null` si la ruta no está en el nav.
+ */
+export function getOpsSectionLabel(pathname: string): string | null {
+  const items = [
+    ...OPS_NAV_ITEMS,
+    ...Object.values(OPS_PRODUCT_NAV).flat(),
+    ...OPS_SECONDARY_NAV,
+    ...OPS_TERTIARY_NAV,
+  ];
+  return items.find((item) => isOpsNavItemActive(pathname, item.href))?.label ?? null;
+}

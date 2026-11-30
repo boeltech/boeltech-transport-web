@@ -15,10 +15,15 @@ export const opsCopy = {
   cmdk: {
     placeholder: "Buscar cuenta, cobro o acción…",
     trigger: "Buscar…",
+    /** Etiqueta del disparador de la topbar (F-7, artboards V3). */
+    topbarLabel: "Buscar en Boeltech Ops",
     empty: "Sin cuentas que coincidan.",
     emptyHint: "Prueba otro nombre o identificador.",
     groupTenants: "Cuentas",
     shortcutHint: "⌘K",
+  },
+  topbar: {
+    breadcrumbAria: "Ubicación",
   },
   a11y: {
     cmdkTitle: "Buscar en Boeltech Ops",
@@ -93,7 +98,7 @@ export const opsCopy = {
     complementos:
       "Complementos y packs contratados aparte del plan, con precio mensual congelado al activarlos.",
     timbres:
-      "Timbres usados en el periodo contra los incluidos en el plan. Desde 80 % se marca en ámbar; al 100 %, en rojo.",
+      "Timbres usados en el periodo contra los incluidos en el plan. Desde 90 % se marca en ámbar; al 100 %, en rojo.",
   },
   hoy: {
     title: "Hoy",
@@ -495,16 +500,11 @@ export const opsCopy = {
       access: "Acceso",
       commercial: "Comercial",
     },
-    modulesEmpty: "—",
-    modulesCell: (count: number, names: string) =>
-      names ? `${count} · ${names}` : String(count),
-    modulesMore: (extra: number) => ` +${extra}`,
     empty: "No hay cuentas.",
     emptyFiltered: "Ninguna cuenta coincide con el filtro.",
     loading: "Cargando cuentas…",
     readOnly: "Solo lectura: no puedes crear ni mutar cuentas.",
     filterAccess: "Acceso",
-    filterModule: "Complemento",
     filterAll: "Todos",
     commercialEmpty: "Sin suscripción",
     viewAr: "Cobros",

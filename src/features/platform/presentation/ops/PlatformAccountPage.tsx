@@ -18,6 +18,7 @@ import { opsFichasCopy } from "./opsFichasCopy";
 import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { healthScoreTone, lifecycleStageSealTone } from "./opsStatusTones";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
+import { useOpsTopbarTrail } from "./OpsTopbarTrail";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsSubscriptionCard } from "./OpsSubscriptionCard";
 import { OpsTenantActivityPanel } from "./OpsTenantActivityPanel";
@@ -66,6 +67,12 @@ export function PlatformAccountPage() {
   }, [modules]);
   const product = (code: string) =>
     products.find((p) => p.code === code) ?? { code, name: code, monogram: code.slice(0, 2), usageUnits: [] };
+  // F-V5-1: miga «Cuentas / {cuenta}» en la topbar (reemplaza «← Cuentas»).
+  useOpsTopbarTrail(
+    account
+      ? [{ label: copy.back, href: "/platform/tenants" }, { label: account.displayName }]
+      : null,
+  );
 
   if (isError || (!isLoading && !account)) {
     return (
@@ -105,9 +112,6 @@ export function PlatformAccountPage() {
     <div data-testid="platform-account-page" className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <Link to="/platform/tenants" className="ops-type-caption ops-text-muted">
-            ← {copy.back}
-          </Link>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="ops-type-h2 ops-text m-0">{account.displayName}</h1>
             {account.stage ? (
