@@ -1,11 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import type { PlatformTenantStatusType } from "../../domain/entities";
 import { PlatformTenantHubPage } from "./PlatformTenantHubPage";
+import { healthScoreTone } from "./opsStatusTones";
 
 let accessStatus: PlatformTenantStatusType = "active";
+let healthScore: number | null = null;
 let subscription: {
   status: string;
   currentPeriodStart: string | null;
@@ -23,6 +25,12 @@ vi.mock("../../application/hooks/usePlatformTenants", () => ({
       planName: "Control",
       lifecycleStage: "active",
       activeModuleCount: 0,
+      health: {
+        score: healthScore,
+        asOf: null,
+        signals: null,
+        weights: {},
+      },
     },
     isLoading: false,
     isError: false,
@@ -110,11 +118,29 @@ describe("PlatformTenantHubPage: aviso de cobro pendiente", () => {
     };
   });
 
-  it("keeps the grace date when access is active", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("says what the grace date means while it is still ahead", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-11-10T12:00:00Z") });
     render(hub());
 
     expect(notice()?.textContent).toMatch(
-      /^Sigue operando · cobro pendiente · .*15.*2026/,
+      /^Sigue operando · cobro pendiente · gracia hasta el .*15.*2026/,
+    );
+    expect(notice()?.closest("[data-ops-tick]")).toHaveAttribute(
+      "data-ops-tick",
+      "warn",
+    );
+  });
+
+  it("marks the grace date as expired once it has passed", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-11-29T12:00:00Z") });
+    render(hub());
+
+    expect(notice()?.textContent).toMatch(
+      /^Sigue operando · cobro pendiente · gracia vencida el .*15.*2026/,
     );
     expect(notice()?.closest("[data-ops-tick]")).toHaveAttribute(
       "data-ops-tick",
@@ -168,5 +194,37 @@ describe("PlatformTenantHubPage: aviso de cobro pendiente", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Cobros" }));
     expect(screen.getByTestId("location")).toHaveTextContent("tab=cobranza");
+  });
+});
+
+describe("PlatformTenantHubPage: KPI Salud", () => {
+  beforeEach(() => {
+    accessStatus = "active";
+    subscription = null;
+  });
+
+  it.each([
+    [30, "danger"],
+    [55, "warn"],
+    [85, "ok"],
+  ] as const)(
+    "score %i uses the same band as the health panel (%s)",
+    (score, tone) => {
+      healthScore = score;
+      render(hub());
+      const value = screen.getByTestId("ops-kpi-value-health");
+      expect(healthScoreTone(score)).toBe(tone);
+      expect(value).toHaveAttribute("data-tone", tone);
+      expect(value).toHaveAttribute("data-ops-status-icon", tone);
+      expect(value.querySelector("svg.ops-status-icon")).not.toBeNull();
+    },
+  );
+
+  it("keeps ink and no icon when there is no score yet", () => {
+    healthScore = null;
+    render(hub());
+    const value = screen.getByTestId("ops-kpi-value-health");
+    expect(value).not.toHaveAttribute("data-tone");
+    expect(value.querySelector("svg")).toBeNull();
   });
 });

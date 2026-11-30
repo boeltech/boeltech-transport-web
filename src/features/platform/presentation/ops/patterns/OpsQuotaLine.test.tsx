@@ -12,7 +12,7 @@ function stamps(used: number, included: number) {
 }
 
 describe("OpsQuotaLine", () => {
-  it("fills stamp usage with ink below 80, warn 80–99 and danger at 100 (no lime)", () => {
+  it("fills stamp usage with ink below 90, warn 90–99 and danger at 100 (no lime) · V5 F-V5-6", () => {
     const { rerender } = stamps(69, 100);
     expect(screen.getByText("69 / 100")).toBeInTheDocument();
     expect(document.querySelector("[data-ops-quota-fill]")).toHaveAttribute(
@@ -33,7 +33,17 @@ describe("OpsQuotaLine", () => {
 
     rerender(
       <div className="platform-ops">
-        <OpsQuotaLine kind="stamps" label="Timbres" used={80} included={100} />
+        <OpsQuotaLine kind="stamps" label="Timbres" used={89} included={100} />
+      </div>,
+    );
+    expect(document.querySelector("[data-ops-quota-fill]")).toHaveAttribute(
+      "data-ops-quota-fill",
+      "ink",
+    );
+
+    rerender(
+      <div className="platform-ops">
+        <OpsQuotaLine kind="stamps" label="Timbres" used={90} included={100} />
       </div>,
     );
     expect(document.querySelector("[data-ops-quota-fill]")).toHaveAttribute(

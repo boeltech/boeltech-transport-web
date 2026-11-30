@@ -6,7 +6,6 @@ import { mapBackendError } from "@shared/utils/errorMapper";
 import { resolveDetailQueryErrorState } from "@shared/utils/resolveQueryErrorState";
 import {
   AdminActivationStatus,
-  PLATFORM_HEALTH_AT_RISK_THRESHOLD,
   PLATFORM_TENANT_STATUS_LABELS,
   PlatformTenantStatus,
   isPlatformOwner,
@@ -35,6 +34,7 @@ import { formatDate, formatDateTime } from "@shared/utils/dateUtils";
 import { resolvePastDueGraceDeadline } from "@features/billing/presentation/utils/billingGrace";
 import { platformCopy } from "../copy/platformCopy";
 import { opsCopy } from "./opsCopy";
+import { healthScoreTone } from "./opsStatusTones";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsChangePlanSheet } from "./OpsChangePlanSheet";
 import { OpsAttachAddonSheet } from "./OpsAttachAddonSheet";
@@ -102,6 +102,8 @@ export function PlatformTenantHubPage() {
   const [previewModuleCode, setPreviewModuleCode] = useState<string | null>(
     null,
   );
+  // Referencia fija por montaje para saber si la gracia ya venció (sin Date.now() en render).
+  const [nowMs] = useState(() => Date.now());
 
   useEffect(() => {
     if (!canMutate) return;
@@ -230,9 +232,14 @@ export function PlatformTenantHubPage() {
       ? resolvePastDueGraceDeadline(subscription?.currentPeriodStart)
       : null;
   const pastDueNotice = opsCopy.hub.strip.pastDueNotice[tenant.status];
+  const graceLabel = graceDeadline
+    ? (graceDeadline.getTime() < nowMs
+        ? opsCopy.hub.strip.graceExpired
+        : opsCopy.hub.strip.graceUntil)(formatDate(graceDeadline.toISOString()))
+    : null;
   const pastDueLabel = isPastDue
-    ? graceDeadline
-      ? `${pastDueNotice} · ${formatDate(graceDeadline.toISOString())}`
+    ? graceLabel
+      ? `${pastDueNotice} · ${graceLabel}`
       : pastDueNotice
     : null;
   const trialEndsLabel =
@@ -247,6 +254,11 @@ export function PlatformTenantHubPage() {
     activationStatus === AdminActivationStatus.PENDING ||
     activationStatus === AdminActivationStatus.EMAIL_FAILED ||
     activationStatus === AdminActivationStatus.EXPIRED;
+  const healthTone = healthScoreTone(health.score);
+  const healthKpiTone =
+    healthTone === "ok" || healthTone === "warn" || healthTone === "danger"
+      ? healthTone
+      : undefined;
   const hubKpiCells: OpsKpiCell[] = [
     {
       id: "health",
@@ -255,11 +267,12 @@ export function PlatformTenantHubPage() {
       value:
         health.score == null ? kpiCopy.health.empty : Math.round(health.score),
       caption: kpiCopy.health.caption,
-      tone:
-        health.score != null &&
-        health.score < PLATFORM_HEALTH_AT_RISK_THRESHOLD
-          ? "warn"
-          : undefined,
+      // Misma banda que `OpsHealthLedger` (healthScoreTone): <40 riesgo,
+      // 40–69 atención, ≥70 en orden.
+      tone: healthKpiTone,
+      toneLabel: healthKpiTone
+        ? opsCopy.hub.semaphoreTones[healthKpiTone]
+        : undefined,
     },
     {
       id: "open-ar",

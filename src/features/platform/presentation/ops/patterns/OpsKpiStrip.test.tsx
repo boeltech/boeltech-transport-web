@@ -83,4 +83,28 @@ describe("OpsKpiStrip (M6 · Mando acero)", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.getByText("Saldo vencido")).toBeInTheDocument();
   });
+
+  it("da icono de forma propia a cada tono (POL-04) y deja tinta sin estado", () => {
+    render(
+      <OpsShell>
+        <OpsKpiStrip
+          cells={[
+            { id: "a", label: "Salud", value: 85, tone: "ok", toneLabel: "En orden" },
+            { id: "b", label: "Saldo", value: "$1k", tone: "warn" },
+            { id: "c", label: "Suspendidas", value: 2, tone: "danger" },
+            { id: "d", label: "Prueba", value: 4 },
+          ]}
+        />
+      </OpsShell>,
+    );
+    for (const [id, tone] of [["a", "ok"], ["b", "warn"], ["c", "danger"]] as const) {
+      const value = screen.getByTestId(`ops-kpi-value-${id}`);
+      expect(value).toHaveAttribute("data-ops-status-icon", tone);
+      expect(value.querySelector("svg.ops-status-icon")).not.toBeNull();
+    }
+    expect(screen.getByTestId("ops-kpi-value-a")).toHaveTextContent("85 · En orden");
+    const plain = screen.getByTestId("ops-kpi-value-d");
+    expect(plain).not.toHaveAttribute("data-ops-status-icon");
+    expect(plain.querySelector("svg")).toBeNull();
+  });
 });

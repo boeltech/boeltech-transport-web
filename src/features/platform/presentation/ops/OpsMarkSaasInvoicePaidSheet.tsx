@@ -19,6 +19,7 @@ import {
 } from "../validation";
 import {
   OpsButton,
+  OpsFieldError,
   OpsFormErrors,
   OpsInput,
   OpsLabel,
@@ -138,6 +139,10 @@ export function OpsMarkSaasInvoicePaidSheet({
                 "ops-paidAt",
                 form.formState.errors.paidAt?.message,
               )}
+            />
+            <OpsFieldError
+              fieldId="ops-paidAt"
+              message={form.formState.errors.paidAt?.message}
             />
           </div>
 

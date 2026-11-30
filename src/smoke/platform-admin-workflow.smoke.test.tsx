@@ -25,6 +25,8 @@ import type {
 import { PlatformDashboardPage } from "@features/platform/presentation/pages/PlatformDashboardPage";
 import { PlatformTenantsListPage } from "@features/platform/presentation/pages/PlatformTenantsListPage";
 import { PlatformTenantDetailPage } from "@features/platform/presentation/pages/PlatformTenantDetailPage";
+import { PlatformAccountDetailPage } from "@features/platform/presentation/pages/PlatformAccountDetailPage";
+import { opsFichasCopy } from "@features/platform/presentation/ops/opsFichasCopy";
 import { PlatformAuthProvider } from "@features/platform/presentation/providers/PlatformAuthProvider";
 import {
   markPlatformFreshLoginSession,
@@ -58,6 +60,97 @@ const mockGetTenantSubscription = vi.fn();
 const mockGetTenantStampUsage = vi.fn();
 const mockListTenantSaasInvoices = vi.fn();
 const mockListAuditLog = vi.fn();
+const mockListAccounts = vi.fn();
+const mockGetAccountCounts = vi.fn();
+const mockGetAccount = vi.fn();
+
+// PLT-0001 F2/F3: /platform/tenants muestra la lista de Cuentas; la fila abre la ficha de cuenta.
+vi.mock("@features/platform/infrastructure/platformAccountsApi", () => ({
+  platformAccountsApi: {
+    listAccounts: (...args: unknown[]) => mockListAccounts(...args),
+    getCounts: (...args: unknown[]) => mockGetAccountCounts(...args),
+    getAccount: (...args: unknown[]) => mockGetAccount(...args),
+    getContacts: vi.fn().mockResolvedValue({ contacts: [], access: [] }),
+  },
+}));
+
+function createAccountDetailFor(tenant: Parameters<typeof createAccountFor>[0]) {
+  const base = createAccountFor(tenant);
+  return {
+    ...base,
+    kpis: {
+      health: { score: 72, subscriptionId: tenant.id, productCode: "tlamx" },
+      balanceBySubscription: [
+        { subscriptionId: tenant.id, productCode: "tlamx", openCents: 0, overdueCents: 0 },
+      ],
+      subscriptions: { total: 1, byStage: { [tenant.lifecycleStage]: 1 } },
+      nextEvent: null,
+    },
+    requiresAction: [],
+    recentActivity: [],
+  };
+}
+
+function createAccountFor(tenant: {
+  id: string;
+  name: string;
+  subdomain: string;
+  status: string;
+  lifecycleStage: string;
+  subscriptionStatus: string | null;
+  planCode: string | null;
+  planName: string | null;
+}) {
+  return {
+    id: `acc-${tenant.id}`,
+    displayName: tenant.name,
+    legalName: null,
+    rfc: null,
+    stage: tenant.lifecycleStage,
+    stageNote: {
+      subscriptionId: tenant.id,
+      productCode: "tlamx",
+      stage: tenant.lifecycleStage,
+      reasonCode: "active",
+      trialEndsAt: null,
+    },
+    secondaryIndicator: null,
+    requiresAttention: false,
+    attentionReasons: [],
+    subscriptions: [
+      {
+        id: tenant.id,
+        productCode: "tlamx",
+        tenantName: tenant.name,
+        subdomain: tenant.subdomain,
+        stage: tenant.lifecycleStage,
+        accessStatus: tenant.status,
+        subscriptionStatus: tenant.subscriptionStatus,
+        planCode: tenant.planCode,
+        planName: tenant.planName,
+        addonCodes: ["gps_tracking"],
+        addons: [{ code: "gps_tracking", units: 14 }],
+        healthScore: 72,
+        trialEndsAt: null,
+        currentPeriodEnd: "2026-12-01T06:00:00.000Z",
+        adminActivationStatus: "activated",
+        adminActivationExpiresAt: null,
+        quota: null,
+      },
+    ],
+    balance: {
+      currency: "MXN",
+      openCents: 0,
+      overdueCents: 0,
+      maxDaysOverdue: 0,
+      nextDueAt: null,
+      lastAutoChargeStatus: null,
+    },
+    lastActivity: null,
+    suggestedAction: { code: "open_account", subscriptionId: null },
+    createdAt: "2026-06-01T10:00:00.000Z",
+  };
+}
 
 vi.mock("@features/platform/infrastructure/platformApi", () => ({
   platformApi: {
@@ -437,11 +530,18 @@ describe("smoke platform admin workflow (Ops)", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("lists tenants with lifecycle stage in Ops table", async () => {
+  it("lists accounts with lifecycle stage in Ops table", async () => {
     const tenant = createActiveTenant();
-    mockListTenants.mockResolvedValue({
-      data: [tenant as PlatformTenantListItem],
+    mockListAccounts.mockResolvedValue({
+      data: [createAccountFor(tenant)],
       pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    });
+    mockGetAccountCounts.mockResolvedValue({
+      all: 1,
+      requires_attention: 0,
+      trialing: 0,
+      overdue_balance: 0,
+      suspended: 0,
     });
 
     renderPlatform(<PlatformTenantsListPage />, "/platform/tenants");
@@ -452,13 +552,14 @@ describe("smoke platform admin workflow (Ops)", () => {
     expect(
       (await screen.findAllByText("Transporte Demo")).length,
     ).toBeGreaterThan(0);
-    expect(screen.getAllByText("demo-transporte").length).toBeGreaterThan(0);
+    // Artboard Cuentas (alcance Todos): meta «RFC · cliente desde …» (V4 F-3).
+    expect(screen.getAllByText(/cliente desde/).length).toBeGreaterThan(0);
     expect(
       screen.getAllByText(getLifecycleStageLabel("active")).length,
     ).toBeGreaterThan(0);
   });
 
-  it("opens Hub, shows motriz Q×P on Suscripción, and suspends with typed confirm", async () => {
+  it("Cuentas → ficha de cuenta → ficha de suscripción: motriz Q×P y suspender con confirmación", async () => {
     const user = userEvent.setup();
     let tenantState = createActiveTenant();
 
@@ -466,6 +567,19 @@ describe("smoke platform admin workflow (Ops)", () => {
       data: [tenantState as PlatformTenantListItem],
       pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
     }));
+    mockListAccounts.mockImplementation(async () => ({
+      data: [createAccountFor(tenantState)],
+      pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    }));
+    mockGetAccountCounts.mockResolvedValue({
+      all: 1,
+      requires_attention: 0,
+      trialing: 0,
+      overdue_balance: 0,
+      suspended: 0,
+      allProducts: 1,
+    });
+    mockGetAccount.mockImplementation(async () => createAccountDetailFor(tenantState));
 
     mockGetTenantById.mockImplementation(async () => ({
       data: tenantState,
@@ -490,29 +604,33 @@ describe("smoke platform admin workflow (Ops)", () => {
     renderPlatform(
       <Routes>
         <Route path="/platform/tenants" element={<PlatformTenantsListPage />} />
+        <Route path="/platform/accounts/:accountId" element={<PlatformAccountDetailPage />} />
         <Route
-          path="/platform/tenants/:id"
+          path="/platform/accounts/:accountId/subscriptions/:tenantId"
           element={<PlatformTenantDetailPage />}
         />
       </Routes>,
       "/platform/tenants",
     );
 
-    const tenantLink = await screen.findByRole("link", {
+    const accountLink = await screen.findByRole("link", {
       name: "Transporte Demo",
     });
-    await user.click(tenantLink);
+    await user.click(accountLink);
 
-    expect(await screen.findByTestId("platform-tenant-hub")).toBeInTheDocument();
+    // Ficha de cuenta (X10, X11): una tarjeta por suscripción.
+    expect(await screen.findByTestId("platform-account-page")).toBeInTheDocument();
     expect(
-      await screen.findByRole("heading", { name: "Transporte Demo" }),
+      await screen.findByRole("heading", { level: 1, name: "Transporte Demo" }),
     ).toBeInTheDocument();
+    const card = await screen.findByTestId("ops-subscription-card");
+    await user.click(within(card).getByRole("link", { name: opsFichasCopy.account.card.open }));
 
-    expect(mockGetTenantEntitlements).not.toHaveBeenCalled();
-
-    await user.click(
-      screen.getByRole("tab", { name: opsCopy.hub.tabs.suscripcion }),
-    );
+    // Ficha de suscripción (X12): «Plan y uso» es la pestaña inicial.
+    expect(await screen.findByTestId("platform-subscription-page")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Suscripción de Transporte Demo" }),
+    ).toBeInTheDocument();
 
     expect(
       await screen.findByTestId("ops-tenant-subscription"),
@@ -616,7 +734,7 @@ describe("smoke platform admin workflow (Ops)", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: "Transporte Demo" }),
+      await screen.findByRole("heading", { name: "Suscripción de Transporte Demo" }),
     ).toBeInTheDocument();
 
     await user.click(

@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 import { OpsHint } from "../ui/OpsHint";
+import { OPS_STATUS_ICON } from "../ui/opsStatusIcons";
 
-export type OpsKpiTone = "default" | "warn" | "danger";
+/**
+ * `ok` solo para ejes con banda sana explícita (Salud). Conteos y montos se
+ * quedan en tinta cuando no hay estado.
+ */
+export type OpsKpiTone = "default" | "ok" | "warn" | "danger";
 
 export interface OpsKpiCell {
   id: string;
@@ -13,8 +18,10 @@ export interface OpsKpiCell {
   value: ReactNode;
   /** Caption inferior muted. */
   caption?: string;
-  /** Solo estado: warn/danger. Default = tinta. */
+  /** Estado del valor (ok/warn/danger) con icono por significado. Default = tinta. */
   tone?: OpsKpiTone;
+  /** Texto accesible del estado (p. ej. «Vigilar»); se lee tras el valor. */
+  toneLabel?: string;
 }
 
 export interface OpsKpiStripProps {
@@ -25,7 +32,8 @@ export interface OpsKpiStripProps {
 
 /**
  * Franja KPI Hoy (estructura C · M6): 4 celdas hairline, radio 3px,
- * número mono tabular. Semánticos solo en el valor cuando hay estado.
+ * número mono tabular. Semánticos solo en el valor cuando hay estado, y
+ * siempre con icono de forma propia (POL-04): el estado no depende del color.
  */
 export function OpsKpiStrip({
   cells,
@@ -40,6 +48,7 @@ export function OpsKpiStrip({
     >
       {cells.map((cell) => {
         const tone = cell.tone === "default" ? undefined : cell.tone;
+        const Icon = tone ? OPS_STATUS_ICON[tone] : null;
         return (
           <div
             key={cell.id}
@@ -55,9 +64,16 @@ export function OpsKpiStrip({
             <p
               className="ops-kpi-value"
               data-tone={tone}
+              data-ops-status-icon={tone}
               data-testid={`ops-kpi-value-${cell.id}`}
             >
+              {Icon ? (
+                <Icon className="ops-status-icon" strokeWidth={2} aria-hidden />
+              ) : null}
               {cell.value}
+              {tone && cell.toneLabel ? (
+                <span className="sr-only">{` · ${cell.toneLabel}`}</span>
+              ) : null}
             </p>
             {cell.caption ? (
               <p className="ops-kpi-caption">{cell.caption}</p>

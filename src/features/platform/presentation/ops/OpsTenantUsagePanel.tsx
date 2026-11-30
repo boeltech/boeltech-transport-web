@@ -1,9 +1,10 @@
 import { useToast } from "@shared/hooks";
 import { computeBolsaStamps } from "@features/billing";
+// Consola Ops: umbrales 90/100 (V5 F-V5-6). El ERP (tenant) conserva 70/80/100.
 import {
-  computeStampUsagePercent,
-  resolveStampUsageAlertLevel,
-} from "@features/billing/presentation/utils/stampUsageThresholds";
+  computeOpsQuotaPercent as computeStampUsagePercent,
+  resolveOpsQuotaLevel as resolveStampUsageAlertLevel,
+} from "./opsQuotaThresholds";
 import { isTrialDateReached } from "@features/billing/presentation/utils/billingNotice";
 import {
   usePlatformTenantStampUsage,

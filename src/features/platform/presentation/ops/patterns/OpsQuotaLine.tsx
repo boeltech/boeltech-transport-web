@@ -1,8 +1,8 @@
 import {
-  computeStampUsagePercent,
-  resolveStampUsageAlertLevel,
-  type StampUsageAlertLevel,
-} from "@features/billing/presentation/utils/stampUsageThresholds";
+  computeOpsQuotaPercent,
+  resolveOpsQuotaLevel,
+  type OpsQuotaLevel,
+} from "../opsQuotaThresholds";
 import { opsCopy } from "../opsCopy";
 import { OpsHint } from "../ui/OpsHint";
 
@@ -37,8 +37,8 @@ export type OpsQuotaLineProps =
   | OpsQuotaBranchesProps
   | OpsQuotaHistoryProps;
 
-/** POL-08: tinta < 80 %, warn 80–99 %, danger ≥ 100 % (sin lime). */
-function stampFill(level: StampUsageAlertLevel): StampFill {
+/** POL-08 (ajustado V5 F-V5-6, CEO 2026-11-29): tinta < 90 %, warn 90–99 %, danger ≥ 100 %. */
+function stampFill(level: OpsQuotaLevel): StampFill {
   switch (level) {
     case "warning":
       return "warn";
@@ -54,13 +54,13 @@ function ratio(used: number, included: number): string {
 }
 
 /**
- * Cupo ya existente. Timbres usan los umbrales 80/100 del paquete de billing.
+ * Cupo ya existente. Timbres usan los umbrales Ops 90/100 (`opsQuotaThresholds`).
  * Sucursales no inventan un porcentaje. Meses solo muestran el granted.
  */
 export function OpsQuotaLine(props: OpsQuotaLineProps) {
   if (props.kind === "stamps") {
-    const percent = computeStampUsagePercent(props.used, props.included);
-    const level = resolveStampUsageAlertLevel(percent);
+    const percent = computeOpsQuotaPercent(props.used, props.included);
+    const level = resolveOpsQuotaLevel(percent);
     const fill = stampFill(level);
     return (
       <div

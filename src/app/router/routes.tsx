@@ -556,6 +556,11 @@ const PlatformTenantDetailPage = lazyWithRetry(() =>
     (m) => ({ default: m.PlatformTenantDetailPage }),
   ),
 );
+const PlatformAccountDetailPage = lazyWithRetry(() =>
+  import("@features/platform/presentation/pages/PlatformAccountDetailPage").then(
+    (m) => ({ default: m.PlatformAccountDetailPage }),
+  ),
+);
 const PlatformGlobalCatalogsPage = lazyWithRetry(() =>
   import(
     "@features/platform/presentation/pages/PlatformGlobalCatalogsPage"
@@ -1498,6 +1503,14 @@ export const router = createBrowserRouter([
           },
           {
             path: "/platform/tenants/:id",
+            element: withSuspense(PlatformTenantDetailPage),
+          },
+          {
+            path: "/platform/accounts/:accountId",
+            element: withSuspense(PlatformAccountDetailPage),
+          },
+          {
+            path: "/platform/accounts/:accountId/subscriptions/:tenantId",
             element: withSuspense(PlatformTenantDetailPage),
           },
           {

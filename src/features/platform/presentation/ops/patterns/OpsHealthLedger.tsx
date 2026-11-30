@@ -40,7 +40,7 @@ export function OpsHealthLedger({
   signals,
 }: OpsHealthLedgerProps) {
   const tone = healthScoreTone(score);
-  const scoreText = score == null ? "—" : String(score);
+  const scoreText = score == null ? "—" : String(Math.round(score));
   // POL-04: el score con tono lleva forma por significado (no solo color).
   const meaning =
     tone === "ok" || tone === "warn" || tone === "danger" ? tone : null;
