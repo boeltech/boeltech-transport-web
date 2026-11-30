@@ -2,38 +2,28 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
-import { platformCopy } from "../copy/platformCopy";
-import { PlatformHoyPage } from "./PlatformHoyPage";
-import { opsCopy } from "./opsCopy";
+import type { PlatformToday, PlatformTodayItem } from "../../domain/today";
+import { PlatformHoyPage, todayActionHref } from "./PlatformHoyPage";
+import { opsTodayCopy, todayItemReason } from "./opsTodayCopy";
 
-function hoyDesktop() {
-  return screen.getByTestId("ops-hoy-desktop-table");
-}
+const mockUsePlatformToday = vi.fn();
+const mockResend = vi.fn();
 
-const mockUsePlatformPulse = vi.fn();
+vi.mock("../../application/hooks/usePlatformToday", () => ({
+  usePlatformToday: (...args: unknown[]) => mockUsePlatformToday(...args),
+}));
 
 vi.mock("../../application/hooks/usePlatformTenants", () => ({
-  usePlatformPulse: (...args: unknown[]) => mockUsePlatformPulse(...args),
   useResendPlatformTenantActivation: () => ({
-    mutate: vi.fn(),
+    mutate: mockResend,
     isPending: false,
     variables: undefined,
   }),
-  useUpdatePlatformTenantStatus: () => ({
-    mutateAsync: vi.fn(),
-    isPending: false,
-  }),
 }));
 
-vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
-  usePlatformTenantSaasInvoices: () => ({
-    data: [],
-    isLoading: false,
-  }),
-  useMarkSaasInvoicePaid: () => ({
-    mutateAsync: vi.fn(),
-    isPending: false,
-  }),
+vi.mock("./OpsRegisterPaymentSheet", () => ({
+  OpsRegisterPaymentSheet: ({ open, tenantId }: { open: boolean; tenantId: string | null }) =>
+    open ? <div data-testid="register-payment-sheet">{tenantId}</div> : null,
 }));
 
 const authState = vi.hoisted(() => ({
@@ -53,457 +43,273 @@ vi.mock("../providers/PlatformAuthProvider", () => ({
   }),
 }));
 
-describe("PlatformHoyPage", () => {
+function item(over: Partial<PlatformTodayItem> = {}): PlatformTodayItem {
+  return {
+    account: { id: "acc-1", name: "Logística Altiplano" },
+    tenantId: "t-1",
+    productCode: "tlamx",
+    productCodes: ["tlamx"],
+    amountCents: 824_000,
+    facts: {},
+    action: "register_payment",
+    ...over,
+  };
+}
+
+function today(over: Partial<PlatformToday> = {}): PlatformToday {
+  return {
+    generatedAt: "2026-11-25T19:42:00.000Z",
+    healthAsOf: null,
+    kpis: {
+      mrr: {
+        cents: 3_660_000,
+        prevPeriod: { periodKey: "2026-10", billedCents: 3_500_000 },
+        byProduct: [{ productCode: "tlamx", cents: 3_660_000 }],
+      },
+      accounts: { total: 42, active: 39, trialing: 2, suspended: 1, byProduct: [{ productCode: "tlamx", count: 42 }] },
+      overdue: { cents: 824_000, accounts: 1, oldestDays: 34, byProduct: [{ productCode: "tlamx", cents: 824_000 }] },
+      collected: {
+        periodKey: "2026-11",
+        cents: 2_840_000,
+        expectedCents: 3_660_000,
+        byProduct: [{ productCode: "tlamx", cents: 2_840_000, expectedCents: 3_660_000 }],
+      },
+    },
+    queues: [
+      {
+        id: "overdue",
+        tone: "danger",
+        items: [
+          item({
+            facts: {
+              invoiceIds: ["i1", "i2"],
+              periodKeys: ["2026-09"],
+              invoiceCount: 2,
+              daysOverdue: 34,
+              accessSuspendedAt: "2026-11-22T18:00:00.000Z",
+            },
+          }),
+        ],
+      },
+      {
+        id: "auto_charge_failed",
+        tone: "danger",
+        items: [
+          item({
+            account: { id: "acc-2", name: "Autotransportes Ruta 57" },
+            tenantId: "t-2",
+            amountCents: 221_000,
+            facts: { failureCode: "expired_card", dueDate: "2026-11-30T18:00:00.000Z", autoChargeOutcome: "failed" },
+            action: "open_subscription_billing",
+          }),
+        ],
+      },
+      {
+        id: "activation",
+        tone: "warn",
+        items: [
+          item({
+            account: { id: "acc-3", name: "Carga Segura del Pacífico" },
+            tenantId: "t-3",
+            amountCents: null,
+            facts: { invitationStatus: "email_failed" },
+            action: "resend_invitation",
+          }),
+        ],
+      },
+      { id: "to_issue", tone: "warn", items: [] },
+      { id: "no_plan", tone: "warn", items: [] },
+    ],
+    upcoming: [
+      {
+        date: "2026-11-27T18:00:00.000Z",
+        kind: "trial_ends",
+        account: { id: "acc-4", name: "Transportes Sierra Gorda" },
+        tenantId: "t-4",
+        productCode: "tlamx",
+        amountCents: null,
+        count: 1,
+      },
+      {
+        date: "2026-12-01T18:00:00.000Z",
+        kind: "renewals",
+        account: null,
+        tenantId: null,
+        productCode: null,
+        amountCents: null,
+        count: 28,
+      },
+    ],
+    byProduct: [{ productCode: "tlamx", accounts: 42, mrrCents: 3_660_000, atRisk: 3 }],
+    ...over,
+  };
+}
+
+function mockToday(data: PlatformToday | undefined, extra: Record<string, unknown> = {}) {
+  mockUsePlatformToday.mockReturnValue({
+    data,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+    ...extra,
+  });
+}
+
+describe("PlatformHoyPage (consola Hoy F1)", () => {
   beforeEach(() => {
     authState.platformRole = "platform_owner";
+    mockResend.mockReset();
   });
 
-  it("shows KPI strip, queue chips and empty state from pulse", () => {
-    mockUsePlatformPulse.mockReturnValue({
-      data: {
-        generatedAt: "2026-10-27T12:00:00.000Z",
-        healthAsOf: null,
-        kpis: {},
-        attentionQueue: [],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-
+  it("H1: KPIs de negocio con hint y desglose", () => {
+    mockToday(today());
     renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
 
-    expect(screen.getByTestId("platform-hoy-page")).toBeInTheDocument();
-    expect(screen.getByTestId("ops-kpi-strip")).toBeInTheDocument();
-    expect(document.querySelector('[data-ops-kpi-cell="mora"]')).toHaveTextContent(
-      opsCopy.hoy.kpi.mora.label,
+    const mrr = document.querySelector('[data-ops-kpi-cell="mrr"]')!;
+    expect(mrr).toHaveTextContent(opsTodayCopy.kpi.mrr.label);
+    expect(mrr).toHaveTextContent("$36.6k");
+    expect(mrr).toHaveTextContent("Facturado en octubre: $35k");
+    expect(screen.getByTestId("ops-kpi-split-mrr")).toHaveTextContent("Tlamx $36.6k");
+    expect(document.querySelector('[data-ops-kpi-cell="accounts"]')).toHaveTextContent(
+      "39 activas · 2 en prueba · 1 suspendida",
     );
-    expect(
-      document.querySelector('[data-ops-kpi-cell="suspended"]'),
-    ).toHaveTextContent(opsCopy.hoy.kpi.suspended.label);
-    expect(
-      document.querySelector('[data-ops-kpi-cell="activation"]'),
-    ).toHaveTextContent(opsCopy.hoy.kpi.activation.label);
-    expect(document.querySelector('[data-ops-kpi-cell="trial"]')).toHaveTextContent(
-      opsCopy.hoy.kpi.trial.label,
+    expect(screen.getByTestId("ops-kpi-value-overdue")).toHaveAttribute("data-tone", "danger");
+    // Saldo vencido: monto exacto sin centavos (artboard «$8,240»), no compacto.
+    expect(screen.getByTestId("ops-kpi-value-overdue")).toHaveTextContent("$8,240");
+    expect(screen.getByTestId("ops-kpi-split-overdue")).toHaveTextContent("Tlamx $8,240");
+    expect(document.querySelector('[data-ops-kpi-cell="collected"]')).toHaveTextContent(
+      "Cobrado en noviembre",
     );
+    expect(document.querySelector('[data-ops-kpi-cell="collected"]')).toHaveTextContent("78 %");
+    expect(mockUsePlatformToday).toHaveBeenCalledWith(null);
+  });
+
+  it("H2: todas las colas con pendientes a la vista; vacías resumidas en una línea", () => {
+    mockToday(today());
+    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
+
+    expect(screen.getByTestId("ops-today-queue-overdue")).toBeInTheDocument();
+    expect(screen.getByTestId("ops-today-queue-auto_charge_failed")).toBeInTheDocument();
+    expect(screen.getByTestId("ops-today-queue-activation")).toBeInTheDocument();
+    expect(screen.queryByTestId("ops-today-queue-to_issue")).toBeNull();
+    expect(screen.getByTestId("ops-today-empty-queues")).toHaveTextContent(
+      "Sin pendientes en: Facturas por emitir · Cuentas sin plan",
+    );
+    expect(screen.getByTestId("ops-today-subtitle")).toHaveTextContent("3 pendientes en 3 cuentas");
+    expect(screen.getByTestId("ops-today-subtitle")).toHaveTextContent(/^Miércoles 25 de noviembre · /);
+  });
+
+  it("H4–H5: frase por pendiente y una sola acción outline, sin Suspender", async () => {
+    mockToday(today());
+    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
+
+    const overdue = screen.getByTestId("ops-today-queue-overdue");
     expect(
-      screen.getByRole("tab", {
-        name: new RegExp(opsCopy.hoy.chips.activation),
-      }),
+      within(overdue).getByText(
+        "2 cobros de septiembre vencidos hace 34 días · acceso a Tlamx suspendido el 22 nov",
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByTestId("ops-hoy-empty")).toBeInTheDocument();
-    expect(screen.getByText(opsCopy.hoy.empty.title)).toBeInTheDocument();
+    const failed = screen.getByTestId("ops-today-queue-auto_charge_failed");
     expect(
-      screen.getByRole("tab", {
-        name: new RegExp(opsCopy.hoy.chips.pastDue),
-      }),
-    ).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("ops-hoy-queues")).toBeInTheDocument();
-  });
-
-  it("opens on cobro pendiente when activation also has rows", () => {
-    mockUsePlatformPulse.mockReturnValue({
-      data: {
-        generatedAt: "2026-10-27T12:00:00.000Z",
-        healthAsOf: null,
-        kpis: {},
-        attentionQueue: [
-          {
-            tenantId: "act",
-            name: "Alta",
-            subdomain: "alta",
-            lifecycleStage: "provisioning",
-            healthScore: 80,
-            reasonCodes: [],
-            cxcOverdueCents: 0,
-            subscriptionStatus: "active",
-            accessStatus: "active",
-          },
-          {
-            tenantId: "due",
-            name: "Acme",
-            subdomain: "acme",
-            lifecycleStage: "active",
-            healthScore: 40,
-            reasonCodes: ["past_due"],
-            cxcOverdueCents: 120000,
-            subscriptionStatus: "past_due",
-            accessStatus: "active",
-          },
-        ],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-
-    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
-
-    expect(
-      screen.getAllByRole("tab").map((tab) => tab.getAttribute("data-ops-hoy-chip")),
-    ).toEqual(["past_due", "suspended", "activation", "trial"]);
-    expect(
-      screen.getByRole("tab", {
-        name: new RegExp(opsCopy.hoy.chips.pastDue),
-      }),
-    ).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("ops-kpi-value-mora")).toHaveTextContent("$1.2k");
-    expect(screen.getByTestId("ops-kpi-value-mora")).toHaveAttribute(
-      "data-tone",
-      "warn",
-    );
-    const desktop = hoyDesktop();
-    const acmeRow = within(desktop).getByText("Acme").closest("tr");
-    const nameLink = within(desktop).getByRole("link", { name: "Acme" });
-    expect(nameLink).toHaveClass("ops-text");
-    expect(nameLink).not.toHaveClass("ops-text-accent");
-    const planCell = acmeRow?.querySelectorAll("td")[1];
-    // Plan ≠ Señal: past_due → «Cobro pendiente» es eco de reason; em dash.
-    expect(planCell).toHaveTextContent("—");
-    expect(planCell?.textContent).not.toMatch(/Cobro pendiente|past_due/);
-    expect(acmeRow).toHaveTextContent(
-      platformCopy.pulse.reasonCodes.past_due,
-    );
-    expect(
-      within(desktop).getByRole("button", {
-        name: opsCopy.hoy.cta.registerPayment,
-      }),
+      within(failed).getByText("Stripe rechazó el cobro (tarjeta vencida) · vence el 30 nov"),
     ).toBeInTheDocument();
-    expect(
-      within(desktop).queryByRole("button", { name: opsCopy.hoy.cta.resend }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId("ops-hoy-mobile-list")).toBeInTheDocument();
-  });
-
-  it("opens on activar admin when earlier queues are empty", () => {
-    mockUsePlatformPulse.mockReturnValue({
-      data: {
-        generatedAt: "2026-10-27T12:00:00.000Z",
-        healthAsOf: null,
-        kpis: {},
-        attentionQueue: [
-          {
-            tenantId: "act",
-            name: "Alta",
-            subdomain: "alta",
-            lifecycleStage: "provisioning",
-            healthScore: 80,
-            reasonCodes: [],
-            cxcOverdueCents: 0,
-            subscriptionStatus: "active",
-            accessStatus: "active",
-          },
-        ],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-
-    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
-
-    expect(
-      screen.getByRole("tab", {
-        name: new RegExp(opsCopy.hoy.chips.activation),
-      }),
-    ).toHaveAttribute("aria-selected", "true");
-    expect(
-      within(hoyDesktop()).getByRole("button", {
-        name: opsCopy.hoy.cta.resend,
-      }),
-    ).toBeInTheDocument();
-  });
-
-  it("enables register payment and suspend on past_due queue", async () => {
-    const user = userEvent.setup();
-    mockUsePlatformPulse.mockReturnValue({
-      data: {
-        generatedAt: "2026-10-27T12:00:00.000Z",
-        healthAsOf: null,
-        kpis: {},
-        attentionQueue: [
-          {
-            tenantId: "t1",
-            name: "Acme",
-            subdomain: "acme",
-            lifecycleStage: "active",
-            healthScore: 40,
-            reasonCodes: ["past_due"],
-            cxcOverdueCents: 120000,
-            subscriptionStatus: "past_due",
-            accessStatus: "active",
-          },
-        ],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-
-    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
-
-    await user.click(
-      screen.getByRole("tab", {
-        name: new RegExp(opsCopy.hoy.chips.pastDue),
-      }),
+    expect(within(failed).getByRole("link", { name: opsTodayCopy.actions.open_subscription_billing })).toHaveAttribute(
+      "href",
+      "/platform/accounts/acc-2/subscriptions/t-2?tab=cobranza",
     );
+    for (const li of screen.getAllByTestId("ops-today-item")) {
+      const actions = within(li).queryAllByRole("button").concat(within(li).queryAllByRole("link").filter((a) => a.getAttribute("data-ops-button")));
+      expect(actions.length).toBeLessThanOrEqual(1);
+    }
+    expect(screen.queryByRole("button", { name: /suspender/i })).toBeNull();
 
-    const desktop = hoyDesktop();
-    expect(
-      within(desktop).getByRole("button", {
-        name: opsCopy.hoy.cta.registerPayment,
-      }),
-    ).toBeEnabled();
-    expect(
-      within(desktop).getByRole("button", { name: opsCopy.hoy.cta.suspend }),
-    ).toBeEnabled();
+    await userEvent.click(within(overdue).getByRole("button", { name: opsTodayCopy.actions.register_payment }));
+    expect(screen.getByTestId("register-payment-sheet")).toHaveTextContent("t-1");
+
+    const activation = screen.getByTestId("ops-today-queue-activation");
+    await userEvent.click(within(activation).getByRole("button", { name: opsTodayCopy.actions.resend_invitation }));
+    expect(mockResend).toHaveBeenCalledWith({ id: "t-3" });
   });
 
-  it("shows humanized subscription status in Plan when it is not a Señal echo", async () => {
-    const user = userEvent.setup();
-    mockUsePlatformPulse.mockReturnValue({
-      data: {
-        generatedAt: "2026-10-27T12:00:00.000Z",
-        healthAsOf: null,
-        kpis: {},
-        attentionQueue: [
-          {
-            tenantId: "trial",
-            name: "Prueba",
-            subdomain: "prueba",
-            lifecycleStage: "trialing",
-            healthScore: 80,
-            reasonCodes: ["trial_ending"],
-            cxcOverdueCents: 0,
-            subscriptionStatus: "trialing",
-            accessStatus: "active",
-          },
-        ],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-
-    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
-    await user.click(
-      screen.getByRole("tab", { name: new RegExp(opsCopy.hoy.chips.trial) }),
-    );
-
-    const planCell = within(hoyDesktop())
-      .getByText("Prueba")
-      .closest("tr")
-      ?.querySelectorAll("td")[1];
-    expect(planCell).toHaveTextContent(
-      platformCopy.tenants.detail.subscription.statusLabels.trialing,
-    );
-    expect(planCell?.textContent).not.toMatch(/Prueba por vencer/);
-  });
-
-  it("hides mutation buttons for platform_support and keeps view links", async () => {
-    const user = userEvent.setup();
+  it("soporte (solo lectura) ve el destino en vez de la acción", () => {
     authState.platformRole = "platform_support";
-    mockUsePlatformPulse.mockReturnValue({
-      data: {
-        generatedAt: "2026-10-27T12:00:00.000Z",
-        healthAsOf: null,
-        kpis: {},
-        attentionQueue: [
-          {
-            tenantId: "due",
-            name: "Acme",
-            subdomain: "acme",
-            lifecycleStage: "active",
-            healthScore: 40,
-            reasonCodes: ["past_due"],
-            cxcOverdueCents: 120000,
-            subscriptionStatus: "past_due",
-            accessStatus: "active",
-          },
-          {
-            tenantId: "trial",
-            name: "Prueba",
-            subdomain: "prueba",
-            lifecycleStage: "trialing",
-            healthScore: 80,
-            reasonCodes: [],
-            cxcOverdueCents: 0,
-            subscriptionStatus: "trialing",
-            accessStatus: "active",
-          },
-        ],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-
+    mockToday(today());
     renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
 
-    const desktop = hoyDesktop();
-    expect(
-      within(desktop).queryByRole("button", {
-        name: opsCopy.hoy.cta.registerPayment,
-      }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(desktop).queryByRole("button", {
-        name: opsCopy.hoy.cta.suspend,
-      }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(desktop).queryByRole("button", { name: opsCopy.hoy.cta.resend }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(desktop).queryByRole("button", {
-        name: opsCopy.hoy.cta.reactivate,
-      }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(desktop).getByRole("link", { name: opsCopy.hoy.view }),
-    ).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("tab", { name: new RegExp(opsCopy.hoy.chips.trial) }),
+    const overdue = screen.getByTestId("ops-today-queue-overdue");
+    expect(within(overdue).queryByRole("button", { name: opsTodayCopy.actions.register_payment })).toBeNull();
+    expect(within(overdue).getByRole("link", { name: opsTodayCopy.actions.open_collections })).toHaveAttribute(
+      "href",
+      "/platform/billing/ar?view=to_collect&tenant_id=t-1",
     );
-
-    expect(
-      within(hoyDesktop()).getByRole("link", {
-        name: opsCopy.hoy.cta.viewHub,
-      }),
-    ).toBeInTheDocument();
-    expect(
-      within(hoyDesktop()).queryByRole("button", {
-        name: opsCopy.hoy.cta.viewHub,
-      }),
-    ).not.toBeInTheDocument();
-  });
-  it("does not offer Suspender to an already suspended account in cobro pendiente", async () => {
-    const user = userEvent.setup();
-    mockUsePlatformPulse.mockReturnValue({
-      data: {
-        generatedAt: "2026-10-27T12:00:00.000Z",
-        healthAsOf: null,
-        kpis: {},
-        attentionQueue: [
-          {
-            tenantId: "t-susp",
-            name: "Morosa",
-            subdomain: "morosa",
-            lifecycleStage: "suspended",
-            healthScore: 20,
-            reasonCodes: ["past_due", "suspended"],
-            cxcOverdueCents: 90000,
-            subscriptionStatus: "past_due",
-            accessStatus: "suspended",
-          },
-        ],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-
-    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
-
-    await user.click(
-      screen.getByRole("tab", {
-        name: new RegExp(opsCopy.hoy.chips.pastDue),
-      }),
-    );
-
-    const desktop = hoyDesktop();
-    expect(
-      within(desktop).getByRole("button", {
-        name: opsCopy.hoy.cta.registerPayment,
-      }),
-    ).toBeEnabled();
-    expect(
-      within(desktop).queryByRole("button", { name: opsCopy.hoy.cta.suspend }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(desktop).getByRole("button", { name: opsCopy.hoy.cta.reactivate }),
-    ).toBeEnabled();
   });
 
-  it("gives every Hoy state an icon: reason badges, KPI and queue counts", async () => {
-    const user = userEvent.setup();
-    mockUsePlatformPulse.mockReturnValue({
-      data: {
-        generatedAt: "2026-10-27T12:00:00.000Z",
-        healthAsOf: null,
-        kpis: {},
-        attentionQueue: [
-          {
-            tenantId: "t1",
-            name: "Acme",
-            subdomain: "acme",
-            lifecycleStage: "active",
-            healthScore: 30,
-            reasonCodes: ["past_due", "health_below_threshold"],
-            cxcOverdueCents: 120000,
-            subscriptionStatus: "past_due",
-            accessStatus: "active",
-          },
-          {
-            tenantId: "t2",
-            name: "Cortada",
-            subdomain: "cortada",
-            lifecycleStage: "suspended",
-            healthScore: 10,
-            reasonCodes: ["suspended"],
-            cxcOverdueCents: 0,
-            subscriptionStatus: "canceled",
-            accessStatus: "suspended",
-          },
-          {
-            tenantId: "t3",
-            name: "Prueba",
-            subdomain: "prueba",
-            lifecycleStage: "trialing",
-            healthScore: 80,
-            reasonCodes: ["trial_ending", "codigo_nuevo"],
-            cxcOverdueCents: 0,
-            subscriptionStatus: "trialing",
-            accessStatus: "active",
-          },
-        ],
-      },
-      isLoading: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-
+  it("H6: Próximos 7 días y Por producto", () => {
+    mockToday(today());
     renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
 
-    const reasonIcon = (code: string) =>
-      hoyDesktop()
-        .querySelector(`[data-ops-reason="${code}"]`)
-        ?.getAttribute("data-ops-status-icon");
+    const upcoming = screen.getByTestId("ops-today-upcoming");
+    expect(within(upcoming).getByText("Termina prueba")).toBeInTheDocument();
+    expect(within(upcoming).getByText("Transportes Sierra Gorda · Tlamx")).toBeInTheDocument();
+    expect(within(upcoming).getByText("Renuevan 28 suscripciones")).toBeInTheDocument();
+    // Columna de fecha a 2 dígitos (artboard «01 dic»).
+    expect(within(upcoming).getByText("01 dic")).toBeInTheDocument();
+    const byProduct = screen.getByTestId("ops-today-by-product");
+    expect(within(byProduct).getByText("$36.6k")).toBeInTheDocument();
+    expect(within(byProduct).getByText(opsTodayCopy.byProductNote)).toBeInTheDocument();
+  });
 
-    expect(reasonIcon("past_due")).toBe("warn");
-    expect(reasonIcon("health_below_threshold")).toBe("warn");
+  it("sin pendientes: una línea de todo en orden", () => {
+    mockToday(today({ queues: [{ id: "overdue", tone: "danger", items: [] }], upcoming: [] }));
+    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
 
-    for (const id of ["mora", "suspended"]) {
-      const value = screen.getByTestId(`ops-kpi-value-${id}`);
-      expect(value.querySelector("svg.ops-status-icon")).not.toBeNull();
-    }
-    for (const id of ["past_due", "suspended"]) {
-      const chip = document.querySelector(`[data-ops-hoy-chip="${id}"]`);
-      expect(chip?.querySelector("svg.ops-status-icon")).not.toBeNull();
-    }
+    expect(screen.getByTestId("ops-today-empty-queues")).toHaveTextContent(opsTodayCopy.allClear);
+    expect(screen.getByText(opsTodayCopy.upcomingEmpty)).toBeInTheDocument();
+    expect(screen.getByTestId("ops-today-subtitle")).toHaveTextContent("sin pendientes");
+  });
 
-    await user.click(
-      screen.getByRole("tab", { name: new RegExp(opsCopy.hoy.chips.suspended) }),
-    );
-    expect(reasonIcon("suspended")).toBe("danger");
-
-    await user.click(
-      screen.getByRole("tab", { name: new RegExp(opsCopy.hoy.chips.trial) }),
-    );
-    expect(reasonIcon("trial_ending")).toBe("trial");
-    expect(reasonIcon("codigo_nuevo")).toBe("neutral");
+  it("error: estado de error con reintento", () => {
+    mockToday(undefined, { isError: true });
+    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
+    expect(screen.getByText(opsTodayCopy.error.title)).toBeInTheDocument();
   });
 });
 
+describe("todayActionHref", () => {
+  it("lleva cada acción a la pantalla donde se hace (1A)", () => {
+    expect(todayActionHref(item({ action: "open_usage" }))).toBe("/platform/accounts/acc-1/subscriptions/t-1?tab=plan");
+    expect(todayActionHref(item({ action: "open_account" }))).toBe("/platform/accounts/acc-1");
+    expect(todayActionHref(item({ action: "open_subscription" }))).toBe("/platform/accounts/acc-1/subscriptions/t-1");
+  });
+});
+
+describe("todayItemReason", () => {
+  const name = (c: string) => (c === "pb" ? "Producto B" : "Tlamx");
+  it("nombra ambos productos cuando el vencido cubre dos", () => {
+    expect(
+      todayItemReason(
+        "overdue",
+        item({
+          productCodes: ["tlamx", "pb"],
+          facts: { invoiceCount: 2, periodKeys: ["2026-09"], daysOverdue: 34 },
+        }),
+        name,
+      ),
+    ).toBe("2 cobros de septiembre vencidos hace 34 días (Tlamx y Producto B)");
+  });
+  it("uso solo en porcentaje (3A)", () => {
+    expect(todayItemReason("usage_near_limit", item({ facts: { quotaPct: 92 } }), name)).toBe("Timbres CFDI al 92 %");
+  });
+  it("activación con horas restantes", () => {
+    const now = new Date("2026-11-25T00:00:00.000Z");
+    expect(
+      todayItemReason(
+        "activation",
+        item({ facts: { invitationStatus: "pending", invitationExpiresAt: "2026-11-26T17:00:00.000Z" } }),
+        name,
+        now,
+      ),
+    ).toBe("El admin no ha abierto la invitación · expira en 41 h");
+  });
+});

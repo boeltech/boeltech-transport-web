@@ -981,6 +981,7 @@ export const platformCopy = {
       platform_ar_listed: "Cobranza consultada",
       platform_ar_close_run_viewed: "Cierre de mes consultado",
       platform_ar_charge_run_viewed: "Cobro automático consultado",
+      platform_today_viewed: "Hoy consultado",
       platform_billing_reconciliation_viewed: "Conciliación de cobro consultada",
       tenant_demo_seed_applied: "Datos de ejemplo cargados",
       subscription_past_due_auto: "Suscripción → cobro pendiente (auto)",

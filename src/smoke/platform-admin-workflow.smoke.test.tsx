@@ -1,5 +1,6 @@
 /**
  * Smoke ADR-0062 — consola Ops (Hoy → Empresas → Hub).
+ * Hoy: GET /platform/today (pedido consola-hoy-y-cobranza F1).
  * Mock de API; no requiere backend ni Playwright.
  *
  * Cutover sin flag: única UI `.platform-ops` (opsCopy).
@@ -34,6 +35,8 @@ import {
 } from "@features/platform/infrastructure/platformTokenStorage";
 import { platformCopy } from "@features/platform/presentation/copy/platformCopy";
 import { opsCopy } from "@features/platform/presentation/ops/opsCopy";
+import { opsTodayCopy } from "@features/platform/presentation/ops/opsTodayCopy";
+import type { PlatformToday } from "@features/platform/domain/today";
 import { formatBillingPriceCents } from "@features/platform/presentation/utils/platformBillingFormatters";
 import { emptyPlatformTenantHealth } from "@features/platform/infrastructure/mappers";
 import { getLifecycleStageLabel } from "@features/platform/presentation/config/platformLifecycleConfig";
@@ -51,6 +54,7 @@ const ESTIMATED_TOTAL_CENTS = SUBTOTAL_CENTS + IVA_CENTS; // 524900
 
 const mockGetMetrics = vi.fn();
 const mockGetPulse = vi.fn();
+const mockGetToday = vi.fn();
 const mockListTenants = vi.fn();
 const mockGetTenantById = vi.fn();
 const mockUpdateTenantStatus = vi.fn();
@@ -151,6 +155,12 @@ function createAccountFor(tenant: {
     createdAt: "2026-06-01T10:00:00.000Z",
   };
 }
+
+vi.mock("@features/platform/infrastructure/platformTodayApi", () => ({
+  platformTodayApi: {
+    getToday: (...args: unknown[]) => mockGetToday(...args),
+  },
+}));
 
 vi.mock("@features/platform/infrastructure/platformApi", () => ({
   platformApi: {
@@ -434,6 +444,39 @@ function createPulse(): PlatformPulse {
   };
 }
 
+function createToday(): PlatformToday {
+  return {
+    generatedAt: "2026-09-21T12:00:00.000Z",
+    healthAsOf: "2026-09-21T11:55:00.000Z",
+    kpis: {
+      mrr: { cents: 1_250_000, prevPeriod: null, byProduct: [{ productCode: "tlamx", cents: 1_250_000 }] },
+      accounts: { total: 3, active: 2, trialing: 1, suspended: 0, byProduct: [{ productCode: "tlamx", count: 3 }] },
+      overdue: { cents: 50_000, accounts: 1, oldestDays: 12, byProduct: [{ productCode: "tlamx", cents: 50_000 }] },
+      collected: { periodKey: "2026-09", cents: 0, expectedCents: 0, byProduct: [] },
+    },
+    queues: [
+      {
+        id: "overdue",
+        tone: "danger",
+        items: [
+          {
+            account: { id: "account-smoke-1", name: "Transporte Demo" },
+            tenantId: TENANT_ID,
+            productCode: "tlamx",
+            productCodes: ["tlamx"],
+            amountCents: 50_000,
+            facts: { invoiceIds: ["inv-1"], periodKeys: ["2026-08"], invoiceCount: 1, daysOverdue: 12, accessSuspendedAt: null },
+            action: "register_payment",
+          },
+        ],
+      },
+      { id: "trial_ending", tone: "warn", items: [] },
+    ],
+    upcoming: [],
+    byProduct: [{ productCode: "tlamx", accounts: 3, mrrCents: 1_250_000, atRisk: 1 }],
+  };
+}
+
 function seedPlatformSession() {
   localStorage.clear();
   sessionStorage.clear();
@@ -467,6 +510,7 @@ describe("smoke platform admin workflow (Ops)", () => {
     mockListPlans.mockResolvedValue([MOTRIZ_PLAN, CRECIMIENTO_PLAN]);
     mockGetMetrics.mockResolvedValue(createMetrics());
     mockGetPulse.mockResolvedValue(createPulse());
+    mockGetToday.mockResolvedValue(createToday());
     mockListAuditLog.mockResolvedValue({
       data: [],
       pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
@@ -506,28 +550,34 @@ describe("smoke platform admin workflow (Ops)", () => {
     });
   });
 
-  it("renders Hoy KPIs and attention queue from platform pulse", async () => {
+  it("renders Hoy KPIs and action queues from /platform/today", async () => {
     renderPlatform(<PlatformDashboardPage />);
 
     expect(await screen.findByTestId("platform-hoy-page")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: opsCopy.hoy.title }),
+      screen.getByRole("heading", { name: opsTodayCopy.title }),
     ).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(mockGetPulse).toHaveBeenCalled();
+      expect(mockGetToday).toHaveBeenCalled();
     });
 
     expect(screen.getByTestId("ops-kpi-strip")).toBeInTheDocument();
     expect(
-      document.querySelector('[data-ops-kpi-cell="mora"]'),
-    ).toHaveTextContent(opsCopy.hoy.kpi.mora.label);
-    expect(screen.getAllByText("Transporte Demo").length).toBeGreaterThan(0);
+      document.querySelector('[data-ops-kpi-cell="overdue"]'),
+    ).toHaveTextContent(opsTodayCopy.kpi.overdue.label);
+    const queue = await screen.findByTestId("ops-today-queue-overdue");
+    expect(within(queue).getByText("Transporte Demo")).toBeInTheDocument();
     expect(
-      screen.getAllByText(
-        platformCopy.pulse.reasonCodes.health_below_threshold,
-      ).length,
-    ).toBeGreaterThan(0);
+      within(queue).getByText("Cobro de agosto vencido hace 12 días"),
+    ).toBeInTheDocument();
+    expect(
+      within(queue).getByRole("button", { name: opsTodayCopy.actions.register_payment }),
+    ).toBeInTheDocument();
+    expect(within(queue).queryByRole("button", { name: /suspender/i })).toBeNull();
+    expect(screen.getByTestId("ops-today-empty-queues")).toHaveTextContent(
+      opsTodayCopy.queues.trial_ending,
+    );
   });
 
   it("lists accounts with lifecycle stage in Ops table", async () => {

@@ -22,6 +22,8 @@ export interface OpsKpiCell {
   tone?: OpsKpiTone;
   /** Texto accesible del estado (p. ej. «Vigilar»); se lee tras el valor. */
   toneLabel?: string;
+  /** Desglose mono bajo una hairline (p. ej. «Tlamx $31.2k · B $5.4k», Hoy H1). */
+  split?: string;
 }
 
 export interface OpsKpiStripProps {
@@ -77,6 +79,11 @@ export function OpsKpiStrip({
             </p>
             {cell.caption ? (
               <p className="ops-kpi-caption">{cell.caption}</p>
+            ) : null}
+            {cell.split ? (
+              <p className="ops-kpi-split" data-testid={`ops-kpi-split-${cell.id}`}>
+                {cell.split}
+              </p>
             ) : null}
           </div>
         );

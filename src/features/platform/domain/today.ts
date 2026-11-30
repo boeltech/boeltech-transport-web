@@ -1,0 +1,113 @@
+/**
+ * Hoy (pedido 2026-11-25-consola-hoy-y-cobranza · F1). Contrato: handoff-tec §C.1
+ * (GET /platform/today). Decisiones CEO 2026-11-30: 1A sin acciones de correo,
+ * 2A sin reintentos, 3A uso solo en porcentaje.
+ */
+
+export type PlatformTodayQueueId =
+  | "overdue"
+  | "auto_charge_failed"
+  | "suspended"
+  | "health_low"
+  | "due_soon"
+  | "activation"
+  | "trial_ending"
+  | "usage_near_limit"
+  | "to_issue"
+  | "no_plan";
+
+export type PlatformTodayAction =
+  | "register_payment"
+  | "open_subscription_billing"
+  | "resend_invitation"
+  | "open_account"
+  | "open_subscription"
+  | "open_usage"
+  | "open_collections";
+
+export interface PlatformTodayItemFacts {
+  invoiceIds?: string[];
+  periodKeys?: string[];
+  invoiceCount?: number;
+  daysOverdue?: number;
+  dueDate?: string | null;
+  failureCode?: string | null;
+  autoChargeOutcome?: string;
+  collectionMode?: "auto_stripe" | "manual";
+  accessSuspendedAt?: string | null;
+  invitationStatus?: string;
+  invitationExpiresAt?: string | null;
+  trialEndsAt?: string | null;
+  tripCount?: number;
+  quotaPct?: number;
+  quotaUsed?: number;
+  quotaIncluded?: number;
+  quotaCode?: string;
+  healthScore?: number | null;
+}
+
+export interface PlatformTodayItem {
+  account: { id: string; name: string };
+  tenantId: string;
+  productCode: string;
+  productCodes: string[];
+  amountCents: number | null;
+  facts: PlatformTodayItemFacts;
+  action: PlatformTodayAction;
+}
+
+export interface PlatformTodayQueue {
+  id: PlatformTodayQueueId;
+  tone: "danger" | "warn";
+  items: PlatformTodayItem[];
+}
+
+export type PlatformTodayUpcomingKind = "invitation_expires" | "trial_ends" | "invoice_due" | "renewals";
+
+export interface PlatformTodayUpcoming {
+  date: string;
+  kind: PlatformTodayUpcomingKind;
+  account: { id: string; name: string } | null;
+  tenantId: string | null;
+  productCode: string | null;
+  amountCents: number | null;
+  count: number;
+}
+
+export interface PlatformTodayProductCents {
+  productCode: string;
+  cents: number;
+}
+
+export interface PlatformToday {
+  generatedAt: string;
+  healthAsOf: string | null;
+  kpis: {
+    mrr: {
+      cents: number;
+      prevPeriod: { periodKey: string; billedCents: number } | null;
+      byProduct: PlatformTodayProductCents[];
+    };
+    accounts: {
+      total: number;
+      active: number;
+      trialing: number;
+      suspended: number;
+      byProduct: Array<{ productCode: string; count: number }>;
+    };
+    overdue: { cents: number; accounts: number; oldestDays: number; byProduct: PlatformTodayProductCents[] };
+    collected: {
+      periodKey: string;
+      cents: number;
+      expectedCents: number;
+      byProduct: Array<{ productCode: string; cents: number; expectedCents: number }>;
+    };
+  };
+  queues: PlatformTodayQueue[];
+  upcoming: PlatformTodayUpcoming[];
+  byProduct: Array<{ productCode: string; accounts: number; mrrCents: number; atRisk: number }>;
+}
+
+export const platformTodayQueryKeys = {
+  today: (product: string | null) => ["platform", "today", product] as const,
+};

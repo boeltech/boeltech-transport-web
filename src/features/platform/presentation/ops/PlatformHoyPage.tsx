@@ -1,228 +1,310 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { CircleCheck } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@shared/hooks";
 import { mapBackendError } from "@shared/utils/errorMapper";
-import {
-  PlatformTenantStatus,
-  isPlatformOwner,
-  type PlatformPulseAttentionItem,
-} from "../../domain/entities";
-import {
-  usePlatformPulse,
-  useResendPlatformTenantActivation,
-} from "../../application/hooks/usePlatformTenants";
-import { getPlatformSubscriptionStatusLabel } from "../utils/platformBillingFormatters";
+import { isPlatformOwner } from "../../domain/entities";
+import type {
+  PlatformToday,
+  PlatformTodayItem,
+  PlatformTodayQueue,
+  PlatformTodayUpcoming,
+} from "../../domain/today";
+import { usePlatformToday } from "../../application/hooks/usePlatformToday";
+import { useResendPlatformTenantActivation } from "../../application/hooks/usePlatformTenants";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
-import { OpsSuspendTenantDialog } from "./OpsSuspendTenantDialog";
 import { platformCopy } from "../copy/platformCopy";
 import { opsCopy } from "./opsCopy";
 import {
-  filterHoyQueue,
-  HOY_QUEUE_ORDER,
-  isHoyItemSuspended,
-  pickHoyLandingQueue,
-  type HoyQueueId,
-} from "./hoyQueues";
+  formatCompactCents,
+  formatTodayDayColumn,
+  formatWholeCents,
+  opsTodayCopy,
+  todayItemReason,
+} from "./opsTodayCopy";
+import { useOpsProductScope } from "./OpsProductScopeProvider";
+import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
-import { OpsHoyQueues } from "./patterns/OpsHoyQueues";
+import { OpsEmptyState } from "./patterns/OpsEmptyState";
 import { OpsKpiStrip, type OpsKpiCell } from "./patterns/OpsKpiStrip";
-import { OpsMoneyAmount } from "./patterns/OpsMoneyTable";
-import { OpsBadge, type OpsBadgeTone } from "./ui/OpsBadge";
-import type { OpsStatusMeaning } from "./ui/opsStatusIcons";
 import { OpsButton } from "./ui/OpsButton";
-import {
-  OpsTable,
-  OpsTableBody,
-  OpsTableCell,
-  OpsTableHead,
-  OpsTableHeader,
-  OpsTableRow,
-} from "./ui/OpsTable";
+import { OpsProductChip } from "./ui/OpsProductChip";
+import { OpsTableStatus } from "./ui/OpsTable";
 
-const QUEUE_LABEL: Record<HoyQueueId, string> = {
-  past_due: opsCopy.hoy.chips.pastDue,
-  suspended: opsCopy.hoy.chips.suspended,
-  activation: opsCopy.hoy.chips.activation,
-  trial: opsCopy.hoy.chips.trial,
+type ProductResolver = {
+  name: (code: string) => string;
+  monogram: (code: string) => string;
+  /** Posición en el catálogo de productos: desgloses y «Por producto» siguen ese orden. */
+  order: (code: string) => number;
 };
 
-function reasonLabel(code: string): string {
-  return platformCopy.pulse.reasonCodes[code] ?? code;
+function byCatalog<T extends { productCode: string }>(rows: readonly T[], products: ProductResolver): T[] {
+  return [...rows].sort((a, b) => products.order(a.productCode) - products.order(b.productCode));
 }
 
-/**
- * Señal de Hoy → tono + icono (POL-04). Cobro y salud son atención; suspendida
- * es riesgo; prueba por vencer es tinta (`Clock`). Un código sin mapear queda
- * neutro (`CircleDashed`), nunca sin forma.
- */
-const REASON_BADGE: Record<
-  string,
-  { tone: OpsBadgeTone; status: OpsStatusMeaning }
-> = {
-  past_due: { tone: "warn", status: "warn" },
-  cxc_overdue: { tone: "warn", status: "warn" },
-  health_below_threshold: { tone: "warn", status: "warn" },
-  suspended: { tone: "danger", status: "danger" },
-  trial_ending: { tone: "muted", status: "trial" },
-};
-
-function hoyReasonBadge(code: string): {
-  tone: OpsBadgeTone;
-  status: OpsStatusMeaning;
-} {
-  return REASON_BADGE[code] ?? { tone: "muted", status: "neutral" };
-}
-
-function HoyReasonBadge({ code }: { code: string }) {
-  const badge = hoyReasonBadge(code);
-  return (
-    <OpsBadge tone={badge.tone} status={badge.status} data-ops-reason={code}>
-      {reasonLabel(code)}
-    </OpsBadge>
-  );
-}
-
-function itemNeedsPaymentPush(item: PlatformPulseAttentionItem): boolean {
-  return (
-    item.cxcOverdueCents > 0 ||
-    item.subscriptionStatus === "past_due" ||
-    item.reasonCodes.includes("past_due") ||
-    item.reasonCodes.includes("cxc_overdue")
-  );
-}
-
-/** Compacto para KPI de mando ($36.6k) — no sustituye OpsMoneyAmount en filas. */
-function formatCompactMora(cents: number): string {
-  if (cents <= 0) return "$0";
-  const pesos = cents / 100;
-  if (pesos >= 1000) {
-    const k = pesos / 1000;
-    const rounded = k >= 10 ? Math.round(k) : Math.round(k * 10) / 10;
-    return `$${rounded}k`;
+/** Destino de la acción (H5). 1A: las acciones de correo del artboard van a la ficha. */
+export function todayActionHref(item: PlatformTodayItem): string {
+  const sub = `/platform/accounts/${item.account.id}/subscriptions/${item.tenantId}`;
+  switch (item.action) {
+    case "open_subscription_billing":
+      return `${sub}?tab=cobranza`;
+    case "open_usage":
+      return `${sub}?tab=plan`;
+    case "resend_invitation":
+      return `${sub}?tab=activacion`;
+    case "open_subscription":
+      return sub;
+    case "open_collections":
+    case "register_payment":
+      return `/platform/billing/ar?view=to_collect&tenant_id=${item.tenantId}`;
+    default:
+      return `/platform/accounts/${item.account.id}`;
   }
-  return new Intl.NumberFormat("es-MX", {
-    style: "currency",
-    currency: "MXN",
-    maximumFractionDigits: 0,
-  }).format(pesos);
 }
 
-function formatGeneratedAt(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return opsCopy.hoy.generatedAt(iso);
-  const formatted = new Intl.DateTimeFormat("es-MX", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-  return `Actualizado ${formatted}`;
+function itemKey(queue: string, item: PlatformTodayItem): string {
+  return `${queue}:${item.account.id}:${item.tenantId}:${item.facts.invoiceIds?.join(",") ?? ""}`;
 }
 
-/**
- * Columna Plan ≠ Señal: plan/status útil; nunca eco de «Cobro pendiente» / reason badge.
- * Pulse no trae planName — status humanizado solo si no choca con la señal.
- */
-function planColumnLabel(item: PlatformPulseAttentionItem): string {
-  const status = item.subscriptionStatus?.trim() || null;
-  if (!status) return "—";
-  // past_due es señal de cobro, no plan (copy = «Cobro pendiente»).
-  if (status === "past_due") return "—";
-  const label = getPlatformSubscriptionStatusLabel(status);
-  if (!label || label === status) return "—";
-  const signalLabels = item.reasonCodes.map((code) => reasonLabel(code));
-  if (signalLabels.includes(label)) return "—";
-  return label;
+function bySplit(
+  rows: Array<{ productCode: string; text: string }>,
+  products: ProductResolver,
+  scoped: boolean,
+): string | undefined {
+  if (scoped || rows.length === 0) return undefined;
+  return byCatalog(rows, products)
+    // NBSP dentro de cada segmento: en 390 px el corte cae entre productos, no a mitad de «[Producto B] 14».
+    .map((r) => `${products.name(r.productCode)} ${r.text}`.replace(/ /g, " "))
+    .join(" · ");
 }
 
-interface HoyRowActionsProps {
-  item: PlatformPulseAttentionItem;
-  queue: HoyQueueId;
+function buildKpis(today: PlatformToday | undefined, loading: boolean, products: ProductResolver, scoped: boolean): OpsKpiCell[] {
+  const c = opsTodayCopy.kpi;
+  const dots = "…";
+  if (!today) {
+    return [
+      { id: "mrr", label: c.mrr.label, hint: opsCopy.glossary.mrr, value: loading ? dots : "—" },
+      { id: "accounts", label: c.accounts.label, hint: opsTodayCopy.glossary.cuentas, value: loading ? dots : "—" },
+      { id: "overdue", label: c.overdue.label, hint: opsCopy.glossary.saldoVencido, value: loading ? dots : "—" },
+      { id: "collected", label: "Cobrado del mes", hint: opsTodayCopy.glossary.cobrado, value: loading ? dots : "—" },
+    ];
+  }
+  const k = today.kpis;
+  return [
+    {
+      id: "mrr",
+      label: c.mrr.label,
+      hint: opsCopy.glossary.mrr,
+      value: formatCompactCents(k.mrr.cents),
+      caption: c.mrr.caption(k.mrr.prevPeriod),
+      split: bySplit(
+        k.mrr.byProduct.map((p) => ({ productCode: p.productCode, text: formatCompactCents(p.cents) })),
+        products,
+        scoped,
+      ),
+    },
+    {
+      id: "accounts",
+      label: c.accounts.label,
+      hint: opsTodayCopy.glossary.cuentas,
+      value: k.accounts.total,
+      caption: c.accounts.caption(k.accounts.active, k.accounts.trialing, k.accounts.suspended),
+      split: bySplit(
+        k.accounts.byProduct.map((p) => ({ productCode: p.productCode, text: String(p.count) })),
+        products,
+        scoped,
+      ),
+    },
+    {
+      id: "overdue",
+      label: c.overdue.label,
+      hint: opsCopy.glossary.saldoVencido,
+      value: formatWholeCents(k.overdue.cents),
+      caption: c.overdue.caption(k.overdue.accounts, k.overdue.oldestDays),
+      tone: k.overdue.cents > 0 ? "danger" : undefined,
+      toneLabel: c.overdue.toneLabel,
+      split: bySplit(
+        k.overdue.byProduct.map((p) => ({ productCode: p.productCode, text: formatWholeCents(p.cents) })),
+        products,
+        scoped,
+      ),
+    },
+    {
+      id: "collected",
+      label: c.collected.label(k.collected.periodKey),
+      hint: opsTodayCopy.glossary.cobrado,
+      value: formatCompactCents(k.collected.cents),
+      caption: c.collected.caption(k.collected.expectedCents, k.collected.cents),
+      split: bySplit(
+        k.collected.byProduct.map((p) => ({ productCode: p.productCode, text: formatCompactCents(p.cents) })),
+        products,
+        scoped,
+      ),
+    },
+  ];
+}
+
+function QueueIcon({ tone }: { tone: "danger" | "warn" }) {
+  return <OpsTableStatus tone={tone} label={tone === "danger" ? "Urgente" : "Atender"} />;
+}
+
+interface QueuePanelProps {
+  queue: PlatformTodayQueue;
+  products: ProductResolver;
   canMutate: boolean;
-  resendPending: boolean;
-  onResend: () => void;
-  onRegisterPayment: () => void;
-  onSuspend: () => void;
-  onReactivate: () => void;
+  resendPendingId: string | null;
+  onResend: (item: PlatformTodayItem) => void;
+  onRegisterPayment: (item: PlatformTodayItem) => void;
 }
 
-function HoyRowActions({
+function TodayItemAction({
   item,
-  queue,
   canMutate,
   resendPending,
   onResend,
   onRegisterPayment,
-  onSuspend,
-  onReactivate,
-}: HoyRowActionsProps) {
-  const copy = opsCopy.hoy;
-  // Una cuenta suspendida también puede estar en «Cobro pendiente»: ahí se
-  // ofrece Reactivar, no Suspender.
-  const suspended = isHoyItemSuspended(item);
-  return (
-    <>
-      {queue === "trial" ? (
-        <OpsButton variant="primary" size="sm" asChild>
-          <Link to={`/platform/tenants/${item.tenantId}`}>
-            {copy.cta.viewHub}
-          </Link>
-        </OpsButton>
-      ) : null}
-      {canMutate && queue === "activation" ? (
-        <OpsButton
-          variant="primary"
-          size="sm"
-          disabled={resendPending}
-          onClick={onResend}
-        >
-          {copy.cta.resend}
-        </OpsButton>
-      ) : null}
-      {canMutate && queue === "past_due" ? (
-        <>
-          <OpsButton variant="primary" size="sm" onClick={onRegisterPayment}>
-            {copy.cta.registerPayment}
-          </OpsButton>
-          {suspended ? null : (
-            <OpsButton variant="ghost" size="sm" onClick={onSuspend}>
-              {copy.cta.suspend}
-            </OpsButton>
-          )}
-        </>
-      ) : null}
-      {canMutate && (queue === "suspended" || (queue === "past_due" && suspended)) ? (
-        <OpsButton variant="primary" size="sm" onClick={onReactivate}>
-          {copy.cta.reactivate}
-        </OpsButton>
-      ) : null}
-      <OpsButton variant="ghost" size="sm" asChild>
-        <Link to={`/platform/tenants/${item.tenantId}`}>{copy.view}</Link>
+}: {
+  item: PlatformTodayItem;
+  canMutate: boolean;
+  resendPending: boolean;
+  onResend: () => void;
+  onRegisterPayment: () => void;
+}) {
+  const label = opsTodayCopy.actions[item.action];
+  const className = "ops-today-item-action";
+  if (canMutate && item.action === "register_payment") {
+    return (
+      <OpsButton variant="outline" size="sm" className={className} onClick={onRegisterPayment}>
+        {label}
       </OpsButton>
-    </>
+    );
+  }
+  if (canMutate && item.action === "resend_invitation") {
+    return (
+      <OpsButton variant="outline" size="sm" className={className} disabled={resendPending} onClick={onResend}>
+        {label}
+      </OpsButton>
+    );
+  }
+  // Soporte (solo lectura) ve el destino donde se hace la acción.
+  const fallback =
+    item.action === "register_payment"
+      ? opsTodayCopy.actions.open_collections
+      : item.action === "resend_invitation"
+        ? opsTodayCopy.actions.open_subscription
+        : label;
+  return (
+    <OpsButton variant="outline" size="sm" className={className} asChild>
+      <Link to={todayActionHref(item)}>{fallback}</Link>
+    </OpsButton>
   );
 }
 
+function QueuePanel({ queue, products, canMutate, resendPendingId, onResend, onRegisterPayment }: QueuePanelProps) {
+  const title = opsTodayCopy.queues[queue.id];
+  const headingId = `ops-today-q-${queue.id}`;
+  return (
+    <section className="ops-panel" aria-labelledby={headingId} data-testid={`ops-today-queue-${queue.id}`}>
+      <div className="ops-today-queue-head">
+        <QueueIcon tone={queue.tone} />
+        <h3 id={headingId} className="ops-today-queue-title">
+          {title}
+        </h3>
+        <span className="ops-today-queue-count">{queue.items.length}</span>
+      </div>
+      <ul className="m-0 list-none p-0">
+        {queue.items.map((item) => (
+          <li key={itemKey(queue.id, item)} className="ops-today-item" data-testid="ops-today-item">
+            <div className="ops-today-item-body">
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  to={`/platform/accounts/${item.account.id}`}
+                  className="font-medium ops-text hover:underline underline-offset-2"
+                >
+                  {item.account.name}
+                </Link>
+                <OpsProductChip name={products.name(item.productCode)} monogram={products.monogram(item.productCode)} />
+              </div>
+              <span className="ops-type-caption ops-text-muted">
+                {todayItemReason(queue.id, item, products.name)}
+              </span>
+            </div>
+            <span
+              className="ops-today-item-amount"
+              data-tone={item.amountCents != null ? queue.tone : undefined}
+            >
+              {item.amountCents != null ? formatOpsCents(item.amountCents) : ""}
+            </span>
+            <TodayItemAction
+              item={item}
+              canMutate={canMutate}
+              resendPending={resendPendingId === item.tenantId}
+              onResend={() => onResend(item)}
+              onRegisterPayment={() => onRegisterPayment(item)}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function formatOpsCents(cents: number): string {
+  return new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(cents / 100);
+}
+
+function upcomingLine(u: PlatformTodayUpcoming, products: ProductResolver): { what: string; who: string } {
+  const c = opsTodayCopy.upcoming;
+  const who = u.account
+    ? `${u.account.name}${u.productCode ? ` · ${products.name(u.productCode)}` : ""}`
+    : opsTodayCopy.renewalsWho;
+  switch (u.kind) {
+    case "invitation_expires":
+      return { what: c.invitation_expires(), who };
+    case "trial_ends":
+      return { what: c.trial_ends(), who };
+    case "invoice_due":
+      return { what: c.invoice_due(u.amountCents != null ? formatWholeCents(u.amountCents) : null), who };
+    case "renewals":
+      return { what: c.renewals(u.count), who };
+    default:
+      return { what: "", who };
+  }
+}
+
 /**
- * Landing Hoy (flag v1). Colas desde GET /platform/pulse — sin backends nuevos.
- * Estructura C «Mando acero»: KPI strip → chips de cola → tabla hairline.
- * V5: cards hairline < md; targets táctiles vía tokens.
+ * Hoy (pedido 2026-11-25-consola-hoy-y-cobranza · F1, artboard `Hoy.dc.html`).
+ * KPIs de negocio (H1) · todas las colas por urgencia (H2–H3) · una frase y una acción
+ * por pendiente, sin Suspender (H4–H5) · Próximos 7 días y Por producto (H6).
+ * Datos: GET /platform/today con el alcance del operador.
  */
 export function PlatformHoyPage() {
-  const copy = opsCopy.hoy;
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { user } = usePlatformAuth();
   const canMutate = isPlatformOwner(user?.platformRole);
-  const [queue, setQueue] = useState<HoyQueueId>("past_due");
-  const landedRef = useRef(false);
-  const pickedRef = useRef(false);
-  const { data: pulse, isLoading, isError, refetch } = usePlatformPulse();
+  const scopeCtx = useOpsProductScope();
+  const scope = scopeCtx?.scope ?? null;
+  const productList = scopeCtx?.products ?? OPS_PRODUCT_FALLBACK;
+  const products = useMemo<ProductResolver>(
+    () => ({
+      name: (code) => productList.find((p) => p.code === code)?.name ?? code,
+      monogram: (code) => productList.find((p) => p.code === code)?.monogram ?? code.slice(0, 2),
+      order: (code) => {
+        const i = productList.findIndex((p) => p.code === code);
+        return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+      },
+    }),
+    [productList],
+  );
+  const { data: today, isLoading, isError, refetch, isFetching } = usePlatformToday(scope);
+  const [paymentTarget, setPaymentTarget] = useState<{ id: string; label: string } | null>(null);
+
   const resendMutation = useResendPlatformTenantActivation({
     onSuccess: () => {
-      toast({
-        title: platformCopy.tenants.detail.adminActivation.resendSuccess,
-        variant: "success",
-      });
+      void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
+      toast({ title: platformCopy.tenants.detail.adminActivation.resendSuccess, variant: "success" });
     },
     onError: (err) => {
       toast({
@@ -233,322 +315,164 @@ export function PlatformHoyPage() {
     },
   });
 
-  const [paymentTenant, setPaymentTenant] = useState<{
-    id: string;
-    label: string;
-  } | null>(null);
-  const [statusTarget, setStatusTarget] = useState<{
-    item: PlatformPulseAttentionItem;
-    status: typeof PlatformTenantStatus.SUSPENDED | typeof PlatformTenantStatus.ACTIVE;
-    urgePayment: boolean;
-  } | null>(null);
-
-  const rows = useMemo(
-    () => filterHoyQueue(pulse?.attentionQueue ?? [], queue),
-    [pulse?.attentionQueue, queue],
+  const kpis = useMemo(
+    () => buildKpis(today, isLoading, products, scope != null),
+    [today, isLoading, products, scope],
   );
 
-  const counts = useMemo(() => {
-    const items = pulse?.attentionQueue ?? [];
-    return {
-      activation: filterHoyQueue(items, "activation").length,
-      trial: filterHoyQueue(items, "trial").length,
-      past_due: filterHoyQueue(items, "past_due").length,
-      suspended: filterHoyQueue(items, "suspended").length,
-    };
-  }, [pulse?.attentionQueue]);
-
-  const moraCents = useMemo(() => {
-    const pastDue = filterHoyQueue(pulse?.attentionQueue ?? [], "past_due");
-    return pastDue.reduce((sum, item) => sum + (item.cxcOverdueCents ?? 0), 0);
-  }, [pulse?.attentionQueue]);
-
-  const kpiCells = useMemo((): OpsKpiCell[] => {
-    const loading = isLoading;
-    return [
-      {
-        id: "mora",
-        label: copy.kpi.mora.label,
-        hint: opsCopy.glossary.saldoVencido,
-        value: loading ? "…" : formatCompactMora(moraCents),
-        caption: loading ? "…" : copy.kpi.mora.caption(counts.past_due),
-        tone: !loading && moraCents > 0 ? "warn" : undefined,
-        toneLabel: opsCopy.hub.semaphoreTones.warn,
-      },
-      {
-        id: "suspended",
-        label: copy.kpi.suspended.label,
-        hint: opsCopy.glossary.suspendidas,
-        value: loading ? "…" : counts.suspended,
-        caption: copy.kpi.suspended.caption,
-        tone: !loading && counts.suspended > 0 ? "danger" : undefined,
-        toneLabel: opsCopy.hub.semaphoreTones.danger,
-      },
-      {
-        id: "activation",
-        label: copy.kpi.activation.label,
-        hint: opsCopy.glossary.activacionHoy,
-        value: loading ? "…" : counts.activation,
-        caption: copy.kpi.activation.caption,
-      },
-      {
-        id: "trial",
-        label: copy.kpi.trial.label,
-        hint: opsCopy.glossary.prueba,
-        value: loading ? "…" : counts.trial,
-        caption: copy.kpi.trial.caption,
-      },
-    ];
-  }, [copy.kpi, counts, isLoading, moraCents]);
-
-  useEffect(() => {
-    if (landedRef.current || pickedRef.current || isLoading || !pulse) return;
-    setQueue(pickHoyLandingQueue(counts));
-    landedRef.current = true;
-  }, [isLoading, pulse, counts]);
+  const activeQueues = today?.queues.filter((q) => q.items.length > 0) ?? [];
+  const emptyQueues = today?.queues.filter((q) => q.items.length === 0) ?? [];
+  const pending = activeQueues.reduce((n, q) => n + q.items.length, 0);
+  const pendingAccounts = new Set(activeQueues.flatMap((q) => q.items.map((i) => i.account.id))).size;
+  const copy = opsTodayCopy;
 
   return (
-    <div data-testid="platform-hoy-page" className="space-y-3">
-      <header className="flex flex-wrap items-end justify-between gap-2">
-        <div className="space-y-1 min-w-0">
+    <div data-testid="platform-hoy-page" className="space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0 space-y-1">
           <h1 className="ops-type-h2 ops-text m-0">{copy.title}</h1>
-          <p className="ops-type-caption ops-text-muted">{copy.description}</p>
+          <p className="ops-type-body ops-text-muted m-0" data-testid="ops-today-subtitle">
+            {today ? copy.subtitle(new Date(today.generatedAt), pending, pendingAccounts) : copy.loading}
+          </p>
         </div>
-        {pulse?.generatedAt ? (
+        {today ? (
           <p className="ops-type-caption ops-font-mono ops-text-muted m-0">
-            {formatGeneratedAt(pulse.generatedAt)}
+            {copy.updatedAt(today.generatedAt)} ·{" "}
+            <button
+              type="button"
+              className="underline underline-offset-2 ops-text-muted"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              {copy.reload}
+            </button>
           </p>
         ) : null}
       </header>
 
-      <OpsKpiStrip aria-label={copy.kpiAria} cells={kpiCells} />
+      <OpsKpiStrip aria-label={copy.kpiAria} cells={kpis} />
 
-      <OpsHoyQueues
-        chips={HOY_QUEUE_ORDER.map((id) => ({
-          id,
-          label: QUEUE_LABEL[id],
-          count: counts[id],
-        }))}
-        activeQueue={queue}
-        onQueueChange={(id) => {
-          pickedRef.current = true;
-          setQueue(id);
-        }}
-        isLoading={isLoading}
-        isEmpty={!isLoading && rows.length === 0}
-        emptyTitle={copy.empty.title}
-        emptyDescription={copy.empty.description}
-        error={
-          isError
-            ? {
-                title: copy.error.title,
-                description: copy.error.description,
-                retryLabel: copy.error.retry,
-                onRetry: () => {
-                  void refetch();
-                },
-              }
-            : null
-        }
-      >
-        <>
-          <div
-            className="ops-hoy-desktop-table overflow-x-auto"
-            data-testid="ops-hoy-desktop-table"
-          >
-            <OpsTable>
-              <OpsTableHeader>
-                <OpsTableRow>
-                  <OpsTableHead>{copy.columns.tenant}</OpsTableHead>
-                  <OpsTableHead>{copy.columns.plan}</OpsTableHead>
-                  <OpsTableHead amount>{copy.columns.balance}</OpsTableHead>
-                  <OpsTableHead>{copy.columns.days}</OpsTableHead>
-                  <OpsTableHead className="text-right">
-                    {copy.columns.actions}
-                  </OpsTableHead>
-                </OpsTableRow>
-              </OpsTableHeader>
-              <OpsTableBody>
-                {rows.map((item) => (
-                  <OpsTableRow key={item.tenantId}>
-                    <OpsTableCell>
-                      <Link
-                        to={`/platform/tenants/${item.tenantId}`}
-                        className="font-medium ops-text hover:underline underline-offset-2"
-                      >
-                        {item.name}
-                      </Link>
-                      <p className="ops-type-caption ops-font-mono ops-text-muted">
-                        {item.subdomain}
-                      </p>
-                    </OpsTableCell>
-                    <OpsTableCell className="ops-text-muted">
-                      {planColumnLabel(item)}
-                    </OpsTableCell>
-                    <OpsTableCell>
-                      <OpsMoneyAmount
-                        cents={
-                          item.cxcOverdueCents > 0 ? item.cxcOverdueCents : null
-                        }
-                      />
-                    </OpsTableCell>
-                    <OpsTableCell>
-                      <div className="flex flex-wrap gap-1">
-                        {item.reasonCodes.slice(0, 2).map((code) => (
-                          <HoyReasonBadge key={code} code={code} />
-                        ))}
-                      </div>
-                    </OpsTableCell>
-                    <OpsTableCell className="text-right">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                        <HoyRowActions
-                          item={item}
-                          queue={queue}
-                          canMutate={canMutate}
-                          resendPending={
-                            resendMutation.isPending &&
-                            resendMutation.variables?.id === item.tenantId
-                          }
-                          onResend={() =>
-                            resendMutation.mutate({ id: item.tenantId })
-                          }
-                          onRegisterPayment={() =>
-                            setPaymentTenant({
-                              id: item.tenantId,
-                              label: item.name,
-                            })
-                          }
-                          onSuspend={() =>
-                            setStatusTarget({
-                              item,
-                              status: PlatformTenantStatus.SUSPENDED,
-                              urgePayment: false,
-                            })
-                          }
-                          onReactivate={() =>
-                            setStatusTarget({
-                              item,
-                              status: PlatformTenantStatus.ACTIVE,
-                              urgePayment: itemNeedsPaymentPush(item),
-                            })
-                          }
-                        />
-                      </div>
-                    </OpsTableCell>
-                  </OpsTableRow>
-                ))}
-              </OpsTableBody>
-            </OpsTable>
-          </div>
-
-          <ul
-            className="ops-hoy-mobile-list"
-            data-testid="ops-hoy-mobile-list"
-          >
-            {rows.map((item) => (
-              <li key={item.tenantId} className="ops-hoy-card">
-                <div className="ops-hoy-card-head">
-                  <div className="min-w-0">
-                    <Link
-                      to={`/platform/tenants/${item.tenantId}`}
-                      className="font-medium ops-text hover:underline underline-offset-2"
-                    >
-                      {item.name}
-                    </Link>
-                    <p className="ops-type-caption ops-font-mono ops-text-muted m-0">
-                      {item.subdomain}
-                    </p>
-                  </div>
-                  {item.cxcOverdueCents > 0 ? (
-                    <OpsMoneyAmount cents={item.cxcOverdueCents} />
-                  ) : (
-                    <span className="ops-type-caption ops-text-muted">—</span>
-                  )}
-                </div>
-                <div className="ops-hoy-card-meta">
-                  <span className="ops-type-caption ops-text-muted">
-                    {copy.columns.plan}: {planColumnLabel(item)}
-                  </span>
-                  {item.reasonCodes.slice(0, 2).map((code) => (
-                    <HoyReasonBadge key={code} code={code} />
-                  ))}
-                </div>
-                <div className="ops-hoy-card-actions">
-                  <HoyRowActions
-                    item={item}
-                    queue={queue}
-                    canMutate={canMutate}
-                    resendPending={
-                      resendMutation.isPending &&
-                      resendMutation.variables?.id === item.tenantId
-                    }
-                    onResend={() =>
-                      resendMutation.mutate({ id: item.tenantId })
-                    }
-                    onRegisterPayment={() =>
-                      setPaymentTenant({
-                        id: item.tenantId,
-                        label: item.name,
-                      })
-                    }
-                    onSuspend={() =>
-                      setStatusTarget({
-                        item,
-                        status: PlatformTenantStatus.SUSPENDED,
-                        urgePayment: false,
-                      })
-                    }
-                    onReactivate={() =>
-                      setStatusTarget({
-                        item,
-                        status: PlatformTenantStatus.ACTIVE,
-                        urgePayment: itemNeedsPaymentPush(item),
-                      })
-                    }
-                  />
-                </div>
-              </li>
+      {isError ? (
+        <OpsEmptyState
+          variant="error"
+          panel
+          title={copy.error.title}
+          description={copy.error.description}
+          action={
+            <OpsButton variant="outline" size="sm" onClick={() => void refetch()}>
+              {copy.error.retry}
+            </OpsButton>
+          }
+        />
+      ) : (
+        <div className="ops-today-layout">
+          <section className="ops-today-main" aria-labelledby="ops-today-req">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="ops-today-req" className="ops-type-h2 ops-text m-0">
+                {copy.requiresAction}
+              </h2>
+              <span className="ops-type-caption ops-text-muted">{copy.byUrgency}</span>
+            </div>
+            {isLoading ? (
+              <p className="ops-type-caption ops-text-muted">{copy.loading}</p>
+            ) : null}
+            {activeQueues.map((q) => (
+              <QueuePanel
+                key={q.id}
+                queue={q}
+                products={products}
+                canMutate={canMutate}
+                resendPendingId={resendMutation.isPending ? (resendMutation.variables?.id ?? null) : null}
+                onResend={(item) => resendMutation.mutate({ id: item.tenantId })}
+                onRegisterPayment={(item) => setPaymentTarget({ id: item.tenantId, label: item.account.name })}
+              />
             ))}
-          </ul>
-        </>
-      </OpsHoyQueues>
+            {today ? (
+              <div className="ops-panel ops-today-empty-line" data-testid="ops-today-empty-queues">
+                <CircleCheck className="h-4 w-4 shrink-0" style={{ color: "var(--ops-ok)" }} aria-hidden />
+                {activeQueues.length === 0
+                  ? copy.allClear
+                  : copy.emptyQueues(emptyQueues.map((q) => copy.queues[q.id]))}
+              </div>
+            ) : null}
+          </section>
+
+          <aside className="ops-today-aside">
+            <section className="ops-panel" aria-labelledby="ops-today-upcoming" data-testid="ops-today-upcoming">
+              <div className="ops-today-queue-head ops-today-aside-head">
+                <h2 id="ops-today-upcoming" className="ops-today-queue-title">
+                  {copy.upcomingTitle}
+                </h2>
+              </div>
+              {today && today.upcoming.length === 0 ? (
+                <p className="ops-today-empty-line m-0">{copy.upcomingEmpty}</p>
+              ) : (
+                <ol className="ops-today-upcoming">
+                  {(today?.upcoming ?? []).map((u, i) => {
+                    const line = upcomingLine(u, products);
+                    return (
+                      <li key={`${u.kind}-${u.date}-${u.tenantId ?? i}`}>
+                        <span className="ops-today-upcoming-day">{formatTodayDayColumn(u.date)}</span>
+                        <span className="flex flex-col gap-0.5">
+                          <span className="font-medium ops-text">{line.what}</span>
+                          <span className="ops-text-muted">{line.who}</span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </section>
+
+            <section className="ops-panel" aria-labelledby="ops-today-by-product" data-testid="ops-today-by-product">
+              <div className="ops-today-queue-head ops-today-aside-head">
+                <h2 id="ops-today-by-product" className="ops-today-queue-title">
+                  {copy.byProductTitle}
+                </h2>
+              </div>
+              <table className="ops-table w-full" style={{ borderCollapse: "collapse", fontSize: "0.8125rem" }}>
+                <thead>
+                  <tr>
+                    <th className="text-left">{copy.byProductColumns.product}</th>
+                    <th className="text-right">{copy.byProductColumns.accounts}</th>
+                    <th className="text-right">{copy.byProductColumns.mrr}</th>
+                    <th className="text-right">{copy.byProductColumns.atRisk}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {byCatalog(today?.byProduct ?? [], products).map((p) => (
+                    <tr key={p.productCode}>
+                      <td>
+                        <OpsProductChip name={products.name(p.productCode)} monogram={products.monogram(p.productCode)} />
+                      </td>
+                      <td className="text-right ops-font-mono">{p.accounts}</td>
+                      <td className="text-right ops-font-mono">{formatCompactCents(p.mrrCents)}</td>
+                      <td
+                        className="text-right ops-font-mono"
+                        style={p.atRisk > 0 ? { color: "var(--ops-warn)" } : undefined}
+                      >
+                        {p.atRisk}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="ops-type-caption ops-text-muted m-0 px-3.5 pb-3 pt-2">{copy.byProductNote}</p>
+            </section>
+          </aside>
+        </div>
+      )}
 
       <OpsRegisterPaymentSheet
-        tenantId={paymentTenant?.id ?? null}
-        tenantLabel={paymentTenant?.label}
-        open={Boolean(paymentTenant)}
+        tenantId={paymentTarget?.id ?? null}
+        tenantLabel={paymentTarget?.label}
+        open={Boolean(paymentTarget)}
         onOpenChange={(next) => {
-          if (!next) setPaymentTenant(null);
+          if (!next) {
+            setPaymentTarget(null);
+            void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
+          }
         }}
-      />
-
-      <OpsSuspendTenantDialog
-        open={Boolean(statusTarget)}
-        onOpenChange={(next) => {
-          if (!next) setStatusTarget(null);
-        }}
-        tenant={
-          statusTarget
-            ? {
-                id: statusTarget.item.tenantId,
-                name: statusTarget.item.name,
-                subdomain: statusTarget.item.subdomain,
-              }
-            : null
-        }
-        targetStatus={statusTarget?.status ?? null}
-        urgePayment={statusTarget?.urgePayment}
-        onRegisterPayment={
-          statusTarget
-            ? () => {
-                setPaymentTenant({
-                  id: statusTarget.item.tenantId,
-                  label: statusTarget.item.name,
-                });
-                setStatusTarget(null);
-              }
-            : undefined
-        }
       />
     </div>
   );

@@ -855,6 +855,7 @@ export const PlatformAuditAction = {
   PLATFORM_AR_LISTED: "platform_ar_listed",
   PLATFORM_AR_CLOSE_RUN_VIEWED: "platform_ar_close_run_viewed",
   PLATFORM_AR_CHARGE_RUN_VIEWED: "platform_ar_charge_run_viewed",
+  PLATFORM_TODAY_VIEWED: "platform_today_viewed",
   PLATFORM_BILLING_RECONCILIATION_VIEWED:
     "platform_billing_reconciliation_viewed",
 } as const;
