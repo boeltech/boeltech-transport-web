@@ -9,6 +9,8 @@ import { opsCopy } from "./opsCopy";
 import { PlatformOpsNav } from "./PlatformOpsNav";
 import { PlatformOpsRail } from "./PlatformOpsRail";
 import { PlatformOpsTopbar } from "./PlatformOpsTopbar";
+import { OpsProductScopeProvider } from "./OpsProductScopeProvider";
+import { OpsProductScopeNotice } from "./OpsProductScopeSelect";
 import { OpsPortalHost, OpsSheet, OpsSheetContent } from "./ui";
 import "./opsTokens.css";
 
@@ -20,7 +22,9 @@ export function PlatformOpsShell() {
     <PlatformAuthProvider>
       <PlatformMfaEnrollmentGate>
         <OpsThemeProvider>
-          <PlatformOpsShellLayout />
+          <OpsProductScopeProvider>
+            <PlatformOpsShellLayout />
+          </OpsProductScopeProvider>
         </OpsThemeProvider>
       </PlatformMfaEnrollmentGate>
     </PlatformAuthProvider>
@@ -81,6 +85,8 @@ function PlatformOpsShellLayout() {
         >
           <div className="px-3 pb-4 pt-3 md:px-4 md:pb-6">
             <div className="mx-auto max-w-[1200px]">
+              {/* La lista de Cuentas pinta su aviso con conteo bajo el título (V4 F-5). */}
+              <OpsProductScopeNotice showNotice={pathname !== "/platform/tenants"} />
               <Outlet />
             </div>
           </div>

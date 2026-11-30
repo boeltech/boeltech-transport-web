@@ -10,7 +10,9 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import type { PlatformProduct } from "../../domain/productScope";
 import { opsCopy } from "./opsCopy";
+import { opsProductCopy } from "./opsProductCopy";
 
 export interface OpsNavItem {
   id: string;
@@ -19,7 +21,10 @@ export interface OpsNavItem {
   icon: LucideIcon;
 }
 
-/** Nav v1 PRD-D2 (sin Soporte). Catálogo = planes comerciales; SAT en secundaria. */
+/**
+ * Nivel transversal (X9, `multi-product.md` §3): lo que existe para cualquier
+ * producto. El alcance (X8) filtra estas vistas; no cambia el chrome.
+ */
 export const OPS_NAV_ITEMS: OpsNavItem[] = [
   {
     id: "hoy",
@@ -40,12 +45,6 @@ export const OPS_NAV_ITEMS: OpsNavItem[] = [
     icon: Wallet,
   },
   {
-    id: "catalogo",
-    href: "/platform/plans",
-    label: opsCopy.nav.catalogo,
-    icon: Package,
-  },
-  {
     id: "uso",
     href: "/platform/usage",
     label: opsCopy.nav.uso,
@@ -57,15 +56,6 @@ export const OPS_NAV_ITEMS: OpsNavItem[] = [
     label: opsCopy.nav.auditoria,
     icon: ClipboardList,
   },
-];
-
-export const OPS_SECONDARY_NAV: OpsNavItem[] = [
-  {
-    id: "catalogos-sat",
-    href: "/platform/catalogs",
-    label: "Catálogos SAT",
-    icon: Database,
-  },
   {
     id: "seguridad",
     href: "/platform/security",
@@ -73,6 +63,35 @@ export const OPS_SECONDARY_NAV: OpsNavItem[] = [
     icon: Shield,
   },
 ];
+
+/** Manifiesto local: respaldo si GET /platform/products no responde. */
+export const OPS_PRODUCT_FALLBACK: PlatformProduct[] = [
+  { code: "tlamx", name: "Tlamx", monogram: "tx", usageUnits: ["stamps"] },
+];
+
+/**
+ * Nivel por producto (X9): una sección por producto con lo que solo tiene
+ * sentido para él. Hoy: Tlamx › Planes y addons · Catálogos SAT.
+ */
+export const OPS_PRODUCT_NAV: Record<string, OpsNavItem[]> = {
+  tlamx: [
+    {
+      id: "tlamx-planes",
+      href: "/platform/plans",
+      label: opsProductCopy.nav.plansAndAddons,
+      icon: Package,
+    },
+    {
+      id: "tlamx-catalogos-sat",
+      href: "/platform/catalogs",
+      label: opsProductCopy.nav.satCatalogs,
+      icon: Database,
+    },
+  ],
+};
+
+/** Seguridad pasó al nivel transversal (artboards V3, X9). */
+export const OPS_SECONDARY_NAV: OpsNavItem[] = [];
 
 /** Terciario owner-only (FOUND-D8) — antes de «Ir al ERP» / logout. */
 export const OPS_TERTIARY_NAV: OpsNavItem[] = [
@@ -87,6 +106,10 @@ export const OPS_TERTIARY_NAV: OpsNavItem[] = [
 export function isOpsNavItemActive(pathname: string, href: string): boolean {
   if (href === "/platform") {
     return pathname === "/platform";
+  }
+  // PLT-0001 F3: las fichas de cuenta y de suscripción pertenecen a «Cuentas».
+  if (href === "/platform/tenants" && pathname.startsWith("/platform/accounts")) {
+    return true;
   }
   return pathname.startsWith(href);
 }

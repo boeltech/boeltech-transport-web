@@ -1442,6 +1442,15 @@
 .platform-ops .ops-hoy-queue-count[data-count-tone="danger"] {
   color: var(--ops-danger);
 }
+.platform-ops .ops-hoy-queue-icon {
+  align-self: center;
+}
+.platform-ops .ops-hoy-queue-icon[data-count-tone="warn"] {
+  color: var(--ops-warn);
+}
+.platform-ops .ops-hoy-queue-icon[data-count-tone="danger"] {
+  color: var(--ops-danger);
+}
 .platform-ops .ops-hoy-queue-label {
   font-size: var(--ops-type-caption-size);
   font-weight: 500;
@@ -1546,6 +1555,18 @@
   overflow: visible;
   white-space: nowrap;
   max-width: 100%;
+}
+.platform-ops .ops-kpi-value[data-tone] {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.platform-ops .ops-kpi-value .ops-status-icon {
+  width: 1rem;
+  height: 1rem;
+}
+.platform-ops .ops-kpi-value[data-tone="ok"] {
+  color: var(--ops-ok);
 }
 .platform-ops .ops-kpi-value[data-tone="warn"] {
   color: var(--ops-warn);

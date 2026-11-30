@@ -47,6 +47,16 @@ vi.mock("../../infrastructure/platformApi", () => ({
   },
 }));
 
+vi.mock("../../infrastructure/platformProductsApi", () => ({
+  platformProductsApi: {
+    listProducts: vi.fn().mockResolvedValue([
+      { code: "tlamx", name: "Tlamx", monogram: "tx", usageUnits: ["stamps"] },
+    ]),
+    getPreferences: vi.fn().mockResolvedValue({ productScope: null }),
+    updatePreferences: vi.fn(),
+  },
+}));
+
 describe("PlatformOpsShell (F3 D4 chrome)", () => {
   it("renders ops shell with Hoy nav and ERP isolation link", async () => {
     const client = new QueryClient({
@@ -108,6 +118,13 @@ describe("PlatformOpsShell (F3 D4 chrome)", () => {
       screen.getByRole("button", { name: opsCopy.theme.trigger }),
     ).toBeInTheDocument();
     expect(screen.getByTestId("ops-theme-toggle")).toBeInTheDocument();
+    // F1 PLT-0001: selector de alcance en topbar + sección por producto en el rail.
+    expect(
+      screen.getByTestId("ops-product-scope-trigger"),
+    ).toHaveAttribute("aria-label", "Alcance por producto");
+    expect(
+      within(rail).getByTestId("ops-product-section"),
+    ).toHaveAttribute("data-product", "tlamx");
 
     const user = userEvent.setup();
     await user.click(screen.getByTestId("ops-nav-menu"));

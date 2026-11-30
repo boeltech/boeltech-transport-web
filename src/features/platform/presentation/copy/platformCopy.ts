@@ -600,7 +600,7 @@ export const platformCopy = {
                 : `≥70% del paquete. Quedan ${remaining} timbre${remaining === 1 ? "" : "s"} en el periodo.`,
           },
           warning: {
-            title: "Paquete casi agotado (80%)",
+            title: "Paquete casi agotado (90%)",
             description: (remaining: number) =>
               remaining <= 0
                 ? "La cuenta agotó el paquete incluido. Revisa la política de excedente o contacta a facturación."

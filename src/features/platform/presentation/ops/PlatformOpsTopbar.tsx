@@ -3,6 +3,7 @@ import { getUserFullName } from "@shared/lib/userHelpers";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
 import { opsCopy } from "./opsCopy";
 import { OpsOperatorMark } from "./patterns/OpsOperatorMark";
+import { OpsProductScopeSelect } from "./OpsProductScopeSelect";
 import { OpsButton } from "./ui/OpsButton";
 import { OpsThemeToggle } from "./ui/OpsThemeToggle";
 
@@ -40,7 +41,7 @@ export function PlatformOpsTopbar({
       <OpsButton
         variant="ghost"
         onClick={onOpenCommand}
-        className="ops-topbar-search max-w-md flex-1 justify-start gap-2"
+        className="ops-topbar-search min-w-0 max-w-md flex-1 justify-start gap-2"
         aria-label={opsCopy.cmdk.trigger}
         data-testid="ops-topbar-search"
       >
@@ -51,12 +52,16 @@ export function PlatformOpsTopbar({
         </kbd>
       </OpsButton>
 
-      <div className="ml-3 flex items-center gap-2 ops-type-caption">
+      <div className="ml-3 flex shrink-0 items-center gap-2 ops-type-caption">
+        <OpsProductScopeSelect className="hidden sm:block" />
         <OpsThemeToggle />
         <span className="hidden max-w-[10rem] truncate ops-text sm:inline">
           {user ? getUserFullName(user) : "—"}
         </span>
-        <OpsOperatorMark role={user?.platformRole} />
+        {/* < sm el rol no cabe junto al buscador (V4: desborde a 390 px). */}
+        <span className="hidden sm:inline-flex">
+          <OpsOperatorMark role={user?.platformRole} />
+        </span>
       </div>
     </header>
   );

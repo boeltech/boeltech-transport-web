@@ -204,8 +204,8 @@ export function OpsPatternsCatalogSection() {
           <OpsPanelTitle>Salud, cupo, rol y códigos</OpsPanelTitle>
           <OpsPanelDescription>
             El número lleva tono e icono por significado (40/70). Las señales no
-            tienen barra. Cupo (D8): tinta bajo 80 %, warn 80–99 %, danger desde
-            100 %; sin lime ni precio.
+            tienen barra. Cupo (D8, ajustado 2026-11-29): tinta bajo 90 %, warn
+            90–99 %, danger desde 100 %; sin lime ni precio.
           </OpsPanelDescription>
         </OpsPanelHeader>
         <OpsPanelBody className="space-y-4">
@@ -233,13 +233,13 @@ export function OpsPatternsCatalogSection() {
             <OpsQuotaLine
               kind="stamps"
               label={opsCopy.quota.stamps}
-              used={79}
+              used={89}
               included={100}
             />
             <OpsQuotaLine
               kind="stamps"
               label={opsCopy.quota.stamps}
-              used={80}
+              used={90}
               included={100}
             />
             <OpsQuotaLine

@@ -10,7 +10,7 @@ Primitivos de **contenido** para la consola platform (única UI `/platform/*`). 
 
 ## Estado = forma + color (ops-ds 0.2 · POL-04)
 
-Mapeo único en `opsStatusIcons.ts` (`OPS_STATUS_ICON`): ok `CircleCheck` · prueba `Clock` · warn `TriangleAlert` · danger `OctagonX` · neutro `CircleDashed` · notice `Info`. Lo usan sello, badge, `OpsTableStatus`, `OpsAlert` y `OpsFieldError`; icono `aria-hidden` (el texto nombra el estado).
+Mapeo único en `opsStatusIcons.ts` (`OPS_STATUS_ICON`): ok `CircleCheck` · prueba `Clock` · warn `TriangleAlert` · danger `OctagonX` · neutro `CircleDashed` · notice `Info`. Lo usan sello, badge, `OpsTableStatus`, `OpsAlert`, `OpsFieldError`, el valor de `OpsKpiStrip` con tono (ok/warn/danger; `toneLabel` da el texto accesible) y los contadores de `OpsHoyQueues`; icono `aria-hidden` (el texto nombra el estado).
 
 ## Tipografía (ops-ds 0.2 · POL-05)
 
