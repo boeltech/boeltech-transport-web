@@ -138,7 +138,7 @@ Patrón homologado: `FieldInlineError` (`text-xs`), `error` + ARIA en controles,
 - Direcciones: `D:\cowork\boeltech\productos\tlamx\design\sdd\addresses\README.md` · ADR-0042 · UI: `src/shared/ui/address-input/README.md`
 - Parse del paquete: `src/shared/cfdi/addressPayloadBridge.ts` — no duplicar reglas SAT.
 - UI: `src/shared/ui/address-input/` — `variant` (UX CP31) + `formContext` (negocio); obligatoriedad XSD: `src/shared/validation/cp31DomicilioUx.ts`
-- Rollout direcciones v0.3: `D:\cowork\boeltech\productos\tlamx\docs\direcciones\address-cfdi-domain-v03-rollout.md`
+- Rollout direcciones v0.3: `D:\cowork\boeltech\productos\tlamx\_archivo\docs\direcciones\address-cfdi-domain-v03-rollout.md`
 
 ### RBAC
 
@@ -165,7 +165,7 @@ Patrón homologado: `FieldInlineError` (`text-xs`), `error` + ARIA en controles,
 | Viajes — mid-trip (ADR-0093, Aceptado · F0–F4 · E1) | `...\design\adr\0093-flexibilidad-operativa-mid-trip.md` · SDD `...\design\sdd\trip-mid-trip-flexibility\` · guía `...\docs\viajes\flexibilidad-mid-trip-usuario.md` · smoke `test:smoke:trip-mid-trip` |
 | Viajes — prorrateo multi-RFC (ADR-0081) | `...\design\adr\0081-split-multi-rfc-mismo-viaje.md` · SDD `...\design\sdd\trip-revenue-split\` · guía `...\docs\facturacion\prorrateo-multi-rfc-viaje-usuario.md` |
 | Viajes — falso ingreso sin CP (ADR-0079, Aceptado · F0–F3 código) | `...\design\adr\0079-viaje-en-falso-ingreso-sin-carta-porte.md` · addendum 0068 · SDD `...\design\sdd\trip-false-trip\` · guía `...\docs\facturacion\viaje-en-falso-usuario.md` |
-| ProFact / timbrado | `...\docs\facturacion\profact-flujo-web-api.md` |
+| PAC (Finkok) / timbrado | `...\docs\facturacion\finkok\sot-integracion.md` |
 | ADR-0043 | `...\docs\adr-0043\` |
 | Carta Porte 3.1 | `...\docs\carta-porte-3.1\` |
 | Tracking (propuesta archivada) | `D:\cowork\boeltech\productos\tlamx\planes\cerrados\tracking-system-proposal.md` |

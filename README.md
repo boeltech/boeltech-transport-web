@@ -7,7 +7,7 @@ Frontend del ERP de transporte (React + TypeScript + Vite).
 Fuente única del ecosistema (fuera de este repo):
 
 - [Índice documental ERP-T](D:/cowork/boeltech/productos/tlamx/docs/README.md)
-- [Flujo Web → API → ProFact (PAC)](D:/cowork/boeltech/productos/tlamx/docs/facturacion/profact-flujo-web-api.md)
+- [Flujo Web → API → ProFact (PAC Finkok)](D:/cowork/boeltech/productos/tlamx/docs/facturacion/finkok/sot-integracion.md)
 - [Campos de parada por acción operativa (tracking)](D:/cowork/boeltech/productos/tlamx/docs/viajes/tracking-paradas-campos.md)
 - [Design system — SoT tlamx (principios, marca, roles)](D:/cowork/boeltech/productos/tlamx/design/tlamx/) · contratos: skill `.agents/skills/design-system/` y READMEs de `src/`
 
