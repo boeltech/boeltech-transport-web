@@ -236,6 +236,52 @@ describe("invoicing mappers billing_scope (ADR-0068)", () => {
 
     expect(toApiCreateInvoice(payload).billing_scope).toBe("primary_transport");
   });
+
+  it("toApiCreateInvoice sends stamp and propagate_receiver_to_client when true (F2)", () => {
+    const api = toApiCreateInvoice({
+      tripIds: ["trip-1"],
+      receiverRfc: "BBB010101BBB",
+      receiverName: "Receptor",
+      cfdiUsage: "G03",
+      receiverTaxRegime: "601",
+      receiverPostalCode: "64000",
+      paymentForm: "99",
+      paymentMethod: "PPD",
+      currency: "MXN",
+      subtotal: 1000,
+      totalTax: 160,
+      total: 1160,
+      stamp: true,
+      propagateReceiverToClient: true,
+    });
+
+    expect(api).toMatchObject({
+      stamp: true,
+      propagate_receiver_to_client: true,
+    });
+  });
+
+  it("toApiCreateInvoice omits stamp/propagate when false", () => {
+    const api = toApiCreateInvoice({
+      tripIds: ["trip-1"],
+      receiverRfc: "BBB010101BBB",
+      receiverName: "Receptor",
+      cfdiUsage: "G03",
+      receiverTaxRegime: "601",
+      receiverPostalCode: "64000",
+      paymentForm: "03",
+      paymentMethod: "PUE",
+      currency: "MXN",
+      subtotal: 1000,
+      totalTax: 160,
+      total: 1160,
+      stamp: false,
+      propagateReceiverToClient: false,
+    });
+
+    expect(api).not.toHaveProperty("stamp");
+    expect(api).not.toHaveProperty("propagate_receiver_to_client");
+  });
 });
 
 describe("parseInvoiceBillingScope", () => {

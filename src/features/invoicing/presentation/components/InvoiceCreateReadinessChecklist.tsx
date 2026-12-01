@@ -50,6 +50,9 @@ function ChecklistItem({
   );
 }
 
+/**
+ * FA5 — riel «Antes de timbrar». Siempre visible (incluso con todo OK).
+ */
 export function InvoiceCreateReadinessChecklist({
   readiness,
   onFixReceiver,
@@ -61,7 +64,7 @@ export function InvoiceCreateReadinessChecklist({
   onFixConcepts?: () => void;
   className?: string;
 }) {
-  const pendingItems = [
+  const items = [
     {
       key: "receiver",
       ok: readiness.receiverOk,
@@ -85,11 +88,7 @@ export function InvoiceCreateReadinessChecklist({
       doneHint: copy.totalDone,
       pendingHint: copy.totalPending,
     },
-  ].filter((item) => !item.ok);
-
-  if (pendingItems.length === 0) {
-    return null;
-  }
+  ];
 
   return (
     <div
@@ -99,9 +98,12 @@ export function InvoiceCreateReadinessChecklist({
       )}
       aria-label={copy.title}
     >
-      <p className="mb-3 text-sm font-semibold">{copy.title}</p>
+      <p className="text-sm font-semibold">{copy.title}</p>
+      <p className="mb-3 mt-0.5 text-xs text-muted-foreground">
+        {copy.description}
+      </p>
       <ul className="space-y-3">
-        {pendingItems.map((item) => (
+        {items.map((item) => (
           <ChecklistItem
             key={item.key}
             ok={item.ok}
@@ -112,6 +114,9 @@ export function InvoiceCreateReadinessChecklist({
           />
         ))}
       </ul>
+      {readiness.allOk ? (
+        <p className="mt-3 text-xs font-medium text-success">{copy.allReady}</p>
+      ) : null}
     </div>
   );
 }

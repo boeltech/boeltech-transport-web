@@ -407,6 +407,10 @@ export interface CreateInvoicePayload {
   retainedTax?: number;
   total: number;
   notes?: string;
+  /** F0 D.10 / X4=A — create+stamp atómico. Omit/`false` = borrador. */
+  stamp?: boolean;
+  /** F0 D.6 / X18 — actualizar ficha del cliente con el receptor. */
+  propagateReceiverToClient?: boolean;
 }
 
 export interface UpdateInvoicePayload {
@@ -426,6 +430,8 @@ export interface UpdateInvoicePayload {
   retainedTax?: number;
   total?: number;
   notes?: string | null;
+  /** F0 D.6 / X18 — actualizar ficha del cliente con el receptor. */
+  propagateReceiverToClient?: boolean;
 }
 
 export interface CancelInvoicePayload {

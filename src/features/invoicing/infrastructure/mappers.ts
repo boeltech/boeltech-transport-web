@@ -613,6 +613,10 @@ export function toApiCreateInvoice(payload: CreateInvoicePayload) {
     retained_tax: payload.retainedTax ?? 0,
     total: payload.total,
     notes: payload.notes,
+    ...(payload.stamp === true ? { stamp: true } : {}),
+    ...(payload.propagateReceiverToClient === true
+      ? { propagate_receiver_to_client: true }
+      : {}),
   };
 }
 
@@ -634,6 +638,9 @@ export function toApiUpdateInvoice(payload: UpdateInvoicePayload) {
     retained_tax: payload.retainedTax,
     total: payload.total,
     notes: payload.notes,
+    ...(payload.propagateReceiverToClient === true
+      ? { propagate_receiver_to_client: true }
+      : {}),
   };
 }
 

@@ -23,11 +23,23 @@ export const invoicingCopy = {
       totalLegs: number,
     ) =>
       `${receiverName} · ${percent}% del flete · ${invoiced} de ${totalLegs} porciones facturadas`,
-    submit: "Guardar para revisar",
-    /** Hint único del rail CTA (alta). */
-    submitHint:
-      "Se guarda para revisar; después la sellas en el detalle.",
-    successToast: "Factura creada exitosamente",
+    /** Primaria FA5 / X4=A — create+stamp. */
+    stampSubmit: "Timbrar factura",
+    stampingSubmit: "Timbrando…",
+    /** Secundaria FA5 — create sin stamp. */
+    draftSubmit: "Guardar borrador",
+    /** @deprecated FA5: usar draftSubmit / stampSubmit. */
+    submit: "Guardar borrador",
+    /** Hint del rail CTA (alta). */
+    submitHint: "Serie del tenant · el folio se asigna al guardar.",
+    stampHint:
+      "Se envía al SAT. Si el PAC rechaza, el borrador queda para corregir.",
+    draftSuccessToast: "Borrador guardado",
+    stampSuccessToast: "Factura timbrada",
+    stampErrorToast: "No se pudo timbrar",
+    stampErrorDraftSaved:
+      "El borrador quedó guardado. Corrige el rechazo y vuelve a timbrar.",
+    successToast: "Borrador guardado",
     errorToast: "Error al crear factura",
     tripRequiredToast: "Viaje requerido",
     tripRequiredDescription:
@@ -44,7 +56,7 @@ export const invoicingCopy = {
   edit: {
     title: "Editar factura",
     submit: "Guardar cambios",
-    successToast: "Factura actualizada exitosamente",
+    successToast: "Borrador actualizado",
     errorToast: "Error al actualizar factura",
     loadErrorToast: "No se pudo cargar el borrador",
     loadErrorTitle: "No se pudo cargar la factura",
@@ -60,6 +72,14 @@ export const invoicingCopy = {
     notEditableBody:
       "Solo las facturas en estado borrador pueden editarse.",
     backToFinance: "Volver a finanzas",
+    /** PA5 */
+    deleteDraft: "Eliminar borrador",
+    deleteTitle: (serie: string, folio: number) =>
+      `¿Eliminar el borrador ${serie}-${folio}?`,
+    deleteBody:
+      "Se pierde el folio de este borrador. Esta acción no se puede deshacer.",
+    deleteConfirm: "Eliminar",
+    deleteSuccessToast: "Borrador eliminado",
   },
   empty: {
     title: "Facturar desde un viaje",
@@ -117,16 +137,37 @@ export const invoicingCopy = {
     },
   },
   checklist: {
-    title: "Antes de guardar",
-    receiver: "Cliente a cobrar",
-    receiverDone: "Datos de cobro listos",
-    receiverPending: "Revisa o corrige los datos de cobro",
+    /** FA5 riel — «Antes de timbrar». */
+    title: "Antes de timbrar",
+    description: "Lo que el SAT revisa, validado aquí.",
+    receiver: "Receptor",
+    receiverDone: "RFC, nombre y CP listos",
+    receiverPending: "Revisa o corrige los datos fiscales",
     concepts: "Conceptos",
     conceptsDone: "Hay conceptos de cobro",
     conceptsPending: "Agrega al menos un concepto",
     total: "Total",
     totalDone: "Total mayor a cero",
     totalPending: "El total debe ser mayor a cero",
+    allReady: "Listo para timbrar",
+  },
+  /** FA5 riel — «Al timbrar» (informativo). */
+  stampRail: {
+    title: "Al timbrar",
+    sentToSat: "Se envía al SAT por tu PAC y queda vigente con su folio fiscal.",
+    tripInvoiced: (tripCode: string) =>
+      tripCode
+        ? `El viaje ${tripCode} pasa a Facturado.`
+        : "El viaje vinculado pasa a Facturado.",
+    noEmail:
+      "No se envía al cliente: lo haces desde la factura o en lote.",
+  },
+  /** FA11 en alta/borrador — bloqueo de preparación/timbres. */
+  createReadiness: {
+    blockedTitle: "No se puede timbrar ahora",
+    blockedBody:
+      "Falta preparación de facturación o la bolsa de timbres bloquea el timbrado. Revisa Datos para facturar o Tu plan.",
+    goBilling: "Ir a Datos para facturar",
   },
   section: {
     issuer: "Emisor",
@@ -190,10 +231,14 @@ export const invoicingCopy = {
     sheet: {
       title: "Corregir datos fiscales",
       description:
-        "Solo cambia lo que esté mal. Se aplica a esta factura, no al cliente.",
+        "Solo cambia lo que esté mal. Se aplica a esta factura, no a la ficha del cliente.",
       apply: "Aplicar cambios",
       close: "Cancelar",
       validationSummary: "Revisa los datos fiscales",
+      /** X18 / PA1 — alta y borrador. */
+      propagateLabel: "Actualizar también la ficha del cliente",
+      propagateHint:
+        "Para que las próximas facturas salgan así. Si no marcas, solo cambia esta factura.",
       validation: {
         taxRegimeRequired: "Selecciona el régimen del receptor",
         cfdiUsageRequired: "Selecciona para qué se usa la factura",
@@ -212,6 +257,8 @@ export const invoicingCopy = {
       `Fijado por el SAT para ${genericAudience(kind)}.`,
     cardNote: (kind: GenericRfcKind) =>
       `Régimen y uso fijados por el SAT para ${genericAudience(kind)}.`,
+    /** PC-4 / PA2 — CP = lugar de expedición. */
+    postalCodeLockedHint: "El de tu lugar de expedición.",
     taxRegimeInvalid: (kind: GenericRfcKind) =>
       `Para ${genericAudience(kind)} el régimen debe ser ${GENERIC_RECEIVER_TAX_REGIME} · Sin obligaciones fiscales.`,
     cfdiUsageInvalid: (kind: GenericRfcKind) =>
@@ -219,7 +266,7 @@ export const invoicingCopy = {
     changeTaxRegime: (from: string, to: string) => `Régimen ${from} → ${to}`,
     changeCfdiUsage: (from: string, to: string) => `Uso ${from} → ${to}`,
     editAdjusted: (kind: GenericRfcKind, changes: readonly string[]) =>
-      `Ajustamos los datos para ${genericAudience(kind)}: ${changes.join(" · ")}. Guarda para aplicarlos.`,
+      `Ajustamos los datos para ${genericAudience(kind)}: ${changes.join(" · ")}. Guarda o timbra para aplicarlos.`,
     detailTitle: "Datos que el SAT rechazará",
     detailBody: (
       kind: GenericRfcKind,

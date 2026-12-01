@@ -18,9 +18,12 @@ import { InvoiceFormPageShell } from "../components/InvoiceFormPageShell";
 import { InvoiceCreateContextCards } from "../components/InvoiceCreateContextCards";
 import { InvoiceFiscalComprobanteCard } from "../components/InvoiceFiscalComprobanteCard";
 import { InvoiceReceiverEditSheet } from "../components/InvoiceReceiverEditSheet";
+import type { InvoiceReceiverApplyMeta } from "../components/InvoiceReceiverEditSheet";
 import { InvoiceBillingScopeBadge } from "../components/InvoiceBillingScopeBadge";
 import { InvoiceBillingScopeBanner } from "../components/InvoiceBillingScopeBanner";
 import { InvoiceCreateReadinessChecklist } from "../components/InvoiceCreateReadinessChecklist";
+import { InvoiceCreateStampRail } from "../components/InvoiceCreateStampRail";
+import { InvoiceStampErrorPanel } from "../components/InvoiceStampErrorPanel";
 import {
   canShowInvoiceFromTripCta,
   FINANCE_INVOICE_FROM_TRIP_CTA,
@@ -52,6 +55,16 @@ import { InvoiceAmountsSummaryPanel } from "../components/InvoiceAmountsSummaryP
 import { formatInvoiceApiErrorMessages } from "../validation/formatInvoiceApiErrors";
 import { classifyGenericRfc } from "@boeltech/cfdi-domain";
 import { AlertWithIcon } from "@shared/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@shared/ui/alert-dialog";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 import { FormSectionCard } from "@shared/ui/form-section-card";
@@ -62,9 +75,12 @@ import { useToast } from "@shared/hooks";
 import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
 import {
   useCreateInvoice,
+  useDeleteInvoice,
   useInvoice,
   useInvoicePrefill,
   useInvoiceReceiverClientType,
+  useStampInvoice,
+  useStampingReadiness,
   useUpdateInvoice,
 } from "@features/invoicing/application";
 import { useTrip, useTripRevenueSplit } from "@features/trips";
@@ -95,6 +111,8 @@ const INVOICES_MODULE_LABEL =
 /** Ancla para llevar la vista a los conceptos cuando el error no es de un campo. */
 const CONCEPTS_SECTION_ID = "invoice-concepts-section";
 
+type SubmitIntent = "draft" | "stamp";
+
 function pickReceiverValues(values: InvoiceFormValues): InvoiceReceiverFormValues {
   return {
     receiver_rfc: values.receiver_rfc ?? "",
@@ -105,6 +123,18 @@ function pickReceiverValues(values: InvoiceFormValues): InvoiceReceiverFormValue
     payment_form: values.payment_form ?? "",
     payment_method: values.payment_method,
   };
+}
+
+function resolveGenericPostalCode(
+  rfc: string | null | undefined,
+  currentPostal: string | null | undefined,
+  issueLocation: string | null | undefined,
+): string {
+  if (!classifyGenericRfc(rfc)) {
+    return currentPostal ?? "";
+  }
+  const expedicion = issueLocation?.trim();
+  return expedicion || currentPostal || "";
 }
 
 export function CreateInvoicePage() {
@@ -131,6 +161,12 @@ export function CreateInvoicePage() {
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
   const canInvoiceFromTrip = canShowInvoiceFromTripCta(hasPermission);
+  const canDeleteDraft = hasPermission("invoices", "delete");
+  const canExecuteStamp = hasPermission("invoices", "execute");
+  const submitIntentRef = useRef<SubmitIntent>("draft");
+  const [activeSubmitIntent, setActiveSubmitIntent] =
+    useState<SubmitIntent | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const shellBackHref =
     isEditMode && invoiceId
@@ -174,9 +210,18 @@ export function CreateInvoicePage() {
     isError: prefillIsError,
     error: prefillError,
   } = useInvoicePrefill(tripId, billingScope, splitLegId);
-  const { data: tripContext, isLoading: isTripContextLoading } = useTrip(tripId, {
+  const {
+    data: tripContext,
+    isLoading: isTripContextLoading,
+    refetch: refetchTripContext,
+  } = useTrip(tripId, {
     enabled: !isEditMode && hasTripContext,
   });
+  const { data: stampingReadiness } = useStampingReadiness({
+    enabled: true,
+  });
+  const stampingBlocked =
+    stampingReadiness != null && stampingReadiness.canStamp === false;
   const { data: revenueSplit, isLoading: isRevenueSplitLoading } =
     useTripRevenueSplit(tripId, {
       enabled: !isEditMode && isSplitShareScope && hasTripContext,
@@ -308,6 +353,10 @@ export function CreateInvoicePage() {
     control: form.control,
     name: "payment_method",
   });
+  const watchedPropagateReceiver = useWatch({
+    control: form.control,
+    name: "propagate_receiver_to_client",
+  });
   const taxRate = isEditMode
     ? (editableInvoice?.concepts.find((line) => line.conceptType === "flete")
         ?.ivaRate ??
@@ -344,15 +393,32 @@ export function CreateInvoicePage() {
     setReceiverSheetOpen(true);
   };
 
-  const applyReceiverValues = (values: InvoiceReceiverFormValues) => {
+  const issueLocationForReceiver = isEditMode
+    ? (editableInvoice?.issueLocation ?? null)
+    : (prefill?.issueLocation ?? null);
+
+  const applyReceiverValues = (
+    values: InvoiceReceiverFormValues,
+    meta: InvoiceReceiverApplyMeta,
+  ) => {
     const options = { shouldDirty: true, shouldValidate: true } as const;
+    const postal = resolveGenericPostalCode(
+      values.receiver_rfc,
+      values.receiver_postal_code,
+      issueLocationForReceiver,
+    );
     form.setValue("receiver_name", values.receiver_name, options);
     form.setValue("receiver_rfc", values.receiver_rfc, options);
     form.setValue("receiver_tax_regime", values.receiver_tax_regime, options);
-    form.setValue("receiver_postal_code", values.receiver_postal_code, options);
+    form.setValue("receiver_postal_code", postal, options);
     form.setValue("cfdi_usage", values.cfdi_usage, options);
     form.setValue("payment_form", values.payment_form, options);
     form.setValue("payment_method", values.payment_method, options);
+    form.setValue(
+      "propagate_receiver_to_client",
+      meta.propagateReceiverToClient,
+      options,
+    );
 
     const clientTypeForRetention = isEditMode
       ? receiverClientType
@@ -463,14 +529,20 @@ export function CreateInvoicePage() {
         receiverTaxRegime: prefill.receiverTaxRegime,
         cfdiUsage: prefill.cfdiUsage ?? "S01",
       });
+      const receiverRfc = prefill.receiverRfc ?? "";
       form.reset({
         trip_ids: tripId ? [tripId] : [],
-        receiver_rfc: prefill.receiverRfc ?? "",
+        receiver_rfc: receiverRfc,
         receiver_name: prefill.receiverName ?? "",
         cfdi_usage: prefillGeneric?.cfdiUsage ?? prefill.cfdiUsage ?? "S01",
         receiver_tax_regime:
           prefillGeneric?.receiverTaxRegime ?? prefill.receiverTaxRegime ?? "",
-        receiver_postal_code: prefill.receiverPostalCode ?? "",
+        receiver_postal_code: resolveGenericPostalCode(
+          receiverRfc,
+          prefill.receiverPostalCode,
+          prefill.issueLocation,
+        ),
+        // X24: API ya prefill según payment_terms (crédito→PPD/99; contado→PUE+forma).
         payment_form: prefill.paymentForm ?? "99",
         payment_method: prefill.paymentMethod as "PUE" | "PPD",
         currency: "MXN",
@@ -485,6 +557,8 @@ export function CreateInvoicePage() {
         retained_tax: prefill.retainedTax ?? 0,
         total: prefill.total ?? 0,
         notes: "",
+        stamp: false,
+        propagate_receiver_to_client: false,
       });
     }
   }, [prefill, form, isEditMode, tripId, isServiceOnlyScope, billingScope]);
@@ -515,13 +589,18 @@ export function CreateInvoicePage() {
       receiverTaxRegime: editableInvoice.receiverTaxRegime,
       cfdiUsage: editableInvoice.cfdiUsage ?? "S01",
     });
+    const receiverRfc = editableInvoice.receiverRfc ?? "";
     form.reset({
-      receiver_rfc: editableInvoice.receiverRfc ?? "",
+      receiver_rfc: receiverRfc,
       receiver_name: editableInvoice.receiverName ?? "",
       cfdi_usage: editGeneric?.cfdiUsage ?? editableInvoice.cfdiUsage ?? "S01",
       receiver_tax_regime:
         editGeneric?.receiverTaxRegime ?? editableInvoice.receiverTaxRegime ?? "",
-      receiver_postal_code: editableInvoice.receiverPostalCode ?? "",
+      receiver_postal_code: resolveGenericPostalCode(
+        receiverRfc,
+        editableInvoice.receiverPostalCode,
+        editableInvoice.issueLocation,
+      ),
       payment_form: editableInvoice.paymentForm ?? "99",
       payment_method: (editableInvoice.paymentMethod ?? "PUE") as "PUE" | "PPD",
       currency: "MXN",
@@ -541,6 +620,8 @@ export function CreateInvoicePage() {
       retained_tax: editableInvoice.retainedTax ?? 0,
       total: editableInvoice.total ?? 0,
       notes: editableInvoice.notes ?? "",
+      stamp: false,
+      propagate_receiver_to_client: false,
     });
   }, [
     isEditMode,
@@ -566,36 +647,119 @@ export function CreateInvoicePage() {
     });
   };
 
+  const navigateToInvoiceDetail = (id: string) => {
+    const postFrom = isEditMode
+      ? `/invoices/${id}/edit`
+      : resolveInvoiceBackHref(fromState, { tripId: tripId || undefined });
+    navigate(`/invoices/${id}`, { state: { from: postFrom } });
+  };
+
+  const recoverDraftAfterStampFailure = async (err: unknown) => {
+    const messages = formatInvoiceApiErrorMessages(err);
+    setApiErrorMessages(messages);
+    setShowValidationSummary(messages.length > 0);
+    toast({
+      variant: "destructive",
+      title: copy.create.stampErrorToast,
+      description: messages[0] ?? copy.create.stampErrorDraftSaved,
+    });
+
+    if (isEditMode && invoiceId) {
+      navigateToInvoiceDetail(invoiceId);
+      return;
+    }
+
+    if (!tripId) return;
+    const refreshed = await refetchTripContext();
+    const draftId = refreshed.data?.invoicing.invoiceId;
+    if (draftId) {
+      navigateToInvoiceDetail(draftId);
+    }
+  };
+
   const { mutate, isPending } = useCreateInvoice({
     onSuccess: (invoice) => {
-      toast({ title: copy.create.successToast });
-      /** Sin sentinel `/invoices/new`: origen safe → viaje → listado facturas. */
-      const postCreateFrom = resolveInvoiceBackHref(fromState, {
-        tripId: tripId || undefined,
+      const stamped = submitIntentRef.current === "stamp";
+      setActiveSubmitIntent(null);
+      toast({
+        title: stamped
+          ? copy.create.stampSuccessToast
+          : copy.create.draftSuccessToast,
       });
-      navigate(`/invoices/${invoice.id}`, {
-        state: { from: postCreateFrom },
-      });
+      navigateToInvoiceDetail(invoice.id);
     },
-    onError: (err) => handleMutationError(copy.create.errorToast, err),
+    onError: (err) => {
+      setActiveSubmitIntent(null);
+      if (submitIntentRef.current === "stamp") {
+        void recoverDraftAfterStampFailure(err);
+        return;
+      }
+      handleMutationError(copy.create.errorToast, err);
+    },
+  });
+
+  const { mutate: stampInvoice, isPending: isStamping } = useStampInvoice({
+    onSuccess: (invoice) => {
+      setActiveSubmitIntent(null);
+      toast({ title: copy.create.stampSuccessToast });
+      navigateToInvoiceDetail(invoice.id);
+    },
+    onError: (err) => {
+      setActiveSubmitIntent(null);
+      void recoverDraftAfterStampFailure(err);
+    },
   });
 
   const { mutate: updateInvoice, isPending: isUpdating } = useUpdateInvoice({
     onSuccess: (invoice) => {
+      if (submitIntentRef.current === "stamp") {
+        stampInvoice(invoice.id);
+        return;
+      }
+      setActiveSubmitIntent(null);
       toast({ title: copy.edit.successToast });
-      navigate(`/invoices/${invoice.id}`, {
-        state: { from: `/invoices/${invoice.id}/edit` },
-      });
+      navigateToInvoiceDetail(invoice.id);
     },
-    onError: (err) => handleMutationError(copy.edit.errorToast, err),
+    onError: (err) => {
+      setActiveSubmitIntent(null);
+      handleMutationError(copy.edit.errorToast, err);
+    },
+  });
+
+  const { mutate: deleteInvoice, isPending: isDeleting } = useDeleteInvoice({
+    onSuccess: () => {
+      setActiveSubmitIntent(null);
+      toast({ title: copy.edit.deleteSuccessToast });
+      navigate(INVOICES_LIST_PATH);
+    },
+    onError: (err) => {
+      setActiveSubmitIntent(null);
+      handleMutationError(copy.edit.errorToast, err);
+    },
   });
 
   const onSubmit = (values: InvoiceFormValues) => {
     setApiErrorMessages([]);
+    const intent = submitIntentRef.current;
+    const wantStamp = intent === "stamp";
+
+    if (wantStamp && stampingBlocked) {
+      toast({
+        variant: "destructive",
+        title: copy.createReadiness.blockedTitle,
+        description: copy.createReadiness.blockedBody,
+      });
+      return;
+    }
 
     if (isEditMode) {
       if (!invoiceId) return;
       const payload = parseDraftInvoicePayload(values);
+      const postal = resolveGenericPostalCode(
+        payload.receiver_rfc,
+        payload.receiver_postal_code,
+        issueLocationForReceiver,
+      );
       updateInvoice({
         id: invoiceId,
         payload: {
@@ -603,7 +767,7 @@ export function CreateInvoicePage() {
           receiverName: payload.receiver_name,
           cfdiUsage: payload.cfdi_usage,
           receiverTaxRegime: payload.receiver_tax_regime,
-          receiverPostalCode: payload.receiver_postal_code,
+          receiverPostalCode: postal,
           paymentForm: payload.payment_form,
           paymentMethod: payload.payment_method,
           currency: "MXN",
@@ -614,6 +778,7 @@ export function CreateInvoicePage() {
           total: payload.total,
           concepts: payload.concepts?.map(mapFormConceptToPayload),
           notes: payload.notes || null,
+          propagateReceiverToClient: payload.propagate_receiver_to_client === true,
         },
       });
       return;
@@ -651,6 +816,11 @@ export function CreateInvoicePage() {
       return;
     }
     const payload = parsed.data;
+    const postal = resolveGenericPostalCode(
+      payload.receiver_rfc,
+      payload.receiver_postal_code,
+      issueLocationForReceiver,
+    );
 
     mutate({
       tripIds: payload.trip_ids,
@@ -661,7 +831,7 @@ export function CreateInvoicePage() {
       receiverName: payload.receiver_name,
       cfdiUsage: payload.cfdi_usage,
       receiverTaxRegime: payload.receiver_tax_regime,
-      receiverPostalCode: payload.receiver_postal_code,
+      receiverPostalCode: postal,
       paymentForm: payload.payment_form,
       paymentMethod: payload.payment_method,
       currency: "MXN",
@@ -672,8 +842,37 @@ export function CreateInvoicePage() {
       total: payload.total,
       concepts: payload.concepts?.map(mapFormConceptToPayload),
       notes: payload.notes || undefined,
+      stamp: wantStamp,
+      propagateReceiverToClient: payload.propagate_receiver_to_client === true,
     });
   };
+
+  const requestSubmitWithIntent = (intent: SubmitIntent) => {
+    submitIntentRef.current = intent;
+    setActiveSubmitIntent(intent);
+    void form.handleSubmit(
+      (values) => {
+        setShowValidationSummary(false);
+        onSubmit(values);
+      },
+      (errors) => {
+        setActiveSubmitIntent(null);
+        handleInvalidSubmit(errors);
+      },
+    )();
+  };
+
+  const isBusy = isPending || isUpdating || isStamping || isDeleting;
+  const stampButtonLabel =
+    isBusy && activeSubmitIntent === "stamp"
+      ? copy.create.stampingSubmit
+      : copy.create.stampSubmit;
+  const draftButtonLabel =
+    isBusy && activeSubmitIntent === "draft"
+      ? copy.label.saving
+      : isEditMode
+        ? copy.edit.submit
+        : copy.create.draftSubmit;
 
   // En alta el código del viaje vive en la tarjeta resumen.
   const shellSubtitle =
@@ -1018,16 +1217,34 @@ export function CreateInvoicePage() {
       trailing={<InvoiceBillingScopeBadge scope={formBillingScope} />}
     >
       <form
-        onSubmit={form.handleSubmit(
-          (values) => {
-            setShowValidationSummary(false);
-            setApiErrorMessages([]);
-            onSubmit(values);
-          },
-          handleInvalidSubmit,
-        )}
+        onSubmit={(event) => {
+          event.preventDefault();
+          // Enter en el form = primaria FA5 (Timbrar).
+          requestSubmitWithIntent("stamp");
+        }}
         className="space-y-6"
       >
+        {stampingBlocked ? (
+          <AlertWithIcon variant="destructive">
+            <div className="space-y-2">
+              <p className="font-medium">{copy.createReadiness.blockedTitle}</p>
+              <p className="text-sm">{copy.createReadiness.blockedBody}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => navigate("/settings/billing")}
+              >
+                {copy.createReadiness.goBilling}
+              </Button>
+            </div>
+          </AlertWithIcon>
+        ) : null}
+
+        {isEditMode && editableInvoice?.lastStampError ? (
+          <InvoiceStampErrorPanel error={editableInvoice.lastStampError} />
+        ) : null}
+
         <InvoiceCreateContextCards
           mode={isEditMode ? "edit" : "create"}
           prefill={prefill}
@@ -1130,13 +1347,21 @@ export function CreateInvoicePage() {
               }}
             />
 
+            <InvoiceCreateStampRail
+              tripCode={
+                isEditMode
+                  ? editableInvoice?.trips[0]?.tripCode
+                  : (tripContext?.tripCode ?? prefill?.tripCode)
+              }
+            />
+
             <InvoiceAmountsSummaryPanel
               control={control}
               className="w-full"
               hideTotal={!isEditMode}
             />
 
-            {/* CTA en rail (desktop): importes sin total duplicado. */}
+            {/* CTA en rail (desktop): Timbrar primaria · Guardar borrador secundaria. */}
             <div className="hidden space-y-3 rounded-lg border bg-card p-4 shadow-sm lg:block">
               {showValidationSummary && validationSummaryMessages.length > 0 ? (
                 <FormValidationSummary
@@ -1146,33 +1371,52 @@ export function CreateInvoicePage() {
                 />
               ) : null}
 
-              {!isEditMode ? (
-                <p className="text-xs text-muted-foreground">
-                  {copy.create.submitHint}
-                </p>
-              ) : null}
+              <p className="text-xs text-muted-foreground">
+                {copy.create.submitHint}
+              </p>
 
               <div className="flex flex-col gap-2">
-                <Button type="submit" disabled={isPending || isUpdating}>
-                  {isPending || isUpdating
-                    ? copy.label.saving
-                    : isEditMode
-                      ? copy.edit.submit
-                      : copy.create.submit}
-                </Button>
+                {canExecuteStamp ? (
+                  <Button
+                    type="button"
+                    disabled={isBusy || stampingBlocked}
+                    onClick={() => requestSubmitWithIntent("stamp")}
+                  >
+                    {stampButtonLabel}
+                  </Button>
+                ) : null}
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={isBusy}
+                  onClick={() => requestSubmitWithIntent("draft")}
+                >
+                  {draftButtonLabel}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={isBusy}
                   onClick={() => navigate(shellBackHref)}
                 >
                   {copy.label.cancel}
                 </Button>
+                {isEditMode && canDeleteDraft && editableInvoice ? (
+                  <button
+                    type="button"
+                    className="text-left text-sm text-destructive underline-offset-4 hover:underline"
+                    disabled={isBusy}
+                    onClick={() => setDeleteDialogOpen(true)}
+                  >
+                    {copy.edit.deleteDraft}
+                  </button>
+                ) : null}
               </div>
             </div>
           </aside>
         </div>
 
-        {/* CTA sticky (móvil): el rail queda arriba; aquí se confirma al final. */}
+        {/* CTA sticky (móvil). */}
         <div className="sticky bottom-0 z-10 space-y-3 rounded-lg border bg-card/95 p-4 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80 lg:hidden">
           {showValidationSummary && validationSummaryMessages.length > 0 ? (
             <FormValidationSummary
@@ -1182,7 +1426,7 @@ export function CreateInvoicePage() {
             />
           ) : null}
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3">
             <div className="min-w-0 space-y-0.5">
               <p className="text-sm text-muted-foreground">
                 {copy.amountsPanel.totalLabel}{" "}
@@ -1190,29 +1434,48 @@ export function CreateInvoicePage() {
                   {formatMxCurrency(total)}
                 </span>
               </p>
-              {!isEditMode ? (
-                <p className="text-xs text-muted-foreground">
-                  {copy.create.submitHint}
-                </p>
-              ) : null}
+              <p className="text-xs text-muted-foreground">
+                {copy.create.submitHint}
+              </p>
             </div>
 
-            <div className="flex shrink-0 gap-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
+                disabled={isBusy}
                 onClick={() => navigate(shellBackHref)}
               >
                 {copy.label.cancel}
               </Button>
-              <Button type="submit" disabled={isPending || isUpdating}>
-                {isPending || isUpdating
-                  ? copy.label.saving
-                  : isEditMode
-                    ? copy.edit.submit
-                    : copy.create.submit}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isBusy}
+                onClick={() => requestSubmitWithIntent("draft")}
+              >
+                {draftButtonLabel}
               </Button>
+              {canExecuteStamp ? (
+                <Button
+                  type="button"
+                  disabled={isBusy || stampingBlocked}
+                  onClick={() => requestSubmitWithIntent("stamp")}
+                >
+                  {stampButtonLabel}
+                </Button>
+              ) : null}
             </div>
+            {isEditMode && canDeleteDraft && editableInvoice ? (
+              <button
+                type="button"
+                className="text-left text-sm text-destructive underline-offset-4 hover:underline"
+                disabled={isBusy}
+                onClick={() => setDeleteDialogOpen(true)}
+              >
+                {copy.edit.deleteDraft}
+              </button>
+            ) : null}
           </div>
         </div>
       </form>
@@ -1224,7 +1487,40 @@ export function CreateInvoicePage() {
         onApply={applyReceiverValues}
         validateOnOpen={receiverSheetValidate}
         focusField={receiverSheetFocus}
+        showPropagateToClient
+        propagateReceiverToClient={watchedPropagateReceiver === true}
+        issueLocation={issueLocationForReceiver}
       />
+
+      {isEditMode && editableInvoice ? (
+        <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {copy.edit.deleteTitle(
+                  editableInvoice.serie,
+                  editableInvoice.folio,
+                )}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {copy.edit.deleteBody}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>
+                {copy.label.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive hover:bg-destructive/90"
+                disabled={isDeleting}
+                onClick={() => deleteInvoice(editableInvoice.id)}
+              >
+                {copy.edit.deleteConfirm}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
     </InvoiceFormPageShell>
   );
 }

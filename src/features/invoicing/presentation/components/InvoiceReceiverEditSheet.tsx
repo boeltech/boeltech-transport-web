@@ -20,7 +20,9 @@ import {
   UsoCfdiSelect,
 } from "@features/catalogs/presentation/components";
 import { Button } from "@shared/ui/button";
+import { Checkbox } from "@shared/ui/checkbox";
 import { Input } from "@shared/ui/input";
+import { Label } from "@shared/ui/label";
 import { Separator } from "@shared/ui/separator";
 import {
   Sheet,
@@ -56,25 +58,42 @@ const copy = invoicingCopy;
 const dual = invoicingCopy.labelDual;
 const comprobanteCopy = invoicingCopy.comprobante;
 const sheetCopy = invoicingCopy.comprobante.sheet;
+const genericCopy = invoicingCopy.genericReceiver;
 
 /** Nombre primero, código como referencia secundaria: el código no aporta a la decisión. */
 const CATALOG_DISPLAY_FORMAT = "name-code" as const;
+
+export type InvoiceReceiverApplyMeta = {
+  propagateReceiverToClient: boolean;
+};
 
 export interface InvoiceReceiverEditSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Valores vigentes del formulario padre. */
   values: InvoiceReceiverFormValues;
-  onApply: (values: InvoiceReceiverFormValues) => void;
+  onApply: (
+    values: InvoiceReceiverFormValues,
+    meta: InvoiceReceiverApplyMeta,
+  ) => void;
   /** Se abre desde un envío fallido: muestra los errores de una vez. */
   validateOnOpen?: boolean;
   /** Campo al que llevar el foco al abrir. */
   focusField?: keyof InvoiceReceiverFormValues;
+  /** X18 — casilla «Actualizar también la ficha del cliente». */
+  showPropagateToClient?: boolean;
+  /** Valor inicial de la casilla al abrir. */
+  propagateReceiverToClient?: boolean;
+  /**
+   * PC-4 — lugar de expedición del emisor. Con RFC genérico el CP receptor
+   * se fija a este valor (alineado a CfdiBuilder / isGenericRfc).
+   */
+  issueLocation?: string | null;
 }
 
 /**
  * Corrección de los datos fiscales del receptor y las condiciones de cobro.
- * Solo afecta a esta factura; el schema es el mismo del formulario de alta.
+ * Solo afecta a esta factura salvo casilla X18; el schema es el del alta.
  */
 export function InvoiceReceiverEditSheet({
   open,
@@ -83,8 +102,14 @@ export function InvoiceReceiverEditSheet({
   onApply,
   validateOnOpen = false,
   focusField,
+  showPropagateToClient = false,
+  propagateReceiverToClient = false,
+  issueLocation = null,
 }: InvoiceReceiverEditSheetProps) {
   const [showSummary, setShowSummary] = useState(false);
+  const [propagateToClient, setPropagateToClient] = useState(
+    propagateReceiverToClient,
+  );
 
   const form = useForm<InvoiceReceiverFormValues>({
     resolver: zodResolver(
@@ -109,13 +134,14 @@ export function InvoiceReceiverEditSheet({
   const genericKind = classifyGenericRfc(watchedRfc);
   const appliedGenericKindRef = useRef<GenericRfcKind | null>(null);
 
-  /** Receptor genérico: régimen y uso fijos; razón social sugerida solo si está vacía (C2). */
+  /** Receptor genérico: régimen/uso fijos; CP = lugar expedición (PC-4); razón social sugerida si vacía. */
   const syncGenericReceiver = useCallback(() => {
     const rfc = getValues("receiver_rfc");
     const kind = classifyGenericRfc(rfc);
     const previousKind = appliedGenericKindRef.current;
     appliedGenericKindRef.current = kind;
     const opts = { shouldDirty: true, shouldValidate: true } as const;
+    const expedicionCp = issueLocation?.trim() ?? "";
 
     const defaults = resolveGenericReceiverDefaults(rfc);
     if (kind && defaults) {
@@ -124,6 +150,12 @@ export function InvoiceReceiverEditSheet({
       }
       if (getValues("cfdi_usage") !== defaults.cfdiUsage) {
         setValue("cfdi_usage", defaults.cfdiUsage, opts);
+      }
+      if (
+        expedicionCp &&
+        getValues("receiver_postal_code") !== expedicionCp
+      ) {
+        setValue("receiver_postal_code", expedicionCp, opts);
       }
       if (kind === "national" && !getValues("receiver_name")?.trim()) {
         setValue("receiver_name", PUBLIC_GENERAL_LEGAL_NAME, opts);
@@ -135,12 +167,13 @@ export function InvoiceReceiverEditSheet({
       setValue("receiver_tax_regime", "", opts);
       setValue("cfdi_usage", "", opts);
     }
-  }, [getValues, setValue]);
+  }, [getValues, issueLocation, setValue]);
 
   useEffect(() => {
     if (!open) return;
 
     reset(values);
+    setPropagateToClient(propagateReceiverToClient);
     appliedGenericKindRef.current = null;
     syncGenericReceiver();
     setShowSummary(validateOnOpen);
@@ -190,7 +223,11 @@ export function InvoiceReceiverEditSheet({
 
   const submit = handleSubmit(
     (nextValues) => {
-      onApply(nextValues);
+      onApply(nextValues, {
+        propagateReceiverToClient: showPropagateToClient
+          ? propagateToClient
+          : false,
+      });
       handleClose(false);
     },
     () => {
@@ -263,15 +300,38 @@ export function InvoiceReceiverEditSheet({
                     </FormFieldShell>
                   )}
                 />
-                <RHFTextField
+                <Controller
                   control={control}
                   name="receiver_postal_code"
-                  label={copy.label.postalCode}
-                  placeholder={comprobanteCopy.postalCodePlaceholder}
-                  maxLength={5}
-                  inputMode="numeric"
-                  autoComplete="postal-code"
-                  required
+                  render={({ field, fieldState }) => (
+                    <FormFieldShell
+                      fieldId="receiver_postal_code"
+                      label={copy.label.postalCode}
+                      required
+                      description={
+                        genericKind
+                          ? genericCopy.postalCodeLockedHint
+                          : undefined
+                      }
+                      errorMessage={fieldState.error?.message}
+                    >
+                      <Input
+                        id="receiver_postal_code"
+                        placeholder={comprobanteCopy.postalCodePlaceholder}
+                        maxLength={5}
+                        inputMode="numeric"
+                        autoComplete="postal-code"
+                        disabled={genericKind != null}
+                        className={genericKind ? "font-mono" : undefined}
+                        {...field}
+                        error={Boolean(fieldState.error)}
+                        {...getFieldErrorAriaProps(
+                          "receiver_postal_code",
+                          fieldState.error?.message,
+                        )}
+                      />
+                    </FormFieldShell>
+                  )}
                 />
               </div>
 
@@ -392,6 +452,29 @@ export function InvoiceReceiverEditSheet({
                 </RHFCatalogField>
               </div>
             </div>
+
+            {showPropagateToClient ? (
+              <div className="flex items-start gap-3 rounded-md border bg-muted/30 p-3">
+                <Checkbox
+                  id="invoice_propagate_receiver"
+                  checked={propagateToClient}
+                  onCheckedChange={(checked) =>
+                    setPropagateToClient(checked === true)
+                  }
+                />
+                <div className="space-y-1">
+                  <Label
+                    htmlFor="invoice_propagate_receiver"
+                    className="text-sm font-medium leading-none"
+                  >
+                    {sheetCopy.propagateLabel}
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    {sheetCopy.propagateHint}
+                  </p>
+                </div>
+              </div>
+            ) : null}
 
             {showSummary && summaryMessages.length > 0 ? (
               <FormValidationSummary

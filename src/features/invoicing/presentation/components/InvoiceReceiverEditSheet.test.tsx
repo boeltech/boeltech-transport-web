@@ -141,11 +141,13 @@ describe("InvoiceReceiverEditSheet", () => {
     await waitFor(() => {
       expect(onApply).toHaveBeenCalledTimes(1);
     });
-    expect(onApply).toHaveBeenCalledWith(validValues);
+    expect(onApply).toHaveBeenCalledWith(validValues, {
+      propagateReceiverToClient: false,
+    });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("RFC genérico: fija 616 y S01, bloquea los selects y aplica sin tocarlos", async () => {
+  it("RFC genérico: fija 616/S01, CP de expedición y aplica sin tocarlos", async () => {
     const user = userEvent.setup();
     const onApply = vi.fn();
 
@@ -158,9 +160,11 @@ describe("InvoiceReceiverEditSheet", () => {
           receiver_rfc: "XAXX010101000",
           receiver_name: "",
           receiver_tax_regime: "626",
+          receiver_postal_code: "64000",
           cfdi_usage: "G03",
         }}
         onApply={onApply}
+        issueLocation="66470"
       />,
     );
 
@@ -168,12 +172,18 @@ describe("InvoiceReceiverEditSheet", () => {
     const usage = screen.getByRole("button", {
       name: "Para qué se usa la factura",
     });
+    const postal = screen.getByLabelText(/Código postal fiscal/i);
     await waitFor(() => {
       expect(regime).toHaveAttribute("data-value", "616");
     });
     expect(usage).toHaveAttribute("data-value", "S01");
     expect(regime).toBeDisabled();
     expect(usage).toBeDisabled();
+    expect(postal).toBeDisabled();
+    expect(postal).toHaveValue("66470");
+    expect(
+      screen.getByText(invoicingCopy.genericReceiver.postalCodeLockedHint),
+    ).toBeInTheDocument();
     expect(
       screen.getAllByText(invoicingCopy.genericReceiver.lockedHelp("national"))
         .length,
@@ -189,9 +199,37 @@ describe("InvoiceReceiverEditSheet", () => {
         receiver_rfc: "XAXX010101000",
         receiver_name: "PUBLICO EN GENERAL",
         receiver_tax_regime: "616",
+        receiver_postal_code: "66470",
         cfdi_usage: "S01",
       }),
+      { propagateReceiverToClient: false },
     );
+  });
+
+  it("X18: casilla propagate se envía en onApply", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+
+    render(
+      <InvoiceReceiverEditSheet
+        open
+        onOpenChange={vi.fn()}
+        values={validValues}
+        onApply={onApply}
+        showPropagateToClient
+      />,
+    );
+
+    await user.click(
+      screen.getByLabelText(sheetCopy.propagateLabel),
+    );
+    await user.click(screen.getByRole("button", { name: sheetCopy.apply }));
+
+    await waitFor(() => {
+      expect(onApply).toHaveBeenCalledWith(validValues, {
+        propagateReceiverToClient: true,
+      });
+    });
   });
 
   it("al salir de RFC genérico vacía régimen y uso y no aplica sin elegirlos", async () => {
