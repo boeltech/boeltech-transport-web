@@ -4,10 +4,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import type { ReactElement } from "react";
 
 import type { Client } from "../../domain";
 import { clientDetailCopy } from "../copy/clientDetailCopy";
 import { ClientDetailDataTab } from "./ClientDetailDataTab";
+
+function renderTab(ui: ReactElement): ReturnType<typeof render> {
+  return render(<MemoryRouter>{ui}</MemoryRouter>);
+}
 
 const idCopy = clientDetailCopy.identification;
 const dispatchCopy = clientDetailCopy.invoiceDispatch;
@@ -32,7 +38,7 @@ const baseClient = {
 
 describe("ClientDetailDataTab layout", () => {
   it("con comercial: ID+Contacto en subgrid, Correo y Notas en columna izq, comercial a la der", () => {
-    const { container } = render(
+    const { container } = renderTab(
       <ClientDetailDataTab
         client={baseClient}
         taxRegimeLabel="General de Ley"
@@ -75,7 +81,7 @@ describe("ClientDetailDataTab layout", () => {
   });
 
   it("sin comercial: ID+Contacto en 2 cols y Correo/Notas debajo (paridad D6)", () => {
-    const { container } = render(
+    const { container } = renderTab(
       <ClientDetailDataTab client={baseClient} taxRegimeLabel={null} />,
     );
 
@@ -87,7 +93,7 @@ describe("ClientDetailDataTab layout", () => {
   });
 
   it("comercial_only: oculta Correo y no rompe layout", () => {
-    render(
+    renderTab(
       <ClientDetailDataTab
         client={{ ...baseClient, cfdiReceptorProfile: "comercial_only" }}
         taxRegimeLabel={null}
@@ -102,10 +108,10 @@ describe("ClientDetailDataTab layout", () => {
     expect(screen.getByTestId("commercial-slot")).toBeInTheDocument();
   });
 
-  it("capa B: una frecuencia + dos Sin confirmar tipados visibles (CA-4)", () => {
+  it("capa B: Sale solo / Lo confirmas tú visibles (EN10)", () => {
     const id = clientDetailCopy.identification;
 
-    render(
+    renderTab(
       <ClientDetailDataTab
         client={{
           ...baseClient,
@@ -120,19 +126,18 @@ describe("ClientDetailDataTab layout", () => {
 
     expect(screen.getByText(dispatchCopy.title)).toBeInTheDocument();
     expect(screen.getByText(id.billingScheme)).toBeInTheDocument();
-    expect(screen.getByText("Semanal")).toBeInTheDocument();
+    expect(screen.getByText("Cada lunes")).toBeInTheDocument();
     expect(screen.getByText(id.invoiceAutoDispatch)).toBeInTheDocument();
     expect(screen.getByText(id.invoiceAutoDispatchOn)).toBeInTheDocument();
     expect(screen.getByText(id.repAutoDispatch)).toBeInTheDocument();
     expect(screen.getByText(id.repAutoDispatchOff)).toBeInTheDocument();
-    expect(screen.queryByText(/Pendientes/i)).not.toBeInTheDocument();
   });
 
   it("CTA Ir a Contactos dispara onGoToContacts (empty)", async () => {
     const user = userEvent.setup();
     const onGoToContacts = vi.fn();
 
-    render(
+    renderTab(
       <ClientDetailDataTab
         client={baseClient}
         taxRegimeLabel={null}
@@ -148,7 +153,7 @@ describe("ClientDetailDataTab layout", () => {
     const user = userEvent.setup();
     const onGoToContacts = vi.fn();
 
-    render(
+    renderTab(
       <ClientDetailDataTab
         client={{
           ...baseClient,
@@ -177,7 +182,7 @@ describe("ClientDetailDataTab layout", () => {
 
   it("receptor_cfdi con ceros muestra excepciones Sin factura", () => {
     const count = { total: 0, approved: 0, inProgress: 0 };
-    render(
+    renderTab(
       <ClientDetailDataTab
         client={{
           ...baseClient,
@@ -195,7 +200,7 @@ describe("ClientDetailDataTab layout", () => {
   });
 
   it("comercial_only no muestra excepciones Sin factura", () => {
-    render(
+    renderTab(
       <ClientDetailDataTab
         client={{ ...baseClient, cfdiReceptorProfile: "comercial_only" }}
         taxRegimeLabel={null}
@@ -206,7 +211,7 @@ describe("ClientDetailDataTab layout", () => {
   });
 
   it("receptor_cfdi sin objeto no inventa el conteo", () => {
-    render(
+    renderTab(
       <ClientDetailDataTab
         client={{ ...baseClient, cfdiReceptorProfile: "receptor_cfdi" }}
         taxRegimeLabel={null}

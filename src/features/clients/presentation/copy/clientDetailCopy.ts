@@ -75,41 +75,45 @@ export const clientDetailCopy = {
     taxId: "RFC",
     taxRegime: "Régimen",
     billingEmail: "Correo de facturación",
-    /** Glosario PRD: Frecuencia de envío (una sola · I5). */
+    /** Glosario PRD EN8–EN10: Frecuencia de envío. */
     billingScheme: "Frecuencia de envío",
     billingSchemeNone: "Sin frecuencia",
     billingSchemeEmptyNote:
-      "No entra al correo del periodo. Cuando le asignes una frecuencia, aparece en Finanzas → Correo del periodo.",
+      "No entra al correo del periodo. Cuando le asignes una frecuencia, aparece en Envíos → Correo del periodo.",
     billingSchemePlaceholder: "Seleccionar frecuencia",
     billingSchemeHint:
       "Opcional. Con frecuencia, el cliente entra al correo del periodo; sin ella, no.",
-    /** Link permitido a catálogo (F4 fuera de alcance salvo link). */
-    billingSchemeCatalogLink: "Administrar frecuencias de envío",
+    billingSchemeCatalogLink: "Administrar",
     billingSchemeCatalogHref: "/settings/billing-schemes",
-    /** Glosario PRD: Sin confirmar (automático) — tipado facturas (I3). */
-    invoiceAutoDispatch: "Sin confirmar · Facturas",
-    invoiceAutoDispatchOn: "Sí, sin confirmar",
-    invoiceAutoDispatchOff: "Con confirmar",
+    nextCut: "Próximo corte",
+    nextCutEmpty: "—",
+    recipients: "Destinatarios",
+    recipientsEmpty: "Sin destinatarios",
+    /** EN10 — Sale solo / Lo confirmas tú. */
+    invoiceAutoDispatch: "Facturas",
+    invoiceAutoDispatchOn: "Sale solo",
+    invoiceAutoDispatchOff: "Lo confirmas tú",
     invoiceAutoDispatchHint:
       "Si está activo y hay frecuencia, el sistema manda las facturas del periodo sin que confirmes. No enciende el de comprobantes de pago.",
     invoiceAutoDispatchNoSchemeTitle: "Sin frecuencia de envío",
     invoiceAutoDispatchNoSchemeText:
-      "Sin frecuencia, Sin confirmar no tiene efecto: el cliente no entra al correo del periodo.",
-    /** Glosario PRD: Sin confirmar — tipado comprobantes de pago / REP (I3). */
-    repAutoDispatch: "Sin confirmar · Comprobantes de pago",
-    repAutoDispatchOn: "Sí, sin confirmar",
-    repAutoDispatchOff: "Con confirmar",
+      "Sin frecuencia, Sale solo no tiene efecto: el cliente no entra al correo del periodo.",
+    repAutoDispatch: "Comprobantes de pago",
+    repAutoDispatchOn: "Sale solo",
+    repAutoDispatchOff: "Lo confirmas tú",
     repAutoDispatchHint:
-      "Independiente del de facturas. Si está activo y hay frecuencia, el correo del periodo puede incluir comprobantes de pago (REP) timbrados sin confirmación.",
+      "Independiente del de facturas. Si está activo y hay frecuencia, el correo del periodo puede incluir comprobantes de pago timbrados sin confirmación.",
     repAutoDispatchNoSchemeTitle: "Sin frecuencia de envío",
     repAutoDispatchNoSchemeText:
-      "Sin frecuencia, Sin confirmar no tiene efecto: el cliente no entra al correo del periodo. En un correo del periodo armado a mano sí puedes incluir comprobantes de pago elegibles.",
+      "Sin frecuencia, Sale solo no tiene efecto: el cliente no entra al correo del periodo. En un correo del periodo armado a mano sí puedes incluir comprobantes de pago elegibles.",
   },
-  /** Capa B PRD: ritmo del cliente (una frecuencia + dos Sin confirmar). */
+  /** EN10 — ritmo del cliente (una frecuencia + Sale solo / Lo confirmas tú). */
   invoiceDispatch: {
     title: "Cómo le mandamos el correo",
     description:
-      "Una frecuencia de envío para facturas y comprobantes de pago, y si cada tipo sale sin confirmar.",
+      "Una frecuencia para facturas y comprobantes de pago, y si cada tipo sale solo o lo confirmas tú.",
+    edit: "Editar",
+    frequenciesLink: "Frecuencias",
   },
   notes: {
     title: "Notas",

@@ -50,6 +50,11 @@ function buildDocument(
     dispatchSentAt: null,
     groupKey: "client-a",
     relatedInvoices: [],
+    howItSends: "confirm",
+    billingSchemeId: null,
+    billingSchemeName: null,
+    nextCutAt: null,
+    lastDispatchError: null,
     ...overrides,
   };
 }

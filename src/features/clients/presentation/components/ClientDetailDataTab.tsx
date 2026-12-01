@@ -4,12 +4,13 @@
  */
 
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@shared/ui/card";
 import { InfoRow } from "@shared/ui/data-display";
 import { Button } from "@shared/ui/button";
 import { Badge } from "@shared/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
-import { AlertCircle, FileText, Mail, User, Star, Phone } from "lucide-react";
+import { AlertCircle, ArrowUpRight, FileText, Mail, User, Star, Phone } from "lucide-react";
 import { cn } from "@shared/lib/utils/cn";
 
 import type { Client } from "../../domain";
@@ -22,8 +23,12 @@ interface ClientDetailDataTabProps {
   billingSchemeLabel?: string | null;
   /** Cadencia del esquema (p. ej. «Semanal · Días Jue, Vie»). */
   billingSchemeCadence?: string | null;
+  /** Próximo corte (etiqueta patio). */
+  nextCutLabel?: string | null;
   /** Navega al tab Contactos (CTA cuando no hay principal o para ver ficha completa). */
   onGoToContacts?: () => void;
+  /** Abre edición de la ficha (sección envío). */
+  onEditDispatch?: () => void;
   /** Columna derecha (términos + crédito). Si se omite, solo columna izquierda. */
   commercialSection?: ReactNode;
 }
@@ -33,12 +38,29 @@ const dispatchCopy = clientDetailCopy.invoiceDispatch;
 const contactCopy = clientDetailCopy.primaryContact;
 const notesCopy = clientDetailCopy.notes;
 
+function HowItSendsValue({ auto }: { auto: boolean }) {
+  if (auto) {
+    return (
+      <Badge variant="info" tone="soft" className="text-xs font-medium">
+        {idCopy.invoiceAutoDispatchOn}
+      </Badge>
+    );
+  }
+  return (
+    <span className="text-sm text-muted-foreground">
+      {idCopy.invoiceAutoDispatchOff}
+    </span>
+  );
+}
+
 export function ClientDetailDataTab({
   client,
   taxRegimeLabel,
   billingSchemeLabel,
   billingSchemeCadence,
+  nextCutLabel,
   onGoToContacts,
+  onEditDispatch,
   commercialSection,
 }: ClientDetailDataTabProps) {
   const primary = client.primaryContact;
@@ -51,6 +73,8 @@ export function ClientDetailDataTab({
     (Boolean(client.invoiceAutoDispatchEnabled) ||
       Boolean(client.repAutoDispatchEnabled)) &&
     !client.billingSchemeId;
+  const recipients =
+    client.billingEmail?.trim() || primary?.email?.trim() || "";
 
   return (
     <div
@@ -189,54 +213,92 @@ export function ClientDetailDataTab({
         {showInvoiceDispatch ? (
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Mail className="h-4 w-4 shrink-0 text-primary" />
-                {dispatchCopy.title}
-              </CardTitle>
-              <CardDescription>{dispatchCopy.description}</CardDescription>
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Mail className="h-4 w-4 shrink-0 text-primary" />
+                    {dispatchCopy.title}
+                  </CardTitle>
+                  <CardDescription>{dispatchCopy.description}</CardDescription>
+                </div>
+                {onEditDispatch ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onEditDispatch}
+                  >
+                    {dispatchCopy.edit}
+                  </Button>
+                ) : null}
+              </div>
             </CardHeader>
             <CardContent className="space-y-2 pt-0">
-              <InfoRow
-                variant="inline"
-                label={idCopy.billingScheme}
-                value={
-                  hasBillingScheme ? (
-                    <span className="space-y-0.5">
-                      <span className="block">{billingSchemeLabel}</span>
-                      {billingSchemeCadence ? (
-                        <span className="block text-xs text-muted-foreground">
-                          {billingSchemeCadence}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : (
-                    idCopy.billingSchemeNone
-                  )
-                }
-              />
+              <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <InfoRow
+                    variant="inline"
+                    label={idCopy.billingScheme}
+                    value={
+                      hasBillingScheme
+                        ? billingSchemeCadence?.trim() || billingSchemeLabel
+                        : idCopy.billingSchemeNone
+                    }
+                  />
+                  <InfoRow
+                    variant="inline"
+                    label={idCopy.nextCut}
+                    value={
+                      hasBillingScheme
+                        ? (nextCutLabel ?? idCopy.nextCutEmpty)
+                        : idCopy.nextCutEmpty
+                    }
+                  />
+                  <InfoRow
+                    variant="inline"
+                    label={idCopy.recipients}
+                    value={recipients || idCopy.recipientsEmpty}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <InfoRow
+                    variant="inline"
+                    label={idCopy.invoiceAutoDispatch}
+                    value={
+                      <HowItSendsValue
+                        auto={Boolean(client.invoiceAutoDispatchEnabled)}
+                      />
+                    }
+                  />
+                  <InfoRow
+                    variant="inline"
+                    label={idCopy.repAutoDispatch}
+                    value={
+                      <HowItSendsValue
+                        auto={Boolean(client.repAutoDispatchEnabled)}
+                      />
+                    }
+                  />
+                  <InfoRow
+                    variant="inline"
+                    label={dispatchCopy.frequenciesLink}
+                    value={
+                      <Link
+                        to={idCopy.billingSchemeCatalogHref}
+                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        {idCopy.billingSchemeCatalogLink}
+                        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+                      </Link>
+                    }
+                  />
+                </div>
+              </div>
               {!hasBillingScheme ? (
                 <p className="w-full break-words text-xs text-muted-foreground">
                   {idCopy.billingSchemeEmptyNote}
                 </p>
               ) : null}
-              <InfoRow
-                variant="inline"
-                label={idCopy.invoiceAutoDispatch}
-                value={
-                  client.invoiceAutoDispatchEnabled
-                    ? idCopy.invoiceAutoDispatchOn
-                    : idCopy.invoiceAutoDispatchOff
-                }
-              />
-              <InfoRow
-                variant="inline"
-                label={idCopy.repAutoDispatch}
-                value={
-                  client.repAutoDispatchEnabled
-                    ? idCopy.repAutoDispatchOn
-                    : idCopy.repAutoDispatchOff
-                }
-              />
               {autoOnWithoutScheme ? (
                 <Alert variant="warning">
                   <AlertCircle className="h-4 w-4" />

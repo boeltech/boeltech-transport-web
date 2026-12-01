@@ -126,6 +126,9 @@ export const invoicingApi = {
     if (filters.search) params.append("search", filters.search);
     if (filters.page) params.append("page", String(filters.page));
     if (filters.limit) params.append("limit", String(filters.limit));
+    if (filters.howItSends) {
+      params.append("how_it_sends", filters.howItSends);
+    }
 
     const response = await apiClient.get<{
       data: unknown[];

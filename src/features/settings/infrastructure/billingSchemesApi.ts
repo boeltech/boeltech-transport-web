@@ -8,6 +8,7 @@ import {
 } from "@shared/api";
 import type {
   BillingScheme,
+  BillingSchemeClient,
   BillingSchemeParams,
   CreateBillingSchemePayload,
   UpdateBillingSchemePayload,
@@ -151,4 +152,29 @@ export async function updateBillingScheme(
 
 export async function deleteBillingScheme(id: string): Promise<void> {
   await apiClient.delete(`${BASE}/${id}`);
+}
+
+type ApiBillingSchemeClientRaw = {
+  id: string;
+  legal_name: string;
+  tax_id: string | null;
+  invoice_auto_dispatch_enabled: boolean;
+  rep_auto_dispatch_enabled: boolean;
+};
+
+/** F0 D.5 — clientes asignados a la frecuencia. */
+export async function fetchBillingSchemeClients(
+  schemeId: string,
+): Promise<BillingSchemeClient[]> {
+  const response = await apiClient.get<{
+    data: ApiBillingSchemeClientRaw[];
+  }>(`${BASE}/${schemeId}/clients`);
+  const rows = Array.isArray(response.data) ? response.data : [];
+  return rows.map((row) => ({
+    id: row.id,
+    legalName: row.legal_name,
+    taxId: row.tax_id,
+    invoiceAutoDispatchEnabled: Boolean(row.invoice_auto_dispatch_enabled),
+    repAutoDispatchEnabled: Boolean(row.rep_auto_dispatch_enabled),
+  }));
 }

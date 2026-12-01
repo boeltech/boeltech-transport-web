@@ -60,6 +60,11 @@ function buildDocument(
     dispatchSentAt: "2026-08-02T09:00:00.000Z",
     groupKey: "client-a",
     relatedInvoices: [],
+    howItSends: "confirm",
+    billingSchemeId: null,
+    billingSchemeName: null,
+    nextCutAt: null,
+    lastDispatchError: null,
     ...overrides,
   };
 }

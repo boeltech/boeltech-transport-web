@@ -64,7 +64,10 @@ import {
   buildBillingSchemePreviewParams,
   formatBillingSchemeCadenceSummary,
   formatBillingSchemeNaturalDescription,
+  formatBillingSchemePeriodRuleBullets,
 } from "../utils/formatBillingSchemeCadence";
+import { BillingSchemeCalendar } from "./BillingSchemeCalendar";
+import { BillingSchemeClientsPanel } from "./BillingSchemeClientsPanel";
 import {
   SETTINGS_SHEET_BODY_CLASS,
   SETTINGS_SHEET_CONTENT_CLASS,
@@ -193,19 +196,38 @@ function validateForm(form: FormState): FieldErrors {
 
 interface SchemeListRowProps {
   scheme: BillingScheme;
+  selected: boolean;
   canMutate: boolean;
+  onSelect: () => void;
   onEdit: () => void;
   onDeactivate: () => void;
 }
 
 function SchemeListRow({
   scheme,
+  selected,
   canMutate,
+  onSelect,
   onEdit,
   onDeactivate,
 }: SchemeListRowProps) {
   return (
-    <div className="flex items-start justify-between gap-3 rounded-md border px-3 py-2">
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
+      className={
+        selected
+          ? "flex items-start justify-between gap-3 rounded-md border border-primary bg-primary/5 px-3 py-2"
+          : "flex items-start justify-between gap-3 rounded-md border px-3 py-2 hover:bg-muted/40"
+      }
+    >
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{scheme.name}</span>
@@ -225,7 +247,10 @@ function SchemeListRow({
         </div>
       </div>
       {canMutate ? (
-        <div className="flex shrink-0 flex-wrap justify-end gap-1">
+        <div
+          className="flex shrink-0 flex-wrap justify-end gap-1"
+          onClick={(e) => e.stopPropagation()}
+        >
           <Button type="button" size="sm" variant="ghost" onClick={onEdit}>
             {copy.detail.edit}
           </Button>
@@ -606,11 +631,15 @@ export function BillingSchemesCompactCard() {
   const deleteMutation = useDeleteBillingScheme();
 
   const sorted = useMemo(() => sortSchemes(schemes), [schemes]);
+  const [selectedSchemeId, setSelectedSchemeId] = useState<string | null>(null);
   const [editingScheme, setEditingScheme] = useState<BillingScheme | null>(
     null,
   );
   const [sheetMode, setSheetMode] = useState<SheetMode | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BillingScheme | null>(null);
+
+  const selectedScheme =
+    sorted.find((s) => s.id === selectedSchemeId) ?? sorted[0] ?? null;
 
   const isEmpty = sorted.length === 0;
   const sheetOpen = sheetMode != null;
@@ -718,15 +747,50 @@ export function BillingSchemesCompactCard() {
               }
             />
           ) : (
-            sorted.map((scheme) => (
-              <SchemeListRow
-                key={scheme.id}
-                scheme={scheme}
-                canMutate={canMutate}
-                onEdit={() => handleOpenEdit(scheme)}
-                onDeactivate={() => setDeleteTarget(scheme)}
-              />
-            ))
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_1fr]">
+              <div className="space-y-2">
+                {sorted.map((scheme) => (
+                  <SchemeListRow
+                    key={scheme.id}
+                    scheme={scheme}
+                    selected={selectedScheme?.id === scheme.id}
+                    canMutate={canMutate}
+                    onSelect={() => setSelectedSchemeId(scheme.id)}
+                    onEdit={() => handleOpenEdit(scheme)}
+                    onDeactivate={() => setDeleteTarget(scheme)}
+                  />
+                ))}
+              </div>
+              {selectedScheme ? (
+                <div className="space-y-6 rounded-md border p-4">
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-semibold">
+                        {selectedScheme.name}
+                      </h3>
+                      {selectedScheme.isDefault ? (
+                        <Badge variant="secondary" className="text-xs">
+                          {copy.list.defaultBadge}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
+                      {formatBillingSchemePeriodRuleBullets(selectedScheme).map(
+                        (bullet) => (
+                          <li key={bullet}>{bullet}</li>
+                        ),
+                      )}
+                    </ul>
+                  </div>
+                  <BillingSchemeCalendar schemeId={selectedScheme.id} />
+                  <BillingSchemeClientsPanel schemeId={selectedScheme.id} />
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {copy.list.selectPrompt}
+                </p>
+              )}
+            </div>
           )}
         </CardContent>
       </Card>

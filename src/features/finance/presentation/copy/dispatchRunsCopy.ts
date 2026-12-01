@@ -4,24 +4,47 @@ export const dispatchRunsCopy = {
   workbench: {
     title: "Envíos",
     description:
-      "Mandar por correo facturas y comprobantes de pago (REP) ya emitidos. Puedes mandar ahora o armar el lote del periodo.",
+      "Manda por correo facturas y comprobantes de pago ya timbrados. Un correo por cliente con enlace para descargar PDF y XML. No factura ni cobra.",
     bucketsAriaLabel: "Etapas de envíos",
     armPeriodCta: "Armar lista del periodo",
     buckets: {
-      pending: "Pendientes",
-      sent: "Enviadas",
-      period: "Por periodo",
+      pending: "Por enviar",
+      sent: "Enviados",
+      period: "Correo del periodo",
     },
     bucketDescriptions: {
       pending: "Documentos por mandar o reenviar",
       sent: "Ya se mandaron por correo",
-      period:
-        "Listas armadas o enviadas del corte (facturas y comprobantes de pago REP)",
+      period: "Listas armadas o enviadas del corte",
     },
     periodLinkAria: "Ver correo del periodo",
     relatedConfig: {
-      label: "Ver registro de facturas",
-      description: "Listado completo de facturas emitidas.",
+      label: "Frecuencias de envío",
+      description: "Define cada cuánto se agrupa el correo a cada cliente.",
+      href: "/settings/billing-schemes",
+    },
+    /** EN1–EN4 — «Cómo sale». */
+    howItSends: {
+      filterLabel: "Cómo sale",
+      filterAll: "Todos",
+      auto: "Sale solo",
+      confirm: "Lo confirmas tú",
+      none: "Sin frecuencia",
+      chip: (label: string) => `Cómo sale: ${label}`,
+      nextCut: (label: string) => `Sale solo · ${label}`,
+      schemeHint: (scheme: string) => scheme,
+      failedLabel: "Falló el envío",
+      failedFallback: "Falló el envío automático",
+      notSent: "Sin enviar",
+      noRecipients: "Sin destinatarios",
+      noRecipientsCta: "Agregar en la ficha",
+      groupDocs: (count: number) =>
+        count === 1 ? "1 documento" : `${count} documentos`,
+      sendGroup: "Enviar",
+      footerHint:
+        "Puedes marcar documentos de varios clientes: sale un correo por cliente.",
+      autoOmitHint:
+        "Saldrían solos en el próximo corte; si los mandas hoy, el corte los omite.",
     },
     /** Etiquetas tipadas de fila / sheet (F0: anti-redundancia REP). */
     documentLabels: {
@@ -45,40 +68,42 @@ export const dispatchRunsCopy = {
       ariaLabel: "Filtrar por tipo de documento",
     },
     pending: {
-      searchPlaceholder: "Folio o cliente",
-      searchAriaLabel: "Buscar por folio o cliente",
+      searchPlaceholder: "Cliente o folio",
+      searchAriaLabel: "Buscar por cliente o folio",
       entityLabelPlural: "documentos",
       loadErrorTitle: "No se pudo cargar la cola",
-      loadError: "Error al cargar los documentos pendientes de envío",
+      loadError: "Error al cargar los documentos por enviar",
       retry: "Reintentar",
       selectAllAria: "Seleccionar todos los documentos de esta página",
       selectDocument: (label: string) => `Seleccionar ${label}`,
       columns: {
         document: "Documento",
         client: "Cliente",
-        issuedAt: "Fecha",
-        total: "Total",
+        issuedAt: "Emisión",
+        total: "Total (MXN)",
+        howItSends: "Cómo sale / estado",
         type: "Tipo",
       },
       selectedHint:
-        "El lote es la selección de esta página. Puedes incluir facturas y comprobantes de pago de distintos clientes.",
+        "Puedes marcar documentos de varios clientes: sale un correo por cliente.",
       sendCta: (count: number) =>
         count === 1 ? "Enviar 1 documento" : `Enviar ${count} documentos`,
+      clearSelection: "Quitar selección",
       empty: {
         title: "Todos los documentos listos ya fueron enviados",
         description:
-          "No hay facturas ni comprobantes de pago pendientes de envío por correo. Revisa las enviadas o Por periodo.",
-        ctaSent: "Ver enviadas",
+          "No hay facturas ni comprobantes de pago por enviar. Revisa Enviados o Correo del periodo.",
+        ctaSent: "Ver enviados",
         noResultsTitle: "Sin resultados",
         withFilters:
-          "No hay pendientes con los filtros actuales. Prueba otro folio, cliente o tipo.",
+          "No hay documentos por enviar con los filtros actuales. Prueba otro folio, cliente, tipo o cómo sale.",
         clearFilters: "Limpiar filtros",
       },
     },
-    /** Cola Enviadas del workbench. */
+    /** Cola Enviados del workbench. */
     sent: {
-      searchPlaceholder: "Folio o cliente",
-      searchAriaLabel: "Buscar por folio o cliente",
+      searchPlaceholder: "Cliente o folio",
+      searchAriaLabel: "Buscar por cliente o folio",
       entityLabelPlural: "documentos",
       loadErrorTitle: "No se pudo cargar la cola",
       loadError: "Error al cargar los documentos enviados",
@@ -89,12 +114,19 @@ export const dispatchRunsCopy = {
       columns: {
         document: "Documento",
         client: "Cliente",
+        sentAt: "Enviado",
+        recipients: "A quién",
+        how: "Cómo salió",
+        result: "Resultado",
         issuedAt: "Fecha emisión",
-        sentAt: "Enviado el",
         total: "Total",
         type: "Tipo",
         actions: "Acciones",
       },
+      howPeriodAuto: "Correo del periodo · salió solo",
+      howPeriodConfirm: "Correo del periodo · lo confirmaste",
+      howManual: "Envío manual",
+      resultSent: "Enviado",
       actions: {
         resend: "Reenviar",
         view: "Ver factura",
@@ -106,17 +138,17 @@ export const dispatchRunsCopy = {
         chipTo: (value: string) => `Hasta: ${value}`,
       },
       selectedHint:
-        "El lote es la selección de esta página. Puedes incluir facturas y comprobantes de pago de distintos clientes.",
+        "Puedes marcar documentos de varios clientes: sale un correo por cliente.",
       resendCta: (count: number) =>
         count === 1 ? "Reenviar 1 documento" : `Reenviar ${count} documentos`,
       empty: {
         title: "Aún no hay documentos enviados por correo",
         description:
-          "Cuando mandes facturas o comprobantes de pago desde Pendientes, aparecerán aquí para consultar o reenviar.",
-        ctaPending: "Ir a pendientes",
+          "Cuando mandes facturas o comprobantes de pago desde Por enviar, aparecerán aquí para consultar o reenviar.",
+        ctaPending: "Ir a Por enviar",
         noResultsTitle: "Sin resultados",
         withFilters:
-          "No hay enviadas con los filtros actuales. Prueba otra búsqueda, periodo o tipo.",
+          "No hay enviados con los filtros actuales. Prueba otra búsqueda, periodo o tipo.",
         clearFilters: "Limpiar filtros",
       },
     },
@@ -125,7 +157,14 @@ export const dispatchRunsCopy = {
       title: "Confirmar envío",
       titleResend: "Confirmar reenvío",
       description:
-        "Se enviará un correo por cliente con la lista de facturas y comprobantes de pago (REP), y un enlace para descargar PDF y XML en un ZIP. No se regeneran los archivos. El envío se procesa en segundo plano.",
+        "Se enviará un correo por cliente con la lista de facturas y comprobantes de pago, y un enlace para descargar PDF y XML. No se regeneran los archivos.",
+      alConfirmar: {
+        title: "Al confirmar",
+        oneMail:
+          "Sale un correo por cliente con los documentos marcados y el enlace de descarga.",
+        background:
+          "Se procesa en segundo plano: el resultado queda en Enviados y lo que falle vuelve a Por enviar.",
+      },
       resendWarning:
         "Estos documentos ya se enviaron antes. Reenviar puede duplicar el correo en la bandeja del cliente y genera un enlace nuevo. No se regenera el PDF ni el XML.",
       /** P12 — hint único (sin umbral >4). */
@@ -304,27 +343,42 @@ export const dispatchRunsCopy = {
       alreadyOpen: {
         title: "Ya hay una lista de este corte",
         bodyOnList:
-          "Este corte ya tiene una lista en «Lista para revisar». No se armó otra. Ábrela en esta pantalla.",
+          "Este corte ya tiene una lista en «Por revisar». No se armó otra. Ábrela en esta pantalla.",
         bodyFromWorkbench:
-          "Este corte ya tiene una lista en «Lista para revisar». No se armó otra. Entra a Correo del periodo y ábrela.",
+          "Este corte ya tiene una lista en «Por revisar». No se armó otra. Entra a Correo del periodo y ábrela.",
         dismiss: "Entendido",
       },
     },
   },
   status: {
     draft: "Borrador",
-    previewed: "Lista para revisar",
-    send_confirmed: "En proceso de envío",
+    previewed: "Por revisar",
+    send_confirmed: "Enviando",
     sending: "Enviando",
-    completed: "Completada",
-    failed: "Envío con errores",
+    completed: "Enviada",
+    failed: "Con errores",
     cancelled: "Cancelada",
   } satisfies Record<DispatchRunStatus, string>,
   /** Presentación: origin=scheduled + status=cancelled (sin status API nuevo). */
   emptyScheduled: {
-    label: "Sin documentos listos",
+    label: "Sin documentos",
     tooltip:
       "Envío automático: no había facturas ni comprobantes de pago listos al corte",
+  },
+  /** EN6 — tarjetas por frecuencia en Correo del periodo. */
+  schemeCards: {
+    title: "Próximos cortes",
+    nextCut: (label: string) => `Próximo corte: ${label}`,
+    daily: "Diario",
+    clients: (count: number) =>
+      count === 1 ? "1 cliente" : `${count} clientes`,
+    autoCount: (count: number) =>
+      count === 0
+        ? "ninguno sale solo"
+        : count === 1
+          ? "1 sale solo"
+          : `${count} salen solos`,
+    loading: "Cargando frecuencias…",
   },
   itemStatus: {
     listed: "En lista",
@@ -347,6 +401,14 @@ export const dispatchRunsCopy = {
     retry: "Reintentar",
     i1Banner:
       "Esto solo manda por correo lo ya timbrado. No factura ni cobra.",
+    failedResult: {
+      title: (failed: number, total: number) =>
+        failed === 1 && total === 1
+          ? "El cliente no recibió el correo"
+          : `${failed} de ${total} clientes no recibieron el correo`,
+      body: "Los documentos fallidos volvieron a Por enviar con la causa del rebote.",
+      cta: "Ir a Por enviar",
+    },
     emptyScheduledAlert: {
       title: "No se mandó nada en el corte automático",
       body: "No había facturas ni comprobantes de pago listos al corte. Si generas documentos después el mismo día, arma la lista del periodo. En corte semanal, el siguiente corte no incluye este periodo.",

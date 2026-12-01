@@ -35,6 +35,7 @@ export {
 export {
   useBillingSchemes,
   useBillingScheme,
+  useBillingSchemeClients,
   useCreateBillingScheme,
   useUpdateBillingScheme,
   useDeleteBillingScheme,

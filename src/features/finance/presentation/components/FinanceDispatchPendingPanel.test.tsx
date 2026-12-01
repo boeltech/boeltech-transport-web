@@ -17,6 +17,16 @@ vi.mock("@shared/permissions", () => ({
 vi.mock("@features/invoicing/application", () => ({
   useDispatchDocuments: (...args: unknown[]) =>
     mockUseDispatchDocuments(...args),
+  useInvoiceSendRecipients: () => ({
+    data: { recipients: [{ email: "facturas@cliente.mx" }] },
+    isLoading: false,
+    isError: false,
+  }),
+  usePaymentSendRecipients: () => ({
+    data: { recipients: [] },
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 function buildDocument(
@@ -35,6 +45,11 @@ function buildDocument(
     dispatchSentAt: null,
     groupKey: "client-a",
     relatedInvoices: [],
+    howItSends: "confirm",
+    billingSchemeId: null,
+    billingSchemeName: null,
+    nextCutAt: null,
+    lastDispatchError: null,
     ...overrides,
   };
 }
@@ -156,7 +171,6 @@ describe("FinanceDispatchPendingPanel", () => {
     ]);
 
     expect(screen.getAllByText("REP-abcdef12").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("REP").length).toBeGreaterThan(0);
     expect(
       screen.queryByText("Comprobante de pago (REP) · REP-abcdef12"),
     ).not.toBeInTheDocument();
@@ -182,7 +196,7 @@ describe("FinanceDispatchPendingPanel", () => {
       screen.getByText("Todos los documentos listos ya fueron enviados"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Ver enviadas" }),
+      screen.getByRole("button", { name: "Ver enviados" }),
     ).toBeInTheDocument();
   });
 
@@ -195,7 +209,7 @@ describe("FinanceDispatchPendingPanel", () => {
 
     expect(screen.getByText("No se pudo cargar la cola")).toBeInTheDocument();
     expect(
-      screen.getByText(/Error al cargar los documentos pendientes de envío/),
+      screen.getByText(/Error al cargar los documentos por enviar/),
     ).toBeInTheDocument();
     const retry = screen.getByRole("button", { name: "Reintentar" });
     await user.click(retry);
@@ -272,13 +286,14 @@ describe("FinanceDispatchPendingPanel", () => {
       screen.getByRole("button", { name: "Enviar 1 documento" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(dispatchRunsCopy.workbench.pending.selectedHint),
-    ).toBeInTheDocument();
+      screen.getAllByText(dispatchRunsCopy.workbench.pending.selectedHint)
+        .length,
+    ).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("button", { name: "Siguiente" }));
 
     expect(
-      screen.queryByRole("button", { name: /Enviar/i }),
+      screen.queryByRole("button", { name: /Enviar \d+ documento/ }),
     ).not.toBeInTheDocument();
   });
 });

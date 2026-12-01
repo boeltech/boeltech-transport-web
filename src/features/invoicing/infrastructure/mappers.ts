@@ -997,10 +997,22 @@ interface ApiDispatchDocumentItem {
   dispatch_sent_at: string | null;
   group_key: string;
   related_invoices?: ApiDispatchRelatedInvoice[] | null;
+  how_it_sends?: string | null;
+  billing_scheme_id?: string | null;
+  billing_scheme_name?: string | null;
+  next_cut_at?: string | null;
+  last_dispatch_error?: string | null;
 }
 
 function mapDispatchDocumentKind(raw: string): DispatchDocumentKind {
   return raw === "rep" ? "rep" : "invoice";
+}
+
+function mapHowItSends(
+  raw: string | null | undefined,
+): DispatchDocumentItem["howItSends"] {
+  if (raw === "auto" || raw === "confirm") return raw;
+  return "none";
 }
 
 function mapDispatchRelatedInvoices(
@@ -1034,6 +1046,11 @@ export function mapDispatchDocumentItem(
     dispatchSentAt: data.dispatch_sent_at ?? null,
     groupKey: data.group_key,
     relatedInvoices: mapDispatchRelatedInvoices(data.related_invoices),
+    howItSends: mapHowItSends(data.how_it_sends),
+    billingSchemeId: data.billing_scheme_id ?? null,
+    billingSchemeName: data.billing_scheme_name ?? null,
+    nextCutAt: data.next_cut_at ?? null,
+    lastDispatchError: data.last_dispatch_error ?? null,
   };
 }
 

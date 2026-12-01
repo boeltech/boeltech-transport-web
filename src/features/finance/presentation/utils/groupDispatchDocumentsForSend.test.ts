@@ -20,6 +20,11 @@ function makeDoc(
     stampedAt: "2026-08-01T12:00:00.000Z",
     dispatchSentAt: null,
     relatedInvoices: [],
+    howItSends: "confirm",
+    billingSchemeId: null,
+    billingSchemeName: null,
+    nextCutAt: null,
+    lastDispatchError: null,
     ...overrides,
   };
 }
@@ -93,6 +98,11 @@ describe("formatDispatchDocumentLabel", () => {
         documentKind: "rep",
         folioLabel: "REP-abcdef12",
         relatedInvoices: [],
+    howItSends: "confirm",
+    billingSchemeId: null,
+    billingSchemeName: null,
+    nextCutAt: null,
+    lastDispatchError: null,
       }),
     ).toBe("REP-abcdef12");
   });

@@ -23,6 +23,7 @@ export type {
   InvoiceCobroFilter,
   InvoiceSendRecipients,
   DispatchDocumentKindFilter,
+  DispatchHowItSends,
   DispatchDocumentItem,
   DispatchRelatedInvoice,
   StampingReadiness,

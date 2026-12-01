@@ -29,10 +29,7 @@ import {
 import { FinanceDispatchCreateRunDialog } from "../components/FinanceDispatchCreateRunDialog";
 import { FinanceDispatchPendingPanel } from "../components/FinanceDispatchPendingPanel";
 import { FinanceDispatchSentPanel } from "../components/FinanceDispatchSentPanel";
-import {
-  FINANCE_DISPATCH_PERIOD_PATH,
-  FINANCE_INVOICES_PATH,
-} from "../../application/financeRoutes";
+import { FINANCE_DISPATCH_PERIOD_PATH } from "../../application/financeRoutes";
 import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
 import { mapDispatchWorkbenchBuckets } from "../utils/mapDispatchWorkbenchBuckets";
 import { useInvoiceQueueFromState } from "../utils/invoiceQueueFrom";
@@ -184,7 +181,7 @@ export function FinanceDispatchPage() {
         }}
         relatedConfig={{
           label: copy.relatedConfig.label,
-          href: FINANCE_INVOICES_PATH,
+          href: copy.relatedConfig.href,
           description: copy.relatedConfig.description,
         }}
       />

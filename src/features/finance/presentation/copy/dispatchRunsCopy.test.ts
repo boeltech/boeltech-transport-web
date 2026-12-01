@@ -80,14 +80,14 @@ describe("dispatchRunsCopy glossary", () => {
     expect(dispatchRunsCopy.tab.empty.title).not.toMatch(/estos filtros/);
   });
 
-  it("estados de lote usan Lista para revisar y Automático", () => {
-    expect(dispatchRunsCopy.status.previewed).toBe("Lista para revisar");
-    expect(dispatchRunsCopy.status.completed).toBe("Completada");
+  it("estados de lote usan Por revisar y Automático", () => {
+    expect(dispatchRunsCopy.status.previewed).toBe("Por revisar");
+    expect(dispatchRunsCopy.status.completed).toBe("Enviada");
     expect(dispatchRunsCopy.status.cancelled).toBe("Cancelada");
     expect(dispatchRunsCopy.status.sending).toBe("Enviando");
     expect(dispatchRunsCopy.tab.origin.scheduled).toBe("Automático");
     expect(dispatchRunsCopy.tab.origin.manual).toBe("Manual");
-    expect(dispatchRunsCopy.emptyScheduled.label).toBe("Sin documentos listos");
+    expect(dispatchRunsCopy.emptyScheduled.label).toBe("Sin documentos");
     expect(dispatchRunsCopy.tab.filters.hideEmptyScheduledOn).toMatch(
       /Ocultar automáticos sin envío/,
     );
@@ -165,25 +165,25 @@ describe("dispatchRunsCopy glossary", () => {
 
   it("Envíos pending/sent: placeholder corto + aria espejo", () => {
     expect(dispatchRunsCopy.workbench.pending.searchPlaceholder).toBe(
-      "Folio o cliente",
+      "Cliente o folio",
     );
     expect(dispatchRunsCopy.workbench.sent.searchPlaceholder).toBe(
-      "Folio o cliente",
+      "Cliente o folio",
     );
     expect(dispatchRunsCopy.workbench.pending.searchAriaLabel).toBe(
-      "Buscar por folio o cliente",
+      "Buscar por cliente o folio",
     );
     expect(dispatchRunsCopy.workbench.sent.searchAriaLabel).toBe(
-      "Buscar por folio o cliente",
+      "Buscar por cliente o folio",
     );
   });
 
-  it("Envíos pending/sent: hint de lote menciona esta página (paridad Cobros)", () => {
+  it("Envíos pending/sent: hint multi-cliente (EN4)", () => {
     expect(dispatchRunsCopy.workbench.pending.selectedHint).toMatch(
-      /lote.*esta página/i,
+      /correo por cliente/i,
     );
     expect(dispatchRunsCopy.workbench.sent.selectedHint).toMatch(
-      /lote.*esta página/i,
+      /correo por cliente/i,
     );
   });
 });

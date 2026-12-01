@@ -15,6 +15,7 @@ import {
   useDispatchDocuments,
   type DispatchDocumentItem,
   type DispatchDocumentKindFilter,
+  type DispatchHowItSends,
 } from "@features/invoicing";
 import {
   DISPATCH_DOCUMENT_KIND_PARAM,
@@ -24,26 +25,50 @@ import {
 } from "../config/dispatchWorkbenchConfig";
 import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
 import { dispatchDocumentSelectionKey } from "../utils/groupDispatchDocumentsForSend";
+import { howItSendsLabel } from "../utils/howItSendsLabel";
 import { FinanceDispatchListFilters } from "./FinanceDispatchListFilters";
 import { FinanceDispatchPendingTable } from "./FinanceDispatchPendingTable";
 
 const copy = dispatchRunsCopy.workbench.pending;
 const typeCopy = dispatchRunsCopy.workbench.typeFilter;
+const howCopy = dispatchRunsCopy.workbench.howItSends;
+const HOW_IT_SENDS_PARAM = "how_it_sends";
+
+function parseHowItSendsFilter(
+  raw: string | null,
+): DispatchHowItSends | "all" {
+  if (raw === "auto" || raw === "confirm" || raw === "none") return raw;
+  return "all";
+}
 
 function PendingSendBar({
   count,
+  hasAutoSelected,
   onSend,
+  onClear,
 }: {
   count: number;
+  hasAutoSelected: boolean;
   onSend: () => void;
+  onClear: () => void;
 }) {
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-xs text-muted-foreground">{copy.selectedHint}</p>
-      <Button type="button" onClick={onSend}>
-        <Send className="mr-2 h-4 w-4" aria-hidden />
-        {copy.sendCta(count)}
-      </Button>
+      <div className="space-y-0.5">
+        <p className="text-xs text-muted-foreground">{copy.selectedHint}</p>
+        {hasAutoSelected ? (
+          <p className="text-xs text-muted-foreground">{howCopy.autoOmitHint}</p>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+          {copy.clearSelection}
+        </Button>
+        <Button type="button" onClick={onSend}>
+          <Send className="mr-2 h-4 w-4" aria-hidden />
+          {copy.sendCta(count)}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -66,13 +91,16 @@ export function FinanceDispatchPendingPanel({
   const documentKind = parseDispatchDocumentKindFilter(
     searchParams.get(DISPATCH_DOCUMENT_KIND_PARAM),
   );
+  const howItSends = parseHowItSendsFilter(
+    searchParams.get(HOW_IT_SENDS_PARAM),
+  );
 
   const filters = useFinanceListingFilters({
     filters: {},
     searchParamName: "search",
   });
 
-  const selectionScope = `${filters.search}\0${filters.page}\0${documentKind}\0${selectionResetKey}`;
+  const selectionScope = `${filters.search}\0${filters.page}\0${documentKind}\0${howItSends}\0${selectionResetKey}`;
   const [selectionEpoch, setSelectionEpoch] = useState(selectionScope);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   if (selectionEpoch !== selectionScope) {
@@ -84,6 +112,7 @@ export function FinanceDispatchPendingPanel({
     {
       bucket: "pending",
       documentKind,
+      howItSends: howItSends === "all" ? undefined : howItSends,
       search: filters.search || undefined,
       page: filters.page,
       limit: DISPATCH_PENDING_PAGE_SIZE,
@@ -115,6 +144,25 @@ export function FinanceDispatchPendingPanel({
             params.delete(DISPATCH_DOCUMENT_KIND_PARAM);
           } else {
             params.set(DISPATCH_DOCUMENT_KIND_PARAM, next);
+          }
+          params.delete("page");
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  const handleHowItSendsChange = useCallback(
+    (next: DispatchHowItSends | "all") => {
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev);
+          if (next === "all") {
+            params.delete(HOW_IT_SENDS_PARAM);
+          } else {
+            params.set(HOW_IT_SENDS_PARAM, next);
           }
           params.delete("page");
           return params;
@@ -177,10 +225,16 @@ export function FinanceDispatchPendingPanel({
     requestSend(selectedDocuments);
   }, [requestSend, selectedDocuments]);
 
+  const handleClearSelection = useCallback(() => {
+    setSelected({});
+  }, []);
+
   const hasSearch = Boolean(filters.search.trim());
   const hasTypeFilter = documentKind !== "all";
-  const hasActiveFilters = hasSearch || hasTypeFilter;
-  const activePanelFilterCount = hasTypeFilter ? 1 : 0;
+  const hasHowFilter = howItSends !== "all";
+  const hasActiveFilters = hasSearch || hasTypeFilter || hasHowFilter;
+  const activePanelFilterCount =
+    (hasTypeFilter ? 1 : 0) + (hasHowFilter ? 1 : 0);
 
   const typeChipLabel =
     documentKind === "invoice"
@@ -188,6 +242,9 @@ export function FinanceDispatchPendingPanel({
       : documentKind === "rep"
         ? typeCopy.rep
         : typeCopy.all;
+  const howChipLabel =
+    howItSends === "all" ? howCopy.filterAll : howItSendsLabel(howItSends);
+  const hasAutoSelected = selectedDocuments.some((d) => d.howItSends === "auto");
 
   if (isError) {
     return (
@@ -229,8 +286,10 @@ export function FinanceDispatchPendingPanel({
               activePanelFilterCount > 0 ? "filters-active" : "filters-idle"
             }
             documentKind={documentKind}
+            howItSends={howItSends}
             activePanelFilterCount={activePanelFilterCount}
             onDocumentKindChange={handleDocumentKindChange}
+            onHowItSendsChange={handleHowItSendsChange}
           />
         ),
         onRefresh: handleRefresh,
@@ -240,17 +299,29 @@ export function FinanceDispatchPendingPanel({
           ? () => {
               filters.clearAll();
               if (hasTypeFilter) handleDocumentKindChange("all");
+              if (hasHowFilter) handleHowItSendsChange("all");
             }
           : undefined,
-        activeFilterChips: hasTypeFilter
-          ? [
-              {
-                id: "document_kind",
-                label: typeCopy.chip(typeChipLabel),
-                onRemove: () => handleDocumentKindChange("all"),
-              },
-            ]
-          : undefined,
+        activeFilterChips: [
+          ...(hasTypeFilter
+            ? [
+                {
+                  id: "document_kind",
+                  label: typeCopy.chip(typeChipLabel),
+                  onRemove: () => handleDocumentKindChange("all"),
+                },
+              ]
+            : []),
+          ...(hasHowFilter
+            ? [
+                {
+                  id: "how_it_sends",
+                  label: howCopy.chip(howChipLabel),
+                  onRemove: () => handleHowItSendsChange("all"),
+                },
+              ]
+            : []),
+        ],
       }}
       isLoading={isLoading}
       items={documents}
@@ -275,16 +346,22 @@ export function FinanceDispatchPendingPanel({
             isLoading={isLoading}
             onToggle={toggleDocument}
             onTogglePage={togglePage}
+            onSendGroup={canSend ? requestSend : undefined}
           />
           {showSendBar ? (
             <Card className="sticky bottom-4 border-primary/30 bg-primary/5 shadow-md">
               <CardContent className="p-4">
                 <PendingSendBar
                   count={selectedDocuments.length}
+                  hasAutoSelected={hasAutoSelected}
                   onSend={handleSendClick}
+                  onClear={handleClearSelection}
                 />
               </CardContent>
             </Card>
+          ) : null}
+          {documents.length > 0 ? (
+            <p className="text-xs text-muted-foreground">{howCopy.footerHint}</p>
           ) : null}
         </div>
       )}
@@ -302,6 +379,7 @@ export function FinanceDispatchPendingPanel({
               onClick: () => {
                 filters.clearAll();
                 if (hasTypeFilter) handleDocumentKindChange("all");
+                if (hasHowFilter) handleHowItSendsChange("all");
               },
               variant: "outline",
             }

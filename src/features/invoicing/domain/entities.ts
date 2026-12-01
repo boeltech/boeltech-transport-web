@@ -587,6 +587,8 @@ export interface SendBatchPollResult {
 export type DispatchDocumentKindFilter = "all" | "invoice" | "rep";
 export type DispatchDocumentBucket = "pending" | "sent";
 export type DispatchDocumentKind = "invoice" | "rep";
+/** F0 D.4 — «Cómo sale» por tipo de documento. */
+export type DispatchHowItSends = "auto" | "confirm" | "none";
 
 /** Factura de ingreso ligada a un REP (G1 / F1 UI). */
 export interface DispatchRelatedInvoice {
@@ -594,7 +596,7 @@ export interface DispatchRelatedInvoice {
   readonly folioLabel: string;
 }
 
-/** Fila tipada del listado unificado Pendientes·Enviadas. */
+/** Fila tipada del listado unificado Por enviar · Enviados. */
 export interface DispatchDocumentItem {
   readonly documentKind: DispatchDocumentKind;
   /** invoice_id | payment_id según documentKind */
@@ -615,6 +617,14 @@ export interface DispatchDocumentItem {
    * Ausente en payload viejo → mapper default `[]`. UI F1 no inventa vínculo.
    */
   readonly relatedInvoices: ReadonlyArray<DispatchRelatedInvoice>;
+  /** F0 D.4 — «Cómo sale». */
+  readonly howItSends: DispatchHowItSends;
+  readonly billingSchemeId: string | null;
+  readonly billingSchemeName: string | null;
+  /** Día civil CDMX del próximo corte (YYYY-MM-DD) o null. */
+  readonly nextCutAt: string | null;
+  /** Causa de rebote; fallidos vuelven a Por enviar. */
+  readonly lastDispatchError: string | null;
 }
 
 export interface DispatchDocumentsFilters {
@@ -625,6 +635,8 @@ export interface DispatchDocumentsFilters {
   readonly search?: string;
   readonly page?: number;
   readonly limit?: number;
+  /** F0 D.4 — filtro opcional por modo de salida. */
+  readonly howItSends?: DispatchHowItSends;
 }
 
 export interface PaginatedDispatchDocuments {

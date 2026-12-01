@@ -161,6 +161,33 @@ export const billingSchemesCopy = {
     deleted: "Frecuencia desactivada",
     error: "No se pudo guardar la frecuencia",
   },
+  /** EN9 — clientes por frecuencia. */
+  clients: {
+    title: "Clientes con esta frecuencia",
+    subtitle: (count: number) =>
+      count === 1
+        ? "1 cliente · se cambia en la ficha de cada uno"
+        : `${count} clientes · se cambia en la ficha de cada uno`,
+    emptyTitle: "Ningún cliente con esta frecuencia",
+    emptyDescription:
+      "Asigna la frecuencia en la ficha del cliente (Cómo le mandamos el correo).",
+    loadError: "No se pudieron cargar los clientes",
+    retry: "Reintentar",
+    saleSolo: "Sale solo",
+    loConfirmas: "Lo confirmas tú",
+    columns: {
+      client: "Cliente",
+      invoices: "Facturas",
+      reps: "Comprobantes de pago",
+    },
+  },
+  calendar: {
+    title: "¿Qué entra en el próximo corte?",
+    cutDay: "Corte",
+    inclusion: "Entran",
+    empty: "Elige o crea una frecuencia para ver el calendario.",
+    loading: "Calculando el corte…",
+  },
   paramsSummary: {
     event: (hours: number) => `${hours} h tras cerrar viaje`,
     weekly: (days: number[]) =>

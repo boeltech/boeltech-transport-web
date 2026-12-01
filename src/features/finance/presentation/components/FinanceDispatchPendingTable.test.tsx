@@ -1,10 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import type { ComponentProps } from "react";
 import type { DispatchDocumentItem } from "@features/invoicing";
 import { FinanceDispatchPendingTable } from "./FinanceDispatchPendingTable";
+
+vi.mock("@features/invoicing/application", () => ({
+  useInvoiceSendRecipients: () => ({
+    data: { recipients: [{ email: "facturas@cliente.mx" }] },
+    isLoading: false,
+    isError: false,
+  }),
+  usePaymentSendRecipients: () => ({
+    data: { recipients: [] },
+    isLoading: false,
+    isError: false,
+  }),
+}));
 
 function buildDocument(
   overrides: Partial<DispatchDocumentItem> = {},
@@ -22,6 +36,11 @@ function buildDocument(
     dispatchSentAt: null,
     groupKey: "client-a",
     relatedInvoices: [],
+    howItSends: "confirm",
+    billingSchemeId: null,
+    billingSchemeName: null,
+    nextCutAt: null,
+    lastDispatchError: null,
     ...overrides,
   };
 }
@@ -30,17 +49,22 @@ function renderTable(
   props: Partial<ComponentProps<typeof FinanceDispatchPendingTable>> = {},
 ) {
   const documents = props.documents ?? [buildDocument()];
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   return render(
-    <MemoryRouter>
-      <FinanceDispatchPendingTable
-        documents={documents}
-        selected={props.selected ?? {}}
-        selectable={props.selectable}
-        onToggle={props.onToggle ?? vi.fn()}
-        onTogglePage={props.onTogglePage ?? vi.fn()}
-        isLoading={props.isLoading}
-      />
-    </MemoryRouter>,
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <FinanceDispatchPendingTable
+          documents={documents}
+          selected={props.selected ?? {}}
+          selectable={props.selectable}
+          onToggle={props.onToggle ?? vi.fn()}
+          onTogglePage={props.onTogglePage ?? vi.fn()}
+          isLoading={props.isLoading}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -52,7 +76,7 @@ describe("FinanceDispatchPendingTable", () => {
     expect(folioLinks[0]).toHaveAttribute("href", "/invoices/inv-1");
     expect(screen.getAllByText("Receptor Demo").length).toBeGreaterThan(0);
     expect(screen.getAllByText("XAXX010101000").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Factura").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Lo confirmas tú").length).toBeGreaterThan(0);
   });
 
   it("preserves the envíos queue in location.state.from", async () => {
@@ -62,23 +86,28 @@ describe("FinanceDispatchPendingTable", () => {
       return <div>{JSON.stringify(location.state)}</div>;
     }
 
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
     render(
-      <MemoryRouter initialEntries={["/finance/dispatch?tab=pending"]}>
-        <Routes>
-          <Route
-            path="/finance/dispatch"
-            element={
-              <FinanceDispatchPendingTable
-                documents={[buildDocument()]}
-                selected={{}}
-                onToggle={vi.fn()}
-                onTogglePage={vi.fn()}
-              />
-            }
-          />
-          <Route path="/invoices/:id" element={<InvoiceProbe />} />
-        </Routes>
-      </MemoryRouter>,
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/finance/dispatch?tab=pending"]}>
+          <Routes>
+            <Route
+              path="/finance/dispatch"
+              element={
+                <FinanceDispatchPendingTable
+                  documents={[buildDocument()]}
+                  selected={{}}
+                  onToggle={vi.fn()}
+                  onTogglePage={vi.fn()}
+                />
+              }
+            />
+            <Route path="/invoices/:id" element={<InvoiceProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     await user.click(screen.getAllByRole("link", { name: "A-10" })[0]);
@@ -131,7 +160,6 @@ describe("FinanceDispatchPendingTable", () => {
     });
 
     expect(screen.getAllByText("REP-abcdef12").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("REP").length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: "A-71" })).not.toBeInTheDocument();
   });
 
@@ -158,7 +186,6 @@ describe("FinanceDispatchPendingTable", () => {
     expect(linkB).toHaveAttribute("href", "/invoices/inv-b");
     expect(screen.queryByRole("link", { name: "C-3" })).not.toBeInTheDocument();
     expect(screen.getAllByText(/\+1/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("REP").length).toBeGreaterThan(0);
   });
 
   it("hides checkboxes when selectable is false", () => {

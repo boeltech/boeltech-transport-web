@@ -305,6 +305,8 @@ export const settingsQueryKeys = {
     [...settingsQueryKeys.all, "billing-schemes", params ?? {}] as const,
   billingScheme: (id: string) =>
     [...settingsQueryKeys.all, "billing-schemes", id] as const,
+  billingSchemeClients: (id: string) =>
+    [...settingsQueryKeys.billingScheme(id), "clients"] as const,
   notifications: () => [...settingsQueryKeys.all, "notifications"] as const,
   fiscalPolicy: () => [...settingsQueryKeys.all, "fiscal-policy"] as const,
 };

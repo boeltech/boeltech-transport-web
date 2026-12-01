@@ -705,12 +705,28 @@ export function DispatchRunDetailPage() {
           <DetailAlertCard
             severity="critical"
             icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
-            title={copy.result.completedWithErrors(
-              failedClientCount,
-              sendResultRows.length,
-            )}
+            title={
+              copy.failedResult?.title(
+                failedClientCount,
+                sendResultRows.length,
+              ) ??
+              copy.result.completedWithErrors(
+                failedClientCount,
+                sendResultRows.length,
+              )
+            }
+            action={
+              <Button type="button" size="sm" asChild>
+                <Link to={DISPATCH_LIST_PATH}>
+                  {copy.failedResult?.cta ?? "Ir a Por enviar"}
+                </Link>
+              </Button>
+            }
           >
-            {run.errorSummary ? <p>{run.errorSummary}</p> : null}
+            <p>
+              {copy.failedResult?.body ??
+                (run.errorSummary ? run.errorSummary : null)}
+            </p>
           </DetailAlertCard>
         ) : null}
 
@@ -728,20 +744,18 @@ export function DispatchRunDetailPage() {
             icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
             title={copy.result.error}
             action={
-              canExecute ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setCreateOpen(true)}
-                >
-                  <Plus className="mr-1.5 h-4 w-4" aria-hidden />
-                  {copy.emptyScheduledAlert.cta}
-                </Button>
-              ) : null
+              <Button type="button" size="sm" asChild>
+                <Link to={DISPATCH_LIST_PATH}>
+                  {copy.failedResult?.cta ?? "Ir a Por enviar"}
+                </Link>
+              </Button>
             }
           >
-            <p>{run.errorSummary ?? copy.result.errorHint}</p>
+            <p>
+              {copy.failedResult?.body ??
+                run.errorSummary ??
+                copy.result.errorHint}
+            </p>
           </DetailAlertCard>
         ) : run.errorSummary && run.status !== "completed" ? (
           <DetailAlertCard

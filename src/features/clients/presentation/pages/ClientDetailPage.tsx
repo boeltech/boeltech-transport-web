@@ -39,7 +39,9 @@ import { useRegimenFiscalLabel } from "@features/catalogs";
 import { useReceiverFiscalCatalogLabels } from "@features/catalogs/application";
 import { useBillingSchemes } from "@features/settings/application/hooks/useBillingSchemes";
 import { formatBillingSchemeCadenceSummary } from "@features/settings/presentation/utils/formatBillingSchemeCadence";
+import { useBillingDispatchPeriodPreview } from "@features/finance/application/hooks/useBillingDispatchRuns";
 import { usePermissions } from "@shared/permissions";
+import { formatClientNextCutLabel } from "../utils/formatClientNextCutLabel";
 
 import {
   useClient,
@@ -209,6 +211,12 @@ export function ClientDetailPage() {
   const billingSchemeCadence = billingScheme
     ? formatBillingSchemeCadenceSummary(billingScheme)
     : null;
+  const { data: periodPreview } = useBillingDispatchPeriodPreview(
+    client?.billingSchemeId ?? undefined,
+  );
+  const nextCutLabel = formatClientNextCutLabel(
+    periodPreview?.cutDate ?? periodPreview?.inclusiveEnd ?? null,
+  );
 
   const addressQuery = useClientAddresses(clientId || undefined, {
     enabled: !!clientId && !clientUnavailable,
@@ -500,7 +508,16 @@ export function ClientDetailPage() {
                   taxRegimeLabel={taxRegimeLabel}
                   billingSchemeLabel={billingSchemeLabel}
                   billingSchemeCadence={billingSchemeCadence}
+                  nextCutLabel={nextCutLabel}
                   onGoToContacts={() => setActiveTab(TAB.contacts)}
+                  onEditDispatch={
+                    canUpdate
+                      ? () =>
+                          navigate(`/clients/${client.id}/edit`, {
+                            state: fromState,
+                          })
+                      : undefined
+                  }
                   commercialSection={
                     <ClientDetailCommercialTab
                       client={client}

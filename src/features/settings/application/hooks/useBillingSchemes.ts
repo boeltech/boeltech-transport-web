@@ -9,6 +9,7 @@ import {
   createBillingScheme,
   deleteBillingScheme,
   fetchBillingSchemeById,
+  fetchBillingSchemeClients,
   fetchBillingSchemes,
   updateBillingScheme,
 } from "../../infrastructure/billingSchemesApi";
@@ -27,6 +28,16 @@ export function useBillingScheme(id: string | undefined) {
     queryKey: settingsQueryKeys.billingScheme(id ?? ""),
     queryFn: () => fetchBillingSchemeById(id!),
     enabled: Boolean(id),
+  });
+}
+
+/** F0 D.5 — clientes con esta frecuencia. */
+export function useBillingSchemeClients(schemeId: string | undefined) {
+  return useQuery({
+    queryKey: settingsQueryKeys.billingSchemeClients(schemeId ?? ""),
+    queryFn: () => fetchBillingSchemeClients(schemeId!),
+    enabled: Boolean(schemeId),
+    staleTime: 1000 * 60,
   });
 }
 

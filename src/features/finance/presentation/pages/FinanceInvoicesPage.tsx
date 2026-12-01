@@ -80,6 +80,11 @@ function toDispatchDocuments(
     dispatchSentAt: invoice.dispatchSentAt,
     groupKey: `rfc:${invoice.receiverRfc.trim().toUpperCase()}`,
     relatedInvoices: [],
+    howItSends: "confirm" as const,
+    billingSchemeId: null,
+    billingSchemeName: null,
+    nextCutAt: null,
+    lastDispatchError: null,
   }));
 }
 

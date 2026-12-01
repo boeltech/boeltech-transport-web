@@ -29,6 +29,7 @@ import {
 import { FinanceDispatchCreateRunDialog } from "../components/FinanceDispatchCreateRunDialog";
 import { FinanceDispatchPeriodChecklist } from "../components/FinanceDispatchPeriodChecklist";
 import { FinanceDispatchPeriodFilters } from "../components/FinanceDispatchPeriodFilters";
+import { FinanceDispatchPeriodSchemeCards } from "../components/FinanceDispatchPeriodSchemeCards";
 import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
 import {
   FINANCE_DISPATCH_DETAIL_PATH,
@@ -269,6 +270,10 @@ export function FinanceDispatchPeriodPage() {
       </div>
 
       <FinanceDispatchPeriodChecklist />
+
+      {hasSchemes ? (
+        <FinanceDispatchPeriodSchemeCards schemes={schemes} />
+      ) : null}
 
       <ListPageShell<BillingDispatchRunListItem>
         title={copy.title}

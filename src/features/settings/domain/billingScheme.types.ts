@@ -40,3 +40,12 @@ export interface UpdateBillingSchemePayload {
   params?: Record<string, unknown>;
   isDefault?: boolean;
 }
+
+/** F0 D.5 — GET /billing-schemes/:id/clients */
+export interface BillingSchemeClient {
+  id: string;
+  legalName: string;
+  taxId: string | null;
+  invoiceAutoDispatchEnabled: boolean;
+  repAutoDispatchEnabled: boolean;
+}

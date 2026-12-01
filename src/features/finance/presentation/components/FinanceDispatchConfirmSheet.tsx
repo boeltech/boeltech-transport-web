@@ -448,9 +448,20 @@ export function FinanceDispatchConfirmSheet({
           ) : null}
 
           {!showResults ? (
-            <Alert variant="info">
-              <AlertDescription>{copy.linkHint}</AlertDescription>
-            </Alert>
+            <div className="space-y-3">
+              <Alert variant="info">
+                <AlertDescription>{copy.linkHint}</AlertDescription>
+              </Alert>
+              {copy.alConfirmar ? (
+                <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
+                  <p className="font-medium">{copy.alConfirmar.title}</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4 text-muted-foreground">
+                    <li>{copy.alConfirmar.oneMail}</li>
+                    <li>{copy.alConfirmar.background}</li>
+                  </ul>
+                </div>
+              ) : null}
+            </div>
           ) : null}
 
           <p className="text-sm font-medium text-foreground">

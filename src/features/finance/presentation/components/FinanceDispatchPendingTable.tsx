@@ -1,52 +1,101 @@
 /**
- * FinanceDispatchPendingTable — Envíos pendientes (`EntityListTable`).
+ * FinanceDispatchPendingTable — Por enviar agrupado por cliente (EN1–EN4).
  *
- * Checkbox de lote (si selectable) · Documento · Cliente · Emisión · Total · Tipo.
- * Empty → null. Bajo ListPageShell: `framed={false}`.
+ * Grupo: cliente · RFC · destinatarios · Cómo sale · Enviar.
+ * Filas: Documento · Emisión · Total · Cómo sale / estado.
  */
 
 import { useMemo } from "react";
 import { Badge } from "@shared/ui/badge";
+import { Button } from "@shared/ui/button";
 import { Checkbox } from "@shared/ui/checkbox";
 import {
   EntityListTable,
   type EntityListColumnDef,
-  type EntityListStackedValue,
+  type EntityListGroup,
+  type EntityListGroupHeader,
 } from "@shared/ui/table";
+import { formatDate } from "@shared/utils/dateUtils";
 import type { DispatchDocumentItem } from "@features/invoicing";
 import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
+import { formatNextCutLabel } from "../utils/formatNextCutLabel";
 import {
   dispatchDocumentSelectionKey,
   formatDispatchDocumentLabel,
 } from "../utils/groupDispatchDocumentsForSend";
+import { resolveGroupHowItSends } from "../utils/howItSendsLabel";
 import { DispatchDocumentCell } from "./DispatchDocumentCell";
+import { DispatchGroupRecipientsHint } from "./DispatchGroupRecipientsHint";
 
 const copy = dispatchRunsCopy.workbench.pending;
-const typeCopy = dispatchRunsCopy.workbench.documentLabels;
+const howCopy = dispatchRunsCopy.workbench.howItSends;
 
-function TypeBadge({ doc }: { doc: DispatchDocumentItem }) {
-  const isRep = doc.documentKind === "rep";
+function DocumentStatusCell({ doc }: { doc: DispatchDocumentItem }) {
+  if (doc.lastDispatchError) {
+    return (
+      <div className="space-y-0.5">
+        <p className="text-sm font-medium text-destructive">
+          {howCopy.failedLabel}
+        </p>
+        <p className="text-xs text-muted-foreground">{doc.lastDispatchError}</p>
+      </div>
+    );
+  }
+  return <span className="text-sm text-muted-foreground">{howCopy.notSent}</span>;
+}
+
+function GroupHowItSendsCell({
+  docs,
+}: {
+  docs: ReadonlyArray<DispatchDocumentItem>;
+}) {
+  const mode = resolveGroupHowItSends(docs.map((d) => d.howItSends));
+  const sample = docs.find((d) => d.howItSends === mode) ?? docs[0];
+  const cut = formatNextCutLabel(sample?.nextCutAt);
+  const scheme =
+    sample?.billingSchemeName?.trim() ||
+    (mode === "none" ? null : howCopy.schemeHint(""));
+
+  if (mode === "auto") {
+    return (
+      <div className="space-y-0.5">
+        <Badge variant="info" tone="soft" className="text-xs font-medium">
+          {cut ? howCopy.nextCut(cut) : howCopy.auto}
+        </Badge>
+        {sample?.billingSchemeName ? (
+          <p className="text-xs text-muted-foreground">
+            {sample.billingSchemeName}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (mode === "confirm") {
+    return (
+      <div className="space-y-0.5">
+        <p className="text-sm text-muted-foreground">{howCopy.confirm}</p>
+        {scheme ? (
+          <p className="text-xs text-muted-foreground">{sample?.billingSchemeName}</p>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
-    <Badge
-      variant="neutral"
-      tone="soft"
-      className="text-xs font-medium"
-      title={isRep ? typeCopy.typeRepLong : undefined}
-      aria-label={isRep ? typeCopy.typeRepLong : undefined}
-    >
-      {isRep ? typeCopy.typeRep : typeCopy.typeInvoice}
-    </Badge>
+    <span className="text-sm text-muted-foreground">{howCopy.none}</span>
   );
 }
 
 interface FinanceDispatchPendingTableProps {
   documents: DispatchDocumentItem[];
   selected: Record<string, boolean>;
-  /** Si false, tabla read-only sin checkboxes (sin invoices.execute). */
   selectable?: boolean;
   isLoading?: boolean;
   onToggle: (doc: DispatchDocumentItem, checked: boolean) => void;
   onTogglePage: (checked: boolean) => void;
+  /** Enviar solo el grupo (CTA de fila de grupo). */
+  onSendGroup?: (docs: DispatchDocumentItem[]) => void;
 }
 
 function buildColumns(opts: {
@@ -107,22 +156,12 @@ function buildColumns(opts: {
       accessor: (doc) => <DispatchDocumentCell doc={doc} />,
     },
     {
-      id: "client",
-      header: copy.columns.client,
-      kind: "stacked",
-      accessor: (doc): EntityListStackedValue => {
-        const name = doc.clientName?.trim();
-        return {
-          primary: name || doc.receiverRfc,
-          secondary: name ? doc.receiverRfc : undefined,
-        };
-      },
-    },
-    {
       id: "issuedAt",
       header: copy.columns.issuedAt,
-      kind: "date",
-      accessor: (doc) => doc.stampedAt,
+      kind: "text",
+      className: "whitespace-nowrap text-sm",
+      accessor: (doc) =>
+        doc.stampedAt ? formatDate(doc.stampedAt) : null,
     },
     {
       id: "total",
@@ -131,10 +170,16 @@ function buildColumns(opts: {
       accessor: (doc) => doc.amount,
     },
     {
-      id: "type",
-      header: copy.columns.type,
-      kind: "status",
-      accessor: (doc) => <TypeBadge doc={doc} />,
+      id: "howItSends",
+      header: copy.columns.howItSends,
+      kind: "text",
+      accessor: (doc) => <DocumentStatusCell doc={doc} />,
+    },
+    {
+      id: "actions",
+      header: "",
+      kind: "actions",
+      accessor: () => null,
     },
   );
 
@@ -148,14 +193,23 @@ export function FinanceDispatchPendingTable({
   isLoading = false,
   onToggle,
   onTogglePage,
+  onSendGroup,
 }: FinanceDispatchPendingTableProps) {
-  const selectedOnPage = documents.filter(
+  const sorted = useMemo(() => {
+    return [...documents].sort((a, b) => {
+      const byGroup = a.groupKey.localeCompare(b.groupKey);
+      if (byGroup !== 0) return byGroup;
+      return (a.stampedAt ?? "").localeCompare(b.stampedAt ?? "");
+    });
+  }, [documents]);
+
+  const selectedOnPage = sorted.filter(
     (doc) => selected[dispatchDocumentSelectionKey(doc)],
   );
   const allSelected =
     selectable &&
-    documents.length > 0 &&
-    selectedOnPage.length === documents.length;
+    sorted.length > 0 &&
+    selectedOnPage.length === sorted.length;
   const someSelected =
     selectable && selectedOnPage.length > 0 && !allSelected;
   const selectAllState = allSelected
@@ -170,7 +224,7 @@ export function FinanceDispatchPendingTable({
         selectable,
         selected,
         selectAllState,
-        documentsLength: documents.length,
+        documentsLength: sorted.length,
         onToggle,
         onTogglePage,
       }),
@@ -178,11 +232,86 @@ export function FinanceDispatchPendingTable({
       selectable,
       selected,
       selectAllState,
-      documents.length,
+      sorted.length,
       onToggle,
       onTogglePage,
     ],
   );
+
+  const renderGroupHeader = (
+    group: EntityListGroup<DispatchDocumentItem>,
+  ): EntityListGroupHeader => {
+    const first = group.rows[0]!;
+    const name = first.clientName?.trim() || first.receiverRfc;
+    const rfc = first.clientName?.trim() ? first.receiverRfc : null;
+    const selectedInGroup = group.rows.filter(
+      (doc) => selected[dispatchDocumentSelectionKey(doc)],
+    );
+    const allGroup =
+      selectable &&
+      group.rows.length > 0 &&
+      selectedInGroup.length === group.rows.length;
+    const someGroup =
+      selectable && selectedInGroup.length > 0 && !allGroup;
+
+    const sampleInvoiceId =
+      group.rows.find((d) => d.documentKind === "invoice")?.id ?? null;
+    const samplePaymentId =
+      sampleInvoiceId == null
+        ? (group.rows.find((d) => d.documentKind === "rep")?.id ?? null)
+        : null;
+
+    return {
+      title: (
+        <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span>{name}</span>
+          {rfc ? (
+            <span className="font-mono text-xs font-normal text-muted-foreground">
+              {rfc}
+            </span>
+          ) : null}
+        </span>
+      ),
+      meta: (
+        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span>{howCopy.groupDocs(group.rows.length)}</span>
+          <DispatchGroupRecipientsHint
+            clientId={first.clientId}
+            sampleInvoiceId={sampleInvoiceId}
+            samplePaymentId={samplePaymentId}
+          />
+        </span>
+      ),
+      selection: selectable
+        ? {
+            checked: allGroup ? true : someGroup ? "indeterminate" : false,
+            onCheckedChange: (checked) => {
+              for (const doc of group.rows) {
+                onToggle(doc, checked);
+              }
+            },
+            "aria-label": `Seleccionar documentos de ${name}`,
+          }
+        : undefined,
+      cells: {
+        howItSends: <GroupHowItSendsCell docs={group.rows} />,
+        actions:
+          selectable && onSendGroup ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSendGroup(group.rows);
+              }}
+            >
+              {howCopy.sendGroup}
+            </Button>
+          ) : null,
+      },
+    };
+  };
 
   return (
     <EntityListTable
@@ -190,9 +319,14 @@ export function FinanceDispatchPendingTable({
       density="list"
       aria-label={copy.entityLabelPlural}
       columns={columns}
-      rows={documents}
+      rows={sorted}
       getRowId={(row) => dispatchDocumentSelectionKey(row)}
       isLoading={isLoading}
+      getGroupKey={(row) => row.groupKey}
+      renderGroupHeader={renderGroupHeader}
+      getRowClassName={(doc) =>
+        doc.lastDispatchError ? "bg-destructive/5" : undefined
+      }
     />
   );
 }

@@ -116,7 +116,7 @@ describe("ClientForm edit F2 (D8)", () => {
     ).toBeDisabled();
   });
 
-  it("capa B: título patio + una frecuencia + dos Sin confirmar tipados (CA-4)", () => {
+  it("capa B: título patio + frecuencia + Sale solo tipados (EN10)", () => {
     const id = clientDetailCopy.identification;
     const dispatch = clientDetailCopy.invoiceDispatch;
 
