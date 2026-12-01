@@ -682,7 +682,11 @@ export const invoicingCopy = {
     tabs: {
       summary: "Resumen",
       cobros: "Cobros y comprobantes",
+      /** F7 / CP4 — tab Pagos del portal. */
+      pagos: "Pagos",
       expediente: "Expediente fiscal",
+      /** F7 / CP4 — copy portal del expediente. */
+      datosComprobante: "Datos del comprobante",
       historial: "Historial",
     },
     expediente: {
@@ -706,10 +710,30 @@ export const invoicingCopy = {
       noLinkedTrips: "Esta factura no tiene viajes vinculados.",
       conceptsSummary: (count: number, subtotal: string) =>
         `${count} partida${count === 1 ? "" : "s"} · Subtotal: ${subtotal}`,
-      /** Portal cliente: Borrador = escala, no timbrar (D13). */
+      /** @deprecated F7 / X22=A — portal ya no muestra borradores. */
       clientDraftTitle: "Esta factura aún no está emitida",
+      /** @deprecated F7 / X22=A — portal ya no muestra borradores. */
       clientDraftBody:
         "Borrador no es Facturado. Pide a tu oficina que la emita. No puedes timbrar desde el portal.",
+      /** F7 / CP5 — cancelación pedida explicada al cliente. */
+      portalCancelRequestedTitle: "Cancelación pedida",
+      portalCancelRequestedBody:
+        "Tu proveedor pidió cancelar esta factura. Acepta o rechaza la solicitud en el buzón tributario del SAT. Mientras tanto sigue vigente.",
+      portalCancelRequestedAction: "Sin acción en tlamx",
+      portalOverdueTitle: "Vencida",
+      portalOverdueBody: (dueLabel: string, balance: string) =>
+        `Venció el ${dueLabel}. Por pagar ${balance}. Si ya pagaste, tu proveedor lo verá al registrar el pago.`,
+      portalPaidTitle: "Pagada",
+      portalPaidBody: (count: number) =>
+        count === 1
+          ? "1 pago. Sus comprobantes están en el tab Pagos."
+          : `${count} pagos. Sus comprobantes están en el tab Pagos.`,
+      portalPaidAction: "Ver pagos",
+      portalCancelledReplacedBody: (replacement: string) =>
+        `La reemplaza ${replacement}. Usa esa para tu contabilidad.`,
+      portalCancelledReplacedAction: (replacement: string) =>
+        `Ver ${replacement}`,
+      portalStatDue: "Vence",
       filesAlertTitle: "Archivos listos para descargar",
       filesAlertDescription:
         "Puedes descargar el PDF (representación impresa) y el XML (archivo fiscal). Si el viaje incluye Carta Porte, el PDF muestra un resumen de transporte.",
@@ -1138,13 +1162,23 @@ export const invoicingCopy = {
       receiverSubtitle: (name: string, rfc: string) => `${name} · ${rfc}`,
       issuerLine: (issuerName: string) => `Factura de ${issuerName}`,
     },
-    /** Portal cliente: Borrador / En proceso / Facturado (D13). */
+    /**
+     * @deprecated F7 / X22=A — preferir `portalPaymentStatusLabels`.
+     * Se conserva solo como fallback si el API no envía portal_payment_status.
+     */
     statusLabelsClient: {
       draft: "Borrador",
       stamping: "En proceso",
       stamped: "Facturado",
-      cancellation_pending: "Esperando al receptor",
-      cancelled: "Cancelada ante el SAT",
+      cancellation_pending: "Cancelación pedida",
+      cancelled: "Cancelada",
+    },
+    /** F7 / CP2 — estados por pago (X22=A). */
+    portalPaymentStatusLabels: {
+      por_pagar: "Por pagar",
+      vencida: "Vencida",
+      pagada: "Pagada",
+      cancelada: "Cancelada",
     },
   },
   concepts: {

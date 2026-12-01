@@ -1261,24 +1261,35 @@ describe("InvoiceDetailPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("cliente: labels Facturado y oculta badge de envío", () => {
+  it("cliente F7: estados por pago y oculta badge de envío", () => {
     mockUseRole.mockReturnValue("client");
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        portalPaymentStatus: "por_pagar",
+        totalPaid: 0,
+        balanceDue: 1160,
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
     renderPage();
 
-    expect(screen.getByText("Facturado")).toBeInTheDocument();
+    expect(screen.getAllByText("Por pagar").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("Facturado")).not.toBeInTheDocument();
     expect(screen.queryByText("Timbrada")).not.toBeInTheDocument();
     expect(screen.queryByText("Enviada")).not.toBeInTheDocument();
     expect(screen.queryByText("No enviada")).not.toBeInTheDocument();
   });
 
-  it("cliente: Borrador muestra alerta de escala", () => {
+  it("cliente F7: cancelación pedida explicada (CP5)", () => {
     mockUseRole.mockReturnValue("client");
     useInvoiceMock.mockReturnValue({
       data: buildInvoice({
-        status: "draft",
-        cfdiUuid: null,
-        hasStampedXml: false,
-        stampedAt: null,
+        status: "cancellation_pending",
+        portalPaymentStatus: "cancelada",
+        satCancellationStatus: "pending_receiver",
       }),
       isLoading: false,
       isError: false,
@@ -1288,12 +1299,12 @@ describe("InvoiceDetailPage", () => {
 
     renderPage();
 
-    expect(screen.getByText("Borrador")).toBeInTheDocument();
     expect(
-      screen.getByText(invoicingCopy.detail.hint.clientDraftTitle),
-    ).toBeInTheDocument();
+      screen.getAllByText(invoicingCopy.detail.hint.portalCancelRequestedTitle)
+        .length,
+    ).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getByText(invoicingCopy.detail.hint.clientDraftBody),
+      screen.getByText(invoicingCopy.detail.hint.portalCancelRequestedBody),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /^Timbrar$/i }),

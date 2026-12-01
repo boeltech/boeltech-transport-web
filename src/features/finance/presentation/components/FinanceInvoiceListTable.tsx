@@ -17,22 +17,39 @@ import {
 import { formatDate } from "@shared/utils/dateUtils";
 import type {
   FinanceInvoiceListItem,
-  FinanceInvoiceStatus,
+  FinancePortalPaymentStatus,
 } from "@features/finance/domain";
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { FinanceInvoiceStatusBadge } from "../config/financeInvoiceStatusConfig";
 import { financeCopy } from "../copy";
 import { formatInvoiceCobroCell } from "../utils/formatInvoiceCobroCell";
 import { invoiceListTipoLabel } from "../utils/invoiceListTipoLabel";
 import { useInvoiceQueueFromState } from "../utils/invoiceQueueFrom";
+import { resolvePortalPaymentStatus } from "../utils/portalInvoicePaymentBuckets";
 
 const copy = financeCopy.invoices;
+const portalCopy = financeCopy.page.portal;
 
-function statusLabel(
-  status: FinanceInvoiceStatus,
-  isClientPortal: boolean,
-): string {
-  if (isClientPortal) return copy.statusLabelsClient[status];
-  return copy.statusLabels[status];
+function portalStatusLabel(status: FinancePortalPaymentStatus | null): string {
+  if (!status) return "—";
+  return copy.portalPaymentStatusLabels[status];
+}
+
+function portalStatusBadgeVariant(
+  status: FinancePortalPaymentStatus | null,
+): "info" | "warning" | "success" | "destructive" | "secondary" {
+  switch (status) {
+    case "por_pagar":
+      return "info";
+    case "vencida":
+      return "warning";
+    case "pagada":
+      return "success";
+    case "cancelada":
+      return "destructive";
+    default:
+      return "secondary";
+  }
 }
 
 function dispatchCell(invoice: FinanceInvoiceListItem): ReactNode {
@@ -200,15 +217,50 @@ function buildColumns(opts: {
     },
   );
 
+  if (isClientPortal) {
+    columns.push({
+      id: "due",
+      header: copy.table.due,
+      kind: "text",
+      accessor: () => "—",
+    });
+  }
+
   if (showAmounts) {
-    columns.push(
-      {
-        id: "total",
-        header: copy.table.total,
-        kind: "money",
-        accessor: (invoice) => invoice.total,
-      },
-      {
+    columns.push({
+      id: "total",
+      header: isClientPortal ? portalCopy.table.total : copy.table.total,
+      kind: "money",
+      accessor: (invoice) => invoice.total,
+    });
+
+    if (isClientPortal) {
+      columns.push({
+        id: "portalBalance",
+        header: copy.table.portalBalance,
+        kind: "stacked",
+        headerClassName: "text-right",
+        className: "text-right",
+        accessor: (invoice): EntityListStackedValue => {
+          const status = resolvePortalPaymentStatus(invoice);
+          const paidHint =
+            invoice.totalPaid > 0.009 && status !== "pagada"
+              ? portalCopy.table.paidHint(formatMxCurrency(invoice.totalPaid))
+              : undefined;
+          return {
+            primary: (
+              <span className="font-medium tabular-nums">
+                {formatMxCurrency(Math.max(0, invoice.balanceDue))}
+              </span>
+            ),
+            secondary: paidHint ? (
+              <span className="text-xs text-muted-foreground">{paidHint}</span>
+            ) : undefined,
+          };
+        },
+      });
+    } else {
+      columns.push({
         id: "cobro",
         header: copy.table.balance,
         kind: "stacked",
@@ -247,8 +299,8 @@ function buildColumns(opts: {
             ),
           };
         },
-      },
-    );
+      });
+    }
   }
 
   if (!isClientPortal && showAmounts) {
@@ -265,6 +317,21 @@ function buildColumns(opts: {
     header: copy.table.status,
     kind: "stacked",
     accessor: (invoice): EntityListStackedValue => {
+      if (isClientPortal) {
+        const portalStatus = resolvePortalPaymentStatus(invoice);
+        return {
+          primary: (
+            <Badge
+              variant={portalStatusBadgeVariant(portalStatus)}
+              tone="soft"
+              className="text-xs font-normal"
+            >
+              {portalStatusLabel(portalStatus)}
+            </Badge>
+          ),
+        };
+      }
+
       const stampError = invoice.lastStampError;
       const pueOverdue =
         invoice.pueCollection?.phase === "overdue_unpaid";
@@ -287,13 +354,7 @@ function buildColumns(opts: {
       }
 
       return {
-        primary: isClientPortal ? (
-          <Badge variant="secondary" className="text-xs font-normal">
-            {statusLabel(invoice.status, true)}
-          </Badge>
-        ) : (
-          <FinanceInvoiceStatusBadge status={invoice.status} />
-        ),
+        primary: <FinanceInvoiceStatusBadge status={invoice.status} />,
         secondary,
       };
     },

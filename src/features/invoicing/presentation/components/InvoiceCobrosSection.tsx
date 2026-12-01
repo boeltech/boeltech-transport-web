@@ -83,7 +83,8 @@ export interface InvoiceCobrosSectionProps {
   invoice: Invoice;
   canRegister: boolean;
   fromPath?: string;
-  onViewCobro: (paymentId: string) => void;
+  /** Omitir en portal (solo lectura, sin sheet de cobro). */
+  onViewCobro?: (paymentId: string) => void;
 }
 
 export function InvoiceCobrosSection({
@@ -165,21 +166,25 @@ export function InvoiceCobrosSection({
           <RepStatusBadge status={row.payment.repStatus} />
         ),
       },
-      {
-        id: "actions",
-        header: "",
-        kind: "actions",
-        accessor: (row) => (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => onViewCobro(row.payment.id)}
-          >
-            {viewCobro}
-          </Button>
-        ),
-      },
+      ...(onViewCobro
+        ? ([
+            {
+              id: "actions",
+              header: "",
+              kind: "actions",
+              accessor: (row: CobroRow) => (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onViewCobro(row.payment.id)}
+                >
+                  {viewCobro}
+                </Button>
+              ),
+            },
+          ] satisfies EntityListColumnDef<CobroRow>[])
+        : []),
     ],
     [onViewCobro],
   );

@@ -22,6 +22,8 @@ function buildInvoice(
     totalPaid: 0,
     tripCodes: ["TRP-260816-0004"],
     status: "stamped",
+    clientId: "client-1",
+    portalPaymentStatus: "por_pagar",
     dispatchSentAt: null,
     pueCollection: { phase: "in_term" },
     ...overrides,
@@ -131,15 +133,16 @@ describe("FinanceInvoiceListTable", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("hides Envío column and uses Facturado in client portal", () => {
+  it("hides Envío column and uses estados por pago in client portal (F7)", () => {
     renderTable({
-      invoices: [buildInvoice()],
+      invoices: [buildInvoice({ portalPaymentStatus: "por_pagar" })],
       isClientPortal: true,
     });
 
     expect(screen.queryByText("Envío")).not.toBeInTheDocument();
     expect(screen.queryByText("Sin enviar")).not.toBeInTheDocument();
-    expect(screen.getByText("Facturado")).toBeInTheDocument();
+    expect(screen.getByText("Por pagar")).toBeInTheDocument();
+    expect(screen.queryByText("Facturado")).not.toBeInTheDocument();
   });
 
   it("F6 X19: sin showAmounts oculta Total · Cobro · Envío", () => {

@@ -20,6 +20,7 @@ import {
   FINANCE_DISPATCH_PATH,
   FINANCE_INVOICEABLE_PATH,
   isFinanceAnalyticsEnabled,
+  useClientInvoicePayments,
   useFinanceInvoicesList,
   useFinanceListingFilters,
 } from "@features/finance/application";
@@ -27,11 +28,12 @@ import type {
   FinanceInvoiceListFilters,
   FinanceInvoiceListItem,
 } from "@features/finance/domain";
-import { ClientPortalInvoicesOrientationAlert } from "../components/ClientPortalInvoicesOrientationAlert";
 import {
   AttentionRowActions,
   FinanceInvoiceListTable,
 } from "../components/FinanceInvoiceListTable";
+import { PortalInvoiceRowDownloads } from "../components/PortalInvoiceRowDownloads";
+import { PortalClientPaymentsTable } from "../components/PortalClientPaymentsTable";
 import { StampingReadinessAlert } from "../components/StampingReadinessAlert";
 import { FinanceDispatchConfirmSheet } from "../components/FinanceDispatchConfirmSheet";
 import { FINANCE_INVOICES_PAGE_SIZE } from "../config/financeInvoiceListConfig";
@@ -42,6 +44,11 @@ import {
   isInvoicesWorkbenchBucket,
   type InvoicesWorkbenchBucketId,
 } from "../config/invoicesWorkbenchConfig";
+import {
+  DEFAULT_PORTAL_INVOICE_PAYMENT_BUCKET,
+  isPortalInvoicePaymentBucket,
+  type PortalInvoicePaymentBucketId,
+} from "../config/portalInvoicesWorkbenchConfig";
 import { financeCopy } from "../copy";
 import {
   canShowInvoiceFromTripCta,
@@ -50,18 +57,29 @@ import {
   type DispatchDocumentItem,
 } from "@features/invoicing";
 import type { TripListItem } from "@features/trips/domain";
+import { RouteTabsNav } from "@shared/ui/tabs/RouteTabsNav";
 import { resolveFinanceInvoicesTabTripTarget } from "../utils/financeInvoiceFromTripCta";
 import { useInvoiceQueueFromState } from "../utils/invoiceQueueFrom";
 import {
   mapInvoicesWorkbenchBuckets,
   type InvoicesTaskBucketCounts,
 } from "../utils/mapInvoicesWorkbenchBuckets";
+import {
+  countPortalPaymentBuckets,
+  mapPortalPaymentBuckets,
+  matchesPortalPaymentBucket,
+} from "../utils/portalInvoicePaymentBuckets";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { isApiError } from "@shared/api/interceptors/error-handler";
 
 const DOWNLOAD_PARAM = "download";
 const COBRO_PARAM = "cobro";
+const PORTAL_VIEW_PARAM = "view";
+const PORTAL_PAYMENT_PARAM = "payment";
+const PORTAL_LIST_LIMIT = 100;
 
 const copy = financeCopy.invoices;
+const portalPageCopy = financeCopy.page.portal;
 const workbenchCopy = copy.workbench;
 const newInvoiceCta = copy.newInvoiceCta;
 
@@ -98,8 +116,11 @@ export function FinanceInvoicesPage() {
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
   const hasFinanceRead = hasPermission("finance", "read");
-  /** F6 / X19: montos y columnas Cobro/Envío solo con finance.read (L9). */
-  const showAmounts = !isClientPortal && hasFinanceRead;
+  /**
+   * F6 / X19: montos staff solo con finance.read (L9).
+   * F7 / CP: portal sí ve Total · Por pagar (artboard MisFacturas).
+   */
+  const showAmounts = isClientPortal || hasFinanceRead;
   /**
    * Task buckets (Requieren atención · Sin enviar) = finance.read.
    * Consulta (despachador): Borradores · Vigentes · En cancelación · Canceladas.
@@ -133,6 +154,27 @@ export function FinanceInvoicesPage() {
     searchParams.get(COBRO_PARAM) === "pue_sin_cobro"
       ? ("pue_sin_cobro" as const)
       : undefined;
+
+  /** F7 — Mis facturas | Pagos */
+  const portalView =
+    isClientPortal && searchParams.get(PORTAL_VIEW_PARAM) === "pagos"
+      ? ("pagos" as const)
+      : ("facturas" as const);
+  const rawPortalPayment = searchParams.get(PORTAL_PAYMENT_PARAM);
+  const portalPaymentBucket: PortalInvoicePaymentBucketId =
+    isPortalInvoicePaymentBucket(rawPortalPayment)
+      ? rawPortalPayment
+      : DEFAULT_PORTAL_INVOICE_PAYMENT_BUCKET;
+
+  const setPortalPaymentBucket = useCallback(
+    (bucket: PortalInvoicePaymentBucketId) => {
+      const next = new URLSearchParams(searchParams);
+      next.set(PORTAL_PAYMENT_PARAM, bucket);
+      next.delete(PORTAL_VIEW_PARAM);
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
 
   const handleBulkSheetOpenChange = useCallback(
     (open: boolean) => {
@@ -175,13 +217,20 @@ export function FinanceInvoicesPage() {
   })();
 
   const bucketFilters = bucketToListFilters(activeBucket);
-  const listFilters: FinanceInvoiceListFilters = {
-    search: filters.search || undefined,
-    page: filters.page,
-    limit: FINANCE_INVOICES_PAGE_SIZE,
-    ...bucketFilters,
-    cobro: cobroFilter ?? bucketFilters.cobro,
-  };
+  const listFilters: FinanceInvoiceListFilters = isClientPortal
+    ? {
+        search: filters.search || undefined,
+        page: 1,
+        limit: PORTAL_LIST_LIMIT,
+        excludeDrafts: true,
+      }
+    : {
+        search: filters.search || undefined,
+        page: filters.page,
+        limit: FINANCE_INVOICES_PAGE_SIZE,
+        ...bucketFilters,
+        cobro: cobroFilter ?? bucketFilters.cobro,
+      };
 
   const attentionMode =
     !isClientPortal &&
@@ -189,10 +238,22 @@ export function FinanceInvoicesPage() {
     activeBucket === "requires_attention" &&
     !cobroFilter;
 
+  /** Portal: list siempre activa (clientId para tab Pagos + exclude_drafts). */
   const { data, isLoading, isError, error, refetch, isFetching } =
     useFinanceInvoicesList(listFilters, {
       enabled: !attentionMode,
     });
+
+  const portalClientId = useMemo(() => {
+    const fromList = (data?.data ?? []).find((row) => row.clientId)?.clientId;
+    return fromList ?? null;
+  }, [data?.data]);
+
+  const portalPaymentsQ = useClientInvoicePayments(
+    portalClientId,
+    { page: 1, limit: PORTAL_LIST_LIMIT },
+    { enabled: isClientPortal && portalView === "pagos" && Boolean(portalClientId) },
+  );
 
   const stampingQ = useFinanceInvoicesList(
     {
@@ -260,16 +321,45 @@ export function FinanceInvoicesPage() {
   ]);
 
   const invoices = useMemo(() => {
+    if (isClientPortal) {
+      const rows = (data?.data ?? []).filter(
+        (item) => item.status !== "draft" && item.status !== "stamping",
+      );
+      return rows.filter((item) =>
+        matchesPortalPaymentBucket(item, portalPaymentBucket),
+      );
+    }
     if (attentionMode) return attentionInvoices;
     if (activeBucket === "drafts") {
       return (data?.data ?? []).filter((item) => !item.lastStampError);
     }
     return data?.data ?? [];
-  }, [attentionMode, attentionInvoices, activeBucket, data?.data]);
+  }, [
+    isClientPortal,
+    portalPaymentBucket,
+    attentionMode,
+    attentionInvoices,
+    activeBucket,
+    data?.data,
+  ]);
+
+  const portalAllInvoices = useMemo(() => {
+    if (!isClientPortal) return [];
+    return (data?.data ?? []).filter(
+      (item) => item.status !== "draft" && item.status !== "stamping",
+    );
+  }, [isClientPortal, data?.data]);
+
+  const portalBucketCounts = useMemo(
+    () => countPortalPaymentBuckets(portalAllInvoices),
+    [portalAllInvoices],
+  );
 
   const listLoading = attentionMode
     ? stampingQ.isLoading || pueQ.isLoading || draftQ.isLoading
-    : isLoading;
+    : isClientPortal && portalView === "pagos"
+      ? portalPaymentsQ.isLoading
+      : isLoading;
 
   useQueryErrorToast({
     isError: attentionMode
@@ -353,24 +443,41 @@ export function FinanceInvoicesPage() {
     cancelledQ.data,
   ]);
 
-  const buckets = useMemo(
-    () =>
-      showWorkbenchBuckets
-        ? mapInvoicesWorkbenchBuckets({
-            counts: bucketCounts,
-            activeBucket,
-            onBucketChange: handleBucketChange,
-            variant: bucketVariant,
-          })
-        : [],
-    [
-      showWorkbenchBuckets,
-      bucketCounts,
+  const buckets = useMemo(() => {
+    if (isClientPortal) {
+      if (portalView !== "facturas") return [];
+      return mapPortalPaymentBuckets({
+        counts: portalBucketCounts,
+        activeBucket: portalPaymentBucket,
+        onBucketChange: setPortalPaymentBucket,
+      });
+    }
+    if (!showWorkbenchBuckets) return [];
+    return mapInvoicesWorkbenchBuckets({
+      counts: bucketCounts,
       activeBucket,
-      handleBucketChange,
-      bucketVariant,
-    ],
-  );
+      onBucketChange: handleBucketChange,
+      variant: bucketVariant,
+    });
+  }, [
+    isClientPortal,
+    portalView,
+    portalBucketCounts,
+    portalPaymentBucket,
+    setPortalPaymentBucket,
+    showWorkbenchBuckets,
+    bucketCounts,
+    activeBucket,
+    handleBucketChange,
+    bucketVariant,
+  ]);
+
+  const portalUnlinked =
+    isClientPortal &&
+    isError &&
+    isApiError(error) &&
+    (error.code === "INVOICE_SCOPE_LINK_REQUIRED" ||
+      error.code === "INVOICE_ACCESS_DENIED");
 
   const handleView = useCallback(
     (id: string) => {
@@ -451,31 +558,56 @@ export function FinanceInvoicesPage() {
         total: attentionInvoices.length,
         limit: FINANCE_INVOICES_PAGE_SIZE,
       }
-    : data?.pagination
-      ? {
-          page: filters.page,
-          totalPages: data.pagination.totalPages,
-          total: data.pagination.total,
-          limit: data.pagination.limit ?? FINANCE_INVOICES_PAGE_SIZE,
-        }
-      : undefined;
+    : isClientPortal
+      ? undefined
+      : data?.pagination
+        ? {
+            page: filters.page,
+            totalPages: data.pagination.totalPages,
+            total: data.pagination.total,
+            limit: data.pagination.limit ?? FINANCE_INVOICES_PAGE_SIZE,
+          }
+        : undefined;
+
+  const portalFacturasHref = "/finance/invoices";
+  const portalPagosHref = `/finance/invoices?${PORTAL_VIEW_PARAM}=pagos`;
 
   return (
     <>
       <WorkbenchPageShell
         title={
-          isClientPortal ? financeCopy.page.portal.title : copy.title
+          isClientPortal ? portalPageCopy.title : copy.title
         }
         description={
           isClientPortal
-            ? financeCopy.page.portal.subtitle
+            ? portalPageCopy.subtitle
             : showConsultationBuckets
               ? copy.descriptionConsultation
               : copy.description
         }
         beforeAwareness={
           isClientPortal ? (
-            <ClientPortalInvoicesOrientationAlert />
+            <RouteTabsNav
+              aria-label="Mis facturas"
+              items={[
+                {
+                  id: "facturas",
+                  to: portalFacturasHref,
+                  label: portalPageCopy.invoicesTab,
+                  end: true,
+                },
+                {
+                  id: "pagos",
+                  to: portalPagosHref,
+                  label: portalPageCopy.paymentsTab,
+                },
+              ]}
+              isItemActive={(_pathname, item) =>
+                item.id === "pagos"
+                  ? portalView === "pagos"
+                  : portalView === "facturas"
+              }
+            />
           ) : showTaskBuckets ? (
             <StampingReadinessAlert />
           ) : undefined
@@ -520,13 +652,19 @@ export function FinanceInvoicesPage() {
           ) : undefined
         }
         buckets={buckets}
-        bucketsAriaLabel={workbenchCopy.bucketsAriaLabel}
+        bucketsAriaLabel={
+          isClientPortal
+            ? portalPageCopy.paymentBucketsAriaLabel
+            : workbenchCopy.bucketsAriaLabel
+        }
         bucketsLoading={
-          showWorkbenchBuckets &&
-          (stampingQ.isLoading ||
-            draftQ.isLoading ||
-            unsentQ.isLoading ||
-            stampedQ.isLoading)
+          isClientPortal
+            ? portalView === "facturas" && isLoading
+            : showWorkbenchBuckets &&
+              (stampingQ.isLoading ||
+                draftQ.isLoading ||
+                unsentQ.isLoading ||
+                stampedQ.isLoading)
         }
         toolbar={{
           search: {
@@ -574,6 +712,40 @@ export function FinanceInvoicesPage() {
             ) : undefined,
         }}
         renderContent={() => {
+          if (isClientPortal && portalUnlinked) {
+            return (
+              <EmptyState
+                icon={<FileText className="h-10 w-10 text-muted-foreground" />}
+                title={portalPageCopy.unlinkedTitle}
+                description={portalPageCopy.unlinkedBody}
+              />
+            );
+          }
+
+          if (isClientPortal && portalView === "pagos") {
+            const payments = portalPaymentsQ.data?.data ?? [];
+            if (listLoading) {
+              return (
+                <PortalClientPaymentsTable payments={[]} isLoading />
+              );
+            }
+            if (!portalClientId || payments.length === 0) {
+              return (
+                <EmptyState
+                  icon={<FileText className="h-10 w-10 text-muted-foreground" />}
+                  title={portalPageCopy.paymentsEmptyTitle}
+                  description={portalPageCopy.paymentsEmptyBody}
+                />
+              );
+            }
+            return (
+              <PortalClientPaymentsTable
+                payments={payments}
+                isLoading={false}
+              />
+            );
+          }
+
           const batchBar =
             canSend &&
             activeBucket === "unsent" &&
@@ -625,22 +797,29 @@ export function FinanceInvoicesPage() {
             return (
               <EmptyState
                 icon={<FileText className="h-10 w-10 text-muted-foreground" />}
-                title={copy.empty.title}
+                title={
+                  isClientPortal ? portalPageCopy.emptyTitle : copy.empty.title
+                }
                 description={
                   filters.hasFilters || cobroFilter
                     ? copy.empty.withFilters
                     : isClientPortal
-                      ? copy.empty.noDataClient
+                      ? portalPageCopy.emptyBody
                       : newInvoiceCta.emptyDescription
                 }
                 cta={
-                  canInvoiceFromTrip
+                  isClientPortal
                     ? {
-                        label: newInvoiceCta.label,
-                        icon: <Plus className="h-4 w-4" />,
-                        onClick: () => setPickerOpen(true),
+                        label: portalPageCopy.emptyTripsCta,
+                        onClick: () => navigate("/trips"),
                       }
-                    : undefined
+                    : canInvoiceFromTrip
+                      ? {
+                          label: newInvoiceCta.label,
+                          icon: <Plus className="h-4 w-4" />,
+                          onClick: () => setPickerOpen(true),
+                        }
+                      : undefined
                 }
                 secondaryCta={
                   filters.hasFilters || cobroFilter
@@ -671,11 +850,23 @@ export function FinanceInvoicesPage() {
                 selectedIds={selectedIds}
                 onToggleSelect={handleToggleSelect}
                 renderRowAction={
-                  !isClientPortal && showTaskBuckets
-                    ? renderRowAction
-                    : undefined
+                  isClientPortal
+                    ? (invoice) => (
+                        <PortalInvoiceRowDownloads
+                          invoiceId={invoice.id}
+                          serieFolio={`${invoice.serie}-${invoice.folio}`}
+                        />
+                      )
+                    : showTaskBuckets
+                      ? renderRowAction
+                      : undefined
                 }
               />
+              {isClientPortal ? (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  {portalPageCopy.footerNote}
+                </p>
+              ) : null}
             </>
           );
         }}

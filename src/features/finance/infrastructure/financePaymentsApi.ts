@@ -90,6 +90,10 @@ function mapOpenPpdItem(raw: Record<string, unknown>): FinanceInvoiceListItem {
     folio: Number(raw.folio ?? 0),
     receiverRfc: String(raw.receiver_rfc ?? ""),
     receiverName: String(raw.receiver_name ?? ""),
+    clientId:
+      raw.client_id == null || raw.client_id === ""
+        ? null
+        : String(raw.client_id),
     issuedAt: String(raw.issued_at ?? ""),
     paymentMethod: String(raw.payment_method ?? ""),
     total,

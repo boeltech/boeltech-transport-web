@@ -177,6 +177,7 @@ interface ApiInvoice {
   } | null;
   pue_collection?: unknown;
   last_stamp_error?: unknown;
+  portal_payment_status?: string | null;
 }
 
 interface ApiInvoiceListItem {
@@ -421,6 +422,18 @@ export function mapInvoice(raw: unknown): Invoice {
     retainedTax: invoice.retained_tax ?? 0,
     total: invoice.total ?? 0,
     status: invoice.status as Invoice["status"],
+    portalPaymentStatus: (() => {
+      const raw = invoice.portal_payment_status;
+      if (
+        raw === "por_pagar" ||
+        raw === "vencida" ||
+        raw === "pagada" ||
+        raw === "cancelada"
+      ) {
+        return raw;
+      }
+      return null;
+    })(),
     satCancellationStatus: invoice.sat_cancellation_status ?? "none",
     satCancellationMessage: invoice.sat_cancellation_message,
     satCancellationUpdatedAt: invoice.sat_cancellation_updated_at,

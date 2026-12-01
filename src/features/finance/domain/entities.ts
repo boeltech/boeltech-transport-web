@@ -316,12 +316,21 @@ export interface FinanceLastStampError {
   readonly at: string | null;
 }
 
+/** F0/F7 D.9 — estados de pago del portal (X22=A). */
+export type FinancePortalPaymentStatus =
+  | "por_pagar"
+  | "vencida"
+  | "pagada"
+  | "cancelada";
+
 export interface FinanceInvoiceListItem {
   readonly id: string;
   readonly serie: string;
   readonly folio: number;
   readonly receiverRfc: string;
   readonly receiverName: string;
+  /** Cliente comercial del listado (`client_id`); portal usa para invoice-payments. */
+  readonly clientId: string | null;
   readonly issuedAt: string;
   readonly paymentMethod: string;
   readonly total: number;
@@ -343,6 +352,8 @@ export interface FinanceInvoiceListItem {
   readonly pueCollection?: FinancePueCollectionPhase | null;
   /** Presente cuando el PAC/SAT rechazó un intento de timbrado. */
   readonly lastStampError?: FinanceLastStampError | null;
+  /** F0/F7 D.9 — solo actor client; staff → null/undefined. */
+  readonly portalPaymentStatus?: FinancePortalPaymentStatus | null;
 }
 
 export interface FinanceInvoicePagination {
@@ -413,6 +424,28 @@ export interface FinanceInvoiceListFilters {
   emailDispatch?: FinanceInvoiceEmailDispatchFilter;
   /** GET /invoices?cobro=pue_sin_cobro — Enmienda PUE PU5. */
   cobro?: FinanceInvoiceCobroFilter;
+  /** F0/F7 D.9 — portal: excluir borradores (`exclude_drafts`). */
+  excludeDrafts?: boolean;
+}
+
+/** F0/F7 D.9 — fila de `GET /clients/:id/invoice-payments`. */
+export interface ClientInvoicePaymentListItem {
+  readonly id: string;
+  readonly invoiceId: string;
+  readonly invoiceFolioLabel: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly paymentDate: string;
+  readonly paymentForm: string;
+  readonly reference: string | null;
+  readonly repStatus: string | null;
+  readonly repCfdiUuid: string | null;
+  readonly createdAt: string;
+}
+
+export interface PaginatedClientInvoicePayments {
+  readonly data: ClientInvoicePaymentListItem[];
+  readonly pagination: FinanceInvoicePagination;
 }
 
 export interface IncomeByMonth {

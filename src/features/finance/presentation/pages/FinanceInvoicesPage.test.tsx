@@ -16,6 +16,7 @@ const {
   mockIsFinanceAnalyticsEnabled,
   mockUseFinanceSummary,
   mockUseFinanceInvoicesList,
+  mockUseClientInvoicePayments,
   mockNavigate,
 } = vi.hoisted(() => ({
   mockUseAuth: vi.fn(),
@@ -27,6 +28,7 @@ const {
     isLoading: false,
   })),
   mockUseFinanceInvoicesList: vi.fn(),
+  mockUseClientInvoicePayments: vi.fn(),
   mockNavigate: vi.fn(),
 }));
 
@@ -105,6 +107,8 @@ vi.mock("@features/finance/application", async (importOriginal) => {
       mockIsFinanceAnalyticsEnabled(...args),
     useFinanceInvoicesList: (...args: unknown[]) =>
       mockUseFinanceInvoicesList(...args),
+    useClientInvoicePayments: (...args: unknown[]) =>
+      mockUseClientInvoicePayments(...args),
     useFinanceSummary: () => mockUseFinanceSummary(),
     useFinanceListingFilters: () => ({
       search: "",
@@ -143,6 +147,7 @@ function buildInvoice(
     folio: 42,
     receiverRfc: "XAXX010101000",
     receiverName: "Cliente Demo",
+    clientId: "client-1",
     issuedAt: "2026-08-01T12:00:00.000Z",
     paymentMethod: "PUE",
     total: 1160,
@@ -150,8 +155,23 @@ function buildInvoice(
     totalPaid: 0,
     tripCodes: ["TRP-001"],
     status: "stamped",
+    portalPaymentStatus: "por_pagar",
     dispatchSentAt: null,
     ...overrides,
+  };
+}
+
+function emptyPaymentsResult() {
+  return {
+    data: {
+      data: [],
+      pagination: { page: 1, totalPages: 1, total: 0, limit: 50 },
+    },
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+    isFetching: false,
   };
 }
 
@@ -183,7 +203,7 @@ function renderPage(role: string, route = "/finance/invoices") {
   );
 }
 
-describe("FinanceInvoicesPage — orientación client", () => {
+describe("FinanceInvoicesPage — portal F7", () => {
   beforeEach(() => {
     window.localStorage.removeItem(
       CLIENT_PORTAL_INVOICES_ORIENTATION_STORAGE_KEY,
@@ -194,19 +214,26 @@ describe("FinanceInvoicesPage — orientación client", () => {
     mockIsFinanceAnalyticsEnabled.mockReturnValue(false);
     mockUseFinanceSummary.mockReturnValue({ data: undefined, isLoading: false });
     mockUseFinanceInvoicesList.mockReturnValue(emptyListResult());
+    mockUseClientInvoicePayments.mockReturnValue(emptyPaymentsResult());
   });
 
-  it("titula Mis facturas, muestra L1b y no pide Nueva factura", () => {
+  it("titula Mis facturas con tabs Facturas|Pagos y sin Nueva factura", () => {
     renderPage("client");
 
     expect(
       screen.getByRole("heading", { name: financeCopy.page.portal.title }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(financeCopy.page.clientOrientation.title),
+      screen.getByRole("link", { name: financeCopy.page.portal.invoicesTab }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(financeCopy.invoices.empty.noDataClient),
+      screen.getByRole("link", { name: financeCopy.page.portal.paymentsTab }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(financeCopy.page.clientOrientation.title),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(financeCopy.page.portal.emptyTitle),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", {
@@ -216,6 +243,15 @@ describe("FinanceInvoicesPage — orientación client", () => {
     expect(
       screen.queryByRole("button", { name: /Descarga masiva/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("pasa excludeDrafts en el listado portal", () => {
+    renderPage("client");
+    expect(mockUseFinanceInvoicesList).toHaveBeenCalled();
+    const filters = mockUseFinanceInvoicesList.mock.calls[0]?.[0] as {
+      excludeDrafts?: boolean;
+    };
+    expect(filters.excludeDrafts).toBe(true);
   });
 });
 
@@ -245,6 +281,7 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
       isLoading: false,
     });
     mockUseFinanceInvoicesList.mockReturnValue(emptyListResult());
+    mockUseClientInvoicePayments.mockReturnValue(emptyPaymentsResult());
   });
 
   it("usa shell EmptyState, primary Nueva factura y Descarga masiva outline", () => {

@@ -2,13 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { AlertCircle, FileText } from "lucide-react";
 import { canRegisterFinancialPayment } from "@boeltech/cfdi-domain";
+import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Badge } from "@shared/ui/badge";
+import { Button } from "@shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 import { DetailPageShell } from "@shared/ui/page-shells/DetailPageShell";
 import { NotFoundState } from "@shared/ui/feedback-states";
 import { usePermissions, useRole } from "@shared/permissions";
 import { isClientPortalRole, ROLES } from "@shared/constants/roles";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { resolveDetailQueryErrorState } from "@shared/utils/resolveQueryErrorState";
 import {
   MODULE_LIST_PATH_LABELS,
@@ -52,7 +55,10 @@ import {
   resolveInvoiceWhatNext,
   type InvoiceWhatNextAction,
 } from "../helpers/resolveInvoiceWhatNext";
-import { resolveInvoicePortalStatusLabel } from "../utils/invoicePortalStatus";
+import {
+  portalPaymentStatusBadgeVariant,
+  resolveInvoicePortalStatusLabel,
+} from "../utils/invoicePortalStatus";
 import {
   resolveInvoiceAccessDeniedCopy,
   resolveInvoiceBackHref,
@@ -60,6 +66,7 @@ import {
 } from "../utils/invoiceWayfinding";
 import { buildRegisterCollectionPath } from "@features/finance/application";
 import { toInvoiceLike } from "@features/invoicing/domain";
+import { InvoiceCobrosSection } from "../components/InvoiceCobrosSection";
 
 const copy = invoicingCopy.detail;
 /** Sin max-w propio: mismo techo que el listado (`LayoutShell` max-w-7xl). */
@@ -67,6 +74,7 @@ const DETAIL_SHELL_CLASS = "w-full p-4 sm:p-6";
 const INVOICES_LIST_PATH = "/finance/invoices";
 const INVOICES_MODULE_LABEL =
   MODULE_LIST_PATH_LABELS[INVOICES_LIST_PATH] ?? "Facturas";
+const PORTAL_INVOICES_LABEL = "Mis facturas";
 
 const TAB = {
   summary: "summary",
@@ -102,8 +110,9 @@ export function InvoiceDetailPage() {
    * staff en RBAC (admin/gerente/contador) y los mocks de suite.
    */
   const showAmounts =
-    !isClientPortal &&
-    (hasPermission("finance", "read") || canExecuteInvoice);
+    isClientPortal ||
+    hasPermission("finance", "read") ||
+    canExecuteInvoice;
   const incoming = useIncomingWayfinding();
   const fromState = incoming?.from ?? (location.state?.from as string | undefined);
   const fromLabel = incoming?.fromLabel;
@@ -334,8 +343,11 @@ export function InvoiceDetailPage() {
   );
 
   const invoiceStats = useMemo(
-    () => (invoice && showAmounts ? buildInvoiceStats(invoice) : []),
-    [invoice, showAmounts],
+    () =>
+      invoice && showAmounts
+        ? buildInvoiceStats(invoice, { isClientPortal })
+        : [],
+    [invoice, showAmounts, isClientPortal],
   );
 
   if (isLoading) {
@@ -404,14 +416,16 @@ export function InvoiceDetailPage() {
     );
   }
 
-  const backHref = invoiceBackHref(fromState, invoice);
+  /** F7 / CP4 — migas Mis facturas › folio (artboard Portal-Factura). */
   const staffOrPortalHeader = isClientPortal
     ? {
-        variant: "portal" as const,
-        backHref,
-        backLabel: resolveInvoiceWayfindingBackLabel(backHref, {
-          isClientPortal: true,
-        }),
+        crumbs: [
+          { label: PORTAL_INVOICES_LABEL, href: INVOICES_LIST_PATH },
+          {
+            label: `${invoice.serie}-${invoice.folio}`,
+            mono: true as const,
+          },
+        ],
       }
     : { crumbs: invoiceCrumbs };
 
@@ -489,19 +503,81 @@ export function InvoiceDetailPage() {
 
   const cobrosCount = invoice.payments.length;
   const canShowCobros =
-    !isClientPortal &&
-    (invoice.payments.length > 0 ||
-      (canExecuteInvoice &&
-        canRegisterFinancialPayment(toInvoiceLike(invoice))));
+    isClientPortal ||
+    invoice.payments.length > 0 ||
+    (canExecuteInvoice &&
+      canRegisterFinancialPayment(toInvoiceLike(invoice)));
+
+  const portalPaymentStatus = invoice.portalPaymentStatus ?? null;
+  const portalCancelRequested =
+    isClientPortal &&
+    (portalPaymentStatus === "cancelada" ||
+      invoice.status === "cancellation_pending") &&
+    invoice.satCancellationStatus === "pending_receiver";
+
+  const portalAlerts = (() => {
+    if (!isClientPortal) return null;
+    if (portalCancelRequested) {
+      return (
+        <Alert variant="warning">
+          <AlertTitle>{copy.hint.portalCancelRequestedTitle}</AlertTitle>
+          <AlertDescription>
+            <p>{copy.hint.portalCancelRequestedBody}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {copy.hint.portalCancelRequestedAction}
+            </p>
+          </AlertDescription>
+        </Alert>
+      );
+    }
+    if (portalPaymentStatus === "vencida") {
+      return (
+        <Alert variant="warning">
+          <AlertTitle>{copy.hint.portalOverdueTitle}</AlertTitle>
+          <AlertDescription>
+            {copy.hint.portalOverdueBody(
+              "—",
+              formatMxCurrency(invoice.balanceDue),
+            )}
+          </AlertDescription>
+        </Alert>
+      );
+    }
+    if (portalPaymentStatus === "pagada" && cobrosCount > 0) {
+      return (
+        <Alert variant="info">
+          <AlertTitle>{copy.hint.portalPaidTitle}</AlertTitle>
+          <AlertDescription>
+            <p>{copy.hint.portalPaidBody(cobrosCount)}</p>
+            <div className="mt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveTab(TAB.cobros)}
+              >
+                {copy.hint.portalPaidAction}
+              </Button>
+            </div>
+          </AlertDescription>
+        </Alert>
+      );
+    }
+    return null;
+  })();
 
   const alerts =
-    !isClientPortal && whatNext && whatNext.kind !== "none" ? (
-      <InvoiceWhatNextAlert
-        whatNext={whatNext}
-        busy={consultingPac || consultingSat || downloadingReceipt}
-        onAction={handleWhatNextAction}
-      />
-    ) : undefined;
+    isClientPortal
+      ? portalAlerts ?? undefined
+      : !isClientPortal && whatNext && whatNext.kind !== "none"
+        ? (
+            <InvoiceWhatNextAlert
+              whatNext={whatNext}
+              busy={consultingPac || consultingSat || downloadingReceipt}
+              onAction={handleWhatNextAction}
+            />
+          )
+        : undefined;
 
   return (
     <DetailPageShell
@@ -513,16 +589,27 @@ export function InvoiceDetailPage() {
           <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
             <span className="shrink-0">{`${invoice.serie}-${invoice.folio}`}</span>
             {isClientPortal ? (
-              <Badge variant="secondary" className="text-xs font-normal">
-                {resolveInvoicePortalStatusLabel(invoice.status)}
+              <Badge
+                variant={portalPaymentStatusBadgeVariant(portalPaymentStatus)}
+                tone="soft"
+                className="text-xs font-normal"
+              >
+                {portalCancelRequested
+                  ? copy.hint.portalCancelRequestedTitle
+                  : resolveInvoicePortalStatusLabel(
+                      invoice.status,
+                      portalPaymentStatus,
+                    )}
               </Badge>
             ) : (
               <InvoiceStatusBadge status={invoice.status} showIcon size="sm" />
             )}
-            <InvoiceBillingScopeBadge
-              scope={resolveInvoiceBillingScope(invoice.trips)}
-            />
-            {invoice.paymentMethod === "PUE" ? (
+            {isClientPortal ? null : (
+              <InvoiceBillingScopeBadge
+                scope={resolveInvoiceBillingScope(invoice.trips)}
+              />
+            )}
+            {isClientPortal ? null : invoice.paymentMethod === "PUE" ? (
               <Badge variant="secondary" className="text-xs font-normal">
                 Contado · PUE
               </Badge>
@@ -640,18 +727,26 @@ export function InvoiceDetailPage() {
           },
           {
             value: TAB.cobros,
-            label: copy.tabs.cobros,
+            label: isClientPortal ? copy.tabs.pagos : copy.tabs.cobros,
             count: cobrosCount > 0 ? cobrosCount : undefined,
             content: canShowCobros ? (
-              <InvoiceCobrosBlock
-                invoice={invoice}
-                canRegister={
-                  canExecuteInvoice &&
-                  canRegisterFinancialPayment(toInvoiceLike(invoice)) &&
-                  invoice.pueCollection?.phase !== "overdue_unpaid"
-                }
-                fromPath={location.pathname}
-              />
+              isClientPortal ? (
+                <InvoiceCobrosSection
+                  invoice={invoice}
+                  canRegister={false}
+                  fromPath={location.pathname}
+                />
+              ) : (
+                <InvoiceCobrosBlock
+                  invoice={invoice}
+                  canRegister={
+                    canExecuteInvoice &&
+                    canRegisterFinancialPayment(toInvoiceLike(invoice)) &&
+                    invoice.pueCollection?.phase !== "overdue_unpaid"
+                  }
+                  fromPath={location.pathname}
+                />
+              )
             ) : (
               <p className="text-sm text-muted-foreground">
                 {copy.cobrosSection.empty}
@@ -660,7 +755,9 @@ export function InvoiceDetailPage() {
           },
           {
             value: TAB.expediente,
-            label: copy.tabs.expediente,
+            label: isClientPortal
+              ? copy.tabs.datosComprobante
+              : copy.tabs.expediente,
             content: (
               <InvoiceExpedienteTab
                 invoice={invoice}
@@ -669,50 +766,61 @@ export function InvoiceDetailPage() {
               />
             ),
           },
-          {
-            value: TAB.historial,
-            label: copy.tabs.historial,
-            content: (
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base">{copy.tabs.historial}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2 text-sm text-muted-foreground">
-                  <p>
-                    Creada{" "}
-                    {invoice.createdByName?.trim() ||
-                      invoice.createdBy?.trim() ||
-                      "—"}{" "}
-                    · {invoice.createdAt}
-                  </p>
-                  <p>
-                    Actualizada{" "}
-                    {invoice.updatedByName?.trim() || "—"} · {invoice.updatedAt}
-                  </p>
-                  {invoice.stampedAt ? (
-                    <p>Timbrada · {invoice.stampedAt}</p>
-                  ) : null}
-                  {invoice.dispatchSentAt ? (
-                    <p>Enviada · {invoice.dispatchSentAt}</p>
-                  ) : null}
-                  {invoice.cancelledAt ? (
-                    <p>Cancelada · {invoice.cancelledAt}</p>
-                  ) : null}
-                </CardContent>
-              </Card>
-            ),
-          },
+          ...(isClientPortal
+            ? []
+            : [
+                {
+                  value: TAB.historial,
+                  label: copy.tabs.historial,
+                  content: (
+                    <Card>
+                      <CardHeader className="pb-3">
+                        <CardTitle className="text-base">
+                          {copy.tabs.historial}
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-2 text-sm text-muted-foreground">
+                        <p>
+                          Creada{" "}
+                          {invoice.createdByName?.trim() ||
+                            invoice.createdBy?.trim() ||
+                            "—"}{" "}
+                          · {invoice.createdAt}
+                        </p>
+                        <p>
+                          Actualizada{" "}
+                          {invoice.updatedByName?.trim() || "—"} ·{" "}
+                          {invoice.updatedAt}
+                        </p>
+                        {invoice.stampedAt ? (
+                          <p>Timbrada · {invoice.stampedAt}</p>
+                        ) : null}
+                        {invoice.dispatchSentAt ? (
+                          <p>Enviada · {invoice.dispatchSentAt}</p>
+                        ) : null}
+                        {invoice.cancelledAt ? (
+                          <p>Cancelada · {invoice.cancelledAt}</p>
+                        ) : null}
+                      </CardContent>
+                    </Card>
+                  ),
+                },
+              ]),
         ],
       }}
-      metadata={{
-        createdAt: invoice.createdAt,
-        updatedAt: invoice.updatedAt,
-        createdBy:
-          invoice.createdByName?.trim() ||
-          invoice.createdBy?.trim() ||
-          undefined,
-        updatedBy: invoice.updatedByName?.trim() || undefined,
-      }}
+      metadata={
+        isClientPortal
+          ? undefined
+          : {
+              createdAt: invoice.createdAt,
+              updatedAt: invoice.updatedAt,
+              createdBy:
+                invoice.createdByName?.trim() ||
+                invoice.createdBy?.trim() ||
+                undefined,
+              updatedBy: invoice.updatedByName?.trim() || undefined,
+            }
+      }
     />
   );
 }

@@ -122,6 +122,13 @@ export interface Invoice {
   readonly total: number;
   // Estado
   readonly status: InvoiceStatus;
+  /** F0/F7 D.9 — estados de pago portal (solo actor client). */
+  readonly portalPaymentStatus?:
+    | "por_pagar"
+    | "vencida"
+    | "pagada"
+    | "cancelada"
+    | null;
   readonly satCancellationStatus: string;
   readonly satCancellationMessage: string | null;
   readonly satCancellationUpdatedAt: string | null;

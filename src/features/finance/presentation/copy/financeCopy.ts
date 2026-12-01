@@ -315,10 +315,58 @@ export const financeCopy = {
     },
     portal: {
       title: "Mis facturas",
-      subtitle: "Consulta las facturas de tus envíos.",
+      subtitle: "Facturas de tus envíos.",
+      subtitleWithIssuer: (issuerName: string) =>
+        `Facturas de tus envíos con ${issuerName}.`,
       invoicesTab: "Facturas",
+      paymentsTab: "Pagos",
+      paymentBucketsAriaLabel: "Estado de pago",
+      paymentBucketLabels: {
+        por_pagar: "Por pagar",
+        pagadas: "Pagadas",
+        canceladas: "Canceladas",
+      },
+      kpi: {
+        porPagar: "Por pagar",
+        vencido: "Vencido",
+        nextDue: "Próximo vencimiento",
+        invoices: (n: number) => (n === 1 ? "1 factura" : `${n} facturas`),
+      },
+      table: {
+        due: "Vence",
+        balance: "Por pagar (MXN)",
+        total: "Total (MXN)",
+        paidHint: (amount: string) => `Pagaste ${amount}`,
+        overdueHint: (days: number) =>
+          days === 1 ? "Vencida hace 1 día" : `Vencida hace ${days} días`,
+        downloadPdf: "PDF",
+        downloadXml: "XML",
+      },
+      footerNote:
+        "Solo facturas timbradas. Los pagos que registra tu proveedor aparecen en «Pagadas» y en el detalle.",
+      emptyTitle: "Aún no hay facturas de tus envíos",
+      emptyBody:
+        "Cuando tu proveedor timbre una factura de tus envíos, aparece aquí.",
+      emptyTripsCta: "Ver mis envíos",
+      unlinkedTitle: "Tu usuario no está vinculado a un cliente",
+      unlinkedBody:
+        "Pide a tu proveedor que te vincule para ver tus facturas.",
+      paymentsEmptyTitle: "Sin pagos registrados",
+      paymentsEmptyBody:
+        "Cuando tu proveedor registre un pago de tus facturas, aparece aquí.",
+      paymentsColumns: {
+        date: "Fecha",
+        invoice: "Factura",
+        amount: "Monto (MXN)",
+        form: "Forma",
+        reference: "Referencia",
+        rep: "Comprobante",
+      },
     },
-    /** Alert L1b — Borrador ≠ Facturado. Visible solo client. Key propia. */
+    /**
+     * @deprecated F7 / X22=A — portal sin borradores; ya no se muestra.
+     * Conservado para tests legacy del componente.
+     */
     clientOrientation: {
       title: "Borrador no es Facturado",
       body: "Solo Facturado es el documento fiscal. Si ves Borrador, pide a tu oficina que lo emita.",
@@ -680,13 +728,22 @@ export const financeCopy = {
       cancellation_pending: "En cancelación",
       cancelled: "Cancelada",
     },
-    /** Labels del portal client (consulta). */
+    /**
+     * @deprecated F7 / X22=A — preferir portalPaymentStatusLabels.
+     */
     statusLabelsClient: {
       draft: "Borrador",
       stamping: "En proceso",
       stamped: "Facturado",
-      cancellation_pending: "Cancelación en proceso",
+      cancellation_pending: "Cancelación pedida",
       cancelled: "Cancelada",
+    },
+    /** F7 / CP2 — estados por pago. */
+    portalPaymentStatusLabels: {
+      por_pagar: "Por pagar",
+      vencida: "Vencida",
+      pagada: "Pagada",
+      cancelada: "Cancelada",
     },
     table: {
       folio: "Factura",
@@ -704,6 +761,8 @@ export const financeCopy = {
       status: "Estado",
       paid: "Pagado",
       actions: "Acciones",
+      due: "Vence",
+      portalBalance: "Por pagar (MXN)",
     },
     cobro: {
       methodPpd: "PPD",

@@ -22,16 +22,24 @@ export function InvoiceDetailHeaderSubtitle({
 
   return (
     <div className="space-y-0.5">
-      <p className="truncate text-sm text-muted-foreground">
-        {isClientPortal
-          ? receiverName
-          : copy.header.receiverSubtitle(receiverName, receiverRfc)}
-      </p>
-      {!isClientPortal && issuer ? (
-        <p className="truncate text-xs text-muted-foreground">
-          {copy.header.issuerLine(issuer)}
+      {isClientPortal ? (
+        <p className="truncate text-sm text-muted-foreground">
+          {issuer
+            ? `De ${issuer}${receiverRfc ? ` · ${receiverRfc}` : ""}`
+            : receiverName}
         </p>
-      ) : null}
+      ) : (
+        <>
+          <p className="truncate text-sm text-muted-foreground">
+            {copy.header.receiverSubtitle(receiverName, receiverRfc)}
+          </p>
+          {issuer ? (
+            <p className="truncate text-xs text-muted-foreground">
+              {copy.header.issuerLine(issuer)}
+            </p>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

@@ -32,6 +32,14 @@ export const financeQueryKeys = {
     [...financeQueryKeys.all, "expenses-by-dimension", filters] as const,
   invoicesList: (filters?: FinanceInvoiceListFilters) =>
     [...financeQueryKeys.all, "invoices-list", filters] as const,
+  clientInvoicePayments: (clientId: string, page: number, limit: number) =>
+    [
+      ...financeQueryKeys.all,
+      "client-invoice-payments",
+      clientId,
+      page,
+      limit,
+    ] as const,
   incomeByMonth: (filters: IncomeByMonthFilters) =>
     [...financeQueryKeys.all, "income-by-month", filters] as const,
   invoicesByStatusMonth: (filters: InvoicesByStatusMonthFilters) =>

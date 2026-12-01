@@ -63,6 +63,7 @@ export {
   type OperatingResultWindow,
 } from "./operatingResult";
 export { useFinanceInvoicesList } from "./hooks/useFinanceInvoicesList";
+export { useClientInvoicePayments } from "./hooks/useClientInvoicePayments";
 export {
   OPEN_PPD_INVOICES_PAGE_SIZE,
   useOpenPpdInvoices,

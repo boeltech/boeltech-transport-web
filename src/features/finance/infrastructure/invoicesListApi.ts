@@ -13,6 +13,7 @@ import type {
   FinanceInvoiceListItem,
   FinanceInvoiceStatus,
   FinanceLastStampError,
+  FinancePortalPaymentStatus,
   FinancePueCollectionPhase,
   PaginatedFinanceInvoices,
 } from "@features/finance/domain";
@@ -81,6 +82,22 @@ function mapLastStampError(raw: unknown): FinanceLastStampError | null {
   return { code, message, pacCode, hint, at };
 }
 
+function mapPortalPaymentStatus(
+  raw: unknown,
+): FinancePortalPaymentStatus | null {
+  if (raw == null || raw === "") return null;
+  const value = String(raw);
+  if (
+    value === "por_pagar" ||
+    value === "vencida" ||
+    value === "pagada" ||
+    value === "cancelada"
+  ) {
+    return value;
+  }
+  return null;
+}
+
 function mapInvoiceListItem(raw: Record<string, unknown>): FinanceInvoiceListItem {
   const total = Number(raw.total ?? 0);
   const balanceDue = Number(raw.balance_due ?? 0);
@@ -96,6 +113,10 @@ function mapInvoiceListItem(raw: Record<string, unknown>): FinanceInvoiceListIte
     folio: Number(raw.folio ?? 0),
     receiverRfc: String(raw.receiver_rfc ?? ""),
     receiverName: String(raw.receiver_name ?? ""),
+    clientId:
+      raw.client_id == null || raw.client_id === ""
+        ? null
+        : String(raw.client_id),
     issuedAt: String(raw.issued_at ?? ""),
     paymentMethod: String(raw.payment_method ?? ""),
     total,
@@ -117,6 +138,7 @@ function mapInvoiceListItem(raw: Record<string, unknown>): FinanceInvoiceListIte
       raw.share_percent == null ? null : Number(raw.share_percent),
     pueCollection: mapPueCollection(raw.pue_collection),
     lastStampError: mapLastStampError(raw.last_stamp_error),
+    portalPaymentStatus: mapPortalPaymentStatus(raw.portal_payment_status),
   };
 }
 
@@ -132,6 +154,9 @@ export const financeInvoicesListApi = {
     if (filters?.emailDispatch)
       params.append("email_dispatch", filters.emailDispatch);
     if (filters?.cobro) params.append("cobro", filters.cobro);
+    if (filters?.excludeDrafts === true) {
+      params.append("exclude_drafts", "true");
+    }
 
     const qs = params.toString();
     const response = await apiClient.get<{
