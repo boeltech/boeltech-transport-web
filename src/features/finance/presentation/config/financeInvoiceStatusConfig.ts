@@ -31,12 +31,12 @@ export const FINANCE_INVOICE_STATUS_CONFIG: Record<
   stamped: createStatusConfig("success", {
     label: labels.stamped,
     icon: CheckCircle2,
-    description: "Factura emitida",
+    description: "Factura vigente",
   }),
   cancellation_pending: createStatusConfig("warning", {
     label: labels.cancellation_pending,
     icon: Clock,
-    description: "Cancelación en proceso",
+    description: "En cancelación ante el SAT",
   }),
   cancelled: createStatusConfig("destructive", {
     label: labels.cancelled,

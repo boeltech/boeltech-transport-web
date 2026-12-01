@@ -1,16 +1,29 @@
 /**
- * Configuración del workbench de Facturas (ADR-0090 — handoff Capa 1).
+ * Configuración del workbench de Facturas (FA2 — buckets por tarea).
+ *
+ * «Timbrando» deja de ser bucket: esas filas viven en Requieren atención.
  */
 
-import type { FinanceInvoiceStatus } from "@features/finance/domain";
+import type { FinanceInvoiceListFilters } from "@features/finance/domain";
 
-export type InvoicesWorkbenchBucketId = "all" | FinanceInvoiceStatus;
+export type InvoicesWorkbenchBucketId =
+  | "all"
+  | "requires_attention"
+  | "drafts"
+  | "unsent"
+  | "vigentes"
+  | "cancellation_pending"
+  | "cancelled";
 
-/** Celdas del awareness strip (máx. 5 en una fila en lg). «Todas» no es celda. */
-export const INVOICES_WORKBENCH_STATUS_BUCKETS: FinanceInvoiceStatus[] = [
-  "draft",
-  "stamping",
-  "stamped",
+/** Celdas del awareness strip (máx. 6). «Todas» no es celda. */
+export const INVOICES_WORKBENCH_TASK_BUCKETS: Exclude<
+  InvoicesWorkbenchBucketId,
+  "all"
+>[] = [
+  "requires_attention",
+  "drafts",
+  "unsent",
+  "vigentes",
   "cancellation_pending",
   "cancelled",
 ];
@@ -22,13 +35,33 @@ export function isInvoicesWorkbenchBucket(
 ): value is InvoicesWorkbenchBucketId {
   return (
     value === "all" ||
-    INVOICES_WORKBENCH_STATUS_BUCKETS.includes(value as FinanceInvoiceStatus)
+    INVOICES_WORKBENCH_TASK_BUCKETS.includes(
+      value as Exclude<InvoicesWorkbenchBucketId, "all">,
+    )
   );
 }
 
-export function bucketToInvoiceStatus(
+/**
+ * Mapea bucket de tarea → filtros GET /invoices.
+ * `requires_attention` no tiene un solo filtro: la página compone queries.
+ */
+export function bucketToListFilters(
   bucket: InvoicesWorkbenchBucketId,
-): FinanceInvoiceStatus | undefined {
-  if (bucket === "all") return undefined;
-  return bucket;
+): Pick<FinanceInvoiceListFilters, "status" | "emailDispatch" | "cobro"> {
+  switch (bucket) {
+    case "drafts":
+      return { status: "draft" };
+    case "unsent":
+      return { status: "stamped", emailDispatch: "unsent" };
+    case "vigentes":
+      return { status: "stamped" };
+    case "cancellation_pending":
+      return { status: "cancellation_pending" };
+    case "cancelled":
+      return { status: "cancelled" };
+    case "requires_attention":
+    case "all":
+    default:
+      return {};
+  }
 }

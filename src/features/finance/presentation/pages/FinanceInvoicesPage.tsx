@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { Download, FileText, Plus } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Download, FileText, Plus, Send } from "lucide-react";
 import { useAuth } from "@features/auth";
 import { isClientPortalRole } from "@shared/constants/roles";
 import { usePermissions } from "@shared/permissions";
@@ -8,20 +8,35 @@ import { InvoiceableTripPickerSheet } from "@features/trips";
 import { useQueryErrorToast, useToast } from "@shared/hooks";
 import { Button } from "@shared/ui/button";
 import { EmptyState } from "@shared/ui/feedback-states";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@shared/ui/select";
 import { WorkbenchPageShell } from "@shared/ui/page-shells";
 import {
+  FINANCE_DISPATCH_PATH,
   FINANCE_INVOICEABLE_PATH,
   isFinanceAnalyticsEnabled,
   useFinanceInvoicesList,
   useFinanceListingFilters,
-  useFinanceSummary,
 } from "@features/finance/application";
-import type { FinanceInvoiceStatus } from "@features/finance/domain";
+import type {
+  FinanceInvoiceListFilters,
+  FinanceInvoiceListItem,
+} from "@features/finance/domain";
 import { ClientPortalInvoicesOrientationAlert } from "../components/ClientPortalInvoicesOrientationAlert";
-import { FinanceInvoiceListTable } from "../components";
+import {
+  AttentionRowActions,
+  FinanceInvoiceListTable,
+} from "../components/FinanceInvoiceListTable";
+import { StampingReadinessAlert } from "../components/StampingReadinessAlert";
+import { FinanceDispatchConfirmSheet } from "../components/FinanceDispatchConfirmSheet";
 import { FINANCE_INVOICES_PAGE_SIZE } from "../config/financeInvoiceListConfig";
 import {
-  bucketToInvoiceStatus,
+  bucketToListFilters,
   DEFAULT_INVOICES_BUCKET,
   isInvoicesWorkbenchBucket,
   type InvoicesWorkbenchBucketId,
@@ -31,20 +46,42 @@ import {
   canShowInvoiceFromTripCta,
   InvoiceBulkDownloadSheet,
   invoiceBulkDownloadCopy,
+  type DispatchDocumentItem,
 } from "@features/invoicing";
 import type { TripListItem } from "@features/trips/domain";
 import { resolveFinanceInvoicesTabTripTarget } from "../utils/financeInvoiceFromTripCta";
 import { useInvoiceQueueFromState } from "../utils/invoiceQueueFrom";
 import {
-  countsFromFinanceSummary,
   mapInvoicesWorkbenchBuckets,
+  type InvoicesTaskBucketCounts,
 } from "../utils/mapInvoicesWorkbenchBuckets";
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 
 const DOWNLOAD_PARAM = "download";
+const COBRO_PARAM = "cobro";
 
 const copy = financeCopy.invoices;
 const workbenchCopy = copy.workbench;
 const newInvoiceCta = copy.newInvoiceCta;
+
+function toDispatchDocuments(
+  invoices: FinanceInvoiceListItem[],
+): DispatchDocumentItem[] {
+  return invoices.map((invoice) => ({
+    documentKind: "invoice" as const,
+    id: invoice.id,
+    clientId: null,
+    clientName: invoice.receiverName,
+    receiverRfc: invoice.receiverRfc,
+    folioLabel: `${invoice.serie}-${invoice.folio}`,
+    amount: invoice.total,
+    currency: "MXN",
+    stampedAt: invoice.issuedAt,
+    dispatchSentAt: invoice.dispatchSentAt,
+    groupKey: `rfc:${invoice.receiverRfc.trim().toUpperCase()}`,
+    relatedInvoices: [],
+  }));
+}
 
 export function FinanceInvoicesPage() {
   const navigate = useNavigate();
@@ -62,12 +99,23 @@ export function FinanceInvoicesPage() {
     !isClientPortal && canShowInvoiceFromTripCta(hasPermission);
   const canBulkDownload =
     !isClientPortal && hasPermission("invoices", "execute");
+  const canSend = !isClientPortal && hasPermission("invoices", "execute");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [bulkSheetManualOpen, setBulkSheetManualOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmDocuments, setConfirmDocuments] = useState<
+    DispatchDocumentItem[]
+  >([]);
+
   const downloadJobId = canBulkDownload
     ? searchParams.get(DOWNLOAD_PARAM)
     : null;
   const bulkSheetOpen = bulkSheetManualOpen || Boolean(downloadJobId);
+  const cobroFilter =
+    searchParams.get(COBRO_PARAM) === "pue_sin_cobro"
+      ? ("pue_sin_cobro" as const)
+      : undefined;
 
   const handleBulkSheetOpenChange = useCallback(
     (open: boolean) => {
@@ -85,7 +133,9 @@ export function FinanceInvoicesPage() {
     filters: { bucket: {} },
     chipLabels: {
       bucket: (value) =>
-        `Estado: ${copy.statusLabels[value as FinanceInvoiceStatus] ?? value}`,
+        workbenchCopy.bucketLabels[
+          value as Exclude<InvoicesWorkbenchBucketId, "all">
+        ] ?? value,
     },
   });
 
@@ -95,56 +145,184 @@ export function FinanceInvoicesPage() {
     ? filters.filters.bucket
     : DEFAULT_INVOICES_BUCKET;
 
-  const statusFilter = bucketToInvoiceStatus(activeBucket);
+  const bucketFilters = bucketToListFilters(activeBucket);
+  const listFilters: FinanceInvoiceListFilters = {
+    search: filters.search || undefined,
+    page: filters.page,
+    limit: FINANCE_INVOICES_PAGE_SIZE,
+    ...bucketFilters,
+    cobro: cobroFilter ?? bucketFilters.cobro,
+  };
+
+  const attentionMode =
+    !isClientPortal &&
+    showWorkbenchBuckets &&
+    activeBucket === "requires_attention" &&
+    !cobroFilter;
 
   const { data, isLoading, isError, error, refetch, isFetching } =
-    useFinanceInvoicesList(
-      {
-        search: filters.search || undefined,
-        status: statusFilter,
-        page: filters.page,
-        limit: FINANCE_INVOICES_PAGE_SIZE,
-      },
-      { enabled: true },
-    );
+    useFinanceInvoicesList(listFilters, {
+      enabled: !attentionMode,
+    });
 
-  const { data: summary, isLoading: summaryLoading } = useFinanceSummary({
-    enabled: showWorkbenchBuckets,
-  });
+  const stampingQ = useFinanceInvoicesList(
+    {
+      status: "stamping",
+      search: filters.search || undefined,
+      page: 1,
+      limit: FINANCE_INVOICES_PAGE_SIZE,
+    },
+    { enabled: attentionMode || showWorkbenchBuckets },
+  );
+  const pueQ = useFinanceInvoicesList(
+    {
+      cobro: "pue_sin_cobro",
+      search: filters.search || undefined,
+      page: 1,
+      limit: FINANCE_INVOICES_PAGE_SIZE,
+    },
+    { enabled: attentionMode || showWorkbenchBuckets },
+  );
+  const draftQ = useFinanceInvoicesList(
+    {
+      status: "draft",
+      search: filters.search || undefined,
+      page: 1,
+      limit: FINANCE_INVOICES_PAGE_SIZE,
+    },
+    { enabled: attentionMode || showWorkbenchBuckets },
+  );
+  const unsentQ = useFinanceInvoicesList(
+    {
+      status: "stamped",
+      emailDispatch: "unsent",
+      page: 1,
+      limit: 1,
+    },
+    { enabled: showWorkbenchBuckets },
+  );
+  const stampedQ = useFinanceInvoicesList(
+    { status: "stamped", page: 1, limit: 1 },
+    { enabled: showWorkbenchBuckets },
+  );
+  const cancelPendingQ = useFinanceInvoicesList(
+    { status: "cancellation_pending", page: 1, limit: 1 },
+    { enabled: showWorkbenchBuckets },
+  );
+  const cancelledQ = useFinanceInvoicesList(
+    { status: "cancelled", page: 1, limit: 1 },
+    { enabled: showWorkbenchBuckets },
+  );
 
-  const { data: stampingData, isLoading: stampingLoading } =
-    useFinanceInvoicesList(
-      { status: "stamping", page: 1, limit: 1 },
-      { enabled: showWorkbenchBuckets },
-    );
+  const attentionInvoices = useMemo(() => {
+    if (!attentionMode) return [];
+    const byId = new Map<string, FinanceInvoiceListItem>();
+    for (const item of stampingQ.data?.data ?? []) byId.set(item.id, item);
+    for (const item of pueQ.data?.data ?? []) byId.set(item.id, item);
+    for (const item of draftQ.data?.data ?? []) {
+      if (item.lastStampError) byId.set(item.id, item);
+    }
+    return Array.from(byId.values());
+  }, [
+    attentionMode,
+    stampingQ.data?.data,
+    pueQ.data?.data,
+    draftQ.data?.data,
+  ]);
 
-  const invoices = useMemo(() => data?.data ?? [], [data?.data]);
+  const invoices = useMemo(() => {
+    if (attentionMode) return attentionInvoices;
+    if (activeBucket === "drafts") {
+      return (data?.data ?? []).filter((item) => !item.lastStampError);
+    }
+    return data?.data ?? [];
+  }, [attentionMode, attentionInvoices, activeBucket, data?.data]);
+
+  const listLoading = attentionMode
+    ? stampingQ.isLoading || pueQ.isLoading || draftQ.isLoading
+    : isLoading;
 
   useQueryErrorToast({
-    isError,
-    error,
+    isError: attentionMode
+      ? stampingQ.isError || pueQ.isError || draftQ.isError
+      : isError,
+    error: attentionMode
+      ? stampingQ.error ?? pueQ.error ?? draftQ.error
+      : error,
     title: copy.toasts.loadError,
   });
 
   const handleRefresh = useCallback(async () => {
-    await refetch();
+    if (attentionMode) {
+      await Promise.all([
+        stampingQ.refetch(),
+        pueQ.refetch(),
+        draftQ.refetch(),
+      ]);
+    } else {
+      await refetch();
+    }
     toast({ title: copy.toasts.refreshed, variant: "success" });
-  }, [refetch, toast]);
+  }, [attentionMode, stampingQ, pueQ, draftQ, refetch, toast]);
 
   const handleBucketChange = useCallback(
     (bucket: InvoicesWorkbenchBucketId) => {
-      filters.setFilter("bucket", bucket === DEFAULT_INVOICES_BUCKET ? "" : bucket);
+      setSelectedIds(new Set());
+      filters.setFilter(
+        "bucket",
+        bucket === DEFAULT_INVOICES_BUCKET ? "" : bucket,
+      );
     },
     [filters],
   );
 
-  const bucketCounts = useMemo(
-    () =>
-      countsFromFinanceSummary(summary, {
-        stampingCount: stampingData?.pagination?.total ?? 0,
-      }),
-    [summary, stampingData?.pagination?.total],
+  const handleCobroChange = useCallback(
+    (value: string) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value === "pue_sin_cobro") {
+            next.set(COBRO_PARAM, "pue_sin_cobro");
+          } else {
+            next.delete(COBRO_PARAM);
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
   );
+
+  const bucketCounts: InvoicesTaskBucketCounts = useMemo(() => {
+    const stampFailedDrafts = (draftQ.data?.data ?? []).filter(
+      (d) => d.lastStampError,
+    ).length;
+    const attention =
+      (stampingQ.data?.pagination?.total ?? 0) +
+      (pueQ.data?.pagination?.total ?? 0) +
+      stampFailedDrafts;
+    const draftsTotal = Math.max(
+      0,
+      (draftQ.data?.pagination?.total ?? 0) - stampFailedDrafts,
+    );
+    return {
+      requires_attention: attention,
+      drafts: draftsTotal,
+      unsent: unsentQ.data?.pagination?.total ?? 0,
+      vigentes: stampedQ.data?.pagination?.total ?? 0,
+      cancellation_pending: cancelPendingQ.data?.pagination?.total ?? 0,
+      cancelled: cancelledQ.data?.pagination?.total ?? 0,
+    };
+  }, [
+    stampingQ.data,
+    pueQ.data,
+    draftQ.data,
+    unsentQ.data,
+    stampedQ.data,
+    cancelPendingQ.data,
+    cancelledQ.data,
+  ]);
 
   const buckets = useMemo(
     () =>
@@ -155,12 +333,7 @@ export function FinanceInvoicesPage() {
             onBucketChange: handleBucketChange,
           })
         : [],
-    [
-      showWorkbenchBuckets,
-      bucketCounts,
-      activeBucket,
-      handleBucketChange,
-    ],
+    [showWorkbenchBuckets, bucketCounts, activeBucket, handleBucketChange],
   );
 
   const handleView = useCallback(
@@ -181,19 +354,93 @@ export function FinanceInvoicesPage() {
     [navigate, queueFrom],
   );
 
+  const handleToggleSelect = useCallback(
+    (invoice: FinanceInvoiceListItem, checked: boolean) => {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (checked) next.add(invoice.id);
+        else next.delete(invoice.id);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const selectedInvoices = useMemo(
+    () => invoices.filter((inv) => selectedIds.has(inv.id)),
+    [invoices, selectedIds],
+  );
+
+  const selectionTotal = useMemo(
+    () => selectedInvoices.reduce((sum, inv) => sum + inv.total, 0),
+    [selectedInvoices],
+  );
+
+  const handleSendSelected = useCallback(() => {
+    if (selectedInvoices.length === 0) return;
+    setConfirmDocuments(toDispatchDocuments(selectedInvoices));
+    setConfirmOpen(true);
+  }, [selectedInvoices]);
+
+  const renderRowAction = useCallback(
+    (invoice: FinanceInvoiceListItem) => {
+      if (activeBucket !== "requires_attention" && !cobroFilter) return null;
+      return (
+        <AttentionRowActions
+          invoice={invoice}
+          onCorrect={handleView}
+          onConsultPac={handleView}
+          onSubstitutePpd={handleView}
+        />
+      );
+    },
+    [activeBucket, cobroFilter, handleView],
+  );
+
+  const cobroChip =
+    cobroFilter === "pue_sin_cobro"
+      ? [
+          {
+            id: "cobro",
+            label: copy.cobro.chipPueSinCobro,
+            onRemove: () => handleCobroChange("all"),
+          },
+        ]
+      : [];
+
+  const pagination = attentionMode
+    ? {
+        page: 1,
+        totalPages: 1,
+        total: attentionInvoices.length,
+        limit: FINANCE_INVOICES_PAGE_SIZE,
+      }
+    : data?.pagination
+      ? {
+          page: filters.page,
+          totalPages: data.pagination.totalPages,
+          total: data.pagination.total,
+          limit: data.pagination.limit ?? FINANCE_INVOICES_PAGE_SIZE,
+        }
+      : undefined;
+
   return (
     <>
       <WorkbenchPageShell
         title={
-          isClientPortal
-            ? financeCopy.page.portal.title
-            : copy.title
+          isClientPortal ? financeCopy.page.portal.title : copy.title
         }
         description={
-          isClientPortal ? financeCopy.page.portal.subtitle : undefined
+          isClientPortal
+            ? financeCopy.page.portal.subtitle
+            : copy.description
         }
         beforeAwareness={
-          isClientPortal ? <ClientPortalInvoicesOrientationAlert /> : undefined
+          isClientPortal ? (
+            <ClientPortalInvoicesOrientationAlert />
+          ) : (
+            <StampingReadinessAlert />
+          )
         }
         primaryAction={{
           label: newInvoiceCta.label,
@@ -202,21 +449,44 @@ export function FinanceInvoicesPage() {
           visible: canInvoiceFromTrip,
         }}
         secondaryActions={
-          canBulkDownload ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setBulkSheetManualOpen(true)}
-            >
-              <Download className="mr-2 h-4 w-4" />
-              {invoiceBulkDownloadCopy.actionButton}
-            </Button>
+          !isClientPortal ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {canBulkDownload ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setBulkSheetManualOpen(true)}
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  {invoiceBulkDownloadCopy.actionButton}
+                </Button>
+              ) : null}
+              <Button asChild type="button" variant="ghost" size="sm">
+                <Link to={FINANCE_DISPATCH_PATH}>
+                  <Send className="mr-2 h-4 w-4" />
+                  {workbenchCopy.goDispatch}
+                </Link>
+              </Button>
+              {canInvoiceFromTrip ? (
+                <Button asChild type="button" variant="outline" size="sm">
+                  <Link to={FINANCE_INVOICEABLE_PATH}>
+                    {workbenchCopy.relatedConfig.label}
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
           ) : undefined
         }
         buckets={buckets}
         bucketsAriaLabel={workbenchCopy.bucketsAriaLabel}
-        bucketsLoading={summaryLoading || stampingLoading}
+        bucketsLoading={
+          showWorkbenchBuckets &&
+          (stampingQ.isLoading ||
+            draftQ.isLoading ||
+            unsentQ.isLoading ||
+            stampedQ.isLoading)
+        }
         toolbar={{
           search: {
             ...filters.searchProps,
@@ -229,22 +499,82 @@ export function FinanceInvoicesPage() {
             className: "sm:w-auto sm:min-w-[20rem] sm:max-w-xl sm:flex-1",
           },
           onRefresh: handleRefresh,
-          isRefreshing: isFetching,
-          activeFilterChips: filters.activeChips.filter(
-            (chip) => chip.id !== "bucket",
-          ),
-          onClearFilters: filters.clearAll,
-          hasFilters: filters.hasFilters,
+          isRefreshing: attentionMode
+            ? stampingQ.isFetching || pueQ.isFetching || draftQ.isFetching
+            : isFetching,
+          activeFilterChips: [
+            ...filters.activeChips.filter((chip) => chip.id !== "bucket"),
+            ...cobroChip,
+          ],
+          onClearFilters: () => {
+            filters.clearAll();
+            handleCobroChange("all");
+          },
+          hasFilters: filters.hasFilters || Boolean(cobroFilter),
+          filters: !isClientPortal ? (
+            <Select
+              value={cobroFilter ?? "all"}
+              onValueChange={handleCobroChange}
+            >
+              <SelectTrigger
+                className="h-9 w-[11.5rem]"
+                aria-label={copy.cobro.filterLabel}
+              >
+                <SelectValue placeholder={copy.cobro.filterLabel} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{copy.cobro.filterAll}</SelectItem>
+                <SelectItem value="pue_sin_cobro">
+                  {copy.cobro.filterPueSinCobro}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          ) : undefined,
         }}
         renderContent={() => {
-          if (isLoading) {
+          const batchBar =
+            canSend &&
+            activeBucket === "unsent" &&
+            selectedInvoices.length > 0 ? (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">
+                    {copy.batchSend.selected(selectedInvoices.length)}
+                  </span>
+                  <span className="tabular-nums text-muted-foreground">
+                    {formatMxCurrency(selectionTotal)}
+                  </span>
+                  <span className="text-muted-foreground">
+                    · {copy.batchSend.hint}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedIds(new Set())}
+                  >
+                    {copy.batchSend.clear}
+                  </Button>
+                  <Button type="button" size="sm" onClick={handleSendSelected}>
+                    {copy.batchSend.send}
+                  </Button>
+                </div>
+              </div>
+            ) : null;
+
+          if (listLoading) {
             return (
-              <FinanceInvoiceListTable
-                invoices={[]}
-                isLoading
-                onView={handleView}
-                isClientPortal={isClientPortal}
-              />
+              <>
+                {batchBar}
+                <FinanceInvoiceListTable
+                  invoices={[]}
+                  isLoading
+                  onView={handleView}
+                  isClientPortal={isClientPortal}
+                />
+              </>
             );
           }
 
@@ -254,7 +584,7 @@ export function FinanceInvoicesPage() {
                 icon={<FileText className="h-10 w-10 text-muted-foreground" />}
                 title={copy.empty.title}
                 description={
-                  filters.hasFilters
+                  filters.hasFilters || cobroFilter
                     ? copy.empty.withFilters
                     : isClientPortal
                       ? copy.empty.noDataClient
@@ -270,10 +600,13 @@ export function FinanceInvoicesPage() {
                     : undefined
                 }
                 secondaryCta={
-                  filters.hasFilters
+                  filters.hasFilters || cobroFilter
                     ? {
                         label: copy.empty.clearFilters,
-                        onClick: filters.clearAll,
+                        onClick: () => {
+                          filters.clearAll();
+                          handleCobroChange("all");
+                        },
                         variant: "outline",
                       }
                     : undefined
@@ -283,25 +616,25 @@ export function FinanceInvoicesPage() {
           }
 
           return (
-            <FinanceInvoiceListTable
-              invoices={invoices}
-              isLoading={false}
-              onView={handleView}
-              isClientPortal={isClientPortal}
-            />
+            <>
+              {batchBar}
+              <FinanceInvoiceListTable
+                invoices={invoices}
+                isLoading={false}
+                onView={handleView}
+                isClientPortal={isClientPortal}
+                selectionEnabled={canSend && activeBucket === "unsent"}
+                selectedIds={selectedIds}
+                onToggleSelect={handleToggleSelect}
+                renderRowAction={
+                  !isClientPortal ? renderRowAction : undefined
+                }
+              />
+            </>
           );
         }}
-        pagination={
-          data?.pagination
-            ? {
-                page: filters.page,
-                totalPages: data.pagination.totalPages,
-                total: data.pagination.total,
-                limit: data.pagination.limit ?? FINANCE_INVOICES_PAGE_SIZE,
-              }
-            : undefined
-        }
-        onPageChange={filters.setPage}
+        pagination={pagination}
+        onPageChange={attentionMode ? undefined : filters.setPage}
         relatedConfig={
           canInvoiceFromTrip
             ? {
@@ -324,6 +657,17 @@ export function FinanceInvoicesPage() {
           open={bulkSheetOpen}
           onOpenChange={handleBulkSheetOpenChange}
           initialJobId={downloadJobId}
+        />
+      ) : null}
+      {canSend ? (
+        <FinanceDispatchConfirmSheet
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          documents={confirmDocuments}
+          onBatchComplete={() => {
+            setSelectedIds(new Set());
+            void handleRefresh();
+          }}
         />
       ) : null}
     </>

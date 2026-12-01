@@ -1,52 +1,31 @@
 /**
- * FinanceInvoiceListTable — facturas del hub Finanzas (`EntityListTable`).
+ * FinanceInvoiceListTable — Facturas F1 (FA3).
  *
- * ≤7 cols: Folio · Cliente · Fecha+método · Total · Saldo · Viajes · Estado(+envío L2).
- * Empty → null (WorkbenchPageShell). Workbench sin card de List: framed default.
- * Sin checkboxes (T9: no hay lote en este listado).
- *
- * Densidad Operate (PRD D1–D7): en Estado máximo un badge fiscal; envío = texto L2
- * tipográfico (solo staff + stamped). Método de pago = texto muted, no Badge.
+ * Columnas: Factura (folio+tipo) · Cliente+RFC · Viajes · Emisión · Total ·
+ * Cobro (PUE/PPD+saldo) · Envío · Estado. Selección opt-in en Sin enviar.
  */
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Badge } from "@shared/ui/badge";
+import { Button } from "@shared/ui/button";
+import { Checkbox } from "@shared/ui/checkbox";
 import {
   EntityListTable,
   type EntityListColumnDef,
   type EntityListStackedValue,
 } from "@shared/ui/table";
 import { formatDate } from "@shared/utils/dateUtils";
-import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type {
   FinanceInvoiceListItem,
   FinanceInvoiceStatus,
 } from "@features/finance/domain";
-import {
-  getDisplayAmountsFromInvoiceFields,
-  InvoiceBillingScopeBadge,
-  invoicingCopy,
-} from "@features/invoicing";
 import { FinanceInvoiceStatusBadge } from "../config/financeInvoiceStatusConfig";
 import { financeCopy } from "../copy";
-import { formatFinancePaymentMethodLabel } from "../utils/formatFinancePaymentMethod";
+import { formatInvoiceCobroCell } from "../utils/formatInvoiceCobroCell";
+import { invoiceListTipoLabel } from "../utils/invoiceListTipoLabel";
 import { useInvoiceQueueFromState } from "../utils/invoiceQueueFrom";
 
 const copy = financeCopy.invoices;
-
-function splitSharePercentLabel(percent: number): string {
-  return invoicingCopy.splitShare.sharePercentShort(percent);
-}
-
-/** Saldo mostrado vía dominio compartido (PUE stamped sin cobro ≠ liquidada). */
-function getListDisplayAmounts(invoice: FinanceInvoiceListItem) {
-  return getDisplayAmountsFromInvoiceFields({
-    status: invoice.status,
-    paymentMethod: invoice.paymentMethod,
-    total: invoice.total,
-    totalPaid: invoice.totalPaid,
-  });
-}
 
 function statusLabel(
   status: FinanceInvoiceStatus,
@@ -56,14 +35,10 @@ function statusLabel(
   return copy.statusLabels[status];
 }
 
-/**
- * L2 de envío: solo staff + stamped. Misma regla/copy que InvoiceEmailDispatchBadge,
- * sin segundo chip (D1–D3).
- */
-function dispatchSecondaryLine(
-  invoice: FinanceInvoiceListItem,
-): EntityListStackedValue["secondary"] {
-  if (invoice.status !== "stamped") return undefined;
+function dispatchCell(invoice: FinanceInvoiceListItem): ReactNode {
+  if (invoice.status !== "stamped") {
+    return <span className="text-muted-foreground">—</span>;
+  }
 
   const sent = Boolean(invoice.dispatchSentAt);
   const autoFailed =
@@ -71,34 +46,24 @@ function dispatchSecondaryLine(
 
   if (autoFailed) {
     return (
-      <span
-        className="text-destructive"
-        title={invoicingCopy.send.listAutoFailTitle}
-      >
-        {invoicingCopy.send.badgeAutoFail}
+      <span className="text-destructive" title="Envío automático falló">
+        Envío falló
       </span>
     );
   }
 
-  const label = sent
-    ? invoicingCopy.send.badgeSent
-    : invoicingCopy.send.badgeNotSent;
-  const title = sent
-    ? invoice.dispatchSentAt
-      ? invoicingCopy.send.badgeSentOn(formatDate(invoice.dispatchSentAt))
-      : invoicingCopy.send.listSentTitle
-    : invoicingCopy.send.listNotSentTitle;
+  if (sent) {
+    const on = invoice.dispatchSentAt
+      ? formatDate(invoice.dispatchSentAt)
+      : null;
+    return (
+      <span title={on ? `Enviada · ${on}` : undefined}>
+        {on ? `Enviada · ${on}` : "Enviada"}
+      </span>
+    );
+  }
 
-  return <span title={title}>{label}</span>;
-}
-
-interface FinanceInvoiceListTableProps {
-  invoices: FinanceInvoiceListItem[];
-  isLoading: boolean;
-  /** Host legacy; navegación = link primario. */
-  onView: (id: string) => void;
-  /** Portal client: oculta Cliente/RFC y Envío; labels de estado entendibles. */
-  isClientPortal?: boolean;
+  return <span className="text-muted-foreground">Sin enviar</span>;
 }
 
 function TripCodes({ codes }: { codes: string[] }) {
@@ -121,34 +86,80 @@ function TripCodes({ codes }: { codes: string[] }) {
   );
 }
 
-function buildColumns(
-  isClientPortal: boolean,
-): EntityListColumnDef<FinanceInvoiceListItem>[] {
-  const columns: EntityListColumnDef<FinanceInvoiceListItem>[] = [
-    {
-      id: "folio",
-      header: copy.table.folio,
-      kind: "primary",
-      accessor: (invoice): EntityListStackedValue => ({
+export interface FinanceInvoiceListTableProps {
+  invoices: FinanceInvoiceListItem[];
+  isLoading: boolean;
+  /** Host legacy; navegación = link primario. */
+  onView: (id: string) => void;
+  /** Portal client: oculta Cliente/RFC y Envío; labels de estado entendibles. */
+  isClientPortal?: boolean;
+  /** Bucket Sin enviar: casillas + barra de lote. */
+  selectionEnabled?: boolean;
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (invoice: FinanceInvoiceListItem, checked: boolean) => void;
+  /** Acciones por fila en Requieren atención (opcionales). */
+  renderRowAction?: (invoice: FinanceInvoiceListItem) => ReactNode;
+}
+
+function buildColumns(opts: {
+  isClientPortal: boolean;
+  selectionEnabled: boolean;
+  selectedIds: ReadonlySet<string>;
+  onToggleSelect?: (invoice: FinanceInvoiceListItem, checked: boolean) => void;
+  renderRowAction?: (invoice: FinanceInvoiceListItem) => ReactNode;
+}): EntityListColumnDef<FinanceInvoiceListItem>[] {
+  const {
+    isClientPortal,
+    selectionEnabled,
+    selectedIds,
+    onToggleSelect,
+    renderRowAction,
+  } = opts;
+
+  const columns: EntityListColumnDef<FinanceInvoiceListItem>[] = [];
+
+  if (selectionEnabled && onToggleSelect) {
+    columns.push({
+      id: "select",
+      header: "",
+      kind: "text",
+      className: "w-10",
+      headerClassName: "w-10",
+      accessor: (invoice) => {
+        const folio = `${invoice.serie}-${invoice.folio}`;
+        return (
+          <span data-no-row-nav="" onClick={(e) => e.stopPropagation()}>
+            <Checkbox
+              checked={selectedIds.has(invoice.id)}
+              onCheckedChange={(checked) =>
+                onToggleSelect(invoice, checked === true)
+              }
+              aria-label={copy.batchSend.selectInvoice(folio)}
+            />
+          </span>
+        );
+      },
+    });
+  }
+
+  columns.push({
+    id: "folio",
+    header: copy.table.folio,
+    kind: "primary",
+    accessor: (invoice): EntityListStackedValue => {
+      const tipo = invoiceListTipoLabel(invoice);
+      return {
         primary: (
           <span className="font-mono tabular-nums">
             {`${invoice.serie}-${invoice.folio}`}
           </span>
         ),
-        secondary: invoice.billingScope ? (
-          <span className="inline-flex flex-wrap items-center gap-1.5 font-sans">
-            <InvoiceBillingScopeBadge scope={invoice.billingScope} />
-            {invoice.billingScope === "split_share" &&
-            invoice.sharePercent != null ? (
-              <span className="text-xs font-normal text-muted-foreground">
-                {splitSharePercentLabel(invoice.sharePercent)}
-              </span>
-            ) : null}
-          </span>
+        secondary: tipo ? (
+          <span className="font-sans text-xs text-muted-foreground">{tipo}</span>
         ) : undefined,
-      }),
+      };
     },
-  ];
+  });
 
   if (!isClientPortal) {
     columns.push({
@@ -164,13 +175,21 @@ function buildColumns(
 
   columns.push(
     {
+      id: "trips",
+      header: isClientPortal ? copy.table.tripsClient : copy.table.trips,
+      kind: "status",
+      accessor: (invoice) => <TripCodes codes={invoice.tripCodes} />,
+    },
+    {
       id: "issued",
       header: copy.table.date,
-      kind: "stacked",
-      accessor: (invoice): EntityListStackedValue => ({
-        primary: formatDate(invoice.issuedAt),
-        secondary: formatFinancePaymentMethodLabel(invoice.paymentMethod),
-      }),
+      kind: "text",
+      accessor: (invoice) =>
+        invoice.status === "draft" || invoice.status === "stamping"
+          ? invoice.status === "stamping"
+            ? formatDate(invoice.issuedAt)
+            : "—"
+          : formatDate(invoice.issuedAt),
     },
     {
       id: "total",
@@ -179,36 +198,81 @@ function buildColumns(
       accessor: (invoice) => invoice.total,
     },
     {
-      id: "balance",
+      id: "cobro",
       header: copy.table.balance,
-      kind: "status",
+      kind: "stacked",
       headerClassName: "text-right",
       className: "text-right",
-      accessor: (invoice) => {
-        const { balanceDue } = getListDisplayAmounts(invoice);
-        if (balanceDue > 0) {
-          return (
-            <span className="font-medium font-mono tabular-nums text-destructive">
-              {formatMxCurrency(balanceDue)}
-            </span>
-          );
+      accessor: (invoice): EntityListStackedValue => {
+        if (invoice.status === "draft" || invoice.status === "stamping") {
+          return {
+            primary: (
+              <span className="text-muted-foreground">
+                {invoice.paymentMethod === "PPD"
+                  ? copy.cobro.methodPpd
+                  : copy.cobro.methodPue}
+              </span>
+            ),
+            secondary: <span className="text-muted-foreground">—</span>,
+          };
         }
-        return (
-          <span className="text-sm text-success">{copy.table.paid}</span>
-        );
+        const cell = formatInvoiceCobroCell(invoice);
+        return {
+          primary: (
+            <span className="text-muted-foreground text-xs">{cell.method}</span>
+          ),
+          secondary: (
+            <span
+              className={
+                cell.isPueOverdue
+                  ? "font-medium text-destructive"
+                  : "font-medium tabular-nums"
+              }
+            >
+              {cell.primary}
+            </span>
+          ),
+        };
       },
     },
-    {
-      id: "trips",
-      header: isClientPortal ? copy.table.tripsClient : copy.table.trips,
+  );
+
+  if (!isClientPortal) {
+    columns.push({
+      id: "dispatch",
+      header: copy.table.dispatch,
       kind: "status",
-      accessor: (invoice) => <TripCodes codes={invoice.tripCodes} />,
-    },
-    {
-      id: "status",
-      header: copy.table.status,
-      kind: "stacked",
-      accessor: (invoice): EntityListStackedValue => ({
+      accessor: (invoice) => dispatchCell(invoice),
+    });
+  }
+
+  columns.push({
+    id: "status",
+    header: copy.table.status,
+    kind: "stacked",
+    accessor: (invoice): EntityListStackedValue => {
+      const stampError = invoice.lastStampError;
+      const pueOverdue =
+        invoice.pueCollection?.phase === "overdue_unpaid";
+
+      let secondary: ReactNode | undefined;
+      if (stampError?.message) {
+        secondary = (
+          <span className="text-destructive">{copy.attention.stampFailed}</span>
+        );
+      } else if (invoice.status === "stamping") {
+        secondary = (
+          <span className="text-warning-foreground">
+            {copy.attention.stampingNoResponse}
+          </span>
+        );
+      } else if (pueOverdue) {
+        secondary = (
+          <span className="text-destructive">PUE sin cobro</span>
+        );
+      }
+
+      return {
         primary: isClientPortal ? (
           <Badge variant="secondary" className="text-xs font-normal">
             {statusLabel(invoice.status, true)}
@@ -216,12 +280,25 @@ function buildColumns(
         ) : (
           <FinanceInvoiceStatusBadge status={invoice.status} />
         ),
-        secondary: isClientPortal
-          ? undefined
-          : dispatchSecondaryLine(invoice),
-      }),
+        secondary,
+      };
     },
-  );
+  });
+
+  if (renderRowAction) {
+    columns.push({
+      id: "actions",
+      header: "",
+      kind: "actions",
+      className: "w-auto",
+      headerClassName: "w-0",
+      accessor: (invoice) => (
+        <span data-no-row-nav="" onClick={(e) => e.stopPropagation()}>
+          {renderRowAction(invoice) ?? null}
+        </span>
+      ),
+    });
+  }
 
   return columns;
 }
@@ -231,11 +308,29 @@ export function FinanceInvoiceListTable({
   isLoading,
   onView: _onView,
   isClientPortal = false,
+  selectionEnabled = false,
+  selectedIds,
+  onToggleSelect,
+  renderRowAction,
 }: FinanceInvoiceListTableProps) {
   const fromState = useInvoiceQueueFromState();
+  const selected = selectedIds ?? new Set<string>();
   const columns = useMemo(
-    () => buildColumns(isClientPortal),
-    [isClientPortal],
+    () =>
+      buildColumns({
+        isClientPortal,
+        selectionEnabled,
+        selectedIds: selected,
+        onToggleSelect,
+        renderRowAction,
+      }),
+    [
+      isClientPortal,
+      selectionEnabled,
+      selected,
+      onToggleSelect,
+      renderRowAction,
+    ],
   );
 
   return (
@@ -250,4 +345,48 @@ export function FinanceInvoiceListTable({
       primaryState={() => fromState}
     />
   );
+}
+
+/** Acciones típicas del bucket Requieren atención (FA7 / PUE). */
+export function AttentionRowActions({
+  invoice,
+  onCorrect,
+  onConsultPac,
+  onSubstitutePpd,
+}: {
+  invoice: FinanceInvoiceListItem;
+  onCorrect: (id: string) => void;
+  onConsultPac: (id: string) => void;
+  onSubstitutePpd: (id: string) => void;
+}) {
+  if (invoice.lastStampError) {
+    return (
+      <Button size="sm" variant="outline" onClick={() => onCorrect(invoice.id)}>
+        {copy.attention.correct}
+      </Button>
+    );
+  }
+  if (invoice.status === "stamping") {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => onConsultPac(invoice.id)}
+      >
+        {copy.attention.consultPac}
+      </Button>
+    );
+  }
+  if (invoice.pueCollection?.phase === "overdue_unpaid") {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => onSubstitutePpd(invoice.id)}
+      >
+        {copy.attention.substitutePpd}
+      </Button>
+    );
+  }
+  return null;
 }

@@ -3,12 +3,10 @@ import { describe, expect, it } from "vitest";
 import { financeCopy } from "./financeCopy";
 
 describe("financeCopy — orientación accountant", () => {
-  it("Por facturar: search placeholder corto + aria espejo", () => {
-    expect(financeCopy.invoiceable.searchPlaceholder).toBe(
-      "Folio de viaje, cliente o ruta",
-    );
+  it("Por facturar: search placeholder alineado a FA4 + aria espejo", () => {
+    expect(financeCopy.invoiceable.searchPlaceholder).toBe("Cliente o RFC");
     expect(financeCopy.invoiceable.searchAriaLabel).toBe(
-      "Buscar por folio de viaje, cliente o ruta",
+      "Buscar por cliente o RFC",
     );
   });
 
@@ -21,7 +19,7 @@ describe("financeCopy — orientación accountant", () => {
     expect(financeCopy.invoiceable.descriptionAccountant).not.toMatch(
       /solo al completar|solo completados/i,
     );
-    expect(financeCopy.invoiceable.description).toMatch(/Programados/i);
+    expect(financeCopy.invoiceable.description).toMatch(/agrupados por cliente/i);
     expect(financeCopy.invoiceable.descriptionAccountant).not.toMatch(/patio/i);
     expect(financeCopy.invoiceable.descriptionAccountant).toMatch(
       /Atención fiscal/i,
@@ -35,9 +33,10 @@ describe("financeCopy — orientación accountant", () => {
     expect(
       financeCopy.invoiceable.workbench.bucketDescriptions.blockedAccountant,
     ).not.toMatch(/completa ruta/i);
-    expect(financeCopy.invoiceable.workbench.bucketDescriptions.blocked).toMatch(
-      /Completa ruta/i,
+    expect(financeCopy.invoiceable.workbench.buckets.blocked).toBe(
+      "Faltan datos",
     );
+    expect(financeCopy.invoiceable.askOperations).toBe("Pide a operación");
   });
 
   it("Cartera accountant no enseña Aprobar ni liquidaciones como siguiente", () => {

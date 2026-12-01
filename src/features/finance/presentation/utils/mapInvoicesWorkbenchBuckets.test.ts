@@ -1,76 +1,45 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  countsFromFinanceSummary,
-  mapInvoicesWorkbenchBuckets,
-} from "./mapInvoicesWorkbenchBuckets";
-
-describe("countsFromFinanceSummary", () => {
-  it("maps summary fields and sums all from status counts", () => {
-    const counts = countsFromFinanceSummary(
-      {
-        totalReceivable: 0,
-        collectedThisMonth: 0,
-        totalOverdue: 0,
-        expensesThisMonth: 0,
-        invoicesByStatus: {
-          draft: 2,
-          stamped: 10,
-          cancellationPending: 1,
-          cancelled: 3,
-        },
-      },
-      { stampingCount: 4 },
-    );
-
-    expect(counts).toEqual({
-      all: 20,
-      draft: 2,
-      stamping: 4,
-      stamped: 10,
-      cancellation_pending: 1,
-      cancelled: 3,
-    });
-  });
-});
+import { mapInvoicesWorkbenchBuckets } from "./mapInvoicesWorkbenchBuckets";
 
 describe("mapInvoicesWorkbenchBuckets", () => {
-  it("maps five status buckets and toggles active back to all", () => {
+  it("maps six task buckets and toggles active back to all", () => {
     const onBucketChange = vi.fn();
     const counts = {
-      all: 20,
-      draft: 2,
-      stamping: 1,
-      stamped: 10,
+      requires_attention: 3,
+      drafts: 2,
+      unsent: 3,
+      vigentes: 48,
       cancellation_pending: 1,
-      cancelled: 3,
+      cancelled: 6,
     };
 
     const buckets = mapInvoicesWorkbenchBuckets({
       counts,
-      activeBucket: "draft",
+      activeBucket: "requires_attention",
       onBucketChange,
     });
 
-    expect(buckets).toHaveLength(5);
-    expect(buckets[0]?.id).toBe("draft");
+    expect(buckets).toHaveLength(6);
+    expect(buckets[0]?.id).toBe("requires_attention");
+    expect(buckets[0]?.label).toBe("Requieren atención");
     expect(buckets[0]?.isActive).toBe(true);
-    expect(buckets[2]?.id).toBe("stamped");
-    expect(buckets[2]?.tone).toBe("success");
+    expect(buckets[3]?.id).toBe("vigentes");
+    expect(buckets[3]?.tone).toBe("success");
 
     buckets[0]?.onClick();
     expect(onBucketChange).toHaveBeenCalledWith("all");
 
-    buckets[2]?.onClick();
-    expect(onBucketChange).toHaveBeenCalledWith("stamped");
+    buckets[3]?.onClick();
+    expect(onBucketChange).toHaveBeenCalledWith("vigentes");
   });
 
   it("marks no status active when viewing the full registry", () => {
     const buckets = mapInvoicesWorkbenchBuckets({
       counts: {
-        all: 0,
-        draft: 0,
-        stamping: 0,
-        stamped: 0,
+        requires_attention: 0,
+        drafts: 0,
+        unsent: 0,
+        vigentes: 0,
         cancellation_pending: 0,
         cancelled: 0,
       },

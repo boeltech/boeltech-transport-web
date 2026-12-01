@@ -23,6 +23,7 @@ function buildInvoice(
     tripCodes: ["TRP-260816-0004"],
     status: "stamped",
     dispatchSentAt: null,
+    pueCollection: { phase: "in_term" },
     ...overrides,
   };
 }
@@ -46,56 +47,46 @@ describe("FinanceInvoiceListTable", () => {
   it("does not render a local empty row (shell owns EmptyState)", () => {
     const { container } = renderTable({ invoices: [], isLoading: false });
 
-    // EntityListTable returns null; MemoryRouter still mounts a wrapper.
     expect(
       screen.queryByText(financeCopy.invoices.empty.title),
     ).not.toBeInTheDocument();
     expect(container.querySelector("table")).not.toBeInTheDocument();
   });
 
-  it("keeps stamped PUE outstanding balance when no payment registered (T5-031)", () => {
-    renderTable({
-      invoices: [buildInvoice({ totalPaid: 0, balanceDue: 31920 })],
-    });
-
-    // Total + Por cobrar both show the amount until there is a registered payment.
-    expect(screen.getAllByText("$31,920.00")).toHaveLength(2);
-    expect(screen.queryByText("Liquidada")).not.toBeInTheDocument();
-    expect(screen.queryByText("Pagado")).not.toBeInTheDocument();
-    expect(screen.getByText("No enviada")).toBeInTheDocument();
-  });
-
-  it("keeps draft PUE balance from API until the invoice is stamped", () => {
+  it("shows Cobro Por cobrar for stamped PUE and never Liquidada (X23)", () => {
     renderTable({
       invoices: [
         buildInvoice({
-          folio: 2,
-          status: "draft",
-          total: 35340,
-          balanceDue: 35340,
           totalPaid: 0,
+          balanceDue: 31920,
+          pueCollection: {
+            phase: "approaching",
+            deadline: "2026-08-31",
+            daysRemaining: 2,
+          },
         }),
       ],
     });
 
-    expect(screen.getAllByText("$35,340.00")).toHaveLength(2);
-    expect(screen.queryByText("Pagado")).not.toBeInTheDocument();
+    expect(screen.getByText("PUE")).toBeInTheDocument();
+    expect(screen.getByText(/Por cobrar/)).toBeInTheDocument();
     expect(screen.queryByText("Liquidada")).not.toBeInTheDocument();
+    expect(screen.getByText("Sin enviar")).toBeInTheDocument();
   });
 
-  it("keeps stamped PPD outstanding balance", () => {
+  it("shows Cobrada for settled PUE", () => {
     renderTable({
       invoices: [
         buildInvoice({
-          paymentMethod: "PPD",
-          total: 1160,
-          balanceDue: 660,
-          totalPaid: 500,
+          balanceDue: 0,
+          totalPaid: 31920,
+          pueCollection: { phase: "ok" },
         }),
       ],
     });
 
-    expect(screen.getByText("$660.00")).toBeInTheDocument();
+    expect(screen.getByText("Cobrada")).toBeInTheDocument();
+    expect(screen.queryByText("Liquidada")).not.toBeInTheDocument();
   });
 
   it("formats issuedAt in Mexico civil date (not UTC calendar day)", () => {
@@ -112,7 +103,7 @@ describe("FinanceInvoiceListTable", () => {
     expect(screen.queryByText("23 ago 2026")).not.toBeInTheDocument();
   });
 
-  it("shows billing scope badge and share percent for split_share rows", () => {
+  it("shows tipo under folio for split_share", () => {
     renderTable({
       invoices: [
         buildInvoice({
@@ -123,8 +114,7 @@ describe("FinanceInvoiceListTable", () => {
       ],
     });
 
-    expect(screen.getByText("Flete prorrateado")).toBeInTheDocument();
-    expect(screen.getByText("40% del flete")).toBeInTheDocument();
+    expect(screen.getByText(/Porción del flete · 40 %/)).toBeInTheDocument();
   });
 
   it("hides client / RFC column in client portal mode", () => {
@@ -140,17 +130,24 @@ describe("FinanceInvoiceListTable", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("hides dispatch Envío column and uses Facturado in client portal", () => {
+  it("hides Envío column and uses Facturado in client portal", () => {
     renderTable({
       invoices: [buildInvoice()],
       isClientPortal: true,
     });
 
     expect(screen.queryByText("Envío")).not.toBeInTheDocument();
-    expect(screen.queryByText("Enviada")).not.toBeInTheDocument();
-    expect(screen.queryByText("No enviada")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sin enviar")).not.toBeInTheDocument();
     expect(screen.getByText("Facturado")).toBeInTheDocument();
-    expect(screen.queryByText("Timbrada")).not.toBeInTheDocument();
+  });
+
+  it("shows Vigente for stamped staff rows (FA10)", () => {
+    renderTable({
+      invoices: [buildInvoice()],
+    });
+
+    expect(screen.getByText("Vigente")).toBeInTheDocument();
+    expect(screen.queryByText("Emitida")).not.toBeInTheDocument();
   });
 
   it("shows configured label for stamping status (not raw enum)", () => {
@@ -160,6 +157,7 @@ describe("FinanceInvoiceListTable", () => {
           folio: 7,
           status: "stamping",
           balanceDue: 0,
+          pueCollection: null,
         }),
       ],
     });
@@ -168,28 +166,7 @@ describe("FinanceInvoiceListTable", () => {
     expect(screen.queryByText(/^stamping$/)).not.toBeInTheDocument();
   });
 
-  it("shows payment method as muted secondary text, not a Badge (D4)", () => {
-    renderTable({
-      invoices: [
-        buildInvoice({ paymentMethod: "PPD" }),
-        buildInvoice({
-          id: "inv-2",
-          folio: 2,
-          paymentMethod: "PUE",
-        }),
-      ],
-    });
-
-    const credit = screen.getByText("A crédito");
-    const cash = screen.getByText("De contado");
-    expect(credit).toBeInTheDocument();
-    expect(cash).toBeInTheDocument();
-    // Método de pago ya no va en Badge outline; solo texto L2.
-    expect(credit.closest(".rounded-md")).toBeNull();
-    expect(cash.closest(".rounded-md")).toBeNull();
-  });
-
-  it("shows Enviada as L2 text when dispatchSentAt is set on stamped rows", () => {
+  it("shows Enviada when dispatchSentAt is set on stamped rows", () => {
     renderTable({
       invoices: [
         buildInvoice({
@@ -198,19 +175,11 @@ describe("FinanceInvoiceListTable", () => {
       ],
     });
 
-    expect(screen.getByText("Enviada")).toBeInTheDocument();
-    expect(screen.getByText("Emitida")).toBeInTheDocument();
+    expect(screen.getByText(/Enviada/)).toBeInTheDocument();
+    expect(screen.getByText("Vigente")).toBeInTheDocument();
   });
 
-  it("shows No enviada as L2 text for stamped rows without dispatchSentAt", () => {
-    renderTable({
-      invoices: [buildInvoice({ dispatchSentAt: null })],
-    });
-
-    expect(screen.getByText("No enviada")).toBeInTheDocument();
-  });
-
-  it("shows Envío auto falló as L2 text without a second dispatch badge (D2)", () => {
+  it("shows Envío falló without No enviada when auto-dispatch failed", () => {
     renderTable({
       invoices: [
         buildInvoice({
@@ -220,26 +189,7 @@ describe("FinanceInvoiceListTable", () => {
       ],
     });
 
-    expect(screen.getByText("Envío auto falló")).toBeInTheDocument();
-    expect(screen.queryByText("No enviada")).not.toBeInTheDocument();
-    expect(screen.getByText("Emitida")).toBeInTheDocument();
-  });
-
-  it("hides dispatch L2 for non-stamped staff rows (D3)", () => {
-    renderTable({
-      invoices: [
-        buildInvoice({ status: "draft", dispatchSentAt: null }),
-        buildInvoice({
-          id: "inv-2",
-          folio: 2,
-          status: "cancelled",
-          dispatchSentAt: null,
-        }),
-      ],
-    });
-
-    expect(screen.queryByText("No enviada")).not.toBeInTheDocument();
-    expect(screen.queryByText("Enviada")).not.toBeInTheDocument();
-    expect(screen.queryByText("Envío auto falló")).not.toBeInTheDocument();
+    expect(screen.getByText("Envío falló")).toBeInTheDocument();
+    expect(screen.queryByText("Sin enviar")).not.toBeInTheDocument();
   });
 });

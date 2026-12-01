@@ -634,6 +634,8 @@ export const financeCopy = {
   },
   invoices: {
     title: "Facturas",
+    description:
+      "Facturas timbradas y borradores. Para facturar un viaje, empieza en Por facturar.",
     searchPlaceholder: "Cliente, RFC o serie-folio",
     searchPlaceholderClient: "Serie-folio",
     searchAriaLabel: "Buscar facturas por cliente, RFC o serie-folio",
@@ -656,23 +658,23 @@ export const financeCopy = {
     },
     entityLabelPlural: "facturas",
     kpi: {
-      stamped: { label: "Emitidas", description: "facturas" },
+      stamped: { label: "Vigentes", description: "facturas" },
       draft: {
         label: "Borradores",
         description: "incluye en timbrado",
       },
       cancellationPending: {
-        label: "Cancelación en proceso",
+        label: "En cancelación",
         description: "facturas",
       },
       cancelled: { label: "Canceladas", description: "facturas" },
     },
-    /** Labels operativos staff (alineados al portal; D7). */
+    /** Labels operativos staff (FA10 — Vigente). */
     statusLabels: {
       draft: "Borrador",
       stamping: "Timbrando…",
-      stamped: "Emitida",
-      cancellation_pending: "Cancelación en proceso",
+      stamped: "Vigente",
+      cancellation_pending: "En cancelación",
       cancelled: "Cancelada",
     },
     /** Labels del portal client (consulta). */
@@ -684,67 +686,146 @@ export const financeCopy = {
       cancelled: "Cancelada",
     },
     table: {
-      folio: "Folio",
+      folio: "Factura",
       client: "Cliente",
-      date: "Fecha",
+      date: "Emisión",
       method: "Cómo se cobra",
-      total: "Total",
-      balance: "Por cobrar",
+      total: "Total (MXN)",
+      balance: "Cobro (MXN)",
       settled: "Pagado",
-      settledPue: "Liquidada",
+      /** @deprecated X23 — no usar en listado staff. */
+      settledPue: "Cobrada",
       trips: "Viajes",
       tripsClient: "Envíos",
       dispatch: "Envío",
       status: "Estado",
       paid: "Pagado",
+      actions: "Acciones",
+    },
+    cobro: {
+      methodPpd: "PPD",
+      methodPue: "PUE",
+      collected: "Cobrada",
+      dueAmount: (amount: string) => `Por cobrar ${amount}`,
+      dueUntil: (amount: string, until: string) =>
+        `Por cobrar ${amount} · hasta ${until}`,
+      filterLabel: "Cómo se cobra",
+      filterPueSinCobro: "PUE sin cobro",
+      filterAll: "Todas",
+      chipPueSinCobro: "Cómo se cobra: PUE sin cobro",
+    },
+    tipo: {
+      primary: "Flete · Carta Porte",
+      accessory: "Servicios adicionales",
+      falseTrip: "Viaje en falso",
+      splitShare: (percent: number | null | undefined) =>
+        percent == null
+          ? "Porción del flete"
+          : `Porción del flete · ${percent} %`,
+      none: null,
+    },
+    attention: {
+      stampFailed: "No se timbró",
+      stampingNoResponse: "El PAC no respondió",
+      consultPac: "Consultar en el PAC",
+      correct: "Corregir",
+      substitutePpd: "Sustituir por PPD",
+      rowHint: "Cada fila dice qué pasó y trae su acción.",
+    },
+    batchSend: {
+      selected: (count: number) =>
+        count === 1 ? "1 factura sin enviar" : `${count} facturas sin enviar`,
+      hint: "Se envía PDF y XML a los correos de facturación del cliente",
+      clear: "Quitar selección",
+      send: "Enviar al cliente",
+      selectInvoice: (folio: string) => `Seleccionar ${folio}`,
+    },
+    readiness: {
+      askAdmin: "Pide a un administrador",
+      viewPlan: "Ver Tu plan",
+      viewUsage: "Ver consumo",
+      goBillingSettings: "Ir a Datos para facturar",
+      stampsRemaining: (remaining: number, included: number) =>
+        `Te quedan ${remaining} de ${included} timbres este mes`,
+      stampsRemainingBody:
+        "Si se agotan, sigues timbrando y el excedente se suma al estimado del mes.",
+      cannotStampTitle: "No puedes timbrar",
+      cannotStampBody:
+        "Falta preparación o la bolsa de timbres bloquea el timbrado. Resuelve el aviso para continuar.",
+      certificateExpiring: (days: number) =>
+        `El sello vence en ${days} días`,
+      certificateExpired: "El sello está vencido",
+      certificateMissing: "Falta el sello digital (CSD)",
+      identityPending: "Faltan datos de identidad del emisor",
+      numberingPending: "Falta la numeración de facturas",
+      finkokBlocked: "El RFC emisor no está listo ante el timbrador",
+      pacFail: "No hay conexión con el timbrador",
+      stampsBlocked: "La bolsa de timbres bloquea el timbrado",
     },
     fromTripCta: {
       label: "Facturar desde viaje",
       tooltip:
         "Abre el listado de viajes para generar una factura desde un viaje con facturación disponible",
       emptyDescription:
-        "Aún no hay facturas emitidas. Factura desde un viaje elegible en Viajes o abre Por facturar cuando tengas candidatos.",
+        "Aún no hay facturas. Factura desde un viaje elegible en Viajes o abre Por facturar cuando tengas candidatos.",
     },
     newInvoiceCta: {
       label: "Nueva factura",
       tooltip: "Selecciona un viaje facturable para generar una nueva factura",
       emptyDescription:
-        "Aún no hay facturas emitidas. Elige un viaje elegible con Nueva factura o abre Por facturar cuando tengas candidatos.",
+        "Aún no hay facturas. Elige un viaje elegible con Nueva factura o abre Por facturar cuando tengas candidatos.",
     },
     workbench: {
-      bucketsAriaLabel: "Estado de facturas",
+      bucketsAriaLabel: "Tareas de facturas",
+      bucketLabels: {
+        requires_attention: "Requieren atención",
+        drafts: "Borradores",
+        unsent: "Sin enviar",
+        vigentes: "Vigentes",
+        cancellation_pending: "En cancelación",
+        cancelled: "Canceladas",
+      },
       bucketDescriptions: {
-        draft: "Pendientes de timbrar",
-        stamping: "En proceso con el PAC",
-        stamped: "Vigentes timbradas",
-        cancellation_pending: "Esperando respuesta del SAT",
-        cancelled: "Historial canceladas",
+        requires_attention: "no se timbró · sin respuesta · PUE sin cobro",
+        drafts: "Pendientes de timbrar",
+        unsent: "Timbradas sin correo al cliente",
+        vigentes: "Facturas vigentes",
+        cancellation_pending: "esperan al receptor",
+        cancelled: "historial",
       },
       relatedConfig: {
-        label: "Viajes por facturar",
+        label: "Por facturar",
         description: "Cola de candidatos fiscales sin factura emitida.",
       },
+      goDispatch: "Envíos",
     },
   },
   invoiceable: {
-    title: "Viajes por facturar",
+    title: "Por facturar",
     description:
-      "Candidatos fiscales sin factura pendiente de emitir. Pueden incluir viajes Programados elegibles (pre-salida); «Facturar» aparece cuando la operación y los datos SAT lo permiten. Si falta ruta, cargas o el flete está prorrateado, abre el viaje.",
+      "Viajes completados con facturas por emitir, agrupados por cliente. Cada fila es una factura: flete, porción o servicios adicionales.",
     /** Contador: receptor de la primera factura del viaje (D6). Elegibles desde Programado (D1). */
     descriptionAccountant:
       "Esta cola es la primera factura del viaje: el aviso «Pendiente de facturar» de operación. Puedes facturar desde Programado cuando el viaje es elegible; no hace falta esperar a Completado. Si te pidieron revisar una factura ya emitida, no es esta cola: ve a Viajes → Atención fiscal.",
-    searchPlaceholder: "Folio de viaje, cliente o ruta",
-    searchAriaLabel: "Buscar por folio de viaje, cliente o ruta",
-    entityLabelPlural: "viajes por facturar",
+    searchPlaceholder: "Cliente o RFC",
+    searchAriaLabel: "Buscar por cliente o RFC",
+    entityLabelPlural: "facturas por emitir",
     invoiceAction: "Facturar",
+    invoicePortionAction: "Facturar porción",
+    askOperations: "Pide a operación",
     goToTripInvoicing: "Ir a facturación del viaje",
     noClient: "Sin cliente",
+    groupMeta: (invoiceCount: number) =>
+      invoiceCount === 1
+        ? "1 factura por emitir"
+        : `${invoiceCount} facturas por emitir`,
     table: {
       trip: "Viaje",
       client: "Cliente",
       route: "Ruta",
       departure: "Salida programada",
-      baseRate: "Importe del viaje",
+      baseRate: "Importe",
+      invoiceType: "Tipo de factura",
       empty: "No hay viajes por facturar.",
       falseTripChip: "Viaje en falso",
       splitShareChip: "Flete prorrateado",
@@ -774,16 +855,15 @@ export const financeCopy = {
     workbench: {
       bucketsAriaLabel: "Etapas de la cola de facturación",
       buckets: {
-        ready: "Listos para facturar",
+        ready: "Listas para facturar",
         proration_pending: "Prorrateo pendiente",
-        blocked: "Bloqueados",
+        blocked: "Faltan datos",
       },
       bucketDescriptions: {
         ready: "CTA Facturar disponible desde Finanzas",
         proration_pending:
           "Porciones de prorrateo listas para facturar en el viaje",
-        blocked:
-          "Completa ruta, cargas o datos SAT (incluye prorrateo aún no listo)",
+        blocked: "domicilio o cargas",
         /** Contador: escala a operación, no «completa ruta» (D7). */
         blockedAccountant:
           "Pide a operación completar ruta, cargas o datos SAT. Tú no los completas desde aquí.",

@@ -66,6 +66,30 @@ vi.mock("@features/invoicing", async (importOriginal) => {
     canShowInvoiceFromTripCta: (...args: unknown[]) =>
       mockCanShowInvoiceFromTripCta(...args),
     InvoiceBulkDownloadSheet: () => null,
+    useStampingReadiness: () => ({
+      data: {
+        preparation: {
+          identity: "ready",
+          certificate: "ready",
+          certificateDaysRemaining: 120,
+          numbering: "ready",
+          finkokEmitter: "ready",
+          pacPing: "ok",
+        },
+        stamps: {
+          included: 420,
+          used: 382,
+          overage: 0,
+          prepaidRemaining: 0,
+          periodEnd: "2026-11-30",
+          blocksStamping: false,
+        },
+        canStamp: true,
+        blockReasons: [],
+      },
+      isLoading: false,
+      isError: false,
+    }),
   };
 });
 
@@ -243,7 +267,7 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("muestra buckets de estado y buscar en el workbench", () => {
+  it("muestra buckets por tarea y buscar en el workbench", () => {
     renderPage("admin");
 
     expect(
@@ -253,7 +277,18 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("tab", {
-        name: new RegExp(financeCopy.invoices.statusLabels.draft, "i"),
+        name: new RegExp(
+          financeCopy.invoices.workbench.bucketLabels.requires_attention,
+          "i",
+        ),
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", {
+        name: new RegExp(
+          financeCopy.invoices.workbench.bucketLabels.vigentes,
+          "i",
+        ),
       }),
     ).toBeInTheDocument();
     expect(
@@ -276,14 +311,14 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
       },
     });
 
-    renderPage("admin", "/finance/invoices?bucket=stamped");
+    renderPage("admin", "/finance/invoices?bucket=vigentes");
 
     // EntityListTable: navegación por Link primario (no useNavigate/onView).
     await user.click(screen.getByRole("link", { name: /A-42/i }));
 
     expect(screen.getByTestId("loc-echo")).toHaveTextContent("/invoices/inv-42");
     expect(screen.getByTestId("loc-echo")).toHaveTextContent(
-      JSON.stringify({ from: "/finance/invoices?bucket=stamped" }),
+      JSON.stringify({ from: "/finance/invoices?bucket=vigentes" }),
     );
   });
 });
