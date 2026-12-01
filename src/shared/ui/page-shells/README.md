@@ -92,7 +92,9 @@ ADR: `design/adr/0091-…` · SDD: `design/sdd/builder-page-shell/`.
 
 ## WorkbenchPageShell (resumen)
 
-Anatomía fija: Header → Awareness strip (buckets) → Toolbar → `renderContent()` → Pagination? → Related config?
+Anatomía fija: Header → Awareness strip (buckets en **pipe** flex 1 fila / scroll-x) → Toolbar → `renderContent()` → Pagination? → Related config?
+
+Selección de bucket: `bg-primary-50` + inset inferior `primary` 3px. Meta bajo el conteo (`description`, opcional `descriptionMono` para montos). Dot `warning`/`destructive` cuando `count > 0`.
 
 ```tsx
 import { WorkbenchPageShell } from "@shared/ui/page-shells";

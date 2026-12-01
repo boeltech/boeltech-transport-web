@@ -287,7 +287,7 @@ export function FinanceInvoicesPage() {
       status: "stamped",
       emailDispatch: "unsent",
       page: 1,
-      limit: 1,
+      limit: FINANCE_INVOICES_PAGE_SIZE,
     },
     { enabled: showWorkbenchBuckets },
   );
@@ -443,6 +443,80 @@ export function FinanceInvoicesPage() {
     cancelledQ.data,
   ]);
 
+  /** P1.3 — meta viva solo con señales/sumas honestas del contrato o página completa. */
+  const bucketMetaById = useMemo(() => {
+    const metaParts = workbenchCopy.bucketMeta;
+    const stampFailedDrafts = (draftQ.data?.data ?? []).filter(
+      (d) => Boolean(d.lastStampError),
+    );
+    const stampingTotal = stampingQ.data?.pagination?.total ?? 0;
+    const pueTotal = pueQ.data?.pagination?.total ?? 0;
+    const attentionParts: string[] = [];
+    if (stampFailedDrafts.length > 0) {
+      attentionParts.push(metaParts.attentionParts.stampFailed);
+    }
+    if (stampingTotal > 0) {
+      attentionParts.push(metaParts.attentionParts.stamping);
+    }
+    if (pueTotal > 0) {
+      attentionParts.push(metaParts.attentionParts.pue);
+    }
+
+    const draftRows = draftQ.data?.data ?? [];
+    const draftApiTotal = draftQ.data?.pagination?.total ?? 0;
+    const draftsPageComplete =
+      draftApiTotal > 0 && draftRows.length === draftApiTotal;
+    const cleanDrafts = draftRows.filter((d) => !d.lastStampError);
+    const draftsAmount =
+      draftsPageComplete && cleanDrafts.length > 0
+        ? cleanDrafts.reduce((sum, inv) => sum + inv.total, 0)
+        : null;
+
+    const unsentRows = unsentQ.data?.data ?? [];
+    const unsentTotal = bucketCounts.unsent;
+    const unsentPageComplete =
+      unsentTotal > 0 && unsentRows.length === unsentTotal;
+    const unsentFailed = unsentRows.filter(
+      (inv) => inv.autoDispatch?.lastItemStatus === "failed",
+    ).length;
+    let unsentMeta: string | undefined;
+    if (unsentFailed > 0) {
+      // Señal real en la página cargada; el remanente solo si la página es completa.
+      unsentMeta = metaParts.unsentFailed(unsentFailed);
+      if (unsentPageComplete) {
+        const pending = Math.max(0, unsentTotal - unsentFailed);
+        if (pending > 0) {
+          unsentMeta = `${unsentMeta} · ${metaParts.unsentPending(pending)}`;
+        }
+      }
+    }
+
+    return {
+      ...(attentionParts.length > 0
+        ? {
+            requires_attention: {
+              text: attentionParts.join(" · "),
+            },
+          }
+        : {}),
+      ...(draftsAmount != null
+        ? {
+            drafts: {
+              text: formatMxCurrency(draftsAmount),
+              mono: true,
+            },
+          }
+        : {}),
+      ...(unsentMeta
+        ? {
+            unsent: {
+              text: unsentMeta,
+            },
+          }
+        : {}),
+    };
+  }, [draftQ.data, stampingQ.data, pueQ.data, unsentQ.data, bucketCounts.unsent]);
+
   const buckets = useMemo(() => {
     if (isClientPortal) {
       if (portalView !== "facturas") return [];
@@ -458,6 +532,7 @@ export function FinanceInvoicesPage() {
       activeBucket,
       onBucketChange: handleBucketChange,
       variant: bucketVariant,
+      metaByBucket: bucketMetaById,
     });
   }, [
     isClientPortal,
@@ -470,7 +545,12 @@ export function FinanceInvoicesPage() {
     activeBucket,
     handleBucketChange,
     bucketVariant,
+    bucketMetaById,
   ]);
+
+  /** Búsqueda / chips — el bucket solo no cuenta como «filtros actuales» (P1.2). */
+  const hasListCriteria =
+    Boolean(filters.search.trim()) || Boolean(cobroFilter);
 
   const portalUnlinked =
     isClientPortal &&
@@ -689,7 +769,7 @@ export function FinanceInvoicesPage() {
             filters.clearAll();
             handleCobroChange("all");
           },
-          hasFilters: filters.hasFilters || Boolean(cobroFilter),
+          hasFilters: hasListCriteria,
           filters:
             !isClientPortal && showAmounts ? (
               <Select
@@ -794,42 +874,89 @@ export function FinanceInvoicesPage() {
           }
 
           if (invoices.length === 0) {
-            return (
-              <EmptyState
-                icon={<FileText className="h-10 w-10 text-muted-foreground" />}
-                title={
-                  isClientPortal ? portalPageCopy.emptyTitle : copy.empty.title
-                }
-                description={
-                  filters.hasFilters || cobroFilter
-                    ? copy.empty.withFilters
-                    : isClientPortal
-                      ? portalPageCopy.emptyBody
-                      : newInvoiceCta.emptyDescription
-                }
-                cta={
-                  isClientPortal
-                    ? {
-                        label: portalPageCopy.emptyTripsCta,
-                        onClick: () => navigate("/trips"),
-                      }
-                    : canInvoiceFromTrip
+            if (isClientPortal) {
+              return (
+                <EmptyState
+                  icon={
+                    <FileText className="h-10 w-10 text-muted-foreground" />
+                  }
+                  title={portalPageCopy.emptyTitle}
+                  description={portalPageCopy.emptyBody}
+                  cta={{
+                    label: portalPageCopy.emptyTripsCta,
+                    onClick: () => navigate("/trips"),
+                  }}
+                />
+              );
+            }
+
+            if (hasListCriteria) {
+              return (
+                <EmptyState
+                  icon={
+                    <FileText className="h-10 w-10 text-muted-foreground" />
+                  }
+                  title={copy.empty.title}
+                  description={copy.empty.withFilters}
+                  cta={
+                    canInvoiceFromTrip
                       ? {
                           label: newInvoiceCta.label,
                           icon: <Plus className="h-4 w-4" />,
                           onClick: () => setPickerOpen(true),
                         }
                       : undefined
-                }
-                secondaryCta={
-                  filters.hasFilters || cobroFilter
+                  }
+                  secondaryCta={{
+                    label: copy.empty.clearFilters,
+                    onClick: () => {
+                      filters.clearAll();
+                      handleCobroChange("all");
+                    },
+                    variant: "outline",
+                  }}
+                />
+              );
+            }
+
+            const bucketEmpty =
+              activeBucket !== "all"
+                ? copy.empty.byBucket[
+                    activeBucket as Exclude<InvoicesWorkbenchBucketId, "all">
+                  ]
+                : null;
+
+            if (bucketEmpty) {
+              return (
+                <EmptyState
+                  icon={
+                    <FileText className="h-10 w-10 text-muted-foreground" />
+                  }
+                  title={bucketEmpty.title}
+                  description={bucketEmpty.description}
+                  cta={
+                    canInvoiceFromTrip
+                      ? {
+                          label: workbenchCopy.goInvoiceableEmpty,
+                          onClick: () => navigate(FINANCE_INVOICEABLE_PATH),
+                        }
+                      : undefined
+                  }
+                />
+              );
+            }
+
+            return (
+              <EmptyState
+                icon={<FileText className="h-10 w-10 text-muted-foreground" />}
+                title={copy.empty.title}
+                description={newInvoiceCta.emptyDescription}
+                cta={
+                  canInvoiceFromTrip
                     ? {
-                        label: copy.empty.clearFilters,
-                        onClick: () => {
-                          filters.clearAll();
-                          handleCobroChange("all");
-                        },
-                        variant: "outline",
+                        label: newInvoiceCta.label,
+                        icon: <Plus className="h-4 w-4" />,
+                        onClick: () => setPickerOpen(true),
                       }
                     : undefined
                 }

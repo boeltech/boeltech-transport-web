@@ -72,4 +72,33 @@ describe("mapInvoicesWorkbenchBuckets", () => {
       "cancelled",
     ]);
   });
+
+  it("usa meta viva mono solo cuando count > 0", () => {
+    const buckets = mapInvoicesWorkbenchBuckets({
+      counts: {
+        requires_attention: 0,
+        drafts: 2,
+        unsent: 0,
+        vigentes: 0,
+        cancellation_pending: 0,
+        cancelled: 0,
+      },
+      activeBucket: "drafts",
+      onBucketChange: vi.fn(),
+      metaByBucket: {
+        drafts: { text: "$1,160.00", mono: true },
+        requires_attention: { text: "no se timbró" },
+      },
+    });
+
+    const drafts = buckets.find((b) => b.id === "drafts");
+    expect(drafts?.description).toBe("$1,160.00");
+    expect(drafts?.descriptionMono).toBe(true);
+
+    const attention = buckets.find((b) => b.id === "requires_attention");
+    expect(attention?.description).toBe(
+      "no se timbró · sin respuesta · PUE sin cobro",
+    );
+    expect(attention?.descriptionMono).toBe(false);
+  });
 });

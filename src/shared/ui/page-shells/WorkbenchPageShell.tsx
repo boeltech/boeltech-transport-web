@@ -46,8 +46,13 @@ export interface WorkbenchBucket {
   isActive: boolean;
   onClick: () => void;
   tone?: WorkbenchBucketTone;
-  /** Helper bajo el label (estilo scorecard). */
+  /**
+   * Meta bajo el conteo (monto, microcopy viva).
+   * En el pipe Operate va debajo del número, no bajo el label.
+   */
   description?: string;
+  /** Si true, `description` usa `font-mono tabular-nums` (montos). */
+  descriptionMono?: boolean;
   /** Navegación fuera del workbench (registry, hub, otra bandeja). */
   crossLink?: { href: string; label: string };
 }
@@ -189,22 +194,10 @@ function WorkbenchPrimaryActionButton({
   return button;
 }
 
-function bucketCellBorderClass(index: number, total: number): string {
-  const isLast = index === total - 1;
-  return cn(
-    index % 2 === 0 && "border-r border-border",
-    index < 2 && total > 2 && "border-b border-border lg:border-b-0",
-    !isLast && "lg:border-r lg:border-border",
-    index % 2 === 1 && "max-lg:border-r-0",
-  );
-}
-
-function awarenessGridClass(count: number): string {
-  if (count <= 2) return "grid grid-cols-2";
-  if (count === 3) return "grid grid-cols-2 lg:grid-cols-3";
-  if (count === 5) return "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5";
-  return "grid grid-cols-2 lg:grid-cols-4";
-}
+const TONE_DOT_CLASS: Partial<Record<WorkbenchBucketTone, string>> = {
+  warning: "bg-warning",
+  destructive: "bg-destructive",
+};
 
 function WorkbenchAwarenessStrip({
   buckets,
@@ -224,8 +217,9 @@ function WorkbenchAwarenessStrip({
 
   return (
     <section
-      className="overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-sm"
+      className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm"
       aria-label={ariaLabel}
+      data-awareness-layout="pipe"
     >
       {title ? (
         <div className="border-b px-5 py-3 sm:px-6">
@@ -235,56 +229,74 @@ function WorkbenchAwarenessStrip({
           ) : null}
         </div>
       ) : null}
+      {/* Pipe Operate: una franja flex (FA2). Desktop 1440 = 1 fila; angosto = scroll-x. */}
       <div
-        className={awarenessGridClass(buckets.length)}
+        className="flex gap-0.5 overflow-x-auto p-1"
         role="tablist"
         aria-label={ariaLabel}
       >
-        {buckets.map((bucket, index) => {
+        {buckets.map((bucket) => {
           const tone = bucket.tone ?? "default";
+          const showToneDot =
+            bucket.count > 0 &&
+            (tone === "warning" || tone === "destructive");
           const cellClass = cn(
-            "flex flex-col justify-between gap-3 p-4 text-left transition-colors sm:gap-4 sm:p-5",
+            "flex min-w-[7.5rem] flex-1 flex-col gap-0.5 rounded-lg px-3 py-2 text-left transition-colors",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-            bucketCellBorderClass(index, buckets.length),
-            bucket.isActive && "bg-primary/5",
-            !bucket.crossLink && "hover:bg-muted/40",
-            bucket.crossLink && "hover:bg-muted/40",
+            bucket.isActive
+              ? "bg-primary-50 shadow-[inset_0_-3px_0_0_var(--primary)]"
+              : "hover:bg-muted/40",
           );
 
           const body = (
             <>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 space-y-1">
-                  <p className="text-sm font-medium text-muted-foreground">
-                    {bucket.label}
-                  </p>
-                  {bucket.description ? (
-                    <p className="text-xs text-muted-foreground">
-                      {bucket.description}
-                    </p>
-                  ) : null}
-                </div>
+              <div className="flex items-center gap-1.5">
+                {showToneDot ? (
+                  <span
+                    className={cn(
+                      "h-2 w-2 shrink-0 rounded-full",
+                      TONE_DOT_CLASS[tone],
+                    )}
+                    aria-hidden
+                  />
+                ) : null}
+                <p
+                  className={cn(
+                    "min-w-0 truncate text-xs font-medium text-muted-foreground",
+                    bucket.isActive && "text-primary-700",
+                  )}
+                >
+                  {bucket.label}
+                </p>
                 {bucket.crossLink ? (
                   <ArrowUpRight
-                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                    className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground"
                     aria-hidden
                   />
                 ) : null}
               </div>
-              <div className="space-y-1">
-                {bucketsLoading ? (
-                  <Skeleton className="h-8 w-16" />
-                ) : (
-                  <p
-                    className={cn(
-                      "text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl",
-                      TONE_CLASS[tone],
-                    )}
-                  >
-                    {bucket.count}
-                  </p>
-                )}
-              </div>
+              {bucketsLoading ? (
+                <Skeleton className="h-7 w-12" />
+              ) : (
+                <p
+                  className={cn(
+                    "font-mono text-lg font-bold tabular-nums tracking-tight",
+                    TONE_CLASS[tone],
+                  )}
+                >
+                  {bucket.count}
+                </p>
+              )}
+              {bucket.description ? (
+                <p
+                  className={cn(
+                    "truncate text-[11px] leading-tight text-muted-foreground",
+                    bucket.descriptionMono && "font-mono tabular-nums",
+                  )}
+                >
+                  {bucket.description}
+                </p>
+              ) : null}
             </>
           );
 

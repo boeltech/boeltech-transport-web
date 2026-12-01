@@ -17,6 +17,7 @@ const {
   mockUseFinanceSummary,
   mockUseFinanceInvoicesList,
   mockUseClientInvoicePayments,
+  mockUseFinanceListingFilters,
   mockNavigate,
 } = vi.hoisted(() => ({
   mockUseAuth: vi.fn(),
@@ -29,6 +30,7 @@ const {
   })),
   mockUseFinanceInvoicesList: vi.fn(),
   mockUseClientInvoicePayments: vi.fn(),
+  mockUseFinanceListingFilters: vi.fn(),
   mockNavigate: vi.fn(),
 }));
 
@@ -110,19 +112,24 @@ vi.mock("@features/finance/application", async (importOriginal) => {
     useClientInvoicePayments: (...args: unknown[]) =>
       mockUseClientInvoicePayments(...args),
     useFinanceSummary: () => mockUseFinanceSummary(),
-    useFinanceListingFilters: () => ({
-      search: "",
-      page: 1,
-      filters: { bucket: "" },
-      searchProps: { value: "", onChange: vi.fn(), placeholder: "" },
-      activeChips: [],
-      hasFilters: false,
-      setFilter: vi.fn(),
-      setPage: vi.fn(),
-      clearAll: vi.fn(),
-    }),
+    useFinanceListingFilters: (...args: unknown[]) =>
+      mockUseFinanceListingFilters(...args),
   };
 });
+
+function defaultListingFilters(bucket = "") {
+  return {
+    search: "",
+    page: 1,
+    filters: { bucket },
+    searchProps: { value: "", onChange: vi.fn(), placeholder: "" },
+    activeChips: [],
+    hasFilters: Boolean(bucket),
+    setFilter: vi.fn(),
+    setPage: vi.fn(),
+    clearAll: vi.fn(),
+  };
+}
 
 function emptyListResult() {
   return {
@@ -215,6 +222,7 @@ describe("FinanceInvoicesPage — portal F7", () => {
     mockUseFinanceSummary.mockReturnValue({ data: undefined, isLoading: false });
     mockUseFinanceInvoicesList.mockReturnValue(emptyListResult());
     mockUseClientInvoicePayments.mockReturnValue(emptyPaymentsResult());
+    mockUseFinanceListingFilters.mockReturnValue(defaultListingFilters());
   });
 
   it("titula Mis facturas con tabs Facturas|Pagos y sin Nueva factura", () => {
@@ -282,6 +290,7 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
     });
     mockUseFinanceInvoicesList.mockReturnValue(emptyListResult());
     mockUseClientInvoicePayments.mockReturnValue(emptyPaymentsResult());
+    mockUseFinanceListingFilters.mockReturnValue(defaultListingFilters());
   });
 
   it("usa shell EmptyState, primary Nueva factura y Descarga masiva outline", () => {
@@ -307,6 +316,33 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("empty de bucket vacío ≠ empty de filtros (P1.2)", () => {
+    mockUseFinanceListingFilters.mockReturnValue(
+      defaultListingFilters("requires_attention"),
+    );
+
+    renderPage("admin");
+
+    expect(
+      screen.getByText(
+        financeCopy.invoices.empty.byBucket.requires_attention.title,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(financeCopy.invoices.empty.withFilters),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: financeCopy.invoices.empty.clearFilters,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: financeCopy.invoices.workbench.goInvoiceableEmpty,
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("muestra buckets por tarea y buscar en el workbench", () => {
     renderPage("admin");
 
@@ -315,6 +351,10 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
         name: financeCopy.invoices.workbench.bucketsAriaLabel,
       }),
     ).toBeInTheDocument();
+    const strip = screen.getByRole("tablist", {
+      name: financeCopy.invoices.workbench.bucketsAriaLabel,
+    });
+    expect(strip.closest("[data-awareness-layout='pipe']")).not.toBeNull();
     expect(
       screen.getByRole("tab", {
         name: new RegExp(

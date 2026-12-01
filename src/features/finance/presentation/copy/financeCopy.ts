@@ -706,6 +706,38 @@ export const financeCopy = {
         "No hay resultados con los filtros actuales. Prueba otro criterio o limpia los filtros.",
       clearFilters: "Limpiar filtros",
       noDataClient: "Cuando haya facturas de tus envíos, aparecerán aquí.",
+      /** Cola vacía con bucket activo y sin búsqueda/chips — distinto de empty de filtros. */
+      byBucket: {
+        requires_attention: {
+          title: "Nada requiere atención",
+          description:
+            "Cuando falle un timbrado, falte respuesta del PAC o quede una PUE sin cobro, aparecerá aquí.",
+        },
+        drafts: {
+          title: "Sin borradores",
+          description:
+            "No hay facturas pendientes de timbrar. Abre Por facturar para emitir una nueva.",
+        },
+        unsent: {
+          title: "Todo enviado",
+          description:
+            "No hay facturas timbradas pendientes de correo al cliente.",
+        },
+        vigentes: {
+          title: "Sin facturas vigentes",
+          description:
+            "Cuando timbres facturas, aparecerán en esta cola.",
+        },
+        cancellation_pending: {
+          title: "Nada en cancelación",
+          description:
+            "No hay cancelaciones esperando respuesta del receptor.",
+        },
+        cancelled: {
+          title: "Sin canceladas",
+          description: "El historial de facturas canceladas aparecerá aquí.",
+        },
+      },
     },
     entityLabelPlural: "facturas",
     kpi: {
@@ -876,11 +908,24 @@ export const financeCopy = {
         cancellation_pending: "esperan al receptor",
         cancelled: "historial",
       },
+      /** Microcopy viva de meta (P1.3) — solo con señales reales del listado. */
+      bucketMeta: {
+        attentionParts: {
+          stampFailed: "no se timbró",
+          stamping: "sin respuesta",
+          pue: "PUE sin cobro",
+        },
+        unsentFailed: (failed: number) =>
+          failed === 1 ? "1 envío falló" : `${failed} envíos fallaron`,
+        unsentPending: (pending: number) =>
+          pending === 1 ? "1 sin enviar" : `${pending} sin enviar`,
+      },
       relatedConfig: {
         label: "Por facturar",
         description: "Cola de candidatos fiscales sin factura emitida.",
       },
       goDispatch: "Envíos",
+      goInvoiceableEmpty: "Ir a Por facturar",
     },
   },
   invoiceable: {

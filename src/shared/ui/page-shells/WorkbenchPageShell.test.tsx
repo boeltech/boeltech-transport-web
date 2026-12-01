@@ -212,4 +212,19 @@ describe("WorkbenchPageShell", () => {
 
     expect(screen.getByText("Operadores por liquidar")).toBeInTheDocument();
   });
+
+  it("monta awareness en pipe (una franja) con selección primary-50", () => {
+    renderShell();
+
+    const strip = screen.getByRole("tablist", {
+      name: "Etapas de liquidaciones",
+    });
+    expect(strip.className).toContain("flex");
+    expect(strip.className).not.toContain("grid");
+    expect(strip.closest("[data-awareness-layout='pipe']")).not.toBeNull();
+
+    const active = screen.getByRole("tab", { name: /Pendientes/i });
+    expect(active.className).toContain("bg-primary-50");
+    expect(active.className).toMatch(/inset_0_-3px/);
+  });
 });

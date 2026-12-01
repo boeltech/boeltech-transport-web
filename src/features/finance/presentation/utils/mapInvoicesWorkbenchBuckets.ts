@@ -19,6 +19,11 @@ export type InvoicesTaskBucketCounts = {
 
 export type InvoicesWorkbenchBucketVariant = "task" | "consultation";
 
+export type InvoicesWorkbenchBucketMeta = {
+  text: string;
+  mono?: boolean;
+};
+
 function toneForBucket(
   bucket: Exclude<InvoicesWorkbenchBucketId, "all">,
   count: number,
@@ -37,6 +42,13 @@ export interface MapInvoicesWorkbenchBucketsParams {
   onBucketChange: (bucket: InvoicesWorkbenchBucketId) => void;
   /** F6 / RL5: `consultation` = sin Requieren atención ni Sin enviar. */
   variant?: InvoicesWorkbenchBucketVariant;
+  /**
+   * Meta viva cuando count > 0 (montos / breakdown).
+   * Si falta, se usa el subtítulo estático del copy — sin inventar cifras.
+   */
+  metaByBucket?: Partial<
+    Record<Exclude<InvoicesWorkbenchBucketId, "all">, InvoicesWorkbenchBucketMeta>
+  >;
 }
 
 export function mapInvoicesWorkbenchBuckets({
@@ -44,20 +56,26 @@ export function mapInvoicesWorkbenchBuckets({
   activeBucket,
   onBucketChange,
   variant = "task",
+  metaByBucket,
 }: MapInvoicesWorkbenchBucketsParams): WorkbenchBucket[] {
   const bucketIds =
     variant === "consultation"
       ? INVOICES_WORKBENCH_CONSULTATION_BUCKETS
       : INVOICES_WORKBENCH_TASK_BUCKETS;
 
-  return bucketIds.map((bucket) => ({
-    id: bucket,
-    label: workbenchCopy.bucketLabels[bucket],
-    description: workbenchCopy.bucketDescriptions[bucket],
-    count: counts[bucket],
-    isActive: activeBucket === bucket,
-    onClick: () =>
-      onBucketChange(activeBucket === bucket ? "all" : bucket),
-    tone: toneForBucket(bucket, counts[bucket]),
-  }));
+  return bucketIds.map((bucket) => {
+    const count = counts[bucket];
+    const liveMeta = count > 0 ? metaByBucket?.[bucket] : undefined;
+    return {
+      id: bucket,
+      label: workbenchCopy.bucketLabels[bucket],
+      description: liveMeta?.text ?? workbenchCopy.bucketDescriptions[bucket],
+      descriptionMono: liveMeta?.mono === true,
+      count,
+      isActive: activeBucket === bucket,
+      onClick: () =>
+        onBucketChange(activeBucket === bucket ? "all" : bucket),
+      tone: toneForBucket(bucket, count),
+    };
+  });
 }
