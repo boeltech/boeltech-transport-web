@@ -28,7 +28,19 @@ export const INVOICES_WORKBENCH_TASK_BUCKETS: Exclude<
   "cancelled",
 ];
 
+/**
+ * F6 / RL5 — consulta sin `finance.read` (despachador): sin tareas admin
+ * (Requieren atención · Sin enviar); solo estado documental.
+ */
+export const INVOICES_WORKBENCH_CONSULTATION_BUCKETS: Exclude<
+  InvoicesWorkbenchBucketId,
+  "all" | "requires_attention" | "unsent"
+>[] = ["drafts", "vigentes", "cancellation_pending", "cancelled"];
+
 export const DEFAULT_INVOICES_BUCKET: InvoicesWorkbenchBucketId = "all";
+
+export const DEFAULT_INVOICES_CONSULTATION_BUCKET: InvoicesWorkbenchBucketId =
+  "vigentes";
 
 export function isInvoicesWorkbenchBucket(
   value: string,

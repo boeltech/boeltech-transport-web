@@ -35,7 +35,10 @@ vi.mock("@features/auth", () => ({
 }));
 
 vi.mock("@shared/permissions", () => ({
-  usePermissions: () => ({ hasPermission: mockHasPermission }),
+  usePermissions: () => ({
+    hasPermission: mockHasPermission,
+    hasRole: () => false,
+  }),
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -211,7 +214,7 @@ describe("FinanceInvoicesPage — orientación client", () => {
       }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Descargar CFDI/i }),
+      screen.queryByRole("button", { name: /Descarga masiva/i }),
     ).not.toBeInTheDocument();
   });
 });
@@ -244,7 +247,7 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
     mockUseFinanceInvoicesList.mockReturnValue(emptyListResult());
   });
 
-  it("usa shell EmptyState, primary Nueva factura y Descargar CFDI outline", () => {
+  it("usa shell EmptyState, primary Nueva factura y Descarga masiva outline", () => {
     renderPage("admin");
 
     expect(
@@ -259,7 +262,7 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
       }).length,
     ).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getByRole("button", { name: /Descargar CFDI/i }),
+      screen.getByRole("button", { name: /Descarga masiva/i }),
     ).toBeInTheDocument();
     // No empty local de tabla (celda "No se encontraron…").
     expect(

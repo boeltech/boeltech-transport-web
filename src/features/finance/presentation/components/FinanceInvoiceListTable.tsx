@@ -93,6 +93,11 @@ export interface FinanceInvoiceListTableProps {
   onView: (id: string) => void;
   /** Portal client: oculta Cliente/RFC y Envío; labels de estado entendibles. */
   isClientPortal?: boolean;
+  /**
+   * F6 / X19 · L9: sin `finance.read` (despachador) oculta Total · Cobro · Envío.
+   * Default true.
+   */
+  showAmounts?: boolean;
   /** Bucket Sin enviar: casillas + barra de lote. */
   selectionEnabled?: boolean;
   selectedIds?: ReadonlySet<string>;
@@ -103,6 +108,7 @@ export interface FinanceInvoiceListTableProps {
 
 function buildColumns(opts: {
   isClientPortal: boolean;
+  showAmounts: boolean;
   selectionEnabled: boolean;
   selectedIds: ReadonlySet<string>;
   onToggleSelect?: (invoice: FinanceInvoiceListItem, checked: boolean) => void;
@@ -110,6 +116,7 @@ function buildColumns(opts: {
 }): EntityListColumnDef<FinanceInvoiceListItem>[] {
   const {
     isClientPortal,
+    showAmounts,
     selectionEnabled,
     selectedIds,
     onToggleSelect,
@@ -191,53 +198,60 @@ function buildColumns(opts: {
             : "—"
           : formatDate(invoice.issuedAt),
     },
-    {
-      id: "total",
-      header: copy.table.total,
-      kind: "money",
-      accessor: (invoice) => invoice.total,
-    },
-    {
-      id: "cobro",
-      header: copy.table.balance,
-      kind: "stacked",
-      headerClassName: "text-right",
-      className: "text-right",
-      accessor: (invoice): EntityListStackedValue => {
-        if (invoice.status === "draft" || invoice.status === "stamping") {
-          return {
-            primary: (
-              <span className="text-muted-foreground">
-                {invoice.paymentMethod === "PPD"
-                  ? copy.cobro.methodPpd
-                  : copy.cobro.methodPue}
-              </span>
-            ),
-            secondary: <span className="text-muted-foreground">—</span>,
-          };
-        }
-        const cell = formatInvoiceCobroCell(invoice);
-        return {
-          primary: (
-            <span className="text-muted-foreground text-xs">{cell.method}</span>
-          ),
-          secondary: (
-            <span
-              className={
-                cell.isPueOverdue
-                  ? "font-medium text-destructive"
-                  : "font-medium tabular-nums"
-              }
-            >
-              {cell.primary}
-            </span>
-          ),
-        };
-      },
-    },
   );
 
-  if (!isClientPortal) {
+  if (showAmounts) {
+    columns.push(
+      {
+        id: "total",
+        header: copy.table.total,
+        kind: "money",
+        accessor: (invoice) => invoice.total,
+      },
+      {
+        id: "cobro",
+        header: copy.table.balance,
+        kind: "stacked",
+        headerClassName: "text-right",
+        className: "text-right",
+        accessor: (invoice): EntityListStackedValue => {
+          if (invoice.status === "draft" || invoice.status === "stamping") {
+            return {
+              primary: (
+                <span className="text-muted-foreground">
+                  {invoice.paymentMethod === "PPD"
+                    ? copy.cobro.methodPpd
+                    : copy.cobro.methodPue}
+                </span>
+              ),
+              secondary: <span className="text-muted-foreground">—</span>,
+            };
+          }
+          const cell = formatInvoiceCobroCell(invoice);
+          return {
+            primary: (
+              <span className="text-muted-foreground text-xs">
+                {cell.method}
+              </span>
+            ),
+            secondary: (
+              <span
+                className={
+                  cell.isPueOverdue
+                    ? "font-medium text-destructive"
+                    : "font-medium tabular-nums"
+                }
+              >
+                {cell.primary}
+              </span>
+            ),
+          };
+        },
+      },
+    );
+  }
+
+  if (!isClientPortal && showAmounts) {
     columns.push({
       id: "dispatch",
       header: copy.table.dispatch,
@@ -308,6 +322,7 @@ export function FinanceInvoiceListTable({
   isLoading,
   onView: _onView,
   isClientPortal = false,
+  showAmounts = true,
   selectionEnabled = false,
   selectedIds,
   onToggleSelect,
@@ -319,6 +334,7 @@ export function FinanceInvoiceListTable({
     () =>
       buildColumns({
         isClientPortal,
+        showAmounts,
         selectionEnabled,
         selectedIds: selected,
         onToggleSelect,
@@ -326,6 +342,7 @@ export function FinanceInvoiceListTable({
       }),
     [
       isClientPortal,
+      showAmounts,
       selectionEnabled,
       selected,
       onToggleSelect,

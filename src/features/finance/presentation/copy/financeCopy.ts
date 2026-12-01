@@ -636,6 +636,9 @@ export const financeCopy = {
     title: "Facturas",
     description:
       "Facturas timbradas y borradores. Para facturar un viaje, empieza en Por facturar.",
+    /** F6 / RL5 — despachador (sin finance.read): solo consulta. */
+    descriptionConsultation:
+      "Consulta y descarga. Facturar, enviar y cobrar lo hace administración.",
     searchPlaceholder: "Cliente, RFC o serie-folio",
     searchPlaceholderClient: "Serie-folio",
     searchAriaLabel: "Buscar facturas por cliente, RFC o serie-folio",

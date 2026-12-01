@@ -6,6 +6,7 @@ import { useActiveClients } from "@features/clients/application";
 import { isApiError } from "@shared/api/interceptors/error-handler";
 import { useToast } from "@shared/hooks";
 import { AlertWithIcon } from "@shared/ui/alert";
+import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { Checkbox } from "@shared/ui/checkbox";
 import {
@@ -32,12 +33,13 @@ import {
   SheetTitle,
 } from "@shared/ui/sheet";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
-import { formatDateTime } from "@shared/utils/dateUtils";
+import { formatDate } from "@shared/utils/dateUtils";
 import {
   isInvoiceBulkDownloadActive,
   isInvoiceBulkDownloadReady,
   type InvoiceBulkDownloadCriteria,
   type InvoiceBulkDownloadJob,
+  type InvoiceBulkDownloadPreview,
 } from "@features/invoicing/domain";
 import {
   getBulkDownloadInProgressActiveId,
@@ -45,9 +47,12 @@ import {
   useDownloadInvoiceBulkDownloadPart,
   useInvoiceBulkDownload,
   useInvoiceBulkDownloadPreview,
+  useMyInvoiceBulkDownloads,
 } from "../../application/hooks/useInvoiceBulkDownload";
 import { invoiceBulkDownloadCopy as copy } from "../copy/invoiceBulkDownloadCopy";
 import {
+  formatBulkPeriodLabel,
+  formatPeriodMonthEs,
   getMexicoCityPeriodMonth,
   getPreviousMexicoCityPeriodMonth,
 } from "../utils/invoiceBulkDownloadPeriod";
@@ -109,6 +114,25 @@ function resolveApiErrorMessage(error: unknown): string {
   }
 }
 
+function contentLabel(
+  content: InvoiceBulkDownloadJob["content"] | InvoiceBulkDownloadFormValues["content"],
+): string {
+  return content === "xml"
+    ? copy.recent.contentXml
+    : copy.recent.contentXmlPdf;
+}
+
+function recentRowLabel(
+  job: InvoiceBulkDownloadJob,
+  clientName: string | null,
+): string {
+  return copy.recent.rowLabel(
+    formatBulkPeriodLabel(job.periodFrom, job.periodTo),
+    clientName ?? copy.recent.allClients,
+    contentLabel(job.content),
+  );
+}
+
 export function InvoiceBulkDownloadSheet({
   open,
   onOpenChange,
@@ -128,6 +152,7 @@ export function InvoiceBulkDownloadSheet({
           <InvoiceBulkDownloadSheetBody
             key={initialJobId ?? "form"}
             initialJobId={initialJobId}
+            onClose={() => onOpenChange(false)}
           />
         ) : null}
       </SheetContent>
@@ -137,8 +162,10 @@ export function InvoiceBulkDownloadSheet({
 
 function InvoiceBulkDownloadSheetBody({
   initialJobId = null,
+  onClose,
 }: {
   initialJobId?: string | null;
+  onClose: () => void;
 }) {
   const { toast } = useToast();
   const [sessionJobId, setSessionJobId] = useState<string | null>(null);
@@ -153,7 +180,7 @@ function InvoiceBulkDownloadSheetBody({
     mode: "onChange",
   });
 
-  const { data: clients = [] } = useActiveClients({ enabled: !jobId });
+  const { data: clients = [] } = useActiveClients({ enabled: true });
 
   const watched = useWatch({ control: form.control });
   const parsedForm = invoiceBulkDownloadFormSchema.safeParse(watched);
@@ -183,6 +210,10 @@ function InvoiceBulkDownloadSheetBody({
 
   const jobQuery = useInvoiceBulkDownload(jobId, {
     enabled: Boolean(jobId),
+  });
+
+  const recentQuery = useMyInvoiceBulkDownloads(5, {
+    enabled: !jobId,
   });
 
   const createMutation = useCreateInvoiceBulkDownload();
@@ -296,6 +327,11 @@ function InvoiceBulkDownloadSheetBody({
     );
   }
 
+  const periodHint =
+    periodPreset !== "custom" && periodFrom
+      ? copy.period.monthHint(formatPeriodMonthEs(periodFrom))
+      : null;
+
   return (
     <form onSubmit={onSubmit} className="mt-6 space-y-4">
       {summaryErrors.length > 0 && form.formState.isSubmitted ? (
@@ -307,8 +343,8 @@ function InvoiceBulkDownloadSheetBody({
         <div className="flex flex-wrap gap-2">
           {(
             [
-              ["previous", copy.period.previous],
               ["current", copy.period.current],
+              ["previous", copy.period.previous],
               ["custom", copy.period.custom],
             ] as const
           ).map(([value, label]) => (
@@ -358,13 +394,13 @@ function InvoiceBulkDownloadSheetBody({
               />
             </div>
           </div>
-        ) : (
+        ) : periodHint ? (
+          <p className="text-sm text-muted-foreground">{periodHint}</p>
+        ) : periodFrom && periodTo ? (
           <p className="text-sm text-muted-foreground">
-            {periodFrom === periodTo
-              ? periodFrom
-              : `${periodFrom} – ${periodTo}`}
+            {formatBulkPeriodLabel(periodFrom, periodTo)}
           </p>
-        )}
+        ) : null}
       </fieldset>
 
       <div className="space-y-2">
@@ -396,31 +432,27 @@ function InvoiceBulkDownloadSheetBody({
 
       <fieldset className="space-y-2">
         <Legend>{copy.content.label}</Legend>
-        <div className="flex flex-col gap-2">
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              className="accent-primary"
-              checked={content === "xml_pdf"}
-              onChange={() =>
-                form.setValue("content", "xml_pdf", {
-                  shouldValidate: true,
-                })
-              }
-            />
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={content === "xml_pdf" ? "default" : "outline"}
+            onClick={() =>
+              form.setValue("content", "xml_pdf", { shouldValidate: true })
+            }
+          >
             {copy.content.xmlPdf}
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              className="accent-primary"
-              checked={content === "xml"}
-              onChange={() =>
-                form.setValue("content", "xml", { shouldValidate: true })
-              }
-            />
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={content === "xml" ? "default" : "outline"}
+            onClick={() =>
+              form.setValue("content", "xml", { shouldValidate: true })
+            }
+          >
             {copy.content.xmlOnly}
-          </label>
+          </Button>
         </div>
       </fieldset>
 
@@ -434,7 +466,12 @@ function InvoiceBulkDownloadSheetBody({
               })
             }
           />
-          <span>{copy.includePayments}</span>
+          <span>
+            <span className="font-medium">{copy.includePayments}</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">
+              {copy.includePaymentsHint}
+            </span>
+          </span>
         </label>
         <label className="flex items-start gap-2 text-sm">
           <Checkbox
@@ -449,21 +486,40 @@ function InvoiceBulkDownloadSheetBody({
         </label>
       </div>
 
-      <p className="text-xs text-muted-foreground">{copy.help}</p>
-
       <PreviewBlock
         loading={previewQuery.isFetching && !preview}
         preview={preview}
         empty={previewEmpty}
+        content={content ?? "xml_pdf"}
         error={
           previewQuery.isError
             ? resolveApiErrorMessage(previewQuery.error)
             : null
         }
+        onSwitchToXml={() =>
+          form.setValue("content", "xml", { shouldValidate: true })
+        }
+        onAdjustPeriod={() => applyPreset("custom")}
       />
 
-      <SheetFooter className="gap-2 sm:flex-col">
-        <Button type="submit" disabled={!canPrepare} className="w-full">
+      <RecentDownloads
+        jobs={recentQuery.data ?? []}
+        clients={clients}
+        onOpenJob={(id) => {
+          setFormMode(false);
+          setSessionJobId(id);
+        }}
+        onDownload={(id, part, fileName) => {
+          downloadMutation.mutate({ id, part, fileName });
+        }}
+        downloading={downloadMutation.isPending}
+      />
+
+      <SheetFooter className="gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" onClick={onClose}>
+          {copy.cancel}
+        </Button>
+        <Button type="submit" disabled={!canPrepare}>
           <Download className="mr-2 h-4 w-4" />
           {createMutation.isPending ? "…" : copy.prepare}
         </Button>
@@ -482,14 +538,47 @@ function PreviewBlock({
   loading,
   preview,
   empty,
+  content,
   error,
+  onSwitchToXml,
+  onAdjustPeriod,
 }: {
   loading: boolean;
-  preview: ReturnType<typeof useInvoiceBulkDownloadPreview>["data"];
+  preview: InvoiceBulkDownloadPreview | undefined;
   empty: boolean;
+  content: InvoiceBulkDownloadFormValues["content"];
   error: string | null;
+  onSwitchToXml: () => void;
+  onAdjustPeriod: () => void;
 }) {
   if (error) {
+    const isDisabled = error === copy.error.disabled;
+    const isOutsidePlan = error.startsWith("Tu plan permite");
+    if (isDisabled) {
+      return (
+        <StateCard
+          badge={copy.status.disabledBadge}
+          tone="neutral"
+          title={copy.status.disabledTitle}
+          body={copy.status.disabledBody}
+        />
+      );
+    }
+    if (isOutsidePlan) {
+      return (
+        <StateCard
+          badge={copy.preview.outsidePlanBadge}
+          tone="warning"
+          title={error}
+          body={copy.preview.outsidePlanBody}
+          action={
+            <Button type="button" variant="outline" size="sm" onClick={onAdjustPeriod}>
+              {copy.preview.adjustPeriod}
+            </Button>
+          }
+        />
+      );
+    }
     return <AlertWithIcon variant="destructive" title={error} />;
   }
   if (loading) {
@@ -500,19 +589,182 @@ function PreviewBlock({
   if (!preview) return null;
   if (empty) {
     return (
-      <AlertWithIcon variant="info" title={copy.preview.emptyTitle}>
-        <p className="text-sm">{copy.preview.emptyHint}</p>
-      </AlertWithIcon>
+      <StateCard
+        badge={copy.preview.emptyBadge}
+        tone="neutral"
+        title={copy.preview.emptyTitle}
+        body={copy.preview.emptyHint}
+        action={
+          <Button type="button" variant="outline" size="sm" onClick={onAdjustPeriod}>
+            {copy.preview.emptyCta}
+          </Button>
+        }
+      />
     );
   }
   if (preview.exceedsLimit) {
+    const totalDocs = preview.invoiceCount + preview.paymentCount;
     return (
-      <AlertWithIcon variant="warning" title={copy.preview.exceedsLimit} />
+      <StateCard
+        badge={copy.preview.exceedsBadge}
+        tone="warning"
+        title={copy.preview.exceedsTitle(totalDocs || preview.filesTotal)}
+        body={copy.preview.exceedsBody}
+        action={
+          content === "xml_pdf" ? (
+            <Button type="button" variant="outline" size="sm" onClick={onSwitchToXml}>
+              {copy.preview.switchToXml}
+            </Button>
+          ) : null
+        }
+      />
     );
   }
+
+  const totalDocs = preview.invoiceCount + preview.paymentCount;
   return (
-    <div className="rounded-lg border bg-muted/20 p-3 text-sm">
-      {copy.preview.summary(preview.invoiceCount, preview.paymentCount)}
+    <div className="space-y-2 rounded-lg border bg-muted/20 p-3 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-medium">{copy.preview.heading}</span>
+        <span className="tabular-nums text-muted-foreground">
+          {copy.preview.documents(totalDocs || preview.filesTotal)}
+        </span>
+      </div>
+      <ul className="space-y-1 text-muted-foreground">
+        <li>{copy.preview.invoices(preview.invoiceCount)}</li>
+        <li>{copy.preview.payments(preview.paymentCount)}</li>
+        <li>
+          {content === "xml"
+            ? copy.preview.limitXml(preview.limits.maxDocuments)
+            : copy.preview.limitXmlPdf(preview.limits.maxDocuments)}
+        </li>
+      </ul>
+      <p className="text-xs text-muted-foreground">{copy.help}</p>
+    </div>
+  );
+}
+
+function StateCard({
+  badge,
+  tone,
+  title,
+  body,
+  action,
+}: {
+  badge: string;
+  tone: "info" | "success" | "warning" | "destructive" | "neutral";
+  title: string;
+  body: string;
+  action?: ReactNode;
+}) {
+  const badgeVariant =
+    tone === "success"
+      ? "success"
+      : tone === "warning"
+        ? "warning"
+        : tone === "destructive"
+          ? "destructive"
+          : tone === "info"
+            ? "info"
+            : "neutral";
+
+  return (
+    <div className="space-y-3 rounded-lg border p-3">
+      <Badge variant={badgeVariant} tone="soft" className="font-normal">
+        {badge}
+      </Badge>
+      <div className="space-y-1">
+        <p className="text-sm font-medium">{title}</p>
+        <p className="text-sm text-muted-foreground">{body}</p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function RecentDownloads({
+  jobs,
+  clients,
+  onOpenJob,
+  onDownload,
+  downloading,
+}: {
+  jobs: InvoiceBulkDownloadJob[];
+  clients: { id: string; taxId?: string | null; tradeName?: string | null; legalName?: string | null }[];
+  onOpenJob: (id: string) => void;
+  onDownload: (id: string, part: number, fileName?: string) => void;
+  downloading: boolean;
+}) {
+  const clientNameForRfc = (rfc: string | null): string | null => {
+    if (!rfc) return null;
+    const match = clients.find(
+      (c) => c.taxId?.trim().toUpperCase() === rfc.trim().toUpperCase(),
+    );
+    return match ? match.tradeName || match.legalName || rfc : rfc;
+  };
+
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-medium">{copy.recent.heading}</h3>
+      {jobs.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{copy.recent.empty}</p>
+      ) : (
+        <ul className="space-y-2">
+          {jobs.map((job) => {
+            const label = recentRowLabel(
+              job,
+              clientNameForRfc(job.receiverRfc),
+            );
+            const ready = isInvoiceBulkDownloadReady(job.status);
+            const expired = job.status === "expired";
+            const active = isInvoiceBulkDownloadActive(job.status);
+
+            return (
+              <li
+                key={job.id}
+                className="flex items-center justify-between gap-2 text-sm"
+              >
+                <span className="min-w-0 truncate text-muted-foreground">
+                  {label}
+                  {expired ? (
+                    <span className="ml-1 text-xs">· {copy.recent.expired}</span>
+                  ) : null}
+                </span>
+                {ready && job.parts[0] ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={downloading}
+                    onClick={() =>
+                      onDownload(
+                        job.id,
+                        job.parts[0]!.part,
+                        job.parts[0]!.fileName,
+                      )
+                    }
+                  >
+                    {copy.recent.downloadZip}
+                  </Button>
+                ) : active ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onOpenJob(job.id)}
+                  >
+                    {copy.status.viewInProgress}
+                  </Button>
+                ) : expired ? (
+                  <Badge variant="secondary" className="font-normal">
+                    {copy.recent.expired}
+                  </Badge>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
@@ -536,7 +788,15 @@ function JobStatusPanel({
 }) {
   if (isLoading && !job) {
     return (
-      <p className="mt-6 text-sm text-muted-foreground">{copy.queued}</p>
+      <div className="mt-6 space-y-3">
+        <StateCard
+          badge={copy.status.queuedBadge}
+          tone="info"
+          title={copy.status.queuedTitle}
+          body={copy.status.queuedBody}
+        />
+        <Progress value={5} />
+      </div>
     );
   }
 
@@ -544,10 +804,17 @@ function JobStatusPanel({
     const message = resolveApiErrorMessage(error);
     return (
       <div className="mt-6 space-y-4">
-        <AlertWithIcon variant="destructive" title={message} />
-        <Button type="button" variant="outline" onClick={onRetryForm}>
-          {copy.error.retry}
-        </Button>
+        <StateCard
+          badge={copy.status.failedBadge}
+          tone="destructive"
+          title={copy.status.failedTitle}
+          body={message}
+          action={
+            <Button type="button" onClick={onRetryForm}>
+              {copy.error.retry}
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -557,10 +824,17 @@ function JobStatusPanel({
   if (job.status === "expired") {
     return (
       <div className="mt-6 space-y-4">
-        <AlertWithIcon variant="warning" title={copy.error.expired} />
-        <Button type="button" onClick={onRetryForm}>
-          {copy.newDownload}
-        </Button>
+        <StateCard
+          badge={copy.status.expiredBadge}
+          tone="neutral"
+          title={copy.status.expiredTitle}
+          body={copy.status.expiredBody}
+          action={
+            <Button type="button" variant="outline" onClick={onRetryForm}>
+              {copy.status.retryPrepare}
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -568,17 +842,17 @@ function JobStatusPanel({
   if (job.status === "failed") {
     return (
       <div className="mt-6 space-y-4">
-        <AlertWithIcon
-          variant="destructive"
-          title={copy.statusFailed}
-        >
-          <p className="text-sm">
-            {job.errorMessage || copy.error.generic}
-          </p>
-        </AlertWithIcon>
-        <Button type="button" onClick={onRetryForm}>
-          {copy.error.retry}
-        </Button>
+        <StateCard
+          badge={copy.status.failedBadge}
+          tone="destructive"
+          title={copy.status.failedTitle}
+          body={job.errorMessage || copy.status.failedBody}
+          action={
+            <Button type="button" onClick={onRetryForm}>
+              {copy.error.retry}
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -589,48 +863,88 @@ function JobStatusPanel({
       100,
       Math.round((job.filesDone / total) * 100),
     );
+    const queued = job.status === "queued";
     return (
       <div className="mt-6 space-y-4">
-        <p className="text-sm text-muted-foreground">
-          {job.status === "queued"
-            ? copy.queued
-            : copy.preparing(job.filesDone, job.filesTotal)}
-        </p>
-        <Progress value={job.status === "queued" ? 5 : pct} />
+        <StateCard
+          badge={
+            queued ? copy.status.queuedBadge : copy.status.preparingBadge
+          }
+          tone="info"
+          title={
+            queued
+              ? copy.status.queuedTitle
+              : copy.status.preparingTitle(job.filesDone, job.filesTotal)
+          }
+          body={
+            queued ? copy.status.queuedBody : copy.status.preparingBody
+          }
+        />
+        <Progress value={queued ? 5 : pct} />
       </div>
     );
   }
 
   if (isInvoiceBulkDownloadReady(job.status)) {
-    const parts = job.parts.length > 0 ? job.parts : [{ part: 1, fileName: undefined as string | undefined, bytes: 0, fileCount: 0 }];
+    const parts =
+      job.parts.length > 0
+        ? job.parts
+        : [
+            {
+              part: 1,
+              fileName: undefined as string | undefined,
+              bytes: 0,
+              fileCount: 0,
+            },
+          ];
     const multi = parts.length > 1;
     const okFiles = Math.max(0, job.filesTotal - job.warningsCount);
+    const expiresLabel = job.expiresAt
+      ? formatDate(job.expiresAt)
+      : "—";
+    const periodLabel = formatBulkPeriodLabel(job.periodFrom, job.periodTo);
+    const withObs =
+      job.status === "completed_with_errors" || job.warningsCount > 0;
+    const docs = job.invoiceCount + job.paymentCount || job.filesTotal;
 
     return (
       <div className="mt-6 space-y-4">
-        <AlertWithIcon variant="success" title={copy.statusReady} />
-        {job.status === "completed_with_errors" || job.warningsCount > 0 ? (
-          <AlertWithIcon
-            variant="warning"
-            title={copy.partial(okFiles, job.filesTotal, job.warningsCount)}
-          />
-        ) : null}
-        {job.expiresAt ? (
-          <p className="text-xs text-muted-foreground">
-            {copy.expires(formatDateTime(job.expiresAt))}
-          </p>
-        ) : null}
+        <StateCard
+          badge={
+            withObs
+              ? copy.status.observationsBadge
+              : copy.status.readyBadge
+          }
+          tone={withObs ? "warning" : "success"}
+          title={
+            multi
+              ? copy.status.readyPartsTitle(parts.length)
+              : copy.status.readyTitle
+          }
+          body={
+            withObs
+              ? copy.status.observationsBody(
+                  okFiles,
+                  job.filesTotal,
+                  job.warningsCount,
+                )
+              : multi
+                ? copy.status.readyPartsBody(expiresLabel)
+                : copy.status.readyBody(periodLabel, docs, expiresLabel)
+          }
+        />
         <div className="flex flex-col gap-2">
           {parts.map((part) => (
             <Button
               key={part.part}
               type="button"
+              variant={multi ? "outline" : "default"}
               disabled={downloading}
               onClick={() => onDownload(part.part, part.fileName)}
             >
               <Download className="mr-2 h-4 w-4" />
               {multi
-                ? copy.downloadPart(part.part, parts.length)
+                ? copy.status.readyPart(part.part, parts.length)
                 : copy.downloadZip}
             </Button>
           ))}

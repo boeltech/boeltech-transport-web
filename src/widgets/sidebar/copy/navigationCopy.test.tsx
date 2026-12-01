@@ -143,22 +143,17 @@ describe("navigationConfig", () => {
       "finance-invoiceable",
       "finance-invoices",
       "finance-dispatch",
-      "finance-dispatch-period",
     ]);
     expect(billing?.items.map((item) => item.label)).toEqual([
       "Por facturar",
       "Facturas",
       "Envíos",
-      "Correo del periodo",
     ]);
-    expect(navigationCopy.item.financeDispatchPeriod).toBe("Correo del periodo");
     const dispatch = billing?.items.find((i) => i.id === "finance-dispatch");
-    const period = billing?.items.find(
-      (i) => i.id === "finance-dispatch-period",
-    );
-    expect(dispatch?.exactPath).toBe(true);
-    expect(period?.path).toBe("/finance/dispatch/period");
-    expect(period?.activePathPrefixes).toEqual(["/finance/dispatch/*"]);
+    expect(dispatch?.activePathPrefixes).toEqual(["/finance/dispatch"]);
+    expect(
+      billing?.items.some((i) => i.id === "finance-dispatch-period"),
+    ).toBe(false);
 
     expect(collections?.title).toBe("Cobranza");
     expect(collections?.items.map((item) => item.id)).toEqual([

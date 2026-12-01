@@ -1,5 +1,6 @@
 import type { WorkbenchBucket, WorkbenchBucketTone } from "@shared/ui/page-shells";
 import {
+  INVOICES_WORKBENCH_CONSULTATION_BUCKETS,
   INVOICES_WORKBENCH_TASK_BUCKETS,
   type InvoicesWorkbenchBucketId,
 } from "../config/invoicesWorkbenchConfig";
@@ -15,6 +16,8 @@ export type InvoicesTaskBucketCounts = {
   cancellation_pending: number;
   cancelled: number;
 };
+
+export type InvoicesWorkbenchBucketVariant = "task" | "consultation";
 
 function toneForBucket(
   bucket: Exclude<InvoicesWorkbenchBucketId, "all">,
@@ -32,14 +35,22 @@ export interface MapInvoicesWorkbenchBucketsParams {
   counts: InvoicesTaskBucketCounts;
   activeBucket: InvoicesWorkbenchBucketId;
   onBucketChange: (bucket: InvoicesWorkbenchBucketId) => void;
+  /** F6 / RL5: `consultation` = sin Requieren atención ni Sin enviar. */
+  variant?: InvoicesWorkbenchBucketVariant;
 }
 
 export function mapInvoicesWorkbenchBuckets({
   counts,
   activeBucket,
   onBucketChange,
+  variant = "task",
 }: MapInvoicesWorkbenchBucketsParams): WorkbenchBucket[] {
-  return INVOICES_WORKBENCH_TASK_BUCKETS.map((bucket) => ({
+  const bucketIds =
+    variant === "consultation"
+      ? INVOICES_WORKBENCH_CONSULTATION_BUCKETS
+      : INVOICES_WORKBENCH_TASK_BUCKETS;
+
+  return bucketIds.map((bucket) => ({
     id: bucket,
     label: workbenchCopy.bucketLabels[bucket],
     description: workbenchCopy.bucketDescriptions[bucket],

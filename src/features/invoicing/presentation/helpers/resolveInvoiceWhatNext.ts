@@ -49,6 +49,11 @@ export interface InvoiceWhatNext {
   readonly body: string;
   readonly action: InvoiceWhatNextAction;
   readonly ctaLabel: string | null;
+  /**
+   * F6 / RL2: cuando el CTA es de otro rol, copy bajo el cuerpo
+   * («Lo hace un gerente o administrador»).
+   */
+  readonly ownerHint?: string | null;
   /** Prefill cancel motivo 03 cuando el camino es falso/post-cancel. */
   readonly cancelCodeDefault?: "03";
   /** Prefill Sustituir PUE→PPD. */
@@ -60,6 +65,8 @@ export interface ResolveInvoiceWhatNextInput {
   readonly canExecute: boolean;
   readonly canAdminManagerFiscal: boolean;
   readonly canEditDraft: boolean;
+  /** F6 / X19: sin finance.read no citar montos en el cuerpo. */
+  readonly showAmounts?: boolean;
   readonly showFalseTripCancel: boolean;
   readonly falseTripCancelBlocked: boolean;
   readonly showPostCancelCancel: boolean;
@@ -116,11 +123,14 @@ export function resolveInvoiceWhatNext(
 
   // 1c — borrador listo
   if (invoice.status === "draft") {
+    const showAmounts = input.showAmounts !== false;
     return {
       kind: "stamp",
       tone: "default",
       title: copy.stampTitle,
-      body: copy.stampBody(formatMxCurrency(invoice.total)),
+      body: showAmounts
+        ? copy.stampBody(formatMxCurrency(invoice.total))
+        : "Pasó «Antes de timbrar».",
       action: input.canExecute ? "stamp" : "none",
       ctaLabel: input.canExecute ? copy.stampCta : null,
     };
@@ -131,13 +141,15 @@ export function resolveInvoiceWhatNext(
     input.showSubstitutionCancelPendingOriginal &&
     invoice.status === "stamped"
   ) {
+    const owns = input.canAdminManagerFiscal;
     return {
       kind: "resume_substitution_cancel",
       tone: "warning",
       title: copy.resumeCancelTitle,
       body: copy.resumeCancelBody,
-      action: input.canAdminManagerFiscal ? "resume_cancel" : "none",
-      ctaLabel: input.canAdminManagerFiscal ? copy.resumeCancelCta : null,
+      action: owns ? "resume_cancel" : "none",
+      ctaLabel: owns ? copy.resumeCancelCta : null,
+      ownerHint: owns ? null : copy.ownerHintAdminManager,
     };
   }
 
@@ -184,15 +196,19 @@ export function resolveInvoiceWhatNext(
         ctaLabel: null,
       };
     }
-    return {
-      kind: "cancel_operation",
-      tone: "warning",
-      title: copy.cancelOpTitle,
-      body: copy.cancelOpBody,
-      action: input.canAdminManagerFiscal ? "cancel" : "none",
-      ctaLabel: input.canAdminManagerFiscal ? copy.cancelOpCta : null,
-      cancelCodeDefault: "03",
-    };
+    {
+      const owns = input.canAdminManagerFiscal;
+      return {
+        kind: "cancel_operation",
+        tone: "warning",
+        title: copy.cancelOpTitle,
+        body: copy.cancelOpBody,
+        action: owns ? "cancel" : "none",
+        ctaLabel: owns ? copy.cancelOpCta : null,
+        ownerHint: owns ? null : copy.ownerHintAdminManager,
+        cancelCodeDefault: "03",
+      };
+    }
   }
 
   // 4b — PUE sin cobro tras el mes (rojo · Sustituir por PPD)
@@ -201,26 +217,30 @@ export function resolveInvoiceWhatNext(
     invoice.status === "stamped" &&
     pue?.phase === "overdue_unpaid"
   ) {
+    const owns = input.canAdminManagerFiscal;
     return {
       kind: "pue_overdue_substitute",
       tone: "critical",
       title: copy.pueOverdueTitle,
       body: copy.pueOverdueBody(deadlineLabel(pue.deadline)),
-      action: input.canAdminManagerFiscal ? "substitute" : "none",
-      ctaLabel: input.canAdminManagerFiscal ? copy.pueOverdueCta : null,
+      action: owns ? "substitute" : "none",
+      ctaLabel: owns ? copy.pueOverdueCta : null,
+      ownerHint: owns ? null : copy.ownerHintAdminManager,
       substitutePueToPpd: true,
     };
   }
 
   // 5 — atención fiscal mid-trip
   if (input.showTripFiscalAttention) {
+    const owns = input.canAdminManagerFiscal;
     return {
       kind: "fiscal_attention_substitute",
       tone: "warning",
       title: copy.fiscalAttentionTitle,
-      body: copy.fiscalAttentionBody,
-      action: input.canAdminManagerFiscal ? "substitute" : "none",
-      ctaLabel: input.canAdminManagerFiscal ? copy.fiscalAttentionCta : null,
+      // Body owned ya incluye «lo hace un gerente…»; no duplicar ownerHint.
+      body: owns ? copy.fiscalAttentionBody : copy.fiscalAttentionBodyOwned,
+      action: owns ? "substitute" : "none",
+      ctaLabel: owns ? copy.fiscalAttentionCta : null,
     };
   }
 

@@ -90,19 +90,12 @@ describe("findActiveNavItem", () => {
     ).toBe("finance-approvals");
   });
 
-  it("splits Envíos puntual vs Correo del periodo (exact + descendants /*)", () => {
-    const dispatchExact: NavItem = {
+  it("activa Envíos en workbench, periodo y detalle de lista (RL6)", () => {
+    const dispatchUnified: NavItem = {
       ...dispatch,
-      exactPath: true,
+      activePathPrefixes: ["/finance/dispatch"],
     };
-    const dispatchPeriod: NavItem = {
-      id: "finance-dispatch-period",
-      label: "Correo del periodo",
-      path: "/finance/dispatch/period",
-      icon: Circle,
-      activePathPrefixes: ["/finance/dispatch/*"],
-    };
-    const items = [hub, dispatchExact, dispatchPeriod];
+    const items = [hub, dispatchUnified];
 
     expect(findActiveNavItem("/finance/dispatch", items, "")?.id).toBe(
       "finance-dispatch",
@@ -112,10 +105,10 @@ describe("findActiveNavItem", () => {
     ).toBe("finance-dispatch");
     expect(
       findActiveNavItem("/finance/dispatch/period", items, "")?.id,
-    ).toBe("finance-dispatch-period");
+    ).toBe("finance-dispatch");
     expect(
       findActiveNavItem("/finance/dispatch/run-1", items, "")?.id,
-    ).toBe("finance-dispatch-period");
+    ).toBe("finance-dispatch");
   });
 
   it("does not mark Cartera active on nested finance routes", () => {
@@ -206,7 +199,6 @@ describe("filterNavigation", () => {
       "finance-invoiceable",
       "finance-invoices",
       "finance-dispatch",
-      "finance-dispatch-period",
     ]);
 
     const collectionsGroup = filtered.find((g) => g.id === "collections");

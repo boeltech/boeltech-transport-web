@@ -43,7 +43,6 @@ import {
   UsersRound,
   ClipboardCheck,
   Mail,
-  CalendarRange,
   Banknote,
   FileWarning,
   HandCoins,
@@ -219,20 +218,11 @@ export const navigationConfig: NavGroup[] = [
         path: "/finance/dispatch",
         icon: Mail,
         roles: [ROLES.ADMIN, ROLES.MANAGER, ROLES.ACCOUNTANT],
-        /** Solo workbench puntual (exacto / ?tab=); hijos van a Correo del periodo. */
-        exactPath: true,
-      },
-      {
-        id: "finance-dispatch-period",
-        label: copy.item.financeDispatchPeriod,
-        path: "/finance/dispatch/period",
-        icon: CalendarRange,
-        roles: [ROLES.ADMIN, ROLES.MANAGER, ROLES.ACCOUNTANT],
         /**
-         * Listado period + detalle `/finance/dispatch/:uuid`.
-         * `/*` = solo descendientes (no el exacto Envíos).
+         * F6 / RL6 · X20: Correo del periodo deja de ser entrada propia;
+         * vive como bucket dentro de Envíos (EN6).
          */
-        activePathPrefixes: ["/finance/dispatch/*"],
+        activePathPrefixes: ["/finance/dispatch"],
       },
     ],
   },

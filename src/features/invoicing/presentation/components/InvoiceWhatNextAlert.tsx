@@ -64,6 +64,9 @@ export function InvoiceWhatNextAlert({
       }
     >
       <p>{whatNext.body}</p>
+      {!showCta && whatNext.ownerHint ? (
+        <p className="mt-1 text-sm text-muted-foreground">{whatNext.ownerHint}</p>
+      ) : null}
     </DetailAlertCard>
   );
 }

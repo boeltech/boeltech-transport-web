@@ -212,8 +212,12 @@ describe("InvoiceDetailPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
-    mockHasPermission.mockReturnValue(false);
     mockUseRole.mockReturnValue("accountant");
+    // F6 / X19: montos con finance.read (contador lo tiene en RBAC).
+    mockHasPermission.mockImplementation(
+      (resource?: string, action?: string) =>
+        resource === "finance" && action === "read",
+    );
     refetchMock.mockResolvedValue(undefined);
     useTripMock.mockReturnValue({ data: undefined });
     useInvoiceMock.mockReturnValue({
@@ -1036,13 +1040,14 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.getByText("Revisión de facturación pendiente"),
+      screen.getByText(invoicingCopy.detail.whatNext.fiscalAttentionTitle),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /^Sustituir$/i }),
     ).not.toBeInTheDocument();
+    // F6 / RL2: mismo Qué sigue sin CTA; dueño en el cuerpo.
     expect(
-      screen.getByText(/Pide a un gerente cancelar o sustituir/i),
+      screen.getByText(/gerente o administrador/i),
     ).toBeInTheDocument();
   });
 

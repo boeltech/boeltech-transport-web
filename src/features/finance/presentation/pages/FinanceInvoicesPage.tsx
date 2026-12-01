@@ -38,6 +38,7 @@ import { FINANCE_INVOICES_PAGE_SIZE } from "../config/financeInvoiceListConfig";
 import {
   bucketToListFilters,
   DEFAULT_INVOICES_BUCKET,
+  DEFAULT_INVOICES_CONSULTATION_BUCKET,
   isInvoicesWorkbenchBucket,
   type InvoicesWorkbenchBucketId,
 } from "../config/invoicesWorkbenchConfig";
@@ -96,15 +97,26 @@ export function FinanceInvoicesPage() {
   const isClientPortal = isClientPortalRole(user?.role);
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
-  const showWorkbenchBuckets = isFinanceAnalyticsEnabled({
+  const hasFinanceRead = hasPermission("finance", "read");
+  /** F6 / X19: montos y columnas Cobro/Envío solo con finance.read (L9). */
+  const showAmounts = !isClientPortal && hasFinanceRead;
+  /**
+   * Task buckets (Requieren atención · Sin enviar) = finance.read.
+   * Consulta (despachador): Borradores · Vigentes · En cancelación · Canceladas.
+   */
+  const showTaskBuckets = isFinanceAnalyticsEnabled({
     isClientPortal,
-    hasFinanceRead: hasPermission("finance", "read"),
+    hasFinanceRead,
   });
+  const showConsultationBuckets = !isClientPortal && !hasFinanceRead;
+  const showWorkbenchBuckets = showTaskBuckets || showConsultationBuckets;
+  const bucketVariant = showTaskBuckets ? "task" : "consultation";
   const canInvoiceFromTrip =
     !isClientPortal && canShowInvoiceFromTripCta(hasPermission);
   const canBulkDownload =
     !isClientPortal && hasPermission("invoices", "execute");
   const canSend = !isClientPortal && hasPermission("invoices", "execute");
+  const canOpenDispatch = canSend;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [bulkSheetManualOpen, setBulkSheetManualOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
@@ -144,11 +156,23 @@ export function FinanceInvoicesPage() {
     },
   });
 
-  const activeBucket: InvoicesWorkbenchBucketId = isInvoicesWorkbenchBucket(
-    filters.filters.bucket,
-  )
+  const rawBucket = isInvoicesWorkbenchBucket(filters.filters.bucket)
     ? filters.filters.bucket
-    : DEFAULT_INVOICES_BUCKET;
+    : null;
+  const activeBucket: InvoicesWorkbenchBucketId = (() => {
+    if (showConsultationBuckets) {
+      if (
+        rawBucket === "requires_attention" ||
+        rawBucket === "unsent" ||
+        rawBucket == null ||
+        rawBucket === "all"
+      ) {
+        return DEFAULT_INVOICES_CONSULTATION_BUCKET;
+      }
+      return rawBucket;
+    }
+    return rawBucket ?? DEFAULT_INVOICES_BUCKET;
+  })();
 
   const bucketFilters = bucketToListFilters(activeBucket);
   const listFilters: FinanceInvoiceListFilters = {
@@ -336,9 +360,16 @@ export function FinanceInvoicesPage() {
             counts: bucketCounts,
             activeBucket,
             onBucketChange: handleBucketChange,
+            variant: bucketVariant,
           })
         : [],
-    [showWorkbenchBuckets, bucketCounts, activeBucket, handleBucketChange],
+    [
+      showWorkbenchBuckets,
+      bucketCounts,
+      activeBucket,
+      handleBucketChange,
+      bucketVariant,
+    ],
   );
 
   const handleView = useCallback(
@@ -438,14 +469,16 @@ export function FinanceInvoicesPage() {
         description={
           isClientPortal
             ? financeCopy.page.portal.subtitle
-            : copy.description
+            : showConsultationBuckets
+              ? copy.descriptionConsultation
+              : copy.description
         }
         beforeAwareness={
           isClientPortal ? (
             <ClientPortalInvoicesOrientationAlert />
-          ) : (
+          ) : showTaskBuckets ? (
             <StampingReadinessAlert />
-          )
+          ) : undefined
         }
         primaryAction={{
           label: newInvoiceCta.label,
@@ -454,7 +487,8 @@ export function FinanceInvoicesPage() {
           visible: canInvoiceFromTrip,
         }}
         secondaryActions={
-          !isClientPortal ? (
+          !isClientPortal &&
+          (canBulkDownload || canOpenDispatch || canInvoiceFromTrip) ? (
             <div className="flex flex-wrap items-center gap-2">
               {canBulkDownload ? (
                 <Button
@@ -467,12 +501,14 @@ export function FinanceInvoicesPage() {
                   {invoiceBulkDownloadCopy.actionButton}
                 </Button>
               ) : null}
-              <Button asChild type="button" variant="ghost" size="sm">
-                <Link to={FINANCE_DISPATCH_PATH}>
-                  <Send className="mr-2 h-4 w-4" />
-                  {workbenchCopy.goDispatch}
-                </Link>
-              </Button>
+              {canOpenDispatch ? (
+                <Button asChild type="button" variant="ghost" size="sm">
+                  <Link to={FINANCE_DISPATCH_PATH}>
+                    <Send className="mr-2 h-4 w-4" />
+                    {workbenchCopy.goDispatch}
+                  </Link>
+                </Button>
+              ) : null}
               {canInvoiceFromTrip ? (
                 <Button asChild type="button" variant="outline" size="sm">
                   <Link to={FINANCE_INVOICEABLE_PATH}>
@@ -516,25 +552,26 @@ export function FinanceInvoicesPage() {
             handleCobroChange("all");
           },
           hasFilters: filters.hasFilters || Boolean(cobroFilter),
-          filters: !isClientPortal ? (
-            <Select
-              value={cobroFilter ?? "all"}
-              onValueChange={handleCobroChange}
-            >
-              <SelectTrigger
-                className="h-9 w-[11.5rem]"
-                aria-label={copy.cobro.filterLabel}
+          filters:
+            !isClientPortal && showAmounts ? (
+              <Select
+                value={cobroFilter ?? "all"}
+                onValueChange={handleCobroChange}
               >
-                <SelectValue placeholder={copy.cobro.filterLabel} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{copy.cobro.filterAll}</SelectItem>
-                <SelectItem value="pue_sin_cobro">
-                  {copy.cobro.filterPueSinCobro}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          ) : undefined,
+                <SelectTrigger
+                  className="h-9 w-[11.5rem]"
+                  aria-label={copy.cobro.filterLabel}
+                >
+                  <SelectValue placeholder={copy.cobro.filterLabel} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{copy.cobro.filterAll}</SelectItem>
+                  <SelectItem value="pue_sin_cobro">
+                    {copy.cobro.filterPueSinCobro}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            ) : undefined,
         }}
         renderContent={() => {
           const batchBar =
@@ -578,6 +615,7 @@ export function FinanceInvoicesPage() {
                   isLoading
                   onView={handleView}
                   isClientPortal={isClientPortal}
+                  showAmounts={showAmounts}
                 />
               </>
             );
@@ -628,11 +666,14 @@ export function FinanceInvoicesPage() {
                 isLoading={false}
                 onView={handleView}
                 isClientPortal={isClientPortal}
+                showAmounts={showAmounts}
                 selectionEnabled={canSend && activeBucket === "unsent"}
                 selectedIds={selectedIds}
                 onToggleSelect={handleToggleSelect}
                 renderRowAction={
-                  !isClientPortal ? renderRowAction : undefined
+                  !isClientPortal && showTaskBuckets
+                    ? renderRowAction
+                    : undefined
                 }
               />
             </>

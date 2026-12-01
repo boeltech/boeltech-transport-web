@@ -653,7 +653,11 @@ export const invoicingCopy = {
       fiscalAttentionTitle: "Qué sigue · Sustituir",
       fiscalAttentionBody:
         "Hubo cambios en el viaje después de facturar. Sustituye para que la Carta Porte coincida.",
+      /** F6 / RL2 — contador: mismo bloque sin CTA; quién actúa + qué sí puede. */
+      fiscalAttentionBodyOwned:
+        "Hubo cambios en el viaje después de facturar. Sustituir la factura lo hace un gerente o administrador. Tú puedes enviarla y registrar cobros.",
       fiscalAttentionCta: "Sustituir",
+      ownerHintAdminManager: "Lo hace un gerente o administrador",
       pueApproachingTitle: "Qué sigue · Registrar cobro",
       pueApproachingBody: (deadline: string) =>
         `Contado: cóbrala a más tardar el ${deadline} (fin del mes de emisión). Sin comprobante de pago.`,
@@ -1031,6 +1035,9 @@ export const invoicingCopy = {
       cancelBlockedViewPayments: "Ver pagos",
       cancelBlockedGoToCobros: "Ir a Facturas a crédito",
       cancelBlockedDismiss: "Entendido",
+      /** F6 / RL2 — Contador: Sustituir·Cancelar visibles pero inactivos. */
+      substituteCancelOwned: "Sustituir · Cancelar",
+      ownerHintAdminManager: "Lo hace un gerente o administrador",
       pdfError: "No se pudo abrir el PDF",
       xmlError: "No se pudo descargar el XML",
       sendByEmail: "Enviar",

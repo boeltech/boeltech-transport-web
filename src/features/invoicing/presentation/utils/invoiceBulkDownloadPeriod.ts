@@ -60,6 +60,20 @@ export function formatBulkPeriodLabel(
   periodFrom: string,
   periodTo: string,
 ): string {
-  if (periodFrom === periodTo) return periodFrom;
-  return `${periodFrom} a ${periodTo}`;
+  if (periodFrom === periodTo) return formatPeriodMonthEs(periodFrom);
+  return `${formatPeriodMonthEs(periodFrom)} – ${formatPeriodMonthEs(periodTo)}`;
+}
+
+/** «Octubre 2026» desde YYYY-MM (locale es-MX). */
+export function formatPeriodMonthEs(period: string): string {
+  if (!isValidPeriodMonth(period)) return period;
+  const year = Number(period.slice(0, 4));
+  const month = Number(period.slice(5));
+  const date = new Date(Date.UTC(year, month - 1, 1));
+  const label = new Intl.DateTimeFormat("es-MX", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }

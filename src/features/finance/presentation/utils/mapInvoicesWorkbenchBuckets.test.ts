@@ -49,4 +49,27 @@ describe("mapInvoicesWorkbenchBuckets", () => {
 
     expect(buckets.every((bucket) => bucket.isActive === false)).toBe(true);
   });
+
+  it("consultation variant omits Requieren atención y Sin enviar (F6 RL5)", () => {
+    const buckets = mapInvoicesWorkbenchBuckets({
+      counts: {
+        requires_attention: 3,
+        drafts: 2,
+        unsent: 3,
+        vigentes: 48,
+        cancellation_pending: 1,
+        cancelled: 6,
+      },
+      activeBucket: "vigentes",
+      onBucketChange: vi.fn(),
+      variant: "consultation",
+    });
+
+    expect(buckets.map((b) => b.id)).toEqual([
+      "drafts",
+      "vigentes",
+      "cancellation_pending",
+      "cancelled",
+    ]);
+  });
 });

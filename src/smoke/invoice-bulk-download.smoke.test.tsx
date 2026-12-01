@@ -95,6 +95,8 @@ vi.mock("@features/clients/application", () => ({
 
 vi.mock("@features/finance/application", () => ({
   isFinanceAnalyticsEnabled: () => false,
+  FINANCE_DISPATCH_PATH: "/finance/dispatch",
+  FINANCE_INVOICEABLE_PATH: "/finance/invoiceable",
   useFinanceInvoicesList: () => ({
     data: {
       data: [],
@@ -258,7 +260,7 @@ describe("smoke invoice-bulk-download", () => {
     }
   });
 
-  it("admin ve Descargar CFDI; client no", () => {
+  it("admin ve Descarga masiva; client no", () => {
     const { unmount } = render(
       <TestProviders>
         <FinanceInvoicesPage />
@@ -306,9 +308,13 @@ describe("smoke invoice-bulk-download", () => {
       within(sheet).getByText(invoiceBulkDownloadCopy.sheet.title),
     ).toBeInTheDocument();
     expect(
-      within(sheet).getByText(
-        invoiceBulkDownloadCopy.preview.summary(10, 1),
-      ),
+      within(sheet).getByText(invoiceBulkDownloadCopy.preview.heading),
+    ).toBeInTheDocument();
+    expect(
+      within(sheet).getByText(invoiceBulkDownloadCopy.preview.invoices(10)),
+    ).toBeInTheDocument();
+    expect(
+      within(sheet).getByText(invoiceBulkDownloadCopy.preview.payments(1)),
     ).toBeInTheDocument();
 
     await user.click(
@@ -323,7 +329,7 @@ describe("smoke invoice-bulk-download", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(invoiceBulkDownloadCopy.queued),
+        screen.getByText(invoiceBulkDownloadCopy.status.queuedTitle),
       ).toBeInTheDocument();
     });
 
@@ -333,7 +339,7 @@ describe("smoke invoice-bulk-download", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(invoiceBulkDownloadCopy.statusReady),
+        screen.getByText(invoiceBulkDownloadCopy.status.readyTitle),
       ).toBeInTheDocument();
     });
 
@@ -375,7 +381,7 @@ describe("smoke invoice-bulk-download", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(invoiceBulkDownloadCopy.queued),
+        screen.getByText(invoiceBulkDownloadCopy.status.queuedTitle),
       ).toBeInTheDocument();
     });
   });
@@ -392,7 +398,7 @@ describe("smoke invoice-bulk-download", () => {
 
     const sheet = await screen.findByRole("dialog");
     expect(
-      within(sheet).getByText(invoiceBulkDownloadCopy.statusReady),
+      within(sheet).getByText(invoiceBulkDownloadCopy.status.readyTitle),
     ).toBeInTheDocument();
     expect(
       within(sheet).getByRole("button", {

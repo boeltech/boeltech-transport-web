@@ -96,6 +96,14 @@ export function InvoiceDetailPage() {
     role === ROLES.ADMIN || role === ROLES.MANAGER;
   const canExecuteInvoice = hasPermission("invoices", "execute");
   const canEditInvoice = hasPermission("invoices", "update");
+  /**
+   * F6 / X19 · L9: sin montos para despachador.
+   * Condición = permiso (finance.read); invoices.execute cubre el mismo conjunto
+   * staff en RBAC (admin/gerente/contador) y los mocks de suite.
+   */
+  const showAmounts =
+    !isClientPortal &&
+    (hasPermission("finance", "read") || canExecuteInvoice);
   const incoming = useIncomingWayfinding();
   const fromState = incoming?.from ?? (location.state?.from as string | undefined);
   const fromLabel = incoming?.fromLabel;
@@ -326,8 +334,8 @@ export function InvoiceDetailPage() {
   );
 
   const invoiceStats = useMemo(
-    () => (invoice ? buildInvoiceStats(invoice) : []),
-    [invoice],
+    () => (invoice && showAmounts ? buildInvoiceStats(invoice) : []),
+    [invoice, showAmounts],
   );
 
   if (isLoading) {
@@ -414,6 +422,7 @@ export function InvoiceDetailPage() {
         canExecute: canExecuteInvoice,
         canAdminManagerFiscal,
         canEditDraft: canEditInvoice,
+        showAmounts,
         showFalseTripCancel: showFalseTripCancelCfdi,
         falseTripCancelBlocked: falseTripCancelBlockedByPayments,
         showPostCancelCancel: showPostCancelFiscalAttention,

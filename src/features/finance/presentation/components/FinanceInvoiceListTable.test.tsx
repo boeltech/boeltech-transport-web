@@ -31,13 +31,14 @@ function buildInvoice(
 function renderTable(
   props: Partial<ComponentProps<typeof FinanceInvoiceListTable>> = {},
 ) {
+  const { invoices, isLoading, onView, ...rest } = props;
   return render(
     <MemoryRouter>
       <FinanceInvoiceListTable
-        invoices={props.invoices ?? []}
-        isLoading={props.isLoading ?? false}
-        onView={props.onView ?? vi.fn()}
-        isClientPortal={props.isClientPortal}
+        invoices={invoices ?? []}
+        isLoading={isLoading ?? false}
+        onView={onView ?? vi.fn()}
+        {...rest}
       />
     </MemoryRouter>,
   );
@@ -139,6 +140,19 @@ describe("FinanceInvoiceListTable", () => {
     expect(screen.queryByText("Envío")).not.toBeInTheDocument();
     expect(screen.queryByText("Sin enviar")).not.toBeInTheDocument();
     expect(screen.getByText("Facturado")).toBeInTheDocument();
+  });
+
+  it("F6 X19: sin showAmounts oculta Total · Cobro · Envío", () => {
+    renderTable({
+      invoices: [buildInvoice()],
+      showAmounts: false,
+    });
+
+    expect(screen.queryByText("Total (MXN)")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cobro (MXN)")).not.toBeInTheDocument();
+    expect(screen.queryByText("Envío")).not.toBeInTheDocument();
+    expect(screen.getByText("Factura")).toBeInTheDocument();
+    expect(screen.getByText("Cliente")).toBeInTheDocument();
   });
 
   it("shows Vigente for stamped staff rows (FA10)", () => {

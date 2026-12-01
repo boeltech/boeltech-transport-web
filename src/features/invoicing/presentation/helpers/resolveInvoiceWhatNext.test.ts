@@ -169,4 +169,38 @@ describe("resolveInvoiceWhatNext", () => {
     expect(next.body).not.toMatch(/Liquidada al emitir/i);
     expect(next.body).not.toMatch(/liquidación fiscal al emitir/i);
   });
+
+  it("F6 RL2: contador ve atención fiscal sin CTA Sustituir", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      canAdminManagerFiscal: false,
+      showTripFiscalAttention: true,
+      invoice: baseInvoice({
+        dispatchSentAt: "2026-11-02T12:00:00.000Z",
+        balanceDue: 0,
+      }),
+    });
+    expect(next.kind).toBe("fiscal_attention_substitute");
+    expect(next.action).toBe("none");
+    expect(next.ctaLabel).toBeNull();
+    expect(next.body).toMatch(/gerente o administrador/i);
+    expect(next.body).toMatch(/enviarla y registrar cobros/i);
+  });
+
+  it("F6 X19: PUE overdue sin permiso fiscal → ownerHint", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      canAdminManagerFiscal: false,
+      invoice: baseInvoice({
+        paymentMethod: "PUE",
+        pueCollection: {
+          phase: "overdue_unpaid",
+          deadline: "2026-11-30",
+        },
+      }),
+    });
+    expect(next.action).toBe("none");
+    expect(next.ctaLabel).toBeNull();
+    expect(next.ownerHint).toMatch(/gerente o administrador/i);
+  });
 });

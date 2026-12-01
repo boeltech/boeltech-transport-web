@@ -356,6 +356,18 @@ export function InvoiceActions({
     !isCancelEligible &&
     hasRegisteredCobros;
 
+  /**
+   * F6 / RL2 — Contador: Sustituir·Cancelar no se ocultan; inactivos con dueño.
+   * Sin inventar permiso: solo UI.
+   */
+  const showOwnedFiscalInactive =
+    variant === "buttons" &&
+    canExecute &&
+    !canAdminManagerFiscal &&
+    isStampedLike &&
+    Boolean(fullInvoice) &&
+    !hideSubstitute;
+
   /** Eleva Cancelar cuando false_trip o post-cancel piden cancelar el flete (no Sustituir). */
   const elevateCancelPrimary =
     variant === "buttons" &&
@@ -723,6 +735,7 @@ export function InvoiceActions({
     (fullInvoice!.hasStampedXml ?? Boolean(fullInvoice!.xmlContent));
   const hasTertiaryInMore =
     (isDraft && (canUpdate || canDelete)) ||
+    showOwnedFiscalInactive ||
     (showBlockedSubstitute && !elevateSubstitutePrimary) ||
     (canShowSubstitute && Boolean(fullInvoice) && !elevateSubstitutePrimary) ||
     (showBlockedCancel && !elevateCancelPrimary) ||
@@ -1161,6 +1174,22 @@ export function InvoiceActions({
                     {actionsCopy.editDraft}
                   </DropdownMenuItem>
                 </>
+              ) : null}
+
+              {showOwnedFiscalInactive ? (
+                <DropdownMenuItem
+                  disabled
+                  aria-label={`${actionsCopy.substituteCancelOwned}. ${actionsCopy.ownerHintAdminManager}`}
+                  className="flex flex-col items-start gap-0.5 opacity-60"
+                >
+                  <span className="inline-flex items-center">
+                    <RefreshCw className="mr-2 h-4 w-4" />
+                    {actionsCopy.substituteCancelOwned}
+                  </span>
+                  <span className="pl-6 text-xs text-muted-foreground">
+                    {actionsCopy.ownerHintAdminManager}
+                  </span>
+                </DropdownMenuItem>
               ) : null}
 
               {showBlockedSubstitute && !elevateSubstitutePrimary ? (

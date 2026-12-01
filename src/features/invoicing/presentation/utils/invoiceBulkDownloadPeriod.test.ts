@@ -28,10 +28,12 @@ describe("invoiceBulkDownloadPeriod", () => {
     expect(getPreviousMexicoCityPeriodMonth(fixed)).toBe("2026-09");
   });
 
-  it("formatea etiqueta de periodo", () => {
-    expect(formatBulkPeriodLabel("2026-09", "2026-09")).toBe("2026-09");
-    expect(formatBulkPeriodLabel("2026-01", "2026-03")).toBe(
-      "2026-01 a 2026-03",
+  it("formatea etiqueta de periodo en español", () => {
+    expect(formatBulkPeriodLabel("2026-09", "2026-09")).toMatch(
+      /^Septiembre( de)? 2026$/,
+    );
+    expect(formatBulkPeriodLabel("2026-01", "2026-03")).toMatch(
+      /^Enero( de)? 2026 – Marzo( de)? 2026$/,
     );
   });
 });
