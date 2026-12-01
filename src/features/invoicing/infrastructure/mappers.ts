@@ -31,6 +31,7 @@ import {
   type SendBatchPollGroupStatus,
   type DispatchDocumentItem,
   type DispatchDocumentKind,
+  type StampingReadiness,
 } from "@features/invoicing/domain";
 import { sanitizeRepLastErrorForDisplay } from "./sanitizeRepLastErrorForDisplay";
 
@@ -934,5 +935,59 @@ export function mapDispatchDocumentItem(
     dispatchSentAt: data.dispatch_sent_at ?? null,
     groupKey: data.group_key,
     relatedInvoices: mapDispatchRelatedInvoices(data.related_invoices),
+  };
+}
+
+export function mapStampingReadiness(raw: unknown): StampingReadiness {
+  const data = (raw ?? {}) as Record<string, unknown>;
+  const preparationRaw =
+    (data.preparation as Record<string, unknown> | undefined) ?? {};
+  const stampsRaw = data.stamps as Record<string, unknown> | null | undefined;
+
+  return {
+    preparation: {
+      identity: String(preparationRaw.identity ?? "pending") as StampingReadiness["preparation"]["identity"],
+      certificate: String(
+        preparationRaw.certificate ?? "missing",
+      ) as StampingReadiness["preparation"]["certificate"],
+      certificateDaysRemaining:
+        preparationRaw.certificate_days_remaining == null &&
+        preparationRaw.certificateDaysRemaining == null
+          ? null
+          : Number(
+              preparationRaw.certificate_days_remaining ??
+                preparationRaw.certificateDaysRemaining,
+            ),
+      numbering: String(
+        preparationRaw.numbering ?? "pending",
+      ) as StampingReadiness["preparation"]["numbering"],
+      finkokEmitter: String(
+        preparationRaw.finkok_emitter ?? preparationRaw.finkokEmitter ?? "n/a",
+      ) as StampingReadiness["preparation"]["finkokEmitter"],
+      pacPing: String(
+        preparationRaw.pac_ping ?? preparationRaw.pacPing ?? "unknown",
+      ) as StampingReadiness["preparation"]["pacPing"],
+    },
+    stamps:
+      stampsRaw == null
+        ? null
+        : {
+            included: Number(stampsRaw.included ?? 0),
+            used: Number(stampsRaw.used ?? 0),
+            overage: Number(stampsRaw.overage ?? 0),
+            prepaidRemaining: Number(
+              stampsRaw.prepaid_remaining ?? stampsRaw.prepaidRemaining ?? 0,
+            ),
+            periodEnd: String(stampsRaw.period_end ?? stampsRaw.periodEnd ?? ""),
+            blocksStamping: Boolean(
+              stampsRaw.blocks_stamping ?? stampsRaw.blocksStamping,
+            ),
+          },
+    canStamp: Boolean(data.can_stamp ?? data.canStamp),
+    blockReasons: Array.isArray(data.block_reasons)
+      ? data.block_reasons.map((r) => String(r))
+      : Array.isArray(data.blockReasons)
+        ? data.blockReasons.map((r) => String(r))
+        : [],
   };
 }

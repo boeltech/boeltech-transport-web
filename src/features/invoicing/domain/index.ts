@@ -41,8 +41,19 @@ export type {
   PaginatedDispatchDocuments,
   TripCorrectionEntry,
   InvoiceEmailDispatchFilter,
+  InvoiceCobroFilter,
   InvoiceFilters,
 } from "./entities";
+export type {
+  StampingReadiness,
+  StampingReadinessPreparation,
+  StampingReadinessStamps,
+  StampingPreparationIdentityStatus,
+  StampingPreparationCertificateStatus,
+  StampingPreparationNumberingStatus,
+  StampingPreparationFinkokEmitterStatus,
+  StampingPreparationPacPingStatus,
+} from "./stampingReadiness";
 
 export {
   InvoiceStatusLabels,

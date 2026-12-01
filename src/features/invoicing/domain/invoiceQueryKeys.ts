@@ -31,4 +31,6 @@ export const invoiceQueryKeys = {
     [...invoiceQueryKeys.detail(id), "send-recipients"] as const,
   paymentSendRecipients: (paymentId: string) =>
     [...invoiceQueryKeys.all, "payment-send-recipients", paymentId] as const,
+  stampingReadiness: () =>
+    [...invoiceQueryKeys.all, "stamping-readiness"] as const,
 };

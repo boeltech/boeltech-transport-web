@@ -40,6 +40,8 @@ export type {
   SendInvoiceBatchResultItem,
 } from "./hooks/useSendInvoicesBatch";
 
+export { useStampingReadiness } from "./hooks/useStampingReadiness";
+
 export {
   invalidateDispatchLists,
   pollSendBatchUntilSettled,

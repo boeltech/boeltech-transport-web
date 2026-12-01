@@ -592,6 +592,8 @@ export interface CreatePaymentPayload {
 
 export type InvoiceEmailDispatchFilter = "unsent" | "sent";
 
+export type InvoiceCobroFilter = "pue_sin_cobro";
+
 export interface InvoiceFilters {
   status?: InvoiceStatus;
   /** Staff: facturas cuyos viajes tienen este client_id (wizard Enviar facturas). */
@@ -601,6 +603,8 @@ export interface InvoiceFilters {
    * `unsent` = timbradas sin dispatch_sent_at; `sent` = ya enviadas.
    */
   emailDispatch?: InvoiceEmailDispatchFilter;
+  /** F0 D.8 — GET /invoices?cobro=pue_sin_cobro */
+  cobro?: InvoiceCobroFilter;
   receiverRfc?: string;
   dateFrom?: string;
   dateTo?: string;

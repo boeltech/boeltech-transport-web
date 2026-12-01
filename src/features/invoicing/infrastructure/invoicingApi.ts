@@ -28,6 +28,7 @@ import type {
   SendInvoiceBatchPayload,
   SendInvoiceBatchResult,
   SendBatchPollResult,
+  StampingReadiness,
 } from "@features/invoicing/domain";
 import {
   mapInvoice,
@@ -38,6 +39,7 @@ import {
   mapDispatchDocumentItem,
   mapSendInvoiceBatchResult,
   mapSendBatchPollResult,
+  mapStampingReadiness,
   toApiCreateInvoice,
   toApiUpdateInvoice,
   toApiCancelInvoice,
@@ -62,6 +64,7 @@ export const invoicingApi = {
     if (filters?.clientId) params.append("client_id", filters.clientId);
     if (filters?.emailDispatch)
       params.append("email_dispatch", filters.emailDispatch);
+    if (filters?.cobro) params.append("cobro", filters.cobro);
     if (filters?.receiverRfc)
       params.append("receiver_rfc", filters.receiverRfc);
     if (filters?.dateFrom) params.append("date_from", filters.dateFrom);
@@ -89,6 +92,14 @@ export const invoicingApi = {
         totalPages: response.pagination.total_pages,
       },
     };
+  },
+
+  /** F0 D.3 — preparación + bolsa de timbres (FA11). */
+  getStampingReadiness: async (): Promise<StampingReadiness> => {
+    const response = await apiClient.get<{ data: unknown }>(
+      `${INVOICES}/stamping-readiness`,
+    );
+    return mapStampingReadiness(response.data);
   },
 
   /**
