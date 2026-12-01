@@ -296,6 +296,26 @@ export type FinanceInvoiceStatus =
   | "cancellation_pending"
   | "cancelled";
 
+/** F0 D.8 — fase de cobranza PUE en listado (`pue_collection`). */
+export type FinancePueCollectionPhase =
+  | { readonly phase: "ok" }
+  | { readonly phase: "in_term" }
+  | {
+      readonly phase: "approaching";
+      readonly deadline: string;
+      readonly daysRemaining: number;
+    }
+  | { readonly phase: "overdue_unpaid"; readonly deadline: string };
+
+/** F0 — diagnóstico de último rechazo de timbrado en listado. */
+export interface FinanceLastStampError {
+  readonly code: string | null;
+  readonly message: string | null;
+  readonly pacCode: string | null;
+  readonly hint: string | null;
+  readonly at: string | null;
+}
+
 export interface FinanceInvoiceListItem {
   readonly id: string;
   readonly serie: string;
@@ -306,7 +326,7 @@ export interface FinanceInvoiceListItem {
   readonly paymentMethod: string;
   readonly total: number;
   readonly balanceDue: number;
-  /** Pagos registrados (API total_paid); base para Por cobrar / PUE liquidada. */
+  /** Pagos registrados (API total_paid); base para Por cobrar / PUE. */
   readonly totalPaid: number;
   readonly tripCodes: string[];
   readonly status: FinanceInvoiceStatus;
@@ -319,6 +339,10 @@ export interface FinanceInvoiceListItem {
   /** ADR-0081 / ADR-0068: alcance fiscal en listado Finanzas. */
   readonly billingScope?: InvoiceBillingScope;
   readonly sharePercent?: number | null;
+  /** F0 D.8 — null si no PUE / no stamped. */
+  readonly pueCollection?: FinancePueCollectionPhase | null;
+  /** Presente cuando el PAC/SAT rechazó un intento de timbrado. */
+  readonly lastStampError?: FinanceLastStampError | null;
 }
 
 export interface FinanceInvoicePagination {
@@ -375,11 +399,20 @@ export interface FinancePayment {
   readonly repImpPagado: number | null;
 }
 
+export type FinanceInvoiceEmailDispatchFilter = "unsent" | "sent";
+
+/** F0 D.8 — filtro «Cómo se cobra › PUE sin cobro». */
+export type FinanceInvoiceCobroFilter = "pue_sin_cobro";
+
 export interface FinanceInvoiceListFilters {
   status?: FinanceInvoiceStatus;
   search?: string;
   page?: number;
   limit?: number;
+  /** GET /invoices?email_dispatch= — Sin enviar / enviadas. */
+  emailDispatch?: FinanceInvoiceEmailDispatchFilter;
+  /** GET /invoices?cobro=pue_sin_cobro — Enmienda PUE PU5. */
+  cobro?: FinanceInvoiceCobroFilter;
 }
 
 export interface IncomeByMonth {

@@ -62,6 +62,8 @@ describe("financeInvoicesListApi", () => {
       status: "stamped",
       totalPaid: 0,
       dispatchSentAt: null,
+      pueCollection: null,
+      lastStampError: null,
     });
 
     // Range formula used by ListingResultsSummary for page 1
@@ -164,6 +166,57 @@ describe("financeInvoicesListApi", () => {
 
     const result = await financeInvoicesListApi.getAll({ page: 1, limit: 10 });
     expect(result.data[0]?.dispatchSentAt).toBe("2026-09-11T12:00:00.000Z");
+  });
+
+  it("appends cobro and email_dispatch query params (F0/F1)", async () => {
+    getMock.mockResolvedValue({
+      data: [],
+      pagination: { page: 1, limit: 10, total: 0, total_pages: 0 },
+    });
+
+    await financeInvoicesListApi.getAll({
+      status: "stamped",
+      emailDispatch: "unsent",
+      cobro: "pue_sin_cobro",
+      page: 1,
+      limit: 10,
+    });
+
+    expect(getMock).toHaveBeenCalledWith(
+      "/invoices?status=stamped&page=1&limit=10&email_dispatch=unsent&cobro=pue_sin_cobro",
+    );
+  });
+
+  it("maps pue_collection and last_stamp_error", async () => {
+    getMock.mockResolvedValue({
+      data: [
+        {
+          id: "inv-pue",
+          serie: "F",
+          folio: 12,
+          receiver_rfc: "XAXX010101000",
+          receiver_name: "Cliente",
+          issued_at: "2026-11-01T12:00:00.000Z",
+          payment_method: "PUE",
+          total: 1000,
+          balance_due: 1000,
+          trip_codes: [],
+          status: "stamped",
+          pue_collection: {
+            phase: "overdue_unpaid",
+            deadline: "2026-11-30",
+          },
+          last_stamp_error: null,
+        },
+      ],
+      pagination: { page: 1, limit: 10, total: 1, total_pages: 1 },
+    });
+
+    const result = await financeInvoicesListApi.getAll({ page: 1, limit: 10 });
+    expect(result.data[0]?.pueCollection).toEqual({
+      phase: "overdue_unpaid",
+      deadline: "2026-11-30",
+    });
   });
 
   it("computes last-page range without NaN when totalPages is mapped", async () => {

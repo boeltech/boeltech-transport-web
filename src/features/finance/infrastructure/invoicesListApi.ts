@@ -12,6 +12,8 @@ import type {
   FinanceInvoiceListFilters,
   FinanceInvoiceListItem,
   FinanceInvoiceStatus,
+  FinanceLastStampError,
+  FinancePueCollectionPhase,
   PaginatedFinanceInvoices,
 } from "@features/finance/domain";
 // Domain only: the feature barrel loads auth storage and cycles into finance hooks.
@@ -32,6 +34,51 @@ function mapAutoDispatch(
         ? null
         : String(lastItemStatus),
   };
+}
+
+function mapPueCollection(raw: unknown): FinancePueCollectionPhase | null {
+  if (raw == null || typeof raw !== "object") return null;
+  const item = raw as Record<string, unknown>;
+  const phase = String(item.phase ?? "");
+  if (phase === "ok" || phase === "in_term") {
+    return { phase };
+  }
+  if (phase === "approaching") {
+    const deadline = String(item.deadline ?? "");
+    const daysRemaining = Number(
+      item.days_remaining ?? item.daysRemaining ?? 0,
+    );
+    if (!deadline) return null;
+    return {
+      phase: "approaching",
+      deadline,
+      daysRemaining: Number.isFinite(daysRemaining) ? daysRemaining : 0,
+    };
+  }
+  if (phase === "overdue_unpaid") {
+    const deadline = String(item.deadline ?? "");
+    if (!deadline) return null;
+    return { phase: "overdue_unpaid", deadline };
+  }
+  return null;
+}
+
+function mapLastStampError(raw: unknown): FinanceLastStampError | null {
+  if (raw == null || typeof raw !== "object") return null;
+  const item = raw as Record<string, unknown>;
+  const message = item.message == null ? null : String(item.message);
+  const code = item.code == null ? null : String(item.code);
+  const pacCode =
+    item.pac_code == null && item.pacCode == null
+      ? null
+      : String(item.pac_code ?? item.pacCode);
+  const hint = item.hint == null ? null : String(item.hint);
+  const at =
+    item.at == null && item.error_at == null
+      ? null
+      : String(item.at ?? item.error_at);
+  if (!message && !code && !pacCode && !hint && !at) return null;
+  return { code, message, pacCode, hint, at };
 }
 
 function mapInvoiceListItem(raw: Record<string, unknown>): FinanceInvoiceListItem {
@@ -68,6 +115,8 @@ function mapInvoiceListItem(raw: Record<string, unknown>): FinanceInvoiceListIte
       : undefined,
     sharePercent:
       raw.share_percent == null ? null : Number(raw.share_percent),
+    pueCollection: mapPueCollection(raw.pue_collection),
+    lastStampError: mapLastStampError(raw.last_stamp_error),
   };
 }
 
@@ -80,6 +129,9 @@ export const financeInvoicesListApi = {
     if (filters?.search) params.append("search", filters.search);
     if (filters?.page) params.append("page", String(filters.page));
     if (filters?.limit) params.append("limit", String(filters.limit));
+    if (filters?.emailDispatch)
+      params.append("email_dispatch", filters.emailDispatch);
+    if (filters?.cobro) params.append("cobro", filters.cobro);
 
     const qs = params.toString();
     const response = await apiClient.get<{
