@@ -4,15 +4,17 @@ import { FileClock } from "lucide-react";
 import { ROLES } from "@shared/constants/roles";
 import { useRole } from "@shared/permissions";
 import { Button } from "@shared/ui/button";
-import { Badge } from "@shared/ui/badge";
 import {
   EntityListTable,
   type EntityListColumnDef,
+  type EntityListGroup,
+  type EntityListGroupHeader,
   type EntityListStackedValue,
 } from "@shared/ui/table";
 import { EmptyState } from "@shared/ui/feedback-states";
 import { WorkbenchPageShell } from "@shared/ui/page-shells";
 import { useQueryErrorToast } from "@shared/hooks";
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import {
   FINANCE_INVOICEABLE_PATH,
   FINANCE_INVOICES_PATH,
@@ -38,26 +40,45 @@ import {
   type InvoiceableBucketId,
 } from "../config/invoiceableWorkbenchConfig";
 import { AccountantInvoiceableQueuesAlert } from "../components/AccountantInvoiceableQueuesAlert";
+import { StampingReadinessAlert } from "../components/StampingReadinessAlert";
 import {
   classifyInvoiceableBucket,
   countsFromInvoiceableSummary,
   mapInvoiceableWorkbenchBuckets,
 } from "../utils/mapInvoiceableWorkbenchBuckets";
+import { invoiceableClientGroupKey } from "../utils/groupInvoiceableByClient";
 import { useInvoiceQueueFromState } from "../utils/invoiceQueueFrom";
 
 const copy = financeCopy.invoiceable;
 const workbenchCopy = copy.workbench;
 const PAGE_SIZE = 10;
 
-// ============================================================================
-// TABLE — EntityListTable workbench (Conform D1–D7)
-// ============================================================================
+function invoiceTypeLabel(trip: TripListItem): EntityListStackedValue {
+  if (trip.operationalOutcome === "false_trip") {
+    return { primary: financeCopy.invoices.tipo.falseTrip };
+  }
+  if (trip.invoicing.hasActiveSplit) {
+    const progress =
+      trip.invoicing.splitLegsTotal > 0
+        ? copy.table.splitLegsProgress(
+            trip.invoicing.splitLegsInvoiced,
+            trip.invoicing.splitLegsTotal,
+          )
+        : null;
+    return {
+      primary: copy.table.splitShareChip,
+      secondary: progress ?? undefined,
+    };
+  }
+  return { primary: financeCopy.invoices.tipo.primary };
+}
 
 function buildInvoiceableColumns(opts: {
   onInvoice: (trip: TripListItem) => void;
   onOpenTripInvoicing: (trip: TripListItem) => void;
+  isAccountant: boolean;
 }): EntityListColumnDef<TripListItem>[] {
-  const { onInvoice, onOpenTripInvoicing } = opts;
+  const { onInvoice, onOpenTripInvoicing, isAccountant } = opts;
 
   return [
     {
@@ -65,49 +86,9 @@ function buildInvoiceableColumns(opts: {
       header: copy.table.trip,
       kind: "primary",
       className: "font-mono",
-      accessor: (trip): EntityListStackedValue => {
-        const hasActiveSplit = trip.invoicing.hasActiveSplit;
-        const splitProgress =
-          hasActiveSplit && trip.invoicing.splitLegsTotal > 0
-            ? copy.table.splitLegsProgress(
-                trip.invoicing.splitLegsInvoiced,
-                trip.invoicing.splitLegsTotal,
-              )
-            : null;
-        const hasChips =
-          trip.operationalOutcome === "false_trip" || hasActiveSplit;
-        const secondary =
-          hasChips || splitProgress ? (
-            <div className="flex flex-col gap-1 whitespace-normal">
-              {hasChips ? (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {trip.operationalOutcome === "false_trip" ? (
-                    <Badge variant="warning" tone="soft" className="text-xs">
-                      {copy.table.falseTripChip}
-                    </Badge>
-                  ) : null}
-                  {hasActiveSplit ? (
-                    <Badge variant="default" className="text-xs">
-                      {copy.table.splitShareChip}
-                    </Badge>
-                  ) : null}
-                </div>
-              ) : null}
-              {splitProgress ? <span>{splitProgress}</span> : null}
-            </div>
-          ) : undefined;
-
-        return {
-          primary: trip.tripCode,
-          secondary,
-        };
-      },
-    },
-    {
-      id: "client",
-      header: copy.table.client,
-      kind: "text",
-      accessor: (trip) => trip.client?.legalName ?? copy.noClient,
+      accessor: (trip): EntityListStackedValue => ({
+        primary: trip.tripCode,
+      }),
     },
     {
       id: "route",
@@ -120,6 +101,12 @@ function buildInvoiceableColumns(opts: {
       header: copy.table.departure,
       kind: "date",
       accessor: (trip) => trip.scheduledDeparture.toISOString(),
+    },
+    {
+      id: "invoiceType",
+      header: copy.table.invoiceType,
+      kind: "stacked",
+      accessor: (trip) => invoiceTypeLabel(trip),
     },
     {
       id: "baseRate",
@@ -140,14 +127,35 @@ function buildInvoiceableColumns(opts: {
             ? trip.invoicing.blockReason
             : null;
 
+        if (isBlocked && isAccountant) {
+          return (
+            <div className="flex max-w-[14rem] flex-col items-end gap-1">
+              <Button
+                size="sm"
+                variant="outline"
+                title={blockReason ?? undefined}
+                onClick={() => onOpenTripInvoicing(trip)}
+              >
+                {copy.askOperations}
+              </Button>
+              {blockReason ? (
+                <span className="text-right text-xs font-normal text-muted-foreground">
+                  {blockReason}
+                </span>
+              ) : null}
+            </div>
+          );
+        }
+
         if (shouldOpenInvoiceCreateFromFinanceHub(trip)) {
+          const isSplit = trip.invoicing.hasActiveSplit;
           return (
             <Button
               size="sm"
               onClick={() => onInvoice(trip)}
               data-help-anchor="inv-facturar-row"
             >
-              {copy.invoiceAction}
+              {isSplit ? copy.invoicePortionAction : copy.invoiceAction}
             </Button>
           );
         }
@@ -160,10 +168,10 @@ function buildInvoiceableColumns(opts: {
               title={blockReason ?? undefined}
               onClick={() => onOpenTripInvoicing(trip)}
             >
-              {copy.goToTripInvoicing}
+              {isAccountant ? copy.askOperations : copy.goToTripInvoicing}
             </Button>
             {blockReason ? (
-              <span className="text-xs font-normal text-muted-foreground text-right">
+              <span className="text-right text-xs font-normal text-muted-foreground">
                 {blockReason}
               </span>
             ) : null}
@@ -180,16 +188,53 @@ function InvoiceableTripsTable({
   onInvoice,
   onOpenTripInvoicing,
   primaryState,
+  isAccountant,
 }: {
   trips: TripListItem[];
   isLoading: boolean;
   onInvoice: (trip: TripListItem) => void;
   onOpenTripInvoicing: (trip: TripListItem) => void;
   primaryState: () => unknown;
+  isAccountant: boolean;
 }) {
   const columns = useMemo(
-    () => buildInvoiceableColumns({ onInvoice, onOpenTripInvoicing }),
-    [onInvoice, onOpenTripInvoicing],
+    () =>
+      buildInvoiceableColumns({
+        onInvoice,
+        onOpenTripInvoicing,
+        isAccountant,
+      }),
+    [onInvoice, onOpenTripInvoicing, isAccountant],
+  );
+
+  const sortedTrips = useMemo(() => {
+    return [...trips].sort((a, b) => {
+      const nameA = a.client?.legalName?.trim() || copy.noClient;
+      const nameB = b.client?.legalName?.trim() || copy.noClient;
+      const byName = nameA.localeCompare(nameB, "es");
+      if (byName !== 0) return byName;
+      return a.tripCode.localeCompare(b.tripCode);
+    });
+  }, [trips]);
+
+  const renderGroupHeader = useCallback(
+    (group: EntityListGroup<TripListItem>): EntityListGroupHeader => {
+      const first = group.rows[0];
+      const name = first?.client?.legalName?.trim() || copy.noClient;
+      const total = group.rows.reduce((sum, t) => sum + (t.baseRate ?? 0), 0);
+      return {
+        title: name,
+        meta: copy.groupMeta(group.rows.length),
+        cells: {
+          baseRate: (
+            <span className="font-medium tabular-nums">
+              {formatMxCurrency(total)}
+            </span>
+          ),
+        },
+      };
+    },
+    [],
   );
 
   return (
@@ -197,18 +242,16 @@ function InvoiceableTripsTable({
       density="list"
       aria-label={copy.title}
       columns={columns}
-      rows={trips}
+      rows={sortedTrips}
       getRowId={(row) => row.id}
       isLoading={isLoading}
       primaryTo={(trip) => buildTripInvoicingHubPath(trip.id)}
       primaryState={primaryState}
+      getGroupKey={invoiceableClientGroupKey}
+      renderGroupHeader={renderGroupHeader}
     />
   );
 }
-
-// ============================================================================
-// PAGE — WorkbenchPageShell (ADR-0090)
-// ============================================================================
 
 export function FinanceInvoiceablePage() {
   const navigate = useNavigate();
@@ -320,7 +363,10 @@ export function FinanceInvoiceablePage() {
         isAccountant ? copy.descriptionAccountant : copy.description
       }
       beforeAwareness={
-        isAccountant ? <AccountantInvoiceableQueuesAlert /> : undefined
+        <>
+          <StampingReadinessAlert />
+          {isAccountant ? <AccountantInvoiceableQueuesAlert /> : null}
+        </>
       }
       buckets={buckets}
       bucketsAriaLabel={workbenchCopy.bucketsAriaLabel}
@@ -353,6 +399,7 @@ export function FinanceInvoiceablePage() {
               onInvoice={handleInvoice}
               onOpenTripInvoicing={handleOpenTripInvoicing}
               primaryState={primaryState}
+              isAccountant={isAccountant}
             />
           );
         }
@@ -410,6 +457,7 @@ export function FinanceInvoiceablePage() {
             onInvoice={handleInvoice}
             onOpenTripInvoicing={handleOpenTripInvoicing}
             primaryState={primaryState}
+            isAccountant={isAccountant}
           />
         );
       }}
