@@ -73,6 +73,10 @@ export interface PlatformAccountSubscription {
   adminActivationStatus: "pending" | "email_failed" | "expired" | "activated" | "none";
   adminActivationExpiresAt: string | null;
   quota: { metric: "stamps"; used: number; included: number } | null;
+  /** Consola Hoy y Cobranza F3 (RP3): usuarios activos (null si la API no lo trae). */
+  activeUsers?: number | null;
+  /** F3 (RP3): motivo de la última suspensión del acceso; null si no está suspendido. */
+  suspendReasonCode?: string | null;
 }
 
 export type PlatformAutoChargeStatus =

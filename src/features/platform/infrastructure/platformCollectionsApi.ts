@@ -1,13 +1,17 @@
 import { apiClient, type ApiSingleResponse, type MappedPaginatedResult } from "@shared/api";
-import type {
-  PlatformArAging,
-  PlatformArCloseSummary,
-  PlatformArCounts,
-  PlatformArLastAttempt,
-  PlatformArNextAction,
-  PlatformCollectionRow,
-  PlatformCollectionsListParams,
-  PlatformFailureLabelKey,
+import {
+  PLATFORM_ACCOUNT_PAYMENT_METHODS,
+  type PlatformAccountPaymentMethod,
+  type PlatformArAging,
+  type PlatformArCloseSummary,
+  type PlatformArCounts,
+  type PlatformArLastAttempt,
+  type PlatformArNextAction,
+  type PlatformCollectionRow,
+  type PlatformCollectionsListParams,
+  type PlatformFailureLabelKey,
+  type RecordAccountPaymentPayload,
+  type RecordAccountPaymentResult,
 } from "../domain/collections";
 import { mapPlatformSaasArRow, type ApiPlatformSaasArRow } from "./mappers";
 
@@ -20,6 +24,8 @@ export interface ApiPlatformCollectionRow extends ApiPlatformSaasArRow {
   collection?: {
     mode: "auto_stripe" | "manual";
     has_payment_method: boolean;
+    /** F-13 (F3). */
+    manual_method?: string | null;
     last_attempt: {
       outcome: PlatformArLastAttempt["outcome"];
       failure_code: string | null;
@@ -36,7 +42,14 @@ export interface ApiPlatformArCloseSummary {
     ran: boolean;
     issued: number;
     issued_at: string | null;
-    exceptions: Array<{ account: { id: string; name: string }; tenant_id: string; product_code: string; reason: string }>;
+    exceptions: Array<{
+      account: { id: string; name: string };
+      tenant_id: string;
+      product_code: string;
+      reason: string;
+      /** F-14 (F3). */
+      subscription_status?: string | null;
+    }>;
   };
   auto_charge: { charged: number; charged_cents: number; failed: number; requires_action: number; processing: number };
   manual: { open: number; open_cents: number; accounts: Array<{ id: string; name: string }> };
@@ -74,6 +87,9 @@ export function mapPlatformCollectionRow(raw: ApiPlatformCollectionRow): Platfor
     collection: {
       mode: c?.mode ?? "manual",
       hasPaymentMethod: c?.has_payment_method ?? false,
+      manualMethod: (PLATFORM_ACCOUNT_PAYMENT_METHODS as readonly string[]).includes(c?.manual_method ?? "")
+        ? (c!.manual_method as PlatformAccountPaymentMethod)
+        : null,
       lastAttempt: c?.last_attempt
         ? {
             outcome: c.last_attempt.outcome,
@@ -99,6 +115,7 @@ export function mapPlatformArCloseSummary(raw: ApiPlatformArCloseSummary): Platf
         tenantId: e.tenant_id,
         productCode: e.product_code,
         reason: e.reason,
+        subscriptionStatus: e.subscription_status ?? null,
       })),
     },
     autoCharge: {
@@ -146,6 +163,7 @@ export const platformCollectionsApi = {
     };
     if (params.periodKey) query.period_key = params.periodKey;
     if (params.tenantId) query.tenant_id = params.tenantId;
+    if (params.accountId) query.account_id = params.accountId;
     if (params.product) query.product = params.product;
     const response = await apiClient.get<{
       data: ApiPlatformCollectionRow[];
@@ -200,5 +218,39 @@ export const platformCollectionsApi = {
       authScope: "platform",
     });
     return mapPlatformArCounts(response.data);
+  },
+
+  /** F3 · POST /platform/accounts/:accountId/payments (handoff-tec §C.6): un pago, varios cobros. */
+  recordAccountPayment: async (
+    accountId: string,
+    payload: RecordAccountPaymentPayload,
+  ): Promise<RecordAccountPaymentResult> => {
+    const response = await apiClient.post<
+      ApiSingleResponse<{
+        payment_group_id: string;
+        invoices: Array<{ id: string }>;
+        reactivated_tenant_ids: string[];
+        replayed: boolean;
+      }>
+    >(
+      `/platform/accounts/${encodeURIComponent(accountId)}/payments`,
+      {
+        invoice_ids: payload.invoiceIds,
+        amount_cents: payload.amountCents,
+        paid_at: payload.paidAt,
+        method: payload.method,
+        reference: payload.reference,
+        notes: payload.notes,
+        reactivate_access: payload.reactivateAccess,
+        idempotency_key: payload.idempotencyKey,
+      },
+      { authScope: "platform" },
+    );
+    return {
+      paymentGroupId: response.data.payment_group_id,
+      invoiceIds: response.data.invoices.map((i) => i.id),
+      reactivatedTenantIds: response.data.reactivated_tenant_ids,
+      replayed: response.data.replayed,
+    };
   },
 };

@@ -5,6 +5,7 @@
  * «Reenviar enlace de pago» abren la ficha de la suscripción). 2A: sin reintentos automáticos.
  */
 import type {
+  PlatformAccountPaymentMethod,
   PlatformAgingBucketId,
   PlatformArNextAction,
   PlatformArView,
@@ -89,7 +90,36 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
   stripe: "Stripe",
 };
 
+/** F-13: método habitual en la columna «Cómo se cobra» («Manual · SPEI», «Manual · transferencia»). */
+const MANUAL_METHOD_SHORT: Record<PlatformAccountPaymentMethod, string> = {
+  spei: "SPEI",
+  manual: "transferencia",
+  card_external: "tarjeta fuera de Stripe",
+  other: "otro medio",
+};
+
 export type CollectionsTone = "muted" | "warn" | "danger" | "ok";
+
+/**
+ * F-14 (F3): motivo de una excepción del cierre. `SUB_NOT_ELIGIBLE` dice el caso exacto con el estado de
+ * la suscripción («la suscripción está en prueba»); los demás usan el texto del motivo.
+ */
+export function closeExceptionReason(
+  e: { reason: string; subscriptionStatus?: string | null },
+  reasons: Record<string, string>,
+): string {
+  if (e.reason === "SUB_NOT_ELIGIBLE" && e.subscriptionStatus) {
+    const exact = SUB_NOT_ELIGIBLE_BY_STATUS[e.subscriptionStatus];
+    if (exact) return exact;
+  }
+  return reasons[e.reason] ?? e.reason;
+}
+
+const SUB_NOT_ELIGIBLE_BY_STATUS: Record<string, string> = {
+  trialing: "La suscripción está en prueba",
+  paused: "La suscripción está pausada",
+  canceled: "La suscripción está cancelada",
+};
 
 /** Columna «Cómo se cobra»: modo + nota (motivo del rechazo, confirmación, tarjeta). */
 export function collectionCell(row: PlatformCollectionRow): { method: string; note: string; tone: CollectionsTone } {
@@ -106,10 +136,12 @@ export function collectionCell(row: PlatformCollectionRow): { method: string; no
   const c = row.collection;
   const a = c.lastAttempt;
   if (c.mode === "manual") {
+    // F-13 (F3): «Manual · SPEI» con el método del último pago manual de la suscripción.
+    const method = c.manualMethod ? `Manual · ${MANUAL_METHOD_SHORT[c.manualMethod]}` : "Manual";
     if (a?.outcome === "failed") {
-      return { method: "Manual", note: `rechazado: ${failureLabel(a.failureCode)} · sin tarjeta guardada`, tone: "danger" };
+      return { method, note: `rechazado: ${failureLabel(a.failureCode)} · sin tarjeta guardada`, tone: "danger" };
     }
-    return { method: "Manual", note: "sin tarjeta guardada", tone: "muted" };
+    return { method, note: "sin tarjeta guardada", tone: "muted" };
   }
   switch (a?.outcome) {
     case "failed":
@@ -141,7 +173,6 @@ export const opsCollectionsCopy = {
   subtitle: "Cobros mensuales de Boeltech a sus cuentas. No son CFDI de transporte.",
   readOnly: "Solo lectura: puedes ver los cobros; registrar, cobrar o anular lo hace un owner.",
   issueManual: "Emitir cobro manual",
-  issueManualHint: "Filtra por una cuenta para emitir un cobro manual.",
   exportCsv: "Exportar CSV para CFDI",
   exportCsvBusy: "Exportando…",
   exportCsvDone: (n: number) => `CSV con ${n} ${plural(n, "cobro", "cobros")}`,
@@ -267,10 +298,12 @@ export const opsCollectionsCopy = {
   group: {
     summary: (n: number, cents: number) => `${n} ${plural(n, "cobro", "cobros")} · ${formatCollectionsCents(cents)}`,
   },
-  footer: (n: number, view: PlatformArView, cents: number | null) => {
+  /** `withVoid`: «Anular» solo se menciona si el menú lo trae (owner y vista con cobros abiertos). */
+  footer: (n: number, view: PlatformArView, cents: number | null, withVoid = true) => {
     const label = opsCollectionsCopyViewsLower[view];
     const money = cents != null ? ` · ${formatCollectionsCents(cents)} MXN` : "";
-    return `${n} ${plural(n, "cobro", "cobros")} ${label}${money}. Anular y las fichas están en «···».`;
+    const menu = withVoid ? "Anular y las fichas están en «···»." : "Las fichas están en «···».";
+    return `${n} ${plural(n, "cobro", "cobros")} ${label}${money}. ${menu}`;
   },
   exceptions: {
     title: (periodKey: string) => `No emitidos en el cierre de ${formatPeriodLong(periodKey)}`,
@@ -319,6 +352,116 @@ export const opsCollectionsCopy = {
     ],
     filename: (periodKey: string) => `cobros-saas-${periodKey}.csv`,
   },
+};
+
+/** D-10 (F3): la hoja «Emitir cobro manual» pide cuenta y suscripción cuando no viene filtrada. */
+export const opsIssueTargetCopy = {
+  search: "Buscar cuenta",
+  searchPlaceholder: "Nombre o RFC",
+  account: "Cuenta",
+  accountPlaceholder: "Elige la cuenta",
+  accountOption: (name: string, rfc: string | null) => (rfc ? `${name} · ${rfc}` : name),
+  noAccounts: "Sin cuentas con esa búsqueda",
+  loading: "Buscando cuentas…",
+  subscription: "Suscripción",
+  subscriptionPlaceholder: "Elige el producto a cobrar",
+  subscriptionOption: (product: string, plan: string | null, subdomain: string) =>
+    [product, plan, subdomain].filter(Boolean).join(" · "),
+};
+
+/**
+ * Registrar pago (F3 · artboard `RegistrarPago.dc.html`, RP1–RP3). Un pago recibido fuera de Stripe cubre
+ * uno o varios cobros de la misma cuenta (puede incluir distintos productos).
+ */
+export const opsRegisterPaymentCopy = {
+  title: "Registrar pago",
+  subtitle: (account: string, rfc: string | null) =>
+    [account, rfc, "pago recibido fuera de Stripe"].filter(Boolean).join(" · "),
+  close: "Cerrar",
+  cancel: "Cancelar",
+  loading: "Cargando cobros de la cuenta…",
+  error: "No se pudieron cargar los cobros de la cuenta.",
+  retry: "Reintentar",
+  empty: { title: "Sin cobros abiertos", description: "Esta cuenta no tiene cobros por cobrar." },
+  noAccount: {
+    title: "Esta suscripción no tiene cuenta",
+    description: "Registra el pago desde Cobranza.",
+    action: "Ver Cobranza",
+  },
+  invoicesLegend: "¿Qué cobros cubre este pago?",
+  invoiceMeta: (periodLong: string, daysOverdue: number, dueDate: string | null) =>
+    `${capitalize(periodLong)} · ${
+      daysOverdue > 0
+        ? `vencido ${daysOverdue} ${plural(daysOverdue, "día", "días")}`
+        : dueDate
+          ? `vence el ${formatCollectionsDate(dueDate)}`
+          : "sin fecha de vencimiento"
+    }`,
+  selectedTotal: "Total seleccionado",
+  selectedTotalValue: (cents: number) => `${formatCollectionsCents(cents)} MXN`,
+  amount: "Monto recibido",
+  amountMatches: "Coincide con el total seleccionado",
+  amountMismatch: (cents: number) =>
+    `Debe ser igual al total seleccionado (${formatCollectionsCents(cents)}). No se registran pagos parciales.`,
+  amountInvalid: "Escribe un monto válido, por ejemplo 8,240.00",
+  paidAt: "Fecha del pago",
+  paidAtFuture: "La fecha del pago no puede ser futura",
+  paidAtRequired: "Elige la fecha del pago",
+  method: "Método",
+  methods: {
+    spei: "SPEI",
+    manual: "Transferencia o depósito",
+    card_external: "Tarjeta fuera de Stripe",
+    other: "Otro",
+  } satisfies Record<PlatformAccountPaymentMethod, string>,
+  reference: {
+    spei: {
+      label: "Clave de rastreo SPEI",
+      placeholder: "Ej. 2026112540014BMOV0000412345678",
+      hint: "Aparece en el comprobante del banco. Sirve para conciliar.",
+      invalid: "La clave de rastreo tiene de 18 a 30 letras o números.",
+    },
+    other: {
+      label: "Referencia",
+      placeholder: "Folio del depósito, autorización o nota del banco",
+      hint: "Sirve para conciliar.",
+    },
+    optional: "opcional",
+  },
+  notes: "Nota interna",
+  notesOptional: "opcional",
+  consequence: {
+    title: "Qué pasa al registrar",
+    body: (n: number) =>
+      `${n === 1 ? "El cobro pasa" : `Los ${n} cobros pasan`} a Pagado y queda en Auditoría con tu nombre.`,
+    stillSuspended: (products: string) => ` El acceso a ${products} sigue suspendido hasta que lo reactives.`,
+    reactivates: (products: string) => ` El acceso a ${products} se reactiva al registrar.`,
+    otherReason: (products: string) =>
+      ` El acceso a ${products} sigue suspendido: se suspendió por otro motivo y se reactiva desde la ficha.`,
+  },
+  reactivate: {
+    label: (products: string) => `Reactivar el acceso a ${products} al registrar el pago`,
+    users: (n: number | null) =>
+      n == null
+        ? "Los usuarios de la cuenta recuperan el acceso de inmediato."
+        : n === 0
+          ? "La suscripción no tiene usuarios activos."
+          : `${n} ${plural(n, "usuario recupera", "usuarios recuperan")} el acceso de inmediato.`,
+  },
+  noneSelected: "Elige al menos un cobro.",
+  submit: (cents: number) => `Registrar pago de ${formatCollectionsCents(cents)}`,
+  submitting: "Registrando…",
+  success: (n: number) => `Pago registrado: ${n} ${plural(n, "cobro pagado", "cobros pagados")}`,
+  successReactivated: (n: number) =>
+    `${n === 1 ? "Se reactivó el acceso de 1 suscripción" : `Se reactivó el acceso de ${n} suscripciones`}.`,
+  errorTitle: "No se pudo registrar el pago",
+  errors: {
+    INVOICE_NOT_OPEN: "Uno o más cobros ya no están abiertos. Revisa la lista.",
+    INVOICE_NOT_IN_ACCOUNT: "Uno o más cobros no son de esta cuenta.",
+    AMOUNT_MISMATCH: "El monto no coincide con el total de los cobros seleccionados.",
+    REFERENCE_REQUIRED: "Falta la clave de rastreo SPEI o no es válida.",
+    PAYMENT_CONFLICT: "Otro movimiento cambió estos cobros mientras registrabas. Revisa la lista e intenta de nuevo.",
+  } as Record<string, string>,
 };
 
 const opsCollectionsCopyViewsLower: Record<PlatformArView, string> = {

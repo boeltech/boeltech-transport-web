@@ -59,6 +59,9 @@ export interface ApiPlatformAccountListItem {
     admin_activation_status?: string;
     admin_activation_expires_at?: string | null;
     quota?: { metric: string; used: number; included: number } | null;
+    /** Consola Hoy y Cobranza F3 (RP3): consecuencia visible de reactivar al registrar. */
+    active_users?: number;
+    suspend_reason_code?: string | null;
   }>;
   balance: {
     currency: string;
@@ -142,6 +145,8 @@ export function mapPlatformAccountListItem(
         s.quota && s.quota.included > 0
           ? { metric: "stamps", used: s.quota.used, included: s.quota.included }
           : null,
+      activeUsers: s.active_users ?? null,
+      suspendReasonCode: s.suspend_reason_code ?? null,
     })),
     balance: {
       currency: raw.balance.currency,

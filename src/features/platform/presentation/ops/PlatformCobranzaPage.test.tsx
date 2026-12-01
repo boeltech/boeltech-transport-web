@@ -10,7 +10,7 @@ import type {
 } from "../../domain/collections";
 import { resolveCollectionsView } from "../../domain/collections";
 import { PlatformCobranzaPage } from "./PlatformCobranzaPage";
-import { collectionCell, conceptLine, opsCollectionsCopy } from "./opsCollectionsCopy";
+import { closeExceptionReason, collectionCell, conceptLine, opsCollectionsCopy } from "./opsCollectionsCopy";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -41,6 +41,17 @@ vi.mock("./OpsMarkSaasInvoicePaidSheet", () => ({
   OpsMarkSaasInvoicePaidSheet: ({ open, invoice }: { open: boolean; invoice: { id: string } | null }) =>
     open ? <div data-testid="mark-paid-sheet">{invoice?.id}</div> : null,
 }));
+vi.mock("./OpsRegisterPaymentSheet", () => ({
+  OpsRegisterPaymentSheet: ({
+    open,
+    accountId,
+    invoiceIds,
+  }: {
+    open: boolean;
+    accountId: string | null;
+    invoiceIds?: readonly string[] | null;
+  }) => (open ? <div data-testid="register-payment-sheet">{`${accountId}:${(invoiceIds ?? []).join(",")}`}</div> : null),
+}));
 vi.mock("./OpsChargeSaasInvoiceStripeSheet", () => ({
   OpsChargeSaasInvoiceStripeSheet: ({ open, invoice }: { open: boolean; invoice: { id: string } | null }) =>
     open ? <div data-testid="charge-sheet">{invoice?.id}</div> : null,
@@ -50,7 +61,9 @@ vi.mock("./OpsVoidSaasInvoiceDialog", () => ({
     open ? <div data-testid="void-dialog">{invoice?.id}</div> : null,
 }));
 vi.mock("./OpsIssueSaasInvoiceSheet", () => ({
-  OpsIssueSaasInvoiceSheet: ({ tenantId }: { tenantId: string }) => <div data-testid="issue-sheet">{tenantId}</div>,
+  OpsIssueSaasInvoiceSheet: ({ tenantId }: { tenantId: string | null }) => (
+    <div data-testid="issue-sheet">{tenantId ?? "picker"}</div>
+  ),
 }));
 
 vi.mock("../providers/PlatformAuthProvider", () => ({
@@ -96,7 +109,7 @@ function row(over: Partial<PlatformCollectionRow> = {}): PlatformCollectionRow {
     account: { id: "acc-1", name: "Logística Altiplano" },
     productCode: "tlamx",
     concept: { periodKey: "2026-09", planCode: "FLOTA-S", motrices: 12, addons: ["GPS"] },
-    collection: { mode: "manual", hasPaymentMethod: false, lastAttempt: null },
+    collection: { mode: "manual", hasPaymentMethod: false, manualMethod: null, lastAttempt: null },
     nextAction: "register_payment",
     ...over,
   };
@@ -116,6 +129,7 @@ const ROWS: PlatformCollectionRow[] = [
     collection: {
       mode: "auto_stripe",
       hasPaymentMethod: true,
+      manualMethod: null,
       lastAttempt: { outcome: "failed", failureCode: "expired_card", failureLabelKey: "expired_card", at: "2026-11-20T12:00:00.000Z" },
     },
     nextAction: "open_subscription_billing",
@@ -127,7 +141,7 @@ const ROWS: PlatformCollectionRow[] = [
     account: { id: "acc-1", name: "Logística Altiplano" },
     daysOverdue: 0,
     dueDate: "2099-11-30T18:00:00.000Z",
-    collection: { mode: "auto_stripe", hasPaymentMethod: true, lastAttempt: null },
+    collection: { mode: "auto_stripe", hasPaymentMethod: true, manualMethod: null, lastAttempt: null },
     nextAction: "charge_now",
   }),
 ];
@@ -158,7 +172,13 @@ const CLOSE: PlatformArCloseSummary = {
     issued: 28,
     issuedAt: "2026-11-01T12:00:00.000Z",
     exceptions: [
-      { account: { id: "acc-sg", name: "Transportes Sierra Gorda" }, tenantId: "t-sg", productCode: "tlamx", reason: "SUB_NOT_ELIGIBLE" },
+      {
+        account: { id: "acc-sg", name: "Transportes Sierra Gorda" },
+        tenantId: "t-sg",
+        productCode: "tlamx",
+        reason: "SUB_NOT_ELIGIBLE",
+        subscriptionStatus: "trialing",
+      },
     ],
   },
   autoCharge: { charged: 24, chargedCents: 2705000, failed: 1, requiresAction: 1, processing: 1 },
@@ -193,7 +213,8 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     const issuance = screen.getByTestId("ops-close-step-issuance");
     expect(issuance).toHaveTextContent("1 excepción");
     expect(issuance).toHaveTextContent("28 cobros emitidos solos el 01 nov");
-    expect(issuance).toHaveTextContent("Transportes Sierra Gorda no se emitió");
+    // F-14 (F3): el caso exacto de la excepción.
+    expect(issuance).toHaveTextContent("Transportes Sierra Gorda no se emitió: la suscripción está en prueba.");
     const auto = screen.getByTestId("ops-close-step-auto_charge");
     expect(auto).toHaveTextContent("3 sin cobrar");
     expect(auto).toHaveTextContent("24 cobrados con tarjeta · $27,050.00.");
@@ -214,6 +235,11 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     }
     expect(aging).toHaveTextContent("2 cobros · 1 cuenta");
     expect(aging).toHaveTextContent("ninguno");
+    // V5: tramos compactos del artboard; el tramo vencido con saldo se anuncia como «Vencido».
+    const tiles = within(aging).getAllByRole("listitem");
+    expect(tiles).toHaveLength(4);
+    expect(tiles[2]).toHaveTextContent("$8,240.00 · Vencido");
+    expect(tiles[1]).not.toHaveTextContent("Vencido");
   });
 
   it("C3: vistas con conteo; Por cobrar por defecto y la vista va a la API", async () => {
@@ -250,8 +276,10 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
     const [manual, expired, auto] = screen.getAllByTestId("ops-collections-row");
 
+    // F3 (RP1): la hoja es por cuenta, con el cobro de la fila preseleccionado.
     await user.click(within(manual!).getByRole("button", { name: "Registrar pago" }));
-    expect(screen.getByTestId("mark-paid-sheet")).toHaveTextContent("inv-1");
+    expect(screen.getByTestId("register-payment-sheet")).toHaveTextContent("acc-1:inv-1");
+    expect(screen.queryByTestId("mark-paid-sheet")).toBeNull();
 
     expect(within(expired!).getByRole("link", { name: "Revisar tarjeta" })).toHaveAttribute(
       "href",
@@ -300,14 +328,47 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     expect(groups).toHaveLength(2);
     expect(groups[0]).toHaveTextContent("Logística Altiplano");
     expect(groups[0]).toHaveTextContent("2 cobros · $12,240.00");
+    // V5: la fila agrupada no repite la cuenta (ya va en la cabecera del grupo).
+    const first = screen.getAllByTestId("ops-collections-row")[0]!;
+    expect(within(first).queryByRole("link", { name: "Logística Altiplano" })).toBeNull();
+    expect(within(first).getByTestId("ops-product-chip")).toBeInTheDocument();
+  });
+
+  it("V5: el pie no menciona Anular donde el menú no lo trae", () => {
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar?view=paid"] });
+    expect(screen.getByTestId("ops-collections-footer")).toHaveTextContent("Las fichas están en «···».");
+    expect(screen.getByTestId("ops-collections-footer")).not.toHaveTextContent("Anular");
   });
 
   it("Excepciones: lista lo no emitido del cierre arriba de los cobros rechazados", () => {
     renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar?view=exceptions"] });
     const ex = screen.getByTestId("ops-collections-close-exceptions");
     expect(ex).toHaveTextContent("Transportes Sierra Gorda");
-    expect(ex).toHaveTextContent("La suscripción no se cobra");
+    expect(ex).toHaveTextContent("La suscripción está en prueba");
+    expect(screen.getByRole("heading", { name: opsCollectionsCopy.exceptions.autoTitle })).toBeInTheDocument();
     expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ view: "exceptions" }));
+  });
+
+  it("D-10 (F3): «Emitir cobro manual» siempre activo; sin filtro, la hoja pide cuenta y suscripción", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    const issue = screen.getByRole("button", { name: opsCollectionsCopy.issueManual });
+    expect(issue).toBeEnabled();
+    await user.click(issue);
+    expect(screen.getByTestId("issue-sheet")).toHaveTextContent("picker");
+    unmount();
+
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar?tenant_id=t-9"] });
+    await user.click(screen.getByRole("button", { name: opsCollectionsCopy.issueManual }));
+    expect(screen.getByTestId("issue-sheet")).toHaveTextContent("t-9");
+  });
+
+  it("un cobro sin cuenta cae a la hoja por cobro", async () => {
+    setData([row({ account: null })]);
+    const user = userEvent.setup();
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    await user.click(screen.getByRole("button", { name: "Registrar pago" }));
+    expect(screen.getByTestId("mark-paid-sheet")).toHaveTextContent("inv-1");
   });
 
   it("vacío y error", () => {
@@ -343,6 +404,7 @@ describe("opsCollectionsCopy", () => {
           collection: {
             mode: "auto_stripe",
             hasPaymentMethod: true,
+            manualMethod: null,
             lastAttempt: { outcome: "requires_action", failureCode: null, failureLabelKey: "authentication_required", at: "x" },
           },
         }),
@@ -351,5 +413,25 @@ describe("opsCollectionsCopy", () => {
     expect(
       collectionCell(row({ status: "paid", paidAt: "2026-11-03T18:00:00.000Z", lastPayment: { paidAt: "2026-11-03T18:00:00.000Z", method: "spei" } })),
     ).toEqual({ method: "Manual · SPEI", note: "pagado el 03 nov", tone: "muted" });
+    // F-13 (F3): el método habitual de un cobro manual abierto.
+    expect(
+      collectionCell(row({ collection: { mode: "manual", hasPaymentMethod: false, manualMethod: "spei", lastAttempt: null } })),
+    ).toEqual({ method: "Manual · SPEI", note: "sin tarjeta guardada", tone: "muted" });
+    expect(
+      collectionCell(row({ collection: { mode: "manual", hasPaymentMethod: false, manualMethod: "manual", lastAttempt: null } }))
+        .method,
+    ).toBe("Manual · transferencia");
+  });
+
+  it("F-14: motivo exacto de SUB_NOT_ELIGIBLE según el estado de la suscripción", () => {
+    const reasons = { SUB_NOT_ELIGIBLE: "La suscripción no se cobra (prueba, pausada o cancelada)", NO_CUT: "No hay corte" };
+    expect(closeExceptionReason({ reason: "SUB_NOT_ELIGIBLE", subscriptionStatus: "paused" }, reasons)).toBe(
+      "La suscripción está pausada",
+    );
+    expect(closeExceptionReason({ reason: "SUB_NOT_ELIGIBLE", subscriptionStatus: null }, reasons)).toBe(
+      reasons.SUB_NOT_ELIGIBLE,
+    );
+    expect(closeExceptionReason({ reason: "NO_CUT", subscriptionStatus: "trialing" }, reasons)).toBe("No hay corte");
+    expect(closeExceptionReason({ reason: "X" }, reasons)).toBe("X");
   });
 });

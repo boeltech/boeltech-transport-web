@@ -34,6 +34,9 @@ function invalidateArQueries(
     queryKey: platformQueryKeys.tenantPaymentMethods(tenantId),
   });
   queryClient.invalidateQueries({ queryKey: platformQueryKeys.tenantLists() });
+  // F3: Hoy y Cuentas cuentan los mismos cobros (X2) — se refrescan con cualquier mutación de cobros.
+  queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
+  queryClient.invalidateQueries({ queryKey: ["platform", "accounts"] });
 }
 
 export const usePlatformArList = (params?: PlatformArListQueryParams) =>

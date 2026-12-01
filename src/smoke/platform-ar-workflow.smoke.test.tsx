@@ -1,5 +1,6 @@
 /**
- * Smoke ADR-0072 WS-B — Cobros: emitir → open → marcar pagado.
+ * Smoke ADR-0072 WS-B — Cobros: emitir → open → registrar pago → pagado.
+ * F3: «Registrar pago» usa la hoja por cuenta (POST /platform/accounts/:id/payments, RP1–RP3).
  * Pedido consola-hoy-y-cobranza F2: la ruta `/platform/billing/ar` es la pantalla Cobranza
  * (cierre en 3 pasos, antigüedad, vistas con conteo, una acción por fila).
  * Mock de API; no requiere backend ni Playwright.
@@ -21,7 +22,10 @@ import {
   platformTokenStorage,
 } from "@features/platform/infrastructure/platformTokenStorage";
 import { platformCopy } from "@features/platform/presentation/copy/platformCopy";
-import { opsCollectionsCopy } from "@features/platform/presentation/ops/opsCollectionsCopy";
+import {
+  opsCollectionsCopy,
+  opsRegisterPaymentCopy,
+} from "@features/platform/presentation/ops/opsCollectionsCopy";
 import type { PlatformCollectionRow } from "@features/platform/domain/collections";
 
 const TENANT_ID = "tenant-ar-1";
@@ -168,16 +172,31 @@ function asCollectionRow(row: PlatformSaasArRow): PlatformCollectionRow {
     account: { id: "acc-ar-1", name: "AR Demo" },
     productCode: "tlamx",
     concept: { periodKey: row.periodKey, planCode: row.planCode, motrices: 12, addons: [] },
-    collection: { mode: "manual", hasPaymentMethod: false, lastAttempt: null },
+    collection: { mode: "manual", hasPaymentMethod: false, manualMethod: null, lastAttempt: null },
     nextAction: row.status === "open" ? "register_payment" : null,
   };
 }
 
 const mockCollectionsList = vi.fn();
+const mockRecordAccountPayment = vi.fn();
+
+vi.mock("@features/platform/infrastructure/platformAccountsApi", () => ({
+  platformAccountsApi: {
+    getAccount: vi.fn(async () => ({
+      id: "acc-ar-1",
+      displayName: "AR Demo",
+      rfc: "ARD010101AA1",
+      subscriptions: [
+        { id: TENANT_ID, productCode: "tlamx", accessStatus: "active", activeUsers: 3, suspendReasonCode: null },
+      ],
+    })),
+  },
+}));
 
 vi.mock("@features/platform/infrastructure/platformCollectionsApi", () => ({
   platformCollectionsApi: {
     list: (...args: unknown[]) => mockCollectionsList(...args),
+    recordAccountPayment: (...args: unknown[]) => mockRecordAccountPayment(...args),
     getCounts: vi.fn(async () => ({
       toCollect: 0,
       overdue: 0,
@@ -328,7 +347,7 @@ describe("platform-ar-workflow smoke", () => {
     });
   });
 
-  it("list empty → issue open → mark paid → paid", async () => {
+  it("list empty → issue open → registrar pago (cuenta) → paid", async () => {
     const user = userEvent.setup();
     const issued = baseInvoice({ status: "open" });
     const paid: PlatformSaasInvoiceDetail = {
@@ -349,7 +368,7 @@ describe("platform-ar-workflow smoke", () => {
       return { ...issued, items: [], payments: [] };
     });
 
-    mockMarkPaid.mockImplementation(async () => {
+    mockRecordAccountPayment.mockImplementation(async () => {
       mockListAr.mockResolvedValue({
         data: [
           baseInvoice({
@@ -361,7 +380,7 @@ describe("platform-ar-workflow smoke", () => {
         ],
         pagination: { page: 1, limit: 25, total: 1, totalPages: 1 },
       });
-      return paid;
+      return { paymentGroupId: "g-1", invoiceIds: [paid.id], reactivatedTenantIds: [], replayed: false };
     });
 
     renderAr();
@@ -415,23 +434,30 @@ describe("platform-ar-workflow smoke", () => {
     ).toBeGreaterThan(0);
 
     await user.click(
-      screen.getAllByRole("button", { name: platformCopy.ar.actions.markPaid })[0]!,
+      screen.getAllByRole("button", { name: opsCollectionsCopy.actions.register_payment })[0]!,
     );
 
     const payDialog = await screen.findByRole("dialog");
-    await user.click(
-      within(payDialog).getByRole("button", {
-        name: platformCopy.ar.markPaid.submit,
-      }),
+    expect(await within(payDialog).findByTestId("ops-pay-total")).toHaveTextContent("$1,856.00 MXN");
+    await user.type(
+      within(payDialog).getByLabelText(opsRegisterPaymentCopy.reference.spei.label),
+      "2026080340014BMOV0000412345678",
     );
+    await user.click(within(payDialog).getByTestId("ops-pay-submit"));
 
     await waitFor(() => {
-      expect(mockMarkPaid).toHaveBeenCalledWith(
-        TENANT_ID,
-        "inv-ar-1",
-        expect.objectContaining({ method: "spei" }),
+      expect(mockRecordAccountPayment).toHaveBeenCalledWith(
+        "acc-ar-1",
+        expect.objectContaining({
+          invoiceIds: ["inv-ar-1"],
+          amountCents: 185600,
+          method: "spei",
+          reference: "2026080340014BMOV0000412345678",
+          reactivateAccess: false,
+        }),
       );
     });
+    expect(mockMarkPaid).not.toHaveBeenCalled();
 
     expect(
       (await screen.findAllByText(opsCollectionsCopy.rowStatus.ok)).length,

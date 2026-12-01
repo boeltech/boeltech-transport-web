@@ -1,9 +1,50 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseMutationOptions } from "@tanstack/react-query";
 import {
   platformCollectionsQueryKeys,
   type PlatformCollectionsListParams,
+  type RecordAccountPaymentPayload,
+  type RecordAccountPaymentResult,
 } from "../../domain/collections";
+import { platformQueryKeys } from "../../domain/entities";
 import { platformCollectionsApi } from "../../infrastructure/platformCollectionsApi";
+
+/** F3 · Registrar pago: cobros abiertos de todas las suscripciones de una cuenta (máx. 100). */
+export const usePlatformAccountOpenInvoices = (accountId: string | null, enabled = true) =>
+  useQuery({
+    queryKey: platformCollectionsQueryKeys.list({ view: "to_collect", accountId: accountId ?? "", pageSize: 100 }),
+    queryFn: () => platformCollectionsApi.list({ view: "to_collect", accountId: accountId!, page: 1, pageSize: 100 }),
+    enabled: enabled && Boolean(accountId),
+    staleTime: 0,
+  });
+
+/**
+ * F3 · POST /platform/accounts/:id/payments. Al registrar se refrescan Cobranza (`["platform","ar"]`),
+ * Hoy, Cuentas y las fichas de suscripción (tenants): todas cuentan los mismos cobros (X2).
+ */
+export const useRecordAccountPayment = (
+  options?: Omit<
+    UseMutationOptions<
+      RecordAccountPaymentResult,
+      Error,
+      { accountId: string; payload: RecordAccountPaymentPayload }
+    >,
+    "mutationFn"
+  >,
+) => {
+  const queryClient = useQueryClient();
+  const { onSuccess, ...rest } = options ?? {};
+  return useMutation({
+    mutationFn: ({ accountId, payload }) => platformCollectionsApi.recordAccountPayment(accountId, payload),
+    onSuccess: (result, variables, ...more) => {
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.ar() });
+      void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
+      void queryClient.invalidateQueries({ queryKey: ["platform", "accounts"] });
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.tenants() });
+      onSuccess?.(result, variables, ...more);
+    },
+    ...rest,
+  });
+};
 
 /**
  * Cobranza (pedido consola-hoy-y-cobranza F2). Las claves cuelgan de `["platform", "ar"]`,

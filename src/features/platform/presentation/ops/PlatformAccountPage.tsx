@@ -273,9 +273,10 @@ export function PlatformAccountPage() {
       ) : null}
 
       {payTarget ? (
+        // F3 (RP1): desde la ficha de cuenta, el pago cubre los cobros abiertos de todas sus suscripciones.
         <OpsRegisterPaymentSheet
-          tenantId={payTarget.id}
-          tenantLabel={account.displayName}
+          accountId={account.id}
+          accountLabel={account.displayName}
           open={paymentOpen}
           onOpenChange={setPaymentOpen}
         />

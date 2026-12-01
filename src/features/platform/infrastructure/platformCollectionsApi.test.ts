@@ -76,8 +76,21 @@ describe("platformCollectionsApi mappers (consola Cobranza F2)", () => {
     expect(row.account).toBeNull();
     expect(row.productCode).toBe("tlamx");
     expect(row.concept).toEqual({ periodKey: "2026-10", planCode: "TALENTO", motrices: null, addons: [] });
-    expect(row.collection).toEqual({ mode: "manual", hasPaymentMethod: false, lastAttempt: null });
+    expect(row.collection).toEqual({ mode: "manual", hasPaymentMethod: false, manualMethod: null, lastAttempt: null });
     expect(row.nextAction).toBeNull();
+  });
+
+  it("F-13 (F3): maps collection.manual_method and ignores unknown methods", () => {
+    const spei = mapPlatformCollectionRow({
+      ...BASE,
+      collection: { mode: "manual", has_payment_method: false, manual_method: "spei", last_attempt: null },
+    });
+    expect(spei.collection.manualMethod).toBe("spei");
+    const odd = mapPlatformCollectionRow({
+      ...BASE,
+      collection: { mode: "manual", has_payment_method: false, manual_method: "stripe", last_attempt: null },
+    });
+    expect(odd.collection.manualMethod).toBeNull();
   });
 
   it("maps close-summary and counts", () => {
@@ -93,7 +106,13 @@ describe("platformCollectionsApi mappers (consola Cobranza F2)", () => {
       manual: { open: 1, open_cents: 348000, accounts: [{ id: "f", name: "Fletes" }] },
       carry_over_overdue: { invoices: 2, cents: 824000, accounts: 1 },
     });
-    expect(s.issuance.exceptions[0]).toEqual({ account: { id: "a", name: "SG" }, tenantId: "t", productCode: "tlamx", reason: "NO_CUT" });
+    expect(s.issuance.exceptions[0]).toEqual({
+      account: { id: "a", name: "SG" },
+      tenantId: "t",
+      productCode: "tlamx",
+      reason: "NO_CUT",
+      subscriptionStatus: null,
+    });
     expect(s.autoCharge).toEqual({ charged: 24, chargedCents: 2705000, failed: 1, requiresAction: 1, processing: 0 });
     expect(s.manual.openCents).toBe(348000);
 

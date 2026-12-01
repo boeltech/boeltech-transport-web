@@ -25,6 +25,7 @@ import { platformCopy } from "../copy/platformCopy";
 import { getLastClosedMexicoCityPeriodKey, isValidBillingPeriodKey } from "../utils/billingPeriod";
 import {
   collectionCell,
+  closeExceptionReason,
   conceptLine,
   dueNote,
   formatCollectionsCents,
@@ -37,10 +38,10 @@ import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { OpsIssueSaasInvoiceSheet } from "./OpsIssueSaasInvoiceSheet";
 import { OpsMarkSaasInvoicePaidSheet } from "./OpsMarkSaasInvoicePaidSheet";
+import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsChargeSaasInvoiceStripeSheet } from "./OpsChargeSaasInvoiceStripeSheet";
 import { OpsVoidSaasInvoiceDialog } from "./OpsVoidSaasInvoiceDialog";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
-import { OpsKpiStrip, type OpsKpiCell } from "./patterns/OpsKpiStrip";
 import { OpsTableSkeleton } from "./patterns/OpsTableSkeleton";
 import { OpsAlert } from "./ui/OpsAlert";
 import { OpsBadge } from "./ui/OpsBadge";
@@ -124,7 +125,7 @@ function buildSteps(s: PlatformArCloseSummary, onView: (v: PlatformArView) => vo
         ? c.issuance.notRan
         : c.issuance.line(s.issuance.issued, s.issuance.issuedAt, s.issuance.ran),
       meta: first
-        ? c.issuance.exceptionMeta(first.account.name, reasons[first.reason] ?? first.reason, ex.length - 1)
+        ? c.issuance.exceptionMeta(first.account.name, closeExceptionReason(first, reasons), ex.length - 1)
         : c.issuance.noExceptions,
       link: ex.length > 0 ? { label: c.issuance.link(ex.length), onClick: () => onView("exceptions") } : undefined,
     },
@@ -232,19 +233,14 @@ const BUCKET_COLOR: Record<string, string> = {
   d60_plus: "var(--ops-danger)",
 };
 
+/** Tramo vencido con saldo: el monto toma el color del tramo (ámbar 1–30, rojo después); en 0 queda en tinta. */
+function bucketAmountTone(id: string, cents: number): string | undefined {
+  if (cents <= 0 || id === "current") return undefined;
+  return id === "d1_30" ? "var(--ops-warn)" : "var(--ops-danger)";
+}
+
 function AgingSection({ aging, isError }: { aging: PlatformArAging | undefined; isError: boolean }) {
   const total = aging?.totalOpenCents ?? 0;
-  const cells: OpsKpiCell[] = (aging?.buckets ?? []).map((b) => {
-    const overdue = b.id !== "current" && b.cents > 0;
-    return {
-      id: b.id,
-      label: copy.aging.buckets[b.id],
-      value: formatCollectionsCents(b.cents),
-      caption: copy.aging.count(b.invoices, b.accounts, b.id !== "current"),
-      tone: overdue ? (b.id === "d1_30" ? "warn" : "danger") : undefined,
-      toneLabel: overdue ? copy.aging.toneLabel : undefined,
-    };
-  });
   return (
     <section aria-labelledby="ops-aging-title" className="space-y-2" data-testid="ops-collections-aging">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -265,7 +261,26 @@ function AgingSection({ aging, isError }: { aging: PlatformArAging | undefined; 
                   ))
               : null}
           </div>
-          <OpsKpiStrip aria-label={copy.aging.aria} cells={cells} />
+          <ul className="ops-collections-aging-tiles" aria-label={copy.aging.aria}>
+            {aging.buckets.map((b) => {
+              const amountTone = bucketAmountTone(b.id, b.cents);
+              return (
+                <li key={b.id} className="ops-collections-aging-tile" data-ops-aging-bucket={b.id}>
+                  <span className="ops-collections-aging-label">
+                    <span className="ops-collections-aging-swatch" style={{ background: BUCKET_COLOR[b.id] }} aria-hidden />
+                    {copy.aging.buckets[b.id]}
+                  </span>
+                  <span className="ops-collections-aging-amount" style={amountTone ? { color: amountTone } : undefined}>
+                    {formatCollectionsCents(b.cents)}
+                    {amountTone ? <span className="sr-only"> · {copy.aging.toneLabel}</span> : null}
+                  </span>
+                  <span className="ops-collections-aging-count">
+                    {copy.aging.count(b.invoices, b.accounts, b.id !== "current")}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         </>
       ) : null}
     </section>
@@ -500,9 +515,14 @@ export function PlatformCobranzaPage() {
   const aging = usePlatformArAging(scope, tenantId ?? null);
   const close = usePlatformArCloseSummary(closeKey, scope);
 
+  // F3: «Registrar pago» abre la hoja por cuenta (RP1) con el cobro de la fila preseleccionado; un cobro
+  // sin cuenta (no debería existir tras PLT-0001) cae a la hoja por cobro.
   const [payRow, setPayRow] = useState<PlatformCollectionRow | null>(null);
+  const [accountPayRow, setAccountPayRow] = useState<PlatformCollectionRow | null>(null);
+  const openRegister = (row: PlatformCollectionRow) => (row.account ? setAccountPayRow(row) : setPayRow(row));
   const [chargeRow, setChargeRow] = useState<PlatformCollectionRow | null>(null);
   const [voidRow, setVoidRow] = useState<PlatformCollectionRow | null>(null);
+  // D-10 (F3): la hoja de emisión pide cuenta y suscripción; "" = sin preselección.
   const [issueTenantId, setIssueTenantId] = useState<string | null>(null);
   const [issuingId, setIssuingId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -597,7 +617,8 @@ export function PlatformCobranzaPage() {
         <td>
           <div className="ops-table-primary">
             <span className="flex flex-wrap items-center gap-2">
-              {row.account ? (
+              {/* Agrupado: la cuenta ya va en la cabecera del grupo; la fila solo dice el producto. */}
+              {grouped ? null : row.account ? (
                 <Link to={`/platform/accounts/${row.account.id}`} className="ops-table-primary-title no-underline hover:underline">
                   {row.account.name}
                 </Link>
@@ -609,10 +630,10 @@ export function PlatformCobranzaPage() {
             <span className="ops-table-primary-meta">{conceptLine(row)}</span>
           </div>
         </td>
-        <td className="ops-font-mono ops-type-caption">{row.folio ?? "—"}</td>
-        <td className="ops-font-mono tabular-nums text-right">{formatCollectionsCents(amountOf(row))}</td>
+        <td className="ops-font-mono ops-collections-folio">{row.folio ?? "—"}</td>
+        <td className="ops-font-mono tabular-nums text-right ops-collections-amount">{formatCollectionsCents(amountOf(row))}</td>
         <td>
-          <span className="ops-font-mono ops-type-caption">{formatCollectionsDate(row.dueDate)}</span>
+          <span className="ops-font-mono ops-collections-date">{formatCollectionsDate(row.dueDate)}</span>
           {due.text ? (
             <span className="block ops-type-caption" style={{ color: TONE_COLOR[due.tone] }}>
               {due.text}
@@ -631,7 +652,7 @@ export function PlatformCobranzaPage() {
             canMutate={canMutate}
             canChargeStripe={canChargeStripe}
             issuing={issuingId === row.id && issueDraft.isPending}
-            onRegister={() => setPayRow(row)}
+            onRegister={() => openRegister(row)}
             onCharge={() => setChargeRow(row)}
             onIssue={() => {
               setIssuingId(row.id);
@@ -653,12 +674,7 @@ export function PlatformCobranzaPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {canMutate ? (
-            <OpsButton
-              variant="outline"
-              disabled={!tenantId}
-              title={tenantId ? undefined : copy.issueManualHint}
-              onClick={() => tenantId && setIssueTenantId(tenantId)}
-            >
+            <OpsButton variant="outline" onClick={() => setIssueTenantId(tenantId ?? "")}>
               {copy.issueManual}
             </OpsButton>
           ) : null}
@@ -702,11 +718,13 @@ export function PlatformCobranzaPage() {
             );
           })}
         </div>
-        <OpsCheckbox
-          label={copy.views.groupByAccount}
-          checked={grouped}
-          onChange={(e) => setGrouped(e.target.checked)}
-        />
+        <span className="ops-collections-group-toggle">
+          <OpsCheckbox
+            label={copy.views.groupByAccount}
+            checked={grouped}
+            onChange={(e) => setGrouped(e.target.checked)}
+          />
+        </span>
       </div>
 
       {tenantId || periodFilter ? (
@@ -740,15 +758,17 @@ export function PlatformCobranzaPage() {
           <ul className="m-0 list-none p-0">
             {scopedExceptions.map((e) => (
               <li key={e.tenantId} className="ops-collections-exception">
-                <span className="flex flex-wrap items-center gap-2">
-                  <Link to={`/platform/accounts/${e.account.id}`} className="font-medium ops-text hover:underline">
-                    {e.account.name}
-                  </Link>
-                  <OpsProductChip name={products.name(e.productCode)} monogram={products.monogram(e.productCode)} />
-                </span>
-                <span className="ops-type-caption ops-text-muted">
-                  {(platformCopy.ar.skipReasons as Record<string, string>)[e.reason] ?? e.reason}
-                </span>
+                <div className="ops-table-primary">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Link to={`/platform/accounts/${e.account.id}`} className="ops-table-primary-title no-underline hover:underline">
+                      {e.account.name}
+                    </Link>
+                    <OpsProductChip name={products.name(e.productCode)} monogram={products.monogram(e.productCode)} />
+                  </span>
+                  <span className="ops-table-primary-meta">
+                    {closeExceptionReason(e, platformCopy.ar.skipReasons as Record<string, string>)}
+                  </span>
+                </div>
                 {canMutate ? (
                   <OpsButton variant="outline" size="sm" onClick={() => setIssueTenantId(e.tenantId)}>
                     {copy.issueManual}
@@ -767,24 +787,36 @@ export function PlatformCobranzaPage() {
       {list.isLoading ? (
         <OpsTableSkeleton />
       ) : list.isError ? (
-        <OpsEmptyState
-          variant="error"
-          panel
-          title={copy.error.title}
-          description={copy.error.description}
-          action={
-            <OpsButton variant="outline" size="sm" onClick={() => void list.refetch()}>
-              {copy.error.retry}
-            </OpsButton>
-          }
-        />
+        <div className="ops-panel">
+          <OpsEmptyState
+            variant="error"
+            className="ops-collections-empty-body"
+            title={copy.error.title}
+            description={copy.error.description}
+            action={
+              <OpsButton variant="outline" size="sm" onClick={() => void list.refetch()}>
+                {copy.error.retry}
+              </OpsButton>
+            }
+          />
+        </div>
       ) : rows.length === 0 ? (
         scopedExceptions.length > 0 ? null : (
-          <OpsEmptyState panel title={copy.empty[view].title} description={copy.empty[view].description} />
+          <div className="ops-panel">
+            <OpsEmptyState
+              className="ops-collections-empty-body"
+              title={copy.empty[view].title}
+              description={copy.empty[view].description}
+            />
+          </div>
         )
       ) : (
         <>
-          <div className="ops-table-wrap overflow-x-auto" style={{ background: "var(--ops-surface)" }}>
+          {scopedExceptions.length > 0 ? (
+            <h3 className="ops-collections-step-title m-0">{copy.exceptions.autoTitle}</h3>
+          ) : null}
+          {/* `relative`: los `sr-only` (position:absolute) de las cabeceras no escapan del scroll horizontal. */}
+          <div className="ops-table-wrap relative overflow-x-auto" style={{ background: "var(--ops-surface)" }}>
             <table className="ops-table w-full ops-collections-table" data-testid="ops-collections-table">
               <thead>
                 <tr>
@@ -811,7 +843,7 @@ export function PlatformCobranzaPage() {
             </table>
           </div>
           <p className="ops-type-caption ops-text-muted m-0" data-testid="ops-collections-footer">
-            {copy.footer(viewCount ?? rows.length, view, footerCents)}
+            {copy.footer(viewCount ?? rows.length, view, footerCents, canMutate && view !== "paid")}
           </p>
         </>
       )}
@@ -835,9 +867,9 @@ export function PlatformCobranzaPage() {
         </div>
       ) : null}
 
-      {canMutate && issueTenantId ? (
+      {canMutate && issueTenantId != null ? (
         <OpsIssueSaasInvoiceSheet
-          tenantId={issueTenantId}
+          tenantId={issueTenantId || null}
           open
           onOpenChange={(o) => {
             if (!o) setIssueTenantId(null);
@@ -850,6 +882,15 @@ export function PlatformCobranzaPage() {
         open={!!payRow}
         onOpenChange={(o) => {
           if (!o) setPayRow(null);
+        }}
+      />
+      <OpsRegisterPaymentSheet
+        accountId={accountPayRow?.account?.id ?? null}
+        accountLabel={accountPayRow?.account?.name}
+        invoiceIds={accountPayRow ? [accountPayRow.id] : null}
+        open={!!accountPayRow}
+        onOpenChange={(o) => {
+          if (!o) setAccountPayRow(null);
         }}
       />
       <OpsChargeSaasInvoiceStripeSheet

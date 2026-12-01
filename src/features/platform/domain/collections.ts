@@ -55,6 +55,8 @@ export interface PlatformArLastAttempt {
 export interface PlatformArCollection {
   mode: "auto_stripe" | "manual";
   hasPaymentMethod: boolean;
+  /** F-13 (F3): método del último pago manual de la suscripción («Manual · SPEI»). */
+  manualMethod: PlatformAccountPaymentMethod | null;
   lastAttempt: PlatformArLastAttempt | null;
 }
 
@@ -79,6 +81,8 @@ export interface PlatformArCloseSummary {
       tenantId: string;
       productCode: string;
       reason: string;
+      /** F-14 (F3): `trialing` · `paused` · `canceled` … para decir el caso exacto. */
+      subscriptionStatus: string | null;
     }>;
   };
   autoCharge: {
@@ -114,7 +118,51 @@ export interface PlatformCollectionsListParams {
   pageSize?: number;
   periodKey?: string;
   tenantId?: string;
+  /** F3: cobros de una cuenta (hoja Registrar pago). */
+  accountId?: string;
   product?: string | null;
+}
+
+// ── Registrar pago (F3 · handoff-tec §C.6, RP1–RP3) ─────────────────────────
+
+/** Métodos del pago fuera de Stripe. «Transferencia o depósito» = `manual`. */
+export type PlatformAccountPaymentMethod = "spei" | "manual" | "card_external" | "other";
+
+export const PLATFORM_ACCOUNT_PAYMENT_METHODS: readonly PlatformAccountPaymentMethod[] = [
+  "spei",
+  "manual",
+  "card_external",
+  "other",
+];
+
+/** Clave de rastreo SPEI: 18–30 alfanuméricos (mismo patrón que la API). */
+export const SPEI_TRACKING_KEY_PATTERN = /^[A-Za-z0-9]{18,30}$/;
+
+export function normalizeSpeiKey(value: string): string {
+  return value.replace(/\s+/g, "").toUpperCase();
+}
+
+/** RP3: el pago solo levanta una suspensión por la política de mora. */
+export function canReactivateOnPayment(s: { accessStatus: string; suspendReasonCode?: string | null }): boolean {
+  return s.accessStatus === "suspended" && s.suspendReasonCode === "past_due_policy";
+}
+
+export interface RecordAccountPaymentPayload {
+  invoiceIds: string[];
+  amountCents: number;
+  paidAt: string;
+  method: PlatformAccountPaymentMethod;
+  reference: string | null;
+  notes: string | null;
+  reactivateAccess: boolean;
+  idempotencyKey: string;
+}
+
+export interface RecordAccountPaymentResult {
+  paymentGroupId: string;
+  invoiceIds: string[];
+  reactivatedTenantIds: string[];
+  replayed: boolean;
 }
 
 export const platformCollectionsQueryKeys = {

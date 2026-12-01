@@ -299,7 +299,13 @@ export function PlatformHoyPage() {
     [productList],
   );
   const { data: today, isLoading, isError, refetch, isFetching } = usePlatformToday(scope);
-  const [paymentTarget, setPaymentTarget] = useState<{ id: string; label: string } | null>(null);
+  // F3: Registrar pago por cuenta, con los cobros de la cola preseleccionados (RP1).
+  const [paymentTarget, setPaymentTarget] = useState<{
+    accountId: string;
+    label: string;
+    tenantId: string;
+    invoiceIds: string[];
+  } | null>(null);
 
   const resendMutation = useResendPlatformTenantActivation({
     onSuccess: () => {
@@ -384,7 +390,14 @@ export function PlatformHoyPage() {
                 canMutate={canMutate}
                 resendPendingId={resendMutation.isPending ? (resendMutation.variables?.id ?? null) : null}
                 onResend={(item) => resendMutation.mutate({ id: item.tenantId })}
-                onRegisterPayment={(item) => setPaymentTarget({ id: item.tenantId, label: item.account.name })}
+                onRegisterPayment={(item) =>
+                  setPaymentTarget({
+                    accountId: item.account.id,
+                    label: item.account.name,
+                    tenantId: item.tenantId,
+                    invoiceIds: item.facts.invoiceIds ?? [],
+                  })
+                }
               />
             ))}
             {today ? (
@@ -464,14 +477,14 @@ export function PlatformHoyPage() {
       )}
 
       <OpsRegisterPaymentSheet
-        tenantId={paymentTarget?.id ?? null}
-        tenantLabel={paymentTarget?.label}
+        accountId={paymentTarget?.accountId ?? null}
+        accountLabel={paymentTarget?.label}
+        tenantId={paymentTarget?.tenantId ?? null}
+        invoiceIds={paymentTarget?.invoiceIds ?? null}
         open={Boolean(paymentTarget)}
         onOpenChange={(next) => {
-          if (!next) {
-            setPaymentTarget(null);
-            void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
-          }
+          // El registro refresca Hoy (useRecordAccountPayment invalida ["platform","today"]).
+          if (!next) setPaymentTarget(null);
         }}
       />
     </div>

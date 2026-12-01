@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getRegisterFieldErrorProps } from "@shared/ui/form";
@@ -9,6 +9,10 @@ import {
   useTenantReconciliationPreview,
 } from "../../application/hooks/usePlatformSaasAr";
 import { platformCopy } from "../copy/platformCopy";
+import { usePlatformAccounts } from "../../application/hooks/usePlatformAccounts";
+import { opsIssueTargetCopy } from "./opsCollectionsCopy";
+import { useOpsProductScope } from "./OpsProductScopeProvider";
+import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { formatBillingPriceCents } from "../utils/platformBillingFormatters";
 import {
   getLastClosedMexicoCityPeriodKey,
@@ -41,7 +45,8 @@ import {
 } from "./ui";
 
 interface OpsIssueSaasInvoiceSheetProps {
-  tenantId: string;
+  /** D-10 (F3): null = la hoja pide cuenta y suscripción («Emitir cobro manual» siempre activo). */
+  tenantId: string | null;
   tenantLabel?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -49,7 +54,7 @@ interface OpsIssueSaasInvoiceSheetProps {
 }
 
 export function OpsIssueSaasInvoiceSheet({
-  tenantId,
+  tenantId: fixedTenantId,
   tenantLabel,
   open,
   onOpenChange,
@@ -57,6 +62,8 @@ export function OpsIssueSaasInvoiceSheet({
 }: OpsIssueSaasInvoiceSheetProps) {
   const copy = platformCopy.ar.issue;
   const { toast } = useToast();
+  const [pickedTenantId, setPickedTenantId] = useState<string | null>(null);
+  const tenantId = fixedTenantId ?? pickedTenantId ?? "";
   const resolvedDefault = useMemo(
     () => defaultPeriodKey?.trim() || getLastClosedMexicoCityPeriodKey(),
     [defaultPeriodKey],
@@ -81,7 +88,7 @@ export function OpsIssueSaasInvoiceSheet({
     isClosedBillingPeriodKey(periodKey);
 
   const { data: preview, isFetching: previewLoading } =
-    useTenantReconciliationPreview(tenantId, periodKey, open && periodIsClosed);
+    useTenantReconciliationPreview(tenantId, periodKey, open && periodIsClosed && Boolean(tenantId));
 
   const issueMutation = useIssueSaasInvoice({
     onSuccess: (_result, variables) => {
@@ -104,6 +111,7 @@ export function OpsIssueSaasInvoiceSheet({
 
   useEffect(() => {
     if (!open) return;
+    setPickedTenantId(null);
     form.reset({
       periodKey: resolvedDefault,
       status: "open",
@@ -113,6 +121,7 @@ export function OpsIssueSaasInvoiceSheet({
   }, [open, resolvedDefault, form]);
 
   const onSubmit = form.handleSubmit(async (values) => {
+    if (!tenantId) return;
     await issueMutation.mutateAsync({
       tenantId,
       payload: {
@@ -145,6 +154,10 @@ export function OpsIssueSaasInvoiceSheet({
 
         <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
           <OpsFormErrors messages={summaryErrors} />
+
+          {fixedTenantId == null ? (
+            <IssueTargetPicker open={open} tenantId={pickedTenantId} onChange={setPickedTenantId} />
+          ) : null}
 
           <div className="space-y-1.5">
             <OpsLabel htmlFor="ops-periodKey">{copy.periodKey}</OpsLabel>
@@ -250,7 +263,7 @@ export function OpsIssueSaasInvoiceSheet({
             </OpsButton>
             <OpsButton
               type="submit"
-              disabled={!periodIsClosed}
+              disabled={!periodIsClosed || !tenantId}
               loading={issueMutation.isPending}
             >
               {issueMutation.isPending
@@ -265,5 +278,84 @@ export function OpsIssueSaasInvoiceSheet({
         </form>
       </OpsSheetContent>
     </OpsSheet>
+  );
+}
+
+/**
+ * D-10 (F3): elige la cuenta (búsqueda por nombre o RFC) y la suscripción a cobrar. Con una sola
+ * suscripción se elige sola.
+ */
+function IssueTargetPicker({
+  open,
+  tenantId,
+  onChange,
+}: {
+  open: boolean;
+  tenantId: string | null;
+  onChange: (tenantId: string | null) => void;
+}) {
+  const c = opsIssueTargetCopy;
+  const scopeCtx = useOpsProductScope();
+  const products = scopeCtx?.products ?? OPS_PRODUCT_FALLBACK;
+  const [search, setSearch] = useState("");
+  const [accountId, setAccountId] = useState<string>("");
+  const accounts = usePlatformAccounts({ search: search.trim() || undefined, sort: "name", limit: 25 });
+  const items = open ? (accounts.data?.data ?? []) : [];
+  const account = items.find((a) => a.id === accountId) ?? null;
+  const subs = account?.subscriptions ?? [];
+  const productName = (code: string) => products.find((p) => p.code === code)?.name ?? code;
+
+  const pickAccount = (id: string) => {
+    setAccountId(id);
+    const next = items.find((a) => a.id === id)?.subscriptions ?? [];
+    onChange(next.length === 1 ? next[0]!.id : null);
+  };
+
+  return (
+    <div className="space-y-3" data-testid="ops-issue-target">
+      <div className="space-y-1.5">
+        <OpsLabel htmlFor="ops-issue-account-search">{c.search}</OpsLabel>
+        <OpsInput
+          id="ops-issue-account-search"
+          placeholder={c.searchPlaceholder}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <OpsLabel htmlFor="ops-issue-account">{c.account}</OpsLabel>
+        <OpsSelect value={accountId} onValueChange={pickAccount}>
+          <OpsSelectTrigger id="ops-issue-account" aria-label={c.account}>
+            <OpsSelectValue
+              placeholder={accounts.isLoading ? c.loading : items.length ? c.accountPlaceholder : c.noAccounts}
+            />
+          </OpsSelectTrigger>
+          <OpsSelectContent>
+            {items.map((a) => (
+              <OpsSelectItem key={a.id} value={a.id}>
+                {c.accountOption(a.displayName, a.rfc)}
+              </OpsSelectItem>
+            ))}
+          </OpsSelectContent>
+        </OpsSelect>
+      </div>
+      {account ? (
+        <div className="space-y-1.5">
+          <OpsLabel htmlFor="ops-issue-subscription">{c.subscription}</OpsLabel>
+          <OpsSelect value={tenantId ?? ""} onValueChange={(v) => onChange(v || null)}>
+            <OpsSelectTrigger id="ops-issue-subscription" aria-label={c.subscription}>
+              <OpsSelectValue placeholder={c.subscriptionPlaceholder} />
+            </OpsSelectTrigger>
+            <OpsSelectContent>
+              {subs.map((sub) => (
+                <OpsSelectItem key={sub.id} value={sub.id}>
+                  {c.subscriptionOption(productName(sub.productCode), sub.planCode, sub.subdomain)}
+                </OpsSelectItem>
+              ))}
+            </OpsSelectContent>
+          </OpsSelect>
+        </div>
+      ) : null}
+    </div>
   );
 }

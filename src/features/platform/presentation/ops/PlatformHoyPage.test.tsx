@@ -22,8 +22,20 @@ vi.mock("../../application/hooks/usePlatformTenants", () => ({
 }));
 
 vi.mock("./OpsRegisterPaymentSheet", () => ({
-  OpsRegisterPaymentSheet: ({ open, tenantId }: { open: boolean; tenantId: string | null }) =>
-    open ? <div data-testid="register-payment-sheet">{tenantId}</div> : null,
+  OpsRegisterPaymentSheet: ({
+    open,
+    accountId,
+    tenantId,
+    invoiceIds,
+  }: {
+    open: boolean;
+    accountId: string | null;
+    tenantId?: string | null;
+    invoiceIds?: readonly string[] | null;
+  }) =>
+    open ? (
+      <div data-testid="register-payment-sheet">{[accountId, tenantId, (invoiceIds ?? []).join(",")].join("|")}</div>
+    ) : null,
 }));
 
 const authState = vi.hoisted(() => ({
@@ -225,7 +237,8 @@ describe("PlatformHoyPage (consola Hoy F1)", () => {
     expect(screen.queryByRole("button", { name: /suspender/i })).toBeNull();
 
     await userEvent.click(within(overdue).getByRole("button", { name: opsTodayCopy.actions.register_payment }));
-    expect(screen.getByTestId("register-payment-sheet")).toHaveTextContent("t-1");
+    // F3 (RP1): hoja por cuenta con los cobros de la cola preseleccionados.
+    expect(screen.getByTestId("register-payment-sheet")).toHaveTextContent("acc-1|t-1|i1,i2");
 
     const activation = screen.getByTestId("ops-today-queue-activation");
     await userEvent.click(within(activation).getByRole("button", { name: opsTodayCopy.actions.resend_invitation }));

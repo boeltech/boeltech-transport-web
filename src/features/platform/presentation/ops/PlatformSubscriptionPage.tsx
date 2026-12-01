@@ -490,9 +490,11 @@ export function PlatformSubscriptionPage() {
         }
         onRegisterPayment={openRegisterPayment}
       />
+      {/* F3: hoja por cuenta con los cobros de esta suscripción preseleccionados. */}
       <OpsRegisterPaymentSheet
+        accountId={tenant.account?.id ?? null}
+        accountLabel={tenant.account?.displayName ?? ownerName}
         tenantId={tenant.id}
-        tenantLabel={ownerName}
         open={paymentOpen}
         onOpenChange={setPaymentOpen}
       />
