@@ -38,6 +38,9 @@ describe("BillingCertificateCard", () => {
         "Usa el CSD (.cer y .key) del RFC de tu empresa, no la e.firma / FIEL de trámites.",
       ),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Cargar sello" }),
+    ).toBeInTheDocument();
   });
 
   it("mantiene el helper visible sin permiso de carga", () => {
@@ -54,6 +57,9 @@ describe("BillingCertificateCard", () => {
       screen.getByText(
         "Usa el CSD (.cer y .key) del RFC de tu empresa, no la e.firma / FIEL de trámites.",
       ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Solo el administrador puede cargar el sello"),
     ).toBeInTheDocument();
   });
 });

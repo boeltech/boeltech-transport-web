@@ -102,8 +102,12 @@ vi.mock("../components/BillingDefaultsCard", () => ({
   BillingDefaultsCard: () => <div>defaults</div>,
 }));
 
-vi.mock("../components/BillingServiceConceptsCard", () => ({
-  BillingServiceConceptsCard: () => <div>service-concepts</div>,
+vi.mock("../components/BillingStampingCard", () => ({
+  BillingStampingCard: () => <div>stamping</div>,
+}));
+
+vi.mock("../components/BillingMoreConfigCard", () => ({
+  BillingMoreConfigCard: () => <div>more-config</div>,
 }));
 
 function renderPage() {
@@ -132,7 +136,7 @@ describe("BillingSettingsPage hub operate", () => {
     mockHasRole.mockImplementation((role: string) => role === "admin");
   });
 
-  it("monta sticky Guardar; defaults en form; teasers fuera del form; sin alerta admin", () => {
+  it("monta sticky Guardar; defaults en form; Timbrado y Más config fuera del form", () => {
     const { container } = renderPage();
     const form = container.querySelector("form");
 
@@ -147,12 +151,12 @@ describe("BillingSettingsPage hub operate", () => {
 
     expect(screen.getByText("readiness")).toBeInTheDocument();
     expect(screen.getByText("defaults")).toBeInTheDocument();
-    expect(screen.getByText("service-concepts")).toBeInTheDocument();
-    expect(screen.queryByText("dispatch-schemes")).not.toBeInTheDocument();
-    expect(screen.getByText(billingSettingsCopy.extrasHeading)).toBeInTheDocument();
+    expect(screen.getByText("stamping")).toBeInTheDocument();
+    expect(screen.getByText("more-config")).toBeInTheDocument();
 
     expect(form?.textContent).toContain("defaults");
-    expect(form?.textContent).not.toContain("service-concepts");
+    expect(form?.textContent).not.toContain("stamping");
+    expect(form?.textContent).not.toContain("more-config");
     expect(form?.textContent).not.toContain("readiness");
   });
 });

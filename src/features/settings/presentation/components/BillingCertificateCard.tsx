@@ -1,21 +1,32 @@
 /**
- * Sello digital de la empresa (CSD).
- *
- * Se guarda al instante contra POST /settings/billing/certificate, sin pasar
- * por el "Guardar cambios" del formulario. La tarjeta lo dice explícitamente
- * para que la diferencia no dependa de que el usuario la deduzca.
+ * Panel propio del sello digital (DF3 / DF6).
+ * Carga vía Sheet «Cargar sello»; se aplica al momento (no Guardar cambios).
  */
 
 import { memo, useCallback, useState, type ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, FileKey, Loader2, Upload } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileKey,
+  Loader2,
+  Upload,
+} from "lucide-react";
 
+import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { FieldInlineError } from "@shared/ui/form";
+import { InfoRow } from "@shared/ui/data-display";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
-import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
-import { InfoRow } from "@shared/ui/data-display";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@shared/ui/sheet";
 import { formatDate } from "@shared/utils/dateUtils";
 
 import { useUploadCertificate } from "../../application/hooks";
@@ -23,17 +34,26 @@ import type { BillingSettings } from "../../domain";
 import { billingSettingsCopy } from "../copy/billingSettingsCopy";
 import type { CertificateReadiness } from "../utils/billingReadiness";
 import { BILLING_ANCHORS } from "./BillingReadinessCard";
+import {
+  SETTINGS_SHEET_BODY_CLASS,
+  SETTINGS_SHEET_CONTENT_CLASS,
+  SETTINGS_SHEET_FOOTER_CLASS,
+  SETTINGS_SHEET_HEADER_CLASS,
+  SETTINGS_SHEET_PRIMARY_BUTTON_CLASS,
+} from "./settingsSheetLayout";
 
 const copy = billingSettingsCopy.certificate;
 
 export interface BillingCertificateCardProps {
   settings: BillingSettings;
   readiness: CertificateReadiness;
+  /** RFC de la empresa (identidad) para el sheet. */
+  companyRfc?: string | null;
   /** Solo ROLES.ADMIN puede cargar o renovar el sello. */
   canUpload: boolean;
   /**
-   * Explica por qué no aparece el formulario de carga. Se omite en modo
-   * consulta, donde el aviso general de solo lectura ya lo cubre.
+   * Explica por qué no aparece la carga. Se omite en modo consulta,
+   * donde el aviso general de solo lectura ya lo cubre.
    */
   showRestrictionNotice: boolean;
 }
@@ -41,10 +61,12 @@ export interface BillingCertificateCardProps {
 export const BillingCertificateCard = memo(function BillingCertificateCard({
   settings,
   readiness,
+  companyRfc = null,
   canUpload,
   showRestrictionNotice,
 }: BillingCertificateCardProps) {
   const uploadMutation = useUploadCertificate();
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [certificate, setCertificate] = useState<File | null>(null);
   const [privateKey, setPrivateKey] = useState<File | null>(null);
   const [password, setPassword] = useState("");
@@ -53,6 +75,21 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
     privateKey?: string;
     password?: string;
   }>({});
+
+  const resetForm = useCallback(() => {
+    setCertificate(null);
+    setPrivateKey(null);
+    setPassword("");
+    setFieldErrors({});
+  }, []);
+
+  const handleSheetOpenChange = useCallback(
+    (open: boolean) => {
+      setSheetOpen(open);
+      if (!open) resetForm();
+    },
+    [resetForm],
+  );
 
   const handleUpload = useCallback(() => {
     if (!canUpload) return;
@@ -80,14 +117,12 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
       { certificate, privateKey, password },
       {
         onSuccess: () => {
-          setCertificate(null);
-          setPrivateKey(null);
-          setPassword("");
-          setFieldErrors({});
+          resetForm();
+          setSheetOpen(false);
         },
       },
     );
-  }, [canUpload, certificate, privateKey, password, uploadMutation]);
+  }, [canUpload, certificate, privateKey, password, uploadMutation, resetForm]);
 
   const kindIssue = readiness.kindIssue;
   const isKindBlocked =
@@ -97,9 +132,16 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
     Boolean(readiness.expiresAt) &&
     !isKindBlocked;
   const isExpiring = readiness.status === "warning";
+  const isMissing = !settings.certificateConfigured;
 
   const statusBadge = (() => {
-    if (!settings.certificateConfigured) return null;
+    if (isMissing) {
+      return {
+        variant: "warning" as const,
+        label: copy.statusMissing,
+        warnIcon: true,
+      };
+    }
     if (kindIssue === "not_csd") {
       return {
         variant: "destructive" as const,
@@ -135,50 +177,97 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
     };
   })();
 
+  const primaryLabel = isExpired
+    ? copy.uploadExpired
+    : settings.certificateConfigured
+      ? copy.replace
+      : copy.upload;
+
   return (
     <section
       id={BILLING_ANCHORS.certificate}
       className="scroll-mt-24 rounded-xl border bg-card text-card-foreground shadow-sm"
+      style={
+        isMissing || isExpired || isKindBlocked
+          ? { borderColor: "var(--warning)" }
+          : undefined
+      }
     >
       <div className="space-y-4 p-6">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold">{copy.title}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {copy.description}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold">{copy.title}</h2>
+              <Badge
+                variant={statusBadge.variant}
+                tone="soft"
+                className="shrink-0"
+              >
+                {statusBadge.warnIcon ? (
+                  <AlertTriangle className="mr-1 h-3 w-3" />
+                ) : (
+                  <CheckCircle2 className="mr-1 h-3 w-3" />
+                )}
+                {statusBadge.label}
+              </Badge>
+            </div>
+            {!isMissing ? (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {copy.description}
+              </p>
+            ) : null}
           </div>
-          {statusBadge ? (
-            <Badge
-              variant={statusBadge.variant}
-              tone="soft"
-              className="shrink-0"
+          {canUpload ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={isMissing || isExpired ? "default" : "outline"}
+              onClick={() => setSheetOpen(true)}
             >
-              {statusBadge.warnIcon ? (
-                <AlertTriangle className="mr-1 h-3 w-3" />
-              ) : (
-                <CheckCircle2 className="mr-1 h-3 w-3" />
-              )}
-              {statusBadge.label}
-            </Badge>
+              {primaryLabel}
+            </Button>
           ) : null}
         </div>
 
-        <InfoRow
-          variant="inline"
-          label={copy.expiryLabel}
-          value={
-            settings.certificateExpiry
-              ? copy.expiryValue(formatDate(settings.certificateExpiry))
-              : settings.certificateConfigured
-                ? copy.statusConfigured
-                : copy.expiryMissing
-          }
-          alert={isExpired ? "expired" : isExpiring ? "warning" : undefined}
-        />
+        {isMissing ? (
+          <p className="text-sm text-muted-foreground">{copy.missingHint}</p>
+        ) : (
+          <div className="space-y-1">
+            {companyRfc ? (
+              <InfoRow
+                variant="inline"
+                label={copy.rfcLabel}
+                value={
+                  <span className="font-mono text-sm">{companyRfc}</span>
+                }
+              />
+            ) : null}
+            <InfoRow
+              variant="inline"
+              label={copy.expiryLabel}
+              value={
+                settings.certificateExpiry
+                  ? copy.expiryValue(formatDate(settings.certificateExpiry))
+                  : copy.expiryMissing
+              }
+              alert={isExpired ? "expired" : isExpiring ? "warning" : undefined}
+            />
+            {settings.certificateSerial ? (
+              <InfoRow
+                variant="inline"
+                label={copy.serialLabel}
+                value={
+                  <span className="font-mono text-sm">
+                    {settings.certificateSerial}
+                  </span>
+                }
+              />
+            ) : null}
+          </div>
+        )}
 
         {isKindBlocked ? (
-          <Alert variant="warning">
+          <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />
             <AlertDescription>
               {kindIssue === "not_csd"
@@ -188,19 +277,45 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
           </Alert>
         ) : null}
 
-        {isExpired || isExpiring ? (
+        {isExpired ? (
+          <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>
+              {settings.certificateExpiry
+                ? `Venció el ${formatDate(settings.certificateExpiry)}. ${copy.expiredWarning}`
+                : copy.expiredWarning}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        {isExpiring && settings.certificateExpiry ? (
           <Alert variant="warning">
             <AlertTriangle className="h-4 w-4" />
             <AlertDescription>
-              {isExpired ? copy.expiredWarning : copy.expiringWarning}
+              {`Vence el ${formatDate(settings.certificateExpiry)}. ${copy.expiringWarning}`}
             </AlertDescription>
           </Alert>
         ) : null}
 
         <p className="text-sm text-muted-foreground">{copy.uploadHelper}</p>
 
-        {canUpload ? (
-          <div className="grid gap-4 sm:grid-cols-2">
+        {!canUpload && showRestrictionNotice ? (
+          <Alert>
+            <AlertTitle>{copy.restrictedTitle}</AlertTitle>
+            <AlertDescription>{copy.restrictedDescription}</AlertDescription>
+          </Alert>
+        ) : null}
+      </div>
+
+      <Sheet open={sheetOpen} onOpenChange={handleSheetOpenChange}>
+        <SheetContent className={SETTINGS_SHEET_CONTENT_CLASS}>
+          <SheetHeader className={SETTINGS_SHEET_HEADER_CLASS}>
+            <SheetTitle>{copy.sheetTitle}</SheetTitle>
+            <SheetDescription>
+              {copy.sheetDescription(companyRfc ?? "")}
+            </SheetDescription>
+          </SheetHeader>
+          <div className={SETTINGS_SHEET_BODY_CLASS}>
             <CertificateFileField
               inputId="certificate-file"
               label={copy.certificateFile}
@@ -210,7 +325,10 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
               errorMessage={fieldErrors.certificate}
               onChange={(file) => {
                 setCertificate(file);
-                setFieldErrors((prev) => ({ ...prev, certificate: undefined }));
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  certificate: undefined,
+                }));
               }}
             />
             <CertificateFileField
@@ -222,11 +340,13 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
               errorMessage={fieldErrors.privateKey}
               onChange={(file) => {
                 setPrivateKey(file);
-                setFieldErrors((prev) => ({ ...prev, privateKey: undefined }));
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  privateKey: undefined,
+                }));
               }}
             />
-
-            <div className="sm:col-span-2 space-y-1.5">
+            <div className="space-y-1.5">
               <Label htmlFor="cert-password">{copy.password}</Label>
               <Input
                 id="cert-password"
@@ -239,7 +359,10 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
                 }
                 onChange={(event) => {
                   setPassword(event.target.value);
-                  setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    password: undefined,
+                  }));
                 }}
                 placeholder={copy.passwordPlaceholder}
               />
@@ -248,33 +371,45 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
                 message={fieldErrors.password}
               />
             </div>
-
-            <div className="sm:col-span-2">
-              <Button
-                type="button"
-                onClick={handleUpload}
-                disabled={uploadMutation.isPending}
-              >
-                {uploadMutation.isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Upload className="mr-2 h-4 w-4" />
-                )}
-                {uploadMutation.isPending
-                  ? copy.uploading
-                  : settings.certificateConfigured
-                    ? copy.replace
-                    : copy.upload}
-              </Button>
+            <p className="text-xs text-muted-foreground">{copy.sheetNote}</p>
+            <div className="rounded-lg border bg-muted/20 p-3">
+              <p className="text-sm font-medium">{copy.sheetEffectsTitle}</p>
+              <ul className="mt-2 space-y-1.5 text-xs text-muted-foreground">
+                {copy.sheetEffects.map((effect) => (
+                  <li key={effect} className="flex gap-2">
+                    <CheckCircle2
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success"
+                      aria-hidden
+                    />
+                    <span>{effect}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
-        ) : showRestrictionNotice ? (
-          <Alert>
-            <AlertTitle>{copy.restrictedTitle}</AlertTitle>
-            <AlertDescription>{copy.restrictedDescription}</AlertDescription>
-          </Alert>
-        ) : null}
-      </div>
+          <SheetFooter className={SETTINGS_SHEET_FOOTER_CLASS}>
+            <Button
+              type="button"
+              variant="outline"
+              className={SETTINGS_SHEET_PRIMARY_BUTTON_CLASS}
+              onClick={() => handleSheetOpenChange(false)}
+            >
+              {copy.sheetCancel}
+            </Button>
+            <Button
+              type="button"
+              className={SETTINGS_SHEET_PRIMARY_BUTTON_CLASS}
+              onClick={handleUpload}
+              disabled={uploadMutation.isPending}
+            >
+              {uploadMutation.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : null}
+              {uploadMutation.isPending ? copy.uploading : copy.uploadValid}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 });
@@ -315,7 +450,12 @@ function CertificateFileField({
           aria-describedby={errorMessage ? `${inputId}-error` : undefined}
           onChange={(event) => onChange(event.target.files?.[0] ?? null)}
         />
-        <Button type="button" variant="outline" className="w-full justify-start" asChild>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full justify-start"
+          asChild
+        >
           <label htmlFor={inputId} className="cursor-pointer">
             {icon}
             {fileName ?? copy.chooseFile}

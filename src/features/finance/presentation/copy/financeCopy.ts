@@ -745,22 +745,43 @@ export const financeCopy = {
       viewPlan: "Ver Tu plan",
       viewUsage: "Ver consumo",
       goBillingSettings: "Ir a Datos para facturar",
+      loadCertificate: "Cargar sello vigente",
+      replaceCertificate: "Reemplazar sello",
       stampsRemaining: (remaining: number, included: number) =>
         `Te quedan ${remaining} de ${included} timbres este mes`,
       stampsRemainingBody:
         "Si se agotan, sigues timbrando y el excedente se suma al estimado del mes.",
       cannotStampTitle: "No puedes timbrar",
       cannotStampBody:
-        "Falta preparación o la bolsa de timbres bloquea el timbrado. Resuelve el aviso para continuar.",
-      certificateExpiring: (days: number) =>
-        `El sello vence en ${days} días`,
-      certificateExpired: "El sello está vencido",
-      certificateMissing: "Falta el sello digital (CSD)",
-      identityPending: "Faltan datos de identidad del emisor",
-      numberingPending: "Falta la numeración de facturas",
-      finkokBlocked: "El RFC emisor no está listo ante el timbrador",
-      pacFail: "No hay conexión con el timbrador",
-      stampsBlocked: "La bolsa de timbres bloquea el timbrado",
+        "Resuelve el aviso en Datos para facturar. Tus borradores se conservan.",
+      certificateExpiringTitle: (days: number) =>
+        days > 0
+          ? `Tu sello digital vence en ${days} días`
+          : "Tu sello digital está por vencer",
+      certificateExpiringBody:
+        "Tramita la renovación ante el SAT con tiempo: cuando vence dejas de poder facturar.",
+      certificateExpiredTitle: "No puedes timbrar: tu sello digital venció",
+      certificateExpiredBody:
+        "Carga un sello vigente en Datos para facturar. No puedes timbrar facturas ni comprobantes de pago. Tus borradores se conservan.",
+      certificateMissingTitle: "No puedes timbrar: falta el sello digital",
+      certificateMissingBody:
+        "Carga el CSD (.cer y .key) en Datos para facturar.",
+      identityPendingTitle: "No puedes timbrar: falta la identidad fiscal",
+      identityPendingBody:
+        "Completa RFC, razón social, régimen y CP en General.",
+      numberingPendingTitle: "No puedes timbrar: falta la numeración",
+      numberingPendingBody:
+        "Define la serie y el folio en Datos para facturar.",
+      finkokBlockedTitle:
+        "No puedes timbrar: el RFC no está listo ante el timbrador",
+      finkokBlockedBody:
+        "Revisa el registro en Datos para facturar o pide a un administrador.",
+      pacFailTitle: "No puedes timbrar: sin conexión con el timbrador",
+      pacFailBody:
+        "Comprueba la conexión en Datos para facturar. Si persiste, avisa a soporte.",
+      stampsBlockedTitle: "No puedes timbrar: tu periodo de prueba terminó",
+      stampsBlockedBody:
+        "Usaste los timbres de la prueba o venció su fecha. Activa tu plan para seguir facturando.",
     },
     fromTripCta: {
       label: "Facturar desde viaje",

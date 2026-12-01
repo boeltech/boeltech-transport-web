@@ -12,7 +12,7 @@ export const billingSettingsCopy = {
     sectionTitle: "Datos para facturar",
     title: "Datos para facturar",
     description:
-      "Revisa si tu empresa puede emitir facturas y ajusta sello, numeración y precargas.",
+      "Lo que necesita tu empresa para timbrar: sello, numeración y RFC ante el timbrador.",
   },
   state: {
     readOnlyTitle: "Modo solo lectura",
@@ -31,78 +31,69 @@ export const billingSettingsCopy = {
     summaryTitle: "Revisa estos campos",
   },
 
-  // ── Ficha de preparación ──────────────────────────────────────────────────
+  // ── Franja de preparación (DF2) ───────────────────────────────────────────
   readiness: {
     sectionLabel: "Preparación para facturar",
-    badgeReady: "Listo",
-    badgePending: "Falta algo",
-    badgeAttention: "Requiere atención",
+    preparationLabel: "Preparación",
     titleReady: "Listo para facturar",
     titleReadyUnverified: "Tus datos están completos",
-    titleAttention: "Tu sello digital está por vencer",
-    titlePending: "Falta algo para poder facturar",
-    descriptionReady:
-      "Identidad, sello y numeración están en orden; el timbrador respondió correctamente.",
-    descriptionReadyUnverified:
-      "Identidad, sello y numeración están en orden: ya puedes emitir facturas.",
-    descriptionReadyWithRfc:
-      "Identidad, sello, numeración y RFC ante el timbrador están en orden; el timbrador respondió correctamente.",
-    descriptionReadyUnverifiedWithRfc:
-      "Identidad, sello, numeración y RFC ante el timbrador están en orden: ya puedes emitir facturas.",
+    titleAttention: "Requiere atención",
+    titlePending: "Falta algo para facturar",
+    descriptionReady: "Timbrador respondió correctamente",
+    descriptionReadyUnverified: "Comprueba la conexión cuando quieras",
     descriptionAttention:
-      "Renueva tu sello ante el SAT antes de que venza: sin él no puedes emitir facturas.",
-    descriptionPending:
-      "Completa lo que aparece abajo para poder emitir facturas.",
+      "Renueva el sello ante el SAT antes de que venza",
+    descriptionPendingReadyCount: (ready: number, total: number) =>
+      `${ready} de ${total} listos`,
     requirements: {
-      identity: "Identidad fiscal de la empresa",
-      certificate: "Sello digital de tu empresa",
-      numbering: "Numeración de tus facturas",
+      identity: "Identidad",
+      certificate: "Sello digital",
+      numbering: "Numeración",
       finkokEmitter: "RFC ante el timbrador",
-      connection: "Conexión con el timbrador",
+      connection: "Conexión",
     },
     identity: {
-      missing: "Falta el RFC, la razón social, el régimen o el CP",
-      ready: "RFC, régimen y CP listos",
+      missing: "Falta completar",
+      ready: "Lista",
+      readyDetail: "En General",
       unknown: "Cargando…",
     },
     certificate: {
       missing: "Falta cargarlo",
       expired: "Venció el {date}",
-      expiring: "Vence el {date}",
-      /** PRD §E-(f) + vigencia. */
-      valid: "Sello digital (CSD) cargado. Vigente hasta el {date}",
-      /** PRD §E-(f). */
-      validNoDate: "Sello digital (CSD) cargado.",
-      /** PRD §E-(d). */
-      notCsd:
-        "El archivo cargado no es el CSD de sello. Reemplázalo para poder facturar.",
-      /** PRD §E-(e). */
-      unverified:
-        "No confirmamos que el sello sea un CSD. Vuelve a cargar el Certificado de Sello Digital (.cer y .key) para verificarlo.",
+      expiring: "Por vencer",
+      expiringDetail: "hasta {date}",
+      valid: "Vigente",
+      validDetail: "hasta {date}",
+      validNoDate: "Vigente",
+      notCsd: "No es CSD",
+      unverified: "Sin verificar",
       adminOnly: "Lo carga un administrador",
     },
     numbering: {
       missing: "Falta definirla",
       ready: "Serie {serie}",
+      nextFolio: "sigue {folio}",
+      startsAt: "empieza en {folio}",
     },
     finkokEmitter: {
-      ready: "Registrado ante el timbrador",
-      notRegistered: "Aún no está registrado",
+      ready: "Registrado",
+      readyDetail: "Finkok",
+      notRegistered: "Sin registrar",
+      notRegisteredDetail: "se registra al cargar el sello",
       registering: "Registrando…",
-      suspended:
-        "Registro suspendido. Contacta a soporte Boeltech; no intentes darlo de alta de nuevo.",
-      error: "No pudimos completar el registro. Puedes volver a intentarlo.",
-      errorFallback:
-        "No pudimos contactar al timbrador. Reintenta o avisa a soporte.",
+      suspended: "Suspendido",
+      suspendedDetail: "Contacta a soporte Boeltech",
+      error: "No se registró",
+      errorDetail: "Reintenta o avisa a soporte",
+      adminOnly: "Lo hace un administrador",
     },
-    checksHeading: "Diagnóstico del timbrador",
-    checksHint:
-      "El timbrado usa tu sello y la cuenta Finkok de Boeltech. Además, el RFC de tu empresa debe estar registrado ante el timbrador; al cargar el sello lo intentamos por ti. Si algo falla, verifica o reintenta aquí.",
     check: {
-      unknownConnection: "Puedes comprobarla cuando quieras",
+      unknownConnection: "Sin comprobar",
+      unknownDetail: "después del sello",
       running: "Comprobando…",
       ok: "Correcta",
-      failed: "No se pudo completar",
+      failed: "Sin conexión",
     },
     ctaIdentity: "Ir a General",
     ctaCertificate: "Cargar el sello digital",
@@ -111,46 +102,65 @@ export const billingSettingsCopy = {
     ctaFinkokVerify: "Verificar registro",
     ctaFinkokVerifyStatus: "Verificar estado",
     ctaConnection: "Comprobar la conexión",
-    pendingListTitle: "Para completar el alta falta:",
-    expandDiagnostics: "Mostrar diagnóstico",
-    collapseDiagnostics: "Ocultar diagnóstico",
   },
 
   // ── Sello digital ─────────────────────────────────────────────────────────
   certificate: {
-    title: "Sello digital de tu empresa (CSD)",
+    title: "Sello digital (CSD)",
     description:
-      "Los dos archivos que el SAT te entrega para firmar tus facturas. Se aplican al momento de cargarlos: no dependen del botón «Guardar cambios».",
-    /** PRD §E-(b) — helper siempre visible bajo el control de carga. */
+      "Los dos archivos que el SAT te entrega para firmar tus facturas (.cer y .key).",
+    /** PRD §E-(b) — helper siempre visible. */
     uploadHelper:
       "Usa el CSD (.cer y .key) del RFC de tu empresa, no la e.firma / FIEL de trámites.",
+    missingHint:
+      "Los dos archivos que el SAT te entrega para firmar tus facturas (.cer y .key). Usa el CSD de tu empresa, no la e.firma (FIEL).",
     restrictedTitle: "Solo el administrador puede cargar el sello",
     restrictedDescription:
       "Pide a quien administra la cuenta que cargue o renueve los archivos del sello digital.",
-    statusConfigured: "Cargado",
+    statusConfigured: "Vigente",
     statusExpired: "Vencido",
     statusExpiring: "Por vencer",
+    statusMissing: "Falta cargarlo",
     statusNotCsd: "No es CSD",
     statusUnverified: "Sin verificar",
+    rfcLabel: "RFC del sello",
+    serialLabel: "Número de certificado",
     expiryLabel: "Vigencia",
     expiryValue: (date: string) => `Hasta el ${date}`,
     expiryMissing: "Sin cargar",
     expiringWarning:
-      "Tramita la renovación ante el SAT con tiempo: cuando el sello vence, dejas de poder facturar.",
+      "Tramita la renovación ante el SAT con tiempo: cuando vence dejas de poder facturar.",
+    /** DOM PC-3: bloquea tipo I y tipo P. */
     expiredWarning:
-      "Tu sello venció. No podrás emitir facturas hasta que cargues uno vigente.",
+      "No puedes timbrar facturas ni comprobantes de pago hasta cargar uno vigente.",
     notCsdWarning:
-      "El archivo cargado no es el CSD de sello. Reemplázalo para poder facturar.",
+      "El archivo cargado parece la e.firma (FIEL), no el sello. Reemplázalo con el CSD (.cer y .key).",
     unverifiedWarning:
-      "No confirmamos que el sello sea un CSD. Vuelve a cargar el Certificado de Sello Digital (.cer y .key) para verificarlo.",
-    certificateFile: "Archivo del certificado (.cer)",
-    privateKeyFile: "Archivo de la llave privada (.key)",
+      "No confirmamos que sea un CSD. Vuelve a cargar el .cer y .key para verificarlo.",
+    certificateFile: "Certificado (.cer)",
+    privateKeyFile: "Llave privada (.key)",
     chooseFile: "Elegir archivo",
     password: "Contraseña del sello",
     passwordPlaceholder: "La que definiste al tramitarlo ante el SAT",
     upload: "Cargar sello",
+    uploadValid: "Cargar y validar",
     replace: "Reemplazar sello",
+    uploadExpired: "Cargar sello vigente",
     uploading: "Cargando…",
+    sheetTitle: "Cargar sello digital",
+    sheetDescription: (rfc: string) =>
+      rfc
+        ? `Certificado de Sello Digital (CSD) del RFC ${rfc}.`
+        : "Certificado de Sello Digital (CSD) del RFC de tu empresa.",
+    sheetNote:
+      "No es la e.firma (FIEL). Si cargas la FIEL, te lo decimos al validar.",
+    sheetEffectsTitle: "Al cargar",
+    sheetEffects: [
+      "Validamos que sea un CSD del RFC de tu empresa y leemos su vigencia.",
+      "Registramos tu RFC ante Finkok y comprobamos la conexión.",
+      "Se aplica al momento: no depende de «Guardar cambios».",
+    ] as const,
+    sheetCancel: "Cancelar",
     validation: {
       certificateRequired: "Selecciona el archivo .cer",
       privateKeyRequired: "Selecciona el archivo .key",
@@ -162,33 +172,30 @@ export const billingSettingsCopy = {
 
   // ── Numeración ────────────────────────────────────────────────────────────
   numbering: {
-    title: "Numeración de tus facturas",
-    description:
-      "Con esta serie se emite cada factura que generas, lleve o no carta porte. La serie y el folio son tu control interno: el SAT no impone cómo numerarlos.",
+    title: "Numeración",
+    description: "Serie y folio son tu control interno.",
     serie: "Serie",
     serieHint: "Hasta 5 caracteres.",
     firstFolio: "Primer folio",
     firstFolioHint:
       "Solo aplica antes de emitir tu primera factura. Úsalo para continuar la numeración de otro sistema.",
     firstFolioLockedHint:
-      "Ya no se puede cambiar: hay facturas emitidas con esta serie. La numeración continúa desde tu última factura.",
+      "Bloqueado: ya hay facturas con esta serie.",
     nextFolioLabel: "Siguiente factura",
     nextFolioValue: (serie: string, folio: number) => `${serie}-${folio}`,
     nextFolioUnknown: "No disponible",
   },
 
-  // ── Valores que se precargan ──────────────────────────────────────────────
+  // ── Valores que se precargan (DF4 · nombres duales) ───────────────────────
   defaults: {
-    title: "Valores que se precargan al facturar",
+    title: "Valores que se precargan",
     description:
-      "Cada factura nueva arranca con estos valores. Puedes cambiarlos factura por factura.",
-    expand: "Mostrar precargas",
-    collapse: "Ocultar precargas",
-    usoCfdi: "Uso de CFDI",
+      "Cada factura nueva arranca así; se cambian factura por factura.",
+    usoCfdi: "Para qué se usa la factura · Uso CFDI",
     usoCfdiHint: "Para qué usará tu cliente la factura.",
-    formaPago: "Forma de pago",
+    formaPago: "Con qué medio se paga · Forma de pago",
     formaPagoHint: "Cómo te paga: efectivo, transferencia, tarjeta.",
-    metodoPago: "Método de pago",
+    metodoPago: "Cómo se cobra · Método de pago",
     metodoPagoHint: "Si se liquida de una vez o en parcialidades.",
     claveProductoServicio: "Clave de producto o servicio",
     claveProductoServicioHint:
@@ -197,35 +204,57 @@ export const billingSettingsCopy = {
     claveUnidadHint: "Para servicios de transporte, la clave habitual es E48.",
     moneda: "Moneda",
     monedaPlaceholder: "Elige la moneda",
-    monedaHint: "Por ahora solo se admite peso mexicano.",
+    monedaHint: "Por ahora solo peso mexicano.",
     monedaOptions: {
-      mxn: "Peso mexicano (MXN)",
-      usd: "Dólar estadounidense (USD)",
+      mxn: "MXN · Peso mexicano",
+      usd: "USD · Dólar estadounidense",
     },
     tasaIva: "Tasa de IVA",
+    tasaIvaHint: "8 % zona fronteriza · 0 % tasa cero o exento.",
     tasaIvaPlaceholder: "Elige la tasa",
     tasaIvaOptions: {
-      general: "16% (general)",
-      border: "8% (zona fronteriza)",
-      zero: "0% (tasa cero o exento)",
+      general: "16 % · general",
+      border: "8 % · zona fronteriza",
+      zero: "0 % · tasa cero o exento",
     },
     emptyValue: "Sin definir",
   },
 
-  // ── Timbrado ──────────────────────────────────────────────────────────────
+  // ── Timbrado (DF5 · visible) ──────────────────────────────────────────────
   stamping: {
-    title: "Quién timbra tus facturas",
-    description:
-      "El timbrado lo administra Boeltech. No necesitas capturar credenciales.",
+    title: "Timbrado",
+    description: "Lo administra Boeltech. No capturas credenciales.",
     providerLabel: "Timbrador",
     environmentLabel: "Modo",
     environmentProduction: "Facturas reales",
     environmentSandbox: "Facturas de prueba",
     environmentUnknown: "Se muestra al comprobar la conexión",
+    finkokLabel: "RFC ante el timbrador",
+    finkokReady: "Registrado",
+    finkokPending: "Sin registrar",
+    finkokHint:
+      "Al cargar el sello registramos tu RFC ante Finkok por ti.",
+    finkokAdminOnly: "Lo hace un administrador",
+    connectionLabel: "Conexión",
+    connectionUnknown: "Sin comprobar",
+    lastCheckLabel: "Última comprobación",
+    lastCheckOk: "correcta",
+    lastCheckFail: "falló",
     testConnection: "Comprobar conexión",
     testingConnection: "Comprobando…",
     connectionOkTitle: "La conexión funciona",
     connectionFailedTitle: "No se pudo conectar",
+    testModeWarning:
+      "Lo que timbres no tiene validez ante el SAT. Lo cambia Boeltech.",
+  },
+
+  // ── Más configuración ─────────────────────────────────────────────────────
+  more: {
+    title: "Más configuración",
+    identityTitle: "Identidad fiscal en General",
+    identityDescription: "RFC, razón social, régimen y CP",
+    schemesTitle: "Frecuencias de envío",
+    schemesDescription: "Ritmo del correo a cada cliente",
   },
 
   // ── Servicios de cobro ────────────────────────────────────────────────────

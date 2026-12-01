@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 
 import { formatDate } from "@shared/utils/dateUtils";
 import { FinkokEmitterStatuses } from "../../domain";
@@ -73,19 +72,22 @@ function renderCard(
 }
 
 describe("BillingReadinessCard", () => {
-  it("resume identidad, sello, numeración y diagnóstico", () => {
+  it("muestra franja con preparación e identidad/sello/numeración/conexión", () => {
     renderCard();
 
-    expect(
-      screen.getByText("Identidad fiscal de la empresa"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Sello digital de tu empresa")).toBeInTheDocument();
-    expect(screen.getByText("Numeración de tus facturas")).toBeInTheDocument();
-    expect(screen.getByText("Diagnóstico del timbrador")).toBeInTheDocument();
+    expect(screen.getByTestId("billing-readiness-strip")).toBeInTheDocument();
+    expect(screen.getByText("Preparación")).toBeInTheDocument();
+    expect(screen.getByText("Identidad")).toBeInTheDocument();
+    expect(screen.getByText("Sello digital")).toBeInTheDocument();
+    expect(screen.getByText("Numeración")).toBeInTheDocument();
+    expect(screen.getByText("Conexión")).toBeInTheDocument();
   });
 
   it("no muestra fila ProFact ni botón Dar de alta", () => {
-    renderCard({ finkokEmitter: finkokNotRegistered(), canMutateFinkokEmitter: true });
+    renderCard({
+      finkokEmitter: finkokNotRegistered(),
+      canMutateFinkokEmitter: true,
+    });
 
     expect(
       screen.queryByText("Alta de tu empresa ante el timbrador"),
@@ -98,12 +100,8 @@ describe("BillingReadinessCard", () => {
   it("muestra RFC ante el timbrador cuando el flag está on", () => {
     renderCard({ finkokEmitter: finkokReady() });
 
-    expect(screen.getAllByText("RFC ante el timbrador").length).toBeGreaterThan(
-      0,
-    );
-    expect(screen.getAllByText("Registrado ante el timbrador").length).toBeGreaterThan(
-      0,
-    );
+    expect(screen.getByText("RFC ante el timbrador")).toBeInTheDocument();
+    expect(screen.getByText("✓ Registrado")).toBeInTheDocument();
   });
 
   it("oculta el paso RFC cuando no es visible (flag off)", () => {
@@ -127,12 +125,12 @@ describe("BillingReadinessCard", () => {
       canMutateFinkokEmitter: true,
     });
 
+    expect(screen.getByText("Falta algo para facturar")).toBeInTheDocument();
     expect(
-      screen.getByText("Falta algo para poder facturar"),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Listo para facturar")).not.toBeInTheDocument();
+      screen.queryByText(/Listo para facturar/),
+    ).not.toBeInTheDocument();
     expect(
-      screen.queryByText("Tus datos están completos"),
+      screen.queryByText(/Tus datos están completos/),
     ).not.toBeInTheDocument();
   });
 
@@ -143,85 +141,92 @@ describe("BillingReadinessCard", () => {
       canMutateFinkokEmitter: true,
     });
 
-    expect(screen.getByText("Listo para facturar")).toBeInTheDocument();
+    expect(screen.getByText(/Listo para facturar/)).toBeInTheDocument();
   });
 
-  it("ofrece Reintentar registro y dispara el callback", async () => {
-    const user = userEvent.setup();
-    const onRegister = vi.fn();
-    renderCard({
-      finkokEmitter: finkokNotRegistered(),
-      canMutateFinkokEmitter: true,
-      onRegisterFinkokEmitter: onRegister,
-    });
-
-    const buttons = screen.getAllByRole("button", {
-      name: "Reintentar registro",
-    });
-    await user.click(buttons[0]!);
-    expect(onRegister).toHaveBeenCalledTimes(1);
-  });
-
-  it("en suspendido solo ofrece Verificar estado (sin reintentar alta)", () => {
+  it("en suspendido muestra Suspendido en la franja", () => {
     renderCard({
       finkokEmitter: finkokSuspended(),
       canMutateFinkokEmitter: true,
     });
 
+    expect(screen.getByText("Suspendido")).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: "Verificar estado" }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.queryByRole("button", { name: "Reintentar registro" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getAllByText(/Registro suspendido\. Contacta a soporte Boeltech/)
-        .length,
-    ).toBeGreaterThan(0);
+      screen.getByText("Contacta a soporte Boeltech"),
+    ).toBeInTheDocument();
   });
 
-  it("manager no ve CTAs de registro/reintento", () => {
+  it("explica que el sello lo carga un admin cuando el rol no puede subirlo", () => {
     renderCard({
-      finkokEmitter: finkokNotRegistered(),
-      canMutateFinkokEmitter: false,
+      certificate: {
+        status: "pending",
+        expiresAt: null,
+        daysRemaining: null,
+        kindIssue: null,
+      },
+      certificateUploadRestricted: true,
     });
 
-    expect(
-      screen.queryByRole("button", { name: "Reintentar registro" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Verificar registro" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText("Falta cargarlo")).toBeInTheDocument();
+    expect(screen.getByText("Lo carga un administrador")).toBeInTheDocument();
   });
 
-  it("lleva a General cuando falta la identidad", () => {
-    renderCard({ identity: { status: "pending" } });
+  it("muestra No es CSD cuando kind no es CSD", () => {
+    renderCard({
+      certificate: {
+        status: "pending",
+        expiresAt: null,
+        daysRemaining: null,
+        kindIssue: "not_csd",
+      },
+    });
 
+    expect(screen.getByText("No es CSD")).toBeInTheDocument();
+  });
+
+  it("muestra Sin verificar cuando el tipo no está verificado", () => {
+    renderCard({
+      certificate: {
+        status: "pending",
+        expiresAt: null,
+        daysRemaining: null,
+        kindIssue: "unverified",
+      },
+    });
+
+    expect(screen.getByText("Sin verificar")).toBeInTheDocument();
+  });
+
+  it("avisa del vencimiento próximo del sello en la franja", () => {
+    const expiresAt = new Date("2026-09-20T12:00:00.000Z");
+    renderCard({
+      certificate: {
+        status: "warning",
+        expiresAt,
+        daysRemaining: 50,
+        kindIssue: null,
+      },
+    });
+
+    expect(screen.getByText("Requiere atención")).toBeInTheDocument();
+    expect(screen.getByText("Por vencer")).toBeInTheDocument();
     expect(
-      screen.getByText("Falta algo para poder facturar"),
+      screen.getByText(`hasta ${formatDate(expiresAt.toISOString())}`),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Ir a General" }),
-    ).toHaveAttribute("href", "/settings/general");
   });
 
-  it("no convierte las comprobaciones sin ejecutar en tareas pendientes", () => {
-    renderCard();
+  it("reporta la serie y el folio siguiente sin inventar CTAs", () => {
+    renderCard({ nextFolioLabel: "A-51" });
 
+    expect(screen.getByText("✓ Serie A")).toBeInTheDocument();
+    expect(screen.getByText("sigue A-51")).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
-  });
-
-  it("lleva al diagnóstico solo cuando la conexión falla", () => {
-    renderCard({ connection: "pending" });
-
-    expect(
-      screen.getByRole("link", { name: "Comprobar la conexión" }),
-    ).toHaveAttribute("href", "#diagnostico-timbrador");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("declara listo para facturar con la conexión comprobada (flag off)", () => {
     const { rerender } = renderCard();
-    expect(screen.getByText("Tus datos están completos")).toBeInTheDocument();
+    expect(screen.getByText(/Tus datos están completos/)).toBeInTheDocument();
 
     rerender(
       <MemoryRouter>
@@ -238,100 +243,6 @@ describe("BillingReadinessCard", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("Listo para facturar")).toBeInTheDocument();
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
-  });
-
-  it("apunta al sello cuando falta cargarlo", () => {
-    renderCard({
-      certificate: {
-        status: "pending",
-        expiresAt: null,
-        daysRemaining: null,
-        kindIssue: null,
-      },
-    });
-
-    expect(
-      screen.getByRole("link", { name: "Cargar el sello digital" }),
-    ).toHaveAttribute("href", "#sello-digital");
-  });
-
-  it("explica que el sello lo carga un admin cuando el rol no puede subirlo", () => {
-    renderCard({
-      certificate: {
-        status: "pending",
-        expiresAt: null,
-        daysRemaining: null,
-        kindIssue: null,
-      },
-      certificateUploadRestricted: true,
-    });
-
-    expect(screen.getByText("Lo carga un administrador")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Cargar el sello digital" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("muestra copy §E-d y CTA al sello cuando kind no es CSD", () => {
-    renderCard({
-      certificate: {
-        status: "pending",
-        expiresAt: null,
-        daysRemaining: null,
-        kindIssue: "not_csd",
-      },
-    });
-
-    expect(
-      screen.getByText(
-        "El archivo cargado no es el CSD de sello. Reemplázalo para poder facturar.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Cargar el sello digital" }),
-    ).toHaveAttribute("href", "#sello-digital");
-  });
-
-  it("muestra copy §E-e cuando el tipo no está verificado", () => {
-    renderCard({
-      certificate: {
-        status: "pending",
-        expiresAt: null,
-        daysRemaining: null,
-        kindIssue: "unverified",
-      },
-    });
-
-    expect(
-      screen.getByText(
-        "No confirmamos que el sello sea un CSD. Vuelve a cargar el Certificado de Sello Digital (.cer y .key) para verificarlo.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("avisa del vencimiento próximo del sello con la fecha visible", () => {
-    const expiresAt = new Date("2026-09-20T12:00:00.000Z");
-    renderCard({
-      certificate: {
-        status: "warning",
-        expiresAt,
-        daysRemaining: 50,
-        kindIssue: null,
-      },
-    });
-
-    expect(screen.getByText("Tu sello digital está por vencer")).toBeInTheDocument();
-    expect(
-      screen.getByText(`Vence el ${formatDate(expiresAt.toISOString())}`),
-    ).toBeInTheDocument();
-  });
-
-  it("reporta la serie sin inventar el folio en curso", () => {
-    renderCard();
-
-    expect(screen.getByText("Serie A")).toBeInTheDocument();
-    expect(screen.queryByText(/folio/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Listo para facturar/)).toBeInTheDocument();
   });
 });

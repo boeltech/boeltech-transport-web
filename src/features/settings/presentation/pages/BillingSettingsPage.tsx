@@ -1,8 +1,7 @@
 /**
- * BillingSettingsPage — hub permanente «Datos para facturar».
+ * BillingSettingsPage — hub «Datos para facturar» (F5 · DF1–DF6).
  *
- * Strip de preparación (identidad → sello → numeración → RFC timbrador +
- * diagnóstico PAC), numeración/defaults con Guardar; teaser a servicios.
+ * Franja de 5 requisitos · sello en panel · precargas duales · Timbrado visible.
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -27,9 +26,10 @@ import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import { SettingsPageShell } from "@shared/ui/page-shells";
 import { BillingCertificateCard } from "../components/BillingCertificateCard";
 import { BillingDefaultsCard } from "../components/BillingDefaultsCard";
+import { BillingMoreConfigCard } from "../components/BillingMoreConfigCard";
 import { BillingNumberingCard } from "../components/BillingNumberingCard";
 import { BillingReadinessCard } from "../components/BillingReadinessCard";
-import { BillingServiceConceptsCard } from "../components/BillingServiceConceptsCard";
+import { BillingStampingCard } from "../components/BillingStampingCard";
 import {
   useBillingSettings,
   useCompanySettings,
@@ -205,6 +205,11 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
     [settings, isFinkokEmitterMutating],
   );
 
+  const nextFolioLabel = useMemo(() => {
+    if (!settings?.serieFactura || settings.nextFolio == null) return null;
+    return `${settings.serieFactura}-${settings.nextFolio}`;
+  }, [settings]);
+
   if (isLoading) {
     return (
       <SettingsPageShell
@@ -250,6 +255,7 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
     : [];
 
   const provider = resolveSelectablePacProvider(settings.pacProvider);
+  const connectionStatus = toCheckStatus(testConnectionMutation.data?.success);
 
   return (
     <SettingsPageShell
@@ -270,7 +276,8 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
           identity={identityReadiness}
           certificate={certificateReadiness}
           numbering={numberingReadiness}
-          connection={toCheckStatus(testConnectionMutation.data?.success)}
+          nextFolioLabel={nextFolioLabel}
+          connection={connectionStatus}
           isCheckingConnection={testConnectionMutation.isPending}
           certificateUploadRestricted={
             canUpdateSettings && !canUploadCertificate
@@ -286,73 +293,88 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
           onTestConnection={handleTestConnection}
         />
 
-        <BillingCertificateCard
-          settings={settings}
-          readiness={certificateReadiness}
-          canUpload={canUploadCertificate}
-          showRestrictionNotice={canUpdateSettings && !canUploadCertificate}
-        />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 space-y-6">
+            <BillingCertificateCard
+              settings={settings}
+              readiness={certificateReadiness}
+              companyRfc={companySettings?.rfc ?? null}
+              canUpload={canUploadCertificate}
+              showRestrictionNotice={
+                canUpdateSettings && !canUploadCertificate
+              }
+            />
 
-        <form
-          onSubmit={handleSubmit(onSubmit, onInvalid)}
-          className="space-y-6"
-          noValidate
-        >
-          <BillingNumberingCard
-            form={form}
-            settings={settings}
-            canEdit={canUpdateSettings}
-          />
-
-          <BillingDefaultsCard
-            form={form}
-            settings={settings}
-            canEdit={canUpdateSettings}
-            defaultCollapsed
-          />
-
-          {canUpdateSettings && (
-            <div className="space-y-4">
-              <FormValidationSummary
-                messages={validationMessages}
-                title={copy.validation.summaryTitle}
-                className="mb-0"
+            <form
+              onSubmit={handleSubmit(onSubmit, onInvalid)}
+              className="space-y-6"
+              noValidate
+            >
+              <BillingNumberingCard
+                form={form}
+                settings={settings}
+                canEdit={canUpdateSettings}
               />
-              <FormStickyActions sticky>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setShowValidationSummary(false);
-                    reset();
-                  }}
-                  disabled={!isDirty || updateMutation.isPending}
-                >
-                  {copy.action.cancel}
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={!isDirty || updateMutation.isPending}
-                >
-                  {updateMutation.isPending && (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  )}
-                  {updateMutation.isPending
-                    ? copy.action.saving
-                    : copy.action.save}
-                </Button>
-              </FormStickyActions>
-            </div>
-          )}
-        </form>
 
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">
-            {copy.extrasHeading}
-          </p>
-          <div className="space-y-2">
-            <BillingServiceConceptsCard />
+              <BillingDefaultsCard
+                form={form}
+                settings={settings}
+                canEdit={canUpdateSettings}
+              />
+
+              {canUpdateSettings && (
+                <div className="space-y-4">
+                  <FormValidationSummary
+                    messages={validationMessages}
+                    title={copy.validation.summaryTitle}
+                    className="mb-0"
+                  />
+                  <FormStickyActions sticky>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setShowValidationSummary(false);
+                        reset();
+                      }}
+                      disabled={!isDirty || updateMutation.isPending}
+                    >
+                      {copy.action.cancel}
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={!isDirty || updateMutation.isPending}
+                    >
+                      {updateMutation.isPending && (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      )}
+                      {updateMutation.isPending
+                        ? copy.action.saving
+                        : copy.action.save}
+                    </Button>
+                  </FormStickyActions>
+                </div>
+              )}
+            </form>
           </div>
+
+          <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+            <BillingStampingCard
+              provider={provider}
+              connection={connectionStatus}
+              isCheckingConnection={testConnectionMutation.isPending}
+              canRunDiagnostics={canUpdateSettings}
+              connectionResult={testConnectionMutation.data}
+              onTestConnection={handleTestConnection}
+              finkokEmitter={finkokEmitterReadiness}
+              isFinkokEmitterMutating={isFinkokEmitterMutating}
+              canMutateFinkokEmitter={canMutateFinkokEmitter}
+              onVerifyFinkokEmitter={handleVerifyFinkokEmitter}
+              onRegisterFinkokEmitter={handleRegisterFinkokEmitter}
+              testMode={settings.testMode}
+            />
+            <BillingMoreConfigCard />
+          </aside>
         </div>
       </div>
       <UnsavedChangesDialog blocker={blocker} />
@@ -368,19 +390,28 @@ function toCheckStatus(success: boolean | undefined): BillingRequirementStatus {
 function BillingSettingsPageSkeleton() {
   return (
     <div className="space-y-6">
-      {Array.from({ length: 4 }).map((_, index) => (
-        <div key={index} className="space-y-4 rounded-xl border p-6">
-          <Skeleton className="h-6 w-48" />
-          <div className="grid gap-4 sm:grid-cols-2">
-            {Array.from({ length: 4 }).map((__, field) => (
-              <div key={field} className="space-y-2">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-20 w-full rounded-xl" />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-4">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={index} className="space-y-4 rounded-xl border p-6">
+              <Skeleton className="h-6 w-48" />
+              <div className="grid gap-4 sm:grid-cols-2">
+                {Array.from({ length: 4 }).map((__, field) => (
+                  <div key={field} className="space-y-2">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-10 w-full" />
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
-      ))}
+        <div className="space-y-4">
+          <Skeleton className="h-48 w-full rounded-xl" />
+          <Skeleton className="h-40 w-full rounded-xl" />
+        </div>
+      </div>
     </div>
   );
 }

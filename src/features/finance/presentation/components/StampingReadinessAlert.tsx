@@ -1,11 +1,13 @@
 /**
  * FA11 — aviso de timbrado en Facturas / Por facturar (uno a la vez, el más grave).
+ * Coherente con Datos para facturar + stamping-readiness (F0 D.3 / F5).
  */
 
 import { Link } from "react-router-dom";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import { usePermissions } from "@shared/permissions";
+import { ROLES } from "@shared/constants/roles";
 import {
   useStampingReadiness,
   type StampingReadiness,
@@ -14,56 +16,127 @@ import { financeCopy } from "../copy";
 
 const copy = financeCopy.invoices.readiness;
 
+type AlertActionMode = "cta" | "askAdmin" | "textOnly";
+
 type AlertModel = {
   variant: "destructive" | "warning" | "default";
   title: string;
   body: string;
   actionLabel: string;
   actionHref: string;
-  askAdminOnly?: boolean;
+  actionMode: AlertActionMode;
+};
+
+type RoleCaps = {
+  isAdmin: boolean;
+  hasBillingRead: boolean;
+  canUpdateSettings: boolean;
 };
 
 function resolveAlert(
   readiness: StampingReadiness,
-  hasBillingRead: boolean,
+  roles: RoleCaps,
 ): AlertModel | null {
   const { preparation, stamps, canStamp } = readiness;
 
   if (!canStamp || preparation.certificate === "expired") {
-    let title: string = copy.cannotStampTitle;
-    let body: string = copy.cannotStampBody;
-    let actionLabel: string = copy.goBillingSettings;
-    let actionHref = "/settings/billing";
-
     if (stamps?.blocksStamping) {
-      title = copy.cannotStampTitle;
-      body = copy.stampsBlocked;
-      actionLabel = copy.viewPlan;
-      actionHref = "/settings/subscription";
-    } else if (preparation.certificate === "expired") {
-      body = copy.certificateExpired;
-    } else if (preparation.certificate === "missing") {
-      body = copy.certificateMissing;
-    } else if (preparation.identity === "pending" || preparation.identity === "blocked") {
-      body = copy.identityPending;
-    } else if (preparation.numbering === "pending") {
-      body = copy.numberingPending;
-    } else if (
+      return {
+        variant: "destructive",
+        title: copy.stampsBlockedTitle,
+        body: copy.stampsBlockedBody,
+        actionLabel: copy.viewPlan,
+        actionHref: "/settings/subscription",
+        actionMode: roles.hasBillingRead ? "cta" : "askAdmin",
+      };
+    }
+
+    if (preparation.certificate === "expired") {
+      return {
+        variant: "destructive",
+        title: copy.certificateExpiredTitle,
+        body: copy.certificateExpiredBody,
+        actionLabel: copy.loadCertificate,
+        actionHref: "/settings/billing",
+        actionMode: roles.isAdmin ? "cta" : "askAdmin",
+      };
+    }
+
+    if (preparation.certificate === "missing") {
+      return {
+        variant: "destructive",
+        title: copy.certificateMissingTitle,
+        body: copy.certificateMissingBody,
+        actionLabel: copy.loadCertificate,
+        actionHref: "/settings/billing",
+        actionMode: roles.isAdmin ? "cta" : "askAdmin",
+      };
+    }
+
+    if (
+      preparation.identity === "pending" ||
+      preparation.identity === "blocked"
+    ) {
+      return {
+        variant: "destructive",
+        title: copy.identityPendingTitle,
+        body: copy.identityPendingBody,
+        actionLabel: copy.goBillingSettings,
+        actionHref: "/settings/general",
+        actionMode: roles.canUpdateSettings ? "cta" : "askAdmin",
+      };
+    }
+
+    if (preparation.numbering === "pending") {
+      return {
+        variant: "destructive",
+        title: copy.numberingPendingTitle,
+        body: copy.numberingPendingBody,
+        actionLabel: copy.goBillingSettings,
+        actionHref: "/settings/billing",
+        actionMode: roles.canUpdateSettings ? "cta" : "askAdmin",
+      };
+    }
+
+    if (
       preparation.finkokEmitter === "blocked" ||
       preparation.finkokEmitter === "pending"
     ) {
-      body = copy.finkokBlocked;
-    } else if (preparation.pacPing === "fail") {
-      body = copy.pacFail;
+      return {
+        variant: "destructive",
+        title: copy.finkokBlockedTitle,
+        body: copy.finkokBlockedBody,
+        actionLabel: copy.goBillingSettings,
+        actionHref: "/settings/billing",
+        actionMode: roles.isAdmin ? "cta" : "askAdmin",
+      };
     }
 
+    if (preparation.pacPing === "fail") {
+      return {
+        variant: "destructive",
+        title: copy.pacFailTitle,
+        body: copy.pacFailBody,
+        actionLabel: copy.goBillingSettings,
+        actionHref: "/settings/billing",
+        actionMode: roles.canUpdateSettings ? "cta" : "askAdmin",
+      };
+    }
+
+    // Bloqueo genérico (block_reasons sin detalle mapeado).
+    // stamps=null + !billing:read → «Pide a un administrador» (TEC D.3).
     return {
       variant: "destructive",
-      title,
-      body,
-      actionLabel,
-      actionHref,
-      askAdminOnly: !hasBillingRead,
+      title: copy.cannotStampTitle,
+      body: copy.cannotStampBody,
+      actionLabel: copy.goBillingSettings,
+      actionHref: "/settings/billing",
+      actionMode:
+        stamps == null && !roles.hasBillingRead
+          ? "askAdmin"
+          : roles.canUpdateSettings || roles.isAdmin
+            ? "cta"
+            : "askAdmin",
     };
   }
 
@@ -71,11 +144,12 @@ function resolveAlert(
     const days = preparation.certificateDaysRemaining ?? 0;
     return {
       variant: "warning",
-      title: copy.certificateExpiring(days),
-      body: copy.cannotStampBody,
-      actionLabel: copy.goBillingSettings,
+      title: copy.certificateExpiringTitle(days),
+      body: copy.certificateExpiringBody,
+      actionLabel: copy.replaceCertificate,
       actionHref: "/settings/billing",
-      askAdminOnly: !hasBillingRead,
+      // FA11: aviso → admin CTA; otros roles solo texto.
+      actionMode: roles.isAdmin ? "cta" : "textOnly",
     };
   }
 
@@ -88,29 +162,29 @@ function resolveAlert(
         body: copy.stampsRemainingBody,
         actionLabel: copy.viewUsage,
         actionHref: "/settings/subscription",
-        askAdminOnly: !hasBillingRead,
+        actionMode: roles.hasBillingRead ? "cta" : "textOnly",
       };
     }
   }
 
-  if (stamps == null && !hasBillingRead) {
-    // Sin billing:read no inventamos conteo; solo aviso si canStamp false ya cubierto.
-    return null;
-  }
-
+  // Sin billing:read → stamps=null: no inventamos conteo ni aviso vacío.
   return null;
 }
 
 export function StampingReadinessAlert() {
-  const { hasPermission } = usePermissions();
-  const hasBillingRead = hasPermission("billing", "read");
+  const { hasPermission, hasRole } = usePermissions();
+  const roles: RoleCaps = {
+    isAdmin: hasRole(ROLES.ADMIN),
+    hasBillingRead: hasPermission("billing", "read"),
+    canUpdateSettings: hasPermission("settings", "update"),
+  };
   const { data, isLoading, isError } = useStampingReadiness({
     enabled: true,
   });
 
   if (isLoading || isError || !data) return null;
 
-  const model = resolveAlert(data, hasBillingRead);
+  const model = resolveAlert(data, roles);
   if (!model) return null;
 
   return (
@@ -118,13 +192,13 @@ export function StampingReadinessAlert() {
       <AlertTitle>{model.title}</AlertTitle>
       <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <span>{model.body}</span>
-        {model.askAdminOnly ? (
+        {model.actionMode === "askAdmin" ? (
           <span className="text-sm text-muted-foreground">{copy.askAdmin}</span>
-        ) : (
+        ) : model.actionMode === "cta" ? (
           <Button asChild variant="outline" size="sm" className="shrink-0">
             <Link to={model.actionHref}>{model.actionLabel}</Link>
           </Button>
-        )}
+        ) : null}
       </AlertDescription>
     </Alert>
   );

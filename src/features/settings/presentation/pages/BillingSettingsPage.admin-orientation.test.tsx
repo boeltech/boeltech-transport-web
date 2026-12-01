@@ -123,8 +123,12 @@ vi.mock("../components/BillingDefaultsCard", () => ({
   BillingDefaultsCard: () => null,
 }));
 
-vi.mock("../components/BillingServiceConceptsCard", () => ({
-  BillingServiceConceptsCard: () => null,
+vi.mock("../components/BillingStampingCard", () => ({
+  BillingStampingCard: () => <div>stamping</div>,
+}));
+
+vi.mock("../components/BillingMoreConfigCard", () => ({
+  BillingMoreConfigCard: () => null,
 }));
 
 function renderPage() {
