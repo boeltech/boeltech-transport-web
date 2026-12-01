@@ -258,14 +258,14 @@ function upcomingLine(u: PlatformTodayUpcoming, products: ProductResolver): { wh
   const c = opsTodayCopy.upcoming;
   const who = u.account
     ? `${u.account.name}${u.productCode ? ` · ${products.name(u.productCode)}` : ""}`
-    : opsTodayCopy.renewalsWho;
+    : opsTodayCopy.renewalsHow(u);
   switch (u.kind) {
     case "invitation_expires":
       return { what: c.invitation_expires(), who };
     case "trial_ends":
       return { what: c.trial_ends(), who };
     case "invoice_due":
-      return { what: c.invoice_due(u.amountCents != null ? formatWholeCents(u.amountCents) : null), who };
+      return { what: c.invoice_due(u.amountCents != null ? formatWholeCents(u.amountCents) : null, u.folio), who };
     case "renewals":
       return { what: c.renewals(u.count), who };
     default:

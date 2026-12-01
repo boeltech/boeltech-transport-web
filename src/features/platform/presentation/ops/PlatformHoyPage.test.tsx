@@ -273,6 +273,42 @@ describe("PlatformHoyPage (consola Hoy F1)", () => {
     expect(within(byProduct).getByText(opsTodayCopy.byProductNote)).toBeInTheDocument();
   });
 
+  it("F4 (V4 F-6, F-9): Próximos con folio del cobro y modo y monto de las renovaciones", () => {
+    mockToday(
+      today({
+        upcoming: [
+          {
+            date: "2026-11-30T18:00:00.000Z",
+            kind: "invoice_due",
+            account: { id: "acc-5", name: "Fletes Rápidos del Norte" },
+            tenantId: "t-5",
+            productCode: "tlamx",
+            amountCents: 348_000,
+            count: 1,
+            folio: "SAAS-2610-0042",
+          },
+          {
+            date: "2026-12-01T18:00:00.000Z",
+            kind: "renewals",
+            account: null,
+            tenantId: null,
+            productCode: null,
+            amountCents: 2_790_000,
+            count: 28,
+            collectionMode: "auto_stripe",
+            autoChargeCount: 28,
+          },
+        ],
+      }),
+    );
+    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
+
+    const upcoming = screen.getByTestId("ops-today-upcoming");
+    expect(within(upcoming).getByText("Vence SAAS-2610-0042 · $3,480")).toBeInTheDocument();
+    expect(within(upcoming).getByText("Renuevan 28 suscripciones")).toBeInTheDocument();
+    expect(within(upcoming).getByText("Cobro automático · $27.9k")).toBeInTheDocument();
+  });
+
   it("sin pendientes: una línea de todo en orden", () => {
     mockToday(today({ queues: [{ id: "overdue", tone: "danger", items: [] }], upcoming: [] }));
     renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });

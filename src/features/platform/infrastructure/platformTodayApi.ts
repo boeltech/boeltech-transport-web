@@ -53,6 +53,10 @@ export interface ApiPlatformToday {
     product_code: string | null;
     amount_cents: number | null;
     count: number;
+    /** F4 (V4 F-6, F-9): aditivos; ausentes en un API anterior. */
+    folio?: string | null;
+    collection_mode?: string | null;
+    auto_charge_count?: number | null;
   }>;
   by_product: Array<{ product_code: string; accounts: number; mrr_cents: number; at_risk: number }>;
 }
@@ -68,6 +72,7 @@ export function mapPlatformTodayItem(raw: ApiPlatformTodayItem): PlatformTodayIt
   const f = raw.facts ?? {};
   const facts: PlatformTodayItem["facts"] = {};
   if (Array.isArray(f.invoice_ids)) facts.invoiceIds = f.invoice_ids as string[];
+  if (Array.isArray(f.invoice_folios)) facts.invoiceFolios = f.invoice_folios as string[];
   if (Array.isArray(f.period_keys)) facts.periodKeys = f.period_keys as string[];
   if (num(f.invoice_count) !== undefined) facts.invoiceCount = num(f.invoice_count);
   if (num(f.days_overdue) !== undefined) facts.daysOverdue = num(f.days_overdue);
@@ -78,8 +83,11 @@ export function mapPlatformTodayItem(raw: ApiPlatformTodayItem): PlatformTodayIt
   if (strOrNull(f.access_suspended_at) !== undefined) facts.accessSuspendedAt = strOrNull(f.access_suspended_at);
   if (str(f.invitation_status)) facts.invitationStatus = str(f.invitation_status);
   if (strOrNull(f.invitation_expires_at) !== undefined) facts.invitationExpiresAt = strOrNull(f.invitation_expires_at);
+  if (strOrNull(f.invitation_last_sent_at) !== undefined) facts.invitationLastSentAt = strOrNull(f.invitation_last_sent_at);
+  if (typeof f.invitation_resent === "boolean") facts.invitationResent = f.invitation_resent;
   if (strOrNull(f.trial_ends_at) !== undefined) facts.trialEndsAt = strOrNull(f.trial_ends_at);
   if (num(f.trip_count) !== undefined) facts.tripCount = num(f.trip_count);
+  if (num(f.trial_invoice_count) !== undefined) facts.trialInvoiceCount = num(f.trial_invoice_count);
   if (num(f.quota_pct) !== undefined) facts.quotaPct = num(f.quota_pct);
   if (num(f.quota_used) !== undefined) facts.quotaUsed = num(f.quota_used);
   if (num(f.quota_included) !== undefined) facts.quotaIncluded = num(f.quota_included);
@@ -146,6 +154,12 @@ export function mapPlatformToday(raw: ApiPlatformToday): PlatformToday {
       productCode: u.product_code,
       amountCents: u.amount_cents,
       count: u.count,
+      folio: u.folio ?? null,
+      collectionMode:
+        u.collection_mode === "auto_stripe" || u.collection_mode === "manual" || u.collection_mode === "mixed"
+          ? u.collection_mode
+          : null,
+      autoChargeCount: u.auto_charge_count ?? null,
     })),
     byProduct: raw.by_product.map((p) => ({
       productCode: p.product_code,

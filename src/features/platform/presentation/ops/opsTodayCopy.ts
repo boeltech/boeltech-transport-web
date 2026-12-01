@@ -7,6 +7,7 @@ import type {
   PlatformTodayAction,
   PlatformTodayItem,
   PlatformTodayQueueId,
+  PlatformTodayUpcoming,
 } from "../../domain/today";
 
 const TZ = "America/Mexico_City";
@@ -54,6 +55,20 @@ export function formatTodayTime(iso: string): string {
     hour12: false,
     timeZone: TZ,
   }).format(d);
+}
+
+const DAY_KEY = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Mismo día natural en Ciudad de México. */
+function isSameMexicoCityDay(a: Date, b: Date): boolean {
+  return DAY_KEY.format(a) === DAY_KEY.format(b);
+}
+
+/** F4 (V4 F-7): «hoy 10:42» si fue hoy (CDMX); si no, «el 24 nov». */
+export function formatTodaySentAt(iso: string | null | undefined, now: Date = new Date()): string | null {
+  const d = parse(iso);
+  if (!d) return null;
+  return isSameMexicoCityDay(d, now) ? `hoy ${formatTodayTime(iso!)}` : `el ${formatTodayShortDate(iso)}`;
 }
 
 /** «2026-09» → «septiembre» */
@@ -198,10 +213,22 @@ export const opsTodayCopy = {
   upcoming: {
     invitation_expires: () => "Expira invitación",
     trial_ends: () => "Termina prueba",
-    invoice_due: (amount: string | null) => (amount ? `Vence cobro · ${amount}` : "Vence cobro"),
+    /** F4 (V4 F-6): «Vence SAAS-2610-0042 · $3,480». */
+    invoice_due: (amount: string | null, folio?: string | null) => {
+      const head = folio ? `Vence ${folio}` : "Vence cobro";
+      return amount ? `${head} · ${amount}` : head;
+    },
     renewals: (n: number) => `${plural(n, "Renueva", "Renuevan")} ${n} ${plural(n, "suscripción", "suscripciones")}`,
   },
   renewalsWho: "Fin de periodo",
+  /** F4 (V4 F-9): «Cobro automático · $27.9k»; mixto: «20 de 28 con cobro automático · $27.9k». */
+  renewalsHow: (u: Pick<PlatformTodayUpcoming, "count" | "amountCents" | "collectionMode" | "autoChargeCount">) => {
+    if (u.amountCents == null || !u.collectionMode) return "Fin de periodo";
+    const amount = formatCompactCents(u.amountCents);
+    if (u.collectionMode === "auto_stripe") return `Cobro automático · ${amount}`;
+    if (u.collectionMode === "manual") return `Cobro manual · ${amount}`;
+    return `${u.autoChargeCount ?? 0} de ${u.count} con cobro automático · ${amount}`;
+  },
   byProductTitle: "Por producto",
   byProductColumns: { product: "Producto", accounts: "Cuentas", mrr: "Ingreso", atRisk: "En riesgo" },
   byProductNote: "Una cuenta con dos productos cuenta en ambos renglones.",
@@ -239,7 +266,11 @@ export function todayItemReason(
       return `${head}${products}${cut}`;
     }
     case "auto_charge_failed": {
-      const due = f.dueDate ? ` · vence el ${formatTodayShortDate(f.dueDate)}` : "";
+      // F4 (V4 F-6): «· SAAS-2610-0027 vence el 30 nov».
+      const folio = f.invoiceFolios?.[0];
+      const due = f.dueDate
+        ? ` · ${folio ? `${folio} vence` : "vence"} el ${formatTodayShortDate(f.dueDate)}`
+        : "";
       if (f.autoChargeOutcome === "requires_action") {
         return `El cobro con tarjeta espera confirmación del cliente${due}`;
       }
@@ -247,7 +278,11 @@ export function todayItemReason(
     }
     case "due_soon": {
       const mode = f.collectionMode === "auto_stripe" ? "cobro automático con Stripe" : "cobro manual";
-      return `Vence el ${formatTodayShortDate(f.dueDate)} · ${mode}`;
+      // F4 (V4 F-6): «SAAS-2610-0042 vence el 30 nov · cobro manual».
+      const folio = f.invoiceFolios?.[0];
+      return folio
+        ? `${folio} vence el ${formatTodayShortDate(f.dueDate)} · ${mode}`
+        : `Vence el ${formatTodayShortDate(f.dueDate)} · ${mode}`;
     }
     case "suspended":
       return f.accessSuspendedAt
@@ -260,13 +295,24 @@ export function todayItemReason(
       if (f.invitationStatus === "expired") return "La invitación al admin expiró";
       const h = hoursUntil(f.invitationExpiresAt, now);
       if (h == null) return "El admin no ha activado su acceso";
+      // F4 (V4 F-7): «Invitación reenviada hoy 10:42 · expira en 41 h».
+      const sent = f.invitationResent ? formatTodaySentAt(f.invitationLastSentAt, now) : null;
+      if (sent) {
+        const left = h <= 48 ? `expira en ${h} h` : `expira el ${formatTodayShortDate(f.invitationExpiresAt)}`;
+        return `Invitación reenviada ${sent} · ${left}`;
+      }
       return h <= 48
         ? `El admin no ha abierto la invitación · expira en ${h} h`
         : `El admin no ha abierto la invitación · expira el ${formatTodayShortDate(f.invitationExpiresAt)}`;
     }
     case "trial_ending": {
       const trips = f.tripCount ?? 0;
-      return `Termina el ${formatTodayShortDate(f.trialEndsAt)} · ${trips} ${plural(trips, "viaje", "viajes")} en la prueba`;
+      const tripsText = `${trips} ${plural(trips, "viaje", "viajes")}`;
+      // F4 (V4 F-8): «9 viajes y 14 facturas en la prueba».
+      const invoices = f.trialInvoiceCount;
+      const activity =
+        invoices != null ? `${tripsText} y ${invoices} ${plural(invoices, "factura", "facturas")}` : tripsText;
+      return `Termina el ${formatTodayShortDate(f.trialEndsAt)} · ${activity} en la prueba`;
     }
     case "usage_near_limit":
       return `Timbres CFDI al ${f.quotaPct ?? 0} %`;

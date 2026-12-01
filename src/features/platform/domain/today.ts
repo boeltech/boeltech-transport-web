@@ -27,6 +27,8 @@ export type PlatformTodayAction =
 
 export interface PlatformTodayItemFacts {
   invoiceIds?: string[];
+  /** F4 (V4 F-6): folios de los cobros, en el orden de `invoiceIds`. */
+  invoiceFolios?: string[];
   periodKeys?: string[];
   invoiceCount?: number;
   daysOverdue?: number;
@@ -37,8 +39,13 @@ export interface PlatformTodayItemFacts {
   accessSuspendedAt?: string | null;
   invitationStatus?: string;
   invitationExpiresAt?: string | null;
+  /** F4 (V4 F-7): último envío de la invitación y si fue un reenvío. */
+  invitationLastSentAt?: string | null;
+  invitationResent?: boolean;
   trialEndsAt?: string | null;
   tripCount?: number;
+  /** F4 (V4 F-8): facturas CFDI timbradas durante la prueba. */
+  trialInvoiceCount?: number;
   quotaPct?: number;
   quotaUsed?: number;
   quotaIncluded?: number;
@@ -72,6 +79,11 @@ export interface PlatformTodayUpcoming {
   productCode: string | null;
   amountCents: number | null;
   count: number;
+  /** F4 (V4 F-6): folio del cobro que vence. */
+  folio?: string | null;
+  /** F4 (V4 F-9): modo de cobro de las renovaciones. */
+  collectionMode?: "auto_stripe" | "manual" | "mixed" | null;
+  autoChargeCount?: number | null;
 }
 
 export interface PlatformTodayProductCents {
