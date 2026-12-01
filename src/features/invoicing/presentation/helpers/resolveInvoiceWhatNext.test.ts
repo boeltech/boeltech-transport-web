@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+import type { Invoice } from "@features/invoicing/domain";
+import { resolveInvoiceWhatNext } from "./resolveInvoiceWhatNext";
+
+function baseInvoice(overrides: Partial<Invoice> = {}): Invoice {
+  return {
+    id: "inv-1",
+    tenantId: "t1",
+    serie: "F",
+    folio: 1,
+    cfdiUuid: "uuid",
+    invoiceType: "ingreso",
+    parentInvoiceId: null,
+    activeReplacement: null,
+    issuerRfc: "AAA010101AAA",
+    issuerName: "Emisor",
+    issuerTaxRegime: "601",
+    issueLocation: "01000",
+    receiverRfc: "BBB010101BBB",
+    receiverName: "Cliente",
+    cfdiUsage: "G03",
+    receiverTaxRegime: "601",
+    receiverPostalCode: "01000",
+    issuedAt: "2026-11-01T12:00:00.000Z",
+    paymentForm: "03",
+    paymentMethod: "PUE",
+    currency: "MXN",
+    exchangeRate: 1,
+    subtotal: 100,
+    discount: 0,
+    totalTax: 16,
+    retainedTax: 0,
+    total: 116,
+    status: "stamped",
+    satCancellationStatus: "none",
+    satCancellationMessage: null,
+    satCancellationUpdatedAt: null,
+    pacProvider: "finkok",
+    xmlContent: null,
+    hasStampedXml: true,
+    qrCode: null,
+    pdfUrl: null,
+    stampedAt: "2026-11-01T12:01:00.000Z",
+    dispatchSentAt: null,
+    cancelledAt: null,
+    cancellationReason: null,
+    cancellationCode: null,
+    replacementCfdiUuid: null,
+    notes: null,
+    trips: [],
+    concepts: [],
+    payments: [],
+    totalPaid: 0,
+    balanceDue: 116,
+    canSubstituteInvoice: true,
+    canCancelInvoice: true,
+    pueCollection: { phase: "in_term" },
+    lastStampError: null,
+    createdAt: "2026-11-01T12:00:00.000Z",
+    updatedAt: "2026-11-01T12:01:00.000Z",
+    createdBy: null,
+    updatedBy: null,
+    createdByName: null,
+    updatedByName: null,
+    ...overrides,
+  };
+}
+
+const staff = {
+  canExecute: true,
+  canAdminManagerFiscal: true,
+  canEditDraft: true,
+  showFalseTripCancel: false,
+  falseTripCancelBlocked: false,
+  showPostCancelCancel: false,
+  postCancelCancelBlocked: false,
+  showTripFiscalAttention: false,
+  showSubstitutionCancelPendingOriginal: false,
+  showSubstitutionCancelPendingSubstitute: false,
+};
+
+describe("resolveInvoiceWhatNext", () => {
+  it("prioritizes stamp error on draft (FA7)", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({
+        status: "draft",
+        lastStampError: {
+          code: "CP140",
+          message: "CP inválido",
+          pacCode: "301",
+          hint: "Corrige el CP",
+          at: "2026-11-01T10:00:00.000Z",
+        },
+      }),
+    });
+    expect(next.kind).toBe("stamp_error");
+    expect(next.tone).toBe("critical");
+    expect(next.action).toBe("edit_draft");
+  });
+
+  it("uses consult_pac while stamping (X8)", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({ status: "stamping" }),
+    });
+    expect(next.kind).toBe("consult_pac");
+    expect(next.action).toBe("consult_pac");
+    expect(next.ctaLabel).toMatch(/PAC/i);
+  });
+
+  it("uses consult_sat for cancellation_pending (X7)", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({
+        status: "cancellation_pending",
+        cancellationCode: "02",
+      }),
+    });
+    expect(next.kind).toBe("consult_sat");
+    expect(next.action).toBe("consult_sat");
+    expect(next.ctaLabel).toBe("Consultar en el SAT");
+  });
+
+  it("4b PUE overdue → Sustituir por PPD", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({
+        paymentMethod: "PUE",
+        pueCollection: {
+          phase: "overdue_unpaid",
+          deadline: "2026-11-30",
+        },
+      }),
+    });
+    expect(next.kind).toBe("pue_overdue_substitute");
+    expect(next.tone).toBe("critical");
+    expect(next.action).toBe("substitute");
+    expect(next.substitutePueToPpd).toBe(true);
+    expect(next.ctaLabel).toMatch(/PPD/);
+  });
+
+  it("5b PUE approaching → Registrar cobro", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({
+        paymentMethod: "PUE",
+        pueCollection: {
+          phase: "approaching",
+          deadline: "2026-11-30",
+          daysRemaining: 2,
+        },
+      }),
+    });
+    expect(next.kind).toBe("pue_approaching_collect");
+    expect(next.tone).toBe("warning");
+    expect(next.action).toBe("register_payment");
+  });
+
+  it("never uses Liquidada al emitir copy for PUE collect", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({
+        paymentMethod: "PUE",
+        pueCollection: { phase: "in_term" },
+        dispatchSentAt: "2026-11-02T12:00:00.000Z",
+      }),
+    });
+    expect(next.body).not.toMatch(/Liquidada al emitir/i);
+    expect(next.body).not.toMatch(/liquidación fiscal al emitir/i);
+  });
+});

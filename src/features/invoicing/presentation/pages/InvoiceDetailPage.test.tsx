@@ -21,7 +21,26 @@ vi.mock("@features/invoicing/application", () => ({
     mutate: retryRepMock,
     isPending: false,
   }),
+  useConsultPac: () => ({ mutate: vi.fn(), isPending: false }),
+  useConsultSatStatus: () => ({ mutate: vi.fn(), isPending: false }),
+  useDownloadCancellationReceipt: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+  }),
+  downloadCancellationReceiptFile: vi.fn(),
 }));
+
+vi.mock("@features/finance/application", () => ({
+  buildRegisterCollectionPath: () => "/finance/cobros/new",
+}));
+
+vi.mock("@shared/hooks", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shared/hooks")>();
+  return {
+    ...actual,
+    useToast: () => ({ toast: vi.fn() }),
+  };
+});
 
 const mockHasPermission = vi.fn<(resource?: string, action?: string) => boolean>(
   () => false,
@@ -141,6 +160,8 @@ function buildInvoice(overrides: Partial<Invoice> = {}): Invoice {
     totalPaid: 1160,
     balanceDue: 0,
     canSubstituteInvoice: false,
+    pueCollection: null,
+    lastStampError: null,
     createdAt: "2026-06-01T12:00:00.000Z",
     updatedAt: "2026-06-01T12:05:00.000Z",
     createdBy: "user-1",
@@ -214,6 +235,10 @@ describe("InvoiceDetailPage", () => {
 
   it("shows above-the-fold banner when cancellation is waiting for the receiver", () => {
     mockUseRole.mockReturnValue("admin");
+    mockHasPermission.mockImplementation(
+      (resource?: string, action?: string) =>
+        resource === "invoices" && action === "execute",
+    );
     useInvoiceMock.mockReturnValue({
       data: buildInvoice({ status: "cancellation_pending" }),
       isLoading: false,
@@ -224,14 +249,16 @@ describe("InvoiceDetailPage", () => {
 
     renderPage();
 
-    // Badge + banner title share the same glossary string.
     expect(
-      screen.getAllByText(
-        invoicingCopy.detail.hint.cancellationPendingBannerTitle,
-      ).length,
-    ).toBeGreaterThanOrEqual(2);
+      screen.getByText(invoicingCopy.detail.whatNext.consultSatTitle),
+    ).toBeInTheDocument();
     expect(
-      screen.getByText(invoicingCopy.detail.hint.cancellationPendingBannerBody),
+      screen.getByRole("button", {
+        name: invoicingCopy.detail.whatNext.consultSatCta,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(InvoiceStatusLabels.cancellation_pending),
     ).toBeInTheDocument();
   });
 
@@ -248,12 +275,10 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.getByText(InvoiceStatusLabels.cancelled),
-    ).toBeInTheDocument();
+      screen.getAllByText(InvoiceStatusLabels.cancelled).length,
+    ).toBeGreaterThanOrEqual(1);
     expect(
-      screen.queryByText(
-        invoicingCopy.detail.hint.cancellationPendingBannerTitle,
-      ),
+      screen.queryByText(invoicingCopy.detail.whatNext.consultSatTitle),
     ).not.toBeInTheDocument();
   });
 

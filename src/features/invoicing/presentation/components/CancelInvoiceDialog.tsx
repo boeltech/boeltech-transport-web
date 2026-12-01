@@ -11,11 +11,12 @@ import {
 } from "@shared/ui/dialog";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
+import { Label } from "@shared/ui/label";
 import {
   FormValidationSummary,
-  RHFSelectField,
   RHFTextField,
 } from "@shared/ui/form";
+import { cn } from "@shared/lib/utils/cn";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import { useCancelInvoice } from "@features/invoicing/application";
 import { useOverlayMutationFeedback, useToast } from "@shared/hooks";
@@ -24,27 +25,17 @@ import { resolveCancelMutationError } from "../helpers/resolveCancelMutationErro
 
 const copy = invoicingCopy.detail;
 
-const MOTIVOS = [
-  { value: "01", label: "01 - Comprobante emitido con errores con relación" },
-  { value: "02", label: "02 - Comprobante emitido con errores sin relación" },
-  { value: "03", label: "03 - No se llevó a cabo la operación" },
-  { value: "04", label: "04 - Operación nominativa relacionada en la factura global" },
-];
+const MOTIVE_CODES = ["01", "02", "03", "04"] as const;
 
 const schema = z.object({
-  cancellation_reason: z.string().min(1, "Motivo requerido").max(500),
+  cancellation_reason: z.string().max(500).optional(),
   cancellation_code: z.enum(["01", "02", "03", "04"]),
-  replacement_cfdi_uuid: z.preprocess(
-    (value) =>
-      typeof value === "string" && value.trim() === "" ? undefined : value,
-    z.string().uuid("UUID de sustitución inválido").optional(),
-  ),
 }).superRefine((data, ctx) => {
-  if (data.cancellation_code === "01" && !data.replacement_cfdi_uuid) {
+  if (data.cancellation_code === "01") {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ["replacement_cfdi_uuid"],
-      message: "Para motivo 01, UUID de sustitución es obligatorio",
+      path: ["cancellation_code"],
+      message: copy.cancelDialog.motive01PreferSubstituteBody,
     });
   }
 });
@@ -59,6 +50,10 @@ interface Props {
   defaultCancellationCode?: "01" | "02" | "03" | "04";
   /** D5: cobros/REP no migran al cancelar. */
   hasRegisteredPayments?: boolean;
+  /** FA8 / X10 — motivo 01 abre Sustituir. */
+  onRequestSubstitute?: () => void;
+  /** Subtítulo contextual (cliente · total). */
+  contextLine?: string;
 }
 
 export function CancelInvoiceDialog({
@@ -67,6 +62,8 @@ export function CancelInvoiceDialog({
   onOpenChange,
   defaultCancellationCode = "02",
   hasRegisteredPayments = false,
+  onRequestSubstitute,
+  contextLine,
 }: Props) {
   const { toast } = useToast();
   const [alertTitle, setAlertTitle] = useState<string>(copy.cancelErrorTitle);
@@ -78,12 +75,14 @@ export function CancelInvoiceDialog({
     });
   const [showValidationSummary, setShowValidationSummary] = useState(false);
 
+  const initialCode =
+    defaultCancellationCode === "01" ? "02" : defaultCancellationCode;
+
   const form = useForm<FormValues, unknown, FormValues>({
     resolver: zodResolver(schema) as Resolver<FormValues>,
     defaultValues: {
       cancellation_reason: "",
-      cancellation_code: defaultCancellationCode,
-      replacement_cfdi_uuid: undefined,
+      cancellation_code: initialCode,
     },
     mode: "onChange",
   });
@@ -92,12 +91,12 @@ export function CancelInvoiceDialog({
     if (!open) return;
     form.reset({
       cancellation_reason: "",
-      cancellation_code: defaultCancellationCode,
-      replacement_cfdi_uuid: undefined,
+      cancellation_code:
+        defaultCancellationCode === "01" ? "02" : defaultCancellationCode,
     });
     setAlertTitle(copy.cancelErrorTitle);
     clearOverlayError();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset al abrir, no en cada tecla
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset al abrir
   }, [open, defaultCancellationCode]);
 
   const { control } = form;
@@ -130,15 +129,20 @@ export function CancelInvoiceDialog({
 
   const handleFormSubmit = form.handleSubmit(
     (values) => {
+      if (values.cancellation_code === "01") {
+        onOpenChange(false);
+        onRequestSubstitute?.();
+        return;
+      }
       setShowValidationSummary(false);
       clearOverlayError();
       setAlertTitle(copy.cancelErrorTitle);
       mutate({
         id: invoiceId,
         payload: {
-          cancellationReason: values.cancellation_reason,
+          cancellationReason: values.cancellation_reason?.trim() || "Cancelación",
           cancellationCode: values.cancellation_code,
-          replacementCfdiUuid: values.replacement_cfdi_uuid || undefined,
+          replacementCfdiUuid: undefined,
         },
       });
     },
@@ -148,21 +152,20 @@ export function CancelInvoiceDialog({
   );
 
   const validationMessages = collectFieldErrorMessages(form.formState.errors);
-  const motiveHint =
-    cancellationCode != null
-      ? copy.cancelDialog.motiveHints[cancellationCode]
-      : undefined;
+  const isMotive01 = cancellationCode === "01";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/*
-        Layout local (issue #36): max-h + body scroll + footer anclado.
-        No cambia el primitivo Dialog del DS. overflow solo en el body
-        (Select Motivo SAT usa Portal; no se recorta).
-      */}
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-md">
+      <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 space-y-1.5 px-6 pt-6 text-left">
           <DialogTitle>{copy.cancelDialog.title}</DialogTitle>
+          {contextLine ? (
+            <p className="text-sm text-muted-foreground">{contextLine}</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {copy.cancelDialog.description}
+            </p>
+          )}
         </DialogHeader>
 
         <form
@@ -173,10 +176,6 @@ export function CancelInvoiceDialog({
             data-slot="cancel-invoice-body"
             className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4"
           >
-            <p className="text-sm text-muted-foreground">
-              {copy.cancelDialog.description}
-            </p>
-
             {hasRegisteredPayments ? (
               <Alert variant="warning">
                 <AlertTitle>{copy.cancelDialog.paymentsNoticeTitle}</AlertTitle>
@@ -195,48 +194,82 @@ export function CancelInvoiceDialog({
               </Alert>
             ) : null}
 
-            <div className="space-y-2">
-              <RHFSelectField
-                control={control}
-                name="cancellation_code"
-                label={copy.cancelDialog.satMotive}
-                required
-                placeholder={copy.cancelDialog.satMotivePlaceholder}
-                options={MOTIVOS}
-              />
-              {motiveHint ? (
-                <p className="text-xs text-muted-foreground">{motiveHint}</p>
-              ) : null}
-            </div>
+            <fieldset className="space-y-2">
+              <Legend className="text-sm font-medium">
+                {copy.cancelDialog.question}
+              </Legend>
+              <div className="space-y-2">
+                {MOTIVE_CODES.map((code) => {
+                  const motive = copy.cancelDialog.motives[code];
+                  const selected = cancellationCode === code;
+                  return (
+                    <label
+                      key={code}
+                      className={cn(
+                        "flex cursor-pointer gap-3 rounded-lg border p-3 text-sm transition-colors",
+                        selected
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:bg-muted/40",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        className="mt-1"
+                        value={code}
+                        checked={selected}
+                        onChange={() =>
+                          form.setValue("cancellation_code", code, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          })
+                        }
+                      />
+                      <span className="min-w-0 space-y-1">
+                        <span className="block font-medium">
+                          {motive.label}{" "}
+                          <span className="text-muted-foreground">{code}</span>
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {motive.hint}
+                        </span>
+                        {code === "01" && selected ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="mt-2"
+                            onClick={() => {
+                              onOpenChange(false);
+                              onRequestSubstitute?.();
+                            }}
+                          >
+                            {copy.cancelDialog.motives["01"].cta}
+                          </Button>
+                        ) : null}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
 
-            {cancellationCode === "01" ? (
-              <Alert variant="warning">
-                <AlertTitle>
-                  {copy.cancelDialog.motive01PreferSubstituteTitle}
-                </AlertTitle>
-                <AlertDescription>
-                  {copy.cancelDialog.motive01PreferSubstituteBody}
-                </AlertDescription>
-              </Alert>
-            ) : null}
-
-            <RHFTextField
-              control={control}
-              name="cancellation_reason"
-              label={copy.cancelDialog.reason}
-              required
-              placeholder={copy.cancelDialog.reasonPlaceholder}
-            />
-
-            {cancellationCode === "01" ? (
+            {!isMotive01 ? (
               <RHFTextField
                 control={control}
-                name="replacement_cfdi_uuid"
-                label={copy.cancelDialog.replacementUuid}
-                required
-                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                name="cancellation_reason"
+                label={copy.cancelDialog.reason}
+                placeholder={copy.cancelDialog.reasonPlaceholder}
               />
             ) : null}
+
+            <section className="space-y-2 rounded-md border bg-muted/30 p-3 text-sm">
+              <h3 className="font-medium">{copy.cancelDialog.onConfirmTitle}</h3>
+              <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
+                {copy.cancelDialog.onConfirmItems.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </section>
 
             {showValidationSummary && validationMessages.length > 0 ? (
               <FormValidationSummary
@@ -254,14 +287,36 @@ export function CancelInvoiceDialog({
             >
               {copy.cancelDialog.back}
             </Button>
-            <Button type="submit" variant="destructive" disabled={isPending}>
-              {isPending
-                ? copy.cancelDialog.submitting
-                : copy.cancelDialog.confirm}
-            </Button>
+            {isMotive01 ? (
+              <Button
+                type="button"
+                onClick={() => {
+                  onOpenChange(false);
+                  onRequestSubstitute?.();
+                }}
+              >
+                {copy.cancelDialog.motives["01"].cta}
+              </Button>
+            ) : (
+              <Button type="submit" variant="destructive" disabled={isPending}>
+                {isPending
+                  ? copy.cancelDialog.submitting
+                  : copy.cancelDialog.confirm}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
   );
+}
+
+function Legend({
+  className,
+  children,
+}: {
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return <Label className={className}>{children}</Label>;
 }

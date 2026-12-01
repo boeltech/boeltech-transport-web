@@ -564,6 +564,93 @@ export const invoicingCopy = {
         paymentFormRequired: "Forma de pago requerida",
       },
     },
+    /** FA6 — un «Qué sigue» (X5); copy alineado a Estados / Enmienda PUE. */
+    whatNext: {
+      stampErrorTitle: "Qué sigue · Corregir y timbrar",
+      stampErrorBody: (code: string, message: string) =>
+        code
+          ? `${code}${message ? ` · ${message}` : ""}. Un rechazo no gasta timbre.`
+          : message || "El SAT rechazó el timbrado. Corrige y vuelve a intentar.",
+      stampErrorCta: "Corregir y timbrar",
+      consultPacTitle: "Qué sigue · Consultar en el PAC",
+      consultPacBody:
+        "Sin respuesta del PAC. Consulta antes de volver a timbrar: si ya se timbró, se recupera su folio fiscal.",
+      consultPacCta: "Consultar en el PAC",
+      stampTitle: "Qué sigue · Timbrar",
+      stampBody: (total: string) =>
+        `Pasó «Antes de timbrar». Total ${total}.`,
+      stampCta: "Timbrar factura",
+      resumeCancelTitle: "Qué sigue · Reintentar cancelación",
+      resumeCancelBody:
+        "La sustituta ya está timbrada. No vuelvas a sustituir: reintenta solo la cancelación del original.",
+      resumeCancelBodySubstitute:
+        "Esta factura ya es la sustituta. Abre el original y reintenta solo la cancelación.",
+      resumeCancelCta: "Reintentar cancelación",
+      consultSatTitle: "Qué sigue · Consultar en el SAT",
+      consultSatBody: (code: string | null, _updatedAt: string | null) =>
+        code
+          ? `Solicitud enviada · motivo ${code}. Si el receptor no responde en 72 horas, el SAT la da por aceptada. Consulta el estado; no reenvía la cancelación.`
+          : "La solicitud de cancelación ya se envió. Consulta el estado en el SAT; no reenvía la cancelación.",
+      consultSatCta: "Consultar en el SAT",
+      cancelOpTitle: "Qué sigue · Cancelar",
+      cancelOpBody:
+        "Cancela la factura de flete con el motivo de operación no realizada.",
+      cancelOpCta: "Cancelar",
+      cancelBlockedTitle: "Qué sigue · Revisar cobros",
+      cancelBlockedBody:
+        "Hay cobros registrados. En esta versión no se puede cancelar mientras tenga cobros.",
+      pueOverdueTitle: "Qué sigue · Sustituir por PPD",
+      pueOverdueBody: (deadline: string) =>
+        `PUE sin cobro tras el ${deadline} (fin del mes de emisión). Sustituye por PPD · 99 y registra el cobro con REP. No registres cobro con fecha posterior al plazo.`,
+      pueOverdueCta: "Sustituir por PPD",
+      fiscalAttentionTitle: "Qué sigue · Sustituir",
+      fiscalAttentionBody:
+        "Hubo cambios en el viaje después de facturar. Sustituye para que la Carta Porte coincida.",
+      fiscalAttentionCta: "Sustituir",
+      pueApproachingTitle: "Qué sigue · Registrar cobro",
+      pueApproachingBody: (deadline: string) =>
+        `Contado: cóbrala a más tardar el ${deadline} (fin del mes de emisión). Sin comprobante de pago.`,
+      pueApproachingCta: "Registrar cobro",
+      sendTitle: "Qué sigue · Enviar al cliente",
+      sendBody: "PDF y XML listos para enviar por correo.",
+      sendCta: "Enviar al cliente",
+      collectTitle: "Qué sigue · Registrar cobro",
+      collectPpdBody: (amount: string) =>
+        `Por cobrar ${amount}. Al registrarlo se timbra el comprobante de pago.`,
+      collectPueBody: (deadline: string) =>
+        `Contado: cóbrala a más tardar el ${deadline} (fin del mes de emisión). Sin comprobante de pago.`,
+      collectPueFallbackBody: (amount: string) =>
+        `Por cobrar ${amount}. Contado (PUE): registra el cobro en el mes de emisión.`,
+      collectCta: "Registrar cobro",
+      cancelledTitle: "Cancelada ante el SAT",
+      cancelledBody: "Puedes descargar el acuse de cancelación en el expediente.",
+      cancelledCta: "Acuse de cancelación",
+      noneTitle: "Sin pendientes",
+      noneBody: "Esta factura no tiene una acción pendiente ahora.",
+    },
+    tabs: {
+      summary: "Resumen",
+      cobros: "Cobros y comprobantes",
+      expediente: "Expediente fiscal",
+      historial: "Historial",
+    },
+    expediente: {
+      satStatusHeading: "Estado ante el SAT",
+      satStatusConsultNow: "Consultar ahora",
+      satStatusConsulting: "Consultando…",
+      filesHeading: "Archivos",
+      receiptLabel: "Acuse de cancelación",
+      receiptDownload: "Descargar",
+      receiptDownloading: "Descargando…",
+      receiptNa: "No aplica",
+      receiptError: "No hay acuse disponible",
+      satSyncedCancelled: "El SAT ya la marca cancelada; se actualizó el estado.",
+      satStillPending: "Sigue pendiente ante el SAT.",
+    },
+    puePhaseB: {
+      registerDisabledReason:
+        "Fuera de plazo PUE: sustituye por PPD o registra solo si la fecha real del depósito es ≤ fin del mes de emisión.",
+    },
     hint: {
       noLinkedTrips: "Esta factura no tiene viajes vinculados.",
       conceptsSummary: (count: number, subtotal: string) =>
@@ -587,11 +674,12 @@ export const invoicingCopy = {
       /** Banner ATF cuando status = cancellation_pending. */
       cancellationPendingBannerTitle: "Esperando al receptor",
       cancellationPendingBannerBody:
-        "La solicitud de cancelación ya se envió. Espera la aceptación del receptor. No asumas que la factura quedó cancelada ante el SAT. Si el portal del PAC ya la marca cancelada, actualiza el estado aquí.",
-      cancellationPendingBannerCta: "Actualizar estado",
+        "La solicitud de cancelación ya se envió. Espera la aceptación del receptor. No asumas que la factura quedó cancelada ante el SAT. Consulta el estado en el SAT; no reenvía la cancelación.",
+      cancellationPendingBannerCta: "Consultar en el SAT",
+      /** X23 — nunca «Liquidada al emitir». */
       pueSettled:
-        "PUE: liquidación fiscal al emitir; el cobro se registra aparte",
-      pueSettledTitle: "PUE — método de pago fiscal",
+        "PUE: registra el cobro a más tardar el fin del mes de emisión; si no, sustituye por PPD.",
+      pueSettledTitle: "PUE — cobro en el mes de emisión",
       repFiscalDeadlineApproaching: (deadline: string) =>
         `Uno o más pagos deben sellar su comprobante de pago antes del ${deadline} (5.º día del mes siguiente).`,
       repFiscalDeadlineOverdue: (deadline: string) =>
@@ -627,14 +715,14 @@ export const invoicingCopy = {
           ? `La nueva factura ya tiene UUID ${uuid}. No vuelvas a Sustituir: reintenta la cancelación del original.`
           : "La nueva factura ya se timbró. No vuelvas a Sustituir: reintenta la cancelación del original.",
       substitutionCancelPendingBodyOriginalWaiting:
-        "La solicitud de cancelación del original ya se envió. La sustituta ya está timbrada. Espera la aceptación del receptor. No asumas que el original quedó cancelado ante el SAT. Si el portal del PAC ya lo marca cancelado, actualiza el estado aquí.",
+        "La solicitud de cancelación del original ya se envió. La sustituta ya está timbrada. Espera la aceptación del receptor. No asumas que el original quedó cancelado ante el SAT. Consulta el estado en el SAT; no reenvía la cancelación.",
       substitutionCancelPendingBodySubstitute:
         "Esta factura ya está timbrada como sustituta. Falta cancelar el original ante el SAT. Abre la factura original y reintenta la cancelación ahí.",
       substitutionCancelPendingBodyParentWaiting:
         "La cancelación del original ya se envió y espera al receptor. Abre la factura original para ver el estado; no asumas que quedó cancelada ante el SAT.",
       substitutionCancelPendingCta: "Reintentar cancelación",
-      /** Misma string que cancellationPendingBannerCta (D2). */
-      substitutionCancelPendingCtaUpdate: "Actualizar estado",
+      /** F3 X7 — consulta SAT (no reenvía). */
+      substitutionCancelPendingCtaUpdate: "Consultar en el SAT",
       substitutionCancelPendingLinkOriginal: "Ir a la factura original",
       substitutionCancelPendingAskManagerBody:
         "La sustituta ya está timbrada y el original sigue sin cancelar. Pide a un gerente reintentar la cancelación del original.",
@@ -906,39 +994,70 @@ export const invoicingCopy = {
       moreActionsSrOnly: "Más acciones de factura",
     },
     cancelDialog: {
-      title: "Cancelar factura",
+      title: "Cancelar",
       description:
-        "Esta acción cancela la factura ante el SAT. Debes indicar el motivo.",
+        "Abarrotes · sin cobros. Elige el motivo SAT. La cancelación se pide al PAC con el sello de tu empresa.",
+      question: "¿Por qué la cancelas?",
       paymentsNoticeTitle: "Los cobros no se migran",
       paymentsNotice:
         "Los cobros y comprobantes de pago (REP) de esta factura no pasan a otra. Cancelar no abre un asistente para reasignarlos.",
       satMotive: "Motivo SAT",
       satMotivePlaceholder: "Selecciona motivo",
+      motives: {
+        "01": {
+          label: "Tiene errores y vas a emitir otra",
+          code: "01",
+          hint: "Usa Sustituir: timbra la nueva y cancela esta en un solo paso, sin copiar folios.",
+          cta: "Ir a Sustituir",
+        },
+        "02": {
+          label: "Tiene errores y no la vas a reemplazar",
+          code: "02",
+          hint: "El viaje vuelve a Por facturar.",
+        },
+        "03": {
+          label: "El servicio no se realizó",
+          code: "03",
+          hint: "Viaje en falso o cancelado. El viaje no vuelve a Por facturar.",
+        },
+        "04": {
+          label: "Va en una factura global",
+          code: "04",
+          hint: "Operación nominativa relacionada en una factura global.",
+        },
+      },
       motiveHints: {
-        "01": "Errores con CFDI de reemplazo. Si vas a emitir otra factura, usa Sustituir.",
-        "02": "Errores sin factura de reemplazo (corrección sin relación).",
-        "03": "La operación no se realizó (p. ej. viaje en falso).",
+        "01": "Usa Sustituir: timbra la nueva y cancela esta en un solo paso, sin copiar folios.",
+        "02": "El viaje vuelve a Por facturar.",
+        "03": "Viaje en falso o cancelado. El viaje no vuelve a Por facturar.",
         "04": "Operación nominativa relacionada en una factura global.",
       },
-      motive01PreferSubstituteTitle: "¿Necesitas una factura de reemplazo?",
+      motive01PreferSubstituteTitle: "Motivo 01 · ve a Sustituir",
       motive01PreferSubstituteBody:
-        "Si vas a corregir datos y timbrar otra, cierra y usa Sustituir. El motivo 01 exige el folio fiscal (UUID) del CFDI sustituto.",
+        "Para errores con reemplazo usa Sustituir: timbra la nueva y cancela esta en un solo paso, sin copiar folios.",
+      onConfirmTitle: "Al confirmar",
+      onConfirmItems: [
+        "Se pide la cancelación al SAT por tu PAC con el sello de tu empresa.",
+        "Si el SAT pide aceptación del receptor, la factura queda «En cancelación» hasta que responda o pasen 72 horas. Mientras tanto sigue vigente ante el SAT.",
+        "El viaje vuelve a Por facturar (motivos 01 y 02).",
+        "Se guarda el acuse del SAT en el expediente.",
+      ],
       errorInProgressTitle: "Ya hay una solicitud en curso",
       errorInProgressBody:
-        "Espera unos minutos y vuelve a consultar el estado de la factura. No asumas que quedó cancelada ante el SAT.",
+        "Espera unos minutos y consulta el estado en el SAT. No asumas que quedó cancelada ante el SAT.",
       errorTransportTitle: "Solicitud no confirmada",
       errorTransportBody:
-        "No se confirmó la cancelación por un problema de conexión. Revisa el estado de la factura; no asumas que quedó cancelada ante el SAT. Si sigue timbrada, puedes reintentar.",
+        "No se confirmó la cancelación por un problema de conexión. Consulta el estado en el SAT; no asumas que quedó cancelada. Si sigue vigente, puedes reintentar.",
       toastCancelledTitle: "Cancelada ante el SAT",
       toastPendingTitle: "Esperando al receptor",
       toastPendingDescription:
         "La solicitud se envió. El receptor debe aceptarla; mientras tanto no está cancelada ante el SAT.",
-      reason: "Descripción",
-      reasonPlaceholder: "Describe el motivo de cancelación…",
+      reason: "Nota interna · opcional",
+      reasonPlaceholder: "Ej. RFC equivocado, el cliente pidió otra razón social",
       replacementUuid: "UUID de CFDI sustitución",
       validationSummary: "Revisa los datos de cancelación",
       back: "Volver",
-      confirm: "Confirmar cancelación",
+      confirm: "Cancelar ante el SAT",
       submitting: "Cancelando…",
     },
     header: {

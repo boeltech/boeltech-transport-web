@@ -17,13 +17,59 @@ export type InvoiceStatus =
   | "cancellation_pending"
   | "cancelled";
 
+/** FA10 / X12 — glosario staff: estado «Vigente» (no «Emitida» / «Timbrada»). */
 export const InvoiceStatusLabels: Record<InvoiceStatus, string> = {
   draft: "Borrador",
   stamping: "Timbrando…",
-  stamped: "Timbrada",
-  cancellation_pending: "Esperando al receptor",
+  stamped: "Vigente",
+  cancellation_pending: "En cancelación",
   cancelled: "Cancelada ante el SAT",
 };
+
+/** F0 D.8 — fase de cobranza PUE (`pue_collection`). */
+export type PueCollectionPhase =
+  | { readonly phase: "ok" }
+  | { readonly phase: "in_term" }
+  | {
+      readonly phase: "approaching";
+      readonly deadline: string;
+      readonly daysRemaining: number;
+    }
+  | { readonly phase: "overdue_unpaid"; readonly deadline: string };
+
+/** F0 — último rechazo de timbrado (`last_stamp_error`). */
+export interface InvoiceLastStampError {
+  readonly code: string | null;
+  readonly message: string | null;
+  readonly pacCode: string | null;
+  readonly hint: string | null;
+  readonly at: string | null;
+}
+
+/** F0 D.2 X8 — POST /invoices/:id/consult-pac. */
+export interface ConsultPacResult {
+  readonly invoice: Invoice;
+  readonly recovered: boolean;
+  readonly pacMessage: string | null;
+}
+
+/** F0 D.2 X7 — POST /invoices/:id/sat-status. */
+export interface SatStatusResult {
+  readonly invoice: Invoice;
+  readonly satStatus: string;
+  readonly cancellable: boolean | null;
+  readonly cancellationStatus: string | null;
+  readonly rawCode: string | null;
+  readonly message: string;
+  readonly syncedToCancelled: boolean;
+}
+
+/** F0 D.2 X9 — GET /invoices/:id/cancellation-receipt. */
+export interface CancellationReceipt {
+  readonly contentType: string;
+  readonly contentBase64: string;
+  readonly filename: string;
+}
 
 // ============================================================================
 // ENTITIES
@@ -116,6 +162,10 @@ export interface Invoice {
    * `false` con cobros aplicados (`INVOICE_HAS_PAYMENTS`).
    */
   readonly canCancelInvoice?: boolean;
+  /** F0 D.8 — null si no PUE / no stamped. */
+  readonly pueCollection: PueCollectionPhase | null;
+  /** Presente cuando el PAC/SAT rechazó un intento de timbrado. */
+  readonly lastStampError: InvoiceLastStampError | null;
   // Auditoría
   readonly createdAt: string;
   readonly updatedAt: string;

@@ -70,14 +70,21 @@ interface Props {
   invoice: Invoice;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** F3 FA9 — defaults PPD · 99 cuando PUE→PPD. */
+  pueToPpd?: boolean;
 }
 
 interface FormProps {
   invoice: Invoice;
   onOpenChange: (open: boolean) => void;
+  pueToPpd?: boolean;
 }
 
-function SubstituteInvoiceSheetForm({ invoice, onOpenChange }: FormProps) {
+function SubstituteInvoiceSheetForm({
+  invoice,
+  onOpenChange,
+  pueToPpd = false,
+}: FormProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { clientType: receiverClientType, isResolving: isResolvingReceiverClientType } =
@@ -105,6 +112,7 @@ function SubstituteInvoiceSheetForm({ invoice, onOpenChange }: FormProps) {
     ) as unknown as Resolver<SubstituteInvoiceSheetValues>,
     defaultValues: defaultSubstituteInvoiceSheetValues(invoice, {
       clientType: receiverClientType,
+      pueToPpd,
     }),
     mode: "onChange",
   });
@@ -124,12 +132,14 @@ function SubstituteInvoiceSheetForm({ invoice, onOpenChange }: FormProps) {
     reset(
       defaultSubstituteInvoiceSheetValues(invoice, {
         clientType: receiverClientType,
+        pueToPpd,
       }),
     );
   }, [
     invoice,
     receiverClientType,
     isResolvingReceiverClientType,
+    pueToPpd,
     reset,
   ]);
   const { dirtyFields } = formState;
@@ -193,6 +203,7 @@ function SubstituteInvoiceSheetForm({ invoice, onOpenChange }: FormProps) {
       form.reset(
         defaultSubstituteInvoiceSheetValues(invoice, {
           clientType: receiverClientType,
+          pueToPpd,
         }),
       );
       onOpenChange(false);
@@ -230,6 +241,7 @@ function SubstituteInvoiceSheetForm({ invoice, onOpenChange }: FormProps) {
         form.reset(
           defaultSubstituteInvoiceSheetValues(invoice, {
             clientType: receiverClientType,
+            pueToPpd,
           }),
         );
         onOpenChange(false);
@@ -483,7 +495,12 @@ function SubstituteInvoiceSheetForm({ invoice, onOpenChange }: FormProps) {
   );
 }
 
-export function SubstituteInvoiceSheet({ invoice, open, onOpenChange }: Props) {
+export function SubstituteInvoiceSheet({
+  invoice,
+  open,
+  onOpenChange,
+  pueToPpd = false,
+}: Props) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -497,9 +514,10 @@ export function SubstituteInvoiceSheet({ invoice, open, onOpenChange }: Props) {
         {open ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <SubstituteInvoiceSheetForm
-              key={invoice.id}
+              key={`${invoice.id}:${pueToPpd ? "pue-ppd" : "default"}`}
               invoice={invoice}
               onOpenChange={onOpenChange}
+              pueToPpd={pueToPpd}
             />
           </div>
         ) : null}

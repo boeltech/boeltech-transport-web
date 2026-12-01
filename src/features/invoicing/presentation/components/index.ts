@@ -40,6 +40,9 @@ export {
   InvoiceDetailCfdiAmountsCard,
 } from "./InvoiceDetailFiscalLabels";
 export { InvoiceDetailFiscalDossier } from "./InvoiceDetailFiscalDossier";
+export { InvoiceWhatNextAlert } from "./InvoiceWhatNextAlert";
+export { InvoiceStampErrorPanel } from "./InvoiceStampErrorPanel";
+export { InvoiceExpedienteTab } from "./InvoiceExpedienteTab";
 export {
   INVOICE_STATUS_CONFIG,
   getInvoiceStatusConfig,

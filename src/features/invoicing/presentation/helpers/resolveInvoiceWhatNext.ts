@@ -1,0 +1,296 @@
+/**
+ * FA6 / X5 — un solo «Qué sigue» por prioridad (artboard Estados).
+ * Prioridad: 1 stamp error/PAC → 2 sustitución parcial → 3 cancel pending
+ * → 4 falso/post-cancel → 4b PUE overdue → 5 atención fiscal → 5b PUE approaching
+ * → 7 enviar/cobrar → cancelada acuse.
+ */
+
+import { formatDate } from "@shared/utils/dateUtils";
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import type { Invoice, PueCollectionPhase } from "@features/invoicing/domain";
+import { invoicingCopy } from "../copy/invoicingCopy";
+
+const copy = invoicingCopy.detail.whatNext;
+
+export type InvoiceWhatNextKind =
+  | "stamp_error"
+  | "consult_pac"
+  | "stamp"
+  | "resume_substitution_cancel"
+  | "consult_sat"
+  | "cancel_operation"
+  | "pue_overdue_substitute"
+  | "fiscal_attention_substitute"
+  | "pue_approaching_collect"
+  | "register_payment"
+  | "send"
+  | "cancelled_receipt"
+  | "none";
+
+export type InvoiceWhatNextTone = "critical" | "warning" | "default" | "info";
+
+export type InvoiceWhatNextAction =
+  | "stamp"
+  | "edit_draft"
+  | "consult_pac"
+  | "resume_cancel"
+  | "consult_sat"
+  | "cancel"
+  | "substitute"
+  | "register_payment"
+  | "send"
+  | "download_receipt"
+  | "none";
+
+export interface InvoiceWhatNext {
+  readonly kind: InvoiceWhatNextKind;
+  readonly tone: InvoiceWhatNextTone;
+  readonly title: string;
+  readonly body: string;
+  readonly action: InvoiceWhatNextAction;
+  readonly ctaLabel: string | null;
+  /** Prefill cancel motivo 03 cuando el camino es falso/post-cancel. */
+  readonly cancelCodeDefault?: "03";
+  /** Prefill Sustituir PUE→PPD. */
+  readonly substitutePueToPpd?: boolean;
+}
+
+export interface ResolveInvoiceWhatNextInput {
+  readonly invoice: Invoice;
+  readonly canExecute: boolean;
+  readonly canAdminManagerFiscal: boolean;
+  readonly canEditDraft: boolean;
+  readonly showFalseTripCancel: boolean;
+  readonly falseTripCancelBlocked: boolean;
+  readonly showPostCancelCancel: boolean;
+  readonly postCancelCancelBlocked: boolean;
+  readonly showTripFiscalAttention: boolean;
+  readonly showSubstitutionCancelPendingOriginal: boolean;
+  readonly showSubstitutionCancelPendingSubstitute: boolean;
+}
+
+function deadlineLabel(deadlineYmd: string): string {
+  return formatDate(`${deadlineYmd}T12:00:00`);
+}
+
+function puePhase(invoice: Invoice): PueCollectionPhase | null {
+  return invoice.pueCollection;
+}
+
+export function resolveInvoiceWhatNext(
+  input: ResolveInvoiceWhatNextInput,
+): InvoiceWhatNext {
+  const { invoice } = input;
+  const isClientFacingBlocked =
+    !input.canAdminManagerFiscal && !input.canExecute;
+
+  // 1a — rechazo de timbrado
+  if (
+    invoice.status === "draft" &&
+    invoice.lastStampError &&
+    (invoice.lastStampError.message || invoice.lastStampError.code)
+  ) {
+    const err = invoice.lastStampError;
+    const code = err.code ?? err.pacCode ?? "";
+    return {
+      kind: "stamp_error",
+      tone: "critical",
+      title: copy.stampErrorTitle,
+      body: copy.stampErrorBody(code, err.message ?? err.hint ?? ""),
+      action: input.canEditDraft ? "edit_draft" : "none",
+      ctaLabel: input.canEditDraft ? copy.stampErrorCta : null,
+    };
+  }
+
+  // 1b — PAC sin respuesta
+  if (invoice.status === "stamping") {
+    return {
+      kind: "consult_pac",
+      tone: "warning",
+      title: copy.consultPacTitle,
+      body: copy.consultPacBody,
+      action: input.canExecute ? "consult_pac" : "none",
+      ctaLabel: input.canExecute ? copy.consultPacCta : null,
+    };
+  }
+
+  // 1c — borrador listo
+  if (invoice.status === "draft") {
+    return {
+      kind: "stamp",
+      tone: "default",
+      title: copy.stampTitle,
+      body: copy.stampBody(formatMxCurrency(invoice.total)),
+      action: input.canExecute ? "stamp" : "none",
+      ctaLabel: input.canExecute ? copy.stampCta : null,
+    };
+  }
+
+  // 2 — sustituta con original sin cancelar (paso 2: reintento cancel)
+  if (
+    input.showSubstitutionCancelPendingOriginal &&
+    invoice.status === "stamped"
+  ) {
+    return {
+      kind: "resume_substitution_cancel",
+      tone: "warning",
+      title: copy.resumeCancelTitle,
+      body: copy.resumeCancelBody,
+      action: input.canAdminManagerFiscal ? "resume_cancel" : "none",
+      ctaLabel: input.canAdminManagerFiscal ? copy.resumeCancelCta : null,
+    };
+  }
+
+  // 3 — cancelación esperando al receptor → Consultar en el SAT (no reenviar)
+  if (invoice.status === "cancellation_pending") {
+    return {
+      kind: "consult_sat",
+      tone: "warning",
+      title: copy.consultSatTitle,
+      body: copy.consultSatBody(
+        invoice.cancellationCode,
+        invoice.satCancellationUpdatedAt,
+      ),
+      action: input.canExecute ? "consult_sat" : "none",
+      ctaLabel: input.canExecute ? copy.consultSatCta : null,
+    };
+  }
+
+  // Vista desde la sustituta: orientar al original
+  if (input.showSubstitutionCancelPendingSubstitute) {
+    return {
+      kind: "resume_substitution_cancel",
+      tone: "warning",
+      title: copy.resumeCancelTitle,
+      body: copy.resumeCancelBodySubstitute,
+      action: "none",
+      ctaLabel: null,
+    };
+  }
+
+  // 4 — viaje en falso / post-cancel
+  if (input.showFalseTripCancel || input.showPostCancelCancel) {
+    const blocked =
+      input.showFalseTripCancel
+        ? input.falseTripCancelBlocked
+        : input.postCancelCancelBlocked;
+    if (blocked) {
+      return {
+        kind: "cancel_operation",
+        tone: "warning",
+        title: copy.cancelBlockedTitle,
+        body: copy.cancelBlockedBody,
+        action: "none",
+        ctaLabel: null,
+      };
+    }
+    return {
+      kind: "cancel_operation",
+      tone: "warning",
+      title: copy.cancelOpTitle,
+      body: copy.cancelOpBody,
+      action: input.canAdminManagerFiscal ? "cancel" : "none",
+      ctaLabel: input.canAdminManagerFiscal ? copy.cancelOpCta : null,
+      cancelCodeDefault: "03",
+    };
+  }
+
+  // 4b — PUE sin cobro tras el mes (rojo · Sustituir por PPD)
+  const pue = puePhase(invoice);
+  if (
+    invoice.status === "stamped" &&
+    pue?.phase === "overdue_unpaid"
+  ) {
+    return {
+      kind: "pue_overdue_substitute",
+      tone: "critical",
+      title: copy.pueOverdueTitle,
+      body: copy.pueOverdueBody(deadlineLabel(pue.deadline)),
+      action: input.canAdminManagerFiscal ? "substitute" : "none",
+      ctaLabel: input.canAdminManagerFiscal ? copy.pueOverdueCta : null,
+      substitutePueToPpd: true,
+    };
+  }
+
+  // 5 — atención fiscal mid-trip
+  if (input.showTripFiscalAttention) {
+    return {
+      kind: "fiscal_attention_substitute",
+      tone: "warning",
+      title: copy.fiscalAttentionTitle,
+      body: copy.fiscalAttentionBody,
+      action: input.canAdminManagerFiscal ? "substitute" : "none",
+      ctaLabel: input.canAdminManagerFiscal ? copy.fiscalAttentionCta : null,
+    };
+  }
+
+  // 5b — PUE últimos 3 días (ámbar · Registrar cobro)
+  if (invoice.status === "stamped" && pue?.phase === "approaching") {
+    return {
+      kind: "pue_approaching_collect",
+      tone: "warning",
+      title: copy.pueApproachingTitle,
+      body: copy.pueApproachingBody(deadlineLabel(pue.deadline)),
+      action: input.canExecute ? "register_payment" : "none",
+      ctaLabel: input.canExecute ? copy.pueApproachingCta : null,
+    };
+  }
+
+  // Cancelada → acuse
+  if (invoice.status === "cancelled") {
+    return {
+      kind: "cancelled_receipt",
+      tone: "info",
+      title: copy.cancelledTitle,
+      body: copy.cancelledBody,
+      action: "download_receipt",
+      ctaLabel: copy.cancelledCta,
+    };
+  }
+
+  // 7 — enviar / cobrar
+  if (invoice.status === "stamped") {
+    const needsSend = !invoice.dispatchSentAt;
+    const needsCollect = invoice.balanceDue > 0.009;
+
+    if (needsSend && input.canExecute) {
+      return {
+        kind: "send",
+        tone: "default",
+        title: copy.sendTitle,
+        body: copy.sendBody,
+        action: "send",
+        ctaLabel: copy.sendCta,
+      };
+    }
+
+    if (needsCollect) {
+      const deadline =
+        pue && "deadline" in pue ? deadlineLabel(pue.deadline) : null;
+      let body = copy.collectPpdBody(formatMxCurrency(invoice.balanceDue));
+      if (invoice.paymentMethod === "PUE") {
+        body = deadline
+          ? copy.collectPueBody(deadline)
+          : copy.collectPueFallbackBody(formatMxCurrency(invoice.balanceDue));
+      }
+      return {
+        kind: "register_payment",
+        tone: "default",
+        title: copy.collectTitle,
+        body,
+        action: input.canExecute ? "register_payment" : "none",
+        ctaLabel: input.canExecute ? copy.collectCta : null,
+      };
+    }
+  }
+
+  void isClientFacingBlocked;
+  return {
+    kind: "none",
+    tone: "default",
+    title: copy.noneTitle,
+    body: copy.noneBody,
+    action: "none",
+    ctaLabel: null,
+  };
+}

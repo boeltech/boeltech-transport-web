@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
-import { AlertCircle, FileText, Clock, Receipt } from "lucide-react";
+import { AlertCircle, FileText } from "lucide-react";
 import { canRegisterFinancialPayment } from "@boeltech/cfdi-domain";
 import { Badge } from "@shared/ui/badge";
-import { Button } from "@shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
-import { DetailAlertCard } from "@shared/ui/data-display";
 import { DetailPageShell } from "@shared/ui/page-shells/DetailPageShell";
 import { NotFoundState } from "@shared/ui/feedback-states";
 import { usePermissions, useRole } from "@shared/permissions";
@@ -17,12 +15,17 @@ import {
   resolveDetailCrumbs,
 } from "@shared/utils/masterWayfinding";
 import { useIncomingWayfinding } from "@shared/utils/listQueueFrom";
-import { useInvoice } from "@features/invoicing/application";
+import { useToast } from "@shared/hooks";
+import {
+  useInvoice,
+  useConsultPac,
+  useConsultSatStatus,
+  useDownloadCancellationReceipt,
+  downloadCancellationReceiptFile,
+} from "@features/invoicing/application";
 import {
   getInvoiceDisplayAmounts,
   parseInvoiceBillingScope,
-  resolveGenericReceiverAdjustment,
-  toInvoiceLike,
   type Invoice,
 } from "@features/invoicing/domain";
 import { useTrip } from "@features/trips/application";
@@ -38,34 +41,25 @@ import {
   InvoiceBillingScopeBadge,
   resolveInvoiceBillingScope,
 } from "../components";
+import { InvoiceWhatNextAlert } from "../components/InvoiceWhatNextAlert";
+import { InvoiceStampErrorPanel } from "../components/InvoiceStampErrorPanel";
+import { InvoiceExpedienteTab } from "../components/InvoiceExpedienteTab";
 import { InvoiceCobrosBlock } from "@widgets/invoice-cobros";
 import { InvoiceDetailConceptsCard } from "../components/InvoiceDetailConceptsCard";
 import { InvoiceDetailPaymentTermsCard } from "../components/InvoiceDetailFiscalLabels";
-import { InvoiceDetailFiscalDossier } from "../components/InvoiceDetailFiscalDossier";
-import {
-  getInvoiceFilesReadyStorageKey,
-  InvoiceFilesReadyAlert,
-  readInvoiceFilesReadyCollapsed,
-} from "../components/InvoiceFilesReadyAlert";
-import {
-  getInvoiceFollowThroughStorageKey,
-  InvoiceFollowThroughAlert,
-  readInvoiceFollowThroughCollapsed,
-} from "../components/InvoiceFollowThroughAlert";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import {
-  hasRepFiscalDeadlineAlert,
-  getWorstRepFiscalDeadlineStatus,
-  formatRepFiscalDeadlineLabel,
-  getRepFiscalDeadlineForPayment,
-} from "../helpers/repFiscalDeadlineUx";
-import { resolveInvoiceFollowThrough } from "../helpers/resolveInvoiceFollowThrough";
+  resolveInvoiceWhatNext,
+  type InvoiceWhatNextAction,
+} from "../helpers/resolveInvoiceWhatNext";
 import { resolveInvoicePortalStatusLabel } from "../utils/invoicePortalStatus";
 import {
   resolveInvoiceAccessDeniedCopy,
   resolveInvoiceBackHref,
   resolveInvoiceWayfindingBackLabel,
 } from "../utils/invoiceWayfinding";
+import { buildRegisterCollectionPath } from "@features/finance/application";
+import { toInvoiceLike } from "@features/invoicing/domain";
 
 const copy = invoicingCopy.detail;
 /** Sin max-w propio: mismo techo que el listado (`LayoutShell` max-w-7xl). */
@@ -73,6 +67,13 @@ const DETAIL_SHELL_CLASS = "w-full p-4 sm:p-6";
 const INVOICES_LIST_PATH = "/finance/invoices";
 const INVOICES_MODULE_LABEL =
   MODULE_LIST_PATH_LABELS[INVOICES_LIST_PATH] ?? "Facturas";
+
+const TAB = {
+  summary: "summary",
+  cobros: "cobros",
+  expediente: "expediente",
+  historial: "historial",
+} as const;
 
 function invoiceBackHref(
   from: string | undefined,
@@ -87,6 +88,7 @@ export function InvoiceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const { toast } = useToast();
   const { hasPermission } = usePermissions();
   const role = useRole();
   const isClientPortal = isClientPortalRole(role);
@@ -99,30 +101,14 @@ export function InvoiceDetailPage() {
   const fromLabel = incoming?.fromLabel;
   const [interactionBusy, setInteractionBusy] = useState(false);
   const [openSubstituteRequestKey, setOpenSubstituteRequestKey] = useState(0);
+  const [openSubstitutePueToPpdRequestKey, setOpenSubstitutePueToPpdRequestKey] =
+    useState(0);
   const [openCancelRequestKey, setOpenCancelRequestKey] = useState(0);
   const [openSendRequestKey, setOpenSendRequestKey] = useState(0);
   const [openResumeCancelRequestKey, setOpenResumeCancelRequestKey] =
     useState(0);
-
-  const filesReadyStorageKey = getInvoiceFilesReadyStorageKey(id ?? "");
-  const [filesReadyCollapsed, setFilesReadyCollapsed] = useState(() =>
-    readInvoiceFilesReadyCollapsed(filesReadyStorageKey),
-  );
-  useEffect(() => {
-    setFilesReadyCollapsed(
-      readInvoiceFilesReadyCollapsed(filesReadyStorageKey),
-    );
-  }, [filesReadyStorageKey]);
-
-  const followThroughStorageKey = getInvoiceFollowThroughStorageKey(id ?? "");
-  const [followThroughCollapsed, setFollowThroughCollapsed] = useState(() =>
-    readInvoiceFollowThroughCollapsed(followThroughStorageKey),
-  );
-  useEffect(() => {
-    setFollowThroughCollapsed(
-      readInvoiceFollowThroughCollapsed(followThroughStorageKey),
-    );
-  }, [followThroughStorageKey]);
+  const [openPaymentRequestKey, setOpenPaymentRequestKey] = useState(0);
+  const [activeTab, setActiveTab] = useState<string>(TAB.summary);
 
   const {
     data: invoice,
@@ -162,33 +148,12 @@ export function InvoiceDetailPage() {
     },
   );
 
-  /**
-   * (B) Sustitución parcial — A-73: original aún vigente (stamped o
-   * cancellation_pending) + hijo activo. stamped → Reintentar; pending →
-   * Actualizar estado (mismo reclaim). Precedencia sobre mid-trip flota.
-   */
   const showSubstitutionCancelPendingOriginal =
     !isClientPortal &&
     (invoice?.status === "stamped" ||
       invoice?.status === "cancellation_pending") &&
     invoice.activeReplacement != null;
 
-  const isSubstitutionCancelWaitingReceiver =
-    showSubstitutionCancelPendingOriginal &&
-    invoice?.status === "cancellation_pending";
-
-  const isSubstitutionCancelRequesting =
-    showSubstitutionCancelPendingOriginal &&
-    invoice?.satCancellationStatus === "requesting";
-
-  const substitutionCancelPendingCtaLabel = isSubstitutionCancelWaitingReceiver
-    ? copy.hint.substitutionCancelPendingCtaUpdate
-    : copy.hint.substitutionCancelPendingCta;
-
-  /**
-   * (B) en A-55: sustituta vigente mientras el original sigue stamped
-   * o cancellation_pending.
-   */
   const showSubstitutionCancelPendingSubstitute =
     !isClientPortal &&
     Boolean(invoice?.parentInvoiceId) &&
@@ -203,7 +168,6 @@ export function InvoiceDetailPage() {
   const showFalseTripCancelCfdi =
     !isClientPortal &&
     invoice?.status === "stamped" &&
-    // El ingreso false_trip es el CFDI legítimo — no pedir cancelarlo.
     invoiceBillingScope !== "false_trip" &&
     Boolean(linkedTripForFiscal?.invoicing) &&
     shouldShowFalseTripCancelCfdiBanner({
@@ -218,7 +182,6 @@ export function InvoiceDetailPage() {
     Boolean(invoice) &&
     ((invoice!.totalPaid ?? 0) > 0 || (invoice!.payments?.length ?? 0) > 0);
 
-  /** CA-06: no empujar cancel viable cuando hay cobros / API dice no cancelable. */
   const falseTripCancelBlockedByPayments =
     showFalseTripCancelCfdi &&
     hasInvoiceRegisteredCobros &&
@@ -226,13 +189,8 @@ export function InvoiceDetailPage() {
       ? !invoice!.canCancelInvoice
       : true);
 
-  const linkedTripCancelled =
-    linkedTripForFiscal?.status === "cancelled";
+  const linkedTripCancelled = linkedTripForFiscal?.status === "cancelled";
 
-  /**
-   * Post-cancel: viaje cancelled + bandera (no false_trip).
-   * Orientar a Cancelar; con cobros → blocked + Ver pagos (nunca Sustituir).
-   */
   const showPostCancelFiscalAttention =
     !isClientPortal &&
     invoice?.status === "stamped" &&
@@ -247,7 +205,6 @@ export function InvoiceDetailPage() {
       ? !invoice!.canCancelInvoice
       : true);
 
-  /** Mid-trip / flota: Sustituir 04. Excluye false_trip, post-cancel y parcial (B). */
   const showTripFiscalAttention =
     !isClientPortal &&
     invoice?.status === "stamped" &&
@@ -272,6 +229,61 @@ export function InvoiceDetailPage() {
     showPostCancelFiscalAttention,
     linkedTripIdForFiscal,
   ]);
+
+  const { mutate: consultPac, isPending: consultingPac } = useConsultPac({
+    onSuccess: (result) => {
+      toast({
+        title: result.recovered
+          ? "Timbre recuperado"
+          : copy.whatNext.consultPacCta,
+        description: result.pacMessage ?? undefined,
+      });
+    },
+    onError: (err) => {
+      toast({
+        variant: "destructive",
+        title: copy.whatNext.consultPacCta,
+        description: getErrorMessage(err),
+      });
+    },
+  });
+
+  const { mutate: consultSat, isPending: consultingSat } = useConsultSatStatus({
+    onSuccess: (result) => {
+      toast({
+        title: copy.expediente.satStatusHeading,
+        description: result.syncedToCancelled
+          ? copy.expediente.satSyncedCancelled
+          : result.message || copy.expediente.satStillPending,
+      });
+    },
+    onError: (err) => {
+      toast({
+        variant: "destructive",
+        title: copy.whatNext.consultSatCta,
+        description: getErrorMessage(err),
+      });
+    },
+  });
+
+  const { mutate: downloadReceipt, isPending: downloadingReceipt } =
+    useDownloadCancellationReceipt({
+      onSuccess: (receipt) => {
+        downloadCancellationReceiptFile(receipt);
+        toast({ title: copy.expediente.receiptDownload });
+      },
+      onError: (err) => {
+        toast({
+          variant: "destructive",
+          title: copy.expediente.receiptError,
+          description: getErrorMessage(err),
+        });
+      },
+    });
+
+  useEffect(() => {
+    setInteractionBusy(consultingPac || consultingSat || downloadingReceipt);
+  }, [consultingPac, consultingSat, downloadingReceipt]);
 
   const handleBack = () => {
     navigate(invoiceBackHref(fromState, invoice));
@@ -317,27 +329,6 @@ export function InvoiceDetailPage() {
     () => (invoice ? buildInvoiceStats(invoice) : []),
     [invoice],
   );
-
-  const repFiscalWorstStatus = useMemo(
-    () => (invoice ? getWorstRepFiscalDeadlineStatus(invoice.payments) : null),
-    [invoice],
-  );
-  const showRepFiscalAlert = invoice
-    ? hasRepFiscalDeadlineAlert(invoice.payments)
-    : false;
-  const repFiscalDeadlineLabel = useMemo(() => {
-    if (!invoice) return "";
-    const alertPayment = invoice.payments.find((p) => {
-      if (p.repStatus !== "pending" && p.repStatus !== "failed") return false;
-      const { status } = getRepFiscalDeadlineForPayment(p);
-      return status === "approaching" || status === "overdue";
-    });
-    return alertPayment
-      ? formatRepFiscalDeadlineLabel(
-          getRepFiscalDeadlineForPayment(alertPayment).deadlineDate,
-        )
-      : "";
-  }, [invoice]);
 
   if (isLoading) {
     return (
@@ -405,13 +396,6 @@ export function InvoiceDetailPage() {
     );
   }
 
-  const isStampedLike =
-    invoice.status === "stamped" || invoice.status === "cancellation_pending";
-
-  /** Sustituto vigente en la cadena (p. ej. A-18), no intermedios ya cancelados (p. ej. A-17). */
-  const isActiveSubstitute =
-    Boolean(invoice.parentInvoiceId) && invoice.status !== "cancelled";
-
   const backHref = invoiceBackHref(fromState, invoice);
   const staffOrPortalHeader = isClientPortal
     ? {
@@ -423,423 +407,92 @@ export function InvoiceDetailPage() {
       }
     : { crumbs: invoiceCrumbs };
 
-  /** Misma regla que InvoiceEmailDispatchBadge: fallo auto solo si aún no hay envío exitoso. */
-  const autoDispatchFailed =
-    !invoice.dispatchSentAt &&
-    invoice.autoDispatch?.lastItemStatus === "failed";
+  const whatNext = isClientPortal
+    ? null
+    : resolveInvoiceWhatNext({
+        invoice,
+        canExecute: canExecuteInvoice,
+        canAdminManagerFiscal,
+        canEditDraft: canEditInvoice,
+        showFalseTripCancel: showFalseTripCancelCfdi,
+        falseTripCancelBlocked: falseTripCancelBlockedByPayments,
+        showPostCancelCancel: showPostCancelFiscalAttention,
+        postCancelCancelBlocked: postCancelCancelBlockedByPayments,
+        showTripFiscalAttention,
+        showSubstitutionCancelPendingOriginal,
+        showSubstitutionCancelPendingSubstitute,
+      });
 
-  const showFilesReadyAlert =
-    isStampedLike && Boolean(invoice.hasStampedXml) && !filesReadyCollapsed;
-  const showXmlMissingAlert = isStampedLike && !invoice.hasStampedXml;
-
-  const followThrough = resolveInvoiceFollowThrough({
-    status: invoice.status,
-    dispatchSentAt: invoice.dispatchSentAt,
-  });
-  /** Tip suave de correo: no apilar sobre el alert crítico de auto-envío fallido (D1). */
-  const showFollowThrough =
-    !isClientPortal &&
-    !autoDispatchFailed &&
-    !followThroughCollapsed &&
-    followThrough.showSend &&
-    canExecuteInvoice;
-  const canSendFromAlert =
-    canExecuteInvoice && invoice.status === "stamped";
-  const sendAlertLabel = invoice.dispatchSentAt
-    ? copy.actions.resendByEmail
-    : copy.actions.sendByEmail;
-
-  const showClientDraftAlert =
-    isClientPortal && invoice.status === "draft";
-
-  /** Generic pending banner; substitution path has its own alert + resume CTA. */
-  const showCancellationPendingBanner =
-    !isClientPortal &&
-    invoice.status === "cancellation_pending" &&
-    !showSubstitutionCancelPendingOriginal;
-
-  const genericReceiverMismatch =
-    !isClientPortal && invoice.status === "draft"
-      ? resolveGenericReceiverAdjustment({
-          receiverRfc: invoice.receiverRfc,
-          receiverTaxRegime: invoice.receiverTaxRegime,
-          cfdiUsage: invoice.cfdiUsage,
-        })
-      : null;
-  const showGenericReceiverAlert =
-    genericReceiverMismatch != null && genericReceiverMismatch.changes.length > 0;
-
-  const scrollToInvoicePayments = () => {
-    document
-      .getElementById("invoice-payments")
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const handleWhatNextAction = (action: InvoiceWhatNextAction) => {
+    switch (action) {
+      case "stamp":
+      case "edit_draft":
+        navigate(`/invoices/${invoice.id}/edit`);
+        break;
+      case "consult_pac":
+        consultPac(invoice.id);
+        break;
+      case "consult_sat":
+        consultSat(invoice.id);
+        break;
+      case "resume_cancel":
+        setOpenResumeCancelRequestKey((k) => k + 1);
+        break;
+      case "cancel":
+        setOpenCancelRequestKey((k) => k + 1);
+        break;
+      case "substitute":
+        if (whatNext?.substitutePueToPpd) {
+          setOpenSubstitutePueToPpdRequestKey((k) => k + 1);
+        } else {
+          setOpenSubstituteRequestKey((k) => k + 1);
+        }
+        break;
+      case "register_payment":
+        if (invoice.pueCollection?.phase === "overdue_unpaid") {
+          toast({
+            variant: "destructive",
+            title: actionsBlockedTitle(),
+            description: copy.puePhaseB.registerDisabledReason,
+          });
+          return;
+        }
+        setOpenPaymentRequestKey((k) => k + 1);
+        navigate(
+          buildRegisterCollectionPath({
+            channel: "with_invoice",
+            invoiceId: invoice.id,
+            receiverRfc: invoice.receiverRfc,
+            from: `/invoices/${invoice.id}`,
+          }),
+        );
+        break;
+      case "send":
+        setOpenSendRequestKey((k) => k + 1);
+        break;
+      case "download_receipt":
+        downloadReceipt(invoice.id);
+        break;
+      default:
+        break;
+    }
   };
 
-  /** Contador (y otros no admin/manager): hueco SAT estable en stamped/pending, sin depender de banners de viaje. */
-  const showSatHoleAlert =
+  const cobrosCount = invoice.payments.length;
+  const canShowCobros =
     !isClientPortal &&
-    !canAdminManagerFiscal &&
-    (invoice.status === "stamped" ||
-      invoice.status === "cancellation_pending") &&
-    !showFalseTripCancelCfdi &&
-    !showPostCancelFiscalAttention &&
-    !showTripFiscalAttention &&
-    !showSubstitutionCancelPending;
+    (invoice.payments.length > 0 ||
+      (canExecuteInvoice &&
+        canRegisterFinancialPayment(toInvoiceLike(invoice))));
 
-  const showActiveSubstituteInfo =
-    isActiveSubstitute && !showSubstitutionCancelPendingSubstitute;
-
-  const hasAlerts =
-    showClientDraftAlert ||
-    showCancellationPendingBanner ||
-    showSatHoleAlert ||
-    (!isClientPortal &&
-      (showGenericReceiverAlert ||
-        showActiveSubstituteInfo ||
-        showFilesReadyAlert ||
-        showXmlMissingAlert ||
-        showRepFiscalAlert ||
-        autoDispatchFailed ||
-        showTripFiscalAttention ||
-        showFalseTripCancelCfdi ||
-        showPostCancelFiscalAttention ||
-        showSubstitutionCancelPending ||
-        showFollowThrough));
-  const alerts = hasAlerts ? (
-    <div className="space-y-3">
-      {showClientDraftAlert ? (
-        <DetailAlertCard
-          severity="warning"
-          icon={<AlertCircle className="h-5 w-5" />}
-          title={copy.hint.clientDraftTitle}
-        >
-          <p>{copy.hint.clientDraftBody}</p>
-        </DetailAlertCard>
-      ) : null}
-      {showCancellationPendingBanner ? (
-        <DetailAlertCard
-          severity="warning"
-          icon={<Clock className="h-5 w-5" />}
-          title={copy.hint.cancellationPendingBannerTitle}
-          action={
-            canAdminManagerFiscal ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setOpenCancelRequestKey((key) => key + 1)}
-              >
-                {copy.hint.cancellationPendingBannerCta}
-              </Button>
-            ) : null
-          }
-        >
-          <p>{copy.hint.cancellationPendingBannerBody}</p>
-        </DetailAlertCard>
-      ) : null}
-      {showSatHoleAlert ? (
-        <DetailAlertCard
-          severity="info"
-          icon={<AlertCircle className="h-5 w-5" />}
-          title={copy.hint.satHoleTitle}
-        >
-          <p>{copy.hint.satHoleBody}</p>
-        </DetailAlertCard>
-      ) : null}
-      {showGenericReceiverAlert && genericReceiverMismatch ? (
-        <DetailAlertCard
-          severity="critical"
-          icon={<AlertCircle className="h-5 w-5" />}
-          title={invoicingCopy.genericReceiver.detailTitle}
-          action={
-            canEditInvoice ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => navigate(`/invoices/${invoice.id}/edit`)}
-              >
-                {invoicingCopy.genericReceiver.detailCta}
-              </Button>
-            ) : null
-          }
-        >
-          <p>
-            {invoicingCopy.genericReceiver.detailBody(
-              genericReceiverMismatch.kind,
-              invoice.receiverTaxRegime ?? "",
-              invoice.cfdiUsage ?? "",
-            )}
-          </p>
-        </DetailAlertCard>
-      ) : null}
-      {showFalseTripCancelCfdi ? (
-        <DetailAlertCard
-          severity="critical"
-          icon={<Receipt className="h-5 w-5" />}
-          title={
-            falseTripCancelBlockedByPayments
-              ? copy.hint.falseTripCancelCfdiBlockedTitle
-              : canAdminManagerFiscal
-                ? copy.hint.falseTripCancelCfdiTitle
-                : copy.hint.satHoleTitle
-          }
-          action={
-            falseTripCancelBlockedByPayments ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={scrollToInvoicePayments}
-              >
-                {copy.hint.falseTripCancelCfdiBlockedLink}
-              </Button>
-            ) : canAdminManagerFiscal ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setOpenCancelRequestKey((key) => key + 1)}
-              >
-                {copy.hint.falseTripCancelCfdiLink}
-              </Button>
-            ) : null
-          }
-        >
-          {falseTripCancelBlockedByPayments ? (
-            <p>{copy.hint.falseTripCancelCfdiBlockedBody}</p>
-          ) : canAdminManagerFiscal ? (
-            <p>{copy.hint.falseTripCancelCfdiBody}</p>
-          ) : (
-            <p>{copy.hint.satHoleBody}</p>
-          )}
-        </DetailAlertCard>
-      ) : null}
-      {showPostCancelFiscalAttention ? (
-        <DetailAlertCard
-          severity="critical"
-          icon={<Receipt className="h-5 w-5" />}
-          title={
-            postCancelCancelBlockedByPayments
-              ? copy.hint.postCancelCancelCfdiBlockedTitle
-              : canAdminManagerFiscal
-                ? copy.hint.postCancelCancelCfdiTitle
-                : copy.hint.satHoleTitle
-          }
-          action={
-            postCancelCancelBlockedByPayments ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={scrollToInvoicePayments}
-              >
-                {copy.hint.postCancelCancelCfdiBlockedLink}
-              </Button>
-            ) : canAdminManagerFiscal ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setOpenCancelRequestKey((key) => key + 1)}
-              >
-                {copy.hint.postCancelCancelCfdiLink}
-              </Button>
-            ) : null
-          }
-        >
-          {postCancelCancelBlockedByPayments ? (
-            <p>{copy.hint.postCancelCancelCfdiBlockedBody}</p>
-          ) : canAdminManagerFiscal ? (
-            <p>{copy.hint.postCancelCancelCfdiBody}</p>
-          ) : (
-            <p>{copy.hint.satHoleBody}</p>
-          )}
-        </DetailAlertCard>
-      ) : null}
-      {showSubstitutionCancelPending ? (
-        <DetailAlertCard
-          severity="critical"
-          icon={<Receipt className="h-5 w-5" />}
-          title={
-            isSubstitutionCancelWaitingReceiver
-              ? copy.hint.substitutionCancelPendingWaitingTitle
-              : copy.hint.substitutionCancelPendingTitle
-          }
-          action={
-            showSubstitutionCancelPendingOriginal && canAdminManagerFiscal ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isSubstitutionCancelRequesting}
-                onClick={() => {
-                  if (isSubstitutionCancelRequesting) return;
-                  setOpenResumeCancelRequestKey((key) => key + 1);
-                }}
-              >
-                {substitutionCancelPendingCtaLabel}
-              </Button>
-            ) : showSubstitutionCancelPendingSubstitute &&
-              invoice.parentInvoiceId ? (
-              <Button asChild size="sm" variant="outline">
-                <Link
-                  to={`/invoices/${invoice.parentInvoiceId}`}
-                  state={{
-                    from: location.pathname,
-                    fromLabel: `${invoice.serie}-${invoice.folio}`,
-                  }}
-                >
-                  {copy.hint.substitutionCancelPendingLinkOriginal}
-                </Link>
-              </Button>
-            ) : null
-          }
-        >
-          {canAdminManagerFiscal ? (
-            <>
-              <p>
-                {showSubstitutionCancelPendingOriginal
-                  ? isSubstitutionCancelWaitingReceiver
-                    ? copy.hint.substitutionCancelPendingBodyOriginalWaiting
-                    : copy.hint.substitutionCancelPendingBodyOriginal(
-                        invoice.activeReplacement?.cfdiUuid ?? null,
-                      )
-                  : parentInvoiceForPartial?.status === "cancellation_pending"
-                    ? copy.hint.substitutionCancelPendingBodyParentWaiting
-                    : copy.hint.substitutionCancelPendingBodySubstitute}
-              </p>
-              {isSubstitutionCancelRequesting ? (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {copy.hint.substitutionCancelPendingRequestingHelper}
-                </p>
-              ) : null}
-            </>
-          ) : (
-            <p>{copy.hint.substitutionCancelPendingAskManagerBody}</p>
-          )}
-        </DetailAlertCard>
-      ) : null}
-      {showTripFiscalAttention ? (
-        <DetailAlertCard
-          severity="warning"
-          icon={<Receipt className="h-5 w-5" />}
-          title={copy.hint.fiscalAttentionTitle}
-          action={
-            canAdminManagerFiscal ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setOpenSubstituteRequestKey((key) => key + 1)}
-              >
-                {copy.hint.fiscalAttentionLink}
-              </Button>
-            ) : null
-          }
-        >
-          {canAdminManagerFiscal ? (
-            <p>{copy.hint.fiscalAttentionBody}</p>
-          ) : (
-            <p>{copy.hint.fiscalAttentionAskManagerBody}</p>
-          )}
-        </DetailAlertCard>
-      ) : null}
-      {showFollowThrough ? (
-        <InvoiceFollowThroughAlert
-          invoiceId={invoice.id}
-          storageKey={followThroughStorageKey}
-          onSend={() => setOpenSendRequestKey((key) => key + 1)}
-          onDismissed={() => setFollowThroughCollapsed(true)}
-        />
-      ) : null}
-      {autoDispatchFailed ? (
-        <DetailAlertCard
-          severity="critical"
-          icon={<AlertCircle className="h-5 w-5" />}
-          title={invoicingCopy.send.autoDispatchFailedTitle}
-          action={
-            <>
-              {canSendFromAlert ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setOpenSendRequestKey((key) => key + 1)}
-                >
-                  {sendAlertLabel}
-                </Button>
-              ) : null}
-              {invoice.autoDispatch?.lastScheduledRunId ? (
-                <Button asChild size="sm" variant="outline">
-                  <Link
-                    to={`/finance/dispatch/${invoice.autoDispatch.lastScheduledRunId}`}
-                    state={{
-                      from: `${location.pathname}${location.search}`,
-                      fromLabel: `${invoice.serie}-${invoice.folio}`,
-                    }}
-                  >
-                    {invoicingCopy.send.autoDispatchFailedLink}
-                  </Link>
-                </Button>
-              ) : null}
-            </>
-          }
-        >
-          <p>{invoicingCopy.send.autoDispatchFailedBody}</p>
-        </DetailAlertCard>
-      ) : null}
-      {showRepFiscalAlert && repFiscalWorstStatus ? (
-        <DetailAlertCard
-          severity="warning"
-          icon={<AlertCircle className="h-5 w-5" />}
-          title={copy.label.repFiscalDeadline}
-        >
-          <p>
-            {repFiscalWorstStatus === "overdue"
-              ? copy.hint.repFiscalDeadlineOverdue(repFiscalDeadlineLabel)
-              : copy.hint.repFiscalDeadlineApproaching(repFiscalDeadlineLabel)}
-          </p>
-        </DetailAlertCard>
-      ) : null}
-      {showActiveSubstituteInfo ? (
-        <DetailAlertCard
-          severity="info"
-          icon={<Receipt className="h-5 w-5" />}
-          title={copy.hint.substitutionPrefix}
-          action={
-            <Button asChild size="sm" variant="outline">
-              <Link
-                to={`/invoices/${invoice.parentInvoiceId}`}
-                state={{
-                  from: location.pathname,
-                  fromLabel: `${invoice.serie}-${invoice.folio}`,
-                }}
-              >
-                {copy.hint.substitutionLink}
-              </Link>
-            </Button>
-          }
-        />
-      ) : null}
-      {showFilesReadyAlert ? (
-        <InvoiceFilesReadyAlert
-          invoiceId={invoice.id}
-          storageKey={filesReadyStorageKey}
-          onDismissed={() => setFilesReadyCollapsed(true)}
-        />
-      ) : null}
-      {showXmlMissingAlert ? (
-        <DetailAlertCard
-          severity="warning"
-          icon={<AlertCircle className="h-5 w-5" />}
-          title={copy.hint.xmlMissingTitle}
-        >
-          <p>{copy.hint.xmlMissingDescription}</p>
-        </DetailAlertCard>
-      ) : null}
-    </div>
-  ) : undefined;
+  const alerts =
+    !isClientPortal && whatNext && whatNext.kind !== "none" ? (
+      <InvoiceWhatNextAlert
+        whatNext={whatNext}
+        busy={consultingPac || consultingSat || downloadingReceipt}
+        onAction={handleWhatNextAction}
+      />
+    ) : undefined;
 
   return (
     <DetailPageShell
@@ -860,6 +513,15 @@ export function InvoiceDetailPage() {
             <InvoiceBillingScopeBadge
               scope={resolveInvoiceBillingScope(invoice.trips)}
             />
+            {invoice.paymentMethod === "PUE" ? (
+              <Badge variant="secondary" className="text-xs font-normal">
+                Contado · PUE
+              </Badge>
+            ) : invoice.paymentMethod === "PPD" ? (
+              <Badge variant="secondary" className="text-xs font-normal">
+                Crédito · PPD
+              </Badge>
+            ) : null}
             {isClientPortal ? null : (
               <InvoiceEmailDispatchBadge
                 status={invoice.status}
@@ -890,14 +552,149 @@ export function InvoiceDetailPage() {
             fullInvoice={invoice}
             onBusyChange={setInteractionBusy}
             openSubstituteRequestKey={openSubstituteRequestKey}
+            openSubstitutePueToPpdRequestKey={openSubstitutePueToPpdRequestKey}
             openCancelRequestKey={openCancelRequestKey}
             openSendRequestKey={openSendRequestKey}
             openResumeCancelRequestKey={openResumeCancelRequestKey}
+            openPaymentRequestKey={openPaymentRequestKey}
+            substitutePueToPpd={Boolean(whatNext?.substitutePueToPpd)}
           />
         ),
       }}
-      alerts={hasAlerts ? alerts : undefined}
+      alerts={alerts}
       stats={invoiceStats}
+      tabs={{
+        defaultValue: TAB.summary,
+        value: activeTab,
+        onValueChange: setActiveTab,
+        items: [
+          {
+            value: TAB.summary,
+            label: copy.tabs.summary,
+            content: (
+              <section className="space-y-4" aria-label={copy.section.billed}>
+                {invoice.lastStampError && invoice.status === "draft" ? (
+                  <InvoiceStampErrorPanel error={invoice.lastStampError} />
+                ) : null}
+
+                <InvoiceDetailContextStrip
+                  invoice={invoice}
+                  fromPath={location.pathname}
+                  isClientPortal={isClientPortal}
+                  fiscalAttentionTripIds={fiscalAttentionTripIds}
+                />
+
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(260px,300px)]">
+                  <InvoiceDetailConceptsCard concepts={invoice.concepts} />
+                  <InvoiceDetailAmountsPanel
+                    invoice={invoice}
+                    displayAmounts={displayAmounts}
+                  />
+                </div>
+
+                <InvoiceDetailPaymentTermsCard invoice={invoice} />
+
+                {invoice.notes ? (
+                  <Card>
+                    <CardHeader className="pb-3">
+                      <CardTitle className="flex items-center gap-2 text-base">
+                        <FileText
+                          className="h-4 w-4 text-muted-foreground"
+                          aria-hidden
+                        />
+                        {copy.section.notes}
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-sm">{invoice.notes}</p>
+                    </CardContent>
+                  </Card>
+                ) : null}
+
+                {showSubstitutionCancelPendingSubstitute &&
+                invoice.parentInvoiceId ? (
+                  <p className="text-sm text-muted-foreground">
+                    <Link
+                      to={`/invoices/${invoice.parentInvoiceId}`}
+                      state={{
+                        from: location.pathname,
+                        fromLabel: `${invoice.serie}-${invoice.folio}`,
+                      }}
+                      className="underline underline-offset-2"
+                    >
+                      {copy.hint.substitutionCancelPendingLinkOriginal}
+                    </Link>
+                  </p>
+                ) : null}
+              </section>
+            ),
+          },
+          {
+            value: TAB.cobros,
+            label: copy.tabs.cobros,
+            count: cobrosCount > 0 ? cobrosCount : undefined,
+            content: canShowCobros ? (
+              <InvoiceCobrosBlock
+                invoice={invoice}
+                canRegister={
+                  canExecuteInvoice &&
+                  canRegisterFinancialPayment(toInvoiceLike(invoice)) &&
+                  invoice.pueCollection?.phase !== "overdue_unpaid"
+                }
+                fromPath={location.pathname}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {copy.cobrosSection.empty}
+              </p>
+            ),
+          },
+          {
+            value: TAB.expediente,
+            label: copy.tabs.expediente,
+            content: (
+              <InvoiceExpedienteTab
+                invoice={invoice}
+                canConsultSat={canExecuteInvoice && !isClientPortal}
+                isClientPortal={isClientPortal}
+              />
+            ),
+          },
+          {
+            value: TAB.historial,
+            label: copy.tabs.historial,
+            content: (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">{copy.tabs.historial}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 text-sm text-muted-foreground">
+                  <p>
+                    Creada{" "}
+                    {invoice.createdByName?.trim() ||
+                      invoice.createdBy?.trim() ||
+                      "—"}{" "}
+                    · {invoice.createdAt}
+                  </p>
+                  <p>
+                    Actualizada{" "}
+                    {invoice.updatedByName?.trim() || "—"} · {invoice.updatedAt}
+                  </p>
+                  {invoice.stampedAt ? (
+                    <p>Timbrada · {invoice.stampedAt}</p>
+                  ) : null}
+                  {invoice.dispatchSentAt ? (
+                    <p>Enviada · {invoice.dispatchSentAt}</p>
+                  ) : null}
+                  {invoice.cancelledAt ? (
+                    <p>Cancelada · {invoice.cancelledAt}</p>
+                  ) : null}
+                </CardContent>
+              </Card>
+            ),
+          },
+        ],
+      }}
       metadata={{
         createdAt: invoice.createdAt,
         updatedAt: invoice.updatedAt,
@@ -907,60 +704,12 @@ export function InvoiceDetailPage() {
           undefined,
         updatedBy: invoice.updatedByName?.trim() || undefined,
       }}
-    >
-      {/* Banda 2 — Qué se cobró */}
-      <section className="space-y-4" aria-label={copy.section.billed}>
-        <InvoiceDetailContextStrip
-          invoice={invoice}
-          fromPath={location.pathname}
-          isClientPortal={isClientPortal}
-          fiscalAttentionTripIds={fiscalAttentionTripIds}
-        />
-
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(260px,300px)]">
-          <InvoiceDetailConceptsCard concepts={invoice.concepts} />
-          <InvoiceDetailAmountsPanel
-            invoice={invoice}
-            displayAmounts={displayAmounts}
-          />
-        </div>
-
-        <InvoiceDetailPaymentTermsCard invoice={invoice} />
-
-        {!isClientPortal &&
-        (invoice.payments.length > 0 ||
-          (canExecuteInvoice &&
-            canRegisterFinancialPayment(toInvoiceLike(invoice)))) ? (
-          <InvoiceCobrosBlock
-            invoice={invoice}
-            canRegister={
-              canExecuteInvoice &&
-              canRegisterFinancialPayment(toInvoiceLike(invoice))
-            }
-            fromPath={location.pathname}
-          />
-        ) : null}
-
-        {invoice.notes ? (
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <FileText className="h-4 w-4 text-muted-foreground" aria-hidden />
-                {copy.section.notes}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm">{invoice.notes}</p>
-            </CardContent>
-          </Card>
-        ) : null}
-      </section>
-
-      {/* Banda 3 — Expediente fiscal / datos del comprobante */}
-      <InvoiceDetailFiscalDossier
-        invoice={invoice}
-        isClientPortal={isClientPortal}
-      />
-    </DetailPageShell>
+    />
   );
 }
+
+function actionsBlockedTitle(): string {
+  return "No se puede registrar el cobro";
+}
+
+export default InvoiceDetailPage;

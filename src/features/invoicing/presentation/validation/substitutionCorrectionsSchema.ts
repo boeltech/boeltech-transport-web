@@ -179,7 +179,11 @@ export function buildSubstitutionConceptFormLines(
 
 export function defaultSubstituteInvoiceSheetValues(
   invoice: Invoice,
-  options?: { clientType?: string | null },
+  options?: {
+    clientType?: string | null;
+    /** F3 / FA9 · Enmienda PUE: defaults PPD · 99 · relación 04. */
+    pueToPpd?: boolean;
+  },
 ): SubstituteInvoiceSheetValues {
   const retentionRequired = inferRetentionRequired({
     clientType: options?.clientType,
@@ -187,6 +191,10 @@ export function defaultSubstituteInvoiceSheetValues(
     receiverRfc: invoice.receiverRfc,
     concepts: invoice.concepts,
   });
+  const forcePueToPpd =
+    options?.pueToPpd === true ||
+    (invoice.paymentMethod === "PUE" &&
+      invoice.pueCollection?.phase === "overdue_unpaid");
   return {
     cancellationReason: "",
     notes: "",
@@ -195,8 +203,10 @@ export function defaultSubstituteInvoiceSheetValues(
     receiver_tax_regime: invoice.receiverTaxRegime ?? "",
     receiver_postal_code: invoice.receiverPostalCode ?? "",
     cfdi_usage: invoice.cfdiUsage ?? "S01",
-    payment_form: invoice.paymentForm ?? "99",
-    payment_method: (invoice.paymentMethod ?? "PUE") as "PUE" | "PPD",
+    payment_form: forcePueToPpd ? "99" : (invoice.paymentForm ?? "99"),
+    payment_method: forcePueToPpd
+      ? "PPD"
+      : ((invoice.paymentMethod ?? "PUE") as "PUE" | "PPD"),
     subtotal: invoice.subtotal ?? 0,
     discount: invoice.discount ?? 0,
     total_tax: invoice.totalTax ?? 0,

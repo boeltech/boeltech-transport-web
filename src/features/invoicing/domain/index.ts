@@ -43,6 +43,11 @@ export type {
   InvoiceEmailDispatchFilter,
   InvoiceCobroFilter,
   InvoiceFilters,
+  PueCollectionPhase,
+  InvoiceLastStampError,
+  ConsultPacResult,
+  SatStatusResult,
+  CancellationReceipt,
 } from "./entities";
 export type {
   StampingReadiness,

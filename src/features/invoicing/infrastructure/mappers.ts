@@ -32,6 +32,11 @@ import {
   type DispatchDocumentItem,
   type DispatchDocumentKind,
   type StampingReadiness,
+  type PueCollectionPhase,
+  type InvoiceLastStampError,
+  type ConsultPacResult,
+  type SatStatusResult,
+  type CancellationReceipt,
 } from "@features/invoicing/domain";
 import { sanitizeRepLastErrorForDisplay } from "./sanitizeRepLastErrorForDisplay";
 
@@ -170,6 +175,8 @@ interface ApiInvoice {
     folio: number;
     cfdi_uuid: string | null;
   } | null;
+  pue_collection?: unknown;
+  last_stamp_error?: unknown;
 }
 
 interface ApiInvoiceListItem {
@@ -330,6 +337,51 @@ function mapTripRef(raw: ApiTripRef): InvoiceTripRef {
   };
 }
 
+export function mapPueCollection(raw: unknown): PueCollectionPhase | null {
+  if (raw == null || typeof raw !== "object") return null;
+  const item = raw as Record<string, unknown>;
+  const phase = String(item.phase ?? "");
+  if (phase === "ok" || phase === "in_term") {
+    return { phase };
+  }
+  if (phase === "approaching") {
+    const deadline = String(item.deadline ?? "");
+    const daysRemaining = Number(
+      item.days_remaining ?? item.daysRemaining ?? 0,
+    );
+    if (!deadline) return null;
+    return {
+      phase: "approaching",
+      deadline,
+      daysRemaining: Number.isFinite(daysRemaining) ? daysRemaining : 0,
+    };
+  }
+  if (phase === "overdue_unpaid") {
+    const deadline = String(item.deadline ?? "");
+    if (!deadline) return null;
+    return { phase: "overdue_unpaid", deadline };
+  }
+  return null;
+}
+
+export function mapLastStampError(raw: unknown): InvoiceLastStampError | null {
+  if (raw == null || typeof raw !== "object") return null;
+  const item = raw as Record<string, unknown>;
+  const message = item.message == null ? null : String(item.message);
+  const code = item.code == null ? null : String(item.code);
+  const pacCode =
+    item.pac_code == null && item.pacCode == null
+      ? null
+      : String(item.pac_code ?? item.pacCode);
+  const hint = item.hint == null ? null : String(item.hint);
+  const at =
+    item.at == null && item.error_at == null
+      ? null
+      : String(item.at ?? item.error_at);
+  if (!message && !code && !pacCode && !hint && !at) return null;
+  return { code, message, pacCode, hint, at };
+}
+
 export function mapInvoice(raw: unknown): Invoice {
   const invoice = raw as ApiInvoice;
   return {
@@ -405,12 +457,52 @@ export function mapInvoice(raw: unknown): Invoice {
       typeof invoice.can_cancel_invoice === "boolean"
         ? invoice.can_cancel_invoice
         : undefined,
+    pueCollection: mapPueCollection(invoice.pue_collection),
+    lastStampError: mapLastStampError(invoice.last_stamp_error),
     createdAt: invoice.created_at,
     updatedAt: invoice.updated_at,
     createdBy: invoice.created_by,
     updatedBy: invoice.updated_by ?? null,
     createdByName: invoice.created_by_name ?? null,
     updatedByName: invoice.updated_by_name ?? null,
+  };
+}
+
+export function mapConsultPacResult(raw: unknown): ConsultPacResult {
+  const data = raw as Record<string, unknown>;
+  return {
+    invoice: mapInvoice(data.invoice),
+    recovered: Boolean(data.recovered),
+    pacMessage:
+      data.pac_message == null || data.pac_message === ""
+        ? null
+        : String(data.pac_message),
+  };
+}
+
+export function mapSatStatusResult(raw: unknown): SatStatusResult {
+  const data = raw as Record<string, unknown>;
+  return {
+    invoice: mapInvoice(data.invoice),
+    satStatus: String(data.sat_status ?? ""),
+    cancellable:
+      typeof data.cancellable === "boolean" ? data.cancellable : null,
+    cancellationStatus:
+      data.cancellation_status == null
+        ? null
+        : String(data.cancellation_status),
+    rawCode: data.raw_code == null ? null : String(data.raw_code),
+    message: String(data.message ?? ""),
+    syncedToCancelled: Boolean(data.synced_to_cancelled),
+  };
+}
+
+export function mapCancellationReceipt(raw: unknown): CancellationReceipt {
+  const data = raw as Record<string, unknown>;
+  return {
+    contentType: String(data.content_type ?? "application/xml"),
+    contentBase64: String(data.content_base64 ?? ""),
+    filename: String(data.filename ?? "acuse-cancelacion.xml"),
   };
 }
 

@@ -29,6 +29,9 @@ import type {
   SendInvoiceBatchResult,
   SendBatchPollResult,
   StampingReadiness,
+  ConsultPacResult,
+  SatStatusResult,
+  CancellationReceipt,
 } from "@features/invoicing/domain";
 import {
   mapInvoice,
@@ -40,6 +43,9 @@ import {
   mapSendInvoiceBatchResult,
   mapSendBatchPollResult,
   mapStampingReadiness,
+  mapConsultPacResult,
+  mapSatStatusResult,
+  mapCancellationReceipt,
   toApiCreateInvoice,
   toApiUpdateInvoice,
   toApiCancelInvoice,
@@ -197,6 +203,32 @@ export const invoicingApi = {
       toApiCancelInvoice(payload),
     );
     return mapInvoice(response.data as Record<string, unknown>);
+  },
+
+  /** F0 D.2 X8 — recuperar timbre sin respuesta (PAC stamped). */
+  consultPac: async (id: string): Promise<ConsultPacResult> => {
+    const response = await apiClient.post<{ data: unknown; message?: string }>(
+      `${INVOICES}/${id}/consult-pac`,
+    );
+    return mapConsultPacResult(response.data);
+  },
+
+  /** F0 D.2 X7 — consultar estado SAT sin reenviar cancelación. */
+  consultSatStatus: async (id: string): Promise<SatStatusResult> => {
+    const response = await apiClient.post<{ data: unknown }>(
+      `${INVOICES}/${id}/sat-status`,
+    );
+    return mapSatStatusResult(response.data);
+  },
+
+  /** F0 D.2 X9 — acuse de cancelación (base64). */
+  getCancellationReceipt: async (
+    id: string,
+  ): Promise<CancellationReceipt> => {
+    const response = await apiClient.get<{ data: unknown }>(
+      `${INVOICES}/${id}/cancellation-receipt`,
+    );
+    return mapCancellationReceipt(response.data);
   },
 
   substituteStampedInvoice: async (

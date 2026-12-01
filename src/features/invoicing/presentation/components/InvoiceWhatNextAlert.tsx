@@ -1,0 +1,69 @@
+import { AlertCircle, Clock, Receipt } from "lucide-react";
+import { Button } from "@shared/ui/button";
+import { DetailAlertCard } from "@shared/ui/data-display";
+import type { InvoiceWhatNext } from "../helpers/resolveInvoiceWhatNext";
+
+export interface InvoiceWhatNextAlertProps {
+  whatNext: InvoiceWhatNext;
+  onAction?: (action: InvoiceWhatNext["action"]) => void;
+  busy?: boolean;
+}
+
+function severityOf(
+  tone: InvoiceWhatNext["tone"],
+): "critical" | "warning" | "info" {
+  if (tone === "critical") return "critical";
+  if (tone === "warning") return "warning";
+  return "info";
+}
+
+function iconOf(tone: InvoiceWhatNext["tone"]) {
+  if (tone === "critical") {
+    return <AlertCircle className="h-5 w-5" />;
+  }
+  if (tone === "warning") {
+    return <Clock className="h-5 w-5" />;
+  }
+  return <Receipt className="h-5 w-5" />;
+}
+
+/**
+ * FA6 — un solo bloque «Qué sigue» (X5).
+ */
+export function InvoiceWhatNextAlert({
+  whatNext,
+  onAction,
+  busy = false,
+}: InvoiceWhatNextAlertProps) {
+  if (whatNext.kind === "none" && !whatNext.ctaLabel) {
+    return null;
+  }
+
+  const showCta =
+    Boolean(whatNext.ctaLabel) &&
+    whatNext.action !== "none" &&
+    typeof onAction === "function";
+
+  return (
+    <DetailAlertCard
+      severity={severityOf(whatNext.tone)}
+      icon={iconOf(whatNext.tone)}
+      title={whatNext.title}
+      action={
+        showCta ? (
+          <Button
+            type="button"
+            size="sm"
+            variant={whatNext.tone === "default" ? "default" : "outline"}
+            disabled={busy}
+            onClick={() => onAction?.(whatNext.action)}
+          >
+            {whatNext.ctaLabel}
+          </Button>
+        ) : null
+      }
+    >
+      <p>{whatNext.body}</p>
+    </DetailAlertCard>
+  );
+}

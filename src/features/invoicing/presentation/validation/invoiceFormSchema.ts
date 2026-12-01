@@ -416,6 +416,10 @@ export function defaultInvoiceFormValues(): InvoiceFormValues {
     retention_required: false,
     billing_scope: "primary_transport",
     trip_ids: [],
+    /** Pin ≥0.59.0 / F0 D.10 — F2 usará stamp:true en Timbrar; default = borrador. */
+    stamp: false,
+    /** F0 D.6 / X18 — F2 cablea el checkbox en alta. */
+    propagate_receiver_to_client: false,
     concepts: [defaultFleteConceptFormLine(0)],
   };
 }

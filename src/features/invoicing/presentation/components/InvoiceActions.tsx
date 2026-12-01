@@ -132,9 +132,17 @@ interface InvoiceActionsProps {
   openPaymentRequestKey?: number;
   /**
    * Incrementar desde el banner de sustitución parcial para abrir
-   * ResumeSubstitutionCancelDialog (reintento cancel original).
+   * ResumeSubstitutionCancelDialog (reintento cancel original · solo paso 2).
    */
   openResumeCancelRequestKey?: number;
+  /**
+   * F3 FA9 — abrir Sustituir con defaults PUE→PPD.
+   */
+  substitutePueToPpd?: boolean;
+  /**
+   * Incrementar desde Qué sigue para abrir Sustituir con defaults PUE→PPD.
+   */
+  openSubstitutePueToPpdRequestKey?: number;
 }
 
 export function InvoiceActions({
@@ -153,6 +161,8 @@ export function InvoiceActions({
   openSendRequestKey = 0,
   openPaymentRequestKey = 0,
   openResumeCancelRequestKey = 0,
+  substitutePueToPpd = false,
+  openSubstitutePueToPpdRequestKey = 0,
 }: InvoiceActionsProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -165,6 +175,8 @@ export function InvoiceActions({
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancelBlockedDialogOpen, setCancelBlockedDialogOpen] = useState(false);
   const [substituteSheetOpen, setSubstituteSheetOpen] = useState(false);
+  const [substitutePueToPpdActive, setSubstitutePueToPpdActive] =
+    useState(false);
   const [resumeCancelDialogOpen, setResumeCancelDialogOpen] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
   const openSendDialogRef = useRef<() => void>(() => {});
@@ -173,6 +185,7 @@ export function InvoiceActions({
   const lastBusyRef = useRef(false);
   const lastOpenResumeCancelKeyRef = useRef(0);
   const lastOpenSubstituteKeyRef = useRef(0);
+  const lastOpenSubstitutePueKeyRef = useRef(0);
   const lastOpenCancelKeyRef = useRef(0);
   const lastOpenSendKeyRef = useRef(0);
   const lastOpenPaymentKeyRef = useRef(0);
@@ -349,8 +362,12 @@ export function InvoiceActions({
     (needsFalseTripCancel || needsPostCancelCancel) &&
     (canShowCancel || showBlockedCancel);
 
+  /**
+   * F3: resume-substitution-cancel solo paso 2 (stamped + activeReplacement).
+   * cancellation_pending → Consultar en el SAT desde Qué sigue (sat-status).
+   */
   const canShowResumeCancel =
-    isStampedLike &&
+    isStamped &&
     canExecute &&
     canAdminManagerFiscal &&
     hasActiveReplacement &&
@@ -360,13 +377,16 @@ export function InvoiceActions({
   const elevateResumeCancelPrimary =
     variant === "buttons" && canShowResumeCancel;
 
-  const isResumeCancelUpdateMode =
-    invoiceStatus === "cancellation_pending";
   const isResumeCancelRequesting =
     fullInvoice?.satCancellationStatus === "requesting";
-  const resumeCancelCtaLabel = isResumeCancelUpdateMode
-    ? hintCopy.substitutionCancelPendingCtaUpdate
-    : hintCopy.substitutionCancelPendingCta;
+  const resumeCancelCtaLabel = hintCopy.substitutionCancelPendingCta;
+
+  /** Q35 / fase B: deshabilitar Registrar cobro en Más (salvo path Sustituir). */
+  const pueOverdueBlocksPayment =
+    fullInvoice?.pueCollection?.phase === "overdue_unpaid";
+  const paymentDisabledReason = pueOverdueBlocksPayment
+    ? invoicingCopy.detail.puePhaseB.registerDisabledReason
+    : null;
 
   const openCancelBlockedFeedback = () => {
     setCancelBlockedDialogOpen(true);
@@ -439,10 +459,16 @@ export function InvoiceActions({
   const openOverlayWithSnapshot = (
     invoice: Invoice,
     kind: "cancel" | "substitute",
+    options?: { pueToPpd?: boolean },
   ) => {
     setOverlayInvoice(invoice);
     if (kind === "cancel") setCancelDialogOpen(true);
-    if (kind === "substitute") setSubstituteSheetOpen(true);
+    if (kind === "substitute") {
+      setSubstitutePueToPpdActive(
+        Boolean(options?.pueToPpd || substitutePueToPpd),
+      );
+      setSubstituteSheetOpen(true);
+    }
   };
 
   const handleOverlayOpenChange = (
@@ -504,7 +530,9 @@ export function InvoiceActions({
     }
     lastOpenSubstituteKeyRef.current = openSubstituteRequestKey;
     if (canShowSubstitute && fullInvoice) {
-      openOverlayWithSnapshot(fullInvoice, "substitute");
+      openOverlayWithSnapshot(fullInvoice, "substitute", {
+        pueToPpd: substitutePueToPpd,
+      });
       return;
     }
     if (showBlockedSubstitute) {
@@ -517,6 +545,36 @@ export function InvoiceActions({
   }, [
     variant,
     openSubstituteRequestKey,
+    canShowSubstitute,
+    showBlockedSubstitute,
+    fullInvoice,
+    substitutePueToPpd,
+    toast,
+  ]);
+
+  useEffect(() => {
+    if (variant !== "buttons") return;
+    if (
+      !openSubstitutePueToPpdRequestKey ||
+      openSubstitutePueToPpdRequestKey === lastOpenSubstitutePueKeyRef.current
+    ) {
+      return;
+    }
+    lastOpenSubstitutePueKeyRef.current = openSubstitutePueToPpdRequestKey;
+    if (canShowSubstitute && fullInvoice) {
+      openOverlayWithSnapshot(fullInvoice, "substitute", { pueToPpd: true });
+      return;
+    }
+    if (showBlockedSubstitute) {
+      toast({
+        variant: "destructive",
+        title: actionsCopy.substituteBlockedTitle,
+        description: actionsCopy.substituteBlocked,
+      });
+    }
+  }, [
+    variant,
+    openSubstitutePueToPpdRequestKey,
     canShowSubstitute,
     showBlockedSubstitute,
     fullInvoice,
@@ -829,28 +887,60 @@ export function InvoiceActions({
         ) : null}
 
         {paymentIsPrimary && fullInvoice ? (
-          <Button
-            variant="default"
-            size="sm"
-            onClick={() => navigateToRegisterCollection(fullInvoice)}
-            disabled={isLoading}
-          >
-            <DollarSign className="mr-2 h-4 w-4" />
-            {actionsCopy.registerPayment}
-          </Button>
+          paymentDisabledReason ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex">
+                  <Button variant="default" size="sm" disabled>
+                    <DollarSign className="mr-2 h-4 w-4" />
+                    {actionsCopy.registerPayment}
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-xs text-left">
+                {paymentDisabledReason}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => navigateToRegisterCollection(fullInvoice)}
+              disabled={isLoading}
+            >
+              <DollarSign className="mr-2 h-4 w-4" />
+              {actionsCopy.registerPayment}
+            </Button>
+          )
         ) : null}
 
         {paymentIsSecondary && fullInvoice ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="hidden 2xl:inline-flex"
-            onClick={() => navigateToRegisterCollection(fullInvoice)}
-            disabled={isLoading}
-          >
-            <DollarSign className="mr-2 h-4 w-4" />
-            {actionsCopy.registerPayment}
-          </Button>
+          paymentDisabledReason ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="hidden 2xl:inline-flex">
+                  <Button variant="outline" size="sm" disabled>
+                    <DollarSign className="mr-2 h-4 w-4" />
+                    {actionsCopy.registerPayment}
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-xs text-left">
+                {paymentDisabledReason}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="hidden 2xl:inline-flex"
+              onClick={() => navigateToRegisterCollection(fullInvoice)}
+              disabled={isLoading}
+            >
+              <DollarSign className="mr-2 h-4 w-4" />
+              {actionsCopy.registerPayment}
+            </Button>
+          )
         ) : null}
 
         {canShowSendByEmail ? (
@@ -963,14 +1053,30 @@ export function InvoiceActions({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
               {paymentIsSecondary && fullInvoice ? (
-                <DropdownMenuItem
-                  className="2xl:hidden"
-                  disabled={isLoading}
-                  onSelect={() => navigateToRegisterCollection(fullInvoice)}
-                >
-                  <DollarSign className="mr-2 h-4 w-4" />
-                  {actionsCopy.registerPayment}
-                </DropdownMenuItem>
+                paymentDisabledReason ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="block w-full 2xl:hidden">
+                        <DropdownMenuItem disabled>
+                          <DollarSign className="mr-2 h-4 w-4" />
+                          {actionsCopy.registerPayment}
+                        </DropdownMenuItem>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="left" className="max-w-xs text-left">
+                      {paymentDisabledReason}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <DropdownMenuItem
+                    className="2xl:hidden"
+                    disabled={isLoading}
+                    onSelect={() => navigateToRegisterCollection(fullInvoice)}
+                  >
+                    <DollarSign className="mr-2 h-4 w-4" />
+                    {actionsCopy.registerPayment}
+                  </DropdownMenuItem>
+                )
               ) : null}
 
               {canShowSendByEmail ? (
@@ -1205,6 +1311,14 @@ export function InvoiceActions({
           defaultCancellationCode={
             hideSubstitute ? "03" : undefined
           }
+          hasRegisteredPayments={hasRegisteredCobros}
+          contextLine={`${overlayInvoice.receiverName} · ${overlayInvoice.serie}-${overlayInvoice.folio}`}
+          onRequestSubstitute={() => {
+            handleOverlayOpenChange("cancel", false);
+            if (overlayInvoice) {
+              openOverlayWithSnapshot(overlayInvoice, "substitute");
+            }
+          }}
           onOpenChange={(open) => handleOverlayOpenChange("cancel", open)}
         />
       ) : null}
@@ -1256,7 +1370,11 @@ export function InvoiceActions({
         <SubstituteInvoiceSheet
           invoice={overlayInvoice}
           open={substituteSheetOpen}
-          onOpenChange={(open) => handleOverlayOpenChange("substitute", open)}
+          pueToPpd={substitutePueToPpdActive}
+          onOpenChange={(open) => {
+            if (!open) setSubstitutePueToPpdActive(false);
+            handleOverlayOpenChange("substitute", open);
+          }}
         />
       )}
 
@@ -1266,7 +1384,7 @@ export function InvoiceActions({
           open={resumeCancelDialogOpen}
           onOpenChange={setResumeCancelDialogOpen}
           defaultReason={fullInvoice.cancellationReason}
-          mode={isResumeCancelUpdateMode ? "update" : "resume"}
+          mode="resume"
         />
       ) : null}
 

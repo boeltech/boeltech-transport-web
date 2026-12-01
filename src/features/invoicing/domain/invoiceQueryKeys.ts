@@ -33,4 +33,7 @@ export const invoiceQueryKeys = {
     [...invoiceQueryKeys.all, "payment-send-recipients", paymentId] as const,
   stampingReadiness: () =>
     [...invoiceQueryKeys.all, "stamping-readiness"] as const,
+  /** F0 D.2 X9 — acuse de cancelación (on demand). */
+  cancellationReceipt: (id: string) =>
+    [...invoiceQueryKeys.detail(id), "cancellation-receipt"] as const,
 };
