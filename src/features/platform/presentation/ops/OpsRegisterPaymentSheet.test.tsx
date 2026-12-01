@@ -19,11 +19,15 @@ const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   pending: { value: false },
   toast: vi.fn(),
+  mutationOptions: null as null | { onSuccess?: (r: unknown) => void },
 }));
 
 vi.mock("../../application/hooks/usePlatformCollections", () => ({
   usePlatformAccountOpenInvoices: (...a: unknown[]) => mocks.invoices(...a),
-  useRecordAccountPayment: () => ({ mutate: mocks.mutate, isPending: mocks.pending.value }),
+  useRecordAccountPayment: (opts: { onSuccess?: (r: unknown) => void }) => {
+    mocks.mutationOptions = opts;
+    return { mutate: mocks.mutate, isPending: mocks.pending.value };
+  },
 }));
 vi.mock("../../application/hooks/usePlatformAccounts", () => ({
   usePlatformAccount: (...a: unknown[]) => mocks.account(...a),
@@ -96,6 +100,9 @@ describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
     renderSheet({ invoiceIds: ["inv-a", "inv-b"] });
     expect(mocks.invoices).toHaveBeenCalledWith("acc-1", true);
     expect(screen.getByText("Logística Altiplano · LAL120505QW3 · pago recibido fuera de Stripe")).toBeInTheDocument();
+    // V5: título 19/600 del artboard y la hoja recibe el foco al abrir (no «Cancelar»).
+    expect(screen.getByRole("heading", { name: copy.title })).toHaveClass("ops-pay-title");
+    expect(screen.getByTestId("ops-register-payment-sheet")).toHaveFocus();
     const items = screen.getAllByTestId("ops-pay-invoice");
     expect(items).toHaveLength(3);
     expect(items[0]).toHaveTextContent("SAAS-2610-0031");
@@ -144,6 +151,9 @@ describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
     await user.click(submitButton());
     expect(mocks.mutate).not.toHaveBeenCalled();
     expect(screen.getByText(copy.reference.spei.invalid)).toBeInTheDocument();
+    // V5: el campo con error se pinta en rojo (data-error del kit Ops), no solo el mensaje.
+    expect(screen.getByLabelText(copy.reference.spei.label)).toHaveAttribute("data-error", "true");
+    expect(screen.getByLabelText(copy.amount)).not.toHaveAttribute("data-error");
 
     await user.click(screen.getByLabelText(copy.methods.manual));
     expect(screen.getByLabelText(/Referencia/)).toBeInTheDocument();
@@ -165,6 +175,7 @@ describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
     await user.click(submitButton());
     expect(mocks.mutate).not.toHaveBeenCalled();
     expect(screen.getByText(copy.amountMismatch(612000))).toBeInTheDocument();
+    expect(amount).toHaveAttribute("data-error", "true");
   });
 
   it("pide al menos un cobro", async () => {
@@ -195,6 +206,12 @@ describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
     await user.click(screen.getByLabelText(copy.methods.other));
     await user.click(submitButton());
     expect(payload().payload).toMatchObject({ reactivateAccess: true });
+
+    // V5: el aviso de éxito nombra el producto reactivado (como la casilla), no un conteo de suscripciones.
+    mocks.mutationOptions?.onSuccess?.({ invoiceIds: ["inv-a", "inv-b"], reactivatedTenantIds: ["t-tx"] });
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: copy.success(2), description: "Se reactivó el acceso a Tlamx." }),
+    );
   });
 
   it("RP3: suspendido por otro motivo → sin casilla; la consecuencia lo dice", () => {

@@ -221,7 +221,9 @@ export function OpsIssueSaasInvoiceSheet({
 
           <div className="ops-preview space-y-2" data-testid="ops-issue-preview">
             <p className="font-medium">{copy.preview}</p>
-            {isValidBillingPeriodKey(periodKey) && !periodIsClosed ? (
+            {!tenantId ? (
+              <p className="ops-text-muted ops-type-caption">{opsIssueTargetCopy.previewNeedsTarget}</p>
+            ) : isValidBillingPeriodKey(periodKey) && !periodIsClosed ? (
               <OpsAlert tone="warn" title={copy.periodKeyClosedOnly} />
             ) : previewLoading ? (
               <p className="ops-text-muted">{copy.previewLoading}</p>

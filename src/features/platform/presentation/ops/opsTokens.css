@@ -2605,6 +2605,20 @@
   width: 100%;
   max-width: 520px;
 }
+/* V5 · Registrar pago: 520 px del artboard (la regla genérica del sheet derecho la dejaba en 28rem = 448 px). */
+.platform-ops .ops-sheet-content.ops-pay-sheet[data-side="right"] {
+  width: min(100%, 520px);
+}
+.platform-ops .ops-sheet-content.ops-pay-sheet:focus {
+  outline: none;
+}
+/* Título 19/600 del artboard (`--ops-type-title-*`); el título genérico de los sheets sigue en 15/400 (§F). */
+.platform-ops .ops-pay-title {
+  font-size: var(--ops-type-title-size);
+  font-weight: var(--ops-type-title-weight);
+  line-height: var(--ops-type-title-lh);
+  letter-spacing: var(--ops-type-title-tracking);
+}
 .platform-ops .ops-pay-form {
   display: flex;
   flex-direction: column;

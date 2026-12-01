@@ -367,6 +367,8 @@ export const opsIssueTargetCopy = {
   subscriptionPlaceholder: "Elige el producto a cobrar",
   subscriptionOption: (product: string, plan: string | null, subdomain: string) =>
     [product, plan, subdomain].filter(Boolean).join(" · "),
+  /** Monto del mes sin cuenta ni suscripción elegidas (antes caía en «Sin datos de ese mes todavía»). */
+  previewNeedsTarget: "Elige la cuenta y la suscripción para calcular el monto.",
 };
 
 /**
@@ -452,8 +454,9 @@ export const opsRegisterPaymentCopy = {
   submit: (cents: number) => `Registrar pago de ${formatCollectionsCents(cents)}`,
   submitting: "Registrando…",
   success: (n: number) => `Pago registrado: ${n} ${plural(n, "cobro pagado", "cobros pagados")}`,
-  successReactivated: (n: number) =>
-    `${n === 1 ? "Se reactivó el acceso de 1 suscripción" : `Se reactivó el acceso de ${n} suscripciones`}.`,
+  /** `products` = «Tlamx» / «Tlamx y [Producto B]»; null si la ficha no trae las suscripciones reactivadas. */
+  successReactivated: (products: string | null) =>
+    products ? `Se reactivó el acceso a ${products}.` : "Se reactivó el acceso.",
   errorTitle: "No se pudo registrar el pago",
   errors: {
     INVOICE_NOT_OPEN: "Uno o más cobros ya no están abiertos. Revisa la lista.",

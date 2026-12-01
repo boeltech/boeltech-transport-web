@@ -151,12 +151,20 @@ function RegisterPaymentSheetSession({
   // Si la selección deja de incluir un acceso reactivable, la casilla deja de aplicar.
   const reactivateOn = reactivate && reactivatable.length > 0;
 
+  // Toast de éxito: «Se reactivó el acceso a Tlamx» (producto, como la casilla), no un conteo de suscripciones.
+  const reactivatedNames = (ids: readonly string[]) => {
+    const subs = (account?.subscriptions ?? []).filter((s) => ids.includes(s.id));
+    return subs.length === ids.length ? joinProducts([...new Set(subs.map((s) => product(s.productCode).name))]) : null;
+  };
+
   const mutation = useRecordAccountPayment({
     onSuccess: (result) => {
       toast({
         title: copy.success(result.invoiceIds.length),
         description:
-          result.reactivatedTenantIds.length > 0 ? copy.successReactivated(result.reactivatedTenantIds.length) : undefined,
+          result.reactivatedTenantIds.length > 0
+            ? copy.successReactivated(reactivatedNames(result.reactivatedTenantIds))
+            : undefined,
         variant: "success",
       });
       onOpenChange(false);
@@ -283,6 +291,7 @@ function RegisterPaymentSheetSession({
               className="ops-font-mono"
               inputMode="decimal"
               value={amountShown}
+              error={Boolean(show(errors.amount))}
               aria-invalid={Boolean(show(errors.amount))}
               aria-describedby={`${uid}-amount-hint`}
               onChange={(e) => {
@@ -306,6 +315,7 @@ function RegisterPaymentSheetSession({
               className="ops-font-mono"
               max={today}
               value={paidDate}
+              error={Boolean(show(errors.paidAt))}
               aria-invalid={Boolean(show(errors.paidAt))}
               onChange={(e) => setPaidDate(e.target.value)}
             />
@@ -336,10 +346,11 @@ function RegisterPaymentSheetSession({
           </OpsLabel>
           <OpsInput
             id={`${uid}-ref`}
-            className="ops-font-mono"
+            className={method === "spei" ? "ops-font-mono" : undefined}
             placeholder={ref.placeholder}
             value={reference}
             maxLength={method === "spei" ? 40 : 500}
+            error={Boolean(show(errors.reference))}
             aria-invalid={Boolean(show(errors.reference))}
             aria-describedby={`${uid}-ref-hint`}
             onChange={(e) => setReference(e.target.value)}
@@ -395,10 +406,16 @@ function RegisterPaymentSheetSession({
       <OpsSheetContent
         className="ops-pay-sheet overflow-y-auto"
         onFocusOutside={(e) => e.preventDefault()}
+        onOpenAutoFocus={(e) => {
+          // Al abrir, los cobros aún cargan y el primer foco caía en «Cancelar» (anillo visible sin haber
+          // usado el teclado). El foco va a la hoja; Tab entra al primer cobro.
+          e.preventDefault();
+          (e.currentTarget as HTMLElement | null)?.focus();
+        }}
         data-testid="ops-register-payment-sheet"
       >
         <OpsSheetHeader>
-          <OpsSheetTitle>{copy.title}</OpsSheetTitle>
+          <OpsSheetTitle className="ops-pay-title">{copy.title}</OpsSheetTitle>
           <OpsSheetDescription>{copy.subtitle(name, account?.rfc ?? null)}</OpsSheetDescription>
         </OpsSheetHeader>
         {body}
