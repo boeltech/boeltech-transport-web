@@ -791,8 +791,56 @@ export interface MarkPlatformSaasInvoicePaidPayload {
   amountCents?: number;
 }
 
+/** Motivos F11 / SDD §6.4 (POST …/void). */
+export const VOID_SAAS_INVOICE_REASON_CODES = [
+  "amount_error",
+  "data_error",
+  "service_not_provided",
+  "duplicate",
+  "other",
+] as const;
+export type VoidSaasInvoiceReasonCode =
+  (typeof VOID_SAAS_INVOICE_REASON_CODES)[number];
+
+/** Códigos de error que exigen `replacement.items` si hay I stamped. */
+export const VOID_SAAS_INVOICE_ERROR_REASON_CODES = [
+  "amount_error",
+  "data_error",
+  "duplicate",
+  "other",
+] as const satisfies readonly VoidSaasInvoiceReasonCode[];
+
+export function isVoidSaasInvoiceErrorReason(
+  code: string,
+): code is (typeof VOID_SAAS_INVOICE_ERROR_REASON_CODES)[number] {
+  return (VOID_SAAS_INVOICE_ERROR_REASON_CODES as readonly string[]).includes(
+    code,
+  );
+}
+
+export const VOID_SAAS_INVOICE_ITEM_KINDS = [
+  "subscription",
+  "module",
+  "overage",
+  "stamp_pack",
+  "adjustment",
+] as const;
+export type VoidSaasInvoiceItemKind =
+  (typeof VOID_SAAS_INVOICE_ITEM_KINDS)[number];
+
+export interface VoidSaasInvoiceReplacementItem {
+  kind: VoidSaasInvoiceItemKind;
+  code?: string | null;
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+  totalCents?: number;
+}
+
 export interface VoidPlatformSaasInvoicePayload {
+  voidReasonCode: VoidSaasInvoiceReasonCode;
   voidReason?: string | null;
+  replacement?: { items: VoidSaasInvoiceReplacementItem[] };
 }
 
 /** Preview row from GET /platform/billing/reconciliation (format=json). */

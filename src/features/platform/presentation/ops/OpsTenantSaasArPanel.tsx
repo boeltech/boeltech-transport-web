@@ -28,7 +28,7 @@ import { formatDate } from "@shared/utils/dateUtils";
 import { OpsIssueSaasInvoiceSheet } from "./OpsIssueSaasInvoiceSheet";
 import { OpsMarkSaasInvoicePaidSheet } from "./OpsMarkSaasInvoicePaidSheet";
 import { OpsChargeSaasInvoiceStripeSheet } from "./OpsChargeSaasInvoiceStripeSheet";
-import { OpsVoidSaasInvoiceDialog } from "./OpsVoidSaasInvoiceDialog";
+import { OpsVoidSaasInvoiceSheet } from "./OpsVoidSaasInvoiceSheet";
 import { resolveAutoChargeChip } from "../utils/autoChargeChip";
 import { OpsArRowActions } from "./OpsArRowActions";
 import {
@@ -455,8 +455,9 @@ export function OpsTenantSaasArPanel({
         }}
         onGatewayUnavailable={() => setStripeGatewayDown(true)}
       />
-      <OpsVoidSaasInvoiceDialog
+      <OpsVoidSaasInvoiceSheet
         invoice={voidInvoice}
+        accountLabel={tenantLabel ?? null}
         open={!!voidInvoice}
         onOpenChange={(open) => {
           if (!open) setVoidInvoice(null);

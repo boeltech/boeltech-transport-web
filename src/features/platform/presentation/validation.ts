@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  VOID_SAAS_INVOICE_ITEM_KINDS,
+  VOID_SAAS_INVOICE_REASON_CODES,
+} from "../domain/entities";
 import { platformCopy } from "./copy/platformCopy";
 
 const createValidation = platformCopy.tenants.create.validation;
@@ -214,8 +218,40 @@ export type MarkSaasInvoicePaidFormData = z.infer<
   typeof markSaasInvoicePaidSchema
 >;
 
-export const voidSaasInvoiceSchema = z.object({
-  voidReason: z.string().max(2000).optional(),
+export const voidSaasInvoiceReplacementItemSchema = z.object({
+  kind: z.enum(VOID_SAAS_INVOICE_ITEM_KINDS),
+  code: z.string().max(64).optional().nullable(),
+  description: z.string().trim().min(1, "Describe el concepto").max(500),
+  quantity: z.number().positive("Cantidad mayor a 0"),
+  unitPriceCents: z
+    .number()
+    .int("Precio en centavos enteros")
+    .nonnegative("Precio no negativo"),
+  totalCents: z.number().int().positive().optional(),
 });
+
+export const voidSaasInvoiceSchema = z
+  .object({
+    voidReasonCode: z.enum(VOID_SAAS_INVOICE_REASON_CODES, {
+      message: "Elige un motivo",
+    }),
+    voidReason: z.string().max(2000).optional(),
+    confirmed: z.boolean().refine((value) => value === true, {
+      message: "Confirma que entiendes que el cobro no se puede recuperar",
+    }),
+    replacementItems: z.array(voidSaasInvoiceReplacementItemSchema).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.voidReasonCode === "other" &&
+      !(data.voidReason && data.voidReason.trim().length > 0)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["voidReason"],
+        message: "El detalle es obligatorio si eliges Otro",
+      });
+    }
+  });
 
 export type VoidSaasInvoiceFormData = z.infer<typeof voidSaasInvoiceSchema>;

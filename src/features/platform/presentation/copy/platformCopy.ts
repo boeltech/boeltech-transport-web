@@ -1421,15 +1421,75 @@ export const platformCopy = {
       error: "No se pudo registrar el pago",
     },
     void: {
-      title: "Anular cobro",
-      description:
-        "El cobro anulado deja de contar como pendiente y podrás emitir otro del mismo mes.",
-      reason: "Motivo (opcional)",
+      title: (folio: string | null | undefined) =>
+        folio ? `Anular el cobro ${folio}` : "Anular el cobro",
+      whoLine: (
+        account: string | null | undefined,
+        amount: string,
+        period: string,
+      ) =>
+        [account?.trim() || null, amount, period].filter(Boolean).join(" · "),
+      changesLabel: "Qué cambia",
+      keepsLabel: "Qué no cambia",
+      changes: {
+        voided: "El cobro pasa a Anulado y deja de contar en Por cobrar.",
+        stripeStops: "Stripe deja de reintentar el cargo.",
+        discardPending:
+          "Si había una factura pendiente de timbrar, se descarta (sin cancelación ante el SAT).",
+        cancelSubstitute:
+          "Su factura timbrada se cancela ante el SAT y queda sustituida por la del cobro corregido.",
+        cancelNoOp:
+          "Su factura timbrada se cancela ante el SAT con motivo 03 (operación no realizada), sin sustituto.",
+      },
+      keeps: [
+        "El historial del cobro, sus intentos de pago y el XML de la factura cancelada (si aplica).",
+        "El acceso de la cuenta.",
+      ],
+      irreversibleTitle: "No se puede deshacer",
+      irreversibleText:
+        "Un cobro anulado no vuelve a Pendiente; para cobrar hay que emitir uno nuevo.",
+      irreversibleOverThreshold:
+        " Por ser más de $1,000, el SAT pide que el cliente acepte la cancelación: la factura sigue vigente hasta que acepte o pasen 72 h.",
+      reason: "Motivo",
+      reasonAuditHint: "queda en Auditoría",
+      reasonCodes: {
+        amount_error: "Error en el monto · se emite el cobro corregido",
+        data_error: "Error en los datos · se emite el cobro corregido",
+        service_not_provided: "El servicio no se dio",
+        duplicate: "Duplicado · se emite el cobro corregido",
+        other: "Otro",
+      },
+      detail: "Detalle",
+      detailPlaceholder: "Detalle (obligatorio si eliges Otro)",
+      satHint01:
+        "Ante el SAT: 01 · con errores, sustituida por la factura del cobro corregido (se emite al confirmar).",
+      satHint03:
+        "Ante el SAT: 03 · no se llevó a cabo la operación (sin factura sustituta).",
+      confirmCheck: "Entiendo que este cobro no se puede recuperar.",
       cancel: "Cancelar",
-      confirm: "Anular cobro",
-      cancelling: "Anulando…",
+      submit: (folio: string | null | undefined) =>
+        folio ? `Anular ${folio}` : "Anular cobro",
+      submitting: "Anulando…",
       success: "Cobro anulado",
       error: "No se pudo anular el cobro",
+      hasStampedPayments:
+        "Este cobro ya tiene pagos o complementos timbrados. No se puede anular: registra una devolución y una nota de crédito.",
+      replacement: {
+        title: "Cobro corregido",
+        hint: "Se emite al confirmar y sustituye la factura ante el SAT (relación 04 → cancelación 01).",
+        kind: "Tipo",
+        kinds: {
+          subscription: "Suscripción",
+          module: "Módulo",
+          overage: "Excedente",
+          stamp_pack: "Paquete de timbres",
+          adjustment: "Ajuste",
+        },
+        description: "Descripción",
+        quantity: "Cantidad",
+        unitPriceCents: "Precio unitario (centavos)",
+        required: "Indica el concepto del cobro corregido",
+      },
     },
   },
   roles: {

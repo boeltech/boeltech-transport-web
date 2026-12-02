@@ -42,7 +42,7 @@ import { OpsMarkSaasInvoicePaidSheet } from "./OpsMarkSaasInvoicePaidSheet";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsChargeSaasInvoiceStripeSheet } from "./OpsChargeSaasInvoiceStripeSheet";
 import { OpsSaasCfdiSheet } from "./OpsSaasCfdiSheet";
-import { OpsVoidSaasInvoiceDialog } from "./OpsVoidSaasInvoiceDialog";
+import { OpsVoidSaasInvoiceSheet } from "./OpsVoidSaasInvoiceSheet";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
 import { OpsTableSkeleton } from "./patterns/OpsTableSkeleton";
 import { OpsAlert } from "./ui/OpsAlert";
@@ -954,8 +954,11 @@ export function PlatformCobranzaPage() {
         }}
         onGatewayUnavailable={() => setStripeGatewayDown(true)}
       />
-      <OpsVoidSaasInvoiceDialog
+      <OpsVoidSaasInvoiceSheet
         invoice={voidRow}
+        folio={voidRow?.folio ?? null}
+        cfdiStatusView={voidRow?.cfdi?.statusView ?? null}
+        accountLabel={voidRow?.account?.name ?? voidRow?.tenantName ?? null}
         open={!!voidRow}
         onOpenChange={(o) => {
           if (!o) setVoidRow(null);

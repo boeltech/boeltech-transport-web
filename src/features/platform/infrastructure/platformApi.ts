@@ -911,13 +911,32 @@ export const platformApi = {
   voidSaasInvoice: async (
     tenantId: string,
     invoiceId: string,
-    payload?: VoidPlatformSaasInvoicePayload,
+    payload: VoidPlatformSaasInvoicePayload,
   ): Promise<PlatformSaasInvoiceDetail> => {
     const response = await apiClient.post<
       ApiSingleResponse<ApiPlatformSaasInvoiceDetail>
     >(
       `${BASE}/tenants/${tenantId}/saas-invoices/${invoiceId}/void`,
-      { void_reason: payload?.voidReason ?? null },
+      {
+        void_reason_code: payload.voidReasonCode,
+        void_reason: payload.voidReason?.trim() || null,
+        ...(payload.replacement?.items?.length
+          ? {
+              replacement: {
+                items: payload.replacement.items.map((item) => ({
+                  kind: item.kind,
+                  code: item.code ?? null,
+                  description: item.description,
+                  quantity: item.quantity,
+                  unit_price_cents: item.unitPriceCents,
+                  ...(item.totalCents != null
+                    ? { total_cents: item.totalCents }
+                    : {}),
+                })),
+              },
+            }
+          : {}),
+      },
       { authScope: "platform" },
     );
     return mapPlatformSaasInvoiceDetail(response.data);

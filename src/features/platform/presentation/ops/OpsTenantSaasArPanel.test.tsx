@@ -66,8 +66,8 @@ vi.mock("./OpsMarkSaasInvoicePaidSheet", () => ({
 vi.mock("./OpsChargeSaasInvoiceStripeSheet", () => ({
   OpsChargeSaasInvoiceStripeSheet: () => null,
 }));
-vi.mock("./OpsVoidSaasInvoiceDialog", () => ({
-  OpsVoidSaasInvoiceDialog: () => null,
+vi.mock("./OpsVoidSaasInvoiceSheet", () => ({
+  OpsVoidSaasInvoiceSheet: () => null,
 }));
 
 function renderPanel() {

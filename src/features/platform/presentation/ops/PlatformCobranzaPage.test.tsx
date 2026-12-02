@@ -56,8 +56,8 @@ vi.mock("./OpsChargeSaasInvoiceStripeSheet", () => ({
   OpsChargeSaasInvoiceStripeSheet: ({ open, invoice }: { open: boolean; invoice: { id: string } | null }) =>
     open ? <div data-testid="charge-sheet">{invoice?.id}</div> : null,
 }));
-vi.mock("./OpsVoidSaasInvoiceDialog", () => ({
-  OpsVoidSaasInvoiceDialog: ({ open, invoice }: { open: boolean; invoice: { id: string } | null }) =>
+vi.mock("./OpsVoidSaasInvoiceSheet", () => ({
+  OpsVoidSaasInvoiceSheet: ({ open, invoice }: { open: boolean; invoice: { id: string } | null }) =>
     open ? <div data-testid="void-dialog">{invoice?.id}</div> : null,
 }));
 vi.mock("./OpsIssueSaasInvoiceSheet", () => ({
@@ -153,6 +153,7 @@ const COUNTS: PlatformArCounts = {
   exceptionsDetail: { autoCharge: 2, issuance: 1, issuancePeriodKey: "2026-10" },
   paid: 24,
   all: 30,
+  cfdiAttention: 2,
 };
 
 const AGING: PlatformArAging = {
@@ -184,6 +185,13 @@ const CLOSE: PlatformArCloseSummary = {
   autoCharge: { charged: 24, chargedCents: 2705000, failed: 1, requiresAction: 1, processing: 1 },
   manual: { open: 1, openCents: 348000, accounts: [{ id: "acc-fr", name: "Fletes Rápidos del Norte" }] },
   carryOverOverdue: { invoices: 2, cents: 824000, accounts: 1 },
+  invoicing: {
+    cash: 20,
+    credit: 8,
+    attention: 2,
+    repPending: 1,
+    repDeadline: "2026-12-05",
+  },
 };
 
 function setData(rows = ROWS) {

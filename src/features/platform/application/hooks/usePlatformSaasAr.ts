@@ -250,7 +250,7 @@ export const useVoidSaasInvoice = (
       {
         tenantId: string;
         invoiceId: string;
-        payload?: VoidPlatformSaasInvoicePayload;
+        payload: VoidPlatformSaasInvoicePayload;
       }
     >,
     "mutationFn"
