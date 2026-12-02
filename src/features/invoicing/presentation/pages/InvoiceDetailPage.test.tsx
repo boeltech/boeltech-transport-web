@@ -14,6 +14,30 @@ import { InvoiceDetailPage } from "./InvoiceDetailPage";
 const useInvoiceMock = vi.fn();
 const refetchMock = vi.fn();
 const retryRepMock = vi.fn();
+const useStampingReadinessMock = vi.fn(() => ({
+  data: {
+    preparation: {
+      identity: "ready" as const,
+      certificate: "ready" as const,
+      certificateDaysRemaining: 120,
+      numbering: "ready" as const,
+      finkokEmitter: "ready" as const,
+      pacPing: "ok" as const,
+    },
+    stamps: {
+      included: 420,
+      used: 10,
+      overage: 0,
+      prepaidRemaining: 0,
+      periodEnd: "2026-12-31",
+      blocksStamping: false,
+    },
+    canStamp: true,
+    blockReasons: [] as string[],
+  },
+  isLoading: false,
+  isError: false,
+}));
 
 vi.mock("@features/invoicing/application", () => ({
   useInvoice: (...args: unknown[]) => useInvoiceMock(...args),
@@ -28,6 +52,12 @@ vi.mock("@features/invoicing/application", () => ({
     isPending: false,
   }),
   downloadCancellationReceiptFile: vi.fn(),
+  useStampingReadiness: (...args: unknown[]) =>
+    useStampingReadinessMock(...args),
+}));
+
+vi.mock("@features/finance/presentation/components/StampingReadinessAlert", () => ({
+  StampingReadinessAlert: () => null,
 }));
 
 vi.mock("@features/finance/application", () => ({
@@ -202,10 +232,11 @@ function renderPage(
   );
 }
 
-/** Scope to the tip card — FilesReady also uses «Entendido». */
-function followThroughCard() {
-  const title = screen.getByText("Siguiente paso");
-  return within(title.parentElement as HTMLElement);
+/** Scope al card «Qué sigue» (DetailAlertCard sin role=alert). */
+function whatNextCard() {
+  const title = screen.getByText(invoicingCopy.detail.whatNext.sendTitle);
+  const card = title.closest(".min-w-0")?.parentElement ?? title.parentElement;
+  return within(card as HTMLElement);
 }
 
 describe("InvoiceDetailPage", () => {
@@ -220,6 +251,30 @@ describe("InvoiceDetailPage", () => {
     );
     refetchMock.mockResolvedValue(undefined);
     useTripMock.mockReturnValue({ data: undefined });
+    useStampingReadinessMock.mockReturnValue({
+      data: {
+        preparation: {
+          identity: "ready",
+          certificate: "ready",
+          certificateDaysRemaining: 120,
+          numbering: "ready",
+          finkokEmitter: "ready",
+          pacPing: "ok",
+        },
+        stamps: {
+          included: 420,
+          used: 10,
+          overage: 0,
+          prepaidRemaining: 0,
+          periodEnd: "2026-12-31",
+          blocksStamping: false,
+        },
+        canStamp: true,
+        blockReasons: [],
+      },
+      isLoading: false,
+      isError: false,
+    });
     useInvoiceMock.mockReturnValue({
       data: buildInvoice(),
       isLoading: false,
@@ -286,8 +341,12 @@ describe("InvoiceDetailPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("accountant on stamped invoice sees stable SAT hole without trip banners", () => {
+  it("accountant on stamped invoice sees Qué sigue · Enviar without trip banners", () => {
     mockUseRole.mockReturnValue("accountant");
+    mockHasPermission.mockImplementation(
+      (resource?: string, action?: string) =>
+        resource === "finance" && action === "read",
+    );
     useInvoiceMock.mockReturnValue({
       data: buildInvoice({ status: "stamped" }),
       isLoading: false,
@@ -299,10 +358,58 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.getByText(invoicingCopy.detail.hint.satHoleTitle),
+      screen.getByText(invoicingCopy.detail.whatNext.sendTitle),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(invoicingCopy.detail.hint.satHoleBody),
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.whatNext.sendCta,
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("R9: borrador con readiness bloqueante muestra Qué sigue · No puedes timbrar", () => {
+    mockUseRole.mockReturnValue("accountant");
+    mockHasPermission.mockImplementation(
+      (resource?: string, action?: string) =>
+        resource === "finance" && action === "read",
+    );
+    useStampingReadinessMock.mockReturnValue({
+      data: {
+        preparation: {
+          identity: "ready",
+          certificate: "expired",
+          certificateDaysRemaining: 0,
+          numbering: "ready",
+          finkokEmitter: "ready",
+          pacPing: "ok",
+        },
+        stamps: null,
+        canStamp: false,
+        blockReasons: ["certificate_expired"],
+      },
+      isLoading: false,
+      isError: false,
+    });
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        status: "draft",
+        stampedAt: null,
+        cfdiUuid: null,
+        lastStampError: null,
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+
+    renderPage();
+
+    expect(
+      screen.getByText(invoicingCopy.detail.whatNext.stampBlockedTitle),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(invoicingCopy.detail.whatNext.stampBlockedOwnerHint),
     ).toBeInTheDocument();
   });
 
@@ -314,13 +421,17 @@ describe("InvoiceDetailPage", () => {
     expect(screen.getByText("$0.00")).toBeInTheDocument();
   });
 
-  it("shows situation subtitle with client and issuer without UUID above the fold", () => {
+  it("shows situation subtitle with client and issuer without UUID above the fold", async () => {
+    const user = userEvent.setup();
     renderPage();
 
     expect(screen.getByText(/Cliente · XAXX010101000/i)).toBeInTheDocument();
     expect(screen.getByText(/Factura de Emisor/i)).toBeInTheDocument();
     expect(screen.queryByText(/c9b54a4b-c44f-4fd6-afeb-a6889f4ad073/i)).not.toBeInTheDocument();
-    expect(screen.getByTestId("fiscal-dossier")).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("tab", { name: invoicingCopy.detail.tabs.expediente }),
+    );
+    expect(screen.getByTestId("fiscal-dossier-body")).toBeInTheDocument();
   });
 
   it("shows Flete badge for primary billing scope", () => {
@@ -352,7 +463,7 @@ describe("InvoiceDetailPage", () => {
     expect(screen.getAllByText("Flete").length).toBeGreaterThan(0);
   });
 
-  it("shows substitution alert for active substitute when original already cancelled", () => {
+  it("sustituta con original ya cancelado: sin banner de reintento; Qué sigue · Enviar", () => {
     useInvoiceMock.mockImplementation((id: string) => {
       if (id === "parent-inv-1") {
         return {
@@ -379,12 +490,11 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.getByText(/Esta factura sustituye a/i),
+      screen.queryByText(invoicingCopy.detail.whatNext.resumeCancelTitle),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(invoicingCopy.detail.whatNext.sendTitle),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /la factura original/i })).toHaveAttribute(
-      "href",
-      "/invoices/parent-inv-1",
-    );
   });
 
   it("A-54: shows substitution-cancel-pending banner and hides mid-trip Sustituir", async () => {
@@ -435,9 +545,7 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.getByText(
-        invoicingCopy.detail.hint.substitutionCancelPendingTitle,
-      ),
+      screen.getByText(invoicingCopy.detail.whatNext.resumeCancelTitle),
     ).toBeInTheDocument();
     expect(
       screen.queryByText("Revisión de facturación pendiente"),
@@ -447,7 +555,7 @@ describe("InvoiceDetailPage", () => {
     ).not.toBeInTheDocument();
 
     const resumeBtn = screen.getByRole("button", {
-      name: invoicingCopy.detail.hint.substitutionCancelPendingCta,
+      name: invoicingCopy.detail.whatNext.resumeCancelCta,
     });
     expect(resumeBtn).toBeInTheDocument();
     const actions = screen.getByTestId("invoice-actions");
@@ -502,39 +610,24 @@ describe("InvoiceDetailPage", () => {
       refetch: refetchMock,
     });
 
-    const user = userEvent.setup();
     renderPage();
 
     expect(
-      screen.getAllByText(
-        invoicingCopy.detail.hint.substitutionCancelPendingWaitingTitle,
-      ).length,
-    ).toBeGreaterThanOrEqual(1);
-    expect(
-      screen.getByText(
-        invoicingCopy.detail.hint.substitutionCancelPendingBodyOriginalWaiting,
-      ),
+      screen.getByText(invoicingCopy.detail.whatNext.consultSatTitle),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(
-        invoicingCopy.detail.hint.cancellationPendingBannerBody,
-      ),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", {
+        name: invoicingCopy.detail.whatNext.consultSatCta,
+      }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", {
-        name: invoicingCopy.detail.hint.substitutionCancelPendingCta,
+        name: invoicingCopy.detail.whatNext.resumeCancelCta,
       }),
     ).not.toBeInTheDocument();
-
-    const updateBtn = screen.getByRole("button", {
-      name: invoicingCopy.detail.hint.substitutionCancelPendingCtaUpdate,
-    });
-    const actions = screen.getByTestId("invoice-actions");
-    await user.click(updateBtn);
-    expect(actions).toHaveAttribute("data-open-resume-cancel", "1");
   });
 
-  it("A-73 requesting: CTA disabled with waiting helper", () => {
+  it("A-73 requesting: Qué sigue · Reintentar cancelación (toolbar mock)", () => {
     mockUseRole.mockReturnValue("manager");
     mockHasPermission.mockImplementation(
       (_module?: string, action?: string) =>
@@ -559,14 +652,13 @@ describe("InvoiceDetailPage", () => {
 
     renderPage();
 
-    const resumeBtn = screen.getByRole("button", {
-      name: invoicingCopy.detail.hint.substitutionCancelPendingCta,
-    });
-    expect(resumeBtn).toBeDisabled();
     expect(
-      screen.getByText(
-        invoicingCopy.detail.hint.substitutionCancelPendingRequestingHelper,
-      ),
+      screen.getByText(invoicingCopy.detail.whatNext.resumeCancelTitle),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: invoicingCopy.detail.whatNext.resumeCancelCta,
+      }),
     ).toBeInTheDocument();
   });
 
@@ -629,14 +721,10 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.getByText(
-        invoicingCopy.detail.hint.substitutionCancelPendingTitle,
-      ),
+      screen.getByText(invoicingCopy.detail.whatNext.resumeCancelTitle),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        invoicingCopy.detail.hint.substitutionCancelPendingBodySubstitute,
-      ),
+      screen.getByText(invoicingCopy.detail.whatNext.resumeCancelBodySubstitute),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", {
@@ -672,22 +760,18 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.getByText(
-        invoicingCopy.detail.hint.substitutionCancelPendingTitle,
-      ),
+      screen.getByText(invoicingCopy.detail.whatNext.resumeCancelTitle),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        invoicingCopy.detail.hint.substitutionCancelPendingAskManagerBody,
-      ),
+      screen.getByText(invoicingCopy.detail.whatNext.ownerHintAdminManager),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", {
-        name: invoicingCopy.detail.hint.substitutionCancelPendingCta,
+        name: invoicingCopy.detail.whatNext.resumeCancelCta,
       }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText(invoicingCopy.detail.hint.satHoleTitle),
+      screen.queryByText(invoicingCopy.detail.whatNext.sendTitle),
     ).not.toBeInTheDocument();
   });
 
@@ -745,61 +829,66 @@ describe("InvoiceDetailPage", () => {
     expect(screen.getByText("Factura no encontrada")).toBeInTheDocument();
   });
 
-  it("shows send follow-through without module links", () => {
+  it("Qué sigue · Enviar sin enlaces a módulos (R13)", () => {
     mockHasPermission.mockImplementation(
       (resource?: string, action?: string) =>
-        resource === "invoices" && action === "execute",
+        (resource === "invoices" && action === "execute") ||
+        (resource === "finance" && action === "read"),
     );
     renderPage();
 
-    expect(screen.getByText("Siguiente paso")).toBeInTheDocument();
     expect(
-      screen.getByText(invoicingCopy.detail.hint.followThroughSend),
+      screen.getByText(invoicingCopy.detail.whatNext.sendTitle),
     ).toBeInTheDocument();
     expect(
-      followThroughCard().getByRole("button", {
-        name: invoicingCopy.detail.hint.followThroughDismiss,
-      }),
+      screen.getByText(invoicingCopy.detail.whatNext.sendBody),
     ).toBeInTheDocument();
     expect(
-      followThroughCard().queryByRole("button", {
-        name: invoicingCopy.detail.actions.registerPayment,
+      whatNextCard().getByRole("button", {
+        name: invoicingCopy.detail.whatNext.sendCta,
       }),
-    ).not.toBeInTheDocument();
+    ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Ir a Envíos/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Ir a Cobros/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/complemento de pagos/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Cartera/i)).not.toBeInTheDocument();
   });
 
-  it("manager follow-through usa el mismo tip de correo", () => {
+  it("manager ve el mismo Qué sigue · Enviar", () => {
     mockUseRole.mockReturnValue("manager");
     mockHasPermission.mockImplementation(
       (resource?: string, action?: string) =>
-        resource === "invoices" && action === "execute",
+        (resource === "invoices" && action === "execute") ||
+        (resource === "finance" && action === "read"),
     );
     renderPage();
 
     expect(
-      screen.getByText(invoicingCopy.detail.hint.followThroughSend),
+      screen.getByText(invoicingCopy.detail.whatNext.sendTitle),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Ir a Envíos/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Por facturar/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/emitir/i)).not.toBeInTheDocument();
   });
 
-  it("sin permiso execute no muestra el tip de correo", () => {
-    mockHasPermission.mockReturnValue(false);
+  it("sin permiso execute: Qué sigue · Enviar sin CTA", () => {
+    mockHasPermission.mockImplementation(
+      (resource?: string, action?: string) =>
+        resource === "finance" && action === "read",
+    );
     renderPage();
 
-    expect(screen.queryByText("Siguiente paso")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(invoicingCopy.detail.whatNext.sendTitle),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.whatNext.sendCta,
+      }),
+    ).not.toBeInTheDocument();
   });
 
-  it("follow-through Enviar en action incrementa openSendRequestKey del toolbar", async () => {
+  it("Qué sigue Enviar incrementa openSendRequestKey del toolbar", async () => {
     const user = userEvent.setup();
     mockHasPermission.mockImplementation(
       (resource?: string, action?: string) =>
-        resource === "invoices" && action === "execute",
+        (resource === "invoices" && action === "execute") ||
+        (resource === "finance" && action === "read"),
     );
     renderPage();
 
@@ -807,18 +896,19 @@ describe("InvoiceDetailPage", () => {
     expect(actions).toHaveAttribute("data-open-send", "0");
 
     await user.click(
-      followThroughCard().getByRole("button", {
-        name: invoicingCopy.detail.actions.sendByEmail,
+      whatNextCard().getByRole("button", {
+        name: invoicingCopy.detail.whatNext.sendCta,
       }),
     );
 
     expect(actions).toHaveAttribute("data-open-send", "1");
   });
 
-  it("timbrada con saldo: tip solo correo, sin Registrar cobro en el banner", () => {
+  it("timbrada con saldo: Qué sigue prioriza Enviar sobre cobro", () => {
     mockHasPermission.mockImplementation(
       (resource?: string, action?: string) =>
-        resource === "invoices" && action === "execute",
+        (resource === "invoices" && action === "execute") ||
+        (resource === "finance" && action === "read"),
     );
     useInvoiceMock.mockReturnValue({
       data: buildInvoice({
@@ -835,23 +925,16 @@ describe("InvoiceDetailPage", () => {
 
     renderPage();
 
-    expect(screen.getByText("Siguiente paso")).toBeInTheDocument();
     expect(
-      screen.getByText(invoicingCopy.detail.hint.followThroughSend),
+      screen.getByText(invoicingCopy.detail.whatNext.sendTitle),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", {
-        name: invoicingCopy.detail.actions.registerPayment,
-      }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/^1\./)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^2\./)).not.toBeInTheDocument();
   });
 
-  it("timbrada ya enviada con saldo: sin tip", () => {
+  it("timbrada ya enviada con saldo: Qué sigue · Registrar cobro", () => {
     mockHasPermission.mockImplementation(
       (resource?: string, action?: string) =>
-        resource === "invoices" && action === "execute",
+        (resource === "invoices" && action === "execute") ||
+        (resource === "finance" && action === "read"),
     );
     useInvoiceMock.mockReturnValue({
       data: buildInvoice({
@@ -868,56 +951,130 @@ describe("InvoiceDetailPage", () => {
 
     renderPage();
 
-    expect(screen.queryByText("Siguiente paso")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(invoicingCopy.detail.whatNext.collectTitle),
+    ).toBeInTheDocument();
   });
 
-  it("Entendido oculta el tip al recargar la misma factura; otra factura lo muestra", async () => {
-    const user = userEvent.setup();
-    mockHasPermission.mockImplementation(
-      (resource?: string, action?: string) =>
-        resource === "invoices" && action === "execute",
-    );
-    const first = renderPage("inv-1");
+  it("tabs Resumen · Cobros · Expediente · Historial (staff)", () => {
+    renderPage();
+    expect(
+      screen.getByRole("tab", { name: invoicingCopy.detail.tabs.summary }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: invoicingCopy.detail.tabs.cobros }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: invoicingCopy.detail.tabs.expediente }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: invoicingCopy.detail.tabs.historial }),
+    ).toBeInTheDocument();
+  });
 
-    await user.click(
-      followThroughCard().getByRole("button", {
-        name: invoicingCopy.detail.hint.followThroughDismiss,
-      }),
-    );
-    expect(screen.queryByText("Siguiente paso")).not.toBeInTheDocument();
-
-    first.unmount();
-    const second = renderPage("inv-1");
-    expect(screen.queryByText("Siguiente paso")).not.toBeInTheDocument();
-
-    second.unmount();
+  it("R4: panel de error de timbrado en borrador", () => {
     useInvoiceMock.mockReturnValue({
-      data: buildInvoice({ id: "inv-2" }),
+      data: buildInvoice({
+        status: "draft",
+        stampedAt: null,
+        cfdiUuid: null,
+        lastStampError: {
+          code: "CP140",
+          message: "CP inválido",
+          pacCode: "301",
+          hint: "Corrige el CP del destino",
+          at: "2026-11-01T10:00:00.000Z",
+          fieldRef: { kind: "stop", stopId: "stop-1" },
+        },
+        stampAttempts: [
+          {
+            id: "att-1",
+            attemptedAt: "2026-11-01T10:00:00.000Z",
+            attemptedBy: "u1",
+            attemptedByName: "Rosa",
+            outcome: "rejected",
+            satCode: "CP140",
+            pacCode: "301",
+            pacMessage: "raw",
+            fieldRef: { kind: "stop", stopId: "stop-1" },
+          },
+        ],
+      }),
       isLoading: false,
       isError: false,
       error: null,
       refetch: refetchMock,
     });
-    renderPage("inv-2");
-    expect(screen.getByText("Siguiente paso")).toBeInTheDocument();
+
+    renderPage();
+
+    expect(
+      screen.getByText(invoicingCopy.detail.stampError.panelTitle),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(invoicingCopy.detail.stampError.noStampCost),
+    ).toBeInTheDocument();
   });
 
-  it("portal no muestra tip de correo", () => {
+  it("R5: Historial muestra timeline con fuente", async () => {
+    const user = userEvent.setup();
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        timeline: [
+          {
+            type: "stamped",
+            at: "2026-06-01T12:05:00.000Z",
+            by: null,
+            byName: null,
+          },
+          {
+            type: "draft_created",
+            at: "2026-06-01T12:00:00.000Z",
+            by: "user-1",
+            byName: "Admin",
+          },
+        ],
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+
+    renderPage();
+    await user.click(
+      screen.getByRole("tab", { name: invoicingCopy.detail.tabs.historial }),
+    );
+    expect(
+      screen.getByText(invoicingCopy.detail.timeline.stamped),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(invoicingCopy.detail.timeline.draftCreated),
+    ).toBeInTheDocument();
+  });
+
+  it("portal no muestra tip de correo ni Historial", () => {
     mockUseRole.mockReturnValue("client");
     mockHasPermission.mockImplementation(
       (resource?: string, action?: string) =>
         resource === "invoices" && action === "execute",
     );
     renderPage();
+    expect(
+      screen.queryByRole("tab", { name: invoicingCopy.detail.tabs.historial }),
+    ).not.toBeInTheDocument();
 
-    expect(screen.queryByText("Siguiente paso")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(invoicingCopy.detail.whatNext.sendTitle),
+    ).not.toBeInTheDocument();
   });
 
-  it("auto-dispatch failed: alert crítico sin tip suave apilado", async () => {
+  it("auto-dispatch failed: badge + Qué sigue · Enviar (sin alert apilado)", async () => {
     const user = userEvent.setup();
     mockHasPermission.mockImplementation(
       (resource?: string, action?: string) =>
-        resource === "invoices" && action === "execute",
+        (resource === "invoices" && action === "execute") ||
+        (resource === "finance" && action === "read"),
     );
     useInvoiceMock.mockReturnValue({
       data: buildInvoice({
@@ -937,21 +1094,19 @@ describe("InvoiceDetailPage", () => {
 
     renderPage();
 
+    expect(screen.getByText(/Envío auto falló/i)).toBeInTheDocument();
     expect(
-      screen.getByText(invoicingCopy.send.autoDispatchFailedTitle),
+      screen.queryByText(invoicingCopy.send.autoDispatchFailedTitle),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(invoicingCopy.detail.whatNext.sendTitle),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Siguiente paso")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("link", {
-        name: invoicingCopy.send.autoDispatchFailedLink,
-      }),
-    ).toHaveAttribute("href", "/finance/dispatch/run-99");
 
     const actions = screen.getByTestId("invoice-actions");
     expect(actions).toHaveAttribute("data-open-send", "0");
     await user.click(
       screen.getByRole("button", {
-        name: invoicingCopy.detail.actions.sendByEmail,
+        name: invoicingCopy.detail.whatNext.sendCta,
       }),
     );
     expect(actions).toHaveAttribute("data-open-send", "1");
@@ -959,6 +1114,11 @@ describe("InvoiceDetailPage", () => {
 
   it("shows fiscal attention banner with textual Sustituir link for manager", () => {
     mockUseRole.mockReturnValue("manager");
+    mockHasPermission.mockImplementation(
+      (resource?: string, action?: string) =>
+        (resource === "invoices" && action === "execute") ||
+        (resource === "finance" && action === "read"),
+    );
     useTripMock.mockReturnValue({
       data: {
         requiresFiscalAttention: true,
@@ -993,15 +1153,16 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.getByText("Revisión de facturación pendiente"),
+      screen.getByText(invoicingCopy.detail.whatNext.fiscalAttentionTitle),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /^Sustituir$/i }),
+      screen.getByRole("button", {
+        name: invoicingCopy.detail.whatNext.fiscalAttentionCta,
+      }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /^Sustituir factura$/i }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Atención fiscal")).toBeInTheDocument();
   });
 
   it("accountant with fiscal attention does not see Sustituir; asks a manager", () => {
@@ -1095,21 +1256,24 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.queryByText("Revisión de facturación pendiente"),
+      screen.queryByText(invoicingCopy.detail.whatNext.fiscalAttentionTitle),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /^Sustituir$/i }),
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.whatNext.fiscalAttentionCta,
+      }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText("Trámite SAT: pide a un gerente"),
+      screen.getByText(invoicingCopy.detail.whatNext.cancelOpTitle),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /^Cancelar$/i }),
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.whatNext.cancelOpCta,
+      }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Cancelar o sustituir esta factura lo hace un gerente/i),
+      screen.getByText(invoicingCopy.detail.whatNext.ownerHintAdminManager),
     ).toBeInTheDocument();
-    expect(screen.getByText("Atención fiscal")).toBeInTheDocument();
   });
 
   it("hides false_trip cancel CFDI banner when principal is no longer active (#32)", () => {
@@ -1195,18 +1359,16 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.getByText("No se puede cancelar con cobros"),
+      screen.getByText(invoicingCopy.detail.whatNext.cancelBlockedTitle),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /^Ver pagos$/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /^Sustituir$/i }),
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.whatNext.fiscalAttentionCta,
+      }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText("Revisión de facturación pendiente"),
+      screen.queryByText(invoicingCopy.detail.whatNext.fiscalAttentionTitle),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Atención fiscal")).toBeInTheDocument();
   });
 
   it("post-cancel sin cobros: orienta a Cancelar (no Sustituir)", () => {
@@ -1246,18 +1408,24 @@ describe("InvoiceDetailPage", () => {
 
     renderPage();
 
-    expect(screen.getByText("Trámite SAT: pide a un gerente")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /^Cancelar$/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/Cancelar o sustituir esta factura lo hace un gerente/i),
+      screen.getByText(invoicingCopy.detail.whatNext.cancelOpTitle),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /^Sustituir$/i }),
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.whatNext.cancelOpCta,
+      }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText("Revisión de facturación pendiente"),
+      screen.getByText(invoicingCopy.detail.whatNext.ownerHintAdminManager),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.whatNext.fiscalAttentionCta,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(invoicingCopy.detail.whatNext.fiscalAttentionTitle),
     ).not.toBeInTheDocument();
   });
 
@@ -1338,11 +1506,11 @@ describe("InvoiceDetailPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("borrador XAXX con 626 / G03: alerta «Datos que el SAT rechazará» y «Corregir datos» abre la edición", async () => {
-    const user = userEvent.setup();
+  it("borrador listo: Qué sigue · Timbrar (R9)", () => {
     mockHasPermission.mockImplementation(
       (resource?: string, action?: string) =>
-        resource === "invoices" && action === "update",
+        (resource === "invoices" && action === "execute") ||
+        (resource === "finance" && action === "read"),
     );
     useInvoiceMock.mockReturnValue({
       data: buildInvoice({
@@ -1350,8 +1518,7 @@ describe("InvoiceDetailPage", () => {
         cfdiUuid: null,
         hasStampedXml: false,
         stampedAt: null,
-        receiverTaxRegime: "626",
-        cfdiUsage: "G03",
+        lastStampError: null,
       }),
       isLoading: false,
       isError: false,
@@ -1362,32 +1529,27 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.getByText(invoicingCopy.genericReceiver.detailTitle),
+      screen.getByText(invoicingCopy.detail.whatNext.stampTitle),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        invoicingCopy.genericReceiver.detailBody("national", "626", "G03"),
-      ),
-    ).toBeInTheDocument();
-
-    await user.click(
       screen.getByRole("button", {
-        name: invoicingCopy.genericReceiver.detailCta,
+        name: invoicingCopy.detail.whatNext.stampCta,
       }),
-    );
-
-    expect(screen.getByTestId("invoice-edit-page")).toBeInTheDocument();
+    ).toBeInTheDocument();
   });
 
-  it("sin permiso de edición muestra la alerta sin «Corregir datos»", () => {
+  it("borrador sin execute: Qué sigue · Timbrar sin CTA", () => {
+    mockHasPermission.mockImplementation(
+      (resource?: string, action?: string) =>
+        resource === "finance" && action === "read",
+    );
     useInvoiceMock.mockReturnValue({
       data: buildInvoice({
         status: "draft",
         cfdiUuid: null,
         hasStampedXml: false,
         stampedAt: null,
-        receiverTaxRegime: "626",
-        cfdiUsage: "G03",
+        lastStampError: null,
       }),
       isLoading: false,
       isError: false,
@@ -1398,40 +1560,12 @@ describe("InvoiceDetailPage", () => {
     renderPage();
 
     expect(
-      screen.getByText(invoicingCopy.genericReceiver.detailTitle),
+      screen.getByText(invoicingCopy.detail.whatNext.stampTitle),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", {
-        name: invoicingCopy.genericReceiver.detailCta,
+        name: invoicingCopy.detail.whatNext.stampCta,
       }),
-    ).not.toBeInTheDocument();
-  });
-
-  it.each([
-    ["borrador XAXX ya correcto", { receiverTaxRegime: "616", cfdiUsage: "S01" }],
-    [
-      "borrador con RFC normal",
-      { receiverRfc: "CSA010101AB1", receiverTaxRegime: "626", cfdiUsage: "G03" },
-    ],
-  ])("%s: sin alerta de RFC genérico", (_label, overrides) => {
-    useInvoiceMock.mockReturnValue({
-      data: buildInvoice({
-        status: "draft",
-        cfdiUuid: null,
-        hasStampedXml: false,
-        stampedAt: null,
-        ...overrides,
-      }),
-      isLoading: false,
-      isError: false,
-      error: null,
-      refetch: refetchMock,
-    });
-
-    renderPage();
-
-    expect(
-      screen.queryByText(invoicingCopy.genericReceiver.detailTitle),
     ).not.toBeInTheDocument();
   });
 

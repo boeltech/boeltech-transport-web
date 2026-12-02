@@ -66,6 +66,7 @@ vi.mock("@shared/permissions", () => ({
     can: () => true,
     hasRole: () => true,
   }),
+  useRole: () => mocks.role,
 }));
 
 vi.mock("@shared/hooks", async (importOriginal) => {
@@ -81,6 +82,18 @@ vi.mock("@features/trips", () => ({
   InvoiceableTripPickerSheet: () => null,
 }));
 
+vi.mock("@features/trips/application", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@features/trips/application")>();
+  return {
+    ...actual,
+    useInvoiceableWorkbenchSummary: () => ({
+      data: { total: 0 },
+      isLoading: false,
+    }),
+  };
+});
+
 vi.mock("@features/invoicing", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@features/invoicing")>();
   return {
@@ -89,38 +102,63 @@ vi.mock("@features/invoicing", async (importOriginal) => {
   };
 });
 
+vi.mock("@features/invoicing/application", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@features/invoicing/application")>();
+  return {
+    ...actual,
+    useConsultPac: () => ({ mutate: vi.fn(), isPending: false }),
+  };
+});
+
+vi.mock("@features/invoicing/infrastructure", () => ({
+  invoicingApi: {
+    resumeSubstitutionCancel: vi.fn(),
+  },
+}));
+
 vi.mock("@features/clients/application", () => ({
   useActiveClients: () => ({ data: [], isLoading: false }),
 }));
 
-vi.mock("@features/finance/application", () => ({
-  isFinanceAnalyticsEnabled: () => false,
-  FINANCE_DISPATCH_PATH: "/finance/dispatch",
-  FINANCE_INVOICEABLE_PATH: "/finance/invoiceable",
-  useFinanceInvoicesList: () => ({
-    data: {
-      data: [],
-      pagination: { page: 1, totalPages: 1, total: 0, limit: 10 },
-    },
-    isLoading: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-    isFetching: false,
-  }),
-  useFinanceSummary: () => ({ data: undefined, isLoading: false }),
-  useFinanceListingFilters: () => ({
-    search: "",
-    page: 1,
-    filters: { bucket: "" },
-    searchProps: { value: "", onChange: vi.fn(), placeholder: "" },
-    activeChips: [],
-    hasFilters: false,
-    setFilter: vi.fn(),
-    setPage: vi.fn(),
-    clearAll: vi.fn(),
-  }),
-}));
+vi.mock("@features/finance/application", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@features/finance/application")>();
+  return {
+    ...actual,
+    isFinanceAnalyticsEnabled: () => false,
+    useFinanceInvoicesList: () => ({
+      data: {
+        data: [],
+        pagination: { page: 1, totalPages: 1, total: 0, limit: 10 },
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+      isFetching: false,
+    }),
+    useClientInvoicePayments: () => ({
+      data: { data: [], pagination: { page: 1, totalPages: 1, total: 0, limit: 10 } },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useFinanceSummary: () => ({ data: undefined, isLoading: false }),
+    useFinanceListingFilters: () => ({
+      search: "",
+      page: 1,
+      filters: { bucket: "" },
+      searchProps: { value: "", onChange: vi.fn(), placeholder: "" },
+      activeChips: [],
+      hasFilters: false,
+      setFilter: vi.fn(),
+      setPage: vi.fn(),
+      clearAll: vi.fn(),
+    }),
+  };
+});
 
 vi.mock("@features/invoicing/application/hooks/useInvoiceBulkDownload", () => ({
   useInvoiceBulkDownloadPreview: () => ({

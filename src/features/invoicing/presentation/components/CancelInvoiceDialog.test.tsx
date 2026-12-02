@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import type { Invoice } from "@features/invoicing/domain";
 import { CancelInvoiceDialog } from "./CancelInvoiceDialog";
@@ -89,24 +90,9 @@ describe("CancelInvoiceDialog", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows replacement UUID field for motivo 01 and hides it for 02", () => {
-    const { rerender } = renderDialog({ defaultCancellationCode: "01" });
-
-    expect(
-      screen.getByLabelText(new RegExp(copy.replacementUuid, "i")),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: copy.confirm }),
-    ).toBeInTheDocument();
-
-    rerender(
-      <CancelInvoiceDialog
-        invoiceId="inv-1"
-        open
-        onOpenChange={vi.fn()}
-        defaultCancellationCode="02"
-      />,
-    );
+  it("motivo 01 redirige a Sustituir (sin UUID); 02 confirma cancelación", async () => {
+    const user = userEvent.setup();
+    renderDialog({ defaultCancellationCode: "02" });
 
     expect(
       screen.queryByLabelText(new RegExp(copy.replacementUuid, "i")),
@@ -114,18 +100,38 @@ describe("CancelInvoiceDialog", () => {
     expect(
       screen.getByRole("button", { name: copy.confirm }),
     ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("radio", {
+        name: new RegExp(copy.motives["01"].label, "i"),
+      }),
+    );
+
+    expect(
+      screen.getAllByRole("button", { name: copy.motives["01"].cta }).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.queryByRole("button", { name: copy.confirm }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(new RegExp(copy.replacementUuid, "i")),
+    ).not.toBeInTheDocument();
   });
 
-  it("shows motive 01 hint and prefer-Sustituir warning", () => {
-    renderDialog({ defaultCancellationCode: "01" });
+  it("shows motive 01 hint when selected", async () => {
+    const user = userEvent.setup();
+    renderDialog({ defaultCancellationCode: "02" });
+
+    await user.click(
+      screen.getByRole("radio", {
+        name: new RegExp(copy.motives["01"].label, "i"),
+      }),
+    );
 
     expect(screen.getByText(copy.motiveHints["01"])).toBeInTheDocument();
     expect(
-      screen.getByText(copy.motive01PreferSubstituteTitle),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(copy.motive01PreferSubstituteBody),
-    ).toBeInTheDocument();
+      screen.getAllByRole("button", { name: copy.motives["01"].cta }).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it("shows next-step Alert for 409 cancellation in progress", () => {
