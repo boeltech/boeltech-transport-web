@@ -73,11 +73,15 @@ import {
 } from "@features/trips/presentation/components/trip-fiscal";
 import { shouldShowFalseTripCancelCfdiBanner } from "@features/trips/presentation/helpers/shouldShowFalseTripCancelCfdiBanner";
 import { buildRegisterCollectionPath } from "@features/finance/application";
+import { FinanceDispatchConfirmSheet } from "@features/finance/presentation/components";
 import { CancelInvoiceDialog } from "./CancelInvoiceDialog";
 import { ResumeSubstitutionCancelDialog } from "./ResumeSubstitutionCancelDialog";
 import { SubstituteInvoiceSheet } from "./SubstituteInvoiceSheet";
-import { SendInvoiceDialog } from "./SendInvoiceDialog";
-import type { InvoiceStatus, Invoice } from "@features/invoicing/domain";
+import type {
+  InvoiceStatus,
+  Invoice,
+  DispatchDocumentItem,
+} from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
 
 const actionsCopy = invoicingCopy.detail.actions;
@@ -1417,13 +1421,35 @@ export function InvoiceActions({
         />
       ) : null}
 
-      {variant === "buttons" && canShowSendByEmail ? (
-        <SendInvoiceDialog
-          invoiceId={invoiceId}
+      {variant === "buttons" && canShowSendByEmail && fullInvoice ? (
+        <FinanceDispatchConfirmSheet
           open={sendDialogOpen}
           onOpenChange={setSendDialogOpen}
-          alreadySent={alreadySentByEmail}
-          onSent={onActionComplete}
+          mode={alreadySentByEmail ? "resend" : "send"}
+          documents={[
+            {
+              documentKind: "invoice",
+              id: fullInvoice.id,
+              clientId: null,
+              clientName: fullInvoice.receiverName,
+              receiverRfc: fullInvoice.receiverRfc,
+              folioLabel: `${fullInvoice.serie}-${fullInvoice.folio}`,
+              amount: fullInvoice.total,
+              currency: fullInvoice.currency || "MXN",
+              stampedAt: fullInvoice.stampedAt ?? fullInvoice.issuedAt,
+              dispatchSentAt: fullInvoice.dispatchSentAt,
+              groupKey: `rfc:${fullInvoice.receiverRfc.trim().toUpperCase()}`,
+              relatedInvoices: [],
+              howItSends: "confirm",
+              billingSchemeId: null,
+              billingSchemeName: null,
+              nextCutAt: null,
+              lastDispatchError: null,
+            } satisfies DispatchDocumentItem,
+          ]}
+          onBatchComplete={() => {
+            onActionComplete?.();
+          }}
         />
       ) : null}
 

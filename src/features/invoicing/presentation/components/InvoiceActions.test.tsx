@@ -125,18 +125,24 @@ vi.mock("./CancelInvoiceDialog", () => ({
     ) : null,
 }));
 
-vi.mock("./SendInvoiceDialog", () => ({
-  SendInvoiceDialog: ({
-    open,
-  }: {
-    open: boolean;
-  }) =>
-    open ? (
-      <div role="dialog" aria-label="Enviar factura por correo">
-        Send dialog open
-      </div>
-    ) : null,
-}));
+vi.mock("@features/finance/presentation/components", async () => {
+  const actual = await vi.importActual<
+    typeof import("@features/finance/presentation/components")
+  >("@features/finance/presentation/components");
+  return {
+    ...actual,
+    FinanceDispatchConfirmSheet: ({
+      open,
+    }: {
+      open: boolean;
+    }) =>
+      open ? (
+        <div role="dialog" aria-label="Enviar factura por correo">
+          Send dialog open
+        </div>
+      ) : null,
+  };
+});
 
 vi.mock("@features/finance/application", async () => {
   const actual = await vi.importActual<
@@ -516,7 +522,7 @@ describe("InvoiceActions RBAC execute/delete", () => {
     ).toBeInTheDocument();
   });
 
-  it("elevates Actualizar estado (not Reintentar) when partial + cancellation_pending", async () => {
+  it("cancellation_pending: Consultar en el SAT vive en Qué sigue, no en el toolbar", () => {
     mockHasPermission.mockImplementation(
       (_module: string, action: string) =>
         action === "execute" || action === "read",
@@ -538,22 +544,21 @@ describe("InvoiceActions RBAC execute/delete", () => {
       }),
     );
 
-    const user = userEvent.setup();
     expect(
       screen.queryByRole("button", {
         name: invoicingCopy.detail.hint.substitutionCancelPendingCta,
       }),
     ).not.toBeInTheDocument();
-    const updatePrimary = screen.getByRole("button", {
-      name: invoicingCopy.detail.hint.substitutionCancelPendingCtaUpdate,
-    });
-    expect(updatePrimary).toBeInTheDocument();
-    await user.click(updatePrimary);
     expect(
-      await screen.findByRole("dialog", {
-        name: "Actualizar estado de la cancelación",
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.hint.substitutionCancelPendingCtaUpdate,
       }),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.whatNext.consultSatCta,
+      }),
+    ).not.toBeInTheDocument();
   });
 
   it("disables reclaim CTA when satCancellationStatus is requesting", () => {
