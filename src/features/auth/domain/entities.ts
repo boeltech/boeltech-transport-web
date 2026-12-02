@@ -122,6 +122,8 @@ export interface UserData {
   pendingEmail?: string | null;
   /** ISO de vencimiento del enlace de cambio; null = sin solicitud viva */
   pendingEmailExpiresAt?: string | Date | null;
+  /** R3 portal — cliente vinculado (aditivo cuando el perfil lo exponga). */
+  clientId?: string | null;
 }
 
 /**
@@ -140,6 +142,7 @@ export interface UserJSON {
   emailVerifiedAt?: string | null;
   pendingEmail?: string | null;
   pendingEmailExpiresAt?: string | null;
+  clientId?: string | null;
 }
 
 /**
@@ -168,6 +171,8 @@ export class User {
   public readonly pendingEmail?: string | null;
   /** undefined = no cargado; null = sin solicitud viva */
   public readonly pendingEmailExpiresAt?: Date | null;
+  /** undefined = no cargado; null = sin cliente vinculado */
+  public readonly clientId?: string | null;
 
   private constructor(
     data: UserData & {
@@ -177,6 +182,7 @@ export class User {
       emailVerifiedAt?: Date | null;
       pendingEmail?: string | null;
       pendingEmailExpiresAt?: Date | null;
+      clientId?: string | null;
     },
   ) {
     this.id = data.id;
@@ -191,6 +197,7 @@ export class User {
     this.emailVerifiedAt = data.emailVerifiedAt;
     this.pendingEmail = data.pendingEmail;
     this.pendingEmailExpiresAt = data.pendingEmailExpiresAt;
+    this.clientId = data.clientId;
     this.validate();
   }
 
@@ -395,6 +402,7 @@ export class User {
           : this.pendingEmailExpiresAt === null
             ? null
             : this.pendingEmailExpiresAt.toISOString(),
+      clientId: this.clientId === undefined ? undefined : this.clientId,
     };
   }
 

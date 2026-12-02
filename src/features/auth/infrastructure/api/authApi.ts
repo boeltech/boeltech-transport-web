@@ -55,6 +55,8 @@ const mapUserApiToJson = (user: UserApi): UserJSON => ({
     user.pending_email_expires_at !== undefined
       ? user.pending_email_expires_at
       : undefined,
+  clientId:
+    user.client_id !== undefined ? user.client_id : undefined,
 });
 
 type UserCamelPartial = {
@@ -77,6 +79,8 @@ type UserCamelPartial = {
   pending_email?: string | null;
   pendingEmailExpiresAt?: string | null;
   pending_email_expires_at?: string | null;
+  clientId?: string | null;
+  client_id?: string | null;
 };
 
 const mapUserCamelToJson = (data: UserCamelPartial): UserJSON => ({
@@ -102,6 +106,12 @@ const mapUserCamelToJson = (data: UserCamelPartial): UserJSON => ({
     data.pendingEmailExpiresAt !== undefined
       ? data.pendingEmailExpiresAt
       : data.pending_email_expires_at,
+  clientId:
+    data.clientId !== undefined
+      ? data.clientId
+      : data.client_id !== undefined
+        ? data.client_id
+        : undefined,
 });
 
 const mapEmailChangePending = (data: {

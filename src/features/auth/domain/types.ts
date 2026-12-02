@@ -67,6 +67,8 @@ export interface UserApi {
   email_verified_at?: string | null;
   pending_email?: string | null;
   pending_email_expires_at?: string | null;
+  /** R3 portal — aditivo; API profile aún no lo expone (anotar). */
+  client_id?: string | null;
 }
 
 export interface LoginApiData {
