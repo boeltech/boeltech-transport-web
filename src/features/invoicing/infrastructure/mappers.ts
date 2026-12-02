@@ -38,6 +38,7 @@ import {
   type SatStatusResult,
   type CancellationReceipt,
 } from "@features/invoicing/domain";
+// stampAttempts / timeline mapped inline below
 import { sanitizeRepLastErrorForDisplay } from "./sanitizeRepLastErrorForDisplay";
 
 // ============================================================================
@@ -177,6 +178,8 @@ interface ApiInvoice {
   } | null;
   pue_collection?: unknown;
   last_stamp_error?: unknown;
+  stamp_attempts?: unknown;
+  timeline?: unknown;
   portal_payment_status?: string | null;
 }
 
@@ -365,6 +368,23 @@ export function mapPueCollection(raw: unknown): PueCollectionPhase | null {
   return null;
 }
 
+function mapStampFieldRef(raw: unknown): InvoiceLastStampError["fieldRef"] {
+  if (raw == null || typeof raw !== "object") return null;
+  const item = raw as Record<string, unknown>;
+  const kind = String(item.kind ?? "");
+  if (kind === "receptor" || kind === "issuer") {
+    return { kind };
+  }
+  if (kind === "stop") {
+    const stopId =
+      item.stop_id == null && item.stopId == null
+        ? null
+        : String(item.stop_id ?? item.stopId);
+    return { kind: "stop", stopId };
+  }
+  return null;
+}
+
 export function mapLastStampError(raw: unknown): InvoiceLastStampError | null {
   if (raw == null || typeof raw !== "object") return null;
   const item = raw as Record<string, unknown>;
@@ -380,7 +400,83 @@ export function mapLastStampError(raw: unknown): InvoiceLastStampError | null {
       ? null
       : String(item.at ?? item.error_at);
   if (!message && !code && !pacCode && !hint && !at) return null;
-  return { code, message, pacCode, hint, at };
+  return {
+    code,
+    message,
+    pacCode,
+    hint,
+    at,
+    by: item.by == null ? null : String(item.by),
+    byName:
+      item.by_name == null && item.byName == null
+        ? null
+        : String(item.by_name ?? item.byName),
+    stopId:
+      item.stop_id == null && item.stopId == null
+        ? null
+        : String(item.stop_id ?? item.stopId),
+    fieldRef: mapStampFieldRef(item.field_ref ?? item.fieldRef),
+  };
+}
+
+function mapStampAttempts(raw: unknown): Invoice["stampAttempts"] {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.map((row) => {
+    const item = row as Record<string, unknown>;
+    const outcomeRaw = String(item.outcome ?? "rejected");
+    const outcome =
+      outcomeRaw === "no_response" || outcomeRaw === "stamped"
+        ? outcomeRaw
+        : "rejected";
+    return {
+      id: String(item.id ?? ""),
+      attemptedAt: String(item.attempted_at ?? item.attemptedAt ?? ""),
+      attemptedBy:
+        item.attempted_by == null && item.attemptedBy == null
+          ? null
+          : String(item.attempted_by ?? item.attemptedBy),
+      attemptedByName:
+        item.attempted_by_name == null && item.attemptedByName == null
+          ? null
+          : String(item.attempted_by_name ?? item.attemptedByName),
+      outcome,
+      satCode:
+        item.sat_code == null && item.satCode == null
+          ? null
+          : String(item.sat_code ?? item.satCode),
+      pacCode:
+        item.pac_code == null && item.pacCode == null
+          ? null
+          : String(item.pac_code ?? item.pacCode),
+      pacMessage:
+        item.pac_message == null && item.pacMessage == null
+          ? null
+          : String(item.pac_message ?? item.pacMessage),
+      fieldRef: mapStampFieldRef(item.field_ref ?? item.fieldRef) ?? null,
+    };
+  });
+}
+
+function mapTimeline(raw: unknown): Invoice["timeline"] {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.map((row) => {
+    const item = row as Record<string, unknown>;
+    return {
+      type: String(item.type ?? "draft_created") as NonNullable<
+        Invoice["timeline"]
+      >[number]["type"],
+      at: String(item.at ?? ""),
+      by: item.by == null ? null : String(item.by),
+      byName:
+        item.by_name == null && item.byName == null
+          ? null
+          : String(item.by_name ?? item.byName),
+      detail:
+        item.detail == null || typeof item.detail !== "object"
+          ? null
+          : (item.detail as Record<string, unknown>),
+    };
+  });
 }
 
 export function mapInvoice(raw: unknown): Invoice {
@@ -472,6 +568,8 @@ export function mapInvoice(raw: unknown): Invoice {
         : undefined,
     pueCollection: mapPueCollection(invoice.pue_collection),
     lastStampError: mapLastStampError(invoice.last_stamp_error),
+    stampAttempts: mapStampAttempts(invoice.stamp_attempts),
+    timeline: mapTimeline(invoice.timeline),
     createdAt: invoice.created_at,
     updatedAt: invoice.updated_at,
     createdBy: invoice.created_by,

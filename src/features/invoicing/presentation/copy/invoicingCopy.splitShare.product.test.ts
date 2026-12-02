@@ -37,10 +37,10 @@ describe("invoicingCopy split_share product handoff", () => {
     }
   });
 
-  it("copy operativo del alta sin timbrar ni borrador en hint principal", () => {
-    expect(invoicingCopy.create.submit).toBe("Guardar para revisar");
+  it("copy operativo del alta sin timbrar en hint principal (FA5 / R8)", () => {
+    expect(invoicingCopy.create.draftSubmit).toBe("Guardar borrador");
+    expect(invoicingCopy.create.stampSubmit).toMatch(/timbrar/i);
     expect(invoicingCopy.create.submitHint).not.toMatch(/timbrar/i);
-    expect(invoicingCopy.create.submitHint).not.toMatch(/borrador/i);
     expect(invoicingCopy.createContext.receiverHeading).toBe("Cliente a cobrar");
   });
 

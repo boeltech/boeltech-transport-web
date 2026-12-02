@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { AlertCircle, FileText } from "lucide-react";
 import { canRegisterFinancialPayment } from "@boeltech/cfdi-domain";
@@ -25,7 +25,9 @@ import {
   useConsultSatStatus,
   useDownloadCancellationReceipt,
   downloadCancellationReceiptFile,
+  useStampingReadiness,
 } from "@features/invoicing/application";
+import { StampingReadinessAlert } from "@features/finance/presentation/components/StampingReadinessAlert";
 import {
   getInvoiceDisplayAmounts,
   parseInvoiceBillingScope,
@@ -46,6 +48,7 @@ import {
 } from "../components";
 import { InvoiceWhatNextAlert } from "../components/InvoiceWhatNextAlert";
 import { InvoiceStampErrorPanel } from "../components/InvoiceStampErrorPanel";
+import { InvoiceTimelineTab } from "../components/InvoiceTimelineTab";
 import { InvoiceExpedienteTab } from "../components/InvoiceExpedienteTab";
 import { InvoiceCobrosBlock } from "@widgets/invoice-cobros";
 import { InvoiceDetailConceptsCard } from "../components/InvoiceDetailConceptsCard";
@@ -126,6 +129,33 @@ export function InvoiceDetailPage() {
     useState(0);
   const [openPaymentRequestKey, setOpenPaymentRequestKey] = useState(0);
   const [activeTab, setActiveTab] = useState<string>(TAB.summary);
+  const deepLinkHandledRef = useRef(false);
+
+  // R12 — deep links desde Requieren atención (state de navegación).
+  useEffect(() => {
+    const state = location.state as
+      | {
+          openSubstitute?: boolean;
+          openSubstitutePueToPpd?: boolean;
+          openStampError?: boolean;
+          openResumeCancel?: boolean;
+        }
+      | null
+      | undefined;
+    if (!state || deepLinkHandledRef.current) return;
+    deepLinkHandledRef.current = true;
+    if (state.openSubstitutePueToPpd) {
+      setOpenSubstitutePueToPpdRequestKey((k) => k + 1);
+    } else if (state.openSubstitute) {
+      setOpenSubstituteRequestKey((k) => k + 1);
+    }
+    if (state.openResumeCancel) {
+      setOpenResumeCancelRequestKey((k) => k + 1);
+    }
+    if (state.openStampError) {
+      setActiveTab(TAB.summary);
+    }
+  }, [location.state]);
 
   const {
     data: invoice,
@@ -134,6 +164,13 @@ export function InvoiceDetailPage() {
     error,
     refetch,
   } = useInvoice(id ?? "", { pausePolling: interactionBusy });
+
+  const { data: stampingReadiness } = useStampingReadiness({
+    enabled:
+      !isClientPortal &&
+      Boolean(invoice) &&
+      invoice?.status === "draft",
+  });
 
   const linkedPrimaryTrip = invoice?.trips.find(
     (trip) => parseInvoiceBillingScope(trip.billingScope) === "primary_transport",
@@ -444,13 +481,21 @@ export function InvoiceDetailPage() {
         showTripFiscalAttention,
         showSubstitutionCancelPendingOriginal,
         showSubstitutionCancelPendingSubstitute,
+        stampingReadiness: stampingReadiness ?? null,
+        canResolveStampingBlock: role === ROLES.ADMIN,
       });
 
   const handleWhatNextAction = (action: InvoiceWhatNextAction) => {
     switch (action) {
       case "stamp":
+        if (whatNext?.stampDisabledReason) return;
+        navigate(`/invoices/${invoice.id}/edit`);
+        break;
       case "edit_draft":
         navigate(`/invoices/${invoice.id}/edit`);
+        break;
+      case "resolve_stamping":
+        navigate("/settings/billing");
         break;
       case "consult_pac":
         consultPac(invoice.id);
@@ -571,11 +616,19 @@ export function InvoiceDetailPage() {
       ? portalAlerts ?? undefined
       : !isClientPortal && whatNext && whatNext.kind !== "none"
         ? (
-            <InvoiceWhatNextAlert
-              whatNext={whatNext}
-              busy={consultingPac || consultingSat || downloadingReceipt}
-              onAction={handleWhatNextAction}
-            />
+            <div className="space-y-2">
+              <InvoiceWhatNextAlert
+                whatNext={whatNext}
+                busy={consultingPac || consultingSat || downloadingReceipt}
+                onAction={handleWhatNextAction}
+              />
+              {whatNext.stampWarning && stampingReadiness ? (
+                <StampingReadinessAlert
+                  readiness={stampingReadiness}
+                  compact
+                />
+              ) : null}
+            </div>
           )
         : undefined;
 
@@ -670,7 +723,16 @@ export function InvoiceDetailPage() {
             content: (
               <section className="space-y-4" aria-label={copy.section.billed}>
                 {invoice.lastStampError && invoice.status === "draft" ? (
-                  <InvoiceStampErrorPanel error={invoice.lastStampError} />
+                  <InvoiceStampErrorPanel
+                    error={invoice.lastStampError}
+                    invoice={invoice}
+                    onCorrectDraft={() =>
+                      navigate(`/invoices/${invoice.id}/edit`)
+                    }
+                    onCorrectReceptor={() =>
+                      navigate(`/invoices/${invoice.id}/edit`)
+                    }
+                  />
                 ) : null}
 
                 <InvoiceDetailContextStrip
@@ -773,36 +835,15 @@ export function InvoiceDetailPage() {
                   value: TAB.historial,
                   label: copy.tabs.historial,
                   content: (
-                    <Card>
-                      <CardHeader className="pb-3">
-                        <CardTitle className="text-base">
-                          {copy.tabs.historial}
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-2 text-sm text-muted-foreground">
-                        <p>
-                          Creada{" "}
-                          {invoice.createdByName?.trim() ||
-                            invoice.createdBy?.trim() ||
-                            "—"}{" "}
-                          · {invoice.createdAt}
-                        </p>
-                        <p>
-                          Actualizada{" "}
-                          {invoice.updatedByName?.trim() || "—"} ·{" "}
-                          {invoice.updatedAt}
-                        </p>
-                        {invoice.stampedAt ? (
-                          <p>Timbrada · {invoice.stampedAt}</p>
-                        ) : null}
-                        {invoice.dispatchSentAt ? (
-                          <p>Enviada · {invoice.dispatchSentAt}</p>
-                        ) : null}
-                        {invoice.cancelledAt ? (
-                          <p>Cancelada · {invoice.cancelledAt}</p>
-                        ) : null}
-                      </CardContent>
-                    </Card>
+                    <section
+                      className="space-y-3"
+                      aria-label={copy.tabs.historial}
+                    >
+                      <h2 className="text-base font-medium">
+                        {copy.tabs.historial}
+                      </h2>
+                      <InvoiceTimelineTab events={invoice.timeline} />
+                    </section>
                   ),
                 },
               ]),

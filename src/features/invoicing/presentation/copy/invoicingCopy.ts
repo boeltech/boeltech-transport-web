@@ -442,12 +442,12 @@ export const invoicingCopy = {
       cfdi: "Datos fiscales",
       comprobante: "Datos de la factura",
       paymentTerms: "Condiciones de cobro",
-      stamping: "Factura sellada",
+      stamping: "Factura timbrada",
       amounts: "Desglose de montos",
       billed: "Qué se cobró",
       fiscalDossier: "Expediente fiscal",
       fiscalDossierHint:
-        "Folio fiscal, sellado, régimen y datos SAT (útil para contabilidad)",
+        "Folio fiscal, timbrado, régimen y datos SAT (útil para contabilidad)",
       fiscalDossierClient: "Datos del comprobante",
       fiscalDossierHintClient:
         "Folio y datos del comprobante (para tu contabilidad)",
@@ -495,9 +495,9 @@ export const invoicingCopy = {
       repPagado: "Importe pagado",
       repRetry: "Reintentar sello del comprobante",
       ref: "Ref",
-      repFiscalDeadline: "Plazo para sellar el comprobante de pago",
+      repFiscalDeadline: "Plazo para timbrar el comprobante de pago",
       cfdiUuid: "Folio fiscal (UUID)",
-      stampedAt: "Fecha de sellado",
+      stampedAt: "Fecha de timbrado",
       pacProvider: "Proveedor de timbrado",
       exchangeRate: "Tipo de cambio",
       issuerShort: "Factura de",
@@ -514,19 +514,20 @@ export const invoicingCopy = {
       copyFailed: "No se pudo copiar",
       /** PUE u otro cobro sin REP (`rep_status: not_required`). */
       paymentRegistered: "Pago registrado",
-      /** PPD: el job sellará el complemento de recepción de pagos. */
+      /** PPD: el job timbrará el complemento de recepción de pagos. */
       paymentRegisteredRepQueued:
-        "Pago registrado. El comprobante de pago se sellará en segundo plano.",
-      repRetrySuccess: "Sello del comprobante de pago reencolado",
-      repRetryError: "No se pudo reencolar el sello del comprobante de pago",
+        "Pago registrado. El comprobante de pago se timbrará en segundo plano.",
+      repRetrySuccess: "Timbrado del comprobante de pago reencolado",
+      repRetryError:
+        "No se pudo reencolar el timbrado del comprobante de pago",
     },
     repStatus: {
       notRequired: "Sin comprobante de pago",
       pending: "Comprobante de pago pendiente",
-      pendingHint: "El comprobante de este pago se está sellando",
+      pendingHint: "El comprobante de este pago se está timbrando",
       stamped: "Comprobante de pago listo",
-      failed: "No se pudo sellar el comprobante",
-      failedHint: "El sello del comprobante de pago no se completó",
+      failed: "No se pudo timbrar el comprobante",
+      failedHint: "El timbrado del comprobante de pago no se completó",
       failedErrorFallback:
         "Error al timbrar el complemento de pago. Reintente o contacte a soporte.",
       restampPending: "Reparando comprobantes de pago",
@@ -538,7 +539,7 @@ export const invoicingCopy = {
     chainRepair: {
       title: "Actualizar comprobantes de pago anteriores",
       description:
-        "Este cobro cambia el orden de pagos ya sellados. Se cancelarán y volverán a sellar los comprobantes de pago afectados.",
+        "Este cobro cambia el orden de pagos ya timbrados. Se cancelarán y volverán a timbrar los comprobantes de pago afectados.",
       confirm: "Confirmar y registrar",
       cancel: "Volver",
       submitting: "Guardando...",
@@ -627,6 +628,12 @@ export const invoicingCopy = {
       stampBody: (total: string) =>
         `Pasó «Antes de timbrar». Total ${total}.`,
       stampCta: "Timbrar factura",
+      stampBlockedTitle: "Qué sigue · No puedes timbrar",
+      stampBlockedBody:
+        "Resuelve el aviso de timbrado antes de continuar. Tus borradores se conservan.",
+      stampBlockedCtaAdmin: "Ir a resolver",
+      stampBlockedOwnerHint: "Pide a un administrador",
+      stampDisabledReason: "No puedes timbrar hasta resolver el aviso",
       resumeCancelTitle: "Qué sigue · Reintentar cancelación",
       resumeCancelBody:
         "La sustituta ya está timbrada. No vuelvas a sustituir: reintenta solo la cancelación del original.",
@@ -678,6 +685,55 @@ export const invoicingCopy = {
       cancelledCta: "Acuse de cancelación",
       noneTitle: "Sin pendientes",
       noneBody: "Esta factura no tiene una acción pendiente ahora.",
+    },
+    stampError: {
+      panelTitle: "Qué rechazó el SAT",
+      panelSubtitle:
+        "Mensaje del PAC traducido. El original queda abajo para soporte.",
+      bannerTitle: "El SAT rechazó la factura",
+      attemptMeta: (who: string, attempt: number, total: number) =>
+        `${who} · intento ${attempt} de ${total}`,
+      ruleLabel: "Regla",
+      explanationLabel: "Qué significa",
+      dataLabel: "Dato",
+      actionCorrectStop: "Corregir domicilio de la parada",
+      actionViewStop: "Ver la parada en el viaje",
+      actionCorrectReceptor: "Corregir receptor",
+      actionCorrectGeneric: "Corregir y timbrar",
+      pacOriginalTitle: "Texto original del PAC · para soporte",
+      reviewTitle: "Revisión previa",
+      reviewResult: "Resultado",
+      reviewRejected: "Rechazado por el SAT",
+      reviewOk: "Listo",
+      reviewCorrect: "Corregir",
+      reviewSectionReceptor: "Receptor",
+      reviewSectionIssuer: "Emisor",
+      reviewSectionStop: (n: number) => `Parada ${n}`,
+      reviewSectionCargos: "Cargas",
+      attemptsTitle: "Intentos de timbrado",
+      attemptRejected: "Rechazado",
+      attemptNoResponse: "Sin respuesta",
+      attemptStamped: "Timbrado",
+      noStampCost: "Un rechazo no gasta timbre.",
+      emptyAttempts: "Sin intentos registrados todavía.",
+    },
+    timeline: {
+      empty: "Todavía no hay eventos con fuente en esta factura.",
+      draftCreated: "Borrador creado",
+      stampAttemptRejected: "Intento de timbrado rechazado",
+      stampAttemptNoResponse: "Intento de timbrado sin respuesta",
+      stampAttemptStamped: "Intento de timbrado exitoso",
+      stamped: "Timbrada",
+      emailSent: "Enviada por correo",
+      emailFailed: "Falló el envío por correo",
+      paymentRegistered: "Cobro registrado",
+      repStamped: "Comprobante de pago timbrado",
+      cancellationRequested: "Cancelación solicitada",
+      cancelled: "Cancelada",
+      substitutedBy: "Sustituida por",
+      substitutes: "Sustituye a",
+      actorUnknown: "Sistema",
+      whoWhen: (who: string, when: string) => `${who} · ${when}`,
     },
     tabs: {
       summary: "Resumen",
@@ -756,17 +812,17 @@ export const invoicingCopy = {
         "PUE: registra el cobro a más tardar el fin del mes de emisión; si no, sustituye por PPD.",
       pueSettledTitle: "PUE — cobro en el mes de emisión",
       repFiscalDeadlineApproaching: (deadline: string) =>
-        `Uno o más pagos deben sellar su comprobante de pago antes del ${deadline} (5.º día del mes siguiente).`,
+        `Uno o más pagos deben timbrar su comprobante de pago antes del ${deadline} (5.º día del mes siguiente).`,
       repFiscalDeadlineOverdue: (deadline: string) =>
-        `Hay pagos con comprobante pendiente o fallido cuyo plazo (${deadline}) ya venció. Sella cuanto antes; el sistema no bloquea el reintento.`,
+        `Hay pagos con comprobante pendiente o fallido cuyo plazo (${deadline}) ya venció. Timbra cuanto antes; el sistema no bloquea el reintento.`,
       repFiscalDeadlineRowApproaching: (deadline: string) =>
-        `Plazo para sellar: ${deadline}`,
+        `Plazo para timbrar: ${deadline}`,
       repFiscalDeadlineRowOverdue: (deadline: string) =>
         `Plazo vencido (${deadline})`,
       paymentTimeHint:
         "Si no indicas hora, se usa mediodía (12:00).",
       paymentLateRegistrationHint:
-        "La fecha del cobro ya superó el 5.º día del mes siguiente. Puedes registrar el pago; sella el comprobante de pago cuanto antes.",
+        "La fecha del cobro ya superó el 5.º día del mes siguiente. Puedes registrar el pago; timbra el comprobante de pago cuanto antes.",
       /** Continuidad fiscal mid-trip (ADR-0093) — alinear con tripDetail shellCopy. */
       fiscalAttentionTitle: "Revisión de facturación pendiente",
       fiscalAttentionBody:

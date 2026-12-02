@@ -37,6 +37,12 @@ export type PueCollectionPhase =
     }
   | { readonly phase: "overdue_unpaid"; readonly deadline: string };
 
+/** R4 — lugar del dato rechazado. */
+export type InvoiceStampFieldRef =
+  | { readonly kind: "receptor" }
+  | { readonly kind: "stop"; readonly stopId: string | null }
+  | { readonly kind: "issuer" };
+
 /** F0 — último rechazo de timbrado (`last_stamp_error`). */
 export interface InvoiceLastStampError {
   readonly code: string | null;
@@ -44,6 +50,50 @@ export interface InvoiceLastStampError {
   readonly pacCode: string | null;
   readonly hint: string | null;
   readonly at: string | null;
+  readonly by?: string | null;
+  readonly byName?: string | null;
+  readonly stopId?: string | null;
+  readonly fieldRef?: InvoiceStampFieldRef | null;
+}
+
+/** R4 — intento de timbrado. */
+export type InvoiceStampAttemptOutcome =
+  | "rejected"
+  | "no_response"
+  | "stamped";
+
+export interface InvoiceStampAttempt {
+  readonly id: string;
+  readonly attemptedAt: string;
+  readonly attemptedBy: string | null;
+  readonly attemptedByName: string | null;
+  readonly outcome: InvoiceStampAttemptOutcome;
+  readonly satCode: string | null;
+  readonly pacCode: string | null;
+  readonly pacMessage: string | null;
+  readonly fieldRef: InvoiceStampFieldRef | null;
+}
+
+/** R5 — evento de timeline del detalle. */
+export type InvoiceTimelineEventType =
+  | "draft_created"
+  | "stamp_attempt"
+  | "stamped"
+  | "email_sent"
+  | "email_failed"
+  | "payment_registered"
+  | "rep_stamped"
+  | "cancellation_requested"
+  | "cancelled"
+  | "substituted_by"
+  | "substitutes";
+
+export interface InvoiceTimelineEvent {
+  readonly type: InvoiceTimelineEventType;
+  readonly at: string;
+  readonly by: string | null;
+  readonly byName: string | null;
+  readonly detail?: Record<string, unknown> | null;
 }
 
 /** F0 D.2 X8 — POST /invoices/:id/consult-pac. */
@@ -173,6 +223,10 @@ export interface Invoice {
   readonly pueCollection: PueCollectionPhase | null;
   /** Presente cuando el PAC/SAT rechazó un intento de timbrado. */
   readonly lastStampError: InvoiceLastStampError | null;
+  /** R4 — historial de intentos de timbrado. */
+  readonly stampAttempts?: readonly InvoiceStampAttempt[];
+  /** R5 — línea de tiempo (solo staff). */
+  readonly timeline?: readonly InvoiceTimelineEvent[];
   // Auditoría
   readonly createdAt: string;
   readonly updatedAt: string;
