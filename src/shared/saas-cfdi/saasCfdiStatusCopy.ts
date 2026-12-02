@@ -19,8 +19,15 @@ const LABEL: Record<SaasCfdiStatusView, string> = {
   no_invoice: "Sin factura",
 };
 
-/** Tenant: mismos textos llano, sin claves SAT. */
-const TENANT_LABEL: Record<SaasCfdiStatusView, string> = { ...LABEL };
+/**
+ * Tenant «Tu plan» FS8 / P1.3: badge corto; modalidad en hint (segunda línea).
+ * Consola mantiene LABEL compuesto donde aplica.
+ */
+const TENANT_LABEL: Record<SaasCfdiStatusView, string> = {
+  ...LABEL,
+  invoiced_cash: "Facturado",
+  invoiced_credit: "Facturado",
+};
 
 export type SaasCfdiCopyAudience = "console" | "tenant";
 
@@ -123,9 +130,23 @@ export function saasCfdiStatusNote(
     }
     case "emitting":
       return audience === "tenant" ? "en proceso" : "en cola de timbrado";
-    case "credit_open":
     case "invoiced_cash":
+      if (audience === "tenant") {
+        return "Pagado al emitirse · contado";
+      }
+      if (seriesFolio && since) return `${seriesFolio} · emitida ${since}`;
+      if (seriesFolio) return seriesFolio;
+      return since ? `emitida ${since}` : "";
     case "invoiced_credit":
+      if (audience === "tenant") {
+        return since
+          ? `A crédito · comprobante de pago ${since}`
+          : "A crédito";
+      }
+      if (seriesFolio && since) return `${seriesFolio} · emitida ${since}`;
+      if (seriesFolio) return seriesFolio;
+      return since ? `emitida ${since}` : "";
+    case "credit_open":
     case "with_credit_note":
       if (seriesFolio && since) return `${seriesFolio} · emitida ${since}`;
       if (seriesFolio) return seriesFolio;
@@ -134,7 +155,9 @@ export function saasCfdiStatusNote(
     case "cancelling":
       return seriesFolio ?? "";
     case "no_invoice":
-      return audience === "tenant" ? "cobro anterior al inicio de facturación" : "antes del corte de facturación";
+      return audience === "tenant"
+        ? "Antes de facturar desde tlamx"
+        : "antes del corte de facturación";
     default:
       return "";
   }

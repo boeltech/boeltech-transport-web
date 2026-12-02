@@ -284,6 +284,14 @@ describe("BillingSubscriptionPage layout (F1–F3)", () => {
       await screen.findByText(billingCopy.paymentMethods.title),
     ).toBeInTheDocument();
     expect(
+      await screen.findByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: billingCopy.paymentMethods.addCard }),
+    ).not.toBeInTheDocument();
+    expect(
       await screen.findByTestId("billing-fiscal-receiver-card"),
     ).toBeInTheDocument();
     expect(
@@ -362,7 +370,7 @@ describe("BillingSubscriptionPage · H-U09-N01 soft-gate sin billing.read", () =
       screen.queryByText(billingCopy.sections.paymentMethod.title),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByText(billingCopy.paymentMethods.addCard),
+      screen.queryByText(billingCopy.paymentMethods.manageCards),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByText(billingCopy.planSummary.estimatedLabel),

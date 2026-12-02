@@ -112,7 +112,8 @@ export function BillingPlanSummary({
         ) : null}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/* FS1 / P1.2: unitario + desglose muted a la izquierda; estimado = número héroe. */}
+      <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
         <div className="space-y-1">
           {motriz ? (
             isQuote ? (
@@ -126,7 +127,7 @@ export function BillingPlanSummary({
               </>
             ) : (
               <>
-                <p className="text-xl font-semibold tracking-tight tabular-nums">
+                <p className="text-xl font-bold tracking-tight tabular-nums">
                   {planCopy.pricePerMotriz(
                     formatBillingPriceCents(
                       subscription.pricePerMotrizCents ?? 0,
@@ -149,9 +150,12 @@ export function BillingPlanSummary({
               </>
             )
           ) : (
-            <p className="text-xl font-semibold tracking-tight tabular-nums">
-              {formatBillingPriceCents(subscription.monthlyPriceCents)}
-            </p>
+            <>
+              <p className="text-sm text-muted-foreground">{copy.flatPriceLabel}</p>
+              <p className="text-base font-medium tabular-nums text-muted-foreground">
+                {formatBillingPriceCents(subscription.monthlyPriceCents)}
+              </p>
+            </>
           )}
         </div>
 
@@ -161,7 +165,7 @@ export function BillingPlanSummary({
             <p className="text-sm text-muted-foreground">{costsCopy.loading}</p>
           ) : commercialSummary ? (
             <>
-              <p className="text-2xl font-semibold tabular-nums">
+              <p className="text-[1.625rem] font-bold leading-9 tabular-nums">
                 {isQuote && commercialSummary.estimatedTotalCents === 0
                   ? copy.quotePending
                   : formatBillingPriceCents(

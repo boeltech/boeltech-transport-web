@@ -101,12 +101,16 @@ describe("BillingPlanSummary", () => {
       screen.getByText(billingCopy.plan.statusLabels.active),
     ).toBeInTheDocument();
     expect(screen.getByText(/hasta 30 sep 2026/)).toBeInTheDocument();
-    expect(screen.getByText(/\$319\.00 \/ motriz \/ mes/)).toBeInTheDocument();
+    const unitPrice = screen.getByText(/\$319\.00 \/ motriz \/ mes/);
+    expect(unitPrice).toBeInTheDocument();
+    expect(unitPrice.className).toMatch(/text-xl/);
     expect(screen.getByText(/14 motrizes este periodo/)).toBeInTheDocument();
     expect(
       screen.getByText(billingCopy.planSummary.estimatedLabel),
     ).toBeInTheDocument();
-    expect(screen.getByText(/\$5,180\.56/)).toBeInTheDocument();
+    const estimated = screen.getByText(/\$5,180\.56/);
+    expect(estimated).toBeInTheDocument();
+    expect(estimated.className).toMatch(/text-\[1\.625rem\]/);
     expect(
       screen.getByText(billingCopy.stamps.summary(12, 420)),
     ).toBeInTheDocument();

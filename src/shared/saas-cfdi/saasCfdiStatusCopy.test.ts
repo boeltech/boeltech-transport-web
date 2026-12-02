@@ -21,10 +21,31 @@ const base = (over: Partial<SaasCfdiArAddon> = {}): SaasCfdiArAddon => ({
 describe("saasCfdiStatusCopy FS8", () => {
   it("maps status_view to plain labels (console and tenant)", () => {
     expect(saasCfdiStatusLabel("waiting_receiver")).toBe("Esperando datos");
-    expect(saasCfdiStatusLabel("invoiced_cash", "tenant")).toBe("Facturado · contado");
+    expect(saasCfdiStatusLabel("invoiced_cash")).toBe("Facturado · contado");
+    expect(saasCfdiStatusLabel("invoiced_cash", "tenant")).toBe("Facturado");
     expect(saasCfdiStatusLabel("credit_open")).toBe("Factura a crédito");
     expect(saasCfdiStatusLabel("invoiced_credit")).toBe("Facturado · a crédito");
+    expect(saasCfdiStatusLabel("invoiced_credit", "tenant")).toBe("Facturado");
     expect(saasCfdiStatusLabel("no_invoice")).toBe("Sin factura");
+  });
+
+  it("splits tenant Factura badge + hint (P1.3 / FS8)", () => {
+    const cash = saasCfdiColumnCell(
+      base({ statusView: "invoiced_cash", note: { code: "x", since: "2026-11-01T12:00:00.000Z" } }),
+      "tenant",
+    );
+    expect(cash.label).toBe("Facturado");
+    expect(cash.note).toBe("Pagado al emitirse · contado");
+
+    const credit = saasCfdiColumnCell(
+      base({
+        statusView: "invoiced_credit",
+        note: { code: "x", since: "2026-11-12T15:00:00.000Z" },
+      }),
+      "tenant",
+    );
+    expect(credit.label).toBe("Facturado");
+    expect(credit.note).toMatch(/A crédito · comprobante de pago/);
   });
 
   it("builds console note with series/folio and missing field", () => {

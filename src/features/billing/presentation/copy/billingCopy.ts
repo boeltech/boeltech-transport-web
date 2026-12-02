@@ -38,6 +38,8 @@ export const billingCopy = {
   /** Resumen unificado above-the-fold (D1) + próximo cobro (FS7). */
   planSummary: {
     loading: "Cargando plan…",
+    /** Plan flat (sin $/motriz): subtotal muted; estimado sigue siendo el héroe. */
+    flatPriceLabel: "Cargo del plan",
     /** Misma etiqueta operativa que costs.totalLabel (hero del estimado). */
     estimatedLabel: "Estimado a pagar",
     estimatedHint: "Incluye impuestos",
@@ -484,6 +486,11 @@ export const billingCopy = {
     deleteDescription: (label: string) =>
       `Se quitará ${label} de los cargos de suscripción. Puedes agregar otra tarjeta después.`,
     deleteSuccess: "Método de pago eliminado",
+    /** FS1: CTA única en la card; mutaciones viven en el Sheet. */
+    manageCards: "Administrar tarjetas",
+    manageTitle: "Tarjetas de la suscripción",
+    manageDescription:
+      "Agrega, elimina o elige la tarjeta predeterminada para el cargo mensual.",
     addCard: "Agregar tarjeta",
     startingSetup: "Preparando…",
     saveCard: "Guardar tarjeta",

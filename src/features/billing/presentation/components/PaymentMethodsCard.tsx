@@ -30,6 +30,13 @@ import {
   CardTitle,
 } from "@shared/ui/card";
 import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@shared/ui/sheet";
+import {
   useConfirmSetupIntent,
   useCreateSetupIntent,
   useDeletePaymentMethod,
@@ -162,6 +169,66 @@ function SetupCardForm({
   );
 }
 
+function PaymentMethodRow({
+  pm,
+  showMutations,
+  setDefaultPending,
+  deletePending,
+  onSetDefault,
+  onDelete,
+}: {
+  pm: BillingPaymentMethod;
+  showMutations: boolean;
+  setDefaultPending: boolean;
+  deletePending: boolean;
+  onSetDefault: (pm: BillingPaymentMethod) => void;
+  onDelete: (pm: BillingPaymentMethod) => void;
+}) {
+  const copy = billingCopy.paymentMethods;
+  const expiry = formatExpiry(pm);
+  return (
+    <li className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 space-y-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="font-medium">{formatCardLabel(pm)}</p>
+          {pm.isDefault ? (
+            <Badge variant="secondary">{copy.defaultBadge}</Badge>
+          ) : null}
+        </div>
+        {expiry ? (
+          <p className="text-xs text-muted-foreground">{expiry}</p>
+        ) : null}
+      </div>
+      {showMutations ? (
+        <div className="flex flex-wrap gap-2">
+          {!pm.isDefault ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={setDefaultPending}
+              onClick={() => onSetDefault(pm)}
+            >
+              {copy.setDefault}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="text-destructive"
+            disabled={deletePending}
+            onClick={() => onDelete(pm)}
+          >
+            <Trash2 className="mr-1 h-4 w-4" />
+            {copy.delete}
+          </Button>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
 export function PaymentMethodsCard({
   onGatewayUnavailable,
   enabled = true,
@@ -177,6 +244,7 @@ export function PaymentMethodsCard({
   const setDefault = useSetDefaultPaymentMethod();
   const deletePm = useDeletePaymentMethod();
 
+  const [manageOpen, setManageOpen] = useState(false);
   const [setupClientSecret, setSetupClientSecret] = useState<string | null>(
     null,
   );
@@ -211,6 +279,7 @@ export function PaymentMethodsCard({
     setSetupClientSecret(null);
     setSetupIntentId(null);
     setCardActionError(null);
+    setManageOpen(false);
     onGatewayUnavailable?.();
   };
 
@@ -265,6 +334,17 @@ export function PaymentMethodsCard({
     isApiError(methodsQuery.error)
       ? getErrorMessage(methodsQuery.error)
       : null;
+  const surfaceCard =
+    methods.find((pm) => pm.isDefault) ?? methods[0] ?? null;
+
+  const closeManage = (open: boolean) => {
+    setManageOpen(open);
+    if (!open) {
+      setSetupClientSecret(null);
+      setSetupIntentId(null);
+      setCardActionError(null);
+    }
+  };
 
   return (
     <>
@@ -287,103 +367,40 @@ export function PaymentMethodsCard({
             <AlertWithIcon variant="destructive">{listError}</AlertWithIcon>
           ) : methods.length === 0 ? (
             <p className="text-sm text-muted-foreground">{copy.empty}</p>
-          ) : (
+          ) : surfaceCard ? (
             <>
               <p className="text-sm text-muted-foreground">
                 {copy.autoChargeHint}
               </p>
-              <ul className="divide-y divide-border rounded-lg border border-border">
-                {methods.map((pm) => {
-                  const expiry = formatExpiry(pm);
-                  return (
-                    <li
-                      key={pm.id}
-                      className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium">{formatCardLabel(pm)}</p>
-                          {pm.isDefault ? (
-                            <Badge variant="secondary">
-                              {copy.defaultBadge}
-                            </Badge>
-                          ) : null}
-                        </div>
-                        {expiry ? (
-                          <p className="text-xs text-muted-foreground">
-                            {expiry}
-                          </p>
-                        ) : null}
-                      </div>
-                      {showMutations ? (
-                        <div className="flex flex-wrap gap-2">
-                          {!pm.isDefault ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={setDefault.isPending}
-                              onClick={() => void handleSetDefault(pm)}
-                            >
-                              {copy.setDefault}
-                            </Button>
-                          ) : null}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="text-destructive"
-                            disabled={deletePm.isPending}
-                            onClick={() => setDeleteTarget(pm)}
-                          >
-                            <Trash2 className="mr-1 h-4 w-4" />
-                            {copy.delete}
-                          </Button>
-                        </div>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
+              <div className="flex flex-col gap-2 rounded-lg border border-border px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium">
+                      {formatCardLabel(surfaceCard)}
+                    </p>
+                    {surfaceCard.isDefault ? (
+                      <Badge variant="secondary">{copy.defaultBadge}</Badge>
+                    ) : null}
+                  </div>
+                  {formatExpiry(surfaceCard) ? (
+                    <p className="text-xs text-muted-foreground">
+                      {formatExpiry(surfaceCard)}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
             </>
-          )}
-
-          {cardActionError && !gatewayUnavailable ? (
-            <AlertWithIcon variant="destructive">
-              {cardActionError}
-            </AlertWithIcon>
           ) : null}
 
-          {showMutations && !setupClientSecret ? (
+          {showMutations && !gatewayUnavailable ? (
             <Button
               type="button"
               size="sm"
-              disabled={createSetup.isPending}
-              onClick={() => void handleStartSetup()}
+              variant="outline"
+              onClick={() => setManageOpen(true)}
             >
-              {createSetup.isPending ? copy.startingSetup : copy.addCard}
+              {copy.manageCards}
             </Button>
-          ) : null}
-
-          {showMutations &&
-          setupClientSecret &&
-          setupIntentId &&
-          stripePromise ? (
-            <Elements stripe={stripePromise}>
-              <SetupCardForm
-                clientSecret={setupClientSecret}
-                setupIntentId={setupIntentId}
-                onCancel={() => {
-                  setSetupClientSecret(null);
-                  setSetupIntentId(null);
-                }}
-                onSuccess={() => {
-                  setSetupClientSecret(null);
-                  setSetupIntentId(null);
-                }}
-                onGatewayUnavailable={markGatewayDown}
-              />
-            </Elements>
           ) : null}
 
           {!canUpdate ? (
@@ -391,6 +408,81 @@ export function PaymentMethodsCard({
           ) : null}
         </CardContent>
       </Card>
+
+      <Sheet open={manageOpen} onOpenChange={closeManage}>
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-md"
+          data-testid="billing-manage-cards-sheet"
+        >
+          <SheetHeader>
+            <SheetTitle>{copy.manageTitle}</SheetTitle>
+            <SheetDescription>{copy.manageDescription}</SheetDescription>
+          </SheetHeader>
+
+          <div className="mt-6 space-y-4">
+            {methodsQuery.isLoading ? (
+              <p className="text-sm text-muted-foreground">{copy.loading}</p>
+            ) : listError ? (
+              <AlertWithIcon variant="destructive">{listError}</AlertWithIcon>
+            ) : methods.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{copy.empty}</p>
+            ) : (
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {methods.map((pm) => (
+                  <PaymentMethodRow
+                    key={pm.id}
+                    pm={pm}
+                    showMutations={showMutations}
+                    setDefaultPending={setDefault.isPending}
+                    deletePending={deletePm.isPending}
+                    onSetDefault={(target) => void handleSetDefault(target)}
+                    onDelete={setDeleteTarget}
+                  />
+                ))}
+              </ul>
+            )}
+
+            {cardActionError && !gatewayUnavailable ? (
+              <AlertWithIcon variant="destructive">
+                {cardActionError}
+              </AlertWithIcon>
+            ) : null}
+
+            {showMutations && !setupClientSecret ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={createSetup.isPending}
+                onClick={() => void handleStartSetup()}
+              >
+                {createSetup.isPending ? copy.startingSetup : copy.addCard}
+              </Button>
+            ) : null}
+
+            {showMutations &&
+            setupClientSecret &&
+            setupIntentId &&
+            stripePromise ? (
+              <Elements stripe={stripePromise}>
+                <SetupCardForm
+                  clientSecret={setupClientSecret}
+                  setupIntentId={setupIntentId}
+                  onCancel={() => {
+                    setSetupClientSecret(null);
+                    setSetupIntentId(null);
+                  }}
+                  onSuccess={() => {
+                    setSetupClientSecret(null);
+                    setSetupIntentId(null);
+                  }}
+                  onGatewayUnavailable={markGatewayDown}
+                />
+              </Elements>
+            ) : null}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <AlertDialog
         open={deleteTarget != null}

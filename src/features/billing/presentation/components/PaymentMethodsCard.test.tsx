@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -95,7 +95,7 @@ describe("PaymentMethodsCard", () => {
     mockListPaymentMethods.mockResolvedValue([PM_DEFAULT]);
   });
 
-  it("lists masked card and shows add CTA for billing.update", async () => {
+  it("lists masked card and outline Administrar tarjetas (P1.1 / FS1)", async () => {
     wrap(<PaymentMethodsCard />);
 
     await waitFor(() => {
@@ -106,8 +106,16 @@ describe("PaymentMethodsCard", () => {
       screen.getByText(billingCopy.paymentMethods.defaultBadge),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: billingCopy.paymentMethods.addCard }),
+      screen.getByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: billingCopy.paymentMethods.addCard }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: billingCopy.paymentMethods.delete }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByText(billingCopy.paymentMethods.description),
     ).toBeInTheDocument();
@@ -116,9 +124,7 @@ describe("PaymentMethodsCard", () => {
     ).toBeInTheDocument();
     expect(billingCopy.paymentMethods.description).not.toMatch(/CFDI|flete/i);
     expect(billingCopy.paymentMethods.autoChargeHint).not.toMatch(/CFDI|flete/i);
-    expect(
-      screen.queryByRole("switch"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
 
   it("does not promise auto-charge when there is no card", async () => {
@@ -133,6 +139,11 @@ describe("PaymentMethodsCard", () => {
     expect(
       screen.queryByText(billingCopy.paymentMethods.autoChargeHint),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
+    ).toBeInTheDocument();
   });
 
   it("hides mutations when accountant has billing.read only", async () => {
@@ -148,6 +159,11 @@ describe("PaymentMethodsCard", () => {
     });
 
     expect(
+      screen.queryByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole("button", { name: billingCopy.paymentMethods.addCard }),
     ).not.toBeInTheDocument();
     expect(
@@ -158,7 +174,7 @@ describe("PaymentMethodsCard", () => {
     ).toBeInTheDocument();
   });
 
-  it("starts SetupIntent when Agregar tarjeta is clicked", async () => {
+  it("opens Sheet and starts SetupIntent when Agregar tarjeta is clicked", async () => {
     const user = userEvent.setup();
     mockCreateSetupIntent.mockResolvedValue({
       clientSecret: "seti_secret",
@@ -170,13 +186,23 @@ describe("PaymentMethodsCard", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: billingCopy.paymentMethods.addCard }),
+        screen.getByRole("button", {
+          name: billingCopy.paymentMethods.manageCards,
+        }),
       ).toBeInTheDocument();
     });
 
     await user.click(
-      screen.getByRole("button", { name: billingCopy.paymentMethods.addCard }),
+      screen.getByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
     );
+
+    const sheet = await screen.findByTestId("billing-manage-cards-sheet");
+    const addBtn = within(sheet).getByRole("button", {
+      name: billingCopy.paymentMethods.addCard,
+    });
+    await user.click(addBtn);
 
     await waitFor(() => {
       expect(mockCreateSetupIntent).toHaveBeenCalled();
@@ -191,16 +217,18 @@ describe("PaymentMethodsCard", () => {
     wrap(<PaymentMethodsCard />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("alert"),
-      ).toHaveTextContent(/No se pudieron cargar los métodos/i);
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /No se pudieron cargar los métodos/i,
+      );
     });
     expect(
-      screen.queryByRole("button", { name: billingCopy.paymentMethods.addCard }),
+      screen.getByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
     ).toBeInTheDocument();
   });
 
-  it("shows a persistent gateway alert and hides add-card when Stripe is not configured", async () => {
+  it("shows a persistent gateway alert and hides manage CTA when Stripe is not configured", async () => {
     const gatewayError = new ApiError(
       "Gateway down",
       503,
@@ -218,12 +246,14 @@ describe("PaymentMethodsCard", () => {
       );
     });
     expect(
-      screen.queryByRole("button", { name: billingCopy.paymentMethods.addCard }),
+      screen.queryByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
     ).not.toBeInTheDocument();
     expect(onGatewayUnavailable).toHaveBeenCalled();
   });
 
-  it("keeps setup-start failure visible as an alert on the card", async () => {
+  it("keeps setup-start failure visible as an alert in the Sheet", async () => {
     const user = userEvent.setup();
     mockCreateSetupIntent.mockRejectedValue(
       new ApiError("No se pudo iniciar el alta", 502, "STRIPE_SETUP_FAILED"),
@@ -233,18 +263,29 @@ describe("PaymentMethodsCard", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: billingCopy.paymentMethods.addCard }),
+        screen.getByRole("button", {
+          name: billingCopy.paymentMethods.manageCards,
+        }),
       ).toBeInTheDocument();
     });
 
     await user.click(
-      screen.getByRole("button", { name: billingCopy.paymentMethods.addCard }),
+      screen.getByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
+    );
+
+    const sheet = await screen.findByTestId("billing-manage-cards-sheet");
+    await user.click(
+      within(sheet).getByRole("button", {
+        name: billingCopy.paymentMethods.addCard,
+      }),
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        /No se pudo iniciar el alta/i,
-      );
+      expect(
+        within(sheet).getByRole("alert"),
+      ).toHaveTextContent(/No se pudo iniciar el alta/i);
     });
   });
 });
