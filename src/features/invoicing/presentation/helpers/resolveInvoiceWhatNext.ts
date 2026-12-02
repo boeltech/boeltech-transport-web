@@ -7,7 +7,11 @@
 
 import { formatDate } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
-import type { Invoice, PueCollectionPhase } from "@features/invoicing/domain";
+import type {
+  Invoice,
+  PueCollectionPhase,
+  StampingReadiness,
+} from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
 
 const copy = invoicingCopy.detail.whatNext;
@@ -16,6 +20,7 @@ export type InvoiceWhatNextKind =
   | "stamp_error"
   | "consult_pac"
   | "stamp"
+  | "stamp_blocked"
   | "resume_substitution_cancel"
   | "consult_sat"
   | "cancel_operation"
@@ -40,6 +45,7 @@ export type InvoiceWhatNextAction =
   | "register_payment"
   | "send"
   | "download_receipt"
+  | "resolve_stamping"
   | "none";
 
 export interface InvoiceWhatNext {
@@ -58,6 +64,10 @@ export interface InvoiceWhatNext {
   readonly cancelCodeDefault?: "03";
   /** Prefill Sustituir PUE→PPD. */
   readonly substitutePueToPpd?: boolean;
+  /** R9 — aviso no bloqueante debajo del Qué sigue. */
+  readonly stampWarning?: boolean;
+  /** R9 — razón para deshabilitar Timbrar. */
+  readonly stampDisabledReason?: string | null;
 }
 
 export interface ResolveInvoiceWhatNextInput {
@@ -74,6 +84,10 @@ export interface ResolveInvoiceWhatNextInput {
   readonly showTripFiscalAttention: boolean;
   readonly showSubstitutionCancelPendingOriginal: boolean;
   readonly showSubstitutionCancelPendingSubstitute: boolean;
+  /** R9 — readiness del borrador (staff). */
+  readonly stampingReadiness?: StampingReadiness | null;
+  /** R9 — admin puede ir a resolver el bloqueo. */
+  readonly canResolveStampingBlock?: boolean;
 }
 
 function deadlineLabel(deadlineYmd: string): string {
@@ -121,9 +135,35 @@ export function resolveInvoiceWhatNext(
     };
   }
 
-  // 1c — borrador listo
+  // 1c — borrador listo (R9: readiness puede bloquear o avisar)
   if (invoice.status === "draft") {
+    const readiness = input.stampingReadiness;
+    if (readiness && !readiness.canStamp) {
+      const canResolve = Boolean(input.canResolveStampingBlock);
+      return {
+        kind: "stamp_blocked",
+        tone: "critical",
+        title: copy.stampBlockedTitle,
+        body: copy.stampBlockedBody,
+        action: canResolve ? "resolve_stamping" : "none",
+        ctaLabel: canResolve ? copy.stampBlockedCtaAdmin : null,
+        ownerHint: canResolve ? null : copy.stampBlockedOwnerHint,
+        stampDisabledReason: copy.stampDisabledReason,
+      };
+    }
+
     const showAmounts = input.showAmounts !== false;
+    const stampWarning =
+      readiness != null &&
+      readiness.canStamp &&
+      (readiness.preparation.certificate === "expiring" ||
+        (readiness.stamps != null &&
+          !readiness.stamps.blocksStamping &&
+          Math.max(
+            0,
+            readiness.stamps.included - readiness.stamps.used,
+          ) <= Math.max(40, Math.floor(readiness.stamps.included * 0.1))));
+
     return {
       kind: "stamp",
       tone: "default",
@@ -133,6 +173,7 @@ export function resolveInvoiceWhatNext(
         : "Pasó «Antes de timbrar».",
       action: input.canExecute ? "stamp" : "none",
       ctaLabel: input.canExecute ? copy.stampCta : null,
+      stampWarning: Boolean(stampWarning),
     };
   }
 
@@ -273,14 +314,14 @@ export function resolveInvoiceWhatNext(
     const needsSend = !invoice.dispatchSentAt;
     const needsCollect = invoice.balanceDue > 0.009;
 
-    if (needsSend && input.canExecute) {
+    if (needsSend) {
       return {
         kind: "send",
         tone: "default",
         title: copy.sendTitle,
         body: copy.sendBody,
-        action: "send",
-        ctaLabel: copy.sendCta,
+        action: input.canExecute ? "send" : "none",
+        ctaLabel: input.canExecute ? copy.sendCta : null,
       };
     }
 

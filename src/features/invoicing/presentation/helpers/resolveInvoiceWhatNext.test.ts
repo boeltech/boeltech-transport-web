@@ -203,4 +203,88 @@ describe("resolveInvoiceWhatNext", () => {
     expect(next.ctaLabel).toBeNull();
     expect(next.ownerHint).toMatch(/gerente o administrador/i);
   });
+
+  it("R9: readiness bloqueante deshabilita Timbrar", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      canResolveStampingBlock: false,
+      stampingReadiness: {
+        preparation: {
+          identity: "ready",
+          certificate: "expired",
+          certificateDaysRemaining: 0,
+          numbering: "ready",
+          finkokEmitter: "ready",
+          pacPing: "ok",
+        },
+        stamps: null,
+        canStamp: false,
+        blockReasons: ["certificate_expired"],
+      },
+      invoice: baseInvoice({ status: "draft", cfdiUuid: null, stampedAt: null }),
+    });
+    expect(next.kind).toBe("stamp_blocked");
+    expect(next.action).toBe("none");
+    expect(next.stampDisabledReason).toMatch(/timbrar/i);
+    expect(next.ownerHint).toMatch(/administrador/i);
+  });
+
+  it("R9: readiness aviso deja Timbrar y marca stampWarning", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      stampingReadiness: {
+        preparation: {
+          identity: "ready",
+          certificate: "expiring",
+          certificateDaysRemaining: 12,
+          numbering: "ready",
+          finkokEmitter: "ready",
+          pacPing: "ok",
+        },
+        stamps: {
+          included: 100,
+          used: 10,
+          overage: 0,
+          prepaidRemaining: 0,
+          periodEnd: "2026-12-31",
+          blocksStamping: false,
+        },
+        canStamp: true,
+        blockReasons: [],
+      },
+      invoice: baseInvoice({ status: "draft", cfdiUuid: null, stampedAt: null }),
+    });
+    expect(next.kind).toBe("stamp");
+    expect(next.action).toBe("stamp");
+    expect(next.stampWarning).toBe(true);
+  });
+
+  it("R9: readiness ok → stamp sin warning", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      stampingReadiness: {
+        preparation: {
+          identity: "ready",
+          certificate: "ready",
+          certificateDaysRemaining: 120,
+          numbering: "ready",
+          finkokEmitter: "ready",
+          pacPing: "ok",
+        },
+        stamps: {
+          included: 420,
+          used: 10,
+          overage: 0,
+          prepaidRemaining: 0,
+          periodEnd: "2026-12-31",
+          blocksStamping: false,
+        },
+        canStamp: true,
+        blockReasons: [],
+      },
+      invoice: baseInvoice({ status: "draft", cfdiUuid: null, stampedAt: null }),
+    });
+    expect(next.kind).toBe("stamp");
+    expect(next.stampWarning).toBe(false);
+  });
 });

@@ -171,27 +171,44 @@ function resolveAlert(
   return null;
 }
 
-export function StampingReadinessAlert() {
+export function StampingReadinessAlert({
+  readiness,
+  compact = false,
+}: {
+  /** R9 — si se pasa, no vuelve a consultar (detalle borrador). */
+  readiness?: StampingReadiness | null;
+  /** R9 — aviso debajo del Qué sigue. */
+  compact?: boolean;
+} = {}) {
   const { hasPermission, hasRole } = usePermissions();
   const roles: RoleCaps = {
     isAdmin: hasRole(ROLES.ADMIN),
     hasBillingRead: hasPermission("billing", "read"),
     canUpdateSettings: hasPermission("settings", "update"),
   };
-  const { data, isLoading, isError } = useStampingReadiness({
-    enabled: true,
+  const query = useStampingReadiness({
+    enabled: readiness == null,
   });
+  const data = readiness ?? query.data;
 
-  if (isLoading || isError || !data) return null;
+  if (readiness == null && (query.isLoading || query.isError || !data)) {
+    return null;
+  }
+  if (!data) return null;
 
   const model = resolveAlert(data, roles);
   if (!model) return null;
 
   return (
-    <Alert variant={model.variant} className="mb-0">
-      <AlertTitle>{model.title}</AlertTitle>
+    <Alert
+      variant={model.variant}
+      className={compact ? "mb-0 py-2" : "mb-0"}
+    >
+      <AlertTitle className={compact ? "text-sm" : undefined}>
+        {model.title}
+      </AlertTitle>
       <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <span>{model.body}</span>
+        <span className={compact ? "text-xs" : undefined}>{model.body}</span>
         {model.actionMode === "askAdmin" ? (
           <span className="text-sm text-muted-foreground">{copy.askAdmin}</span>
         ) : model.actionMode === "cta" ? (
