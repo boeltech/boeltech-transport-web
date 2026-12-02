@@ -14,7 +14,8 @@ export type PlatformTodayQueueId =
   | "trial_ending"
   | "usage_near_limit"
   | "to_issue"
-  | "no_plan";
+  | "no_plan"
+  | "cfdi_attention";
 
 export type PlatformTodayAction =
   | "register_payment"
@@ -51,6 +52,13 @@ export interface PlatformTodayItemFacts {
   quotaIncluded?: number;
   quotaCode?: string;
   healthScore?: number | null;
+  /** F4 saas-cfdi: cola `cfdi_attention`. */
+  cfdiId?: string;
+  cfdiKind?: string;
+  cfdiStatus?: string;
+  reason?: string;
+  lastErrorKind?: string | null;
+  lastErrorCode?: string | null;
 }
 
 export interface PlatformTodayItem {

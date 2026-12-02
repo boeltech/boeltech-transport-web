@@ -1,3 +1,7 @@
+import {
+  mapSaasCfdiTenantAddon,
+  type ApiSaasCfdiTenantAddon,
+} from "@shared/saas-cfdi";
 import type {
   BillingAccess,
   BillingArrears,
@@ -488,7 +492,9 @@ export interface ApiBillingSaasInvoice {
   due_date: string | null;
   paid_at: string | null;
   origin?: string;
+  folio?: string | null;
   last_payment?: ApiBillingSaasLastPayment | null;
+  cfdi?: ApiSaasCfdiTenantAddon | null;
 }
 
 const SAAS_PAYMENT_METHODS = new Set<BillingSaasPaymentMethod>([
@@ -546,6 +552,8 @@ export function mapBillingSaasInvoice(
     paidAt: raw.paid_at,
     origin: mapBillingSaasInvoiceOrigin(raw.origin),
     lastPayment: mapBillingSaasLastPayment(raw.last_payment),
+    folio: raw.folio ?? null,
+    cfdi: mapSaasCfdiTenantAddon(raw.cfdi),
   };
 }
 

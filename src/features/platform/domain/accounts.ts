@@ -162,6 +162,9 @@ export interface PlatformAccountDetail extends PlatformAccountListItem {
   };
   requiresAction: PlatformAccountRequiredAction[];
   recentActivity: Array<PlatformAccountActivity & { targetType: string | null; metadata: Record<string, unknown> }>;
+  /** F4: receptor fiscal + resumen de CFDI (aditivos GET /accounts/:id). */
+  fiscalReceiver: import("./saasCfdi").PlatformFiscalReceiver | null;
+  cfdiSummary: import("./saasCfdi").PlatformAccountCfdiSummary | null;
 }
 
 export interface PlatformAccountContacts {

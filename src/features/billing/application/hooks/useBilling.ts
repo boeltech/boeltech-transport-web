@@ -1,7 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationOptions,
+} from "@tanstack/react-query";
 import { useAuth } from "@features/auth";
 import { isSubscriptionPaywallExemptRole } from "@shared/constants/roles";
-import { billingQueryKeys } from "../../domain/entities";
+import {
+  billingQueryKeys,
+  type BillingFiscalReceiver,
+  type BillingFiscalReceiverInput,
+} from "../../domain/entities";
 import { billingApi } from "../../infrastructure/billingApi";
 
 function useBillingQueryEnabled(): boolean {
@@ -78,6 +87,45 @@ export const useBillingSaasInvoices = (options?: BillingQueryOptions) => {
       billingApi.listSaasInvoices({ months: 12, status: "paid,void" }),
     staleTime: 60_000,
     enabled,
+  });
+};
+
+/** Receptor fiscal de la cuenta (FS3–FS4). */
+export const useBillingFiscalReceiver = (options?: BillingQueryOptions) => {
+  const enabled = useBillingQueryEnabled() && (options?.enabled ?? true);
+  return useQuery({
+    queryKey: billingQueryKeys.fiscalReceiver(),
+    queryFn: () => billingApi.getFiscalReceiver(),
+    staleTime: 60_000,
+    enabled,
+  });
+};
+
+export const usePutBillingFiscalReceiver = (
+  options?: Omit<
+    UseMutationOptions<
+      BillingFiscalReceiver,
+      Error,
+      BillingFiscalReceiverInput
+    >,
+    "mutationFn"
+  >,
+) => {
+  const queryClient = useQueryClient();
+  const { onSuccess, ...rest } = options ?? {};
+  return useMutation({
+    mutationFn: (input: BillingFiscalReceiverInput) =>
+      billingApi.putFiscalReceiver(input),
+    onSuccess: (data, vars, ...more) => {
+      void queryClient.invalidateQueries({
+        queryKey: billingQueryKeys.fiscalReceiver(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: billingQueryKeys.saasInvoices(),
+      });
+      onSuccess?.(data, vars, ...more);
+    },
+    ...rest,
   });
 };
 

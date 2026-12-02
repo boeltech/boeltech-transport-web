@@ -7,35 +7,35 @@ export const billingCopy = {
     /** Regreso contextual desde avisos / paywall (`state.from` + `fromLabel`). */
     backTo: (fromLabel: string) => `Volver a ${fromLabel}`,
   },
-  /** Secciones colapsables bajo el resumen (D4). */
+  /** Secciones colapsables bajo el resumen (D4 / FS1). */
   sections: {
     paymentMethod: {
-      title: "Método de cobro",
+      title: "Cómo pagas",
       expand: "Mostrar",
       collapse: "Ocultar",
     },
     planDetail: {
       title: "Detalle del plan",
-      description: "Cupos, extras y desglose del mes.",
+      description:
+        "Tu cobro por motriz, complementos, bolsa de timbres y desglose del mes.",
       expand: "Mostrar",
       collapse: "Ocultar",
     },
     history: {
-      title: "Cargos anteriores",
-      description: "Meses ya cobrados de tu suscripción.",
+      title: "Cargos y facturas",
+      description: "Cada mes cobrado, con su factura.",
       expand: "Mostrar",
       collapse: "Ocultar",
     },
   },
   /**
-   * Disclaimer único SaaS ≠ CFDI (D5) — solo en zona pagar
-   * (arrears open o falta método predeterminado).
+   * FS9 — se retira el aviso «no son CFDI». Clave retenida vacía por
+   * compat de tests históricos hasta que se actualicen.
    */
   payZone: {
-    saasDisclaimer:
-      "Estos cargos son de tu suscripción Tlamx (SaaS), no de facturas CFDI de flete.",
+    saasDisclaimer: "",
   },
-  /** Resumen unificado above-the-fold (D1). */
+  /** Resumen unificado above-the-fold (D1) + próximo cobro (FS7). */
   planSummary: {
     loading: "Cargando plan…",
     /** Misma etiqueta operativa que costs.totalLabel (hero del estimado). */
@@ -43,6 +43,74 @@ export const billingCopy = {
     estimatedHint: "Incluye impuestos",
     quotePending: "Pendiente de cotización Boeltech",
     stampsLabel: "Bolsa de timbres",
+    nextCharge: (dateLabel: string, cardLabel: string | null, email: string | null) => {
+      if (cardLabel && email) {
+        return `Se cobra el ${dateLabel} a tu ${cardLabel} y te llega su factura a ${email}.`;
+      }
+      if (cardLabel) {
+        return `Se cobra el ${dateLabel} a tu ${cardLabel}.`;
+      }
+      if (email) {
+        return `Próximo cobro el ${dateLabel}. Te llega la factura a ${email}.`;
+      }
+      return `Próximo cobro el ${dateLabel}.`;
+    },
+  },
+  /** FS3–FS4 · receptor fiscal de la suscripción. */
+  fiscalReceiver: {
+    cardTitle: "A quién te facturamos",
+    cardDescription:
+      "Datos con los que Boeltech factura tu suscripción. Aplican a todas las suscripciones de tu cuenta.",
+    badgeComplete: "Completos",
+    badgeIncomplete: "Incompletos",
+    loading: "Cargando datos fiscales…",
+    unavailable: "No pudimos mostrar los datos fiscales.",
+    empty: "Aún no hay datos fiscales de facturación para tu cuenta.",
+    edit: "Editar",
+    completeCta: "Completar datos",
+    view: "Ver datos",
+    readOnlyHint:
+      "Solo consulta. Pide a un administrador que complete o corrija estos datos.",
+    sheetTitle: "A quién te facturamos",
+    sheetDescription:
+      "Datos fiscales del receptor. Al guardar, las facturas detenidas por datos incompletos se reencolan.",
+    copyFromCompanyTitle: "Usar los de «Datos para facturar»",
+    copyFromCompanyHint:
+      "Copia RFC, razón social, régimen y código postal de tu empresa emisora. Puedes cambiarlos antes de guardar.",
+    copyFromCompanyCta: "Copiar",
+    copyFromCompanyDone: "Copiados. Revisa y guarda.",
+    copyFromCompanyUnavailable:
+      "No pudimos leer los datos de la empresa. Complétalos a mano.",
+    fields: {
+      legalName: "Razón social",
+      rfc: "RFC",
+      postalCode: "CP fiscal",
+      taxRegime: "Régimen",
+      cfdiUse: "Uso",
+      billingEmail: "Correo",
+    },
+    hints: {
+      legalName:
+        "Sin «SA de CV» ni otro régimen de sociedad, como en la constancia.",
+      cfdiUse: "Si no sabes cuál, deja G03.",
+      billingEmail:
+        "El correo de envío lo administra Boeltech en la cuenta; aquí solo se consulta.",
+    },
+    billingEmailEmpty: "Sin correo de facturación",
+    required: "Obligatorio",
+    cancel: "Cancelar",
+    save: "Guardar",
+    saving: "Guardando…",
+    saveSuccessComplete: "Datos fiscales guardados",
+    saveSuccessIncomplete: "Datos guardados · aún incompletos",
+    saveError: "No se pudieron guardar los datos fiscales",
+  },
+  /** FS5 — aviso al final del orden de avisos. */
+  missingFiscal: {
+    title: "Faltan datos para facturar tu suscripción",
+    description:
+      "Sin los datos fiscales completos, Boeltech no puede emitir tus facturas. Tu cobro y tu operación siguen normales.",
+    cta: "Completar datos",
   },
   /** Aviso único de la parte superior: se muestra solo el primero que aplique. */
   notices: {
@@ -361,17 +429,18 @@ export const billingCopy = {
     contactCta: "Escribir a Boeltech",
   },
   saasInvoiceHistory: {
-    title: "Cargos de tu suscripción",
-    description:
-      "Meses ya cobrados. El saldo pendiente, si hay, aparece arriba.",
+    title: "Cargos y facturas",
+    description: "Cada mes cobrado, con su factura.",
     loading: "Cargando cargos…",
     unavailable: "No pudimos mostrar el historial de cargos.",
     columns: {
       period: "Mes",
       status: "Estado",
-      amount: "Monto",
+      amount: "Monto (MXN)",
       collected: "Cobrado",
       method: "Cómo",
+      payment: "Pago",
+      invoice: "Factura",
     },
     status: {
       paid: "Pagado",
@@ -387,13 +456,19 @@ export const billingCopy = {
     methodUnknown: "—",
     emptyTitle: "Aún no hay cargos cobrados",
     empty: "El estimado de este mes está arriba.",
-    /** Sin disclaimer CFDI aquí — único en payZone (D5). */
-    footer: "Historial de cargos de tu suscripción Tlamx.",
+    footer: "Cargos de tu suscripción Tlamx con su factura cuando exista.",
+    downloadPdf: "PDF",
+    downloadXml: "XML",
+    downloading: "…",
+    downloadStarted: "Descarga iniciada",
+    downloadError: "No se pudo descargar el comprobante",
+    downloadUnavailable:
+      "La descarga aún no está disponible para este comprobante.",
   },
   paymentMethods: {
-    title: "Métodos de pago",
+    title: "Cómo pagas",
     description:
-      "Tarjeta para el cargo mensual de tu suscripción Tlamx.",
+      "El cargo de cada mes se cobra solo a tu tarjeta. También puedes pagar por transferencia.",
     loading: "Cargando métodos de pago…",
     empty: "Aún no hay una tarjeta guardada para la suscripción.",
     autoChargeHint:

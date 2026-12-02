@@ -36,10 +36,12 @@ import {
 } from "./opsCollectionsCopy";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
+import { saasCfdiColumnCell } from "@shared/saas-cfdi";
 import { OpsIssueSaasInvoiceSheet } from "./OpsIssueSaasInvoiceSheet";
 import { OpsMarkSaasInvoicePaidSheet } from "./OpsMarkSaasInvoicePaidSheet";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsChargeSaasInvoiceStripeSheet } from "./OpsChargeSaasInvoiceStripeSheet";
+import { OpsSaasCfdiSheet } from "./OpsSaasCfdiSheet";
 import { OpsVoidSaasInvoiceDialog } from "./OpsVoidSaasInvoiceDialog";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
 import { OpsTableSkeleton } from "./patterns/OpsTableSkeleton";
@@ -110,6 +112,8 @@ function buildSteps(s: PlatformArCloseSummary, onView: (v: PlatformArView) => vo
   const reasons = platformCopy.ar.skipReasons as Record<string, string>;
   const autoPending = s.autoCharge.failed + s.autoCharge.requiresAction + s.autoCharge.processing;
   const autoAttention = s.autoCharge.failed + s.autoCharge.requiresAction;
+  const inv = s.invoicing;
+  const invAttention = inv.attention + inv.repPending;
   return [
     {
       id: "issuance",
@@ -148,6 +152,19 @@ function buildSteps(s: PlatformArCloseSummary, onView: (v: PlatformArView) => vo
       line: c.manual.line(s.manual.open, s.manual.accounts.map((a) => a.name)),
       meta: c.manual.carry(s.carryOverOverdue.invoices, s.carryOverOverdue.accounts),
       link: s.carryOverOverdue.invoices > 0 ? { label: c.manual.link, onClick: () => onView("overdue") } : undefined,
+    },
+    {
+      id: "invoicing",
+      n: 4,
+      title: c.steps.invoicing,
+      badge: invAttention > 0 ? c.invoicing.badgePending(invAttention) : c.invoicing.badgeOk,
+      tone: invAttention > 0 ? "warn" : "ok",
+      line: c.invoicing.line(inv.cash, inv.credit),
+      meta: c.invoicing.meta(inv.attention, inv.repPending, inv.repDeadline),
+      link:
+        invAttention > 0
+          ? { label: c.invoicing.link, onClick: () => onView("cfdi_attention") }
+          : undefined,
     },
   ];
 }
@@ -451,6 +468,10 @@ async function exportCfdiCsv(periodKey: string, product: string | null, products
         r.dueDate?.slice(0, 10),
         r.paidAt?.slice(0, 10),
         r.lastPayment?.method,
+        r.cfdi?.uuid ?? "",
+        r.cfdi?.statusView ?? "",
+        r.cfdi?.paymentMethodSat ?? "",
+        "",
       ]
         .map(csvCell)
         .join(","),
@@ -522,6 +543,7 @@ export function PlatformCobranzaPage() {
   const openRegister = (row: PlatformCollectionRow) => (row.account ? setAccountPayRow(row) : setPayRow(row));
   const [chargeRow, setChargeRow] = useState<PlatformCollectionRow | null>(null);
   const [voidRow, setVoidRow] = useState<PlatformCollectionRow | null>(null);
+  const [cfdiRow, setCfdiRow] = useState<PlatformCollectionRow | null>(null);
   // D-10 (F3): la hoja de emisión pide cuenta y suscripción; "" = sin preselección.
   const [issueTenantId, setIssueTenantId] = useState<string | null>(null);
   const [issuingId, setIssuingId] = useState<string | null>(null);
@@ -563,7 +585,14 @@ export function PlatformCobranzaPage() {
   const now = new Date();
   const countFor = (v: PlatformArView, c: PlatformArCounts | undefined): number | undefined => {
     if (!c) return undefined;
-    return { to_collect: c.toCollect, overdue: c.overdue, exceptions: c.exceptions, paid: c.paid, all: c.all }[v];
+    return {
+      to_collect: c.toCollect,
+      overdue: c.overdue,
+      exceptions: c.exceptions,
+      cfdi_attention: c.cfdiAttention,
+      paid: c.paid,
+      all: c.all,
+    }[v];
   };
   const viewCount = countFor(view, counts.data);
   const footerCents =
@@ -609,6 +638,7 @@ export function PlatformCobranzaPage() {
     const tone = rowTone(row);
     const how = collectionCell(row);
     const due = dueNote(row, now);
+    const invoice = saasCfdiColumnCell(row.cfdi, "console");
     return (
       <tr key={row.id} data-testid="ops-collections-row">
         <td>
@@ -646,6 +676,25 @@ export function PlatformCobranzaPage() {
             {how.note}
           </span>
         </td>
+        <td>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 ops-type-caption text-left hover:underline"
+            style={{ color: TONE_COLOR[invoice.tone] }}
+            onClick={() => setCfdiRow(row)}
+            data-testid="ops-collections-invoice"
+          >
+            <span
+              aria-hidden
+              className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{ background: TONE_COLOR[invoice.tone] }}
+            />
+            {invoice.label}
+          </button>
+          {invoice.note ? (
+            <span className="block ops-type-caption ops-text-muted">{invoice.note}</span>
+          ) : null}
+        </td>
         <td className="ops-collections-actions">
           <RowAction
             row={row}
@@ -678,6 +727,9 @@ export function PlatformCobranzaPage() {
               {copy.issueManual}
             </OpsButton>
           ) : null}
+          <OpsButton variant="ghost" asChild>
+            <Link to="/platform/billing/emitter">{copy.emitterLink}</Link>
+          </OpsButton>
           <OpsButton variant="ghost" disabled={exporting} onClick={() => void handleExport()}>
             {exporting ? copy.exportCsvBusy : copy.exportCsv}
           </OpsButton>
@@ -828,6 +880,7 @@ export function PlatformCobranzaPage() {
                   <th className="text-right">{copy.columns.amount}</th>
                   <th className="text-left">{copy.columns.due}</th>
                   <th className="text-left">{copy.columns.how}</th>
+                  <th className="text-left">{copy.columns.invoice}</th>
                   <th style={{ width: 210 }}>
                     <span className="sr-only">{copy.columns.action}</span>
                   </th>
@@ -908,6 +961,16 @@ export function PlatformCobranzaPage() {
           if (!o) setVoidRow(null);
         }}
       />
+      <OpsSaasCfdiSheet
+        tenantId={cfdiRow?.tenantId ?? null}
+        invoiceId={cfdiRow?.id ?? null}
+        accountId={cfdiRow?.account?.id ?? null}
+        folio={cfdiRow?.folio ?? null}
+        open={!!cfdiRow}
+        onOpenChange={(o) => {
+          if (!o) setCfdiRow(null);
+        }}
+      />
     </div>
   );
 }
@@ -926,7 +989,7 @@ function GroupRows({
     <>
       <tr className="ops-collections-group" data-testid="ops-collections-group">
         <td />
-        <td colSpan={6}>
+        <td colSpan={7}>
           <span className="font-medium ops-text">{name}</span>{" "}
           <span className="ops-font-mono ops-type-caption ops-text-muted">{copy.group.summary(rows.length, total)}</span>
         </td>

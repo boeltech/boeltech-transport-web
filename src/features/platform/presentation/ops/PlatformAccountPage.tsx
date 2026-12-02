@@ -19,6 +19,7 @@ import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { healthScoreTone, lifecycleStageSealTone } from "./opsStatusTones";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { useOpsTopbarTrail } from "./OpsTopbarTrail";
+import { OpsFiscalReceiverSheet } from "./OpsFiscalReceiverSheet";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsSubscriptionCard } from "./OpsSubscriptionCard";
 import { OpsTenantActivityPanel } from "./OpsTenantActivityPanel";
@@ -59,6 +60,7 @@ export function PlatformAccountPage() {
   const contactsQuery = usePlatformAccountContacts(accountId, activeTab === "contactos");
   const { data: modules = [] } = usePlatformModules();
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [fiscalOpen, setFiscalOpen] = useState(false);
   const [nowMs] = useState(() => Date.now());
 
   const moduleName = useMemo(() => {
@@ -138,6 +140,28 @@ export function PlatformAccountPage() {
 
       {!canMutate ? <OpsAlert tone="notice">{opsCopy.tenants.readOnly}</OpsAlert> : null}
       <BalanceAlert account={account} nowMs={nowMs} />
+      {(account.cfdiSummary?.waiting ?? 0) > 0 ? (
+        <OpsAlert
+          tone="warn"
+          title={
+            account.cfdiSummary!.waiting === 1
+              ? "Faltan datos fiscales: 1 factura esperando"
+              : `Faltan datos fiscales: ${account.cfdiSummary!.waiting} facturas esperando`
+          }
+        >
+          <span className="flex flex-wrap items-start gap-2">
+            <span className="flex-1">
+              Se timbran solas en cuanto completes el receptor. El administrador también puede
+              hacerlo en Tlamx › Tu plan.
+            </span>
+            {canMutate ? (
+              <OpsButton variant="outline" size="sm" onClick={() => setFiscalOpen(true)}>
+                Completar datos fiscales
+              </OpsButton>
+            ) : null}
+          </span>
+        </OpsAlert>
+      ) : null}
 
       <OpsKpiStrip aria-label={copy.kpi.aria} cells={kpiCells} />
 
@@ -178,6 +202,61 @@ export function PlatformAccountPage() {
       ) : null}
 
       {activeTab === "resumen" ? (
+        <div className="space-y-3">
+        <OpsPanel aria-labelledby="ops-account-fiscal-title" data-testid="ops-account-fiscal">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b ops-border px-3.5 py-3">
+            <h2 id="ops-account-fiscal-title" className="ops-type-h3 ops-text m-0">
+              A quién facturamos
+            </h2>
+            {canMutate ? (
+              <OpsButton variant="outline" size="sm" onClick={() => setFiscalOpen(true)}>
+                {account.fiscalReceiver?.complete ? "Editar datos" : "Completar datos"}
+              </OpsButton>
+            ) : null}
+          </div>
+          <div className="space-y-1 px-3.5 py-3 ops-type-caption">
+            {account.fiscalReceiver ? (
+              <>
+                <p className="m-0">
+                  {[account.fiscalReceiver.legalName, account.fiscalReceiver.rfc]
+                    .filter(Boolean)
+                    .join(" · ") || "Sin razón social / RFC"}
+                </p>
+                <p className="m-0 ops-text-muted">
+                  {[
+                    account.fiscalReceiver.postalCode
+                      ? `CP ${account.fiscalReceiver.postalCode}`
+                      : null,
+                    account.fiscalReceiver.taxRegime
+                      ? `Régimen ${account.fiscalReceiver.taxRegime}`
+                      : "Falta régimen",
+                    account.fiscalReceiver.billingEmail,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {!account.fiscalReceiver.complete ? (
+                  <p className="m-0 text-[var(--ops-warn)]">
+                    Incompleto
+                    {account.fiscalReceiver.missing.length
+                      ? `: falta ${account.fiscalReceiver.missing.join(", ")}`
+                      : ""}
+                  </p>
+                ) : null}
+                {account.cfdiSummary ? (
+                  <p className="m-0 ops-text-muted">
+                    {account.cfdiSummary.stampedYear} timbradas este año
+                    {account.cfdiSummary.waiting
+                      ? ` · ${account.cfdiSummary.waiting} esperando datos`
+                      : ""}
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <p className="m-0 ops-text-muted">Sin datos fiscales del receptor.</p>
+            )}
+          </div>
+        </OpsPanel>
         <div className="grid gap-3 md:grid-cols-2">
           <OpsPanel aria-labelledby="ops-account-actions-title" data-testid="ops-account-required-actions">
             <div className="border-b ops-border px-3.5 py-3">
@@ -185,10 +264,21 @@ export function PlatformAccountPage() {
                 {copy.requiresAction}
               </h2>
             </div>
-            {account.requiresAction.length === 0 ? (
+            {account.requiresAction.length === 0 && !(account.cfdiSummary?.waiting) ? (
               <p className="ops-type-caption ops-text-muted px-3.5 py-3 m-0">{copy.requiresActionEmpty}</p>
             ) : (
               <ul className="m-0 list-none p-0">
+                {(account.cfdiSummary?.waiting ?? 0) > 0 ? (
+                  <li className="ops-audit-line items-center">
+                    <OpsTableStatus tone="warn" label="Atención" />
+                    <span className="ops-type-caption ops-text flex-1">
+                      Factura espera datos fiscales
+                      {account.cfdiSummary!.waiting > 1
+                        ? ` (${account.cfdiSummary!.waiting})`
+                        : ""}
+                    </span>
+                  </li>
+                ) : null}
                 {account.requiresAction.map((a, i) => {
                   const pct = a.included ? Math.round(((a.used ?? 0) / a.included) * 100) : null;
                   const p = product(a.productCode);
@@ -243,6 +333,7 @@ export function PlatformAccountPage() {
             )}
           </OpsPanel>
         </div>
+        </div>
       ) : null}
 
       {activeTab === "cobranza" ? (
@@ -281,6 +372,11 @@ export function PlatformAccountPage() {
           onOpenChange={setPaymentOpen}
         />
       ) : null}
+      <OpsFiscalReceiverSheet
+        accountId={account.id}
+        open={fiscalOpen}
+        onOpenChange={setFiscalOpen}
+      />
     </div>
   );
 }

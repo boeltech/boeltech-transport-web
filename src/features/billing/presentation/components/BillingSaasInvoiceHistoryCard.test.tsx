@@ -39,7 +39,7 @@ const VOID_INVOICE: BillingSaasInvoice = {
 };
 
 describe("BillingSaasInvoiceHistoryCard", () => {
-  it("renders paid row with month, amount, collected date and method", () => {
+  it("renders paid row with month, amount, payment and factura status", () => {
     render(<BillingSaasInvoiceHistoryCard invoices={[PAID]} />);
 
     expect(
@@ -48,9 +48,7 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     expect(
       screen.getByText(formatBillingPeriodKey("2026-07")),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(billingCopy.saasInvoiceHistory.status.paid),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Sin factura")).toBeInTheDocument();
     expect(
       screen.getByText(formatBillingPriceCents(215424)),
     ).toBeInTheDocument();

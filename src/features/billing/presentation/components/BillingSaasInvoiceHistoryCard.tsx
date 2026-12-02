@@ -1,5 +1,13 @@
+import { useState } from "react";
 import { History } from "lucide-react";
+import {
+  saasCfdiColumnCell,
+  saasCfdiStatusTone,
+} from "@shared/saas-cfdi";
+import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { useToast } from "@shared/hooks";
 import { Badge } from "@shared/ui/badge";
+import { Button } from "@shared/ui/button";
 import {
   Card,
   CardContent,
@@ -21,6 +29,7 @@ import type {
   BillingSaasInvoice,
   BillingSaasPaymentMethod,
 } from "../../domain/entities";
+import { billingApi } from "../../infrastructure/billingApi";
 import { billingCopy } from "../copy/billingCopy";
 import {
   formatBillingPeriodKey,
@@ -45,6 +54,117 @@ function collectedAtLabel(invoice: BillingSaasInvoice): string {
   return formatDate(invoice.lastPayment?.paidAt ?? invoice.paidAt);
 }
 
+function invoiceStatusBadgeVariant(
+  tone: ReturnType<typeof saasCfdiStatusTone>,
+): "success" | "warning" | "destructive" | "neutral" | "info" {
+  switch (tone) {
+    case "ok":
+      return "success";
+    case "warn":
+      return "warning";
+    case "danger":
+      return "destructive";
+    default:
+      return "neutral";
+  }
+}
+
+function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
+  const copy = billingCopy.saasInvoiceHistory;
+  if (invoice.status === "void") {
+    return (
+      <div className="space-y-0.5">
+        <Badge tone="soft" variant="neutral">
+          {copy.status.void}
+        </Badge>
+      </div>
+    );
+  }
+  const cell = saasCfdiColumnCell(invoice.cfdi ?? null, "tenant");
+  return (
+    <div className="space-y-0.5">
+      <Badge tone="soft" variant={invoiceStatusBadgeVariant(cell.tone)}>
+        {cell.label}
+      </Badge>
+      {cell.note ? (
+        <p className="text-xs text-muted-foreground">{cell.note}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function InvoiceDownloadActions({ invoice }: { invoice: BillingSaasInvoice }) {
+  const copy = billingCopy.saasInvoiceHistory;
+  const { error: toastError, success: toastSuccess } = useToast();
+  const [busy, setBusy] = useState<"pdf" | "xml" | null>(null);
+  const cfdi = invoice.cfdi;
+  if (!cfdi || invoice.status === "void") return null;
+
+  const cfdiId = cfdi.id?.trim() || null;
+  const canPdf = Boolean(cfdi.hasPdf && cfdiId);
+  const canXml = Boolean(cfdi.hasXml && cfdiId);
+  if (!cfdi.hasPdf && !cfdi.hasXml) return null;
+
+  const download = async (kind: "pdf" | "xml") => {
+    if (!cfdiId) {
+      toastError(copy.downloadUnavailable);
+      return;
+    }
+    setBusy(kind);
+    try {
+      const seriesFolio =
+        cfdi.series && cfdi.folio != null
+          ? `${cfdi.series}-${cfdi.folio}`
+          : invoice.folio || invoice.periodKey;
+      if (kind === "pdf") {
+        await billingApi.downloadSaasCfdiPdf(
+          invoice.id,
+          cfdiId,
+          `${seriesFolio}.pdf`,
+        );
+      } else {
+        await billingApi.downloadSaasCfdiXml(
+          invoice.id,
+          cfdiId,
+          `${seriesFolio}.xml`,
+        );
+      }
+      toastSuccess(copy.downloadStarted);
+    } catch (error) {
+      toastError(getErrorMessage(error) || copy.downloadError);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap justify-end gap-1">
+      {cfdi.hasPdf ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={!canPdf || busy !== null}
+          onClick={() => void download("pdf")}
+        >
+          {busy === "pdf" ? copy.downloading : copy.downloadPdf}
+        </Button>
+      ) : null}
+      {cfdi.hasXml ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={!canXml || busy !== null}
+          onClick={() => void download("xml")}
+        >
+          {busy === "xml" ? copy.downloading : copy.downloadXml}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 export function BillingSaasInvoiceHistoryCard({
   invoices,
   isLoading = false,
@@ -56,7 +176,7 @@ export function BillingSaasInvoiceHistoryCard({
   );
 
   return (
-    <Card>
+    <Card data-testid="billing-saas-invoice-history">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <History className="h-4 w-4" />
@@ -82,34 +202,43 @@ export function BillingSaasInvoiceHistoryCard({
               <TableHeader>
                 <TableRow>
                   <TableHead>{copy.columns.period}</TableHead>
-                  <TableHead>{copy.columns.status}</TableHead>
-                  <TableHead>{copy.columns.amount}</TableHead>
-                  <TableHead>{copy.columns.collected}</TableHead>
-                  <TableHead>{copy.columns.method}</TableHead>
+                  <TableHead className="text-right">{copy.columns.amount}</TableHead>
+                  <TableHead>{copy.columns.payment}</TableHead>
+                  <TableHead>{copy.columns.invoice}</TableHead>
+                  <TableHead className="w-[150px]" />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((invoice) => (
                   <TableRow key={invoice.id}>
                     <TableCell>
-                      {formatBillingPeriodKey(invoice.periodKey)}
+                      <div className="space-y-0.5">
+                        <span>{formatBillingPeriodKey(invoice.periodKey)}</span>
+                        {invoice.folio ? (
+                          <p className="font-mono text-xs text-muted-foreground">
+                            {invoice.folio}
+                          </p>
+                        ) : null}
+                      </div>
                     </TableCell>
-                    <TableCell>
-                      <Badge
-                        tone="soft"
-                        variant={
-                          invoice.status === "paid" ? "success" : "neutral"
-                        }
-                      >
-                        {copy.status[invoice.status]}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="tabular-nums">
+                    <TableCell className="text-right tabular-nums">
                       {formatBillingPriceCents(invoice.totalCents)}
                     </TableCell>
-                    <TableCell>{collectedAtLabel(invoice)}</TableCell>
                     <TableCell>
-                      {paymentMethodLabel(invoice.lastPayment?.method)}
+                      <div className="space-y-0.5">
+                        <span>
+                          {paymentMethodLabel(invoice.lastPayment?.method)}
+                        </span>
+                        <p className="text-xs text-muted-foreground">
+                          {collectedAtLabel(invoice)}
+                        </p>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <InvoiceFacturaCell invoice={invoice} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <InvoiceDownloadActions invoice={invoice} />
                     </TableCell>
                   </TableRow>
                 ))}

@@ -23,6 +23,7 @@ import {
   useBillingAccess,
   useBillingArrears,
   useBillingEntitlements,
+  useBillingFiscalReceiver,
   useBillingSaasInvoices,
   useBillingSubscription,
   useBillingUsage,
@@ -40,6 +41,8 @@ import {
   BillingCollapsibleSection,
   BillingContactLink,
   BillingCostsCard,
+  BillingFiscalReceiverCard,
+  BillingFiscalReceiverSheet,
   BillingModulesCard,
   BillingPlanCard,
   BillingPlanSummary,
@@ -91,6 +94,7 @@ export function BillingSubscriptionPage() {
   const canReadBranches = hasPermission("branches", "read");
 
   const [stripeGatewayDown, setStripeGatewayDown] = useState(false);
+  const [fiscalSheetOpen, setFiscalSheetOpen] = useState(false);
   const stripeConfigured = isStripePublishableConfigured() && !stripeGatewayDown;
 
   const access = useBillingAccess();
@@ -99,6 +103,7 @@ export function BillingSubscriptionPage() {
   const entitlements = useBillingEntitlements({ enabled: canReadBilling });
   const arrears = useBillingArrears({ enabled: canReadBilling });
   const saasInvoices = useBillingSaasInvoices({ enabled: canReadBilling });
+  const fiscalReceiver = useBillingFiscalReceiver({ enabled: canReadBilling });
   const paymentMethods = usePaymentMethods({
     enabled: canReadBilling && stripeConfigured,
   });
@@ -115,6 +120,7 @@ export function BillingSubscriptionPage() {
   const hasDefaultPaymentMethod = (paymentMethods.data ?? []).some(
     (pm) => pm.isDefault,
   );
+  const defaultPm = (paymentMethods.data ?? []).find((pm) => pm.isDefault);
 
   const handlePayInvoice = useCallback(
     async (invoiceId: string) => {
@@ -133,7 +139,6 @@ export function BillingSubscriptionPage() {
             toastError(confirmed.message);
             return;
           }
-          // Webhook / sync cierra el ledger; refrescar arrears + historial.
           await Promise.all([arrears.refetch(), saasInvoices.refetch()]);
           toastSuccess(copy.arrears.paySuccess);
           return;
@@ -176,7 +181,6 @@ export function BillingSubscriptionPage() {
     return <Navigate to="/dashboard" replace />;
   }
 
-  /** Staff without billing.read: status notices from slim access + contact. */
   if (!canReadBilling) {
     if (access.isError) {
       return (
@@ -277,7 +281,6 @@ export function BillingSubscriptionPage() {
     ? formatDate(graceDeadline.toISOString())
     : "";
 
-  /** Prefer usage period_key so stamps + costs share the same CDMX month label. */
   const periodKey = use?.periodKey ?? ent?.commercialSummary.periodKey ?? null;
 
   const canPayWithStripe = canUpdateBilling && stripeConfigured;
@@ -286,15 +289,22 @@ export function BillingSubscriptionPage() {
     ? copy.planStatusStrip.periodUntil(formatDate(sub.currentPeriodEnd))
     : null;
 
-  /**
-   * Zona PAGAR (asunción 1): PM visible arriba si hay deuda open o no hay
-   * método predeterminado. Si al corriente + hay default → disclosure colapsado.
-   */
-  const showPayZonePm =
-    stripeConfigured && (hasOpenArrears || !hasDefaultPaymentMethod);
-  const showPaymentMethodDisclosure =
-    stripeConfigured && !hasOpenArrears && hasDefaultPaymentMethod;
-  const showPayZoneDisclaimer = showPayZonePm || hasOpenArrears;
+  const fiscalIncomplete =
+    Boolean(fiscalReceiver.data) && fiscalReceiver.data?.complete === false;
+
+  const nextChargeLabel =
+    sub?.currentPeriodEnd && !hasOpenArrears
+      ? copy.planSummary.nextCharge(
+          formatDate(sub.currentPeriodEnd),
+          defaultPm
+            ? copy.paymentMethods.cardLabel(
+                (defaultPm.brand ?? copy.paymentMethods.brandFallback).trim(),
+                defaultPm.last4?.trim() || "••••",
+              )
+            : null,
+          fiscalReceiver.data?.billingEmail?.trim() || null,
+        )
+      : null;
 
   return (
     <SettingsPageShell
@@ -313,7 +323,6 @@ export function BillingSubscriptionPage() {
           </AlertWithIcon>
         ) : (
           <>
-            {/* Notice + Arrears (D6) */}
             <BillingStatusNotice
               notice={notice}
               includedStamps={use?.includedStamps ?? 0}
@@ -325,124 +334,136 @@ export function BillingSubscriptionPage() {
               branchesOverQuota={branchesOverQuota}
             />
 
-            {hasOpenArrears && arrearsData ? (
-              <BillingArrearsCard
-                data={arrearsData}
-                isLoading={arrears.isLoading}
-                graceDeadlineLabel={graceDeadlineLabel}
-                canPayWithStripe={canPayWithStripe}
-                hasDefaultPaymentMethod={hasDefaultPaymentMethod}
-                payingInvoiceId={
-                  payInvoice.isPending
-                    ? (payInvoice.variables ?? null)
-                    : null
-                }
-                onPayInvoice={
-                  canPayWithStripe ? handlePayInvoice : undefined
-                }
-              />
-            ) : null}
-
-            {/* Zona PAGAR: métodos visibles sin scroll por Detalle/Historial (D2) */}
-            {showPayZonePm ? (
-              <PaymentMethodsCard
-                enabled={canReadBilling}
-                onGatewayUnavailable={() => setStripeGatewayDown(true)}
-              />
-            ) : null}
-
-            {showPayZoneDisclaimer ? (
-              <p className="text-xs text-muted-foreground">
-                {copy.payZone.saasDisclaimer}
-              </p>
-            ) : null}
-
-            {/* Resumen unificado (D1) */}
-            <BillingPlanSummary
-              subscription={sub}
-              isLoadingSubscription={subscription.isLoading}
-              periodLabel={periodUntilLabel}
-              chargedLabel={resolveAutoChargeChargedLabel(
-                arrearsData?.invoices,
-                formatBillingPeriodKey,
-              )}
-              commercialSummary={ent?.commercialSummary}
-              isLoadingCosts={entitlements.isLoading}
-              usage={use}
-              isLoadingUsage={usage.isLoading}
-              usagePercent={usagePercent}
-              stampsRemaining={stampsRemaining}
-            />
-
-            {/* Método de cobro colapsado si al corriente + default (asunción 1) */}
-            {showPaymentMethodDisclosure ? (
-              <BillingCollapsibleSection
-                title={copy.sections.paymentMethod.title}
-                expandLabel={copy.sections.paymentMethod.expand}
-                collapseLabel={copy.sections.paymentMethod.collapse}
+            {fiscalIncomplete ? (
+              <AlertWithIcon
+                variant="warning"
+                title={copy.missingFiscal.title}
+                data-testid="billing-missing-fiscal"
               >
-                <PaymentMethodsCard
-                  enabled={canReadBilling}
-                  onGatewayUnavailable={() => setStripeGatewayDown(true)}
-                />
-              </BillingCollapsibleSection>
+                <p>{copy.missingFiscal.description}</p>
+                {canUpdateBilling ? (
+                  <div className="mt-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setFiscalSheetOpen(true)}
+                    >
+                      {copy.missingFiscal.cta}
+                    </Button>
+                  </div>
+                ) : null}
+              </AlertWithIcon>
             ) : null}
 
-            {/* Detalle del plan — cerrado (D4); extras/rentabilidad aquí (asunción 2) */}
-            <BillingCollapsibleSection
-              title={copy.sections.planDetail.title}
-              description={copy.sections.planDetail.description}
-              expandLabel={copy.sections.planDetail.expand}
-              collapseLabel={copy.sections.planDetail.collapse}
-            >
-              <div className="space-y-6">
-                <BillingPlanCard
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+              <div className="min-w-0 space-y-6">
+                {hasOpenArrears && arrearsData ? (
+                  <BillingArrearsCard
+                    data={arrearsData}
+                    isLoading={arrears.isLoading}
+                    graceDeadlineLabel={graceDeadlineLabel}
+                    canPayWithStripe={canPayWithStripe}
+                    hasDefaultPaymentMethod={hasDefaultPaymentMethod}
+                    payingInvoiceId={
+                      payInvoice.isPending
+                        ? (payInvoice.variables ?? null)
+                        : null
+                    }
+                    onPayInvoice={
+                      canPayWithStripe ? handlePayInvoice : undefined
+                    }
+                  />
+                ) : null}
+
+                <BillingPlanSummary
                   subscription={sub}
-                  isLoading={subscription.isLoading}
-                  includedStamps={use?.includedStamps}
-                  variant="detail"
+                  isLoadingSubscription={subscription.isLoading}
+                  periodLabel={periodUntilLabel}
+                  chargedLabel={resolveAutoChargeChargedLabel(
+                    arrearsData?.invoices,
+                    formatBillingPeriodKey,
+                  )}
+                  nextChargeLabel={nextChargeLabel}
+                  commercialSummary={ent?.commercialSummary}
+                  isLoadingCosts={entitlements.isLoading}
+                  usage={use}
+                  isLoadingUsage={usage.isLoading}
+                  usagePercent={usagePercent}
+                  stampsRemaining={stampsRemaining}
                 />
-                <BillingModulesCard
-                  entitlements={ent}
-                  isLoading={entitlements.isLoading}
-                  planName={sub?.planName}
-                  profitabilityLevel={sub?.profitabilityLevel}
+
+                <BillingSaasInvoiceHistoryCard
+                  invoices={saasInvoices.data ?? []}
+                  isLoading={saasInvoices.isLoading}
+                  isError={saasInvoices.isError}
                 />
-                <div className="grid gap-6 xl:grid-cols-2">
-                  <BillingStampsCard
-                    usage={use}
-                    isLoading={usage.isLoading}
-                    usagePercent={usagePercent}
-                    stampsRemaining={stampsRemaining}
-                    stampsPerMotriz={sub?.stampsPerMotriz}
-                    qFact={sub?.qFact}
-                  />
-                  <BillingCostsCard
-                    summary={ent?.commercialSummary}
-                    isLoading={entitlements.isLoading}
-                    billingCycle={sub?.billingCycle}
-                    periodKey={periodKey}
-                    subscription={sub}
-                  />
-                </div>
+
+                <BillingCollapsibleSection
+                  title={copy.sections.planDetail.title}
+                  description={copy.sections.planDetail.description}
+                  expandLabel={copy.sections.planDetail.expand}
+                  collapseLabel={copy.sections.planDetail.collapse}
+                >
+                  <div className="space-y-6">
+                    <BillingPlanCard
+                      subscription={sub}
+                      isLoading={subscription.isLoading}
+                      includedStamps={use?.includedStamps}
+                      variant="detail"
+                    />
+                    <BillingModulesCard
+                      entitlements={ent}
+                      isLoading={entitlements.isLoading}
+                      planName={sub?.planName}
+                      profitabilityLevel={sub?.profitabilityLevel}
+                    />
+                    <div className="grid gap-6 xl:grid-cols-2">
+                      <BillingStampsCard
+                        usage={use}
+                        isLoading={usage.isLoading}
+                        usagePercent={usagePercent}
+                        stampsRemaining={stampsRemaining}
+                        stampsPerMotriz={sub?.stampsPerMotriz}
+                        qFact={sub?.qFact}
+                      />
+                      <BillingCostsCard
+                        summary={ent?.commercialSummary}
+                        isLoading={entitlements.isLoading}
+                        billingCycle={sub?.billingCycle}
+                        periodKey={periodKey}
+                        subscription={sub}
+                      />
+                    </div>
+                  </div>
+                </BillingCollapsibleSection>
               </div>
-            </BillingCollapsibleSection>
 
-            {/* Cargos anteriores — cerrado (D4 / F1) */}
-            <BillingCollapsibleSection
-              title={copy.sections.history.title}
-              description={copy.sections.history.description}
-              expandLabel={copy.sections.history.expand}
-              collapseLabel={copy.sections.history.collapse}
-            >
-              <BillingSaasInvoiceHistoryCard
-                invoices={saasInvoices.data ?? []}
-                isLoading={saasInvoices.isLoading}
-                isError={saasInvoices.isError}
-              />
-            </BillingCollapsibleSection>
+              <aside className="min-w-0 space-y-4 xl:sticky xl:top-4 xl:self-start">
+                {stripeConfigured ? (
+                  <PaymentMethodsCard
+                    enabled={canReadBilling}
+                    onGatewayUnavailable={() => setStripeGatewayDown(true)}
+                  />
+                ) : null}
 
-            <BillingContactLink />
+                <BillingFiscalReceiverCard
+                  receiver={fiscalReceiver.data}
+                  isLoading={fiscalReceiver.isLoading}
+                  isError={fiscalReceiver.isError}
+                  canEdit={canUpdateBilling}
+                  onEdit={() => setFiscalSheetOpen(true)}
+                />
+
+                <BillingContactLink />
+              </aside>
+            </div>
+
+            <BillingFiscalReceiverSheet
+              open={fiscalSheetOpen}
+              onOpenChange={setFiscalSheetOpen}
+              canEdit={canUpdateBilling}
+            />
           </>
         )}
       </div>

@@ -1,0 +1,106 @@
+/**
+ * CFDI de cobros SaaS — dominio cliente (F4 · SDD §7.1).
+ */
+import type { SaasCfdiStatusView } from "@shared/saas-cfdi";
+
+export interface PlatformFiscalReceiver {
+  legalName: string | null;
+  rfc: string | null;
+  postalCode: string | null;
+  taxRegime: string | null;
+  cfdiUse: string;
+  billingEmail: string | null;
+  complete: boolean;
+  missing: string[];
+  errors: Array<{ code: string; field: string; message: string }>;
+  updatedAt: string | null;
+  updatedBy: { kind: "platform" | "tenant" | null; id: string | null };
+}
+
+export interface PlatformFiscalReceiverInput {
+  legalName: string;
+  rfc: string;
+  postalCode: string;
+  taxRegime: string;
+  cfdiUse?: string | null;
+}
+
+export interface PlatformAccountCfdiSummary {
+  stampedYear: number;
+  waiting: number;
+}
+
+export interface PlatformSaasCfdiAttempt {
+  id: string;
+  attemptedAt: string;
+  outcome: string;
+  errorKind: string | null;
+  satCode: string | null;
+  pacCode: string | null;
+  message: string | null;
+}
+
+export interface PlatformSaasCfdiDetail {
+  id: string;
+  kind: string;
+  status: string;
+  statusView: SaasCfdiStatusView;
+  series: string | null;
+  folio: number | null;
+  uuid: string | null;
+  paymentMethodSat: string | null;
+  paymentFormSat: string | null;
+  relatedCfdiId: string | null;
+  relationType: string | null;
+  stampedAt: string | null;
+  hasXml: boolean;
+  hasPdf: boolean;
+  receiverSnapshot: Record<string, unknown> | null;
+  lastError: { kind: string; code: string | null; message: string | null } | null;
+  attempts: PlatformSaasCfdiAttempt[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlatformSaasInvoiceCfdis {
+  invoiceId: string;
+  tenantId: string;
+  cfdis: PlatformSaasCfdiDetail[];
+}
+
+export interface PlatformEmitterCsd {
+  number: string | null;
+  validFrom: string | null;
+  validTo: string | null;
+  daysLeft: number | null;
+  uploadedAt: string | null;
+}
+
+export interface PlatformEmitterProfile {
+  enabled: boolean;
+  rfc: string | null;
+  legalName: string | null;
+  taxRegime: string | null;
+  expeditionPostalCode: string | null;
+  csd: PlatformEmitterCsd;
+  attention: string[];
+  updatedAt: string | null;
+  pac: { provider: string; lastStampAt: string | null };
+  series: Array<{ productCode: string; kind: string; series: string }>;
+}
+
+export interface PlatformEmitterUpdateInput {
+  rfc: string;
+  legalName: string;
+  taxRegime: string;
+  expeditionPostalCode: string;
+}
+
+export const platformSaasCfdiQueryKeys = {
+  all: () => ["platform", "saas-cfdi"] as const,
+  invoiceCfdis: (tenantId: string, invoiceId: string) =>
+    [...platformSaasCfdiQueryKeys.all(), "invoice", tenantId, invoiceId] as const,
+  emitter: () => ["platform", "billing", "emitter"] as const,
+  fiscalReceiver: (accountId: string) =>
+    [...platformSaasCfdiQueryKeys.all(), "fiscal-receiver", accountId] as const,
+};

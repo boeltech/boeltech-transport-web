@@ -117,6 +117,8 @@ const DETAIL: PlatformAccountDetail = {
       metadata: {},
     },
   ],
+  fiscalReceiver: null,
+  cfdiSummary: null,
 };
 
 function renderPage() {

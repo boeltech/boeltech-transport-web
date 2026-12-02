@@ -23,6 +23,8 @@ interface BillingPlanSummaryProps {
   isLoadingSubscription?: boolean;
   periodLabel?: string | null;
   chargedLabel?: string | null;
+  /** FS7: línea de próximo cobro bajo el resumen. */
+  nextChargeLabel?: string | null;
   commercialSummary?: BillingCommercialSummary;
   isLoadingCosts?: boolean;
   usage?: BillingUsage;
@@ -49,6 +51,7 @@ export function BillingPlanSummary({
   isLoadingSubscription = false,
   periodLabel = null,
   chargedLabel = null,
+  nextChargeLabel = null,
   commercialSummary,
   isLoadingCosts = false,
   usage,
@@ -230,6 +233,15 @@ export function BillingPlanSummary({
           </>
         ) : null}
       </div>
+
+      {nextChargeLabel ? (
+        <p
+          className="border-t pt-3 text-sm text-muted-foreground"
+          data-testid="billing-next-charge"
+        >
+          {nextChargeLabel}
+        </p>
+      ) : null}
     </div>
   );
 }

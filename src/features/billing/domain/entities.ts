@@ -260,6 +260,30 @@ export interface BillingSaasInvoice {
   paidAt: string | null;
   origin: BillingSaasInvoiceOrigin;
   lastPayment: BillingSaasLastPayment | null;
+  /** F4 FS6: estado visible de la factura. */
+  folio?: string | null;
+  cfdi?: import("@shared/saas-cfdi").SaasCfdiTenantAddon | null;
+}
+
+/** Receptor fiscal de la cuenta del tenant (FS3–FS4). */
+export interface BillingFiscalReceiver {
+  legalName: string | null;
+  rfc: string | null;
+  postalCode: string | null;
+  taxRegime: string | null;
+  cfdiUse: string;
+  billingEmail: string | null;
+  complete: boolean;
+  missing: string[];
+  updatedAt: string | null;
+}
+
+export interface BillingFiscalReceiverInput {
+  legalName: string;
+  rfc: string;
+  postalCode: string;
+  taxRegime: string;
+  cfdiUse?: string | null;
 }
 
 export interface BillingSaasInvoiceListParams {
@@ -276,4 +300,5 @@ export const billingQueryKeys = {
   arrears: () => [...billingQueryKeys.all, "arrears"] as const,
   paymentMethods: () => [...billingQueryKeys.all, "payment-methods"] as const,
   saasInvoices: () => [...billingQueryKeys.all, "saas-invoices"] as const,
+  fiscalReceiver: () => [...billingQueryKeys.all, "fiscal-receiver"] as const,
 };

@@ -46,15 +46,15 @@ describe("billingCopy arrears + costs (ADR-0072 · D3/D4)", () => {
 });
 
 describe("billingCopy saasInvoiceHistory", () => {
-  it("uses tenant charge copy without CFDI/flete except the disclaimer", () => {
+  it("uses tenant charge copy without CFDI/flete (FS6/FS9)", () => {
     const copy = billingCopy.saasInvoiceHistory;
-    expect(copy.title).toBe("Cargos de tu suscripción");
-    expect(copy.description).toMatch(/saldo pendiente/i);
+    expect(copy.title).toBe("Cargos y facturas");
+    expect(copy.description).toMatch(/mes cobrado/i);
     expect(copy.columns.period).toBe("Mes");
     expect(copy.columns.status).toBe("Estado");
-    expect(copy.columns.amount).toBe("Monto");
-    expect(copy.columns.collected).toBe("Cobrado");
-    expect(copy.columns.method).toBe("Cómo");
+    expect(copy.columns.amount).toBe("Monto (MXN)");
+    expect(copy.columns.payment).toBe("Pago");
+    expect(copy.columns.invoice).toBe("Factura");
     expect(copy.status.paid).toBe("Pagado");
     expect(copy.status.void).toBe("Anulado");
     expect(copy.methods.stripe).toBe("Tarjeta");
@@ -80,11 +80,11 @@ describe("billingCopy saasInvoiceHistory", () => {
     expect(body).not.toMatch(/flete/i);
   });
 
-  it("keeps a single SaaS≠CFDI disclaimer in payZone (D5)", () => {
-    expect(billingCopy.payZone.saasDisclaimer).toMatch(/Tlamx/);
-    expect(billingCopy.payZone.saasDisclaimer).toMatch(/CFDI/);
+  it("retires SaaS≠CFDI disclaimer from Tu plan (FS9)", () => {
+    expect(billingCopy.payZone.saasDisclaimer).toBe("");
     expect(billingCopy.paymentMethods.description).not.toMatch(/CFDI|flete/i);
     expect(billingCopy.arrears.footer).not.toMatch(/CFDI|flete/i);
+    expect(billingCopy.saasInvoiceHistory.footer).not.toMatch(/CFDI|flete/i);
   });
 });
 

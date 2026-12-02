@@ -7,6 +7,8 @@ import type {
   BillingAccess,
   BillingArrears,
   BillingEntitlements,
+  BillingFiscalReceiver,
+  BillingFiscalReceiverInput,
   BillingPaymentMethod,
   BillingSaasInvoice,
   BillingSaasInvoiceListParams,
@@ -129,5 +131,95 @@ export const billingApi = {
       ApiSingleResponse<ApiBillingSaasInvoice[]>
     >(`${BASE}/saas-invoices`, { params });
     return mapBillingSaasInvoiceList(response.data);
+  },
+
+  getFiscalReceiver: async (): Promise<BillingFiscalReceiver> => {
+    const response = await apiClient.get<
+      ApiSingleResponse<{
+        fiscal_receiver: {
+          legal_name: string | null;
+          rfc: string | null;
+          postal_code: string | null;
+          tax_regime: string | null;
+          cfdi_use: string;
+          billing_email: string | null;
+          complete: boolean;
+          missing: string[];
+          updated_at: string | null;
+        };
+      }>
+    >(`${BASE}/fiscal-receiver`);
+    const r = response.data.fiscal_receiver;
+    return {
+      legalName: r.legal_name,
+      rfc: r.rfc,
+      postalCode: r.postal_code,
+      taxRegime: r.tax_regime,
+      cfdiUse: r.cfdi_use,
+      billingEmail: r.billing_email,
+      complete: r.complete,
+      missing: r.missing ?? [],
+      updatedAt: r.updated_at,
+    };
+  },
+
+  putFiscalReceiver: async (
+    input: BillingFiscalReceiverInput,
+  ): Promise<BillingFiscalReceiver> => {
+    const response = await apiClient.put<
+      ApiSingleResponse<{
+        fiscal_receiver: {
+          legal_name: string | null;
+          rfc: string | null;
+          postal_code: string | null;
+          tax_regime: string | null;
+          cfdi_use: string;
+          billing_email: string | null;
+          complete: boolean;
+          missing: string[];
+          updated_at: string | null;
+        };
+      }>
+    >(`${BASE}/fiscal-receiver`, {
+      legal_name: input.legalName,
+      rfc: input.rfc,
+      postal_code: input.postalCode,
+      tax_regime: input.taxRegime,
+      ...(input.cfdiUse ? { cfdi_use: input.cfdiUse } : {}),
+    });
+    const r = response.data.fiscal_receiver;
+    return {
+      legalName: r.legal_name,
+      rfc: r.rfc,
+      postalCode: r.postal_code,
+      taxRegime: r.tax_regime,
+      cfdiUse: r.cfdi_use,
+      billingEmail: r.billing_email,
+      complete: r.complete,
+      missing: r.missing ?? [],
+      updatedAt: r.updated_at,
+    };
+  },
+
+  downloadSaasCfdiXml: async (
+    invoiceId: string,
+    cfdiId: string,
+    filename = "cfdi.xml",
+  ): Promise<void> => {
+    await apiClient.downloadFile(
+      `${BASE}/saas-invoices/${encodeURIComponent(invoiceId)}/cfdis/${encodeURIComponent(cfdiId)}/xml`,
+      filename,
+    );
+  },
+
+  downloadSaasCfdiPdf: async (
+    invoiceId: string,
+    cfdiId: string,
+    filename = "cfdi.pdf",
+  ): Promise<void> => {
+    await apiClient.downloadFile(
+      `${BASE}/saas-invoices/${encodeURIComponent(invoiceId)}/cfdis/${encodeURIComponent(cfdiId)}/pdf`,
+      filename,
+    );
   },
 };

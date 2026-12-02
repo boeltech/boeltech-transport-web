@@ -170,10 +170,11 @@ export function dueNote(row: PlatformCollectionRow, now: Date): { text: string; 
 
 export const opsCollectionsCopy = {
   title: "Cobranza",
-  subtitle: "Cobros mensuales de Boeltech a sus cuentas. No son CFDI de transporte.",
+  subtitle: "Cobros mensuales de Boeltech a sus cuentas y la factura de cada cobro.",
   readOnly: "Solo lectura: puedes ver los cobros; registrar, cobrar o anular lo hace un owner.",
   issueManual: "Emitir cobro manual",
-  exportCsv: "Exportar CSV para CFDI",
+  emitterLink: "Emisor fiscal",
+  exportCsv: "Exportar CSV",
   exportCsvBusy: "Exportando…",
   exportCsvDone: (n: number) => `CSV con ${n} ${plural(n, "cobro", "cobros")}`,
   exportCsvError: "No se pudo exportar el CSV",
@@ -187,6 +188,7 @@ export const opsCollectionsCopy = {
       issuance: "Emisión",
       autoCharge: "Cobro automático",
       manual: "Cobro manual",
+      invoicing: "Facturación",
     },
     issuance: {
       notRan: "El cierre automático aún no corre para este mes.",
@@ -231,6 +233,31 @@ export const opsCollectionsCopy = {
       badgeOk: "Sin pendientes",
       link: "Ver vencidos",
     },
+    invoicing: {
+      line: (cash: number, credit: number) =>
+        cash + credit === 0
+          ? "Ninguna factura timbrada todavía."
+          : `${cash} ${plural(cash, "factura", "facturas")} de contado y ${credit} a crédito timbradas.`,
+      meta: (attention: number, repPending: number, deadline: string | null) => {
+        const parts: string[] = [];
+        if (attention > 0) {
+          parts.push(
+            `${attention} ${plural(attention, "espera", "esperan")} datos o están en revisión`,
+          );
+        }
+        if (repPending > 0) {
+          parts.push(
+            `${repPending} ${plural(repPending, "complemento", "complementos")} de pago por emitir${
+              deadline ? ` antes del ${formatCollectionsDate(deadline)}` : ""
+            }`,
+          );
+        }
+        return parts.length ? `${parts.join(" · ")}.` : "Sin facturas por atender.";
+      },
+      badgePending: (n: number) => `${n} por atender`,
+      badgeOk: "Al día",
+      link: "Ver facturas por atender",
+    },
   },
   aging: {
     title: "Antigüedad de saldos",
@@ -257,6 +284,7 @@ export const opsCollectionsCopy = {
       to_collect: "Por cobrar",
       overdue: "Vencidos",
       exceptions: "Excepciones",
+      cfdi_attention: "Facturas por atender",
       paid: "Pagados",
       all: "Todos",
     } satisfies Record<PlatformArView, string>,
@@ -269,8 +297,10 @@ export const opsCollectionsCopy = {
     amount: "Monto",
     due: "Vence",
     how: "Cómo se cobra",
+    invoice: "Factura",
     action: "Acción",
   },
+  openInvoice: "Ver factura",
   rowStatus: {
     danger: "Vencido",
     warn: "Por cobrar",
@@ -316,6 +346,10 @@ export const opsCollectionsCopy = {
       title: "Sin excepciones",
       description: "No hay cobros rechazados ni por confirmar, y el cierre emitió todo.",
     },
+    cfdi_attention: {
+      title: "Sin facturas por atender",
+      description: "No hay facturas esperando datos ni en revisión.",
+    },
     paid: { title: "Sin pagados", description: "No hay cobros pagados con estos filtros." },
     all: { title: "Sin cobros", description: "No hay cobros con estos filtros." },
   } satisfies Record<PlatformArView, { title: string; description: string }>,
@@ -349,6 +383,10 @@ export const opsCollectionsCopy = {
       "vence",
       "pagado",
       "metodo_pago",
+      "uuid",
+      "factura_estado",
+      "metodo_pago_sat",
+      "forma_pago_sat",
     ],
     filename: (periodKey: string) => `cobros-saas-${periodKey}.csv`,
   },
@@ -436,11 +474,27 @@ export const opsRegisterPaymentCopy = {
     title: "Qué pasa al registrar",
     body: (n: number) =>
       `${n === 1 ? "El cobro pasa" : `Los ${n} cobros pasan`} a Pagado y queda en Auditoría con tu nombre.`,
+    /** F12: aviso de complemento cuando hay facturas a crédito en la selección. */
+    creditComplement: (n: number) =>
+      n <= 0
+        ? ""
+        : n === 1
+          ? " Su factura es a crédito: se emite un complemento de pago (forma 03 · transferencia) y se envía al correo de facturación."
+          : ` Sus facturas son a crédito: se emite un complemento de pago por cada una (forma 03 · transferencia) y se envía al correo de facturación.`,
     stillSuspended: (products: string) => ` El acceso a ${products} sigue suspendido hasta que lo reactives.`,
     reactivates: (products: string) => ` El acceso a ${products} se reactiva al registrar.`,
     otherReason: (products: string) =>
       ` El acceso a ${products} sigue suspendido: se suspendió por otro motivo y se reactiva desde la ficha.`,
   },
+  satPaymentForm: {
+    label: "Forma de pago SAT",
+    hint: "Va en la factura del cobro. Crédito 04 · Débito 28 · Efectivo 01 · otra del catálogo SAT. Obligatoria con esos dos métodos.",
+    required: "Elige la forma de pago SAT.",
+    onlyFor: "Solo aparece si eliges «Tarjeta fuera de Stripe» u «Otro»:",
+  },
+  errorsSatForm: {
+    SAAS_PAYMENT_SAT_FORM_REQUIRED: "Falta la forma de pago SAT para este método.",
+  } as Record<string, string>,
   reactivate: {
     label: (products: string) => `Reactivar el acceso a ${products} al registrar el pago`,
     users: (n: number | null) =>
@@ -471,6 +525,7 @@ const opsCollectionsCopyViewsLower: Record<PlatformArView, string> = {
   to_collect: "por cobrar",
   overdue: "vencidos",
   exceptions: "en excepción",
+  cfdi_attention: "con factura por atender",
   paid: "pagados",
   all: "en total",
 };

@@ -2,15 +2,24 @@
  * Cobranza (pedido 2026-11-25-consola-hoy-y-cobranza · F2). Contrato: handoff-tec §C.2–C.5
  * (GET /platform/billing/ar/close-summary · /aging · /counts y aditivos de /billing/ar).
  * Decisiones CEO 2026-11-30: 1A sin acciones de correo al cliente · 2A sin reintentos automáticos.
+ * F4 saas-cfdi-cobros: vista `cfdi_attention`, aditivo `cfdi`, paso `invoicing`.
  */
+import type { SaasCfdiArAddon } from "@shared/saas-cfdi";
 import type { PlatformSaasArRow } from "./entities";
 
-export type PlatformArView = "to_collect" | "overdue" | "exceptions" | "paid" | "all";
+export type PlatformArView =
+  | "to_collect"
+  | "overdue"
+  | "exceptions"
+  | "cfdi_attention"
+  | "paid"
+  | "all";
 
 export const PLATFORM_AR_VIEWS: readonly PlatformArView[] = [
   "to_collect",
   "overdue",
   "exceptions",
+  "cfdi_attention",
   "paid",
   "all",
 ];
@@ -68,6 +77,17 @@ export interface PlatformCollectionRow extends PlatformSaasArRow {
   concept: { periodKey: string; planCode: string; motrices: number | null; addons: string[] };
   collection: PlatformArCollection;
   nextAction: PlatformArNextAction | null;
+  /** F4: estado visible de la factura del cobro (FS8). */
+  cfdi: SaasCfdiArAddon | null;
+}
+
+/** Paso 4 del cierre (F3 API / F4 web). */
+export interface PlatformArCloseInvoicing {
+  cash: number;
+  credit: number;
+  attention: number;
+  repPending: number;
+  repDeadline: string | null;
 }
 
 export interface PlatformArCloseSummary {
@@ -94,6 +114,7 @@ export interface PlatformArCloseSummary {
   };
   manual: { open: number; openCents: number; accounts: Array<{ id: string; name: string }> };
   carryOverOverdue: { invoices: number; cents: number; accounts: number };
+  invoicing: PlatformArCloseInvoicing;
 }
 
 export type PlatformAgingBucketId = "current" | "d1_30" | "d31_60" | "d60_plus";
@@ -110,6 +131,8 @@ export interface PlatformArCounts {
   exceptionsDetail: { autoCharge: number; issuance: number; issuancePeriodKey: string | null };
   paid: number;
   all: number;
+  /** F4: facturas por atender (esperando datos · en revisión · …). */
+  cfdiAttention: number;
 }
 
 export interface PlatformCollectionsListParams {
@@ -147,6 +170,21 @@ export function canReactivateOnPayment(s: { accessStatus: string; suspendReasonC
   return s.accessStatus === "suspended" && s.suspendReasonCode === "past_due_policy";
 }
 
+/** Formas SAT del selector F12b (artboard RegistrarPago). */
+export const PLATFORM_SAT_PAYMENT_FORMS = [
+  { code: "04", label: "04 · Tarjeta de crédito" },
+  { code: "28", label: "28 · Tarjeta de débito" },
+  { code: "01", label: "01 · Efectivo" },
+  { code: "03", label: "03 · Transferencia electrónica" },
+  { code: "99", label: "99 · Por definir" },
+] as const;
+
+export type PlatformSatPaymentFormCode = (typeof PLATFORM_SAT_PAYMENT_FORMS)[number]["code"];
+
+export function requiresSatPaymentForm(method: PlatformAccountPaymentMethod): boolean {
+  return method === "card_external" || method === "other";
+}
+
 export interface RecordAccountPaymentPayload {
   invoiceIds: string[];
   amountCents: number;
@@ -156,6 +194,8 @@ export interface RecordAccountPaymentPayload {
   notes: string | null;
   reactivateAccess: boolean;
   idempotencyKey: string;
+  /** F12b: obligatorio si method ∈ card_external | other. */
+  satPaymentForm?: PlatformSatPaymentFormCode | null;
 }
 
 export interface RecordAccountPaymentResult {

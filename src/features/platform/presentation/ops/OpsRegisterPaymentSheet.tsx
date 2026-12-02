@@ -6,8 +6,11 @@ import {
   canReactivateOnPayment,
   normalizeSpeiKey,
   PLATFORM_ACCOUNT_PAYMENT_METHODS,
+  PLATFORM_SAT_PAYMENT_FORMS,
+  requiresSatPaymentForm,
   SPEI_TRACKING_KEY_PATTERN,
   type PlatformAccountPaymentMethod,
+  type PlatformSatPaymentFormCode,
 } from "../../domain/collections";
 import {
   usePlatformAccountOpenInvoices,
@@ -40,6 +43,11 @@ import {
   OpsInput,
   OpsLabel,
   OpsRadio,
+  OpsSelect,
+  OpsSelectContent,
+  OpsSelectItem,
+  OpsSelectTrigger,
+  OpsSelectValue,
   OpsSheet,
   OpsSheetContent,
   OpsSheetDescription,
@@ -108,6 +116,7 @@ function RegisterPaymentSheetSession({
   const [amountTouched, setAmountTouched] = useState(false);
   const [paidDate, setPaidDate] = useState(() => todayMexicoCity());
   const [method, setMethod] = useState<PlatformAccountPaymentMethod>("spei");
+  const [satForm, setSatForm] = useState<PlatformSatPaymentFormCode | "">("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [reactivate, setReactivate] = useState(false);
@@ -117,6 +126,10 @@ function RegisterPaymentSheetSession({
   const selected = selectedOverride ?? defaultPaymentSelection(rows, invoiceIds, tenantId);
   const selectedRows = rows.filter((r) => selected.has(r.id));
   const totalCents = selectedRows.reduce((s, r) => s + dueOf(r), 0);
+  const creditCount = selectedRows.filter(
+    (r) => r.cfdi?.statusView === "credit_open" || r.cfdi?.statusView === "invoiced_credit",
+  ).length;
+  const needsSatForm = requiresSatPaymentForm(method);
 
   // Hasta que el operador lo edita, el monto sigue al total seleccionado.
   const amountShown = amountTouched ? amountText : selectedRows.length > 0 ? formatAmountInput(totalCents) : "";
@@ -135,6 +148,7 @@ function RegisterPaymentSheetSession({
     paidAt: !paidDate ? copy.paidAtRequired : paidDate > today ? copy.paidAtFuture : undefined,
     reference:
       method === "spei" && !SPEI_TRACKING_KEY_PATTERN.test(referenceValue) ? copy.reference.spei.invalid : undefined,
+    satForm: needsSatForm && !satForm ? copy.satPaymentForm.required : undefined,
   };
   const hasErrors = Object.values(errors).some(Boolean);
 
@@ -173,7 +187,8 @@ function RegisterPaymentSheetSession({
       const mapped = mapBackendError(error);
       toast({
         title: copy.errorTitle,
-        description: copy.errors[mapped.code] ?? mapped.message,
+        description:
+          copy.errorsSatForm[mapped.code] ?? copy.errors[mapped.code] ?? mapped.message,
         variant: "error",
       });
       if (mapped.code === "INVOICE_NOT_OPEN" || mapped.code === "PAYMENT_CONFLICT") {
@@ -198,6 +213,7 @@ function RegisterPaymentSheetSession({
         notes: notes.trim() || null,
         reactivateAccess: reactivateOn,
         idempotencyKey,
+        satPaymentForm: needsSatForm ? (satForm as PlatformSatPaymentFormCode) : null,
       },
     });
   };
@@ -332,12 +348,44 @@ function RegisterPaymentSheetSession({
                 name={`${uid}-method`}
                 value={m}
                 checked={method === m}
-                onChange={() => setMethod(m)}
+                onChange={() => {
+                  setMethod(m);
+                  if (!requiresSatPaymentForm(m)) setSatForm("");
+                }}
                 label={copy.methods[m]}
               />
             ))}
           </div>
         </fieldset>
+
+        {needsSatForm ? (
+          <div className="space-y-2 rounded-[3px] border border-dashed border-[var(--ops-border-control)] bg-[var(--ops-surface)] p-3">
+            <p className="m-0 ops-type-caption ops-text-muted">{copy.satPaymentForm.onlyFor}</p>
+            <div className="ops-pay-field">
+              <OpsLabel htmlFor={`${uid}-sat`}>{copy.satPaymentForm.label}</OpsLabel>
+              <OpsSelect
+                value={satForm || undefined}
+                onValueChange={(v) => setSatForm(v as PlatformSatPaymentFormCode)}
+              >
+                <OpsSelectTrigger id={`${uid}-sat`} error={Boolean(show(errors.satForm))}>
+                  <OpsSelectValue placeholder="Elige forma SAT" />
+                </OpsSelectTrigger>
+                <OpsSelectContent>
+                  {PLATFORM_SAT_PAYMENT_FORMS.map((f) => (
+                    <OpsSelectItem key={f.code} value={f.code}>
+                      {f.label}
+                    </OpsSelectItem>
+                  ))}
+                </OpsSelectContent>
+              </OpsSelect>
+              {show(errors.satForm) ? (
+                <OpsFieldError fieldId={`${uid}-sat`} message={errors.satForm} />
+              ) : (
+                <p className="ops-pay-hint">{copy.satPaymentForm.hint}</p>
+              )}
+            </div>
+          </div>
+        ) : null}
 
         <div className="ops-pay-field">
           <OpsLabel htmlFor={`${uid}-ref`}>
@@ -374,6 +422,7 @@ function RegisterPaymentSheetSession({
 
         <OpsAlert tone="notice" title={copy.consequence.title} data-testid="ops-pay-consequence">
           {copy.consequence.body(selectedRows.length)}
+          {copy.consequence.creditComplement(creditCount)}
           {reactivatable.length > 0
             ? reactivateOn
               ? copy.consequence.reactivates(reactivatableNames)

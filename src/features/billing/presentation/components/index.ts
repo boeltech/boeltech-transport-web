@@ -11,3 +11,5 @@ export { BillingContactLink } from "./BillingContactLink";
 export { BillingCollapsibleSection } from "./BillingCollapsibleSection";
 export { PaymentMethodsCard } from "./PaymentMethodsCard";
 export { BillingSaasInvoiceHistoryCard } from "./BillingSaasInvoiceHistoryCard";
+export { BillingFiscalReceiverCard } from "./BillingFiscalReceiverCard";
+export { BillingFiscalReceiverSheet } from "./BillingFiscalReceiverSheet";

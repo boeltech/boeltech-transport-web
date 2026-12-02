@@ -93,6 +93,12 @@ export function mapPlatformTodayItem(raw: ApiPlatformTodayItem): PlatformTodayIt
   if (num(f.quota_included) !== undefined) facts.quotaIncluded = num(f.quota_included);
   if (str(f.quota_code)) facts.quotaCode = str(f.quota_code);
   if (f.health_score === null || typeof f.health_score === "number") facts.healthScore = f.health_score as number | null;
+  if (str(f.cfdi_id)) facts.cfdiId = str(f.cfdi_id);
+  if (str(f.cfdi_kind)) facts.cfdiKind = str(f.cfdi_kind);
+  if (str(f.cfdi_status)) facts.cfdiStatus = str(f.cfdi_status);
+  if (str(f.reason)) facts.reason = str(f.reason);
+  if (strOrNull(f.last_error_kind) !== undefined) facts.lastErrorKind = strOrNull(f.last_error_kind);
+  if (strOrNull(f.last_error_code) !== undefined) facts.lastErrorCode = strOrNull(f.last_error_code);
   return {
     account: raw.account,
     tenantId: raw.tenant_id,

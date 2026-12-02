@@ -198,6 +198,7 @@ export const opsTodayCopy = {
     usage_near_limit: "Uso cerca del límite",
     to_issue: "Facturas por emitir",
     no_plan: "Cuentas sin plan",
+    cfdi_attention: "Facturas por atender",
   } satisfies Record<PlatformTodayQueueId, string>,
   actions: {
     register_payment: "Registrar pago",
@@ -208,6 +209,9 @@ export const opsTodayCopy = {
     open_usage: "Ver uso",
     open_collections: "Ver en Cobranza",
   } satisfies Record<PlatformTodayAction, string>,
+  /** F16: CTA de la cola facturas por atender. */
+  cfdiAttentionAction: (reason: string | undefined) =>
+    reason === "waiting_receiver" ? "Completar datos" : "Ver en Cobranza",
   upcomingTitle: "Próximos 7 días",
   upcomingEmpty: "Nada programado en los próximos 7 días.",
   upcoming: {
@@ -322,6 +326,25 @@ export function todayItemReason(
     }
     case "no_plan":
       return "Sin plan asignado";
+    case "cfdi_attention": {
+      const folio = f.invoiceFolios?.[0];
+      const head = folio ? `La factura de ${folio}` : "Una factura";
+      if (f.reason === "waiting_receiver" || f.cfdiStatus === "blocked_receiver") {
+        return `${head} espera datos fiscales · pasaron las 24 h del SAT`;
+      }
+      if (f.reason === "in_review" || f.cfdiStatus === "in_review") {
+        return `${head} está en revisión del PAC`;
+      }
+      if (f.reason === "rep_pending") {
+        return folio
+          ? `Complemento de pago de ${folio} por emitir`
+          : "Complemento de pago por emitir";
+      }
+      if (f.reason === "csd_expiring" || f.reason === "csd_expired") {
+        return "El CSD del emisor vence pronto o ya venció";
+      }
+      return `${head} requiere atención`;
+    }
     default:
       return "";
   }

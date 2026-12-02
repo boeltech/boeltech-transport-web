@@ -31,6 +31,8 @@ const authState = vi.hoisted(() => ({
   },
 }));
 
+const mockGetFiscalReceiver = vi.fn();
+
 vi.mock("../../infrastructure/billingApi", () => ({
   billingApi: {
     getAccess: (...args: unknown[]) => mockGetAccess(...args),
@@ -39,9 +41,15 @@ vi.mock("../../infrastructure/billingApi", () => ({
     getEntitlements: (...args: unknown[]) => mockGetEntitlements(...args),
     getArrears: (...args: unknown[]) => mockGetArrears(...args),
     listSaasInvoices: vi.fn().mockResolvedValue([]),
+    getFiscalReceiver: (...args: unknown[]) => mockGetFiscalReceiver(...args),
+    putFiscalReceiver: vi.fn(),
     listPaymentMethods: (...args: unknown[]) =>
       mockListPaymentMethods(...args),
   },
+}));
+
+vi.mock("@features/settings", () => ({
+  useCompanySettings: () => ({ data: undefined, isLoading: false }),
 }));
 
 vi.mock("../../infrastructure/stripeClient", () => ({
@@ -210,10 +218,20 @@ describe("BillingSubscriptionPage layout (F1–F3)", () => {
       invoices: [],
     });
     mockListPaymentMethods.mockResolvedValue([DEFAULT_PM]);
+    mockGetFiscalReceiver.mockResolvedValue({
+      legalName: "TRANSPORTES DEL BAJIO",
+      rfc: "TBA0903128K1",
+      postalCode: "37000",
+      taxRegime: "601",
+      cfdiUse: "G03",
+      billingEmail: "facturas@tbajio.mx",
+      complete: true,
+      missing: [],
+      updatedAt: "2026-08-01T16:00:00.000Z",
+    });
   });
 
-  it("keeps history collapsed by default and expands on demand", async () => {
-    const user = userEvent.setup();
+  it("shows cargos y facturas open by default (FS6)", async () => {
     render(
       <TestProviders>
         <BillingSubscriptionPage />
@@ -225,26 +243,16 @@ describe("BillingSubscriptionPage layout (F1–F3)", () => {
     });
 
     expect(
-      screen.getByRole("button", {
-        name: new RegExp(billingCopy.sections.history.title),
-      }),
-    ).toHaveAttribute("aria-expanded", "false");
-    expect(
-      screen.queryByText(billingCopy.saasInvoiceHistory.emptyTitle),
-    ).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", {
-        name: new RegExp(billingCopy.sections.history.title),
-      }),
-    );
-
-    expect(
       await screen.findByText(billingCopy.saasInvoiceHistory.emptyTitle),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: new RegExp(billingCopy.sections.history.title),
+      }),
+    ).not.toBeInTheDocument();
   });
 
-  it("shows pay-zone disclaimer once and contact as mailto link", async () => {
+  it("retires SaaS≠CFDI disclaimer and keeps contact mailto (FS9)", async () => {
     mockListPaymentMethods.mockResolvedValue([]);
 
     render(
@@ -255,41 +263,35 @@ describe("BillingSubscriptionPage layout (F1–F3)", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(billingCopy.payZone.saasDisclaimer),
+        screen.getByRole("link", { name: billingCopy.contact.cta }),
       ).toBeInTheDocument();
     });
 
-    expect(
-      screen.getAllByText(billingCopy.payZone.saasDisclaimer),
-    ).toHaveLength(1);
+    expect(screen.queryByText(/no de facturas CFDI/i)).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: billingCopy.contact.cta }),
     ).toHaveAttribute("href", `mailto:${billingCopy.contact.email}`);
   });
 
-  it("collapses payment methods when current and default card exists", async () => {
+  it("shows Cómo pagas and A quién te facturamos in the side column (FS2–FS3)", async () => {
     render(
       <TestProviders>
         <BillingSubscriptionPage />
       </TestProviders>,
     );
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", {
-          name: new RegExp(billingCopy.sections.paymentMethod.title),
-        }),
-      ).toBeInTheDocument();
-    });
-
     expect(
-      screen.getByRole("button", {
-        name: new RegExp(billingCopy.sections.paymentMethod.title),
-      }),
-    ).toHaveAttribute("aria-expanded", "false");
+      await screen.findByText(billingCopy.paymentMethods.title),
+    ).toBeInTheDocument();
     expect(
-      screen.queryByText(billingCopy.paymentMethods.title),
-    ).not.toBeInTheDocument();
+      await screen.findByTestId("billing-fiscal-receiver-card"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(billingCopy.fiscalReceiver.cardTitle),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText(billingCopy.fiscalReceiver.badgeComplete),
+    ).toBeInTheDocument();
   });
 
   it("keeps plan detail collapsed and surfaces summary estimate above the fold", async () => {
@@ -397,6 +399,17 @@ describe("BillingSubscriptionPage · H-U09-N02 wayfinding", () => {
       invoices: [],
     });
     mockListPaymentMethods.mockResolvedValue([DEFAULT_PM]);
+    mockGetFiscalReceiver.mockResolvedValue({
+      legalName: "TRANSPORTES DEL BAJIO",
+      rfc: "TBA0903128K1",
+      postalCode: "37000",
+      taxRegime: "601",
+      cfdiUse: "G03",
+      billingEmail: "facturas@tbajio.mx",
+      complete: true,
+      missing: [],
+      updatedAt: "2026-08-01T16:00:00.000Z",
+    });
   });
 
   it("muestra Volver con from/fromLabel del aviso de plan", async () => {

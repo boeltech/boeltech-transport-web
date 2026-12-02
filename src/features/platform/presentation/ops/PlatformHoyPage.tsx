@@ -56,6 +56,10 @@ export function todayActionHref(item: PlatformTodayItem): string {
     case "open_subscription":
       return sub;
     case "open_collections":
+      if (item.facts.reason === "in_review" || item.facts.cfdiStatus === "in_review") {
+        return `/platform/billing/ar?view=cfdi_attention&tenant_id=${item.tenantId}`;
+      }
+      return `/platform/billing/ar?view=to_collect&tenant_id=${item.tenantId}`;
     case "register_payment":
       return `/platform/billing/ar?view=to_collect&tenant_id=${item.tenantId}`;
     default:
@@ -171,7 +175,10 @@ function TodayItemAction({
   onResend: () => void;
   onRegisterPayment: () => void;
 }) {
-  const label = opsTodayCopy.actions[item.action];
+  const label =
+    item.facts.reason && (item.facts.cfdiId || item.facts.reason === "waiting_receiver")
+      ? opsTodayCopy.cfdiAttentionAction(item.facts.reason)
+      : opsTodayCopy.actions[item.action];
   const className = "ops-today-item-action";
   if (canMutate && item.action === "register_payment") {
     return (

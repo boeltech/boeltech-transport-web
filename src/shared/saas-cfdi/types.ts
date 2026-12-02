@@ -1,0 +1,110 @@
+/**
+ * Estados visibles FS8 (SDD §6.1) — wire `status_view` de cobros SaaS CFDI.
+ * Sin claves SAT en copy de tenant; la consola puede añadir subtítulos técnicos.
+ */
+export type SaasCfdiStatusView =
+  | "waiting_receiver"
+  | "emitting"
+  | "invoiced_cash"
+  | "credit_open"
+  | "invoiced_credit"
+  | "in_review"
+  | "with_credit_note"
+  | "cancelled"
+  | "cancelling"
+  | "no_invoice";
+
+export const SAAS_CFDI_STATUS_VIEWS: readonly SaasCfdiStatusView[] = [
+  "waiting_receiver",
+  "emitting",
+  "invoiced_cash",
+  "credit_open",
+  "invoiced_credit",
+  "in_review",
+  "with_credit_note",
+  "cancelled",
+  "cancelling",
+  "no_invoice",
+] as const;
+
+/** Aditivo AR (consola) · GET /platform/billing/ar. */
+export interface SaasCfdiArAddon {
+  statusView: SaasCfdiStatusView;
+  series: string | null;
+  folio: number | null;
+  uuid: string | null;
+  paymentMethodSat: string | null;
+  note: { code: string; since: string } | null;
+}
+
+/** Aditivo tenant · GET /billing/saas-invoices. */
+export interface SaasCfdiTenantAddon {
+  statusView: SaasCfdiStatusView;
+  series: string | null;
+  folio: number | null;
+  hasPdf: boolean;
+  hasXml: boolean;
+  repCount: number;
+  creditNote: boolean;
+  /**
+   * Id del CFDI para descargas. F3 no lo publica en el aditivo; se mapea si
+   * el wire lo envía (forward-compat / parche TEC).
+   */
+  id?: string | null;
+}
+
+export interface ApiSaasCfdiArAddon {
+  status_view: string;
+  series: string | null;
+  folio: number | null;
+  uuid: string | null;
+  payment_method_sat: string | null;
+  note: { code: string; since: string } | null;
+}
+
+export interface ApiSaasCfdiTenantAddon {
+  status_view: string;
+  series: string | null;
+  folio: number | null;
+  has_pdf: boolean;
+  has_xml: boolean;
+  rep_count: number;
+  credit_note: boolean;
+  id?: string | null;
+  cfdi_id?: string | null;
+}
+
+export function parseSaasCfdiStatusView(raw: string | null | undefined): SaasCfdiStatusView {
+  if (raw && (SAAS_CFDI_STATUS_VIEWS as readonly string[]).includes(raw)) {
+    return raw as SaasCfdiStatusView;
+  }
+  return "no_invoice";
+}
+
+export function mapSaasCfdiArAddon(raw: ApiSaasCfdiArAddon | null | undefined): SaasCfdiArAddon | null {
+  if (!raw) return null;
+  return {
+    statusView: parseSaasCfdiStatusView(raw.status_view),
+    series: raw.series ?? null,
+    folio: raw.folio ?? null,
+    uuid: raw.uuid ?? null,
+    paymentMethodSat: raw.payment_method_sat ?? null,
+    note: raw.note ?? null,
+  };
+}
+
+export function mapSaasCfdiTenantAddon(
+  raw: ApiSaasCfdiTenantAddon | null | undefined,
+): SaasCfdiTenantAddon | null {
+  if (!raw) return null;
+  return {
+    statusView: parseSaasCfdiStatusView(raw.status_view),
+    series: raw.series ?? null,
+    folio: raw.folio ?? null,
+    hasPdf: Boolean(raw.has_pdf),
+    hasXml: Boolean(raw.has_xml),
+    repCount: raw.rep_count ?? 0,
+    creditNote: Boolean(raw.credit_note),
+    id: raw.id ?? raw.cfdi_id ?? null,
+  };
+}

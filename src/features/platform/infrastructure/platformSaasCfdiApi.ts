@@ -1,0 +1,265 @@
+/**
+ * APIs CFDI cobros SaaS (plataforma) — F3 contratos · F4 web.
+ */
+import { apiClient, type ApiSingleResponse } from "@shared/api";
+import { parseSaasCfdiStatusView } from "@shared/saas-cfdi";
+import type {
+  PlatformAccountCfdiSummary,
+  PlatformEmitterProfile,
+  PlatformEmitterUpdateInput,
+  PlatformFiscalReceiver,
+  PlatformFiscalReceiverInput,
+  PlatformSaasCfdiDetail,
+  PlatformSaasInvoiceCfdis,
+} from "../domain/saasCfdi";
+
+export interface ApiFiscalReceiver {
+  legal_name: string | null;
+  rfc: string | null;
+  postal_code: string | null;
+  tax_regime: string | null;
+  cfdi_use: string;
+  billing_email: string | null;
+  complete: boolean;
+  missing: string[];
+  errors?: Array<{ code: string; field: string; message: string }>;
+  updated_at: string | null;
+  updated_by: { kind: string | null; id: string | null };
+}
+
+export function mapFiscalReceiver(raw: ApiFiscalReceiver): PlatformFiscalReceiver {
+  return {
+    legalName: raw.legal_name,
+    rfc: raw.rfc,
+    postalCode: raw.postal_code,
+    taxRegime: raw.tax_regime,
+    cfdiUse: raw.cfdi_use,
+    billingEmail: raw.billing_email,
+    complete: raw.complete,
+    missing: raw.missing ?? [],
+    errors: raw.errors ?? [],
+    updatedAt: raw.updated_at,
+    updatedBy: {
+      kind:
+        raw.updated_by?.kind === "platform" || raw.updated_by?.kind === "tenant"
+          ? raw.updated_by.kind
+          : null,
+      id: raw.updated_by?.id ?? null,
+    },
+  };
+}
+
+export function mapAccountCfdiSummary(raw: {
+  stamped_year: number;
+  waiting: number;
+}): PlatformAccountCfdiSummary {
+  return { stampedYear: raw.stamped_year, waiting: raw.waiting };
+}
+
+function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
+  const last = raw.last_error as
+    | { kind: string; code: string | null; message: string | null }
+    | null
+    | undefined;
+  const attempts = Array.isArray(raw.attempts) ? raw.attempts : [];
+  return {
+    id: String(raw.id),
+    kind: String(raw.kind ?? ""),
+    status: String(raw.status ?? ""),
+    statusView: parseSaasCfdiStatusView(
+      typeof raw.status_view === "string" ? raw.status_view : undefined,
+    ),
+    series: (raw.series as string | null) ?? null,
+    folio: typeof raw.folio === "number" ? raw.folio : null,
+    uuid: (raw.uuid as string | null) ?? null,
+    paymentMethodSat: (raw.payment_method_sat as string | null) ?? null,
+    paymentFormSat: (raw.payment_form_sat as string | null) ?? null,
+    relatedCfdiId: (raw.related_cfdi_id as string | null) ?? null,
+    relationType: (raw.relation_type as string | null) ?? null,
+    stampedAt: (raw.stamped_at as string | null) ?? null,
+    hasXml: Boolean(raw.has_xml),
+    hasPdf: Boolean(raw.has_pdf),
+    receiverSnapshot: (raw.receiver_snapshot as Record<string, unknown> | null) ?? null,
+    lastError: last
+      ? { kind: last.kind, code: last.code, message: last.message }
+      : null,
+    attempts: attempts.map((a) => {
+      const row = a as Record<string, unknown>;
+      return {
+        id: String(row.id),
+        attemptedAt: String(row.attempted_at ?? ""),
+        outcome: String(row.outcome ?? ""),
+        errorKind: (row.error_kind as string | null) ?? null,
+        satCode: (row.sat_code as string | null) ?? null,
+        pacCode: (row.pac_code as string | null) ?? null,
+        message: (row.message as string | null) ?? null,
+      };
+    }),
+    createdAt: String(raw.created_at ?? ""),
+    updatedAt: String(raw.updated_at ?? ""),
+  };
+}
+
+function mapEmitter(raw: Record<string, unknown>): PlatformEmitterProfile {
+  const csd = (raw.csd as Record<string, unknown>) ?? {};
+  const pac = (raw.pac as Record<string, unknown>) ?? {};
+  const series = Array.isArray(raw.series) ? raw.series : [];
+  return {
+    enabled: Boolean(raw.enabled),
+    rfc: (raw.rfc as string | null) ?? null,
+    legalName: (raw.legal_name as string | null) ?? null,
+    taxRegime: (raw.tax_regime as string | null) ?? null,
+    expeditionPostalCode: (raw.expedition_postal_code as string | null) ?? null,
+    csd: {
+      number: (csd.number as string | null) ?? null,
+      validFrom: (csd.valid_from as string | null) ?? null,
+      validTo: (csd.valid_to as string | null) ?? null,
+      daysLeft: typeof csd.days_left === "number" ? csd.days_left : null,
+      uploadedAt: (csd.uploaded_at as string | null) ?? null,
+    },
+    attention: Array.isArray(raw.attention) ? (raw.attention as string[]) : [],
+    updatedAt: (raw.updated_at as string | null) ?? null,
+    pac: {
+      provider: String(pac.provider ?? "finkok"),
+      lastStampAt: (pac.last_stamp_at as string | null) ?? null,
+    },
+    series: series.map((s) => {
+      const row = s as Record<string, unknown>;
+      return {
+        productCode: String(row.product_code ?? ""),
+        kind: String(row.kind ?? ""),
+        series: String(row.series ?? ""),
+      };
+    }),
+  };
+}
+
+async function downloadBlob(path: string, filenameHint: string): Promise<void> {
+  await apiClient.downloadFile(path, filenameHint, { authScope: "platform" });
+}
+
+export const platformSaasCfdiApi = {
+  getInvoiceCfdis: async (
+    tenantId: string,
+    invoiceId: string,
+  ): Promise<PlatformSaasInvoiceCfdis> => {
+    const response = await apiClient.get<
+      ApiSingleResponse<{
+        invoice_id?: string;
+        tenant_id?: string;
+        cfdis: Record<string, unknown>[];
+      }>
+    >(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/saas-invoices/${encodeURIComponent(invoiceId)}/cfdis`,
+      { authScope: "platform" },
+    );
+    const data = response.data;
+    return {
+      invoiceId: data.invoice_id ?? invoiceId,
+      tenantId: data.tenant_id ?? tenantId,
+      cfdis: (data.cfdis ?? []).map(mapCfdiDetail),
+    };
+  },
+
+  downloadXml: (cfdiId: string, filename = "cfdi.xml") =>
+    downloadBlob(`/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/xml`, filename),
+
+  downloadPdf: (cfdiId: string, filename = "cfdi.pdf") =>
+    downloadBlob(`/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/pdf`, filename),
+
+  retry: async (cfdiId: string): Promise<void> => {
+    await apiClient.post(
+      `/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/retry`,
+      {},
+      { authScope: "platform" },
+    );
+  },
+
+  resend: async (cfdiId: string): Promise<void> => {
+    await apiClient.post(
+      `/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/resend`,
+      {},
+      { authScope: "platform" },
+    );
+  },
+
+  requestFiscalReceiver: async (accountId: string): Promise<{ sentAt: string }> => {
+    const response = await apiClient.post<ApiSingleResponse<{ sent_at: string }>>(
+      `/platform/accounts/${encodeURIComponent(accountId)}/fiscal-receiver/request`,
+      {},
+      { authScope: "platform" },
+    );
+    return { sentAt: response.data.sent_at };
+  },
+
+  putFiscalReceiver: async (
+    accountId: string,
+    input: PlatformFiscalReceiverInput,
+  ): Promise<PlatformFiscalReceiver> => {
+    const response = await apiClient.put<
+      ApiSingleResponse<{ fiscal_receiver: ApiFiscalReceiver }>
+    >(
+      `/platform/accounts/${encodeURIComponent(accountId)}/fiscal-receiver`,
+      {
+        legal_name: input.legalName,
+        rfc: input.rfc,
+        postal_code: input.postalCode,
+        tax_regime: input.taxRegime,
+        ...(input.cfdiUse ? { cfdi_use: input.cfdiUse } : {}),
+      },
+      { authScope: "platform" },
+    );
+    return mapFiscalReceiver(response.data.fiscal_receiver);
+  },
+
+  getEmitter: async (): Promise<PlatformEmitterProfile> => {
+    const response = await apiClient.get<ApiSingleResponse<Record<string, unknown>>>(
+      "/platform/billing/emitter",
+      { authScope: "platform" },
+    );
+    return mapEmitter(response.data);
+  },
+
+  putEmitter: async (input: PlatformEmitterUpdateInput): Promise<PlatformEmitterProfile> => {
+    const response = await apiClient.put<ApiSingleResponse<Record<string, unknown>>>(
+      "/platform/billing/emitter",
+      {
+        rfc: input.rfc,
+        legal_name: input.legalName,
+        tax_regime: input.taxRegime,
+        expedition_postal_code: input.expeditionPostalCode,
+      },
+      { authScope: "platform" },
+    );
+    return mapEmitter(response.data);
+  },
+
+  uploadCsd: async (files: {
+    certificate: File;
+    privateKey: File;
+    password: string;
+  }): Promise<{ number: string | null; validTo: string | null; daysLeft: number | null }> => {
+    const body = new FormData();
+    body.append("certificate", files.certificate);
+    body.append("private_key", files.privateKey);
+    body.append("password", files.password);
+    const response = await apiClient.put<
+      ApiSingleResponse<{
+        number?: string | null;
+        valid_to?: string | null;
+        days_left?: number | null;
+        csd?: { number?: string | null; valid_to?: string | null; days_left?: number | null };
+      }>
+    >("/platform/billing/emitter/csd", body, {
+      authScope: "platform",
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    const data = response.data;
+    const csd = data.csd ?? data;
+    return {
+      number: csd.number ?? null,
+      validTo: csd.valid_to ?? null,
+      daysLeft: csd.days_left ?? null,
+    };
+  },
+};

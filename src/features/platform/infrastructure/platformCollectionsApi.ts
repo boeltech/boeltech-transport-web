@@ -1,5 +1,9 @@
 import { apiClient, type ApiSingleResponse, type MappedPaginatedResult } from "@shared/api";
 import {
+  mapSaasCfdiArAddon,
+  type ApiSaasCfdiArAddon,
+} from "@shared/saas-cfdi";
+import {
   PLATFORM_ACCOUNT_PAYMENT_METHODS,
   type PlatformAccountPaymentMethod,
   type PlatformArAging,
@@ -34,6 +38,8 @@ export interface ApiPlatformCollectionRow extends ApiPlatformSaasArRow {
     } | null;
   };
   next_action?: PlatformArNextAction | null;
+  /** F4 · SDD §7.1. */
+  cfdi?: ApiSaasCfdiArAddon | null;
 }
 
 export interface ApiPlatformArCloseSummary {
@@ -54,6 +60,13 @@ export interface ApiPlatformArCloseSummary {
   auto_charge: { charged: number; charged_cents: number; failed: number; requires_action: number; processing: number };
   manual: { open: number; open_cents: number; accounts: Array<{ id: string; name: string }> };
   carry_over_overdue: { invoices: number; cents: number; accounts: number };
+  invoicing?: {
+    cash: number;
+    credit: number;
+    attention: number;
+    rep_pending: number;
+    rep_deadline: string | null;
+  };
 }
 
 export interface ApiPlatformArAging {
@@ -68,6 +81,7 @@ export interface ApiPlatformArCounts {
   exceptions_detail?: { auto_charge: number; issuance: number; issuance_period_key: string | null };
   paid: number;
   all: number;
+  cfdi_attention?: number;
 }
 
 export function mapPlatformCollectionRow(raw: ApiPlatformCollectionRow): PlatformCollectionRow {
@@ -100,10 +114,12 @@ export function mapPlatformCollectionRow(raw: ApiPlatformCollectionRow): Platfor
         : null,
     },
     nextAction: raw.next_action ?? null,
+    cfdi: mapSaasCfdiArAddon(raw.cfdi),
   };
 }
 
 export function mapPlatformArCloseSummary(raw: ApiPlatformArCloseSummary): PlatformArCloseSummary {
+  const inv = raw.invoicing;
   return {
     periodKey: raw.period_key,
     issuance: {
@@ -131,6 +147,13 @@ export function mapPlatformArCloseSummary(raw: ApiPlatformArCloseSummary): Platf
       accounts: raw.manual.accounts,
     },
     carryOverOverdue: { ...raw.carry_over_overdue },
+    invoicing: {
+      cash: inv?.cash ?? 0,
+      credit: inv?.credit ?? 0,
+      attention: inv?.attention ?? 0,
+      repPending: inv?.rep_pending ?? 0,
+      repDeadline: inv?.rep_deadline ?? null,
+    },
   };
 }
 
@@ -146,6 +169,7 @@ export function mapPlatformArCounts(raw: ApiPlatformArCounts): PlatformArCounts 
     },
     paid: raw.paid,
     all: raw.all,
+    cfdiAttention: raw.cfdi_attention ?? 0,
   };
 }
 
@@ -243,6 +267,7 @@ export const platformCollectionsApi = {
         notes: payload.notes,
         reactivate_access: payload.reactivateAccess,
         idempotency_key: payload.idempotencyKey,
+        ...(payload.satPaymentForm ? { sat_payment_form: payload.satPaymentForm } : {}),
       },
       { authScope: "platform" },
     );

@@ -13,6 +13,7 @@ import {
   useCreatePlatformTenant,
   usePlatformPlans,
 } from "../../application/hooks/usePlatformTenants";
+import { usePutPlatformFiscalReceiver } from "../../application/hooks/usePlatformSaasCfdi";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
 import {
   createPlatformTenantSchema,
@@ -77,8 +78,16 @@ export function OpsTenantCreatePage() {
   const planManuallyOverridden = useRef(false);
   const wasSubmittingRef = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
+  /** F10: bloque opcional «A quién facturamos» (no rediseña A1–A6). */
+  const [fiscalOptional, setFiscalOptional] = useState({
+    legalName: "",
+    rfc: "",
+    postalCode: "",
+    taxRegime: "",
+  });
 
   const canCreate = Boolean(user && isPlatformOwner(user.platformRole));
+  const putFiscal = usePutPlatformFiscalReceiver();
 
   useEffect(() => {
     if (user && !isPlatformOwner(user.platformRole)) {
@@ -147,7 +156,7 @@ export function OpsTenantCreatePage() {
   );
 
   const createMutation = useCreatePlatformTenant({
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       allowLeave();
       const activationStatus = result.data.adminActivation?.status;
       if (activationStatus === "email_failed") {
@@ -161,7 +170,37 @@ export function OpsTenantCreatePage() {
       } else {
         toast({ title: copy.success, variant: "success" });
       }
-      navigate(`/platform/tenants/${result.data.tenant.id}`);
+      const accountId = result.data.tenant.account?.id;
+      const hasFiscal =
+        fiscalOptional.legalName.trim() &&
+        fiscalOptional.rfc.trim() &&
+        fiscalOptional.postalCode.trim() &&
+        fiscalOptional.taxRegime.trim();
+      if (accountId && hasFiscal) {
+        try {
+          await putFiscal.mutateAsync({
+            accountId,
+            input: {
+              legalName: fiscalOptional.legalName.trim(),
+              rfc: fiscalOptional.rfc.trim().toUpperCase(),
+              postalCode: fiscalOptional.postalCode.trim(),
+              taxRegime: fiscalOptional.taxRegime.trim(),
+              cfdiUse: "G03",
+            },
+          });
+        } catch {
+          toast({
+            title: "Cuenta creada · datos fiscales no guardados",
+            description: "Complétalos en la ficha de la cuenta.",
+            variant: "warning",
+          });
+        }
+      }
+      navigate(
+        accountId
+          ? `/platform/accounts/${accountId}`
+          : `/platform/tenants/${result.data.tenant.id}`,
+      );
     },
   });
 
@@ -582,6 +621,63 @@ export function OpsTenantCreatePage() {
                   />
                 </div>
               ) : null}
+            </OpsPanelBody>
+          </OpsPanel>
+
+          <OpsPanel>
+            <OpsPanelHeader>
+              <OpsPanelTitle>A quién facturamos</OpsPanelTitle>
+              <OpsPanelDescription>
+                Opcional. Si lo dejas vacío, se completa después en la ficha o en Tu plan.
+              </OpsPanelDescription>
+            </OpsPanelHeader>
+            <OpsPanelBody className="space-y-3">
+              <div className="space-y-1">
+                <OpsLabel htmlFor="fiscalLegalName">Razón social</OpsLabel>
+                <OpsInput
+                  id="fiscalLegalName"
+                  value={fiscalOptional.legalName}
+                  onChange={(e) =>
+                    setFiscalOptional((s) => ({ ...s, legalName: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <OpsLabel htmlFor="fiscalRfc">RFC</OpsLabel>
+                  <OpsInput
+                    id="fiscalRfc"
+                    className="ops-font-mono"
+                    value={fiscalOptional.rfc}
+                    onChange={(e) =>
+                      setFiscalOptional((s) => ({ ...s, rfc: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <OpsLabel htmlFor="fiscalCp">CP fiscal</OpsLabel>
+                  <OpsInput
+                    id="fiscalCp"
+                    className="ops-font-mono"
+                    value={fiscalOptional.postalCode}
+                    onChange={(e) =>
+                      setFiscalOptional((s) => ({ ...s, postalCode: e.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <OpsLabel htmlFor="fiscalRegime">Régimen fiscal</OpsLabel>
+                <OpsInput
+                  id="fiscalRegime"
+                  className="ops-font-mono"
+                  placeholder="601"
+                  value={fiscalOptional.taxRegime}
+                  onChange={(e) =>
+                    setFiscalOptional((s) => ({ ...s, taxRegime: e.target.value }))
+                  }
+                />
+              </div>
             </OpsPanelBody>
           </OpsPanel>
 

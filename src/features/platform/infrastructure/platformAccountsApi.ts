@@ -12,6 +12,11 @@ import type {
   PlatformAccountListItem,
   PlatformAccountsQueryParams,
 } from "../domain/accounts";
+import {
+  mapAccountCfdiSummary,
+  mapFiscalReceiver,
+  type ApiFiscalReceiver,
+} from "./platformSaasCfdiApi";
 
 const BASE = "/platform/accounts";
 
@@ -220,6 +225,9 @@ export interface ApiPlatformAccountDetail extends ApiPlatformAccountListItem {
     target_type: string | null;
     metadata: Record<string, unknown> | null;
   }>;
+  /** F4. */
+  fiscal_receiver?: ApiFiscalReceiver | null;
+  cfdi_summary?: { stamped_year: number; waiting: number } | null;
 }
 
 export function mapPlatformAccountDetail(raw: ApiPlatformAccountDetail): PlatformAccountDetail {
@@ -269,6 +277,8 @@ export function mapPlatformAccountDetail(raw: ApiPlatformAccountDetail): Platfor
       targetType: a.target_type,
       metadata: a.metadata ?? {},
     })),
+    fiscalReceiver: raw.fiscal_receiver ? mapFiscalReceiver(raw.fiscal_receiver) : null,
+    cfdiSummary: raw.cfdi_summary ? mapAccountCfdiSummary(raw.cfdi_summary) : null,
   };
 }
 

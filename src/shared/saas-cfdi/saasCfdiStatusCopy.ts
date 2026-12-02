@@ -1,0 +1,155 @@
+/**
+ * Copy llano FS8 para status_view (consola + «Tu plan»).
+ * Pedido 2026-12-01-saas-cfdi-cobros · F4 · SDD §6.1.
+ */
+import type { SaasCfdiArAddon, SaasCfdiStatusView, SaasCfdiTenantAddon } from "./types";
+
+const TZ = "America/Mexico_City";
+
+const LABEL: Record<SaasCfdiStatusView, string> = {
+  waiting_receiver: "Esperando datos",
+  emitting: "Emitiendo",
+  invoiced_cash: "Facturado · contado",
+  credit_open: "Factura a crédito",
+  invoiced_credit: "Facturado · a crédito",
+  in_review: "En revisión",
+  with_credit_note: "Con nota de crédito",
+  cancelled: "Factura cancelada",
+  cancelling: "Cancelando",
+  no_invoice: "Sin factura",
+};
+
+/** Tenant: mismos textos llano, sin claves SAT. */
+const TENANT_LABEL: Record<SaasCfdiStatusView, string> = { ...LABEL };
+
+export type SaasCfdiCopyAudience = "console" | "tenant";
+
+export function saasCfdiStatusLabel(
+  statusView: SaasCfdiStatusView,
+  audience: SaasCfdiCopyAudience = "console",
+): string {
+  return audience === "tenant" ? TENANT_LABEL[statusView] : LABEL[statusView];
+}
+
+/** Tono visual de la columna / badge. */
+export function saasCfdiStatusTone(
+  statusView: SaasCfdiStatusView,
+): "muted" | "warn" | "danger" | "ok" {
+  switch (statusView) {
+    case "waiting_receiver":
+    case "emitting":
+    case "cancelling":
+      return "warn";
+    case "in_review":
+      return "danger";
+    case "cancelled":
+      return "danger";
+    case "invoiced_cash":
+    case "invoiced_credit":
+    case "with_credit_note":
+      return "ok";
+    case "credit_open":
+    case "no_invoice":
+    default:
+      return "muted";
+  }
+}
+
+function formatShortDay(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("es-MX", {
+    day: "2-digit",
+    month: "short",
+    timeZone: TZ,
+  }).formatToParts(d);
+  const day = parts.find((p) => p.type === "day")?.value ?? "";
+  const month = (parts.find((p) => p.type === "month")?.value ?? "").replace(/\./g, "").toLowerCase();
+  return `${day} ${month}`.trim();
+}
+
+/** «TLX 987» desde series + folio. */
+export function formatSaasCfdiSeriesFolio(
+  series: string | null | undefined,
+  folio: number | null | undefined,
+): string | null {
+  if (!series || folio == null) return null;
+  return `${series} ${folio}`;
+}
+
+const NOTE_MISSING: Record<string, string> = {
+  missing_fiscal_receiver: "faltan datos fiscales",
+  legal_name: "falta razón social",
+  rfc: "falta RFC",
+  postal_code: "falta código postal",
+  tax_regime: "falta régimen fiscal",
+  billing_email: "falta correo de facturación",
+  cfdi_use: "falta uso CFDI",
+};
+
+function noteMissingLabel(code: string): string {
+  if (NOTE_MISSING[code]) return NOTE_MISSING[code];
+  if (code.startsWith("missing_")) {
+    const field = code.replace(/^missing_/, "");
+    return NOTE_MISSING[field] ?? `falta ${field.replace(/_/g, " ")}`;
+  }
+  return code.replace(/_/g, " ");
+}
+
+/**
+ * Sublínea de la columna Factura (consola) o de «Cargos y facturas» (tenant).
+ * Consola: puede mencionar folio / PAC / desde cuándo. Tenant: sin códigos SAT ni UUID.
+ */
+export function saasCfdiStatusNote(
+  addon: Pick<SaasCfdiArAddon, "statusView" | "series" | "folio" | "note"> | SaasCfdiTenantAddon,
+  audience: SaasCfdiCopyAudience = "console",
+): string {
+  const seriesFolio = formatSaasCfdiSeriesFolio(addon.series, addon.folio);
+  const note = "note" in addon ? addon.note : null;
+  const since = note?.since ? formatShortDay(note.since) : "";
+
+  switch (addon.statusView) {
+    case "waiting_receiver": {
+      const what = note?.code ? noteMissingLabel(note.code) : "faltan datos fiscales";
+      return since ? `${what} · desde ${since}` : what;
+    }
+    case "in_review": {
+      if (audience === "tenant") {
+        return "el PAC no pudo timbrar; lo revisamos";
+      }
+      const code = note?.code ? note.code.replace(/_/g, " ") : "respuesta del PAC";
+      return since ? `${code} · desde ${since}` : code;
+    }
+    case "emitting":
+      return audience === "tenant" ? "en proceso" : "en cola de timbrado";
+    case "credit_open":
+    case "invoiced_cash":
+    case "invoiced_credit":
+    case "with_credit_note":
+      if (seriesFolio && since) return `${seriesFolio} · emitida ${since}`;
+      if (seriesFolio) return seriesFolio;
+      return since ? `emitida ${since}` : "";
+    case "cancelled":
+    case "cancelling":
+      return seriesFolio ?? "";
+    case "no_invoice":
+      return audience === "tenant" ? "cobro anterior al inicio de facturación" : "antes del corte de facturación";
+    default:
+      return "";
+  }
+}
+
+export function saasCfdiColumnCell(
+  addon: SaasCfdiArAddon | SaasCfdiTenantAddon | null | undefined,
+  audience: SaasCfdiCopyAudience = "console",
+): { label: string; note: string; tone: ReturnType<typeof saasCfdiStatusTone> } {
+  if (!addon) {
+    return { label: LABEL.no_invoice, note: "", tone: "muted" };
+  }
+  return {
+    label: saasCfdiStatusLabel(addon.statusView, audience),
+    note: saasCfdiStatusNote(addon, audience),
+    tone: saasCfdiStatusTone(addon.statusView),
+  };
+}
