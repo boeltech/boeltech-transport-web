@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@shared/ui/select";
 import { WorkbenchPageShell } from "@shared/ui/page-shells";
+import { FinanceInvoicesListFilters } from "../components/FinanceInvoicesListFilters";
 import {
   FINANCE_DISPATCH_PATH,
   FINANCE_INVOICEABLE_PATH,
@@ -92,6 +93,8 @@ const COBRO_PARAM = "cobro";
 const TIPO_PARAM = "tipo";
 const METHOD_PARAM = "metodo";
 const MONTH_PARAM = "mes";
+const PAGE_PARAM = "page";
+const BUCKET_PARAM = "bucket";
 const PORTAL_VIEW_PARAM = "view";
 const PORTAL_PAYMENT_PARAM = "payment";
 const PORTAL_PERIOD_PARAM = "periodo";
@@ -481,32 +484,17 @@ export function FinanceInvoicesPage() {
     toast({ title: copy.toasts.refreshed, variant: "success" });
   }, [refetch, countsQ, unsentMetaQ, showWorkbenchBuckets, toast]);
 
-  const handleBucketChange = useCallback(
-    (bucket: InvoicesWorkbenchBucketId) => {
-      setSelectedIds(new Set());
-      filters.setFilter(
-        "bucket",
-        bucket === DEFAULT_INVOICES_BUCKET ? "" : bucket,
-      );
-      // Mes: reset a default del bucket (vigentes/canceladas = curso).
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          next.delete(MONTH_PARAM);
-          return next;
-        },
-        { replace: true },
-      );
-    },
-    [filters, setSearchParams],
-  );
-
-  const patchSearch = useCallback(
+  /**
+   * Un solo `setSearchParams` por gesto (RR7 no encadena updaters).
+   * Siempre resetea `page=1` dentro del mismo updater.
+   */
+  const commitSearch = useCallback(
     (mutate: (next: URLSearchParams) => void) => {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
           mutate(next);
+          next.set(PAGE_PARAM, "1");
           return next;
         },
         { replace: true },
@@ -515,52 +503,67 @@ export function FinanceInvoicesPage() {
     [setSearchParams],
   );
 
+  const handleBucketChange = useCallback(
+    (bucket: InvoicesWorkbenchBucketId) => {
+      setSelectedIds(new Set());
+      commitSearch((next) => {
+        if (bucket === DEFAULT_INVOICES_BUCKET) next.delete(BUCKET_PARAM);
+        else next.set(BUCKET_PARAM, bucket);
+        // Mes: reset a default del bucket (vigentes/canceladas = curso).
+        next.delete(MONTH_PARAM);
+      });
+    },
+    [commitSearch],
+  );
+
   const handleCobroChange = useCallback(
     (value: CobroUiFilter) => {
-      patchSearch((next) => {
+      commitSearch((next) => {
         next.delete(COBRO_PARAM);
         next.delete(METHOD_PARAM);
         if (value === "pue_sin_cobro") next.set(COBRO_PARAM, "pue_sin_cobro");
         if (value === "pue") next.set(METHOD_PARAM, "PUE");
         if (value === "ppd") next.set(METHOD_PARAM, "PPD");
       });
-      filters.setPage(1);
     },
-    [patchSearch, filters],
+    [commitSearch],
   );
 
   const handleTipoChange = useCallback(
     (value: TipoUiFilter) => {
-      patchSearch((next) => {
+      commitSearch((next) => {
         if (value === "all") next.delete(TIPO_PARAM);
         else next.set(TIPO_PARAM, value);
       });
-      filters.setPage(1);
     },
-    [patchSearch, filters],
+    [commitSearch],
   );
 
   const handleMonthChange = useCallback(
     (value: string) => {
-      patchSearch((next) => {
+      commitSearch((next) => {
         if (value === defaultStaffMonth) next.delete(MONTH_PARAM);
         else next.set(MONTH_PARAM, value);
       });
-      filters.setPage(1);
     },
-    [patchSearch, filters, defaultStaffMonth],
+    [commitSearch, defaultStaffMonth],
   );
 
   const handlePortalPeriodChange = useCallback(
     (value: PortalPeriodId) => {
-      patchSearch((next) => {
+      commitSearch((next) => {
         if (value === "6m") next.delete(PORTAL_PERIOD_PARAM);
         else next.set(PORTAL_PERIOD_PARAM, value);
       });
-      filters.setPage(1);
     },
-    [patchSearch, filters],
+    [commitSearch],
   );
+
+  const handleClearListFilters = useCallback(() => {
+    // clearAll ya limpia search/bucket/tipo/cobro/metodo/mes/periodo/page
+    // en un solo setSearchParams (respeta FINANCE_PRESERVED_URL_PARAMS).
+    filters.clearAll();
+  }, [filters]);
 
   const bucketCounts: InvoicesTaskBucketCounts = useMemo(() => {
     const counts = countsQ.data?.meta?.bucketCounts;
@@ -926,73 +929,24 @@ export function FinanceInvoicesPage() {
   const invoiceableCount = invoiceableSummaryQ.data?.total ?? 0;
   const currentMonth = currentMonthKey();
 
+  /** X25 D3 — recortes del panel (no search ni bucket). */
+  const staffPanelFilterCount =
+    (tipoFilter !== "all" ? 1 : 0) +
+    (showAmounts && cobroUi !== "all" ? 1 : 0) +
+    (staffMonth !== defaultStaffMonth ? 1 : 0);
+
   const staffFilters = !isClientPortal ? (
-    <div className="flex flex-wrap items-center gap-2">
-      <Select
-        value={tipoFilter}
-        onValueChange={(v) => handleTipoChange(parseTipo(v))}
-      >
-        <SelectTrigger
-          className="h-9 w-[11.5rem]"
-          aria-label={copy.tipo.filterLabel}
-        >
-          <SelectValue placeholder={copy.tipo.filterLabel} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">{copy.tipo.filterAll}</SelectItem>
-          <SelectItem value="primary_transport">
-            {copy.tipo.filterPrimary}
-          </SelectItem>
-          <SelectItem value="accessory">
-            {copy.tipo.filterAccessory}
-          </SelectItem>
-          <SelectItem value="false_trip">
-            {copy.tipo.filterFalseTrip}
-          </SelectItem>
-          <SelectItem value="split_share">
-            {copy.tipo.filterSplitShare}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-      {showAmounts ? (
-        <Select
-          value={cobroUi}
-          onValueChange={(v) => handleCobroChange(v as CobroUiFilter)}
-        >
-          <SelectTrigger
-            className="h-9 w-[12.5rem]"
-            aria-label={copy.cobro.filterLabel}
-          >
-            <SelectValue placeholder={copy.cobro.filterLabel} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{copy.cobro.filterAll}</SelectItem>
-            <SelectItem value="pue">{copy.cobro.filterPue}</SelectItem>
-            <SelectItem value="ppd">{copy.cobro.filterPpd}</SelectItem>
-            <SelectItem value="pue_sin_cobro">
-              {copy.cobro.filterPueSinCobro}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      ) : null}
-      <Select
-        value={staffMonth === "current" ? currentMonth : staffMonth}
-        onValueChange={handleMonthChange}
-      >
-        <SelectTrigger
-          className="h-9 w-[10.5rem]"
-          aria-label={copy.month.filterLabel}
-        >
-          <SelectValue placeholder={copy.month.filterLabel} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">{copy.month.filterAll}</SelectItem>
-          <SelectItem value={currentMonth}>
-            {formatMonthLabel(currentMonth)}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
+    <FinanceInvoicesListFilters
+      tipo={tipoFilter}
+      cobro={cobroUi}
+      monthValue={staffMonth === "current" ? currentMonth : staffMonth}
+      currentMonthKey={currentMonth}
+      activePanelFilterCount={staffPanelFilterCount}
+      onTipoChange={handleTipoChange}
+      onCobroChange={handleCobroChange}
+      onMonthChange={handleMonthChange}
+      showCobro={showAmounts}
+    />
   ) : (
     <Select
       value={portalPeriod}
@@ -1108,13 +1062,7 @@ export function FinanceInvoicesPage() {
           onRefresh: handleRefresh,
           isRefreshing: isFetching,
           activeFilterChips,
-          onClearFilters: () => {
-            filters.clearAll();
-            handleCobroChange("all");
-            handleTipoChange("all");
-            if (isClientPortal) handlePortalPeriodChange("6m");
-            else handleMonthChange(defaultStaffMonth);
-          },
+          onClearFilters: handleClearListFilters,
           hasFilters: hasListCriteria,
           filters: staffFilters,
         }}
@@ -1238,12 +1186,7 @@ export function FinanceInvoicesPage() {
                   description={copy.empty.withFilters}
                   secondaryCta={{
                     label: copy.empty.clearFilters,
-                    onClick: () => {
-                      filters.clearAll();
-                      handleCobroChange("all");
-                      handleTipoChange("all");
-                      handleMonthChange(defaultStaffMonth);
-                    },
+                    onClick: handleClearListFilters,
                     variant: "outline",
                   }}
                 />

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -9,6 +9,11 @@ import { financeCopy } from "../copy";
 import { CLIENT_PORTAL_INVOICES_ORIENTATION_STORAGE_KEY } from "../components/ClientPortalInvoicesOrientationAlert";
 import { FinanceInvoicesPage } from "./FinanceInvoicesPage";
 
+// Radix Select en jsdom (mismo patrón que finance/settlements tests).
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.setPointerCapture ??= () => {};
+Element.prototype.releasePointerCapture ??= () => {};
+
 const {
   mockUseAuth,
   mockHasPermission,
@@ -17,7 +22,6 @@ const {
   mockUseFinanceSummary,
   mockUseFinanceInvoicesList,
   mockUseClientInvoicePayments,
-  mockUseFinanceListingFilters,
   mockNavigate,
 } = vi.hoisted(() => ({
   mockUseAuth: vi.fn(),
@@ -30,7 +34,6 @@ const {
   })),
   mockUseFinanceInvoicesList: vi.fn(),
   mockUseClientInvoicePayments: vi.fn(),
-  mockUseFinanceListingFilters: vi.fn(),
   mockNavigate: vi.fn(),
 }));
 
@@ -140,24 +143,9 @@ vi.mock("@features/finance/application", async (importOriginal) => {
     useClientInvoicePayments: (...args: unknown[]) =>
       mockUseClientInvoicePayments(...args),
     useFinanceSummary: () => mockUseFinanceSummary(),
-    useFinanceListingFilters: (...args: unknown[]) =>
-      mockUseFinanceListingFilters(...args),
+    // useFinanceListingFilters real — hotfix URL atómico (TEC T5)
   };
 });
-
-function defaultListingFilters(bucket = "") {
-  return {
-    search: "",
-    page: 1,
-    filters: { bucket },
-    searchProps: { value: "", onChange: vi.fn(), placeholder: "" },
-    activeChips: [],
-    hasFilters: Boolean(bucket),
-    setFilter: vi.fn(),
-    setPage: vi.fn(),
-    clearAll: vi.fn(),
-  };
-}
 
 function emptyListResult() {
   return {
@@ -216,6 +204,7 @@ function LocationEcho() {
   return (
     <div data-testid="loc-echo">
       {loc.pathname}
+      {loc.search}
       {loc.state != null ? JSON.stringify(loc.state) : ""}
     </div>
   );
@@ -251,7 +240,6 @@ describe("FinanceInvoicesPage — portal F7", () => {
     mockUseFinanceSummary.mockReturnValue({ data: undefined, isLoading: false });
     mockUseFinanceInvoicesList.mockReturnValue(emptyListResult());
     mockUseClientInvoicePayments.mockReturnValue(emptyPaymentsResult());
-    mockUseFinanceListingFilters.mockReturnValue(defaultListingFilters());
   });
 
   it("titula Mis facturas con tabs Facturas|Pagos y sin Nueva factura", () => {
@@ -319,7 +307,6 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
     });
     mockUseFinanceInvoicesList.mockReturnValue(emptyListResult());
     mockUseClientInvoicePayments.mockReturnValue(emptyPaymentsResult());
-    mockUseFinanceListingFilters.mockReturnValue(defaultListingFilters());
   });
 
   it("usa shell EmptyState, Por facturar · N y Descarga masiva outline (R11)", () => {
@@ -351,11 +338,7 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
   });
 
   it("empty de bucket vacío ≠ empty de filtros (P1.2)", () => {
-    mockUseFinanceListingFilters.mockReturnValue(
-      defaultListingFilters("requires_attention"),
-    );
-
-    renderPage("admin");
+    renderPage("admin", "/finance/invoices?bucket=requires_attention");
 
     expect(
       screen.getByText(
@@ -375,6 +358,123 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
         name: financeCopy.invoices.workbench.goInvoiceableEmpty,
       }),
     ).toBeInTheDocument();
+  });
+
+  it("X25: toolbar staff usa ListingFilterPanel «Filtros» (no 3 selects sueltos)", () => {
+    renderPage("admin");
+
+    expect(
+      screen.getByRole("button", {
+        name: new RegExp(financeCopy.invoices.workbench.showFilters, "i"),
+      }),
+    ).toBeInTheDocument();
+    // Selects del panel cerrados: no hay combobox Tipo/Cobro/Mes visibles.
+    expect(
+      screen.queryByRole("combobox", {
+        name: financeCopy.invoices.tipo.filterLabel,
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hotfix URL: clic bucket deja ?bucket= y no lo pisa el reset de mes", async () => {
+    const user = userEvent.setup();
+    renderPage("admin");
+
+    await user.click(
+      screen.getByRole("tab", {
+        name: new RegExp(
+          financeCopy.invoices.workbench.bucketLabels.vigentes,
+          "i",
+        ),
+      }),
+    );
+
+    expect(screen.getByTestId("loc-echo")).toHaveTextContent("bucket=vigentes");
+    const listCall = mockUseFinanceInvoicesList.mock.calls.find((call) => {
+      const filters = call[0] as { status?: string; attention?: boolean };
+      return filters?.status === "stamped" && !filters.attention;
+    });
+    expect(listCall?.[0]).toMatchObject({ status: "stamped" });
+  });
+
+  async function chooseSelectOption(
+    user: ReturnType<typeof userEvent.setup>,
+    comboboxName: string,
+    optionName: string,
+  ) {
+    await user.click(screen.getByRole("combobox", { name: comboboxName }));
+    const listbox = await screen.findByRole("listbox");
+    await user.click(within(listbox).getByRole("option", { name: optionName }));
+  }
+
+  it("hotfix URL: Tipo / Cobro / Mes persisten en un gesto (commitSearch)", async () => {
+    const user = userEvent.setup();
+    renderPage("admin");
+
+    await user.click(
+      screen.getByRole("button", {
+        name: new RegExp(financeCopy.invoices.workbench.showFilters, "i"),
+      }),
+    );
+
+    await chooseSelectOption(
+      user,
+      financeCopy.invoices.tipo.filterLabel,
+      financeCopy.invoices.tipo.filterPrimary,
+    );
+
+    expect(screen.getByTestId("loc-echo")).toHaveTextContent(
+      "tipo=primary_transport",
+    );
+
+    await chooseSelectOption(
+      user,
+      financeCopy.invoices.cobro.filterLabel,
+      financeCopy.invoices.cobro.filterPue,
+    );
+
+    const echo = screen.getByTestId("loc-echo").textContent ?? "";
+    expect(echo).toMatch(/tipo=primary_transport/);
+    expect(echo).toMatch(/metodo=PUE/);
+
+    await chooseSelectOption(
+      user,
+      financeCopy.invoices.month.filterLabel,
+      financeCopy.invoices.month.filterAll,
+    );
+
+    const echoAfterMonth = screen.getByTestId("loc-echo").textContent ?? "";
+    expect(echoAfterMonth).toMatch(/tipo=primary_transport/);
+    expect(echoAfterMonth).toMatch(/metodo=PUE/);
+    // Mes «Todos» con default all → param ausente o mes=all según default del bucket.
+    expect(echoAfterMonth).not.toMatch(/mes=\d{4}-\d{2}/);
+
+    const typedCall = mockUseFinanceInvoicesList.mock.calls
+      .map((call) => call[0] as Record<string, unknown>)
+      .find(
+        (f) =>
+          f.billingScope === "primary_transport" && f.paymentMethod === "PUE",
+      );
+    expect(typedCall).toBeTruthy();
+  });
+
+  it("hotfix URL: Limpiar filtros deja URL limpia de recortes en un navigate", async () => {
+    const user = userEvent.setup();
+    renderPage(
+      "admin",
+      "/finance/invoices?tipo=accessory&metodo=PPD&mes=all&page=2",
+    );
+
+    // Toolbar + empty-state secondary CTA comparten el mismo handler.
+    await user.click(
+      screen.getAllByRole("button", { name: "Limpiar filtros" })[0]!,
+    );
+
+    const echo = screen.getByTestId("loc-echo").textContent ?? "";
+    expect(echo).not.toMatch(/tipo=/);
+    expect(echo).not.toMatch(/metodo=/);
+    expect(echo).not.toMatch(/cobro=/);
+    expect(echo).not.toMatch(/mes=/);
   });
 
   it("muestra buckets por tarea y buscar en el workbench", () => {

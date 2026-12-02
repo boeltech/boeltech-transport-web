@@ -933,6 +933,8 @@ export const financeCopy = {
     },
     workbench: {
       bucketsAriaLabel: "Tareas de facturas",
+      /** X25 — trigger ListingFilterPanel (paridad Vehículos / DS P3). */
+      showFilters: "Filtros",
       bucketLabels: {
         requires_attention: "Requieren atención",
         drafts: "Borradores",
