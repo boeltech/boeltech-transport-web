@@ -230,7 +230,7 @@ const cobrosCopy = {
   chainRepair: {
     title: "Actualizar comprobantes de pago anteriores",
     description:
-      "Este cobro cambia el orden de pagos ya sellados. Se cancelarán y volverán a sellar los comprobantes de pago afectados.",
+      "Este cobro cambia el orden de pagos ya timbrados. Se cancelarán y volverán a timbrar los comprobantes de pago afectados.",
     affectedTitle: "Comprobantes afectados",
     confirm: "Confirmar y registrar",
     cancel: "Volver",
@@ -330,7 +330,17 @@ export const financeCopy = {
         porPagar: "Por pagar",
         vencido: "Vencido",
         nextDue: "Próximo vencimiento",
+        noNextDue: "Sin vencimientos",
         invoices: (n: number) => (n === 1 ? "1 factura" : `${n} facturas`),
+        nextDueDetail: (folio: string, amount: string) =>
+          `${folio} · ${amount}`,
+      },
+      period: {
+        label: "Periodo",
+        months6: "Últimos 6 meses",
+        months12: "Últimos 12 meses",
+        all: "Todo",
+        chip: (label: string) => `Periodo: ${label}`,
       },
       table: {
         due: "Vence",
@@ -338,7 +348,7 @@ export const financeCopy = {
         total: "Total (MXN)",
         paidHint: (amount: string) => `Pagaste ${amount}`,
         overdueHint: (days: number) =>
-          days === 1 ? "Vencida hace 1 día" : `Vencida hace ${days} días`,
+          days === 1 ? "hace 1 día" : `hace ${days} días`,
         downloadPdf: "PDF",
         downloadXml: "XML",
       },
@@ -706,6 +716,9 @@ export const financeCopy = {
         "No hay resultados con los filtros actuales. Prueba otro criterio o limpia los filtros.",
       clearFilters: "Limpiar filtros",
       noDataClient: "Cuando haya facturas de tus envíos, aparecerán aquí.",
+      /** Vacío sin bucket de tarea (vista «Todas»). Distinto del subtítulo de página. */
+      allBuckets:
+        "No hay facturas en este alcance. Elige una cola arriba o abre Por facturar.",
       /** Cola vacía con bucket activo y sin búsqueda/chips — distinto de empty de filtros. */
       byBucket: {
         requires_attention: {
@@ -805,10 +818,21 @@ export const financeCopy = {
         `Por cobrar ${amount} · hasta ${until}`,
       filterLabel: "Cómo se cobra",
       filterPueSinCobro: "PUE sin cobro",
-      filterAll: "Todas",
+      filterPue: "Contado (PUE)",
+      filterPpd: "Crédito (PPD)",
+      filterAll: "Todos",
       chipPueSinCobro: "Cómo se cobra: PUE sin cobro",
+      chipPue: "Cómo se cobra: Contado (PUE)",
+      chipPpd: "Cómo se cobra: Crédito (PPD)",
     },
     tipo: {
+      filterLabel: "Tipo",
+      filterAll: "Todos",
+      filterPrimary: "Flete",
+      filterAccessory: "Servicios adicionales",
+      filterFalseTrip: "Viaje en falso",
+      filterSplitShare: "Porción del flete",
+      chip: (label: string) => `Tipo: ${label}`,
       primary: "Flete · Carta Porte",
       accessory: "Servicios adicionales",
       falseTrip: "Viaje en falso",
@@ -818,13 +842,30 @@ export const financeCopy = {
           : `Porción del flete · ${percent} %`,
       none: null,
     },
+    month: {
+      filterLabel: "Mes",
+      filterAll: "Todos",
+      chip: (label: string) => `Mes: ${label}`,
+    },
     attention: {
       stampFailed: "No se timbró",
       stampingNoResponse: "El PAC no respondió",
+      substitutionCancelPending: "Original sin cancelar",
+      pueSinCobro: "PUE sin cobro",
+      fiscalAttention: "Atención fiscal",
       consultPac: "Consultar en el PAC",
       correct: "Corregir",
+      resumeCancel: "Reintentar cancelación",
+      resumeCancelOwned: "Lo hace un gerente o administrador",
       substitutePpd: "Sustituir por PPD",
+      substitute: "Sustituir",
       rowHint: "Cada fila dice qué pasó y trae su acción.",
+      toasts: {
+        consultPacOk: "Consulta al PAC lista",
+        consultPacError: "No se pudo consultar en el PAC",
+        resumeCancelOk: "Reintento de cancelación enviado",
+        resumeCancelError: "No se pudo reintentar la cancelación",
+      },
     },
     batchSend: {
       selected: (count: number) =>
@@ -901,7 +942,8 @@ export const financeCopy = {
         cancelled: "Canceladas",
       },
       bucketDescriptions: {
-        requires_attention: "no se timbró · sin respuesta · PUE sin cobro",
+        requires_attention:
+          "no se timbró · sin respuesta · original sin cancelar",
         drafts: "Pendientes de timbrar",
         unsent: "Timbradas sin correo al cliente",
         vigentes: "Facturas vigentes",
@@ -913,7 +955,9 @@ export const financeCopy = {
         attentionParts: {
           stampFailed: "no se timbró",
           stamping: "sin respuesta",
+          substitutionCancel: "original sin cancelar",
           pue: "PUE sin cobro",
+          fiscalAttention: "atención fiscal",
         },
         unsentFailed: (failed: number) =>
           failed === 1 ? "1 envío falló" : `${failed} envíos fallaron`,
@@ -926,15 +970,16 @@ export const financeCopy = {
       },
       goDispatch: "Envíos",
       goInvoiceableEmpty: "Ir a Por facturar",
+      goInvoiceableWithCount: (n: number) => `Por facturar · ${n}`,
     },
   },
   invoiceable: {
     title: "Por facturar",
     description:
       "Viajes completados con facturas por emitir, agrupados por cliente. Cada fila es una factura: flete, porción o servicios adicionales.",
-    /** Contador: receptor de la primera factura del viaje (D6). Elegibles desde Programado (D1). */
+    /** Contador: mismo tono que el resto de roles (RL4 — cola fiscal en Facturas). */
     descriptionAccountant:
-      "Esta cola es la primera factura del viaje: el aviso «Pendiente de facturar» de operación. Puedes facturar desde Programado cuando el viaje es elegible; no hace falta esperar a Completado. Si te pidieron revisar una factura ya emitida, no es esta cola: ve a Viajes → Atención fiscal.",
+      "Esta cola es la primera factura del viaje: el aviso «Pendiente de facturar» de operación. Puedes facturar desde Programado cuando el viaje es elegible; no hace falta esperar a Completado. Si te pidieron revisar una factura ya emitida, ábrela en Facturas › Requieren atención.",
     searchPlaceholder: "Cliente o RFC",
     searchAriaLabel: "Buscar por cliente o RFC",
     entityLabelPlural: "facturas por emitir",
@@ -967,17 +1012,14 @@ export const financeCopy = {
       withFilters:
         "No hay resultados con la búsqueda actual. Prueba otro folio o cliente.",
       clearFilters: "Limpiar búsqueda",
-      /** Contador, sin filtros: el vacío puede ser correcto (D6). */
+      /** @deprecated RL4 — vacío contador = empty estándar; se retira en R2. */
       accountantTitle: "Nada por facturar",
+      /** @deprecated RL4 — vacío contador = empty estándar; se retira en R2. */
       accountantDescription:
-        "No hay un primer CFDI pendiente. Si operación avisó una revisión de factura ya emitida, esa cola es Viajes → Atención fiscal.",
-      accountantFiscalAttentionCta: "Ir a Atención fiscal",
-    },
-    queuesAlert: {
-      title: "Dos colas distintas",
-      body: "Esta es el primer CFDI. Si te avisaron revisión de una factura ya emitida, ve a Atención fiscal.",
-      fiscalAttentionLink: "Ir a Atención fiscal",
-      dismiss: "Entendido",
+        "No hay candidatos pendientes. Si operación avisó una revisión de factura ya emitida, ábrela en Facturas › Requieren atención.",
+      accountantRequiresAttentionCta: "Ir a Requieren atención",
+      /** @deprecated RL4 — preferir accountantRequiresAttentionCta. */
+      accountantFiscalAttentionCta: "Ir a Requieren atención",
     },
     loadError: "Error al cargar viajes por facturar",
     workbench: {

@@ -97,7 +97,7 @@ describe("mapInvoicesWorkbenchBuckets", () => {
 
     const attention = buckets.find((b) => b.id === "requires_attention");
     expect(attention?.description).toBe(
-      "no se timbró · sin respuesta · PUE sin cobro",
+      "no se timbró · sin respuesta · original sin cancelar",
     );
     expect(attention?.descriptionMono).toBe(false);
   });

@@ -16,6 +16,7 @@ import {
 } from "@shared/ui/table";
 import { formatDate } from "@shared/utils/dateUtils";
 import type {
+  FinanceAttentionReason,
   FinanceInvoiceListItem,
   FinancePortalPaymentStatus,
 } from "@features/finance/domain";
@@ -29,6 +30,19 @@ import { resolvePortalPaymentStatus } from "../utils/portalInvoicePaymentBuckets
 
 const copy = financeCopy.invoices;
 const portalCopy = financeCopy.page.portal;
+
+function daysOverdueFromDueDate(dueDateYmd: string, now = new Date()): number {
+  const due = new Date(`${dueDateYmd}T12:00:00`);
+  if (Number.isNaN(due.getTime())) return 0;
+  const startToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  );
+  const startDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+  const diffMs = startToday.getTime() - startDue.getTime();
+  return Math.max(0, Math.floor(diffMs / 86_400_000));
+}
 
 function portalStatusLabel(status: FinancePortalPaymentStatus | null): string {
   if (!status) return "—";
@@ -221,8 +235,26 @@ function buildColumns(opts: {
     columns.push({
       id: "due",
       header: copy.table.due,
-      kind: "text",
-      accessor: () => "—",
+      kind: "stacked",
+      accessor: (invoice): EntityListStackedValue => {
+        if (!invoice.dueDate) {
+          return { primary: "—" };
+        }
+        const portalStatus = resolvePortalPaymentStatus(invoice);
+        const overdueDays =
+          portalStatus === "vencida"
+            ? daysOverdueFromDueDate(invoice.dueDate)
+            : null;
+        return {
+          primary: formatDate(`${invoice.dueDate}T12:00:00`),
+          secondary:
+            overdueDays != null && overdueDays > 0 ? (
+              <span className="text-warning-foreground">
+                {portalCopy.table.overdueHint(overdueDays)}
+              </span>
+            ) : undefined,
+        };
+      },
     });
   }
 
@@ -332,29 +364,56 @@ function buildColumns(opts: {
         };
       }
 
-      const stampError = invoice.lastStampError;
-      const pueOverdue =
-        invoice.pueCollection?.phase === "overdue_unpaid";
-
+      const reason = invoice.attentionReason;
       let secondary: ReactNode | undefined;
-      if (stampError?.message) {
+      if (reason === "stamp_failed" || invoice.lastStampError?.message) {
         secondary = (
-          <span className="text-destructive">{copy.attention.stampFailed}</span>
+          <span className="text-destructive">
+            {invoice.lastStampError?.hint?.trim() ||
+              invoice.lastStampError?.message?.trim() ||
+              copy.attention.stampFailed}
+          </span>
         );
-      } else if (invoice.status === "stamping") {
+      } else if (reason === "stamp_no_response" || invoice.status === "stamping") {
         secondary = (
           <span className="text-warning-foreground">
             {copy.attention.stampingNoResponse}
           </span>
         );
-      } else if (pueOverdue) {
+      } else if (reason === "substitution_cancel_pending") {
         secondary = (
-          <span className="text-destructive">PUE sin cobro</span>
+          <span className="text-warning-foreground">
+            {copy.attention.substitutionCancelPending}
+          </span>
+        );
+      } else if (
+        reason === "pue_sin_cobro" ||
+        invoice.pueCollection?.phase === "overdue_unpaid"
+      ) {
+        secondary = (
+          <span className="text-destructive">{copy.attention.pueSinCobro}</span>
+        );
+      } else if (reason === "fiscal_attention") {
+        secondary = (
+          <span className="text-warning-foreground">
+            {copy.attention.fiscalAttention}
+          </span>
         );
       }
 
       return {
-        primary: <FinanceInvoiceStatusBadge status={invoice.status} />,
+        primary:
+          reason === "stamp_failed" ? (
+            <Badge variant="destructive" tone="soft" className="text-xs font-normal">
+              {copy.attention.stampFailed}
+            </Badge>
+          ) : reason === "stamp_no_response" ? (
+            <Badge variant="warning" tone="soft" className="text-xs font-normal">
+              {copy.attention.stampingNoResponse}
+            </Badge>
+          ) : (
+            <FinanceInvoiceStatusBadge status={invoice.status} />
+          ),
         secondary,
       };
     },
@@ -425,44 +484,102 @@ export function FinanceInvoiceListTable({
   );
 }
 
-/** Acciones típicas del bucket Requieren atención (FA7 / PUE). */
+function resolveAttentionReason(
+  invoice: FinanceInvoiceListItem,
+): FinanceAttentionReason | null {
+  if (invoice.attentionReason) return invoice.attentionReason;
+  if (invoice.lastStampError) return "stamp_failed";
+  if (invoice.status === "stamping") return "stamp_no_response";
+  if (invoice.pueCollection?.phase === "overdue_unpaid") return "pue_sin_cobro";
+  return null;
+}
+
+/** Acciones del bucket Requieren atención (FA2 / R12). */
 export function AttentionRowActions({
   invoice,
   onCorrect,
   onConsultPac,
+  onResumeCancel,
   onSubstitutePpd,
+  onSubstitute,
+  canResumeCancel,
+  busy = false,
 }: {
   invoice: FinanceInvoiceListItem;
   onCorrect: (id: string) => void;
   onConsultPac: (id: string) => void;
+  onResumeCancel: (id: string) => void;
   onSubstitutePpd: (id: string) => void;
+  onSubstitute: (id: string) => void;
+  /** RL2 — solo admin/gerente ejecutan reintento de cancelación. */
+  canResumeCancel: boolean;
+  busy?: boolean;
 }) {
-  if (invoice.lastStampError) {
-    return (
-      <Button size="sm" variant="outline" onClick={() => onCorrect(invoice.id)}>
-        {copy.attention.correct}
-      </Button>
-    );
-  }
-  if (invoice.status === "stamping") {
+  const reason = resolveAttentionReason(invoice);
+  if (reason === "stamp_failed") {
     return (
       <Button
         size="sm"
         variant="outline"
+        disabled={busy}
+        onClick={() => onCorrect(invoice.id)}
+      >
+        {copy.attention.correct}
+      </Button>
+    );
+  }
+  if (reason === "stamp_no_response") {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
         onClick={() => onConsultPac(invoice.id)}
       >
         {copy.attention.consultPac}
       </Button>
     );
   }
-  if (invoice.pueCollection?.phase === "overdue_unpaid") {
+  if (reason === "substitution_cancel_pending") {
+    if (!canResumeCancel) {
+      return (
+        <span className="text-xs text-muted-foreground">
+          {copy.attention.resumeCancelOwned}
+        </span>
+      );
+    }
     return (
       <Button
         size="sm"
         variant="outline"
+        disabled={busy}
+        onClick={() => onResumeCancel(invoice.id)}
+      >
+        {copy.attention.resumeCancel}
+      </Button>
+    );
+  }
+  if (reason === "pue_sin_cobro") {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
         onClick={() => onSubstitutePpd(invoice.id)}
       >
         {copy.attention.substitutePpd}
+      </Button>
+    );
+  }
+  if (reason === "fiscal_attention") {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        onClick={() => onSubstitute(invoice.id)}
+      >
+        {copy.attention.substitute}
       </Button>
     );
   }

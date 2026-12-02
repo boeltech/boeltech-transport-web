@@ -16,6 +16,7 @@ function buildInvoice(
     receiverRfc: "IIA040805DZ4",
     receiverName: "INDUSTRIA ILUMINADORA DE ALMACENES",
     issuedAt: "2026-08-17T12:00:00.000Z",
+    dueDate: null,
     paymentMethod: "PUE",
     total: 31920,
     balanceDue: 31920,

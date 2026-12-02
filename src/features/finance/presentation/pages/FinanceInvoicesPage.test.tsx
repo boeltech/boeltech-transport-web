@@ -43,6 +43,7 @@ vi.mock("@shared/permissions", () => ({
     hasPermission: mockHasPermission,
     hasRole: () => false,
   }),
+  useRole: () => mockUseAuth()?.user?.role ?? "admin",
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -64,6 +65,33 @@ vi.mock("@shared/hooks", async (importOriginal) => {
 
 vi.mock("@features/trips", () => ({
   InvoiceableTripPickerSheet: () => null,
+}));
+
+vi.mock("@features/trips/application", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@features/trips/application")>();
+  return {
+    ...actual,
+    useInvoiceableWorkbenchSummary: () => ({
+      data: { total: 0 },
+      isLoading: false,
+    }),
+  };
+});
+
+vi.mock("@features/invoicing/application", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@features/invoicing/application")>();
+  return {
+    ...actual,
+    useConsultPac: () => ({ mutate: vi.fn(), isPending: false }),
+  };
+});
+
+vi.mock("@features/invoicing/infrastructure", () => ({
+  invoicingApi: {
+    resumeSubstitutionCancel: vi.fn(),
+  },
 }));
 
 vi.mock("@features/invoicing", async (importOriginal) => {
@@ -156,6 +184,7 @@ function buildInvoice(
     receiverName: "Cliente Demo",
     clientId: "client-1",
     issuedAt: "2026-08-01T12:00:00.000Z",
+    dueDate: null,
     paymentMethod: "PUE",
     total: 1160,
     balanceDue: 1160,
@@ -293,20 +322,25 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
     mockUseFinanceListingFilters.mockReturnValue(defaultListingFilters());
   });
 
-  it("usa shell EmptyState, primary Nueva factura y Descarga masiva outline", () => {
+  it("usa shell EmptyState, Por facturar · N y Descarga masiva outline (R11)", () => {
     renderPage("admin");
 
     expect(
       screen.getByRole("heading", { name: financeCopy.invoices.title }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(financeCopy.invoices.newInvoiceCta.emptyDescription),
+      screen.getByText(financeCopy.invoices.description),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", {
+      screen.queryByRole("button", {
         name: financeCopy.invoices.newInvoiceCta.label,
-      }).length,
-    ).toBeGreaterThanOrEqual(1);
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: financeCopy.invoices.workbench.goInvoiceableWithCount(0),
+      }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Descarga masiva/i }),
     ).toBeInTheDocument();

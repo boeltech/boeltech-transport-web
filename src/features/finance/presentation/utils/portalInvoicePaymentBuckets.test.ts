@@ -18,6 +18,7 @@ function buildInvoice(
     receiverName: "Cliente",
     clientId: "client-1",
     issuedAt: "2026-11-01T12:00:00.000Z",
+    dueDate: null,
     paymentMethod: "PPD",
     total: 1000,
     balanceDue: 1000,

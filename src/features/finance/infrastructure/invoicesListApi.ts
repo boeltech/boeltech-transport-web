@@ -9,11 +9,14 @@
 import { apiClient } from "@shared/api";
 import type { ApiPagination } from "@shared/api";
 import type {
+  FinanceAttentionReason,
+  FinanceInvoiceBucketCounts,
   FinanceInvoiceListFilters,
   FinanceInvoiceListItem,
   FinanceInvoiceStatus,
   FinanceLastStampError,
   FinancePortalPaymentStatus,
+  FinancePortalSummary,
   FinancePueCollectionPhase,
   PaginatedFinanceInvoices,
 } from "@features/finance/domain";
@@ -98,6 +101,64 @@ function mapPortalPaymentStatus(
   return null;
 }
 
+function mapAttentionReason(raw: unknown): FinanceAttentionReason | null {
+  if (raw == null || raw === "") return null;
+  const value = String(raw);
+  if (
+    value === "stamp_failed" ||
+    value === "stamp_no_response" ||
+    value === "substitution_cancel_pending" ||
+    value === "pue_sin_cobro" ||
+    value === "fiscal_attention"
+  ) {
+    return value;
+  }
+  return null;
+}
+
+function mapBucketCounts(raw: unknown): FinanceInvoiceBucketCounts | undefined {
+  if (raw == null || typeof raw !== "object") return undefined;
+  const item = raw as Record<string, unknown>;
+  return {
+    requiresAttention: Number(item.requires_attention ?? 0),
+    drafts: Number(item.drafts ?? 0),
+    unsent: Number(item.unsent ?? 0),
+    vigentes: Number(item.vigentes ?? 0),
+    cancellationPending: Number(item.cancellation_pending ?? 0),
+    cancelled: Number(item.cancelled ?? 0),
+  };
+}
+
+function mapPortalSummary(raw: unknown): FinancePortalSummary | undefined {
+  if (raw == null || typeof raw !== "object") return undefined;
+  const item = raw as Record<string, unknown>;
+  const porPagarRaw = (item.por_pagar ?? {}) as Record<string, unknown>;
+  const vencidoRaw = (item.vencido ?? {}) as Record<string, unknown>;
+  const nextRaw = item.proximo_vencimiento;
+  let proximoVencimiento: FinancePortalSummary["proximoVencimiento"] = null;
+  if (nextRaw != null && typeof nextRaw === "object") {
+    const next = nextRaw as Record<string, unknown>;
+    proximoVencimiento = {
+      date: String(next.date ?? ""),
+      invoiceId: String(next.invoice_id ?? ""),
+      serie: String(next.serie ?? ""),
+      folio: Number(next.folio ?? 0),
+      balance: Number(next.balance ?? 0),
+    };
+  }
+  return {
+    porPagar: {
+      amount: Number(porPagarRaw.amount ?? 0),
+      count: Number(porPagarRaw.count ?? 0),
+    },
+    vencido: {
+      amount: Number(vencidoRaw.amount ?? 0),
+      count: Number(vencidoRaw.count ?? 0),
+    },
+    proximoVencimiento,
+  };
+}
+
 function mapInvoiceListItem(raw: Record<string, unknown>): FinanceInvoiceListItem {
   const total = Number(raw.total ?? 0);
   const balanceDue = Number(raw.balance_due ?? 0);
@@ -106,6 +167,11 @@ function mapInvoiceListItem(raw: Record<string, unknown>): FinanceInvoiceListIte
     totalPaidRaw == null
       ? Math.max(0, Number((total - balanceDue).toFixed(2)))
       : Number(totalPaidRaw);
+  const dueDateRaw = raw.due_date;
+  const dueDate =
+    dueDateRaw == null || dueDateRaw === ""
+      ? null
+      : String(dueDateRaw);
 
   return {
     id: String(raw.id ?? ""),
@@ -118,6 +184,7 @@ function mapInvoiceListItem(raw: Record<string, unknown>): FinanceInvoiceListIte
         ? null
         : String(raw.client_id),
     issuedAt: String(raw.issued_at ?? ""),
+    dueDate,
     paymentMethod: String(raw.payment_method ?? ""),
     total,
     balanceDue,
@@ -139,6 +206,7 @@ function mapInvoiceListItem(raw: Record<string, unknown>): FinanceInvoiceListIte
     pueCollection: mapPueCollection(raw.pue_collection),
     lastStampError: mapLastStampError(raw.last_stamp_error),
     portalPaymentStatus: mapPortalPaymentStatus(raw.portal_payment_status),
+    attentionReason: mapAttentionReason(raw.attention_reason),
   };
 }
 
@@ -157,12 +225,30 @@ export const financeInvoicesListApi = {
     if (filters?.excludeDrafts === true) {
       params.append("exclude_drafts", "true");
     }
+    if (filters?.attention === true) {
+      params.append("attention", "true");
+    }
+    if (filters?.includeBucketCounts === true) {
+      params.append("include_bucket_counts", "true");
+    }
+    if (filters?.billingScope) {
+      params.append("billing_scope", filters.billingScope);
+    }
+    if (filters?.dateFrom) params.append("date_from", filters.dateFrom);
+    if (filters?.dateTo) params.append("date_to", filters.dateTo);
+    if (filters?.paymentMethod) {
+      params.append("payment_method", filters.paymentMethod);
+    }
 
     const qs = params.toString();
     const response = await apiClient.get<{
       data: unknown[];
       pagination: ApiPagination;
+      meta?: Record<string, unknown>;
     }>(`${INVOICES}${qs ? `?${qs}` : ""}`);
+
+    const bucketCounts = mapBucketCounts(response.meta?.bucket_counts);
+    const portalSummary = mapPortalSummary(response.meta?.portal_summary);
 
     return {
       data: (response.data as unknown[]).map((item) =>
@@ -174,6 +260,13 @@ export const financeInvoicesListApi = {
         total: response.pagination.total,
         totalPages: response.pagination.total_pages,
       },
+      meta:
+        bucketCounts || portalSummary
+          ? {
+              ...(bucketCounts ? { bucketCounts } : {}),
+              ...(portalSummary ? { portalSummary } : {}),
+            }
+          : undefined,
     };
   },
 };

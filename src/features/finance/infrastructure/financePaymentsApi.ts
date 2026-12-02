@@ -95,6 +95,10 @@ function mapOpenPpdItem(raw: Record<string, unknown>): FinanceInvoiceListItem {
         ? null
         : String(raw.client_id),
     issuedAt: String(raw.issued_at ?? ""),
+    dueDate:
+      raw.due_date == null || raw.due_date === ""
+        ? null
+        : String(raw.due_date),
     paymentMethod: String(raw.payment_method ?? ""),
     total,
     balanceDue,

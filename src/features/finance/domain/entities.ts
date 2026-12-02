@@ -316,12 +316,43 @@ export interface FinanceLastStampError {
   readonly at: string | null;
 }
 
+/** R1 — motivo único de «Requieren atención» (prioridad FA2). */
+export type FinanceAttentionReason =
+  | "stamp_failed"
+  | "stamp_no_response"
+  | "substitution_cancel_pending"
+  | "pue_sin_cobro"
+  | "fiscal_attention";
+
 /** F0/F7 D.9 — estados de pago del portal (X22=A). */
 export type FinancePortalPaymentStatus =
   | "por_pagar"
   | "vencida"
   | "pagada"
   | "cancelada";
+
+/** R1 — `meta.bucket_counts` (opt-in `include_bucket_counts=true`). */
+export interface FinanceInvoiceBucketCounts {
+  readonly requiresAttention: number;
+  readonly drafts: number;
+  readonly unsent: number;
+  readonly vigentes: number;
+  readonly cancellationPending: number;
+  readonly cancelled: number;
+}
+
+/** R3 — `meta.portal_summary` (actor client). */
+export interface FinancePortalSummary {
+  readonly porPagar: { readonly amount: number; readonly count: number };
+  readonly vencido: { readonly amount: number; readonly count: number };
+  readonly proximoVencimiento: {
+    readonly date: string;
+    readonly invoiceId: string;
+    readonly serie: string;
+    readonly folio: number;
+    readonly balance: number;
+  } | null;
+}
 
 export interface FinanceInvoiceListItem {
   readonly id: string;
@@ -332,6 +363,8 @@ export interface FinanceInvoiceListItem {
   /** Cliente comercial del listado (`client_id`); portal usa para invoice-payments. */
   readonly clientId: string | null;
   readonly issuedAt: string;
+  /** R3 — vencimiento calendario (`YYYY-MM-DD`); PUE → null. */
+  readonly dueDate: string | null;
   readonly paymentMethod: string;
   readonly total: number;
   readonly balanceDue: number;
@@ -354,6 +387,8 @@ export interface FinanceInvoiceListItem {
   readonly lastStampError?: FinanceLastStampError | null;
   /** F0/F7 D.9 — solo actor client; staff → null/undefined. */
   readonly portalPaymentStatus?: FinancePortalPaymentStatus | null;
+  /** R1 — motivo de atención cuando el listado lo proyecta. */
+  readonly attentionReason?: FinanceAttentionReason | null;
 }
 
 export interface FinanceInvoicePagination {
@@ -379,8 +414,16 @@ export interface FinanceOpenPpdMeta {
 export interface PaginatedFinanceInvoices {
   readonly data: FinanceInvoiceListItem[];
   readonly pagination: FinanceInvoicePagination;
-  /** Presente en open-ppd F0b (`meta.total` / `meta.by_client`). */
-  readonly meta?: FinanceOpenPpdMeta;
+  /**
+   * open-ppd F0b (`total` / `byClient`) y/o R1/R3
+   * (`bucketCounts` / `portalSummary`).
+   */
+  readonly meta?: {
+    readonly total?: number;
+    readonly byClient?: FinanceOpenPpdMeta["byClient"];
+    readonly bucketCounts?: FinanceInvoiceBucketCounts;
+    readonly portalSummary?: FinancePortalSummary;
+  };
 }
 
 export interface FinancePayment {
@@ -415,6 +458,9 @@ export type FinanceInvoiceEmailDispatchFilter = "unsent" | "sent";
 /** F0 D.8 — filtro «Cómo se cobra › PUE sin cobro». */
 export type FinanceInvoiceCobroFilter = "pue_sin_cobro";
 
+/** R7 — «Cómo se cobra» Contado / Crédito (además de cobro=pue_sin_cobro). */
+export type FinanceInvoicePaymentMethodFilter = "PUE" | "PPD";
+
 export interface FinanceInvoiceListFilters {
   status?: FinanceInvoiceStatus;
   search?: string;
@@ -426,6 +472,20 @@ export interface FinanceInvoiceListFilters {
   cobro?: FinanceInvoiceCobroFilter;
   /** F0/F7 D.9 — portal: excluir borradores (`exclude_drafts`). */
   excludeDrafts?: boolean;
+  /** R1 — unión FA2 «Requieren atención». */
+  attention?: boolean;
+  /** R1 — adjunta `meta.bucket_counts`. */
+  includeBucketCounts?: boolean;
+  /** R7 — tipo / alcance fiscal. */
+  billingScope?: InvoiceBillingScope;
+  /** R3/R7 — periodo de emisión (`date_from` / aliases `issued_from`). */
+  dateFrom?: string;
+  dateTo?: string;
+  /**
+   * R7 — Contado/Crédito. API cierre aún no filtra por `payment_method`
+   * (anotar en reporte); se envía aditivo por si el contrato lo acepta.
+   */
+  paymentMethod?: FinanceInvoicePaymentMethodFilter;
 }
 
 /** F0/F7 D.9 — fila de `GET /clients/:id/invoice-payments`. */
