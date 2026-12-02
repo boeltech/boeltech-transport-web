@@ -27,6 +27,8 @@ Lista alineada a `package.json` v0.3+ y [`contributing-public-api.md`](D:\cowork
 - `@boeltech/cfdi-domain/validadores/address-payload-result` — **direcciones = parse del paquete** (`parseCreateAddressBody`, `parseUpdateAddressBody`, `validateInlineStopAddressSat`)
 - `@boeltech/cfdi-domain/validadores/invoice` — sustitución y contratos de factura (API; web solo si consume el mismo contrato)
 - `@boeltech/cfdi-domain/validadores/payment` — registro de pago (API)
+- `@boeltech/cfdi-domain/validadores/fiscal-receiver` — receptor fiscal SaaS (`validateFiscalReceiver`; también root) — pin ≥0.60.0
+- `@boeltech/cfdi-domain/reglas/egreso-relacionado` — monto egreso ≤ ingreso − egresos previos + TipoRelacion 01 (también root) — pin ≥0.60.0
 - `@boeltech/cfdi-domain/validadores/tracking` — schemas de eventos de seguimiento (API; web prefiere root si reexporta)
 - `@boeltech/cfdi-domain/reglas/address-readiness` — obligatoriedad Domicilio CP31 = XSD (`cp31-domicilio-xsd.ts`); lookup CP solo catálogos
 - `@boeltech/cfdi-domain/reglas/tracking-rules` — reglas de elegibilidad/timeline (opcional si root no basta)
