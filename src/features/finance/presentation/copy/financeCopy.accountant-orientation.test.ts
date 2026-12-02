@@ -22,10 +22,10 @@ describe("financeCopy — orientación accountant", () => {
     expect(financeCopy.invoiceable.description).toMatch(/agrupados por cliente/i);
     expect(financeCopy.invoiceable.descriptionAccountant).not.toMatch(/patio/i);
     expect(financeCopy.invoiceable.descriptionAccountant).toMatch(
-      /Atención fiscal/i,
+      /Requieren atención/i,
     );
     expect(financeCopy.invoiceable.empty.accountantDescription).toMatch(
-      /Atención fiscal/i,
+      /Requieren atención/i,
     );
     expect(
       financeCopy.invoiceable.workbench.bucketDescriptions.blockedAccountant,

@@ -20,7 +20,6 @@ import {
   FINANCE_INVOICES_PATH,
   useFinanceListingFilters,
 } from "@features/finance/application";
-import { buildTripsFiscalAttentionHref } from "@features/trips/application";
 import {
   useTrips,
   useInvoiceableWorkbenchSummary,
@@ -39,7 +38,6 @@ import {
   isInvoiceableBucket,
   type InvoiceableBucketId,
 } from "../config/invoiceableWorkbenchConfig";
-import { AccountantInvoiceableQueuesAlert } from "../components/AccountantInvoiceableQueuesAlert";
 import { StampingReadinessAlert } from "../components/StampingReadinessAlert";
 import {
   classifyInvoiceableBucket,
@@ -362,12 +360,7 @@ export function FinanceInvoiceablePage() {
       description={
         isAccountant ? copy.descriptionAccountant : copy.description
       }
-      beforeAwareness={
-        <>
-          <StampingReadinessAlert />
-          {isAccountant ? <AccountantInvoiceableQueuesAlert /> : null}
-        </>
-      }
+      beforeAwareness={<StampingReadinessAlert />}
       buckets={buckets}
       bucketsAriaLabel={workbenchCopy.bucketsAriaLabel}
       bucketsLoading={summaryLoading}
@@ -405,24 +398,15 @@ export function FinanceInvoiceablePage() {
         }
 
         if (trips.length === 0) {
-          const showAccountantEmpty = isAccountant && !hasSearch;
           const productDescription = hasSearch
             ? copy.empty.withFilters
-            : showAccountantEmpty
-              ? copy.empty.accountantDescription
-              : emptyBucket.description;
+            : emptyBucket.description;
           return (
             <EmptyState
               icon={
                 <FileClock className="h-10 w-10 text-muted-foreground" />
               }
-              title={
-                hasSearch
-                  ? copy.empty.title
-                  : showAccountantEmpty
-                    ? copy.empty.accountantTitle
-                    : emptyBucket.title
-              }
+              title={hasSearch ? copy.empty.title : emptyBucket.title}
               description={
                 !hasSearch && helpEmpty
                   ? helpEmpty.phrase
@@ -437,11 +421,13 @@ export function FinanceInvoiceablePage() {
                     }
                   : helpEmpty
                     ? helpEmpty.viewHelpCta
-                    : showAccountantEmpty
+                    : isAccountant
                       ? {
-                          label: copy.empty.accountantFiscalAttentionCta,
+                          label: copy.empty.accountantRequiresAttentionCta,
                           onClick: () =>
-                            navigate(buildTripsFiscalAttentionHref()),
+                            navigate(
+                              `${FINANCE_INVOICES_PATH}?bucket=requires_attention`,
+                            ),
                           variant: "outline" as const,
                         }
                       : undefined

@@ -30,7 +30,7 @@ describe("financeCopy — vacíos greenfield go-live", () => {
     expect(ready).not.toMatch(/falló|roto/i);
     expect(financeCopy.invoiceable.empty.description).toMatch(/Viajes/i);
     expect(financeCopy.invoiceable.empty.accountantDescription).toMatch(
-      /Atención fiscal/i,
+      /Requieren atención/i,
     );
   });
 });
