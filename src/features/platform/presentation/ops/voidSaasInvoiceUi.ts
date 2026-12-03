@@ -1,6 +1,7 @@
 import type { SaasCfdiStatusView } from "@shared/saas-cfdi";
 import {
   isVoidSaasInvoiceErrorReason,
+  voidRequiresReplacement,
   type VoidPlatformSaasInvoicePayload,
   type VoidSaasInvoiceReasonCode,
   type VoidSaasInvoiceReplacementItem,
@@ -26,17 +27,31 @@ export function isStampedIngresoView(
 export function voidNeedsReplacement(
   hasStampedIngreso: boolean,
   voidReasonCode: string | null | undefined,
+  hasReplacementItems = false,
 ): boolean {
-  return (
-    hasStampedIngreso &&
-    !!voidReasonCode &&
-    isVoidSaasInvoiceErrorReason(voidReasonCode)
-  );
+  if (!hasStampedIngreso || !voidReasonCode) return false;
+  return voidRequiresReplacement({
+    voidReasonCode,
+    hasReplacementItems,
+  });
+}
+
+/**
+ * H11: para `other` con I stamped, el operador puede elegir corrección (01)
+ * marcando que quiere mandar replacement, o anular sin sustituto (03).
+ */
+export function voidOtherAllowsOptionalReplacement(
+  hasStampedIngreso: boolean,
+  voidReasonCode: string | null | undefined,
+): boolean {
+  return hasStampedIngreso && voidReasonCode === "other";
 }
 
 export function voidChangeBullets(input: {
   hasStampedIngreso: boolean;
   voidReasonCode: string | null | undefined;
+  /** Si el operador eligió enviar replacement en `other`. */
+  wantsReplacement?: boolean;
   copy: {
     voided: string;
     stripeStops: string;
@@ -50,12 +65,18 @@ export function voidChangeBullets(input: {
     bullets.push(input.copy.discardPending);
     return bullets;
   }
-  if (
-    input.voidReasonCode &&
-    isVoidSaasInvoiceErrorReason(input.voidReasonCode)
-  ) {
+  const needs = voidNeedsReplacement(
+    input.hasStampedIngreso,
+    input.voidReasonCode,
+    Boolean(input.wantsReplacement),
+  );
+  if (needs) {
     bullets.push(input.copy.cancelSubstitute);
-  } else if (input.voidReasonCode === "service_not_provided") {
+  } else if (
+    input.voidReasonCode === "service_not_provided" ||
+    input.voidReasonCode === "duplicate" ||
+    input.voidReasonCode === "other"
+  ) {
     bullets.push(input.copy.cancelNoOp);
   } else {
     bullets.push(input.copy.cancelSubstitute);
@@ -66,12 +87,27 @@ export function voidChangeBullets(input: {
 export function voidSatHint(input: {
   hasStampedIngreso: boolean;
   voidReasonCode: string | null | undefined;
+  wantsReplacement?: boolean;
   satHint01: string;
   satHint03: string;
 }): string | null {
   if (!input.hasStampedIngreso || !input.voidReasonCode) return null;
-  if (input.voidReasonCode === "service_not_provided") return input.satHint03;
-  if (isVoidSaasInvoiceErrorReason(input.voidReasonCode)) return input.satHint01;
+  if (
+    voidNeedsReplacement(
+      input.hasStampedIngreso,
+      input.voidReasonCode,
+      Boolean(input.wantsReplacement),
+    )
+  ) {
+    return input.satHint01;
+  }
+  if (
+    input.voidReasonCode === "service_not_provided" ||
+    input.voidReasonCode === "duplicate" ||
+    input.voidReasonCode === "other"
+  ) {
+    return input.satHint03;
+  }
   return null;
 }
 
@@ -79,11 +115,13 @@ export function buildVoidSaasInvoicePayload(
   values: Pick<VoidSaasInvoiceFormData, "voidReasonCode" | "voidReason" | "replacementItems">,
   opts: { hasStampedIngreso: boolean },
 ): VoidPlatformSaasInvoicePayload {
+  const item = values.replacementItems?.[0];
+  const hasItem = Boolean(item?.description?.trim());
   const stampedNeedsReplacement = voidNeedsReplacement(
     opts.hasStampedIngreso,
     values.voidReasonCode,
+    hasItem,
   );
-  const item = values.replacementItems?.[0];
   const replacementItem: VoidSaasInvoiceReplacementItem | null =
     stampedNeedsReplacement && item?.description?.trim()
       ? {

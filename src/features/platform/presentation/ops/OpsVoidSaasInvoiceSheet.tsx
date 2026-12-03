@@ -32,6 +32,7 @@ import {
   isStampedIngresoView,
   voidChangeBullets,
   voidNeedsReplacement,
+  voidOtherAllowsOptionalReplacement,
   voidSatHint,
 } from "./voidSaasInvoiceUi";
 import {
@@ -118,10 +119,16 @@ export function OpsVoidSaasInvoiceSheet({
   });
 
   const voidReasonCode = form.watch("voidReasonCode");
+  const replacementDesc = form.watch("replacementItems.0.description");
+  const wantsReplacement = Boolean(replacementDesc?.trim());
   const needsReplacement = voidNeedsReplacement(
     hasStampedIngreso,
     voidReasonCode,
+    wantsReplacement,
   );
+  const showReplacement =
+    needsReplacement ||
+    voidOtherAllowsOptionalReplacement(hasStampedIngreso, voidReasonCode);
 
   const voidMutation = useVoidSaasInvoice();
 
@@ -143,9 +150,10 @@ export function OpsVoidSaasInvoiceSheet({
       voidChangeBullets({
         hasStampedIngreso,
         voidReasonCode,
+        wantsReplacement,
         copy: copy.changes,
       }),
-    [copy.changes, hasStampedIngreso, voidReasonCode],
+    [copy.changes, hasStampedIngreso, voidReasonCode, wantsReplacement],
   );
 
   const satHint = useMemo(
@@ -153,17 +161,29 @@ export function OpsVoidSaasInvoiceSheet({
       voidSatHint({
         hasStampedIngreso,
         voidReasonCode,
+        wantsReplacement,
         satHint01: copy.satHint01,
         satHint03: copy.satHint03,
       }),
-    [copy.satHint01, copy.satHint03, hasStampedIngreso, voidReasonCode],
+    [
+      copy.satHint01,
+      copy.satHint03,
+      hasStampedIngreso,
+      voidReasonCode,
+      wantsReplacement,
+    ],
   );
 
   const onSubmit = form.handleSubmit(async (values) => {
     if (!invoice) return;
     setApiError(null);
 
-    if (voidNeedsReplacement(hasStampedIngreso, values.voidReasonCode)) {
+    const requiredReplacement = voidNeedsReplacement(
+      hasStampedIngreso,
+      values.voidReasonCode,
+      false,
+    );
+    if (requiredReplacement) {
       const item = values.replacementItems?.[0];
       if (!item?.description?.trim()) {
         form.setError("replacementItems.0.description", {
@@ -349,7 +369,7 @@ export function OpsVoidSaasInvoiceSheet({
           ) : null}
         </div>
 
-        {needsReplacement ? (
+        {showReplacement ? (
           <div
             className="space-y-3 rounded-[3px] border border-[var(--ops-border)] p-3"
             data-testid="ops-void-replacement"

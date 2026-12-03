@@ -802,12 +802,13 @@ export const VOID_SAAS_INVOICE_REASON_CODES = [
 export type VoidSaasInvoiceReasonCode =
   (typeof VOID_SAAS_INVOICE_REASON_CODES)[number];
 
-/** Códigos de error que exigen `replacement.items` si hay I stamped. */
+/**
+ * Códigos que siempre exigen `replacement.items` si hay I stamped.
+ * H11: `duplicate` → 03 sin sustituto; `other` → el operador elige.
+ */
 export const VOID_SAAS_INVOICE_ERROR_REASON_CODES = [
   "amount_error",
   "data_error",
-  "duplicate",
-  "other",
 ] as const satisfies readonly VoidSaasInvoiceReasonCode[];
 
 export function isVoidSaasInvoiceErrorReason(
@@ -816,6 +817,17 @@ export function isVoidSaasInvoiceErrorReason(
   return (VOID_SAAS_INVOICE_ERROR_REASON_CODES as readonly string[]).includes(
     code,
   );
+}
+
+/** ¿La anulación con I stamped requiere replacement + cancel 01? */
+export function voidRequiresReplacement(input: {
+  voidReasonCode: string | null | undefined;
+  hasReplacementItems: boolean;
+}): boolean {
+  if (!input.voidReasonCode) return false;
+  if (isVoidSaasInvoiceErrorReason(input.voidReasonCode)) return true;
+  if (input.voidReasonCode === "other") return input.hasReplacementItems;
+  return false;
 }
 
 export const VOID_SAAS_INVOICE_ITEM_KINDS = [

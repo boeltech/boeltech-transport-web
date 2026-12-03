@@ -23,9 +23,12 @@ describe("voidSaasInvoiceUi F11", () => {
     expect(isStampedIngresoView(null)).toBe(false);
   });
 
-  it("requires replacement only for stamped + error reasons", () => {
+  it("requires replacement only for stamped + amount/data error (H11)", () => {
     expect(voidNeedsReplacement(true, "amount_error")).toBe(true);
-    expect(voidNeedsReplacement(true, "other")).toBe(true);
+    expect(voidNeedsReplacement(true, "data_error")).toBe(true);
+    expect(voidNeedsReplacement(true, "duplicate")).toBe(false);
+    expect(voidNeedsReplacement(true, "other")).toBe(false);
+    expect(voidNeedsReplacement(true, "other", true)).toBe(true);
     expect(voidNeedsReplacement(true, "service_not_provided")).toBe(false);
     expect(voidNeedsReplacement(false, "amount_error")).toBe(false);
   });
@@ -76,6 +79,14 @@ describe("voidSaasInvoiceUi F11", () => {
       voidChangeBullets({
         hasStampedIngreso: true,
         voidReasonCode: "duplicate",
+        copy: changes,
+      }),
+    ).toEqual(["voided", "stripe", "noop"]);
+    expect(
+      voidChangeBullets({
+        hasStampedIngreso: true,
+        voidReasonCode: "other",
+        wantsReplacement: true,
         copy: changes,
       }),
     ).toEqual(["voided", "stripe", "sub"]);
