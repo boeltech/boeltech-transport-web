@@ -7,7 +7,7 @@
  */
 
 import { memo, useEffect, useRef, type ReactNode } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { cn } from "@shared/lib/utils/cn";
 import { ScrollArea } from "@shared/ui/scroll-area";
@@ -142,11 +142,12 @@ const RouteTab = memo(function RouteTab({ item, isActive }: RouteTabProps) {
     );
   }
 
+  // Link (no NavLink): el activo lo decide isItemActive del padre. NavLink
+  // pisa aria-current con match de pathname y rompe tabs que comparten path + query.
   return (
-    <NavLink
+    <Link
       ref={linkRef}
       to={item.to}
-      end={item.end}
       title={item.title}
       className={cn(
         tabsTriggerClassName,
@@ -156,6 +157,6 @@ const RouteTab = memo(function RouteTab({ item, isActive }: RouteTabProps) {
       aria-current={isActive ? "page" : undefined}
     >
       {content}
-    </NavLink>
+    </Link>
   );
 });

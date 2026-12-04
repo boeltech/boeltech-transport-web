@@ -20,6 +20,7 @@ import {
   useCompensationTemplate,
   useCompensationTemplates,
   useCorridorBranchNameMap,
+  useTariffListTabCounts,
 } from "../../application/hooks";
 import {
   compensationTemplateBuildPath,
@@ -143,6 +144,8 @@ export function CompensationTemplateListPage() {
       page: filters.page,
       pageSize: LIST_PAGE_SIZE,
     });
+
+  const { tariffsCount, routesCount } = useTariffListTabCounts();
 
   const templates = useMemo(() => data?.data ?? [], [data?.data]);
   const showLoadError = isError && !isLoading;
@@ -399,7 +402,8 @@ export function CompensationTemplateListPage() {
           <>
             <TariffListTabs
               active="tariffs"
-              tariffsCount={data?.pagination.total}
+              tariffsCount={tariffsCount}
+              routesCount={routesCount}
             />
             {showLoadError ? (
               <DetailAlertCard

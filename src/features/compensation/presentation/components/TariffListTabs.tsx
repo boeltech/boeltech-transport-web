@@ -1,6 +1,6 @@
 /**
  * Tabs de listado Tarifas / Rutas — soft RouteTabsNav + count (NL6).
- * Sustituye el hand-roll con subrayado border-b-2.
+ * Activo por `active` (ambos tabs comparten pathname; pathname-first no basta).
  */
 
 import { RouteTabsNav } from "@shared/ui/tabs";
@@ -19,6 +19,7 @@ interface TariffListTabsProps {
 }
 
 export function TariffListTabs({
+  active,
   tariffsCount,
   routesCount,
 }: TariffListTabsProps) {
@@ -26,6 +27,7 @@ export function TariffListTabs({
     <div className="mb-1" data-testid="tariff-list-tabs">
       <RouteTabsNav
         aria-label="Secciones de tarifas"
+        isItemActive={(_pathname, item) => item.id === active}
         items={[
           {
             id: "tariffs",

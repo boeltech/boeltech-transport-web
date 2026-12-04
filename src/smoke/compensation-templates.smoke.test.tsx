@@ -540,6 +540,52 @@ describe("Smoke ADR-0089: Compensation templates", () => {
 
     expect(screen.getByText("Ciudad de México → Monterrey")).toBeInTheDocument();
     expect(screen.getByText("$1,500.00")).toBeInTheDocument();
+
+    const tabsOnRoutes = screen.getByTestId("tariff-list-tabs");
+    const routesActive = within(tabsOnRoutes).getByRole("link", {
+      name: /Rutas con tarifa fija/i,
+    });
+    const tariffsInactive = within(tabsOnRoutes).getByRole("link", {
+      name: /^Tarifas/i,
+    });
+    expect(routesActive).toHaveAttribute("aria-current", "page");
+    expect(tariffsInactive).not.toHaveAttribute("aria-current");
+    expect(routesActive).toHaveTextContent("1");
+
+    await user.click(tariffsInactive);
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Operador foráneo").length).toBeGreaterThan(0);
+    });
+
+    const tabsOnTariffs = screen.getByTestId("tariff-list-tabs");
+    expect(
+      within(tabsOnTariffs).getByRole("link", { name: /^Tarifas/i }),
+    ).toHaveAttribute("aria-current", "page");
+    const routesStillBadged = within(tabsOnTariffs).getByRole("link", {
+      name: /Rutas con tarifa fija/i,
+    });
+    expect(routesStillBadged).not.toHaveAttribute("aria-current");
+    expect(routesStillBadged).toHaveTextContent("1");
+  });
+
+  it("2b. Con ?tab=routes el tab Rutas es aria-current y Tarifas no", async () => {
+    renderWithRoutes(
+      `${TARIFFS_PATH}?tab=routes`,
+      <Routes>{compensationRoutes}</Routes>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("México → MTY")).toBeInTheDocument();
+    });
+
+    const tabs = screen.getByTestId("tariff-list-tabs");
+    expect(
+      within(tabs).getByRole("link", { name: /Rutas con tarifa fija/i }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      within(tabs).getByRole("link", { name: /^Tarifas/i }),
+    ).not.toHaveAttribute("aria-current");
   });
 
   it("3. Redirige /finance/agreements a Tarifas", async () => {

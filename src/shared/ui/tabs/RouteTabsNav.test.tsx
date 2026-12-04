@@ -185,4 +185,36 @@ describe("RouteTabsNav", () => {
     const link = screen.getByRole("link", { name: /Datos/i });
     expect(link.querySelector("svg")).toBeNull();
   });
+
+  it("isItemActive controla aria-current cuando ambos tabs comparten pathname", () => {
+    render(
+      <MemoryRouter initialEntries={["/finance/invoices?view=pagos"]}>
+        <RouteTabsNav
+          aria-label="Mis facturas"
+          isItemActive={(_pathname, item) => item.id === "pagos"}
+          items={[
+            {
+              id: "facturas",
+              to: "/finance/invoices",
+              end: true,
+              label: "Facturas",
+            },
+            {
+              id: "pagos",
+              to: "/finance/invoices?view=pagos",
+              label: "Pagos",
+            },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("link", { name: /Pagos/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      screen.getByRole("link", { name: /Facturas/i }),
+    ).not.toHaveAttribute("aria-current");
+  });
 });

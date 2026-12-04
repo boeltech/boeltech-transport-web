@@ -46,6 +46,7 @@ vi.mock("../../application/hooks", async (importOriginal) => {
     ...actual,
     useCompensationTemplates: (...args: unknown[]) => mockUseCompensationTemplates(...args),
     useCompensationTemplate: (...args: unknown[]) => mockUseCompensationTemplate(...args),
+    useTariffListTabCounts: () => ({ tariffsCount: 1, routesCount: 1 }),
     useCreateCompensationTemplate: () => ({
       mutateAsync: vi.fn(),
       isPending: false,

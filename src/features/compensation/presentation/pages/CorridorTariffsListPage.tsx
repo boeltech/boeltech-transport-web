@@ -22,6 +22,7 @@ import {
   useCorridorBranchNameMap,
   useCorridorDuplicateCatalog,
   useCorridorTariffs,
+  useTariffListTabCounts,
 } from "../../application/hooks";
 import { compensationCopy } from "../copy/compensationCopy";
 import { CorridorTariffSheet, CorridorTariffsTable } from "../components";
@@ -87,6 +88,8 @@ export function CorridorTariffsListPage() {
     page: filters.page,
     pageSize: LIST_PAGE_SIZE,
   });
+
+  const { tariffsCount, routesCount } = useTariffListTabCounts();
 
   const corridors = useMemo(() => data?.data ?? [], [data?.data]);
   const showLoadError = isError && !isLoading;
@@ -156,7 +159,8 @@ export function CorridorTariffsListPage() {
           <>
             <TariffListTabs
               active="routes"
-              routesCount={data?.pagination.total}
+              tariffsCount={tariffsCount}
+              routesCount={routesCount}
             />
             {showLoadError ? (
               <DetailAlertCard

@@ -27,6 +27,7 @@ vi.mock("../../application/hooks", async (importOriginal) => {
     useCorridorDuplicateCatalog: (...args: unknown[]) =>
       mockUseCorridorDuplicateCatalog(...args),
     useCorridorBranchNameMap: (...args: unknown[]) => mockUseCorridorBranchNameMap(...args),
+    useTariffListTabCounts: () => ({ tariffsCount: 1, routesCount: 2 }),
     useCreateCorridorTariff: () => ({
       mutateAsync: vi.fn(),
       isPending: false,
