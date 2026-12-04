@@ -1,6 +1,5 @@
 import type { SaasCfdiStatusView } from "@shared/saas-cfdi";
 import {
-  isVoidSaasInvoiceErrorReason,
   voidRequiresReplacement,
   type VoidPlatformSaasInvoicePayload,
   type VoidSaasInvoiceReasonCode,

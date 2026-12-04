@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -90,6 +90,12 @@ const submitButton = () => screen.getByTestId("ops-pay-submit");
 const payload = () => mocks.mutate.mock.calls[0]![0] as { accountId: string; payload: Record<string, unknown> };
 
 describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
+  beforeAll(() => {
+    // Radix Select (forma de pago SAT, F12b) usa pointer capture; jsdom no lo trae.
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => {};
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.pending.value = false;
@@ -204,8 +210,14 @@ describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
     await user.click(screen.getByTestId("ops-pay-reactivate"));
     expect(consequence).toHaveTextContent("El acceso a Tlamx se reactiva al registrar.");
     await user.click(screen.getByLabelText(copy.methods.other));
+    // F12b: con «Otro» la forma de pago SAT es obligatoria; sin ella no se envía.
     await user.click(submitButton());
-    expect(payload().payload).toMatchObject({ reactivateAccess: true });
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(screen.getByText(copy.satPaymentForm.required)).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: copy.satPaymentForm.label }));
+    await user.click(await screen.findByRole("option", { name: "03 · Transferencia electrónica" }));
+    await user.click(submitButton());
+    expect(payload().payload).toMatchObject({ reactivateAccess: true, method: "other", satPaymentForm: "03" });
 
     // V5: el aviso de éxito nombra el producto reactivado (como la casilla), no un conteo de suscripciones.
     mocks.mutationOptions?.onSuccess?.({ invoiceIds: ["inv-a", "inv-b"], reactivatedTenantIds: ["t-tx"] });

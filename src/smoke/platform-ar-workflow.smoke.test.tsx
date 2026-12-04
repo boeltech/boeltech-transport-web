@@ -174,6 +174,8 @@ function asCollectionRow(row: PlatformSaasArRow): PlatformCollectionRow {
     concept: { periodKey: row.periodKey, planCode: row.planCode, motrices: 12, addons: [] },
     collection: { mode: "manual", hasPaymentMethod: false, manualMethod: null, lastAttempt: null },
     nextAction: row.status === "open" ? "register_payment" : null,
+    // F4 saas-cfdi-cobros: aditivo `cfdi` (sin CFDI en este flujo).
+    cfdi: null,
   };
 }
 
@@ -204,6 +206,7 @@ vi.mock("@features/platform/infrastructure/platformCollectionsApi", () => ({
       exceptionsDetail: { autoCharge: 0, issuance: 0, issuancePeriodKey: "2026-07" },
       paid: 0,
       all: 0,
+      cfdiAttention: 0,
     })),
     getAging: vi.fn(async () => ({
       totalOpenCents: 0,
@@ -220,6 +223,8 @@ vi.mock("@features/platform/infrastructure/platformCollectionsApi", () => ({
       autoCharge: { charged: 0, chargedCents: 0, failed: 0, requiresAction: 0, processing: 0 },
       manual: { open: 0, openCents: 0, accounts: [] },
       carryOverOverdue: { invoices: 0, cents: 0, accounts: 0 },
+      // F4 saas-cfdi-cobros: paso 4 «Facturación» (el mapper real siempre lo llena).
+      invoicing: { cash: 0, credit: 0, attention: 0, repPending: 0, repDeadline: null },
     })),
   },
 }));

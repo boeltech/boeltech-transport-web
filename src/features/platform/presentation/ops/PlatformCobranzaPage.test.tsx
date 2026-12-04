@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
@@ -111,6 +111,7 @@ function row(over: Partial<PlatformCollectionRow> = {}): PlatformCollectionRow {
     concept: { periodKey: "2026-09", planCode: "FLOTA-S", motrices: 12, addons: ["GPS"] },
     collection: { mode: "manual", hasPaymentMethod: false, manualMethod: null, lastAttempt: null },
     nextAction: "register_payment",
+    cfdi: null,
     ...over,
   };
 }
@@ -207,14 +208,22 @@ function setData(rows = ROWS) {
 }
 
 describe("PlatformCobranzaPage (consola F2)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
+    // El mes del cierre sale del reloj (último mes cerrado CDMX); se fija a nov 2026
+    // para que el cierre por defecto sea octubre 2026 = CLOSE.periodKey.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-20T18:00:00.000Z"));
     mocks.role.value = "platform_owner";
     mocks.stripe.configured = true;
     setData();
   });
 
-  it("C1: cierre del mes en 3 pasos con resultado y enlace", () => {
+  it("C1: cierre del mes en 4 pasos con resultado y enlace", () => {
     renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
     const close = screen.getByTestId("ops-collections-close");
     expect(within(close).getByRole("heading", { name: "Cierre de octubre 2026" })).toBeInTheDocument();
@@ -231,6 +240,11 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     const manual = screen.getByTestId("ops-close-step-manual");
     expect(manual).toHaveTextContent("1 cobro se paga por transferencia: Fletes Rápidos del Norte.");
     expect(manual).toHaveTextContent("Aparte siguen vencidos 2 cobros de meses anteriores (1 cuenta).");
+    // F4 saas-cfdi-cobros: paso 4 «Facturación».
+    const invoicing = screen.getByTestId("ops-close-step-invoicing");
+    expect(invoicing).toHaveTextContent("Facturación");
+    expect(invoicing).toHaveTextContent("20 facturas de contado y 8 a crédito timbradas.");
+    expect(within(close).getAllByRole("listitem")).toHaveLength(4);
     expect(mocks.close).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}$/), null);
   });
 
@@ -298,8 +312,9 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     await user.click(within(auto!).getByRole("button", { name: "Cobrar ahora" }));
     expect(screen.getByTestId("charge-sheet")).toHaveTextContent("inv-3");
 
-    // Una sola acción visible por fila (más el menú «···»).
-    expect(within(manual!).getAllByRole("button")).toHaveLength(2);
+    // Una sola acción visible por fila (más el menú «···» y, desde F4, la celda «Factura»).
+    expect(within(manual!).getAllByRole("button")).toHaveLength(3);
+    expect(within(manual!).getByTestId("ops-collections-invoice")).toBeInTheDocument();
 
     await user.click(within(manual!).getByRole("button", { name: "Más acciones de SAAS-2609-0031" }));
     await user.click(screen.getByRole("menuitem", { name: "Anular" }));

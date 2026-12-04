@@ -132,6 +132,8 @@ describe("platformCollectionsApi mappers (consola Cobranza F2)", () => {
       exceptionsDetail: { autoCharge: 2, issuance: 1, issuancePeriodKey: "2026-10" },
       paid: 24,
       all: 30,
+      // F4 saas-cfdi: sin `cfdi_attention` en el payload → 0.
+      cfdiAttention: 0,
     });
   });
 });

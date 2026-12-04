@@ -447,6 +447,9 @@ describe("billing mappers", () => {
         paidAt: "2026-08-03T18:00:00.000Z",
         method: "stripe",
       },
+      // Sin `folio` ni `cfdi` en el payload → null (FS8 / saas-cfdi).
+      folio: null,
+      cfdi: null,
     });
     expect(Object.keys(invoice!.lastPayment!)).toEqual(["paidAt", "method"]);
   });
