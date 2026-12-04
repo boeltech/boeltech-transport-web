@@ -191,7 +191,13 @@ function RegisterPaymentSheetSession({
           copy.errorsSatForm[mapped.code] ?? copy.errors[mapped.code] ?? mapped.message,
         variant: "error",
       });
-      if (mapped.code === "INVOICE_NOT_OPEN" || mapped.code === "PAYMENT_CONFLICT") {
+      // Releer los cobros: lo que ya se pagó sale de la lista. Con IDEMPOTENCY_KEY_REUSED la clave de esta
+      // apertura NO se regenera (evita un pago doble silencioso): el operador reabre la hoja a propósito.
+      if (
+        mapped.code === "INVOICE_NOT_OPEN" ||
+        mapped.code === "PAYMENT_CONFLICT" ||
+        mapped.code === "IDEMPOTENCY_KEY_REUSED"
+      ) {
         setSelectedOverride(null);
         void invoicesQuery.refetch();
       }

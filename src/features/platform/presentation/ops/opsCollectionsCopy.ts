@@ -518,6 +518,9 @@ export const opsRegisterPaymentCopy = {
     AMOUNT_MISMATCH: "El monto no coincide con el total de los cobros seleccionados.",
     REFERENCE_REQUIRED: "Falta la clave de rastreo SPEI o no es válida.",
     PAYMENT_CONFLICT: "Otro movimiento cambió estos cobros mientras registrabas. Revisa la lista e intenta de nuevo.",
+    /** D-3: la clave de esta apertura ya registró un pago con otra selección (p. ej. se perdió la respuesta). */
+    IDEMPOTENCY_KEY_REUSED: "Este pago ya se registró con otros cobros. Vuelve a abrir Registrar pago.",
+    PAID_AT_IN_FUTURE: "La fecha del pago no puede ser futura.",
   } as Record<string, string>,
 };
 
