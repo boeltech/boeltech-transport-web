@@ -76,7 +76,6 @@ import {
   parseTripInvoiceStatusFilter,
   getTripInvoiceStatusLabel,
 } from "../components";
-import { AccountantTripsQueuesAlert } from "../components/AccountantTripsQueuesAlert";
 import { DispatcherOrientationStrip } from "../components/DispatcherOrientationStrip";
 import { ManagerSatReceptionAlert } from "../components/ManagerSatReceptionAlert";
 import { OperatorCostsOrientationAlert } from "../components/OperatorCostsOrientationAlert";
@@ -635,9 +634,6 @@ export function TripsListPage() {
     ) : null;
 
   const orientationStrip = isDispatcher ? <DispatcherOrientationStrip /> : null;
-  const accountantQueuesAlert = isAccountant ? (
-    <AccountantTripsQueuesAlert />
-  ) : null;
   const managerSatAlert = isManager ? <ManagerSatReceptionAlert /> : null;
   const operatorCostsAlert = isOperator ? (
     <OperatorCostsOrientationAlert />
@@ -651,7 +647,6 @@ export function TripsListPage() {
 
   const beforeAwareness =
     orientationStrip ||
-    accountantQueuesAlert ||
     managerSatAlert ||
     operatorCostsAlert ||
     driverPortalAlert ||
@@ -659,7 +654,6 @@ export function TripsListPage() {
     overdueBanner ? (
       <div className="space-y-3">
         {orientationStrip}
-        {accountantQueuesAlert}
         {managerSatAlert}
         {operatorCostsAlert}
         {driverPortalAlert}
@@ -887,10 +881,9 @@ export function TripsListPage() {
         relatedConfig={
           isAccountant
             ? {
-                label: copy.accountantOrientation.invoiceableLink,
+                label: copy.accountantRelated.invoiceableLink,
                 href: FINANCE_INVOICEABLE_PATH,
-                description:
-                  "Cola de viajes listos para emitir el primer CFDI.",
+                description: copy.accountantRelated.invoiceableDescription,
               }
             : undefined
         }

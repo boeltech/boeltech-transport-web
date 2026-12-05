@@ -200,12 +200,13 @@ export const tripsListCopy = {
     dismiss: "Entendido",
   },
 
-  /** Alert L1b — dos colas. Visible solo accountant. */
-  accountantOrientation: {
-    title: "Dos colas distintas",
-    body: "El primer CFDI está en Por facturar (también viajes Programados elegibles). Atención fiscal es otra cola: viajes ya facturados que operación pidió revisar. No sustituyes tú la factura.",
+  /**
+   * Enlace relacionado del contador. RL4 (`Operate-Facturacion-Roles`): la alerta
+   * «Dos colas distintas» se retiró; Atención fiscal vive en Facturas › Requieren atención.
+   */
+  accountantRelated: {
     invoiceableLink: "Ir a Por facturar",
-    dismiss: "Entendido",
+    invoiceableDescription: "Cola de viajes listos para emitir el primer CFDI.",
   },
 
   /** Alert L1a — recepción SAT. Visible solo manager. No reutilizar accountant. */

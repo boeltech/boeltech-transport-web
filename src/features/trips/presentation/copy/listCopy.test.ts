@@ -80,9 +80,11 @@ describe("tripsListCopy", () => {
       /administra tu flota/i,
     );
     expect(tripsListCopy.page.descriptionAccountant).not.toMatch(/Reserva/i);
-    expect(tripsListCopy.accountantOrientation.body).toMatch(/Por facturar/i);
-    expect(tripsListCopy.accountantOrientation.body).toMatch(/Atención fiscal/i);
-    expect(tripsListCopy.accountantOrientation.body).not.toMatch(/Reservar/i);
+    // RL4: la alerta «Dos colas distintas» se retiró (Operate-Facturacion-Roles).
+    expect(tripsListCopy).not.toHaveProperty("accountantOrientation");
+    expect(tripsListCopy.accountantRelated.invoiceableLink).toMatch(
+      /Por facturar/i,
+    );
     expect(
       tripsListCopy.workbench.bucketDescriptions.fiscalAttentionAccountant,
     ).toMatch(/ya hay cfdi/i);
@@ -234,7 +236,6 @@ describe("tripsListCopy", () => {
       /solo al completar|solo completados/i,
     );
     expect(tripsListCopy.page.descriptionAccountant).toMatch(/Programados/i);
-    expect(tripsListCopy.accountantOrientation.body).toMatch(/Programados/i);
     expect(tripsListCopy.invoiceablePicker.description).toMatch(/Programado/i);
   });
 
