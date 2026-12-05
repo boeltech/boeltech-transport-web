@@ -38,6 +38,7 @@ import {
   groupDispatchDocumentsForSend,
   type DispatchDocumentGroup,
 } from "../utils/groupDispatchDocumentsForSend";
+import { DispatchReceiverFallbackNotice } from "./DispatchReceiverFallbackNotice";
 
 const copy = dispatchRunsCopy.workbench.confirmSheet;
 /** PRD §F: error largo → Alert inline (umbral overlays ~160). */
@@ -160,6 +161,9 @@ function DispatchConfirmClientGroup({
     group.clientId ?? recipientsPayload?.clientId ?? null;
   const showLoading =
     isLoading && state.status !== "ready" && state.status !== "empty";
+  const displayName = groupDisplayName(group);
+  /** Respaldo sin razón social: el título ya es el RFC (no repetirlo). */
+  const showRfcLine = !(group.fallback && displayName === group.receiverRfc);
 
   return (
     <section
@@ -169,11 +173,13 @@ function DispatchConfirmClientGroup({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate font-medium text-foreground">
-            {groupDisplayName(group)}
+            {displayName}
           </p>
-          <p className="font-mono text-xs text-muted-foreground">
-            {group.receiverRfc}
-          </p>
+          {showRfcLine ? (
+            <p className="font-mono text-xs text-muted-foreground">
+              {group.receiverRfc}
+            </p>
+          ) : null}
         </div>
         <p className="shrink-0 text-sm tabular-nums text-muted-foreground">
           {copy.groupTotal(formatMxCurrency(groupTotal))}
@@ -197,6 +203,12 @@ function DispatchConfirmClientGroup({
       </ul>
 
       <div className="space-y-2">
+        {group.fallback ? (
+          <DispatchReceiverFallbackNotice
+            fallback={group.fallback}
+            variant="alert"
+          />
+        ) : null}
         <p className="text-sm font-medium text-foreground">
           {copy.recipientsHeading}
         </p>

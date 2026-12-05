@@ -46,6 +46,19 @@ export const dispatchRunsCopy = {
       autoOmitHint:
         "Saldrían solos en el próximo corte; si los mandas hoy, el corte los omite.",
     },
+    /**
+     * R2 (pedido envíos-receptor-vs-cliente-viaje, P3/P5): receptor fuera del
+     * padrón → el correo va a los contactos del cliente del viaje.
+     */
+    receiverFallback: {
+      notice: (tripClientName: string) =>
+        `Este RFC no está en tus clientes. El correo irá a los contactos de ${tripClientName}.`,
+      tripClientFallback: "el cliente del viaje",
+      addAsClient: "Agregar como cliente",
+      addAsClientHref: "/clients/new",
+      addAsClientAria: (rfc: string) =>
+        `Agregar ${rfc} como cliente (se abre en otra pestaña)`,
+    },
     /** Etiquetas tipadas de fila / sheet (F0: anti-redundancia REP). */
     documentLabels: {
       invoice: (folio: string) => folio,

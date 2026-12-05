@@ -36,6 +36,7 @@ export type {
   DispatchDocumentBucket,
   DispatchDocumentKind,
   DispatchHowItSends,
+  DispatchShippingClientSource,
   DispatchRelatedInvoice,
   DispatchDocumentItem,
   DispatchDocumentsFilters,

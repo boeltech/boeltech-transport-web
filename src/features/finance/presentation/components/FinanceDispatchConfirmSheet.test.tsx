@@ -8,6 +8,11 @@ import { FinanceDispatchConfirmSheet } from "./FinanceDispatchConfirmSheet";
 import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
 
 const copy = dispatchRunsCopy.workbench.confirmSheet;
+const fallbackCopy = dispatchRunsCopy.workbench.receiverFallback;
+
+vi.mock("@shared/permissions", () => ({
+  usePermissions: () => ({ hasPermission: () => true }),
+}));
 
 const mockSendBatch = vi.fn();
 const mockToast = vi.fn();
@@ -462,5 +467,137 @@ describe("FinanceDispatchConfirmSheet", () => {
     expect(
       screen.getByRole("button", { name: copy.confirmResend }),
     ).toBeInTheDocument();
+  });
+
+  describe("cliente de envío (R1 = A)", () => {
+    const cvaNotice = fallbackCopy.notice("INMOBILIARIA CVA");
+
+    it("split_leg y receiver: cliente de envío + su RFC, sin aviso", async () => {
+      renderSheet([
+        buildDocument({
+          id: "inv-1",
+          clientName: "LUCES & OBRAS",
+          receiverRfc: "L&O950913MSA",
+          shippingClientSource: "receiver",
+          tripClientName: "INMOBILIARIA CVA",
+        }),
+        buildDocument({
+          id: "inv-2",
+          clientId: "client-b",
+          groupKey: "client-b",
+          clientName: "Pierna SA",
+          receiverRfc: "PIE010101AAA",
+          shippingClientSource: "split_leg",
+          tripClientName: "INMOBILIARIA CVA",
+        }),
+      ]);
+      expect(screen.getByText("LUCES & OBRAS")).toBeInTheDocument();
+      expect(screen.getByText("L&O950913MSA")).toBeInTheDocument();
+      expect(screen.getByText("Pierna SA")).toBeInTheDocument();
+      expect(screen.getByText("PIE010101AAA")).toBeInTheDocument();
+      expect(screen.queryByText("INMOBILIARIA CVA")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("dispatch-receiver-fallback-notice"),
+      ).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByText("a@example.com")).toBeInTheDocument();
+      });
+    });
+
+    it("trip_fallback (P5): aviso una vez por grupo, arriba de destinatarios", async () => {
+      renderSheet([
+        buildDocument({
+          id: "inv-1",
+          folioLabel: "A-19",
+          clientId: "client-cva",
+          groupKey: "fallback:client-cva:NOP010101AAA",
+          clientName: "INMOBILIARIA CVA",
+          receiverRfc: "NOP010101AAA",
+          receiverName: "NO PADRON SA",
+          shippingClientSource: "trip_fallback",
+          tripClientName: "INMOBILIARIA CVA",
+        }),
+        buildDocument({
+          id: "inv-1b",
+          folioLabel: "A-20",
+          clientId: "client-cva",
+          groupKey: "fallback:client-cva:NOP010101AAA",
+          clientName: "INMOBILIARIA CVA",
+          receiverRfc: "NOP010101AAA",
+          receiverName: "NO PADRON SA",
+          shippingClientSource: "trip_fallback",
+          tripClientName: "INMOBILIARIA CVA",
+        }),
+      ]);
+
+      const section = screen.getByTestId(
+        "dispatch-confirm-group-fallback:client-cva:NOP010101AAA",
+      );
+      expect(within(section).getByText("NO PADRON SA")).toBeInTheDocument();
+      expect(within(section).getByText("NOP010101AAA")).toBeInTheDocument();
+      const notices = within(section).getAllByTestId(
+        "dispatch-receiver-fallback-notice",
+      );
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toHaveTextContent(cvaNotice);
+      expect(
+        within(notices[0]!).getByRole("link", {
+          name: fallbackCopy.addAsClientAria("NOP010101AAA"),
+        }),
+      ).toHaveAttribute("href", "/clients/new");
+
+      const heading = within(section).getByText(copy.recipientsHeading);
+      expect(
+        notices[0]!.compareDocumentPosition(heading) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+
+      // Destinatarios = contactos del cliente del viaje (los resuelve el API).
+      await waitFor(() => {
+        expect(within(section).getByText("a@example.com")).toBeInTheDocument();
+      });
+    });
+
+    it("trip_fallback sin razón social: título = RFC sin repetirlo", () => {
+      renderSheet([
+        buildDocument({
+          id: "inv-1",
+          groupKey: "fallback:client-cva:NOP010101AAA",
+          clientName: "INMOBILIARIA CVA",
+          receiverRfc: "NOP010101AAA",
+          shippingClientSource: "trip_fallback",
+          tripClientName: "INMOBILIARIA CVA",
+        }),
+      ]);
+      expect(screen.getAllByText("NOP010101AAA")).toHaveLength(1);
+      expect(
+        screen.getByTestId("dispatch-receiver-fallback-notice"),
+      ).toHaveTextContent(cvaNotice);
+    });
+
+    it("RFC genérico (CA3) y respuesta previa: sin aviso", () => {
+      renderSheet([
+        buildDocument({
+          id: "inv-1",
+          clientName: "INMOBILIARIA CVA",
+          receiverRfc: "XAXX010101000",
+          shippingClientSource: "trip_fallback",
+          tripClientName: "INMOBILIARIA CVA",
+        }),
+        buildDocument({
+          id: "inv-2",
+          clientId: "client-b",
+          groupKey: "client-b",
+          clientName: "Receptor B",
+          receiverRfc: "BBB010101BBB",
+        }),
+      ]);
+      expect(screen.getByText("INMOBILIARIA CVA")).toBeInTheDocument();
+      expect(screen.getByText("Receptor B")).toBeInTheDocument();
+      expect(screen.getByText("BBB010101BBB")).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("dispatch-receiver-fallback-notice"),
+      ).not.toBeInTheDocument();
+    });
   });
 });

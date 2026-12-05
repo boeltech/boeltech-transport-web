@@ -652,6 +652,15 @@ export type DispatchDocumentBucket = "pending" | "sent";
 export type DispatchDocumentKind = "invoice" | "rep";
 /** F0 D.4 — «Cómo sale» por tipo de documento. */
 export type DispatchHowItSends = "auto" | "confirm" | "none";
+/**
+ * R1 = A — de dónde sale el «cliente de envío» del documento:
+ * pierna del prorrateo, cliente del padrón con RFC = receptor, o respaldo al
+ * cliente del viaje (receptor fuera del padrón o RFC genérico).
+ */
+export type DispatchShippingClientSource =
+  | "split_leg"
+  | "receiver"
+  | "trip_fallback";
 
 /** Factura de ingreso ligada a un REP (G1 / F1 UI). */
 export interface DispatchRelatedInvoice {
@@ -664,9 +673,19 @@ export interface DispatchDocumentItem {
   readonly documentKind: DispatchDocumentKind;
   /** invoice_id | payment_id según documentKind */
   readonly id: string;
+  /** Cliente de envío (R1 = A); no necesariamente el cliente del viaje. */
   readonly clientId: string | null;
   readonly clientName: string | null;
   readonly receiverRfc: string;
+  /**
+   * Razón social del receptor (`receiver_name`), si el API la manda.
+   * Ausente → null; el grupo de respaldo muestra solo el RFC.
+   */
+  readonly receiverName?: string | null;
+  /** Origen del cliente de envío; null/ausente = respuesta previa (como hasta hoy). */
+  readonly shippingClientSource?: DispatchShippingClientSource | null;
+  /** Nombre del cliente del viaje (informativo para el aviso de respaldo). */
+  readonly tripClientName?: string | null;
   readonly folioLabel: string;
   /** A4: serie-folio legible del REP timbrado; null → usar `folioLabel`. */
   readonly repSerieFolio?: string | null;
@@ -675,7 +694,10 @@ export interface DispatchDocumentItem {
   readonly stampedAt: string | null;
   /** invoices.dispatch_sent_at | payments.rep_dispatch_sent_at */
   readonly dispatchSentAt: string | null;
-  /** client UUID o `rfc:{RFC}` (paridad send-batch). */
+  /**
+   * client UUID, `fallback:{clientId}:{RFC}` (respaldo con receptor fuera del
+   * padrón) o `rfc:{RFC}` (paridad send-batch).
+   */
   readonly groupKey: string;
   /**
    * Ingresos ligados al REP (`related_invoices` API). Invoice → `[]`.

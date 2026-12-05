@@ -24,6 +24,7 @@ export type {
   InvoiceSendRecipients,
   DispatchDocumentKindFilter,
   DispatchHowItSends,
+  DispatchShippingClientSource,
   DispatchDocumentItem,
   DispatchRelatedInvoice,
   StampingReadiness,

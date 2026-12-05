@@ -4,6 +4,7 @@ import {
   dispatchDocumentSelectionKey,
   formatDispatchDocumentLabel,
   groupDispatchDocumentsForSend,
+  resolveDispatchGroupHeading,
 } from "./groupDispatchDocumentsForSend";
 
 function makeDoc(
@@ -177,5 +178,159 @@ describe("formatDispatchDocumentLabel REP serie-folio (A4 / W5)", () => {
         }),
       ),
     ).toBe("REP-ABC");
+  });
+});
+
+describe("cliente de envío (R1 = A) — título y respaldo", () => {
+  it("split_leg: cliente de la pierna + su RFC, sin aviso", () => {
+    const [group] = groupDispatchDocumentsForSend([
+      makeDoc({
+        id: "inv-s",
+        documentKind: "invoice",
+        groupKey: "leg-client",
+        clientId: "leg-client",
+        clientName: "Pierna SA",
+        receiverRfc: "PIE010101AAA",
+        shippingClientSource: "split_leg",
+        tripClientName: "INMOBILIARIA CVA",
+      }),
+    ]);
+    expect(group!.clientName).toBe("Pierna SA");
+    expect(group!.receiverRfc).toBe("PIE010101AAA");
+    expect(group!.fallback).toBeNull();
+  });
+
+  it("receiver (CA1): LUCES & OBRAS · L&O950913MSA, nunca el cliente del viaje", () => {
+    const [group] = groupDispatchDocumentsForSend([
+      makeDoc({
+        id: "inv-a19",
+        documentKind: "invoice",
+        groupKey: "client-lyo",
+        clientId: "client-lyo",
+        clientName: "LUCES & OBRAS",
+        receiverRfc: "L&O950913MSA",
+        shippingClientSource: "receiver",
+        tripClientName: "INMOBILIARIA CVA",
+      }),
+    ]);
+    expect(group!.clientName).toBe("LUCES & OBRAS");
+    expect(group!.receiverRfc).toBe("L&O950913MSA");
+    expect(group!.fallback).toBeNull();
+  });
+
+  it("trip_fallback con fallback: (CA2): razón social del receptor · RFC + aviso con cliente del viaje", () => {
+    const groups = groupDispatchDocumentsForSend([
+      makeDoc({
+        id: "inv-own",
+        documentKind: "invoice",
+        groupKey: "client-cva",
+        clientId: "client-cva",
+        clientName: "INMOBILIARIA CVA",
+        receiverRfc: "ICV010101AAA",
+        shippingClientSource: "receiver",
+        tripClientName: "INMOBILIARIA CVA",
+      }),
+      makeDoc({
+        id: "inv-fb",
+        documentKind: "invoice",
+        groupKey: "fallback:client-cva:NOP010101AAA",
+        clientId: "client-cva",
+        clientName: "INMOBILIARIA CVA",
+        receiverRfc: "NOP010101AAA",
+        receiverName: "NO PADRON SA",
+        shippingClientSource: "trip_fallback",
+        tripClientName: "INMOBILIARIA CVA",
+      }),
+    ]);
+    expect(groups).toHaveLength(2);
+    const own = groups.find((g) => g.groupKey === "client-cva")!;
+    expect(own.fallback).toBeNull();
+    expect(own.receiverRfc).toBe("ICV010101AAA");
+
+    const fb = groups.find((g) => g.groupKey.startsWith("fallback:"))!;
+    expect(fb.clientName).toBe("NO PADRON SA");
+    expect(fb.receiverRfc).toBe("NOP010101AAA");
+    expect(fb.clientId).toBe("client-cva");
+    expect(fb.fallback).toEqual({
+      receiverRfc: "NOP010101AAA",
+      receiverName: "NO PADRON SA",
+      tripClientName: "INMOBILIARIA CVA",
+    });
+  });
+
+  it("trip_fallback sin receiver_name: título = solo RFC (P2), nunca nombre del viaje", () => {
+    const heading = resolveDispatchGroupHeading([
+      makeDoc({
+        id: "inv-fb",
+        documentKind: "invoice",
+        groupKey: "fallback:client-cva:NOP010101AAA",
+        clientName: "INMOBILIARIA CVA",
+        receiverRfc: "NOP010101AAA",
+        shippingClientSource: "trip_fallback",
+        tripClientName: null,
+      }),
+    ]);
+    expect(heading.name).toBe("NOP010101AAA");
+    expect(heading.rfc).toBeNull();
+    // Sin trip_client_name cae a client_name (en respaldo = cliente del viaje).
+    expect(heading.fallback?.tripClientName).toBe("INMOBILIARIA CVA");
+  });
+
+  it("RFC genérico (CA3): grupo del cliente del viaje, sin aviso; RFC propio si lo hay", () => {
+    const groups = groupDispatchDocumentsForSend([
+      makeDoc({
+        id: "inv-xaxx",
+        documentKind: "invoice",
+        groupKey: "client-cva",
+        clientId: "client-cva",
+        clientName: "INMOBILIARIA CVA",
+        receiverRfc: "XAXX010101000",
+        shippingClientSource: "trip_fallback",
+        tripClientName: "INMOBILIARIA CVA",
+      }),
+      makeDoc({
+        id: "inv-own",
+        documentKind: "invoice",
+        groupKey: "client-cva",
+        clientId: "client-cva",
+        clientName: "INMOBILIARIA CVA",
+        receiverRfc: "ICV010101AAA",
+        shippingClientSource: "receiver",
+        tripClientName: "INMOBILIARIA CVA",
+      }),
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.fallback).toBeNull();
+    expect(groups[0]!.clientName).toBe("INMOBILIARIA CVA");
+    expect(groups[0]!.receiverRfc).toBe("ICV010101AAA");
+  });
+
+  it("RFC genérico con group_key fallback: (defensa) → sin aviso", () => {
+    const heading = resolveDispatchGroupHeading([
+      makeDoc({
+        id: "inv-xexx",
+        documentKind: "invoice",
+        groupKey: "fallback:client-cva:XEXX010101000",
+        clientName: "INMOBILIARIA CVA",
+        receiverRfc: "XEXX010101000",
+        shippingClientSource: "trip_fallback",
+      }),
+    ]);
+    expect(heading.fallback).toBeNull();
+  });
+
+  it("respuesta previa sin shippingClientSource: como hasta hoy (nombre + RFC del primero)", () => {
+    const [group] = groupDispatchDocumentsForSend([
+      makeDoc({
+        id: "inv-old",
+        documentKind: "invoice",
+        groupKey: "client-cva",
+        clientName: "INMOBILIARIA CVA",
+        receiverRfc: "L&O950913MSA",
+      }),
+    ]);
+    expect(group!.clientName).toBe("INMOBILIARIA CVA");
+    expect(group!.receiverRfc).toBe("L&O950913MSA");
+    expect(group!.fallback).toBeNull();
   });
 });

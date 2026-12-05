@@ -31,6 +31,7 @@ import {
   type SendBatchPollGroupStatus,
   type DispatchDocumentItem,
   type DispatchDocumentKind,
+  type DispatchShippingClientSource,
   type StampingReadiness,
   type PueCollectionPhase,
   type InvoiceLastStampError,
@@ -1108,6 +1109,11 @@ interface ApiDispatchDocumentItem {
   client_id: string | null;
   client_name: string | null;
   receiver_rfc: string;
+  /** Opcional: razón social del receptor (título del grupo de respaldo). */
+  receiver_name?: string | null;
+  /** R1 = A — ausente en respuestas previas al criterio común. */
+  shipping_client_source?: string | null;
+  trip_client_name?: string | null;
   folio_label: string;
   amount: number | string;
   currency: string;
@@ -1122,6 +1128,20 @@ interface ApiDispatchDocumentItem {
   billing_scheme_name?: string | null;
   next_cut_at?: string | null;
   last_dispatch_error?: string | null;
+}
+
+/** Valor desconocido o ausente → null (se trata como respuesta previa). */
+export function mapShippingClientSource(
+  raw: unknown,
+): DispatchShippingClientSource | null {
+  if (raw === "split_leg" || raw === "receiver" || raw === "trip_fallback") {
+    return raw;
+  }
+  return null;
+}
+
+function mapOptionalTrimmedString(raw: unknown): string | null {
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
 }
 
 function mapDispatchDocumentKind(raw: string): DispatchDocumentKind {
@@ -1164,6 +1184,9 @@ export function mapDispatchDocumentItem(
     clientId: data.client_id ?? null,
     clientName: data.client_name ?? null,
     receiverRfc: data.receiver_rfc,
+    receiverName: mapOptionalTrimmedString(data.receiver_name),
+    shippingClientSource: mapShippingClientSource(data.shipping_client_source),
+    tripClientName: mapOptionalTrimmedString(data.trip_client_name),
     folioLabel: data.folio_label,
     repSerieFolio: mapRepSerieFolio(data.rep_serie_folio),
     amount: Number(data.amount ?? 0),

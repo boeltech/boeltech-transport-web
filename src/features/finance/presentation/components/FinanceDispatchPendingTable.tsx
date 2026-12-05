@@ -22,10 +22,12 @@ import { formatNextCutLabel } from "../utils/formatNextCutLabel";
 import {
   dispatchDocumentSelectionKey,
   formatDispatchDocumentLabel,
+  resolveDispatchGroupHeading,
 } from "../utils/groupDispatchDocumentsForSend";
 import { resolveGroupHowItSends } from "../utils/howItSendsLabel";
 import { DispatchDocumentCell } from "./DispatchDocumentCell";
 import { DispatchGroupRecipientsHint } from "./DispatchGroupRecipientsHint";
+import { DispatchReceiverFallbackNotice } from "./DispatchReceiverFallbackNotice";
 
 const copy = dispatchRunsCopy.workbench.pending;
 const howCopy = dispatchRunsCopy.workbench.howItSends;
@@ -242,8 +244,7 @@ export function FinanceDispatchPendingTable({
     group: EntityListGroup<DispatchDocumentItem>,
   ): EntityListGroupHeader => {
     const first = group.rows[0]!;
-    const name = first.clientName?.trim() || first.receiverRfc;
-    const rfc = first.clientName?.trim() ? first.receiverRfc : null;
+    const { name, rfc, fallback } = resolveDispatchGroupHeading(group.rows);
     const selectedInGroup = group.rows.filter(
       (doc) => selected[dispatchDocumentSelectionKey(doc)],
     );
@@ -280,6 +281,12 @@ export function FinanceDispatchPendingTable({
             sampleInvoiceId={sampleInvoiceId}
             samplePaymentId={samplePaymentId}
           />
+          {fallback ? (
+            <DispatchReceiverFallbackNotice
+              fallback={fallback}
+              variant="inline"
+            />
+          ) : null}
         </span>
       ),
       selection: selectable
