@@ -4,6 +4,7 @@ import {
   VOID_SAAS_INVOICE_REASON_CODES,
 } from "../domain/entities";
 import { platformCopy } from "./copy/platformCopy";
+import { todayMexicoCity } from "./ops/registerPaymentForm";
 
 const createValidation = platformCopy.tenants.create.validation;
 const loginValidation = platformCopy.login.validation;
@@ -207,8 +208,17 @@ export const MARK_SAAS_INVOICE_PAID_METHODS = [
   "other",
 ] as const;
 
+/**
+ * F3-4A (consola v1 E6 D-2): sin fechas de pago futuras. `datetime-local` es hora de pared CDMX
+ * (`localInputToUtcIso`), así que su prefijo AAAA-MM-DD es el día natural CDMX.
+ */
 export const markSaasInvoicePaidSchema = z.object({
-  paidAt: z.string().min(1, "Indica la fecha de pago"),
+  paidAt: z
+    .string()
+    .min(1, "Indica la fecha de pago")
+    .refine((value) => value.slice(0, 10) <= todayMexicoCity(), {
+      message: "La fecha del pago no puede ser futura",
+    }),
   method: z.enum(MARK_SAAS_INVOICE_PAID_METHODS),
   reference: z.string().max(500).optional(),
   notes: z.string().max(2000).optional(),

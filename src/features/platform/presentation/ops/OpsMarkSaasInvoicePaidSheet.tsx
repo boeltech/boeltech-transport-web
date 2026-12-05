@@ -17,6 +17,7 @@ import {
   markSaasInvoicePaidSchema,
   type MarkSaasInvoicePaidFormData,
 } from "../validation";
+import { todayMexicoCity } from "./registerPaymentForm";
 import {
   OpsButton,
   OpsFieldError,
@@ -134,6 +135,7 @@ export function OpsMarkSaasInvoicePaidSheet({
             <OpsInput
               id="ops-paidAt"
               type="datetime-local"
+              max={`${todayMexicoCity()}T23:59`}
               {...form.register("paidAt")}
               {...getRegisterFieldErrorProps(
                 "ops-paidAt",
