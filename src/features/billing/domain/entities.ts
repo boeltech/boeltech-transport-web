@@ -275,7 +275,15 @@ export interface BillingFiscalReceiver {
   billingEmail: string | null;
   complete: boolean;
   missing: string[];
+  /** Errores de formato del validador; `field` en snake_case como el API. */
+  errors: BillingFiscalReceiverIssue[];
   updatedAt: string | null;
+}
+
+export interface BillingFiscalReceiverIssue {
+  code: string;
+  field: string;
+  message: string;
 }
 
 export interface BillingFiscalReceiverInput {
@@ -284,6 +292,8 @@ export interface BillingFiscalReceiverInput {
   postalCode: string;
   taxRegime: string;
   cfdiUse?: string | null;
+  /** Ausente = no se toca el contacto de facturación. */
+  billingEmail?: string | null;
 }
 
 export interface BillingSaasInvoiceListParams {

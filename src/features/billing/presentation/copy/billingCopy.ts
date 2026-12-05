@@ -73,9 +73,6 @@ export const billingCopy = {
     view: "Ver datos",
     readOnlyHint:
       "Solo consulta. Pide a un administrador que complete o corrija estos datos.",
-    sheetTitle: "A quién te facturamos",
-    sheetDescription:
-      "Datos fiscales del receptor. Al guardar, las facturas detenidas por datos incompletos se reencolan.",
     copyFromCompanyTitle: "Usar los de «Datos para facturar»",
     copyFromCompanyHint:
       "Copia RFC, razón social, régimen y código postal de tu empresa emisora. Puedes cambiarlos antes de guardar.",
@@ -91,21 +88,65 @@ export const billingCopy = {
       cfdiUse: "Uso",
       billingEmail: "Correo",
     },
-    hints: {
-      legalName:
-        "Sin «SA de CV» ni otro régimen de sociedad, como en la constancia.",
-      cfdiUse: "Si no sabes cuál, deja G03.",
-      billingEmail:
-        "El correo de envío lo administra Boeltech en la cuenta; aquí solo se consulta.",
-    },
     billingEmailEmpty: "Sin correo de facturación",
-    required: "Obligatorio",
-    cancel: "Cancelar",
-    save: "Guardar",
-    saving: "Guardando…",
     saveSuccessComplete: "Datos fiscales guardados",
-    saveSuccessIncomplete: "Datos guardados · aún incompletos",
     saveError: "No se pudieron guardar los datos fiscales",
+    /** FS3 — línea bajo el badge cuando el GET trae `errors[]` de `legal_name`. */
+    reviewLegalName: "Revisa la razón social",
+    /** FS4 — Sheet alineado al artboard Operate-Plan-DatosSheet (F8 · P2–P5). */
+    sheet: {
+      eyebrow: "Tu plan",
+      title: "A quién te facturamos",
+      description: "Los usa Boeltech para facturar tu suscripción.",
+      intro:
+        "Copia los datos tal como aparecen en tu constancia de situación fiscal. Aplican a todas las suscripciones de tu cuenta y a las facturas que se emitan desde ahora; las ya emitidas no cambian.",
+      sectionReceiver: "A quién se factura",
+      sectionDelivery: "Dónde la recibes",
+      fields: {
+        rfc: "RFC",
+        postalCode: "Código postal fiscal",
+        postalCodeNote: "Domicilio fiscal",
+        legalName: "Razón social",
+        taxRegime: "Régimen fiscal",
+        cfdiUse: "Para qué se usa la factura",
+        cfdiUseNote: "Uso CFDI",
+        billingEmail: "Correo para recibir facturas",
+      },
+      placeholders: {
+        postalCode: "5 dígitos",
+        taxRegime: "Elige el de tu constancia",
+        cfdiUse: "Elige el uso",
+      },
+      hints: {
+        legalName:
+          "Sin «SA de CV» ni otro régimen de sociedad, como en la constancia.",
+        cfdiUse: "Si no sabes cuál, deja G03.",
+        billingEmail:
+          "Llegan PDF y XML de cada factura, nota de crédito y comprobante de pago.",
+      },
+      missing: "Falta.",
+      missingPostalCode: "Falta. Es el código postal de tu constancia.",
+      strippedSuffix: (suffix: string) =>
+        `Quitamos «${suffix}». Confírmalo con tu constancia de situación fiscal.`,
+      undoStrip: "Deshacer",
+      legalNameSuffixWarning: (suffix: string) =>
+        `Parece incluir el régimen societario («${suffix}»). En la constancia va sin él.`,
+      missingCount: (n: number) =>
+        n === 1 ? "Falta 1 dato" : `Faltan ${n} datos`,
+      reviewMany: (n: number) => `Revisa ${n} datos marcados`,
+      /** VIS P2-3 — con un solo error el detalle ya está en el campo. */
+      reviewOne: "Revisa el dato marcado",
+      /** Q19 — el GET del receptor falló. */
+      loadError: "No pudimos cargar tus datos fiscales.",
+      loadErrorHint: "Revisa tu conexión e inténtalo de nuevo.",
+      retry: "Reintentar",
+      /** VIS P2-5 — solo lectura: dato sin capturar. */
+      readOnlyEmpty: "Sin capturar",
+      cancel: "Cancelar",
+      close: "Cerrar",
+      save: "Guardar datos",
+      saving: "Guardando…",
+    },
   },
   /** FS5 — aviso al final del orden de avisos. */
   missingFiscal: {
@@ -113,6 +154,13 @@ export const billingCopy = {
     description:
       "Sin los datos fiscales completos, Boeltech no puede emitir tus facturas. Tu cobro y tu operación siguen normales.",
     cta: "Completar datos",
+  },
+  /** FS5 (F8b · P4) — no falta nada pero el validador marca `errors[]`. */
+  reviewFiscal: {
+    title: "Revisa los datos para facturar tu suscripción",
+    description:
+      "Hay un dato que Boeltech no puede usar para emitir tus facturas. Tu cobro y tu operación siguen normales.",
+    cta: "Revisar datos",
   },
   /** Aviso único de la parte superior: se muestra solo el primero que aplique. */
   notices: {

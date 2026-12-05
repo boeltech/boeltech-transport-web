@@ -291,6 +291,13 @@ export function BillingSubscriptionPage() {
 
   const fiscalIncomplete =
     Boolean(fiscalReceiver.data) && fiscalReceiver.data?.complete === false;
+  // F8b · P4 — sin faltantes pero con `errors[]` (p. ej. razón social con «SA»): «Revisa».
+  const fiscalNotice =
+    fiscalIncomplete &&
+    (fiscalReceiver.data?.missing?.length ?? 0) === 0 &&
+    (fiscalReceiver.data?.errors?.length ?? 0) > 0
+      ? copy.reviewFiscal
+      : copy.missingFiscal;
 
   const nextChargeLabel =
     sub?.currentPeriodEnd && !hasOpenArrears
@@ -337,10 +344,10 @@ export function BillingSubscriptionPage() {
             {fiscalIncomplete ? (
               <AlertWithIcon
                 variant="warning"
-                title={copy.missingFiscal.title}
+                title={fiscalNotice.title}
                 data-testid="billing-missing-fiscal"
               >
-                <p>{copy.missingFiscal.description}</p>
+                <p>{fiscalNotice.description}</p>
                 {canUpdateBilling ? (
                   <div className="mt-3">
                     <Button
@@ -349,7 +356,7 @@ export function BillingSubscriptionPage() {
                       variant="secondary"
                       onClick={() => setFiscalSheetOpen(true)}
                     >
-                      {copy.missingFiscal.cta}
+                      {fiscalNotice.cta}
                     </Button>
                   </div>
                 ) : null}

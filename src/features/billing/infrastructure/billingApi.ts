@@ -40,6 +40,36 @@ import {
 
 const BASE = "/billing";
 
+interface ApiBillingFiscalReceiver {
+  legal_name: string | null;
+  rfc: string | null;
+  postal_code: string | null;
+  tax_regime: string | null;
+  cfdi_use: string;
+  billing_email: string | null;
+  complete: boolean;
+  missing: string[];
+  errors?: Array<{ code: string; field: string; message: string }>;
+  updated_at: string | null;
+}
+
+function mapBillingFiscalReceiver(
+  r: ApiBillingFiscalReceiver,
+): BillingFiscalReceiver {
+  return {
+    legalName: r.legal_name,
+    rfc: r.rfc,
+    postalCode: r.postal_code,
+    taxRegime: r.tax_regime,
+    cfdiUse: r.cfdi_use,
+    billingEmail: r.billing_email,
+    complete: r.complete,
+    missing: r.missing ?? [],
+    errors: r.errors ?? [],
+    updatedAt: r.updated_at,
+  };
+}
+
 export const billingApi = {
   getAccess: async (): Promise<BillingAccess> => {
     const response = await apiClient.get<ApiSingleResponse<ApiBillingAccess>>(
@@ -136,31 +166,10 @@ export const billingApi = {
   getFiscalReceiver: async (): Promise<BillingFiscalReceiver> => {
     const response = await apiClient.get<
       ApiSingleResponse<{
-        fiscal_receiver: {
-          legal_name: string | null;
-          rfc: string | null;
-          postal_code: string | null;
-          tax_regime: string | null;
-          cfdi_use: string;
-          billing_email: string | null;
-          complete: boolean;
-          missing: string[];
-          updated_at: string | null;
-        };
+        fiscal_receiver: ApiBillingFiscalReceiver;
       }>
     >(`${BASE}/fiscal-receiver`);
-    const r = response.data.fiscal_receiver;
-    return {
-      legalName: r.legal_name,
-      rfc: r.rfc,
-      postalCode: r.postal_code,
-      taxRegime: r.tax_regime,
-      cfdiUse: r.cfdi_use,
-      billingEmail: r.billing_email,
-      complete: r.complete,
-      missing: r.missing ?? [],
-      updatedAt: r.updated_at,
-    };
+    return mapBillingFiscalReceiver(response.data.fiscal_receiver);
   },
 
   putFiscalReceiver: async (
@@ -168,17 +177,7 @@ export const billingApi = {
   ): Promise<BillingFiscalReceiver> => {
     const response = await apiClient.put<
       ApiSingleResponse<{
-        fiscal_receiver: {
-          legal_name: string | null;
-          rfc: string | null;
-          postal_code: string | null;
-          tax_regime: string | null;
-          cfdi_use: string;
-          billing_email: string | null;
-          complete: boolean;
-          missing: string[];
-          updated_at: string | null;
-        };
+        fiscal_receiver: ApiBillingFiscalReceiver;
       }>
     >(`${BASE}/fiscal-receiver`, {
       legal_name: input.legalName,
@@ -186,19 +185,11 @@ export const billingApi = {
       postal_code: input.postalCode,
       tax_regime: input.taxRegime,
       ...(input.cfdiUse ? { cfdi_use: input.cfdiUse } : {}),
+      ...(input.billingEmail !== undefined
+        ? { billing_email: input.billingEmail }
+        : {}),
     });
-    const r = response.data.fiscal_receiver;
-    return {
-      legalName: r.legal_name,
-      rfc: r.rfc,
-      postalCode: r.postal_code,
-      taxRegime: r.tax_regime,
-      cfdiUse: r.cfdi_use,
-      billingEmail: r.billing_email,
-      complete: r.complete,
-      missing: r.missing ?? [],
-      updatedAt: r.updated_at,
-    };
+    return mapBillingFiscalReceiver(response.data.fiscal_receiver);
   },
 
   downloadSaasCfdiXml: async (

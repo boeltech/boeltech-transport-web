@@ -23,6 +23,8 @@ export interface PlatformFiscalReceiverInput {
   postalCode: string;
   taxRegime: string;
   cfdiUse?: string | null;
+  /** Ausente = no se toca el contacto de facturación de la cuenta. */
+  billingEmail?: string | null;
 }
 
 export interface PlatformAccountCfdiSummary {

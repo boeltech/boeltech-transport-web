@@ -14,6 +14,11 @@ import {
   usePlatformPlans,
 } from "../../application/hooks/usePlatformTenants";
 import { usePutPlatformFiscalReceiver } from "../../application/hooks/usePlatformSaasCfdi";
+import {
+  fiscalReceiverIssuesToast,
+  readFiscalReceiverErrorIssues,
+  type FiscalReceiverField,
+} from "@shared/saas-cfdi";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
 import {
   createPlatformTenantSchema,
@@ -55,6 +60,15 @@ import {
 } from "./ui/OpsSelect";
 
 const FLEET_BAND_NONE = "__none__";
+
+const FISCAL_FIELD_LABELS: Record<FiscalReceiverField, string> = {
+  legalName: "Razón social",
+  rfc: "RFC",
+  postalCode: "CP fiscal",
+  taxRegime: "Régimen fiscal",
+  cfdiUse: "Uso CFDI",
+  billingEmail: "Correo de facturación",
+};
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -188,10 +202,17 @@ export function OpsTenantCreatePage() {
               cfdiUse: "G03",
             },
           });
-        } catch {
+        } catch (error) {
+          // P3 — el 422/400 dice qué dato falló, no un genérico.
+          const issues = readFiscalReceiverErrorIssues(error);
           toast({
             title: "Cuenta creada · datos fiscales no guardados",
-            description: "Complétalos en la ficha de la cuenta.",
+            description: fiscalReceiverIssuesToast(
+              issues,
+              FISCAL_FIELD_LABELS,
+              () =>
+                `Revisa ${issues.map((i) => FISCAL_FIELD_LABELS[i.field]).join(", ")} en la ficha de la cuenta.`,
+            ) ?? "Complétalos en la ficha de la cuenta.",
             variant: "warning",
           });
         }

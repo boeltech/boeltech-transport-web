@@ -26,6 +26,9 @@ export function BillingFiscalReceiverCard({
   onEdit,
 }: BillingFiscalReceiverCardProps) {
   const copy = billingCopy.fiscalReceiver;
+  const legalNameInvalid = Boolean(
+    receiver?.errors?.some((e) => e.field === "legal_name"),
+  );
 
   return (
     <Card data-testid="billing-fiscal-receiver-card">
@@ -41,6 +44,14 @@ export function BillingFiscalReceiverCard({
             </Badge>
           ) : null}
         </div>
+        {legalNameInvalid ? (
+          <p
+            className="text-sm text-warning-soft-foreground"
+            data-testid="billing-fiscal-receiver-review-legal-name"
+          >
+            {copy.reviewLegalName}
+          </p>
+        ) : null}
         <CardDescription>{copy.cardDescription}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

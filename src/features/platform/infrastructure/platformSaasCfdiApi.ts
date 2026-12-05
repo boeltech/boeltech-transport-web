@@ -206,6 +206,9 @@ export const platformSaasCfdiApi = {
         postal_code: input.postalCode,
         tax_regime: input.taxRegime,
         ...(input.cfdiUse ? { cfdi_use: input.cfdiUse } : {}),
+        ...(input.billingEmail !== undefined
+          ? { billing_email: input.billingEmail }
+          : {}),
       },
       { authScope: "platform" },
     );
