@@ -75,6 +75,30 @@ export function formatDate(dateString: string | null | undefined): string {
 }
 
 /**
+ * Día y mes cortos (sin año) en hora México, para celdas densas.
+ * Mismas entradas que `formatDate`. Ejemplo: `"2026-11-23"` → "23 nov".
+ */
+export function formatDayMonth(dateString: string | null | undefined): string {
+  if (!dateString) return "—";
+  const trimmed = dateString.trim();
+  if (!trimmed) return "—";
+
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? new Date(`${trimmed}T12:00:00Z`)
+    : new Date(toUtcIsoInstantForParse(trimmed));
+
+  if (Number.isNaN(d.getTime())) return "—";
+
+  return d
+    .toLocaleDateString("es-MX", {
+      day: "numeric",
+      month: "short",
+      timeZone: MEXICO_TIMEZONE,
+    })
+    .replace(".", "");
+}
+
+/**
  * Formatea un instantáneo del API para mostrar al usuario en **hora México**
  * (`America/Mexico_City`). Acepta ISO con `Z`, con offset, o sin zona (se asume UTC).
  * Ejemplo: "2025-03-10T18:00:00.000Z" → "10 mar 2025, 12:00 p.m."
