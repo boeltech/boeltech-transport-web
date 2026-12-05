@@ -277,11 +277,13 @@ describe("InvoiceActions register payment visibility", () => {
     mockUseTrip.mockReturnValue({ data: undefined });
   });
 
-  it("shows Registrar cobro for stamped PUE with pending balance", () => {
+  it("shows Registrar cobro in Más for stamped PUE with pending balance", async () => {
     renderActions(buildInvoice());
 
+    // W7: el encabezado es Descargar ▾ · Enviar · Más; el cobro vive en Más.
+    await openMoreMenu(userEvent.setup());
     expect(
-      screen.getByRole("button", { name: /Registrar cobro/i }),
+      screen.getByRole("menuitem", { name: /Registrar cobro/i }),
     ).toBeInTheDocument();
   });
 
@@ -298,7 +300,7 @@ describe("InvoiceActions register payment visibility", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows Registrar cobro for stamped PPD with balance when execute", () => {
+  it("shows Registrar cobro in Más for stamped PPD with balance when execute", async () => {
     renderActions(
       buildInvoice({
         paymentMethod: "PPD",
@@ -307,8 +309,9 @@ describe("InvoiceActions register payment visibility", () => {
       }),
     );
 
+    await openMoreMenu(userEvent.setup());
     expect(
-      screen.getByRole("button", { name: /Registrar cobro/i }),
+      screen.getByRole("menuitem", { name: /Registrar cobro/i }),
     ).toBeInTheDocument();
   });
 
@@ -406,7 +409,7 @@ describe("InvoiceActions RBAC execute/delete", () => {
     ).toBeInTheDocument();
   });
 
-  it("elevates Sustituir as primary button when linked trip requires fiscal attention", async () => {
+  it("elevates Sustituir inline (outline) when linked trip requires fiscal attention", async () => {
     mockHasPermission.mockImplementation(
       (_module: string, action: string) =>
         action === "execute" || action === "read",
@@ -452,12 +455,12 @@ describe("InvoiceActions RBAC execute/delete", () => {
       screen.queryByRole("menuitem", { name: actionsCopy.substitute }),
     ).not.toBeInTheDocument();
 
-    const registerPayment = screen.getByRole("button", {
-      name: actionsCopy.registerPayment,
-    });
-    // H1: única primaria sólida = Sustituir; pago pasa a outline.
-    expect(registerPayment.className).toMatch(/border/);
-    expect(primarySubstitute.className).not.toMatch(/border-input|border-border/);
+    // W7: el encabezado no lleva acción sólida (la sólida vive en «Qué sigue»);
+    // el cobro pasa a Más.
+    expect(primarySubstitute.className).toMatch(/border/);
+    expect(
+      screen.queryByRole("button", { name: actionsCopy.registerPayment }),
+    ).not.toBeInTheDocument();
 
     await user.click(primarySubstitute);
     expect(
@@ -787,7 +790,11 @@ describe("InvoiceActions RBAC execute/delete", () => {
     );
 
     const user = userEvent.setup();
-    // «Más» puede existir por Enviar/Descargar (overflow responsive), sin Cancelar/Sustituir.
+    // W7: Enviar es botón del encabezado, no ítem de Más.
+    expect(
+      screen.getByRole("button", { name: actionsCopy.sendByEmail }),
+    ).toBeInTheDocument();
+    // Más existe por Registrar cobro (saldo pendiente), sin Cancelar/Sustituir.
     await openMoreMenu(user);
 
     expect(
@@ -796,9 +803,6 @@ describe("InvoiceActions RBAC execute/delete", () => {
     expect(
       screen.queryByRole("menuitem", { name: actionsCopy.substitute }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("menuitem", { name: actionsCopy.sendByEmail }),
-    ).toBeInTheDocument();
   });
 
   it("accountant with fiscal attention does not get elevated Sustituir", () => {

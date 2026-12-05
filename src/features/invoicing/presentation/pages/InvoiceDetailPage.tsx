@@ -40,13 +40,14 @@ import {
   InvoiceEmailDispatchBadge,
   InvoiceActions,
   InvoiceDetailHeaderSubtitle,
-  buildInvoiceStats,
+  InvoiceDetailAmountStrip,
   InvoiceDetailContextStrip,
   InvoiceDetailAmountsPanel,
   InvoiceBillingScopeBadge,
   resolveInvoiceBillingScope,
 } from "../components";
 import { InvoiceWhatNextAlert } from "../components/InvoiceWhatNextAlert";
+import { InvoicePortalHeaderDownloads } from "../components/InvoicePortalHeaderDownloads";
 import { InvoiceStampErrorPanel } from "../components/InvoiceStampErrorPanel";
 import { InvoiceTimelineTab } from "../components/InvoiceTimelineTab";
 import { InvoiceExpedienteTab } from "../components/InvoiceExpedienteTab";
@@ -379,14 +380,6 @@ export function InvoiceDetailPage() {
     [invoice],
   );
 
-  const invoiceStats = useMemo(
-    () =>
-      invoice && showAmounts
-        ? buildInvoiceStats(invoice, { isClientPortal })
-        : [],
-    [invoice, showAmounts, isClientPortal],
-  );
-
   if (isLoading) {
     return (
       <DetailPageShell
@@ -688,10 +681,17 @@ export function InvoiceDetailPage() {
             receiverName={invoice.receiverName}
             receiverRfc={invoice.receiverRfc}
             issuerName={invoice.issuerName}
+            issuerRfc={invoice.issuerRfc}
             isClientPortal={isClientPortal}
           />
         ),
-        actions: (
+        actions: isClientPortal ? (
+          <InvoicePortalHeaderDownloads
+            invoiceId={invoice.id}
+            serieFolio={`${invoice.serie}-${invoice.folio}`}
+            hasXml={invoice.hasStampedXml ?? Boolean(invoice.xmlContent)}
+          />
+        ) : (
           <InvoiceActions
             variant="buttons"
             invoiceId={invoice.id}
@@ -711,7 +711,14 @@ export function InvoiceDetailPage() {
         ),
       }}
       alerts={alerts}
-      stats={invoiceStats}
+      preStats={
+        showAmounts ? (
+          <InvoiceDetailAmountStrip
+            invoice={invoice}
+            isClientPortal={isClientPortal}
+          />
+        ) : null
+      }
       tabs={{
         defaultValue: TAB.summary,
         value: activeTab,

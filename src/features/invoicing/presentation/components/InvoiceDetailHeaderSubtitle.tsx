@@ -7,7 +7,9 @@ interface Props {
   receiverRfc: string;
   /** Nombre corto del emisor (Situación — D2). */
   issuerName?: string | null;
-  /** Portal client: sin RFC en el subtítulo (fiscal secundario). */
+  /** CP4 (`Operate-Portal-Factura`): el portal muestra el RFC del emisor, no del cliente. */
+  issuerRfc?: string | null;
+  /** Portal client: «De <emisor> · <RFC emisor>». */
   isClientPortal?: boolean;
 }
 
@@ -16,6 +18,7 @@ export function InvoiceDetailHeaderSubtitle({
   receiverName,
   receiverRfc,
   issuerName,
+  issuerRfc,
   isClientPortal = false,
 }: Props) {
   const issuer = issuerName?.trim();
@@ -25,7 +28,7 @@ export function InvoiceDetailHeaderSubtitle({
       {isClientPortal ? (
         <p className="truncate text-sm text-muted-foreground">
           {issuer
-            ? `De ${issuer}${receiverRfc ? ` · ${receiverRfc}` : ""}`
+            ? copy.header.portalIssuerSubtitle(issuer, issuerRfc?.trim() ?? "")
             : receiverName}
         </p>
       ) : (

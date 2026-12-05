@@ -23,7 +23,10 @@ export { InvoiceReceiverEditSheet } from "./InvoiceReceiverEditSheet";
 export { InvoicesSummaryCards } from "./InvoicesSummaryCards";
 export { CopyableUuidSubtitle } from "./CopyableUuidSubtitle";
 export { InvoiceDetailHeaderSubtitle } from "./InvoiceDetailHeaderSubtitle";
-export { buildInvoiceStats } from "./InvoiceDetailStats";
+export {
+  buildInvoiceStripCells,
+  InvoiceDetailAmountStrip,
+} from "./InvoiceDetailAmountStrip";
 export { InvoicePaymentRepRow } from "./InvoicePaymentRepRow";
 export { InvoiceCobrosSection } from "./InvoiceCobrosSection";
 export { InvoiceDetailContextStrip } from "./InvoiceDetailContextStrip";

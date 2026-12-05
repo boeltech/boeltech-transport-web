@@ -104,6 +104,25 @@ vi.mock("@features/invoicing/application", () => ({
     mutate: vi.fn(),
     isPending: false,
   }),
+  // F3 (Consultar en el PAC) y R4/R9 (FA11 en el detalle) usan estos hooks.
+  useConsultPac: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+  }),
+  useConsultSatStatus: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+  }),
+  useDownloadCancellationReceipt: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+  }),
+  downloadCancellationReceiptFile: vi.fn(),
+  useStampingReadiness: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 vi.mock("@shared/permissions", () => ({
@@ -398,7 +417,12 @@ describe("invoice auto-dispatch workflow smoke (ADR-0083)", () => {
     expect(screen.getByText(dispatchRunsCopy.tab.origin.scheduled)).toBeInTheDocument();
   });
 
-  it("factura con auto_dispatch failed muestra alerta y link al envío", () => {
+  /**
+   * F3 (`a5524fef`) retiró la alerta suelta de auto-fail del detalle: el fallo
+   * vive en el badge del header y en la celda Envío de la franja (W7 / FA6).
+   * El reintento sale por «Enviar» / «Reenviar» (sheet único).
+   */
+  it("factura con auto_dispatch failed lo dice en el header y en la franja", () => {
     renderInvoiceDetail(
       buildInvoice({
         autoDispatch: {
@@ -411,17 +435,15 @@ describe("invoice auto-dispatch workflow smoke (ADR-0083)", () => {
     );
 
     expect(
-      screen.getByText(invoicingCopy.send.autoDispatchFailedTitle),
-    ).toBeInTheDocument();
+      screen.getAllByText(invoicingCopy.send.badgeAutoFail).length,
+    ).toBeGreaterThan(0);
     expect(
-      screen.getByText(invoicingCopy.send.autoDispatchFailedBody),
-    ).toBeInTheDocument();
+      screen.getAllByText(invoicingCopy.detail.strip.dispatchFailed).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText(/SMTP timeout/)).not.toBeInTheDocument();
-
-    const link = screen.getByRole("link", {
-      name: invoicingCopy.send.autoDispatchFailedLink,
-    });
-    expect(link).toHaveAttribute("href", "/finance/dispatch/run-auto-1");
+    expect(
+      screen.queryByText(invoicingCopy.send.autoDispatchFailedTitle),
+    ).not.toBeInTheDocument();
   });
 
   it("oculta alerta de auto-fail cuando la factura ya tiene envío exitoso", () => {
@@ -438,7 +460,10 @@ describe("invoice auto-dispatch workflow smoke (ADR-0083)", () => {
     );
 
     expect(
-      screen.queryByText(invoicingCopy.send.autoDispatchFailedTitle),
+      screen.queryByText(invoicingCopy.send.badgeAutoFail),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(invoicingCopy.detail.strip.dispatchFailed),
     ).not.toBeInTheDocument();
   });
 

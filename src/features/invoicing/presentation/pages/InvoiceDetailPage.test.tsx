@@ -52,6 +52,8 @@ vi.mock("@features/invoicing/application", () => ({
     isPending: false,
   }),
   downloadCancellationReceiptFile: vi.fn(),
+  useOpenInvoicePdf: () => ({ mutate: vi.fn(), isPending: false }),
+  useDownloadInvoiceXml: () => ({ mutate: vi.fn(), isPending: false }),
   useStampingReadiness: (...args: unknown[]) =>
     useStampingReadinessMock(...args),
 }));
@@ -1053,13 +1055,23 @@ describe("InvoiceDetailPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("portal no muestra tip de correo ni Historial", () => {
+  it("portal no muestra tip de correo ni Historial (O6: el API no manda timeline)", () => {
     mockUseRole.mockReturnValue("client");
     mockHasPermission.mockImplementation(
       (resource?: string, action?: string) =>
         resource === "invoices" && action === "execute",
     );
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({ timeline: undefined }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
     renderPage();
+    expect(
+      screen.getByRole("tab", { name: invoicingCopy.detail.tabs.datosComprobante }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("tab", { name: invoicingCopy.detail.tabs.historial }),
     ).not.toBeInTheDocument();

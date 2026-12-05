@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import type { Invoice } from "@features/invoicing/domain";
+import { invoicingCopy } from "../copy/invoicingCopy";
+import { buildInvoiceStripCells } from "./InvoiceDetailAmountStrip";
+
+const copy = invoicingCopy.detail.strip;
+
+function invoice(overrides: Partial<Invoice> = {}): Invoice {
+  return {
+    id: "inv-1",
+    serie: "F",
+    folio: 1,
+    status: "stamped",
+    satCancellationStatus: "none",
+    paymentMethod: "PPD",
+    total: 1160,
+    totalPaid: 500,
+    balanceDue: 660,
+    issuedAt: "2026-11-10T12:00:00.000Z",
+    dispatchSentAt: null,
+    dueDate: null,
+    payments: [],
+    trips: [],
+    concepts: [],
+    ...overrides,
+  } as unknown as Invoice;
+}
+
+const keys = (cells: { key: string }[]) => cells.map((c) => c.key);
+
+describe("buildInvoiceStripCells (W7 / W8 / A8)", () => {
+  it("staff: Total · Cobrado · Por cobrar · Envío", () => {
+    expect(keys(buildInvoiceStripCells(invoice()))).toEqual([
+      "total",
+      "paid",
+      "balance",
+      "dispatch",
+    ]);
+  });
+
+  it("portal: Total · Pagado · Por pagar · Vence con due_date (A3)", () => {
+    const cells = buildInvoiceStripCells(invoice({ dueDate: "2026-12-09" }), {
+      isClientPortal: true,
+    });
+    expect(keys(cells)).toEqual(["total", "paid", "balance", "due"]);
+    expect(cells.find((c) => c.key === "due")?.value).not.toBe(copy.noValue);
+  });
+
+  it("cancelada: sin Por cobrar", () => {
+    expect(
+      keys(buildInvoiceStripCells(invoice({ status: "cancelled" }))),
+    ).not.toContain("balance");
+  });
+
+  it("cancelación pedida al receptor: sin Por cobrar (A8)", () => {
+    expect(
+      keys(
+        buildInvoiceStripCells(
+          invoice({ satCancellationStatus: "pending_receiver" }),
+        ),
+      ),
+    ).not.toContain("balance");
+  });
+
+  it("borrador: solo Total", () => {
+    expect(keys(buildInvoiceStripCells(invoice({ status: "draft" })))).toEqual(
+      ["total"],
+    );
+  });
+});

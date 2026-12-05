@@ -419,11 +419,6 @@ export function InvoiceActions({
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const elevateFiscalPrimary =
-    elevateSubstitutePrimary ||
-    elevateCancelPrimary ||
-    elevateResumeCancelPrimary;
-
   const canShowExport = Boolean(fullInvoice) && isStampedLike && canExport;
 
   const canShowSendByEmail = isStamped && canExecute;
@@ -730,9 +725,12 @@ export function InvoiceActions({
 
   const primaryIsStamp = isDraft && canCreate && canExecute;
   const primaryIsPayment = canShowRegisterPayment && Boolean(fullInvoice);
-  /** Con atención fiscal, Sustituir/Cancelar es la única primaria; pago pasa a secundaria. */
-  const paymentIsSecondary = primaryIsPayment && elevateFiscalPrimary;
-  const paymentIsPrimary = primaryIsPayment && !elevateFiscalPrimary;
+  /**
+   * FA6 (`Operate-Facturacion-Detalle` / `-Estados`): el encabezado es igual en
+   * todos los estados (Descargar ▾ · Enviar · Más); la única acción sólida vive
+   * en «Qué sigue». Registrar cobro queda en «Más».
+   */
+  const paymentIsSecondary = primaryIsPayment;
   const hasDownloadMenu = canShowExport && Boolean(fullInvoice);
   const hasStampedXml =
     Boolean(fullInvoice) &&
@@ -744,30 +742,22 @@ export function InvoiceActions({
     (canShowSubstitute && Boolean(fullInvoice) && !elevateSubstitutePrimary) ||
     (showBlockedCancel && !elevateCancelPrimary) ||
     (canShowCancel && !elevateCancelPrimary);
-  /** Enviar / Descargar / pago secundario viven en «Más» bajo lg. */
-  const hasResponsiveOverflow =
-    canShowSendByEmail ||
-    showSendDisabledNotStamped ||
-    hasDownloadMenu ||
-    paymentIsSecondary;
-  const hasMoreMenu = hasTertiaryInMore || hasResponsiveOverflow;
+  const hasMoreMenu = hasTertiaryInMore || paymentIsSecondary;
 
   const hasToolbar =
     primaryIsStamp ||
-    paymentIsPrimary ||
     elevateSubstitutePrimary ||
     elevateCancelPrimary ||
     elevateResumeCancelPrimary ||
+    canShowSendByEmail ||
+    showSendDisabledNotStamped ||
+    hasDownloadMenu ||
     hasMoreMenu;
 
   if (!hasToolbar) return null;
 
   const serieFolio = folioCombined;
-  const moreHasMobileOverflow =
-    paymentIsSecondary ||
-    canShowSendByEmail ||
-    showSendDisabledNotStamped ||
-    hasDownloadMenu;
+  const moreHasMobileOverflow = paymentIsSecondary;
   const moreHasSubstituteItem =
     (showBlockedSubstitute ||
       (canShowSubstitute && Boolean(fullInvoice))) &&
@@ -777,18 +767,13 @@ export function InvoiceActions({
   const moreHasEditDraft = isDraft && canUpdate;
   const moreHasItemsBeforeCancel =
     moreHasMobileOverflow || moreHasEditDraft || moreHasSubstituteItem;
-  /** Separador solo visible bajo 2xl si lo único arriba es overflow compacto. */
-  const cancelSeparatorClassName =
-    moreHasMobileOverflow && !moreHasEditDraft && !moreHasSubstituteItem
-      ? "2xl:hidden"
-      : undefined;
 
   return (
     <>
       <div className="flex max-w-full flex-nowrap items-center justify-end gap-2">
         {primaryIsStamp ? (
           <Button
-            variant="default"
+            variant="outline"
             size="sm"
             onClick={() => void fiscal.requestStamp(invoiceId)}
             disabled={isLoading}
@@ -807,7 +792,7 @@ export function InvoiceActions({
             <TooltipTrigger asChild>
               <span className="inline-flex">
                 <Button
-                  variant="default"
+                  variant="outline"
                   size="sm"
                   disabled
                   aria-label={actionsCopy.substituteBlockedTitle}
@@ -825,7 +810,7 @@ export function InvoiceActions({
 
         {elevateSubstitutePrimary && canShowSubstitute && fullInvoice ? (
           <Button
-            variant="default"
+            variant="outline"
             size="sm"
             onClick={() => openOverlayWithSnapshot(fullInvoice, "substitute")}
             disabled={isLoading}
@@ -840,7 +825,7 @@ export function InvoiceActions({
             <TooltipTrigger asChild>
               <span className="inline-flex">
                 <Button
-                  variant="destructive"
+                  variant="outline"
                   size="sm"
                   disabled
                   aria-label={actionsCopy.cancelBlockedTitle}
@@ -858,7 +843,7 @@ export function InvoiceActions({
 
         {elevateCancelPrimary && canShowCancel && fullInvoice ? (
           <Button
-            variant="destructive"
+            variant="outline"
             size="sm"
             onClick={() => openOverlayWithSnapshot(fullInvoice, "cancel")}
             disabled={isLoading}
@@ -874,7 +859,7 @@ export function InvoiceActions({
               <TooltipTrigger asChild>
                 <span className="inline-flex">
                   <Button
-                    variant="default"
+                    variant="outline"
                     size="sm"
                     disabled
                     aria-label={
@@ -892,7 +877,7 @@ export function InvoiceActions({
             </Tooltip>
           ) : (
             <Button
-              variant="default"
+              variant="outline"
               size="sm"
               onClick={() => setResumeCancelDialogOpen(true)}
               disabled={isLoading || resumeCancelDialogOpen}
@@ -903,100 +888,13 @@ export function InvoiceActions({
           )
         ) : null}
 
-        {paymentIsPrimary && fullInvoice ? (
-          paymentDisabledReason ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="inline-flex">
-                  <Button variant="default" size="sm" disabled>
-                    <DollarSign className="mr-2 h-4 w-4" />
-                    {actionsCopy.registerPayment}
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className="max-w-xs text-left">
-                {paymentDisabledReason}
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => navigateToRegisterCollection(fullInvoice)}
-              disabled={isLoading}
-            >
-              <DollarSign className="mr-2 h-4 w-4" />
-              {actionsCopy.registerPayment}
-            </Button>
-          )
-        ) : null}
-
-        {paymentIsSecondary && fullInvoice ? (
-          paymentDisabledReason ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="hidden 2xl:inline-flex">
-                  <Button variant="outline" size="sm" disabled>
-                    <DollarSign className="mr-2 h-4 w-4" />
-                    {actionsCopy.registerPayment}
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className="max-w-xs text-left">
-                {paymentDisabledReason}
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              className="hidden 2xl:inline-flex"
-              onClick={() => navigateToRegisterCollection(fullInvoice)}
-              disabled={isLoading}
-            >
-              <DollarSign className="mr-2 h-4 w-4" />
-              {actionsCopy.registerPayment}
-            </Button>
-          )
-        ) : null}
-
-        {canShowSendByEmail ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="hidden 2xl:inline-flex"
-            onClick={() => setSendDialogOpen(true)}
-            disabled={isLoading}
-            data-help-anchor="send-enviar-factura"
-          >
-            <Mail className="mr-2 h-4 w-4" />
-            {sendByEmailLabel}
-          </Button>
-        ) : null}
-
-        {showSendDisabledNotStamped ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="hidden 2xl:inline-flex">
-                <Button variant="outline" size="sm" disabled>
-                  <Mail className="mr-2 h-4 w-4" />
-                  {actionsCopy.sendByEmail}
-                </Button>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="max-w-xs text-left">
-              {sendCopy.disabledNotStamped}
-            </TooltipContent>
-          </Tooltip>
-        ) : null}
-
         {hasDownloadMenu && fullInvoice ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="outline"
                 size="sm"
-                className="hidden gap-1 2xl:inline-flex"
+                className="gap-1"
                 disabled={isLoading}
               >
                 {openingPdf || downloadingXml ? (
@@ -1049,17 +947,42 @@ export function InvoiceActions({
           </DropdownMenu>
         ) : null}
 
+        {canShowSendByEmail ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setSendDialogOpen(true)}
+            disabled={isLoading}
+            data-help-anchor="send-enviar-factura"
+          >
+            <Mail className="mr-2 h-4 w-4" />
+            {sendByEmailLabel}
+          </Button>
+        ) : null}
+
+        {showSendDisabledNotStamped ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex">
+                <Button variant="outline" size="sm" disabled>
+                  <Mail className="mr-2 h-4 w-4" />
+                  {actionsCopy.sendByEmail}
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs text-left">
+              {sendCopy.disabledNotStamped}
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
+
         {hasMoreMenu ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="outline"
                 size="sm"
-                className={
-                  hasTertiaryInMore
-                    ? "gap-1"
-                    : "gap-1 2xl:hidden"
-                }
+                className="gap-1"
                 disabled={isLoading}
               >
                 <MoreHorizontal className="h-4 w-4" />
@@ -1073,7 +996,7 @@ export function InvoiceActions({
                 paymentDisabledReason ? (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <span className="block w-full 2xl:hidden">
+                      <span className="block w-full">
                         <DropdownMenuItem disabled>
                           <DollarSign className="mr-2 h-4 w-4" />
                           {actionsCopy.registerPayment}
@@ -1086,7 +1009,6 @@ export function InvoiceActions({
                   </Tooltip>
                 ) : (
                   <DropdownMenuItem
-                    className="2xl:hidden"
                     disabled={isLoading}
                     onSelect={() => navigateToRegisterCollection(fullInvoice)}
                   >
@@ -1096,80 +1018,9 @@ export function InvoiceActions({
                 )
               ) : null}
 
-              {canShowSendByEmail ? (
-                <DropdownMenuItem
-                  className="2xl:hidden"
-                  disabled={isLoading}
-                  onSelect={() => setSendDialogOpen(true)}
-                  data-help-anchor="send-enviar-factura"
-                >
-                  <Mail className="mr-2 h-4 w-4" />
-                  {sendByEmailLabel}
-                </DropdownMenuItem>
-              ) : null}
-
-              {showSendDisabledNotStamped ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="block w-full 2xl:hidden">
-                      <DropdownMenuItem disabled>
-                        <Mail className="mr-2 h-4 w-4" />
-                        {actionsCopy.sendByEmail}
-                      </DropdownMenuItem>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="left" className="max-w-xs text-left">
-                    {sendCopy.disabledNotStamped}
-                  </TooltipContent>
-                </Tooltip>
-              ) : null}
-
-              {hasDownloadMenu && fullInvoice ? (
-                <>
-                  <DropdownMenuItem
-                    className="2xl:hidden"
-                    disabled={isLoading || openingPdf}
-                    onSelect={() =>
-                      openPdf({
-                        id: fullInvoice.id,
-                        serieFolio,
-                      })
-                    }
-                  >
-                    {openingPdf ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <Download className="mr-2 h-4 w-4" />
-                    )}
-                    {invoicingCopy.detail.header.pdf}
-                  </DropdownMenuItem>
-                  {hasStampedXml ? (
-                    <DropdownMenuItem
-                      className="2xl:hidden"
-                      disabled={isLoading || downloadingXml}
-                      onSelect={() =>
-                        downloadXml({
-                          id: fullInvoice.id,
-                          serieFolio,
-                        })
-                      }
-                    >
-                      {downloadingXml ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      ) : (
-                        <FileCode className="mr-2 h-4 w-4" />
-                      )}
-                      {invoicingCopy.detail.header.xml}
-                    </DropdownMenuItem>
-                  ) : null}
-                </>
-              ) : null}
-
               {moreHasEditDraft ? (
                 <>
-                  {moreHasMobileOverflow ? (
-                    <DropdownMenuSeparator className="2xl:hidden" />
-                  ) : null}
+                  {moreHasMobileOverflow ? <DropdownMenuSeparator /> : null}
                   <DropdownMenuItem
                     onSelect={() => navigate(`/invoices/${invoiceId}/edit`)}
                     disabled={isLoading}
@@ -1235,9 +1086,7 @@ export function InvoiceActions({
               {showBlockedCancel && !elevateCancelPrimary ? (
                 <>
                   {moreHasItemsBeforeCancel ? (
-                    <DropdownMenuSeparator
-                      className={cancelSeparatorClassName}
-                    />
+                    <DropdownMenuSeparator />
                   ) : null}
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -1262,9 +1111,7 @@ export function InvoiceActions({
               {canShowCancel && !elevateCancelPrimary ? (
                 <>
                   {moreHasItemsBeforeCancel ? (
-                    <DropdownMenuSeparator
-                      className={cancelSeparatorClassName}
-                    />
+                    <DropdownMenuSeparator />
                   ) : null}
                   <DropdownMenuItem
                     disabled={isLoading}
