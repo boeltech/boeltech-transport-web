@@ -65,6 +65,7 @@ export type {
   StampingPreparationFinkokEmitterStatus,
   StampingPreparationPacPingStatus,
 } from "./stampingReadiness";
+export { stampsRemainingInBag, isStampsBagLow } from "./stampingReadiness";
 
 export {
   InvoiceStatusLabels,

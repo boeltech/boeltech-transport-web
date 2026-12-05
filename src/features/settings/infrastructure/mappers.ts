@@ -99,6 +99,8 @@ export interface ApiBillingSettingsResponse {
   /** F4: `csd` | `fiel` | `unknown` | null (legado no verificado). */
   certificate_kind?: string | null;
   certificate_serial?: string | null;
+  /** A7: número de certificado SAT (20 dígitos). */
+  certificate_number?: string | null;
   certificate_fingerprint_sha256?: string | null;
   certificate_classified_at?: string | null;
   default_uso_cfdi: string;
@@ -256,6 +258,11 @@ export function mapBillingSettings(
     certificateSerial:
       typeof api.certificate_serial === "string" && api.certificate_serial.trim()
         ? api.certificate_serial.trim()
+        : null,
+    // A7 PUNTO DE MAPEO: `certificate_number`; ausente → null (UI cae a serial hex).
+    certificateNumber:
+      typeof api.certificate_number === "string" && api.certificate_number.trim()
+        ? api.certificate_number.trim()
         : null,
     certificateFingerprintSha256:
       typeof api.certificate_fingerprint_sha256 === "string" &&

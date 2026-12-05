@@ -215,6 +215,30 @@ describe("BillingReadinessCard", () => {
     ).toBeInTheDocument();
   });
 
+  it("5b: CSD sin vigencia conocida → «Sin verificar» ámbar, Requiere atención con copy propio", () => {
+    renderCard({
+      connection: "ready",
+      certificate: {
+        status: "warning",
+        expiresAt: null,
+        daysRemaining: null,
+        kindIssue: null,
+        expiryUnverified: true,
+      },
+    });
+
+    expect(screen.getByText("Requiere atención")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Puedes timbrar; vuelve a cargar el sello para leer su vigencia",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Sin verificar")).toBeInTheDocument();
+    expect(screen.getByText("vigencia desconocida")).toBeInTheDocument();
+    expect(screen.queryByText("Vigente")).not.toBeInTheDocument();
+    expect(screen.queryByText("Por vencer")).not.toBeInTheDocument();
+  });
+
   it("reporta la serie y el folio siguiente sin inventar CTAs", () => {
     renderCard({ nextFolioLabel: "A-51" });
 

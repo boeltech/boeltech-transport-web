@@ -43,6 +43,9 @@ export const billingSettingsCopy = {
     descriptionReadyUnverified: "Comprueba la conexión cuando quieras",
     descriptionAttention:
       "Renueva el sello ante el SAT antes de que venza",
+    /** 5b — sello CSD sin vigencia conocida (no bloquea). */
+    descriptionAttentionExpiryUnverified:
+      "Puedes timbrar; vuelve a cargar el sello para leer su vigencia",
     descriptionPendingReadyCount: (ready: number, total: number) =>
       `${ready} de ${total} listos`,
     requirements: {
@@ -68,6 +71,9 @@ export const billingSettingsCopy = {
       validNoDate: "Vigente",
       notCsd: "No es CSD",
       unverified: "Sin verificar",
+      /** 5b — CSD sin vigencia conocida: ámbar, no bloquea. */
+      expiryUnverified: "Sin verificar",
+      expiryUnverifiedDetail: "vigencia desconocida",
       adminOnly: "Lo carga un administrador",
     },
     numbering: {
@@ -128,6 +134,11 @@ export const billingSettingsCopy = {
     expiryLabel: "Vigencia",
     expiryValue: (date: string) => `Hasta el ${date}`,
     expiryMissing: "Sin cargar",
+    /** 5b — CSD cargado sin vigencia conocida (ámbar, no bloquea). */
+    statusExpiryUnverified: "Sin verificar",
+    expiryUnverifiedValue: "Sin verificar",
+    expiryUnverifiedWarning:
+      "No pudimos leer la vigencia del sello. Puedes timbrar; vuelve a cargar el .cer y .key para confirmarla.",
     expiringWarning:
       "Tramita la renovación ante el SAT con tiempo: cuando vence dejas de poder facturar.",
     /** DOM PC-3: bloquea tipo I y tipo P. */

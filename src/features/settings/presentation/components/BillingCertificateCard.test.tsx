@@ -62,4 +62,38 @@ describe("BillingCertificateCard", () => {
       screen.getByText("Solo el administrador puede cargar el sello"),
     ).toBeInTheDocument();
   });
+
+  it("5b: CSD cargado sin vigencia → «Sin verificar» en ámbar (no «Vigente» ni «Sin cargar»)", () => {
+    render(
+      <BillingCertificateCard
+        settings={
+          {
+            certificateConfigured: true,
+            certificateExpiry: null,
+            certificateKind: "csd",
+          } as BillingSettings
+        }
+        readiness={{
+          status: "warning",
+          expiresAt: null,
+          daysRemaining: null,
+          kindIssue: null,
+          expiryUnverified: true,
+        }}
+        canUpload
+        showRestrictionNotice={false}
+      />,
+    );
+
+    // Insignia + fila Vigencia.
+    expect(screen.getAllByText("Sin verificar")).toHaveLength(2);
+    expect(screen.queryByText("Vigente")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sin cargar")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "No pudimos leer la vigencia del sello. Puedes timbrar; vuelve a cargar el .cer y .key para confirmarla.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Por vencer")).not.toBeInTheDocument();
+  });
 });

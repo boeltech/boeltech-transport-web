@@ -1,4 +1,9 @@
-import { CheckCircle2, Circle } from "lucide-react";
+import { AlertCircle, CheckCircle2, Circle } from "lucide-react";
+import {
+  isStampsBagLow,
+  stampsRemainingInBag,
+  type StampingReadiness,
+} from "@features/invoicing/domain";
 import { cn } from "@shared/lib/utils/cn";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import type { InvoiceCreateReadiness } from "../invoiceCreateReadiness";
@@ -7,6 +12,8 @@ const copy = invoicingCopy.checklist;
 
 type ChecklistItemProps = {
   ok: boolean;
+  /** Aviso (no bloquea): ícono «!» como el artboard. */
+  warn?: boolean;
   label: string;
   doneHint: string;
   pendingHint: string;
@@ -15,12 +22,13 @@ type ChecklistItemProps = {
 
 function ChecklistItem({
   ok,
+  warn = false,
   label,
   doneHint,
   pendingHint,
   onAction,
 }: ChecklistItemProps) {
-  const Icon = ok ? CheckCircle2 : Circle;
+  const Icon = warn ? AlertCircle : ok ? CheckCircle2 : Circle;
   const hint = ok ? doneHint : pendingHint;
 
   return (
@@ -28,7 +36,11 @@ function ChecklistItem({
       <Icon
         className={cn(
           "mt-0.5 h-4 w-4 shrink-0",
-          ok ? "text-success" : "text-muted-foreground",
+          warn
+            ? "text-warning"
+            : ok
+              ? "text-success"
+              : "text-muted-foreground",
         )}
         aria-hidden
       />
@@ -50,16 +62,80 @@ function ChecklistItem({
   );
 }
 
+export type StampingChecklistItem = {
+  key: "certificate" | "stamps";
+  ok: boolean;
+  warn: boolean;
+  label: string;
+  hint: string;
+};
+
+/**
+ * W6: Sello y Timbres del riel salen de `GET /invoices/stamping-readiness`.
+ * Sin datos (cargando o sin permiso) no se pintan: no se inventa estado.
+ */
+export function buildStampingChecklistItems(
+  readiness: StampingReadiness | null | undefined,
+): StampingChecklistItem[] {
+  if (!readiness) return [];
+  const { certificate, certificateDaysRemaining } = readiness.preparation;
+  const certificateItem: StampingChecklistItem = {
+    key: "certificate",
+    ok:
+      certificate === "ready" ||
+      certificate === "expiring" ||
+      certificate === "unverified",
+    warn: certificate === "expiring" || certificate === "unverified",
+    label: copy.certificate,
+    hint:
+      certificate === "ready"
+        ? copy.certificateReady
+        : certificate === "expiring"
+          ? copy.certificateExpiring(certificateDaysRemaining)
+          : certificate === "unverified"
+            ? copy.certificateUnverified
+            : certificate === "expired"
+              ? copy.certificateExpired
+              : copy.certificateMissing,
+  };
+  const stamps = readiness.stamps;
+  // W18 (E13): lo que queda de la bolsa es `included - used` (no el prepago);
+  // pocos o ninguno → aviso ámbar «!», como el artboard (avisa, no bloquea).
+  const stampsItem: StampingChecklistItem = stamps
+    ? {
+        key: "stamps",
+        ok: !stamps.blocksStamping,
+        warn: isStampsBagLow(stamps),
+        label: copy.stamps,
+        hint: stamps.blocksStamping
+          ? copy.stampsBlocked
+          : `${copy.stampsRemaining(
+              stampsRemainingInBag(stamps),
+              stamps.included,
+            )} ${copy.stampsOverage}`,
+      }
+    : {
+        key: "stamps",
+        ok: false,
+        warn: true,
+        label: copy.stamps,
+        hint: copy.stampsNoAccess,
+      };
+  return [certificateItem, stampsItem];
+}
+
 /**
  * FA5 — riel «Antes de timbrar». Siempre visible (incluso con todo OK).
  */
 export function InvoiceCreateReadinessChecklist({
   readiness,
+  stampingReadiness,
   onFixReceiver,
   onFixConcepts,
   className,
 }: {
   readiness: InvoiceCreateReadiness;
+  stampingReadiness?: StampingReadiness | null;
   onFixReceiver?: () => void;
   onFixConcepts?: () => void;
   className?: string;
@@ -113,8 +189,18 @@ export function InvoiceCreateReadinessChecklist({
             onAction={item.onAction}
           />
         ))}
+        {buildStampingChecklistItems(stampingReadiness).map((item) => (
+          <ChecklistItem
+            key={item.key}
+            ok={item.ok}
+            warn={item.warn}
+            label={item.label}
+            doneHint={item.hint}
+            pendingHint={item.hint}
+          />
+        ))}
       </ul>
-      {readiness.allOk ? (
+      {readiness.allOk && stampingReadiness?.canStamp !== false ? (
         <p className="mt-3 text-xs font-medium text-success">{copy.allReady}</p>
       ) : null}
     </div>

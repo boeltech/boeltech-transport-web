@@ -372,6 +372,22 @@ export const financeCopy = {
         reference: "Referencia",
         rep: "Comprobante",
       },
+      /** CP4 W4: forma de pago SAT como etiqueta corta (artboard «Transferencia»). */
+      paymentFormLabels: {
+        "01": "Efectivo",
+        "02": "Cheque",
+        "03": "Transferencia",
+        "04": "Tarjeta de crédito",
+        "05": "Monedero electrónico",
+        "06": "Dinero electrónico",
+        "28": "Tarjeta de débito",
+        "99": "Por definir",
+      } as Record<string, string>,
+      paymentRepPdf: "PDF",
+      paymentRepXml: "XML",
+      paymentRepPdfAria: (folio: string) => `Descargar PDF del comprobante de pago de ${folio}`,
+      paymentRepXmlAria: (folio: string) => `Descargar XML del comprobante de pago de ${folio}`,
+      paymentRepError: "No se pudo descargar el comprobante",
     },
     /**
      * @deprecated F7 / X22=A — portal sin borradores; ya no se muestra.
@@ -751,6 +767,28 @@ export const financeCopy = {
           description: "El historial de facturas canceladas aparecerá aquí.",
         },
       },
+      /**
+       * W17 (P1-N2) — cola vacía solo por el Mes (hay facturas en otros meses):
+       * no es el vacío de «primera vez» ni manda a Por facturar.
+       */
+      byBucketInMonth: {
+        /** W23 — Facturas sin bucket con el Mes del pipe. */
+        all: (month: string) => `Sin facturas en ${month}`,
+        vigentes: (month: string) => `Sin facturas vigentes en ${month}`,
+        cancelled: (month: string) => `Sin canceladas en ${month}`,
+      },
+      inMonthDescription:
+        "Hay facturas de otros meses. Quita el filtro de mes para verlas.",
+      clearMonth: "Quitar filtro de mes",
+    },
+    /**
+     * W23 — pie de la lista (artboard `Operate-Facturacion-Facturas`):
+     * «48 facturas · noviembre»; sin mes, solo el conteo («3 facturas»).
+     */
+    listFooter: {
+      count: (n: number) => (n === 1 ? "1 factura" : `${n} facturas`),
+      inMonth: (n: number, month: string) =>
+        `${n === 1 ? "1 factura" : `${n} facturas`} · ${month}`,
     },
     entityLabelPlural: "facturas",
     kpi: {
@@ -809,10 +847,19 @@ export const financeCopy = {
       due: "Vence",
       portalBalance: "Por pagar (MXN)",
     },
+    /** Celda Envío (FA3): una línea, «Enviada · 23 nov». */
+    dispatchCell: {
+      failed: "Envío falló",
+      failedTitle: "Envío automático falló",
+      sentOn: (date: string) => `Enviada · ${date}`,
+      unsent: "Sin enviar",
+    },
     cobro: {
       methodPpd: "PPD",
       methodPue: "PUE",
       collected: "Cobrada",
+      /** Cancelada: sin saldo por cobrar (E2). */
+      noBalance: "—",
       dueAmount: (amount: string) => `Por cobrar ${amount}`,
       dueUntil: (amount: string, until: string) =>
         `Por cobrar ${amount} · hasta ${until}`,
@@ -886,6 +933,13 @@ export const financeCopy = {
         `Te quedan ${remaining} de ${included} timbres este mes`,
       stampsRemainingBody:
         "Si se agotan, sigues timbrando y el excedente se suma al estimado del mes.",
+      /** W18 — bolsa del mes en 0 (excedente). */
+      stampsExhaustedTitle: (included: number) =>
+        `Usaste los ${included} timbres de la bolsa de este mes`,
+      /** W18 — FA11 «Modo de prueba → avisa». */
+      testModeTitle: "Estás timbrando en modo de prueba",
+      testModeBody:
+        "Lo que timbres no tiene validez ante el SAT. Lo cambia Boeltech.",
       cannotStampTitle: "No puedes timbrar",
       cannotStampBody:
         "Resuelve el aviso en Datos para facturar. Tus borradores se conservan.",
@@ -895,6 +949,11 @@ export const financeCopy = {
           : "Tu sello digital está por vencer",
       certificateExpiringBody:
         "Tramita la renovación ante el SAT con tiempo: cuando vence dejas de poder facturar.",
+      /** 5b — CSD sin vigencia conocida: avisa, no bloquea. */
+      certificateUnverifiedTitle: "Tu sello digital está sin verificar",
+      certificateUnverifiedBody:
+        "No pudimos leer su vigencia. Puedes timbrar; vuelve a cargar el .cer y .key en Datos para facturar para confirmarla.",
+      reviewCertificate: "Revisar sello",
       certificateExpiredTitle: "No puedes timbrar: tu sello digital venció",
       certificateExpiredBody:
         "Carga un sello vigente en Datos para facturar. No puedes timbrar facturas ni comprobantes de pago. Tus borradores se conservan.",
@@ -965,6 +1024,8 @@ export const financeCopy = {
           failed === 1 ? "1 envío falló" : `${failed} envíos fallaron`,
         unsentPending: (pending: number) =>
           pending === 1 ? "1 sin enviar" : `${pending} sin enviar`,
+        /** W17 — Vigentes / Canceladas cuentan solo el mes del filtro. */
+        inMonth: (month: string) => `en ${month}`,
       },
       relatedConfig: {
         label: "Por facturar",
@@ -1031,8 +1092,8 @@ export const financeCopy = {
         proration_pending: "Prorrateo pendiente",
         blocked: "Faltan datos",
       },
+      /** «Listas para facturar» no lleva texto fijo: su meta es el importe (P1-8). */
       bucketDescriptions: {
-        ready: "CTA Facturar disponible desde Finanzas",
         proration_pending:
           "Porciones de prorrateo listas para facturar en el viaje",
         blocked: "domicilio o cargas",

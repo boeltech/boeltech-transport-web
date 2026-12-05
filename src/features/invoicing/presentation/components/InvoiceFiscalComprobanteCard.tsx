@@ -76,7 +76,8 @@ export function InvoiceFiscalComprobanteCard({
   onEdit,
   receiverReady = true,
 }: InvoiceFiscalComprobanteCardProps) {
-  const [open, setOpen] = useState(false);
+  // W6 (`Operate-Facturacion-Nueva`): A quién y Cómo se cobra se ven desplegados.
+  const [open, setOpen] = useState(true);
   const taxRegime = useWatch({ control, name: "receiver_tax_regime" });
   const postalCode = useWatch({ control, name: "receiver_postal_code" });
   const cfdiUsage = useWatch({ control, name: "cfdi_usage" });

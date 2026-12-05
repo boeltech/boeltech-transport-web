@@ -24,6 +24,7 @@ import { ROLES } from "@shared/constants/roles";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 
 import { SettingsPageShell } from "@shared/ui/page-shells";
+import { useStampingReadiness } from "@features/invoicing/application";
 import { BillingCertificateCard } from "../components/BillingCertificateCard";
 import { BillingDefaultsCard } from "../components/BillingDefaultsCard";
 import { BillingMoreConfigCard } from "../components/BillingMoreConfigCard";
@@ -70,6 +71,8 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
     useCompanySettings();
   const updateMutation = useUpdateBillingSettings();
   const testConnectionMutation = useTestPacConnection();
+  /** A7: la conexión sale de `stamping-readiness.preparation.pac_ping`. */
+  const { data: stampingReadiness } = useStampingReadiness();
   const verifyFinkokMutation = useVerifyFinkokEmitter();
   const registerFinkokMutation = useRegisterFinkokEmitter();
 
@@ -255,7 +258,10 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
     : [];
 
   const provider = resolveSelectablePacProvider(settings.pacProvider);
-  const connectionStatus = toCheckStatus(testConnectionMutation.data?.success);
+  const connectionStatus = resolveConnectionStatus(
+    testConnectionMutation.data?.success,
+    stampingReadiness?.preparation.pacPing,
+  );
 
   return (
     <SettingsPageShell
@@ -382,9 +388,18 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
   );
 });
 
-function toCheckStatus(success: boolean | undefined): BillingRequirementStatus {
-  if (success === undefined) return "unknown";
-  return success ? "ready" : "pending";
+/**
+ * A7: la prueba manual manda si se corrió; si no, `preparation.pac_ping`
+ * (ok|fail) de `GET /invoices/stamping-readiness`.
+ */
+export function resolveConnectionStatus(
+  manualSuccess: boolean | undefined,
+  pacPing: string | undefined,
+): BillingRequirementStatus {
+  if (manualSuccess !== undefined) return manualSuccess ? "ready" : "pending";
+  if (pacPing === "ok") return "ready";
+  if (pacPing === "fail") return "pending";
+  return "unknown";
 }
 
 function BillingSettingsPageSkeleton() {

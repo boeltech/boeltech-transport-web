@@ -259,6 +259,36 @@ describe("resolveInvoiceWhatNext", () => {
     expect(next.stampWarning).toBe(true);
   });
 
+  it("5b: sello sin verificar deja Timbrar y marca stampWarning", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      stampingReadiness: {
+        preparation: {
+          identity: "ready",
+          certificate: "unverified",
+          certificateDaysRemaining: null,
+          numbering: "ready",
+          finkokEmitter: "ready",
+          pacPing: "ok",
+        },
+        stamps: {
+          included: 100,
+          used: 10,
+          overage: 0,
+          prepaidRemaining: 0,
+          periodEnd: "2026-12-31",
+          blocksStamping: false,
+        },
+        canStamp: true,
+        blockReasons: [],
+      },
+      invoice: baseInvoice({ status: "draft", cfdiUuid: null, stampedAt: null }),
+    });
+    expect(next.kind).toBe("stamp");
+    expect(next.action).toBe("stamp");
+    expect(next.stampWarning).toBe(true);
+  });
+
   it("R9: readiness ok → stamp sin warning", () => {
     const next = resolveInvoiceWhatNext({
       ...staff,
@@ -286,5 +316,35 @@ describe("resolveInvoiceWhatNext", () => {
     });
     expect(next.kind).toBe("stamp");
     expect(next.stampWarning).toBe(false);
+  });
+
+  it("W18: modo de prueba en el borrador → stampWarning (avisa, no bloquea)", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      stampingReadiness: {
+        preparation: {
+          identity: "ready",
+          certificate: "ready",
+          certificateDaysRemaining: 120,
+          numbering: "ready",
+          finkokEmitter: "ready",
+          pacPing: "ok",
+        },
+        stamps: {
+          included: 420,
+          used: 10,
+          overage: 0,
+          prepaidRemaining: 0,
+          periodEnd: "2026-12-31",
+          blocksStamping: false,
+        },
+        canStamp: true,
+        blockReasons: [],
+        testMode: true,
+      },
+      invoice: baseInvoice({ status: "draft", cfdiUuid: null, stampedAt: null }),
+    });
+    expect(next.action).toBe("stamp");
+    expect(next.stampWarning).toBe(true);
   });
 });

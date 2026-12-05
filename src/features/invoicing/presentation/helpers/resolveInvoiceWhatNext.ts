@@ -13,6 +13,7 @@ import type {
   StampingReadiness,
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
+import { isStampsBagLow } from "../../domain/stampingReadiness";
 
 const copy = invoicingCopy.detail.whatNext;
 
@@ -153,16 +154,15 @@ export function resolveInvoiceWhatNext(
     }
 
     const showAmounts = input.showAmounts !== false;
+    // FA11 «avisa sin bloquear» en el borrador: sello por vencer o sin
+    // verificar (5b), pocos timbres / bolsa agotada o (W18) modo de prueba.
     const stampWarning =
       readiness != null &&
       readiness.canStamp &&
       (readiness.preparation.certificate === "expiring" ||
-        (readiness.stamps != null &&
-          !readiness.stamps.blocksStamping &&
-          Math.max(
-            0,
-            readiness.stamps.included - readiness.stamps.used,
-          ) <= Math.max(40, Math.floor(readiness.stamps.included * 0.1))));
+        readiness.preparation.certificate === "unverified" ||
+        (readiness.stamps != null && isStampsBagLow(readiness.stamps)) ||
+        readiness.testMode === true);
 
     return {
       kind: "stamp",

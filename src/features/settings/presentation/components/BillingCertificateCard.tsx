@@ -131,7 +131,9 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
     readiness.status === "pending" &&
     Boolean(readiness.expiresAt) &&
     !isKindBlocked;
-  const isExpiring = readiness.status === "warning";
+  // 5b: CSD sin vigencia conocida → «Sin verificar» en ámbar (no bloquea).
+  const isExpiryUnverified = Boolean(readiness.expiryUnverified);
+  const isExpiring = readiness.status === "warning" && !isExpiryUnverified;
   const isMissing = !settings.certificateConfigured;
 
   const statusBadge = (() => {
@@ -167,6 +169,13 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
       return {
         variant: "warning" as const,
         label: copy.statusExpiring,
+        warnIcon: true,
+      };
+    }
+    if (isExpiryUnverified) {
+      return {
+        variant: "warning" as const,
+        label: copy.statusExpiryUnverified,
         warnIcon: true,
       };
     }
@@ -246,19 +255,27 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
               variant="inline"
               label={copy.expiryLabel}
               value={
-                settings.certificateExpiry
-                  ? copy.expiryValue(formatDate(settings.certificateExpiry))
-                  : copy.expiryMissing
+                isExpiryUnverified
+                  ? copy.expiryUnverifiedValue
+                  : settings.certificateExpiry
+                    ? copy.expiryValue(formatDate(settings.certificateExpiry))
+                    : copy.expiryMissing
               }
-              alert={isExpired ? "expired" : isExpiring ? "warning" : undefined}
+              alert={
+                isExpired
+                  ? "expired"
+                  : isExpiring || isExpiryUnverified
+                    ? "warning"
+                    : undefined
+              }
             />
-            {settings.certificateSerial ? (
+            {(settings.certificateNumber ?? settings.certificateSerial) ? (
               <InfoRow
                 variant="inline"
                 label={copy.serialLabel}
                 value={
                   <span className="font-mono text-sm">
-                    {settings.certificateSerial}
+                    {settings.certificateNumber ?? settings.certificateSerial}
                   </span>
                 }
               />
@@ -285,6 +302,13 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
                 ? `Venció el ${formatDate(settings.certificateExpiry)}. ${copy.expiredWarning}`
                 : copy.expiredWarning}
             </AlertDescription>
+          </Alert>
+        ) : null}
+
+        {isExpiryUnverified && !isKindBlocked ? (
+          <Alert variant="warning">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>{copy.expiryUnverifiedWarning}</AlertDescription>
           </Alert>
         ) : null}
 

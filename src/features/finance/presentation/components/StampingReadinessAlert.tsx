@@ -12,6 +12,10 @@ import {
   useStampingReadiness,
   type StampingReadiness,
 } from "@features/invoicing";
+import {
+  isStampsBagLow,
+  stampsRemainingInBag,
+} from "@features/invoicing/domain";
 import { financeCopy } from "../copy";
 
 const copy = financeCopy.invoices.readiness;
@@ -153,18 +157,45 @@ function resolveAlert(
     };
   }
 
-  if (stamps && !stamps.blocksStamping) {
-    const remaining = Math.max(0, stamps.included - stamps.used);
-    if (remaining <= Math.max(40, Math.floor(stamps.included * 0.1))) {
-      return {
-        variant: "default",
-        title: copy.stampsRemaining(remaining, stamps.included),
-        body: copy.stampsRemainingBody,
-        actionLabel: copy.viewUsage,
-        actionHref: "/settings/subscription",
-        actionMode: roles.hasBillingRead ? "cta" : "textOnly",
-      };
-    }
+  // 5b: CSD sin vigencia conocida → aviso ámbar «Sin verificar» (no bloquea).
+  if (preparation.certificate === "unverified") {
+    return {
+      variant: "warning",
+      title: copy.certificateUnverifiedTitle,
+      body: copy.certificateUnverifiedBody,
+      actionLabel: copy.reviewCertificate,
+      actionHref: "/settings/billing",
+      actionMode: roles.isAdmin ? "cta" : "textOnly",
+    };
+  }
+
+  // W18 (P1-N3): pocos timbres o bolsa agotada → aviso ámbar (avisa, no bloquea).
+  if (stamps && isStampsBagLow(stamps)) {
+    const remaining = stampsRemainingInBag(stamps);
+    return {
+      variant: "warning",
+      title:
+        remaining === 0
+          ? copy.stampsExhaustedTitle(stamps.included)
+          : copy.stampsRemaining(remaining, stamps.included),
+      body: copy.stampsRemainingBody,
+      actionLabel: copy.viewUsage,
+      actionHref: "/settings/subscription",
+      actionMode: roles.hasBillingRead ? "cta" : "textOnly",
+    };
+  }
+
+  // W18: modo de prueba — la prioridad más baja del artboard (`-Estados`).
+  if (readiness.testMode) {
+    return {
+      variant: "warning",
+      title: copy.testModeTitle,
+      body: copy.testModeBody,
+      actionLabel: copy.goBillingSettings,
+      actionHref: "/settings/billing",
+      // El tenant no lo cambia (Datos para facturar: «Lo cambia Boeltech»).
+      actionMode: "textOnly",
+    };
   }
 
   // Sin billing:read → stamps=null: no inventamos conteo ni aviso vacío.

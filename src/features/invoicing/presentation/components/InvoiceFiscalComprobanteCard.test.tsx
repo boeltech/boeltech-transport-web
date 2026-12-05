@@ -62,7 +62,8 @@ function renderCard(
 }
 
 describe("InvoiceFiscalComprobanteCard", () => {
-  it("is collapsed by default and shows operational title with status", () => {
+  it("is expanded by default (W6) and collapses from the title", async () => {
+    const user = userEvent.setup();
     renderCard();
 
     expect(screen.getByText(comprobanteCopy.title)).toBeInTheDocument();
@@ -70,15 +71,17 @@ describe("InvoiceFiscalComprobanteCard", () => {
       screen.getByText(comprobanteCopy.collapsedReady),
     ).toBeInTheDocument();
     expect(
+      screen.getByText("Personas Morales con Fines no Lucrativos"),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByText(comprobanteCopy.title));
+    expect(
       screen.queryByText("Personas Morales con Fines no Lucrativos"),
     ).not.toBeInTheDocument();
   });
 
-  it("renders dual labels and catalog names when expanded", async () => {
-    const user = userEvent.setup();
+  it("renders dual labels and catalog names when expanded", () => {
     renderCard();
-
-    await user.click(screen.getByText(comprobanteCopy.title));
 
     expect(screen.getByText(dual.taxRegime)).toBeInTheDocument();
     expect(screen.getByText(`(${dual.taxRegimeSat})`)).toBeInTheDocument();

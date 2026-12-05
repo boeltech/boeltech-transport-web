@@ -22,6 +22,7 @@ import type { InvoiceReceiverApplyMeta } from "../components/InvoiceReceiverEdit
 import { InvoiceBillingScopeBadge } from "../components/InvoiceBillingScopeBadge";
 import { InvoiceBillingScopeBanner } from "../components/InvoiceBillingScopeBanner";
 import { InvoiceCreateReadinessChecklist } from "../components/InvoiceCreateReadinessChecklist";
+import { StampingReadinessAlert } from "@features/finance/presentation/components/StampingReadinessAlert";
 import { InvoiceCreateStampRail } from "../components/InvoiceCreateStampRail";
 import { InvoiceStampErrorPanel } from "../components/InvoiceStampErrorPanel";
 import {
@@ -1239,6 +1240,10 @@ export function CreateInvoicePage() {
               </Button>
             </div>
           </AlertWithIcon>
+        ) : stampingReadiness ? (
+          // W18 (P1-N3): FA11 «avisa sin bloquear» arriba de Nueva factura
+          // (timbres pocos / agotados, sello por vencer, modo de prueba).
+          <StampingReadinessAlert readiness={stampingReadiness} />
         ) : null}
 
         {isEditMode && editableInvoice?.lastStampError ? (
@@ -1338,6 +1343,7 @@ export function CreateInvoicePage() {
           <aside className="order-1 space-y-4 lg:sticky lg:top-20 lg:order-2 lg:self-start">
             <InvoiceCreateReadinessChecklist
               readiness={readiness}
+              stampingReadiness={stampingReadiness}
               onFixReceiver={() => openReceiverSheet()}
               onFixConcepts={() => {
                 document.getElementById(CONCEPTS_SECTION_ID)?.scrollIntoView({
@@ -1360,64 +1366,11 @@ export function CreateInvoicePage() {
               className="w-full"
               hideTotal={!isEditMode}
             />
-
-            {/* CTA en rail (desktop): Timbrar primaria · Guardar borrador secundaria. */}
-            <div className="hidden space-y-3 rounded-lg border bg-card p-4 shadow-sm lg:block">
-              {showValidationSummary && validationSummaryMessages.length > 0 ? (
-                <FormValidationSummary
-                  title={validationSummaryTitle}
-                  messages={validationSummaryMessages}
-                  className="mb-0 max-h-40 overflow-y-auto"
-                />
-              ) : null}
-
-              <p className="text-xs text-muted-foreground">
-                {copy.create.submitHint}
-              </p>
-
-              <div className="flex flex-col gap-2">
-                {canExecuteStamp ? (
-                  <Button
-                    type="button"
-                    disabled={isBusy || stampingBlocked}
-                    onClick={() => requestSubmitWithIntent("stamp")}
-                  >
-                    {stampButtonLabel}
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isBusy}
-                  onClick={() => requestSubmitWithIntent("draft")}
-                >
-                  {draftButtonLabel}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={isBusy}
-                  onClick={() => navigate(shellBackHref)}
-                >
-                  {copy.label.cancel}
-                </Button>
-                {isEditMode && canDeleteDraft && editableInvoice ? (
-                  <button
-                    type="button"
-                    className="text-left text-sm text-destructive underline-offset-4 hover:underline"
-                    disabled={isBusy}
-                    onClick={() => setDeleteDialogOpen(true)}
-                  >
-                    {copy.edit.deleteDraft}
-                  </button>
-                ) : null}
-              </div>
-            </div>
           </aside>
         </div>
 
-        {/* CTA sticky (móvil). */}
-        <div className="sticky bottom-0 z-10 space-y-3 rounded-lg border bg-card/95 p-4 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80 lg:hidden">
+        {/* W6 (FA5): barra inferior fija en todos los anchos — Cancelar · Guardar borrador · Timbrar factura. */}
+        <div className="sticky bottom-0 z-10 space-y-3 rounded-lg border bg-card/95 p-4 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80">
           {showValidationSummary && validationSummaryMessages.length > 0 ? (
             <FormValidationSummary
               title={validationSummaryTitle}
@@ -1426,7 +1379,7 @@ export function CreateInvoicePage() {
             />
           ) : null}
 
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0 space-y-0.5">
               <p className="text-sm text-muted-foreground">
                 {copy.amountsPanel.totalLabel}{" "}

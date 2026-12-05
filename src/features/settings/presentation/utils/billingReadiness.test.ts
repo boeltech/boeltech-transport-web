@@ -105,17 +105,40 @@ describe("resolveCertificateReadiness", () => {
     expect(outside.status).toBe("ready");
   });
 
-  it("acepta un sello CSD cargado sin fecha de vigencia", () => {
+  it("5b: CSD cargado sin vigencia conocida → warning «Sin verificar», no bloquea", () => {
+    for (const certificateExpiry of [null, "no-es-fecha"]) {
+      const result = resolveCertificateReadiness(
+        {
+          certificateConfigured: true,
+          certificateExpiry,
+          certificateKind: "csd",
+        },
+        NOW,
+      );
+      expect(result.status).toBe("warning");
+      expect(result.expiryUnverified).toBe(true);
+      expect(result.kindIssue).toBeNull();
+      expect(
+        isBillingCoreReady({
+          identity: "ready",
+          certificate: result.status,
+          numbering: "ready",
+        }),
+      ).toBe(true);
+    }
+  });
+
+  it("5b: con vigencia conocida no marca expiryUnverified", () => {
     const result = resolveCertificateReadiness(
       {
         certificateConfigured: true,
-        certificateExpiry: null,
+        certificateExpiry: daysFromNow(CERTIFICATE_EXPIRY_WARNING_DAYS - 1),
         certificateKind: "csd",
       },
       NOW,
     );
-    expect(result.status).toBe("ready");
-    expect(result.kindIssue).toBeNull();
+    expect(result.status).toBe("warning");
+    expect(result.expiryUnverified).toBeFalsy();
   });
 
   it("fiel / unknown → pending con kindIssue not_csd (PRD §E-d)", () => {

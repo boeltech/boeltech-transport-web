@@ -110,6 +110,7 @@ export const BillingReadinessCard = memo(function BillingReadinessCard({
     readyCount,
     totalCount,
     coreReady,
+    certificateExpiryUnverified: Boolean(certificate.expiryUnverified),
   });
 
   return (
@@ -192,7 +193,12 @@ function StripCell({
 
 function resolvePreparationCell(
   tone: ReturnType<typeof resolveReadinessTone>,
-  counts: { readyCount: number; totalCount: number; coreReady: boolean },
+  counts: {
+    readyCount: number;
+    totalCount: number;
+    coreReady: boolean;
+    certificateExpiryUnverified?: boolean;
+  },
 ): StripCellModel {
   if (tone === "ready") {
     return {
@@ -217,7 +223,9 @@ function resolvePreparationCell(
       id: "preparation",
       label: copy.preparationLabel,
       title: copy.titleAttention,
-      detail: copy.descriptionAttention,
+      detail: counts.certificateExpiryUnverified
+        ? copy.descriptionAttentionExpiryUnverified
+        : copy.descriptionAttention,
       tone: "warning",
       highlight: true,
     };
@@ -308,6 +316,16 @@ function describeCertificateCell(
         : copy.certificate.missing,
       detail: uploadRestricted ? copy.certificate.adminOnly : undefined,
       tone: "pending",
+      highlight: true,
+    };
+  }
+  if (certificate.expiryUnverified) {
+    return {
+      id: "certificate",
+      label: copy.requirements.certificate,
+      title: copy.certificate.expiryUnverified,
+      detail: copy.certificate.expiryUnverifiedDetail,
+      tone: "warning",
       highlight: true,
     };
   }

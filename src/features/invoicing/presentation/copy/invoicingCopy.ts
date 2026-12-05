@@ -150,6 +150,25 @@ export const invoicingCopy = {
     totalDone: "Total mayor a cero",
     totalPending: "El total debe ser mayor a cero",
     allReady: "Listo para timbrar",
+    /** W6 (`Operate-Facturacion-Nueva`): Sello y Timbres desde `stamping-readiness`. */
+    certificate: "Sello de tu empresa (CSD)",
+    certificateReady: "Vigente",
+    certificateExpiring: (days: number | null) =>
+      days != null
+        ? `Vence en ${days} ${days === 1 ? "día" : "días"}. Renuévalo en Datos para facturar.`
+        : "Vence pronto. Renuévalo en Datos para facturar.",
+    /** 5b — CSD sin vigencia conocida: ámbar, no bloquea. */
+    certificateUnverified:
+      "Sin verificar: no pudimos leer su vigencia. Revísalo en Datos para facturar.",
+    certificateExpired: "Vencido. Sube uno vigente en Datos para facturar.",
+    certificateMissing: "Falta subirlo en Datos para facturar.",
+    stamps: "Timbres del mes",
+    stampsRemaining: (remaining: number, included: number) =>
+      `Quedan ${remaining} de ${included} en la bolsa.`,
+    stampsOverage:
+      "Si se agota, sigues timbrando y el excedente se suma al estimado del mes.",
+    stampsBlocked: "La bolsa de timbres bloquea el timbrado. Revisa Tu plan.",
+    stampsNoAccess: "Pide a un administrador que revise la bolsa.",
   },
   /** FA5 riel — «Al timbrar» (informativo). */
   stampRail: {
@@ -484,9 +503,6 @@ export const invoicingCopy = {
       satReason: "Motivo de cancelación",
       description: "Descripción",
       substitutionUuid: "Folio fiscal del sustituto",
-      statTotal: "Total",
-      statPaid: "Cobrado",
-      statBalance: "Por cobrar",
       repUuid: "Folio del comprobante de pago",
       repParcialidad: "Parcialidad",
       repParcialidadEstimated: (n: number) => `Parcialidad ${n} (estimada)`,
@@ -762,6 +778,29 @@ export const invoicingCopy = {
       registerDisabledReason:
         "Fuera de plazo PUE: sustituye por PPD o registra solo si la fecha real del depósito es ≤ fin del mes de emisión.",
     },
+    /** Franja de montos FA6 / CP4 (sin iconos; artboards Detalle y Portal-Factura). */
+    strip: {
+      ariaLabel: "Montos de la factura",
+      total: "Total",
+      paid: "Cobrado",
+      balance: "Por cobrar",
+      dispatch: "Envío",
+      portalPaid: "Pagado",
+      portalBalance: "Por pagar",
+      due: "Vence",
+      issuedOn: (date: string) => `Emitida ${date}`,
+      /** Staff: «Vence 9 dic · 21 días». */
+      dueOn: (date: string, days: number) =>
+        `Vence ${date} · ${days === 1 ? "1 día" : `${days} días`}`,
+      /** Portal: «en 14 días». */
+      dueInDays: (days: number) =>
+        days === 1 ? "en 1 día" : `en ${days} días`,
+      sentOn: (date: string) => `Enviada ${date}`,
+      unsent: "Sin enviar",
+      dispatchFailed: "Envío falló",
+      /** Cancelada sin saldo / sin vencimiento. */
+      noValue: "—",
+    },
     hint: {
       noLinkedTrips: "Esta factura no tiene viajes vinculados.",
       conceptsSummary: (count: number, subtotal: string) =>
@@ -789,7 +828,6 @@ export const invoicingCopy = {
         `La reemplaza ${replacement}. Usa esa para tu contabilidad.`,
       portalCancelledReplacedAction: (replacement: string) =>
         `Ver ${replacement}`,
-      portalStatDue: "Vence",
       filesAlertTitle: "Archivos listos para descargar",
       filesAlertDescription:
         "Puedes descargar el PDF (representación impresa) y el XML (archivo fiscal). Si el viaje incluye Carta Porte, el PDF muestra un resumen de transporte.",
@@ -1217,6 +1255,9 @@ export const invoicingCopy = {
       uuidCopyLabel: "Copiar folio fiscal",
       receiverSubtitle: (name: string, rfc: string) => `${name} · ${rfc}`,
       issuerLine: (issuerName: string) => `Factura de ${issuerName}`,
+      /** CP4 portal: «De Transportes Ejemplo SA de CV · TEJ150312AB9» (RFC del emisor). */
+      portalIssuerSubtitle: (issuerName: string, issuerRfc: string) =>
+        issuerRfc ? `De ${issuerName} · ${issuerRfc}` : `De ${issuerName}`,
     },
     /**
      * @deprecated F7 / X22=A — preferir `portalPaymentStatusLabels`.

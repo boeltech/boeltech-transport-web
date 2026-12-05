@@ -37,6 +37,11 @@ export interface CertificateReadiness {
    * (`fiel`/`unknown` → not_csd; `null` → unverified).
    */
   kindIssue: CertificateKindIssue | null;
+  /**
+   * 5b (decisión CEO 2026-12-05): CSD cargado sin vigencia conocida → «Sin
+   * verificar» en ámbar (`status: "warning"`), sin bloquear el timbrado.
+   */
+  expiryUnverified?: boolean;
 }
 
 export interface NumberingReadiness {
@@ -129,13 +134,15 @@ export function resolveCertificateReadiness(
     };
   }
 
-  // kind === "csd" — vigencia como hoy (PRD §E-f).
+  // kind === "csd" — vigencia como hoy (PRD §E-f). Sin vigencia legible:
+  // «Sin verificar» en ámbar, no bloquea (espejo de stamping-readiness `unverified`).
   if (!expiry.expiresAt || expiry.daysRemaining == null) {
     return {
-      status: "ready",
+      status: "warning",
       expiresAt: null,
       daysRemaining: null,
       kindIssue: null,
+      expiryUnverified: true,
     };
   }
 

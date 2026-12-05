@@ -103,6 +103,8 @@ export interface BillingSettings {
   /** Tipo de sello clasificado; `null` si no verificado o ausente. */
   readonly certificateKind: CertificateKind | null;
   readonly certificateSerial: string | null;
+  /** A7: número de certificado SAT (20 dígitos); preferido sobre el serial hex. */
+  readonly certificateNumber?: string | null;
   readonly certificateFingerprintSha256: string | null;
   /** ISO 8601 UTC de la última clasificación; `null` si no aplica. */
   readonly certificateClassifiedAt: string | null;
