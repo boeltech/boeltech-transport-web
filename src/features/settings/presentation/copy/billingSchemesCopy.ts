@@ -9,7 +9,7 @@ export const billingSchemesCopy = {
   page: {
     title: "Frecuencias de envío",
     description:
-      "Aquí defines el ritmo con el que se agrupa el correo a cada cliente. La asignación se elige en la ficha del cliente; el envío del periodo se arma en Correo del periodo.",
+      "Cada cuánto se arma el correo del periodo. Se asignan en la ficha de cada cliente.",
     assignmentTip: "Se elige en la ficha de cada cliente",
     clientsCta: "Ir a clientes",
     periodMailCta: "Ir a Correo del periodo",
@@ -23,8 +23,11 @@ export const billingSchemesCopy = {
       "Aquí se define el ritmo del correo: al vuelo, semanal, cortes del mes o mensual. Crea la primera para poder asignarla a tus clientes.",
     emptyCta: "Crear primera frecuencia",
     loading: "Cargando frecuencias…",
-    defaultBadge: "Predeterminado",
-    inactiveBadge: "Inactivo",
+    defaultBadge: "Predeterminada",
+    inactiveBadge: "Inactiva",
+    /** W19 — 2.ª línea del ítem: «Semanal · Lun · 7 clientes». */
+    clientsCount: (n: number) =>
+      n === 0 ? "Sin clientes" : n === 1 ? "1 cliente" : `${n} clientes`,
     selectPrompt: "Selecciona una frecuencia de la lista para ver su detalle.",
     editRowAria: (name: string) => `Editar frecuencia ${name}`,
   },
@@ -46,6 +49,20 @@ export const billingSchemesCopy = {
     periodic_monthly: "Mensual",
   } satisfies Record<BillingCadenceKind, string>,
   weekdays: ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] as const,
+  monthsShort: [
+    "ene",
+    "feb",
+    "mar",
+    "abr",
+    "may",
+    "jun",
+    "jul",
+    "ago",
+    "sep",
+    "oct",
+    "nov",
+    "dic",
+  ] as const,
   weekdaysLong: [
     "domingo",
     "lunes",
@@ -82,6 +99,14 @@ export const billingSchemesCopy = {
     updatedAt: (label: string) => `Última actualización: ${label}`,
     edit: "Editar",
     deactivate: "Desactivar",
+    /** W19 — header del detalle: «Editar» · «Más ▾». */
+    more: "Más",
+    nextCutLabel: "Próximo corte",
+    nextCutWithRange: (cut: string, from: string, to: string) =>
+      `${cut} · entran del ${from} al ${to}`,
+    nextCutEvent: "Sin corte de calendario: sale tras cerrar cada viaje.",
+    nextCutUnknown: "Se calcula al guardar la frecuencia.",
+    defaultHint: "Se propone al asignar clientes nuevos.",
     periodRules: {
       frequency: (label: string) => `Frecuencia: ${label}`,
       windowHours: (hours: number) =>

@@ -964,7 +964,7 @@ describe("billing-dispatch smoke (ADR-0082)", () => {
 
     expect(
       screen.getByText(
-        dispatchRunsCopy.detail.result.completedWithErrors(1, 2),
+        dispatchRunsCopy.detail.failedResult.title(1, 2),
       ),
     ).toBeInTheDocument();
     expect(

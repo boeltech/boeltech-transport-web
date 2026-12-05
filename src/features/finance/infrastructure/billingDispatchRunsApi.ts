@@ -72,6 +72,7 @@ type ApiRunItemRaw = {
   payment_rep_dispatch_sent_at?: string | null;
   status: string;
   folio?: string | null;
+  rep_serie_folio?: string | null;
   email_message_id: string | null;
   error_message: string | null;
   sent_at: string | null;
@@ -126,6 +127,8 @@ type ApiPeriodPreviewRaw = {
   inclusive_end: string | null;
   cut_date: string | null;
   window_hours: number | null;
+  /** A6: próximo corte ≥ hoy (CDMX). `cut_date` es el corte de la ventana cerrada. */
+  next_cut_at?: string | null;
 };
 
 function mapPeriodWindow(
@@ -227,6 +230,11 @@ function mapItem(
     paymentRepDispatchSentAt: raw.paymentRepDispatchSentAt ?? undefined,
     status: raw.status,
     folio: raw.folio ?? undefined,
+    // A4 PUNTO DE MAPEO (corridas): `items[].rep_serie_folio`; vacío → null.
+    repSerieFolio:
+      typeof raw.repSerieFolio === "string" && raw.repSerieFolio.trim()
+        ? raw.repSerieFolio.trim()
+        : null,
     emailMessageId: raw.emailMessageId,
     errorMessage: raw.errorMessage,
     sentAt: raw.sentAt,
@@ -301,6 +309,11 @@ export function mapBillingDispatchPeriodPreview(
     periodStart: raw.periodStart,
     periodEnd: raw.periodEnd,
     ...window,
+    // A6 PUNTO DE MAPEO: `next_cut_at`; ausente → null (la UI cae a `cut_date`).
+    nextCutAt:
+      typeof raw.nextCutAt === "string" && raw.nextCutAt.trim()
+        ? raw.nextCutAt.trim().slice(0, 10)
+        : null,
   };
 }
 

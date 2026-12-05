@@ -179,6 +179,8 @@ export interface Invoice {
     | "pagada"
     | "cancelada"
     | null;
+  /** Cierre V5 A3 — vencimiento calendario `YYYY-MM-DD` (PPD); null si no aplica / API sin campo. */
+  readonly dueDate?: string | null;
   readonly satCancellationStatus: string;
   readonly satCancellationMessage: string | null;
   readonly satCancellationUpdatedAt: string | null;
@@ -666,6 +668,8 @@ export interface DispatchDocumentItem {
   readonly clientName: string | null;
   readonly receiverRfc: string;
   readonly folioLabel: string;
+  /** A4: serie-folio legible del REP timbrado; null → usar `folioLabel`. */
+  readonly repSerieFolio?: string | null;
   readonly amount: number;
   readonly currency: string;
   readonly stampedAt: string | null;

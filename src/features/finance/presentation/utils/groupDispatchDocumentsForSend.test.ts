@@ -149,3 +149,33 @@ describe("dispatchDocumentSelectionKey", () => {
     ).toBe("rep:x");
   });
 });
+
+describe("formatDispatchDocumentLabel REP serie-folio (A4 / W5)", () => {
+  it("usa rep_serie_folio: «P-0312 · Comprobante de pago»", () => {
+    expect(
+      formatDispatchDocumentLabel(
+        makeDoc({
+          id: "pay-1",
+          documentKind: "rep",
+          groupKey: "g",
+          folioLabel: "9f8e7d6c5b4a",
+          repSerieFolio: "P-0312",
+        }),
+      ),
+    ).toBe("P-0312 · Comprobante de pago");
+  });
+
+  it("sin rep_serie_folio cae a folio_label", () => {
+    expect(
+      formatDispatchDocumentLabel(
+        makeDoc({
+          id: "pay-1",
+          documentKind: "rep",
+          groupKey: "g",
+          folioLabel: "REP-ABC",
+          repSerieFolio: null,
+        }),
+      ),
+    ).toBe("REP-ABC");
+  });
+});

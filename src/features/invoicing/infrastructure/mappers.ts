@@ -181,6 +181,8 @@ interface ApiInvoice {
   stamp_attempts?: unknown;
   timeline?: unknown;
   portal_payment_status?: string | null;
+  /** Cierre V5 A3 — vencimiento calendario (`YYYY-MM-DD`), misma base que el listado. */
+  due_date?: string | null;
 }
 
 interface ApiInvoiceListItem {
@@ -530,6 +532,11 @@ export function mapInvoice(raw: unknown): Invoice {
       }
       return null;
     })(),
+    // A3 — PUNTO DE MAPEO: `due_date` del detalle; ausente → null («—»).
+    dueDate:
+      typeof invoice.due_date === "string" && invoice.due_date.trim()
+        ? invoice.due_date.trim().slice(0, 10)
+        : null,
     satCancellationStatus: invoice.sat_cancellation_status ?? "none",
     satCancellationMessage: invoice.sat_cancellation_message,
     satCancellationUpdatedAt: invoice.sat_cancellation_updated_at,
@@ -1108,6 +1115,8 @@ interface ApiDispatchDocumentItem {
   dispatch_sent_at: string | null;
   group_key: string;
   related_invoices?: ApiDispatchRelatedInvoice[] | null;
+  /** A4: serie-folio del REP timbrado («REP-30»); null → cae a `folio_label`. */
+  rep_serie_folio?: string | null;
   how_it_sends?: string | null;
   billing_scheme_id?: string | null;
   billing_scheme_name?: string | null;
@@ -1140,6 +1149,11 @@ function mapDispatchRelatedInvoices(
     }));
 }
 
+/** A4 PUNTO DE MAPEO: `rep_serie_folio` tolerante (ausente/vacío → null). */
+export function mapRepSerieFolio(raw: unknown): string | null {
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+}
+
 export function mapDispatchDocumentItem(
   raw: unknown,
 ): DispatchDocumentItem {
@@ -1151,6 +1165,7 @@ export function mapDispatchDocumentItem(
     clientName: data.client_name ?? null,
     receiverRfc: data.receiver_rfc,
     folioLabel: data.folio_label,
+    repSerieFolio: mapRepSerieFolio(data.rep_serie_folio),
     amount: Number(data.amount ?? 0),
     currency: data.currency || "MXN",
     stampedAt: data.stamped_at ?? null,
@@ -1211,6 +1226,7 @@ export function mapStampingReadiness(raw: unknown): StampingReadiness {
             ),
           },
     canStamp: Boolean(data.can_stamp ?? data.canStamp),
+    testMode: Boolean(data.test_mode ?? data.testMode),
     blockReasons: Array.isArray(data.block_reasons)
       ? data.block_reasons.map((r) => String(r))
       : Array.isArray(data.blockReasons)

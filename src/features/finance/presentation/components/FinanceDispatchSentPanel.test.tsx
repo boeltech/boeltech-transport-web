@@ -17,26 +17,6 @@ vi.mock("@shared/permissions", () => ({
 vi.mock("@features/invoicing", () => ({
   useDispatchDocuments: (...args: unknown[]) =>
     mockUseDispatchDocuments(...args),
-  SendInvoiceDialog: ({
-    invoiceId,
-    open,
-  }: {
-    invoiceId: string;
-    open: boolean;
-  }) =>
-    open ? (
-      <div data-testid="send-invoice-dialog">dialog:{invoiceId}</div>
-    ) : null,
-  SendRepDialog: ({
-    paymentId,
-    open,
-  }: {
-    paymentId: string;
-    open: boolean;
-  }) =>
-    open ? (
-      <div data-testid="send-rep-dialog">dialog:{paymentId}</div>
-    ) : null,
 }));
 
 vi.mock("@features/invoicing/application", () => ({
@@ -174,23 +154,24 @@ describe("FinanceDispatchSentPanel", () => {
     expect(requestResend.mock.calls[0]![0]).toHaveLength(2);
   });
 
-  it("opens SendInvoiceDialog from row Reenviar for invoices", async () => {
+  it("EN1: row Reenviar de factura abre el panel único (requestResend con el documento)", async () => {
     const user = userEvent.setup();
-    renderPanel();
+    const { requestResend } = renderPanel();
 
     await user.click(
       screen.getAllByRole("button", { name: "Acciones de A-10" })[0]!,
     );
     await user.click(screen.getByRole("menuitem", { name: "Reenviar" }));
 
-    expect(await screen.findByTestId("send-invoice-dialog")).toHaveTextContent(
-      "dialog:inv-1",
-    );
+    expect(requestResend).toHaveBeenCalledTimes(1);
+    expect(requestResend.mock.calls[0]![0]).toEqual([
+      expect.objectContaining({ id: "inv-1", documentKind: "invoice" }),
+    ]);
   });
 
-  it("opens SendRepDialog from row Reenviar for REP", async () => {
+  it("EN1: row Reenviar de comprobante de pago abre el panel único", async () => {
     const user = userEvent.setup();
-    renderPanel(vi.fn(), [
+    const { requestResend } = renderPanel(vi.fn(), [
       buildDocument({
         id: "pay-9",
         documentKind: "rep",
@@ -205,9 +186,10 @@ describe("FinanceDispatchSentPanel", () => {
     );
     await user.click(screen.getByRole("menuitem", { name: "Reenviar" }));
 
-    expect(await screen.findByTestId("send-rep-dialog")).toHaveTextContent(
-      "dialog:pay-9",
-    );
+    expect(requestResend).toHaveBeenCalledTimes(1);
+    expect(requestResend.mock.calls[0]![0]).toEqual([
+      expect.objectContaining({ id: "pay-9", documentKind: "rep" }),
+    ]);
   });
 
   it("shows empty state when the sent queue is empty", () => {
@@ -217,7 +199,9 @@ describe("FinanceDispatchSentPanel", () => {
       screen.getByText("Aún no hay documentos enviados por correo"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Ir a pendientes" }),
+      screen.getByRole("button", {
+        name: dispatchRunsCopy.workbench.sent.empty.ctaPending,
+      }),
     ).toBeInTheDocument();
   });
 
@@ -262,7 +246,7 @@ describe("FinanceDispatchSentPanel", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows selectedHint that mentions esta página after selection", async () => {
+  it("shows selectedHint (un correo por cliente) after selection", async () => {
     const user = userEvent.setup();
     renderPanel();
 
@@ -274,7 +258,7 @@ describe("FinanceDispatchSentPanel", () => {
       screen.getByText(dispatchRunsCopy.workbench.sent.selectedHint),
     ).toBeInTheDocument();
     expect(dispatchRunsCopy.workbench.sent.selectedHint).toMatch(
-      /esta página/i,
+      /un correo por cliente/i,
     );
   });
 });

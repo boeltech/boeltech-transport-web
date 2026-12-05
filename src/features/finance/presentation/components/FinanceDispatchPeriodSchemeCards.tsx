@@ -26,7 +26,9 @@ function SchemeCard({ scheme }: { scheme: BillingScheme }) {
     scheme.cadenceKind === "event"
       ? copy.daily
       : copy.nextCut(
-          formatNextCutLabel(preview?.cutDate ?? preview?.inclusiveEnd) ??
+          formatNextCutLabel(
+            preview?.nextCutAt ?? preview?.cutDate ?? preview?.inclusiveEnd,
+          ) ??
             "—",
         );
   const autoCount = clients.filter(

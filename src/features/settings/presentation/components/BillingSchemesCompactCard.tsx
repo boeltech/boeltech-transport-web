@@ -6,7 +6,7 @@
 
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarClock, Loader2, Plus } from "lucide-react";
+import { CalendarClock, ChevronDown, Loader2 } from "lucide-react";
 import { Button } from "@shared/ui/button";
 import { Badge } from "@shared/ui/badge";
 import {
@@ -27,6 +27,12 @@ import {
   AlertDialogTitle,
 } from "@shared/ui/alert-dialog";
 import { Checkbox } from "@shared/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@shared/ui/dropdown-menu";
 import { EmptyState } from "@shared/ui/feedback-states";
 import { FormFieldShell, FormValidationSummary } from "@shared/ui/form";
 import { Input } from "@shared/ui/input";
@@ -54,19 +60,25 @@ import {
   type BillingScheme,
 } from "../../domain/billingScheme.types";
 import {
+  useBillingSchemeClients,
   useBillingSchemes,
   useCreateBillingScheme,
   useDeleteBillingScheme,
   useUpdateBillingScheme,
 } from "../../application/hooks/useBillingSchemes";
+import { useBillingDispatchPeriodPreview } from "@features/finance/application/hooks/useBillingDispatchRuns";
+import { formatNextCutLabel } from "@features/finance/presentation/utils/formatNextCutLabel";
+import { cn } from "@shared/lib/utils/cn";
 import { billingSchemesCopy } from "../copy/billingSchemesCopy";
 import {
   buildBillingSchemePreviewParams,
   formatBillingSchemeCadenceSummary,
   formatBillingSchemeNaturalDescription,
-  formatBillingSchemePeriodRuleBullets,
 } from "../utils/formatBillingSchemeCadence";
-import { BillingSchemeCalendar } from "./BillingSchemeCalendar";
+import {
+  BillingSchemeCalendar,
+  resolveNextCutWindow,
+} from "./BillingSchemeCalendar";
 import { BillingSchemeClientsPanel } from "./BillingSchemeClientsPanel";
 import {
   SETTINGS_SHEET_BODY_CLASS,
@@ -197,75 +209,85 @@ function validateForm(form: FormState): FieldErrors {
 interface SchemeListRowProps {
   scheme: BillingScheme;
   selected: boolean;
-  canMutate: boolean;
   onSelect: () => void;
-  onEdit: () => void;
-  onDeactivate: () => void;
 }
 
-function SchemeListRow({
-  scheme,
-  selected,
-  canMutate,
-  onSelect,
-  onEdit,
-  onDeactivate,
-}: SchemeListRowProps) {
+/**
+ * W19 (P1-N4 · `Operate-Frecuencias`): cada ítem = nombre + «regla · N
+ * clientes», sin acciones (viven en el header del detalle). El seleccionado
+ * lleva el borde teal a la izquierda.
+ */
+function SchemeListRow({ scheme, selected, onSelect }: SchemeListRowProps) {
+  const { data: clients } = useBillingSchemeClients(scheme.id);
+  const summary = formatBillingSchemeCadenceSummary(scheme);
+  const clientsLabel =
+    clients == null ? null : copy.list.clientsCount(clients.length);
+
   return (
-    <div
-      role="button"
-      tabIndex={0}
+    <button
+      type="button"
       onClick={onSelect}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSelect();
-        }
-      }}
-      className={
+      aria-pressed={selected}
+      className={cn(
+        "w-full rounded-md border border-transparent px-4 py-3 text-left transition-colors",
         selected
-          ? "flex items-start justify-between gap-3 rounded-md border border-primary bg-primary/5 px-3 py-2"
-          : "flex items-start justify-between gap-3 rounded-md border px-3 py-2 hover:bg-muted/40"
-      }
+          ? "border-l-[3px] border-l-primary bg-primary/5"
+          : "hover:bg-muted/40",
+        !scheme.isActive && "text-muted-foreground",
+      )}
     >
-      <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{scheme.name}</span>
-          {scheme.isDefault ? (
-            <Badge variant="secondary" className="text-xs">
-              {copy.list.defaultBadge}
-            </Badge>
-          ) : null}
-          {!scheme.isActive ? (
-            <Badge variant="outline" className="text-xs">
-              {copy.list.inactiveBadge}
-            </Badge>
-          ) : null}
-        </div>
-        <div className="text-xs text-muted-foreground">
-          {formatBillingSchemeCadenceSummary(scheme)}
-        </div>
-      </div>
-      {canMutate ? (
-        <div
-          className="flex shrink-0 flex-wrap justify-end gap-1"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Button type="button" size="sm" variant="ghost" onClick={onEdit}>
-            {copy.detail.edit}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="text-destructive"
-            onClick={onDeactivate}
-          >
-            {copy.detail.deactivate}
-          </Button>
-        </div>
-      ) : null}
-    </div>
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{scheme.name}</span>
+        {scheme.isDefault ? (
+          <Badge variant="secondary" className="text-xs font-normal">
+            {copy.list.defaultBadge}
+          </Badge>
+        ) : null}
+        {!scheme.isActive ? (
+          <Badge variant="outline" className="text-xs font-normal">
+            {copy.list.inactiveBadge}
+          </Badge>
+        ) : null}
+      </span>
+      <span className="mt-0.5 block text-sm text-muted-foreground">
+        {clientsLabel ? `${summary} · ${clientsLabel}` : summary}
+      </span>
+    </button>
+  );
+}
+
+/** `YYYY-MM-DD` civil → «12 nov» (sin desfase de zona). */
+function civilDayMonth(ymd: string | null | undefined): string | null {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}/.test(ymd)) return null;
+  const [, m, d] = ymd.slice(0, 10).split("-").map(Number);
+  const month = copy.monthsShort[(m ?? 0) - 1];
+  if (!d || !month) return null;
+  return `${d} ${month}`;
+}
+
+/**
+ * W19 — «Próximo corte · entran del … al …» desde `period-preview`
+ * (`next_cut_at`; el rango solo si corresponde a ese corte).
+ */
+function SchemeNextCut({ scheme }: { scheme: BillingScheme }) {
+  const { data: preview, isLoading } = useBillingDispatchPeriodPreview(
+    scheme.id,
+  );
+  if (scheme.cadenceKind === "event") {
+    return <>{copy.detail.nextCutEvent}</>;
+  }
+  if (isLoading) return <>{copy.calendar.loading}</>;
+  const nextWindow = resolveNextCutWindow(preview);
+  const nextCutLabel = formatNextCutLabel(nextWindow.cutDate);
+  if (!nextCutLabel) return <>{copy.detail.nextCutUnknown}</>;
+  const from = civilDayMonth(nextWindow.inclusiveStart);
+  const to = civilDayMonth(nextWindow.inclusiveEnd);
+  return (
+    <>
+      {from && to
+        ? copy.detail.nextCutWithRange(nextCutLabel, from, to)
+        : nextCutLabel}
+    </>
   );
 }
 
@@ -710,12 +732,24 @@ export function BillingSchemesCompactCard() {
               </Button>
             </CardDescription>
           </div>
-          {canMutate && !isEmpty ? (
-            <Button type="button" size="sm" onClick={handleOpenCreate}>
-              <Plus className="mr-2 h-4 w-4" />
-              {copy.list.add}
+          {/* W19: «Ir a Correo del periodo» + «Nueva frecuencia» secundaria. */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button type="button" variant="ghost" size="sm" asChild>
+              <Link to={copy.page.periodMailHref}>
+                {copy.page.periodMailCta}
+              </Link>
             </Button>
-          ) : null}
+            {canMutate && !isEmpty ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleOpenCreate}
+              >
+                {copy.list.add}
+              </Button>
+            ) : null}
+          </div>
         </CardHeader>
         <CardContent className="space-y-2">
           {isLoading ? (
@@ -747,42 +781,88 @@ export function BillingSchemesCompactCard() {
               }
             />
           ) : (
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_1fr]">
-              <div className="space-y-2">
+            <div className="grid gap-6 lg:grid-cols-[minmax(16rem,2fr)_3fr]">
+              <div className="space-y-1 self-start rounded-md border p-2">
                 {sorted.map((scheme) => (
                   <SchemeListRow
                     key={scheme.id}
                     scheme={scheme}
                     selected={selectedScheme?.id === scheme.id}
-                    canMutate={canMutate}
                     onSelect={() => setSelectedSchemeId(scheme.id)}
-                    onEdit={() => handleOpenEdit(scheme)}
-                    onDeactivate={() => setDeleteTarget(scheme)}
                   />
                 ))}
               </div>
               {selectedScheme ? (
                 <div className="space-y-6 rounded-md border p-4">
-                  <div className="space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-base font-semibold">
                         {selectedScheme.name}
                       </h3>
                       {selectedScheme.isDefault ? (
-                        <Badge variant="secondary" className="text-xs">
+                        <Badge variant="secondary" className="text-xs font-normal">
                           {copy.list.defaultBadge}
                         </Badge>
                       ) : null}
                     </div>
-                    <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">
-                      {formatBillingSchemePeriodRuleBullets(selectedScheme).map(
-                        (bullet) => (
-                          <li key={bullet}>{bullet}</li>
-                        ),
-                      )}
-                    </ul>
+                    {canMutate ? (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleOpenEdit(selectedScheme)}
+                        >
+                          {copy.detail.edit}
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button type="button" variant="ghost" size="sm">
+                              {copy.detail.more}
+                              <ChevronDown
+                                className="ml-1 h-4 w-4"
+                                aria-hidden
+                              />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onSelect={() => setDeleteTarget(selectedScheme)}
+                            >
+                              {copy.detail.deactivate}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    ) : null}
                   </div>
-                  <BillingSchemeCalendar schemeId={selectedScheme.id} />
+                  <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
+                    <dt className="text-muted-foreground">
+                      {copy.detail.periodRuleTitle}
+                    </dt>
+                    <dd>
+                      {formatBillingSchemeNaturalDescription(selectedScheme)}
+                    </dd>
+                    <dt className="text-muted-foreground">
+                      {copy.detail.nextCutLabel}
+                    </dt>
+                    <dd>
+                      <SchemeNextCut scheme={selectedScheme} />
+                    </dd>
+                    {selectedScheme.isDefault ? (
+                      <>
+                        <dt className="text-muted-foreground">
+                          {copy.list.defaultBadge}
+                        </dt>
+                        <dd>{copy.detail.defaultHint}</dd>
+                      </>
+                    ) : null}
+                  </dl>
+                  {/* «Al vuelo» no tiene corte de calendario: la regla lo explica. */}
+                  {selectedScheme.cadenceKind === "event" ? null : (
+                    <BillingSchemeCalendar schemeId={selectedScheme.id} />
+                  )}
                   <BillingSchemeClientsPanel schemeId={selectedScheme.id} />
                 </div>
               ) : (

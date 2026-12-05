@@ -33,6 +33,7 @@ export function DispatchDocumentCell({ doc }: { doc: DispatchDocumentItem }) {
   const base = formatDispatchDocumentLabel({
     documentKind: "rep",
     folioLabel: doc.folioLabel,
+    repSerieFolio: doc.repSerieFolio,
     relatedInvoices: [],
   });
   const { visible, extraCount } = sliceRelatedInvoicesForDisplay(

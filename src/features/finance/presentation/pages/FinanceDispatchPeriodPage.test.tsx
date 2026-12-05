@@ -39,6 +39,7 @@ vi.mock("@shared/hooks", async (importOriginal) => {
 
 vi.mock("@features/settings/application/hooks/useBillingSchemes", () => ({
   useBillingSchemes: () => useBillingSchemesMock(),
+  useBillingSchemeClients: () => ({ data: [] }),
 }));
 
 vi.mock("@features/finance/application", async (importOriginal) => {

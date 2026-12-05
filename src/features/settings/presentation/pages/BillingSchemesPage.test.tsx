@@ -36,7 +36,7 @@ import { BillingSchemesPage } from "./BillingSchemesPage";
 const copy = billingSchemesCopy.page;
 
 describe("BillingSchemesPage (F4)", () => {
-  it("monta SettingsPageShell con título patio y atajo a Correo del periodo", () => {
+  it("monta SettingsPageShell con título patio; el atajo vive en la card (W19)", () => {
     render(
       <MemoryRouter>
         <BillingSchemesPage />
@@ -48,9 +48,14 @@ describe("BillingSchemesPage (F4)", () => {
     expect(shell).toHaveAttribute("data-title", copy.title);
     expect(copy.title).toBe("Frecuencias de envío");
 
+    expect(screen.getByTestId("settings-page-description")).toHaveTextContent(
+      copy.description,
+    );
+    // W19: «Ir a Correo del periodo» se movió al header de la card
+    // (BillingSchemesCompactCard.test cubre el link); la página no lo duplica.
     expect(
-      screen.getByRole("link", { name: copy.periodMailCta }),
-    ).toHaveAttribute("href", copy.periodMailHref);
+      screen.queryByRole("link", { name: copy.periodMailCta }),
+    ).not.toBeInTheDocument();
 
     expect(screen.getByTestId("billing-schemes-card")).toBeInTheDocument();
   });

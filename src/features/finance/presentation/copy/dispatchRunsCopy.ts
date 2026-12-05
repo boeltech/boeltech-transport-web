@@ -53,6 +53,9 @@ export const dispatchRunsCopy = {
       /** Documento = seudofolio API; sin prefijo largo. */
       rep: (folio: string) => folio,
       repFallback: "REP",
+      /** A4 / W5 (`Operate-Envios-PorEnviar`): «P-0312 · Comprobante de pago». */
+      repWithSerieFolio: (serieFolio: string) =>
+        `${serieFolio} · Comprobante de pago`,
       typeInvoice: "Factura",
       typeRep: "REP",
       /** Aria / tooltip del badge Tipo (explicación larga). */
@@ -645,10 +648,6 @@ export const dispatchRunsCopy = {
     result: {
       title: "Envío en curso",
       completed: "El envío terminó. Revisa el detalle por cliente.",
-      completedWithErrors: (failedClients: number, totalClients: number) =>
-        failedClients === 1
-          ? `Completado con errores: 1 de ${totalClients} clientes no recibió el correo.`
-          : `Completado con errores: ${failedClients} de ${totalClients} clientes no recibieron el correo.`,
       error: "El envío falló",
       itemError: "Error de envío",
       errorHint:

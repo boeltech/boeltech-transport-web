@@ -23,12 +23,46 @@ function civilKey(dt: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * W19 (P1-N4) — ventana del **próximo** corte. `period-preview` puede traer el
+ * periodo ya cortado (`cut_date` < hoy, A6) y aparte `next_cut_at`. Los
+ * periodos son contiguos (el siguiente empieza el día del corte anterior y
+ * termina el día antes de su corte), así que: entran `[cut_date, next_cut_at − 1]`.
+ */
+export function resolveNextCutWindow(preview: {
+  cutDate: string | null;
+  inclusiveStart: string | null;
+  inclusiveEnd: string | null;
+  nextCutAt?: string | null;
+} | null | undefined): {
+  cutDate: string | null;
+  inclusiveStart: string | null;
+  inclusiveEnd: string | null;
+} {
+  if (!preview) return { cutDate: null, inclusiveStart: null, inclusiveEnd: null };
+  const cut = preview.cutDate?.slice(0, 10) ?? null;
+  const next = preview.nextCutAt?.slice(0, 10) ?? null;
+  if (cut && next && next > cut) {
+    const nextDate = parseCivil(next);
+    const end = nextDate
+      ? civilKey(new Date(nextDate.getTime() - 86_400_000))
+      : null;
+    return { cutDate: next, inclusiveStart: cut, inclusiveEnd: end };
+  }
+  return {
+    cutDate: cut,
+    inclusiveStart: preview.inclusiveStart,
+    inclusiveEnd: preview.inclusiveEnd,
+  };
+}
+
 export function BillingSchemeCalendar({ schemeId }: { schemeId: string }) {
   const { data, isLoading, isError } = useBillingDispatchPeriodPreview(schemeId);
+  const nextWindow = resolveNextCutWindow(data);
 
-  const cut = parseCivil(data?.cutDate);
-  const start = parseCivil(data?.inclusiveStart);
-  const end = parseCivil(data?.inclusiveEnd);
+  const cut = parseCivil(nextWindow.cutDate);
+  const start = parseCivil(nextWindow.inclusiveStart);
+  const end = parseCivil(nextWindow.inclusiveEnd);
 
   const monthAnchor = cut ?? end ?? start ?? new Date();
   const year = monthAnchor.getUTCFullYear();

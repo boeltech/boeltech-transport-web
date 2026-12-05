@@ -706,27 +706,18 @@ export function DispatchRunDetailPage() {
             severity="critical"
             icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
             title={
-              copy.failedResult?.title(
-                failedClientCount,
-                sendResultRows.length,
-              ) ??
-              copy.result.completedWithErrors(
+              copy.failedResult.title(
                 failedClientCount,
                 sendResultRows.length,
               )
             }
             action={
               <Button type="button" size="sm" asChild>
-                <Link to={DISPATCH_LIST_PATH}>
-                  {copy.failedResult?.cta ?? "Ir a Por enviar"}
-                </Link>
+                <Link to={DISPATCH_LIST_PATH}>{copy.failedResult.cta}</Link>
               </Button>
             }
           >
-            <p>
-              {copy.failedResult?.body ??
-                (run.errorSummary ? run.errorSummary : null)}
-            </p>
+            <p>{copy.failedResult.body}</p>
           </DetailAlertCard>
         ) : null}
 
@@ -745,17 +736,11 @@ export function DispatchRunDetailPage() {
             title={copy.result.error}
             action={
               <Button type="button" size="sm" asChild>
-                <Link to={DISPATCH_LIST_PATH}>
-                  {copy.failedResult?.cta ?? "Ir a Por enviar"}
-                </Link>
+                <Link to={DISPATCH_LIST_PATH}>{copy.failedResult.cta}</Link>
               </Button>
             }
           >
-            <p>
-              {copy.failedResult?.body ??
-                run.errorSummary ??
-                copy.result.errorHint}
-            </p>
+            <p>{copy.failedResult.body}</p>
           </DetailAlertCard>
         ) : run.errorSummary && run.status !== "completed" ? (
           <DetailAlertCard

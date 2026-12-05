@@ -68,12 +68,18 @@ export function formatRelatedInvoicesPlain(
 
 export function formatDispatchDocumentLabel(
   doc: Pick<DispatchDocumentItem, "documentKind" | "folioLabel"> & {
+    repSerieFolio?: string | null;
     relatedInvoices?: ReadonlyArray<Pick<DispatchRelatedInvoice, "folioLabel">>;
   },
 ): string {
   if (doc.documentKind === "rep") {
+    const serieFolio = doc.repSerieFolio?.trim();
     const folio = doc.folioLabel.trim();
-    const base = folio ? labels.rep(folio) : labels.repFallback;
+    const base = serieFolio
+      ? labels.repWithSerieFolio(serieFolio)
+      : folio
+        ? labels.rep(folio)
+        : labels.repFallback;
     const relatedPart = formatRelatedInvoicesPlain(doc.relatedInvoices ?? []);
     return relatedPart ? `${base} · ${relatedPart}` : base;
   }

@@ -179,8 +179,7 @@ describe("DispatchRunDetailPage F3", () => {
     expect(mocks.refetch).toHaveBeenCalled();
   });
 
-  it("fallido recuperable: CTA Armar en action", async () => {
-    const user = userEvent.setup();
+  it("fallido recuperable: los documentos vuelven a Por enviar (CTA en action)", () => {
     mocks.run = {
       ...baseRun,
       status: "failed",
@@ -192,13 +191,14 @@ describe("DispatchRunDetailPage F3", () => {
     expect(
       screen.getByText(dispatchRunsCopy.detail.result.error),
     ).toBeInTheDocument();
-    expect(screen.getByText("SMTP timeout")).toBeInTheDocument();
-    await user.click(
-      screen.getByRole("button", {
-        name: dispatchRunsCopy.detail.emptyScheduledAlert.cta,
+    expect(
+      screen.getByText(dispatchRunsCopy.detail.failedResult.body),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: dispatchRunsCopy.detail.failedResult.cta,
       }),
-    );
-    expect(screen.getByTestId("create-run-dialog")).toBeInTheDocument();
+    ).toHaveAttribute("href", "/finance/dispatch");
   });
 
   it("Completada: Resultado primero, sin Mandar ni badge Listos", () => {

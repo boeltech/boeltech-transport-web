@@ -34,6 +34,8 @@ function looksLikeOpaqueId(value: string): boolean {
 }
 
 function formatFolio(item: BillingDispatchRunItem): string {
+  const repSerieFolio = item.repSerieFolio?.trim();
+  if (isRepDocument(item) && repSerieFolio) return repSerieFolio;
   const folio = item.folio?.trim();
   if (folio) {
     return looksLikeOpaqueId(folio) ? shortId(folio, 8) : folio;

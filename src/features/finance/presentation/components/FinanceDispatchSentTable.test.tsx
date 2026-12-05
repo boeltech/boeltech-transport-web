@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import type { ComponentProps } from "react";
 import type { DispatchDocumentItem } from "@features/invoicing";
+import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
 import { FinanceDispatchSentTable } from "./FinanceDispatchSentTable";
 
 function buildDocument(
@@ -58,7 +59,10 @@ describe("FinanceDispatchSentTable", () => {
     const folioLinks = screen.getAllByRole("link", { name: "A-10" });
     expect(folioLinks[0]).toHaveAttribute("href", "/invoices/inv-1");
     expect(screen.getAllByText("Receptor Demo").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Enviado el").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(dispatchRunsCopy.workbench.sent.columns.sentAt)
+        .length,
+    ).toBeGreaterThan(0);
     expect(screen.getAllByText("Factura").length).toBeGreaterThan(0);
   });
 

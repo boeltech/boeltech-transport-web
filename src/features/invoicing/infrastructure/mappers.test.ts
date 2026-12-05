@@ -384,6 +384,12 @@ describe("invoicing mappers can_cancel_invoice", () => {
     expect(mapInvoice(baseRaw).canCancelInvoice).toBeUndefined();
   });
 
+  it("O6: mapInvoice tolera el detalle de portal sin timeline (campo ausente)", () => {
+    const invoice = mapInvoice(baseRaw);
+    expect(invoice.timeline).toBeUndefined();
+    expect(invoice.id).toBe("inv-cancel-flag");
+  });
+
   it("mapInvoice maps active_replacement object and null", () => {
     expect(mapInvoice(baseRaw).activeReplacement).toBeNull();
     const withReplacement = mapInvoice({

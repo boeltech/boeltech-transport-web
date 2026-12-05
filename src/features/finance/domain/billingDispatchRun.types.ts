@@ -45,6 +45,8 @@ export interface BillingDispatchPeriodPreview extends DispatchPeriodWindowFields
   timezone: string;
   periodStart: string;
   periodEnd: string;
+  /** A6: próximo corte ≥ hoy (YYYY-MM-DD); null en payload viejo. */
+  nextCutAt?: string | null;
 }
 
 export const DISPATCH_ITEM_KINDS = ["pending_stamp", "ready_to_send"] as const;
@@ -122,6 +124,8 @@ export interface BillingDispatchRunItem {
   paymentRepDispatchSentAt?: string | null;
   status: string;
   folio?: string | null;
+  /** A4: serie-folio del REP timbrado («REP-30»); null → `folio`. */
+  repSerieFolio?: string | null;
   emailMessageId: string | null;
   errorMessage: string | null;
   sentAt: string | null;

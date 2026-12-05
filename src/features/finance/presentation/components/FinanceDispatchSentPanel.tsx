@@ -12,8 +12,6 @@ import { DetailAlertCard } from "@shared/ui/data-display";
 import { ListPageShell } from "@shared/ui/page-shells/ListPageShell";
 import { useFinanceListingFilters } from "@features/finance/application";
 import {
-  SendInvoiceDialog,
-  SendRepDialog,
   useDispatchDocuments,
   type DispatchDocumentItem,
   type DispatchDocumentKindFilter,
@@ -85,8 +83,6 @@ export function FinanceDispatchSentPanel({
   });
 
   const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const [resendInvoiceId, setResendInvoiceId] = useState<string | null>(null);
-  const [resendPaymentId, setResendPaymentId] = useState<string | null>(null);
   const selectionScope = [
     filters.search,
     filters.page,
@@ -202,13 +198,13 @@ export function FinanceDispatchSentPanel({
     requestResend(selectedDocuments);
   }, [requestResend, selectedDocuments]);
 
-  const handleRowResend = useCallback((doc: DispatchDocumentItem) => {
-    if (doc.documentKind === "invoice") {
-      setResendInvoiceId(doc.id);
-      return;
-    }
-    setResendPaymentId(doc.id);
-  }, []);
+  /** EN1: Reenviar por fila abre el panel único de envío (mismo sheet que la barra). */
+  const handleRowResend = useCallback(
+    (doc: DispatchDocumentItem) => {
+      requestResend([doc]);
+    },
+    [requestResend],
+  );
 
   const handleRowView = useCallback(
     (doc: DispatchDocumentItem) => {
@@ -217,11 +213,6 @@ export function FinanceDispatchSentPanel({
     },
     [fromState, navigate],
   );
-
-  const handleUnitarySent = useCallback(async () => {
-    setSelected({});
-    await refetch();
-  }, [refetch]);
 
   const hasSearch = Boolean(filters.search.trim());
   const hasDateFilter =
@@ -376,28 +367,6 @@ export function FinanceDispatchSentPanel({
         }}
       />
 
-      {resendInvoiceId ? (
-        <SendInvoiceDialog
-          invoiceId={resendInvoiceId}
-          open
-          onOpenChange={(open) => {
-            if (!open) setResendInvoiceId(null);
-          }}
-          alreadySent
-          onSent={handleUnitarySent}
-        />
-      ) : null}
-      {resendPaymentId ? (
-        <SendRepDialog
-          paymentId={resendPaymentId}
-          open
-          onOpenChange={(open) => {
-            if (!open) setResendPaymentId(null);
-          }}
-          alreadySent
-          onSent={handleUnitarySent}
-        />
-      ) : null}
     </>
   );
 }

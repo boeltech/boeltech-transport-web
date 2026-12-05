@@ -312,9 +312,11 @@ describe("finance-dispatch-workbench smoke (F5)", () => {
     expect(screen.getByText(copy.description)).toBeInTheDocument();
     expect(screen.getAllByText("A-45").length).toBeGreaterThan(0);
     expect(screen.getAllByText("REP-abcdef12").length).toBeGreaterThan(0);
+    // F4 (EN2 · `Operate-Envios-PorEnviar`): sin badge de tipo «REP» por fila;
+    // el tipo va en el texto del documento («P-0312 · Comprobante de pago»).
     expect(
-      screen.getAllByText(copy.documentLabels.typeRep).length,
-    ).toBeGreaterThan(0);
+      screen.queryByText(copy.documentLabels.typeRep),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByText("Comprobante de pago (REP) · REP-abcdef12"),
     ).not.toBeInTheDocument();
@@ -565,7 +567,7 @@ describe("finance-dispatch-workbench smoke (F5)", () => {
     expect(navigationCopy.item.financeDispatch).toBe("Envíos");
   });
 
-  it("sidebar Facturación separa Envíos puntual y Correo del periodo", () => {
+  it("sidebar Facturación: solo Envíos (F6 retiró Correo del periodo del menú)", () => {
     const billing = navigationConfig.find((group) => group.id === "billing");
     const dispatchItems =
       billing?.items.filter(
@@ -573,15 +575,11 @@ describe("finance-dispatch-workbench smoke (F5)", () => {
           item.id.includes("dispatch") || item.id.includes("send-invoice"),
       ) ?? [];
 
-    expect(dispatchItems.map((item) => item.id)).toEqual([
-      "finance-dispatch",
-      "finance-dispatch-period",
-    ]);
+    // F6: Correo del periodo se abre desde Envíos (`/finance/dispatch/period`);
+    // ya no es entrada del menú.
+    expect(dispatchItems.map((item) => item.id)).toEqual(["finance-dispatch"]);
     expect(dispatchItems[0]?.label).toBe("Envíos");
     expect(dispatchItems[0]?.path).toBe("/finance/dispatch");
-    expect(dispatchItems[0]?.exactPath).toBe(true);
-    expect(dispatchItems[1]?.label).toBe("Correo del periodo");
-    expect(dispatchItems[1]?.path).toBe("/finance/dispatch/period");
   });
 
   it("alerta auto-fail en detalle apunta a /finance/dispatch/:runId (copy coherente)", () => {
