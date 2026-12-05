@@ -22,6 +22,8 @@ export type InvoicesWorkbenchBucketVariant = "task" | "consultation";
 export type InvoicesWorkbenchBucketMeta = {
   text: string;
   mono?: boolean;
+  /** W17 — el meta dice el alcance (p. ej. «en dic 2026») también con 0. */
+  showWhenZero?: boolean;
 };
 
 function toneForBucket(
@@ -65,7 +67,8 @@ export function mapInvoicesWorkbenchBuckets({
 
   return bucketIds.map((bucket) => {
     const count = counts[bucket];
-    const liveMeta = count > 0 ? metaByBucket?.[bucket] : undefined;
+    const meta = metaByBucket?.[bucket];
+    const liveMeta = count > 0 || meta?.showWhenZero ? meta : undefined;
     return {
       id: bucket,
       label: workbenchCopy.bucketLabels[bucket],

@@ -1,6 +1,7 @@
 import type { WorkbenchBucket, WorkbenchBucketTone } from "@shared/ui/page-shells";
 import type {
   FinanceInvoiceListItem,
+  FinancePortalBucketCounts,
   FinancePortalPaymentStatus,
 } from "@features/finance/domain";
 import { financeCopy } from "../copy";
@@ -57,6 +58,17 @@ export function countPortalPaymentBuckets(
     }
   }
   return counts;
+}
+
+/** A2 — conteos del servidor (todas las facturas del cliente) → ids de bucket. */
+export function portalBucketCountsFromServer(
+  counts: FinancePortalBucketCounts,
+): PortalPaymentBucketCounts {
+  return {
+    por_pagar: counts.porPagar,
+    pagadas: counts.pagada,
+    canceladas: counts.cancelada,
+  };
 }
 
 function toneFor(

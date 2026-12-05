@@ -73,6 +73,8 @@ export type {
   FinanceAttentionReason,
   FinanceInvoiceBucketCounts,
   FinancePortalSummary,
+  FinancePortalBucketCounts,
+  FinancePortalPaymentStatusFilter,
   FinanceInvoiceListItem,
   FinanceInvoicePagination,
   PaginatedFinanceInvoices,

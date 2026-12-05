@@ -14,7 +14,7 @@ import {
   type EntityListColumnDef,
   type EntityListStackedValue,
 } from "@shared/ui/table";
-import { formatDate } from "@shared/utils/dateUtils";
+import { formatDate, formatDayMonth } from "@shared/utils/dateUtils";
 import type {
   FinanceAttentionReason,
   FinanceInvoiceListItem,
@@ -31,6 +31,19 @@ import { resolvePortalPaymentStatus } from "../utils/portalInvoicePaymentBuckets
 const copy = financeCopy.invoices;
 const portalCopy = financeCopy.page.portal;
 
+/**
+ * W15 / W16 (P1-1 · P1-N1): la tabla cabe en el contenedor a 1440 px.
+ * `renderStacked` trunca en una línea; estas clases dejan que Factura, Cliente
+ * y Cobro bajen a 2 líneas (como el artboard FA3) en vez de empujar Estado y la
+ * acción fuera del card.
+ */
+const WRAP_STACKED = "[&_.truncate]:whitespace-normal [&_.truncate]:break-words";
+const FOLIO_CELL_CLASS = `max-w-[10rem] ${WRAP_STACKED}`;
+const CLIENT_CELL_CLASS = `max-w-[12rem] ${WRAP_STACKED}`;
+const COBRO_CELL_CLASS = `max-w-[11rem] text-right ${WRAP_STACKED}`;
+/** Si falta ancho, «25 nov» / «2026» en 2 líneas, como el artboard. */
+const ISSUED_CELL_CLASS = WRAP_STACKED;
+
 function daysOverdueFromDueDate(dueDateYmd: string, now = new Date()): number {
   const due = new Date(`${dueDateYmd}T12:00:00`);
   if (Number.isNaN(due.getTime())) return 0;
@@ -42,6 +55,20 @@ function daysOverdueFromDueDate(dueDateYmd: string, now = new Date()): number {
   const startDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
   const diffMs = startToday.getTime() - startDue.getTime();
   return Math.max(0, Math.floor(diffMs / 86_400_000));
+}
+
+/**
+ * W22 (E12 · `Operate-Portal-MisFacturas`): toda factura vencida lleva Vence.
+ * PPD → `due_date`; PUE (el API no da `due_date`) → fecha límite de cobro
+ * (`pue_collection.deadline`) cuando el API la proyecta.
+ */
+export function resolvePortalDueYmd(
+  invoice: Pick<FinanceInvoiceListItem, "dueDate" | "pueCollection">,
+): string | null {
+  if (invoice.dueDate) return invoice.dueDate;
+  const pue = invoice.pueCollection;
+  if (pue && "deadline" in pue && pue.deadline) return pue.deadline;
+  return null;
 }
 
 function portalStatusLabel(status: FinancePortalPaymentStatus | null): string {
@@ -71,30 +98,38 @@ function dispatchCell(invoice: FinanceInvoiceListItem): ReactNode {
     return <span className="text-muted-foreground">—</span>;
   }
 
-  const sent = Boolean(invoice.dispatchSentAt);
   const autoFailed =
-    !sent && invoice.autoDispatch?.lastItemStatus === "failed";
+    !invoice.dispatchSentAt &&
+    invoice.autoDispatch?.lastItemStatus === "failed";
 
   if (autoFailed) {
     return (
-      <span className="text-destructive" title="Envío automático falló">
-        Envío falló
+      <span
+        className="whitespace-nowrap text-destructive"
+        title={copy.dispatchCell.failedTitle}
+      >
+        {copy.dispatchCell.failed}
       </span>
     );
   }
 
-  if (sent) {
-    const on = invoice.dispatchSentAt
-      ? formatDate(invoice.dispatchSentAt)
-      : null;
+  if (invoice.dispatchSentAt) {
+    // P1-1: una línea («Enviada · 23 nov»); la fecha completa queda en el title.
     return (
-      <span title={on ? `Enviada · ${on}` : undefined}>
-        {on ? `Enviada · ${on}` : "Enviada"}
+      <span
+        className="whitespace-nowrap"
+        title={copy.dispatchCell.sentOn(formatDate(invoice.dispatchSentAt))}
+      >
+        {copy.dispatchCell.sentOn(formatDayMonth(invoice.dispatchSentAt))}
       </span>
     );
   }
 
-  return <span className="text-muted-foreground">Sin enviar</span>;
+  return (
+    <span className="whitespace-nowrap text-muted-foreground">
+      {copy.dispatchCell.unsent}
+    </span>
+  );
 }
 
 function TripCodes({ codes }: { codes: string[] }) {
@@ -104,7 +139,11 @@ function TripCodes({ codes }: { codes: string[] }) {
   return (
     <div className="flex flex-wrap gap-1">
       {codes.slice(0, 2).map((code) => (
-        <Badge key={code} variant="secondary" className="text-xs">
+        <Badge
+          key={code}
+          variant="secondary"
+          className="whitespace-nowrap text-xs"
+        >
           {code}
         </Badge>
       ))}
@@ -135,6 +174,11 @@ export interface FinanceInvoiceListTableProps {
   onToggleSelect?: (invoice: FinanceInvoiceListItem, checked: boolean) => void;
   /** Acciones por fila en Requieren atención (opcionales). */
   renderRowAction?: (invoice: FinanceInvoiceListItem) => ReactNode;
+  /**
+   * FA2 · R12 (P1-1): bucket Requieren atención. Sin columna Viajes (cabe a
+   * 1440 px), borde de atención a la izquierda y acción por fila a la derecha.
+   */
+  attentionLayout?: boolean;
 }
 
 function buildColumns(opts: {
@@ -144,6 +188,7 @@ function buildColumns(opts: {
   selectedIds: ReadonlySet<string>;
   onToggleSelect?: (invoice: FinanceInvoiceListItem, checked: boolean) => void;
   renderRowAction?: (invoice: FinanceInvoiceListItem) => ReactNode;
+  attentionLayout: boolean;
 }): EntityListColumnDef<FinanceInvoiceListItem>[] {
   const {
     isClientPortal,
@@ -152,6 +197,7 @@ function buildColumns(opts: {
     selectedIds,
     onToggleSelect,
     renderRowAction,
+    attentionLayout,
   } = opts;
 
   const columns: EntityListColumnDef<FinanceInvoiceListItem>[] = [];
@@ -184,6 +230,7 @@ function buildColumns(opts: {
     id: "folio",
     header: copy.table.folio,
     kind: "primary",
+    className: FOLIO_CELL_CLASS,
     accessor: (invoice): EntityListStackedValue => {
       const tipo = invoiceListTipoLabel(invoice);
       return {
@@ -204,6 +251,7 @@ function buildColumns(opts: {
       id: "client",
       header: copy.table.client,
       kind: "stacked",
+      className: CLIENT_CELL_CLASS,
       accessor: (invoice): EntityListStackedValue => ({
         primary: invoice.receiverName,
         secondary: invoice.receiverRfc,
@@ -211,17 +259,23 @@ function buildColumns(opts: {
     });
   }
 
-  columns.push(
-    {
+  if (!attentionLayout) {
+    columns.push({
       id: "trips",
       header: isClientPortal ? copy.table.tripsClient : copy.table.trips,
       kind: "status",
+      // W16: la columna se ajusta al chip (una línea); el sobrante va a Cliente.
+      className: "w-px",
       accessor: (invoice) => <TripCodes codes={invoice.tripCodes} />,
-    },
+    });
+  }
+
+  columns.push(
     {
       id: "issued",
       header: copy.table.date,
       kind: "text",
+      className: ISSUED_CELL_CLASS,
       accessor: (invoice) =>
         invoice.status === "draft" || invoice.status === "stamping"
           ? invoice.status === "stamping"
@@ -237,16 +291,15 @@ function buildColumns(opts: {
       header: copy.table.due,
       kind: "stacked",
       accessor: (invoice): EntityListStackedValue => {
-        if (!invoice.dueDate) {
+        const dueYmd = resolvePortalDueYmd(invoice);
+        if (!dueYmd) {
           return { primary: "—" };
         }
         const portalStatus = resolvePortalPaymentStatus(invoice);
         const overdueDays =
-          portalStatus === "vencida"
-            ? daysOverdueFromDueDate(invoice.dueDate)
-            : null;
+          portalStatus === "vencida" ? daysOverdueFromDueDate(dueYmd) : null;
         return {
-          primary: formatDate(`${invoice.dueDate}T12:00:00`),
+          primary: formatDate(`${dueYmd}T12:00:00`),
           secondary:
             overdueDays != null && overdueDays > 0 ? (
               <span className="text-warning-foreground">
@@ -297,7 +350,7 @@ function buildColumns(opts: {
         header: copy.table.balance,
         kind: "stacked",
         headerClassName: "text-right",
-        className: "text-right",
+        className: COBRO_CELL_CLASS,
         accessor: (invoice): EntityListStackedValue => {
           if (invoice.status === "draft" || invoice.status === "stamping") {
             return {
@@ -348,7 +401,7 @@ function buildColumns(opts: {
     id: "status",
     header: copy.table.status,
     kind: "stacked",
-    accessor: (invoice): EntityListStackedValue => {
+    accessor: (invoice): EntityListStackedValue | ReactNode => {
       if (isClientPortal) {
         const portalStatus = resolvePortalPaymentStatus(invoice);
         return {
@@ -401,21 +454,31 @@ function buildColumns(opts: {
         );
       }
 
-      return {
-        primary:
-          reason === "stamp_failed" ? (
-            <Badge variant="destructive" tone="soft" className="text-xs font-normal">
-              {copy.attention.stampFailed}
-            </Badge>
-          ) : reason === "stamp_no_response" ? (
-            <Badge variant="warning" tone="soft" className="text-xs font-normal">
-              {copy.attention.stampingNoResponse}
-            </Badge>
-          ) : (
-            <FinanceInvoiceStatusBadge status={invoice.status} />
-          ),
-        secondary,
-      };
+      const badge =
+        reason === "stamp_failed" ? (
+          <Badge variant="destructive" tone="soft" className="text-xs font-normal">
+            {copy.attention.stampFailed}
+          </Badge>
+        ) : reason === "stamp_no_response" ? (
+          <Badge variant="warning" tone="soft" className="text-xs font-normal">
+            {copy.attention.stampingNoResponse}
+          </Badge>
+        ) : (
+          <FinanceInvoiceStatusBadge status={invoice.status} />
+        );
+
+      if (!secondary) return { primary: badge };
+
+      // P1-1: el motivo no se recorta («Atención fisc…»); máx. 2 líneas.
+      // W16: ancho acotado para que Estado (y la acción) quepan a 1440 px.
+      return (
+        <div className="min-w-[7rem] max-w-[8.5rem] space-y-0.5">
+          <div>{badge}</div>
+          <div className="line-clamp-2 whitespace-normal text-xs font-normal">
+            {secondary}
+          </div>
+        </div>
+      );
     },
   });
 
@@ -424,7 +487,9 @@ function buildColumns(opts: {
       id: "actions",
       header: "",
       kind: "actions",
-      className: "w-auto",
+      className: attentionLayout
+        ? "w-auto whitespace-nowrap pr-4 text-right"
+        : "w-auto",
       headerClassName: "w-0",
       accessor: (invoice) => (
         <span data-no-row-nav="" onClick={(e) => e.stopPropagation()}>
@@ -447,6 +512,7 @@ export function FinanceInvoiceListTable({
   selectedIds,
   onToggleSelect,
   renderRowAction,
+  attentionLayout = false,
 }: FinanceInvoiceListTableProps) {
   const fromState = useInvoiceQueueFromState();
   const selected = selectedIds ?? new Set<string>();
@@ -459,6 +525,7 @@ export function FinanceInvoiceListTable({
         selectedIds: selected,
         onToggleSelect,
         renderRowAction,
+        attentionLayout,
       }),
     [
       isClientPortal,
@@ -467,6 +534,7 @@ export function FinanceInvoiceListTable({
       selected,
       onToggleSelect,
       renderRowAction,
+      attentionLayout,
     ],
   );
 
@@ -480,6 +548,12 @@ export function FinanceInvoiceListTable({
       isLoading={isLoading}
       primaryTo={(invoice) => `/invoices/${invoice.id}`}
       primaryState={() => fromState}
+      getRowClassName={
+        attentionLayout
+          ? () =>
+              "[&>td:first-child]:border-l-[3px] [&>td:first-child]:border-l-destructive"
+          : undefined
+      }
     />
   );
 }

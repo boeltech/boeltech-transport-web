@@ -40,6 +40,18 @@ export function formatInvoiceCobroCell(
   const balance = invoice.balanceDue;
   const paid = balance <= 0.009;
 
+  // E2 / W8 / A8 / W21: cancelada, cancelación pedida (status o
+  // `sat_cancellation_status = pending_receiver`, como el detalle y el portal)
+  // o borrador no tienen saldo por cobrar.
+  if (
+    invoice.status === "cancelled" ||
+    invoice.status === "cancellation_pending" ||
+    invoice.satCancellationStatus === "pending_receiver" ||
+    invoice.status === "draft"
+  ) {
+    return { method, primary: cobroCopy.noBalance, isPueOverdue: false };
+  }
+
   if (invoice.paymentMethod === "PUE" && invoice.status === "stamped") {
     if (phase?.phase === "ok" || paid) {
       return {

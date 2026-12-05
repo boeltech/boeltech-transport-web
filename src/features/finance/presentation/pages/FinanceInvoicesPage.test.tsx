@@ -8,6 +8,12 @@ import type { FinanceInvoiceListItem } from "@features/finance/domain";
 import { financeCopy } from "../copy";
 import { CLIENT_PORTAL_INVOICES_ORIENTATION_STORAGE_KEY } from "../components/ClientPortalInvoicesOrientationAlert";
 import { FinanceInvoicesPage } from "./FinanceInvoicesPage";
+import {
+  currentMonthKey,
+  formatMonthLabel,
+  formatMonthLongLabel,
+  monthBounds,
+} from "../utils/invoiceListPeriod";
 
 // Radix Select en jsdom (mismo patrón que finance/settlements tests).
 Element.prototype.hasPointerCapture ??= () => false;
@@ -374,6 +380,63 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
         name: financeCopy.invoices.tipo.filterLabel,
       }),
     ).not.toBeInTheDocument();
+  });
+
+  it("W23: sin bucket la lista usa el Mes del pipe, el pie lo dice y Canceladas es «historial»", () => {
+    const monthKey = currentMonthKey();
+    const bounds = monthBounds(monthKey)!;
+    mockUseFinanceInvoicesList.mockClear();
+    mockUseFinanceInvoicesList.mockReturnValue({
+      ...emptyListResult(),
+      data: {
+        data: [buildInvoice({ issuedAt: `${bounds.dateFrom}T18:00:00.000Z` })],
+        pagination: { page: 1, totalPages: 1, total: 1, limit: 10 },
+        meta: {
+          bucketCounts: {
+            requiresAttention: 0,
+            drafts: 0,
+            unsent: 0,
+            vigentes: 1,
+            cancellationPending: 0,
+            cancelled: 3,
+          },
+        },
+      },
+    });
+
+    renderPage("admin");
+
+    const listCall = mockUseFinanceInvoicesList.mock.calls.find(
+      ([f]) => !(f as { includeBucketCounts?: boolean }).includeBucketCounts,
+    )?.[0] as { dateFrom?: string; dateTo?: string };
+    expect(listCall.dateFrom).toBe(bounds.dateFrom);
+    expect(listCall.dateTo).toBe(bounds.dateTo);
+
+    expect(screen.getByTestId("invoices-list-footer")).toHaveTextContent(
+      financeCopy.invoices.listFooter.inMonth(1, formatMonthLongLabel(monthKey)),
+    );
+    expect(
+      screen.getByText(
+        financeCopy.invoices.workbench.bucketDescriptions.cancelled,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        financeCopy.invoices.workbench.bucketMeta.inMonth(
+          formatMonthLabel(monthKey),
+        ),
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("W23: Canceladas abre sin mes (historial)", () => {
+    mockUseFinanceInvoicesList.mockClear();
+    renderPage("admin", "/finance/invoices?bucket=cancelled");
+    const listCall = mockUseFinanceInvoicesList.mock.calls.find(
+      ([f]) => (f as { status?: string }).status === "cancelled",
+    )?.[0] as { dateFrom?: string };
+    expect(listCall).toBeDefined();
+    expect(listCall.dateFrom).toBeUndefined();
   });
 
   it("hotfix URL: clic bucket deja ?bucket= y no lo pisa el reset de mes", async () => {

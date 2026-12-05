@@ -15,6 +15,7 @@ import type {
   FinanceInvoiceListItem,
   FinanceInvoiceStatus,
   FinanceLastStampError,
+  FinancePortalBucketCounts,
   FinancePortalPaymentStatus,
   FinancePortalSummary,
   FinancePueCollectionPhase,
@@ -129,6 +130,27 @@ function mapBucketCounts(raw: unknown): FinanceInvoiceBucketCounts | undefined {
   };
 }
 
+/**
+ * Cierre V5 A2 — `meta.portal_bucket_counts: { por_pagar, pagada, cancelada }`.
+ * PUNTO DE MAPEO del contrato: si el API usa otras claves, ajustar aquí.
+ * Ausente → `undefined` y la página cae al cálculo local (comportamiento previo).
+ */
+export function mapPortalBucketCounts(
+  raw: unknown,
+): FinancePortalBucketCounts | undefined {
+  if (raw == null || typeof raw !== "object") return undefined;
+  const item = raw as Record<string, unknown>;
+  const count = (value: unknown) => {
+    const n = Number(value ?? 0);
+    return Number.isFinite(n) ? n : 0;
+  };
+  return {
+    porPagar: count(item.por_pagar),
+    pagada: count(item.pagada ?? item.pagadas),
+    cancelada: count(item.cancelada ?? item.canceladas),
+  };
+}
+
 function mapPortalSummary(raw: unknown): FinancePortalSummary | undefined {
   if (raw == null || typeof raw !== "object") return undefined;
   const item = raw as Record<string, unknown>;
@@ -207,6 +229,10 @@ function mapInvoiceListItem(raw: Record<string, unknown>): FinanceInvoiceListIte
     lastStampError: mapLastStampError(raw.last_stamp_error),
     portalPaymentStatus: mapPortalPaymentStatus(raw.portal_payment_status),
     attentionReason: mapAttentionReason(raw.attention_reason),
+    satCancellationStatus:
+      raw.sat_cancellation_status == null || raw.sat_cancellation_status === ""
+        ? null
+        : String(raw.sat_cancellation_status),
   };
 }
 
@@ -239,6 +265,9 @@ export const financeInvoicesListApi = {
     if (filters?.paymentMethod) {
       params.append("payment_method", filters.paymentMethod);
     }
+    if (filters?.portalPaymentStatus) {
+      params.append("portal_payment_status", filters.portalPaymentStatus);
+    }
 
     const qs = params.toString();
     const response = await apiClient.get<{
@@ -249,6 +278,9 @@ export const financeInvoicesListApi = {
 
     const bucketCounts = mapBucketCounts(response.meta?.bucket_counts);
     const portalSummary = mapPortalSummary(response.meta?.portal_summary);
+    const portalBucketCounts = mapPortalBucketCounts(
+      response.meta?.portal_bucket_counts,
+    );
 
     return {
       data: (response.data as unknown[]).map((item) =>
@@ -261,10 +293,11 @@ export const financeInvoicesListApi = {
         totalPages: response.pagination.total_pages,
       },
       meta:
-        bucketCounts || portalSummary
+        bucketCounts || portalSummary || portalBucketCounts
           ? {
               ...(bucketCounts ? { bucketCounts } : {}),
               ...(portalSummary ? { portalSummary } : {}),
+              ...(portalBucketCounts ? { portalBucketCounts } : {}),
             }
           : undefined,
     };

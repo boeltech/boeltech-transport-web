@@ -4,7 +4,11 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { FinanceInvoiceListItem } from "@features/finance/domain";
 import { financeCopy } from "../copy";
-import { FinanceInvoiceListTable } from "./FinanceInvoiceListTable";
+import {
+  AttentionRowActions,
+  FinanceInvoiceListTable,
+  resolvePortalDueYmd,
+} from "./FinanceInvoiceListTable";
 
 function buildInvoice(
   overrides: Partial<FinanceInvoiceListItem> = {},
@@ -209,5 +213,91 @@ describe("FinanceInvoiceListTable", () => {
 
     expect(screen.getByText("Envío falló")).toBeInTheDocument();
     expect(screen.queryByText("Sin enviar")).not.toBeInTheDocument();
+  });
+
+  it("W15: Requieren atención pinta la acción por fila según attention_reason", () => {
+    const handlers = {
+      onCorrect: vi.fn(),
+      onConsultPac: vi.fn(),
+      onResumeCancel: vi.fn(),
+      onSubstitutePpd: vi.fn(),
+      onSubstitute: vi.fn(),
+    };
+    const invoices = [
+      buildInvoice({ id: "a", folio: 1, attentionReason: "pue_sin_cobro" }),
+      buildInvoice({ id: "b", folio: 2, attentionReason: "fiscal_attention" }),
+      buildInvoice({ id: "c", folio: 3, attentionReason: "stamp_failed" }),
+      buildInvoice({ id: "d", folio: 4, attentionReason: "stamp_no_response" }),
+      buildInvoice({
+        id: "e",
+        folio: 5,
+        attentionReason: "substitution_cancel_pending",
+      }),
+    ];
+    renderTable({
+      invoices,
+      attentionLayout: true,
+      renderRowAction: (invoice) => (
+        <AttentionRowActions
+          invoice={invoice}
+          canResumeCancel
+          {...handlers}
+        />
+      ),
+    });
+
+    const a = financeCopy.invoices.attention;
+    for (const label of [
+      a.substitutePpd,
+      a.substitute,
+      a.correct,
+      a.consultPac,
+      a.resumeCancel,
+    ]) {
+      expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+    }
+    // Sin columna Viajes en el bucket (cabe a 1440 px).
+    expect(
+      screen.queryByRole("columnheader", { name: financeCopy.invoices.table.trips }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("W16: Factura, Cliente y Cobro pueden bajar a 2 líneas (no empujan Estado)", () => {
+    renderTable({ invoices: [buildInvoice()] });
+    const cells = screen.getAllByRole("cell");
+    const client = cells.find((c) =>
+      c.textContent?.includes("INDUSTRIA ILUMINADORA"),
+    );
+    expect(client?.className).toMatch(/max-w-\[12rem\]/);
+    expect(client?.className).toMatch(/whitespace-normal/);
+  });
+
+  it("W22: portal muestra Vence de una PUE vencida con la fecha límite de cobro", () => {
+    renderTable({
+      isClientPortal: true,
+      invoices: [
+        buildInvoice({
+          dueDate: null,
+          portalPaymentStatus: "vencida",
+          pueCollection: { phase: "overdue_unpaid", deadline: "2026-10-31" },
+        }),
+      ],
+    });
+    expect(screen.getByText("31 oct 2026")).toBeInTheDocument();
+  });
+
+  it("W22: resolvePortalDueYmd prefiere due_date y cae a pue_collection.deadline", () => {
+    expect(
+      resolvePortalDueYmd({ dueDate: "2026-12-19", pueCollection: null }),
+    ).toBe("2026-12-19");
+    expect(
+      resolvePortalDueYmd({
+        dueDate: null,
+        pueCollection: { phase: "overdue_unpaid", deadline: "2026-10-31" },
+      }),
+    ).toBe("2026-10-31");
+    expect(
+      resolvePortalDueYmd({ dueDate: null, pueCollection: { phase: "in_term" } }),
+    ).toBeNull();
   });
 });

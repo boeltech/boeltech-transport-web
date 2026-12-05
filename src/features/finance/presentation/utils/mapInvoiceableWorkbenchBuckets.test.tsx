@@ -134,3 +134,25 @@ describe("countsFromInvoiceableSummary", () => {
     });
   });
 });
+
+describe("mapInvoiceableWorkbenchBuckets readyAmount (W9)", () => {
+  it("meta de Listas = importe en mono", () => {
+    const ready = mapInvoiceableWorkbenchBuckets({
+      counts: { ready: 2, proration_pending: 0, blocked: 0 },
+      activeBucket: "ready",
+      onBucketChange: () => undefined,
+      readyAmount: 45000,
+    }).find((bucket) => bucket.id === "ready");
+    expect(ready?.description).toMatch(/45,000\.00/);
+    expect(ready?.descriptionMono).toBe(true);
+  });
+
+  it("sin importe no hay meta", () => {
+    const ready = mapInvoiceableWorkbenchBuckets({
+      counts: { ready: 2, proration_pending: 0, blocked: 0 },
+      activeBucket: "ready",
+      onBucketChange: () => undefined,
+    }).find((bucket) => bucket.id === "ready");
+    expect(ready?.description).toBeUndefined();
+  });
+});

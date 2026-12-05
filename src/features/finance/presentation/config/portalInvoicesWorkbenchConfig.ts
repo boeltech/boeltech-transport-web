@@ -22,3 +22,16 @@ export function isPortalInvoicePaymentBucket(
     value === "por_pagar" || value === "pagadas" || value === "canceladas"
   );
 }
+
+/**
+ * Cierre V5 A2 — bucket del portal → `portal_payment_status` de `GET /invoices`.
+ * PUNTO DE MAPEO del contrato: si el API usa otros valores, ajustar aquí.
+ */
+export const PORTAL_BUCKET_PAYMENT_STATUS_FILTER: Record<
+  PortalInvoicePaymentBucketId,
+  "por_pagar" | "pagada" | "cancelada"
+> = {
+  por_pagar: "por_pagar",
+  pagadas: "pagada",
+  canceladas: "cancelada",
+};

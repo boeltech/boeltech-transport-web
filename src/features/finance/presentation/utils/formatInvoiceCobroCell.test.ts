@@ -80,3 +80,27 @@ describe("formatInvoiceCobroCell", () => {
     expect(cell.primary).toMatch(/Por cobrar/);
   });
 });
+
+describe("formatInvoiceCobroCell sin saldo (W8 / A8)", () => {
+  it.each(["cancelled", "cancellation_pending", "draft"] as const)(
+    "%s no muestra Por cobrar",
+    (status) => {
+      const cell = formatInvoiceCobroCell(buildInvoice({ status }));
+      expect(cell.primary).not.toMatch(/Por cobrar/);
+      expect(cell.isPueOverdue).toBe(false);
+    },
+  );
+
+  it("W21: stamped con cancelación pedida al receptor no muestra Por cobrar", () => {
+    const cell = formatInvoiceCobroCell(
+      buildInvoice({
+        status: "stamped",
+        paymentMethod: "PPD",
+        pueCollection: null,
+        satCancellationStatus: "pending_receiver",
+      }),
+    );
+    expect(cell.primary).not.toMatch(/Por cobrar/);
+    expect(cell.isPueOverdue).toBe(false);
+  });
+});

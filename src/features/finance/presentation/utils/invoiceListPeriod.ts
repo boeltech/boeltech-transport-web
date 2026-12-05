@@ -69,3 +69,22 @@ export function formatMonthLabel(yyyyMm: string, locale = "es-MX"): string {
   const date = new Date(`${bounds.dateFrom}T12:00:00`);
   return date.toLocaleDateString(locale, { month: "short", year: "numeric" });
 }
+
+/**
+ * W23 — mes largo para el pie de la lista («noviembre»); con año solo si no es
+ * el año en curso («noviembre 2025»).
+ */
+export function formatMonthLongLabel(
+  yyyyMm: string,
+  now = new Date(),
+  locale = "es-MX",
+): string {
+  const bounds = monthBounds(yyyyMm);
+  if (!bounds) return yyyyMm;
+  const date = new Date(`${bounds.dateFrom}T12:00:00`);
+  const sameYear = date.getFullYear() === now.getFullYear();
+  return date.toLocaleDateString(
+    locale,
+    sameYear ? { month: "long" } : { month: "long", year: "numeric" },
+  );
+}

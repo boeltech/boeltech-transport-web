@@ -19,7 +19,7 @@ export function PortalInvoiceSummaryCards({
     <div className="mb-4 grid gap-3 sm:grid-cols-3">
       <div className="rounded-lg border border-border bg-card px-4 py-3">
         <div className="text-xs text-muted-foreground">{copy.porPagar}</div>
-        <div className="mt-1 text-lg font-semibold tabular-nums">
+        <div className="mt-1 font-mono text-lg font-semibold tabular-nums">
           {formatMxCurrency(summary.porPagar.amount)}
         </div>
         <div className="text-xs text-muted-foreground">
@@ -28,7 +28,7 @@ export function PortalInvoiceSummaryCards({
       </div>
       <div className="rounded-lg border border-border bg-card px-4 py-3">
         <div className="text-xs text-muted-foreground">{copy.vencido}</div>
-        <div className="mt-1 text-lg font-semibold tabular-nums text-warning-foreground">
+        <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-warning-foreground">
           {formatMxCurrency(summary.vencido.amount)}
         </div>
         <div className="text-xs text-muted-foreground">

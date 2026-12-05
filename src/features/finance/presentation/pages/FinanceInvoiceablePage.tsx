@@ -320,8 +320,9 @@ export function FinanceInvoiceablePage() {
         blockedDescription: isAccountant
           ? workbenchCopy.bucketDescriptions.blockedAccountant
           : undefined,
+        readyAmount: summary?.readyAmount,
       }),
-    [activeBucket, counts, handleBucketChange, isAccountant],
+    [activeBucket, counts, handleBucketChange, isAccountant, summary?.readyAmount],
   );
 
   const handleRefresh = useCallback(async () => {

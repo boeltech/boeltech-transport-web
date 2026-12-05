@@ -5,6 +5,7 @@ import {
   INVOICEABLE_WORKBENCH_BUCKETS,
   type InvoiceableBucketId,
 } from "../config/invoiceableWorkbenchConfig";
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { financeCopy } from "../copy";
 
 const copy = financeCopy.invoiceable.workbench;
@@ -106,6 +107,11 @@ export interface MapInvoiceableWorkbenchBucketsParams {
   onBucketChange: (bucket: InvoiceableBucketId) => void;
   /** Override copy del bucket Bloqueados (contador = escala a operación). */
   blockedDescription?: string;
+  /**
+   * P1-8 (`Operate-Facturacion-PorFacturar`): meta de «Listas para facturar» =
+   * importe del bucket (`ready_amount` del summary), en mono. Sin importe → sin meta.
+   */
+  readyAmount?: number;
 }
 
 export function mapInvoiceableWorkbenchBuckets({
@@ -113,14 +119,23 @@ export function mapInvoiceableWorkbenchBuckets({
   activeBucket,
   onBucketChange,
   blockedDescription,
+  readyAmount,
 }: MapInvoiceableWorkbenchBucketsParams): WorkbenchBucket[] {
+  const readyMeta =
+    counts.ready > 0 && readyAmount != null && readyAmount > 0
+      ? formatMxCurrency(readyAmount)
+      : undefined;
+
   return INVOICEABLE_WORKBENCH_BUCKETS.map((bucket) => ({
     id: bucket,
     label: copy.buckets[bucket],
     description:
-      bucket === "blocked"
-        ? (blockedDescription ?? copy.bucketDescriptions.blocked)
-        : copy.bucketDescriptions[bucket],
+      bucket === "ready"
+        ? readyMeta
+        : bucket === "blocked"
+          ? (blockedDescription ?? copy.bucketDescriptions.blocked)
+          : copy.bucketDescriptions[bucket],
+    descriptionMono: bucket === "ready" && readyMeta != null,
     count: counts[bucket],
     isActive: activeBucket === bucket,
     onClick: () => onBucketChange(bucket),

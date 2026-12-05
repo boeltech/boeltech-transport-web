@@ -54,6 +54,24 @@ export function isInvoicesWorkbenchBucket(
 }
 
 /**
+ * Alias de deep links anteriores (buckets por estado, pre-FA2) y del término
+ * «issued» → bucket canónico. E10: `?bucket=issued` activa «Vigentes».
+ */
+const INVOICES_BUCKET_ALIASES: Record<string, InvoicesWorkbenchBucketId> = {
+  issued: "vigentes",
+  stamped: "vigentes",
+  draft: "drafts",
+};
+
+/** Bucket canónico desde el valor de la URL (acepta alias); `null` si no aplica. */
+export function resolveInvoicesWorkbenchBucket(
+  value: string,
+): InvoicesWorkbenchBucketId | null {
+  if (isInvoicesWorkbenchBucket(value)) return value;
+  return INVOICES_BUCKET_ALIASES[value] ?? null;
+}
+
+/**
  * Mapea bucket de tarea → filtros GET /invoices.
  * `requires_attention` no tiene un solo filtro: la página compone queries.
  */

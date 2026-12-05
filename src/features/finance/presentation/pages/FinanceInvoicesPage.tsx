@@ -56,12 +56,13 @@ import {
   bucketToListFilters,
   DEFAULT_INVOICES_BUCKET,
   DEFAULT_INVOICES_CONSULTATION_BUCKET,
-  isInvoicesWorkbenchBucket,
+  resolveInvoicesWorkbenchBucket,
   type InvoicesWorkbenchBucketId,
 } from "../config/invoicesWorkbenchConfig";
 import {
   DEFAULT_PORTAL_INVOICE_PAYMENT_BUCKET,
   isPortalInvoicePaymentBucket,
+  PORTAL_BUCKET_PAYMENT_STATUS_FILTER,
   type PortalInvoicePaymentBucketId,
 } from "../config/portalInvoicesWorkbenchConfig";
 import { financeCopy } from "../copy";
@@ -75,10 +76,12 @@ import {
   countPortalPaymentBuckets,
   mapPortalPaymentBuckets,
   matchesPortalPaymentBucket,
+  portalBucketCountsFromServer,
 } from "../utils/portalInvoicePaymentBuckets";
 import {
   currentMonthKey,
   formatMonthLabel,
+  formatMonthLongLabel,
   resolvePortalPeriodBounds,
   resolveStaffMonthBounds,
   type PortalPeriodId,
@@ -98,6 +101,9 @@ const BUCKET_PARAM = "bucket";
 const PORTAL_VIEW_PARAM = "view";
 const PORTAL_PAYMENT_PARAM = "payment";
 const PORTAL_PERIOD_PARAM = "periodo";
+
+/** Tope de `limit` del listado (`invoicing.validation`: max 100). */
+const ATTENTION_META_MAX_ROWS = 100;
 
 const copy = financeCopy.invoices;
 const portalPageCopy = financeCopy.page.portal;
@@ -245,6 +251,8 @@ export function FinanceInvoicesPage() {
       const next = new URLSearchParams(searchParams);
       next.set(PORTAL_PAYMENT_PARAM, bucket);
       next.delete(PORTAL_VIEW_PARAM);
+      // A2: la paginación es del bucket → volver a la página 1.
+      next.delete("page");
       setSearchParams(next, { replace: true });
     },
     [searchParams, setSearchParams],
@@ -272,9 +280,7 @@ export function FinanceInvoicesPage() {
     },
   });
 
-  const rawBucket = isInvoicesWorkbenchBucket(filters.filters.bucket)
-    ? filters.filters.bucket
-    : null;
+  const rawBucket = resolveInvoicesWorkbenchBucket(filters.filters.bucket);
   const activeBucket: InvoicesWorkbenchBucketId = (() => {
     if (showConsultationBuckets) {
       if (
@@ -290,10 +296,13 @@ export function FinanceInvoicesPage() {
     return rawBucket ?? DEFAULT_INVOICES_BUCKET;
   })();
 
+  /**
+   * W23 (P1-N2 residual · E18) — Facturas sin bucket y Vigentes abren con el
+   * mes en curso, igual que el pipe (artboard: «Vigentes 48 · nov» / pie
+   * «48 facturas · noviembre»). Canceladas es «historial»: sin mes por defecto.
+   */
   const defaultStaffMonth: StaffMonthFilterId =
-    activeBucket === "vigentes" || activeBucket === "cancelled"
-      ? "current"
-      : "all";
+    activeBucket === "vigentes" || activeBucket === "all" ? "current" : "all";
   const staffMonth = parseStaffMonth(
     searchParams.get(MONTH_PARAM),
     defaultStaffMonth,
@@ -318,6 +327,8 @@ export function FinanceInvoicesPage() {
         page: filters.page,
         limit: FINANCE_INVOICES_PAGE_SIZE,
         excludeDrafts: true,
+        portalPaymentStatus:
+          PORTAL_BUCKET_PAYMENT_STATUS_FILTER[portalPaymentBucket],
         ...portalPeriodBounds,
       }
     : {
@@ -350,6 +361,54 @@ export function FinanceInvoicesPage() {
     enabled: showWorkbenchBuckets,
   });
 
+  /**
+   * W17 / W23 — el conteo de Vigentes usa el mismo mes que la lista cuando la
+   * lista es Vigentes o Facturas sin bucket (el API acota `bucket_counts` con
+   * `date_from` / `date_to`); desde las colas de tarea, el mes en curso.
+   * Las colas de tarea siguen sin mes.
+   */
+  const monthScopedBucketMonth: StaffMonthFilterId =
+    activeBucket === "vigentes" || activeBucket === "all"
+      ? staffMonth
+      : "current";
+  const monthScopedBucketKey =
+    monthScopedBucketMonth === "all"
+      ? null
+      : monthScopedBucketMonth === "current"
+        ? currentMonthKey()
+        : monthScopedBucketMonth;
+  const monthCountsQ = useFinanceInvoicesList(
+    {
+      page: 1,
+      limit: 1,
+      includeBucketCounts: true,
+      ...resolveStaffMonthBounds(monthScopedBucketMonth),
+    },
+    { enabled: showWorkbenchBuckets && monthScopedBucketKey != null },
+  );
+
+  /**
+   * W23 — Canceladas cuenta «historial» (sin mes). Solo si el usuario elige un
+   * Mes dentro de Canceladas, el conteo se acota a ese mes (= lista).
+   */
+  const cancelledCountMonth: StaffMonthFilterId =
+    activeBucket === "cancelled" ? staffMonth : "all";
+  const cancelledMonthKey =
+    cancelledCountMonth === "all"
+      ? null
+      : cancelledCountMonth === "current"
+        ? currentMonthKey()
+        : cancelledCountMonth;
+  const cancelledMonthCountsQ = useFinanceInvoicesList(
+    {
+      page: 1,
+      limit: 1,
+      includeBucketCounts: true,
+      ...resolveStaffMonthBounds(cancelledCountMonth),
+    },
+    { enabled: showWorkbenchBuckets && cancelledMonthKey != null },
+  );
+
   const unsentMetaQ = useFinanceInvoicesList(
     {
       status: "stamped",
@@ -358,6 +417,32 @@ export function FinanceInvoicesPage() {
       limit: FINANCE_INVOICES_PAGE_SIZE,
     },
     { enabled: showWorkbenchBuckets },
+  );
+
+  /**
+   * E3 — meta de «Requieren atención» estable (mismo texto seleccionado o no):
+   * los motivos salen de las filas reales del bucket, no de la vista abierta.
+   */
+  /**
+   * W21 — los motivos salen de todo el bucket, no de la primera página: se
+   * piden tantas filas como cuenta el bucket (tope del API: 100). El API no
+   * da conteo por motivo; más de 100 filas en atención queda como límite
+   * conocido (HB-T reportado).
+   */
+  const attentionTotal =
+    countsQ.data?.meta?.bucketCounts?.requiresAttention ?? 0;
+  const attentionMetaQ = useFinanceInvoicesList(
+    {
+      attention: true,
+      page: 1,
+      limit: Math.min(
+        ATTENTION_META_MAX_ROWS,
+        Math.max(FINANCE_INVOICES_PAGE_SIZE, attentionTotal),
+      ),
+    },
+    {
+      enabled: showWorkbenchBuckets && attentionTotal > 0,
+    },
   );
 
   const invoiceableSummaryQ = useInvoiceableWorkbenchSummary(undefined, {
@@ -432,11 +517,21 @@ export function FinanceInvoicesPage() {
     },
   });
 
+  /**
+   * A2 — con `meta.portal_bucket_counts` el API ya filtró y paginó el bucket
+   * (`portal_payment_status`): la web no vuelve a filtrar ni cuenta la página.
+   * Sin ese meta (API anterior) se conserva el cálculo local.
+   */
+  const serverPortalBucketCounts = isClientPortal
+    ? data?.meta?.portalBucketCounts
+    : undefined;
+
   const invoices = useMemo(() => {
     if (isClientPortal) {
       const rows = (data?.data ?? []).filter(
         (item) => item.status !== "draft" && item.status !== "stamping",
       );
+      if (serverPortalBucketCounts) return rows;
       return rows.filter((item) =>
         matchesPortalPaymentBucket(item, portalPaymentBucket),
       );
@@ -447,21 +542,25 @@ export function FinanceInvoicesPage() {
     return data?.data ?? [];
   }, [
     isClientPortal,
+    serverPortalBucketCounts,
     portalPaymentBucket,
     activeBucket,
     data?.data,
   ]);
 
   const portalAllInvoices = useMemo(() => {
-    if (!isClientPortal) return [];
+    if (!isClientPortal || serverPortalBucketCounts) return [];
     return (data?.data ?? []).filter(
       (item) => item.status !== "draft" && item.status !== "stamping",
     );
-  }, [isClientPortal, data?.data]);
+  }, [isClientPortal, serverPortalBucketCounts, data?.data]);
 
   const portalBucketCounts = useMemo(
-    () => countPortalPaymentBuckets(portalAllInvoices),
-    [portalAllInvoices],
+    () =>
+      serverPortalBucketCounts
+        ? portalBucketCountsFromServer(serverPortalBucketCounts)
+        : countPortalPaymentBuckets(portalAllInvoices),
+    [serverPortalBucketCounts, portalAllInvoices],
   );
 
   const listLoading =
@@ -479,10 +578,26 @@ export function FinanceInvoicesPage() {
     await Promise.all([
       refetch(),
       showWorkbenchBuckets ? countsQ.refetch() : Promise.resolve(),
+      showWorkbenchBuckets && monthScopedBucketKey != null
+        ? monthCountsQ.refetch()
+        : Promise.resolve(),
+      showWorkbenchBuckets && cancelledMonthKey != null
+        ? cancelledMonthCountsQ.refetch()
+        : Promise.resolve(),
       showWorkbenchBuckets ? unsentMetaQ.refetch() : Promise.resolve(),
     ]);
     toast({ title: copy.toasts.refreshed, variant: "success" });
-  }, [refetch, countsQ, unsentMetaQ, showWorkbenchBuckets, toast]);
+  }, [
+    refetch,
+    countsQ,
+    monthCountsQ,
+    monthScopedBucketKey,
+    cancelledMonthCountsQ,
+    cancelledMonthKey,
+    unsentMetaQ,
+    showWorkbenchBuckets,
+    toast,
+  ]);
 
   /**
    * Un solo `setSearchParams` por gesto (RR7 no encadena updaters).
@@ -567,14 +682,24 @@ export function FinanceInvoicesPage() {
 
   const bucketCounts: InvoicesTaskBucketCounts = useMemo(() => {
     const counts = countsQ.data?.meta?.bucketCounts;
+    // W17: Vigentes con el mes de la lista (si hay mes).
+    const monthCounts =
+      monthScopedBucketKey != null
+        ? monthCountsQ.data?.meta?.bucketCounts
+        : undefined;
+    // W23: Canceladas = historial; con mes solo si se eligió dentro del bucket.
+    const cancelledMonthCounts =
+      cancelledMonthKey != null
+        ? cancelledMonthCountsQ.data?.meta?.bucketCounts
+        : undefined;
     if (counts) {
       return {
         requires_attention: counts.requiresAttention,
         drafts: counts.drafts,
         unsent: counts.unsent,
-        vigentes: counts.vigentes,
+        vigentes: monthCounts?.vigentes ?? counts.vigentes,
         cancellation_pending: counts.cancellationPending,
-        cancelled: counts.cancelled,
+        cancelled: cancelledMonthCounts?.cancelled ?? counts.cancelled,
       };
     }
     return {
@@ -585,17 +710,35 @@ export function FinanceInvoicesPage() {
       cancellation_pending: 0,
       cancelled: 0,
     };
-  }, [countsQ.data?.meta?.bucketCounts]);
+  }, [
+    countsQ.data?.meta?.bucketCounts,
+    monthCountsQ.data?.meta?.bucketCounts,
+    monthScopedBucketKey,
+    cancelledMonthCountsQ.data?.meta?.bucketCounts,
+    cancelledMonthKey,
+  ]);
+
+  const monthScopedLabel =
+    monthScopedBucketKey != null ? formatMonthLabel(monthScopedBucketKey) : null;
+  const cancelledMonthLabel =
+    cancelledMonthKey != null ? formatMonthLabel(cancelledMonthKey) : null;
+  /** W23 — mes de la lista abierta (null = sin mes), para el pie y el vacío. */
+  const listMonthKey =
+    staffMonth === "all"
+      ? null
+      : staffMonth === "current"
+        ? currentMonthKey()
+        : staffMonth;
 
   const bucketMetaById = useMemo(() => {
     const metaParts = workbenchCopy.bucketMeta;
-    const attentionRows = attentionMode ? (data?.data ?? []) : [];
+    const attentionRows = attentionMetaQ.data?.data ?? [];
     const reasons = new Set(
       attentionRows
         .map((row) => row.attentionReason)
         .filter(Boolean) as string[],
     );
-    // Si el bucket no está abierto, no inventamos partes sin filas.
+    // Sin filas cargadas no inventamos partes: queda el subtítulo del copy.
     const attentionParts: string[] = [];
     if (reasons.has("stamp_failed")) {
       attentionParts.push(metaParts.attentionParts.stampFailed);
@@ -631,20 +774,27 @@ export function FinanceInvoicesPage() {
       }
     }
 
+    const monthMeta =
+      monthScopedLabel != null && monthCountsQ.data?.meta?.bucketCounts
+        ? { text: metaParts.inMonth(monthScopedLabel), showWhenZero: true }
+        : undefined;
+    // W23: sin mes, Canceladas cae a su descripción «historial».
+    const cancelledMeta =
+      cancelledMonthLabel != null &&
+      cancelledMonthCountsQ.data?.meta?.bucketCounts
+        ? { text: metaParts.inMonth(cancelledMonthLabel), showWhenZero: true }
+        : undefined;
+
     return {
+      ...(monthMeta ? { vigentes: monthMeta } : {}),
+      ...(cancelledMeta ? { cancelled: cancelledMeta } : {}),
       ...(attentionParts.length > 0
         ? {
             requires_attention: {
               text: attentionParts.join(" · "),
             },
           }
-        : attentionMode && bucketCounts.requires_attention > 0
-          ? {
-              requires_attention: {
-                text: workbenchCopy.bucketDescriptions.requires_attention,
-              },
-            }
-          : {}),
+        : {}),
       ...(unsentMeta
         ? {
             unsent: {
@@ -654,11 +804,13 @@ export function FinanceInvoicesPage() {
         : {}),
     };
   }, [
-    attentionMode,
-    data?.data,
+    attentionMetaQ.data,
     unsentMetaQ.data,
     bucketCounts.unsent,
-    bucketCounts.requires_attention,
+    monthScopedLabel,
+    monthCountsQ.data?.meta?.bucketCounts,
+    cancelledMonthLabel,
+    cancelledMonthCountsQ.data?.meta?.bucketCounts,
   ]);
 
   const buckets = useMemo(() => {
@@ -1176,6 +1328,52 @@ export function FinanceInvoicesPage() {
               );
             }
 
+            // W17 / W23: Facturas (sin bucket) / Vigentes / Canceladas vacías
+            // solo por el mes (sin mes sí hay filas) → vacío del mes con salida
+            // secundaria «Quitar filtro de mes».
+            const unscopedCounts = countsQ.data?.meta?.bucketCounts;
+            const unscopedBucketCount =
+              activeBucket === "vigentes"
+                ? (unscopedCounts?.vigentes ?? 0)
+                : activeBucket === "cancelled"
+                  ? (unscopedCounts?.cancelled ?? 0)
+                  : activeBucket === "all"
+                    ? (countsQ.data?.pagination?.total ?? 0)
+                    : 0;
+            const monthEmptyBucket =
+              activeBucket === "vigentes" ||
+              activeBucket === "cancelled" ||
+              activeBucket === "all"
+                ? activeBucket
+                : null;
+            const listMonthLabel =
+              listMonthKey != null ? formatMonthLabel(listMonthKey) : null;
+            if (
+              monthEmptyBucket != null &&
+              listMonthLabel != null &&
+              unscopedBucketCount > 0 &&
+              !filters.search.trim() &&
+              cobroUi === "all" &&
+              tipoFilter === "all"
+            ) {
+              return (
+                <EmptyState
+                  icon={
+                    <FileText className="h-10 w-10 text-muted-foreground" />
+                  }
+                  title={copy.empty.byBucketInMonth[monthEmptyBucket](
+                    listMonthLabel,
+                  )}
+                  description={copy.empty.inMonthDescription}
+                  secondaryCta={{
+                    label: copy.empty.clearMonth,
+                    onClick: () => handleMonthChange("all"),
+                    variant: "outline",
+                  }}
+                />
+              );
+            }
+
             if (hasListCriteria) {
               return (
                 <EmptyState
@@ -1237,6 +1435,14 @@ export function FinanceInvoicesPage() {
             );
           }
 
+          // W15 / W16: la columna de acción solo existe en Requieren atención
+          // (o con el filtro PUE sin cobro); en las demás colas no reserva ancho.
+          const attentionLayout =
+            !isClientPortal &&
+            showTaskBuckets &&
+            (activeBucket === "requires_attention" ||
+              cobroUi === "pue_sin_cobro");
+
           return (
             <>
               {portalSummaryCards}
@@ -1258,14 +1464,28 @@ export function FinanceInvoicesPage() {
                           serieFolio={`${invoice.serie}-${invoice.folio}`}
                         />
                       )
-                    : showTaskBuckets
+                    : attentionLayout
                       ? renderRowAction
                       : undefined
                 }
+                attentionLayout={attentionLayout}
               />
               {isClientPortal ? (
                 <p className="mt-3 text-xs text-muted-foreground">
                   {portalPageCopy.footerNote}
+                </p>
+              ) : data?.pagination ? (
+                // W23 — pie «N facturas · {mes}» con el alcance real de la lista.
+                <p
+                  className="mt-3 text-xs text-muted-foreground"
+                  data-testid="invoices-list-footer"
+                >
+                  {listMonthKey != null
+                    ? copy.listFooter.inMonth(
+                        data.pagination.total,
+                        formatMonthLongLabel(listMonthKey),
+                      )
+                    : copy.listFooter.count(data.pagination.total)}
                 </p>
               ) : null}
             </>

@@ -341,6 +341,19 @@ export interface FinanceInvoiceBucketCounts {
   readonly cancelled: number;
 }
 
+/**
+ * Cierre V5 A2 — `meta.portal_bucket_counts` (actor client): conteo por bucket
+ * sobre todas las facturas del cliente. `porPagar` incluye vencidas.
+ */
+export interface FinancePortalBucketCounts {
+  readonly porPagar: number;
+  readonly pagada: number;
+  readonly cancelada: number;
+}
+
+/** Cierre V5 A2 — `GET /invoices?portal_payment_status=` (bucket del portal en servidor). */
+export type FinancePortalPaymentStatusFilter = "por_pagar" | "pagada" | "cancelada";
+
 /** R3 — `meta.portal_summary` (actor client). */
 export interface FinancePortalSummary {
   readonly porPagar: { readonly amount: number; readonly count: number };
@@ -389,6 +402,8 @@ export interface FinanceInvoiceListItem {
   readonly portalPaymentStatus?: FinancePortalPaymentStatus | null;
   /** R1 — motivo de atención cuando el listado lo proyecta. */
   readonly attentionReason?: FinanceAttentionReason | null;
+  /** W21 — `sat_cancellation_status` (p. ej. `pending_receiver`: cancelación pedida). */
+  readonly satCancellationStatus?: string | null;
 }
 
 export interface FinanceInvoicePagination {
@@ -423,6 +438,8 @@ export interface PaginatedFinanceInvoices {
     readonly byClient?: FinanceOpenPpdMeta["byClient"];
     readonly bucketCounts?: FinanceInvoiceBucketCounts;
     readonly portalSummary?: FinancePortalSummary;
+    /** A2 — presente solo si el API ya filtra el bucket del portal en servidor. */
+    readonly portalBucketCounts?: FinancePortalBucketCounts;
   };
 }
 
@@ -486,6 +503,8 @@ export interface FinanceInvoiceListFilters {
    * (anotar en reporte); se envía aditivo por si el contrato lo acepta.
    */
   paymentMethod?: FinanceInvoicePaymentMethodFilter;
+  /** A2 — portal: bucket por estado de pago filtrado y paginado en servidor. */
+  portalPaymentStatus?: FinancePortalPaymentStatusFilter;
 }
 
 /** F0/F7 D.9 — fila de `GET /clients/:id/invoice-payments`. */
