@@ -208,7 +208,7 @@ export const dispatchRunsCopy = {
       zeroSelected: "Marca al menos un destinatario para enviar este cliente.",
       noRecipientsTitle: "Sin destinatarios",
       noRecipients:
-        "Este cliente no tiene correo de facturación ni contactos que reciban facturas. Los demás clientes sí se pueden enviar.",
+        "El cliente no tiene correo de facturación ni contactos que reciban facturas. Los demás clientes sí se pueden enviar.",
       clientLink: "Ir a la ficha del cliente",
       loadingRecipients: "Cargando destinatarios…",
       loadRecipientsError: "No se pudieron cargar los destinatarios.",

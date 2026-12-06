@@ -567,6 +567,12 @@ export interface InvoiceSendRecipients {
   readonly clientId: string;
   readonly clientName: string;
   readonly recipients: InvoiceSendRecipient[];
+  /**
+   * Factura global a público en general (api `is_global_invoice`). Sin
+   * destinatarios no queda pendiente de envío (D9, pedido
+   * 2026-12-05-enviar-cliente-sin-destinatarios). REP: siempre `false`.
+   */
+  readonly isGlobalInvoice: boolean;
 }
 
 export interface SendInvoicePayload {

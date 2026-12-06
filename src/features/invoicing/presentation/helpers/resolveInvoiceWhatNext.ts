@@ -3,6 +3,9 @@
  * Prioridad: 1 stamp error/PAC → 2 sustitución parcial → 3 cancel pending
  * → 4 falso/post-cancel → 4b PUE overdue → 5 atención fiscal → 5b PUE approaching
  * → 7 enviar/cobrar → cancelada acuse.
+ * Rama 7 (pedido 2026-12-05-enviar-cliente-sin-destinatarios): sin
+ * destinatarios → «Falta a quién enviar» (D1–D4); factura global sin
+ * destinatarios no pide envío (D9).
  */
 
 import { formatDate } from "@shared/utils/dateUtils";
@@ -30,6 +33,7 @@ export type InvoiceWhatNextKind =
   | "pue_approaching_collect"
   | "register_payment"
   | "send"
+  | "send_no_recipients"
   | "cancelled_receipt"
   | "none";
 
@@ -47,6 +51,7 @@ export type InvoiceWhatNextAction =
   | "send"
   | "download_receipt"
   | "resolve_stamping"
+  | "open_client"
   | "none";
 
 export interface InvoiceWhatNext {
@@ -69,6 +74,20 @@ export interface InvoiceWhatNext {
   readonly stampWarning?: boolean;
   /** R9 — razón para deshabilitar Timbrar. */
   readonly stampDisabledReason?: string | null;
+  /** D3 — cliente cuya ficha abre la acción `open_client` / el enlace secundario. */
+  readonly clientId?: string | null;
+  /** D3 — enlace secundario (contador: «Ver ficha del cliente»). */
+  readonly secondaryLinkLabel?: string | null;
+  /** D9 — línea secundaria bajo el cuerpo (factura global sin envío por correo). */
+  readonly note?: string | null;
+}
+
+/** D1/D4 — destinatarios de envío vistos desde el detalle. */
+export interface InvoiceWhatNextSendRecipients {
+  readonly status: "loading" | "error" | "ready";
+  readonly count: number;
+  readonly isGlobal: boolean;
+  readonly clientId: string | null;
 }
 
 export interface ResolveInvoiceWhatNextInput {
@@ -89,6 +108,10 @@ export interface ResolveInvoiceWhatNextInput {
   readonly stampingReadiness?: StampingReadiness | null;
   /** R9 — admin puede ir a resolver el bloqueo. */
   readonly canResolveStampingBlock?: boolean;
+  /** D1/D4 — sin dato (o `loading`/`error`) la rama 7 se comporta como antes. */
+  readonly sendRecipients?: InvoiceWhatNextSendRecipients | null;
+  /** D3 — `clients.update` (admin/gerente). */
+  readonly canEditClient?: boolean;
 }
 
 function deadlineLabel(deadlineYmd: string): string {
@@ -311,8 +334,33 @@ export function resolveInvoiceWhatNext(
 
   // 7 — enviar / cobrar
   if (invoice.status === "stamped") {
-    const needsSend = !invoice.dispatchSentAt;
+    const recipients = input.sendRecipients;
+    const knownNoRecipients =
+      recipients?.status === "ready" && recipients.count === 0;
+    // D9 — factura global sin destinatarios: no pide envío.
+    const sendNotRequired = knownNoRecipients && recipients.isGlobal;
+    const needsSend = !invoice.dispatchSentAt && !sendNotRequired;
     const needsCollect = invoice.balanceDue > 0.009;
+    const globalNote = sendNotRequired ? copy.globalNoSendNote : null;
+
+    // D1–D3 — sin destinatarios: no proponer un envío que el panel bloquea.
+    if (needsSend && knownNoRecipients) {
+      const canEditClient = Boolean(input.canEditClient);
+      const clientId = recipients.clientId;
+      const canOpen = canEditClient && Boolean(clientId) && input.canExecute;
+      return {
+        kind: "send_no_recipients",
+        tone: "warning",
+        title: copy.noRecipientsTitle,
+        body: copy.noRecipientsBody,
+        action: canOpen ? "open_client" : "none",
+        ctaLabel: canOpen ? copy.noRecipientsCta : null,
+        ownerHint: canOpen ? null : copy.noRecipientsOwnerHint,
+        clientId,
+        secondaryLinkLabel:
+          !canOpen && clientId ? copy.noRecipientsViewClient : null,
+      };
+    }
 
     if (needsSend) {
       return {
@@ -341,6 +389,20 @@ export function resolveInvoiceWhatNext(
         body,
         action: input.canExecute ? "register_payment" : "none",
         ctaLabel: input.canExecute ? copy.collectCta : null,
+        note: globalNote,
+      };
+    }
+
+    // D9 — global sin destinatarios y sin saldo: sin pendientes, con la línea.
+    if (globalNote) {
+      return {
+        kind: "none",
+        tone: "info",
+        title: copy.noneTitle,
+        body: copy.noneBody,
+        action: "none",
+        ctaLabel: null,
+        note: globalNote,
       };
     }
   }

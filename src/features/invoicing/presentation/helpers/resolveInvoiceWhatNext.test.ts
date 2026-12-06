@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Invoice } from "@features/invoicing/domain";
-import { resolveInvoiceWhatNext } from "./resolveInvoiceWhatNext";
+import {
+  resolveInvoiceWhatNext,
+  type InvoiceWhatNextSendRecipients,
+} from "./resolveInvoiceWhatNext";
+import { invoicingCopy } from "../copy/invoicingCopy";
 
 function baseInvoice(overrides: Partial<Invoice> = {}): Invoice {
   return {
@@ -346,5 +350,129 @@ describe("resolveInvoiceWhatNext", () => {
     });
     expect(next.action).toBe("stamp");
     expect(next.stampWarning).toBe(true);
+  });
+});
+
+describe("resolveInvoiceWhatNext · sin destinatarios (pedido enviar-cliente-sin-destinatarios)", () => {
+  const wn = invoicingCopy.detail.whatNext;
+  const ready = (
+    count: number,
+    isGlobal = false,
+  ): InvoiceWhatNextSendRecipients => ({
+    status: "ready",
+    count,
+    isGlobal,
+    clientId: "client-1",
+  });
+
+  it("D1/D2/D3 gerente: 0 destinatarios → ámbar «Falta a quién enviar» con CTA a la ficha", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice(),
+      sendRecipients: ready(0),
+      canEditClient: true,
+    });
+    expect(next.kind).toBe("send_no_recipients");
+    expect(next.tone).toBe("warning");
+    expect(next.title).toBe(wn.noRecipientsTitle);
+    expect(next.action).toBe("open_client");
+    expect(next.ctaLabel).toBe(wn.noRecipientsCta);
+    expect(next.clientId).toBe("client-1");
+    expect(next.ownerHint).toBeNull();
+    expect(next.secondaryLinkLabel).toBeNull();
+  });
+
+  it("D3 contador: sin botón primario, ownerHint y enlace «Ver ficha del cliente»", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      canAdminManagerFiscal: false,
+      invoice: baseInvoice(),
+      sendRecipients: ready(0),
+      canEditClient: false,
+    });
+    expect(next.kind).toBe("send_no_recipients");
+    expect(next.action).toBe("none");
+    expect(next.ctaLabel).toBeNull();
+    expect(next.ownerHint).toBe(wn.noRecipientsOwnerHint);
+    expect(next.secondaryLinkLabel).toBe(wn.noRecipientsViewClient);
+  });
+
+  it("con ≥1 destinatario el Qué sigue es el de hoy", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice(),
+      sendRecipients: ready(2),
+      canEditClient: true,
+    });
+    expect(next.kind).toBe("send");
+    expect(next.action).toBe("send");
+  });
+
+  it("D4: cargando o con error se muestra «Enviar al cliente» como hoy", () => {
+    for (const status of ["loading", "error"] as const) {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        invoice: baseInvoice(),
+        sendRecipients: { status, count: 0, isGlobal: false, clientId: null },
+        canEditClient: true,
+      });
+      expect(next.kind, status).toBe("send");
+    }
+  });
+
+  it("prioridad: PUE por vencer (5b) gana al estado sin destinatarios", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({
+        pueCollection: { phase: "approaching", deadline: "2026-11-30", daysRemaining: 2 },
+      }),
+      sendRecipients: ready(0),
+      canEditClient: true,
+    });
+    expect(next.kind).toBe("pue_approaching_collect");
+  });
+
+  it("ya enviada: no muestra el ámbar aunque no haya destinatarios", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({ dispatchSentAt: "2026-11-02T10:00:00.000Z" }),
+      sendRecipients: ready(0),
+      canEditClient: true,
+    });
+    expect(next.kind).toBe("register_payment");
+  });
+
+  it("D9 factura global sin destinatarios con saldo → Registrar cobro + línea «Sin envío por correo»", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({ receiverRfc: "XAXX010101000", receiverName: "PUBLICO EN GENERAL" }),
+      sendRecipients: ready(0, true),
+      canEditClient: true,
+    });
+    expect(next.kind).toBe("register_payment");
+    expect(next.tone).toBe("default");
+    expect(next.note).toBe(wn.globalNoSendNote);
+  });
+
+  it("D9 factura global sin destinatarios y sin saldo → sin pendientes con la línea", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({ balanceDue: 0, totalPaid: 116 }),
+      sendRecipients: ready(0, true),
+      canEditClient: true,
+    });
+    expect(next.kind).toBe("none");
+    expect(next.note).toBe(wn.globalNoSendNote);
+  });
+
+  it("D9 factura global con destinatarios → «Enviar al cliente» normal", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice(),
+      sendRecipients: ready(1, true),
+      canEditClient: true,
+    });
+    expect(next.kind).toBe("send");
+    expect(next.note ?? null).toBeNull();
   });
 });

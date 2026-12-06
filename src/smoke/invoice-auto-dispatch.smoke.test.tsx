@@ -123,6 +123,12 @@ vi.mock("@features/invoicing/application", () => ({
     isLoading: false,
     isError: false,
   }),
+  // Pedido enviar-cliente-sin-destinatarios: el detalle consulta destinatarios.
+  useInvoiceSendRecipients: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 vi.mock("@shared/permissions", () => ({

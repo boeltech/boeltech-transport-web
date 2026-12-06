@@ -6,6 +6,7 @@ import {
 import {
   mapInvoice,
   mapInvoiceListItem,
+  mapInvoiceSendRecipients,
   mapSendInvoiceBatchResult,
   mapSendBatchPollResult,
   toApiCreateInvoice,
@@ -737,5 +738,22 @@ describe("mapSendBatchPollResult", () => {
         },
       ],
     });
+  });
+});
+
+describe("mapInvoiceSendRecipients · is_global_invoice (D9)", () => {
+  it("mapea is_global_invoice y lo deja en false si falta", () => {
+    expect(
+      mapInvoiceSendRecipients({
+        client_id: "c1",
+        client_name: "PUBLICO EN GENERAL",
+        recipients: [],
+        is_global_invoice: true,
+      }).isGlobalInvoice,
+    ).toBe(true);
+    expect(
+      mapInvoiceSendRecipients({ client_id: "c1", client_name: "X", recipients: [] })
+        .isGlobalInvoice,
+    ).toBe(false);
   });
 });

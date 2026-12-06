@@ -913,10 +913,12 @@ export function mapInvoiceSendRecipients(raw: unknown): InvoiceSendRecipients {
     client_id: string;
     client_name: string;
     recipients?: ApiInvoiceSendRecipient[];
+    is_global_invoice?: boolean;
   };
   return {
     clientId: data.client_id,
     clientName: data.client_name,
+    isGlobalInvoice: data.is_global_invoice === true,
     recipients: (data.recipients ?? []).map((recipient) => ({
       key: recipient.key,
       kind: recipient.kind === "contact" ? "contact" : "billing_email",

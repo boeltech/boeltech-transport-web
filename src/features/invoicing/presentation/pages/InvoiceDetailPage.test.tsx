@@ -12,6 +12,7 @@ import { invoicingCopy } from "../copy/invoicingCopy";
 import { InvoiceDetailPage } from "./InvoiceDetailPage";
 
 const useInvoiceMock = vi.fn();
+const useInvoiceSendRecipientsMock = vi.fn();
 const refetchMock = vi.fn();
 const retryRepMock = vi.fn();
 const useStampingReadinessMock = vi.fn(() => ({
@@ -56,6 +57,8 @@ vi.mock("@features/invoicing/application", () => ({
   useDownloadInvoiceXml: () => ({ mutate: vi.fn(), isPending: false }),
   useStampingReadiness: (...args: unknown[]) =>
     useStampingReadinessMock(...args),
+  useInvoiceSendRecipients: (...args: unknown[]) =>
+    useInvoiceSendRecipientsMock(...args),
 }));
 
 vi.mock("@features/finance/presentation/components/StampingReadinessAlert", () => ({
@@ -252,6 +255,7 @@ describe("InvoiceDetailPage", () => {
         resource === "finance" && action === "read",
     );
     refetchMock.mockResolvedValue(undefined);
+    useInvoiceSendRecipientsMock.mockReturnValue({ data: undefined, isError: false });
     useTripMock.mockReturnValue({ data: undefined });
     useStampingReadinessMock.mockReturnValue({
       data: {
@@ -1596,5 +1600,85 @@ describe("InvoiceDetailPage", () => {
     await user.click(screen.getByRole("button", { name: /Reintentar/i }));
 
     expect(refetchMock).toHaveBeenCalled();
+  });
+
+  describe("Qué sigue sin destinatarios (pedido enviar-cliente-sin-destinatarios)", () => {
+    const noRecipients = {
+      data: {
+        clientId: "client-1",
+        clientName: "PUBLICO EN GENERAL",
+        recipients: [],
+        isGlobalInvoice: false,
+      },
+      isError: false,
+    };
+
+    it("gerente: ámbar «Falta a quién enviar» con botón a la ficha", () => {
+      mockUseRole.mockReturnValue("manager");
+      mockHasPermission.mockImplementation(
+        (resource?: string, action?: string) =>
+          (resource === "finance" && action === "read") ||
+          (resource === "invoices" && action === "execute") ||
+          (resource === "clients" && action === "update"),
+      );
+      useInvoiceSendRecipientsMock.mockReturnValue(noRecipients);
+      useInvoiceMock.mockReturnValue({
+        data: buildInvoice({ status: "stamped" }),
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: refetchMock,
+      });
+
+      renderPage();
+
+      expect(
+        screen.getByText(invoicingCopy.detail.whatNext.noRecipientsTitle),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(invoicingCopy.detail.whatNext.sendTitle),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", {
+          name: invoicingCopy.detail.whatNext.noRecipientsCta,
+        }),
+      ).toBeInTheDocument();
+    });
+
+    it("contador: sin botón primario, aviso de quién lo agrega y enlace a la ficha", () => {
+      mockUseRole.mockReturnValue("accountant");
+      mockHasPermission.mockImplementation(
+        (resource?: string, action?: string) =>
+          (resource === "finance" && action === "read") ||
+          (resource === "invoices" && action === "execute"),
+      );
+      useInvoiceSendRecipientsMock.mockReturnValue(noRecipients);
+      useInvoiceMock.mockReturnValue({
+        data: buildInvoice({ status: "stamped" }),
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: refetchMock,
+      });
+
+      renderPage();
+
+      expect(
+        screen.getByText(invoicingCopy.detail.whatNext.noRecipientsTitle),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", {
+          name: invoicingCopy.detail.whatNext.noRecipientsCta,
+        }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByText(invoicingCopy.detail.whatNext.noRecipientsOwnerHint),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", {
+          name: invoicingCopy.detail.whatNext.noRecipientsViewClient,
+        }),
+      ).toHaveAttribute("href", "/clients/client-1");
+    });
   });
 });

@@ -26,6 +26,7 @@ import {
   useDownloadCancellationReceipt,
   downloadCancellationReceiptFile,
   useStampingReadiness,
+  useInvoiceSendRecipients,
 } from "@features/invoicing/application";
 import { StampingReadinessAlert } from "@features/finance/presentation/components/StampingReadinessAlert";
 import {
@@ -58,6 +59,7 @@ import { invoicingCopy } from "../copy/invoicingCopy";
 import {
   resolveInvoiceWhatNext,
   type InvoiceWhatNextAction,
+  type InvoiceWhatNextSendRecipients,
 } from "../helpers/resolveInvoiceWhatNext";
 import {
   portalPaymentStatusBadgeVariant,
@@ -172,6 +174,34 @@ export function InvoiceDetailPage() {
       Boolean(invoice) &&
       invoice?.status === "draft",
   });
+
+  /** D1/D4/D5 — destinatarios para decidir la rama «enviar» del Qué sigue. */
+  const canEditClient = hasPermission("clients", "update");
+  const sendRecipientsEnabled = Boolean(
+    !isClientPortal &&
+      canExecuteInvoice &&
+      invoice &&
+      invoice.status === "stamped" &&
+      !invoice.dispatchSentAt,
+  );
+  const sendRecipientsQuery = useInvoiceSendRecipients(
+    invoice?.id ?? "",
+    sendRecipientsEnabled,
+    { alwaysFresh: true },
+  );
+  const sendRecipientsForWhatNext: InvoiceWhatNextSendRecipients | null =
+    !sendRecipientsEnabled
+      ? null
+      : sendRecipientsQuery.isError
+        ? { status: "error", count: 0, isGlobal: false, clientId: null }
+        : !sendRecipientsQuery.data
+          ? { status: "loading", count: 0, isGlobal: false, clientId: null }
+          : {
+              status: "ready",
+              count: sendRecipientsQuery.data.recipients.length,
+              isGlobal: sendRecipientsQuery.data.isGlobalInvoice,
+              clientId: sendRecipientsQuery.data.clientId,
+            };
 
   const linkedPrimaryTrip = invoice?.trips.find(
     (trip) => parseInvoiceBillingScope(trip.billingScope) === "primary_transport",
@@ -476,7 +506,15 @@ export function InvoiceDetailPage() {
         showSubstitutionCancelPendingSubstitute,
         stampingReadiness: stampingReadiness ?? null,
         canResolveStampingBlock: role === ROLES.ADMIN,
+        sendRecipients: sendRecipientsForWhatNext,
+        canEditClient,
       });
+
+  /** D3 — al abrir la ficha, regreso a esta factura por las migas. */
+  const clientLinkState = {
+    from: `/invoices/${invoice.id}`,
+    fromLabel: `${invoice.serie}-${invoice.folio}`,
+  };
 
   const handleWhatNextAction = (action: InvoiceWhatNextAction) => {
     switch (action) {
@@ -530,6 +568,11 @@ export function InvoiceDetailPage() {
         break;
       case "send":
         setOpenSendRequestKey((k) => k + 1);
+        break;
+      case "open_client":
+        if (whatNext?.clientId) {
+          navigate(`/clients/${whatNext.clientId}`, { state: clientLinkState });
+        }
         break;
       case "download_receipt":
         downloadReceipt(invoice.id);
@@ -607,13 +650,16 @@ export function InvoiceDetailPage() {
   const alerts =
     isClientPortal
       ? portalAlerts ?? undefined
-      : !isClientPortal && whatNext && whatNext.kind !== "none"
+      : !isClientPortal &&
+          whatNext &&
+          (whatNext.kind !== "none" || Boolean(whatNext.note))
         ? (
             <div className="space-y-2">
               <InvoiceWhatNextAlert
                 whatNext={whatNext}
                 busy={consultingPac || consultingSat || downloadingReceipt}
                 onAction={handleWhatNextAction}
+                clientLinkState={clientLinkState}
               />
               {whatNext.stampWarning && stampingReadiness ? (
                 <StampingReadinessAlert

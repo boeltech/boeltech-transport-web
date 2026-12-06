@@ -576,12 +576,24 @@ export function useResumeSubstitutionCancel(
 export function useInvoiceSendRecipients(
   invoiceId: string,
   enabled = true,
+  options?: {
+    /**
+     * D5 (pedido enviar-cliente-sin-destinatarios): el detalle vuelve a
+     * consultar al montar y al recuperar el foco, para reflejar el correo
+     * recién agregado en la ficha.
+     */
+    alwaysFresh?: boolean;
+  },
 ) {
+  const alwaysFresh = options?.alwaysFresh === true;
   return useQuery({
     queryKey: invoiceQueryKeys.sendRecipients(invoiceId),
     queryFn: () => invoicingApi.getSendRecipients(invoiceId),
     enabled: enabled && Boolean(invoiceId),
     staleTime: 30_000,
+    ...(alwaysFresh
+      ? { refetchOnMount: "always" as const, refetchOnWindowFocus: "always" as const }
+      : {}),
   });
 }
 

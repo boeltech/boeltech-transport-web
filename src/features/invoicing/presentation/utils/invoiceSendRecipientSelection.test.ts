@@ -9,6 +9,7 @@ describe("invoiceSendRecipientSelection", () => {
   const payload = {
     clientId: "client-1",
     clientName: "Cliente Demo",
+    isGlobalInvoice: false,
     recipients: [
       {
         key: "billing_email",

@@ -386,7 +386,7 @@ export const invoicingCopy = {
       retry: "Reintentar",
       loadError: "No se pudieron cargar los destinatarios.",
       noRecipients:
-        "Sin destinatarios elegibles. Agrega correo de facturación o contactos que reciban facturas en el cliente:",
+        "El cliente no tiene correo de facturación ni contactos que reciban facturas. Agrégalos en su ficha:",
       clientLink: "Ir a la ficha del cliente",
       zeroSelected: "Marca al menos un destinatario antes de enviar.",
       recipientsSelected: (selected: number) =>
@@ -421,7 +421,7 @@ export const invoicingCopy = {
       retry: "Reintentar",
       loadError: "No se pudieron cargar los destinatarios.",
       noRecipients:
-        "Sin destinatarios elegibles. Agrega correo de facturación o contactos que reciban facturas en el cliente:",
+        "El cliente no tiene correo de facturación ni contactos que reciban facturas. Agrégalos en su ficha:",
       clientLink: "Ir a la ficha del cliente",
       zeroSelected: "Marca al menos un destinatario antes de enviar.",
       recipientsSelected: (selected: number) =>
@@ -688,6 +688,16 @@ export const invoicingCopy = {
       sendTitle: "Qué sigue · Enviar al cliente",
       sendBody: "PDF y XML listos para enviar por correo.",
       sendCta: "Enviar al cliente",
+      /** D2/D3 — cliente sin destinatarios (pedido enviar-cliente-sin-destinatarios). */
+      noRecipientsTitle: "Qué sigue · Falta a quién enviar",
+      noRecipientsBody:
+        "El cliente no tiene correo de facturación ni contactos que reciban facturas. Agrégalo en su ficha para poder enviar la factura.",
+      noRecipientsCta: "Agregar correo en la ficha",
+      noRecipientsOwnerHint:
+        "Lo agrega un gerente o administrador en la ficha del cliente.",
+      noRecipientsViewClient: "Ver ficha del cliente",
+      /** D9 — factura global a público en general sin destinatarios. */
+      globalNoSendNote: "Sin envío por correo · factura a público en general",
       collectTitle: "Qué sigue · Registrar cobro",
       collectPpdBody: (amount: string) =>
         `Por cobrar ${amount}. Al registrarlo se timbra el comprobante de pago.`,
