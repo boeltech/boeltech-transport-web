@@ -475,7 +475,7 @@ describe("TemplateAssignmentBatchSheet", () => {
     await user.click(screen.getByRole("button", { name: "29" }));
 
     expect(
-      await screen.findByText(/Esta vigencia no cubre el período del pago/i),
+      await screen.findByText(/Estas fechas no cubren el período del pago/i),
     ).toBeInTheDocument();
   });
 });

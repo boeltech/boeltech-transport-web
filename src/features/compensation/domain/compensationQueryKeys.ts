@@ -7,6 +7,8 @@ export const compensationQueryKeys = {
     [...compensationQueryKeys.templates(), "detail", id] as const,
   templateVersions: (id: string) =>
     [...compensationQueryKeys.templates(), "versions", id] as const,
+  templateDeactivationImpact: (id: string, on: string) =>
+    [...compensationQueryKeys.templates(), "deactivation-impact", id, on] as const,
   templateActivity: (id: string, params?: Record<string, unknown>) =>
     [...compensationQueryKeys.templates(), "activity", id, params] as const,
   corridors: () => [...compensationQueryKeys.all, "corridors"] as const,

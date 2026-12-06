@@ -48,6 +48,8 @@ import { compensationCopy } from "../copy/compensationCopy";
 import { getCompensationLifecycleErrorMessage } from "../utils/compensationLifecycleErrors";
 import { getTemplateUsageStatus } from "../utils/getTemplateCompleteness";
 import { getTemplateDisplayStatus } from "../utils/getTemplateDisplayStatus";
+import { templateDeleteBlockedText } from "../utils/templateDeleteBlocked";
+import { DeactivateTariffDialog } from "./tariff-change/DeactivateTariffDialog";
 
 const copy = compensationCopy.templateActions;
 const hubCopy = compensationCopy.hub;
@@ -143,6 +145,8 @@ export function CompensationTemplateActions({
   const canCreateVersion =
     canUpdate && template.status === "active" && !draftVersion && !familyHasDraft;
   const canDeactivate = canUpdate && template.status === "active";
+  // D13: con el dato de F5, «Eliminar» solo aparece si de verdad se puede.
+  const deleteBlockedText = templateDeleteBlockedText(template);
   const canActivateFromMenu = canUpdate && canActivateRole && isInactive;
 
   const activeVersion = resolveFamilyActiveVersion(template, familyActiveVersion);
@@ -202,9 +206,16 @@ export function CompensationTemplateActions({
   const lifecycleGroup: ReactNode[] = [];
   if (canDeactivate) {
     lifecycleGroup.push(
-      <DropdownMenuItem key="deactivate" onSelect={() => setDialog("deactivate")}>
-        <PauseCircle className="mr-2 h-4 w-4" />
-        {copy.deactivate}
+      <DropdownMenuItem key="deactivate" onSelect={() => setDialog("deactivate")} className="items-start">
+        <PauseCircle className="mr-2 mt-0.5 h-4 w-4 shrink-0" />
+        <span className="flex flex-col">
+          <span>{copy.deactivate}</span>
+          {deleteBlockedText ? (
+            <span className="text-xs text-muted-foreground" data-testid="template-delete-blocked-reason">
+              {deleteBlockedText}
+            </span>
+          ) : null}
+        </span>
       </DropdownMenuItem>,
     );
   }
@@ -217,7 +228,7 @@ export function CompensationTemplateActions({
     );
   }
 
-  const deleteGroup: ReactNode[] = canDelete
+  const deleteGroup: ReactNode[] = canDelete && template.deletable !== false
     ? [
         <DropdownMenuItem
           key="delete"
@@ -398,33 +409,15 @@ export function CompensationTemplateActions({
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog
-        open={dialog === "deactivate"}
-        onOpenChange={(open) => !open && closeDialog()}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{copy.deactivateDialog.title}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {copy.deactivateDialog.description}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{copy.deactivateDialog.cancel}</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={isPending}
-              onClick={(event) => {
-                event.preventDefault();
-                void handleDeactivate();
-              }}
-            >
-              {deactivateMutation.isPending
-                ? copy.deactivateDialog.pending
-                : copy.deactivateDialog.confirm}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {dialog === "deactivate" ? (
+        <DeactivateTariffDialog
+          template={template}
+          open
+          onOpenChange={(open) => !open && closeDialog()}
+          onConfirm={() => void handleDeactivate()}
+          pending={deactivateMutation.isPending}
+        />
+      ) : null}
 
       <AlertDialog
         open={dialog === "createVersion"}

@@ -22,6 +22,7 @@ import type {
   ReplaceTemplateConfigurationPayload,
   RouteCorridorTariff,
   TemplateAssignment,
+  TemplateDeactivationImpact,
   TemplateDeduction,
   UpdateCompensationTemplatePayload,
   UpdateTemplateAssignmentPayload,
@@ -32,6 +33,7 @@ import {
   mapBatchPreviewFromApi,
   mapBatchResultFromApi,
   mapCorridorFromApi,
+  mapDeactivationImpactFromApi,
   mapFixedAllowanceOverrideFromApi,
   mapFrequentCityPairFromApi,
   mapTemplateEventFromApi,
@@ -40,6 +42,7 @@ import {
   type ApiBatchAssignmentResultCamel,
   type ApiCompensationTemplateCamel,
   type ApiCompensationTemplateEventCamel,
+  type ApiTemplateDeactivationImpactCamel,
   type ApiFixedAllowanceOverrideCamel,
   type ApiFrequentCityPairCamel,
   type ApiRouteCorridorTariffCamel,
@@ -234,6 +237,16 @@ export const compensationApi = {
     );
     const { data } = mapSingleResponse(response);
     return mapTemplateFromApi(data);
+  },
+
+  /** Quién se queda sin tarifa si se desactiva en `on` (addendum ADR-0085 F5, PRD D14). */
+  getDeactivationImpact: async (id: string, on: string): Promise<TemplateDeactivationImpact> => {
+    const response = await apiClient.get<ApiSingleResponse<ApiTemplateDeactivationImpactCamel>>(
+      `${BASE}/templates/${id}/deactivation-impact`,
+      { params: { on } },
+    );
+    const { data } = mapSingleResponse(response);
+    return mapDeactivationImpactFromApi(data);
   },
 
   createTemplate: async (

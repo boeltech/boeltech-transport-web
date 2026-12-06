@@ -16,7 +16,7 @@ describe("compensationCopy — F1 tres bolsillos (pago fijo de tarifa)", () => {
     expect(compensationCopy.builder.inspectorAllowancesHint).toMatch(
       /no divide el monto/i,
     );
-    expect(compensationCopy.sheet.allowancePeriodHint).toMatch(/ritmo del acuerdo/i);
+    expect(compensationCopy.sheet.allowancePeriodHint).toMatch(/ritmo de la tarifa/i);
     expect(compensationCopy.sheet.allowancePeriodHint).toMatch(/1× por pago/i);
     expect(compensationCopy.sheet.allowancePeriodHint).toMatch(
       /no se divide por días/i,

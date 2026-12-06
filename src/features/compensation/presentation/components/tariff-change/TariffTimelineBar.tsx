@@ -1,5 +1,5 @@
 import { cn } from "@shared/lib/utils/cn";
-import { formatDayShort } from "../../utils/payRunFormat";
+import { formatTariffDay, tariffDayNumber } from "../../utils/tariffDates";
 
 export interface TariffTimelineItem {
   readonly key: string;
@@ -10,14 +10,9 @@ export interface TariffTimelineItem {
   readonly emphasis?: boolean;
 }
 
-function dayNumber(iso: string): number {
-  const [y, m, d] = iso.slice(0, 10).split("-").map(Number) as [number, number, number];
-  return Date.UTC(y, m - 1, d) / 86_400_000;
-}
-
 /**
- * Línea de tiempo horizontal de tramos de tarifa (VP-8). Armada con primitivas; en V4
- * se decide si sube al DS (`propose-ds` menor, `vis-eleccion.md` §E).
+ * Línea de tiempo horizontal de tramos de tarifa (VP-8). Se usa en el panel de la corrida,
+ * en «Cambiar de tarifa» y en Operadores; local al módulo (V4 P2-3).
  */
 export function TariffTimelineBar({
   items,
@@ -30,13 +25,13 @@ export function TariffTimelineBar({
   rangeEnd: string;
   emptyLabel: string;
 }) {
-  const start = dayNumber(rangeStart);
-  const end = dayNumber(rangeEnd) + 1;
+  const start = tariffDayNumber(rangeStart);
+  const end = tariffDayNumber(rangeEnd) + 1;
   const span = Math.max(end - start, 1);
   const visible = items
     .map((item) => {
-      const from = Math.max(dayNumber(item.from), start);
-      const to = Math.min(item.to ? dayNumber(item.to) + 1 : end, end);
+      const from = Math.max(tariffDayNumber(item.from), start);
+      const to = Math.min(item.to ? tariffDayNumber(item.to) + 1 : end, end);
       return { ...item, left: (from - start) / span, width: (to - from) / span };
     })
     .filter((item) => item.width > 0);
@@ -66,8 +61,8 @@ export function TariffTimelineBar({
         ))}
       </div>
       <div className="flex justify-between text-xs text-muted-foreground">
-        <span>{formatDayShort(rangeStart)}</span>
-        <span>{formatDayShort(rangeEnd)}</span>
+        <span>{formatTariffDay(rangeStart)}</span>
+        <span>{formatTariffDay(rangeEnd)}</span>
       </div>
     </div>
   );

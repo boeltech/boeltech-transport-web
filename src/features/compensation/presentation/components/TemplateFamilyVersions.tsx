@@ -18,6 +18,7 @@ import {
   TemplateSummaryCell,
 } from "./CompensationTemplateListCells";
 import { CompensationTemplateActions } from "./CompensationTemplateActions";
+import { useOpenTariff } from "../hooks/useOpenTariff";
 
 const copy = compensationCopy.templates;
 const familyCopy = copy.family;
@@ -70,12 +71,11 @@ interface FamilyVersionsProps {
 function VersionNameButton({
   version,
   rowName,
-  onOpenOperators,
 }: {
   version: CompensationTemplate;
   rowName: string;
-  onOpenOperators: (templateId: string) => void;
 }) {
+  const openTariff = useOpenTariff();
   const dimmed = isTemplateDimmed(version);
   return (
     <button
@@ -88,7 +88,7 @@ function VersionNameButton({
       data-template-focus-id={version.id}
       onClick={(event) => {
         event.stopPropagation();
-        onOpenOperators(version.id);
+        openTariff(version.id);
       }}
     >
       <span className={cn("shrink-0 font-medium", dimmed && "text-muted-foreground")}>
@@ -166,6 +166,7 @@ export function TemplateFamilyVersionRows({
   onOpenOperators,
   onDeleted,
 }: FamilyVersionsProps) {
+  const openTariff = useOpenTariff();
   const family = useFamilyVersions(row);
 
   return (
@@ -190,7 +191,7 @@ export function TemplateFamilyVersionRows({
           <TableRow
             key={version.id}
             className="cursor-pointer bg-muted/40 hover:bg-muted/60"
-            onClick={() => onOpenOperators(version.id)}
+            onClick={() => openTariff(version.id)}
             data-testid="template-family-version-row"
           >
             <TableCell className="max-w-64">
@@ -198,7 +199,6 @@ export function TemplateFamilyVersionRows({
                 <VersionNameButton
                   version={version}
                   rowName={row.name}
-                  onOpenOperators={onOpenOperators}
                 />
               </div>
             </TableCell>
@@ -239,6 +239,7 @@ export function TemplateFamilyVersionCards({
   onOpenOperators,
   onDeleted,
 }: Omit<FamilyVersionsProps, "branchNameMap">) {
+  const openTariff = useOpenTariff();
   const family = useFamilyVersions(row);
 
   return (
@@ -262,7 +263,7 @@ export function TemplateFamilyVersionCards({
           <div
             key={version.id}
             className="relative cursor-pointer space-y-2 rounded-lg border bg-muted/40 p-3 transition-colors hover:bg-muted/60"
-            onClick={() => onOpenOperators(version.id)}
+            onClick={() => openTariff(version.id)}
             data-testid="template-family-version-card"
           >
             <div className="flex items-start justify-between gap-2 pr-9">
@@ -270,7 +271,6 @@ export function TemplateFamilyVersionCards({
                 <VersionNameButton
                   version={version}
                   rowName={row.name}
-                  onOpenOperators={onOpenOperators}
                 />
                 <TemplateStatusCell template={version} />
               </div>

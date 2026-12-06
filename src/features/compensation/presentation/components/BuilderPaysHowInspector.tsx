@@ -12,6 +12,7 @@ import {
 } from "../utils/simulateCompensation";
 import { compensationCopy } from "../copy/compensationCopy";
 import { BuilderHistoryPanel } from "./BuilderHistoryPanel";
+import { tariffCopy } from "../copy/tariffCopy";
 
 const copy = compensationCopy.builder;
 
@@ -104,6 +105,12 @@ export function BuilderPaysHowInspector({
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold leading-6">{copy.paysHowTitle}</h2>
             <p className="mt-0.5 text-[13px] text-muted-foreground">{copy.paysHowSubtitle}</p>
+            {/* D16 (a): quién la usa, para editar sabiendo a quién afecta. */}
+            <p className="mt-1 text-[13px] font-medium" data-testid="builder-used-by">
+              {template.activeAssignmentsCount > 0
+                ? tariffCopy.builder.usedBy(template.activeAssignmentsCount)
+                : tariffCopy.usage.noOperators}
+            </p>
           </div>
           <Button
             type="button"

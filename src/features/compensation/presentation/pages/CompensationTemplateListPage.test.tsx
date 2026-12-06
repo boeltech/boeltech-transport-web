@@ -237,16 +237,13 @@ describe("CompensationTemplateListPage", () => {
     expect(screen.queryByRole("link", { name: /^Editar$/i })).not.toBeInTheDocument();
   });
 
-  it("clic en la fila abre el panel de Operadores de esa versión", async () => {
+  it("clic en la fila abre la ficha de esa versión (F8 CA-9)", async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByText("Local sin pago por viaje"));
+    await user.click(screen.getByRole("button", { name: /^Abrir la tarifa Esquema local/ }));
 
-    expect(currentParams()).toEqual({ operators: "tpl-2" });
-    expect(
-      await screen.findByRole("heading", { name: /Operadores — Esquema local/i }),
-    ).toBeInTheDocument();
+    expect(mockNavigate).toHaveBeenCalledWith("/finance/operator-payments/tariffs/tpl-2");
   });
 
   it("D12/CA21: ?status=inactive se rotula «Reemplazadas o desactivadas» y filtra inactive sin motivo", async () => {
@@ -468,7 +465,7 @@ describe("CompensationTemplateListPage", () => {
       const toggle = screen.getByTestId("template-family-toggle");
       expect(toggle).toHaveAttribute("aria-expanded", "true");
       const subRowName = screen.getByRole("button", {
-        name: "Abrir operadores de Operador foráneo v1",
+        name: "Abrir la tarifa Operador foráneo v1",
       });
 
       await user.keyboard("{Escape}");
@@ -494,7 +491,7 @@ describe("CompensationTemplateListPage", () => {
 
       await waitFor(() =>
         expect(
-          screen.getByRole("button", { name: "Abrir operadores de Operador foráneo v2" }),
+          screen.getByRole("button", { name: "Abrir la tarifa Operador foráneo v2" }),
         ).toHaveFocus(),
       );
     });

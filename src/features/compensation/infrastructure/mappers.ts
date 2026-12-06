@@ -35,6 +35,7 @@ import type {
   PeriodMismatchItem,
   RouteCorridorTariff,
   TemplateAssignment,
+  TemplateDeactivationImpact,
   TemplateDeduction,
   TemplateFixedAllowance,
 } from "../domain/entities";
@@ -124,6 +125,10 @@ export interface ApiCompensationTemplateRaw {
   corridors: ApiRouteCorridorTariffRaw[];
   active_assignments_count?: number;
   scheduled_assignments_count?: number;
+  settlements_count?: number;
+  assignments_count?: number;
+  deletable?: boolean;
+  delete_blocked_reason?: string | null;
   family?: ApiCompensationTemplateFamilySummaryRaw;
   created_at?: string;
   updated_at?: string;
@@ -315,6 +320,60 @@ function mapVersionLifecycleFields(fields: {
   };
 }
 
+/** Uso de la tarifa (F5): solo se copian los campos que la API envía. */
+function mapUsageFields(fields: {
+  settlementsCount?: number;
+  assignmentsCount?: number;
+  deletable?: boolean;
+  deleteBlockedReason?: string | null;
+}): Pick<CompensationTemplate, "settlementsCount" | "assignmentsCount" | "deletable" | "deleteBlockedReason"> {
+  const reason = fields.deleteBlockedReason;
+  return {
+    ...(fields.settlementsCount !== undefined ? { settlementsCount: Number(fields.settlementsCount) } : {}),
+    ...(fields.assignmentsCount !== undefined ? { assignmentsCount: Number(fields.assignmentsCount) } : {}),
+    ...(fields.deletable !== undefined ? { deletable: Boolean(fields.deletable) } : {}),
+    ...(reason !== undefined
+      ? {
+          deleteBlockedReason:
+            reason === "used_in_settlements" || reason === "has_assignments" ? reason : null,
+        }
+      : {}),
+  };
+}
+
+export interface ApiTemplateDeactivationImpactCamel {
+  templateId: string;
+  on: string;
+  active: ApiTemplateDeactivationImpactAssignmentCamel[];
+  scheduled: ApiTemplateDeactivationImpactAssignmentCamel[];
+}
+
+interface ApiTemplateDeactivationImpactAssignmentCamel {
+  assignmentId: string;
+  employeeId: string;
+  employeeFullName?: string | null;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+}
+
+export function mapDeactivationImpactFromApi(
+  raw: ApiTemplateDeactivationImpactCamel,
+): TemplateDeactivationImpact {
+  const row = (a: ApiTemplateDeactivationImpactAssignmentCamel) => ({
+    assignmentId: a.assignmentId,
+    employeeId: a.employeeId,
+    employeeFullName: a.employeeFullName ?? null,
+    effectiveFrom: a.effectiveFrom,
+    effectiveTo: a.effectiveTo ?? null,
+  });
+  return {
+    templateId: raw.templateId,
+    on: raw.on,
+    active: (raw.active ?? []).map(row),
+    scheduled: (raw.scheduled ?? []).map(row),
+  };
+}
+
 function mapVersionRef(
   raw: ApiCompensationTemplateVersionRef | null | undefined,
 ): CompensationTemplateVersionRef | null {
@@ -357,6 +416,12 @@ export function mapTemplate(raw: ApiCompensationTemplateRaw): CompensationTempla
     corridors: (raw.corridors ?? []).map(mapCorridor),
     activeAssignmentsCount: raw.active_assignments_count ?? 0,
     scheduledAssignmentsCount: raw.scheduled_assignments_count,
+    ...mapUsageFields({
+      settlementsCount: raw.settlements_count,
+      assignmentsCount: raw.assignments_count,
+      deletable: raw.deletable,
+      deleteBlockedReason: raw.delete_blocked_reason,
+    }),
     ...(raw.family ? { family: mapFamilySummary(raw.family) } : {}),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
@@ -497,6 +562,10 @@ export interface ApiCompensationTemplateCamel {
   corridors: ApiRouteCorridorTariffCamel[];
   activeAssignmentsCount?: number;
   scheduledAssignmentsCount?: number;
+  settlementsCount?: number;
+  assignmentsCount?: number;
+  deletable?: boolean;
+  deleteBlockedReason?: string | null;
   family?: ApiCompensationTemplateFamilySummaryCamel;
   createdAt?: string;
   updatedAt?: string;
@@ -732,6 +801,7 @@ export function mapTemplateFromApi(raw: ApiCompensationTemplateCamel): Compensat
     corridors: (raw.corridors ?? []).map(mapCorridorFromApi),
     activeAssignmentsCount: raw.activeAssignmentsCount ?? 0,
     scheduledAssignmentsCount: raw.scheduledAssignmentsCount,
+    ...mapUsageFields(raw),
     ...(raw.family ? { family: mapFamilySummaryFromApi(raw.family) } : {}),
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,

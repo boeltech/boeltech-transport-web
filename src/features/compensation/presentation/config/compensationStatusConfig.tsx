@@ -50,7 +50,7 @@ export const COMPENSATION_ACTIVE_STATUS_CONFIG: Record<
   inactive: createStatusConfig("neutral", {
     label: copy.inactive,
     icon: MinusCircle,
-    description: "Inactivo o fuera de vigencia",
+    description: "Inactiva o fuera de sus fechas",
     tone: "soft",
   }),
 };

@@ -291,6 +291,24 @@ export function compensationTemplateDetailPath(id: string): string {
   return compensationTemplateOperatorsPath(id);
 }
 
+/** Ficha de la tarifa (addendum ADR-0085 F8, PRD D11). */
+export function compensationTemplateFichaPath(templateId: string): string {
+  return `${COMPENSATION_TEMPLATES_PATH}/${templateId}`;
+}
+
+/**
+ * `/tariffs/:id` con query legada: `configure=true` va al builder y `assign` al lote de
+ * la lista. Sin ellos es la ficha (`null`).
+ */
+export function resolveTariffDetailLegacyRedirect(templateId: string, search: string): string | null {
+  const normalized = search.startsWith("?") ? search.slice(1) : search;
+  const params = normalized ? new URLSearchParams(normalized) : new URLSearchParams();
+  if (params.get("configure") === "true") return compensationTemplateBuildPath(templateId);
+  const assignEmployee = params.get("assign")?.trim() || params.get("assignEmployee")?.trim();
+  if (assignEmployee) return compensationTemplateAssignPath(templateId, assignEmployee);
+  return null;
+}
+
 /** Builder de esquema (ADR-0091) — ruta propia full-screen. */
 export function compensationTemplateBuildPath(templateId: string): string {
   return `${COMPENSATION_TEMPLATES_PATH}/${templateId}/build`;

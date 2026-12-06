@@ -19,7 +19,7 @@ import {
 } from "@features/compensation/application/hooks";
 import { payRunCopy } from "../../copy/payRunCopy";
 import { formatDayShort } from "../../utils/payRunFormat";
-import { TariffTimelineBar } from "./TariffTimelineBar";
+import { TariffTimelineBar } from "@features/compensation/presentation/components/tariff-change/TariffTimelineBar";
 
 const copy = payRunCopy.changeTariff;
 

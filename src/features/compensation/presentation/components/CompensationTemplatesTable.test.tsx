@@ -11,7 +11,16 @@ import { compensationTemplateBuildPath } from "../../application/compensationRou
 const mockHasPermission = vi.fn();
 const mockUseTemplateVersions = vi.fn();
 
+const mockOpenTariff = vi.fn();
+vi.mock("../hooks/useOpenTariff", () => ({ useOpenTariff: () => mockOpenTariff }));
+
 vi.mock("../../application/hooks", () => ({
+  useTemplateDeactivationImpact: () => ({
+    data: { templateId: "x", on: "2026-12-06", active: [], scheduled: [] },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
   useTemplateVersions: (...args: unknown[]) => mockUseTemplateVersions(...args),
   useDeleteCompensationTemplate: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useActivateCompensationTemplate: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -193,7 +202,7 @@ describe("CompensationTemplatesTable — columna Estado (PRD D10)", () => {
   it("D11: reemplazada se atenúa", () => {
     renderTable([inactiveTemplate({ inactiveReason: "superseded" })]);
 
-    expect(screen.getByRole("button", { name: "Abrir operadores de Operador foráneo v2" })).toHaveClass(
+    expect(screen.getByRole("button", { name: "Abrir la tarifa Operador foráneo v2" })).toHaveClass(
       "text-muted-foreground",
     );
   });
@@ -311,27 +320,27 @@ describe("CompensationTemplatesTable — fila y acciones (PRD D1–D3)", () => {
     }
   });
 
-  it("CA3: clic en la fila abre el panel de esa versión", async () => {
+  it("CA3: clic en la fila abre la ficha de esa versión (F8 CA-9)", async () => {
     const user = userEvent.setup();
-    const { onOpenOperators } = renderTable(mixed());
+    renderTable(mixed());
 
     await user.click(within(bodyRows()[2]).getByText(copy.status.active));
 
-    expect(onOpenOperators).toHaveBeenCalledTimes(1);
-    expect(onOpenOperators).toHaveBeenCalledWith("tpl-active");
+    expect(mockOpenTariff).toHaveBeenCalledTimes(1);
+    expect(mockOpenTariff).toHaveBeenCalledWith("tpl-active");
   });
 
-  it("CA3: Tab llega al nombre y Enter abre el panel una sola vez", async () => {
+  it("CA3: Tab llega al nombre y Enter abre la ficha una sola vez", async () => {
     const user = userEvent.setup();
-    const { onOpenOperators } = renderTable([activeTemplate({ id: "tpl-active", name: "Tarifa activa" })]);
+    renderTable([activeTemplate({ id: "tpl-active", name: "Tarifa activa" })]);
 
-    const nameButton = screen.getByRole("button", { name: "Abrir operadores de Tarifa activa v1" });
+    const nameButton = screen.getByRole("button", { name: "Abrir la tarifa Tarifa activa v1" });
     await user.tab();
     expect(nameButton).toHaveFocus();
     await user.keyboard("{Enter}");
 
-    expect(onOpenOperators).toHaveBeenCalledTimes(1);
-    expect(onOpenOperators).toHaveBeenCalledWith("tpl-active");
+    expect(mockOpenTariff).toHaveBeenCalledTimes(1);
+    expect(mockOpenTariff).toHaveBeenCalledWith("tpl-active");
   });
 
   it("clic en el botón contextual no abre el panel", async () => {
@@ -359,6 +368,7 @@ describe("CompensationTemplatesTable — fila y acciones (PRD D1–D3)", () => {
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancelar" }));
 
     expect(onOpenOperators).not.toHaveBeenCalled();
+    expect(mockOpenTariff).not.toHaveBeenCalled();
   });
 
   it("«Ver operadores» del menú abre el panel una sola vez", async () => {
@@ -372,10 +382,10 @@ describe("CompensationTemplatesTable — fila y acciones (PRD D1–D3)", () => {
     expect(onOpenOperators).toHaveBeenCalledWith("tpl-active");
   });
 
-  it("CA10: sin permiso de editar, la fila abre el panel y el menú solo ofrece «Ver operadores»", async () => {
+  it("CA10: sin permiso de editar, la fila abre la ficha y el menú solo ofrece «Ver operadores»", async () => {
     const user = userEvent.setup();
     mockHasPermission.mockReturnValue(false);
-    const { onOpenOperators } = renderTable(mixed());
+    renderTable(mixed());
 
     for (const row of bodyRows()) {
       expect(visibleRowActions(row)).toHaveLength(0);
@@ -387,7 +397,7 @@ describe("CompensationTemplatesTable — fila y acciones (PRD D1–D3)", () => {
     await user.keyboard("{Escape}");
 
     await user.click(within(bodyRows()[3]).getByText(copy.status.superseded));
-    expect(onOpenOperators).toHaveBeenCalledWith("tpl-old");
+    expect(mockOpenTariff).toHaveBeenCalledWith("tpl-old");
   });
 
   it("CA12: modo asignar → «Asignar a esta tarifa» solo en la tarifa lista y es el único botón", () => {
@@ -401,9 +411,9 @@ describe("CompensationTemplatesTable — fila y acciones (PRD D1–D3)", () => {
 });
 
 describe("CompensationTemplatesTable — tarjetas móvil (PRD D13)", () => {
-  it("CA11: tarjeta clicable, «···» arriba a la derecha y máximo un botón", async () => {
+  it("CA11: tarjeta clicable (abre la ficha), «···» arriba a la derecha y máximo un botón", async () => {
     const user = userEvent.setup();
-    const { onOpenOperators } = renderTable(
+    renderTable(
       [
         makeCompensationTemplate({ id: "tpl-draft", name: "Borrador", status: "draft" }),
         inactiveTemplate({ inactiveReason: "superseded", lockedForEdit: true }),
@@ -423,13 +433,13 @@ describe("CompensationTemplatesTable — tarjetas móvil (PRD D13)", () => {
     );
 
     await user.click(within(oldCard).getByTestId("template-summary"));
-    expect(onOpenOperators).toHaveBeenCalledWith("tpl-2");
+    expect(mockOpenTariff).toHaveBeenCalledWith("tpl-2");
 
-    onOpenOperators.mockClear();
+    mockOpenTariff.mockClear();
     await user.click(within(oldCard).getByRole("button", { name: MENU }));
     await user.click(screen.getByRole("menuitem", { name: "Volver a activar esta versión" }));
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancelar" }));
-    expect(onOpenOperators).not.toHaveBeenCalled();
+    expect(mockOpenTariff).not.toHaveBeenCalled();
   });
 });
 
@@ -607,7 +617,7 @@ describe("CompensationTemplatesTable — familias (PRD D15–D20, D25)", () => {
     const [draftRow, oldRow] = screen.getAllByTestId("template-family-version-row");
     expect(screen.getAllByTestId("template-family-version-row")).toHaveLength(2);
     expect(
-      within(draftRow).getByRole("button", { name: "Abrir operadores de Operador foráneo v3" }),
+      within(draftRow).getByRole("button", { name: "Abrir la tarifa Operador foráneo v3" }),
     ).toHaveTextContent(/^v3$/);
     expect(within(draftRow).getByText(copy.status.draft)).toBeInTheDocument();
     expect(within(draftRow).getByRole("button", { name: "Activar" })).toBeInTheDocument();
@@ -620,8 +630,8 @@ describe("CompensationTemplatesTable — familias (PRD D15–D20, D25)", () => {
     );
 
     await user.click(within(oldRow).getByText(copy.status.superseded));
-    expect(onOpenOperators).toHaveBeenCalledTimes(1);
-    expect(onOpenOperators).toHaveBeenCalledWith("tpl-v1");
+    expect(mockOpenTariff).toHaveBeenCalledTimes(1);
+    expect(mockOpenTariff).toHaveBeenCalledWith("tpl-v1");
 
     await user.click(toggle());
     expect(screen.queryByTestId("template-family-versions")).not.toBeInTheDocument();
@@ -635,7 +645,7 @@ describe("CompensationTemplatesTable — familias (PRD D15–D20, D25)", () => {
     await user.click(toggle());
 
     expect(
-      screen.getByRole("button", { name: "Abrir operadores de Foráneo 2025 v1" }),
+      screen.getByRole("button", { name: "Abrir la tarifa Foráneo 2025 v1" }),
     ).toHaveTextContent("v1Foráneo 2025");
   });
 
@@ -857,8 +867,8 @@ describe("CompensationTemplatesTable — familias (PRD D15–D20, D25)", () => {
     expect(within(miniCards[0]).getByText(copy.status.draft)).toBeInTheDocument();
 
     await user.click(within(miniCards[1]).getByText(copy.status.superseded));
-    expect(onOpenOperators).toHaveBeenCalledTimes(1);
-    expect(onOpenOperators).toHaveBeenCalledWith("tpl-v1");
+    expect(mockOpenTariff).toHaveBeenCalledTimes(1);
+    expect(mockOpenTariff).toHaveBeenCalledWith("tpl-v1");
   });
 
   it("D20: el nombre de cada sub-fila marca el destino del foco al cerrar el panel", async () => {
@@ -869,10 +879,10 @@ describe("CompensationTemplatesTable — familias (PRD D15–D20, D25)", () => {
     await user.click(toggle());
 
     expect(
-      screen.getByRole("button", { name: "Abrir operadores de Operador foráneo v1" }),
+      screen.getByRole("button", { name: "Abrir la tarifa Operador foráneo v1" }),
     ).toHaveAttribute("data-template-focus-id", "tpl-v1");
     expect(
-      screen.getByRole("button", { name: "Abrir operadores de Operador foráneo v2" }),
+      screen.getByRole("button", { name: "Abrir la tarifa Operador foráneo v2" }),
     ).toHaveAttribute("data-template-focus-id", "tpl-v2");
   });
 });

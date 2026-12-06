@@ -163,6 +163,20 @@ export function useActivateCompensationTemplate() {
   });
 }
 
+/** Operadores que se quedan sin tarifa al desactivar en `on` (PRD D14). */
+export function useTemplateDeactivationImpact(
+  id: string | undefined,
+  on: string,
+  options?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: compensationQueryKeys.templateDeactivationImpact(id ?? "", on),
+    queryFn: () => compensationApi.getDeactivationImpact(id!, on),
+    enabled: Boolean(id) && (options?.enabled ?? true),
+    staleTime: 0,
+  });
+}
+
 export function useDeactivateCompensationTemplate() {
   const queryClient = useQueryClient();
   return useMutation({

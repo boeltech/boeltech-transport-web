@@ -112,7 +112,7 @@ describe("TemplateAssignmentActions", () => {
     });
   });
 
-  describe("Cerrar vigencia en día de México (ADR-0101)", () => {
+  describe("Poner fecha de fin en día de México (ADR-0101)", () => {
     afterEach(() => {
       vi.useRealTimers();
     });
@@ -140,8 +140,8 @@ describe("TemplateAssignmentActions", () => {
       await user.click(
         screen.getByRole("button", { name: /Abrir menú de acciones de asignación/i }),
       );
-      await user.click(screen.getByText("Cerrar vigencia…"));
-      await user.click(screen.getByRole("button", { name: /^Cerrar vigencia$/i }));
+      await user.click(screen.getByText("Poner fecha de fin…"));
+      await user.click(screen.getByRole("button", { name: /^Poner fecha de fin$/i }));
     }
 
     it.each([
@@ -231,7 +231,7 @@ describe("TemplateAssignmentActions", () => {
     const menuItemNames = () =>
       screen.getAllByRole("menuitem").map((item) => item.textContent?.trim());
 
-    it("criterio 12: concluida ofrece «Cambiar fecha de fin…» y no «Cerrar vigencia…»", async () => {
+    it("criterio 12: concluida ofrece «Cambiar fecha de fin…» y no «Poner fecha de fin…»", async () => {
       const user = await openMenu(concluded);
 
       expect(menuItemNames()).toEqual([
@@ -239,7 +239,7 @@ describe("TemplateAssignmentActions", () => {
         "Desactivar asignación",
         "Eliminar asignación",
       ]);
-      expect(screen.queryByText("Cerrar vigencia…")).not.toBeInTheDocument();
+      expect(screen.queryByText("Poner fecha de fin…")).not.toBeInTheDocument();
 
       await user.click(screen.getByText("Cambiar fecha de fin…"));
       const dialog = screen.getByRole("dialog");
@@ -286,11 +286,11 @@ describe("TemplateAssignmentActions", () => {
       const user = await openMenu(scheduled);
 
       expect(menuItemNames()).toEqual([
-        "Cerrar vigencia…",
+        "Poner fecha de fin…",
         "Desactivar asignación",
         "Eliminar asignación",
       ]);
-      await user.click(screen.getByText("Cerrar vigencia…"));
+      await user.click(screen.getByText("Poner fecha de fin…"));
       const dialog = screen.getByRole("dialog");
       expect(
         within(dialog).getByText(
@@ -306,8 +306,8 @@ describe("TemplateAssignmentActions", () => {
       mockUpdateAssignment.mockRejectedValueOnce(settledError());
       const user = await openMenu(sampleAssignment);
 
-      await user.click(screen.getByText("Cerrar vigencia…"));
-      await user.click(screen.getByRole("button", { name: /^Cerrar vigencia$/i }));
+      await user.click(screen.getByText("Poner fecha de fin…"));
+      await user.click(screen.getByRole("button", { name: /^Poner fecha de fin$/i }));
 
       const dialog = await screen.findByRole("dialog");
       const alert = await within(dialog).findByTestId("assignment-action-error");
@@ -341,12 +341,12 @@ describe("TemplateAssignmentActions", () => {
 
       await user.click(
         within(alert).getByRole("button", {
-          name: `Cerrar vigencia el ${formatDate(MIN_EFFECTIVE_TO)}`,
+          name: `Termina el ${formatDate(MIN_EFFECTIVE_TO)}`,
         }),
       );
 
       const dialog = await screen.findByRole("dialog");
-      expect(within(dialog).getByText("Cerrar vigencia de asignación")).toBeInTheDocument();
+      expect(within(dialog).getByText("Poner fecha de fin a la asignación")).toBeInTheDocument();
       expect(within(dialog).getByLabelText("Vigente hasta")).toHaveTextContent(
         formatDate(MIN_EFFECTIVE_TO),
       );
@@ -366,7 +366,7 @@ describe("TemplateAssignmentActions", () => {
       await within(alertDialog).findByTestId("assignment-action-error");
       expect(within(alertDialog).getByRole("button", { name: /^Desactivar$/i })).toBeDisabled();
       expect(
-        within(alertDialog).queryByRole("button", { name: /^Cerrar vigencia el/ }),
+        within(alertDialog).queryByRole("button", { name: /^Poner fecha de fin el/ }),
       ).not.toBeInTheDocument();
     });
 
@@ -406,7 +406,7 @@ describe("TemplateAssignmentActions", () => {
     const IN_USE_DEACTIVATED =
       "Esta asignación formó parte de una liquidación (aunque esté cancelada) y se conserva como historial. Como está desactivada, no cobra ni afecta a otras asignaciones.";
     const IN_USE_NOT_DEACTIVATED =
-      "Esta asignación formó parte de una liquidación (aunque esté cancelada) y se conserva como historial. Para que deje de cobrar, desactívala o cierra su vigencia.";
+      "Esta asignación formó parte de una liquidación (aunque esté cancelada) y se conserva como historial. Para que deje de cobrar, desactívala o ponle fecha de fin.";
 
     const deactivated: TemplateAssignment = { ...sampleAssignment, isActive: false };
 
@@ -450,11 +450,11 @@ describe("TemplateAssignmentActions", () => {
     });
 
     it.each([
-      ["vigente", sampleAssignment, ["Cerrar vigencia…", "Desactivar asignación"]],
+      ["vigente", sampleAssignment, ["Poner fecha de fin…", "Desactivar asignación"]],
       [
         "programada",
         { ...sampleAssignment, effectiveFrom: "2026-11-01" },
-        ["Cerrar vigencia…", "Desactivar asignación"],
+        ["Poner fecha de fin…", "Desactivar asignación"],
       ],
       [
         "concluida",
@@ -478,7 +478,7 @@ describe("TemplateAssignmentActions", () => {
       await user.click(openMenuButton());
 
       expect(menuItemNames()).toEqual([
-        "Cerrar vigencia…",
+        "Poner fecha de fin…",
         "Desactivar asignación",
         "Eliminar asignación",
       ]);
@@ -525,7 +525,7 @@ describe("TemplateAssignmentActions", () => {
 
       expect(
         within(screen.getByRole("alertdialog")).getByText(
-          "La asignación se borrará de forma permanente. Solo se puede eliminar si nunca formó parte de una liquidación, sin importar su estado (incluso cancelada). Si ya formó parte de una, desactívala o cierra su vigencia: deja de cobrar y se conserva como historial.",
+          "La asignación se borrará de forma permanente. Solo se puede eliminar si nunca formó parte de una liquidación, sin importar su estado (incluso cancelada). Si ya formó parte de una, desactívala o ponle fecha de fin: deja de cobrar y se conserva como historial.",
         ),
       ).toBeInTheDocument();
     });
@@ -602,8 +602,8 @@ describe("TemplateAssignmentActions", () => {
       renderActions(sampleAssignment);
 
       await user.click(openMenuButton());
-      await user.click(screen.getByText("Cerrar vigencia…"));
-      await user.click(screen.getByRole("button", { name: /^Cerrar vigencia$/i }));
+      await user.click(screen.getByText("Poner fecha de fin…"));
+      await user.click(screen.getByRole("button", { name: /^Poner fecha de fin$/i }));
 
       const dialog = await screen.findByRole("dialog");
       expect(within(dialog).getAllByTestId("assignment-action-error")).toHaveLength(1);

@@ -287,6 +287,22 @@ const compensationRoutes = (
   </>
 );
 
+
+/**
+ * F8 (ADR-0085, CA-9): el nombre abre la ficha; el panel de operadores del listado se abre
+ * con «Ver operadores» del menú de la fila.
+ */
+async function openOperatorsFromRow(user: ReturnType<typeof userEvent.setup>, nameButton: HTMLElement) {
+  const row =
+    nameButton.closest("tr") ??
+    nameButton.closest('[data-testid="template-family-version-card"]') ??
+    nameButton.closest('[data-testid="template-catalog-card"]');
+  if (!row) throw new Error("fila de la tarifa no encontrada");
+  await user.click(within(row as HTMLElement).getByRole("button", { name: compensationCopy.templateActions.openMenuSr }));
+  await user.click(await screen.findByRole("menuitem", { name: "Ver operadores" }));
+  await screen.findByRole("heading", { name: /^Operadores —/ });
+}
+
 describe("Smoke ADR-0089: Compensation templates", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -658,10 +674,10 @@ describe("Smoke ADR-0089: Compensation templates", () => {
     );
 
     const rowName = await screen.findByRole("button", {
-      name: "Abrir operadores de Operador foráneo v1",
+      name: "Abrir la tarifa Operador foráneo v1",
     });
 
-    await user.click(rowName);
+    await openOperatorsFromRow(user, rowName);
 
     await waitFor(() => {
       expect(
@@ -1160,9 +1176,10 @@ describe("Smoke ADR-0089: Compensation templates", () => {
       );
       expect(currentParams()).toEqual(PAYABLES);
 
-      await user.click(
+      await openOperatorsFromRow(
+        user,
         within(catalogRow(compensationCopy.templates.versionLabel(1))).getByRole("button", {
-          name: /^Abrir operadores de /,
+          name: /^Abrir la tarifa /,
         }),
       );
       expect(await screen.findByRole("heading", { name: v1Title })).toBeInTheDocument();
@@ -1215,7 +1232,7 @@ describe("Smoke ADR-0089: Compensation templates", () => {
         ).toBeInTheDocument();
 
         // Criterio 11: filas «Vigente» = número de la columna; filas «Programada» = «+k».
-        await user.click(within(v2Row).getByRole("button", { name: /^Abrir operadores de / }));
+        await openOperatorsFromRow(user, within(v2Row).getByRole("button", { name: /^Abrir la tarifa / }));
         expect(
           await screen.findByRole("heading", { name: `Operadores — ${TEMPLATE_NAME} versión 2` }),
         ).toBeInTheDocument();
@@ -1228,9 +1245,10 @@ describe("Smoke ADR-0089: Compensation templates", () => {
         await waitFor(() =>
           expect(screen.queryByRole("heading", { name: /^Operadores —/ })).not.toBeInTheDocument(),
         );
-        await user.click(
+        await openOperatorsFromRow(
+          user,
           within(catalogRow(compensationCopy.templates.versionLabel(1))).getByRole("button", {
-            name: /^Abrir operadores de /,
+            name: /^Abrir la tarifa /,
           }),
         );
         const fernandoRow = (await within(operatorsTable()).findByText("Fernando Castillo")).closest(
@@ -1300,12 +1318,12 @@ describe("Smoke ADR-0089: Compensation templates", () => {
       await user.click(warning);
 
       const subRowName = await screen.findByRole("button", {
-        name: "Abrir operadores de Operador foráneo v1",
+        name: "Abrir la tarifa Operador foráneo v1",
       });
       expect(mockListTemplateVersions).toHaveBeenCalledWith("tpl-2");
       expect(screen.queryByRole("heading", { name: /^Operadores —/ })).not.toBeInTheDocument();
 
-      await user.click(subRowName);
+      await openOperatorsFromRow(user, subRowName);
       expect(
         await screen.findByRole("heading", { name: "Operadores — Operador foráneo versión 1" }),
       ).toBeInTheDocument();
@@ -1316,7 +1334,7 @@ describe("Smoke ADR-0089: Compensation templates", () => {
       );
       await waitFor(() =>
         expect(
-          screen.getByRole("button", { name: "Abrir operadores de Operador foráneo v1" }),
+          screen.getByRole("button", { name: "Abrir la tarifa Operador foráneo v1" }),
         ).toHaveFocus(),
       );
     });

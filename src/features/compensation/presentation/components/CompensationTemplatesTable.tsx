@@ -20,6 +20,7 @@ import type { BranchNameMap } from "../utils/formatCorridorRoute";
 import { getTemplateUsageStatus } from "../utils/getTemplateCompleteness";
 import { getFamilySupersededOperators } from "../utils/getTemplateStatusLine";
 import { CompensationTemplateActions } from "./CompensationTemplateActions";
+import { useOpenTariff } from "../hooks/useOpenTariff";
 import { isTemplateDimmed } from "../utils/templateListRow";
 import {
   FamilySupersededOperatorsLine,
@@ -87,14 +88,9 @@ function listNeedsWideActions(
 /** SoT actions = w-12; con CTA contextual deja que el contenido defina el ancho. */
 const ACTIONS_WIDE_CLASS = "w-auto min-w-32";
 
-/** Nombre como botón enfocable: Enter abre el panel de Operadores (PRD D1). */
-function TemplateNameButton({
-  template,
-  onOpenOperators,
-}: {
-  template: CompensationTemplate;
-  onOpenOperators: (templateId: string) => void;
-}) {
+/** Nombre como botón enfocable: Enter abre la ficha de la tarifa (F8, PRD D11). */
+function TemplateNameButton({ template }: { template: CompensationTemplate }) {
+  const openTariff = useOpenTariff();
   return (
     <div className="flex min-w-0 items-baseline gap-2">
       <button
@@ -108,7 +104,7 @@ function TemplateNameButton({
         data-template-focus-id={template.id}
         onClick={(event) => {
           event.stopPropagation();
-          onOpenOperators(template.id);
+          openTariff(template.id);
         }}
       >
         {template.name}
@@ -167,6 +163,7 @@ function TemplateCatalogCard({
   onOpenOperators,
   onDeleted,
 }: FamilyRowProps) {
+  const openTariff = useOpenTariff();
   const isOpen = expanded && hasOtherVersions(template);
   const containerId = familyVersionsContainerId(template);
   const hasFamilyFooter =
@@ -176,13 +173,13 @@ function TemplateCatalogCard({
     <div className="space-y-2">
       <Card
         className="relative cursor-pointer shadow-sm transition-colors hover:bg-muted/30"
-        onClick={() => onOpenOperators(template.id)}
+        onClick={() => openTariff(template.id)}
         data-testid="template-catalog-card"
       >
         <CardContent className="space-y-3 p-4">
           <div className="flex items-start justify-between gap-2 pr-9">
             <div className="min-w-0 space-y-1">
-              <TemplateNameButton template={template} onOpenOperators={onOpenOperators} />
+              <TemplateNameButton template={template} />
               <TemplateStatusCell template={template} />
             </div>
             <TemplateOperatorsCount
@@ -261,10 +258,7 @@ function buildColumns(
           expanded.has(template.familyId) && hasOtherVersions(template);
         return {
           primary: (
-            <TemplateNameButton
-              template={template}
-              onOpenOperators={onOpenOperators}
-            />
+            <TemplateNameButton template={template} />
           ),
           secondary: hasOtherVersions(template) ? (
             <FamilyVersionsToggle
@@ -336,6 +330,7 @@ export function CompensationTemplatesTable({
     expandedFamilyIds,
     onFamilyExpandedChange,
   );
+  const openTariff = useOpenTariff();
 
   if (layout === "cards") {
     if (isLoading) {
@@ -385,7 +380,7 @@ export function CompensationTemplatesTable({
       rows={templates}
       getRowId={rowKey}
       isLoading={isLoading}
-      onRowActivate={(template) => onOpenOperators(template.id)}
+      onRowActivate={(template) => openTariff(template.id)}
       renderAfterRow={(template) => {
         const isOpen =
           expanded.has(template.familyId) && hasOtherVersions(template);

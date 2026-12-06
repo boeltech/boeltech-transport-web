@@ -107,10 +107,38 @@ export interface CompensationTemplate {
   activeAssignmentsCount: number;
   /** Activas que empiezan después de hoy (CDMX). `undefined` = la API aún no envía el campo. */
   scheduledAssignmentsCount?: number;
+  /** Pagos que usaron esta versión (addendum ADR-0085 F5). `undefined` = la API aún no lo envía. */
+  settlementsCount?: number;
+  /** Todas las asignaciones, vigentes o no (F5). */
+  assignmentsCount?: number;
+  /** Se puede borrar: la misma regla del DELETE (F5, PRD D13). `undefined` = sin dato. */
+  deletable?: boolean;
+  deleteBlockedReason?: TemplateDeleteBlockedReason | null;
   /** Solo en el listado agrupado por familia (`groupBy: "family"`). */
   family?: CompensationTemplateFamilySummary;
   createdAt?: string;
   updatedAt?: string;
+}
+
+/** Por qué no se puede borrar una tarifa (F5). */
+export type TemplateDeleteBlockedReason = "used_in_settlements" | "has_assignments";
+
+/** Asignación que se queda sin tarifa al desactivar (F5, PRD D14). */
+export interface TemplateDeactivationImpactAssignment {
+  assignmentId: string;
+  employeeId: string;
+  employeeFullName: string | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+}
+
+export interface TemplateDeactivationImpact {
+  templateId: string;
+  on: string;
+  /** Vigentes en `on`. */
+  active: TemplateDeactivationImpactAssignment[];
+  /** Activas que empiezan después de `on`. */
+  scheduled: TemplateDeactivationImpactAssignment[];
 }
 
 export interface CompensationTemplateVersionRef {

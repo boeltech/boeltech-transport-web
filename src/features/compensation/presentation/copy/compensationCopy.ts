@@ -32,7 +32,7 @@ export const compensationCopy = {
       createAction: "Crear tarifa primero",
       dismissAction: "Cerrar aviso",
       periodContextHint: (periodStart: string, periodEnd: string) =>
-        `Período del pago a cubrir: ${periodStart} – ${periodEnd}. Al asignar, la vigencia debe iniciar en o antes del inicio de ese período.`,
+        `Período del pago a cubrir: ${periodStart} – ${periodEnd}. Al asignar, el «desde» debe ser el inicio de ese período o antes.`,
     },
   },
   templates: {
@@ -106,7 +106,7 @@ export const compensationCopy = {
       deactivated: "No calcula pagos",
     },
     rowAriaLabel: (name: string, version: number) =>
-      `Abrir operadores de ${name} v${version}`,
+      `Abrir la tarifa ${name} v${version}`,
     listSummary: {
       perKm: (routeType: string, amount: string) => `${routeType} ${amount}/km`,
       perTrip: (routeType: string, amount: string) => `${routeType} ${amount}/viaje`,
@@ -366,7 +366,7 @@ export const compensationCopy = {
     reviewEmpty: "Sin configuración todavía.",
     inspectorLiveLabel: "Resumen en tiempo real",
     inspectorAllowancesHint:
-      "Cada extra fijo se suma una vez por pago. El periodo indica cada cuánto aplica el acuerdo, no divide el monto.",
+      "Cada extra fijo se suma una vez por pago. El periodo indica cada cuánto aplica en la tarifa, no divide el monto.",
     inspectorDeductionsHint:
       "Los descuentos se restan del total antes de pagar al operador.",
     inspectorPrecedenceHint:
@@ -477,7 +477,7 @@ export const compensationCopy = {
   operatorsSheet: {
     title: (name: string, version: number) => `Operadores — ${name} versión ${version}`,
     description:
-      "Operadores asignados a esta versión y su vigencia. Desde aquí puedes asignar varios a la vez.",
+      "Operadores asignados a esta versión, con su desde y hasta. Desde aquí puedes asignar varios a la vez.",
     supersededNotice: {
       stillPaying:
         "Esta versión ya fue reemplazada, pero hay operadores que todavía cobran o cobrarán con ella. Para que cobren con la versión activa, asígnalos desde esa versión indicando desde qué fecha.",
@@ -679,13 +679,13 @@ export const compensationCopy = {
     allowanceAmount: "Monto",
     allowancePeriod: "Periodo",
     allowancePeriodHint:
-      "Periodo = ritmo del acuerdo (cada cuánto aplica). El monto entra 1× por pago; no se divide por días.",
+      "Periodo = ritmo de la tarifa (cada cuánto aplica). El monto entra 1× por pago; no se divide por días.",
     deductionType: "Tipo",
     deductionLabel: "Etiqueta",
     deductionAmount: "Monto",
     deductionPeriod: "Periodo",
     deductionPeriodHint:
-      "Periodo = ritmo del acuerdo. El monto se resta 1× del neto por corte.",
+      "Periodo = ritmo de la tarifa. El monto se resta 1× del neto por corte.",
     deductionMandatory: "Obligatoria",
     remove: "Quitar",
     minimumGuaranteed: "Mínimo garantizado",
@@ -710,7 +710,7 @@ export const compensationCopy = {
     },
     batchTitle: "Asignación masiva",
     batchDescription:
-      "Selecciona operadores y revisa conflictos de vigencia antes de confirmar.",
+      "Selecciona operadores y revisa conflictos de fechas antes de confirmar.",
     fields: {
       name: "Nombre",
       description: "Descripción",
@@ -760,10 +760,10 @@ export const compensationCopy = {
     validationSummary: "Revisa los campos marcados",
     confirmBatch: "Confirmar asignación",
     coverageHint: (periodStart: string, periodEnd: string) =>
-      `Para cubrir el pago del ${periodStart} al ${periodEnd}, la vigencia debe iniciar en o antes del ${periodStart}.`,
-    coverageWarningTitle: "Esta vigencia no cubre el período del pago",
+      `Para cubrir el pago del ${periodStart} al ${periodEnd}, el «desde» debe ser el ${periodStart} o antes.`,
+    coverageWarningTitle: "Estas fechas no cubren el período del pago",
     coverageWarningDescription: (periodStart: string, periodEnd: string) =>
-      `El pago va del ${periodStart} al ${periodEnd}. Si la vigencia inicia después del ${periodEnd}, al armar el pago no se encontrará tarifa para ese rango.`,
+      `El pago va del ${periodStart} al ${periodEnd}. Si empieza después del ${periodEnd}, al armar el pago no se encontrará tarifa para ese rango.`,
     createCorridorLink: "Crear ruta con tarifa fija",
     manageCorridorsLink: "Ver catálogo de rutas",
     duplicateConfirmTitle: "¿Guardar ruta duplicada?",
@@ -830,7 +830,7 @@ export const compensationCopy = {
   assignments: {
     columns: {
       operator: "Operador",
-      validity: "Vigencia",
+      validity: "Desde / hasta",
       effectiveFrom: "Desde",
       effectiveTo: "Hasta",
       status: "Estado",
@@ -865,7 +865,7 @@ export const compensationCopy = {
   assignmentActions: {
     openMenuSr: "Abrir menú de acciones de asignación",
     deactivate: "Desactivar asignación",
-    closeValidity: "Cerrar vigencia…",
+    closeValidity: "Poner fecha de fin…",
     changeEndDate: "Cambiar fecha de fin…",
     delete: "Eliminar asignación",
     settledTitle: "Hay días ya liquidados",
@@ -874,7 +874,7 @@ export const compensationCopy = {
       deactivated:
         "Esta asignación formó parte de una liquidación (aunque esté cancelada) y se conserva como historial. Como está desactivada, no cobra ni afecta a otras asignaciones.",
       notDeactivated:
-        "Esta asignación formó parte de una liquidación (aunque esté cancelada) y se conserva como historial. Para que deje de cobrar, desactívala o cierra su vigencia.",
+        "Esta asignación formó parte de una liquidación (aunque esté cancelada) y se conserva como historial. Para que deje de cobrar, desactívala o ponle fecha de fin.",
     },
     deactivateDialog: {
       title: "¿Desactivar asignación?",
@@ -884,10 +884,10 @@ export const compensationCopy = {
       confirm: "Desactivar",
       pending: "Desactivando…",
       cancel: "Cancelar",
-      closeOn: (date: string) => `Cerrar vigencia el ${date}`,
+      closeOn: (date: string) => `Termina el ${date}`,
     },
     closeValidityDialog: {
-      title: "Cerrar vigencia de asignación",
+      title: "Poner fecha de fin a la asignación",
       changeTitle: "Cambiar fecha de fin",
       currentDescription: (name: string) =>
         `Indica el último día en que ${name} cobra con esta versión.`,
@@ -897,7 +897,7 @@ export const compensationCopy = {
         `Concluyó el ${to}. Cambia la fecha solo si se capturó mal.`,
       unnamedOperator: "el operador",
       dateLabel: "Vigente hasta",
-      confirm: "Cerrar vigencia",
+      confirm: "Poner fecha de fin",
       changeConfirm: "Guardar fecha",
       pending: "Guardando…",
       cancel: "Cancelar",
@@ -906,7 +906,7 @@ export const compensationCopy = {
     deleteDialog: {
       title: "¿Eliminar asignación?",
       description:
-        "La asignación se borrará de forma permanente. Solo se puede eliminar si nunca formó parte de una liquidación, sin importar su estado (incluso cancelada). Si ya formó parte de una, desactívala o cierra su vigencia: deja de cobrar y se conserva como historial.",
+        "La asignación se borrará de forma permanente. Solo se puede eliminar si nunca formó parte de una liquidación, sin importar su estado (incluso cancelada). Si ya formó parte de una, desactívala o ponle fecha de fin: deja de cobrar y se conserva como historial.",
       confirm: "Eliminar",
       pending: "Eliminando…",
       cancel: "Cancelar",
@@ -914,7 +914,7 @@ export const compensationCopy = {
     },
     toasts: {
       deactivateSuccess: "Asignación desactivada",
-      closeValiditySuccess: "Vigencia cerrada",
+      closeValiditySuccess: "Fecha de fin guardada",
       deleteSuccess: "Asignación eliminada",
     },
   },
@@ -970,7 +970,7 @@ export const compensationCopy = {
       "Elige el punto de partida más parecido. La tarifa cubre pago por viaje, rutas fijas y prestaciones; el sueldo base no se captura aquí: va en Empleados. Nada se aplica hasta que actives la tarifa.",
     blankName: "Empezar en blanco",
     blankDescription:
-      "Para esquemas combinados: arma cada parte de la fórmula a mano.",
+      "Para tarifas combinadas: arma cada parte de la fórmula a mano.",
     salaryOnlyName: "Solo sueldo fijo",
     salaryOnlyDescription:
       "No se paga por viaje: el operador recibe un monto fijo cada periodo.",

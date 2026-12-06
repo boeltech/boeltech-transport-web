@@ -46,6 +46,7 @@ import {
 } from "../../application/hooks";
 import { useCompensationTemplateForm } from "../hooks/useCompensationTemplateForm";
 import { compensationCopy } from "../copy/compensationCopy";
+import { tariffCopy } from "../copy/tariffCopy";
 import type { CompensationTemplateFormData } from "../validation/compensationSchemas";
 import {
   getTemplateSectionStatuses,
@@ -538,7 +539,11 @@ export function CompensationSchemeBuilderPage() {
                   <AlertCircle className="h-4 w-4" />
                   <AlertTitle>{copy.lockedBannerTitle}</AlertTitle>
                   <AlertDescription className="space-y-3">
-                    <p>{copy.lockedBannerDescription}</p>
+                    <p>
+                      {template.settlementsCount !== undefined && template.settlementsCount > 0
+                        ? tariffCopy.builder.lockedUsage(template.settlementsCount)
+                        : copy.lockedBannerDescription}
+                    </p>
                     <Button
                       type="button"
                       size="sm"

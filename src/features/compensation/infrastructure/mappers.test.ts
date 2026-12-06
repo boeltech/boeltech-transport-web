@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   mapAssignment,
+  mapDeactivationImpactFromApi,
   mapAssignmentFromApi,
   mapBatchConflict,
   mapBatchConflictFromApi,
@@ -836,5 +837,59 @@ describe("compensation mappers", () => {
     expect(mapped.destinationState).toBe("Nuevo León");
     expect(mapped.tripCount).toBe(3);
     expect(mapped.lastUsedAt).toBe("2026-09-20T12:00:00.000Z");
+  });
+});
+
+describe("compensation mappers — uso y borrado de la tarifa (ADR-0085 F8)", () => {
+  const base = { id: "tpl-u", name: "Usada", description: null, rules: [], corridors: [] };
+
+  it("mapTemplate lee conteos, deletable y el motivo", () => {
+    const mapped = mapTemplate({
+      ...base,
+      is_active: true,
+      fixed_allowances: [],
+      corridor_ids: [],
+      settlements_count: 14,
+      assignments_count: 3,
+      deletable: false,
+      delete_blocked_reason: "used_in_settlements",
+    });
+    expect(mapped).toMatchObject({
+      settlementsCount: 14,
+      assignmentsCount: 3,
+      deletable: false,
+      deleteBlockedReason: "used_in_settlements",
+    });
+  });
+
+  it("mapTemplateFromApi lee los mismos campos en camelCase", () => {
+    const mapped = mapTemplateFromApi({
+      ...base,
+      isActive: true,
+      fixedAllowances: [],
+      corridorIds: [],
+      settlementsCount: 0,
+      assignmentsCount: 2,
+      deletable: false,
+      deleteBlockedReason: "has_assignments",
+    });
+    expect(mapped).toMatchObject({ settlementsCount: 0, assignmentsCount: 2, deleteBlockedReason: "has_assignments" });
+  });
+
+  it("sin los campos (API anterior) no inventa deletable", () => {
+    const mapped = mapTemplateFromApi({ ...base, isActive: true, fixedAllowances: [], corridorIds: [] });
+    expect(mapped.deletable).toBeUndefined();
+    expect(mapped.settlementsCount).toBeUndefined();
+  });
+
+  it("mapDeactivationImpactFromApi separa vigentes y programadas", () => {
+    const impact = mapDeactivationImpactFromApi({
+      templateId: "tpl-u",
+      on: "2026-12-06",
+      active: [{ assignmentId: "a1", employeeId: "e1", employeeFullName: "Ana", effectiveFrom: "2026-10-01", effectiveTo: null }],
+      scheduled: [{ assignmentId: "a2", employeeId: "e2", effectiveFrom: "2026-12-20" }],
+    });
+    expect(impact.active[0]).toEqual({ assignmentId: "a1", employeeId: "e1", employeeFullName: "Ana", effectiveFrom: "2026-10-01", effectiveTo: null });
+    expect(impact.scheduled[0]).toMatchObject({ employeeFullName: null, effectiveTo: null });
   });
 });
