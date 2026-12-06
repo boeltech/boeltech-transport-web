@@ -168,7 +168,7 @@ export const payRunCopy = {
     tariff: "Tarifa",
     tariffPlaceholder: "Elige una tarifa activa",
     from: "Desde",
-    suggested: (date: string) => `Sugerido: ${date}, el día siguiente al último pagado.`,
+    suggested: (date: string) => `Sugerido: ${date}, el primer día que se puede cambiar.`,
     timeline: "Así queda",
     cancel: "Cancelar",
     save: "Guardar tarifa",
