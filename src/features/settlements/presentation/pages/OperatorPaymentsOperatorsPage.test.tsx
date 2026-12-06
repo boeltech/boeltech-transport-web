@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
@@ -82,7 +82,17 @@ vi.mock("@features/compensation/presentation", () => ({
   TemplateAssignmentBatchSheet: () => null,
 }));
 
+const mockPaySchedule = vi.hoisted(() => ({
+  enabled: false,
+  schedule: new Map<string, { nextPay: string | null; owedSince: string | null }>(),
+}));
+
+vi.mock("../hooks/useOperatorPaySchedule", () => ({
+  useOperatorPaySchedule: () => ({ ...mockPaySchedule, isLoading: false, failed: false }),
+}));
+
 vi.mock("@features/compensation/application/hooks", () => ({
+  useTemplateAssignments: () => ({ data: { data: [] }, isLoading: false, isError: false }),
   useCompensationTemplates: () => ({
     data: { data: [], pagination: { total: 0 } },
     isLoading: false,
@@ -213,5 +223,39 @@ describe("OperatorPaymentsOperatorsPage F3", () => {
         "true",
       );
     });
+  });
+});
+
+describe("OperatorPaymentsOperatorsPage F8 (D15)", () => {
+  beforeEach(() => {
+    mockPermissions.granted = new Set(["settlements.read", "settlements.update"]);
+    mockList.mockReset();
+    attentionResponses.needs_attention = pageOf([attentionRow], 1);
+    attentionResponses.ready = pageOf([readyRow], 37);
+    attentionResponses.all = pageOf([attentionRow, readyRow], 41);
+  });
+  afterEach(() => {
+    mockPaySchedule.enabled = false;
+    mockPaySchedule.schedule = new Map();
+  });
+
+  it("con corridas apagadas no muestra «Próximo pago» ni «Adeuda desde»", async () => {
+    renderWithTheme(<OperatorPaymentsOperatorsPage />);
+    await screen.findByTestId("operators-row-emp-m");
+    const table = screen.getByTestId("operators-table");
+    expect(within(table).queryByRole("columnheader", { name: copy.columns.nextPay })).not.toBeInTheDocument();
+    expect(within(table).queryByRole("columnheader", { name: copy.columns.owedSince })).not.toBeInTheDocument();
+  });
+
+  it("con corridas encendidas muestra el próximo pago y desde cuándo se le debe", async () => {
+    mockPaySchedule.enabled = true;
+    mockPaySchedule.schedule = new Map([["emp-m", { nextPay: "2026-12-11", owedSince: "2026-11-23" }]]);
+    renderWithTheme(<OperatorPaymentsOperatorsPage />);
+    await screen.findByTestId("operators-row-emp-m");
+    const table = screen.getByTestId("operators-table");
+    expect(within(table).getByRole("columnheader", { name: copy.columns.nextPay })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: copy.columns.owedSince })).toBeInTheDocument();
+    expect(screen.getByTestId("operators-next-pay-emp-m")).toHaveTextContent("Vie 11 dic");
+    expect(screen.getByTestId("operators-owed-since-emp-m")).toHaveTextContent("Lun 23 nov");
   });
 });

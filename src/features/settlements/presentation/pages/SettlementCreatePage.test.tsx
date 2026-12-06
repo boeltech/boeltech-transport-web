@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SettlementCreatePage } from "./SettlementCreatePage";
+import { getEmployeeBasic } from "@features/employees/infrastructure/employeeRepository";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import type {
@@ -1347,6 +1348,10 @@ describe("SettlementCreatePage Component", () => {
   });
 
   describe("aviso de cambio de esquema en el período (D-1 C1)", () => {
+    // Rango de agosto completo: operador mensual para que sea un periodo de su ritmo (F9).
+    beforeEach(() => setEmployeeSalaryType("monthly"));
+    afterEach(() => setEmployeeSalaryType("weekly"));
+
     function ref(
       templateId: string,
       templateName: string,
@@ -1426,43 +1431,43 @@ describe("SettlementCreatePage Component", () => {
         "dos esquemas · sin viajes",
         twoSchemes,
         false,
-        "Este período tiene dos esquemas",
+        "Este período tiene dos tarifas",
         "Se aplica Sur a todo el período porque es el vigente el 31 ago 2026. Las prestaciones y deducciones de Norte no se consideran. Si corresponde, corrígelo con un ajuste manual (pedirá autorización).",
       ],
       [
         "dos esquemas · con viajes",
         twoSchemes,
         true,
-        "Este período tiene dos esquemas",
+        "Este período tiene dos tarifas",
         "Se aplica Sur a todo el período porque es el vigente el 31 ago 2026, también a los viajes con salida antes del 15 ago 2026. Las reglas de pago, corredores, prestaciones y deducciones de Norte no se consideran. Si corresponde, corrígelo con un ajuste manual (pedirá autorización).",
       ],
       [
         "varios esquemas · sin viajes",
         severalSchemes,
         false,
-        "Este período tiene varios esquemas",
-        "Se aplica Sur a todo el período porque es el vigente el 31 ago 2026. Las prestaciones y deducciones de los demás esquemas no se consideran. Si corresponde, corrígelo con un ajuste manual (pedirá autorización).",
+        "Este período tiene varias tarifas",
+        "Se aplica Sur a todo el período porque es el vigente el 31 ago 2026. Las prestaciones y deducciones de las demás tarifas no se consideran. Si corresponde, corrígelo con un ajuste manual (pedirá autorización).",
       ],
       [
         "varios esquemas · con viajes",
         severalSchemes,
         true,
-        "Este período tiene varios esquemas",
-        "Se aplica Sur a todo el período porque es el vigente el 31 ago 2026, también a los viajes con salida antes del 20 ago 2026. Las reglas de pago, corredores, prestaciones y deducciones de los demás esquemas no se consideran. Si corresponde, corrígelo con un ajuste manual (pedirá autorización).",
+        "Este período tiene varias tarifas",
+        "Se aplica Sur a todo el período porque es el vigente el 31 ago 2026, también a los viajes con salida antes del 20 ago 2026. Las reglas de pago, corredores, prestaciones y deducciones de las demás tarifas no se consideran. Si corresponde, corrígelo con un ajuste manual (pedirá autorización).",
       ],
       [
         "a la vez · sin viajes",
         concurrent,
         false,
-        "Este período tiene dos esquemas a la vez",
-        "Norte y Sur están vigentes al mismo tiempo. Se aplica Sur a todo el período porque es el más reciente por vigencia. Las prestaciones y deducciones de Norte no se consideran. Corrige las vigencias en Tarifas de pago o, si corresponde, agrega un ajuste manual (pedirá autorización).",
+        "Este período tiene dos tarifas a la vez",
+        "Norte y Sur están vigentes al mismo tiempo. Se aplica Sur a todo el período porque es la que empezó más tarde. Las prestaciones y deducciones de Norte no se consideran. Corrige sus fechas en Tarifas o, si corresponde, agrega un ajuste manual (pedirá autorización).",
       ],
       [
         "a la vez · con viajes",
         concurrent,
         true,
-        "Este período tiene dos esquemas a la vez",
-        "Norte y Sur están vigentes al mismo tiempo. Se aplica Sur a todo el período, incluidos sus viajes, porque es el más reciente por vigencia. Las reglas de pago, corredores, prestaciones y deducciones de Norte no se consideran. Corrige las vigencias en Tarifas de pago o, si corresponde, agrega un ajuste manual (pedirá autorización).",
+        "Este período tiene dos tarifas a la vez",
+        "Norte y Sur están vigentes al mismo tiempo. Se aplica Sur a todo el período, incluidos sus viajes, porque es la que empezó más tarde. Las reglas de pago, corredores, prestaciones y deducciones de Norte no se consideran. Corrige sus fechas en Tarifas o, si corresponde, agrega un ajuste manual (pedirá autorización).",
       ],
     ] as const)("%s: título y cuerpo de la variante", async (_label, tc, withTrips, title, body) => {
       mockPreviewSettlement.mockResolvedValue(previewWith(tc, withTrips));
@@ -1749,7 +1754,7 @@ describe("SettlementCreatePage Component", () => {
           assignment_id: "asg-1",
         },
         "Tarifa desactivada",
-        "Operador foráneo versión 2 fue desactivada y no se usa para calcular pagos. Reasigna al operador o corrige la vigencia en Tarifas de pago.",
+        "Operador foráneo versión 2 fue desactivada y no se usa para calcular pagos. Reasigna al operador o corrige sus fechas en Tarifas.",
       ],
       [
         "template_draft",
@@ -1831,6 +1836,10 @@ describe("SettlementCreatePage Component", () => {
   });
 
   describe("ADR-0085 E11 — bloque de período y viajes en $0", () => {
+    // «Mover inicio» solo aplica sin ritmo (F9): con ritmo el periodo es completo.
+    beforeEach(() => setEmployeeSalaryType(null));
+    afterEach(() => setEmployeeSalaryType("weekly"));
+
     const blockingSettlement = {
       settlementId: "stl-prev",
       settlementNumber: "LIQ-202608-0003",
@@ -2011,6 +2020,61 @@ describe("SettlementCreatePage Component", () => {
       expect(mockCreateSettlement).toHaveBeenCalledWith(
         expect.objectContaining({ acknowledgeNoRuleTrips: true, submitForApproval: false }),
       );
+    });
+  });
+
+  describe("SettlementCreatePage — pago fuera de ciclo (ADR-0085 F9 · CA-8)", () => {
+    function renderAt(url: string) {
+      render(
+        <QueryClientProvider client={createTestQueryClient()}>
+          <MemoryRouter initialEntries={[url]}>
+            <SettlementCreatePage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    }
+
+    beforeEach(() => {
+      mockPreviewSettlement.mockImplementation(async (params: { periodStart: string; periodEnd: string }) => ({
+        ...mockPreview,
+        periodStart: params.periodStart,
+        periodEnd: params.periodEnd,
+      }));
+    });
+
+    it("con ritmo semanal, un rango de dos semanas en la URL se alinea a la semana de su inicio", async () => {
+      renderAt("/finance/operator-payments/new?employeeId=emp-1&periodStart=2026-08-05&periodEnd=2026-08-18");
+      await waitFor(() =>
+        expect(mockPreviewSettlement).toHaveBeenLastCalledWith(
+          expect.objectContaining({ periodStart: "2026-08-03", periodEnd: "2026-08-09" }),
+        ),
+      );
+      expect(document.getElementById("create-start")).toBeNull();
+      expect(document.getElementById("create-end")).toBeNull();
+    });
+
+    it("422 SETTLEMENT_PERIOD_NOT_ALIGNED muestra el periodo sugerido y lo aplica", async () => {
+      const user = userEvent.setup();
+      mockCreateSettlement.mockRejectedValueOnce(
+        new ApiError("x", 422, "SETTLEMENT_PERIOD_NOT_ALIGNED", {
+          salary_period: "weekly",
+          suggested_period: { period_start: "2026-08-10", period_end: "2026-08-16" },
+        }),
+      );
+      renderAt("/finance/operator-payments/new?employeeId=emp-1&periodStart=2026-08-03&periodEnd=2026-08-09");
+      const save = await screen.findByRole("button", { name: /Guardar borrador/i });
+      await waitFor(() => expect(save).toBeEnabled());
+      await user.click(save);
+
+      const alert = await screen.findByTestId("settlement-period-not-aligned");
+      expect(alert).toHaveTextContent(settlementsCopy.createPage.periodNotAligned.title);
+      await user.click(within(alert).getByRole("button", { name: settlementsCopy.createPage.periodNotAligned.action }));
+      await waitFor(() =>
+        expect(mockPreviewSettlement).toHaveBeenLastCalledWith(
+          expect.objectContaining({ periodStart: "2026-08-10", periodEnd: "2026-08-16" }),
+        ),
+      );
+      expect(screen.queryByTestId("settlement-period-not-aligned")).not.toBeInTheDocument();
     });
   });
 });
@@ -2337,3 +2401,14 @@ describe("SettlementCreatePage — tope de descuentos contra el bruto", () => {
     );
   });
 });
+
+function setEmployeeSalaryType(salaryType: string | null) {
+  vi.mocked(getEmployeeBasic).mockResolvedValue({
+    id: "emp-1",
+    employee_number: "001",
+    first_name: "Pedro",
+    last_name: "Infante",
+    full_name: "Pedro Infante",
+    salary_type: salaryType,
+  } as never);
+}

@@ -15,6 +15,8 @@ import {
   type EntityListStackedValue,
 } from "@shared/ui/table";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
+import type { OperatorPaySchedule } from "../utils/operatorPaySchedule";
+import { formatPayDay } from "../utils/payRunFormat";
 import { OperatorPaymentStatusBadge } from "../config/operatorPaymentStatusConfig";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import {
@@ -29,10 +31,14 @@ interface OperatorPaymentsTableProps {
   isLoading: boolean;
   selectedEmployeeId: string | null;
   onSelect: (row: OperatorPaymentReadiness) => void;
+  /** Con corridas encendidas: «Próximo pago» y «Adeuda desde» (D15). */
+  paySchedule?: ReadonlyMap<string, OperatorPaySchedule> | null;
 }
 
-function buildColumns(): EntityListColumnDef<OperatorPaymentReadiness>[] {
-  return [
+function buildColumns(
+  paySchedule: ReadonlyMap<string, OperatorPaySchedule> | null,
+): EntityListColumnDef<OperatorPaymentReadiness>[] {
+  const columns: EntityListColumnDef<OperatorPaymentReadiness>[] = [
     {
       id: "operator",
       header: copy.columns.operator,
@@ -87,6 +93,39 @@ function buildColumns(): EntityListColumnDef<OperatorPaymentReadiness>[] {
       ),
     },
   ];
+  if (!paySchedule) return columns;
+  const scheduleColumns: EntityListColumnDef<OperatorPaymentReadiness>[] = [
+    {
+      id: "nextPay",
+      header: copy.columns.nextPay,
+      kind: "text",
+      accessor: (row) => {
+        const next = paySchedule.get(row.employeeId)?.nextPay;
+        return next ? (
+          <span data-testid={`operators-next-pay-${row.employeeId}`}>{formatPayDay(next)}</span>
+        ) : (
+          <span className="text-muted-foreground">{copy.notInPayRun}</span>
+        );
+      },
+    },
+    {
+      id: "owedSince",
+      header: copy.columns.owedSince,
+      kind: "text",
+      accessor: (row) => {
+        const owed = paySchedule.get(row.employeeId)?.owedSince;
+        return owed ? (
+          <span className="font-medium text-warning" data-testid={`operators-owed-since-${row.employeeId}`}>
+            {formatPayDay(owed)}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">{copy.upToDate}</span>
+        );
+      },
+    },
+  ];
+  // Antes de «Estado», que sigue al final.
+  return [...columns.slice(0, -1), ...scheduleColumns, columns[columns.length - 1]!];
 }
 
 export function OperatorPaymentsTable({
@@ -94,8 +133,9 @@ export function OperatorPaymentsTable({
   isLoading,
   selectedEmployeeId,
   onSelect,
+  paySchedule = null,
 }: OperatorPaymentsTableProps) {
-  const columns = buildColumns();
+  const columns = buildColumns(paySchedule);
 
   return (
     <div data-testid="operators-table">

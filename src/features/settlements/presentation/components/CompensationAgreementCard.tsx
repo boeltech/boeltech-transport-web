@@ -43,7 +43,7 @@ export function CompensationAgreementCard({
   }, [agreement, allAgreements]);
 
   const typeLabel = isComposite
-    ? "Esquema Compuesto (Sueldo + Comisiones)"
+    ? "Tarifa compuesta (sueldo + comisiones)"
     : COMPENSATION_CALCULATION_TYPE_LABELS[
         agreement.calculationType as CompensationCalculationType
       ] ?? agreement.calculationType;

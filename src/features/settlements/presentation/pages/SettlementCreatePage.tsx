@@ -27,7 +27,10 @@ import {
   MoneyInput,
 } from "@shared/ui/form";
 import { PeriodStepper } from "../components/PeriodStepper";
-import { buildSuggestedSettlementPeriod } from "../utils/buildSuggestedSettlementPeriod";
+import {
+  alignToSalaryPeriod,
+  buildSuggestedSettlementPeriod,
+} from "../utils/buildSuggestedSettlementPeriod";
 import type { SalaryPeriodKind } from "../utils/buildSuggestedSettlementPeriod";
 import {
   Dialog,
@@ -127,6 +130,8 @@ import {
   isMissingDataAckRequiredError,
   parseNoRuleAckRequiredError,
   parsePeriodPartialOverlapError,
+  parsePeriodNotAlignedError,
+  type PeriodNotAlignedConflict,
   parseReimbursementCreateError,
   parseTripInActiveSettlementError,
   type PeriodPartialOverlapConflict,
@@ -275,6 +280,10 @@ export function SettlementCreatePage() {
     tripCodes: readonly string[];
   } | null>(null);
   // 409 del alta: vigente mientras no cambien operador ni fechas.
+  const [periodNotAligned, setPeriodNotAligned] = useState<{
+    key: string;
+    conflict: PeriodNotAlignedConflict;
+  } | null>(null);
   const [serverPeriodConflict, setServerPeriodConflict] = useState<{
     key: string;
     conflict: PeriodPartialOverlapConflict;
@@ -678,6 +687,17 @@ export function SettlementCreatePage() {
     }
   }
 
+  // F9 (addendum ADR-0085, PRD D8 · CA-8): con ritmo, el pago cubre un periodo completo.
+  // Un rango libre (URL, valor por defecto o ritmo que llegó después) se alinea al periodo
+  // que contiene su inicio, igual que la guarda F0 del API.
+  if (salaryPeriod && periodStart) {
+    const aligned = alignToSalaryPeriod(salaryPeriod, periodStart);
+    if (aligned.periodStart !== periodStart || aligned.periodEnd !== periodEnd) {
+      setPeriodStart(aligned.periodStart);
+      setPeriodEnd(aligned.periodEnd);
+    }
+  }
+
   // E11-F3 (O-1): sin tarifa no hay pago regular; los reembolsos van en un pago de reembolsos.
   const canProceedWithSave = isAgreementReady;
   const hasSettlementContent =
@@ -707,8 +727,10 @@ export function SettlementCreatePage() {
         ? serverPeriodConflict.conflict
         : null;
   const isPeriodBlocked = partialOverlap !== null;
+  // Con ritmo, mover solo el inicio rompería el periodo (F0/F9): se elige otro periodo con el selector.
   const hasUsableSuggestedStart =
     partialOverlap !== null &&
+    salaryPeriod === null &&
     Boolean(partialOverlap.suggestedPeriodStart) &&
     partialOverlap.suggestedPeriodStart <= periodEnd;
   const tripConflicts =
@@ -905,6 +927,12 @@ export function SettlementCreatePage() {
         setConfirmDialogOpen(false);
         return;
       }
+      const notAligned = parsePeriodNotAlignedError(error);
+      if (notAligned) {
+        setPeriodNotAligned({ key: periodConflictKey, conflict: notAligned });
+        setConfirmDialogOpen(false);
+        return;
+      }
       const periodConflict = parsePeriodPartialOverlapError(error);
       if (periodConflict) {
         setServerPeriodConflict({ key: periodConflictKey, conflict: periodConflict });
@@ -958,10 +986,16 @@ export function SettlementCreatePage() {
       header={{
         crumbs: [
           { label: SETTLEMENTS_MODULE_LABEL, to: SETTLEMENTS_LIST_PATH },
-          { label: createCopy.header.title },
+          {
+            label: settings?.payRunsEnabled
+              ? createCopy.header.outOfCycleTitle
+              : createCopy.header.title,
+          },
         ],
-        title: createCopy.header.title,
-        subtitle: createCopy.header.subtitle,
+        title: settings?.payRunsEnabled ? createCopy.header.outOfCycleTitle : createCopy.header.title,
+        subtitle: settings?.payRunsEnabled
+          ? createCopy.header.outOfCycleSubtitle
+          : createCopy.header.subtitle,
       }}
     >
       <div className="space-y-6">
@@ -1178,6 +1212,42 @@ export function SettlementCreatePage() {
                 </p>
               </DetailAlertCard>
             )}
+            {periodNotAligned?.key === periodConflictKey ? (
+              <div data-testid="settlement-period-not-aligned">
+                <DetailAlertCard
+                  severity="warning"
+                  icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
+                  title={createCopy.periodNotAligned.title}
+                  action={
+                    periodNotAligned.conflict.suggestedPeriodStart &&
+                    periodNotAligned.conflict.suggestedPeriodEnd ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setPeriodStart(periodNotAligned.conflict.suggestedPeriodStart);
+                          setPeriodEnd(periodNotAligned.conflict.suggestedPeriodEnd);
+                          setAdvanceDeductions({});
+                          setPeriodNotAligned(null);
+                        }}
+                      >
+                        {createCopy.periodNotAligned.action}
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  <p>
+                    {createCopy.periodNotAligned.description(
+                      describePeriod(
+                        periodNotAligned.conflict.suggestedPeriodStart,
+                        periodNotAligned.conflict.suggestedPeriodEnd,
+                      ),
+                    )}
+                  </p>
+                </DetailAlertCard>
+              </div>
+            ) : null}
             {partialOverlap ? (
               <DetailAlertCard
                 severity="warning"

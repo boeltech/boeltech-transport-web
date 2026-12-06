@@ -16,6 +16,7 @@ import {
   payRunTitle,
 } from "../../utils/payRunFormat";
 import type { PayRunStep } from "../../utils/payRunPrimaryAction";
+import { payRunReasonSentence } from "../../utils/payRunReasons";
 
 const copy = payRunCopy;
 
@@ -35,37 +36,14 @@ export function PayRunSummaryCard({
   uncalculatedCount: number;
 }) {
   const due = formatDaysToPay(run.daysToPay);
+  // P2-1 (V4): primero la fecha, cuántos y cuánto; los pasos al final.
   return (
     <section
       className="flex flex-col gap-6 rounded-lg border border-border bg-card p-6 lg:flex-row lg:items-center"
       aria-label={payRunTitle(run.salaryPeriod)}
     >
-      <div className="flex flex-col gap-2">
-        <h2 className="sr-only">{payRunTitle(run.salaryPeriod)}</h2>
-        <ol className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          {steps.map((step, index) => (
-            <Fragment key={step.label}>
-              {index > 0 ? <li aria-hidden>·</li> : null}
-              <li
-                className={cn("inline-flex items-center gap-1.5", step.active && "font-semibold text-foreground")}
-                aria-current={step.active ? "step" : undefined}
-              >
-                <span
-                  className={cn(
-                    "grid h-[18px] w-[18px] place-items-center rounded-full border border-border text-[11px]",
-                    step.active && "border-primary bg-primary text-primary-foreground",
-                    step.done && "border-success text-success",
-                  )}
-                >
-                  {index + 1}
-                </span>
-                {step.label}
-              </li>
-            </Fragment>
-          ))}
-        </ol>
-      </div>
-      <dl className="flex flex-wrap gap-8 lg:ml-auto lg:justify-end">
+      <h2 className="sr-only">{payRunTitle(run.salaryPeriod)}</h2>
+      <dl className="flex flex-wrap gap-8">
         <SummaryCell label={copy.summary.payDay}>
           <span className="text-xl font-semibold leading-9">{formatPayDay(run.payDate)}</span>
           <span className={cn("text-xs", due.overdue ? "font-medium text-warning" : "text-muted-foreground")}>
@@ -83,17 +61,42 @@ export function PayRunSummaryCard({
             {formatMxCurrency(run.estimatedTotal)}
           </span>
           <span className="text-xs text-muted-foreground">
-            {uncalculatedCount > 0 ? copy.summary.uncalculated(uncalculatedCount) : " "}
+            {uncalculatedCount > 0 ? copy.summary.uncalculated(uncalculatedCount) : " "}
           </span>
         </SummaryCell>
       </dl>
+      <ol
+        className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground lg:ml-auto"
+        aria-label={copy.summary.steps}
+      >
+        {steps.map((step, index) => (
+          <Fragment key={step.label}>
+            {index > 0 ? <li aria-hidden>·</li> : null}
+            <li
+              className={cn("inline-flex items-center gap-1.5", step.active && "font-semibold text-foreground")}
+              aria-current={step.active ? "step" : undefined}
+            >
+              <span
+                className={cn(
+                  "grid h-[18px] w-[18px] place-items-center rounded-full border border-border text-[11px]",
+                  step.active && "border-primary bg-primary text-primary-foreground",
+                  step.done && "border-success text-success",
+                )}
+              >
+                {index + 1}
+              </span>
+              {step.label}
+            </li>
+          </Fragment>
+        ))}
+      </ol>
     </section>
   );
 }
 
 function SummaryCell({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5 lg:text-right">
+    <div className="flex flex-col gap-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="m-0 flex flex-col">{children}</dd>
     </div>
@@ -141,14 +144,14 @@ export function PayRunAttentionGroup({
           >
             <button
               type="button"
-              className="truncate text-left text-sm font-medium hover:underline"
+              className="min-w-0 break-words text-left text-sm font-medium hover:underline"
               onClick={() => onOpen(operator, "view")}
             >
               {operator.employeeFullName}
             </button>
             <span className="hidden items-start gap-2 text-sm md:flex">
               <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-warning" />
-              {attentionSentence(operator)}
+              {payRunReasonSentence(operator)}
             </span>
             <AmountCell operator={operator} />
             <Button variant="outline" size="sm" onClick={() => onOpen(operator, "resolve")}>
@@ -159,15 +162,6 @@ export function PayRunAttentionGroup({
       </ul>
     </section>
   );
-}
-
-function attentionSentence(operator: PayRunOperator): string {
-  const reasons = new Set(blockingReasons(operator));
-  for (const line of operator.lines) {
-    const warning = line.warnings.find((w) => reasons.has(w.code));
-    if (warning) return warning.message;
-  }
-  return operator.warnings[0]?.message ?? "";
 }
 
 function attentionVerb(operator: PayRunOperator): string {
@@ -350,7 +344,7 @@ export function PayRunExcludedGroup({ operators }: { operators: readonly PayRunO
         </span>
         {!open ? (
           <span className="truncate text-sm text-muted-foreground">
-            {first.employeeFullName} · {excludedReason(first)}
+            {first.employeeFullName} · {payRunReasonSentence(first)}
           </span>
         ) : null}
         <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
@@ -362,19 +356,11 @@ export function PayRunExcludedGroup({ operators }: { operators: readonly PayRunO
           {operators.map((operator) => (
             <li key={operator.employeeId} className="flex flex-wrap gap-2 px-4 py-2.5 text-sm">
               <span className="font-medium">{operator.employeeFullName}</span>
-              <span className="text-muted-foreground">{excludedReason(operator)}</span>
+              <span className="text-muted-foreground">{payRunReasonSentence(operator)}</span>
             </li>
           ))}
         </ul>
       ) : null}
     </section>
-  );
-}
-
-function excludedReason(operator: PayRunOperator): string {
-  return (
-    operator.warnings[0]?.message ??
-    operator.lines.flatMap((line) => line.warnings)[0]?.message ??
-    ""
   );
 }

@@ -401,6 +401,9 @@ const OperatorPaymentsEntryPage = lazyWithRetry(
 const PayRunPage = lazyWithRetry(
   () => import("@features/settlements/presentation/pages/PayRunPage"),
 );
+const PayRunHistoryPage = lazyWithRetry(
+  () => import("@features/settlements/presentation/pages/PayRunHistoryPage"),
+);
 const SettlementsAdvancesPage = lazyWithRetry(() =>
   import("@features/settlements").then((m) => ({
     default: m.SettlementsAdvancesPage,
@@ -1312,6 +1315,11 @@ export const router = createBrowserRouter([
                   {
                     path: "/finance/operator-payments",
                     element: withSuspense(OperatorPaymentsEntryPage),
+                  },
+                  {
+                    // Addendum ADR-0085 · F7: historial de corridas.
+                    path: "/finance/operator-payments/history",
+                    element: withSuspense(PayRunHistoryPage),
                   },
                   {
                     // Addendum ADR-0085 · F6: corrida del día de pago.

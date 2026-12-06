@@ -15,6 +15,7 @@ import type {
   SettlementsNavBadges,
   SettlementWorkbenchData,
   TenantSettlementSettings,
+  SettlementPaySchedule,
   UpdateDriverAdvanceResult,
   UpdateSettlementResult,
 } from "../domain/entities";
@@ -38,6 +39,7 @@ import type {
 import type { ManualSettlementItemInput } from "../domain/settlementTotals";
 import type {
   PayRunDetail,
+  PayRunHistoryRow,
   PayRunPeriod,
   PayRunSummary,
   PayRunWritePayload,
@@ -45,6 +47,8 @@ import type {
 } from "../domain/payRun";
 import {
   mapPayRunDetail,
+  mapPayRunHistoryRow,
+  type ApiPayRunHistoryRowRaw,
   mapPayRunSummary,
   mapPayRunWriteResult,
   type ApiPayRunDetailRaw,
@@ -153,6 +157,8 @@ export interface ListSettlementsParams {
   fromDate?: string;
   toDate?: string;
   search?: string;
+  /** Addendum ADR-0085 F7: pagos de una corrida. */
+  payRunDate?: string;
   page?: number;
   pageSize?: number;
 }
@@ -472,6 +478,7 @@ export const settlementsApi = {
     if (params.status) queryParams.status = params.status;
     if (params.fromDate) queryParams.from_date = params.fromDate;
     if (params.toDate) queryParams.to_date = params.toDate;
+    if (params.payRunDate) queryParams.pay_run_date = params.payRunDate;
     if (params.search) queryParams.search = params.search;
 
     const response = await apiClient.get<{
@@ -747,10 +754,14 @@ export const settlementsApi = {
   ): Promise<SettlementBatchActionResult> => {
     const body: Record<string, unknown> = {
       settlement_ids: [...payload.settlementIds],
-      disbursement_reference: payload.disbursementReference,
       disbursed_at: payload.disbursedAt,
       expected_revisions: { ...payload.expectedRevisions },
     };
+    if (payload.references) {
+      body.references = { ...payload.references };
+    } else {
+      body.disbursement_reference = payload.disbursementReference;
+    }
     const notes = payload.notes?.trim();
     if (notes) body.notes = notes;
     if (payload.disbursementMethod) {
@@ -775,6 +786,26 @@ export const settlementsApi = {
       `${BASE_ENDPOINT}/pay-runs`,
     );
     return (response.data ?? []).map(mapPayRunSummary);
+  },
+
+  /** Historial (addendum ADR-0085 F7, D7). */
+  listPayRunHistory: async (limit = 20): Promise<PayRunHistoryRow[]> => {
+    const response = await apiClient.get<ApiSingleResponse<ApiPayRunHistoryRowRaw[]>>(
+      `${BASE_ENDPOINT}/pay-runs/history`,
+      { params: { limit: String(limit) } },
+    );
+    return (response.data ?? []).map(mapPayRunHistoryRow);
+  },
+
+  /** Día de pago por ritmo (P1): cuerpo completo. */
+  updatePaySchedule: async (schedule: SettlementPaySchedule): Promise<void> => {
+    await apiClient.put(`${BASE_ENDPOINT}/settings/pay-schedule`, {
+      pay_weekday_weekly: schedule.payWeekdayWeekly,
+      pay_offset_days_biweekly: schedule.payOffsetDaysBiweekly,
+      pay_offset_days_monthly: schedule.payOffsetDaysMonthly,
+      per_trip_pay_run: schedule.perTripPayRun,
+      pay_runs_start_date: schedule.payRunsStartDate,
+    });
   },
 
   getPayRun: async (salaryPeriod: PayRunPeriod, payDate?: string): Promise<PayRunDetail> => {

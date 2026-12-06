@@ -972,7 +972,7 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
     );
 
     const alert = await screen.findByTestId("settlement-template-change-alert");
-    expect(alert).toHaveTextContent("Este período tiene dos esquemas");
+    expect(alert).toHaveTextContent("Este período tiene dos tarifas");
     expect(alert).toHaveTextContent(
       "Se aplica Sur a todo el período porque es el vigente el 31 ago 2026.",
     );

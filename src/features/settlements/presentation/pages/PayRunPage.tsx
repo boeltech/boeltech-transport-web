@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { DetailPageShell } from "@shared/ui/page-shells";
 import { Button } from "@shared/ui/button";
 import { EmptyState } from "@shared/ui/feedback-states";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, CalendarCog, FilePlus2, History } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@shared/ui/tooltip";
 import { useToast } from "@shared/hooks";
+import { usePermissions } from "@shared/permissions";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { usePayRun, usePayRunWrite } from "../../application/hooks/usePayRuns";
+import { useBatchApproveSettlements } from "../../application/hooks/useSettlementBatch";
+import { useSettlementSettings } from "../../application/hooks/useSettlementSettings";
 import {
+  PAY_RUN_HISTORY_PATH,
   SETTLEMENTS_LIST_PATH,
-  settlementsWorkbenchBucketPath,
+  settlementCreatePath,
 } from "../../application/settlementsRoutes";
 import type { PayRunAcknowledgement, PayRunOperator } from "../../domain/payRun";
 import {
@@ -19,7 +23,7 @@ import {
   acknowledgementsFor,
   buildAcknowledgement,
   buildPayRunView,
-  operatorsToWrite,
+  payRunStages,
 } from "../../domain/payRunGroups";
 import {
   PayRunAttentionGroup,
@@ -28,19 +32,23 @@ import {
   PayRunSummaryCard,
 } from "../components/pay-run/PayRunSections";
 import { PayRunOperatorSheet } from "../components/pay-run/PayRunOperatorSheet";
+import { PayRunRegisterSheet } from "../components/pay-run/PayRunRegisterSheet";
+import { PayRunScheduleSheet } from "../components/pay-run/PayRunScheduleSheet";
 import { payRunCopy } from "../copy/payRunCopy";
 import { isPayRunPeriod, payRunTitle } from "../utils/payRunFormat";
 import {
   payRunSteps,
   resolvePayRunPrimaryAction,
   type PayRunPrimaryAction,
+  type PayRunStageCounts,
 } from "../utils/payRunPrimaryAction";
 
 const copy = payRunCopy;
 
 /**
  * Corrida del día de pago — pantalla ancla (B «Grupos con verbo» + panel de C).
- * Addendum ADR-0085 · pedido pagar-a-tiempo F6.
+ * Addendum ADR-0085 · pedido pagar-a-tiempo F6; F7 suma autorizar, registrar por
+ * forma de pago, historial y días de pago.
  */
 export default function PayRunPage() {
   const { salaryPeriod } = useParams<{ salaryPeriod: string }>();
@@ -51,10 +59,18 @@ export default function PayRunPage() {
 function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | "monthly" }) {
   const [searchParams] = useSearchParams();
   const payDate = searchParams.get("pay_date") ?? undefined;
-  const navigate = useNavigate();
   const { toast } = useToast();
+  const { hasPermission } = usePermissions();
   const runQuery = usePayRun(salaryPeriod, payDate);
+  const settingsQuery = useSettlementSettings();
   const write = usePayRunWrite();
+  const approve = useBatchApproveSettlements();
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [registerKey, setRegisterKey] = useState(0);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduleKey, setScheduleKey] = useState(0);
+  const canConfigure = hasPermission("settlements", "update");
+  const canCreate = hasPermission("settlements", "create");
   const [acknowledged, setAcknowledged] = useState<Map<string, PayRunAcknowledgement>>(new Map());
   const [openEmployeeId, setOpenEmployeeId] = useState<string | null>(null);
   const idempotencyKey = useRef<string>(crypto.randomUUID());
@@ -71,11 +87,27 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     );
   }, [run, openEmployeeId]);
 
-  const toWrite = useMemo(() => (view ? operatorsToWrite(view.groups.ready) : []), [view]);
-  const primary = run
-    ? resolvePayRunPrimaryAction({ state: run.state, actions: run.actions, toWriteCount: toWrite.length })
-    : null;
-  const steps = run ? payRunSteps(run.state, run.actions.singleStep.allowed) : [];
+  // P1-4 (V4): el paso sale de lo que hay en «Listos», no solo del estado de la corrida.
+  const stages = useMemo(() => (view ? payRunStages(view.groups.ready) : null), [view]);
+  const stageCounts = useMemo<PayRunStageCounts | null>(
+    () =>
+      stages
+        ? {
+            toWrite: stages.toWrite.length,
+            toApprove: stages.toApprove.length,
+            toRegister: stages.toRegister.length,
+            paid: stages.paidCount,
+          }
+        : null,
+    [stages],
+  );
+  const toWrite = useMemo(() => stages?.toWrite ?? [], [stages]);
+  const primary = run && stageCounts ? resolvePayRunPrimaryAction({ actions: run.actions, stages: stageCounts }) : null;
+  const steps = run ? payRunSteps(run.state, run.actions.singleStep.allowed, stageCounts ?? undefined) : [];
+  const registerTotal = useMemo(
+    () => Math.round((stages?.toRegister ?? []).reduce((sum, operator) => sum + operator.total, 0) * 100) / 100,
+    [stages],
+  );
 
   const handleAcknowledge = useCallback((operator: PayRunOperator) => {
     const codes = ackCodesToConfirm(operator);
@@ -88,13 +120,27 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   }, []);
 
   const runPrimary = useCallback(async () => {
-    if (!run || !view || !primary?.enabled) return;
+    if (!run || !view || !stages || !primary?.enabled) return;
     if (primary.kind === "approve") {
-      navigate(settlementsWorkbenchBucketPath("approval"));
+      try {
+        const result = await approve.mutateAsync({ settlementIds: stages.toApprove });
+        void runQuery.refetch();
+        toast({
+          title: copy.toast.approved(result.processed.length),
+          description:
+            result.omitted.length > 0
+              ? `${copy.toast.approveOmitted(result.omitted.length)}: ${result.omitted[0]!.reason}`
+              : undefined,
+          variant: result.omitted.length > 0 ? "warning" : "success",
+        });
+      } catch (error) {
+        toast({ title: payRunTitle(salaryPeriod), description: getErrorMessage(error), variant: "destructive" });
+      }
       return;
     }
     if (primary.kind === "register") {
-      navigate(settlementsWorkbenchBucketPath("payable"));
+      setRegisterKey((key) => key + 1);
+      setRegisterOpen(true);
       return;
     }
     if (primary.kind !== "review_and_pay" && primary.kind !== "submit") return;
@@ -105,7 +151,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
         idempotencyKey: idempotencyKey.current,
         payload: {
           payDate: run.payDate,
-          employeeIds: toWrite,
+          employeeIds: [...toWrite],
           submitForApproval: true,
           acknowledgements: acknowledgementsFor(view.groups.ready, acknowledged),
         },
@@ -127,7 +173,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     } catch (error) {
       toast({ title: payRunTitle(salaryPeriod), description: getErrorMessage(error), variant: "destructive" });
     }
-  }, [acknowledged, navigate, primary, run, salaryPeriod, toWrite, toast, view, write]);
+  }, [acknowledged, approve, primary, run, runQuery, salaryPeriod, stages, toWrite, toast, view, write]);
 
   // H3: la barra fija aparece cuando el encabezado de «Listos» sale de la vista.
   const readyHeaderRef = useRef<HTMLElement | null>(null);
@@ -158,13 +204,21 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     );
   }
 
+  const busy = write.isPending || approve.isPending;
   const primaryLabel =
-    primary && view ? primaryText(primary, toWrite.length, view.readyTotal) : null;
+    primary && view && stages
+      ? primaryText(primary, {
+          toWrite: toWrite.length,
+          readyTotal: view.readyTotal,
+          toApprove: stages.toApprove.length,
+          registerTotal,
+        })
+      : null;
   const primaryButton =
     primary && primary.kind !== "none" && primaryLabel ? (
       <PrimaryButton
-        label={write.isPending ? copy.primary.working : primaryLabel}
-        disabled={!primary.enabled || write.isPending}
+        label={busy ? copy.primary.working : primaryLabel}
+        disabled={!primary.enabled || busy}
         disabledReason={primary.disabledReason}
         onClick={runPrimary}
       />
@@ -174,7 +228,41 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     <TooltipProvider>
       <DetailPageShell
         isLoading={runQuery.isLoading || !run || !view}
-        header={{ title: payRunTitle(salaryPeriod), crumbs }}
+        header={{
+          title: payRunTitle(salaryPeriod),
+          crumbs,
+          actions: (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" asChild>
+                <Link to={PAY_RUN_HISTORY_PATH}>
+                  <History aria-hidden className="mr-1.5 h-4 w-4" />
+                  {copy.header.history}
+                </Link>
+              </Button>
+              {canConfigure ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setScheduleKey((key) => key + 1);
+                    setScheduleOpen(true);
+                  }}
+                >
+                  <CalendarCog aria-hidden className="mr-1.5 h-4 w-4" />
+                  {copy.header.schedule}
+                </Button>
+              ) : null}
+              {canCreate ? (
+                <Button variant="outline" size="sm" asChild>
+                  <Link to={settlementCreatePath()} data-testid="pay-run-out-of-cycle">
+                    <FilePlus2 aria-hidden className="mr-1.5 h-4 w-4" />
+                    {copy.header.outOfCycle}
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
+          ),
+        }}
         preStats={
           run && view ? (
             <PayRunSummaryCard
@@ -189,6 +277,27 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       >
         {run && view ? (
           <div className="space-y-4">
+            {run.payDateSource !== "configured" ? (
+              <div
+                className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+                data-testid="pay-run-schedule-notice"
+              >
+                <span className="text-muted-foreground">{copy.scheduleNotice.text}</span>
+                {canConfigure ? (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0"
+                    onClick={() => {
+                      setScheduleKey((key) => key + 1);
+                      setScheduleOpen(true);
+                    }}
+                  >
+                    {copy.scheduleNotice.action}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             {run.state === "paid" ? (
               <p className="text-sm text-muted-foreground">{copy.run.paid}</p>
             ) : null}
@@ -231,6 +340,28 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
         </div>
       ) : null}
 
+      {run && stages ? (
+        <PayRunRegisterSheet
+          key={registerKey}
+          open={registerOpen}
+          onOpenChange={(open) => {
+            setRegisterOpen(open);
+            if (!open) void runQuery.refetch();
+          }}
+          payDate={run.payDate}
+          operators={stages.toRegister}
+        />
+      ) : null}
+
+      {canConfigure ? (
+        <PayRunScheduleSheet
+          key={scheduleKey}
+          open={scheduleOpen}
+          onOpenChange={setScheduleOpen}
+          schedule={settingsQuery.data?.paySchedule ?? null}
+        />
+      ) : null}
+
       {run ? (
         <PayRunOperatorSheet
           operator={openOperator}
@@ -251,16 +382,21 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   );
 }
 
-function primaryText(primary: PayRunPrimaryAction, count: number, total: number): string {
+function primaryText(
+  primary: PayRunPrimaryAction,
+  counts: { toWrite: number; readyTotal: number; toApprove: number; registerTotal: number },
+): string {
   switch (primary.kind) {
     case "review_and_pay":
-      return copy.primary.reviewAndPay(count, formatMxCurrency(total));
+      return copy.primary.reviewAndPay(counts.toWrite, formatMxCurrency(counts.readyTotal));
     case "submit":
-      return count > 0 ? copy.primary.submit(count, formatMxCurrency(total)) : copy.primary.nothingReady;
+      return counts.toWrite > 0
+        ? copy.primary.submit(counts.toWrite, formatMxCurrency(counts.readyTotal))
+        : copy.primary.nothingReady;
     case "approve":
-      return copy.primary.approve;
+      return copy.primary.approveN(counts.toApprove);
     case "register":
-      return copy.primary.register;
+      return copy.primary.registerTotal(formatMxCurrency(counts.registerTotal));
     default:
       return "";
   }

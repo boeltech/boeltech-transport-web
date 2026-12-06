@@ -708,7 +708,7 @@ describe("SettlementBacklogTable reimbursement_only (E11-F3)", () => {
 });
 
 describe("SettlementBacklogTable — cambio de esquema en el período (D-1 C1)", () => {
-  const BADGE = "Cambio de esquema en el período";
+  const BADGE = "Cambio de tarifa en el período";
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -777,37 +777,37 @@ describe("SettlementBacklogTable — cambio de esquema en el período (D-1 C1)",
       "dos esquemas · sin viajes",
       twoSchemes,
       false,
-      "En este período el operador tuvo dos esquemas: Norte hasta el 14 ago 2026 y Sur desde el 15 ago 2026. El pago se calcula completo con Sur, el vigente al cierre. Si debe reflejar la parte de Norte, agrega un ajuste manual.",
+      "En este período el operador tuvo dos tarifas: Norte hasta el 14 ago 2026 y Sur desde el 15 ago 2026. El pago se calcula completo con Sur, el vigente al cierre. Si debe reflejar la parte de Norte, agrega un ajuste manual.",
     ],
     [
       "dos esquemas · con viajes",
       twoSchemes,
       true,
-      "En este período el operador tuvo dos esquemas: Norte hasta el 14 ago 2026 y Sur desde el 15 ago 2026. Todos los viajes y conceptos del período se calculan con Sur, el vigente al cierre. Si debe reflejar la parte de Norte, agrega un ajuste manual.",
+      "En este período el operador tuvo dos tarifas: Norte hasta el 14 ago 2026 y Sur desde el 15 ago 2026. Todos los viajes y conceptos del período se calculan con Sur, el vigente al cierre. Si debe reflejar la parte de Norte, agrega un ajuste manual.",
     ],
     [
       "varios esquemas · sin viajes",
       severalSchemes,
       false,
-      "En este período el operador tuvo 3 esquemas, de Norte a Sur. El pago se calcula completo con Sur, el vigente al cierre. Si debe reflejar la parte de los demás esquemas, agrega un ajuste manual.",
+      "En este período el operador tuvo 3 tarifas, de Norte a Sur. El pago se calcula completo con Sur, el vigente al cierre. Si debe reflejar la parte de las demás tarifas, agrega un ajuste manual.",
     ],
     [
       "varios esquemas · con viajes",
       severalSchemes,
       true,
-      "En este período el operador tuvo 3 esquemas, de Norte a Sur. Todos los viajes y conceptos del período se calculan con Sur, el vigente al cierre. Si debe reflejar la parte de los demás esquemas, agrega un ajuste manual.",
+      "En este período el operador tuvo 3 tarifas, de Norte a Sur. Todos los viajes y conceptos del período se calculan con Sur, el vigente al cierre. Si debe reflejar la parte de las demás tarifas, agrega un ajuste manual.",
     ],
     [
       "a la vez (anterior abierta) · sin viajes",
       concurrentOpen,
       false,
-      "En este período el operador tuvo dos esquemas a la vez: Norte y Sur. El pago se calcula completo con Sur, el más reciente por vigencia. Revisa sus vigencias en Tarifas de pago; si debe reflejar la parte de Norte, agrega un ajuste manual.",
+      "En este período el operador tuvo dos tarifas a la vez: Norte y Sur. El pago se calcula completo con Sur, la que empezó más tarde. Revisa sus fechas en Tarifas; si debe reflejar la parte de Norte, agrega un ajuste manual.",
     ],
     [
       "a la vez (anterior traslapada) · con viajes",
       concurrentOverlap,
       true,
-      "En este período el operador tuvo dos esquemas a la vez: Norte y Sur. Todos los viajes y conceptos del período se calculan con Sur, el más reciente por vigencia. Revisa sus vigencias en Tarifas de pago; si debe reflejar la parte de Norte, agrega un ajuste manual.",
+      "En este período el operador tuvo dos tarifas a la vez: Norte y Sur. Todos los viajes y conceptos del período se calculan con Sur, la que empezó más tarde. Revisa sus fechas en Tarifas; si debe reflejar la parte de Norte, agrega un ajuste manual.",
     ],
   ] as const)("%s: insignia y tooltip de la variante", async (_label, tc, withTrips, expected) => {
     const user = userEvent.setup();
@@ -830,7 +830,7 @@ describe("SettlementBacklogTable — cambio de esquema en el período (D-1 C1)",
 
     expect(
       await screen.findByRole("tooltip", {
-        name: "En este período el operador tuvo dos esquemas: Operador estándar (v1) hasta el 14 ago 2026 y Operador estándar (v2) desde el 15 ago 2026. El pago se calcula completo con Operador estándar (v2), el vigente al cierre. Si debe reflejar la parte de Operador estándar (v1), agrega un ajuste manual.",
+        name: "En este período el operador tuvo dos tarifas: Operador estándar (v1) hasta el 14 ago 2026 y Operador estándar (v2) desde el 15 ago 2026. El pago se calcula completo con Operador estándar (v2), el vigente al cierre. Si debe reflejar la parte de Operador estándar (v1), agrega un ajuste manual.",
       }),
     ).toBeInTheDocument();
   });
@@ -845,7 +845,7 @@ describe("SettlementBacklogTable — cambio de esquema en el período (D-1 C1)",
 
     expect(
       await screen.findByRole("tooltip", {
-        name: "En este período el operador tuvo 3 esquemas, de Norte a Sur. El pago se calcula completo con Sur, el vigente al cierre. Si debe reflejar la parte de los demás esquemas, agrega un ajuste manual.",
+        name: "En este período el operador tuvo 3 tarifas, de Norte a Sur. El pago se calcula completo con Sur, el vigente al cierre. Si debe reflejar la parte de las demás tarifas, agrega un ajuste manual.",
       }),
     ).toBeInTheDocument();
   });

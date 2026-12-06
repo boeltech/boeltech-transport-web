@@ -190,3 +190,31 @@ export function isoWeekNumber(dateStr: string): number {
   const diff = date.getTime() - monday.getTime();
   return Math.floor(diff / (7 * 24 * 60 * 60 * 1000)) + 1;
 }
+
+// ---------------------------------------------------------------------------
+// alignToSalaryPeriod — pago fuera de ciclo (addendum ADR-0085 F9, PRD D8 · CA-8)
+// ---------------------------------------------------------------------------
+
+/** El periodo del ritmo que contiene `periodStart` (mismo criterio que la guarda F0 del API). */
+export function alignToSalaryPeriod(
+  salaryPeriod: SalaryPeriodKind,
+  periodStart: string,
+): PeriodResult {
+  switch (salaryPeriod) {
+    case "weekly":
+      return getWeekPeriod(periodStart);
+    case "biweekly":
+      return getBiweeklyPeriod(periodStart);
+    case "monthly":
+      return getMonthlyPeriod(periodStart);
+  }
+}
+
+export function isAlignedToSalaryPeriod(
+  salaryPeriod: SalaryPeriodKind,
+  periodStart: string,
+  periodEnd: string,
+): boolean {
+  const aligned = alignToSalaryPeriod(salaryPeriod, periodStart);
+  return aligned.periodStart === periodStart && aligned.periodEnd === periodEnd;
+}

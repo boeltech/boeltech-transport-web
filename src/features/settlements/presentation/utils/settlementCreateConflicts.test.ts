@@ -3,6 +3,7 @@ import { ApiError } from "@shared/api/interceptors/error-handler";
 import {
   isMissingDataAckRequiredError,
   parseNoRuleAckRequiredError,
+  parsePeriodNotAlignedError,
   parsePeriodPartialOverlapError,
   parseTripInActiveSettlementError,
 } from "./settlementCreateConflicts";
@@ -78,5 +79,23 @@ describe("settlementCreateConflicts", () => {
     expect(parseTripInActiveSettlementError(other)).toBeNull();
     expect(parsePeriodPartialOverlapError(other)).toBeNull();
     expect(parseNoRuleAckRequiredError(new Error("x"))).toBeNull();
+  });
+});
+
+describe("parsePeriodNotAlignedError (ADR-0085 F9)", () => {
+  it("lee el ritmo y el periodo sugerido", () => {
+    const error = new ApiError("x", 422, "SETTLEMENT_PERIOD_NOT_ALIGNED", {
+      salary_period: "weekly",
+      suggested_period: { period_start: "2026-11-30", period_end: "2026-12-06" },
+    });
+    expect(parsePeriodNotAlignedError(error)).toEqual({
+      salaryPeriod: "weekly",
+      suggestedPeriodStart: "2026-11-30",
+      suggestedPeriodEnd: "2026-12-06",
+    });
+  });
+
+  it("otro código no aplica", () => {
+    expect(parsePeriodNotAlignedError(new ApiError("x", 422, "OTHER", {}))).toBeNull();
   });
 });

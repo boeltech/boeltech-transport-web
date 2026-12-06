@@ -6,10 +6,13 @@ import { Skeleton } from "@shared/ui/skeleton";
 import { EmptyState, LoadingPageState } from "@shared/ui/feedback-states";
 import { cn } from "@shared/lib/utils/cn";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { usePermissions } from "@shared/permissions";
 import { useSettlementSettings } from "../../application/hooks/useSettlementSettings";
 import { usePayRuns } from "../../application/hooks/usePayRuns";
 import {
+  PAY_RUN_HISTORY_PATH,
   payRunPath,
+  settlementCreatePath,
   settlementsWorkbenchBucketPath,
 } from "../../application/settlementsRoutes";
 import type { PayRunSummary } from "../../domain/payRun";
@@ -43,6 +46,8 @@ export default function OperatorPaymentsEntryPage() {
 }
 
 function PayRunsHome() {
+  const { hasPermission } = usePermissions();
+  const canCreate = hasPermission("settlements", "create");
   const runsQuery = usePayRuns();
   const runs = runsQuery.data ?? [];
 
@@ -61,6 +66,22 @@ function PayRunsHome() {
           href: settlementsWorkbenchBucketPath("pending"),
           variant: "outline",
         },
+        {
+          id: "history",
+          label: copy.header.history,
+          href: PAY_RUN_HISTORY_PATH,
+          variant: "outline",
+        },
+        ...(canCreate
+          ? [
+              {
+                id: "out-of-cycle",
+                label: copy.header.outOfCycle,
+                href: settlementCreatePath(),
+                variant: "outline" as const,
+              },
+            ]
+          : []),
       ]}
     >
       {runsQuery.isLoading ? (

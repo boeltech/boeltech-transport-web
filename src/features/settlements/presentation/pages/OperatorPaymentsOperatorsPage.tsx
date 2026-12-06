@@ -17,6 +17,7 @@ import { OperatorPaymentReadinessPanel } from "../components/OperatorPaymentRead
 import { OperatorAssignTariffPicker } from "../components/OperatorAssignTariffPicker";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { sortOperatorsByAttentionPriority } from "../utils/operatorPaymentSort";
+import { useOperatorPaySchedule } from "../hooks/useOperatorPaySchedule";
 
 const copy = settlementsCopy.operatorsList;
 const PAGE_SIZE = 25;
@@ -40,6 +41,7 @@ export function OperatorPaymentsOperatorsPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [batchTemplateId, setBatchTemplateId] = useState<string | null>(null);
   const [batchEmployeeIds, setBatchEmployeeIds] = useState<string[]>([]);
+  const paySchedule = useOperatorPaySchedule();
 
   const attentionProbe = useOperatorPaymentReadiness({
     attention: "needs_attention",
@@ -251,6 +253,7 @@ export function OperatorPaymentsOperatorsPage() {
                   isLoading={listQuery.isLoading || isBootstrapping}
                   selectedEmployeeId={selectedId}
                   onSelect={(row) => setSelectedId(row.employeeId)}
+                  paySchedule={paySchedule.enabled && !paySchedule.failed ? paySchedule.schedule : null}
                 />
               </div>
               <OperatorPaymentReadinessPanel

@@ -31,6 +31,9 @@ export function payRunPath(salaryPeriod: string, payDate?: string): string {
   return payDate ? `${base}?pay_date=${encodeURIComponent(payDate)}` : base;
 }
 
+/** Historial de corridas (addendum ADR-0085 · F7, D7). */
+export const PAY_RUN_HISTORY_PATH = `${OPERATOR_PAYMENTS_BASE_PATH}/history`;
+
 /** Armar corte en lote (F6) — path reservado. */
 export const SETTLEMENTS_CUTS_NEW_PATH = `${OPERATOR_PAYMENTS_BASE_PATH}/cuts/new`;
 

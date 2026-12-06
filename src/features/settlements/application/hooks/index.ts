@@ -11,3 +11,4 @@ export * from "./useSettlementSettings";
 export * from "./useOperatorPaymentReadiness";
 export * from "./useSettlementsNavBadges";
 export * from "./usePayRuns";
+export * from "./usePayRunRegister";

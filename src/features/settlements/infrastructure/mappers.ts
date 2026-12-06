@@ -28,6 +28,7 @@ import type {
   TemplatePeriodAssignmentRef,
   TemplateVersionReplacementRef,
   TenantSettlementSettings,
+  SettlementPaySchedule,
   WorkbenchKpiBucket,
   ZeroCommissionReason,
 } from "../domain/entities";
@@ -397,6 +398,16 @@ export interface ApiTenantSettlementSettingsRaw {
   active_executor_count: number;
   /** Addendum ADR-0085 · F6 (API sin el campo = apagado). */
   pay_runs_enabled?: boolean;
+  /** Addendum ADR-0085 · P1 (F1). */
+  pay_schedule?: ApiSettlementPayScheduleRaw | null;
+}
+
+export interface ApiSettlementPayScheduleRaw {
+  pay_weekday_weekly: number | null;
+  pay_offset_days_biweekly: number | null;
+  pay_offset_days_monthly: number | null;
+  per_trip_pay_run: "weekly" | "biweekly" | "monthly";
+  pay_runs_start_date: string | null;
 }
 
 export interface ApiPaginationRaw {
@@ -1178,6 +1189,16 @@ export function mapAdvancePeriodDeductionPlan(
   };
 }
 
+export function mapPaySchedule(raw: ApiSettlementPayScheduleRaw): SettlementPaySchedule {
+  return {
+    payWeekdayWeekly: raw.pay_weekday_weekly ?? null,
+    payOffsetDaysBiweekly: raw.pay_offset_days_biweekly ?? null,
+    payOffsetDaysMonthly: raw.pay_offset_days_monthly ?? null,
+    perTripPayRun: raw.per_trip_pay_run ?? "weekly",
+    payRunsStartDate: raw.pay_runs_start_date ?? null,
+  };
+}
+
 export function mapSettlementSettings(
   raw: ApiTenantSettlementSettingsRaw,
 ): TenantSettlementSettings {
@@ -1191,6 +1212,7 @@ export function mapSettlementSettings(
     activeApproverCount: Number(raw.active_approver_count) || 0,
     activeExecutorCount: Number(raw.active_executor_count) || 0,
     payRunsEnabled: raw.pay_runs_enabled === true,
+    paySchedule: raw.pay_schedule ? mapPaySchedule(raw.pay_schedule) : null,
   };
 }
 

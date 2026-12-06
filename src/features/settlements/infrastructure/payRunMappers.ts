@@ -12,6 +12,7 @@ import type {
   PayRunActionCheck,
   PayRunDetail,
   PayRunGroup,
+  PayRunHistoryRow,
   PayRunLine,
   PayRunMethodTotal,
   PayRunOmittedRow,
@@ -260,5 +261,31 @@ export function mapPayRunWriteResult(raw: ApiPayRunWriteRaw, message?: string): 
     readyToRegister: (raw.ready_to_register ?? []).map(mapWrittenRow),
     idempotentReplay: raw.idempotent_replay === true,
     ...(message ? { message } : {}),
+  };
+}
+
+export interface ApiPayRunHistoryRowRaw {
+  salary_period: PayRunPeriod;
+  pay_date: string;
+  operators_count: number | string;
+  settlements_count: number | string;
+  total_net: number | string;
+  paid_total: number | string;
+  paid_on: string | null;
+  days_late: number | null;
+  state: PayRunHistoryRow["state"];
+}
+
+export function mapPayRunHistoryRow(raw: ApiPayRunHistoryRowRaw): PayRunHistoryRow {
+  return {
+    salaryPeriod: raw.salary_period,
+    payDate: raw.pay_date,
+    operatorsCount: Number(raw.operators_count) || 0,
+    settlementsCount: Number(raw.settlements_count) || 0,
+    totalNet: Number(raw.total_net) || 0,
+    paidTotal: Number(raw.paid_total) || 0,
+    paidOn: raw.paid_on ?? null,
+    daysLate: raw.days_late === null || raw.days_late === undefined ? null : Number(raw.days_late),
+    state: raw.state,
   };
 }

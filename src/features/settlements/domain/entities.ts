@@ -678,6 +678,22 @@ export interface TenantSettlementSettings {
   readonly activeExecutorCount: number;
   /** Addendum ADR-0085 · F6: corrida del día de pago encendida para el tenant. */
   readonly payRunsEnabled: boolean;
+  /** Addendum ADR-0085 · P1 (F1): día de pago por ritmo. `null` si el API no lo trae. */
+  readonly paySchedule: SettlementPaySchedule | null;
+}
+
+/** Día de pago por ritmo (addendum ADR-0085 P1). `null` = último día del periodo. */
+export interface SettlementPaySchedule {
+  /** ISO 1 (lunes) … 7 (domingo) de la semana siguiente al cierre. */
+  readonly payWeekdayWeekly: number | null;
+  /** Días después del cierre de la quincena (0–15). */
+  readonly payOffsetDaysBiweekly: number | null;
+  /** Días después del fin de mes (0–28). */
+  readonly payOffsetDaysMonthly: number | null;
+  /** Corrida en la que entran los operadores pagados solo por viaje. */
+  readonly perTripPayRun: "weekly" | "biweekly" | "monthly";
+  /** «Pagos en el sistema desde» (decisión 10 del CEO). */
+  readonly payRunsStartDate: string | null;
 }
 
 // ============================================================================

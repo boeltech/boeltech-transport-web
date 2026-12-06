@@ -155,6 +155,6 @@ describe("CompensationAgreementsTable", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getAllByText("Conflicto de vigencia")).toHaveLength(2);
+    expect(screen.getAllByText("Fechas encimadas")).toHaveLength(2);
   });
 });

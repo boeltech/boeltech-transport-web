@@ -34,27 +34,30 @@ describe("payRunFormat (F6)", () => {
   });
 });
 
-describe("payRunPrimaryAction (D5, VP-3)", () => {
+describe("payRunPrimaryAction (D5, VP-3; P1-4 por etapas en F7)", () => {
   const actions = { singleStep: allowed, submit: allowed, approve: allowed, disburse: allowed };
+  const stages = (over: Partial<{ toWrite: number; toApprove: number; toRegister: number; paid: number }> = {}) => ({
+    toWrite: 0,
+    toApprove: 0,
+    toRegister: 0,
+    paid: 0,
+    ...over,
+  });
 
   it("un responsable → «Revisar y pagar»; si R5 no lo permite → «Enviar a autorizar»", () => {
-    expect(resolvePayRunPrimaryAction({ state: "to_review", actions, toWriteCount: 3 }).kind).toBe(
-      "review_and_pay",
-    );
+    expect(resolvePayRunPrimaryAction({ actions, stages: stages({ toWrite: 3 }) }).kind).toBe("review_and_pay");
     expect(
       resolvePayRunPrimaryAction({
-        state: "to_review",
         actions: { ...actions, singleStep: denied("counterpart_available") },
-        toWriteCount: 3,
+        stages: stages({ toWrite: 3 }),
       }),
     ).toEqual({ kind: "submit", enabled: true, disabledReason: null });
   });
 
   it("sin permiso de enviar → deshabilitada con motivo humano", () => {
     const result = resolvePayRunPrimaryAction({
-      state: "to_review",
       actions: { ...actions, singleStep: denied("missing_permission"), submit: denied("missing_permission") },
-      toWriteCount: 1,
+      stages: stages({ toWrite: 1 }),
     });
     expect(result).toEqual({
       kind: "submit",
@@ -63,19 +66,40 @@ describe("payRunPrimaryAction (D5, VP-3)", () => {
     });
   });
 
-  it("en autorización y por registrar según `actions`; pagada sin botón", () => {
-    expect(resolvePayRunPrimaryAction({ state: "in_approval", actions, toWriteCount: 0 }).kind).toBe("approve");
-    expect(resolvePayRunPrimaryAction({ state: "to_register", actions, toWriteCount: 0 }).kind).toBe("register");
-    expect(resolvePayRunPrimaryAction({ state: "paid", actions, toWriteCount: 0 }).kind).toBe("none");
+  it("P1-4: con todos los listos ya autorizados, la acción es «Registrar pago» aunque haya pendientes en atención", () => {
+    expect(resolvePayRunPrimaryAction({ actions, stages: stages({ toRegister: 19 }) }).kind).toBe("register");
+    expect(resolvePayRunPrimaryAction({ actions, stages: stages({ toApprove: 2, toRegister: 5 }) }).kind).toBe(
+      "approve",
+    );
+    expect(resolvePayRunPrimaryAction({ actions, stages: stages({ paid: 4 }) }).kind).toBe("none");
   });
 
-  it("H4: 2 pasos en un paso, 3 con autorización", () => {
+  it("autorizar sin permiso → deshabilitada con motivo; nada listo → deshabilitada", () => {
+    expect(
+      resolvePayRunPrimaryAction({
+        actions: { ...actions, approve: denied("not_exempt_role") },
+        stages: stages({ toApprove: 1 }),
+      }),
+    ).toEqual({ kind: "approve", enabled: false, disabledReason: "Tu rol no puede autorizar sus propios pagos." });
+    expect(resolvePayRunPrimaryAction({ actions, stages: stages() })).toEqual({
+      kind: "submit",
+      enabled: false,
+      disabledReason: "Sin operadores listos.",
+    });
+  });
+
+  it("H4: 2 pasos en un paso, 3 con autorización; el paso activo sigue a las etapas", () => {
     expect(payRunSteps("to_review", true).map((s) => s.label)).toEqual(["Revisar y pagar", "Registrar"]);
     const steps = payRunSteps("in_approval", false);
     expect(steps.map((s) => [s.label, s.active, s.done])).toEqual([
       ["Revisar", false, true],
       ["Autorizar", true, false],
       ["Registrar", false, false],
+    ]);
+    expect(payRunSteps("to_review", false, stages({ toRegister: 3 })).map((s) => s.active)).toEqual([
+      false,
+      false,
+      true,
     ]);
   });
 });

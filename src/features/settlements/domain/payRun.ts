@@ -152,3 +152,20 @@ export type PayRunAckCode = keyof typeof PAY_RUN_ACK_CODES;
 export function isPayRunAckCode(code: string): code is PayRunAckCode {
   return code in PAY_RUN_ACK_CODES;
 }
+
+/** Historial de corridas (addendum ADR-0085 F7, D7). */
+export type PayRunHistoryState = "paid" | "partial" | "pending";
+
+export interface PayRunHistoryRow {
+  readonly salaryPeriod: PayRunPeriod;
+  readonly payDate: string;
+  readonly operatorsCount: number;
+  readonly settlementsCount: number;
+  readonly totalNet: number;
+  readonly paidTotal: number;
+  /** Fecha real de pago; solo cuando todo está pagado. */
+  readonly paidOn: string | null;
+  /** Días entre el día de pago y la fecha real; `null` si falta pagar. */
+  readonly daysLate: number | null;
+  readonly state: PayRunHistoryState;
+}

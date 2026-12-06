@@ -62,7 +62,11 @@ export const settlementsCopy = {
       salary: "Sueldo",
       advances: "Anticipos",
       status: "Estado",
+      nextPay: "Próximo pago",
+      owedSince: "Adeuda desde",
     },
+    upToDate: "Al día",
+    notInPayRun: "Fuera de la corrida",
     noTariff: "Sin tarifa",
     tariffFrom: (date: string) => `desde ${date}`,
     tariffVersion: (name: string, version: number) => `${name} v${version}`,
@@ -109,10 +113,14 @@ export const settlementsCopy = {
         "Elige desde qué fecha aplica. Si cubre el periodo abierto, el operador entra al próximo corte.",
       pickTemplateTitle: "Elegir tarifa",
       pickTemplateDescription:
-        "Selecciona la tarifa a asignar. Luego eliges operadores y la fecha de vigencia.",
+        "Selecciona la tarifa a asignar. Luego eliges operadores y desde cuándo aplica.",
       pickTemplateEmpty: "No hay tarifas activas. Crea una en Tarifas.",
       pickTemplateCancel: "Cancelar",
       goToTariffs: "Ir a Tarifas",
+      timelineTitle: "Tarifas en el tiempo",
+      timelineEmpty: "Sin tarifa en estas fechas",
+      timelineFrom: (date: string) => `desde ${date}`,
+      timelineUntil: (date: string) => `hasta ${date}`,
     },
   },
   advancesList: {
@@ -446,7 +454,7 @@ export const settlementsCopy = {
         "El período sugerido se cruza con un pago ya registrado de este operador.",
       period_overlap_cta: "Ver en historial",
       open_advance: "Anticipo por descontar",
-      template_change_in_period: "Cambio de esquema en el período",
+      template_change_in_period: "Cambio de tarifa en el período",
       template_version_superseded: "Versión de tarifa reemplazada",
     },
     /**
@@ -466,22 +474,22 @@ export const settlementsCopy = {
     templateChange: {
       tooltip: {
         two: (p: { a: string; b: string; endA: string; startB: string }) =>
-          `En este período el operador tuvo dos esquemas: ${p.a} hasta el ${p.endA} y ${p.b} desde el ${p.startB}. El pago se calcula completo con ${p.b}, el vigente al cierre. Si debe reflejar la parte de ${p.a}, agrega un ajuste manual.`,
+          `En este período el operador tuvo dos tarifas: ${p.a} hasta el ${p.endA} y ${p.b} desde el ${p.startB}. El pago se calcula completo con ${p.b}, el vigente al cierre. Si debe reflejar la parte de ${p.a}, agrega un ajuste manual.`,
         twoWithTrips: (p: { a: string; b: string; endA: string; startB: string }) =>
-          `En este período el operador tuvo dos esquemas: ${p.a} hasta el ${p.endA} y ${p.b} desde el ${p.startB}. Todos los viajes y conceptos del período se calculan con ${p.b}, el vigente al cierre. Si debe reflejar la parte de ${p.a}, agrega un ajuste manual.`,
+          `En este período el operador tuvo dos tarifas: ${p.a} hasta el ${p.endA} y ${p.b} desde el ${p.startB}. Todos los viajes y conceptos del período se calculan con ${p.b}, el vigente al cierre. Si debe reflejar la parte de ${p.a}, agrega un ajuste manual.`,
         several: (p: { n: number; first: string; closing: string }) =>
-          `En este período el operador tuvo ${p.n} esquemas, de ${p.first} a ${p.closing}. El pago se calcula completo con ${p.closing}, el vigente al cierre. Si debe reflejar la parte de los demás esquemas, agrega un ajuste manual.`,
+          `En este período el operador tuvo ${p.n} tarifas, de ${p.first} a ${p.closing}. El pago se calcula completo con ${p.closing}, el vigente al cierre. Si debe reflejar la parte de las demás tarifas, agrega un ajuste manual.`,
         severalWithTrips: (p: { n: number; first: string; closing: string }) =>
-          `En este período el operador tuvo ${p.n} esquemas, de ${p.first} a ${p.closing}. Todos los viajes y conceptos del período se calculan con ${p.closing}, el vigente al cierre. Si debe reflejar la parte de los demás esquemas, agrega un ajuste manual.`,
+          `En este período el operador tuvo ${p.n} tarifas, de ${p.first} a ${p.closing}. Todos los viajes y conceptos del período se calculan con ${p.closing}, el vigente al cierre. Si debe reflejar la parte de las demás tarifas, agrega un ajuste manual.`,
         concurrent: (p: { a: string; b: string }) =>
-          `En este período el operador tuvo dos esquemas a la vez: ${p.a} y ${p.b}. El pago se calcula completo con ${p.b}, el más reciente por vigencia. Revisa sus vigencias en Tarifas de pago; si debe reflejar la parte de ${p.a}, agrega un ajuste manual.`,
+          `En este período el operador tuvo dos tarifas a la vez: ${p.a} y ${p.b}. El pago se calcula completo con ${p.b}, la que empezó más tarde. Revisa sus fechas en Tarifas; si debe reflejar la parte de ${p.a}, agrega un ajuste manual.`,
         concurrentWithTrips: (p: { a: string; b: string }) =>
-          `En este período el operador tuvo dos esquemas a la vez: ${p.a} y ${p.b}. Todos los viajes y conceptos del período se calculan con ${p.b}, el más reciente por vigencia. Revisa sus vigencias en Tarifas de pago; si debe reflejar la parte de ${p.a}, agrega un ajuste manual.`,
+          `En este período el operador tuvo dos tarifas a la vez: ${p.a} y ${p.b}. Todos los viajes y conceptos del período se calculan con ${p.b}, la que empezó más tarde. Revisa sus fechas en Tarifas; si debe reflejar la parte de ${p.a}, agrega un ajuste manual.`,
       },
       alertTitle: {
-        two: "Este período tiene dos esquemas",
-        several: "Este período tiene varios esquemas",
-        concurrent: "Este período tiene dos esquemas a la vez",
+        two: "Este período tiene dos tarifas",
+        several: "Este período tiene varias tarifas",
+        concurrent: "Este período tiene dos tarifas a la vez",
       },
       alertBody: {
         two: (p: { a: string; b: string; periodEnd: string }) =>
@@ -489,13 +497,13 @@ export const settlementsCopy = {
         twoWithTrips: (p: { a: string; b: string; periodEnd: string; startB: string }) =>
           `Se aplica ${p.b} a todo el período porque es el vigente el ${p.periodEnd}, también a los viajes con salida antes del ${p.startB}. Las reglas de pago, corredores, prestaciones y deducciones de ${p.a} no se consideran. Si corresponde, corrígelo con un ajuste manual (pedirá autorización).`,
         several: (p: { closing: string; periodEnd: string }) =>
-          `Se aplica ${p.closing} a todo el período porque es el vigente el ${p.periodEnd}. Las prestaciones y deducciones de los demás esquemas no se consideran. Si corresponde, corrígelo con un ajuste manual (pedirá autorización).`,
+          `Se aplica ${p.closing} a todo el período porque es el vigente el ${p.periodEnd}. Las prestaciones y deducciones de las demás tarifas no se consideran. Si corresponde, corrígelo con un ajuste manual (pedirá autorización).`,
         severalWithTrips: (p: { closing: string; periodEnd: string; startB: string }) =>
-          `Se aplica ${p.closing} a todo el período porque es el vigente el ${p.periodEnd}, también a los viajes con salida antes del ${p.startB}. Las reglas de pago, corredores, prestaciones y deducciones de los demás esquemas no se consideran. Si corresponde, corrígelo con un ajuste manual (pedirá autorización).`,
+          `Se aplica ${p.closing} a todo el período porque es el vigente el ${p.periodEnd}, también a los viajes con salida antes del ${p.startB}. Las reglas de pago, corredores, prestaciones y deducciones de las demás tarifas no se consideran. Si corresponde, corrígelo con un ajuste manual (pedirá autorización).`,
         concurrent: (p: { a: string; b: string }) =>
-          `${p.a} y ${p.b} están vigentes al mismo tiempo. Se aplica ${p.b} a todo el período porque es el más reciente por vigencia. Las prestaciones y deducciones de ${p.a} no se consideran. Corrige las vigencias en Tarifas de pago o, si corresponde, agrega un ajuste manual (pedirá autorización).`,
+          `${p.a} y ${p.b} están vigentes al mismo tiempo. Se aplica ${p.b} a todo el período porque es la que empezó más tarde. Las prestaciones y deducciones de ${p.a} no se consideran. Corrige sus fechas en Tarifas o, si corresponde, agrega un ajuste manual (pedirá autorización).`,
         concurrentWithTrips: (p: { a: string; b: string }) =>
-          `${p.a} y ${p.b} están vigentes al mismo tiempo. Se aplica ${p.b} a todo el período, incluidos sus viajes, porque es el más reciente por vigencia. Las reglas de pago, corredores, prestaciones y deducciones de ${p.a} no se consideran. Corrige las vigencias en Tarifas de pago o, si corresponde, agrega un ajuste manual (pedirá autorización).`,
+          `${p.a} y ${p.b} están vigentes al mismo tiempo. Se aplica ${p.b} a todo el período, incluidos sus viajes, porque es la que empezó más tarde. Las reglas de pago, corredores, prestaciones y deducciones de ${p.a} no se consideran. Corrige sus fechas en Tarifas o, si corresponde, agrega un ajuste manual (pedirá autorización).`,
       },
     },
     /** ADR-0085 E11 — conflicto primario con folio («LIQ-… · Borrador · creado hace 3 días»). */
@@ -647,9 +655,9 @@ export const settlementsCopy = {
     deliveryDate: "Entrega",
     /** Primary cuando `disbursedAt` es null (pre-entrega). */
     deliveryPending: "Pendiente",
-    validity: "Vigencia",
+    validity: "Desde / hasta",
     rateFormula: "Tarifa / Fórmula",
-    schemeSalary: "Esquema / Sueldo",
+    schemeSalary: "Tarifa / Sueldo",
     commissionRules: "Reglas de comisión",
     noFixedSalary: "Sin sueldo base",
     compositeScheme: "Sueldo + pago por viajes",
@@ -661,7 +669,7 @@ export const settlementsCopy = {
     allStatuses: "Todos los estados",
     activeStatus: "Activo",
     inactiveStatus: "Inactivo",
-    overlapConflictStatus: "Conflicto de vigencia",
+    overlapConflictStatus: "Fechas encimadas",
     searchPlaceholder: "Operador, folio o viaje",
     searchAriaLabel: "Buscar por operador, folio o viaje",
     pendingConcept: "Concepto pendiente",
@@ -778,45 +786,45 @@ export const settlementsCopy = {
       cancel: "Cancelar",
     },
     closeAgreementValidity: {
-      title: "Cerrar vigencia de tarifa",
+      title: "Poner fecha de fin a la tarifa",
       description:
-        "Define la fecha fin de vigencia. A partir del día siguiente dejará de ser elegible para pagos nuevos.",
-      dateLabel: "Fin de vigencia *",
-      confirm: "Cerrar vigencia",
+        "Define el último día. A partir del día siguiente dejará de ser elegible para pagos nuevos.",
+      dateLabel: "Hasta *",
+      confirm: "Poner fecha de fin",
       pending: "Guardando...",
       cancel: "Cancelar",
     },
     deleteAgreement: {
       title: "¿Eliminar tarifa?",
       description:
-        "Esta acción es permanente. Solo elimina tarifas que no hayan sido usadas en pagos. Si ya se pagó con esta tarifa, desactívala o cierra su vigencia.",
+        "Esta acción es permanente. Solo elimina tarifas que no hayan sido usadas en pagos. Si ya se pagó con esta tarifa, desactívala o ponle fecha de fin.",
       confirm: "Eliminar tarifa",
       pending: "Eliminando...",
       cancel: "Cancelar",
     },
   },
   agreementGovernance: {
-    overlapCreateTitle: "Hay otra tarifa activa con vigencia traslapada",
+    overlapCreateTitle: "Hay otra tarifa activa en las mismas fechas",
     overlapCreateDescription:
       "Este operador ya tiene tarifa(s) activa(s) que cubren parte del rango que estás creando. Para evitar ambigüedad al armar el pago, cierra la anterior o desactívala después de guardar.",
     overlapCreateClosePreviousLabel:
       "Cerrar la(s) tarifa(s) anterior(es) al día previo del inicio de esta",
     settlementAmbiguityTitle: "Varias asignaciones vigentes en la fecha fin del período",
     settlementAmbiguityDescriptionPrefix:
-      "El cálculo del pago aplica la asignación más reciente por vigencia (desde",
+      "El cálculo del pago aplica la asignación que empezó más tarde (desde",
     settlementAmbiguityDescriptionSuffix:
       "). Revisa las asignaciones del operador en Tarifas.",
     reviewAgreementsAction: "Revisar tarifas",
     actions: {
       deactivate: "Desactivar tarifa",
-      closeValidity: "Cerrar vigencia…",
+      closeValidity: "Poner fecha de fin…",
       delete: "Eliminar tarifa",
     },
     toasts: {
       deactivateSuccess: "Tarifa desactivada",
       deactivateError: "Error al desactivar tarifa",
-      closeValiditySuccess: "Vigencia cerrada",
-      closeValidityError: "Error al cerrar vigencia",
+      closeValiditySuccess: "Fecha de fin guardada",
+      closeValidityError: "No se pudo guardar la fecha de fin",
       deleteSuccess: "Tarifa eliminada",
       deleteError: "Error al eliminar tarifa",
       closePreviousOnCreateError: "No se pudo cerrar la tarifa anterior",
@@ -873,7 +881,7 @@ export const settlementsCopy = {
       "Lo armaste tú; debe autorizarlo otra persona",
     fallbacks: {
       paymentTitle: "Pago",
-      noAgreement: "Sin acuerdo",
+      noAgreement: "Sin tarifa",
       /** Neutro: no inventar una marca cuando faltan legalName / tradeName / tenant. */
       companyName: "Sin razón social configurada",
       speiMethod: "SPEI",
@@ -1123,7 +1131,7 @@ export const settlementsCopy = {
         totalDeductionsLabel: "(−) Total Descuentos",
         netToPayLabel: "(=) NETO A PAGAR AL OPERADOR",
       },
-      notesTitle: "Observaciones / Acuerdos del pago:",
+      notesTitle: "Observaciones del pago:",
       signatures: {
         driverTitle: "Firma de Conformidad del Operador",
         driverDisclaimer:
@@ -1149,11 +1157,22 @@ export const settlementsCopy = {
       title: "Armar pago",
       subtitle:
         "Calcula lo ganado por viajes y descuenta anticipos. Es caja operativa a dispersar, no un recibo de nómina.",
+      /** Con la corrida encendida (addendum ADR-0085 F9, PRD D8). */
+      outOfCycleTitle: "Pago fuera de ciclo",
+      outOfCycleSubtitle:
+        "Para un finiquito, un ajuste o un pago que no entra en la corrida. Cubre un período completo de su frecuencia de pago; las semanas atrasadas se pagan en la corrida.",
+    },
+    /** 422 SETTLEMENT_PERIOD_NOT_ALIGNED (F0/F9). */
+    periodNotAligned: {
+      title: "El pago debe cubrir un período completo",
+      description: (period: string) =>
+        `Su frecuencia de pago cambió o el rango no coincide con un período. El período que corresponde es ${period}.`,
+      action: "Usar ese período",
     },
     sections: {
       filtersTitle: "1. Operador y período",
       filtersDescription:
-        "Selecciona el operador y el rango de fechas. El período sugerido sigue la frecuencia de pago de su ficha en Empleados.",
+        "Selecciona el operador y el período. Con sueldo semanal, quincenal o mensual, el pago cubre un período completo de su frecuencia de pago (ficha en Empleados).",
       /** Bajo el stepper cuando hay operador: dónde editar sueldo + frecuencia. */
       periodFrequencyHint:
         "Sueldo y frecuencia de pago se editan en Empleados; esa frecuencia alimenta el período sugerido del corte.",
@@ -1171,7 +1190,7 @@ export const settlementsCopy = {
       advancesTitle: "3. Anticipos por descontar",
       advancesDescription: "Elige qué anticipos descontar de este pago y ajusta montos si hace falta.",
       notesTitle: "4. Observaciones",
-      notesPlaceholder: "Instrucciones para tesorería, cuentas o acuerdos especiales...",
+      notesPlaceholder: "Instrucciones para tesorería, cuentas o condiciones especiales...",
     },
     summary: {
       cardTitle: "Resumen a pagar",
@@ -1377,7 +1396,7 @@ export const settlementsCopy = {
       /** api#59 V5 — 422 `MISSING_COMPENSATION_SCHEME` con `details.reason`. */
       deactivatedSchemeTitle: "Tarifa desactivada",
       deactivatedSchemeDescription: (template: string) =>
-        `${template} fue desactivada y no se usa para calcular pagos. Reasigna al operador o corrige la vigencia en Tarifas de pago.`,
+        `${template} fue desactivada y no se usa para calcular pagos. Reasigna al operador o corrige sus fechas en Tarifas.`,
       deactivatedSchemeUnnamed: "La tarifa asignada",
       draftSchemeTitle: "Tarifa en borrador",
       draftSchemeDescription: (template: string) =>
@@ -1548,10 +1567,10 @@ export const settlementsCopy = {
     minimumGuaranteedLabel: "Garantía mínima por viaje ($)",
     localCoveredNote:
       "Esta clase de ruta queda cubierta íntegramente por el sueldo base recurrente (sin comisión adicional).",
-    effectiveFromLabel: "Inicio de vigencia *",
-    effectiveToLabel: "Fin de vigencia (opcional)",
-    notesLabel: "Observaciones / Acuerdos adicionales",
-    notesPlaceholder: "Detalles sobre acuerdos de viáticos, bono de rendimiento o condiciones especiales...",
+    effectiveFromLabel: "Desde *",
+    effectiveToLabel: "Hasta (opcional)",
+    notesLabel: "Observaciones adicionales",
+    notesPlaceholder: "Detalles sobre viáticos, bono de rendimiento o condiciones especiales...",
     saving: "Guardando tarifa...",
     save: "Guardar tarifa de operador",
     toastSuccess: "Tarifa de operador guardada exitosamente",
@@ -1716,7 +1735,7 @@ export const settlementsCopy = {
       advanceBalance: (amount: string) => `Saldo disponible: ${amount}`,
       advanceAmountLabel: (folio: string) => `Monto a descontar de ${folio}`,
       notesTitle: "Notas",
-      notesPlaceholder: "Instrucciones para tesorería o acuerdos especiales…",
+      notesPlaceholder: "Instrucciones para tesorería o condiciones especiales…",
       authorizerHint:
         "¿Prefieres que quien lo capturó lo corrija? Usa Devolver para corregir.",
       footerTotals: (a: string, a2: string, b: string, b2: string, c: string, c2: string) =>

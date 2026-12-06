@@ -767,7 +767,7 @@ export function CompensationAgreementSheet({
           {/* BANNER RESUMEN EN LENGUAJE NATURAL */}
           <div className="w-full rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-foreground space-y-1">
             <div className="font-semibold text-primary flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5" /> Resumen del acuerdo:
+              <Check className="h-3.5 w-3.5" /> Resumen de la tarifa:
             </div>
             <p className="text-muted-foreground leading-relaxed">
               {summaryText}

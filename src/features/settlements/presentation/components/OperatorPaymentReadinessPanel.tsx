@@ -9,6 +9,7 @@ import {
   compensationTemplateBuildPath,
 } from "@features/compensation/application/compensationRoutes";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
+import { OperatorTariffTimeline } from "./OperatorTariffTimeline";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import {
   formatOperatorAdvancesLabel,
@@ -240,6 +241,8 @@ export function OperatorPaymentReadinessPanel({
           </div>
         </div>
       </div>
+
+      <OperatorTariffTimeline employeeId={operator.employeeId} />
 
       {showAdvances ? (
         <p

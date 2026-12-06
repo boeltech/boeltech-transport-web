@@ -13,7 +13,7 @@ import {
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useTemplateAssignments } from "@features/compensation/application/hooks";
 import type { PayRunOperator, PayRunPeriod } from "../../../domain/payRun";
-import { ackCodesToConfirm, blockingReasons, isProblemLine } from "../../../domain/payRunGroups";
+import { ackCodesToConfirm, blockingReasons } from "../../../domain/payRunGroups";
 import { settlementDetailPath, settlementsWorkbenchBucketPath } from "../../../application/settlementsRoutes";
 import { payRunCopy } from "../../copy/payRunCopy";
 import {
@@ -22,7 +22,8 @@ import {
   formatPeriodShort,
 } from "../../utils/payRunFormat";
 import { PayRunChangeTariff } from "./PayRunChangeTariff";
-import { TariffTimelineBar } from "./TariffTimelineBar";
+import { TariffTimelineBar } from "@features/compensation/presentation/components/tariff-change/TariffTimelineBar";
+import { payRunReasonSentences } from "../../utils/payRunReasons";
 
 const copy = payRunCopy.panel;
 
@@ -88,7 +89,7 @@ function OperatorPanelBody({
   const reasons = operator.group === "attention" ? blockingReasons(operator) : [];
   const ackCodes = ackCodesToConfirm(operator);
   const needsTariff = reasons.some((code) => TARIFF_REASONS.has(code));
-  const problemMessages = uniqueMessages(operator);
+  const problemMessages = payRunReasonSentences(operator);
   const firstSettlement = lines.find((line) => line.settlementId)?.settlementId ?? null;
   const uncalculated = lines.some((line) => line.estimatedNet === null);
 
@@ -239,14 +240,3 @@ function OperatorPanelBody({
 }
 
 /** Frases del API (sin códigos), sin repetir entre líneas. */
-function uniqueMessages(operator: PayRunOperator): string[] {
-  const seen = new Set<string>();
-  for (const warning of operator.warnings) seen.add(warning.message);
-  for (const line of operator.lines) {
-    if (!isProblemLine(line)) continue;
-    for (const warning of line.warnings) {
-      if (warning.code === line.primaryReason) seen.add(warning.message);
-    }
-  }
-  return [...seen].filter(Boolean);
-}

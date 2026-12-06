@@ -118,8 +118,8 @@ describe("CompensationAgreementActions (ADR-0087)", () => {
     );
 
     await openActionsMenu(user);
-    await user.click(screen.getByText(/Cerrar vigencia/i));
-    await user.click(screen.getByRole("button", { name: /^Cerrar vigencia$/i }));
+    await user.click(screen.getByText(/Poner fecha de fin/i));
+    await user.click(screen.getByRole("button", { name: /^Poner fecha de fin$/i }));
 
     await waitFor(() => {
       expect(mockUpdateAgreement).toHaveBeenCalledWith(
@@ -128,7 +128,7 @@ describe("CompensationAgreementActions (ADR-0087)", () => {
       );
     });
     expect(mockToast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Vigencia cerrada", variant: "success" }),
+      expect.objectContaining({ title: "Fecha de fin guardada", variant: "success" }),
     );
   });
 
@@ -214,7 +214,7 @@ describe("CompensationAgreementActions (ADR-0087)", () => {
     expect(screen.queryByText("Eliminar tarifa")).not.toBeInTheDocument();
   });
 
-  describe("Cerrar vigencia en día de México (ADR-0101)", () => {
+  describe("Poner fecha de fin en día de México (ADR-0101)", () => {
     afterEach(() => {
       vi.useRealTimers();
     });
@@ -236,8 +236,8 @@ describe("CompensationAgreementActions (ADR-0087)", () => {
 
     async function openAndConfirmCloseValidity(user: ReturnType<typeof userEvent.setup>) {
       await openActionsMenu(user);
-      await user.click(screen.getByText(/Cerrar vigencia/i));
-      await user.click(screen.getByRole("button", { name: /^Cerrar vigencia$/i }));
+      await user.click(screen.getByText(/Poner fecha de fin/i));
+      await user.click(screen.getByRole("button", { name: /^Poner fecha de fin$/i }));
     }
 
     it.each([

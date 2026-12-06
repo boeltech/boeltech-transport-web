@@ -50,7 +50,10 @@ export interface BatchRejectSettlementsPayload {
 
 export interface BatchDisburseSettlementsPayload {
   readonly settlementIds: readonly string[];
-  readonly disbursementReference: string;
+  /** Una referencia para todo el lote (legado). Excluye `references`. */
+  readonly disbursementReference?: string;
+  /** Addendum ADR-0085 F4: una referencia por método; cada fila toma la de su método. */
+  readonly references?: Partial<Record<"bank_transfer" | "cash" | "check" | "electronic_wallet", string>>;
   readonly disbursedAt: string;
   readonly notes?: string | null;
   /** Omitir para que el API derive SPEI/cash por hasClabe (HB-T5). */

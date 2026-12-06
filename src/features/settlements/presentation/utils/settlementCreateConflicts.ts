@@ -132,3 +132,21 @@ export function parseNoRuleAckRequiredError(error: unknown): readonly string[] |
   if (!details) return null;
   return Array.isArray(details.trip_codes) ? details.trip_codes.map(text) : [];
 }
+
+/** 422 `SETTLEMENT_PERIOD_NOT_ALIGNED` (addendum ADR-0085 F0/F9): el pago debe cubrir un periodo del ritmo. */
+export interface PeriodNotAlignedConflict {
+  readonly salaryPeriod: string;
+  readonly suggestedPeriodStart: string;
+  readonly suggestedPeriodEnd: string;
+}
+
+export function parsePeriodNotAlignedError(error: unknown): PeriodNotAlignedConflict | null {
+  const details = detailsOf(error, "SETTLEMENT_PERIOD_NOT_ALIGNED");
+  if (!details) return null;
+  const suggested = (details.suggested_period ?? {}) as Record<string, unknown>;
+  return {
+    salaryPeriod: text(details.salary_period),
+    suggestedPeriodStart: text(suggested.period_start),
+    suggestedPeriodEnd: text(suggested.period_end),
+  };
+}

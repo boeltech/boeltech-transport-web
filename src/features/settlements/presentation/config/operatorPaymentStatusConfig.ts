@@ -39,7 +39,7 @@ export const OPERATOR_PAYMENT_STATUS_CONFIG: Record<
   template_scheduled: createStatusConfig("warning", {
     label: OPERATOR_PAYMENT_STATUS_LABELS.template_scheduled,
     icon: CalendarClock,
-    description: "La tarifa pagable aún no entra en vigencia",
+    description: "La tarifa pagable todavía no empieza",
   }),
   dual_template: createStatusConfig("warning", {
     label: OPERATOR_PAYMENT_STATUS_LABELS.dual_template,

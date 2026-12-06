@@ -12,6 +12,7 @@ import {
   type PayRunGroup,
   type PayRunLine,
   type PayRunOperator,
+  type PayRunPaymentMethod,
   type PayRunWarningCode,
 } from "./payRun";
 
@@ -108,6 +109,58 @@ export function operatorsToWrite(ready: readonly PayRunOperator[]): string[] {
   return ready
     .filter((operator) => operator.lines.some((line) => line.settlementId === null))
     .map((operator) => operator.employeeId);
+}
+
+/** Un operador de «Listos» con pagos ya autorizados, listo para registrar (D6). */
+export interface PayRunRegisterOperator {
+  readonly employeeId: string;
+  readonly employeeFullName: string;
+  readonly paymentMethod: PayRunPaymentMethod;
+  readonly settlementIds: readonly string[];
+  readonly total: number;
+}
+
+export interface PayRunStages {
+  /** Operadores con alguna semana sin pago (crear / revisar y pagar). */
+  readonly toWrite: readonly string[];
+  /** Pagos en autorización. */
+  readonly toApprove: readonly string[];
+  /** Operadores con pagos autorizados, por registrar. */
+  readonly toRegister: readonly PayRunRegisterOperator[];
+  /** Pagos ya registrados. */
+  readonly paidCount: number;
+}
+
+/**
+ * En qué paso está cada cosa de «Listos» (P1-4 de V4): la acción principal sale de
+ * aquí y no solo del estado de la corrida, que mira a todos los operadores.
+ */
+export function payRunStages(ready: readonly PayRunOperator[]): PayRunStages {
+  const toApprove: string[] = [];
+  const toRegister: PayRunRegisterOperator[] = [];
+  let paidCount = 0;
+  for (const operator of ready) {
+    const approved: string[] = [];
+    let total = 0;
+    for (const line of operator.lines) {
+      if (!line.settlementId) continue;
+      if (line.status === "pending_approval") toApprove.push(line.settlementId);
+      else if (line.status === "approved") {
+        approved.push(line.settlementId);
+        total += line.estimatedNet ?? 0;
+      } else if (line.status === "disbursed") paidCount += 1;
+    }
+    if (approved.length > 0) {
+      toRegister.push({
+        employeeId: operator.employeeId,
+        employeeFullName: operator.employeeFullName,
+        paymentMethod: operator.paymentMethod,
+        settlementIds: approved,
+        total: roundCents(total),
+      });
+    }
+  }
+  return { toWrite: operatorsToWrite(ready), toApprove, toRegister, paidCount };
 }
 
 function roundCents(value: number): number {

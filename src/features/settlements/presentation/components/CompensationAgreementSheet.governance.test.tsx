@@ -114,7 +114,7 @@ describe("CompensationAgreementSheet governance (ADR-0087)", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Hay otra tarifa activa con vigencia traslapada/i),
+        screen.getByText(/Hay otra tarifa activa en las mismas fechas/i),
       ).toBeInTheDocument();
     });
 
@@ -159,7 +159,7 @@ describe("CompensationAgreementSheet governance (ADR-0087)", () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText(/Hay otra tarifa activa con vigencia traslapada/i),
+          screen.getByText(/Hay otra tarifa activa en las mismas fechas/i),
         ).toBeInTheDocument();
       });
 

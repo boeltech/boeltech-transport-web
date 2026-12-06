@@ -154,7 +154,7 @@ describe("api#59 — 422 MISSING_COMPENSATION_SCHEME por motivo", () => {
     expect(resolveMissingSchemeCopy(error)).toEqual({
       title: "Tarifa desactivada",
       description:
-        "Operador foráneo versión 2 fue desactivada y no se usa para calcular pagos. Reasigna al operador o corrige la vigencia en Tarifas de pago.",
+        "Operador foráneo versión 2 fue desactivada y no se usa para calcular pagos. Reasigna al operador o corrige sus fechas en Tarifas.",
     });
   });
 
@@ -177,7 +177,7 @@ describe("api#59 — 422 MISSING_COMPENSATION_SCHEME por motivo", () => {
         schemeError({ reason: "template_deactivated", template_name: "Operador foráneo" }),
       ).description,
     ).toBe(
-      "Operador foráneo fue desactivada y no se usa para calcular pagos. Reasigna al operador o corrige la vigencia en Tarifas de pago.",
+      "Operador foráneo fue desactivada y no se usa para calcular pagos. Reasigna al operador o corrige sus fechas en Tarifas.",
     );
     expect(resolveMissingSchemeCopy(schemeError({ reason: "template_draft" })).description).toBe(
       "La tarifa asignada está en borrador y no se usa para calcular pagos. Actívala o reasigna al operador en Tarifas de pago.",

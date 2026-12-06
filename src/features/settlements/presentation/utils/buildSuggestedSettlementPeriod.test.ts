@@ -7,6 +7,8 @@ import {
   getPreviousPeriod,
   buildSuggestedSettlementPeriod,
   isoWeekNumber,
+  alignToSalaryPeriod,
+  isAlignedToSalaryPeriod,
 } from "./buildSuggestedSettlementPeriod";
 
 // ---------------------------------------------------------------------------
@@ -297,5 +299,19 @@ describe("isoWeekNumber", () => {
   it("returns 2 for Jan 5 2026 (Mon of ISO week 2)", () => {
     // Jan 1 2026 is Thu → ISO week 1 = Dec 29 Mon – Jan 4 Sun
     expect(isoWeekNumber("2026-01-05")).toBe(2);
+  });
+});
+
+describe("alignToSalaryPeriod (ADR-0085 F9 · CA-8)", () => {
+  it("un rango libre se vuelve el periodo del ritmo que contiene su inicio", () => {
+    expect(alignToSalaryPeriod("weekly", "2026-12-01")).toEqual({ periodStart: "2026-11-30", periodEnd: "2026-12-06" });
+    expect(alignToSalaryPeriod("biweekly", "2026-12-20")).toEqual({ periodStart: "2026-12-16", periodEnd: "2026-12-31" });
+    expect(alignToSalaryPeriod("monthly", "2026-02-10")).toEqual({ periodStart: "2026-02-01", periodEnd: "2026-02-28" });
+  });
+
+  it("dice si un rango ya es un periodo completo", () => {
+    expect(isAlignedToSalaryPeriod("weekly", "2026-11-30", "2026-12-06")).toBe(true);
+    expect(isAlignedToSalaryPeriod("weekly", "2026-11-30", "2026-12-13")).toBe(false);
+    expect(isAlignedToSalaryPeriod("biweekly", "2026-12-01", "2026-12-31")).toBe(false);
   });
 });

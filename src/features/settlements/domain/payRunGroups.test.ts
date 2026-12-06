@@ -7,6 +7,7 @@ import {
   buildAcknowledgement,
   buildPayRunView,
   operatorsToWrite,
+  payRunStages,
 } from "./payRunGroups";
 
 function line(overrides: Partial<PayRunLine> = {}): PayRunLine {
@@ -132,5 +133,34 @@ describe("payRunGroups (F6)", () => {
       lines: [line({ settlementId: "s-2", effect: "created" }), line({ periodStart: "2026-12-07" })],
     });
     expect(operatorsToWrite([written, arrears, operator("new")])).toEqual(["arr", "new"]);
+  });
+});
+
+describe("payRunStages (F7, P1-4)", () => {
+  it("separa lo que falta crear, autorizar y registrar; un operador con varias semanas se registra una vez", () => {
+    const stages = payRunStages([
+      operator("a", { lines: [line()] }),
+      operator("b", { lines: [line({ settlementId: "s-b", status: "pending_approval" })] }),
+      operator("c", {
+        paymentMethod: "cash",
+        lines: [
+          line({ settlementId: "s-c1", status: "approved", estimatedNet: 1500.255 }),
+          line({ settlementId: "s-c2", status: "approved", estimatedNet: 1000 }),
+        ],
+      }),
+      operator("d", { lines: [line({ settlementId: "s-d", status: "disbursed" })] }),
+    ]);
+    expect(stages.toWrite).toEqual(["a"]);
+    expect(stages.toApprove).toEqual(["s-b"]);
+    expect(stages.toRegister).toEqual([
+      {
+        employeeId: "c",
+        employeeFullName: "Operador c",
+        paymentMethod: "cash",
+        settlementIds: ["s-c1", "s-c2"],
+        total: 2500.26,
+      },
+    ]);
+    expect(stages.paidCount).toBe(1);
   });
 });
