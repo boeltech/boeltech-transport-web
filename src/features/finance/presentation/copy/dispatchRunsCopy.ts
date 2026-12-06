@@ -57,7 +57,7 @@ export const dispatchRunsCopy = {
       addAsClient: "Agregar como cliente",
       addAsClientHref: "/clients/new",
       addAsClientAria: (rfc: string) =>
-        `Agregar ${rfc} como cliente (se abre en otra pestaña)`,
+        `Agregar como cliente: ${rfc} (se abre en otra pestaña)`,
     },
     /** Etiquetas tipadas de fila / sheet (F0: anti-redundancia REP). */
     documentLabels: {

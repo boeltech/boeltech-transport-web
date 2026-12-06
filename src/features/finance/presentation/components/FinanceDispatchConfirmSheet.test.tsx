@@ -540,11 +540,15 @@ describe("FinanceDispatchConfirmSheet", () => {
       );
       expect(notices).toHaveLength(1);
       expect(notices[0]).toHaveTextContent(cvaNotice);
-      expect(
-        within(notices[0]!).getByRole("link", {
-          name: fallbackCopy.addAsClientAria("NOP010101AAA"),
-        }),
-      ).toHaveAttribute("href", "/clients/new");
+      const add = within(notices[0]!).getByRole("link", {
+        name: fallbackCopy.addAsClientAria("NOP010101AAA"),
+      });
+      expect(add).toHaveAttribute("href", "/clients/new");
+      // H-4 (WCAG 2.5.3): el nombre accesible empieza con el texto visible.
+      expect(add).toHaveTextContent(fallbackCopy.addAsClient);
+      expect(add).toHaveAccessibleName(
+        expect.stringMatching(new RegExp(`^${fallbackCopy.addAsClient}`)),
+      );
 
       const heading = within(section).getByText(copy.recipientsHeading);
       expect(
@@ -556,6 +560,43 @@ describe("FinanceDispatchConfirmSheet", () => {
       await waitFor(() => {
         expect(within(section).getByText("a@example.com")).toBeInTheDocument();
       });
+    });
+
+    it("H-1: mismo cliente con RFC propio y XAXX en fallback: → dos secciones, ninguna con aviso", () => {
+      renderSheet([
+        buildDocument({
+          id: "inv-own",
+          clientId: "client-cva",
+          groupKey: "client-cva",
+          clientName: "INMOBILIARIA CVA",
+          receiverRfc: "ICV010101AAA",
+          shippingClientSource: "receiver",
+          tripClientName: "INMOBILIARIA CVA",
+        }),
+        buildDocument({
+          id: "inv-generic",
+          clientId: "client-cva",
+          groupKey: "fallback:client-cva:XAXX010101000",
+          clientName: "INMOBILIARIA CVA",
+          receiverRfc: "XAXX010101000",
+          shippingClientSource: "trip_fallback",
+          tripClientName: "INMOBILIARIA CVA",
+        }),
+      ]);
+      expect(
+        screen.getByTestId("dispatch-confirm-group-client-cva"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId(
+          "dispatch-confirm-group-fallback:client-cva:XAXX010101000",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("dispatch-receiver-fallback-notice"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: /Agregar como cliente/ }),
+      ).not.toBeInTheDocument();
     });
 
     it("trip_fallback sin razón social: título = RFC sin repetirlo", () => {

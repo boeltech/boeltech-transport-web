@@ -267,6 +267,11 @@ describe("FinanceDispatchPendingTable", () => {
       });
       expect(add).toHaveAttribute("href", "/clients/new");
       expect(add).toHaveAttribute("target", "_blank");
+      // H-4 (WCAG 2.5.3): el nombre accesible empieza con el texto visible.
+      expect(add).toHaveTextContent(fallbackCopy.addAsClient);
+      expect(add).toHaveAccessibleName(
+        expect.stringMatching(new RegExp(`^${fallbackCopy.addAsClient}`)),
+      );
     });
 
     it("trip_fallback sin permiso de alta: aviso sin acción", () => {
@@ -289,7 +294,7 @@ describe("FinanceDispatchPendingTable", () => {
         screen.getByTestId("dispatch-receiver-fallback-notice"),
       ).toHaveTextContent(cvaNotice);
       expect(
-        screen.queryByRole("link", { name: /Agregar NOP010101AAA/ }),
+        screen.queryByRole("link", { name: /Agregar como cliente/ }),
       ).not.toBeInTheDocument();
       mockHasPermission.mockImplementation(() => true);
     });
@@ -308,6 +313,47 @@ describe("FinanceDispatchPendingTable", () => {
       expect(screen.getAllByText("INMOBILIARIA CVA").length).toBeGreaterThan(0);
       expect(
         screen.queryByTestId("dispatch-receiver-fallback-notice"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("H-1: mismo cliente con RFC propio y XAXX en grupo fallback: → dos grupos, ninguno con aviso", () => {
+      renderTable({
+        documents: [
+          buildDocument({
+            id: "inv-own",
+            folioLabel: "A-30",
+            clientId: "client-cva",
+            groupKey: "client-cva",
+            clientName: "INMOBILIARIA CVA",
+            receiverRfc: "ICV010101AAA",
+            shippingClientSource: "receiver",
+            tripClientName: "INMOBILIARIA CVA",
+          }),
+          buildDocument({
+            id: "inv-generic",
+            folioLabel: "A-31",
+            clientId: "client-cva",
+            groupKey: "fallback:client-cva:XAXX010101000",
+            clientName: "INMOBILIARIA CVA",
+            receiverRfc: "XAXX010101000",
+            receiverName: "PUBLICO EN GENERAL",
+            shippingClientSource: "trip_fallback",
+            tripClientName: "INMOBILIARIA CVA",
+          }),
+        ],
+      });
+      expect(
+        screen.getAllByRole("checkbox", {
+          name: "Seleccionar documentos de INMOBILIARIA CVA",
+        }),
+      ).toHaveLength(2);
+      expect(screen.getAllByText("ICV010101AAA").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("XAXX010101000").length).toBeGreaterThan(0);
+      expect(
+        screen.queryByTestId("dispatch-receiver-fallback-notice"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: /Agregar como cliente/ }),
       ).not.toBeInTheDocument();
     });
 

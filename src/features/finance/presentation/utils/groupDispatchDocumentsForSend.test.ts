@@ -319,6 +319,54 @@ describe("cliente de envío (R1 = A) — título y respaldo", () => {
     expect(heading.fallback).toBeNull();
   });
 
+  it("H-1: RFC propio + XAXX/XEXX en fallback:<client>:<genérico> → grupos separados, ninguno con aviso", () => {
+    const groups = groupDispatchDocumentsForSend([
+      makeDoc({
+        id: "inv-own",
+        documentKind: "invoice",
+        groupKey: "client-cva",
+        clientId: "client-cva",
+        clientName: "INMOBILIARIA CVA",
+        receiverRfc: "ICV010101AAA",
+        shippingClientSource: "receiver",
+        tripClientName: "INMOBILIARIA CVA",
+      }),
+      makeDoc({
+        id: "inv-xaxx",
+        documentKind: "invoice",
+        groupKey: "fallback:client-cva:XAXX010101000",
+        clientId: "client-cva",
+        clientName: "INMOBILIARIA CVA",
+        receiverRfc: "XAXX010101000",
+        shippingClientSource: "trip_fallback",
+        tripClientName: "INMOBILIARIA CVA",
+      }),
+      makeDoc({
+        id: "inv-xexx-leg",
+        documentKind: "invoice",
+        groupKey: "fallback:client-cva:XEXX010101000",
+        clientId: "client-cva",
+        clientName: "INMOBILIARIA CVA",
+        receiverRfc: "XEXX010101000",
+        shippingClientSource: "split_leg",
+        tripClientName: "INMOBILIARIA CVA",
+      }),
+    ]);
+    expect(groups.map((g) => g.groupKey)).toEqual([
+      "client-cva",
+      "fallback:client-cva:XAXX010101000",
+      "fallback:client-cva:XEXX010101000",
+    ]);
+    expect(groups.every((g) => g.fallback === null)).toBe(true);
+    expect(groups.every((g) => g.clientId === "client-cva")).toBe(true);
+    expect(groups.map((g) => g.documents.map((d) => d.id))).toEqual([
+      ["inv-own"],
+      ["inv-xaxx"],
+      ["inv-xexx-leg"],
+    ]);
+    expect(groups[0]!.receiverRfc).toBe("ICV010101AAA");
+  });
+
   it("respuesta previa sin shippingClientSource: como hasta hoy (nombre + RFC del primero)", () => {
     const [group] = groupDispatchDocumentsForSend([
       makeDoc({
