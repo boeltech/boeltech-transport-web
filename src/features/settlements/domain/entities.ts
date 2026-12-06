@@ -676,6 +676,8 @@ export interface TenantSettlementSettings {
   readonly activeApproverCount: number;
   /** Usuarios activos con settlements.execute (live; F17a). */
   readonly activeExecutorCount: number;
+  /** Addendum ADR-0085 · F6: corrida del día de pago encendida para el tenant. */
+  readonly payRunsEnabled: boolean;
 }
 
 // ============================================================================

@@ -2,4 +2,6 @@ export * from "./enums";
 export * from "./entities";
 export * from "./settlementCut";
 export * from "./settlementBatch";
+export * from "./payRun";
+export * from "./payRunGroups";
 export { settlementsQueryKeys } from "./settlementsQueryKeys";

@@ -1,0 +1,264 @@
+/**
+ * Mappers de la corrida del día de pago (API snake_case → dominio camelCase · F6).
+ */
+
+import type { SettlementStatus } from "../domain/enums";
+import type {
+  SettlementCutEffect,
+  SettlementCutWarning,
+  SettlementCutWarningCode,
+} from "../domain/settlementCut";
+import type {
+  PayRunActionCheck,
+  PayRunDetail,
+  PayRunGroup,
+  PayRunLine,
+  PayRunMethodTotal,
+  PayRunOmittedRow,
+  PayRunOperator,
+  PayRunPaymentMethod,
+  PayRunPeriod,
+  PayRunState,
+  PayRunSummary,
+  PayRunWarning,
+  PayRunWarningCode,
+  PayRunWriteResult,
+  PayRunWrittenRow,
+} from "../domain/payRun";
+
+interface ApiWarningRaw {
+  code: string;
+  message: string;
+}
+
+export interface ApiPayRunLineRaw {
+  period_start: string;
+  period_end: string;
+  is_arrears: boolean;
+  settlement_id: string | null;
+  settlement_number: string | null;
+  status: string | null;
+  pay_run_date: string | null;
+  estimated_net: number | string | null;
+  estimated_gross: number | string | null;
+  suggested_advance_deduction: number | string | null;
+  trip_ids: string[] | null;
+  warnings: ApiWarningRaw[] | null;
+  effect: string;
+  primary_reason: string | null;
+}
+
+export interface ApiPayRunOperatorRaw {
+  employee_id: string;
+  employee_full_name: string;
+  employment_type: string;
+  salary_type: string | null;
+  payment_method: string;
+  group: string;
+  lines: ApiPayRunLineRaw[];
+  arrears_periods: number;
+  estimated_net: number | string;
+  suggested_advance_deduction: number | string;
+  warnings: ApiWarningRaw[] | null;
+  primary_reason: string | null;
+}
+
+export interface ApiPayRunSummaryRaw {
+  salary_period: string;
+  pay_date: string;
+  pay_date_source: string;
+  current_period: { period_start: string; period_end: string };
+  days_to_pay: number;
+  operators_count: number;
+  attention_count: number;
+  estimated_total: number | string;
+  state: string;
+  next_pay_date: string;
+}
+
+interface ApiActionCheckRaw {
+  allowed: boolean;
+  reason: string | null;
+}
+
+export interface ApiPayRunDetailRaw extends ApiPayRunSummaryRaw {
+  groups: Partial<Record<PayRunGroup, ApiPayRunOperatorRaw[]>>;
+  totals: Partial<
+    Record<PayRunPaymentMethod, { operators_count: number; estimated_total: number | string }>
+  >;
+  actions: {
+    single_step: ApiActionCheckRaw;
+    submit: ApiActionCheckRaw;
+    approve: ApiActionCheckRaw;
+    disburse: ApiActionCheckRaw;
+  };
+}
+
+interface ApiWrittenRowRaw {
+  employee_id: string;
+  period_start: string;
+  period_end: string;
+  settlement_id: string;
+  settlement_number: string;
+  status: string;
+  net_amount: number | string;
+}
+
+interface ApiOmittedRowRaw {
+  employee_id: string;
+  period_start: string | null;
+  period_end: string | null;
+  reason_code: string;
+  message: string;
+}
+
+export interface ApiPayRunWriteRaw {
+  created: ApiWrittenRowRaw[];
+  existing: ApiWrittenRowRaw[];
+  omitted: ApiOmittedRowRaw[];
+  ready_to_register?: ApiWrittenRowRaw[];
+  idempotent_replay: boolean;
+}
+
+function toNumber(value: number | string | null | undefined): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function toNullableNumber(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function mapCutWarnings(raw: ApiWarningRaw[] | null | undefined): SettlementCutWarning[] {
+  return (raw ?? []).map((warning) => ({
+    code: warning.code as SettlementCutWarningCode,
+    message: warning.message,
+  }));
+}
+
+function mapRunWarnings(raw: ApiWarningRaw[] | null | undefined): PayRunWarning[] {
+  return (raw ?? []).map((warning) => ({
+    code: warning.code as PayRunWarningCode,
+    message: warning.message,
+  }));
+}
+
+export function mapPayRunLine(raw: ApiPayRunLineRaw): PayRunLine {
+  return {
+    periodStart: raw.period_start,
+    periodEnd: raw.period_end,
+    isArrears: Boolean(raw.is_arrears),
+    settlementId: raw.settlement_id ?? null,
+    settlementNumber: raw.settlement_number ?? null,
+    status: (raw.status as SettlementStatus | null) ?? null,
+    payRunDate: raw.pay_run_date ?? null,
+    estimatedNet: toNullableNumber(raw.estimated_net),
+    estimatedGross: toNullableNumber(raw.estimated_gross),
+    suggestedAdvanceDeduction: toNullableNumber(raw.suggested_advance_deduction),
+    tripIds: raw.trip_ids ?? [],
+    warnings: mapCutWarnings(raw.warnings),
+    effect: raw.effect as SettlementCutEffect | "created",
+    primaryReason: (raw.primary_reason as SettlementCutWarningCode | null) ?? null,
+  };
+}
+
+export function mapPayRunOperator(raw: ApiPayRunOperatorRaw): PayRunOperator {
+  return {
+    employeeId: raw.employee_id,
+    employeeFullName: raw.employee_full_name,
+    employmentType: raw.employment_type,
+    salaryType: raw.salary_type ?? null,
+    paymentMethod: raw.payment_method === "cash" ? "cash" : "bank_transfer",
+    group: raw.group as PayRunGroup,
+    lines: (raw.lines ?? []).map(mapPayRunLine),
+    arrearsPeriods: Number(raw.arrears_periods) || 0,
+    estimatedNet: toNumber(raw.estimated_net),
+    suggestedAdvanceDeduction: toNumber(raw.suggested_advance_deduction),
+    warnings: mapRunWarnings(raw.warnings),
+    primaryReason: (raw.primary_reason as PayRunWarningCode | null) ?? null,
+  };
+}
+
+export function mapPayRunSummary(raw: ApiPayRunSummaryRaw): PayRunSummary {
+  return {
+    salaryPeriod: raw.salary_period as PayRunPeriod,
+    payDate: raw.pay_date,
+    payDateSource: raw.pay_date_source === "configured" ? "configured" : "period_end",
+    currentPeriod: {
+      periodStart: raw.current_period.period_start,
+      periodEnd: raw.current_period.period_end,
+    },
+    daysToPay: Number(raw.days_to_pay) || 0,
+    operatorsCount: Number(raw.operators_count) || 0,
+    attentionCount: Number(raw.attention_count) || 0,
+    estimatedTotal: toNumber(raw.estimated_total),
+    state: raw.state as PayRunState,
+    nextPayDate: raw.next_pay_date,
+  };
+}
+
+function mapCheck(raw: ApiActionCheckRaw | undefined): PayRunActionCheck {
+  return { allowed: raw?.allowed === true, reason: raw?.reason ?? null };
+}
+
+function mapMethodTotal(
+  raw: { operators_count: number; estimated_total: number | string } | undefined,
+): PayRunMethodTotal {
+  return {
+    operatorsCount: Number(raw?.operators_count) || 0,
+    estimatedTotal: toNumber(raw?.estimated_total),
+  };
+}
+
+export function mapPayRunDetail(raw: ApiPayRunDetailRaw): PayRunDetail {
+  const group = (key: PayRunGroup) => (raw.groups?.[key] ?? []).map(mapPayRunOperator);
+  return {
+    ...mapPayRunSummary(raw),
+    groups: { attention: group("attention"), ready: group("ready"), excluded: group("excluded") },
+    totals: {
+      bank_transfer: mapMethodTotal(raw.totals?.bank_transfer),
+      cash: mapMethodTotal(raw.totals?.cash),
+    },
+    actions: {
+      singleStep: mapCheck(raw.actions?.single_step),
+      submit: mapCheck(raw.actions?.submit),
+      approve: mapCheck(raw.actions?.approve),
+      disburse: mapCheck(raw.actions?.disburse),
+    },
+  };
+}
+
+function mapWrittenRow(raw: ApiWrittenRowRaw): PayRunWrittenRow {
+  return {
+    employeeId: raw.employee_id,
+    periodStart: raw.period_start,
+    periodEnd: raw.period_end,
+    settlementId: raw.settlement_id,
+    settlementNumber: raw.settlement_number,
+    status: raw.status as SettlementStatus,
+    netAmount: toNumber(raw.net_amount),
+  };
+}
+
+function mapOmittedRow(raw: ApiOmittedRowRaw): PayRunOmittedRow {
+  return {
+    employeeId: raw.employee_id,
+    periodStart: raw.period_start ?? null,
+    periodEnd: raw.period_end ?? null,
+    reasonCode: raw.reason_code,
+    message: raw.message,
+  };
+}
+
+export function mapPayRunWriteResult(raw: ApiPayRunWriteRaw, message?: string): PayRunWriteResult {
+  return {
+    created: (raw.created ?? []).map(mapWrittenRow),
+    existing: (raw.existing ?? []).map(mapWrittenRow),
+    omitted: (raw.omitted ?? []).map(mapOmittedRow),
+    readyToRegister: (raw.ready_to_register ?? []).map(mapWrittenRow),
+    idempotentReplay: raw.idempotent_replay === true,
+    ...(message ? { message } : {}),
+  };
+}

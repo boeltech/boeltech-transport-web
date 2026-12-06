@@ -36,6 +36,21 @@ import type {
   SettlementStatus,
 } from "../domain/enums";
 import type { ManualSettlementItemInput } from "../domain/settlementTotals";
+import type {
+  PayRunDetail,
+  PayRunPeriod,
+  PayRunSummary,
+  PayRunWritePayload,
+  PayRunWriteResult,
+} from "../domain/payRun";
+import {
+  mapPayRunDetail,
+  mapPayRunSummary,
+  mapPayRunWriteResult,
+  type ApiPayRunDetailRaw,
+  type ApiPayRunSummaryRaw,
+  type ApiPayRunWriteRaw,
+} from "./payRunMappers";
 import {
   mapAgreement,
   mapAdvance,
@@ -749,5 +764,65 @@ export const settlementsApi = {
       ApiSingleResponse<ApiSettlementBatchActionRaw> & { message?: string }
     >(`${BASE_ENDPOINT}/batch/disburse`, body);
     return mapSettlementBatchActionResult(response.data, response.message);
+  },
+
+  // ==========================================================================
+  // CORRIDA DEL DÍA DE PAGO (addendum ADR-0085 · F6)
+  // ==========================================================================
+
+  listPayRuns: async (): Promise<PayRunSummary[]> => {
+    const response = await apiClient.get<ApiSingleResponse<ApiPayRunSummaryRaw[]>>(
+      `${BASE_ENDPOINT}/pay-runs`,
+    );
+    return (response.data ?? []).map(mapPayRunSummary);
+  },
+
+  getPayRun: async (salaryPeriod: PayRunPeriod, payDate?: string): Promise<PayRunDetail> => {
+    const response = await apiClient.get<ApiSingleResponse<ApiPayRunDetailRaw>>(
+      `${BASE_ENDPOINT}/pay-runs/${salaryPeriod}`,
+      { params: payDate ? { pay_date: payDate } : undefined },
+    );
+    return mapPayRunDetail(response.data);
+  },
+
+  /** Crea las liquidaciones de la corrida (Idempotency-Key UUID obligatorio). */
+  createFromPayRun: async (
+    salaryPeriod: PayRunPeriod,
+    payload: PayRunWritePayload,
+    idempotencyKey: string,
+  ): Promise<PayRunWriteResult> => {
+    const response = await apiClient.post<
+      ApiSingleResponse<ApiPayRunWriteRaw> & { message?: string }
+    >(
+      `${BASE_ENDPOINT}/pay-runs/${salaryPeriod}/create`,
+      {
+        payDate: payload.payDate,
+        employeeIds: payload.employeeIds,
+        submitForApproval: payload.submitForApproval ?? true,
+        acknowledgements: payload.acknowledgements ?? [],
+      },
+      { headers: { "Idempotency-Key": idempotencyKey } },
+    );
+    return mapPayRunWriteResult(response.data, response.message);
+  },
+
+  /** Crear → enviar → autorizar en un paso; el API evalúa R5 (403 si no aplica). */
+  reviewAndPayPayRun: async (
+    salaryPeriod: PayRunPeriod,
+    payload: PayRunWritePayload,
+    idempotencyKey: string,
+  ): Promise<PayRunWriteResult> => {
+    const response = await apiClient.post<
+      ApiSingleResponse<ApiPayRunWriteRaw> & { message?: string }
+    >(
+      `${BASE_ENDPOINT}/pay-runs/${salaryPeriod}/review-and-pay`,
+      {
+        payDate: payload.payDate,
+        employeeIds: payload.employeeIds,
+        acknowledgements: payload.acknowledgements ?? [],
+      },
+      { headers: { "Idempotency-Key": idempotencyKey } },
+    );
+    return mapPayRunWriteResult(response.data, response.message);
   },
 };

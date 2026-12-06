@@ -1,0 +1,86 @@
+/**
+ * Formato es-MX de la corrida del día de pago (F6). Fechas ISO `YYYY-MM-DD` sin zona.
+ */
+
+import type { PayRunPeriod } from "../../domain/payRun";
+
+const SHORT_MONTH = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const SHORT_WEEKDAY = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+
+function parts(iso: string): { year: number; month: number; day: number; weekday: number } {
+  const [year, month, day] = iso.slice(0, 10).split("-").map(Number) as [number, number, number];
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return { year, month: month - 1, day, weekday };
+}
+
+/** `Vie 11 dic` */
+export function formatPayDay(iso: string): string {
+  const p = parts(iso);
+  return `${SHORT_WEEKDAY[p.weekday]} ${p.day} ${SHORT_MONTH[p.month]}`;
+}
+
+/** `16 – 22 nov` · `30 nov – 6 dic` · `28 dic 2026 – 3 ene 2027` */
+export function formatPeriodShort(start: string, end: string): string {
+  const s = parts(start);
+  const e = parts(end);
+  if (s.year !== e.year) {
+    return `${s.day} ${SHORT_MONTH[s.month]} ${s.year} – ${e.day} ${SHORT_MONTH[e.month]} ${e.year}`;
+  }
+  if (s.month !== e.month) {
+    return `${s.day} ${SHORT_MONTH[s.month]} – ${e.day} ${SHORT_MONTH[e.month]}`;
+  }
+  return `${s.day} – ${e.day} ${SHORT_MONTH[e.month]}`;
+}
+
+/** `1 dic` */
+export function formatDayShort(iso: string): string {
+  const p = parts(iso);
+  return `${p.day} ${SHORT_MONTH[p.month]}`;
+}
+
+export interface DaysToPayLabel {
+  readonly text: string;
+  /** Solo lo atrasado usa ámbar (VP-2). */
+  readonly overdue: boolean;
+}
+
+export function formatDaysToPay(daysToPay: number): DaysToPayLabel {
+  if (daysToPay < 0) {
+    const days = Math.abs(daysToPay);
+    return { text: `atrasada ${days} ${days === 1 ? "día" : "días"}`, overdue: true };
+  }
+  if (daysToPay === 0) return { text: "es hoy", overdue: false };
+  if (daysToPay === 1) return { text: "es mañana", overdue: false };
+  return { text: `faltan ${daysToPay} días`, overdue: false };
+}
+
+const RUN_TITLE: Record<PayRunPeriod, string> = {
+  weekly: "Pago semanal",
+  biweekly: "Pago quincenal",
+  monthly: "Pago mensual",
+};
+
+const PERIOD_NOUN: Record<PayRunPeriod, { one: string; many: string }> = {
+  weekly: { one: "semana", many: "semanas" },
+  biweekly: { one: "quincena", many: "quincenas" },
+  monthly: { one: "mes", many: "meses" },
+};
+
+export function payRunTitle(salaryPeriod: PayRunPeriod): string {
+  return RUN_TITLE[salaryPeriod];
+}
+
+/** `3 semanas` · `1 quincena` */
+export function formatPeriodCount(salaryPeriod: PayRunPeriod, count: number): string {
+  const noun = PERIOD_NOUN[salaryPeriod];
+  return `${count} ${count === 1 ? noun.one : noun.many}`;
+}
+
+/** `Atrasado 2 semanas` */
+export function formatArrears(salaryPeriod: PayRunPeriod, arrears: number): string {
+  return `Atrasado ${formatPeriodCount(salaryPeriod, arrears)}`;
+}
+
+export function isPayRunPeriod(value: string | undefined): value is PayRunPeriod {
+  return value === "weekly" || value === "biweekly" || value === "monthly";
+}

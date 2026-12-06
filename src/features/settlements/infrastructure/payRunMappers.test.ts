@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { mapPayRunDetail, mapPayRunWriteResult } from "./payRunMappers";
+import { mapSettlementSettings } from "./mappers";
+
+describe("payRunMappers (F6)", () => {
+  it("corrida: operador con 3 semanas = 3 líneas con monto; acciones y totales por método", () => {
+    const run = mapPayRunDetail({
+      salary_period: "weekly",
+      pay_date: "2026-12-11",
+      pay_date_source: "configured",
+      current_period: { period_start: "2026-11-30", period_end: "2026-12-06" },
+      days_to_pay: -1,
+      operators_count: 1,
+      attention_count: 0,
+      estimated_total: "16720.00",
+      state: "to_review",
+      next_pay_date: "2026-12-18",
+      groups: {
+        ready: [
+          {
+            employee_id: "emp-1",
+            employee_full_name: "Juan Pérez Hernández",
+            employment_type: "employee",
+            salary_type: "weekly",
+            payment_method: "bank_transfer",
+            group: "ready",
+            arrears_periods: 2,
+            estimated_net: "16720.00",
+            suggested_advance_deduction: 0,
+            warnings: [],
+            primary_reason: null,
+            lines: [
+              ["2026-11-16", "2026-11-22", "5120.00", true],
+              ["2026-11-23", "2026-11-29", "5420.00", true],
+              ["2026-11-30", "2026-12-06", "6180.00", false],
+            ].map(([start, end, net, arrears]) => ({
+              period_start: start as string,
+              period_end: end as string,
+              is_arrears: arrears as boolean,
+              settlement_id: null,
+              settlement_number: null,
+              status: null,
+              pay_run_date: null,
+              estimated_net: net as string,
+              estimated_gross: net as string,
+              suggested_advance_deduction: null,
+              trip_ids: ["t-1"],
+              warnings: [],
+              effect: "includable",
+              primary_reason: null,
+            })),
+          },
+        ],
+      },
+      totals: { bank_transfer: { operators_count: 1, estimated_total: 16720 } },
+      actions: {
+        single_step: { allowed: false, reason: "counterpart_available" },
+        submit: { allowed: true, reason: null },
+        approve: { allowed: false, reason: "missing_permission" },
+        disburse: { allowed: true, reason: null },
+      },
+    });
+
+    expect(run.daysToPay).toBe(-1);
+    expect(run.estimatedTotal).toBe(16720);
+    expect(run.groups.attention).toEqual([]);
+    expect(run.groups.ready[0]!.lines.map((l) => l.estimatedNet)).toEqual([5120, 5420, 6180]);
+    expect(run.groups.ready[0]!.arrearsPeriods).toBe(2);
+    expect(run.totals.cash).toEqual({ operatorsCount: 0, estimatedTotal: 0 });
+    expect(run.actions.singleStep).toEqual({ allowed: false, reason: "counterpart_available" });
+  });
+
+  it("escritura: listos para registrar y omitidos con su frase", () => {
+    const result = mapPayRunWriteResult(
+      {
+        created: [],
+        existing: [],
+        omitted: [
+          {
+            employee_id: "emp-2",
+            period_start: null,
+            period_end: null,
+            reason_code: "no_payable_template",
+            message: "Sin tarifa",
+          },
+        ],
+        ready_to_register: [
+          {
+            employee_id: "emp-1",
+            period_start: "2026-11-30",
+            period_end: "2026-12-06",
+            settlement_id: "s-1",
+            settlement_number: "LIQ-1",
+            status: "approved",
+            net_amount: "6180.00",
+          },
+        ],
+        idempotent_replay: false,
+      },
+      "1 pago listo",
+    );
+    expect(result.readyToRegister[0]).toMatchObject({ settlementId: "s-1", netAmount: 6180 });
+    expect(result.omitted[0]).toMatchObject({ reasonCode: "no_payable_template", message: "Sin tarifa" });
+    expect(result.message).toBe("1 pago listo");
+  });
+
+  it("settings: flag de la corrida; ausente = apagado", () => {
+    const base = { vobo_threshold_mxn: 0, active_approver_count: 1, active_executor_count: 1 };
+    expect(mapSettlementSettings({ ...base, pay_runs_enabled: true }).payRunsEnabled).toBe(true);
+    expect(mapSettlementSettings(base).payRunsEnabled).toBe(false);
+  });
+});

@@ -48,4 +48,9 @@ export const settlementsQueryKeys = {
   operators: () => [...settlementsQueryKeys.all, "operators"] as const,
   operatorsList: (params: unknown) =>
     [...settlementsQueryKeys.operators(), params] as const,
+
+  // Corrida del día de pago (addendum ADR-0085 · F6)
+  payRuns: () => [...settlementsQueryKeys.all, "pay-runs"] as const,
+  payRun: (salaryPeriod: string, payDate?: string) =>
+    [...settlementsQueryKeys.payRuns(), salaryPeriod, payDate ?? "current"] as const,
 };

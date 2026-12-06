@@ -1,0 +1,154 @@
+/**
+ * Corrida del día de pago (addendum ADR-0085 P1/P2/P4 · pedido pagar-a-tiempo F6).
+ * Contrato: `GET /settlements/pay-runs`, `GET /settlements/pay-runs/:salary_period`,
+ * `POST …/create` y `POST …/review-and-pay` (API F2/F3).
+ */
+
+import type { SettlementStatus } from "./enums";
+import type {
+  SettlementCutEffect,
+  SettlementCutSalaryPeriod,
+  SettlementCutWarning,
+  SettlementCutWarningCode,
+} from "./settlementCut";
+
+export type PayRunPeriod = SettlementCutSalaryPeriod;
+
+export type PayRunGroup = "attention" | "ready" | "excluded";
+
+export type PayRunPaymentMethod = "bank_transfer" | "cash";
+
+export type PayRunState = "empty" | "to_review" | "in_approval" | "to_register" | "paid";
+
+export type PayRunWarningCode = SettlementCutWarningCode | "too_many_pending_periods";
+
+export interface PayRunWarning {
+  readonly code: PayRunWarningCode;
+  readonly message: string;
+}
+
+/** Una línea = un periodo del ritmo (una liquidación). */
+export interface PayRunLine {
+  readonly periodStart: string;
+  readonly periodEnd: string;
+  readonly isArrears: boolean;
+  readonly settlementId: string | null;
+  readonly settlementNumber: string | null;
+  readonly status: SettlementStatus | null;
+  readonly payRunDate: string | null;
+  readonly estimatedNet: number | null;
+  readonly estimatedGross: number | null;
+  readonly suggestedAdvanceDeduction: number | null;
+  readonly tripIds: readonly string[];
+  readonly warnings: readonly SettlementCutWarning[];
+  readonly effect: SettlementCutEffect | "created";
+  readonly primaryReason: SettlementCutWarningCode | null;
+}
+
+export interface PayRunOperator {
+  readonly employeeId: string;
+  readonly employeeFullName: string;
+  readonly employmentType: string;
+  readonly salaryType: string | null;
+  readonly paymentMethod: PayRunPaymentMethod;
+  readonly group: PayRunGroup;
+  readonly lines: readonly PayRunLine[];
+  readonly arrearsPeriods: number;
+  readonly estimatedNet: number;
+  readonly suggestedAdvanceDeduction: number;
+  readonly warnings: readonly PayRunWarning[];
+  readonly primaryReason: PayRunWarningCode | null;
+}
+
+export interface PayRunActionCheck {
+  readonly allowed: boolean;
+  readonly reason: string | null;
+}
+
+export interface PayRunActions {
+  readonly singleStep: PayRunActionCheck;
+  readonly submit: PayRunActionCheck;
+  readonly approve: PayRunActionCheck;
+  readonly disburse: PayRunActionCheck;
+}
+
+export interface PayRunSummary {
+  readonly salaryPeriod: PayRunPeriod;
+  readonly payDate: string;
+  readonly payDateSource: "configured" | "period_end";
+  readonly currentPeriod: { readonly periodStart: string; readonly periodEnd: string };
+  /** Negativo = la fecha de pago ya pasó. */
+  readonly daysToPay: number;
+  readonly operatorsCount: number;
+  readonly attentionCount: number;
+  readonly estimatedTotal: number;
+  readonly state: PayRunState;
+  readonly nextPayDate: string;
+}
+
+export interface PayRunMethodTotal {
+  readonly operatorsCount: number;
+  readonly estimatedTotal: number;
+}
+
+export interface PayRunDetail extends PayRunSummary {
+  readonly groups: Readonly<Record<PayRunGroup, readonly PayRunOperator[]>>;
+  readonly totals: Readonly<Record<PayRunPaymentMethod, PayRunMethodTotal>>;
+  readonly actions: PayRunActions;
+}
+
+export interface PayRunAcknowledgement {
+  employeeId: string;
+  acknowledgeZeroKmTrips?: boolean;
+  acknowledgeZeroFreightTrips?: boolean;
+  acknowledgeNoRuleTrips?: boolean;
+}
+
+export interface PayRunWritePayload {
+  payDate: string;
+  employeeIds: string[];
+  /** Solo `create`. */
+  submitForApproval?: boolean;
+  acknowledgements?: PayRunAcknowledgement[];
+}
+
+export interface PayRunWrittenRow {
+  readonly employeeId: string;
+  readonly periodStart: string;
+  readonly periodEnd: string;
+  readonly settlementId: string;
+  readonly settlementNumber: string;
+  readonly status: SettlementStatus;
+  readonly netAmount: number;
+}
+
+export interface PayRunOmittedRow {
+  readonly employeeId: string;
+  readonly periodStart: string | null;
+  readonly periodEnd: string | null;
+  readonly reasonCode: string;
+  readonly message: string;
+}
+
+export interface PayRunWriteResult {
+  readonly created: readonly PayRunWrittenRow[];
+  readonly existing: readonly PayRunWrittenRow[];
+  readonly omitted: readonly PayRunOmittedRow[];
+  /** Solo «Revisar y pagar». */
+  readonly readyToRegister: readonly PayRunWrittenRow[];
+  readonly idempotentReplay: boolean;
+  readonly message?: string;
+}
+
+/** Avisos que se confirman con el pago (no hay que cambiar datos). */
+export const PAY_RUN_ACK_CODES = {
+  missing_ack_zero_km: "acknowledgeZeroKmTrips",
+  missing_ack_zero_freight: "acknowledgeZeroFreightTrips",
+  missing_ack_no_rule: "acknowledgeNoRuleTrips",
+} as const satisfies Partial<Record<SettlementCutWarningCode, keyof PayRunAcknowledgement>>;
+
+export type PayRunAckCode = keyof typeof PAY_RUN_ACK_CODES;
+
+export function isPayRunAckCode(code: string): code is PayRunAckCode {
+  return code in PAY_RUN_ACK_CODES;
+}
