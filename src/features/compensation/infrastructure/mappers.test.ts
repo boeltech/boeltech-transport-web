@@ -682,8 +682,8 @@ describe("compensation mappers", () => {
         wouldCreateCount: 1,
         wouldSkipCount: 1,
         employees: [
-          { employeeId: "emp-1", employeeFullName: "Ana López", outcome: "create" },
-          { employeeId: "emp-fernando", employeeFullName: null, outcome: "skip" },
+          { employeeId: "emp-1", employeeFullName: "Ana López", outcome: "create", suggestedEffectiveFrom: null, timeline: [] },
+          { employeeId: "emp-fernando", employeeFullName: null, outcome: "skip", suggestedEffectiveFrom: null, timeline: [] },
         ],
         conflicts: [
           {

@@ -601,6 +601,16 @@ export interface ApiBatchAssignmentPreviewEmployeeCamel {
   employeeId: string;
   employeeFullName?: string | null;
   outcome: string;
+  suggestedEffectiveFrom?: string | null;
+  timeline?: Array<{
+    assignmentId: string | null;
+    templateId: string;
+    templateName: string;
+    templateVersion: number;
+    effectiveFrom: string;
+    effectiveTo: string | null;
+    change: string;
+  }>;
 }
 
 export interface ApiBatchAssignmentPreviewCamel {
@@ -906,6 +916,17 @@ export function mapBatchPreviewFromApi(
       employeeId: employee.employeeId,
       employeeFullName: employee.employeeFullName ?? null,
       outcome: employee.outcome === "skip" ? "skip" : "create",
+      suggestedEffectiveFrom: employee.suggestedEffectiveFrom ?? null,
+      timeline: (employee.timeline ?? []).map((segment) => ({
+        assignmentId: segment.assignmentId ?? null,
+        templateId: segment.templateId,
+        templateName: segment.templateName,
+        templateVersion: Number(segment.templateVersion) || 1,
+        effectiveFrom: segment.effectiveFrom,
+        effectiveTo: segment.effectiveTo ?? null,
+        change:
+          segment.change === "closed" || segment.change === "unchanged" ? segment.change : "new",
+      })),
     })),
     conflicts: (raw.conflicts ?? []).map(mapBatchConflictFromApi),
     closures: (raw.closures ?? []).map(mapPlannedClosureFromApi),

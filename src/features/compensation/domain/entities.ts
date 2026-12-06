@@ -255,10 +255,25 @@ export interface BatchAssignmentPlannedClosure {
   closeTo: string;
 }
 
+/** Tramo de tarifa como queda con el lote (addendum ADR-0085 · F5, PRD D12). */
+export interface AssignmentTimelineSegment {
+  assignmentId: string | null;
+  templateId: string;
+  templateName: string;
+  templateVersion: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  change: "new" | "closed" | "unchanged";
+}
+
 export interface BatchAssignmentPreviewEmployee {
   employeeId: string;
   employeeFullName: string | null;
   outcome: "create" | "skip";
+  /** Día siguiente al último día pagado, o hoy (F5). `null` si el API aún no lo manda. */
+  suggestedEffectiveFrom: string | null;
+  /** Vacío si el operador se omite. */
+  timeline: AssignmentTimelineSegment[];
 }
 
 /** Vista previa del lote (orientativa: el resultado del lote manda). */
