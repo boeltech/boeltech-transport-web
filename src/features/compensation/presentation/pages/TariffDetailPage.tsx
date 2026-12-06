@@ -22,6 +22,10 @@ import type { CompensationTemplate } from "../../domain/entities";
 import { CompensationTemplateActions } from "../components/CompensationTemplateActions";
 import { TemplateOperatorsPanel } from "../components/TemplateOperatorsPanel";
 import { ChangeTariffSheet } from "../components/tariff-change/ChangeTariffSheet";
+import {
+  TariffOperatorsTimeline,
+  type TariffTimelineOperator,
+} from "../components/tariff-change/TariffOperatorsTimeline";
 import { tariffCopy } from "../copy/tariffCopy";
 import { buildPaysHowProse } from "../utils/buildPaysHowProse";
 import { getAssignmentDisplayStatus } from "../utils/getAssignmentDisplayStatus";
@@ -209,6 +213,7 @@ function TariffOperatorsSection({
   onChangeTariff: () => void;
 }) {
   const hasOperators = template.activeAssignmentsCount + (template.scheduledAssignmentsCount ?? 0) > 0;
+  const { operators } = useTariffOperators(template.id);
   return (
     <section
       className="rounded-lg border border-border bg-card p-5"
@@ -226,6 +231,7 @@ function TariffOperatorsSection({
           </Button>
         ) : null}
       </div>
+      <TariffOperatorsTimeline operators={operators} templateId={template.id} />
       <TemplateOperatorsPanel
         template={template}
         canUpdate={false}
@@ -277,24 +283,19 @@ function TariffVersionsSection({ template }: { template: CompensationTemplate })
   );
 }
 
-/** Operadores vigentes o programados de esta tarifa, para «Cambiar de tarifa». */
-function TariffChangeForOperators({
-  template,
-  open,
-  onOpenChange,
-}: {
-  template: CompensationTemplate;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
+/** Operadores vigentes o programados de esta tarifa, una vez cada uno. */
+function useTariffOperators(templateId: string): {
+  operators: TariffTimelineOperator[];
+  isLoading: boolean;
+} {
   const today = getTodayString();
   const assignmentsQuery = useTemplateAssignments({
-    templateId: template.id,
+    templateId,
     pageSize: TEMPLATE_OPERATORS_PAGE_SIZE,
   });
   const operators = useMemo(() => {
     const seen = new Set<string>();
-    const list: { employeeId: string; fullName: string | null }[] = [];
+    const list: TariffTimelineOperator[] = [];
     for (const row of assignmentsQuery.data?.data ?? []) {
       const status = getAssignmentDisplayStatus(row, today);
       if (status !== "current" && status !== "scheduled") continue;
@@ -304,8 +305,21 @@ function TariffChangeForOperators({
     }
     return list;
   }, [assignmentsQuery.data, today]);
+  return { operators, isLoading: assignmentsQuery.isLoading };
+}
 
-  if (assignmentsQuery.isLoading) return null;
+/** «Cambiar de tarifa» para los operadores de esta tarifa. */
+function TariffChangeForOperators({
+  template,
+  open,
+  onOpenChange,
+}: {
+  template: CompensationTemplate;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { operators, isLoading } = useTariffOperators(template.id);
+  if (isLoading) return null;
   return (
     <ChangeTariffSheet
       open={open}
