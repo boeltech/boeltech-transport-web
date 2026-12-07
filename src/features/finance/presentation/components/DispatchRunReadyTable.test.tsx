@@ -93,3 +93,132 @@ describe("DispatchRunReadyTable", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("DispatchRunReadyTable · aviso por fila del receptor (P9)", () => {
+  const cva = {
+    clientId: "c-cva",
+    clientName: "INMOBILIARIA CVA",
+    clientRfc: "ICV010101AB1",
+  } as const;
+
+  it("criterio 11: celda Cliente = ficha + aviso ámbar del receptor fuera del padrón", () => {
+    render(
+      <DispatchRunReadyTable
+        items={[
+          buildItem({
+            id: "lo",
+            documentKind: "invoice",
+            ...cva,
+            folio: "A-120",
+            receiverRfc: "L&O950913MSA",
+            receiverName: "LUCES & OBRAS SA DE CV",
+          }),
+        ]}
+      />,
+    );
+    expect(
+      screen.getByText("INMOBILIARIA CVA · ICV010101AB1"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("dispatch-run-item-receiver-notice"),
+    ).toHaveTextContent(
+      "Emitida a LUCES & OBRAS SA DE CV · L&O950913MSA, que no está en tus clientes. El correo irá a los contactos de INMOBILIARIA CVA.",
+    );
+  });
+
+  it("criterio 11: ya enviada → pasado", () => {
+    render(
+      <DispatchRunReadyTable
+        items={[
+          buildItem({
+            id: "lo",
+            documentKind: "invoice",
+            ...cva,
+            status: "sent",
+            receiverRfc: "L&O950913MSA",
+            receiverName: "LUCES & OBRAS SA DE CV",
+          }),
+        ]}
+      />,
+    );
+    expect(
+      screen.getByTestId("dispatch-run-item-receiver-notice"),
+    ).toHaveTextContent(
+      "Emitida a LUCES & OBRAS SA DE CV · L&O950913MSA, que no estaba en tus clientes. El correo se mandó a los contactos de INMOBILIARIA CVA.",
+    );
+  });
+
+  it("criterio 12: propio y XAXX sin aviso; REP de la factura L&O sí lo tiene", () => {
+    render(
+      <DispatchRunReadyTable
+        items={[
+          buildItem({
+            id: "own",
+            documentKind: "invoice",
+            ...cva,
+            folio: "A-1",
+            receiverRfc: "ICV010101AB1",
+          }),
+          buildItem({
+            id: "xaxx",
+            documentKind: "invoice",
+            ...cva,
+            folio: "A-2",
+            receiverRfc: "XAXX010101000",
+          }),
+          buildItem({
+            id: "rep",
+            documentKind: "rep",
+            ...cva,
+            folio: "REP-1",
+            receiverRfc: "L&O950913MSA",
+            receiverName: "LUCES & OBRAS SA DE CV",
+          }),
+        ]}
+      />,
+    );
+    const notices = screen.getAllByTestId("dispatch-run-item-receiver-notice");
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.closest("tr")).toHaveTextContent("REP-1");
+  });
+
+  it("criterio 13: ítem de pierna con otro RFC → variante split", () => {
+    render(
+      <DispatchRunReadyTable
+        items={[
+          buildItem({
+            id: "leg",
+            documentKind: "invoice",
+            clientId: "c-leg",
+            clientName: "PIERNA SA",
+            clientRfc: "LEG010101AA1",
+            billingScope: "split_share",
+            receiverRfc: "ABC010101AB2",
+            receiverName: null,
+          }),
+        ]}
+      />,
+    );
+    expect(
+      screen.getByTestId("dispatch-run-item-receiver-notice"),
+    ).toHaveTextContent(
+      dispatchRunsCopy.detail.receiverNotice.splitPending(
+        "ABC010101AB2",
+        "PIERNA SA",
+      ),
+    );
+  });
+
+  it("API previa sin receiver_rfc: sin aviso (degrada a hoy)", () => {
+    render(
+      <DispatchRunReadyTable
+        items={[
+          buildItem({ id: "old", documentKind: "invoice", ...cva }),
+        ]}
+      />,
+    );
+    expect(
+      screen.queryByTestId("dispatch-run-item-receiver-notice"),
+    ).not.toBeInTheDocument();
+  });
+});

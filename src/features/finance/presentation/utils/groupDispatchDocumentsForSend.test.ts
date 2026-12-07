@@ -255,7 +255,10 @@ describe("cliente de envío (R1 = A) — título y respaldo", () => {
       receiverRfc: "NOP010101AAA",
       receiverName: "NO PADRON SA",
       tripClientName: "INMOBILIARIA CVA",
+      sourceInvoiceId: "inv-fb",
     });
+    expect(fb.splitLegNotice).toBeNull();
+    expect(fb.rfcLabel).toBeNull();
   });
 
   it("trip_fallback sin receiver_name: título = solo RFC (P2), nunca nombre del viaje", () => {
@@ -380,5 +383,232 @@ describe("cliente de envío (R1 = A) — título y respaldo", () => {
     expect(group!.clientName).toBe("INMOBILIARIA CVA");
     expect(group!.receiverRfc).toBe("L&O950913MSA");
     expect(group!.fallback).toBeNull();
+  });
+});
+
+describe("envíos títulos y avisos del receptor (P7, P8, P10, P12)", () => {
+  const CVA = "client-cva";
+  const LEG = "client-leg";
+
+  function cvaDoc(
+    overrides: Partial<DispatchDocumentItem> &
+      Pick<DispatchDocumentItem, "id" | "groupKey" | "receiverRfc">,
+  ): DispatchDocumentItem {
+    return makeDoc({
+      documentKind: "invoice",
+      clientId: CVA,
+      clientName: "INMOBILIARIA CVA",
+      tripClientName: "INMOBILIARIA CVA",
+      shippingClientSource: "trip_fallback",
+      ...overrides,
+    });
+  }
+
+  function legDoc(
+    overrides: Partial<DispatchDocumentItem> &
+      Pick<DispatchDocumentItem, "id" | "groupKey" | "receiverRfc">,
+  ): DispatchDocumentItem {
+    return makeDoc({
+      documentKind: "invoice",
+      clientId: LEG,
+      clientName: "PIERNA SA",
+      tripClientName: "INMOBILIARIA CVA",
+      shippingClientSource: "split_leg",
+      ...overrides,
+    });
+  }
+
+  it("P7 (criterio 7): fallback XAXX → «CVA · Público en general (XAXX…)», sin aviso", () => {
+    const [group] = groupDispatchDocumentsForSend([
+      cvaDoc({
+        id: "inv-x",
+        groupKey: `fallback:${CVA}:XAXX010101000`,
+        receiverRfc: "XAXX010101000",
+        receiverName: "PUBLICO EN GENERAL",
+      }),
+    ]);
+    expect(group!.clientName).toBe("INMOBILIARIA CVA");
+    expect(group!.receiverRfc).toBe("XAXX010101000");
+    expect(group!.rfcLabel).toBe("Público en general (XAXX010101000)");
+    expect(group!.fallback).toBeNull();
+    expect(group!.splitLegNotice).toBeNull();
+  });
+
+  it("P7 (criterio 7): fallback XEXX → «Extranjero (XEXX…)»; minúsculas se normalizan", () => {
+    const heading = resolveDispatchGroupHeading([
+      cvaDoc({
+        id: "inv-e",
+        groupKey: `fallback:${CVA}:XEXX010101000`,
+        receiverRfc: " xexx010101000 ",
+      }),
+    ]);
+    expect(heading.name).toBe("INMOBILIARIA CVA");
+    expect(heading.rfc).toBe("XEXX010101000");
+    expect(heading.rfcLabel).toBe("Extranjero (XEXX010101000)");
+  });
+
+  it("P7 (criterio 8): grupo client_id con ficha XAXX conserva «cliente · XAXX…» sin etiqueta", () => {
+    const [group] = groupDispatchDocumentsForSend([
+      makeDoc({
+        id: "inv-pg",
+        documentKind: "invoice",
+        groupKey: "client-pg",
+        clientId: "client-pg",
+        clientName: "MOSTRADOR",
+        receiverRfc: "XAXX010101000",
+        shippingClientSource: "receiver",
+      }),
+    ]);
+    expect(group!.clientName).toBe("MOSTRADOR");
+    expect(group!.receiverRfc).toBe("XAXX010101000");
+    expect(group!.rfcLabel).toBeNull();
+    expect(group!.fallback).toBeNull();
+  });
+
+  it("P8 (criterio 9): pierna con otro RFC → razón social del CFDI · RFC + aviso de la pierna", () => {
+    const [group] = groupDispatchDocumentsForSend([
+      legDoc({
+        id: "inv-lo",
+        groupKey: `fallback:${LEG}:ABC010101AB2`,
+        receiverRfc: "ABC010101AB2",
+        receiverName: "ABC SERVICIOS SA",
+      }),
+    ]);
+    expect(group!.clientName).toBe("ABC SERVICIOS SA");
+    expect(group!.receiverRfc).toBe("ABC010101AB2");
+    expect(group!.fallback).toBeNull();
+    expect(group!.splitLegNotice).toEqual({ legClientName: "PIERNA SA" });
+    expect(group!.clientId).toBe(LEG);
+  });
+
+  it("P8 sin razón social: título = solo el RFC; sin nombre de pierna → legClientName null", () => {
+    const heading = resolveDispatchGroupHeading([
+      legDoc({
+        id: "inv-lo",
+        groupKey: `fallback:${LEG}:ABC010101AB2`,
+        receiverRfc: "ABC010101AB2",
+        clientName: null,
+      }),
+    ]);
+    expect(heading.name).toBe("ABC010101AB2");
+    expect(heading.rfc).toBeNull();
+    expect(heading.splitLegNotice).toEqual({ legClientName: null });
+  });
+
+  it("P8: pierna con RFC genérico cae en P7 (etiqueta, sin aviso)", () => {
+    const heading = resolveDispatchGroupHeading([
+      legDoc({
+        id: "inv-lx",
+        groupKey: `fallback:${LEG}:XAXX010101000`,
+        receiverRfc: "XAXX010101000",
+      }),
+    ]);
+    expect(heading.name).toBe("PIERNA SA");
+    expect(heading.rfcLabel).toBe("Público en general (XAXX010101000)");
+    expect(heading.splitLegNotice).toBeNull();
+    expect(heading.fallback).toBeNull();
+  });
+
+  it("P10: sourceInvoiceId = primera factura del grupo; solo REP → factura ligada del REP", () => {
+    const [mixed] = groupDispatchDocumentsForSend([
+      cvaDoc({
+        id: "pay-1",
+        documentKind: "rep",
+        groupKey: `fallback:${CVA}:L&O950913MSA`,
+        receiverRfc: "L&O950913MSA",
+        relatedInvoices: [{ id: "inv-rel", folioLabel: "A-1" }],
+      }),
+      cvaDoc({
+        id: "inv-2",
+        groupKey: `fallback:${CVA}:L&O950913MSA`,
+        receiverRfc: "L&O950913MSA",
+      }),
+    ]);
+    expect(mixed!.fallback?.sourceInvoiceId).toBe("inv-2");
+
+    const [repOnly] = groupDispatchDocumentsForSend([
+      cvaDoc({
+        id: "pay-1",
+        documentKind: "rep",
+        groupKey: `fallback:${CVA}:L&O950913MSA`,
+        receiverRfc: "L&O950913MSA",
+        relatedInvoices: [{ id: "inv-rel", folioLabel: "A-1" }],
+      }),
+    ]);
+    expect(repOnly!.fallback?.sourceInvoiceId).toBe("inv-rel");
+
+    const [repNoRelated] = groupDispatchDocumentsForSend([
+      cvaDoc({
+        id: "pay-2",
+        documentKind: "rep",
+        groupKey: `fallback:${CVA}:L&O950913MSA`,
+        receiverRfc: "L&O950913MSA",
+      }),
+    ]);
+    expect(repNoRelated!.fallback?.sourceInvoiceId).toBeNull();
+  });
+
+  it("P12: sin nombre del cliente del viaje ni client_name → tripClientName null", () => {
+    const heading = resolveDispatchGroupHeading([
+      cvaDoc({
+        id: "inv-fb",
+        groupKey: `fallback:${CVA}:NOP010101AAA`,
+        receiverRfc: "NOP010101AAA",
+        clientName: null,
+        tripClientName: null,
+      }),
+    ]);
+    expect(heading.fallback?.tripClientName).toBeNull();
+  });
+
+  it("criterio 10: 7 grupos de qa-e6-r2 §1 — ningún nombre de cliente junto al RFC de otro", () => {
+    const own = "ICV010101AB1";
+    const leg = "LEG010101AA1";
+    const docs: DispatchDocumentItem[] = [
+      cvaDoc({ id: "own", groupKey: CVA, receiverRfc: own, shippingClientSource: "receiver" }),
+      cvaDoc({ id: "own2", groupKey: CVA, receiverRfc: own.toLowerCase(), shippingClientSource: "receiver" }),
+      cvaDoc({ id: "xaxx", groupKey: `fallback:${CVA}:XAXX010101000`, receiverRfc: "XAXX010101000" }),
+      cvaDoc({ id: "xaxxLower", groupKey: `fallback:${CVA}:XAXX010101000`, receiverRfc: "xaxx010101000" }),
+      cvaDoc({ id: "xexx", groupKey: `fallback:${CVA}:XEXX010101000`, receiverRfc: "XEXX010101000" }),
+      cvaDoc({ id: "out", groupKey: `fallback:${CVA}:ABC010101AB2`, receiverRfc: "ABC010101AB2", receiverName: "ABC SA" }),
+      legDoc({ id: "legOwn", groupKey: LEG, receiverRfc: leg }),
+      legDoc({ id: "legXaxx", groupKey: `fallback:${LEG}:XAXX010101000`, receiverRfc: "XAXX010101000" }),
+      legDoc({ id: "legOut", groupKey: `fallback:${LEG}:ABC010101AB2`, receiverRfc: "ABC010101AB2" }),
+    ];
+    const groups = groupDispatchDocumentsForSend(docs);
+    expect(groups).toHaveLength(7);
+
+    const ownRfcByClientName: Record<string, string> = {
+      "INMOBILIARIA CVA": own,
+      "PIERNA SA": leg,
+    };
+    const titles = groups.map((g) => ({
+      key: g.groupKey,
+      name: g.clientName,
+      rfcShown: g.clientName === g.receiverRfc ? null : (g.rfcLabel ?? g.receiverRfc),
+    }));
+
+    for (const t of titles) {
+      const ownRfc = ownRfcByClientName[t.name];
+      if (!ownRfc || t.rfcShown == null) continue;
+      // Nombre de cliente del padrón: o su RFC, o la etiqueta genérica de P7.
+      const isOwn = t.rfcShown.toUpperCase() === ownRfc;
+      const isGenericLabel = /^(Público en general|Extranjero) \(X[AE]XX010101000\)$/.test(
+        t.rfcShown,
+      );
+      expect(isOwn || isGenericLabel, `${t.key}: ${t.name} · ${t.rfcShown}`).toBe(true);
+    }
+
+    const byKey = Object.fromEntries(groups.map((g) => [g.groupKey, g]));
+    expect(byKey[`fallback:${CVA}:ABC010101AB2`]!.fallback).not.toBeNull();
+    expect(byKey[`fallback:${LEG}:ABC010101AB2`]!.splitLegNotice).toEqual({
+      legClientName: "PIERNA SA",
+    });
+    expect(byKey[`fallback:${LEG}:ABC010101AB2`]!.clientName).toBe("ABC010101AB2");
+    expect(
+      [CVA, LEG, `fallback:${CVA}:XAXX010101000`, `fallback:${CVA}:XEXX010101000`, `fallback:${LEG}:XAXX010101000`].every(
+        (k) => byKey[k]!.fallback === null && byKey[k]!.splitLegNotice === null,
+      ),
+    ).toBe(true);
   });
 });

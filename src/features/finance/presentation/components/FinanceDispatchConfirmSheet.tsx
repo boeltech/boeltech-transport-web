@@ -38,7 +38,10 @@ import {
   groupDispatchDocumentsForSend,
   type DispatchDocumentGroup,
 } from "../utils/groupDispatchDocumentsForSend";
-import { DispatchReceiverFallbackNotice } from "./DispatchReceiverFallbackNotice";
+import {
+  DispatchReceiverFallbackNotice,
+  DispatchSplitLegReceiverNotice,
+} from "./DispatchReceiverFallbackNotice";
 
 const copy = dispatchRunsCopy.workbench.confirmSheet;
 /** PRD §F: error largo → Alert inline (umbral overlays ~160). */
@@ -162,8 +165,11 @@ function DispatchConfirmClientGroup({
   const showLoading =
     isLoading && state.status !== "ready" && state.status !== "empty";
   const displayName = groupDisplayName(group);
-  /** Respaldo sin razón social: el título ya es el RFC (no repetirlo). */
-  const showRfcLine = !(group.fallback && displayName === group.receiverRfc);
+  /** Respaldo o pierna (P8) sin razón social: el título ya es el RFC (no repetirlo). */
+  const showRfcLine = !(
+    (group.fallback || group.splitLegNotice) &&
+    displayName === group.receiverRfc
+  );
 
   return (
     <section
@@ -177,7 +183,7 @@ function DispatchConfirmClientGroup({
           </p>
           {showRfcLine ? (
             <p className="font-mono text-xs text-muted-foreground">
-              {group.receiverRfc}
+              {group.rfcLabel ?? group.receiverRfc}
             </p>
           ) : null}
         </div>
@@ -206,6 +212,12 @@ function DispatchConfirmClientGroup({
         {group.fallback ? (
           <DispatchReceiverFallbackNotice
             fallback={group.fallback}
+            variant="alert"
+          />
+        ) : null}
+        {group.splitLegNotice ? (
+          <DispatchSplitLegReceiverNotice
+            splitLegNotice={group.splitLegNotice}
             variant="alert"
           />
         ) : null}

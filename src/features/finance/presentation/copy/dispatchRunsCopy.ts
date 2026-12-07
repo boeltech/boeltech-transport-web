@@ -53,11 +53,32 @@ export const dispatchRunsCopy = {
     receiverFallback: {
       notice: (tripClientName: string) =>
         `Este RFC no está en tus clientes. El correo irá a los contactos de ${tripClientName}.`,
-      tripClientFallback: "el cliente del viaje",
+      /** P12 — sin nombre del cliente del viaje (evita «de el»). */
+      noticeWithoutClient:
+        "Este RFC no está en tus clientes. El correo irá a los contactos del cliente del viaje.",
       addAsClient: "Agregar como cliente",
-      addAsClientHref: "/clients/new",
+      /** P10 — alta precargada: en la URL solo viaja el id de la factura. */
+      addAsClientHref: (invoiceId: string | null) =>
+        invoiceId
+          ? `/clients/new?fromInvoice=${encodeURIComponent(invoiceId)}`
+          : "/clients/new",
       addAsClientAria: (rfc: string) =>
         `Agregar como cliente: ${rfc} (se abre en otra pestaña)`,
+    },
+    /** P7 — grupo `fallback:` con RFC genérico (XAXX/XEXX). */
+    groupHeading: {
+      genericRfcLabels: {
+        XAXX010101000: "Público en general",
+        XEXX010101000: "Extranjero",
+      } as Readonly<Record<string, string>>,
+      genericRfc: (label: string, rfc: string) => `${label} (${rfc})`,
+    },
+    /** P8 — pierna (`split_leg`) con receptor no genérico ≠ RFC de la pierna. */
+    splitLegReceiver: {
+      notice: (legClientName: string) =>
+        `Esta factura está a nombre de otro RFC. El correo irá a los contactos de ${legClientName}, el cliente de esta parte del viaje.`,
+      noticeWithoutClient:
+        "Esta factura está a nombre de otro RFC. El correo irá a los contactos del cliente de esta parte del viaje.",
     },
     /** Etiquetas tipadas de fila / sheet (F0: anti-redundancia REP). */
     documentLabels: {
@@ -560,6 +581,23 @@ export const dispatchRunsCopy = {
       id: "Id",
       status: "Estado",
       readyStatus: "Listo",
+    },
+    /**
+     * P9 — aviso por fila (documento) cuando el CFDI se emitió a un RFC ≠ al de
+     * la ficha del cliente del ítem. {client} = nombre del cliente del ítem; sin
+     * nombre → su RFC; sin ninguno → `buckets.clientFallback(shortId)`.
+     */
+    receiverNotice: {
+      /** Sin razón social → solo el RFC. */
+      receiver: (name: string, rfc: string) => `${name} · ${rfc}`,
+      fallbackPending: (receiver: string, client: string) =>
+        `Emitida a ${receiver}, que no está en tus clientes. El correo irá a los contactos de ${client}.`,
+      fallbackSent: (receiver: string, client: string) =>
+        `Emitida a ${receiver}, que no estaba en tus clientes. El correo se mandó a los contactos de ${client}.`,
+      splitPending: (receiver: string, client: string) =>
+        `Emitida a ${receiver}. El correo irá a los contactos de ${client}, el cliente de esta parte del viaje.`,
+      splitSent: (receiver: string, client: string) =>
+        `Emitida a ${receiver}. El correo se mandó a los contactos de ${client}, el cliente de esta parte del viaje.`,
     },
     buckets: {
       pendingTitle: "Faltan por generar",

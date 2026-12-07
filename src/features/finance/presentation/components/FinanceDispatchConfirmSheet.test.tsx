@@ -14,6 +14,11 @@ vi.mock("@shared/permissions", () => ({
   usePermissions: () => ({ hasPermission: () => true }),
 }));
 
+const mockArmRefresh = vi.fn();
+vi.mock("../../application/hooks/useRefreshDispatchOnReturn", () => ({
+  armDispatchRefreshOnReturn: () => mockArmRefresh(),
+}));
+
 const mockSendBatch = vi.fn();
 const mockToast = vi.fn();
 const mockUseInvoiceSendRecipients = vi.fn();
@@ -543,7 +548,9 @@ describe("FinanceDispatchConfirmSheet", () => {
       const add = within(notices[0]!).getByRole("link", {
         name: fallbackCopy.addAsClientAria("NOP010101AAA"),
       });
-      expect(add).toHaveAttribute("href", "/clients/new");
+      expect(add).toHaveAttribute("href", "/clients/new?fromInvoice=inv-1");
+      await userEvent.click(add);
+      expect(mockArmRefresh).toHaveBeenCalledTimes(1);
       // H-4 (WCAG 2.5.3): el nombre accesible empieza con el texto visible.
       expect(add).toHaveTextContent(fallbackCopy.addAsClient);
       expect(add).toHaveAccessibleName(
@@ -639,6 +646,86 @@ describe("FinanceDispatchConfirmSheet", () => {
       expect(
         screen.queryByTestId("dispatch-receiver-fallback-notice"),
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe("títulos y avisos del receptor (P7, P8, P12)", () => {
+    it("P7: mismo título que Por enviar, sin aviso ni enlace", () => {
+      renderSheet([
+        buildDocument({
+          id: "inv-1",
+          clientId: "client-cva",
+          groupKey: "fallback:client-cva:XEXX010101000",
+          clientName: "INMOBILIARIA CVA",
+          receiverRfc: "XEXX010101000",
+          shippingClientSource: "trip_fallback",
+          tripClientName: "INMOBILIARIA CVA",
+        }),
+      ]);
+      const section = screen.getByTestId(
+        "dispatch-confirm-group-fallback:client-cva:XEXX010101000",
+      );
+      expect(within(section).getByText("INMOBILIARIA CVA")).toBeInTheDocument();
+      expect(
+        within(section).getByText("Extranjero (XEXX010101000)"),
+      ).toBeInTheDocument();
+      expect(
+        within(section).queryByTestId("dispatch-receiver-fallback-notice"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(section).queryByTestId("dispatch-split-leg-receiver-notice"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("P8: aviso de pierna una vez, arriba de destinatarios, sin enlace", () => {
+      renderSheet([
+        buildDocument({
+          id: "inv-1",
+          clientId: "client-leg",
+          groupKey: "fallback:client-leg:ABC010101AB2",
+          clientName: "PIERNA SA",
+          receiverRfc: "ABC010101AB2",
+          shippingClientSource: "split_leg",
+          tripClientName: "INMOBILIARIA CVA",
+        }),
+      ]);
+      const section = screen.getByTestId(
+        "dispatch-confirm-group-fallback:client-leg:ABC010101AB2",
+      );
+      // Sin razón social: el título es el RFC (sin repetirlo).
+      expect(within(section).getAllByText("ABC010101AB2")).toHaveLength(1);
+      expect(within(section).queryByText("PIERNA SA")).not.toBeInTheDocument();
+      const notices = within(section).getAllByTestId(
+        "dispatch-split-leg-receiver-notice",
+      );
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toHaveTextContent(
+        "Esta factura está a nombre de otro RFC. El correo irá a los contactos de PIERNA SA, el cliente de esta parte del viaje.",
+      );
+      expect(
+        within(section).queryByRole("link", { name: /Agregar como cliente/ }),
+      ).not.toBeInTheDocument();
+      const heading = within(section).getByText(copy.recipientsHeading);
+      expect(
+        notices[0]!.compareDocumentPosition(heading) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it("P12: sin nombre del cliente del viaje → noticeWithoutClient", () => {
+      renderSheet([
+        buildDocument({
+          id: "inv-1",
+          groupKey: "fallback:client-cva:NOP010101AAA",
+          clientName: null,
+          receiverRfc: "NOP010101AAA",
+          shippingClientSource: "trip_fallback",
+          tripClientName: null,
+        }),
+      ]);
+      expect(
+        screen.getByTestId("dispatch-receiver-fallback-notice"),
+      ).toHaveTextContent(fallbackCopy.noticeWithoutClient);
     });
   });
 });

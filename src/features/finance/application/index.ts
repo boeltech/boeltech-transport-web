@@ -103,6 +103,12 @@ export {
   useCancelBillingDispatchRun,
 } from "./hooks/useBillingDispatchRuns";
 export {
+  armDispatchRefreshOnReturn,
+  DISPATCH_REFRESH_ARM_WINDOW_MS,
+  invalidateDispatchSendQueries,
+  useRefreshDispatchOnReturn,
+} from "./hooks/useRefreshDispatchOnReturn";
+export {
   getCurrentMonthExpenseRange,
   type FinanceDateRange,
 } from "./expensePeriod";

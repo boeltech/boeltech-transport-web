@@ -66,6 +66,9 @@ type ApiRunItemRaw = {
   client_id: string;
   client_name?: string | null;
   client_rfc?: string | null;
+  /** P9 (contrato C.1): opcionales; ausentes con API previa. */
+  receiver_rfc?: string | null;
+  receiver_name?: string | null;
   origin_city?: string | null;
   destination_city?: string | null;
   invoice_dispatch_sent_at?: string | null;
@@ -210,6 +213,16 @@ function mapDocumentKind(
   return value === "rep" ? "rep" : "invoice";
 }
 
+/** `undefined` se conserva (API previa); texto vacío o no string → null. */
+function mapOptionalTrimmed(
+  value: string | null | undefined,
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
 function mapItem(
   raw: DeepCamelCase<ApiRunItemRaw>,
 ): BillingDispatchRunItem {
@@ -224,6 +237,9 @@ function mapItem(
     clientId: raw.clientId,
     clientName: raw.clientName ?? undefined,
     clientRfc: raw.clientRfc ?? undefined,
+    // P9 PUNTO DE MAPEO: ausente → undefined (sin aviso); vacío → null.
+    receiverRfc: mapOptionalTrimmed(raw.receiverRfc),
+    receiverName: mapOptionalTrimmed(raw.receiverName),
     originCity: raw.originCity ?? undefined,
     destinationCity: raw.destinationCity ?? undefined,
     invoiceDispatchSentAt: raw.invoiceDispatchSentAt ?? undefined,

@@ -265,7 +265,10 @@ describe("FinanceDispatchPendingTable", () => {
       const add = screen.getByRole("link", {
         name: fallbackCopy.addAsClientAria("NOP010101AAA"),
       });
-      expect(add).toHaveAttribute("href", "/clients/new");
+      // P10: solo el id de la factura viaja en la URL (nunca RFC ni razón social).
+      expect(add).toHaveAttribute("href", "/clients/new?fromInvoice=inv-1");
+      expect(add.getAttribute("href")).not.toContain("NOP010101AAA");
+      expect(add.getAttribute("href")).not.toContain("PADRON");
       expect(add).toHaveAttribute("target", "_blank");
       // H-4 (WCAG 2.5.3): el nombre accesible empieza con el texto visible.
       expect(add).toHaveTextContent(fallbackCopy.addAsClient);
@@ -348,7 +351,11 @@ describe("FinanceDispatchPendingTable", () => {
         }),
       ).toHaveLength(2);
       expect(screen.getAllByText("ICV010101AAA").length).toBeGreaterThan(0);
-      expect(screen.getAllByText("XAXX010101000").length).toBeGreaterThan(0);
+      // P7: el grupo fallback: genérico lleva la etiqueta, no el RFC suelto.
+      expect(
+        screen.getByText("Público en general (XAXX010101000)"),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("XAXX010101000")).not.toBeInTheDocument();
       expect(
         screen.queryByTestId("dispatch-receiver-fallback-notice"),
       ).not.toBeInTheDocument();
@@ -371,6 +378,123 @@ describe("FinanceDispatchPendingTable", () => {
       expect(
         screen.queryByTestId("dispatch-receiver-fallback-notice"),
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe("títulos y avisos del receptor (P7, P8, P10, P12)", () => {
+    const splitCopy = dispatchRunsCopy.workbench.splitLegReceiver;
+
+    it("P7: grupo XAXX fallback: «CVA · Público en general (…)», sin aviso ni enlace", () => {
+      renderTable({
+        documents: [
+          buildDocument({
+            clientId: "client-cva",
+            groupKey: "fallback:client-cva:XAXX010101000",
+            clientName: "INMOBILIARIA CVA",
+            receiverRfc: "XAXX010101000",
+            shippingClientSource: "trip_fallback",
+            tripClientName: "INMOBILIARIA CVA",
+          }),
+        ],
+      });
+      expect(screen.getAllByText("INMOBILIARIA CVA").length).toBeGreaterThan(0);
+      expect(
+        screen.getByText("Público en general (XAXX010101000)"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("dispatch-receiver-fallback-notice"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("dispatch-split-leg-receiver-notice"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: /Agregar como cliente/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("P8: pierna con otro RFC → título del receptor, aviso de la pierna, sin enlace", () => {
+      renderTable({
+        documents: [
+          buildDocument({
+            clientId: "client-leg",
+            groupKey: "fallback:client-leg:ABC010101AB2",
+            clientName: "PIERNA SA",
+            receiverRfc: "ABC010101AB2",
+            receiverName: "ABC SERVICIOS SA",
+            shippingClientSource: "split_leg",
+            tripClientName: "INMOBILIARIA CVA",
+          }),
+        ],
+      });
+      expect(screen.getAllByText("ABC SERVICIOS SA").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("ABC010101AB2").length).toBeGreaterThan(0);
+      expect(
+        screen.getByTestId("dispatch-split-leg-receiver-notice"),
+      ).toHaveTextContent(
+        "Esta factura está a nombre de otro RFC. El correo irá a los contactos de PIERNA SA, el cliente de esta parte del viaje.",
+      );
+      expect(
+        screen.queryByTestId("dispatch-receiver-fallback-notice"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: /Agregar como cliente/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("P8 sin nombre de pierna → noticeWithoutClient", () => {
+      renderTable({
+        documents: [
+          buildDocument({
+            groupKey: "fallback:client-leg:ABC010101AB2",
+            clientName: null,
+            receiverRfc: "ABC010101AB2",
+            shippingClientSource: "split_leg",
+          }),
+        ],
+      });
+      expect(
+        screen.getByTestId("dispatch-split-leg-receiver-notice"),
+      ).toHaveTextContent(splitCopy.noticeWithoutClient);
+    });
+
+    it("P12: sin nombre del cliente del viaje → «…del cliente del viaje.» (sin «de el»)", () => {
+      renderTable({
+        documents: [
+          buildDocument({
+            groupKey: "fallback:client-cva:NOP010101AAA",
+            clientName: null,
+            receiverRfc: "NOP010101AAA",
+            shippingClientSource: "trip_fallback",
+            tripClientName: null,
+          }),
+        ],
+      });
+      const notice = screen.getByTestId("dispatch-receiver-fallback-notice");
+      expect(notice).toHaveTextContent(fallbackCopy.noticeWithoutClient);
+      expect(notice).not.toHaveTextContent("de el");
+    });
+
+    it("P10: grupo solo REP → enlace con la factura ligada del REP", () => {
+      renderTable({
+        documents: [
+          buildDocument({
+            id: "pay-1",
+            documentKind: "rep",
+            folioLabel: "REP-1",
+            groupKey: "fallback:client-cva:NOP010101AAA",
+            clientName: "INMOBILIARIA CVA",
+            receiverRfc: "NOP010101AAA",
+            shippingClientSource: "trip_fallback",
+            tripClientName: "INMOBILIARIA CVA",
+            relatedInvoices: [{ id: "inv-rel", folioLabel: "A-7" }],
+          }),
+        ],
+      });
+      expect(
+        screen.getByRole("link", {
+          name: fallbackCopy.addAsClientAria("NOP010101AAA"),
+        }),
+      ).toHaveAttribute("href", "/clients/new?fromInvoice=inv-rel");
     });
   });
 });

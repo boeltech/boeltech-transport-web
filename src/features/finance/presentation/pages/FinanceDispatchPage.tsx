@@ -13,7 +13,10 @@ import {
   useDispatchDocuments,
   type DispatchDocumentItem,
 } from "@features/invoicing";
-import { useBillingDispatchRuns } from "@features/finance/application";
+import {
+  useBillingDispatchRuns,
+  useRefreshDispatchOnReturn,
+} from "@features/finance/application";
 import {
   DEFAULT_DISPATCH_TAB,
   DISPATCH_DOCUMENT_KIND_PARAM,
@@ -44,6 +47,8 @@ export function FinanceDispatchPage() {
     searchParams.get(DISPATCH_DOCUMENT_KIND_PARAM),
   );
   const { hasPermission } = usePermissions();
+  /** P10 · criterio 16: «Agregar como cliente» arma el refresco al volver. */
+  useRefreshDispatchOnReturn();
   const canExecute = hasPermission("invoices", "execute");
   const activeTab = parseDispatchWorkbenchTab(tabParam);
   const [pendingCountFromPanel, setPendingCountFromPanel] = useState(0);

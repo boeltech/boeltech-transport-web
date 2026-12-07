@@ -17,6 +17,8 @@ import {
   isRepDocument,
   shortId,
 } from "../utils/dispatchRunPreviewBuckets";
+import { dispatchRunItemReceiverNotice } from "../utils/dispatchRunItemReceiverNotice";
+import { DispatchReceiverNoticeFrame } from "./DispatchReceiverFallbackNotice";
 import { DispatchRunItemStatusBadge } from "./DispatchRunItemStatusBadge";
 
 const copy = dispatchRunsCopy.detail;
@@ -68,6 +70,28 @@ function ReadyStatusCell({ item }: { item: BillingDispatchRunItem }) {
   );
 }
 
+/**
+ * Cliente de envío con el RFC de SU ficha (como hoy) + aviso P9 si el CFDI se
+ * emitió a otro RFC. Informativo, sin acción.
+ */
+function ReadyClientCell({ item }: { item: BillingDispatchRunItem }) {
+  const notice = dispatchRunItemReceiverNotice(item);
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-0.5">
+      <span className="block max-w-full truncate">
+        {clientDisplayName(item, copy.buckets.clientFallback)}
+      </span>
+      {notice ? (
+        <DispatchReceiverNoticeFrame
+          variant="inline"
+          text={notice.text}
+          testId="dispatch-run-item-receiver-notice"
+        />
+      ) : null}
+    </div>
+  );
+}
+
 const columns: EntityListColumnDef<BillingDispatchRunItem>[] = [
   {
     id: "folio",
@@ -79,9 +103,11 @@ const columns: EntityListColumnDef<BillingDispatchRunItem>[] = [
   {
     id: "client",
     header: copy.table.client,
-    kind: "text",
+    // `stacked` con nodo: la línea del cliente trunca; el aviso P9 se envuelve.
+    kind: "stacked",
+    stackedWeight: "normal",
     className: "max-w-[16rem]",
-    accessor: (item) => clientDisplayName(item, copy.buckets.clientFallback),
+    accessor: (item) => <ReadyClientCell item={item} />,
   },
   {
     id: "status",

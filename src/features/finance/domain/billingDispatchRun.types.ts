@@ -115,6 +115,13 @@ export interface BillingDispatchRunItem {
   clientName?: string | null;
   /** RFC (`tax_id`) del cliente, si la API lo enriqueció. */
   clientRfc?: string | null;
+  /**
+   * P9 — RFC receptor del CFDI (factura: el suyo; REP: el de su factura ligada).
+   * null en pending_stamp; ausente (`undefined`) con API previa → sin aviso.
+   */
+  receiverRfc?: string | null;
+  /** P9 — razón social del receptor del CFDI; null si vacía o pending_stamp. */
+  receiverName?: string | null;
   /** Extremos de ruta del viaje, si la API los enriqueció. */
   originCity?: string | null;
   destinationCity?: string | null;

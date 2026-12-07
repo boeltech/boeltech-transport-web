@@ -27,7 +27,10 @@ import {
 import { resolveGroupHowItSends } from "../utils/howItSendsLabel";
 import { DispatchDocumentCell } from "./DispatchDocumentCell";
 import { DispatchGroupRecipientsHint } from "./DispatchGroupRecipientsHint";
-import { DispatchReceiverFallbackNotice } from "./DispatchReceiverFallbackNotice";
+import {
+  DispatchReceiverFallbackNotice,
+  DispatchSplitLegReceiverNotice,
+} from "./DispatchReceiverFallbackNotice";
 
 const copy = dispatchRunsCopy.workbench.pending;
 const howCopy = dispatchRunsCopy.workbench.howItSends;
@@ -244,7 +247,8 @@ export function FinanceDispatchPendingTable({
     group: EntityListGroup<DispatchDocumentItem>,
   ): EntityListGroupHeader => {
     const first = group.rows[0]!;
-    const { name, rfc, fallback } = resolveDispatchGroupHeading(group.rows);
+    const { name, rfc, rfcLabel, fallback, splitLegNotice } =
+      resolveDispatchGroupHeading(group.rows);
     const selectedInGroup = group.rows.filter(
       (doc) => selected[dispatchDocumentSelectionKey(doc)],
     );
@@ -268,7 +272,7 @@ export function FinanceDispatchPendingTable({
           <span>{name}</span>
           {rfc ? (
             <span className="font-mono text-xs font-normal text-muted-foreground">
-              {rfc}
+              {rfcLabel ?? rfc}
             </span>
           ) : null}
         </span>
@@ -284,6 +288,12 @@ export function FinanceDispatchPendingTable({
           {fallback ? (
             <DispatchReceiverFallbackNotice
               fallback={fallback}
+              variant="inline"
+            />
+          ) : null}
+          {splitLegNotice ? (
+            <DispatchSplitLegReceiverNotice
+              splitLegNotice={splitLegNotice}
               variant="inline"
             />
           ) : null}

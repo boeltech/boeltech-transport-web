@@ -22,22 +22,38 @@ export type DispatchReceiverFallback = {
   readonly receiverName: string | null;
   /** Cliente del viaje (destinatarios); null si el API no lo manda. */
   readonly tripClientName: string | null;
+  /**
+   * P10 — factura de origen del alta precargada: primera factura del grupo o,
+   * si solo hay REP, la factura ligada del primer REP. null → alta sin precarga.
+   */
+  readonly sourceInvoiceId: string | null;
 };
 
-/** Título del grupo: nombre del cliente de envío + SU RFC (P2). */
+/** P8 — pierna con receptor no genérico ≠ RFC de la pierna. */
+export type DispatchSplitLegNotice = {
+  /** Cliente de la pierna (destinatarios); null si el API no lo manda. */
+  readonly legClientName: string | null;
+};
+
+/** Título del grupo: nombre y RFC del mismo dueño, o etiqueta genérica (P2/P7/P8). */
 export type DispatchGroupHeading = {
   readonly name: string;
-  /** null cuando el nombre ya es el RFC (no repetirlo). */
+  /** RFC crudo; null cuando el nombre ya es el RFC (no repetirlo). */
   readonly rfc: string | null;
+  /** P7 — «Público en general (XAXX010101000)»; null fuera de grupos genéricos. */
+  readonly rfcLabel: string | null;
   readonly fallback: DispatchReceiverFallback | null;
+  readonly splitLegNotice: DispatchSplitLegNotice | null;
 };
 
-export function isReceiverFallbackDocument(
-  doc: Pick<
-    DispatchDocumentItem,
-    "groupKey" | "receiverRfc" | "shippingClientSource"
-  >,
-): boolean {
+type HeadingDoc = Pick<
+  DispatchDocumentItem,
+  "groupKey" | "receiverRfc" | "shippingClientSource"
+>;
+
+const groupHeadingCopy = dispatchRunsCopy.workbench.groupHeading;
+
+export function isReceiverFallbackDocument(doc: HeadingDoc): boolean {
   const rfc = doc.receiverRfc?.trim() ?? "";
   return (
     doc.shippingClientSource === "trip_fallback" &&
@@ -47,18 +63,77 @@ export function isReceiverFallbackDocument(
   );
 }
 
+/** P7 — documento de un grupo `fallback:` con RFC genérico (XAXX/XEXX). */
+export function isGenericFallbackDocument(doc: HeadingDoc): boolean {
+  return (
+    doc.groupKey.startsWith(FALLBACK_GROUP_KEY_PREFIX) &&
+    isGenericRfc(doc.receiverRfc)
+  );
+}
+
+/** P8 — pierna (`split_leg`) emitida a otro RFC no genérico. */
+export function isSplitLegReceiverDocument(doc: HeadingDoc): boolean {
+  const rfc = doc.receiverRfc?.trim() ?? "";
+  return (
+    doc.shippingClientSource === "split_leg" &&
+    doc.groupKey.startsWith(FALLBACK_GROUP_KEY_PREFIX) &&
+    rfc !== "" &&
+    !isGenericRfc(rfc)
+  );
+}
+
+/** P10 — factura de origen del alta precargada. */
+export function resolveSourceInvoiceId(
+  docs: ReadonlyArray<
+    Pick<DispatchDocumentItem, "documentKind" | "id" | "relatedInvoices">
+  >,
+): string | null {
+  const invoice = docs.find((d) => d.documentKind === "invoice");
+  if (invoice) return invoice.id;
+  const rep = docs.find(
+    (d) => d.documentKind === "rep" && d.relatedInvoices.length > 0,
+  );
+  return rep?.relatedInvoices[0]?.id ?? null;
+}
+
 /**
  * Nombre + RFC del grupo de Por enviar / Confirmar.
- * - Respaldo (`fallback:`): razón social del receptor · RFC; nunca el nombre del
- *   cliente del viaje con el RFC del receptor (P2/P3).
+ * - Genérico en `fallback:` (P7): cliente de envío · «Público en general (XAXX…)»,
+ *   sin aviso.
+ * - Respaldo (`fallback:` + trip_fallback): razón social del receptor · RFC;
+ *   nunca el nombre del cliente del viaje con el RFC del receptor (P2/P3).
+ * - Pierna con otro RFC (P8): razón social del receptor · RFC + aviso de pierna.
  * - Respuesta previa (sin `shippingClientSource`): como hasta hoy.
- * - Resto: cliente de envío + RFC de un documento cuyo receptor es ese cliente
- *   (pierna o padrón); RFC genérico en respaldo no cuenta como RFC del cliente.
+ * - Resto: cliente de envío + RFC de un documento cuyo receptor es ese cliente.
  */
 export function resolveDispatchGroupHeading(
   docs: ReadonlyArray<DispatchDocumentItem>,
 ): DispatchGroupHeading {
   const first = docs[0]!;
+
+  const genericDoc = docs.find(isGenericFallbackDocument);
+  if (genericDoc) {
+    const rfc = genericDoc.receiverRfc.trim().toUpperCase();
+    const label = groupHeadingCopy.genericRfcLabels[rfc];
+    const rfcLabel = label ? groupHeadingCopy.genericRfc(label, rfc) : null;
+    const clientName = first.clientName?.trim();
+    return clientName
+      ? {
+          name: clientName,
+          rfc,
+          rfcLabel,
+          fallback: null,
+          splitLegNotice: null,
+        }
+      : {
+          name: rfcLabel ?? rfc,
+          rfc: null,
+          rfcLabel: null,
+          fallback: null,
+          splitLegNotice: null,
+        };
+  }
+
   const fallbackDoc = docs.find(isReceiverFallbackDocument);
   if (fallbackDoc) {
     const rfc = fallbackDoc.receiverRfc.trim();
@@ -70,7 +145,29 @@ export function resolveDispatchGroupHeading(
     return {
       name: receiverName ?? rfc,
       rfc: receiverName ? rfc : null,
-      fallback: { receiverRfc: rfc, receiverName, tripClientName },
+      rfcLabel: null,
+      fallback: {
+        receiverRfc: rfc,
+        receiverName,
+        tripClientName,
+        sourceInvoiceId: resolveSourceInvoiceId(docs),
+      },
+      splitLegNotice: null,
+    };
+  }
+
+  const splitLegDoc = docs.find(isSplitLegReceiverDocument);
+  if (splitLegDoc) {
+    const rfc = splitLegDoc.receiverRfc.trim();
+    const receiverName = splitLegDoc.receiverName?.trim() || null;
+    return {
+      name: receiverName ?? rfc,
+      rfc: receiverName ? rfc : null,
+      rfcLabel: null,
+      fallback: null,
+      splitLegNotice: {
+        legClientName: splitLegDoc.clientName?.trim() || null,
+      },
     };
   }
 
@@ -86,7 +183,9 @@ export function resolveDispatchGroupHeading(
   return {
     name: clientName || ownRfcDoc.receiverRfc,
     rfc: clientName ? ownRfcDoc.receiverRfc : null,
+    rfcLabel: null,
     fallback: null,
+    splitLegNotice: null,
   };
 }
 
@@ -98,10 +197,14 @@ export type DispatchDocumentGroup = {
   readonly clientId: string | null;
   /** Título del grupo (cliente de envío o, en respaldo, razón social del receptor). */
   readonly clientName: string;
-  /** RFC del título; en respaldo, el del receptor. */
+  /** RFC crudo del título; en respaldo y pierna P8, el del receptor. */
   readonly receiverRfc: string;
+  /** P7 — etiqueta genérica que se muestra en lugar del RFC crudo; null si no aplica. */
+  readonly rfcLabel: string | null;
   /** Aviso R2 (ámbar) cuando el correo va a los contactos del cliente del viaje. */
   readonly fallback: DispatchReceiverFallback | null;
+  /** P8 — aviso de pierna con otro RFC (sin «Agregar como cliente»). */
+  readonly splitLegNotice: DispatchSplitLegNotice | null;
   readonly documents: DispatchDocumentItem[];
   /** Primera factura del grupo — GET /invoices/:id/send-recipients. */
   readonly sampleInvoiceId: string | null;
@@ -199,7 +302,9 @@ export function groupDispatchDocumentsForSend(
       clientId: first.clientId,
       clientName: heading.name,
       receiverRfc: heading.rfc ?? heading.name,
+      rfcLabel: heading.rfcLabel,
       fallback: heading.fallback,
+      splitLegNotice: heading.splitLegNotice,
       documents: bucket,
       sampleInvoiceId: invoices[0]?.id ?? null,
       samplePaymentId: reps[0]?.id ?? null,
