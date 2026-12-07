@@ -6,13 +6,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Info } from "lucide-react";
 import {
   WizardPageShell,
   type WizardFormRef,
 } from "@shared/ui/page-shells/WizardPageShell";
 import { AlertWithIcon } from "@shared/ui/alert";
+import { Skeleton } from "@shared/ui/skeleton";
 import { UnsavedChangesDialog } from "@shared/ui/form";
 import { cn } from "@shared/lib/utils/cn";
 import { useWizardFormRef } from "@shared/ui/page-shells/useWizardFormRef";
@@ -24,6 +25,7 @@ import {
 } from "@shared/api/interceptors/error-handler";
 import { usePermissions } from "@shared/permissions";
 import { useFiscalPolicy } from "@features/settings/application";
+import { useInvoice } from "@features/invoicing/application";
 import { useCreateClient } from "../../application";
 import {
   CLIENT_TYPE_LABELS,
@@ -47,8 +49,15 @@ import {
 import type { ClientFormData } from "../validation/clientSchema";
 import { resolveClientCreateApiField } from "../helpers/applyClientApiFieldErrors";
 import { cfdiReceptorProfileCopy } from "../copy/cfdiReceptorProfileCopy";
+import { clientCreateFromInvoiceCopy } from "../copy/clientCreateFromInvoiceCopy";
+import {
+  CLIENT_CREATE_FROM_INVOICE_PARAM,
+  clientPrefillFromInvoice,
+  parseFromInvoiceParam,
+} from "../helpers/clientPrefillFromInvoice";
 
 const profileCopy = cfdiReceptorProfileCopy;
+const fromInvoiceCopy = clientCreateFromInvoiceCopy;
 
 const WIZARD_STEPS = [
   ...CLIENT_WIZARD_STEPS.map((s) => ({
@@ -115,8 +124,37 @@ export function ClientCreatePage() {
   /** Cierra la ventana entre validación del shell y `isPending` de la mutación. */
   const [isCreateBusy, setIsCreateBusy] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+
+  /**
+   * P10 — alta precargada desde «Agregar como cliente» (`?fromInvoice=<id>`).
+   * Los forms no se montan hasta resolver la lectura: sus `defaultValues` solo
+   * se usan al montar. Error o id inválido → alta vacía + aviso no bloqueante.
+   */
+  const [searchParams] = useSearchParams();
+  const rawFromInvoice = searchParams.get(CLIENT_CREATE_FROM_INVOICE_PARAM);
+  const hasFromInvoiceParam = Boolean(rawFromInvoice?.trim());
+  const fromInvoiceId = parseFromInvoiceParam(rawFromInvoice);
+  const sourceInvoiceQuery = useInvoice(fromInvoiceId ?? "", {
+    pausePolling: true,
+    enabled: fromInvoiceId != null,
+  });
+  const isPrefillLoading =
+    fromInvoiceId != null && sourceInvoiceQuery.isPending;
+  const prefill = useMemo(
+    () =>
+      sourceInvoiceQuery.data
+        ? clientPrefillFromInvoice(sourceInvoiceQuery.data)
+        : null,
+    [sourceInvoiceQuery.data],
+  );
+  const prefillLoadError =
+    hasFromInvoiceParam &&
+    !sourceInvoiceQuery.data &&
+    (fromInvoiceId == null || sourceInvoiceQuery.isError);
+
+  // Con precarga RHF no reporta cambios (valores = defaults): cuenta como alta empezada.
   const { blocker, allowLeave, resetAllowLeave } = useUnsavedChangesGuard({
-    isDirty,
+    isDirty: isDirty || prefill != null,
   });
   const wasSubmittingRef = useRef(false);
 
@@ -400,6 +438,20 @@ export function ClientCreatePage() {
 
   const renderStep = useCallback(
     (currentStep: number) => {
+      if (isPrefillLoading) {
+        return (
+          <div
+            className="max-w-2xl space-y-4"
+            data-testid="client-create-prefill-loading"
+            aria-busy="true"
+          >
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-2/3" />
+          </div>
+        );
+      }
       visitedStepsRef.current.add(currentStep);
       const shouldMountAddressStep =
         currentStep === 1 || visitedStepsRef.current.has(1);
@@ -427,6 +479,27 @@ export function ClientCreatePage() {
             className={cn(currentStep !== 0 && "hidden")}
             aria-hidden={currentStep !== 0}
           >
+            {currentStep === 0 && prefill ? (
+              <div className="mb-4 max-w-2xl">
+                <AlertWithIcon
+                  variant="info"
+                  title={fromInvoiceCopy.prefillTitle}
+                  data-testid="client-create-prefill-notice"
+                >
+                  {fromInvoiceCopy.prefillBody(prefill.folioLabel)}
+                </AlertWithIcon>
+              </div>
+            ) : null}
+            {currentStep === 0 && prefillLoadError ? (
+              <div className="mb-4 max-w-2xl">
+                <AlertWithIcon
+                  variant="warning"
+                  data-testid="client-create-prefill-error"
+                >
+                  {fromInvoiceCopy.prefillLoadError}
+                </AlertWithIcon>
+              </div>
+            ) : null}
             {currentStep === 0 && !isClientValid ? (
               <p className="mb-4 max-w-md text-sm text-muted-foreground">
                 {isComercialOnly
@@ -437,7 +510,7 @@ export function ClientCreatePage() {
             <ClientForm
               ref={clientFormRef}
               sinCfdiProfileDisabled={sinCfdiProfileDisabled}
-              defaultValues={clientData ?? undefined}
+              defaultValues={clientData ?? prefill?.client ?? undefined}
               onChange={handleClientChange}
               onDirtyChange={setIsDirty}
               disabled={isSubmitting}
@@ -503,7 +576,7 @@ export function ClientCreatePage() {
                 ref={addressFormRef}
                 formContext="billingOnCreate"
                 hideLocationSectionTitle
-                defaultValues={addressData ?? undefined}
+                defaultValues={addressData ?? prefill?.address ?? undefined}
                 onChange={handleAddressChange}
                 disabled={isSubmitting}
               />
@@ -520,6 +593,9 @@ export function ClientCreatePage() {
       );
     },
     [
+      isPrefillLoading,
+      prefill,
+      prefillLoadError,
       isClientValid,
       isAddressValid,
       satValidationError,
@@ -529,6 +605,7 @@ export function ClientCreatePage() {
       handleClientChange,
       handleAddressChange,
       isSubmitting,
+      sinCfdiProfileDisabled,
     ],
   );
 
