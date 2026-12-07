@@ -26,9 +26,20 @@ export class PayRunRevisionMissingError extends Error {
   }
 }
 
-/** `approval_revision` de los pagos autorizados de la corrida (ADR-0099). */
-async function revisionsForPayRun(payDate: string): Promise<Map<string, string>> {
+/**
+ * `approval_revision` de los pagos autorizados de la corrida (ADR-0099).
+ * A1-T (TL-2): se busca por cada `pay_run_date` que traen los pagos, no solo por la
+ * fecha de la corrida: tras cambiar el día de pago pueden diferir.
+ */
+async function revisionsForPayRun(payDates: readonly string[]): Promise<Map<string, string>> {
   const revisions = new Map<string, string>();
+  for (const payDate of new Set(payDates)) {
+    await collectRevisions(payDate, revisions);
+  }
+  return revisions;
+}
+
+async function collectRevisions(payDate: string, revisions: Map<string, string>): Promise<void> {
   let page = 1;
   for (;;) {
     const result = await settlementsApi.listSettlements({
@@ -43,7 +54,6 @@ async function revisionsForPayRun(payDate: string): Promise<Map<string, string>>
     if (page >= result.pagination.totalPages) break;
     page += 1;
   }
-  return revisions;
 }
 
 /**
@@ -55,9 +65,11 @@ export function usePayRunRegister() {
   return useMutation({
     mutationFn: async (input: {
       payDate: string;
+      /** Fechas guardadas en los pagos a registrar (A1-T). */
+      payRunDates?: readonly string[];
       blocks: readonly PayRunRegisterBlock[];
     }): Promise<PayRunRegisterResult[]> => {
-      const revisions = await revisionsForPayRun(input.payDate);
+      const revisions = await revisionsForPayRun([input.payDate, ...(input.payRunDates ?? [])]);
       const results: PayRunRegisterResult[] = [];
       for (const block of input.blocks) {
         if (block.settlementIds.length === 0) continue;

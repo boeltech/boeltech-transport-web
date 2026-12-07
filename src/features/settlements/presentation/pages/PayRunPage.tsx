@@ -357,7 +357,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
 
       {run && stages ? (
         <PayRunRegisterSheet
-          key={registerKey}
+          key={`register-${registerKey}`}
           open={registerOpen}
           onOpenChange={(open) => {
             setRegisterOpen(open);
@@ -370,7 +370,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
 
       {canConfigure ? (
         <PayRunScheduleSheet
-          key={scheduleKey}
+          key={`schedule-${scheduleKey}`}
           open={scheduleOpen}
           onOpenChange={setScheduleOpen}
           schedule={settingsQuery.data?.paySchedule ?? null}

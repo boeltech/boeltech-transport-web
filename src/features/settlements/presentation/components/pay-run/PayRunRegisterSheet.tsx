@@ -95,7 +95,11 @@ export function PayRunRegisterSheet({
       disbursedAt: disbursedAtFor(drafts[block.method].paidOn, today),
     }));
     try {
-      const results = await register.mutateAsync({ payDate, blocks: payload });
+      const results = await register.mutateAsync({
+        payDate,
+        payRunDates: operators.flatMap((operator) => operator.payRunDates),
+        blocks: payload,
+      });
       const processed = results.reduce((sum, r) => sum + r.result.processed.length, 0);
       const omitted = results.flatMap((r) => r.result.omitted);
       toast({

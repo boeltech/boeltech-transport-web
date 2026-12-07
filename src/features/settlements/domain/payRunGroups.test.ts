@@ -144,8 +144,9 @@ describe("payRunStages (F7, P1-4)", () => {
       operator("c", {
         paymentMethod: "cash",
         lines: [
-          line({ settlementId: "s-c1", status: "approved", estimatedNet: 1500.255 }),
-          line({ settlementId: "s-c2", status: "approved", estimatedNet: 1000 }),
+          // A1-T: pagos creados antes de cambiar el día de pago traen su fecha vieja.
+          line({ settlementId: "s-c1", status: "approved", estimatedNet: 1500.255, payRunDate: "2026-12-06" }),
+          line({ settlementId: "s-c2", status: "approved", estimatedNet: 1000, payRunDate: "2026-12-06" }),
         ],
       }),
       operator("d", { lines: [line({ settlementId: "s-d", status: "disbursed" })] }),
@@ -158,6 +159,7 @@ describe("payRunStages (F7, P1-4)", () => {
         employeeFullName: "Operador c",
         paymentMethod: "cash",
         settlementIds: ["s-c1", "s-c2"],
+        payRunDates: ["2026-12-06"],
         total: 2500.26,
       },
     ]);

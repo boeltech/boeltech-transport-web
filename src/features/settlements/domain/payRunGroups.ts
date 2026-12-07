@@ -117,6 +117,11 @@ export interface PayRunRegisterOperator {
   readonly employeeFullName: string;
   readonly paymentMethod: PayRunPaymentMethod;
   readonly settlementIds: readonly string[];
+  /**
+   * A1-T (TL-2): `pay_run_date` guardado en esos pagos. Puede no ser la fecha de la
+   * corrida si se crearon antes de cambiar el día de pago.
+   */
+  readonly payRunDates: readonly string[];
   readonly total: number;
 }
 
@@ -141,12 +146,14 @@ export function payRunStages(ready: readonly PayRunOperator[]): PayRunStages {
   let paidCount = 0;
   for (const operator of ready) {
     const approved: string[] = [];
+    const payRunDates = new Set<string>();
     let total = 0;
     for (const line of operator.lines) {
       if (!line.settlementId) continue;
       if (line.status === "pending_approval") toApprove.push(line.settlementId);
       else if (line.status === "approved") {
         approved.push(line.settlementId);
+        if (line.payRunDate) payRunDates.add(line.payRunDate);
         total += line.estimatedNet ?? 0;
       } else if (line.status === "disbursed") paidCount += 1;
     }
@@ -156,6 +163,7 @@ export function payRunStages(ready: readonly PayRunOperator[]): PayRunStages {
         employeeFullName: operator.employeeFullName,
         paymentMethod: operator.paymentMethod,
         settlementIds: approved,
+        payRunDates: [...payRunDates],
         total: roundCents(total),
       });
     }
