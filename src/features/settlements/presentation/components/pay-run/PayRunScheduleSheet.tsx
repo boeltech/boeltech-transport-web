@@ -82,7 +82,13 @@ export function PayRunScheduleSheet({
 
   return (
     <Sheet open={open} onOpenChange={(next) => !save.isPending && onOpenChange(next)}>
-      <SheetContent className="flex w-full flex-col overflow-y-auto sm:max-w-md" data-testid="pay-run-schedule-sheet">
+      <SheetContent
+        className="flex w-full flex-col overflow-y-auto sm:max-w-md"
+        data-testid="pay-run-schedule-sheet"
+        // Sheet desde ⋯ «Configurar días de pago»: Radix dispara onFocusOutside al cerrar el menú.
+        // Ver .cursor/rules/sheet-from-menu-focus.mdc
+        onFocusOutside={(e) => e.preventDefault()}
+      >
         <SheetHeader className="space-y-1 text-left">
           <SheetTitle>{copy.title}</SheetTitle>
           <SheetDescription>{copy.description}</SheetDescription>

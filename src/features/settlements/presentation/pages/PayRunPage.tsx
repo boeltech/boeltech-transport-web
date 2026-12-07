@@ -264,8 +264,11 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem
                       onSelect={() => {
-                        setScheduleKey((key) => key + 1);
-                        setScheduleOpen(true);
+                        // Diferir apertura tras cerrar el menú (sheet-from-menu-focus).
+                        window.setTimeout(() => {
+                          setScheduleKey((key) => key + 1);
+                          setScheduleOpen(true);
+                        }, 0);
                       }}
                     >
                       <CalendarCog aria-hidden className="mr-2 h-4 w-4" />
