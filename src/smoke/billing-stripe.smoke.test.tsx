@@ -406,9 +406,8 @@ describe("billing-stripe smoke (Stripe-A WS-E)", () => {
     expect(
       screen.getByText(billingCopy.paymentMethods.defaultBadge),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(billingCopy.payZone.saasDisclaimer),
-    ).toBeInTheDocument();
+    // FS9: se retiró el aviso «no son CFDI» de la zona de pago.
+    expect(screen.queryByText(/no de facturas CFDI/i)).not.toBeInTheDocument();
 
     const payBtn = await screen.findByRole("button", {
       name: billingCopy.arrears.payNow,
