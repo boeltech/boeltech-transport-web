@@ -14,6 +14,13 @@ vi.mock("../../infrastructure/settlementsApi", () => ({
   },
 }));
 
+// onSettled → invalidateSettlementQueries → approvals → notifications fetchQuery
+vi.mock("@features/notifications/infrastructure", () => ({
+  notificationsApi: {
+    getUnreadCount: vi.fn().mockResolvedValue(0),
+  },
+}));
+
 function wrapper({ children }: { children: ReactNode }) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
