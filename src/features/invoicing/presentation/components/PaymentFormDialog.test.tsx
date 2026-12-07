@@ -324,4 +324,51 @@ describe("PaymentFormDialog", () => {
     expect(submit).not.toBeNull();
     expect(submit).toBeDisabled();
   });
+
+  // Pedido 2026-12-07-cobro-fecha-emision-y-conform-facturacion (Q1 = solo PPD · Q2 = día CDMX).
+  describe("cobro con fecha anterior a la emisión", () => {
+    it("blocks submit inline when the date precedes the issue day", async () => {
+      const user = userEvent.setup();
+      renderDialog(
+        buildInvoice({
+          currency: "MXN",
+          exchangeRate: 1,
+          // Emisión posterior a hoy: la fecha por omisión (hoy) queda antes.
+          issuedAt: "2099-01-01T18:00:00.000Z",
+        }),
+      );
+
+      await user.click(screen.getByRole("button", { name: /^Registrar cobro$/i }));
+
+      expect(mutateMock).not.toHaveBeenCalled();
+      expect(
+        screen.getByText(
+          /La fecha del cobro no puede ser anterior a la emisión de la factura \(01 ene\.? 2099\)\./,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Error al registrar pago")).not.toBeInTheDocument();
+    });
+
+    it("maps PAYMENT_DATE_BEFORE_ISSUANCE from the API to the date field, not the overlay", async () => {
+      renderDialog(
+        buildInvoice({
+          currency: "MXN",
+          exchangeRate: 1,
+        }),
+      );
+      const apiMessage =
+        "La fecha del cobro no puede ser anterior a la emisión de la factura (05 dic 2026).";
+
+      act(() => {
+        registerPaymentOnError?.(
+          new ApiError(apiMessage, 422, "PAYMENT_DATE_BEFORE_ISSUANCE", {
+            payment_date: apiMessage,
+          }),
+        );
+      });
+
+      expect(await screen.findByText(apiMessage)).toBeInTheDocument();
+      expect(screen.queryByText("Error al registrar pago")).not.toBeInTheDocument();
+    });
+  });
 });

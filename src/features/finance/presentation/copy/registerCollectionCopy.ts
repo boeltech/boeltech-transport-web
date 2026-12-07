@@ -107,6 +107,9 @@ export const registerCollectionCopy = {
     paymentFormRequired: "Selecciona la forma de pago",
     paymentDateRequired: "Indica la fecha del cobro",
     paymentDateFormat: "Usa el formato AAAA-MM-DD",
+    /** Pedido 2026-12-07-cobro-fecha-emision · PPD: cobro ≥ emisión más reciente (CDMX). */
+    paymentDateBeforeIssuance: (invoiceLabel: string, issuedDateLabel: string) =>
+      `La fecha del cobro no puede ser anterior a la emisión de la factura ${invoiceLabel} (${issuedDateLabel}).`,
     paymentTimeFormat: "Usa el formato HH:mm",
     referenceMax: "La referencia no puede exceder 100 caracteres",
     noteMax: "La nota no puede exceder 500 caracteres",

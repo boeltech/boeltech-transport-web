@@ -626,6 +626,9 @@ export const invoicingCopy = {
         paymentDateFormat: "Formato requerido: YYYY-MM-DD",
         paymentTimeFormat: "Formato HH:mm o HH:mm:ss",
         paymentFormRequired: "Forma de pago requerida",
+        /** Pedido 2026-12-07-cobro-fecha-emision · PPD: cobro ≥ día de emisión (CDMX). */
+        paymentDateBeforeIssuance: (issuedDateLabel: string) =>
+          `La fecha del cobro no puede ser anterior a la emisión de la factura (${issuedDateLabel}).`,
       },
     },
     /** FA6 — un «Qué sigue» (X5); copy alineado a Estados / Enmienda PUE. */

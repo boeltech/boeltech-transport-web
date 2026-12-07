@@ -15,7 +15,12 @@ import { Link, useNavigate } from "react-router-dom";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { getTodayMexicoDateString } from "@boeltech/cfdi-domain";
+import {
+  getTodayMexicoDateString,
+  PAYMENT_DATE_BEFORE_ISSUANCE_CODE,
+} from "@boeltech/cfdi-domain";
+import { latestPpdIssuance } from "../utils/latestPpdIssuance";
+import { formatDate } from "@shared/utils/dateUtils";
 import { AlertTriangle, CheckCircle2, HandCoins } from "lucide-react";
 
 import { useClient } from "@features/clients/application";
@@ -280,6 +285,10 @@ export function WithInvoiceCollectionForm({
       }, 0),
     [amounts, selectedIds],
   );
+  const minIssuance = useMemo(
+    () => latestPpdIssuance(selectedInvoices),
+    [selectedInvoices],
+  );
   const selectedPending = useMemo(
     () => selectedInvoices.reduce((s, inv) => s + inv.balanceDue, 0),
     [selectedInvoices],
@@ -498,6 +507,15 @@ export function WithInvoiceCollectionForm({
 
   const handleMutationError = useCallback(
     (err: Error, fromChainDialog: boolean) => {
+      if (err instanceof ApiError && err.code === PAYMENT_DATE_BEFORE_ISSUANCE_CODE) {
+        const detail = err.details?.payment_date;
+        const message = typeof detail === "string" ? detail : err.message;
+        form.setError("paymentDate", { type: "server", message });
+        if (fromChainDialog) {
+          setChainRepairError(message);
+        }
+        return;
+      }
       if (err instanceof ApiError && err.code === "CHAIN_REORDER_REQUIRED") {
         setChainRepairLabels(getChainRepairAffectedLabels(err.details));
         setChainRepairError(null);
@@ -533,7 +551,7 @@ export function WithInvoiceCollectionForm({
         description: message,
       });
     },
-    [invoicesQuery, toast],
+    [form, invoicesQuery, toast],
   );
 
   const summaryMessages = useMemo(() => {
@@ -625,6 +643,17 @@ export function WithInvoiceCollectionForm({
     }
     if (positiveLines.length === 0) return;
     if (Math.abs(values.amount - allocatedTotal) > MXN_EPS) return;
+
+    if (minIssuance !== null && values.paymentDate < minIssuance.day) {
+      form.setError("paymentDate", {
+        type: "validate",
+        message: copy.validation.paymentDateBeforeIssuance(
+          minIssuance.label,
+          formatDate(minIssuance.day),
+        ),
+      });
+      return;
+    }
 
     for (const inv of selectedInvoices) {
       const lineAmt = amounts[inv.id] ?? 0;
@@ -876,6 +905,7 @@ export function WithInvoiceCollectionForm({
                 label={copy.paymentDate}
                 required
                 disabled={isSubmitting}
+                min={minIssuance?.day}
                 max={getTodayMexicoDateString()}
               />
 

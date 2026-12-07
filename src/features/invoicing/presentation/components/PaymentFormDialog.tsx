@@ -5,7 +5,9 @@ import { z } from "zod";
 import {
   computeRepFiscalDeadline,
   computeRepInstallmentContext,
+  getInvoiceIssuedDayMexico,
   getTodayMexicoDateString,
+  PAYMENT_DATE_BEFORE_ISSUANCE_CODE,
   sortPaymentsForInstallment,
 } from "@boeltech/cfdi-domain";
 import { RepChainRepairConfirmDialog } from "./RepChainRepairConfirmDialog";
@@ -40,6 +42,7 @@ import {
 import { useOverlayMutationFeedback, useToast } from "@shared/hooks";
 import { ApiError, getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { formatDate } from "@shared/utils/dateUtils";
 import { invoicingCopy } from "../copy/invoicingCopy";
 
 const copy = invoicingCopy.detail;
@@ -129,6 +132,8 @@ function PaymentFormDialogInner({ invoice, onOpenChange }: Omit<Props, "open">) 
   /** PPD REP v1: solo MXN (API `REP_CURRENCY_NOT_SUPPORTED`). */
   const isNonMxnPpd = isPpd && invoiceCurrency !== "MXN";
   const canSubmitPayment = hasPendingBalance && !isNonMxnPpd;
+  /** PPD: el cobro no puede ser anterior al día de emisión (CDMX). */
+  const issuedDay = isPpd ? getInvoiceIssuedDayMexico(invoice.issuedAt) : null;
   const clientName = invoice.receiverName?.trim() || "—";
 
   const form = useForm<FormValues, unknown, FormValues>({
@@ -154,6 +159,14 @@ function PaymentFormDialogInner({ invoice, onOpenChange }: Omit<Props, "open">) 
   const { mutate, isPending } = useRegisterPayment(invoice.id, {
     onSuccess: submitSuccess,
     onError: (err) => {
+      if (err instanceof ApiError && err.code === PAYMENT_DATE_BEFORE_ISSUANCE_CODE) {
+        const detail = err.details?.payment_date;
+        form.setError("payment_date", {
+          type: "server",
+          message: typeof detail === "string" ? detail : err.message,
+        });
+        return;
+      }
       if (err instanceof ApiError && err.code === "CHAIN_REORDER_REQUIRED") {
         setChainRepairOpen(true);
         return;
@@ -216,6 +229,14 @@ function PaymentFormDialogInner({ invoice, onOpenChange }: Omit<Props, "open">) 
         variant: "destructive",
         title: formCopy.noBalanceTitle,
         description: formCopy.noBalanceDescription,
+      });
+      return;
+    }
+
+    if (issuedDay !== null && values.payment_date < issuedDay) {
+      form.setError("payment_date", {
+        type: "validate",
+        message: formCopy.validation.paymentDateBeforeIssuance(formatDate(issuedDay)),
       });
       return;
     }
@@ -338,6 +359,7 @@ function PaymentFormDialogInner({ invoice, onOpenChange }: Omit<Props, "open">) 
             label={formCopy.paymentDate}
             required
             disabled={!canSubmitPayment}
+            min={issuedDay ?? undefined}
           />
         </div>
 

@@ -526,4 +526,72 @@ describe("WithInvoiceCollectionForm", () => {
       screen.getByRole("button", { name: copy.resetSuggest }),
     ).toBeInTheDocument();
   });
+
+  // Pedido 2026-12-07-cobro-fecha-emision-y-conform-facturacion (Q1 = solo PPD · Q2 = día CDMX).
+  describe("cobro con fecha anterior a la emisión", () => {
+    it("bloquea en línea si la fecha es anterior a la emisión más reciente y nombra la factura", async () => {
+      const user = userEvent.setup();
+      const data = invoicesData();
+      // Emisión posterior a hoy: la fecha por omisión (hoy) queda antes.
+      data.data[1] = { ...data.data[1]!, issuedAt: "2099-01-01T18:00:00.000Z" };
+      useOpenPpdInvoicesMock.mockReturnValue({
+        data,
+        isLoading: false,
+        isError: false,
+        dataUpdatedAt: Date.now(),
+        refetch: refetchMock,
+      });
+
+      renderForm({ premarkedInvoiceIds: ["inv-1", "inv-2"] });
+      await screen.findByRole("heading", { name: copy.title });
+      await typeAmount(user, "8000");
+
+      await user.click(
+        await screen.findByRole("button", { name: /Registrar \$8,000\.00/ }),
+      );
+
+      expect(mutateMock).not.toHaveBeenCalled();
+      expect(
+        (
+          await screen.findAllByText(
+            /La fecha del cobro no puede ser anterior a la emisión de la factura A-101 \(01 ene\.? 2099\)\./,
+          )
+        ).length,
+      ).toBeGreaterThan(0);
+    });
+
+    it("PAYMENT_DATE_BEFORE_ISSUANCE de la API va al campo Fecha, sin toast de error", async () => {
+      const user = userEvent.setup();
+      const apiMessage =
+        "La fecha del cobro no puede ser anterior a la emisión de la factura A-100 (01 oct 2026).";
+      useRegisterFinancePaymentMock.mockImplementation(() => ({
+        mutate: (
+          payload: unknown,
+          opts?: { onError?: (err: Error) => void },
+        ) => {
+          mutateMock(payload);
+          opts?.onError?.(
+            new ApiError(apiMessage, 422, "PAYMENT_DATE_BEFORE_ISSUANCE", {
+              payment_date: apiMessage,
+            }),
+          );
+        },
+        isPending: false,
+        isError: false,
+      }));
+
+      renderForm({ premarkedInvoiceIds: ["inv-1"] });
+      await screen.findByRole("heading", { name: copy.title });
+      await typeAmount(user, "1000");
+
+      await user.click(
+        await screen.findByRole("button", { name: /Registrar \$1,000\.00/ }),
+      );
+
+      expect((await screen.findAllByText(apiMessage)).length).toBeGreaterThan(0);
+      expect(toastMock).not.toHaveBeenCalledWith(
+        expect.objectContaining({ variant: "error" }),
+      );
+    });
+  });
 });
