@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   InvoiceStatusLabels,
   type Invoice,
+  type StampingReadiness,
 } from "@features/invoicing/domain";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { invoicingCopy } from "../copy/invoicingCopy";
@@ -15,27 +16,28 @@ const useInvoiceMock = vi.fn();
 const useInvoiceSendRecipientsMock = vi.fn();
 const refetchMock = vi.fn();
 const retryRepMock = vi.fn();
-const useStampingReadinessMock = vi.fn(() => ({
-  data: {
-    preparation: {
-      identity: "ready" as const,
-      certificate: "ready" as const,
-      certificateDaysRemaining: 120,
-      numbering: "ready" as const,
-      finkokEmitter: "ready" as const,
-      pacPing: "ok" as const,
-    },
-    stamps: {
-      included: 420,
-      used: 10,
-      overage: 0,
-      prepaidRemaining: 0,
-      periodEnd: "2026-12-31",
-      blocksStamping: false,
-    },
-    canStamp: true,
-    blockReasons: [] as string[],
+const defaultStampingReadiness: StampingReadiness = {
+  preparation: {
+    identity: "ready",
+    certificate: "ready",
+    certificateDaysRemaining: 120,
+    numbering: "ready",
+    finkokEmitter: "ready",
+    pacPing: "ok",
   },
+  stamps: {
+    included: 420,
+    used: 10,
+    overage: 0,
+    prepaidRemaining: 0,
+    periodEnd: "2026-12-31",
+    blocksStamping: false,
+  },
+  canStamp: true,
+  blockReasons: [],
+};
+const useStampingReadinessMock = vi.fn((..._args: unknown[]) => ({
+  data: defaultStampingReadiness,
   isLoading: false,
   isError: false,
 }));

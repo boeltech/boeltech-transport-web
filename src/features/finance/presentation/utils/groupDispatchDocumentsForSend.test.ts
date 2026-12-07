@@ -99,11 +99,6 @@ describe("formatDispatchDocumentLabel", () => {
         documentKind: "rep",
         folioLabel: "REP-abcdef12",
         relatedInvoices: [],
-    howItSends: "confirm",
-    billingSchemeId: null,
-    billingSchemeName: null,
-    nextCutAt: null,
-    lastDispatchError: null,
       }),
     ).toBe("REP-abcdef12");
   });
