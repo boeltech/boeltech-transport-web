@@ -1680,5 +1680,83 @@ describe("InvoiceDetailPage", () => {
         }),
       ).toHaveAttribute("href", "/clients/client-1");
     });
+
+    // Pulido 2026-12-06-envio-sin-destinatarios-pulido (H-1 / H-3).
+    const stampedWithExecute = () => {
+      mockHasPermission.mockImplementation(
+        (resource?: string, action?: string) =>
+          (resource === "finance" && action === "read") ||
+          (resource === "invoices" && action === "execute"),
+      );
+      useInvoiceMock.mockReturnValue({
+        data: buildInvoice({ status: "stamped" }),
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: refetchMock,
+      });
+    };
+    const stripCopy = invoicingCopy.detail.strip;
+
+    it("H-1: factura global sin destinatarios → franja «Sin envío por correo»", () => {
+      stampedWithExecute();
+      useInvoiceSendRecipientsMock.mockReturnValue({
+        ...noRecipients,
+        data: { ...noRecipients.data, isGlobalInvoice: true },
+      });
+
+      renderPage();
+
+      const cell = within(screen.getByTestId("invoice-strip-dispatch"));
+      expect(cell.getByText(stripCopy.notRequired)).toBeInTheDocument();
+      expect(cell.getByText(stripCopy.notRequiredDetail)).toBeInTheDocument();
+      expect(cell.queryByText(stripCopy.unsent)).not.toBeInTheDocument();
+    });
+
+    it("H-1: no global sin destinatarios → franja sigue «Sin enviar»", () => {
+      stampedWithExecute();
+      useInvoiceSendRecipientsMock.mockReturnValue(noRecipients);
+
+      renderPage();
+
+      const cell = within(screen.getByTestId("invoice-strip-dispatch"));
+      expect(cell.getByText(stripCopy.unsent)).toBeInTheDocument();
+      expect(cell.queryByText(stripCopy.notRequired)).not.toBeInTheDocument();
+    });
+
+    it("H-3 / D5: al volver de la ficha con correo nuevo, Qué sigue pasa a Enviar", () => {
+      stampedWithExecute();
+      useInvoiceSendRecipientsMock.mockReturnValue(noRecipients);
+
+      const first = renderPage();
+      expect(
+        screen.getByText(invoicingCopy.detail.whatNext.noRecipientsTitle),
+      ).toBeInTheDocument();
+      // El detalle pide destinatarios siempre frescos (refetch al montar).
+      expect(useInvoiceSendRecipientsMock).toHaveBeenCalledWith(
+        "inv-1",
+        true,
+        { alwaysFresh: true },
+      );
+      first.unmount(); // sale a la ficha del cliente
+
+      useInvoiceSendRecipientsMock.mockReturnValue({
+        ...noRecipients,
+        data: {
+          ...noRecipients.data,
+          recipients: [
+            { key: "billing", kind: "billing_email", label: "Correo de facturación", email: "facturas@cliente.example.com" },
+          ],
+        },
+      });
+      renderPage("inv-1", { from: "/clients/client-1" });
+
+      expect(
+        screen.getByText(invoicingCopy.detail.whatNext.sendTitle),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(invoicingCopy.detail.whatNext.noRecipientsTitle),
+      ).not.toBeInTheDocument();
+    });
   });
 });

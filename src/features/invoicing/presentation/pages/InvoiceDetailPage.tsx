@@ -202,6 +202,11 @@ export function InvoiceDetailPage() {
               isGlobal: sendRecipientsQuery.data.isGlobalInvoice,
               clientId: sendRecipientsQuery.data.clientId,
             };
+  /** D9 (pulido H-1): misma condición que la nota global del «Qué sigue». */
+  const dispatchNotRequired =
+    sendRecipientsForWhatNext?.status === "ready" &&
+    sendRecipientsForWhatNext.isGlobal &&
+    sendRecipientsForWhatNext.count === 0;
 
   const linkedPrimaryTrip = invoice?.trips.find(
     (trip) => parseInvoiceBillingScope(trip.billingScope) === "primary_transport",
@@ -762,6 +767,7 @@ export function InvoiceDetailPage() {
           <InvoiceDetailAmountStrip
             invoice={invoice}
             isClientPortal={isClientPortal}
+            dispatchNotRequired={dispatchNotRequired}
           />
         ) : null
       }

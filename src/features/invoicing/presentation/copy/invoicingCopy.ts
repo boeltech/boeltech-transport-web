@@ -808,6 +808,9 @@ export const invoicingCopy = {
       sentOn: (date: string) => `Enviada ${date}`,
       unsent: "Sin enviar",
       dispatchFailed: "Envío falló",
+      /** D9 (pulido H-1): factura global sin destinatarios. */
+      notRequired: "Sin envío por correo",
+      notRequiredDetail: "Público en general",
       /** Cancelada sin saldo / sin vencimiento. */
       noValue: "—",
     },

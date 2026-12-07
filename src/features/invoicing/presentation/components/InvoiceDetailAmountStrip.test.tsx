@@ -68,3 +68,41 @@ describe("buildInvoiceStripCells (W7 / W8 / A8)", () => {
     );
   });
 });
+
+describe("celda Envío · D9 factura global sin destinatarios (pulido H-1)", () => {
+  const dispatchOf = (
+    inv: Invoice,
+    options?: Parameters<typeof buildInvoiceStripCells>[1],
+  ) => buildInvoiceStripCells(inv, options).find((c) => c.key === "dispatch");
+
+  it("enviada: gana «Enviada …» aunque sea global sin destinatarios", () => {
+    const cell = dispatchOf(
+      invoice({ dispatchSentAt: "2026-11-12T12:00:00.000Z" }),
+      { dispatchNotRequired: true },
+    );
+    expect(cell?.value).toMatch(/^Enviada /);
+  });
+
+  it("global sin destinatarios: «Sin envío por correo · Público en general»", () => {
+    const cell = dispatchOf(invoice(), { dispatchNotRequired: true });
+    expect(cell?.value).toBe(copy.notRequired);
+    expect(cell?.detail).toBe(copy.notRequiredDetail);
+  });
+
+  it("global sin destinatarios gana sobre «Envío falló»", () => {
+    const failed = invoice({
+      autoDispatch: { lastItemStatus: "failed" },
+    } as unknown as Partial<Invoice>);
+    expect(dispatchOf(failed, { dispatchNotRequired: true })?.value).toBe(
+      copy.notRequired,
+    );
+    expect(dispatchOf(failed)?.value).toBe(copy.dispatchFailed);
+  });
+
+  it("sin el dato (cargando, error o no global): «Sin enviar»", () => {
+    expect(dispatchOf(invoice())?.value).toBe(copy.unsent);
+    expect(dispatchOf(invoice(), { dispatchNotRequired: false })?.value).toBe(
+      copy.unsent,
+    );
+  });
+});

@@ -5,6 +5,7 @@
  * Staff: Total + «Emitida» · Cobrado + barra · Por cobrar + «Vence» · Envío.
  * Portal: Total + «Emitida» · Pagado + barra · Por pagar · Vence.
  * W8: cancelada sin saldo por cobrar; borrador solo Total (sin cobro ni envío).
+ * D9 (pulido H-1): factura global sin destinatarios → «Sin envío por correo».
  */
 
 import { Progress } from "@shared/ui/progress";
@@ -41,13 +42,27 @@ function dueDetail(dueDate: string, portal: boolean): string | undefined {
     : copy.dueOn(formatDayMonth(dueDate), days);
 }
 
-function dispatchCell(invoice: Invoice): InvoiceStripCell {
+function dispatchCell(
+  invoice: Invoice,
+  dispatchNotRequired: boolean,
+): InvoiceStripCell {
   if (invoice.dispatchSentAt) {
     return {
       key: "dispatch",
       label: copy.dispatch,
       value: copy.sentOn(formatDayMonth(invoice.dispatchSentAt)),
       textValue: true,
+    };
+  }
+  // D9: gana sobre «Envío falló» (un fallo viejo de una global sin
+  // destinatarios fue justamente por no tener a quién mandarla).
+  if (dispatchNotRequired) {
+    return {
+      key: "dispatch",
+      label: copy.dispatch,
+      value: copy.notRequired,
+      textValue: true,
+      detail: copy.notRequiredDetail,
     };
   }
   const failed = invoice.autoDispatch?.lastItemStatus === "failed";
@@ -61,9 +76,14 @@ function dispatchCell(invoice: Invoice): InvoiceStripCell {
 
 export function buildInvoiceStripCells(
   invoice: Invoice,
-  options?: { isClientPortal?: boolean },
+  options?: {
+    isClientPortal?: boolean;
+    /** D9: factura global sin destinatarios (dato de `send-recipients`). */
+    dispatchNotRequired?: boolean;
+  },
 ): InvoiceStripCell[] {
   const portal = options?.isClientPortal === true;
+  const dispatchNotRequired = options?.dispatchNotRequired === true;
   const { totalPaid, balanceDue } = getInvoiceDisplayAmounts(invoice);
   const isDraft = invoice.status === "draft" || invoice.status === "stamping";
   // A8 / W8: sin «Por cobrar» si está cancelada o con cancelación pedida al receptor.
@@ -117,19 +137,23 @@ export function buildInvoiceStripCells(
     return isCancelled ? [total, paid, due] : [total, paid, balance, due];
   }
 
-  return isCancelled
-    ? [total, paid, dispatchCell(invoice)]
-    : [total, paid, balance, dispatchCell(invoice)];
+  const dispatch = dispatchCell(invoice, dispatchNotRequired);
+  return isCancelled ? [total, paid, dispatch] : [total, paid, balance, dispatch];
 }
 
 export function InvoiceDetailAmountStrip({
   invoice,
   isClientPortal = false,
+  dispatchNotRequired = false,
 }: {
   invoice: Invoice;
   isClientPortal?: boolean;
+  dispatchNotRequired?: boolean;
 }) {
-  const cells = buildInvoiceStripCells(invoice, { isClientPortal });
+  const cells = buildInvoiceStripCells(invoice, {
+    isClientPortal,
+    dispatchNotRequired,
+  });
 
   return (
     <div
