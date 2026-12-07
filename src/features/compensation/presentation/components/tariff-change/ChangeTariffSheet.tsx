@@ -126,6 +126,13 @@ export function ChangeTariffSheet({
     return operators.map((operator) => ({ operator, ...byEmployee.get(operator.employeeId) }));
   }, [groupPreviews, groups, operators]);
 
+  // A1-5: todos los operadores con el mismo rango, para que las líneas se comparen a simple vista.
+  const sharedRange = useMemo(() => {
+    const froms = rows.map((row) => row.from).filter((from): from is string => Boolean(from)).sort();
+    if (froms.length === 0) return null;
+    return { start: shiftTariffDay(froms[0]!, -28), end: shiftTariffDay(froms[froms.length - 1]!, 27) };
+  }, [rows]);
+
   const willChange = rows.filter((row) => row.employee?.outcome === "create").length;
   const previewsLoading = probe.isFetching || groupPreviews.some((q) => q.isFetching);
   const create = useBatchCreateTemplateAssignments();
@@ -249,8 +256,8 @@ export function ChangeTariffSheet({
                           to: segment.effectiveTo,
                           emphasis: segment.change === "new",
                         }))}
-                        rangeStart={shiftTariffDay(from, -28)}
-                        rangeEnd={shiftTariffDay(from, 27)}
+                        rangeStart={sharedRange?.start ?? shiftTariffDay(from, -28)}
+                        rangeEnd={sharedRange?.end ?? shiftTariffDay(from, 27)}
                         emptyLabel={copy.noTariff}
                       />
                     ) : (

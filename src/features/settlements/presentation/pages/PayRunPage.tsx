@@ -3,7 +3,13 @@ import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { DetailPageShell } from "@shared/ui/page-shells";
 import { Button } from "@shared/ui/button";
 import { EmptyState } from "@shared/ui/feedback-states";
-import { AlertTriangle, CalendarCog, FilePlus2, History } from "lucide-react";
+import { AlertTriangle, CalendarCog, FilePlus2, History, MoreHorizontal } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@shared/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@shared/ui/tooltip";
 import { useToast } from "@shared/hooks";
 import { usePermissions } from "@shared/permissions";
@@ -232,26 +238,13 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           title: payRunTitle(salaryPeriod),
           crumbs,
           actions: (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-nowrap gap-2">
               <Button variant="outline" size="sm" asChild>
                 <Link to={PAY_RUN_HISTORY_PATH}>
                   <History aria-hidden className="mr-1.5 h-4 w-4" />
                   {copy.header.history}
                 </Link>
               </Button>
-              {canConfigure ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setScheduleKey((key) => key + 1);
-                    setScheduleOpen(true);
-                  }}
-                >
-                  <CalendarCog aria-hidden className="mr-1.5 h-4 w-4" />
-                  {copy.header.schedule}
-                </Button>
-              ) : null}
               {canCreate ? (
                 <Button variant="outline" size="sm" asChild>
                   <Link to={settlementCreatePath()} data-testid="pay-run-out-of-cycle">
@@ -259,6 +252,27 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
                     {copy.header.outOfCycle}
                   </Link>
                 </Button>
+              ) : null}
+              {canConfigure ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="shrink-0 gap-1" aria-label={copy.header.moreSr}>
+                      <MoreHorizontal aria-hidden className="h-4 w-4" />
+                      <span>{copy.header.more}</span>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setScheduleKey((key) => key + 1);
+                        setScheduleOpen(true);
+                      }}
+                    >
+                      <CalendarCog aria-hidden className="mr-2 h-4 w-4" />
+                      {copy.header.schedule}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               ) : null}
             </div>
           ),
@@ -323,22 +337,23 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             <PayRunExcludedGroup operators={view.groups.excluded} />
           </div>
         ) : null}
+        {/* A1-2: barra dentro de la columna de contenido (sticky), no fija sobre el menú lateral. */}
+        {view && primaryButton && !headerVisible ? (
+          <div
+            className="sticky bottom-0 z-20 -mx-4 mt-4 border-t border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:-mx-6 sm:px-6"
+            data-testid="pay-run-action-bar"
+          >
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span className="text-sm">
+                <span className="font-semibold">{`${view.groups.ready.length} listos · `}</span>
+                <span className="font-mono font-semibold tabular-nums">{formatMxCurrency(view.readyTotal)}</span>
+              </span>
+              <div className="ml-auto">{primaryButton}</div>
+            </div>
+          </div>
+        ) : null}
       </DetailPageShell>
 
-      {view && primaryButton && !headerVisible ? (
-        <div
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur lg:left-[var(--sidebar-width,0px)]"
-          data-testid="pay-run-action-bar"
-        >
-          <div className="mx-auto flex max-w-screen-2xl items-center gap-4 px-6 py-3">
-            <span className="text-sm">
-              <span className="font-semibold">{`${view.groups.ready.length} listos · `}</span>
-              <span className="font-mono font-semibold tabular-nums">{formatMxCurrency(view.readyTotal)}</span>
-            </span>
-            <div className="ml-auto">{primaryButton}</div>
-          </div>
-        </div>
-      ) : null}
 
       {run && stages ? (
         <PayRunRegisterSheet

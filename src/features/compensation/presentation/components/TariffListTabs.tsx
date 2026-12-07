@@ -15,12 +15,15 @@ const copy = compensationCopy.templates;
 interface TariffListTabsProps {
   active: "tariffs" | "routes";
   tariffsCount?: number;
+  /** A1-8: tarifas que deja ver el filtro; la pastilla dice «3 de 5». */
+  tariffsShownCount?: number;
   routesCount?: number;
 }
 
 export function TariffListTabs({
   active,
   tariffsCount,
+  tariffsShownCount,
   routesCount,
 }: TariffListTabsProps) {
   return (
@@ -34,7 +37,8 @@ export function TariffListTabs({
             to: COMPENSATION_TEMPLATES_PATH,
             label: copy.listTabTariffs,
             end: true,
-            count: tariffsCount,
+            count: tariffsShownCount ?? tariffsCount,
+            countOf: tariffsShownCount != null ? tariffsCount : undefined,
           },
           {
             id: "routes",

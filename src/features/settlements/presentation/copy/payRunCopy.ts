@@ -77,6 +77,9 @@ export const payRunCopy = {
     schedule: "Configurar días de pago",
     /** F9 (PRD D8): finiquito, ajuste o pago que no entra en la corrida. */
     outOfCycle: "Pago fuera de ciclo",
+    /** A1-4: «Configurar días de pago» va en «Más» para que el encabezado quepa en un renglón. */
+    more: "Más",
+    moreSr: "Más acciones de la corrida",
   },
   scheduleNotice: {
     text: "Sin día de pago configurado: se usa el último día del periodo.",

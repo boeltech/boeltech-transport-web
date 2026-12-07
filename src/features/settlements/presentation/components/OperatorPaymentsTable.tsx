@@ -99,6 +99,7 @@ function buildColumns(
       id: "nextPay",
       header: copy.columns.nextPay,
       kind: "text",
+      headerClassName: "whitespace-nowrap",
       accessor: (row) => {
         const next = paySchedule.get(row.employeeId)?.nextPay;
         return next ? (
@@ -112,6 +113,7 @@ function buildColumns(
       id: "owedSince",
       header: copy.columns.owedSince,
       kind: "text",
+      headerClassName: "whitespace-nowrap",
       accessor: (row) => {
         const owed = paySchedule.get(row.employeeId)?.owedSince;
         return owed ? (

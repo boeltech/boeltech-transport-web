@@ -1,7 +1,7 @@
 /**
  * SettlementTripsRuleTable — viajes del detalle de liquidación (`EntityListTable`).
  *
- * Viaje · Ruta · Clase · Km · Regla · Pago. density compact · framed false (card host).
+ * Viaje · Ruta (con clase y km debajo) · Regla · Pago (A1-3). density compact · framed false (card host).
  * Empty → null.
  */
 
@@ -14,9 +14,20 @@ import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { SettlementItem } from "../../domain/entities";
 import { TRIP_ROUTE_TYPE_LABELS, type TripRouteType } from "../../domain/enums";
 import { settlementsCopy } from "../copy/settlementsCopy";
-import { formatKmTimesRateRule } from "../utils/formatAppliedRuleKm";
+import { shortAppliedRule } from "../utils/shortAppliedRule";
 
 const copy = settlementsCopy.detailPage.tripsSection;
+
+const RULE_COPY = {
+  kmTimesRate: copy.ruleKmTimesRate,
+  fixedRoute: copy.ruleFixedRoute,
+  fixedPerTrip: copy.ruleFixedPerTrip,
+  percentOfFreight: copy.rulePercentOfFreight,
+  minimumGuaranteed: copy.ruleMinimumGuaranteed,
+  noRule: copy.ruleNoRule,
+  noTripPay: copy.ruleNoTripPay,
+  fallback: copy.ruleFallback,
+};
 
 interface SettlementTripsRuleTableProps {
   items: readonly SettlementItem[];
@@ -31,6 +42,8 @@ function buildColumns(
       id: "trip",
       header: copy.colTrip,
       kind: "code",
+      // A1-3: el folio no se parte.
+      className: "whitespace-nowrap",
       accessor: (item) => {
         if (item.tripId) {
           return (
@@ -56,51 +69,42 @@ function buildColumns(
           /\(([^·)]+)(?:·\s*([^)]+))?\)/,
         );
         if (parenMatch?.[1]) routeDesc = parenMatch[1].trim();
-        return routeDesc;
-      },
-    },
-    {
-      id: "class",
-      header: copy.colClass,
-      kind: "meta",
-      accessor: (item) => {
         const routeType = item.calculationDetails?.routeType as
           | TripRouteType
           | undefined;
-        return routeType
-          ? (TRIP_ROUTE_TYPE_LABELS[routeType] ?? routeType)
-          : null;
-      },
-    },
-    {
-      id: "km",
-      header: copy.colKm,
-      kind: "number",
-      accessor: (item) => {
         const km = item.calculationDetails?.distanceKm;
-        return km != null ? Number(km) : null;
+        // A1-3: clase y km van bajo la ruta (antes eran dos columnas más y la tabla se salía de la tarjeta).
+        const meta = [
+          routeType ? (TRIP_ROUTE_TYPE_LABELS[routeType] ?? routeType) : null,
+          km != null ? `${Number(km).toLocaleString("es-MX")} km` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        // A1-3: máximo dos renglones; el texto completo queda en el title.
+        return (
+          <span className="block min-w-[12rem] max-w-[28rem] whitespace-normal py-1">
+            <span className="line-clamp-2" title={routeDesc}>
+              {routeDesc}
+            </span>
+            {meta ? (
+              <span className="block text-xs text-muted-foreground">{meta}</span>
+            ) : null}
+          </span>
+        );
       },
     },
     {
       id: "rule",
       header: copy.colRule,
-      kind: "code",
-      accessor: (item) => {
-        const details = item.calculationDetails;
-        return formatKmTimesRateRule({
-          distanceKm: details?.distanceKm,
-          ratePerKm: details?.ratePerKm,
-          appliedRule: details?.appliedRule,
-          formatRate: formatMxCurrency,
-          compose: copy.ruleKmTimesRate,
-          fallback: copy.ruleFallback,
-        });
-      },
+      kind: "text",
+      className: "whitespace-nowrap",
+      accessor: (item) => shortAppliedRule(item.calculationDetails, formatMxCurrency, RULE_COPY),
     },
     {
       id: "pay",
       header: copy.colPay,
       kind: "money",
+      className: "whitespace-nowrap",
       accessor: (item) => item.amount,
     },
   ];

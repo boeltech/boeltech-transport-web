@@ -1006,7 +1006,9 @@ export function SettlementCreatePage() {
               {createCopy.sections.filtersTitle}
             </CardTitle>
             <CardDescription>
-              {createCopy.sections.filtersDescription}
+              {settings?.payRunsEnabled
+                ? createCopy.sections.filtersDescriptionOutOfCycle
+                : createCopy.sections.filtersDescription}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -1844,19 +1846,23 @@ export function SettlementCreatePage() {
                     </div>
                   </div>
 
-                  <div
-                    className="rounded-md border border-border/60 bg-muted/30 px-3 py-2 space-y-1"
+                  <details
+                    className="group rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
                     aria-label={createCopy.summary.channelsTeachingAriaLabel}
+                    data-testid="create-channels-teaching"
                   >
-                    <p className="text-xs font-medium text-muted-foreground">
-                      {createCopy.summary.channelsTeachingIntro}
-                    </p>
-                    <ul className="text-xs text-muted-foreground space-y-0.5 list-none">
-                      <li>{createCopy.summary.channelsTeachingExpense}</li>
-                      <li>{createCopy.summary.channelsTeachingAdvance}</li>
-                      <li>{createCopy.summary.channelsTeachingFixed}</li>
-                    </ul>
-                  </div>
+                    <summary className="cursor-pointer font-medium text-foreground/80 marker:text-muted-foreground">
+                      {createCopy.summary.channelsTeachingToggle}
+                    </summary>
+                    <div className="mt-2 space-y-1">
+                      <p className="font-medium">{createCopy.summary.channelsTeachingIntro}</p>
+                      <ul className="space-y-0.5 list-none">
+                        <li>{createCopy.summary.channelsTeachingExpense}</li>
+                        <li>{createCopy.summary.channelsTeachingAdvance}</li>
+                        <li>{createCopy.summary.channelsTeachingFixed}</li>
+                      </ul>
+                    </div>
+                  </details>
 
                   <div
                     className="space-y-2 text-xs"

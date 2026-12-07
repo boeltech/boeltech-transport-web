@@ -65,7 +65,7 @@ export const settlementsCopy = {
       nextPay: "Próximo pago",
       owedSince: "Adeuda desde",
     },
-    upToDate: "Al día",
+    upToDate: "Sin atrasos",
     notInPayRun: "Fuera de la corrida",
     noTariff: "Sin tarifa",
     tariffFrom: (date: string) => `desde ${date}`,
@@ -963,6 +963,13 @@ export const settlementsCopy = {
       colPay: "Paga",
       ruleFallback: "Estándar",
       ruleKmTimesRate: (km: string, rate: string) => `${km} km × ${rate}`,
+      /** Addendum A1-3: regla corta (artboard Detalle). */
+      ruleFixedRoute: "Ruta con tarifa fija",
+      ruleFixedPerTrip: "Monto fijo por viaje",
+      rulePercentOfFreight: (percent: string) => `${percent}% del flete`,
+      ruleMinimumGuaranteed: "Mínimo garantizado",
+      ruleNoRule: "Sin regla para esta clase",
+      ruleNoTripPay: "Sin pago por viaje",
     },
     balanceStrip: {
       /** F3: desglose compensación | reembolsos | total (antes de VoBo/dispersión). */
@@ -1171,6 +1178,8 @@ export const settlementsCopy = {
     },
     sections: {
       filtersTitle: "1. Operador y período",
+      /** A1-7: con la corrida, el subtítulo ya dice lo del período completo. */
+      filtersDescriptionOutOfCycle: "Selecciona el operador y el período a pagar.",
       filtersDescription:
         "Selecciona el operador y el período. Con sueldo semanal, quincenal o mensual, el pago cubre un período completo de su frecuencia de pago (ficha en Empleados).",
       /** Bajo el stepper cuando hay operador: dónde editar sueldo + frecuencia. */
@@ -1244,6 +1253,8 @@ export const settlementsCopy = {
         "Configura una tarifa válida para guardar o enviar. Para pagar solo reembolsos, arma un pago de reembolsos.",
       /** F1 tres bolsillos: franja corta bajo el neto (sin cambiar tabs/pasos). */
       channelsTeachingAriaLabel: "Tres bolsillos del pago a operadores",
+      /** A1-7: la franja se pliega detrás de esta pregunta. */
+      channelsTeachingToggle: "¿Qué se descuenta aquí?",
       channelsTeachingIntro: "Tres bolsillos — no registres el mismo dinero dos veces:",
       channelsTeachingExpense:
         "Gasto del viaje en Costos → reembolso aquí (+); no lo registres otra vez como anticipo",

@@ -29,6 +29,8 @@ export type RouteTabsNavItem = {
   end?: boolean;
   /** Pastilla mono; 0/undefined = sin pastilla (NL6). */
   count?: number;
+  /** Total sin filtro: la pastilla dice «count de countOf» cuando difieren. */
+  countOf?: number;
   /** Punto 6 px de señal (NL6). */
   signal?: TabSignal;
   /** aria-label del punto; default por signal. */
@@ -121,8 +123,8 @@ const RouteTab = memo(function RouteTab({ item, isActive }: RouteTabProps) {
       {item.signal ? (
         <TabSignalDot signal={item.signal} label={item.signalLabel} />
       ) : null}
-      {item.count != null && item.count > 0 ? (
-        <TabCount count={item.count} />
+      {item.count != null && (item.count > 0 || (item.countOf != null && item.countOf !== item.count)) ? (
+        <TabCount count={item.count} of={item.countOf} />
       ) : null}
     </>
   );

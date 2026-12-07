@@ -221,8 +221,9 @@ export function PayRunReadyGroup({
       {operators.length === 0 ? (
         <p className="border-t border-border px-4 py-6 text-sm text-muted-foreground">{copy.groups.readyEmpty}</p>
       ) : (
-        <table className="w-full border-t border-border text-sm">
-          <thead className="bg-muted text-xs text-muted-foreground">
+        // A1-9: bajo 640 px cada renglón se acomoda como tarjeta (nombre e insignia a la izquierda, monto a la derecha), sin duplicar el DOM.
+        <table className="w-full border-t border-border text-sm max-sm:block">
+          <thead className="bg-muted text-xs text-muted-foreground max-sm:hidden">
             <tr className="h-9">
               <th scope="col" className="px-4 text-left font-normal">{copy.columns.operator}</th>
               <th scope="col" className="px-4 text-left font-normal">{periodsLabel}</th>
@@ -230,13 +231,13 @@ export function PayRunReadyGroup({
               <th scope="col" className="px-4 text-right font-normal">{copy.columns.amount}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-sm:block">
             {operators.map((operator) => (
               <ReadyRows key={operator.employeeId} operator={operator} salaryPeriod={salaryPeriod} onOpen={onOpen} />
             ))}
           </tbody>
-          <tfoot>
-            <tr className="h-11 border-t border-border font-semibold">
+          <tfoot className="max-sm:block">
+            <tr className="h-11 border-t border-border font-semibold max-sm:flex max-sm:items-center max-sm:justify-between">
               <td className="px-4" colSpan={3}>
                 {copy.panel.toPay}
               </td>
@@ -260,10 +261,16 @@ function ReadyRows({
 }) {
   const multi = operator.lines.length > 1;
   const single = operator.lines[0];
+  const last = operator.lines[operator.lines.length - 1];
+  // A1-1 (CEO 2026-12-07, CA-2 enmendado): un renglón por operador; las semanas, en su panel.
+  const span = multi && single && last ? formatPeriodShort(single.periodStart, last.periodEnd) : null;
   return (
     <>
-      <tr className="h-11 border-t border-border hover:bg-muted/50">
-        <td className="px-4">
+      <tr
+        className="h-11 border-t border-border hover:bg-muted/50 max-sm:grid max-sm:h-auto max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:gap-y-1 max-sm:py-2.5"
+        data-testid="pay-run-ready-row"
+      >
+        <td className="px-4 max-sm:col-start-1 max-sm:pr-0">
           <button
             type="button"
             className="text-left font-medium hover:underline"
@@ -272,11 +279,14 @@ function ReadyRows({
             {operator.employeeFullName}
           </button>
         </td>
-        <td className="px-4">
+        <td className="px-4 max-sm:col-start-1 max-sm:row-start-2 max-sm:pr-0">
           {operator.arrearsPeriods > 0 ? (
-            <Badge variant="warning" tone="soft">
-              {formatArrears(salaryPeriod, operator.arrearsPeriods)}
-            </Badge>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Badge variant="warning" tone="soft">
+                {formatArrears(salaryPeriod, operator.arrearsPeriods)}
+              </Badge>
+              {span ? <span className="hidden text-xs text-muted-foreground lg:inline">{span}</span> : null}
+            </span>
           ) : operator.suggestedAdvanceDeduction > 0 ? (
             <Badge variant="neutral" tone="soft">
               {copy.advanceDeducted(formatMxCurrency(operator.suggestedAdvanceDeduction))}
@@ -290,24 +300,10 @@ function ReadyRows({
         <td className="hidden px-4 md:table-cell">
           <MethodLabel method={operator.paymentMethod} />
         </td>
-        <td className="px-4 text-right font-mono tabular-nums">{formatMxCurrency(operator.estimatedNet)}</td>
+        <td className="px-4 text-right font-mono tabular-nums max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1 max-sm:self-center max-sm:pl-0">
+          {formatMxCurrency(operator.estimatedNet)}
+        </td>
       </tr>
-      {multi
-        ? operator.lines.map((line) => (
-            <tr key={line.periodStart} className="h-9 border-t border-border/60 bg-muted/30 text-muted-foreground">
-              <td className="py-0 pl-10 pr-4" colSpan={3}>
-                {formatPeriodShort(line.periodStart, line.periodEnd)}
-              </td>
-              <td className="px-4 text-right font-mono text-xs tabular-nums">
-                {line.estimatedNet === null ? (
-                  <span className="font-sans">{copy.uncalculated}</span>
-                ) : (
-                  formatMxCurrency(line.estimatedNet)
-                )}
-              </td>
-            </tr>
-          ))
-        : null}
     </>
   );
 }

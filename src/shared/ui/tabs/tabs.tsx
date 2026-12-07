@@ -41,12 +41,15 @@ const TAB_SIGNAL_DOT_CLASS: Record<TabSignal, string> = {
 
 export type TabCountProps = {
   count: number;
+  /** Total sin filtro: con valor distinto de `count` se lee «3 de 5». */
+  of?: number;
   className?: string;
 };
 
 /** Pastilla mono 11 px tras la etiqueta. No renderizar si count ≤ 0. */
-export function TabCount({ count, className }: TabCountProps) {
-  if (count <= 0) return null;
+export function TabCount({ count, of, className }: TabCountProps) {
+  const showOf = of != null && of !== count;
+  if (count <= 0 && !showOf) return null;
   return (
     <span
       className={cn(
@@ -54,7 +57,7 @@ export function TabCount({ count, className }: TabCountProps) {
         className,
       )}
     >
-      {count}
+      {showOf ? `${count} de ${of}` : count}
     </span>
   );
 }

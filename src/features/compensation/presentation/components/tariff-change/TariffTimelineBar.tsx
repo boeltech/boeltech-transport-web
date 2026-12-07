@@ -10,6 +10,9 @@ export interface TariffTimelineItem {
   readonly emphasis?: boolean;
 }
 
+/** A1-5: debajo de esta fracción del ancho el tramo no lleva texto; va en la leyenda. */
+const NARROW_SEGMENT = 0.14;
+
 /**
  * Línea de tiempo horizontal de tramos de tarifa (VP-8). Se usa en el panel de la corrida,
  * en «Cambiar de tarifa» y en Operadores; local al módulo (V4 P2-3).
@@ -55,11 +58,27 @@ export function TariffTimelineBar({
             )}
             style={{ left: `${item.left * 100}%`, width: `${item.width * 100}%` }}
             title={item.label}
+            aria-label={item.label}
           >
-            {item.label}
+            {item.width >= NARROW_SEGMENT ? item.label : null}
           </div>
         ))}
       </div>
+      {visible.some((item) => item.width < NARROW_SEGMENT) ? (
+        <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground" data-testid="tariff-timeline-legend">
+          {visible
+            .filter((item) => item.width < NARROW_SEGMENT)
+            .map((item) => (
+              <li key={item.key} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className={cn("inline-block h-2 w-2 rounded-sm", item.emphasis ? "bg-primary/40" : "bg-secondary-foreground/40")}
+                />
+                {item.label}
+              </li>
+            ))}
+        </ul>
+      ) : null}
       <div className="flex justify-between text-xs text-muted-foreground">
         <span>{formatTariffDay(rangeStart)}</span>
         <span>{formatTariffDay(rangeEnd)}</span>

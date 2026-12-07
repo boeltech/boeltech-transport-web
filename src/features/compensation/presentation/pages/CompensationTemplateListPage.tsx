@@ -403,6 +403,9 @@ export function CompensationTemplateListPage() {
             <TariffListTabs
               active="tariffs"
               tariffsCount={tariffsCount}
+              tariffsShownCount={
+                statusFilter !== "all" || searchTerm ? data?.pagination.total : undefined
+              }
               routesCount={routesCount}
             />
             {showLoadError ? (
