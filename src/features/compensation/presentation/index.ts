@@ -7,6 +7,9 @@ export {
   TemplateAssignmentsTable,
 } from "./components";
 
+export { ChangeTariffSheet } from "./components/tariff-change/ChangeTariffSheet";
+export type { ChangeTariffOperator, ChangeTariffMode } from "./components/tariff-change/ChangeTariffSheet";
+
 export {
   CompensationTemplateDetailRedirect,
   CompensationTemplateListPage,

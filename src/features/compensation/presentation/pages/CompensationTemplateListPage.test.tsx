@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { BatchAssignmentConflict, TemplateAssignment } from "../../domain/entities";
+import type { TemplateAssignment } from "../../domain/entities";
 import { compensationCopy } from "../copy/compensationCopy";
 import { makeCompensationTemplate } from "../utils/makeCompensationTemplate";
 import { CompensationTemplateListPage } from "./CompensationTemplateListPage";
@@ -124,6 +124,10 @@ function renderPage(initialPath = "/finance/operator-payments/tariffs") {
       <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
           <Route path="/finance/operator-payments/tariffs" element={<CompensationTemplateListPage />} />
+          <Route
+            path="/finance/operator-payments/operators"
+            element={<div data-testid="operators-canonical">Operadores</div>}
+          />
         </Routes>
         <LocationProbe />
       </MemoryRouter>
@@ -572,7 +576,7 @@ describe("CompensationTemplateListPage", () => {
     });
   });
 
-  it("abre Sheet de operadores al asignar desde banner employeeId solo en esquemas listos", async () => {
+  it("D21: asignar desde banner employeeId navega a Operadores (Sheet canónico)", async () => {
     const user = userEvent.setup();
     renderPage("/finance/operator-payments/tariffs?employeeId=emp-1");
 
@@ -594,22 +598,20 @@ describe("CompensationTemplateListPage", () => {
 
     await user.click(screen.getByRole("button", { name: /Asignar a esta tarifa/i }));
 
-    expect(mockNavigate).not.toHaveBeenCalled();
-    expect(
-      await screen.findByRole("heading", { name: /Operadores — Esquema local/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Asignación masiva/i })).toBeInTheDocument();
+    expect(mockNavigate).toHaveBeenCalledWith(
+      "/finance/operator-payments/operators?employee=emp-1",
+    );
   });
 
-  it("abre Sheet de operadores con deep link ?operators=", async () => {
+  it("abre Sheet de operadores con deep link ?operators= (lectura; Asignar → Operadores)", async () => {
     renderPage("/finance/operator-payments/tariffs?operators=tpl-1");
 
     expect(
       await screen.findByRole("heading", { name: /Operadores — Operador foráneo/i }),
     ).toBeInTheDocument();
     expect(
-      await screen.findByRole("button", { name: /Asignar operadores/i }),
-    ).toBeInTheDocument();
+      await screen.findByRole("link", { name: /Asignar operadores/i }),
+    ).toHaveAttribute("href", "/finance/operator-payments/operators");
   });
 
   it("Completar pago apunta al editor de esquema", () => {
@@ -621,48 +623,11 @@ describe("CompensationTemplateListPage", () => {
     );
   });
 
-  it("abre operadores con assign pre-cargado", async () => {
+  it("D21: ?operators=&assign= redirige a Operadores canónicos", async () => {
     renderPage("/finance/operator-payments/tariffs?operators=tpl-2&assign=emp-9");
 
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /Operadores — Esquema local/i })).toBeInTheDocument();
-    });
-    expect(screen.getByRole("heading", { name: /Asignación masiva/i })).toBeInTheDocument();
-  });
-
-  it("tras confirmar asignación cierra sheets y limpia banner employeeId", async () => {
-    const user = userEvent.setup();
-    const employeeId = "11111111-1111-4111-8111-111111111111";
-    renderPage(`/finance/operator-payments/tariffs?employeeId=${employeeId}`);
-
-    expect(
-      screen.getByText(/Este operador aún no tiene tarifa de pago/i),
-    ).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /Asignar a esta tarifa/i }));
-
-    expect(
-      await screen.findByRole("heading", { name: /Asignación masiva/i }),
-    ).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /Confirmar asignación/i }));
-
-    await waitFor(() => {
-      expect(mockBatchMutate).toHaveBeenCalled();
-    });
-
-    await waitFor(() => {
-      expect(
-        screen.queryByText(/Este operador aún no tiene tarifa de pago/i),
-      ).not.toBeInTheDocument();
-    });
-    expect(
-      screen.queryByRole("heading", { name: /Asignación masiva/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: /Operadores —/i }),
-    ).not.toBeInTheDocument();
-    expect(mockRefetchTemplates).toHaveBeenCalled();
+    expect(await screen.findByTestId("operators-canonical")).toBeInTheDocument();
+    expect(currentParams()).toEqual({ employee: "emp-9" });
   });
 
   describe("Sheet de operadores en versiones no activas (W5)", () => {
@@ -720,8 +685,8 @@ describe("CompensationTemplateListPage", () => {
         ).toBeInTheDocument();
         expect(screen.getByTestId("operators-sheet-version-notice")).toHaveTextContent(notice);
         expect(
-          await screen.findByRole("button", { name: /Asignar operadores/i }),
-        ).toBeEnabled();
+          await screen.findByRole("link", { name: /Asignar operadores/i }),
+        ).toHaveAttribute("href", "/finance/operator-payments/operators");
       },
     );
 
@@ -771,7 +736,7 @@ describe("CompensationTemplateListPage", () => {
     });
   });
 
-  describe("W5: ir a la asignación que bloquea y volver al lote", () => {
+  describe("W5: foco de asignación (lectura; lote BatchSheet retirado D19/D21)", () => {
     const FERNANDO = "11111111-1111-4111-8111-111111111111";
     const BLOCKING_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
     const PAYABLES = `employeeId=${FERNANDO}&periodStart=2026-09-01&periodEnd=2026-09-15`;
@@ -791,37 +756,6 @@ describe("CompensationTemplateListPage", () => {
       updatedAt: "2026-08-01T00:00:00.000Z",
     };
 
-    function conflictIn(templateId: string, templateName: string): BatchAssignmentConflict {
-      return {
-        employeeId: FERNANDO,
-        code: "OVERLAPPING_ACTIVE_ASSIGNMENT",
-        message: "Mensaje de la API",
-        reason: "previous_starts_on_or_after",
-        employeeFullName: "Fernando Ruiz",
-        existingAssignmentId: BLOCKING_ID,
-        existingTemplateId: templateId,
-        existingTemplateName: templateName,
-        existingTemplateVersion: 1,
-        existingEffectiveFrom: "2026-09-01",
-        existingEffectiveTo: "2026-09-30",
-        closePreviousOn: null,
-        suggestedEffectiveFrom: "2026-10-01",
-      };
-    }
-
-    function previewWith(conflict: BatchAssignmentConflict) {
-      return {
-        data: {
-          wouldCreateCount: 0,
-          wouldSkipCount: 1,
-          employees: [],
-          conflicts: [conflict],
-          closures: [],
-        },
-        isError: false,
-      };
-    }
-
     function focusNotice() {
       return screen.getByTestId("operators-sheet-focus-notice");
     }
@@ -834,89 +768,15 @@ describe("CompensationTemplateListPage", () => {
       );
     });
 
-    it("criterios 16, 18 y 22: cambia a la otra versión con foco y regreso, y «Volver» reabre el lote", async () => {
-      const user = userEvent.setup();
-      const local = mockUseCompensationTemplates().data.data[1];
-      mockUseCompensationTemplate.mockImplementation((id?: string) => ({
-        data: id === "tpl-2" ? local : undefined,
-      }));
-      mockUsePreview.mockReturnValue(previewWith(conflictIn("tpl-1", "Operador foráneo")));
+    it("D21: deep-link con assign ya no abre lote en Tarifas; redirige a Operadores", async () => {
       renderPage(
         `/finance/operator-payments/tariffs?operators=tpl-2&assign=${FERNANDO}&assignFrom=2026-09-01&${PAYABLES}`,
       );
-
-      await user.click(
-        await screen.findByRole("button", {
-          name: "Ir a su asignación en Operador foráneo versión 1",
-        }),
-      );
-
-      expect(currentParams()).toEqual({
-        operators: "tpl-1",
-        focus: BLOCKING_ID,
-        returnTo: "tpl-2",
-        returnAssign: FERNANDO,
-        returnFrom: "2026-09-01",
-        employeeId: FERNANDO,
-        periodStart: "2026-09-01",
-        periodEnd: "2026-09-15",
-      });
-      expect(
-        await screen.findByRole("heading", { name: /Operadores — Operador foráneo/i }),
-      ).toBeInTheDocument();
-      expect(screen.getAllByRole("heading", { name: /Operadores —/i })).toHaveLength(1);
-      expect(screen.queryByRole("heading", { name: /Asignación masiva/i })).not.toBeInTheDocument();
-      expect(within(focusNotice()).getByText("Asignación de Fernando Ruiz")).toBeInTheDocument();
-
-      const focusedRow = document.querySelector<HTMLElement>('[data-focused="true"]');
-      expect(focusedRow).toHaveTextContent("Fernando Ruiz");
-      await waitFor(() => {
-        expect(focusedRow!.querySelector("[data-assignment-menu-trigger]")).toHaveFocus();
-      });
-
-      await user.click(
-        within(focusNotice()).getByRole("button", { name: "Volver a Esquema local versión 1" }),
-      );
-
-      expect(currentParams()).toEqual({
-        operators: "tpl-2",
-        assign: FERNANDO,
-        assignFrom: "2026-09-01",
-        employeeId: FERNANDO,
-        periodStart: "2026-09-01",
-        periodEnd: "2026-09-15",
-      });
-      expect(
-        await screen.findByRole("heading", { name: /Asignación masiva/i }),
-      ).toBeInTheDocument();
-      expect(screen.queryByTestId("operators-sheet-focus-notice")).not.toBeInTheDocument();
+      expect(await screen.findByTestId("operators-canonical")).toBeInTheDocument();
+      expect(currentParams()).toEqual({ employee: FERNANDO });
     });
 
-    it("D5: «Ver su asignación» en la misma versión cierra el lote y resalta sin regreso", async () => {
-      const user = userEvent.setup();
-      mockUseTemplateAssignments.mockImplementation((params?: { templateId?: string }) =>
-        assignmentsPage(
-          params?.templateId === "tpl-2" ? [{ ...blockingAssignment, templateId: "tpl-2" }] : [],
-        ),
-      );
-      mockUsePreview.mockReturnValue(previewWith(conflictIn("tpl-2", "Esquema local")));
-      renderPage(
-        `/finance/operator-payments/tariffs?operators=tpl-2&assign=${FERNANDO}&assignFrom=2026-09-01`,
-      );
-
-      await user.click(await screen.findByRole("button", { name: "Ver su asignación" }));
-
-      expect(currentParams()).toEqual({ operators: "tpl-2", focus: BLOCKING_ID });
-      await waitFor(() => {
-        expect(
-          screen.queryByRole("heading", { name: /Asignación masiva/i }),
-        ).not.toBeInTheDocument();
-      });
-      expect(screen.queryByTestId("operators-sheet-focus-notice")).not.toBeInTheDocument();
-      expect(document.querySelector('[data-focused="true"]')).toHaveTextContent("Fernando Ruiz");
-    });
-
-    it("criterio 17: en la versión destino no se abre el lote aunque haya employeeId; «Listo» quita foco y regreso", async () => {
+    it("criterio 17: focus+return sin assign abre sheet de lectura; «Listo» quita foco", async () => {
       const user = userEvent.setup();
       renderPage(
         `/finance/operator-payments/tariffs?operators=tpl-1&focus=${BLOCKING_ID}&returnTo=tpl-2&returnAssign=${FERNANDO}&returnFrom=2026-09-01&${PAYABLES}`,
@@ -937,7 +797,6 @@ describe("CompensationTemplateListPage", () => {
         periodEnd: "2026-09-15",
       });
       expect(screen.queryByTestId("operators-sheet-focus-notice")).not.toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: /Asignación masiva/i })).not.toBeInTheDocument();
     });
   });
 });

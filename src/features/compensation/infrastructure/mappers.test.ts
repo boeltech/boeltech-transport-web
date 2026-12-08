@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   mapAssignment,
+  mapAssignmentSettlementUsage,
+  mapAssignmentSettlementUsageFromApi,
   mapDeactivationImpactFromApi,
   mapAssignmentFromApi,
   mapBatchConflict,
@@ -751,6 +753,55 @@ describe("compensation mappers", () => {
     it("sin el campo (API anterior) queda undefined, no false", () => {
       expect(mapAssignment(rawSnake).isUsedInSettlement).toBeUndefined();
       expect(mapAssignmentFromApi(rawCamel).isUsedInSettlement).toBeUndefined();
+    });
+
+    it("CA-U4: mapea settlements_count / settlementsCount", () => {
+      expect(
+        mapAssignment({ ...rawSnake, settlements_count: 3, is_used_in_settlement: true })
+          .settlementsCount,
+      ).toBe(3);
+      expect(
+        mapAssignmentFromApi({
+          ...rawCamel,
+          settlementsCount: 3,
+          isUsedInSettlement: true,
+        }).settlementsCount,
+      ).toBe(3);
+      expect(mapAssignment(rawSnake).settlementsCount).toBeUndefined();
+    });
+
+    it("CA-U4: mapea fila de pago de una asignación", () => {
+      expect(
+        mapAssignmentSettlementUsage({
+          id: "stl-1",
+          settlement_number: "LIQ-1",
+          period_start: "2026-11-16",
+          period_end: "2026-11-30",
+          status: "disbursed",
+          settlement_kind: "regular",
+          net_amount: "1250.5",
+          currency: "MXN",
+          disbursed_at: "2026-12-01T18:00:00.000Z",
+        }),
+      ).toMatchObject({
+        id: "stl-1",
+        settlementNumber: "LIQ-1",
+        netAmount: 1250.5,
+        currency: "MXN",
+      });
+      expect(
+        mapAssignmentSettlementUsageFromApi({
+          id: "stl-1",
+          settlementNumber: "LIQ-1",
+          periodStart: "2026-11-16",
+          periodEnd: "2026-11-30",
+          status: "disbursed",
+          settlementKind: "regular",
+          netAmount: 1250.5,
+          currency: "MXN",
+          disbursedAt: null,
+        }).settlementNumber,
+      ).toBe("LIQ-1");
     });
 
     it("las asignaciones creadas en lote también lo llevan", () => {

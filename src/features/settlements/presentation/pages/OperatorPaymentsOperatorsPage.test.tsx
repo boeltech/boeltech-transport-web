@@ -79,7 +79,7 @@ vi.mock("../../application/hooks", () => ({
 }));
 
 vi.mock("@features/compensation/presentation", () => ({
-  TemplateAssignmentBatchSheet: () => null,
+  ChangeTariffSheet: () => null,
 }));
 
 const mockPaySchedule = vi.hoisted(() => ({
@@ -91,13 +91,23 @@ vi.mock("../hooks/useOperatorPaySchedule", () => ({
   useOperatorPaySchedule: () => ({ ...mockPaySchedule, isLoading: false, failed: false }),
 }));
 
+vi.mock("../hooks/useOperatorChangeFromHint", () => ({
+  useOperatorChangeFromHint: () => ({
+    suggestedFrom: "2026-12-01",
+    isLoading: false,
+    hasActiveTariffs: true,
+  }),
+}));
+
 vi.mock("@features/compensation/application/hooks", () => ({
   useTemplateAssignments: () => ({ data: { data: [] }, isLoading: false, isError: false }),
+  useAssignmentSettlements: () => ({ data: { data: [], pagination: { total: 0 } }, isLoading: false, isError: false }),
   useCompensationTemplates: () => ({
     data: { data: [], pagination: { total: 0 } },
     isLoading: false,
     isError: false,
   }),
+  useBatchAssignmentPreview: () => ({ data: undefined, isFetching: false, isSuccess: false }),
 }));
 
 const attentionRow: OperatorPaymentReadiness = {

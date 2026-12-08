@@ -17,28 +17,46 @@ export const tariffCopy = {
   },
   change: {
     title: "Cambiar de tarifa",
+    titleAssign: "Asignar tarifa",
     description: (n: number) =>
       plural(
         n,
         "Elige la tarifa nueva. La anterior se cierra sola el día previo.",
         `Elige la tarifa nueva para ${n} operadores. La anterior de cada uno se cierra sola el día previo.`,
       ),
+    descriptionAssign: (n: number) =>
+      plural(
+        n,
+        "Elige la tarifa y desde cuándo aplica.",
+        `Elige la tarifa para ${n} operadores y desde cuándo aplica.`,
+      ),
     tariff: "Tarifa nueva",
+    tariffAssign: "Tarifa",
     tariffPlaceholder: "Elige una tarifa activa",
     noTariffs: "No hay otras tarifas activas.",
+    noTariffsAssign: "No hay tarifas activas. Activa una en Tarifas.",
+    goToTariffs: "Ir a Tarifas",
     from: "Desde",
     fromHint: "Cada operador empieza el día siguiente a su último día pagado, o al inicio de su tarifa actual si empezó después. Escribe una fecha solo si quieres otra para todos.",
     fromSuggested: (date: string) => `Desde ${date} (primer día que se puede cambiar)`,
     fromTyped: (date: string) => `Desde ${date}`,
     useSuggested: "Usar la sugerida de cada uno",
     tooEarly: "Esa fecha cae en días ya pagados de algún operador.",
+    periodMismatch: (rhythm: string) =>
+      `No coincide con el ritmo ${rhythm}. Elige otra tarifa o ajusta el ritmo en Empleados.`,
+    periodMismatchGeneric: "No coincide con el ritmo del operador.",
+    notPayable:
+      "Esa tarifa no es pagable. Actívala en Tarifas o elige otra activa.",
     timeline: "Así queda",
     noTariff: "Sin tarifa en estas fechas",
     skipped: "No entra",
     cancel: "Cancelar",
     save: (n: number) => plural(n, "Cambiar tarifa", `Cambiar tarifa a ${n}`),
+    saveAssign: (n: number) => plural(n, "Asignar tarifa", `Asignar tarifa a ${n}`),
     saving: "Guardando…",
     saved: (n: number) => plural(n, "Tarifa cambiada a 1 operador", `Tarifa cambiada a ${n} operadores`),
+    savedAssign: (n: number) =>
+      plural(n, "Tarifa asignada a 1 operador", `Tarifa asignada a ${n} operadores`),
     partial: (n: number) => plural(n, "1 operador no cambió", `${n} operadores no cambiaron`),
     failed: "No se pudo cambiar la tarifa",
     version: (name: string, version: number) => `${name} · versión ${version}`,

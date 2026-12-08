@@ -127,4 +127,6 @@ export const COMPENSATION_ERROR_CODES = {
   ASSIGNMENT_IN_USE: "ASSIGNMENT_IN_USE",
   /** api#60: prestaciones/deducciones fijas con period ≠ salary_type. */
   COMPENSATION_PERIOD_MISMATCH: "COMPENSATION_PERIOD_MISMATCH",
+  /** H1 / CA-U7: no asignar plantilla draft / inactive manual. */
+  TEMPLATE_NOT_PAYABLE: "TEMPLATE_NOT_PAYABLE",
 } as const;

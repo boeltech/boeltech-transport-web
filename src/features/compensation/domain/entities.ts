@@ -202,8 +202,27 @@ export interface TemplateAssignment {
    * `undefined` = la API aún no envía el campo.
    */
   isUsedInSettlement?: boolean;
+  /**
+   * CA-U4: `COUNT(*)` de pagos con este `source_template_assignment_id`.
+   * Invariante API: `> 0` ⇔ `isUsedInSettlement`.
+   */
+  settlementsCount?: number;
   createdAt?: string;
   updatedAt?: string;
+}
+
+/** Fila liviana de un pago que usa una asignación (CA-U4 · GET …/settlements). */
+export interface AssignmentSettlementUsage {
+  id: string;
+  settlementNumber: string;
+  periodStart: string;
+  periodEnd: string;
+  status: string;
+  settlementKind: string;
+  netAmount: number;
+  currency: string;
+  disbursedAt: string | null;
+  createdAt?: string;
 }
 
 /** Liquidación viva que congela días de una asignación (api#62). */

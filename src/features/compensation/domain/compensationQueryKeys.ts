@@ -25,6 +25,8 @@ export const compensationQueryKeys = {
     [...compensationQueryKeys.assignments(), "list", params] as const,
   assignmentDetail: (id: string) =>
     [...compensationQueryKeys.assignments(), "detail", id] as const,
+  assignmentSettlements: (id: string, params?: Record<string, unknown>) =>
+    [...compensationQueryKeys.assignments(), "settlements", id, params] as const,
   assignmentBatchPreviews: () =>
     [...compensationQueryKeys.assignments(), "batch-preview"] as const,
   assignmentBatchPreview: (params: Record<string, unknown>) =>

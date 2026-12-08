@@ -8,6 +8,29 @@ import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.operatorsList;
 
+vi.mock("../hooks/useOperatorChangeFromHint", () => ({
+  useOperatorChangeFromHint: () => ({
+    suggestedFrom: "2026-12-01",
+    isLoading: false,
+    hasActiveTariffs: true,
+  }),
+}));
+
+vi.mock("@features/compensation/application/hooks", () => ({
+  useTemplateAssignments: () => ({ data: { data: [] }, isLoading: false, isError: false }),
+  useAssignmentSettlements: () => ({
+    data: { data: [], pagination: { total: 0 } },
+    isLoading: false,
+    isError: false,
+  }),
+  useCompensationTemplates: () => ({
+    data: { data: [] },
+    isLoading: false,
+    isError: false,
+  }),
+  useBatchAssignmentPreview: () => ({ data: undefined, isFetching: false, isSuccess: false }),
+}));
+
 function renderPanel(
   operator: OperatorPaymentReadiness | null,
   onAssign = vi.fn(),
@@ -121,7 +144,9 @@ describe("OperatorPaymentReadinessPanel", () => {
       attentionReasons: ["template_not_payable"],
     });
 
-    expect(screen.getByText(/Tarifa-01 v1/)).toBeInTheDocument();
+    expect(screen.getByTestId("operators-panel-current-tariff-name")).toHaveTextContent(
+      /Tarifa-01 v1/,
+    );
     expect(screen.getByTestId("operators-panel-draft-hint")).toHaveTextContent(
       copy.panel.stepTariffDraftHint,
     );
@@ -133,7 +158,7 @@ describe("OperatorPaymentReadinessPanel", () => {
     expect(screen.queryByTestId("operators-panel-assign")).not.toBeInTheDocument();
   });
 
-  it("template_scheduled: vigente desde fecha y sin CTA Asignar", () => {
+  it("template_scheduled: vigente desde fecha y CTA Cambiar (CA-U1/U6)", () => {
     renderPanel({
       ...noTariff,
       status: "template_scheduled",
@@ -147,10 +172,41 @@ describe("OperatorPaymentReadinessPanel", () => {
       attentionReasons: ["template_scheduled"],
     });
 
-    expect(screen.getByText(/Foránea v2/)).toBeInTheDocument();
-    expect(screen.getByText(/Vigente desde/)).toBeInTheDocument();
-    expect(screen.queryByTestId("operators-panel-assign")).not.toBeInTheDocument();
+    expect(screen.getByTestId("operators-panel-current-tariff-name")).toHaveTextContent(
+      /Foránea v2/,
+    );
+    expect(screen.getAllByText(/Vigente desde/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId("operators-panel-assign")).toHaveTextContent(
+      copy.changeTariff,
+    );
+    expect(screen.getByTestId("operators-panel-change-from")).toHaveTextContent(
+      /Se puede cambiar desde/,
+    );
     expect(screen.queryByTestId("operators-panel-go-tariffs")).not.toBeInTheDocument();
+  });
+
+  it("CA-U1/U3: above-the-fold muestra vigente, ritmo y fecha mínima", () => {
+    renderPanel({
+      ...noTariff,
+      status: "ready",
+      template: {
+        id: "tpl-1",
+        name: "Local estándar",
+        version: 3,
+        effectiveFrom: "2026-08-15",
+        payability: "active",
+      },
+      attentionReasons: [],
+    });
+
+    expect(screen.getByTestId("operators-panel-current-tariff-name")).toHaveTextContent(
+      /Local estándar v3/,
+    );
+    expect(screen.getByTestId("operators-panel-rhythm")).toHaveTextContent(/semanal/);
+    expect(screen.getByTestId("operators-panel-change-from")).toHaveTextContent(
+      /Se puede cambiar desde Mar 1 dic/,
+    );
+    expect(screen.getByTestId("operators-panel-assign")).toHaveTextContent(copy.changeTariff);
   });
 });
 

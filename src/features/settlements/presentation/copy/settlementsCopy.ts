@@ -50,6 +50,9 @@ export const settlementsCopy = {
     searchPlaceholder: "Buscar operador",
     assignBatch: "Asignar tarifa a varios",
     assignSingle: "Asignar tarifa",
+    changeTariff: "Cambiar de tarifa",
+    openCurrentTariff: "Abrir tarifa vigente",
+    viewInEmployees: "Ver en Empleados",
     chips: {
       ariaLabel: "Filtro de readiness de operadores",
       all: "Todos",
@@ -121,6 +124,28 @@ export const settlementsCopy = {
       timelineEmpty: "Sin tarifa en estas fechas",
       timelineFrom: (date: string) => `desde ${date}`,
       timelineUntil: (date: string) => `hasta ${date}`,
+      /** CA-U1…U5 — ficha canónica del operador */
+      currentTariff: "Tarifa vigente",
+      noTariffAssigned: "Sin tarifa asignada",
+      canChangeFrom: (date: string) => `Se puede cambiar desde ${date}`,
+      canChangeFromHint: "Día siguiente al último periodo ya liquidado.",
+      canChangeFromLoading: "Calculando desde cuándo se puede cambiar…",
+      historyTitle: "Historial de tarifas",
+      historyEmpty: "Todavía no tiene tarifas asignadas.",
+      historyStatus: {
+        current: "Vigente",
+        scheduled: "Programada",
+        concluded: "Concluida",
+        deactivated: "Desactivada",
+      },
+      paymentsUsed: (n: number) =>
+        n === 1 ? "Se usó en 1 pago" : `Se usó en ${n} pagos`,
+      paymentsNone: "Todavía no se usa en pagos",
+      paymentsLoading: "Cargando pagos…",
+      paymentLink: (number: string) => number,
+      rhythmLabel: "Ritmo",
+      rhythmMissing: "Sin ritmo en Empleados",
+      rhythmValue: (label: string) => label,
     },
   },
   advancesList: {

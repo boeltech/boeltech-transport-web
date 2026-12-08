@@ -57,6 +57,23 @@ export function useTemplateAssignment(
   });
 }
 
+/** CA-U4: lista de pagos ligados a una asignación. */
+export function useAssignmentSettlements(
+  assignmentId: string | null | undefined,
+  options: { page?: number; pageSize?: number; enabled?: boolean } = {},
+) {
+  const { page = 1, pageSize = 20, enabled = true } = options;
+  return useQuery({
+    queryKey: compensationQueryKeys.assignmentSettlements(assignmentId ?? "", {
+      page,
+      pageSize,
+    }),
+    queryFn: () =>
+      compensationApi.listAssignmentSettlements(assignmentId!, { page, pageSize }),
+    enabled: enabled && Boolean(assignmentId),
+  });
+}
+
 export const BATCH_ASSIGNMENT_PREVIEW_DEBOUNCE_MS = 300;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

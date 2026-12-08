@@ -8,6 +8,7 @@ import { EmptyState } from "@shared/ui/feedback-states";
 import { usePermissions } from "@shared/permissions";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { getTodayString } from "@shared/utils/dateUtils";
+import { SETTLEMENTS_OPERATORS_PATH } from "@features/settlements/application/settlementsRoutes";
 import {
   useCompensationTemplate,
   useTemplateAssignments,
@@ -54,7 +55,6 @@ export function TariffDetailPage({ templateId }: { templateId: string }) {
   const canUpdate = hasPermission("settlements", "update");
   const templateQuery = useCompensationTemplate(templateId);
   const template = templateQuery.data;
-  const [batchOpen, setBatchOpen] = useState(false);
   const [changeOpen, setChangeOpen] = useState(false);
 
   const crumbs = [
@@ -90,11 +90,7 @@ export function TariffDetailPage({ templateId }: { templateId: string }) {
           ) : undefined,
           crumbs,
           actions: template ? (
-            <TariffHeaderActions
-              template={template}
-              canUpdate={canUpdate}
-              onAssign={() => setBatchOpen(true)}
-            />
+            <TariffHeaderActions template={template} canUpdate={canUpdate} />
           ) : undefined,
         }}
       >
@@ -104,8 +100,6 @@ export function TariffDetailPage({ templateId }: { templateId: string }) {
             <TariffOperatorsSection
               template={template}
               canUpdate={canUpdate}
-              batchOpen={batchOpen}
-              onBatchOpenChange={setBatchOpen}
               onChangeTariff={() => setChangeOpen(true)}
             />
             <TariffVersionsSection template={template} />
@@ -127,11 +121,9 @@ export function TariffDetailPage({ templateId }: { templateId: string }) {
 function TariffHeaderActions({
   template,
   canUpdate,
-  onAssign,
 }: {
   template: CompensationTemplate;
   canUpdate: boolean;
-  onAssign: () => void;
 }) {
   const editable =
     !template.lockedForEdit && (template.status === "draft" || template.status === "active");
@@ -152,9 +144,11 @@ function TariffHeaderActions({
       {/* Borrador: «Activar» y el menú salen de las acciones de la tarifa. */}
       <CompensationTemplateActions template={template} navigateOnVersionCreate />
       {canUpdate && template.status === "active" ? (
-        <Button size="sm" onClick={onAssign}>
-          <Users aria-hidden className="mr-1.5 h-4 w-4" />
-          {copy.assign}
+        <Button size="sm" asChild>
+          <Link to={SETTLEMENTS_OPERATORS_PATH} data-testid="tariff-detail-assign-canonical">
+            <Users aria-hidden className="mr-1.5 h-4 w-4" />
+            {copy.assign}
+          </Link>
         </Button>
       ) : null}
     </div>
@@ -202,14 +196,10 @@ function TariffFormulaCard({ template }: { template: CompensationTemplate }) {
 function TariffOperatorsSection({
   template,
   canUpdate,
-  batchOpen,
-  onBatchOpenChange,
   onChangeTariff,
 }: {
   template: CompensationTemplate;
   canUpdate: boolean;
-  batchOpen: boolean;
-  onBatchOpenChange: (open: boolean) => void;
   onChangeTariff: () => void;
 }) {
   const hasOperators = template.activeAssignmentsCount + (template.scheduledAssignmentsCount ?? 0) > 0;
@@ -232,12 +222,7 @@ function TariffOperatorsSection({
         ) : null}
       </div>
       <TariffOperatorsTimeline operators={operators} templateId={template.id} />
-      <TemplateOperatorsPanel
-        template={template}
-        canUpdate={false}
-        batchOpen={batchOpen}
-        onBatchOpenChange={onBatchOpenChange}
-      />
+      <TemplateOperatorsPanel template={template} canUpdate={false} />
     </section>
   );
 }

@@ -3,13 +3,17 @@ import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
+import { Skeleton } from "@shared/ui/skeleton";
 import { cn } from "@shared/lib/utils/cn";
 import {
   COMPENSATION_TEMPLATES_PATH,
   compensationTemplateBuildPath,
+  compensationTemplateFichaPath,
 } from "@features/compensation/application/compensationRoutes";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
+import { OperatorAssignmentHistory } from "./OperatorAssignmentHistory";
 import { OperatorTariffTimeline } from "./OperatorTariffTimeline";
+import { useOperatorChangeFromHint } from "../hooks/useOperatorChangeFromHint";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import {
   formatOperatorAdvancesLabel,
@@ -17,6 +21,7 @@ import {
   formatOperatorTariffLabel,
   operatorPanelSubtitle,
 } from "../utils/operatorPaymentDisplay";
+import { formatPayDay } from "../utils/payRunFormat";
 
 const copy = settlementsCopy.operatorsList.panel;
 const listCopy = settlementsCopy.operatorsList;
@@ -83,14 +88,19 @@ interface OperatorPaymentReadinessPanelProps {
 }
 
 /**
- * Inspector de readiness (sin card anidada dentro del T1).
- * Cabecera alineada al body de la tabla en lg (`pt-9` ≈ thead h-9).
+ * Ficha canónica de tarifa del operador (D18 / D22 · CA-U1…U5).
+ * Above-the-fold: vigente, ritmo, «Se puede cambiar desde», CTA.
  */
 export function OperatorPaymentReadinessPanel({
   operator,
   canAssign,
   onAssignTariff,
 }: OperatorPaymentReadinessPanelProps) {
+  const changeHint = useOperatorChangeFromHint(operator?.employeeId, {
+    enabled: Boolean(operator),
+    preferredTemplateId: operator?.template?.id,
+  });
+
   if (!operator) {
     return (
       <aside
@@ -110,8 +120,9 @@ export function OperatorPaymentReadinessPanel({
   const employeeHref = `/employees/${operator.employeeId}`;
   const isNotPayable = operator.status === "template_not_payable";
   const isScheduled = operator.status === "template_scheduled";
+  const hasNoTariff = operator.status === "no_template" || !operator.template;
   const tariffState: StepState =
-    operator.status === "no_template"
+    hasNoTariff
       ? "todo"
       : operator.status === "dual_template" ||
           operator.status === "version_superseded" ||
@@ -120,23 +131,22 @@ export function OperatorPaymentReadinessPanel({
         ? "warn"
         : "ok";
   const salaryState: StepState = salary.amount ? "ok" : "warn";
-  /** Sin CLABE = warn (mismo tono que badge); destructive solo sin tarifa / bloqueo. */
   const accountState: StepState = operator.hasClabe ? "ok" : "warn";
-  /** Prohibido CTA «Asignar tarifa» cuando ya hay asignación no pagable / programada. */
-  const showAssignCta =
-    canAssign &&
-    tariffState !== "ok" &&
-    !isNotPayable &&
-    !isScheduled;
+
+  const showPrimaryCta = canAssign && !isNotPayable;
+  const primaryLabel = hasNoTariff ? listCopy.assignSingle : listCopy.changeTariff;
   const tariffsHref = operator.template
     ? compensationTemplateBuildPath(operator.template.id)
     : COMPENSATION_TEMPLATES_PATH;
+  const currentTariffHref = operator.template
+    ? compensationTemplateFichaPath(operator.template.id)
+    : null;
   const isDraftNotPayable =
     isNotPayable && operator.template?.payability === "draft";
 
   return (
     <aside
-      className="space-y-3 border-t px-4 py-4 lg:border-t-0 lg:pt-9"
+      className="space-y-4 border-t px-4 py-4 lg:border-t-0 lg:pt-9"
       data-testid="operators-readiness-panel"
     >
       <div>
@@ -145,6 +155,74 @@ export function OperatorPaymentReadinessPanel({
           {operatorPanelSubtitle(operator)}
         </p>
       </div>
+
+      {/* CA-U1 / CA-U3 / CA-U5 — above the fold */}
+      <section
+        className="space-y-2 rounded-md border border-border p-3"
+        data-testid="operators-panel-current-tariff"
+        aria-label={copy.currentTariff}
+      >
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {copy.currentTariff}
+        </p>
+        <p
+          className={cn("text-sm font-semibold", tariff.muted && "text-muted-foreground")}
+          data-testid="operators-panel-current-tariff-name"
+        >
+          {hasNoTariff ? copy.noTariffAssigned : tariff.title}
+        </p>
+        {tariff.subtitle ? (
+          <p className="text-[13px] text-muted-foreground">{tariff.subtitle}</p>
+        ) : null}
+        <p className="text-[13px] text-muted-foreground" data-testid="operators-panel-rhythm">
+          {copy.rhythmLabel}:{" "}
+          {salary.period ? copy.rhythmValue(salary.period) : copy.rhythmMissing}
+        </p>
+        {changeHint.isLoading ? (
+          <Skeleton className="h-4 w-48" data-testid="operators-panel-change-from-loading" />
+        ) : changeHint.suggestedFrom ? (
+          <p
+            className="text-[13px] font-medium"
+            data-testid="operators-panel-change-from"
+            title={copy.canChangeFromHint}
+          >
+            {copy.canChangeFrom(formatPayDay(changeHint.suggestedFrom))}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2 pt-1">
+          {isDraftNotPayable ? (
+            <p
+              className="w-full text-[13px] text-muted-foreground"
+              data-testid="operators-panel-draft-hint"
+            >
+              {copy.stepTariffDraftHint}
+            </p>
+          ) : null}
+          {isNotPayable ? (
+            <Button asChild size="sm" data-testid="operators-panel-go-tariffs">
+              <Link to={tariffsHref}>{copy.goToTariffs}</Link>
+            </Button>
+          ) : null}
+          {showPrimaryCta ? (
+            <Button
+              type="button"
+              size="sm"
+              data-testid="operators-panel-assign"
+              onClick={() => onAssignTariff(operator.employeeId)}
+            >
+              {primaryLabel}
+            </Button>
+          ) : null}
+          {currentTariffHref && !hasNoTariff ? (
+            <Button asChild variant="outline" size="sm" data-testid="operators-panel-open-tariff">
+              <Link to={currentTariffHref}>{listCopy.openCurrentTariff}</Link>
+            </Button>
+          ) : null}
+          <Button asChild variant="ghost" size="sm" data-testid="operators-panel-employees">
+            <Link to={employeeHref}>{listCopy.viewInEmployees}</Link>
+          </Button>
+        </div>
+      </section>
 
       <div className="flex flex-col gap-3.5">
         <div className="grid grid-cols-[28px_1fr] gap-3">
@@ -155,35 +233,6 @@ export function OperatorPaymentReadinessPanel({
               {tariff.muted ? copy.stepTariffEmpty : tariff.title}
               {tariff.subtitle ? ` · ${tariff.subtitle}` : ""}
             </div>
-            {isDraftNotPayable ? (
-              <p
-                className="mt-1 text-[13px] text-muted-foreground"
-                data-testid="operators-panel-draft-hint"
-              >
-                {copy.stepTariffDraftHint}
-              </p>
-            ) : null}
-            {isNotPayable ? (
-              <Button
-                asChild
-                size="sm"
-                className="mt-2"
-                data-testid="operators-panel-go-tariffs"
-              >
-                <Link to={tariffsHref}>{copy.goToTariffs}</Link>
-              </Button>
-            ) : null}
-            {showAssignCta ? (
-              <Button
-                type="button"
-                size="sm"
-                className="mt-2"
-                data-testid="operators-panel-assign"
-                onClick={() => onAssignTariff(operator.employeeId)}
-              >
-                {settlementsCopy.operatorsList.assignSingle}
-              </Button>
-            ) : null}
           </div>
         </div>
 
@@ -243,6 +292,7 @@ export function OperatorPaymentReadinessPanel({
       </div>
 
       <OperatorTariffTimeline employeeId={operator.employeeId} />
+      <OperatorAssignmentHistory employeeId={operator.employeeId} />
 
       {showAdvances ? (
         <p

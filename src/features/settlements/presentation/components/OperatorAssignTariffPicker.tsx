@@ -22,6 +22,7 @@ interface OperatorAssignTariffPickerProps {
 }
 
 /**
+ * @deprecated D19/CA-U6 — retirado de la UX. Mutación canónica: `ChangeTariffSheet`.
  * Paso previo a `TemplateAssignmentBatchSheet`: el sheet exige `templateId`.
  * Lista tarifas del scope «Vigentes» y delega el lote al sheet reutilizado.
  */

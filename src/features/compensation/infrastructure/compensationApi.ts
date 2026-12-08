@@ -8,6 +8,7 @@ import {
 } from "@shared/api";
 import type {
   ActivateCompensationTemplatePayload,
+  AssignmentSettlementUsage,
   BatchAssignmentPreview,
   BatchAssignmentResult,
   BatchTemplateAssignmentPayload,
@@ -30,6 +31,7 @@ import type {
 } from "../domain/entities";
 import {
   mapAssignmentFromApi,
+  mapAssignmentSettlementUsageFromApi,
   mapBatchPreviewFromApi,
   mapBatchResultFromApi,
   mapCorridorFromApi,
@@ -38,6 +40,7 @@ import {
   mapFrequentCityPairFromApi,
   mapTemplateEventFromApi,
   mapTemplateFromApi,
+  type ApiAssignmentSettlementUsageCamel,
   type ApiBatchAssignmentPreviewCamel,
   type ApiBatchAssignmentResultCamel,
   type ApiCompensationTemplateCamel,
@@ -477,6 +480,26 @@ export const compensationApi = {
     );
     const { data } = mapSingleResponse(response);
     return mapAssignmentFromApi(data);
+  },
+
+  /** CA-U4: pagos que referencian la asignación. */
+  listAssignmentSettlements: async (
+    id: string,
+    params: { page?: number; pageSize?: number } = {},
+  ): Promise<{ data: AssignmentSettlementUsage[]; pagination: Pagination }> => {
+    const response = await apiClient.get<
+      ApiPaginatedResponse<ApiAssignmentSettlementUsageCamel>
+    >(`${BASE}/template-assignments/${id}/settlements`, {
+      params: {
+        page: params.page ?? 1,
+        page_size: params.pageSize ?? 20,
+      },
+    });
+    const mapped = mapPaginatedResponse(response);
+    return {
+      data: mapped.data.map((row) => mapAssignmentSettlementUsageFromApi(row)),
+      pagination: mapped.pagination,
+    };
   },
 
   deleteAssignment: async (id: string): Promise<void> => {

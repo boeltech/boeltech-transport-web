@@ -21,6 +21,7 @@ import {
 } from "../domain/enums";
 import type {
   AssignmentBlockingSettlement,
+  AssignmentSettlementUsage,
   BatchAssignmentConflict,
   BatchAssignmentPlannedClosure,
   BatchAssignmentPreview,
@@ -160,8 +161,23 @@ export interface ApiTemplateAssignmentRaw {
   assigned_by?: string | null;
   reason?: string | null;
   is_used_in_settlement?: boolean;
+  settlements_count?: number;
   created_at?: string;
   updated_at?: string;
+}
+
+/** CA-U4 nested settlements under an assignment. */
+export interface ApiAssignmentSettlementUsageRaw {
+  id: string;
+  settlement_number: string;
+  period_start: string;
+  period_end: string;
+  status: string;
+  settlement_kind: string;
+  net_amount: number | string;
+  currency: string;
+  disbursed_at: string | null;
+  created_at?: string;
 }
 
 export interface ApiAssignmentBlockingSettlementRaw {
@@ -441,8 +457,28 @@ export function mapAssignment(raw: ApiTemplateAssignmentRaw): TemplateAssignment
     assignedBy: raw.assigned_by ?? null,
     reason: raw.reason ?? null,
     isUsedInSettlement: raw.is_used_in_settlement,
+    ...(raw.settlements_count !== undefined
+      ? { settlementsCount: Number(raw.settlements_count) }
+      : {}),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
+  };
+}
+
+export function mapAssignmentSettlementUsage(
+  raw: ApiAssignmentSettlementUsageRaw,
+): AssignmentSettlementUsage {
+  return {
+    id: raw.id,
+    settlementNumber: raw.settlement_number,
+    periodStart: raw.period_start,
+    periodEnd: raw.period_end,
+    status: raw.status,
+    settlementKind: raw.settlement_kind,
+    netAmount: Number(raw.net_amount),
+    currency: raw.currency,
+    disbursedAt: raw.disbursed_at,
+    createdAt: raw.created_at,
   };
 }
 
@@ -606,8 +642,22 @@ export interface ApiTemplateAssignmentCamel {
   assignedBy?: string | null;
   reason?: string | null;
   isUsedInSettlement?: boolean;
+  settlementsCount?: number;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface ApiAssignmentSettlementUsageCamel {
+  id: string;
+  settlementNumber: string;
+  periodStart: string;
+  periodEnd: string;
+  status: string;
+  settlementKind: string;
+  netAmount: number | string;
+  currency: string;
+  disbursedAt: string | null;
+  createdAt?: string;
 }
 
 export interface ApiAssignmentBlockingSettlementCamel {
@@ -851,8 +901,28 @@ export function mapAssignmentFromApi(raw: ApiTemplateAssignmentCamel): TemplateA
     assignedBy: raw.assignedBy ?? null,
     reason: raw.reason ?? null,
     isUsedInSettlement: raw.isUsedInSettlement,
+    ...(raw.settlementsCount !== undefined
+      ? { settlementsCount: Number(raw.settlementsCount) }
+      : {}),
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
+  };
+}
+
+export function mapAssignmentSettlementUsageFromApi(
+  raw: ApiAssignmentSettlementUsageCamel,
+): AssignmentSettlementUsage {
+  return {
+    id: raw.id,
+    settlementNumber: raw.settlementNumber,
+    periodStart: raw.periodStart,
+    periodEnd: raw.periodEnd,
+    status: raw.status,
+    settlementKind: raw.settlementKind,
+    netAmount: Number(raw.netAmount),
+    currency: raw.currency,
+    disbursedAt: raw.disbursedAt,
+    createdAt: raw.createdAt,
   };
 }
 

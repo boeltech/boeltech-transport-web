@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Users } from "lucide-react";
 import { ListPageShell } from "@shared/ui/page-shells";
 import { Button } from "@shared/ui/button";
 import { DetailAlertCard } from "@shared/ui/data-display";
 import { usePermissions } from "@shared/permissions";
 import { useListingFilters, useToast } from "@shared/hooks";
-import { TemplateAssignmentBatchSheet } from "@features/compensation/presentation";
+import { ChangeTariffSheet } from "@features/compensation/presentation";
 import {
   useOperatorPaymentReadiness,
 } from "../../application/hooks";
@@ -14,7 +15,6 @@ import type { OperatorPaymentReadiness } from "../../domain/entities";
 import { OperatorPaymentsAttentionChips } from "../components/OperatorPaymentsAttentionChips";
 import { OperatorPaymentsTable } from "../components/OperatorPaymentsTable";
 import { OperatorPaymentReadinessPanel } from "../components/OperatorPaymentReadinessPanel";
-import { OperatorAssignTariffPicker } from "../components/OperatorAssignTariffPicker";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { sortOperatorsByAttentionPriority } from "../utils/operatorPaymentSort";
 import { useOperatorPaySchedule } from "../hooks/useOperatorPaySchedule";
@@ -23,13 +23,14 @@ const copy = settlementsCopy.operatorsList;
 const PAGE_SIZE = 25;
 
 /**
- * List Operadores + panel readiness 3 pasos (F3 / PRD CA F3.1–F3.5).
- * HB-T5: solo `hasClabe` — nunca CLABE completa.
+ * Operadores — superficie canónica de asignación (D18 / CA-U).
+ * Mutación única: ChangeTariffSheet (D19). Sin BatchSheet ni picker previo.
  */
 export function OperatorPaymentsOperatorsPage() {
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
   const canAssign = hasPermission("settlements", "update");
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const filters = useListingFilters({
     filters: {},
@@ -38,9 +39,9 @@ export function OperatorPaymentsOperatorsPage() {
   const [attention, setAttention] =
     useState<OperatorPaymentAttentionFilter | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [batchTemplateId, setBatchTemplateId] = useState<string | null>(null);
-  const [batchEmployeeIds, setBatchEmployeeIds] = useState<string[]>([]);
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [changeEmployeeIds, setChangeEmployeeIds] = useState<string[]>([]);
+  const [changeMode, setChangeMode] = useState<"assign" | "change">("assign");
   const paySchedule = useOperatorPaySchedule();
 
   const attentionProbe = useOperatorPaymentReadiness({
@@ -118,6 +119,33 @@ export function OperatorPaymentsOperatorsPage() {
     return filteredOperators.find((row) => row.employeeId === selectedId) ?? null;
   }, [filteredOperators, selectedId]);
 
+  /** Deep-link D20/D21: ?employee= / ?assign= abre el Sheet canónico. */
+  useEffect(() => {
+    if (!canAssign) return;
+    const raw =
+      searchParams.get("employee")?.trim() ||
+      searchParams.get("assign")?.trim() ||
+      "";
+    if (!raw) return;
+    const ids = raw.split(",").map((id) => id.trim()).filter(Boolean);
+    if (ids.length === 0) return;
+    const first = ids[0]!;
+    setSelectedId(first);
+    setChangeEmployeeIds(ids);
+    const target = filteredOperators.find((row) => row.employeeId === first);
+    setChangeMode(!target || target.status === "no_template" || !target.template ? "assign" : "change");
+    setChangeOpen(true);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("employee");
+        next.delete("assign");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [canAssign, searchParams, setSearchParams, filteredOperators]);
+
   const showLoadError = listQuery.isError && !listQuery.isLoading && attention !== null;
   const isBootstrapping = attention === null;
 
@@ -139,23 +167,42 @@ export function OperatorPaymentsOperatorsPage() {
     toast({ title: settlementsCopy.toasts.dataRefreshed, variant: "success" });
   }, [listQuery, countAll, countReady, countAttention, toast]);
 
-  const openBatchAssign = useCallback((employeeIds: string[] = []) => {
-    setBatchEmployeeIds(employeeIds);
-    setPickerOpen(true);
-  }, []);
+  const openChangeTariff = useCallback(
+    (employeeIds: string[] = []) => {
+      const ids =
+        employeeIds.length > 0
+          ? employeeIds
+          : selectedId
+            ? [selectedId]
+            : [];
+      if (ids.length === 0) return;
+      const first = filteredOperators.find((row) => row.employeeId === ids[0]);
+      const assignMode =
+        ids.length > 1 ||
+        !first ||
+        first.status === "no_template" ||
+        !first.template;
+      setChangeEmployeeIds(ids);
+      setChangeMode(assignMode ? "assign" : "change");
+      setChangeOpen(true);
+    },
+    [filteredOperators, selectedId],
+  );
 
-  const handlePickTemplate = useCallback((templateId: string) => {
-    setBatchTemplateId(templateId);
-  }, []);
-
-  const handleBatchSuccess = useCallback(() => {
-    setBatchTemplateId(null);
-    setBatchEmployeeIds([]);
+  const handleChangeSuccess = useCallback(() => {
+    setChangeEmployeeIds([]);
     void listQuery.refetch();
     void countAll.refetch();
     void countReady.refetch();
     void countAttention.refetch();
   }, [listQuery, countAll, countReady, countAttention]);
+
+  const changeOperators = useMemo(() => {
+    return changeEmployeeIds.map((id) => {
+      const row = filteredOperators.find((o) => o.employeeId === id);
+      return { employeeId: id, fullName: row?.fullName ?? null };
+    });
+  }, [changeEmployeeIds, filteredOperators]);
 
   const chipCounts = useMemo(
     () => ({
@@ -190,7 +237,7 @@ export function OperatorPaymentsOperatorsPage() {
           canAssign
             ? {
                 label: copy.assignBatch,
-                onClick: () => openBatchAssign([]),
+                onClick: () => openChangeTariff(selectedId ? [selectedId] : []),
                 icon: <Users className="mr-2 h-4 w-4" />,
               }
             : undefined
@@ -259,7 +306,7 @@ export function OperatorPaymentsOperatorsPage() {
               <OperatorPaymentReadinessPanel
                 operator={selectedOperator}
                 canAssign={canAssign}
-                onAssignTariff={(employeeId) => openBatchAssign([employeeId])}
+                onAssignTariff={(employeeId) => openChangeTariff([employeeId])}
               />
             </div>
           )
@@ -267,28 +314,16 @@ export function OperatorPaymentsOperatorsPage() {
       />
 
       {canAssign ? (
-        <>
-          <OperatorAssignTariffPicker
-            open={pickerOpen}
-            onOpenChange={setPickerOpen}
-            onPick={handlePickTemplate}
-          />
-          {batchTemplateId ? (
-            <TemplateAssignmentBatchSheet
-              open
-              onOpenChange={(open) => {
-                if (!open) {
-                  setBatchTemplateId(null);
-                  setBatchEmployeeIds([]);
-                }
-              }}
-              templateId={batchTemplateId}
-              initialEmployeeIds={batchEmployeeIds}
-              onAssignmentsCreated={handleBatchSuccess}
-              onSuccess={handleBatchSuccess}
-            />
-          ) : null}
-        </>
+        <ChangeTariffSheet
+          open={changeOpen}
+          onOpenChange={(open) => {
+            setChangeOpen(open);
+            if (!open) setChangeEmployeeIds([]);
+          }}
+          operators={changeOperators}
+          mode={changeMode}
+          onDone={handleChangeSuccess}
+        />
       ) : null}
     </>
   );

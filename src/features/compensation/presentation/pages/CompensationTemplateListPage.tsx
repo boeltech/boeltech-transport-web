@@ -16,6 +16,7 @@ import { BranchStatus, useBranches } from "@features/branches";
 import { usePermissions } from "@shared/permissions";
 import { useListingFilters, useMediaQuery, useToast } from "@shared/hooks";
 import { formatDate } from "@shared/utils/dateUtils";
+import { SETTLEMENTS_OPERATORS_PATH } from "@features/settlements/application/settlementsRoutes";
 import {
   useCompensationTemplate,
   useCompensationTemplates,
@@ -78,6 +79,9 @@ export function CompensationTemplateListPage() {
   const paymentPeriodStart = searchParams.get("periodStart")?.trim() || undefined;
   const paymentPeriodEnd = searchParams.get("periodEnd")?.trim() || undefined;
   const redirectToRoutes = listTab === "routes";
+  /** D21: `?assign=` deja de ser hogar — redirige a Operadores (Sheet canónico). */
+  const assignDeepLinkIds = parseAssignEmployeeIds(assignRaw);
+  const redirectAssignToOperators = assignDeepLinkIds.length > 0;
   const focusAssignmentId =
     searchParams.get(TEMPLATE_OPERATORS_PARAMS.focus)?.trim() || undefined;
   const returnTemplateId =
@@ -252,21 +256,22 @@ export function CompensationTemplateListPage() {
 
   const openOperators = useCallback(
     (templateId: string, assignId?: string) => {
+      /** D21: asignar desde lista → Operadores (Sheet canónico), no BatchSheet. */
+      if (assignId) {
+        navigate(`${SETTLEMENTS_OPERATORS_PATH}?employee=${encodeURIComponent(assignId)}`);
+        return;
+      }
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
           next.set("operators", templateId);
-          if (assignId) {
-            next.set("assign", assignId);
-          } else {
-            next.delete("assign");
-          }
+          next.delete("assign");
           return next;
         },
         { replace: true },
       );
     },
-    [setSearchParams],
+    [navigate, setSearchParams],
   );
 
   const closeOperators = useCallback(() => {
@@ -360,6 +365,15 @@ export function CompensationTemplateListPage() {
         employeeName,
       )
     : hubCopy.employeeAssignBanner.description;
+
+  if (redirectAssignToOperators) {
+    return (
+      <Navigate
+        to={`${SETTLEMENTS_OPERATORS_PATH}?employee=${assignDeepLinkIds.join(",")}`}
+        replace
+      />
+    );
+  }
 
   if (redirectToRoutes) {
     return <Navigate to={COMPENSATION_CORRIDORS_HREF} replace />;
