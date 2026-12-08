@@ -635,7 +635,7 @@ describe("InvoiceDetailPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("A-73 requesting: Qué sigue · Reintentar cancelación (toolbar mock)", () => {
+  it("A-73 requesting without reclaim: Qué sigue no abre el diálogo", () => {
     mockUseRole.mockReturnValue("manager");
     mockHasPermission.mockImplementation(
       (_module?: string, action?: string) =>
@@ -664,10 +664,59 @@ describe("InvoiceDetailPage", () => {
       screen.getByText(invoicingCopy.detail.whatNext.resumeCancelTitle),
     ).toBeInTheDocument();
     expect(
+      screen.getByText(invoicingCopy.detail.whatNext.resumeCancelBody),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.whatNext.resumeCancelCta,
+      }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("invoice-actions")).toHaveAttribute(
+      "data-open-resume-cancel",
+      "0",
+    );
+  });
+
+  it("requesting with reclaim: Qué sigue abre el resume", async () => {
+    mockUseRole.mockReturnValue("manager");
+    mockHasPermission.mockImplementation(
+      (_module?: string, action?: string) =>
+        action === "execute" || action === "read",
+    );
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        status: "stamped",
+        satCancellationStatus: "requesting",
+        cancellationReclaimAllowed: true,
+        satCancellationAttemptCode: "708",
+        activeReplacement: {
+          id: "inv-59",
+          serie: "A",
+          folio: 59,
+          cfdiUuid: null,
+        },
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+
+    renderPage();
+
+    expect(
+      screen.getByText(
+        invoicingCopy.detail.substitute.cancelFailedNoSatConnection,
+      ),
+    ).toBeInTheDocument();
+    const actions = screen.getByTestId("invoice-actions");
+    expect(actions).toHaveAttribute("data-open-resume-cancel", "0");
+    await userEvent.setup().click(
       screen.getByRole("button", {
         name: invoicingCopy.detail.whatNext.resumeCancelCta,
       }),
-    ).toBeInTheDocument();
+    );
+    expect(actions).toHaveAttribute("data-open-resume-cancel", "1");
   });
 
   it("A-55: orients to original and does not show mid-trip Sustituir", () => {

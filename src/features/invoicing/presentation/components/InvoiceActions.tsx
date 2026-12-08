@@ -393,8 +393,9 @@ export function InvoiceActions({
   const elevateResumeCancelPrimary =
     variant === "buttons" && canShowResumeCancel;
 
-  const isResumeCancelRequesting =
-    fullInvoice?.satCancellationStatus === "requesting";
+  const isResumeCancelBlocked =
+    fullInvoice?.satCancellationStatus === "requesting" &&
+    fullInvoice.cancellationReclaimAllowed !== true;
   const resumeCancelCtaLabel = hintCopy.substitutionCancelPendingCta;
 
   /** Q35 / fase B: deshabilitar Registrar cobro en Más (salvo path Sustituir). */
@@ -524,14 +525,14 @@ export function InvoiceActions({
       return;
     }
     lastOpenResumeCancelKeyRef.current = openResumeCancelRequestKey;
-    if (canShowResumeCancel && !isResumeCancelRequesting) {
+    if (canShowResumeCancel && !isResumeCancelBlocked) {
       setResumeCancelDialogOpen(true);
     }
   }, [
     variant,
     openResumeCancelRequestKey,
     canShowResumeCancel,
-    isResumeCancelRequesting,
+    isResumeCancelBlocked,
   ]);
 
   useEffect(() => {
@@ -854,7 +855,7 @@ export function InvoiceActions({
         ) : null}
 
         {elevateResumeCancelPrimary && fullInvoice ? (
-          isResumeCancelRequesting ? (
+          isResumeCancelBlocked ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="inline-flex">

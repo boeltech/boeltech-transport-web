@@ -66,6 +66,15 @@ import {
 
 const copy = invoicingCopy.detail.substitute;
 
+function substitutionCancelFailedDescription(
+  pacCode: unknown,
+  uuid: string | null,
+): string {
+  if (pacCode === "207") return copy.cancelFailedFolioNotAccepted(uuid);
+  if (pacCode === "708") return copy.cancelFailedNoSatConnection;
+  return copy.cancelFailedDescription(uuid);
+}
+
 interface Props {
   invoice: Invoice;
   open: boolean;
@@ -216,7 +225,9 @@ function SubstituteInvoiceSheetForm({
             : null;
         setCancelFailedRecovery({ uuid });
         setErrorAlertTitle(copy.cancelFailedTitle);
-        showOverlayError(copy.cancelFailedDescription(uuid));
+        showOverlayError(
+          substitutionCancelFailedDescription(err.details?.pac_code, uuid),
+        );
         void queryClient.invalidateQueries({
           queryKey: invoiceQueryKeys.detail(invoice.id),
         });

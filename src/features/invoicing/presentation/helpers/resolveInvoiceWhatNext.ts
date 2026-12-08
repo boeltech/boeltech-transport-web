@@ -206,13 +206,22 @@ export function resolveInvoiceWhatNext(
     invoice.status === "stamped"
   ) {
     const owns = input.canAdminManagerFiscal;
+    const requesting = invoice.satCancellationStatus === "requesting";
+    const reclaimAllowed = invoice.cancellationReclaimAllowed === true;
+    const canResume = owns && !(requesting && !reclaimAllowed);
+    const showConnectionBody =
+      requesting &&
+      reclaimAllowed &&
+      invoice.satCancellationAttemptCode === "708";
     return {
       kind: "resume_substitution_cancel",
       tone: "warning",
       title: copy.resumeCancelTitle,
-      body: copy.resumeCancelBody,
-      action: owns ? "resume_cancel" : "none",
-      ctaLabel: owns ? copy.resumeCancelCta : null,
+      body: showConnectionBody
+        ? invoicingCopy.detail.substitute.cancelFailedNoSatConnection
+        : copy.resumeCancelBody,
+      action: canResume ? "resume_cancel" : "none",
+      ctaLabel: canResume ? copy.resumeCancelCta : null,
       ownerHint: owns ? null : copy.ownerHintAdminManager,
     };
   }

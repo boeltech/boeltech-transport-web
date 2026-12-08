@@ -223,7 +223,10 @@ function buildInvoice(overrides: Partial<Invoice> = {}): Invoice {
   };
 }
 
-function renderActions(invoice: Invoice) {
+function renderActions(
+  invoice: Invoice,
+  options?: { openResumeCancelRequestKey?: number },
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -239,6 +242,7 @@ function renderActions(invoice: Invoice) {
             invoiceFolio={invoice.folio}
             invoiceStatus={invoice.status}
             fullInvoice={invoice}
+            openResumeCancelRequestKey={options?.openResumeCancelRequestKey}
           />
         </MemoryRouter>
       </TooltipProvider>
@@ -564,7 +568,7 @@ describe("InvoiceActions RBAC execute/delete", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("disables reclaim CTA when satCancellationStatus is requesting", () => {
+  it("disables reclaim CTA when requesting and reclaim is absent or false", () => {
     mockHasPermission.mockImplementation(
       (_module: string, action: string) =>
         action === "execute" || action === "read",
@@ -572,23 +576,96 @@ describe("InvoiceActions RBAC execute/delete", () => {
     mockUseRole.mockReturnValue("manager");
     mockUseTrip.mockReturnValue({ data: undefined });
 
+    const replacement = {
+      id: "inv-59",
+      serie: "A",
+      folio: 59,
+      cfdiUuid: null,
+    };
+
+    const { unmount } = renderActions(
+      buildInvoice({
+        status: "stamped",
+        satCancellationStatus: "requesting",
+        activeReplacement: replacement,
+      }),
+      { openResumeCancelRequestKey: 1 },
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: invoicingCopy.detail.hint.substitutionCancelPendingRequestingHelper,
+      }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("dialog", {
+        name: "Reintentar cancelación del original",
+      }),
+    ).not.toBeInTheDocument();
+    unmount();
+
     renderActions(
       buildInvoice({
         status: "stamped",
         satCancellationStatus: "requesting",
-        activeReplacement: {
-          id: "inv-59",
-          serie: "A",
-          folio: 59,
-          cfdiUuid: null,
-        },
+        cancellationReclaimAllowed: false,
+        activeReplacement: replacement,
       }),
+      { openResumeCancelRequestKey: 1 },
     );
 
-    const resumePrimary = screen.getByRole("button", {
-      name: invoicingCopy.detail.hint.substitutionCancelPendingRequestingHelper,
+    expect(
+      screen.getByRole("button", {
+        name: invoicingCopy.detail.hint.substitutionCancelPendingRequestingHelper,
+      }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("dialog", {
+        name: "Reintentar cancelación del original",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("enables reclaim CTA and opens the dialog when requesting and reclaim is allowed", async () => {
+    mockHasPermission.mockImplementation(
+      (_module: string, action: string) =>
+        action === "execute" || action === "read",
+    );
+    mockUseRole.mockReturnValue("manager");
+    mockUseTrip.mockReturnValue({ data: undefined });
+
+    const invoice = buildInvoice({
+      status: "stamped",
+      satCancellationStatus: "requesting",
+      cancellationReclaimAllowed: true,
+      satCancellationAttemptCode: "708",
+      activeReplacement: {
+        id: "inv-59",
+        serie: "A",
+        folio: 59,
+        cfdiUuid: null,
+      },
     });
-    expect(resumePrimary).toBeDisabled();
+
+    const { unmount } = renderActions(invoice);
+    const resumePrimary = screen.getByRole("button", {
+      name: invoicingCopy.detail.hint.substitutionCancelPendingCta,
+    });
+    expect(resumePrimary).toBeEnabled();
+    await userEvent.setup().click(resumePrimary);
+    expect(
+      await screen.findByRole("dialog", {
+        name: "Reintentar cancelación del original",
+      }),
+    ).toBeInTheDocument();
+    unmount();
+
+    renderActions(invoice, { openResumeCancelRequestKey: 1 });
+    expect(
+      screen.getByRole("dialog", {
+        name: "Reintentar cancelación del original",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("elevates Cancelar (not Sustituir) when linked trip is cancelled + fiscal attention", async () => {

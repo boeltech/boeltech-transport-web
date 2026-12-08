@@ -412,6 +412,29 @@ describe("invoicing mappers can_cancel_invoice", () => {
       mapInvoice({ ...baseRaw, active_replacement: null }).activeReplacement,
     ).toBeNull();
   });
+
+  it("mapInvoice maps sat cancellation reclaim fields and treats them as blocked when absent", () => {
+    const omitted = mapInvoice(baseRaw);
+    expect(omitted.satCancellationAttemptCode).toBeNull();
+    expect(omitted.cancellationReclaimAllowed).toBe(false);
+
+    const marked = mapInvoice({
+      ...baseRaw,
+      sat_cancellation_status: "requesting",
+      sat_cancellation_attempt_code: "708",
+      cancellation_reclaim_allowed: true,
+    });
+    expect(marked.satCancellationAttemptCode).toBe("708");
+    expect(marked.cancellationReclaimAllowed).toBe(true);
+
+    const blocked = mapInvoice({
+      ...baseRaw,
+      sat_cancellation_attempt_code: "",
+      cancellation_reclaim_allowed: false,
+    });
+    expect(blocked.satCancellationAttemptCode).toBeNull();
+    expect(blocked.cancellationReclaimAllowed).toBe(false);
+  });
 });
 
 describe("invoicing mappers dispatch_sent_at", () => {

@@ -238,6 +238,79 @@ describe("SubstituteInvoiceSheet", () => {
     ).toBeDisabled();
   });
 
+  it("shows the folio message for pac_code 207 and keeps the resume CTA", () => {
+    const substituteCopy = invoicingCopy.detail.substitute;
+    const uuid = "2323ceed-6560-57a1-9587-9a658dc2f68d";
+    renderSheet();
+
+    act(() => {
+      substituteOpts?.onError?.(
+        new ApiError("cancel failed", 502, "SUBSTITUTION_CANCEL_FAILED", {
+          replacement_cfdi_uuid: uuid,
+          pac_code: "207",
+        }),
+      );
+    });
+
+    expect(
+      screen.getByText(substituteCopy.cancelFailedFolioNotAccepted(uuid)),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(substituteCopy.cancelFailedNoSatConnection),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: substituteCopy.resumeCancel }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Sustituir factura$/i }),
+    ).toBeDisabled();
+  });
+
+  it("omits the UUID parenthesis on pac_code 207 when the folio is missing", () => {
+    const substituteCopy = invoicingCopy.detail.substitute;
+    renderSheet();
+
+    act(() => {
+      substituteOpts?.onError?.(
+        new ApiError("cancel failed", 502, "SUBSTITUTION_CANCEL_FAILED", {
+          pac_code: "207",
+        }),
+      );
+    });
+
+    expect(
+      screen.getByText(substituteCopy.cancelFailedFolioNotAccepted(null)),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/\(UUID/)).not.toBeInTheDocument();
+  });
+
+  it("shows the connection message for pac_code 708 and keeps the resume CTA", () => {
+    const substituteCopy = invoicingCopy.detail.substitute;
+    renderSheet();
+
+    act(() => {
+      substituteOpts?.onError?.(
+        new ApiError("cancel failed", 502, "SUBSTITUTION_CANCEL_FAILED", {
+          replacement_cfdi_uuid: "2323ceed-6560-57a1-9587-9a658dc2f68d",
+          pac_code: "708",
+        }),
+      );
+    });
+
+    expect(
+      screen.getByText(substituteCopy.cancelFailedNoSatConnection),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/no aceptó el folio/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: substituteCopy.resumeCancel }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Sustituir factura$/i }),
+    ).toBeDisabled();
+  });
+
   it("renders operative header, intro and confirm without SAT codes in subtitle", () => {
     renderSheet();
 

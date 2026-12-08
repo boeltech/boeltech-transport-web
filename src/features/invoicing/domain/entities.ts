@@ -184,6 +184,16 @@ export interface Invoice {
   readonly satCancellationStatus: string;
   readonly satCancellationMessage: string | null;
   readonly satCancellationUpdatedAt: string | null;
+  /**
+   * Código del último SOAP de cancelación ya terminado (`708`).
+   * Ausente o null en el resto de los casos.
+   */
+  readonly satCancellationAttemptCode?: string | null;
+  /**
+   * `true` solo si el detalle permite reintentar la cancelación en `requesting`.
+   * Ausente o `false` deja el CTA deshabilitado.
+   */
+  readonly cancellationReclaimAllowed?: boolean;
   readonly pacProvider: string | null;
   readonly xmlContent: string | null;
   readonly hasStampedXml: boolean;

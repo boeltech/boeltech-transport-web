@@ -1109,6 +1109,14 @@ export const invoicingCopy = {
         uuid
           ? `La nueva factura ya tiene UUID ${uuid}. No vuelvas a Sustituir: usa «Reintentar cancelación del original».`
           : "La nueva factura ya se timbró. No vuelvas a Sustituir: usa «Reintentar cancelación del original».",
+      /** Sheet · `pac_code` 207 (folio de sustitución no aceptado). */
+      cancelFailedFolioNotAccepted: (uuid: string | null) =>
+        uuid
+          ? `El SAT no aceptó el folio de la sustituta (UUID ${uuid}). Espera un momento y usa «Reintentar cancelación del original». No emitas otra factura.`
+          : "El SAT no aceptó el folio de la sustituta. Espera un momento y usa «Reintentar cancelación del original». No emitas otra factura.",
+      /** Sheet · `pac_code` 708 y «Qué sigue» cuando el intento terminó en 708. */
+      cancelFailedNoSatConnection:
+        "No hubo conexión con el SAT. La sustituta ya está timbrada. Reintenta la cancelación del original. No asumas que quedó cancelada y no emitas otra factura.",
       resumeCancel: "Reintentar cancelación del original",
       resumeCancelProcessing: "Reintentando cancelación…",
       resumeCancelProcessingUpdate: "Actualizando estado…",

@@ -140,6 +140,8 @@ interface ApiInvoice {
   sat_cancellation_status: string;
   sat_cancellation_message: string | null;
   sat_cancellation_updated_at: string | null;
+  sat_cancellation_attempt_code?: string | null;
+  cancellation_reclaim_allowed?: boolean;
   pac_provider: string | null;
   xml_content: string | null;
   has_stamped_xml?: boolean;
@@ -541,6 +543,12 @@ export function mapInvoice(raw: unknown): Invoice {
     satCancellationStatus: invoice.sat_cancellation_status ?? "none",
     satCancellationMessage: invoice.sat_cancellation_message,
     satCancellationUpdatedAt: invoice.sat_cancellation_updated_at,
+    satCancellationAttemptCode:
+      typeof invoice.sat_cancellation_attempt_code === "string" &&
+      invoice.sat_cancellation_attempt_code.length > 0
+        ? invoice.sat_cancellation_attempt_code
+        : null,
+    cancellationReclaimAllowed: invoice.cancellation_reclaim_allowed === true,
     pacProvider: invoice.pac_provider,
     xmlContent: null,
     hasStampedXml:

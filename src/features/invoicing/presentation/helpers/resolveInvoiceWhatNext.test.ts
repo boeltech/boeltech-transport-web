@@ -113,6 +113,74 @@ describe("resolveInvoiceWhatNext", () => {
     expect(next.ctaLabel).toMatch(/PAC/i);
   });
 
+  it("keeps consult SAT for pending_receiver even with a reclaim flag", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      showSubstitutionCancelPendingOriginal: true,
+      invoice: baseInvoice({
+        status: "cancellation_pending",
+        satCancellationStatus: "pending_receiver",
+        cancellationCode: "01",
+        cancellationReclaimAllowed: true,
+        satCancellationAttemptCode: "708",
+      }),
+    });
+    expect(next.kind).toBe("consult_sat");
+    expect(next.action).toBe("consult_sat");
+    expect(next.ctaLabel).toBe(invoicingCopy.detail.whatNext.consultSatCta);
+  });
+
+  it("blocks Qué sigue resume while requesting without reclaim", () => {
+    for (const cancellationReclaimAllowed of [undefined, false] as const) {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        showSubstitutionCancelPendingOriginal: true,
+        invoice: baseInvoice({
+          status: "stamped",
+          satCancellationStatus: "requesting",
+          cancellationReclaimAllowed,
+        }),
+      });
+      expect(next.kind).toBe("resume_substitution_cancel");
+      expect(next.action).toBe("none");
+      expect(next.ctaLabel).toBeNull();
+      expect(next.body).toBe(invoicingCopy.detail.whatNext.resumeCancelBody);
+    }
+  });
+
+  it("opens Qué sigue resume when requesting and reclaim is allowed", () => {
+    const staleLease = resolveInvoiceWhatNext({
+      ...staff,
+      showSubstitutionCancelPendingOriginal: true,
+      invoice: baseInvoice({
+        status: "stamped",
+        satCancellationStatus: "requesting",
+        cancellationReclaimAllowed: true,
+        satCancellationAttemptCode: null,
+      }),
+    });
+    expect(staleLease.action).toBe("resume_cancel");
+    expect(staleLease.ctaLabel).toBe(
+      invoicingCopy.detail.whatNext.resumeCancelCta,
+    );
+    expect(staleLease.body).toBe(invoicingCopy.detail.whatNext.resumeCancelBody);
+
+    const finished708 = resolveInvoiceWhatNext({
+      ...staff,
+      showSubstitutionCancelPendingOriginal: true,
+      invoice: baseInvoice({
+        status: "stamped",
+        satCancellationStatus: "requesting",
+        cancellationReclaimAllowed: true,
+        satCancellationAttemptCode: "708",
+      }),
+    });
+    expect(finished708.action).toBe("resume_cancel");
+    expect(finished708.body).toBe(
+      invoicingCopy.detail.substitute.cancelFailedNoSatConnection,
+    );
+  });
+
   it("uses consult_sat for cancellation_pending (X7)", () => {
     const next = resolveInvoiceWhatNext({
       ...staff,
