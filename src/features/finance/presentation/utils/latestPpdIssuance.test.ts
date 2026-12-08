@@ -33,6 +33,15 @@ describe("latestPpdIssuance", () => {
     ).toEqual({ day: "2026-11-20", label: "A-70" });
   });
 
+  it("ignores substitutes: the API compares against the original (Q5)", () => {
+    expect(
+      latestPpdIssuance([
+        inv(70, "2026-11-20T18:00:00.000Z"),
+        { ...inv(91, "2026-12-10T18:00:00.000Z"), parentInvoiceId: "orig-1" },
+      ]),
+    ).toEqual({ day: "2026-11-20", label: "A-70" });
+  });
+
   it("returns null without PPD or valid dates", () => {
     expect(latestPpdIssuance([])).toBeNull();
     expect(latestPpdIssuance([inv(1, "", "PPD")])).toBeNull();

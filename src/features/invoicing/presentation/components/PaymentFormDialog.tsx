@@ -133,7 +133,11 @@ function PaymentFormDialogInner({ invoice, onOpenChange }: Omit<Props, "open">) 
   const isNonMxnPpd = isPpd && invoiceCurrency !== "MXN";
   const canSubmitPayment = hasPendingBalance && !isNonMxnPpd;
   /** PPD: el cobro no puede ser anterior al día de emisión (CDMX). */
-  const issuedDay = isPpd ? getInvoiceIssuedDayMexico(invoice.issuedAt) : null;
+  // Q5 = A: en una sustituta el mínimo es la emisión del original (lo valida la API).
+  const issuedDay =
+    isPpd && !invoice.parentInvoiceId
+      ? getInvoiceIssuedDayMexico(invoice.issuedAt)
+      : null;
   const clientName = invoice.receiverName?.trim() || "—";
 
   const form = useForm<FormValues, unknown, FormValues>({

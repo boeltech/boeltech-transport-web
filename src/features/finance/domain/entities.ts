@@ -376,6 +376,8 @@ export interface FinanceInvoiceListItem {
   /** Cliente comercial del listado (`client_id`); portal usa para invoice-payments. */
   readonly clientId: string | null;
   readonly issuedAt: string;
+  /** Origen de sustitución (relación 04), si la API lo manda. */
+  readonly parentInvoiceId?: string | null;
   /** R3 — vencimiento calendario (`YYYY-MM-DD`); PUE → null. */
   readonly dueDate: string | null;
   readonly paymentMethod: string;

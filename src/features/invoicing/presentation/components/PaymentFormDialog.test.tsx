@@ -349,6 +349,22 @@ describe("PaymentFormDialog", () => {
       expect(screen.queryByText("Error al registrar pago")).not.toBeInTheDocument();
     });
 
+    it("does not block locally on a substitute (Q5: the API compares against the original)", async () => {
+      const user = userEvent.setup();
+      renderDialog(
+        buildInvoice({
+          currency: "MXN",
+          exchangeRate: 1,
+          issuedAt: "2099-01-01T18:00:00.000Z",
+          parentInvoiceId: "orig-1",
+        }),
+      );
+
+      await user.click(screen.getByRole("button", { name: /^Registrar cobro$/i }));
+
+      expect(mutateMock).toHaveBeenCalled();
+    });
+
     it("maps PAYMENT_DATE_BEFORE_ISSUANCE from the API to the date field, not the overlay", async () => {
       renderDialog(
         buildInvoice({
