@@ -138,6 +138,12 @@ export function PlatformEmitterPage() {
         </OpsAlert>
       ) : null}
 
+      <OpsAlert tone="notice" title="Alta en Finkok (fuera de la consola)">
+        El RFC del emisor debe estar en Clientes de la cuenta Finkok (portal o SOAP reseller). Esta
+        pantalla no registra el RFC ante el PAC. Tras remediar un error 702/config, abre la factura
+        en Cobranza y usa «Reencolar timbrado».
+      </OpsAlert>
+
       <OpsPanel>
         <OpsPanelHeader>
           <OpsPanelTitle>Perfil del emisor</OpsPanelTitle>

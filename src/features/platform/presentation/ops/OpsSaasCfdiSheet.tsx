@@ -2,10 +2,12 @@
  * Hoja «Factura del cobro» (F5–F7 · artboard FacturaCobro).
  */
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import {
   formatSaasCfdiSeriesFolio,
+  saasCfdiInReviewNextStep,
   saasCfdiStatusLabel,
   saasCfdiStatusTone,
 } from "@shared/saas-cfdi";
@@ -13,6 +15,7 @@ import { isPlatformOwner } from "../../domain/entities";
 import {
   usePlatformInvoiceCfdis,
   useRequestPlatformFiscalReceiver,
+  useRequeuePlatformSaasCfdiAfterOps,
   useResendPlatformSaasCfdi,
   useRetryPlatformSaasCfdi,
 } from "../../application/hooks/usePlatformSaasCfdi";
@@ -96,6 +99,20 @@ export function OpsSaasCfdiSheet({
       });
     },
   });
+  const requeueOps = useRequeuePlatformSaasCfdiAfterOps({
+    onSuccess: () => {
+      toast({ title: "Timbrado reencolado", variant: "success" });
+      void query.refetch();
+    },
+    onError: (error) => {
+      const mapped = mapBackendError(error);
+      toast({
+        title: "No se pudo reencolar",
+        description: mapped.message,
+        variant: "error",
+      });
+    },
+  });
   const resend = useResendPlatformSaasCfdi({
     onSuccess: () => toast({ title: "Correo reenviado", variant: "success" }),
     onError: (error) => {
@@ -116,12 +133,12 @@ export function OpsSaasCfdiSheet({
   });
 
   const tone = primary ? saasCfdiStatusTone(primary.statusView) : "muted";
-  const canRetry =
-    canMutate &&
-    primary?.statusView === "in_review" &&
-    (primary.lastError?.kind === "transport" ||
-      primary.lastError?.kind === "unknown" ||
-      !primary.lastError);
+  const inReviewStep =
+    primary?.statusView === "in_review"
+      ? saasCfdiInReviewNextStep(primary.lastError?.kind)
+      : null;
+  const canRetry = canMutate && inReviewStep === "retry";
+  const canRequeueOps = canMutate && inReviewStep === "requeue_ops";
   const canDownload = Boolean(primary && (primary.hasPdf || primary.hasXml));
   const waiting = primary?.statusView === "waiting_receiver";
 
@@ -194,7 +211,13 @@ export function OpsSaasCfdiSheet({
                       : primary.statusView === "waiting_receiver"
                         ? "Se timbra sola en cuanto se completen los datos fiscales de la cuenta."
                         : primary.statusView === "in_review"
-                          ? "El PAC rechazó o no pudo timbrar. Corrige el dato o reintenta si el error es de red."
+                          ? inReviewStep === "requeue_ops"
+                            ? "El PAC rechazó por configuración o credenciales. Remedia en Emisor/Finkok (runbook) y luego reencola el timbrado."
+                            : inReviewStep === "fix_receiver"
+                              ? "El PAC rechazó datos del receptor. Corrige «A quién facturamos» o pide el dato al cliente."
+                              : inReviewStep === "retry"
+                                ? "Fallo de red o respuesta ambigua del PAC. Puedes reintentar ahora."
+                                : "El PAC no pudo timbrar. Revisa el código y el runbook; Reintentar no aplica a este error."
                           : primary.statusView === "emitting"
                             ? "En cola de timbrado."
                             : "Comprobante del cobro SaaS."}
@@ -209,6 +232,16 @@ export function OpsSaasCfdiSheet({
                     {[primary.lastError.code, primary.lastError.message].filter(Boolean).join(" · ")}
                   </div>
                 </div>
+              ) : null}
+
+              {canRequeueOps ? (
+                <OpsAlert tone="warn" title="Remedio fuera de la app">
+                  Alta del RFC emisor en Finkok y alineación RFC↔CSD se hacen por runbook (portal o
+                  reseller). Cuando esté listo, usa «Reencolar timbrado».{" "}
+                  <Link to="/platform/billing/emitter" className="ops-text-accent">
+                    Ir a Emisor fiscal
+                  </Link>
+                </OpsAlert>
               ) : null}
 
               <div>
@@ -319,6 +352,13 @@ export function OpsSaasCfdiSheet({
             <span className="flex-1" />
             {waiting && accountId && canMutate ? (
               <OpsButton onClick={() => setFiscalOpen(true)}>Completar datos fiscales</OpsButton>
+            ) : canRequeueOps && primary ? (
+              <OpsButton
+                disabled={requeueOps.isPending}
+                onClick={() => requeueOps.mutate(primary.id)}
+              >
+                Reencolar timbrado
+              </OpsButton>
             ) : canRetry && primary ? (
               <OpsButton disabled={retry.isPending} onClick={() => retry.mutate(primary.id)}>
                 Reintentar ahora

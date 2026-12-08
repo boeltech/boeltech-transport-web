@@ -175,6 +175,14 @@ export const platformSaasCfdiApi = {
     );
   },
 
+  requeueAfterOps: async (cfdiId: string): Promise<void> => {
+    await apiClient.post(
+      `/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/requeue-after-ops`,
+      {},
+      { authScope: "platform" },
+    );
+  },
+
   resend: async (cfdiId: string): Promise<void> => {
     await apiClient.post(
       `/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/resend`,

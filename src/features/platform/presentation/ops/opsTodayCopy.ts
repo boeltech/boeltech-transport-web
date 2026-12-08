@@ -333,7 +333,7 @@ export function todayItemReason(
         return `${head} espera datos fiscales · pasaron las 24 h del SAT`;
       }
       if (f.reason === "in_review" || f.cfdiStatus === "in_review") {
-        return `${head} está en revisión del PAC`;
+        return `${head} está en revisión del PAC · revisa emisor o reencola en la factura`;
       }
       if (f.reason === "rep_pending") {
         return folio

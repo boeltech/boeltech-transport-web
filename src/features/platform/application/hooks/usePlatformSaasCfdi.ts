@@ -85,6 +85,23 @@ export const useRetryPlatformSaasCfdi = (
   });
 };
 
+export const useRequeuePlatformSaasCfdiAfterOps = (
+  options?: Omit<UseMutationOptions<void, Error, string>, "mutationFn">,
+) => {
+  const queryClient = useQueryClient();
+  const { onSuccess, ...rest } = options ?? {};
+  return useMutation({
+    mutationFn: (cfdiId) => platformSaasCfdiApi.requeueAfterOps(cfdiId),
+    onSuccess: (data, vars, ...more) => {
+      void queryClient.invalidateQueries({ queryKey: platformSaasCfdiQueryKeys.all() });
+      void queryClient.invalidateQueries({ queryKey: ["platform", "ar"] });
+      void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
+      onSuccess?.(data, vars, ...more);
+    },
+    ...rest,
+  });
+};
+
 export const useResendPlatformSaasCfdi = (
   options?: Omit<UseMutationOptions<void, Error, string>, "mutationFn">,
 ) => {
