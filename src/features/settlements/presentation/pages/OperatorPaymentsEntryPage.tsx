@@ -1,4 +1,5 @@
-import { Link, Navigate, useLocation } from "react-router-dom";
+import { useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { AlertTriangle, CalendarClock } from "lucide-react";
 import { HubPageShell } from "@shared/ui/page-shells";
 import { Badge } from "@shared/ui/badge";
@@ -16,9 +17,11 @@ import {
   settlementsWorkbenchBucketPath,
 } from "../../application/settlementsRoutes";
 import type { PayRunSummary } from "../../domain/payRun";
+import type { SettlementPaySchedule } from "../../domain/entities";
 import { payRunCopy } from "../copy/payRunCopy";
 import { formatDaysToPay, formatPayDay, payRunTitle } from "../utils/payRunFormat";
 import { SettlementsListPage } from "./SettlementsListPage";
+import { PayRunScheduleSheet } from "../components/pay-run/PayRunScheduleSheet";
 
 const copy = payRunCopy;
 
@@ -33,6 +36,8 @@ const STATE_LABEL: Record<PayRunSummary["state"], string> = {
 /**
  * Entrada de Pagos (TEC C.3, PRD D1): con `operator_pay_runs_enabled` encendido abre en
  * los próximos días de pago; apagado, o con `?bucket=` («Todos los pagos»), el workbench.
+ * A1-U (D1 enmendado por el CEO, 2026-12-08): la Portada se muestra siempre, también con
+ * un solo ritmo (una tarjeta); ya no redirige a la corrida.
  */
 export default function OperatorPaymentsEntryPage() {
   const { search } = useLocation();
@@ -42,76 +47,101 @@ export default function OperatorPaymentsEntryPage() {
   if (hasWorkbenchParams) return <SettlementsListPage />;
   if (settings.isLoading) return <LoadingPageState variant="list" />;
   if (!settings.data?.payRunsEnabled) return <SettlementsListPage />;
-  return <PayRunsHome />;
+  return <PayRunsHome schedule={settings.data.paySchedule ?? null} />;
 }
 
-function PayRunsHome() {
+function PayRunsHome({ schedule }: { schedule: SettlementPaySchedule | null }) {
   const { hasPermission } = usePermissions();
   const canCreate = hasPermission("settlements", "create");
+  // A1-U: el día de pago es de todo el módulo; también se configura desde aquí.
+  const canConfigure = hasPermission("settlements", "update");
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduleKey, setScheduleKey] = useState(0);
   const runsQuery = usePayRuns();
   const runs = runsQuery.data ?? [];
-
-  if (runsQuery.isSuccess && runs.length === 1) {
-    return <Navigate to={payRunPath(runs[0]!.salaryPeriod)} replace />;
-  }
+  const single = runs.length === 1;
 
   return (
-    <HubPageShell
-      title={copy.home.title}
-      description={copy.home.description}
-      secondaryActions={[
-        {
-          id: "all-payments",
-          label: copy.home.allPayments,
-          href: settlementsWorkbenchBucketPath("pending"),
-          variant: "outline",
-        },
-        {
-          id: "history",
-          label: copy.header.history,
-          href: PAY_RUN_HISTORY_PATH,
-          variant: "outline",
-        },
-        ...(canCreate
-          ? [
-              {
-                id: "out-of-cycle",
-                label: copy.header.outOfCycle,
-                href: settlementCreatePath(),
-                variant: "outline" as const,
-              },
-            ]
-          : []),
-      ]}
-    >
-      {runsQuery.isLoading ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {[0, 1].map((key) => (
-            <Skeleton key={key} className="h-40 rounded-lg" />
-          ))}
-        </div>
-      ) : runsQuery.isError ? (
-        <EmptyState
-          icon={<AlertTriangle aria-hidden className="h-6 w-6" />}
-          title={copy.home.error}
-          cta={{ label: copy.run.retry, onClick: () => void runsQuery.refetch(), variant: "outline" }}
+    <>
+      <HubPageShell
+        title={copy.home.title}
+        description={copy.home.description}
+        secondaryActions={[
+          {
+            id: "all-payments",
+            label: copy.home.allPayments,
+            href: settlementsWorkbenchBucketPath("pending"),
+            variant: "outline",
+          },
+          {
+            id: "history",
+            label: copy.header.history,
+            href: PAY_RUN_HISTORY_PATH,
+            variant: "outline",
+          },
+          ...(canCreate
+            ? [
+                {
+                  id: "out-of-cycle",
+                  label: copy.header.outOfCycle,
+                  href: settlementCreatePath(),
+                  variant: "outline" as const,
+                },
+              ]
+            : []),
+          ...(canConfigure
+            ? [
+                {
+                  id: "pay-schedule",
+                  label: copy.header.schedule,
+                  onClick: () => {
+                    setScheduleKey((key) => key + 1);
+                    setScheduleOpen(true);
+                  },
+                  variant: "outline" as const,
+                },
+              ]
+            : []),
+        ]}
+      >
+        {runsQuery.isLoading ? (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {[0, 1].map((key) => (
+              <Skeleton key={key} className="h-40 rounded-lg" />
+            ))}
+          </div>
+        ) : runsQuery.isError ? (
+          <EmptyState
+            icon={<AlertTriangle aria-hidden className="h-6 w-6" />}
+            title={copy.home.error}
+            cta={{ label: copy.run.retry, onClick: () => void runsQuery.refetch(), variant: "outline" }}
+          />
+        ) : runs.length === 0 ? (
+          <EmptyState
+            icon={<CalendarClock aria-hidden className="h-6 w-6" />}
+            title={copy.home.emptyTitle}
+            description={copy.home.emptyBody}
+          />
+        ) : (
+          <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="pay-runs-home">
+            {runs.map((run) => (
+              // A1-U: con una sola tarjeta, ocupa 2 columnas para no verse perdida.
+              <li key={run.salaryPeriod} className={single ? "md:col-span-2" : undefined}>
+                <PayRunCard run={run} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </HubPageShell>
+      {canConfigure ? (
+        <PayRunScheduleSheet
+          key={`schedule-${scheduleKey}`}
+          open={scheduleOpen}
+          onOpenChange={setScheduleOpen}
+          schedule={schedule}
         />
-      ) : runs.length === 0 ? (
-        <EmptyState
-          icon={<CalendarClock aria-hidden className="h-6 w-6" />}
-          title={copy.home.emptyTitle}
-          description={copy.home.emptyBody}
-        />
-      ) : (
-        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="pay-runs-home">
-          {runs.map((run) => (
-            <li key={run.salaryPeriod}>
-              <PayRunCard run={run} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </HubPageShell>
+      ) : null}
+    </>
   );
 }
 
