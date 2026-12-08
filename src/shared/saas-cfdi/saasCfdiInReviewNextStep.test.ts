@@ -11,4 +11,10 @@ describe("saasCfdiInReviewNextStep", () => {
     expect(saasCfdiInReviewNextStep("validation")).toBe("fix_receiver");
     expect(saasCfdiInReviewNextStep("funding")).toBe("none");
   });
+
+  it("A1: CFDI40141 validation → fix_emitter", () => {
+    expect(saasCfdiInReviewNextStep("validation", "CFDI40141")).toBe("fix_emitter");
+    expect(saasCfdiInReviewNextStep("validation", "cfdi40141")).toBe("fix_emitter");
+    expect(saasCfdiInReviewNextStep("validation", "CFDI40158")).toBe("fix_receiver");
+  });
 });

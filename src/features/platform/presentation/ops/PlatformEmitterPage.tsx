@@ -60,7 +60,12 @@ export function PlatformEmitterPage() {
   }, [emitter, form]);
 
   const update = useUpdatePlatformEmitter({
-    onSuccess: () => toast({ title: "Emisor actualizado", variant: "success" }),
+    onSuccess: () =>
+      toast({
+        title: "Emisor actualizado",
+        description: "Las facturas en cola se firmarán de nuevo con estos datos.",
+        variant: "success",
+      }),
     onError: (error) => {
       const mapped = mapBackendError(error);
       toast({ title: "No se pudo guardar", description: mapped.message, variant: "error" });
@@ -75,7 +80,9 @@ export function PlatformEmitterPage() {
     onSuccess: (csd) => {
       toast({
         title: "CSD cargado",
-        description: csd.number ? `Certificado ${csd.number}` : undefined,
+        description: csd.number
+          ? `Certificado ${csd.number}. Las facturas en cola se firmarán de nuevo.`
+          : "Las facturas en cola se firmarán de nuevo con este CSD.",
         variant: "success",
       });
       setCer(null);

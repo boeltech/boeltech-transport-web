@@ -135,10 +135,16 @@ export function OpsSaasCfdiSheet({
   const tone = primary ? saasCfdiStatusTone(primary.statusView) : "muted";
   const inReviewStep =
     primary?.statusView === "in_review"
-      ? saasCfdiInReviewNextStep(primary.lastError?.kind)
+      ? saasCfdiInReviewNextStep(primary.lastError?.kind, primary.lastError?.code)
       : null;
-  const canRetry = canMutate && inReviewStep === "retry";
+  const canRetry =
+    canMutate &&
+    (inReviewStep === "retry" ||
+      inReviewStep === "fix_emitter" ||
+      inReviewStep === "fix_receiver");
   const canRequeueOps = canMutate && inReviewStep === "requeue_ops";
+  const showFixEmitter = canMutate && inReviewStep === "fix_emitter";
+  const showFixReceiver = canMutate && inReviewStep === "fix_receiver";
   const canDownload = Boolean(primary && (primary.hasPdf || primary.hasXml));
   const waiting = primary?.statusView === "waiting_receiver";
 
@@ -213,11 +219,13 @@ export function OpsSaasCfdiSheet({
                         : primary.statusView === "in_review"
                           ? inReviewStep === "requeue_ops"
                             ? "El PAC rechazó por configuración o credenciales. Remedia en Emisor/Finkok (runbook) y luego reencola el timbrado."
-                            : inReviewStep === "fix_receiver"
-                              ? "El PAC rechazó datos del receptor. Corrige «A quién facturamos» o pide el dato al cliente."
-                              : inReviewStep === "retry"
-                                ? "Fallo de red o respuesta ambigua del PAC. Puedes reintentar ahora."
-                                : "El PAC no pudo timbrar. Revisa el código y el runbook; Reintentar no aplica a este error."
+                            : inReviewStep === "fix_emitter"
+                              ? "El PAC rechazó datos del emisor Boeltech (p. ej. régimen fiscal). Corrige Emisor fiscal y luego reintenta el timbrado."
+                              : inReviewStep === "fix_receiver"
+                                ? "El PAC rechazó datos del receptor. Corrige «A quién facturamos» o pide el dato al cliente; luego reintenta."
+                                : inReviewStep === "retry"
+                                  ? "Fallo de red o respuesta ambigua del PAC. Puedes reintentar ahora."
+                                  : "El PAC no pudo timbrar. Revisa el código y el runbook; Reintentar no aplica a este error."
                           : primary.statusView === "emitting"
                             ? "En cola de timbrado."
                             : "Comprobante del cobro SaaS."}
@@ -241,6 +249,23 @@ export function OpsSaasCfdiSheet({
                   <Link to="/platform/billing/emitter" className="ops-text-accent">
                     Ir a Emisor fiscal
                   </Link>
+                </OpsAlert>
+              ) : null}
+
+              {showFixEmitter ? (
+                <OpsAlert tone="warn" title="Corrige el emisor">
+                  El rechazo apunta al régimen u otros datos del emisor Boeltech, no al cliente.
+                  Guarda el Emisor fiscal (eso anula el XML firmado en cola) y usa «Reintentar ahora».{" "}
+                  <Link to="/platform/billing/emitter" className="ops-text-accent">
+                    Ir a Emisor fiscal
+                  </Link>
+                </OpsAlert>
+              ) : null}
+
+              {showFixReceiver && accountId ? (
+                <OpsAlert tone="notice" title="Corrige el receptor">
+                  Actualiza «A quién facturamos» en la ficha; al guardar se refresca la copia y se
+                  anula el XML firmado. Luego «Reintentar ahora».
                 </OpsAlert>
               ) : null}
 
@@ -359,6 +384,17 @@ export function OpsSaasCfdiSheet({
               >
                 Reencolar timbrado
               </OpsButton>
+            ) : showFixReceiver && accountId ? (
+              <>
+                <OpsButton variant="ghost" size="sm" onClick={() => setFiscalOpen(true)}>
+                  Corregir receptor
+                </OpsButton>
+                {primary ? (
+                  <OpsButton disabled={retry.isPending} onClick={() => retry.mutate(primary.id)}>
+                    Reintentar ahora
+                  </OpsButton>
+                ) : null}
+              </>
             ) : canRetry && primary ? (
               <OpsButton disabled={retry.isPending} onClick={() => retry.mutate(primary.id)}>
                 Reintentar ahora
