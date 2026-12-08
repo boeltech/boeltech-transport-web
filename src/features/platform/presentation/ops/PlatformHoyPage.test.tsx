@@ -3,7 +3,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
 import type { PlatformToday, PlatformTodayItem } from "../../domain/today";
-import { PlatformHoyPage, todayActionHref } from "./PlatformHoyPage";
+import { PlatformHoyPage, itemKey, todayActionHref } from "./PlatformHoyPage";
 import { opsTodayCopy, todayItemReason } from "./opsTodayCopy";
 
 const mockUsePlatformToday = vi.fn();
@@ -330,6 +330,53 @@ describe("todayActionHref", () => {
     expect(todayActionHref(item({ action: "open_usage" }))).toBe("/platform/accounts/acc-1/subscriptions/t-1?tab=plan");
     expect(todayActionHref(item({ action: "open_account" }))).toBe("/platform/accounts/acc-1");
     expect(todayActionHref(item({ action: "open_subscription" }))).toBe("/platform/accounts/acc-1/subscriptions/t-1");
+  });
+});
+
+describe("itemKey", () => {
+  it("cfdi_attention: I+P mismo invoiceIds → keys distintas por cfdiId", () => {
+    const shared = {
+      account: { id: "acc-cfdi", name: "CFDI Co" },
+      tenantId: "t-cfdi",
+      amountCents: null,
+      action: "open_collections" as const,
+    };
+    const ingreso = item({
+      ...shared,
+      facts: { invoiceIds: ["inv-1"], cfdiId: "cfdi-I", cfdiKind: "I", reason: "blocked_receiver" },
+    });
+    const rep = item({
+      ...shared,
+      facts: { invoiceIds: ["inv-1"], cfdiId: "cfdi-P", cfdiKind: "P", reason: "in_review" },
+    });
+    expect(itemKey("cfdi_attention", ingreso)).toBe("cfdi_attention:cfdi:cfdi-I");
+    expect(itemKey("cfdi_attention", rep)).toBe("cfdi_attention:cfdi:cfdi-P");
+    expect(itemKey("cfdi_attention", ingreso)).not.toBe(itemKey("cfdi_attention", rep));
+  });
+
+  it("csd_expiring sin cfdiId → key por tenant", () => {
+    expect(
+      itemKey(
+        "cfdi_attention",
+        item({
+          tenantId: "t-csd",
+          amountCents: null,
+          facts: { reason: "csd_expiring" },
+          action: "open_account",
+        }),
+      ),
+    ).toBe("cfdi_attention:csd:t-csd");
+  });
+
+  it("otras colas: fórmula account/tenant/invoiceIds", () => {
+    expect(
+      itemKey(
+        "overdue",
+        item({
+          facts: { invoiceIds: ["i1", "i2"] },
+        }),
+      ),
+    ).toBe("overdue:acc-1:t-1:i1,i2");
   });
 });
 

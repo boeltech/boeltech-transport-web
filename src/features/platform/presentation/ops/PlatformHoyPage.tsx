@@ -67,7 +67,14 @@ export function todayActionHref(item: PlatformTodayItem): string {
   }
 }
 
-function itemKey(queue: string, item: PlatformTodayItem): string {
+/** Stable list key: CFDI attention is per `cfdiId`; CSD has no CFDI; other queues stay account+invoices. */
+export function itemKey(queue: string, item: PlatformTodayItem): string {
+  if (item.facts.cfdiId) {
+    return `${queue}:cfdi:${item.facts.cfdiId}`;
+  }
+  if (item.facts.reason === "csd_expiring") {
+    return `${queue}:csd:${item.tenantId}`;
+  }
   return `${queue}:${item.account.id}:${item.tenantId}:${item.facts.invoiceIds?.join(",") ?? ""}`;
 }
 
