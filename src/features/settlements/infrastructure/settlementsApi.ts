@@ -153,6 +153,8 @@ export interface CreateReimbursementSettlementPayload {
 
 export interface ListSettlementsParams {
   employeeId?: string;
+  /** Sucursal del operador (employees.branch_id). */
+  branchId?: string;
   status?: string;
   fromDate?: string;
   toDate?: string;
@@ -475,6 +477,7 @@ export const settlementsApi = {
       page_size: String(params.pageSize ?? 25),
     };
     if (params.employeeId) queryParams.employee_id = params.employeeId;
+    if (params.branchId) queryParams.branch_id = params.branchId;
     if (params.status) queryParams.status = params.status;
     if (params.fromDate) queryParams.from_date = params.fromDate;
     if (params.toDate) queryParams.to_date = params.toDate;

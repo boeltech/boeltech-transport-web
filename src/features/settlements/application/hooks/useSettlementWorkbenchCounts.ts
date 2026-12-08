@@ -15,18 +15,20 @@ export type SettlementWorkbenchBucket =
   | "payable"
   | "closed";
 
-function settlementCountQuery(status: string) {
+function settlementCountQuery(status: string, branchId?: string) {
   return {
     queryKey: settlementsQueryKeys.settlementsList({
       status,
       page: 1,
       pageSize: 1,
+      ...(branchId ? { branchId } : {}),
     }),
     queryFn: () =>
       settlementsApi.listSettlements({
         status,
         page: 1,
         pageSize: 1,
+        ...(branchId ? { branchId } : {}),
       }),
     staleTime: 30_000,
   };
@@ -57,19 +59,21 @@ export function useSettlementWorkbenchCounts(
 
   const workbenchQuery = useSettlementWorkbench(workbenchParams);
 
+  const branchId = workbenchParams.branchId;
+
   const countQueries = useMemo(
     () =>
       canRead
         ? [
-            settlementCountQuery("draft"),
-            settlementCountQuery("rejected"),
-            settlementCountQuery("pending_approval"),
-            settlementCountQuery("approved"),
-            settlementCountQuery("disbursed"),
+            settlementCountQuery("draft", branchId),
+            settlementCountQuery("rejected", branchId),
+            settlementCountQuery("pending_approval", branchId),
+            settlementCountQuery("approved", branchId),
+            settlementCountQuery("disbursed", branchId),
             ...OPEN_ADVANCE_STATUSES.map((status) => advanceCountQuery(status)),
           ]
         : [],
-    [canRead],
+    [branchId, canRead],
   );
 
   const pipelineQueries = useQueries({ queries: countQueries });

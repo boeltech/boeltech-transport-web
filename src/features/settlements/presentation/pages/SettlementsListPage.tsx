@@ -229,6 +229,7 @@ export function SettlementsListPage() {
       activeBucket === "approval" && employeeIdFilter
         ? employeeIdFilter
         : undefined,
+    branchId: branchIdFilter || undefined,
     search: filters.search.trim() || undefined,
     page: filters.page,
     pageSize: 25,
@@ -243,6 +244,7 @@ export function SettlementsListPage() {
     refetch: refetchRejectedPipeline,
   } = useSettlements({
     status: "rejected",
+    branchId: branchIdFilter || undefined,
     search: filters.search.trim() || undefined,
     page: filters.page,
     pageSize: 25,

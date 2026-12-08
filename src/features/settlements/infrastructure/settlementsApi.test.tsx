@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deepToSnake } from "@shared/api/utils/case-transformer";
 
-const { postMock } = vi.hoisted(() => ({
+const { getMock, postMock } = vi.hoisted(() => ({
+  getMock: vi.fn(),
   postMock: vi.fn(),
 }));
 
@@ -11,12 +12,47 @@ vi.mock("@shared/api", async (importOriginal) => {
   return {
     ...actual,
     apiClient: {
+      get: getMock,
       post: postMock,
     },
   };
 });
 
 import { settlementsApi } from "./settlementsApi";
+
+describe("settlementsApi.listSettlements", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getMock.mockResolvedValue({
+      data: [],
+      pagination: { page: 1, limit: 25, total: 0, total_pages: 0 },
+    });
+  });
+
+  it("H2/H5: serializa search y branch_id en query", async () => {
+    await settlementsApi.listSettlements({
+      status: "disbursed",
+      search: "adriana",
+      branchId: "b1",
+      page: 1,
+      pageSize: 25,
+    });
+
+    expect(getMock).toHaveBeenCalledTimes(1);
+    const [url, config] = getMock.mock.calls[0] as [
+      string,
+      { params: Record<string, string> },
+    ];
+    expect(url).toBe("/settlements");
+    expect(config.params).toMatchObject({
+      status: "disbursed",
+      search: "adriana",
+      branch_id: "b1",
+      page: "1",
+      page_size: "25",
+    });
+  });
+});
 
 describe("settlementsApi.disburseSettlement", () => {
   beforeEach(() => {

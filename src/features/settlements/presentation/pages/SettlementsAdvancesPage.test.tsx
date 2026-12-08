@@ -17,23 +17,25 @@ type AdvancesPageData = {
   };
 };
 
-const { advancesQuery, countByStatus, mockPermissions } = vi.hoisted(() => ({
-  advancesQuery: {
-    data: undefined as AdvancesPageData | undefined,
-    isLoading: false,
-    isFetching: false,
-    isError: false,
-    refetch: vi.fn(),
-  },
-  countByStatus: {
-    disbursed: 0,
-    partially_applied: 0,
-    pending_approval: 0,
-    pending_disbursement: 0,
-    fully_applied: 0,
-  } as Record<string, number>,
-  mockPermissions: { granted: new Set<string>() },
-}));
+const { advancesQuery, countByStatus, mockPermissions, useDriverAdvancesCalls } =
+  vi.hoisted(() => ({
+    useDriverAdvancesCalls: [] as Array<Record<string, unknown> | undefined>,
+    advancesQuery: {
+      data: undefined as AdvancesPageData | undefined,
+      isLoading: false,
+      isFetching: false,
+      isError: false,
+      refetch: vi.fn(),
+    },
+    countByStatus: {
+      disbursed: 0,
+      partially_applied: 0,
+      pending_approval: 0,
+      pending_disbursement: 0,
+      fully_applied: 0,
+    } as Record<string, number>,
+    mockPermissions: { granted: new Set<string>() },
+  }));
 
 vi.mock("@shared/permissions", () => ({
   usePermissions: () => ({
@@ -83,7 +85,12 @@ vi.mock("../components/AdvanceActions", () => ({
 }));
 
 vi.mock("../../application/hooks", () => ({
-  useDriverAdvances: (params?: { status?: string; pageSize?: number }) => {
+  useDriverAdvances: (params?: {
+    status?: string;
+    pageSize?: number;
+    search?: string;
+  }) => {
+    useDriverAdvancesCalls.push(params);
     // KPI probes (pageSize 1) → totales por status; listado principal → advancesQuery.
     if (params?.pageSize === 1 && params.status) {
       const total = countByStatus[params.status] ?? 0;
@@ -147,6 +154,7 @@ function makeAdvance(overrides: Partial<DriverAdvance> = {}): DriverAdvance {
 
 describe("SettlementsAdvancesPage F4", () => {
   beforeEach(() => {
+    useDriverAdvancesCalls.length = 0;
     mockPermissions.granted = new Set([
       "settlements.read",
       "settlements.create",
@@ -270,5 +278,16 @@ describe("SettlementsAdvancesPage F4", () => {
       /Mostrando\s+1-6\s+de\s+6/,
     );
     expect(screen.getByText(/Mostrando/i).textContent).not.toMatch(/de\s+9/);
+  });
+
+  it("H5: search de URL llega a useDriverAdvances (API)", () => {
+    renderWithTheme(<SettlementsAdvancesPage />, {
+      route: ["/finance/operator-payments/advances?search=adriana"],
+    });
+
+    const listCalls = useDriverAdvancesCalls.filter(
+      (call) => call?.pageSize !== 1,
+    );
+    expect(listCalls.some((call) => call?.search === "adriana")).toBe(true);
   });
 });

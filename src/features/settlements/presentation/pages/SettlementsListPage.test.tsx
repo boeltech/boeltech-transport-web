@@ -13,7 +13,9 @@ const {
   settlementsList,
   readiness,
   branches,
+  useSettlementsCalls,
 } = vi.hoisted(() => ({
+  useSettlementsCalls: [] as Array<Record<string, unknown> | undefined>,
   workbench: {
     data: undefined as
       | {
@@ -154,7 +156,10 @@ vi.mock("@features/approvals/application", () => ({
 vi.mock("../../application/hooks", () => ({
   useSettlementWorkbench: () => workbench,
   useSettlementWorkbenchCounts: () => workbenchCounts,
-  useSettlements: () => settlementsList,
+  useSettlements: (params?: Record<string, unknown>) => {
+    useSettlementsCalls.push(params);
+    return settlementsList;
+  },
   useSettlementsReadiness: () => readiness,
   useOperatorPaymentReadiness: () => ({
     data: { data: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 1 } },
@@ -175,6 +180,7 @@ vi.mock("../../application/hooks", () => ({
 
 describe("SettlementsListPage — F1 Por pagar", () => {
   beforeEach(() => {
+    useSettlementsCalls.length = 0;
     workbench.data = { backlog: [], summary: workbenchCounts.summary };
     workbench.isLoading = false;
     workbench.isFetching = false;
@@ -396,5 +402,59 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/emp-9/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Operador filtrado")).not.toBeInTheDocument();
+  });
+
+  it("H5: bucket closed + search pasa search y status disbursed a useSettlements", async () => {
+    renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=closed&search=adriana"],
+    });
+
+    await screen.findByRole("tab", {
+      name: new RegExp(workbenchCopy.buckets.closed),
+    });
+
+    const pipelineCalls = useSettlementsCalls.filter(
+      (call) => call?.enabled !== false,
+    );
+    expect(pipelineCalls.length).toBeGreaterThan(0);
+    expect(pipelineCalls.some((call) => call?.search === "adriana")).toBe(true);
+    expect(pipelineCalls.some((call) => call?.status === "disbursed")).toBe(
+      true,
+    );
+  });
+
+  it("H5: branchId de URL llega a useSettlements en pipeline", async () => {
+    renderWithTheme(<SettlementsListPage />, {
+      route: [
+        "/finance/operator-payments?bucket=closed&branchId=b1&search=adriana",
+      ],
+    });
+
+    await screen.findByRole("tab", {
+      name: new RegExp(workbenchCopy.buckets.closed),
+    });
+
+    const pipelineCalls = useSettlementsCalls.filter(
+      (call) => call?.enabled !== false,
+    );
+    expect(
+      pipelineCalls.some(
+        (call) =>
+          call?.branchId === "b1" &&
+          call?.search === "adriana" &&
+          call?.status === "disbursed",
+      ),
+    ).toBe(true);
+  });
+
+  it("H3: placeholder pipeline no promete viaje", async () => {
+    renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=closed"],
+    });
+
+    expect(
+      await screen.findByPlaceholderText(workbenchCopy.filter.searchPipeline),
+    ).toBeInTheDocument();
+    expect(workbenchCopy.filter.searchPipeline).not.toMatch(/viaje/i);
   });
 });

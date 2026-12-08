@@ -78,6 +78,7 @@ export function SettlementsAdvancesPage() {
         : activeBucket === "deducted"
           ? "fully_applied"
           : activeBucket,
+    search: filters.search.trim() || undefined,
     page: filters.page,
     pageSize: 25,
   });
@@ -111,6 +112,7 @@ export function SettlementsAdvancesPage() {
   const { data: workbenchData } = useSettlementWorkbench();
 
   const showLoadError = isError && !isLoading;
+  /** Fuente de verdad = API (`search` server-side); bucket open aún acota statuses en cliente. */
   const advancesList = useMemo(() => {
     const rows = advancesData?.data ?? [];
     if (activeBucket === "open") {
@@ -126,18 +128,6 @@ export function SettlementsAdvancesPage() {
     advancesList,
   );
 
-  const filteredAdvances = useMemo(() => {
-    if (!filters.search.trim()) return advancesList;
-    const q = filters.search.toLowerCase();
-    return advancesList.filter(
-      (a) =>
-        a.folio.toLowerCase().includes(q) ||
-        (a.employeeFullName && a.employeeFullName.toLowerCase().includes(q)) ||
-        (a.tripCode && a.tripCode.toLowerCase().includes(q)) ||
-        (a.bankReference && a.bankReference.toLowerCase().includes(q)),
-    );
-  }, [advancesList, filters.search]);
-
   /**
    * C25: capacidad deductiva del próximo pago.
    * El backlog solo expone `estimatedNetAmount` (neto), no bruto/`max_advance_deductible`.
@@ -151,14 +141,14 @@ export function SettlementsAdvancesPage() {
   }, [workbenchData?.backlog]);
 
   const exceedsAdvances = useMemo(() => {
-    return filteredAdvances.filter((a) => {
+    return advancesList.filter((a) => {
       if (!OPEN_STATUSES.includes(a.status as AdvanceStatus)) return false;
       const balance = a.availableBalance ?? a.balanceRemaining;
       const capacity = capacityByEmployee.get(a.employeeId);
       if (capacity == null) return false;
       return balance > capacity;
     });
-  }, [capacityByEmployee, filteredAdvances]);
+  }, [advancesList, capacityByEmployee]);
 
   const pipelineBuckets = useMemo(() => {
     const openCount =
@@ -237,9 +227,11 @@ export function SettlementsAdvancesPage() {
     toast({ title: copy.toasts.dataRefreshed, variant: "success" });
   }, [refetch, toast]);
 
-  /** D4: pie «Mostrando…» = filas del bucket/filtro visible, no total API sin filtrar. */
+  /** D4: pie «Mostrando…» = total API (search/status) o suma open cuando no hay search. */
   const visibleResultsTotal = useMemo(() => {
-    if (filters.search.trim()) return filteredAdvances.length;
+    if (filters.search.trim()) {
+      return advancesData?.pagination.total ?? advancesList.length;
+    }
     if (activeBucket === "open") {
       return (
         (openDisbursed?.pagination.total ?? 0) +
@@ -250,7 +242,7 @@ export function SettlementsAdvancesPage() {
   }, [
     activeBucket,
     advancesData?.pagination.total,
-    filteredAdvances.length,
+    advancesList.length,
     filters.search,
     openDisbursed?.pagination.total,
     openPartial?.pagination.total,
@@ -276,7 +268,7 @@ export function SettlementsAdvancesPage() {
     : null;
 
   const isEmpty =
-    !isLoading && !showLoadError && filteredAdvances.length === 0;
+    !isLoading && !showLoadError && advancesList.length === 0;
 
   return (
     <>
@@ -431,7 +423,7 @@ export function SettlementsAdvancesPage() {
             />
           ) : (
             <DriverAdvancesTable
-              advances={filteredAdvances}
+              advances={advancesList}
               isLoading={isLoading}
               onRepartir={
                 canUpdate && activeBucket === "open"
