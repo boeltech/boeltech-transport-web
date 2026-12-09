@@ -61,6 +61,7 @@ import {
   type InvoiceWhatNextAction,
   type InvoiceWhatNextSendRecipients,
 } from "../helpers/resolveInvoiceWhatNext";
+import { satStatusToastDescription } from "../helpers/satStatusToast";
 import {
   portalPaymentStatusBadgeVariant,
   resolveInvoicePortalStatusLabel,
@@ -342,9 +343,7 @@ export function InvoiceDetailPage() {
     onSuccess: (result) => {
       toast({
         title: copy.expediente.satStatusHeading,
-        description: result.syncedToCancelled
-          ? copy.expediente.satSyncedCancelled
-          : result.message || copy.expediente.satStillPending,
+        description: satStatusToastDescription(result),
       });
     },
     onError: (err) => {

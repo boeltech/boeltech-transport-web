@@ -35,6 +35,7 @@ Lista alineada a `package.json` v0.3+ y [`contributing-public-api.md`](D:\cowork
 - `@boeltech/cfdi-domain/reglas/cargo-outcome-gates` — predicados desenlace carga / return replan (también root)
 - `@boeltech/cfdi-domain/reglas/pue-collection` — fases PUE sin cobro Q40 + gate cobro Q35 (también root) — pin ≥0.59.0
 - `@boeltech/cfdi-domain/reglas/invoice-payment-prefill` — prefill X24 método/forma por `payment_terms` (también root) — pin ≥0.59.0
+- `@boeltech/cfdi-domain/reglas/sat-cancellation-status` — lectura canónica estatus SAT de cancelación + predicado de reenvío (API; también root) — pin ≥0.63.0. **Web no la importa:** consume `sat_cancellation_sat_state` / `sat_cancellation_requested_at` / `cancellation_resend_allowed` del detalle y `outcome` / `sat_state` de `sat-status`; no calcula fechas ni ventanas
 - `@boeltech/cfdi-domain/entidades/tracking-event` — tipos de evento (opcional si root no basta)
 - `@boeltech/cfdi-domain/serializadores/carta-porte-31` — XML complemento Carta Porte 3.1 (API)
 - `@boeltech/cfdi-domain/serializadores/rep20` — XML complemento recepción de pagos 2.0 (API)

@@ -112,7 +112,15 @@ export interface SatStatusResult {
   readonly rawCode: string | null;
   readonly message: string;
   readonly syncedToCancelled: boolean;
+  /** Lectura del SAT (`sat_reading`); ausente con API previa al sub-estado. */
+  readonly satReading?: string | null;
+  /** Estado local que quedó tras la consulta; ausente con API previa. */
+  readonly outcome?: "cancelled" | "pending_receiver" | "no_change" | null;
+  readonly satState?: SatCancellationSatState | null;
 }
+
+/** Sub-estado SAT de `pending_receiver` (detalle `sat_cancellation_sat_state`). */
+export type SatCancellationSatState = "in_process" | "unconfirmed" | "rejected";
 
 /** F0 D.2 X9 — GET /invoices/:id/cancellation-receipt. */
 export interface CancellationReceipt {
@@ -194,6 +202,20 @@ export interface Invoice {
    * Ausente o `false` deja el CTA deshabilitado.
    */
   readonly cancellationReclaimAllowed?: boolean;
+  /**
+   * Sub-estado SAT en `pending_receiver`; null en otros estados o filas viejas.
+   * Ausente (undefined) con API previa al sub-estado.
+   */
+  readonly satCancellationSatState?: SatCancellationSatState | null;
+  /** Último envío de la solicitud de cancelación (ISO). */
+  readonly satCancellationRequestedAt?: string | null;
+  /** Última consulta del estado SAT (ISO). */
+  readonly satCancellationCheckedAt?: string | null;
+  /**
+   * Pista del API: se puede reenviar la solicitud desde `pending_receiver`.
+   * Ausente (undefined) con API previa: la UI se comporta como antes.
+   */
+  readonly cancellationResendAllowed?: boolean;
   readonly pacProvider: string | null;
   readonly xmlContent: string | null;
   readonly hasStampedXml: boolean;

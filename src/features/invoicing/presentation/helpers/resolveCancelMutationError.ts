@@ -31,6 +31,24 @@ export function resolveCancelMutationError(
   error: unknown,
 ): CancelMutationErrorFeedback {
   if (isApiError(error)) {
+    if (error.code === "CANCELLATION_AWAITING_RECEIVER") {
+      return {
+        title: copy.errorAwaitingReceiverTitle,
+        body: copy.errorAwaitingReceiverBody,
+      };
+    }
+    if (error.code === "CANCELLATION_MOTIVE_MISMATCH") {
+      return {
+        title: copy.errorMotiveMismatchTitle,
+        body: error.message || copy.errorMotiveMismatchFallback,
+      };
+    }
+    if (error.code === "SAT_STATUS_UNAVAILABLE") {
+      return {
+        title: copy.errorSatUnavailableTitle,
+        body: error.message || copy.errorSatUnavailableFallback,
+      };
+    }
     if (error.code != null && IN_PROGRESS_CODES.has(error.code)) {
       return {
         title: copy.errorInProgressTitle,

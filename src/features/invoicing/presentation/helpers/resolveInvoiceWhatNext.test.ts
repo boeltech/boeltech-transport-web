@@ -194,6 +194,200 @@ describe("resolveInvoiceWhatNext", () => {
     expect(next.ctaLabel).toBe("Consultar en el SAT");
   });
 
+  describe("cancellation_pending por sub-estado SAT (pedido 2026-12-09 D6)", () => {
+    const wn = invoicingCopy.detail.whatNext;
+    const pending = (overrides: Partial<Invoice> = {}) =>
+      baseInvoice({
+        status: "cancellation_pending",
+        satCancellationStatus: "pending_receiver",
+        cancellationCode: "01",
+        satCancellationRequestedAt: "2026-12-07T19:26:50.000Z",
+        cancellationResendAllowed: false,
+        ...overrides,
+      });
+    const replacement = {
+      id: "inv-73",
+      serie: "A",
+      folio: 9173,
+      cfdiUuid: "6a0f148d-750b-516d-b7dc-d9b8c923a2b9",
+    };
+
+    it("in_process → Esperando al receptor con fecha CDMX y solo Consultar", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        invoice: pending({ satCancellationSatState: "in_process" }),
+      });
+      expect(next.title).toBe("Esperando al receptor");
+      expect(next.body).toBe(
+        "Solicitud de cancelación enviada el 07 dic 2026. El receptor debe aceptarla en el SAT. No reenvíes la cancelación; consulta el estado en el SAT.",
+      );
+      expect(next.action).toBe("consult_sat");
+      expect(next.ctaLabel).toBe(wn.consultSatCta);
+    });
+
+    it("sub-estado null (fila vieja) y sin fecha → copy en proceso sin fecha", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        invoice: pending({
+          satCancellationSatState: null,
+          satCancellationRequestedAt: null,
+        }),
+      });
+      expect(next.title).toBe(wn.pendingInProcessTitle);
+      expect(next.body).toBe(
+        "Solicitud de cancelación enviada. El receptor debe aceptarla en el SAT. No reenvíes la cancelación; consulta el estado en el SAT.",
+      );
+      expect(next.action).toBe("consult_sat");
+    });
+
+    it("unconfirmed nunca ofrece reenvío aunque el API lo permita (decisión 5)", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        showSubstitutionCancelPendingOriginal: true,
+        invoice: pending({
+          satCancellationSatState: "unconfirmed",
+          cancellationResendAllowed: true,
+          activeReplacement: replacement,
+        }),
+      });
+      expect(next.title).toBe("Solicitud enviada; el SAT aún no la refleja");
+      expect(next.body).toBe(
+        "La solicitud se envió el 07 dic 2026, pero el SAT todavía no la muestra. Consulta el estado más tarde; no reenvía la cancelación.",
+      );
+      expect(next.action).toBe("consult_sat");
+      expect(next.ctaLabel).toBe(wn.consultSatCta);
+    });
+
+    it("rejected + sustituta + permitido + gerente → Reintentar con el mismo folio", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        showSubstitutionCancelPendingOriginal: true,
+        invoice: pending({
+          satCancellationSatState: "rejected",
+          cancellationResendAllowed: true,
+          activeReplacement: replacement,
+        }),
+      });
+      expect(next.title).toBe("El receptor rechazó la cancelación");
+      expect(next.body).toBe(
+        "El original sigue vigente ante el SAT. Reintenta con el mismo folio sustituto (UUID 6a0f148d-750b-516d-b7dc-d9b8c923a2b9). No emitas otra factura.",
+      );
+      expect(next.action).toBe("resume_cancel");
+      expect(next.ctaLabel).toBe("Reintentar con el mismo folio");
+      expect(next.note).toBeNull();
+    });
+
+    it("rejected sin sustituta → Reintentar cancelación (abre Cancelar)", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        invoice: pending({
+          satCancellationSatState: "rejected",
+          cancellationResendAllowed: true,
+        }),
+      });
+      expect(next.body).toBe("La factura sigue vigente ante el SAT.");
+      expect(next.action).toBe("cancel");
+      expect(next.ctaLabel).toBe("Reintentar cancelación");
+    });
+
+    it("rejected + 798 añade la nota de envío no permitido aún", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        invoice: pending({
+          satCancellationSatState: "rejected",
+          cancellationResendAllowed: true,
+          satCancellationAttemptCode: "798",
+        }),
+      });
+      expect(next.note).toBe(
+        "El SAT todavía no permite un nuevo envío. Vuelve a consultar más tarde.",
+      );
+    });
+
+    it("rejected sin pista del API o sin rol gerente → solo Consultar", () => {
+      const notAllowed = resolveInvoiceWhatNext({
+        ...staff,
+        invoice: pending({
+          satCancellationSatState: "rejected",
+          cancellationResendAllowed: false,
+        }),
+      });
+      expect(notAllowed.action).toBe("consult_sat");
+
+      const accountant = resolveInvoiceWhatNext({
+        ...staff,
+        canAdminManagerFiscal: false,
+        invoice: pending({
+          satCancellationSatState: "rejected",
+          cancellationResendAllowed: true,
+        }),
+      });
+      expect(accountant.action).toBe("consult_sat");
+      expect(accountant.ctaLabel).toBe(wn.consultSatCta);
+    });
+
+    it("ningún copy de cancelación pendiente menciona 72 horas", () => {
+      for (const satCancellationSatState of [
+        "in_process",
+        "unconfirmed",
+        "rejected",
+        null,
+      ] as const) {
+        const next = resolveInvoiceWhatNext({
+          ...staff,
+          invoice: pending({ satCancellationSatState }),
+        });
+        expect(`${next.title} ${next.body} ${next.note ?? ""}`).not.toMatch(
+          /72 horas/,
+        );
+      }
+      expect(wn.consultSatBody("01", null)).not.toMatch(/72 horas/);
+      expect(
+        invoicingCopy.detail.cancelDialog.onConfirmItems.join(" "),
+      ).not.toMatch(/72 horas/);
+    });
+
+    it("requesting reclaimable sin 708 → Consultar en el SAT primero", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        showSubstitutionCancelPendingOriginal: true,
+        invoice: baseInvoice({
+          status: "stamped",
+          satCancellationStatus: "requesting",
+          cancellationReclaimAllowed: true,
+          satCancellationAttemptCode: null,
+          cancellationResendAllowed: false,
+          satCancellationSatState: null,
+          activeReplacement: replacement,
+        }),
+      });
+      expect(next.action).toBe("consult_sat");
+      expect(next.body).toBe(
+        "No sabemos si la última solicitud llegó al SAT. Consulta el estado antes de reintentar.",
+      );
+      expect(next.ctaLabel).toBe(wn.consultSatCta);
+    });
+
+    it("requesting con 708 conserva el reintento del 12-07", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        showSubstitutionCancelPendingOriginal: true,
+        invoice: baseInvoice({
+          status: "stamped",
+          satCancellationStatus: "requesting",
+          cancellationReclaimAllowed: true,
+          satCancellationAttemptCode: "708",
+          cancellationResendAllowed: false,
+          satCancellationSatState: null,
+        }),
+      });
+      expect(next.action).toBe("resume_cancel");
+      expect(next.body).toBe(
+        invoicingCopy.detail.substitute.cancelFailedNoSatConnection,
+      );
+    });
+  });
+
   it("4b PUE overdue → Sustituir por PPD", () => {
     const next = resolveInvoiceWhatNext({
       ...staff,

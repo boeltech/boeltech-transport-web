@@ -37,6 +37,7 @@ import {
   type InvoiceLastStampError,
   type ConsultPacResult,
   type SatStatusResult,
+  type SatCancellationSatState,
   type CancellationReceipt,
 } from "@features/invoicing/domain";
 // stampAttempts / timeline mapped inline below
@@ -142,6 +143,10 @@ interface ApiInvoice {
   sat_cancellation_updated_at: string | null;
   sat_cancellation_attempt_code?: string | null;
   cancellation_reclaim_allowed?: boolean;
+  sat_cancellation_sat_state?: string | null;
+  sat_cancellation_requested_at?: string | null;
+  sat_cancellation_checked_at?: string | null;
+  cancellation_resend_allowed?: boolean;
   pac_provider: string | null;
   xml_content: string | null;
   has_stamped_xml?: boolean;
@@ -549,6 +554,16 @@ export function mapInvoice(raw: unknown): Invoice {
         ? invoice.sat_cancellation_attempt_code
         : null,
     cancellationReclaimAllowed: invoice.cancellation_reclaim_allowed === true,
+    satCancellationSatState:
+      invoice.sat_cancellation_sat_state === undefined
+        ? undefined
+        : mapSatCancellationSatState(invoice.sat_cancellation_sat_state),
+    satCancellationRequestedAt: invoice.sat_cancellation_requested_at,
+    satCancellationCheckedAt: invoice.sat_cancellation_checked_at,
+    cancellationResendAllowed:
+      typeof invoice.cancellation_resend_allowed === "boolean"
+        ? invoice.cancellation_resend_allowed
+        : undefined,
     pacProvider: invoice.pac_provider,
     xmlContent: null,
     hasStampedXml:
@@ -621,7 +636,33 @@ export function mapSatStatusResult(raw: unknown): SatStatusResult {
     rawCode: data.raw_code == null ? null : String(data.raw_code),
     message: String(data.message ?? ""),
     syncedToCancelled: Boolean(data.synced_to_cancelled),
+    satReading:
+      data.sat_reading === undefined
+        ? undefined
+        : data.sat_reading == null
+          ? null
+          : String(data.sat_reading),
+    outcome:
+      data.outcome === undefined
+        ? undefined
+        : data.outcome === "cancelled" ||
+            data.outcome === "pending_receiver" ||
+            data.outcome === "no_change"
+          ? data.outcome
+          : null,
+    satState:
+      data.sat_state === undefined
+        ? undefined
+        : mapSatCancellationSatState(data.sat_state),
   };
+}
+
+function mapSatCancellationSatState(
+  raw: unknown,
+): SatCancellationSatState | null {
+  return raw === "in_process" || raw === "unconfirmed" || raw === "rejected"
+    ? raw
+    : null;
 }
 
 export function mapCancellationReceipt(raw: unknown): CancellationReceipt {

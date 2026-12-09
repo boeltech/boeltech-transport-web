@@ -662,9 +662,30 @@ export const invoicingCopy = {
       consultSatTitle: "Qué sigue · Consultar en el SAT",
       consultSatBody: (code: string | null, _updatedAt: string | null) =>
         code
-          ? `Solicitud enviada · motivo ${code}. Si el receptor no responde en 72 horas, el SAT la da por aceptada. Consulta el estado; no reenvía la cancelación.`
+          ? `Solicitud enviada · motivo ${code}. Consulta el estado en el SAT; no reenvía la cancelación.`
           : "La solicitud de cancelación ya se envió. Consulta el estado en el SAT; no reenvía la cancelación.",
       consultSatCta: "Consultar en el SAT",
+      /** Pedido 2026-12-09 D6 — `pending_receiver` por sub-estado SAT. `date` ya formateada (CDMX). */
+      pendingInProcessTitle: "Esperando al receptor",
+      pendingInProcessBody: (date: string | null) =>
+        `Solicitud de cancelación enviada${date ? ` el ${date}` : ""}. El receptor debe aceptarla en el SAT. No reenvíes la cancelación; consulta el estado en el SAT.`,
+      pendingUnconfirmedTitle: "Solicitud enviada; el SAT aún no la refleja",
+      pendingUnconfirmedBody: (date: string | null) =>
+        `La solicitud se envió${date ? ` el ${date}` : ""}, pero el SAT todavía no la muestra. Consulta el estado más tarde; no reenvía la cancelación.`,
+      pendingRejectedTitle: "El receptor rechazó la cancelación",
+      pendingRejectedBodySubstitution: (uuid: string | null) =>
+        uuid
+          ? `El original sigue vigente ante el SAT. Reintenta con el mismo folio sustituto (UUID ${uuid}). No emitas otra factura.`
+          : "El original sigue vigente ante el SAT. Reintenta con el mismo folio sustituto. No emitas otra factura.",
+      pendingRejectedBody: "La factura sigue vigente ante el SAT.",
+      pendingRejectedSameFolioCta: "Reintentar con el mismo folio",
+      pendingRejectedRetryCta: "Reintentar cancelación",
+      /** Finkok 798 guardado: la solicitud anterior aún frena un envío nuevo. */
+      pendingRejectedAlreadyRequestedNote:
+        "El SAT todavía no permite un nuevo envío. Vuelve a consultar más tarde.",
+      /** Sustitución con `requesting` sin envío vivo (sin 708). */
+      requestingUnknownBody:
+        "No sabemos si la última solicitud llegó al SAT. Consulta el estado antes de reintentar.",
       cancelOpTitle: "Qué sigue · Cancelar",
       cancelOpBody:
         "Cancela la factura de flete con el motivo de operación no realizada.",
@@ -786,6 +807,11 @@ export const invoicingCopy = {
       receiptError: "No hay acuse disponible",
       satSyncedCancelled: "El SAT ya la marca cancelada; se actualizó el estado.",
       satStillPending: "Sigue pendiente ante el SAT.",
+      /** Pedido 2026-12-09 — toast de `sat-status` por `outcome` / `sat_state`. */
+      satOutcomeInProcess: "El SAT la muestra en proceso: esperando al receptor.",
+      satOutcomeUnconfirmed: "El SAT aún no refleja la solicitud.",
+      satOutcomeRejected: "El receptor rechazó la cancelación.",
+      satOutcomeNoChange: "Sin cambios ante el SAT.",
     },
     puePhaseB: {
       registerDisabledReason:
@@ -1234,7 +1260,7 @@ export const invoicingCopy = {
       onConfirmTitle: "Al confirmar",
       onConfirmItems: [
         "Se pide la cancelación al SAT por tu PAC con el sello de tu empresa.",
-        "Si el SAT pide aceptación del receptor, la factura queda «En cancelación» hasta que responda o pasen 72 horas. Mientras tanto sigue vigente ante el SAT.",
+        "Si el SAT pide aceptación del receptor, la factura queda «En cancelación» hasta que el SAT resuelva la solicitud. Mientras tanto sigue vigente ante el SAT.",
         "El viaje vuelve a Por facturar (motivos 01 y 02).",
         "Se guarda el acuse del SAT en el expediente.",
       ],
@@ -1244,6 +1270,18 @@ export const invoicingCopy = {
       errorTransportTitle: "Solicitud no confirmada",
       errorTransportBody:
         "No se confirmó la cancelación por un problema de conexión. Consulta el estado en el SAT; no asumas que quedó cancelada. Si sigue vigente, puedes reintentar.",
+      /** 409 `CANCELLATION_AWAITING_RECEIVER` (pedido 2026-12-09). */
+      errorAwaitingReceiverTitle: "Ya está en trámite ante el SAT",
+      errorAwaitingReceiverBody:
+        "La cancelación ya está en trámite ante el SAT. Consulta el estado; no se reenvió.",
+      /** 409 `CANCELLATION_MOTIVE_MISMATCH` — cuerpo = texto del API. */
+      errorMotiveMismatchTitle: "Usa el mismo motivo y folio",
+      errorMotiveMismatchFallback:
+        "La cancelación ya se solicitó con otro motivo. Reintenta con el mismo motivo y el mismo folio sustituto.",
+      /** 502 `SAT_STATUS_UNAVAILABLE` — cuerpo = texto del API. */
+      errorSatUnavailableTitle: "No pudimos consultar el SAT",
+      errorSatUnavailableFallback:
+        "No pudimos consultar el SAT en este momento. Intenta más tarde.",
       toastCancelledTitle: "Cancelada ante el SAT",
       toastPendingTitle: "Esperando al receptor",
       toastPendingDescription:

@@ -9,6 +9,7 @@ import {
   mapInvoiceSendRecipients,
   mapSendInvoiceBatchResult,
   mapSendBatchPollResult,
+  mapSatStatusResult,
   toApiCreateInvoice,
   toApiSendInvoice,
   toApiSendInvoiceBatch,
@@ -434,6 +435,83 @@ describe("invoicing mappers can_cancel_invoice", () => {
     });
     expect(blocked.satCancellationAttemptCode).toBeNull();
     expect(blocked.cancellationReclaimAllowed).toBe(false);
+  });
+
+  it("mapInvoice maps the SAT sub-state fields and leaves them undefined when the API omits them", () => {
+    const omitted = mapInvoice(baseRaw);
+    expect(omitted.satCancellationSatState).toBeUndefined();
+    expect(omitted.satCancellationRequestedAt).toBeUndefined();
+    expect(omitted.satCancellationCheckedAt).toBeUndefined();
+    expect(omitted.cancellationResendAllowed).toBeUndefined();
+
+    const rejected = mapInvoice({
+      ...baseRaw,
+      status: "cancellation_pending",
+      sat_cancellation_status: "pending_receiver",
+      sat_cancellation_sat_state: "rejected",
+      sat_cancellation_requested_at: "2026-12-07T19:26:50.000Z",
+      sat_cancellation_checked_at: "2026-12-09T18:00:00.000Z",
+      cancellation_resend_allowed: true,
+    });
+    expect(rejected.satCancellationSatState).toBe("rejected");
+    expect(rejected.satCancellationRequestedAt).toBe("2026-12-07T19:26:50.000Z");
+    expect(rejected.satCancellationCheckedAt).toBe("2026-12-09T18:00:00.000Z");
+    expect(rejected.cancellationResendAllowed).toBe(true);
+
+    const unknown = mapInvoice({
+      ...baseRaw,
+      sat_cancellation_sat_state: "otro",
+      sat_cancellation_requested_at: null,
+      sat_cancellation_checked_at: null,
+      cancellation_resend_allowed: false,
+    });
+    expect(unknown.satCancellationSatState).toBeNull();
+    expect(unknown.satCancellationRequestedAt).toBeNull();
+    expect(unknown.cancellationResendAllowed).toBe(false);
+  });
+});
+
+describe("mapSatStatusResult", () => {
+  const invoice = {
+    id: "inv-sat",
+    tenant_id: "t-1",
+    serie: "A",
+    folio: 1,
+    status: "cancellation_pending",
+    sat_cancellation_status: "pending_receiver",
+    concepts: [],
+    trips: [],
+    payments: [],
+  };
+
+  it("maps sat_reading, outcome and sat_state", () => {
+    const result = mapSatStatusResult({
+      invoice,
+      sat_status: "Vigente",
+      cancellable: true,
+      cancellation_status: "En proceso",
+      raw_code: null,
+      message: "S - Comprobante obtenido satisfactoriamente.",
+      synced_to_cancelled: false,
+      sat_reading: "in_process",
+      outcome: "pending_receiver",
+      sat_state: "in_process",
+    });
+    expect(result.satReading).toBe("in_process");
+    expect(result.outcome).toBe("pending_receiver");
+    expect(result.satState).toBe("in_process");
+  });
+
+  it("leaves the new fields undefined with an older API", () => {
+    const result = mapSatStatusResult({
+      invoice,
+      sat_status: "Vigente",
+      message: "",
+      synced_to_cancelled: false,
+    });
+    expect(result.satReading).toBeUndefined();
+    expect(result.outcome).toBeUndefined();
+    expect(result.satState).toBeUndefined();
   });
 });
 

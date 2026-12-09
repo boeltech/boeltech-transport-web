@@ -47,6 +47,40 @@ describe("resolveCancelMutationError", () => {
     expect(mapped.body).toBe(copy.errorTransportBody);
   });
 
+  it("maps CANCELLATION_AWAITING_RECEIVER to «no se reenvió»", () => {
+    const mapped = resolveCancelMutationError(
+      new ApiError("x", 409, "CANCELLATION_AWAITING_RECEIVER", {
+        sat_state: "in_process",
+        requested_at: "2026-12-07T19:26:50.000Z",
+        reason: "CANCELLATION_AWAITING_RECEIVER",
+      }),
+    );
+    expect(mapped.title).toBe(copy.errorAwaitingReceiverTitle);
+    expect(mapped.body).toBe(
+      "La cancelación ya está en trámite ante el SAT. Consulta el estado; no se reenvió.",
+    );
+  });
+
+  it("maps CANCELLATION_MOTIVE_MISMATCH to the API text", () => {
+    const apiText =
+      "La cancelación ya se solicitó con motivo 01. Reintenta con el mismo motivo y el mismo folio sustituto.";
+    const mapped = resolveCancelMutationError(
+      new ApiError(apiText, 409, "CANCELLATION_MOTIVE_MISMATCH"),
+    );
+    expect(mapped.title).toBe(copy.errorMotiveMismatchTitle);
+    expect(mapped.body).toBe(apiText);
+  });
+
+  it("maps SAT_STATUS_UNAVAILABLE to the API text", () => {
+    const apiText =
+      "No pudimos consultar el SAT en este momento. Intenta más tarde.";
+    const mapped = resolveCancelMutationError(
+      new ApiError(apiText, 502, "SAT_STATUS_UNAVAILABLE"),
+    );
+    expect(mapped.title).toBe(copy.errorSatUnavailableTitle);
+    expect(mapped.body).toBe(apiText);
+  });
+
   it("rewrites PAC jargon to transport next-step", () => {
     const mapped = resolveCancelMutationError(
       new ApiError("PAC_708 Finkok SOAP fault", 502, "PAC_CANCEL_FAILED"),

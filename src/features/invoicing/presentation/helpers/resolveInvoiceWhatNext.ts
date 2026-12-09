@@ -17,6 +17,10 @@ import type {
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import { isStampsBagLow } from "../../domain/stampingReadiness";
+import {
+  canOfferResendFromPending,
+  hasCancellationSatSubState,
+} from "./pendingCancellationResend";
 
 const copy = invoicingCopy.detail.whatNext;
 
@@ -122,6 +126,83 @@ function puePhase(invoice: Invoice): PueCollectionPhase | null {
   return invoice.pueCollection;
 }
 
+/**
+ * Rama 3 con sub-estado SAT (D6): solo `rejected` + pista del API ofrece
+ * reenvío; el resto consulta en el SAT. Sin fecha estimada de vencimiento.
+ */
+function resolvePendingReceiverWhatNext(
+  input: ResolveInvoiceWhatNextInput,
+): InvoiceWhatNext {
+  const { invoice } = input;
+  const consultAction: InvoiceWhatNextAction = input.canExecute
+    ? "consult_sat"
+    : "none";
+  const consultCta = input.canExecute ? copy.consultSatCta : null;
+  const requestedAt = invoice.satCancellationRequestedAt
+    ? formatDate(invoice.satCancellationRequestedAt)
+    : null;
+  const requestedDate = requestedAt && requestedAt !== "—" ? requestedAt : null;
+
+  if (invoice.satCancellationSatState === "rejected") {
+    const owns = input.canAdminManagerFiscal;
+    const withSubstitution = input.showSubstitutionCancelPendingOriginal;
+    const body = withSubstitution
+      ? copy.pendingRejectedBodySubstitution(
+          invoice.activeReplacement?.cfdiUuid ?? invoice.replacementCfdiUuid,
+        )
+      : copy.pendingRejectedBody;
+    const note =
+      invoice.satCancellationAttemptCode === "798"
+        ? copy.pendingRejectedAlreadyRequestedNote
+        : null;
+    if (owns && input.canExecute && canOfferResendFromPending(invoice)) {
+      return {
+        kind: withSubstitution
+          ? "resume_substitution_cancel"
+          : "cancel_operation",
+        tone: "warning",
+        title: copy.pendingRejectedTitle,
+        body,
+        action: withSubstitution ? "resume_cancel" : "cancel",
+        ctaLabel: withSubstitution
+          ? copy.pendingRejectedSameFolioCta
+          : copy.pendingRejectedRetryCta,
+        note,
+      };
+    }
+    return {
+      kind: "consult_sat",
+      tone: "warning",
+      title: copy.pendingRejectedTitle,
+      body,
+      action: consultAction,
+      ctaLabel: consultCta,
+      ownerHint: owns ? null : copy.ownerHintAdminManager,
+      note,
+    };
+  }
+
+  if (invoice.satCancellationSatState === "unconfirmed") {
+    return {
+      kind: "consult_sat",
+      tone: "warning",
+      title: copy.pendingUnconfirmedTitle,
+      body: copy.pendingUnconfirmedBody(requestedDate),
+      action: consultAction,
+      ctaLabel: consultCta,
+    };
+  }
+
+  return {
+    kind: "consult_sat",
+    tone: "warning",
+    title: copy.pendingInProcessTitle,
+    body: copy.pendingInProcessBody(requestedDate),
+    action: consultAction,
+    ctaLabel: consultCta,
+  };
+}
+
 export function resolveInvoiceWhatNext(
   input: ResolveInvoiceWhatNextInput,
 ): InvoiceWhatNext {
@@ -213,6 +294,22 @@ export function resolveInvoiceWhatNext(
       requesting &&
       reclaimAllowed &&
       invoice.satCancellationAttemptCode === "708";
+    // Sin 708 no sabemos si el último envío llegó: consultar antes de reintentar.
+    if (
+      hasCancellationSatSubState(invoice) &&
+      requesting &&
+      reclaimAllowed &&
+      !showConnectionBody
+    ) {
+      return {
+        kind: "consult_sat",
+        tone: "warning",
+        title: copy.consultSatTitle,
+        body: copy.requestingUnknownBody,
+        action: input.canExecute ? "consult_sat" : "none",
+        ctaLabel: input.canExecute ? copy.consultSatCta : null,
+      };
+    }
     return {
       kind: "resume_substitution_cancel",
       tone: "warning",
@@ -228,6 +325,9 @@ export function resolveInvoiceWhatNext(
 
   // 3 — cancelación esperando al receptor → Consultar en el SAT (no reenviar)
   if (invoice.status === "cancellation_pending") {
+    if (hasCancellationSatSubState(invoice)) {
+      return resolvePendingReceiverWhatNext(input);
+    }
     return {
       kind: "consult_sat",
       tone: "warning",

@@ -568,6 +568,141 @@ describe("InvoiceActions RBAC execute/delete", () => {
     ).not.toBeInTheDocument();
   });
 
+  describe("cancellation_pending con sub-estado SAT (pedido 2026-12-09)", () => {
+    const replacement = {
+      id: "inv-73",
+      serie: "A",
+      folio: 9173,
+      cfdiUuid: "6a0f148d-750b-516d-b7dc-d9b8c923a2b9",
+    };
+
+    beforeEach(() => {
+      mockHasPermission.mockImplementation(
+        (_module: string, action: string) =>
+          action === "execute" || action === "read",
+      );
+      mockUseRole.mockReturnValue("manager");
+      mockUseTrip.mockReturnValue({ data: undefined });
+    });
+
+    async function expectNoCancelInMore() {
+      const more = screen.queryByRole("button", {
+        name: new RegExp(actionsCopy.moreActions, "i"),
+      });
+      if (more) await userEvent.setup().click(more);
+      expect(
+        screen.queryByRole("menuitem", { name: actionsCopy.cancel }),
+      ).not.toBeInTheDocument();
+    }
+
+    it.each(["in_process", "unconfirmed", null] as const)(
+      "%s: sin Cancelar ni Reintentar aunque el API permita reenvío",
+      async (satCancellationSatState) => {
+        renderActions(
+          buildInvoice({
+            status: "cancellation_pending",
+            satCancellationStatus: "pending_receiver",
+            satCancellationSatState,
+            cancellationResendAllowed: true,
+            activeReplacement: replacement,
+          }),
+          { openResumeCancelRequestKey: 1 },
+        );
+        expect(
+          screen.queryByRole("button", {
+            name: invoicingCopy.detail.hint.substitutionCancelPendingCta,
+          }),
+        ).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole("dialog", {
+            name: "Reintentar cancelación del original",
+          }),
+        ).not.toBeInTheDocument();
+        await expectNoCancelInMore();
+      },
+    );
+
+    it("rejected + permitido + sustituta: Reintentar abre el dialog del mismo folio", async () => {
+      renderActions(
+        buildInvoice({
+          status: "cancellation_pending",
+          satCancellationStatus: "pending_receiver",
+          satCancellationSatState: "rejected",
+          cancellationResendAllowed: true,
+          activeReplacement: replacement,
+        }),
+      );
+      const resume = screen.getByRole("button", {
+        name: invoicingCopy.detail.hint.substitutionCancelPendingCta,
+      });
+      await userEvent.setup().click(resume);
+      expect(
+        await screen.findByRole("dialog", {
+          name: "Reintentar cancelación del original",
+        }),
+      ).toBeInTheDocument();
+    });
+
+    it("rejected sin pista del API: sin Cancelar ni Reintentar", async () => {
+      renderActions(
+        buildInvoice({
+          status: "cancellation_pending",
+          satCancellationStatus: "pending_receiver",
+          satCancellationSatState: "rejected",
+          cancellationResendAllowed: false,
+          activeReplacement: replacement,
+        }),
+      );
+      expect(
+        screen.queryByRole("button", {
+          name: invoicingCopy.detail.hint.substitutionCancelPendingCta,
+        }),
+      ).not.toBeInTheDocument();
+      await expectNoCancelInMore();
+    });
+
+    it("rejected + permitido sin sustituta: Cancelar en Más", async () => {
+      renderActions(
+        buildInvoice({
+          status: "cancellation_pending",
+          satCancellationStatus: "pending_receiver",
+          satCancellationSatState: "rejected",
+          cancellationResendAllowed: true,
+        }),
+      );
+      await openMoreMenu(userEvent.setup());
+      expect(
+        screen.getByRole("menuitem", { name: actionsCopy.cancel }),
+      ).toBeInTheDocument();
+    });
+
+    it("rejected + permitido pero contador: sin Cancelar", async () => {
+      mockUseRole.mockReturnValue("accountant");
+      renderActions(
+        buildInvoice({
+          status: "cancellation_pending",
+          satCancellationStatus: "pending_receiver",
+          satCancellationSatState: "rejected",
+          cancellationResendAllowed: true,
+        }),
+      );
+      await expectNoCancelInMore();
+    });
+
+    it("API previa (sin campos): Cancelar en Más como en 12-07", async () => {
+      renderActions(
+        buildInvoice({
+          status: "cancellation_pending",
+          satCancellationStatus: "pending_receiver",
+        }),
+      );
+      await openMoreMenu(userEvent.setup());
+      expect(
+        screen.getByRole("menuitem", { name: actionsCopy.cancel }),
+      ).toBeInTheDocument();
+    });
+  });
+
   it("disables reclaim CTA when requesting and reclaim is absent or false", () => {
     mockHasPermission.mockImplementation(
       (_module: string, action: string) =>

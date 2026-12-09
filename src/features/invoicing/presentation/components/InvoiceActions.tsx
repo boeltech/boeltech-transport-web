@@ -83,6 +83,10 @@ import type {
   DispatchDocumentItem,
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
+import {
+  canOfferResendFromPending,
+  hasCancellationSatSubState,
+} from "../helpers/pendingCancellationResend";
 
 const actionsCopy = invoicingCopy.detail.actions;
 const hintCopy = invoicingCopy.detail.hint;
@@ -244,6 +248,20 @@ export function InvoiceActions({
   const isStamped = invoiceStatus === "stamped";
   const isStampedLike =
     invoiceStatus === "stamped" || invoiceStatus === "cancellation_pending";
+  /**
+   * `cancellation_pending` con sub-estado SAT: reenviar solo si el receptor
+   * rechazó y el API lo permite. Sin sub-estado (API previa) = como antes.
+   */
+  const pendingResendFromWeb =
+    invoiceStatus === "cancellation_pending" &&
+    Boolean(fullInvoice) &&
+    canOfferResendFromPending(fullInvoice!);
+  const cancelAvailableForStatus =
+    isStamped ||
+    (invoiceStatus === "cancellation_pending" &&
+      (!fullInvoice ||
+        !hasCancellationSatSubState(fullInvoice) ||
+        pendingResendFromWeb));
 
   const canShowRegisterPayment =
     Boolean(fullInvoice) &&
@@ -347,13 +365,13 @@ export function InvoiceActions({
     (canShowSubstitute || showBlockedSubstitute);
 
   const canShowCancel =
-    isStampedLike &&
+    cancelAvailableForStatus &&
     canExecute &&
     canAdminManagerFiscal &&
     isCancelEligible;
 
   const showBlockedCancel =
-    isStampedLike &&
+    cancelAvailableForStatus &&
     canExecute &&
     canAdminManagerFiscal &&
     Boolean(fullInvoice) &&
@@ -380,10 +398,11 @@ export function InvoiceActions({
 
   /**
    * F3: resume-substitution-cancel solo paso 2 (stamped + activeReplacement).
-   * cancellation_pending → Consultar en el SAT desde Qué sigue (sat-status).
+   * cancellation_pending → Consultar en el SAT desde Qué sigue (sat-status),
+   * salvo rechazo del receptor con reenvío permitido (mismo folio).
    */
   const canShowResumeCancel =
-    isStamped &&
+    (isStamped || pendingResendFromWeb) &&
     canExecute &&
     canAdminManagerFiscal &&
     hasActiveReplacement &&

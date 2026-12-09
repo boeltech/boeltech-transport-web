@@ -54,6 +54,7 @@ export type {
   InvoiceTimelineEventType,
   ConsultPacResult,
   SatStatusResult,
+  SatCancellationSatState,
   CancellationReceipt,
 } from "./entities";
 export type {
