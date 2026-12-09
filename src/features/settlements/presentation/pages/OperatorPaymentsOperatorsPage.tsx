@@ -51,12 +51,11 @@ export function OperatorPaymentsOperatorsPage() {
     enabled: attention === null,
   });
 
-  useEffect(() => {
-    if (attention !== null) return;
-    if (!attentionProbe.isSuccess) return;
+  /** Filtro inicial según el sondeo: se ajusta en el render, una sola vez. */
+  if (attention === null && attentionProbe.isSuccess) {
     const needsAttention = (attentionProbe.data?.pagination.total ?? 0) > 0;
     setAttention(needsAttention ? "needs_attention" : "all");
-  }, [attention, attentionProbe.isSuccess, attentionProbe.data?.pagination.total]);
+  }
 
   const resolvedAttention: OperatorPaymentAttentionFilter =
     attention ?? "needs_attention";
@@ -119,22 +118,28 @@ export function OperatorPaymentsOperatorsPage() {
     return filteredOperators.find((row) => row.employeeId === selectedId) ?? null;
   }, [filteredOperators, selectedId]);
 
-  /** Deep-link D20/D21: ?employee= / ?assign= abre el Sheet canónico. */
+  /**
+   * Deep-link D20/D21: ?employee= / ?assign= abre el Sheet canónico.
+   * El estado se ajusta en el render (una vez por enlace); el efecto solo limpia la URL.
+   */
+  const deepLinkRaw = canAssign
+    ? searchParams.get("employee")?.trim() || searchParams.get("assign")?.trim() || ""
+    : "";
+  const [handledDeepLink, setHandledDeepLink] = useState("");
+  if (deepLinkRaw !== handledDeepLink) {
+    setHandledDeepLink(deepLinkRaw);
+    const ids = deepLinkRaw.split(",").map((id) => id.trim()).filter(Boolean);
+    if (ids.length > 0) {
+      const first = ids[0]!;
+      setSelectedId(first);
+      setChangeEmployeeIds(ids);
+      const target = filteredOperators.find((row) => row.employeeId === first);
+      setChangeMode(!target || target.status === "no_template" || !target.template ? "assign" : "change");
+      setChangeOpen(true);
+    }
+  }
   useEffect(() => {
-    if (!canAssign) return;
-    const raw =
-      searchParams.get("employee")?.trim() ||
-      searchParams.get("assign")?.trim() ||
-      "";
-    if (!raw) return;
-    const ids = raw.split(",").map((id) => id.trim()).filter(Boolean);
-    if (ids.length === 0) return;
-    const first = ids[0]!;
-    setSelectedId(first);
-    setChangeEmployeeIds(ids);
-    const target = filteredOperators.find((row) => row.employeeId === first);
-    setChangeMode(!target || target.status === "no_template" || !target.template ? "assign" : "change");
-    setChangeOpen(true);
+    if (!deepLinkRaw) return;
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -144,7 +149,7 @@ export function OperatorPaymentsOperatorsPage() {
       },
       { replace: true },
     );
-  }, [canAssign, searchParams, setSearchParams, filteredOperators]);
+  }, [deepLinkRaw, setSearchParams]);
 
   const showLoadError = listQuery.isError && !listQuery.isLoading && attention !== null;
   const isBootstrapping = attention === null;
