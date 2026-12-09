@@ -166,7 +166,7 @@ export function OpsFiscalReceiverSheet({
     });
   });
 
-  const waiting = accountQuery.data?.cfdiSummary?.waiting ?? 0;
+  const waitingReceiver = accountQuery.data?.cfdiSummary?.waitingReceiver ?? 0;
 
   const a11y = (field: FiscalReceiverField, id: string) => ({
     error: Boolean(errors[field]),
@@ -189,8 +189,11 @@ export function OpsFiscalReceiverSheet({
           <OpsEmptyState variant="loading" title="Cargando…" panel={false} />
         ) : (
           <form id={`${uid}-form`} onSubmit={onSubmit} className="space-y-3 px-1" noValidate>
-            {waiting > 0 ? (
-              <OpsAlert tone="warn" title={`${waiting} factura${waiting === 1 ? "" : "s"} esperando`}>
+            {waitingReceiver > 0 ? (
+              <OpsAlert
+                tone="warn"
+                title={`${waitingReceiver} factura${waitingReceiver === 1 ? "" : "s"} esperando datos`}
+              >
                 Se timbran solas en cuanto completes los datos.
               </OpsAlert>
             ) : null}

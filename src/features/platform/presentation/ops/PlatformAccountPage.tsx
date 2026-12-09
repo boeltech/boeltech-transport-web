@@ -4,6 +4,10 @@ import { useTabParam } from "@shared/hooks";
 import { formatDate, formatDateTime } from "@shared/utils/dateUtils";
 import { isPlatformOwner } from "../../domain/entities";
 import type { PlatformAccountDetail } from "../../domain/accounts";
+import type {
+  PlatformAccountCfdiAttentionItem,
+  PlatformAccountCfdiSummary,
+} from "../../domain/saasCfdi";
 import {
   usePlatformAccount,
   usePlatformAccountContacts,
@@ -140,28 +144,11 @@ export function PlatformAccountPage() {
 
       {!canMutate ? <OpsAlert tone="notice">{opsCopy.tenants.readOnly}</OpsAlert> : null}
       <BalanceAlert account={account} nowMs={nowMs} />
-      {(account.cfdiSummary?.waiting ?? 0) > 0 ? (
-        <OpsAlert
-          tone="warn"
-          title={
-            account.cfdiSummary!.waiting === 1
-              ? "Faltan datos fiscales: 1 factura esperando"
-              : `Faltan datos fiscales: ${account.cfdiSummary!.waiting} facturas esperando`
-          }
-        >
-          <span className="flex flex-wrap items-start gap-2">
-            <span className="flex-1">
-              Se timbran solas en cuanto completes el receptor. El administrador también puede
-              hacerlo en Tlamx › Tu plan.
-            </span>
-            {canMutate ? (
-              <OpsButton variant="outline" size="sm" onClick={() => setFiscalOpen(true)}>
-                Completar datos fiscales
-              </OpsButton>
-            ) : null}
-          </span>
-        </OpsAlert>
-      ) : null}
+      <CfdiAttentionBanner
+        summary={account.cfdiSummary}
+        canMutate={canMutate}
+        onCompleteReceiver={() => setFiscalOpen(true)}
+      />
 
       <OpsKpiStrip aria-label={copy.kpi.aria} cells={kpiCells} />
 
@@ -246,9 +233,7 @@ export function PlatformAccountPage() {
                 {account.cfdiSummary ? (
                   <p className="m-0 ops-text-muted">
                     {account.cfdiSummary.stampedYear} timbradas este año
-                    {account.cfdiSummary.waiting
-                      ? ` · ${account.cfdiSummary.waiting} esperando datos`
-                      : ""}
+                    {cfdiSubtitleBits(account.cfdiSummary)}
                   </p>
                 ) : null}
               </>
@@ -264,21 +249,30 @@ export function PlatformAccountPage() {
                 {copy.requiresAction}
               </h2>
             </div>
-            {account.requiresAction.length === 0 && !(account.cfdiSummary?.waiting) ? (
+            {account.requiresAction.length === 0 && !hasCfdiAttention(account.cfdiSummary) ? (
               <p className="ops-type-caption ops-text-muted px-3.5 py-3 m-0">{copy.requiresActionEmpty}</p>
             ) : (
               <ul className="m-0 list-none p-0">
-                {(account.cfdiSummary?.waiting ?? 0) > 0 ? (
-                  <li className="ops-audit-line items-center">
+                {(account.cfdiSummary?.items ?? []).map((item) => (
+                  <li key={item.cfdiId} className="ops-audit-line items-center">
                     <OpsTableStatus tone="warn" label="Atención" />
                     <span className="ops-type-caption ops-text flex-1">
-                      Factura espera datos fiscales
-                      {account.cfdiSummary!.waiting > 1
-                        ? ` (${account.cfdiSummary!.waiting})`
-                        : ""}
+                      {cfdiAttentionLine(item)}
                     </span>
+                    {item.reason === "waiting_receiver" && canMutate ? (
+                      <OpsButton variant="ghost" size="sm" onClick={() => setFiscalOpen(true)}>
+                        Completar datos
+                      </OpsButton>
+                    ) : item.reason === "in_review" ? (
+                      <Link
+                        to={`/platform/billing/ar?view=cfdi_attention&tenant_id=${item.tenantId}`}
+                        className="ops-type-caption ops-text-accent shrink-0"
+                      >
+                        Ver en Cobranza
+                      </Link>
+                    ) : null}
                   </li>
-                ) : null}
+                ))}
                 {account.requiresAction.map((a, i) => {
                   const pct = a.included ? Math.round(((a.used ?? 0) / a.included) * 100) : null;
                   const p = product(a.productCode);
@@ -378,6 +372,103 @@ export function PlatformAccountPage() {
         onOpenChange={setFiscalOpen}
       />
     </div>
+  );
+}
+
+function hasCfdiAttention(summary: PlatformAccountCfdiSummary | null | undefined): boolean {
+  if (!summary) return false;
+  return summary.waitingReceiver > 0 || summary.inReview > 0 || summary.items.length > 0;
+}
+
+function cfdiSubtitleBits(summary: PlatformAccountCfdiSummary): string {
+  const bits: string[] = [];
+  if (summary.waitingReceiver > 0) {
+    bits.push(
+      `${summary.waitingReceiver} esperando datos`,
+    );
+  }
+  if (summary.inReview > 0) {
+    bits.push(
+      `${summary.inReview} en revisión PAC`,
+    );
+  }
+  return bits.length ? ` · ${bits.join(" · ")}` : "";
+}
+
+function cfdiAttentionLine(item: PlatformAccountCfdiAttentionItem): string {
+  const head = item.chargeFolio ? `La factura ${item.chargeFolio}` : "Una factura";
+  if (item.reason === "waiting_receiver") {
+    return `${head} espera datos fiscales`;
+  }
+  const err =
+    item.lastErrorCode != null && item.lastErrorCode !== ""
+      ? ` · ${item.lastErrorCode}`
+      : "";
+  return `${head} está en revisión del PAC${err}`;
+}
+
+function CfdiAttentionBanner({
+  summary,
+  canMutate,
+  onCompleteReceiver,
+}: {
+  summary: PlatformAccountCfdiSummary | null;
+  canMutate: boolean;
+  onCompleteReceiver: () => void;
+}) {
+  if (!summary) return null;
+  const { waitingReceiver, inReview, items } = summary;
+  if (waitingReceiver <= 0 && inReview <= 0) return null;
+
+  if (waitingReceiver > 0) {
+    const title =
+      waitingReceiver === 1
+        ? "Faltan datos fiscales: 1 factura esperando"
+        : `Faltan datos fiscales: ${waitingReceiver} facturas esperando`;
+    return (
+      <OpsAlert tone="warn" title={title} data-testid="ops-cfdi-banner-waiting-receiver">
+        <span className="flex flex-wrap items-start gap-2">
+          <span className="flex-1">
+            Se timbran solas en cuanto completes el receptor. El administrador también puede
+            hacerlo en Tlamx › Tu plan.
+            {inReview > 0
+              ? ` Además hay ${inReview} en revisión del PAC (no se resuelven solo con el receptor).`
+              : ""}
+          </span>
+          {canMutate ? (
+            <OpsButton variant="outline" size="sm" onClick={onCompleteReceiver}>
+              Completar datos fiscales
+            </OpsButton>
+          ) : null}
+        </span>
+      </OpsAlert>
+    );
+  }
+
+  const tenantId = items.find((i) => i.reason === "in_review")?.tenantId;
+  const title =
+    inReview === 1
+      ? "1 factura en revisión del PAC"
+      : `${inReview} facturas en revisión del PAC`;
+  return (
+    <OpsAlert tone="warn" title={title} data-testid="ops-cfdi-banner-in-review">
+      <span className="flex flex-wrap items-start gap-2">
+        <span className="flex-1">
+          El receptor ya no es el bloqueo. Revisa emisor/Finkok o reencola desde Cobranza / la hoja
+          de la factura.
+        </span>
+        <Link
+          to={
+            tenantId
+              ? `/platform/billing/ar?view=cfdi_attention&tenant_id=${tenantId}`
+              : "/platform/billing/ar?view=cfdi_attention"
+          }
+          className="ops-type-caption ops-text-accent shrink-0 self-center"
+        >
+          Ver en Cobranza
+        </Link>
+      </span>
+    </OpsAlert>
   );
 }
 

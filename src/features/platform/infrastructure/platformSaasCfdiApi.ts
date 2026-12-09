@@ -51,9 +51,32 @@ export function mapFiscalReceiver(raw: ApiFiscalReceiver): PlatformFiscalReceive
 
 export function mapAccountCfdiSummary(raw: {
   stamped_year: number;
-  waiting: number;
+  waiting_receiver: number;
+  in_review: number;
+  items?: Array<{
+    cfdi_id: string;
+    charge_folio: string | null;
+    tenant_id: string;
+    saas_invoice_id: string;
+    reason: "waiting_receiver" | "in_review";
+    last_error_kind: string | null;
+    last_error_code: string | null;
+  }>;
 }): PlatformAccountCfdiSummary {
-  return { stampedYear: raw.stamped_year, waiting: raw.waiting };
+  return {
+    stampedYear: raw.stamped_year,
+    waitingReceiver: raw.waiting_receiver,
+    inReview: raw.in_review,
+    items: (raw.items ?? []).map((it) => ({
+      cfdiId: it.cfdi_id,
+      chargeFolio: it.charge_folio,
+      tenantId: it.tenant_id,
+      saasInvoiceId: it.saas_invoice_id,
+      reason: it.reason,
+      lastErrorKind: it.last_error_kind,
+      lastErrorCode: it.last_error_code,
+    })),
+  };
 }
 
 function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {

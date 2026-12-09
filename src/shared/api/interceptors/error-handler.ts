@@ -305,6 +305,8 @@ const PAC_USER_MESSAGES: Record<string, string> = {
     "No se pudo timbrar: el RFC de remitente o destinatario en una parada del viaje no está registrado ante el SAT. Revise en Viajes → Ruta todas las paradas (origen, escalas y destino) y use un RFC real y vigente del cliente o ubicación.",
   PAC_ISSUED_AT_OUT_OF_RANGE:
     "No se pudo timbrar: la fecha de emisión está fuera de la ventana de 72 horas del PAC (a veces adelantada respecto al reloj ProFact). Reintenta; si persiste, revisa la hora del servidor API o el ajuste PROFACT_FECHA_CLOCK_OFFSET_MINUTES en sandbox.",
+  CFDI40144:
+    "El Nombre del receptor no está en la lista de RFC inscritos no cancelados del SAT (o no coincide con el registrado). Corrija la razón social según la CSF, actualice los datos fiscales y vuelva a timbrar.",
   CFDI40145:
     "La razón social del receptor no coincide con la registrada ante el SAT para ese RFC. Corrija el nombre en el cliente según la CSF, actualice los datos fiscales de la factura y vuelva a timbrar.",
   CFDI40147:

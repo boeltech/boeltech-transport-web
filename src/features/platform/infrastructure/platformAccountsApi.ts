@@ -227,7 +227,20 @@ export interface ApiPlatformAccountDetail extends ApiPlatformAccountListItem {
   }>;
   /** F4. */
   fiscal_receiver?: ApiFiscalReceiver | null;
-  cfdi_summary?: { stamped_year: number; waiting: number } | null;
+  cfdi_summary?: {
+    stamped_year: number;
+    waiting_receiver: number;
+    in_review: number;
+    items?: Array<{
+      cfdi_id: string;
+      charge_folio: string | null;
+      tenant_id: string;
+      saas_invoice_id: string;
+      reason: "waiting_receiver" | "in_review";
+      last_error_kind: string | null;
+      last_error_code: string | null;
+    }>;
+  } | null;
 }
 
 export function mapPlatformAccountDetail(raw: ApiPlatformAccountDetail): PlatformAccountDetail {

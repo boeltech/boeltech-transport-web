@@ -224,4 +224,101 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
     renderPage();
     expect(await screen.findByText(opsFichasCopy.account.loadError)).toBeInTheDocument();
   });
+
+  it("solo in_review: banner PAC sin «Faltan datos fiscales» + filas con enlace Cobranza", async () => {
+    vi.mocked(platformAccountsApi.getAccount).mockResolvedValue({
+      ...DETAIL,
+      fiscalReceiver: {
+        legalName: "ESCUELA KEMPER URGATE",
+        rfc: "EKU9003173C9",
+        postalCode: "20928",
+        taxRegime: "624",
+        cfdiUse: "G03",
+        billingEmail: "facturas@mecapa.mx",
+        complete: true,
+        missing: [],
+        errors: [],
+        updatedAt: "2026-12-01T12:00:00Z",
+        updatedBy: { kind: "platform", id: "u1" },
+      },
+      cfdiSummary: {
+        stampedYear: 4,
+        waitingReceiver: 0,
+        inReview: 2,
+        items: [
+          {
+            cfdiId: "cfdi-1",
+            chargeFolio: "SAAS-2611-0005",
+            tenantId: "t-1",
+            saasInvoiceId: "inv-1",
+            reason: "in_review",
+            lastErrorKind: "config",
+            lastErrorCode: "702",
+          },
+          {
+            cfdiId: "cfdi-2",
+            chargeFolio: "SAAS-2610-0006",
+            tenantId: "t-1",
+            saasInvoiceId: "inv-2",
+            reason: "in_review",
+            lastErrorKind: "config",
+            lastErrorCode: "702",
+          },
+        ],
+      },
+    });
+    renderPage();
+    expect(await screen.findByTestId("ops-cfdi-banner-in-review")).toBeInTheDocument();
+    expect(screen.queryByText(/Faltan datos fiscales/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Completar datos fiscales" })).toBeNull();
+    expect(screen.getByText("2 facturas en revisión del PAC")).toBeInTheDocument();
+    expect(screen.getByText(/4 timbradas este año · 2 en revisión PAC/)).toBeInTheDocument();
+    const actions = screen.getByTestId("ops-account-required-actions");
+    expect(within(actions).getByText(/SAAS-2611-0005.*revisión del PAC/)).toBeInTheDocument();
+    expect(within(actions).getAllByRole("link", { name: "Ver en Cobranza" })[0]).toHaveAttribute(
+      "href",
+      "/platform/billing/ar?view=cfdi_attention&tenant_id=t-1",
+    );
+  });
+
+  it("waiting_receiver: banner «Faltan datos» + CTA Completar datos", async () => {
+    authState.role = "platform_owner";
+    vi.mocked(platformAccountsApi.getAccount).mockResolvedValue({
+      ...DETAIL,
+      fiscalReceiver: {
+        legalName: null,
+        rfc: null,
+        postalCode: null,
+        taxRegime: null,
+        cfdiUse: "G03",
+        billingEmail: null,
+        complete: false,
+        missing: ["legal_name", "rfc"],
+        errors: [],
+        updatedAt: null,
+        updatedBy: { kind: null, id: null },
+      },
+      cfdiSummary: {
+        stampedYear: 1,
+        waitingReceiver: 1,
+        inReview: 0,
+        items: [
+          {
+            cfdiId: "cfdi-w",
+            chargeFolio: "SAAS-2612-0001",
+            tenantId: "t-1",
+            saasInvoiceId: "inv-w",
+            reason: "waiting_receiver",
+            lastErrorKind: null,
+            lastErrorCode: null,
+          },
+        ],
+      },
+    });
+    renderPage();
+    expect(await screen.findByTestId("ops-cfdi-banner-waiting-receiver")).toBeInTheDocument();
+    expect(screen.getByText("Faltan datos fiscales: 1 factura esperando")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Completar datos fiscales" })).toBeInTheDocument();
+    expect(screen.getByText(/1 esperando datos/)).toBeInTheDocument();
+  });
 });

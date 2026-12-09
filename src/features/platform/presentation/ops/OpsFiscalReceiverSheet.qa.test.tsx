@@ -61,7 +61,10 @@ function renderSheet() {
 describe("QA F8 · OpsFiscalReceiverSheet", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockAccount.data = { fiscalReceiver: RECEIVER, cfdiSummary: { waiting: 1 } };
+    mockAccount.data = {
+      fiscalReceiver: RECEIVER,
+      cfdiSummary: { stampedYear: 0, waitingReceiver: 1, inReview: 0, items: [] },
+    };
     mutationOptions = {};
   });
 

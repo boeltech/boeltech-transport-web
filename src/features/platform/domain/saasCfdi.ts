@@ -27,9 +27,24 @@ export interface PlatformFiscalReceiverInput {
   billingEmail?: string | null;
 }
 
+export type PlatformAccountCfdiAttentionReason = "waiting_receiver" | "in_review";
+
+export interface PlatformAccountCfdiAttentionItem {
+  cfdiId: string;
+  chargeFolio: string | null;
+  tenantId: string;
+  saasInvoiceId: string;
+  reason: PlatformAccountCfdiAttentionReason;
+  lastErrorKind: string | null;
+  lastErrorCode: string | null;
+}
+
+/** Summary de ficha: contadores partidos (no mezclar in_review como «faltan datos»). */
 export interface PlatformAccountCfdiSummary {
   stampedYear: number;
-  waiting: number;
+  waitingReceiver: number;
+  inReview: number;
+  items: PlatformAccountCfdiAttentionItem[];
 }
 
 export interface PlatformSaasCfdiAttempt {
