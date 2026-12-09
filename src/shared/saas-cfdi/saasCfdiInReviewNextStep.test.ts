@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { saasCfdiInReviewNextStep } from "./saasCfdiInReviewNextStep";
+import {
+  isPacFechaOutOfRangeMessage,
+  saasCfdiInReviewNextStep,
+} from "./saasCfdiInReviewNextStep";
 
 describe("saasCfdiInReviewNextStep", () => {
   it("maps kind to Operate next-step", () => {
@@ -16,5 +19,36 @@ describe("saasCfdiInReviewNextStep", () => {
     expect(saasCfdiInReviewNextStep("validation", "CFDI40141")).toBe("fix_emitter");
     expect(saasCfdiInReviewNextStep("validation", "cfdi40141")).toBe("fix_emitter");
     expect(saasCfdiInReviewNextStep("validation", "CFDI40158")).toBe("fix_receiver");
+  });
+
+  it("P0: PAC 401 Fecha → retry, not fix_receiver", () => {
+    expect(saasCfdiInReviewNextStep("validation", "401")).toBe("retry");
+    expect(
+      saasCfdiInReviewNextStep(
+        "validation",
+        "401",
+        "Stamp error [401]: Fecha y hora de generación fuera de rango",
+      ),
+    ).toBe("retry");
+    expect(
+      saasCfdiInReviewNextStep(
+        "validation",
+        null,
+        "Fecha y hora de generación fuera de rango",
+      ),
+    ).toBe("retry");
+    // A1 must stay distinct from bare PAC 401
+    expect(saasCfdiInReviewNextStep("validation", "CFDI40141")).toBe("fix_emitter");
+    expect(saasCfdiInReviewNextStep("validation", "CFDI40144")).toBe("fix_receiver");
+  });
+});
+
+describe("isPacFechaOutOfRangeMessage", () => {
+  it("detects Finkok Fecha wording", () => {
+    expect(
+      isPacFechaOutOfRangeMessage("Stamp error [401]: Fecha y hora de generación fuera de rango"),
+    ).toBe(true);
+    expect(isPacFechaOutOfRangeMessage("Nombre del receptor no coincide")).toBe(false);
+    expect(isPacFechaOutOfRangeMessage(null)).toBe(false);
   });
 });

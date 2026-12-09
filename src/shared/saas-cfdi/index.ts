@@ -20,6 +20,7 @@ export {
   type SaasCfdiCopyAudience,
 } from "./saasCfdiStatusCopy";
 export {
+  isPacFechaOutOfRangeMessage,
   saasCfdiInReviewNextStep,
   type SaasCfdiInReviewNextStep,
 } from "./saasCfdiInReviewNextStep";

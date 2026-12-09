@@ -7,6 +7,7 @@ import { useToast } from "@shared/hooks";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import {
   formatSaasCfdiSeriesFolio,
+  isPacFechaOutOfRangeMessage,
   saasCfdiInReviewNextStep,
   saasCfdiStatusLabel,
   saasCfdiStatusTone,
@@ -135,7 +136,11 @@ export function OpsSaasCfdiSheet({
   const tone = primary ? saasCfdiStatusTone(primary.statusView) : "muted";
   const inReviewStep =
     primary?.statusView === "in_review"
-      ? saasCfdiInReviewNextStep(primary.lastError?.kind, primary.lastError?.code)
+      ? saasCfdiInReviewNextStep(
+          primary.lastError?.kind,
+          primary.lastError?.code,
+          primary.lastError?.message,
+        )
       : null;
   const canRetry =
     canMutate &&
@@ -145,6 +150,10 @@ export function OpsSaasCfdiSheet({
   const canRequeueOps = canMutate && inReviewStep === "requeue_ops";
   const showFixEmitter = canMutate && inReviewStep === "fix_emitter";
   const showFixReceiver = canMutate && inReviewStep === "fix_receiver";
+  const isFechaRangeRetry =
+    inReviewStep === "retry" &&
+    ((primary?.lastError?.code ?? "").trim() === "401" ||
+      isPacFechaOutOfRangeMessage(primary?.lastError?.message));
   const canDownload = Boolean(primary && (primary.hasPdf || primary.hasXml));
   const waiting = primary?.statusView === "waiting_receiver";
 
@@ -224,7 +233,9 @@ export function OpsSaasCfdiSheet({
                               : inReviewStep === "fix_receiver"
                                 ? "El PAC rechazó datos del receptor. Corrige «A quién facturamos» o pide el dato al cliente; luego reintenta."
                                 : inReviewStep === "retry"
-                                  ? "Fallo de red o respuesta ambigua del PAC. Puedes reintentar ahora."
+                                  ? isFechaRangeRetry
+                                    ? "El PAC rechazó la Fecha de generación (ventana/reloj). Reintenta; si se repite, revisa reloj del host y ambiente PAC — no es el receptor."
+                                    : "Fallo de red o respuesta ambigua del PAC. Puedes reintentar ahora."
                                   : "El PAC no pudo timbrar. Revisa el código y el runbook; Reintentar no aplica a este error."
                           : primary.statusView === "emitting"
                             ? "En cola de timbrado."
@@ -266,6 +277,14 @@ export function OpsSaasCfdiSheet({
                 <OpsAlert tone="notice" title="Corrige el receptor">
                   Actualiza «A quién facturamos» en la ficha; al guardar se refresca la copia y se
                   anula el XML firmado. Luego «Reintentar ahora».
+                </OpsAlert>
+              ) : null}
+
+              {isFechaRangeRetry ? (
+                <OpsAlert tone="notice" title="Fecha fuera de rango">
+                  No es el receptor. «Reintentar ahora» re-firma con Fecha fresca. Si el PAC vuelve a
+                  rechazar, revisa reloj del host (America/Mexico_City) y el ambiente PAC demo — no
+                  corrijas «A quién facturamos» por este código.
                 </OpsAlert>
               ) : null}
 
