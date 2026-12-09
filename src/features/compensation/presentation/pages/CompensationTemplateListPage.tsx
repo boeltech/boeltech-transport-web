@@ -288,13 +288,14 @@ export function CompensationTemplateListPage() {
   const suppressPendingBatch =
     Boolean(focusAssignmentId) || (focusedTemplateId !== null && operatorsTemplateId === focusedTemplateId);
 
-  /** Por texto de la URL: un arreglo nuevo en cada render reabriría o reiniciaría el lote. */
+  /**
+   * Un arreglo nuevo en cada render reabriría o reiniciaría el lote.
+   * `?assign=` ya no llega aquí: redirige a Operadores (D21) antes de pintar.
+   */
   const batchInitialEmployeeIds = useMemo(() => {
-    const assignIds = parseAssignEmployeeIds(assignRaw);
-    if (assignIds.length > 0) return assignIds;
     if (suppressPendingBatch) return undefined;
     return pendingEmployeeId && operatorsTemplateId ? [pendingEmployeeId] : undefined;
-  }, [assignRaw, suppressPendingBatch, pendingEmployeeId, operatorsTemplateId]);
+  }, [suppressPendingBatch, pendingEmployeeId, operatorsTemplateId]);
 
   const openBlockingAssignment = useCallback(
     (link: BatchConflictLink, form: BatchAssignmentFormSnapshot) => {
