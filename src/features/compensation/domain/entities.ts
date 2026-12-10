@@ -313,12 +313,33 @@ export interface AssignmentTimelineSegment {
   change: "new" | "closed" | "unchanged";
 }
 
+/** Ritmo civil resuelto en preview C1 (`salary_type` o `per_trip_pay_run`). */
+export type AssignmentPayRhythm = "weekly" | "biweekly" | "monthly";
+
+/** Cambio programado informado por preview C1 (sin saltar la fecha sugerida). */
+export interface ScheduledAssignmentPreview {
+  assignmentId: string;
+  templateName: string;
+  templateVersion: number;
+  effectiveFrom: string;
+}
+
 export interface BatchAssignmentPreviewEmployee {
   employeeId: string;
   employeeFullName: string | null;
   outcome: "create" | "skip";
-  /** Día siguiente al último día pagado, o hoy (F5). `null` si el API aún no lo manda. */
+  /**
+   * TEC-A C1 (D4/D5): inicio del periodo de `base`, sin saltar programados.
+   * `null` si el API aún no lo manda.
+   */
   suggestedEffectiveFrom: string | null;
+  /** Primer día sin pagar; si nunca cobró, alta (A1). `null` si API anterior. */
+  minEffectiveFrom: string | null;
+  payRhythm: AssignmentPayRhythm | null;
+  currentPeriod: { start: string; end: string } | null;
+  nextPeriodStart: string | null;
+  firstUnpaidTripDay: string | null;
+  scheduled: ScheduledAssignmentPreview | null;
   /** Vacío si el operador se omite. */
   timeline: AssignmentTimelineSegment[];
 }

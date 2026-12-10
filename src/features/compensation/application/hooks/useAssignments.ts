@@ -178,6 +178,33 @@ export function useDeleteTemplateAssignment() {
   });
 }
 
+/** TEC-A C3 — Sheet F2 «Reemplazar el programado» (antes del lote). */
+export function useCancelScheduledAssignment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason?: string | null }) =>
+      compensationApi.cancelScheduledAssignment(id, { reason }),
+    onSuccess: () => invalidateAfterAssignmentChange(queryClient),
+  });
+}
+
+/** TEC-A C2 — F3 ScheduledChangeSheet; expuesto ya desde F2 por el cliente API. */
+export function useRescheduleAssignment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      effectiveFrom,
+      reason,
+    }: {
+      id: string;
+      effectiveFrom: string;
+      reason?: string | null;
+    }) => compensationApi.rescheduleAssignment(id, { effectiveFrom, reason }),
+    onSuccess: () => invalidateAfterAssignmentChange(queryClient),
+  });
+}
+
 /** Lista, detalle y vista previa cuelgan de `assignments()`; los conteos, de `templates()`. */
 function invalidateAfterAssignmentChange(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: compensationQueryKeys.assignments() });

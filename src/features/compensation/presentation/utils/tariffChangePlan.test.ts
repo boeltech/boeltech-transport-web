@@ -1,8 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { operatorsLeftWithoutTariff, overrideTooEarly, planTariffChange } from "./tariffChangePlan";
+import {
+  isMidPeriod,
+  operatorsLeftWithoutTariff,
+  overrideTooEarly,
+  planTariffChange,
+  resolveChosenEffectiveFrom,
+} from "./tariffChangePlan";
 
 const suggested = new Map<string, string | null>([
   ["a", "2026-12-01"],
+  ["b", "2026-12-08"],
+  ["c", "2026-12-01"],
+  ["d", null],
+]);
+
+const minEffective = new Map<string, string | null>([
+  ["a", "2026-11-01"],
   ["b", "2026-12-08"],
   ["c", "2026-12-01"],
   ["d", null],
@@ -22,11 +35,94 @@ describe("planTariffChange (F8, D12)", () => {
       { effectiveFrom: "2026-12-15", employeeIds: ["a", "b"] },
     ]);
   });
+});
 
-  it("no se ofrece una fecha sobre días pagados", () => {
-    expect(overrideTooEarly("2026-12-05", suggested)).toBe(true);
-    expect(overrideTooEarly("2026-12-08", suggested)).toBe(false);
-    expect(overrideTooEarly(null, suggested)).toBe(false);
+describe("overrideTooEarly (TEC-A F2 · D5)", () => {
+  it("permite fechas antes del sugerido si respetan minEffectiveFrom (D5)", () => {
+    const onlyA = new Map<string, string | null>([["a", "2026-11-01"]]);
+    // a: min 1 nov → 5 nov OK; 31 oct no
+    expect(overrideTooEarly("2026-11-05", onlyA)).toBe(false);
+    expect(overrideTooEarly("2026-10-31", onlyA)).toBe(true);
+  });
+
+  it("en lote bloquea si la fecha es temprana para cualquier operador", () => {
+    // b: min 8 dic → 5 dic demasiado temprano para el lote
+    expect(overrideTooEarly("2026-12-05", minEffective)).toBe(true);
+    expect(overrideTooEarly("2026-12-08", minEffective)).toBe(false);
+    expect(overrideTooEarly(null, minEffective)).toBe(false);
+  });
+
+  it("sin mínimos (API anterior) no bloquea por sugeridos ausentes", () => {
+    const empty = new Map<string, string | null>([["a", null]]);
+    expect(overrideTooEarly("2026-01-01", empty)).toBe(false);
+  });
+});
+
+describe("isMidPeriod / resolveChosenEffectiveFrom (D4)", () => {
+  const period = { start: "2026-12-07", end: "2026-12-13" };
+
+  it("detecta mitad de periodo", () => {
+    expect(isMidPeriod("2026-12-10", period)).toBe(true);
+    expect(isMidPeriod("2026-12-07", period)).toBe(false);
+    expect(isMidPeriod("2026-12-14", period)).toBe(false);
+    expect(isMidPeriod("2026-12-10", null)).toBe(false);
+  });
+
+  it("suggested → null (cada uno con su fecha)", () => {
+    expect(
+      resolveChosenEffectiveFrom({
+        choice: "suggested",
+        otherDate: "2026-12-10",
+        midPeriodChoice: null,
+        nextPeriodStart: "2026-12-14",
+        currentPeriod: period,
+      }),
+    ).toBeNull();
+  });
+
+  it("siguiente periodo", () => {
+    expect(
+      resolveChosenEffectiveFrom({
+        choice: "next",
+        otherDate: null,
+        midPeriodChoice: null,
+        nextPeriodStart: "2026-12-14",
+        currentPeriod: period,
+      }),
+    ).toBe("2026-12-14");
+  });
+
+  it("otra fecha a mitad → salida siguiente (default) o inicio de periodo", () => {
+    expect(
+      resolveChosenEffectiveFrom({
+        choice: "other",
+        otherDate: "2026-12-10",
+        midPeriodChoice: null,
+        nextPeriodStart: "2026-12-14",
+        currentPeriod: period,
+      }),
+    ).toBe("2026-12-14");
+    expect(
+      resolveChosenEffectiveFrom({
+        choice: "other",
+        otherDate: "2026-12-10",
+        midPeriodChoice: "period_start",
+        nextPeriodStart: "2026-12-14",
+        currentPeriod: period,
+      }),
+    ).toBe("2026-12-07");
+  });
+
+  it("otra fecha en inicio de periodo se usa tal cual", () => {
+    expect(
+      resolveChosenEffectiveFrom({
+        choice: "other",
+        otherDate: "2026-12-14",
+        midPeriodChoice: null,
+        nextPeriodStart: "2026-12-14",
+        currentPeriod: period,
+      }),
+    ).toBe("2026-12-14");
   });
 });
 

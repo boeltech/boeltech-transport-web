@@ -506,6 +506,32 @@ export const compensationApi = {
     await apiClient.delete(`${BASE}/template-assignments/${id}`);
   },
 
+  /** TEC-A C3 — cancela programada y reabre la anterior (no usar DELETE). */
+  cancelScheduledAssignment: async (
+    id: string,
+    payload: { reason?: string | null } = {},
+  ): Promise<void> => {
+    await apiClient.post(`${BASE}/template-assignments/${id}/cancel-scheduled`, {
+      reason: payload.reason ?? null,
+    });
+  },
+
+  /** TEC-A C2 — mueve el inicio de una programada. */
+  rescheduleAssignment: async (
+    id: string,
+    payload: { effectiveFrom: string; reason?: string | null },
+  ): Promise<TemplateAssignment> => {
+    const response = await apiClient.post<ApiSingleResponse<ApiTemplateAssignmentCamel>>(
+      `${BASE}/template-assignments/${id}/reschedule`,
+      {
+        effectiveFrom: payload.effectiveFrom,
+        reason: payload.reason ?? null,
+      },
+    );
+    const { data } = mapSingleResponse(response);
+    return mapAssignmentFromApi(data);
+  },
+
   updateAssignment: async (
     id: string,
     payload: UpdateTemplateAssignmentPayload,

@@ -1,15 +1,18 @@
 import type { TemplateDeactivationImpact } from "../../domain/entities";
 
 /**
- * «Cambiar de tarifa» para varios operadores (addendum ADR-0085 F8, PRD D12): cada
- * operador conserva su «Desde» sugerido (día siguiente al último día pagado). Como el
- * lote del API lleva una sola fecha, se arma un lote por fecha.
+ * «Cambiar de tarifa» (TEC-A F2 · D4/D5): cada operador conserva su «Desde»
+ * sugerido (inicio de periodo sin pagar). Como el lote del API lleva una sola
+ * fecha, se arma un lote por fecha.
  */
 
 export interface TariffChangeGroup {
   readonly effectiveFrom: string;
   readonly employeeIds: readonly string[];
 }
+
+export type TariffFromChoice = "suggested" | "next" | "other";
+export type MidPeriodChoice = "next" | "period_start";
 
 /**
  * @param employeeIds operadores en el orden elegido
@@ -34,16 +37,49 @@ export function planTariffChange(
     .map(([effectiveFrom, ids]) => ({ effectiveFrom, employeeIds: ids }));
 }
 
-/** Una fecha que la persona escribe no puede caer antes del sugerido de nadie (días pagados). */
+/**
+ * Una fecha escrita no puede caer antes del mínimo sin pagar (`minEffectiveFrom`).
+ * Si el API anterior no manda mínimo, cae al sugerido (comportamiento previo).
+ */
 export function overrideTooEarly(
   override: string | null,
-  suggested: ReadonlyMap<string, string | null>,
+  minEffectiveFrom: ReadonlyMap<string, string | null>,
 ): boolean {
   if (!override) return false;
-  for (const date of suggested.values()) {
+  for (const date of minEffectiveFrom.values()) {
     if (date && override < date) return true;
   }
   return false;
+}
+
+/** Fecha dentro del periodo y distinta de su inicio (aviso D4, solo UX). */
+export function isMidPeriod(
+  date: string,
+  currentPeriod: { start: string; end: string } | null | undefined,
+): boolean {
+  if (!currentPeriod?.start || !currentPeriod.end) return false;
+  return date > currentPeriod.start && date <= currentPeriod.end;
+}
+
+/**
+ * Resuelve la fecha efectiva común (o `null` = cada uno con su sugerida).
+ * En mitad de periodo, si aún no hay salida elegida, usa «siguiente» (default del diseño).
+ */
+export function resolveChosenEffectiveFrom(opts: {
+  choice: TariffFromChoice;
+  otherDate: string | null;
+  midPeriodChoice: MidPeriodChoice | null;
+  nextPeriodStart: string | null;
+  currentPeriod: { start: string; end: string } | null;
+}): string | null {
+  if (opts.choice === "suggested") return null;
+  if (opts.choice === "next") return opts.nextPeriodStart;
+  const date = opts.otherDate;
+  if (!date) return null;
+  if (!isMidPeriod(date, opts.currentPeriod)) return date;
+  const exit = opts.midPeriodChoice ?? "next";
+  if (exit === "next") return opts.nextPeriodStart;
+  return opts.currentPeriod?.start ?? date;
 }
 
 export interface TariffChangeOperatorRef {

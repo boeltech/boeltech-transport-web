@@ -685,8 +685,32 @@ describe("compensation mappers", () => {
         wouldCreateCount: 1,
         wouldSkipCount: 1,
         employees: [
-          { employeeId: "emp-1", employeeFullName: "Ana López", outcome: "create", suggestedEffectiveFrom: null, timeline: [] },
-          { employeeId: "emp-fernando", employeeFullName: null, outcome: "skip", suggestedEffectiveFrom: null, timeline: [] },
+          {
+            employeeId: "emp-1",
+            employeeFullName: "Ana López",
+            outcome: "create",
+            suggestedEffectiveFrom: null,
+            minEffectiveFrom: null,
+            payRhythm: null,
+            currentPeriod: null,
+            nextPeriodStart: null,
+            firstUnpaidTripDay: null,
+            scheduled: null,
+            timeline: [],
+          },
+          {
+            employeeId: "emp-fernando",
+            employeeFullName: null,
+            outcome: "skip",
+            suggestedEffectiveFrom: null,
+            minEffectiveFrom: null,
+            payRhythm: null,
+            currentPeriod: null,
+            nextPeriodStart: null,
+            firstUnpaidTripDay: null,
+            scheduled: null,
+            timeline: [],
+          },
         ],
         conflicts: [
           {
@@ -709,6 +733,48 @@ describe("compensation mappers", () => {
             closeTo: "2026-08-31",
           },
         ],
+      });
+    });
+
+    it("mapBatchPreviewFromApi mapea campos C1 (min, periodo, scheduled)", () => {
+      const preview = mapBatchPreviewFromApi({
+        wouldCreateCount: 1,
+        wouldSkipCount: 0,
+        employees: [
+          {
+            employeeId: "emp-juan",
+            employeeFullName: "Juan Pérez",
+            outcome: "create",
+            suggestedEffectiveFrom: "2026-12-07",
+            minEffectiveFrom: "2026-12-07",
+            payRhythm: "weekly",
+            currentPeriod: { start: "2026-12-07", end: "2026-12-13" },
+            nextPeriodStart: "2026-12-14",
+            firstUnpaidTripDay: null,
+            scheduled: {
+              assignmentId: "asg-fut",
+              templateName: "Foráneo estándar",
+              templateVersion: 2,
+              effectiveFrom: "2026-12-16",
+            },
+            timeline: [],
+          },
+        ],
+      });
+
+      expect(preview.employees[0]).toMatchObject({
+        suggestedEffectiveFrom: "2026-12-07",
+        minEffectiveFrom: "2026-12-07",
+        payRhythm: "weekly",
+        currentPeriod: { start: "2026-12-07", end: "2026-12-13" },
+        nextPeriodStart: "2026-12-14",
+        firstUnpaidTripDay: null,
+        scheduled: {
+          assignmentId: "asg-fut",
+          templateName: "Foráneo estándar",
+          templateVersion: 2,
+          effectiveFrom: "2026-12-16",
+        },
       });
     });
 

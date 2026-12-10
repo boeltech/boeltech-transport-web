@@ -21,6 +21,7 @@ import {
 } from "../domain/enums";
 import type {
   AssignmentBlockingSettlement,
+  AssignmentPayRhythm,
   AssignmentSettlementUsage,
   BatchAssignmentConflict,
   BatchAssignmentPlannedClosure,
@@ -35,6 +36,7 @@ import type {
   FrequentCityPair,
   PeriodMismatchItem,
   RouteCorridorTariff,
+  ScheduledAssignmentPreview,
   TemplateAssignment,
   TemplateDeactivationImpact,
   TemplateDeduction,
@@ -716,11 +718,24 @@ export interface ApiBatchAssignmentPlannedClosureCamel {
   closeTo: string;
 }
 
+export interface ApiScheduledAssignmentPreviewCamel {
+  assignmentId: string;
+  templateName: string;
+  templateVersion: number;
+  effectiveFrom: string;
+}
+
 export interface ApiBatchAssignmentPreviewEmployeeCamel {
   employeeId: string;
   employeeFullName?: string | null;
   outcome: string;
   suggestedEffectiveFrom?: string | null;
+  minEffectiveFrom?: string | null;
+  payRhythm?: string | null;
+  currentPeriod?: { start: string; end: string } | null;
+  nextPeriodStart?: string | null;
+  firstUnpaidTripDay?: string | null;
+  scheduled?: ApiScheduledAssignmentPreviewCamel | null;
   timeline?: Array<{
     assignmentId: string | null;
     templateId: string;
@@ -1046,28 +1061,55 @@ export function mapPlannedClosureFromApi(
   };
 }
 
+function resolvePayRhythm(value: string | null | undefined): AssignmentPayRhythm | null {
+  if (value === "weekly" || value === "biweekly" || value === "monthly") return value;
+  return null;
+}
+
+function mapScheduledPreviewFromApi(
+  raw: ApiScheduledAssignmentPreviewCamel | null | undefined,
+): ScheduledAssignmentPreview | null {
+  if (!raw?.assignmentId || !raw.effectiveFrom) return null;
+  return {
+    assignmentId: raw.assignmentId,
+    templateName: raw.templateName,
+    templateVersion: Number(raw.templateVersion) || 1,
+    effectiveFrom: raw.effectiveFrom,
+  };
+}
+
 export function mapBatchPreviewFromApi(
   raw: ApiBatchAssignmentPreviewCamel,
 ): BatchAssignmentPreview {
   return {
     wouldCreateCount: raw.wouldCreateCount,
     wouldSkipCount: raw.wouldSkipCount,
-    employees: (raw.employees ?? []).map((employee) => ({
-      employeeId: employee.employeeId,
-      employeeFullName: employee.employeeFullName ?? null,
-      outcome: employee.outcome === "skip" ? "skip" : "create",
-      suggestedEffectiveFrom: employee.suggestedEffectiveFrom ?? null,
-      timeline: (employee.timeline ?? []).map((segment) => ({
-        assignmentId: segment.assignmentId ?? null,
-        templateId: segment.templateId,
-        templateName: segment.templateName,
-        templateVersion: Number(segment.templateVersion) || 1,
-        effectiveFrom: segment.effectiveFrom,
-        effectiveTo: segment.effectiveTo ?? null,
-        change:
-          segment.change === "closed" || segment.change === "unchanged" ? segment.change : "new",
-      })),
-    })),
+    employees: (raw.employees ?? []).map((employee) => {
+      const period = employee.currentPeriod;
+      return {
+        employeeId: employee.employeeId,
+        employeeFullName: employee.employeeFullName ?? null,
+        outcome: employee.outcome === "skip" ? "skip" : "create",
+        suggestedEffectiveFrom: employee.suggestedEffectiveFrom ?? null,
+        minEffectiveFrom: employee.minEffectiveFrom ?? null,
+        payRhythm: resolvePayRhythm(employee.payRhythm),
+        currentPeriod:
+          period?.start && period.end ? { start: period.start, end: period.end } : null,
+        nextPeriodStart: employee.nextPeriodStart ?? null,
+        firstUnpaidTripDay: employee.firstUnpaidTripDay ?? null,
+        scheduled: mapScheduledPreviewFromApi(employee.scheduled),
+        timeline: (employee.timeline ?? []).map((segment) => ({
+          assignmentId: segment.assignmentId ?? null,
+          templateId: segment.templateId,
+          templateName: segment.templateName,
+          templateVersion: Number(segment.templateVersion) || 1,
+          effectiveFrom: segment.effectiveFrom,
+          effectiveTo: segment.effectiveTo ?? null,
+          change:
+            segment.change === "closed" || segment.change === "unchanged" ? segment.change : "new",
+        })),
+      };
+    }),
     conflicts: (raw.conflicts ?? []).map(mapBatchConflictFromApi),
     closures: (raw.closures ?? []).map(mapPlannedClosureFromApi),
   };
