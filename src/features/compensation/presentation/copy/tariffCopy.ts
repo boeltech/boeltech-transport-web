@@ -18,8 +18,10 @@ export const tariffCopy = {
   change: {
     title: "Cambiar tarifa",
     titleAssign: "Asignar tarifa",
+    titleReassign: "Reasignar tarifa",
     titleWithName: (name: string) => `Cambiar tarifa · ${name}`,
     titleAssignWithName: (name: string) => `Asignar tarifa · ${name}`,
+    titleReassignWithName: (name: string) => `Reasignar tarifa · ${name}`,
     titleMass: (n: number) => `Cambiar tarifa a ${n} operadores`,
     description: (n: number) =>
       plural(
@@ -42,6 +44,11 @@ export const tariffCopy = {
       firstUnpaid
         ? `Nunca ha tenido tarifa. Cobra ${rhythm}; tiene viajes sin pagar desde el ${firstUnpaid}.`
         : `Nunca ha tenido tarifa. Cobra ${rhythm}.`,
+    /** Sin vigente con historial (Reasignar): no usar «Nunca ha tenido tarifa». */
+    descriptionReassign: (name: string, until: string | null, rhythm: string) =>
+      until
+        ? `Sin tarifa vigente; tuvo ${name} hasta el ${until}. Cobra ${rhythm}.`
+        : `Sin tarifa vigente; tuvo ${name}. Cobra ${rhythm}.`,
     tariff: "Tarifa nueva",
     tariffAssign: "Tarifa",
     tariffPlaceholder: "Elige una tarifa activa",

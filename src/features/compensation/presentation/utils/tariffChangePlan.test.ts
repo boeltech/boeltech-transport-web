@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasPriorTariffSegment,
+  isFirstTariffAssignment,
   isMidPeriod,
   midPeriodForDate,
   operatorsLeftWithoutTariff,
@@ -8,6 +10,7 @@ import {
   planTariffChange,
   resolveChosenEffectiveFrom,
 } from "./tariffChangePlan";
+import { tariffCopy } from "../copy/tariffCopy";
 
 const suggested = new Map<string, string | null>([
   ["a", "2026-12-01"],
@@ -60,6 +63,59 @@ describe("overrideTooEarly (TEC-A F2 · D5)", () => {
   });
 });
 
+describe("isFirstTariffAssignment / historial (T1)", () => {
+  const closed = [{ change: "closed" as const }];
+  const onlyNew = [{ change: "new" as const }];
+
+  it("mode=assign con timeline closed → NO PrimeraTarifa (caso Adriana)", () => {
+    expect(hasPriorTariffSegment(closed)).toBe(true);
+    expect(
+      isFirstTariffAssignment({
+        timeline: closed,
+        modeAssign: true,
+        firstUnpaidTripDay: "2026-10-12",
+      }),
+    ).toBe(false);
+  });
+
+  it("mode=assign sin historial → PrimeraTarifa", () => {
+    expect(
+      isFirstTariffAssignment({
+        timeline: onlyNew,
+        modeAssign: true,
+        firstUnpaidTripDay: "2026-10-12",
+      }),
+    ).toBe(true);
+    expect(
+      isFirstTariffAssignment({
+        timeline: [],
+        modeAssign: true,
+        firstUnpaidTripDay: null,
+      }),
+    ).toBe(true);
+  });
+
+  it("mode=change sin historial + firstUnpaid → PrimeraTarifa", () => {
+    expect(
+      isFirstTariffAssignment({
+        timeline: [],
+        modeAssign: false,
+        firstUnpaidTripDay: "2026-10-12",
+      }),
+    ).toBe(true);
+  });
+
+  it("copy Reasignar no dice «Nunca ha tenido tarifa»", () => {
+    const text = tariffCopy.change.descriptionReassign(
+      "Operador Foráneo Estándar v2",
+      "11 oct",
+      "semanal",
+    );
+    expect(text).toContain("tuvo Operador Foráneo Estándar v2 hasta el 11 oct");
+    expect(text).not.toMatch(/Nunca ha tenido tarifa/i);
+  });
+});
+
 describe("isMidPeriod / resolveChosenEffectiveFrom (D4)", () => {
   const period = { start: "2026-12-07", end: "2026-12-13" };
 
@@ -81,6 +137,23 @@ describe("isMidPeriod / resolveChosenEffectiveFrom (D4)", () => {
     expect(mid.nextStart).toBe("2026-12-21");
     // El periodo del sugerido (7–13) no marca mitad en 17 dic.
     expect(isMidPeriod("2026-12-17", period)).toBe(false);
+  });
+
+  it("periodo actual = periodo que contiene hoy (T3 · 9 dic semanal → 7 dic)", () => {
+    expect(periodContainingDate("2026-12-09", "weekly")).toEqual({
+      start: "2026-12-07",
+      end: "2026-12-13",
+    });
+    expect(
+      resolveChosenEffectiveFrom({
+        choice: "current",
+        otherDate: null,
+        midPeriodChoice: null,
+        nextPeriodStart: "2026-10-19",
+        currentPeriod: { start: "2026-10-12", end: "2026-10-18" },
+        todayPeriodStart: "2026-12-07",
+      }),
+    ).toBe("2026-12-07");
   });
 
   it("suggested → null (cada uno con su fecha)", () => {

@@ -38,6 +38,8 @@ import { tariffCopy } from "../../copy/tariffCopy";
 import { buildTariffOptionSummary } from "../../utils/buildTariffOptionSummary";
 import { formatTariffDay, shiftTariffDay, tariffDayNumber } from "../../utils/tariffDates";
 import {
+  hasPriorTariffSegment,
+  isFirstTariffAssignment,
   midPeriodForDate,
   overrideTooEarly,
   periodContainingDate,
@@ -284,12 +286,25 @@ export function ChangeTariffSheet({
     return map;
   }, [probe.data]);
 
-  const isFirstTariff =
-    isAssign ||
-    Boolean(
-      primary?.firstUnpaidTripDay &&
-        !(primary.timeline ?? []).some((s) => s.change === "closed" || s.change === "unchanged"),
-    );
+  /** PrimeraTarifa = sin historial en timeline; `mode=assign`/`no_template` no bastan. */
+  const isFirstTariff = isFirstTariffAssignment({
+    timeline: primary?.timeline,
+    modeAssign: isAssign,
+    firstUnpaidTripDay: primary?.firstUnpaidTripDay,
+  });
+  const hasPriorTariff = hasPriorTariffSegment(primary?.timeline);
+  const todayPeriod = useMemo(
+    () => periodContainingDate(today, primary?.payRhythm ?? null),
+    [primary?.payRhythm, today],
+  );
+  const todayPeriodStart = todayPeriod?.start ?? null;
+
+  useEffect(() => {
+    if (!isFirstTariff && fromChoice === "current") {
+      setFromChoice("suggested");
+      setOtherDate(null);
+    }
+  }, [fromChoice, isFirstTariff]);
 
   const otherMid = useMemo(() => {
     if (fromChoice !== "other" || !otherDate) {
@@ -340,6 +355,7 @@ export function ChangeTariffSheet({
           fromChoice === "other" && midPeriod
             ? midPeriodBounds
             : (primary?.currentPeriod ?? null),
+        todayPeriodStart,
       }),
     [
       fromChoice,
@@ -350,6 +366,7 @@ export function ChangeTariffSheet({
       otherDate,
       primary?.currentPeriod,
       primary?.nextPeriodStart,
+      todayPeriodStart,
     ],
   );
 
@@ -468,15 +485,22 @@ export function ChangeTariffSheet({
     return {
       name: copy.version(seg.templateName, seg.templateVersion),
       since: formatTariffDay(seg.effectiveFrom),
+      until: seg.effectiveTo ? formatTariffDay(seg.effectiveTo) : null,
       templateId: seg.templateId,
     };
   }, [closedSegment, primary?.timeline]);
 
+  const operatorDisplayName =
+    primaryOperator?.fullName ?? primary?.employeeFullName ?? "operador";
+  const isReassign = isAssign && hasPriorTariff;
+
   const sheetTitle = isMass
     ? copy.titleMass(operators.length)
-    : isAssign
-      ? copy.titleAssignWithName(primaryOperator?.fullName ?? primary?.employeeFullName ?? "operador")
-      : copy.titleWithName(primaryOperator?.fullName ?? primary?.employeeFullName ?? "operador");
+    : isReassign
+      ? copy.titleReassignWithName(operatorDisplayName)
+      : isAssign
+        ? copy.titleAssignWithName(operatorDisplayName)
+        : copy.titleWithName(operatorDisplayName);
 
   const sheetDescription = isMass
     ? copy.descriptionMass
@@ -485,16 +509,22 @@ export function ChangeTariffSheet({
           rhythmLabel(primary?.payRhythm),
           primary?.firstUnpaidTripDay ? formatTariffDay(primary.firstUnpaidTripDay) : null,
         )
-      : headerCurrent && paidThrough
-        ? copy.descriptionCurrent(
+      : isReassign && headerCurrent
+        ? copy.descriptionReassign(
             headerCurrent.name,
-            headerCurrent.since,
+            headerCurrent.until,
             rhythmLabel(primary?.payRhythm),
-            formatTariffDay(paidThrough),
           )
-        : isAssign
-          ? copy.descriptionAssign(operators.length)
-          : copy.description(operators.length);
+        : headerCurrent && paidThrough
+          ? copy.descriptionCurrent(
+              headerCurrent.name,
+              headerCurrent.since,
+              rhythmLabel(primary?.payRhythm),
+              formatTariffDay(paidThrough),
+            )
+          : isAssign
+            ? copy.descriptionAssign(operators.length)
+            : copy.description(operators.length);
 
   const newTariffLabel = selectedTemplate
     ? copy.version(selectedTemplate.name, selectedTemplate.version)
@@ -755,16 +785,16 @@ export function ChangeTariffSheet({
               >
                 {copy.fromFirstTrip(formatTariffDay(primary?.suggestedEffectiveFrom ?? today))}
               </SegButton>
-              {primary?.nextPeriodStart ? (
+              {todayPeriodStart ? (
                 <SegButton
-                  active={fromChoice === "next"}
-                  testId="change-tariff-from-next"
+                  active={fromChoice === "current"}
+                  testId="change-tariff-from-current"
                   onClick={() => {
-                    setFromChoice("next");
+                    setFromChoice("current");
                     setOtherDate(null);
                   }}
                 >
-                  {copy.fromCurrentPeriod(formatTariffDay(primary.nextPeriodStart))}
+                  {copy.fromCurrentPeriod(formatTariffDay(todayPeriodStart))}
                 </SegButton>
               ) : null}
               <SegButton
@@ -1170,11 +1200,11 @@ export function ChangeTariffSheet({
                           : null);
                       const replacing =
                         scheduled != null && replaceIds.has(scheduled.assignmentId);
-                      const rowFirst =
-                        Boolean(row.employee?.firstUnpaidTripDay) &&
-                        !(row.employee?.timeline ?? []).some(
-                          (s) => s.change === "closed" || s.change === "unchanged",
-                        );
+                      const rowFirst = isFirstTariffAssignment({
+                        timeline: row.employee?.timeline,
+                        modeAssign: false,
+                        firstUnpaidTripDay: row.employee?.firstUnpaidTripDay,
+                      });
                       return (
                         <li
                           key={row.operator.employeeId}

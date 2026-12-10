@@ -13,12 +13,32 @@ export interface TariffChangeGroup {
   readonly employeeIds: readonly string[];
 }
 
-export type TariffFromChoice = "suggested" | "next" | "other";
+export type TariffFromChoice = "suggested" | "next" | "current" | "other";
 export type MidPeriodChoice = "next" | "period_start";
 
 export interface TariffPeriodBounds {
   readonly start: string;
   readonly end: string;
+}
+
+/** Hay tramo previo en el preview (`closed` / `unchanged`) = historial tarifario. */
+export function hasPriorTariffSegment(
+  timeline: readonly { change: string }[] | null | undefined,
+): boolean {
+  return (timeline ?? []).some((s) => s.change === "closed" || s.change === "unchanged");
+}
+
+/**
+ * PrimeraTarifa solo sin historial en timeline.
+ * `mode=assign` / `no_template` no bastan si el preview cierra o deja un tramo previo.
+ */
+export function isFirstTariffAssignment(opts: {
+  timeline: readonly { change: string }[] | null | undefined;
+  modeAssign: boolean;
+  firstUnpaidTripDay?: string | null;
+}): boolean {
+  if (hasPriorTariffSegment(opts.timeline)) return false;
+  return opts.modeAssign || Boolean(opts.firstUnpaidTripDay);
 }
 
 /**
@@ -112,9 +132,12 @@ export function resolveChosenEffectiveFrom(opts: {
   midPeriodChoice: MidPeriodChoice | null;
   nextPeriodStart: string | null;
   currentPeriod: TariffPeriodBounds | null;
+  /** Inicio del periodo de ritmo que contiene hoy (chip «periodo actual» en PrimeraTarifa). */
+  todayPeriodStart?: string | null;
 }): string | null {
   if (opts.choice === "suggested") return null;
   if (opts.choice === "next") return opts.nextPeriodStart;
+  if (opts.choice === "current") return opts.todayPeriodStart ?? null;
   const date = opts.otherDate;
   if (!date) return null;
   if (!isMidPeriod(date, opts.currentPeriod)) return date;
