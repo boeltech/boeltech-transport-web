@@ -13,6 +13,25 @@ export {
   type ClientOperationalStatus,
 } from "./clientStatusConfig";
 export {
+  CLIENT_FISCAL_ADDRESS_TYPES,
+  CLIENT_TRIP_ADDRESS_TYPES,
+  CLIENT_DIRECTORY_ONLY_ADDRESS_TYPES,
+  isClientFiscalAddressType,
+  isClientTripAddressType,
+  isClientDirectoryOnlyAddressType,
+  showsClientUbicacionFields,
+  requiresCatalogPin,
+  showsCatalogPinSection,
+  catalogPartyRole,
+  groupClientAddressesByPurpose,
+  clientAddressAlertFlags,
+  type AddressCatalogScope,
+  type ClientFiscalAddressType,
+  type ClientTripAddressType,
+  type ClientDirectoryOnlyAddressType,
+} from "./clientAddressPurpose";
+
+export {
   // Type configs
   CLIENT_TYPE_CONFIG,
   PAYMENT_TERMS_CONFIG,

@@ -30,7 +30,7 @@ import {
   type UseFormTrigger,
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { isGenericRfc } from "@boeltech/cfdi-domain";
+import { isCartaPorteListBadgeReady, isGenericRfc } from "@boeltech/cfdi-domain";
 import { FieldInlineError, FormFieldShell, getFieldErrorAriaProps } from "@shared/ui/form";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
@@ -53,14 +53,17 @@ import {
 } from "@shared/ui/address-input";
 import {
   LocationField,
+  LocationPicker,
   LOCATION_FIELD_COPY,
   emptySatAddressFields,
   locationValueFromSatAddressFields,
   locationValueToSatAddressFields,
   type LocationValue,
+  type GeocodingAccuracy,
 } from "@shared/ui/location";
 import type { DuplicateCandidate } from "@shared/location/detectPossibleDuplicates";
 import type { SearchableOwnerType } from "@shared/ui/address-picker/types";
+import { ChoiceCardGroup } from "@shared/ui/choice-card-group";
 import { FileText, MapPin, StickyNote, User } from "lucide-react";
 import { Button } from "@shared/ui/button";
 import { Textarea } from "@shared/ui/text-area";
@@ -86,9 +89,25 @@ import {
   ADDRESS_TYPE_CONFIG,
   CLIENT_ADDRESS_FISCAL_COPY,
 } from "../config/clientConfig";
-import { showsClientUbicacionFields } from "../config/clientAddressPurpose";
+import {
+  catalogPartyRole,
+  requiresCatalogPin,
+  showsCatalogPinSection,
+  showsClientUbicacionFields,
+  type AddressCatalogScope,
+} from "../config/clientAddressPurpose";
 import { resolveClientCreateApiField } from "../helpers/applyClientApiFieldErrors";
 import { clientDetailCopy } from "../copy/clientDetailCopy";
+import {
+  addressCatalogCopy,
+  catalogTypeHint,
+  catalogTypeTitle,
+} from "../copy/addressCatalogCopy";
+import {
+  AddressCatalogDuplicateAlert,
+  AddressCatalogOptionalFolds,
+  AddressReadinessChips,
+} from "./address-catalog";
 
 const locationCopy = clientDetailCopy.address;
 
@@ -111,9 +130,18 @@ export interface ClientAddressFormRef {
   clearApiFieldErrors: () => void;
 }
 
+export type ClientAddressFormLayout = "wizard" | "catalog";
+
 export interface ClientAddressFormProps {
   /** Contexto de uso del formulario: fiscal en alta o dirección adicional. */
   formContext?: ClientAddressFormContext;
+  /**
+   * `wizard` (default): flujo actual / billingOnCreate.
+   * `catalog`: Sheet de un paso (Clientes/Bodegas) — ChoiceCardGroup, prefill, plegables.
+   */
+  layout?: ClientAddressFormLayout;
+  /** Alcance del catálogo; solo aplica con `layout="catalog"`. */
+  catalogScope?: AddressCatalogScope;
   /** Wizard de alta: oculta el título de la sección de ubicación (el paso ya lo indica) */
   hideLocationSectionTitle?: boolean;
   /** Valores iniciales del formulario */
@@ -130,6 +158,11 @@ export interface ClientAddressFormProps {
   onSubmit?: (data: ClientAddressFormData) => void;
   /** Callback cuando cambian los datos */
   onChange?: (data: ClientAddressFormData, isValid: boolean) => void;
+  /** R11: cerrar Sheet y seleccionar el duplicado registrado. */
+  onOpenRegisteredDuplicate?: (addressId: string) => void;
+  /** Candidatos externos (p. ej. Bodegas → useTenantLocations). */
+  duplicateCandidates?: readonly DuplicateCandidate[];
+  resolveDuplicateCard?: (id: string) => LocationValue | null;
   /** Deshabilitar edición */
   disabled?: boolean;
   /** Clases CSS adicionales */
@@ -156,6 +189,8 @@ function clientAddressOuterPropsAreEqual(
 ): boolean {
   return (
     prev.formContext === next.formContext &&
+    prev.layout === next.layout &&
+    prev.catalogScope === next.catalogScope &&
     prev.hideLocationSectionTitle === next.hideLocationSectionTitle &&
     prev.disabled === next.disabled &&
     prev.clientRfc === next.clientRfc &&
@@ -164,6 +199,9 @@ function clientAddressOuterPropsAreEqual(
     prev.excludeAddressId === next.excludeAddressId &&
     prev.onSubmit === next.onSubmit &&
     prev.onChange === next.onChange &&
+    prev.onOpenRegisteredDuplicate === next.onOpenRegisteredDuplicate &&
+    prev.duplicateCandidates === next.duplicateCandidates &&
+    prev.resolveDuplicateCard === next.resolveDuplicateCard &&
     prev.className === next.className &&
     prev.hidePrimarySwitch === next.hidePrimarySwitch &&
     prev.infoMessage === next.infoMessage &&
@@ -367,6 +405,8 @@ const ClientAddressFormRoot = forwardRef<
 >(function ClientAddressForm(
   {
     formContext = "additional",
+    layout = "wizard",
+    catalogScope = "client",
     hideLocationSectionTitle = false,
     defaultValues,
     clientRfc,
@@ -375,6 +415,9 @@ const ClientAddressFormRoot = forwardRef<
     excludeAddressId = null,
     onSubmit,
     onChange,
+    onOpenRegisteredDuplicate,
+    duplicateCandidates,
+    resolveDuplicateCard,
     disabled = false,
     className,
     addressTypeOptions,
@@ -388,7 +431,9 @@ const ClientAddressFormRoot = forwardRef<
 ) {
   const typeOptions = addressTypeOptions ?? CLIENT_ADDRESS_TYPES;
   const isBillingContext = formContext === "billingOnCreate";
+  const isCatalogLayout = layout === "catalog";
   const copy = ADDRESS_FORM_COPY[formContext];
+  const catalogCopy = addressCatalogCopy;
   const contextConfig = isBillingContext
     ? {
         forceAddressType: true,
@@ -402,6 +447,8 @@ const ClientAddressFormRoot = forwardRef<
       };
 
   const [showValidationSummary, setShowValidationSummary] = useState(false);
+  const [geocodingAccuracy, setGeocodingAccuracy] =
+    useState<GeocodingAccuracy | null>(null);
 
   // Se usa un único schema para evitar incompatibilidades de tipos entre variantes.
   // Para dirección fiscal, se fuerzan valores en runtime.
@@ -450,9 +497,16 @@ const ClientAddressFormRoot = forwardRef<
         clearErrors(satKeys as (keyof ClientAddressFormData)[]);
         for (const [key, message] of Object.entries(fieldErrors)) {
           if (!key || !message) continue;
+          const remapped =
+            isCatalogLayout &&
+            (key === "latitude" || key === "longitude") &&
+            (message.includes("COORDINATES_REQUIRED") ||
+              /coordenad|mapa|ubicaci/i.test(message))
+              ? catalogCopy.fields.coordinatesRequired
+              : message;
           setError(key as keyof ClientAddressFormData, {
             type: "sat",
-            message,
+            message: remapped,
           });
         }
         setShowValidationSummary(true);
@@ -462,7 +516,7 @@ const ClientAddressFormRoot = forwardRef<
         }
       }
     },
-    [clearErrors, setError, setFocus],
+    [catalogCopy.fields.coordinatesRequired, clearErrors, isCatalogLayout, setError, setFocus],
   );
 
   const applyApiValidationErrors = useCallback(
@@ -783,6 +837,7 @@ const ClientAddressFormRoot = forwardRef<
     (value: LocationValue | null) => {
       if (!value) {
         applySatSliceToClientForm(setValue, trigger, emptySatAddressFields());
+        setGeocodingAccuracy(null);
         return;
       }
       applySatSliceToClientForm(
@@ -790,6 +845,7 @@ const ClientAddressFormRoot = forwardRef<
         trigger,
         locationValueToSatAddressFields(value),
       );
+      setGeocodingAccuracy(value.geocodingAccuracy ?? null);
       const rfc = value.remitenteRfc?.trim() || value.destinatarioRfc?.trim();
       const partyName =
         value.remitenteName?.trim() || value.destinatarioName?.trim();
@@ -882,6 +938,42 @@ const ClientAddressFormRoot = forwardRef<
 
   const showUbicacionFields =
     !isBillingContext && showsClientUbicacionFields(formValues.addressType);
+
+  const { data: siblingAddressesForCatalog } = useClientAddresses(
+    isCatalogLayout ? (clientId ?? undefined) : undefined,
+  );
+
+  const catalogSiblingCandidates = useMemo(() => {
+    if (!isCatalogLayout) return [] as DuplicateCandidate[];
+    if (duplicateCandidates) return [...duplicateCandidates];
+    if (!siblingAddressesForCatalog?.length) return [];
+    const exclude = excludeAddressId?.trim() || null;
+    return siblingAddressesForCatalog
+      .filter((item) => !exclude || item.id !== exclude)
+      .map(mapClientAddressToDuplicateCandidate);
+  }, [
+    isCatalogLayout,
+    duplicateCandidates,
+    siblingAddressesForCatalog,
+    excludeAddressId,
+  ]);
+
+  const resolveCatalogDuplicateCard = useCallback(
+    (id: string): LocationValue | null => {
+      if (resolveDuplicateCard) return resolveDuplicateCard(id);
+      const hit = siblingAddressesForCatalog?.find((item) => item.id === id);
+      if (!hit) return null;
+      return {
+        locationName: hit.locationName ?? null,
+        postalCode: hit.postalCode ?? null,
+        street: hit.address ?? null,
+        latitude: hit.latitude ?? null,
+        longitude: hit.longitude ?? null,
+        isCartaPorteReady: hit.isCartaPorteReady,
+      };
+    },
+    [resolveDuplicateCard, siblingAddressesForCatalog],
+  );
 
   const contactSection: EntityAddressFormSection = {
     id: "client-address-contact",
@@ -1040,6 +1132,319 @@ const ClientAddressFormRoot = forwardRef<
       />
     </div>
   ) : undefined;
+
+  // ── layout="catalog": Sheet de un paso (wizard/billing intactos) ─────────
+  if (isCatalogLayout) {
+    const pinRequired = requiresCatalogPin(
+      formValues.addressType,
+      catalogScope,
+    );
+    const showPinSection = showsCatalogPinSection(
+      formValues.addressType,
+      catalogScope,
+    );
+    const partyRole = catalogPartyRole(formValues.addressType);
+    const hasCoordinates =
+      formValues.latitude != null && formValues.longitude != null;
+    const cartaPorteReady = isCartaPorteListBadgeReady({
+      sat_country_code: formValues.satCountryCode,
+      sat_state_code: formValues.satStateCode,
+      sat_municipality_code: formValues.satMunicipalityCode,
+      postal_code: formValues.postalCode,
+    });
+
+    const catalogTypeOptions = typeOptions.map((type) => ({
+      value: type,
+      title: catalogTypeTitle(type, catalogScope),
+      hint: catalogTypeHint(type, catalogScope),
+    }));
+
+    const draftDuplicate: DuplicateCandidate = {
+      postalCode: formValues.postalCode ?? null,
+      street: formValues.street ?? null,
+      exteriorNumber: formValues.exteriorNumber ?? null,
+      latitude: formValues.latitude ?? null,
+      longitude: formValues.longitude ?? null,
+    };
+
+    const partySummary = (() => {
+      const name = (formValues.nombreRemitenteDestinatario ?? "").trim();
+      const rfc = (formValues.rfcRemitenteDestinatario ?? "").trim();
+      if (name && rfc) return `${name} · RFC ${rfc}`;
+      if (name) return name;
+      if (rfc) return `RFC ${rfc}`;
+      return catalogScope === "tenant"
+        ? catalogCopy.optional.partyEmptySummaryTenant
+        : catalogCopy.optional.partyEmptySummary;
+    })();
+
+    const contactSummary = (() => {
+      const parts = [
+        (formValues.contactName ?? "").trim(),
+        (formValues.businessHours ?? "").trim(),
+      ].filter(Boolean);
+      return parts.length > 0
+        ? parts.join(" · ")
+        : catalogCopy.optional.contactEmptySummary;
+    })();
+
+    const notesSummary = (() => {
+      const notes = (formValues.notes ?? "").trim();
+      const special = (formValues.specialInstructions ?? "").trim();
+      if (notes || special) {
+        return [notes, special].filter(Boolean).join(" · ");
+      }
+      return catalogCopy.optional.notesEmptySummary;
+    })();
+
+    const partyTitle =
+      partyRole === "receives"
+        ? catalogCopy.optional.partyReceivesTitle
+        : catalogCopy.optional.partyDeliversOrReceivesTitle;
+
+    const showPartyFold =
+      partyRole !== "none" || catalogScope === "tenant";
+
+    const folds = [
+      ...(showPartyFold
+        ? [
+            {
+              id: "party",
+              title: partyTitle,
+              summary: partySummary,
+              content: (
+                <div className="space-y-4">
+                  {clientRfc || clientName ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={disabled}
+                      onClick={handleApplyClientFiscalData}
+                    >
+                      {catalogCopy.optional.useClientData}
+                    </Button>
+                  ) : null}
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormFieldShell
+                      fieldId="rfcRemitenteDestinatario"
+                      label={catalogCopy.optional.rfcLabel}
+                      errorMessage={errors.rfcRemitenteDestinatario?.message}
+                    >
+                      <Input
+                        id="rfcRemitenteDestinatario"
+                        placeholder={fiscalCopy.rfcPlaceholder}
+                        className="uppercase font-mono"
+                        maxLength={13}
+                        disabled={disabled}
+                        error={Boolean(errors.rfcRemitenteDestinatario)}
+                        {...register("rfcRemitenteDestinatario", {
+                          setValueAs: (value: string) =>
+                            typeof value === "string"
+                              ? value.toUpperCase()
+                              : value,
+                        })}
+                        {...getFieldErrorAriaProps(
+                          "rfcRemitenteDestinatario",
+                          errors.rfcRemitenteDestinatario?.message,
+                        )}
+                      />
+                    </FormFieldShell>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="nombreRemitenteDestinatario">
+                        {catalogCopy.optional.nombreLabel}
+                      </Label>
+                      <Input
+                        id="nombreRemitenteDestinatario"
+                        disabled={disabled}
+                        error={Boolean(errors.nombreRemitenteDestinatario)}
+                        {...register("nombreRemitenteDestinatario")}
+                        {...getFieldErrorAriaProps(
+                          "nombreRemitenteDestinatario",
+                          errors.nombreRemitenteDestinatario?.message,
+                        )}
+                      />
+                      <FieldInlineError
+                        fieldId="nombreRemitenteDestinatario"
+                        message={errors.nombreRemitenteDestinatario?.message}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ),
+            },
+          ]
+        : []),
+      {
+        id: "contact",
+        title: catalogCopy.optional.contactTitle,
+        summary: contactSummary,
+        content: contactSection.content,
+      },
+      {
+        id: "notes",
+        title: catalogCopy.optional.notesTitle,
+        summary: notesSummary,
+        content: notesSection.content,
+      },
+    ];
+
+    const catalogOwnerTypes =
+      locationOwnerTypes ??
+      (clientId
+        ? (["client", "tenant"] as SearchableOwnerType[])
+        : (["tenant"] as SearchableOwnerType[]));
+
+    return (
+      <form
+        onSubmit={handleSubmit(handleFormSubmit)}
+        className={cn("space-y-4", className)}
+        noValidate
+      >
+        {shouldShowValidationSummary ? (
+          <FormValidationSummary
+            messages={validationMessages}
+            title={catalogCopy.validation.summaryTitle}
+          />
+        ) : null}
+
+        <Controller
+          name="addressType"
+          control={control}
+          render={({ field }) => (
+            <ChoiceCardGroup
+              name="catalog-addressType"
+              legend={catalogCopy.type.legend}
+              required
+              value={field.value}
+              onChange={field.onChange}
+              options={catalogTypeOptions}
+              disabled={disabled}
+              error={Boolean(errors.addressType)}
+            />
+          )}
+        />
+
+        <div className="space-y-2">
+          <Label htmlFor="locationName">
+            {catalogCopy.fields.locationName}{" "}
+            <span className="text-destructive">*</span>
+          </Label>
+          <Input
+            id="locationName"
+            placeholder={catalogCopy.fields.locationNamePlaceholder}
+            disabled={disabled}
+            error={Boolean(errors.locationName)}
+            {...register("locationName")}
+            {...getFieldErrorAriaProps(
+              "locationName",
+              errors.locationName?.message,
+            )}
+          />
+          <FieldInlineError
+            fieldId="locationName"
+            message={errors.locationName?.message}
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <LocationPicker
+            label={catalogCopy.fields.prefillLabel}
+            placeholder={catalogCopy.fields.prefillPlaceholder}
+            onSelect={handleLocationChange}
+            clientId={clientId}
+            ownerTypes={catalogOwnerTypes}
+            includeInternal
+            disabled={disabled}
+          />
+          <p className="text-xs text-muted-foreground">
+            {catalogCopy.fields.prefillHint}
+          </p>
+        </div>
+
+        <div className="space-y-3 border-t border-border pt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium text-foreground">
+              {catalogCopy.fields.domicilioTitle}
+            </p>
+            <AddressReadinessChips
+              showCartaPorte
+              isCartaPorteReady={cartaPorteReady}
+            />
+          </div>
+          <AddressInput<ClientAddressFormData>
+            variant="carta-porte"
+            formContext={formContext}
+            addressType={formValues.addressType}
+            control={control}
+            setValue={setValue}
+            namePrefix=""
+            layout="compact"
+            showLatLng={false}
+            showPrimaryToggle={false}
+            hideInformativeAlerts
+            disabled={disabled}
+          />
+        </div>
+
+        {showPinSection ? (
+          <div className="space-y-3 border-t border-border pt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-medium text-foreground">
+                {catalogCopy.fields.mapTitle}
+                {pinRequired ? (
+                  <span className="text-destructive"> *</span>
+                ) : null}
+              </p>
+              <AddressReadinessChips
+                geocodingAccuracy={
+                  geocodingAccuracy ??
+                  (hasCoordinates ? "manual" : "address_only")
+                }
+                hasCoordinates={hasCoordinates}
+                showNoPinWhenEmpty
+              />
+            </div>
+            <AddressGeocodingSectionContent
+              address={{
+                locationName: formValues.locationName,
+                street: formValues.street,
+                exteriorNumber: formValues.exteriorNumber,
+                interiorNumber: formValues.interiorNumber,
+                postalCode: formValues.postalCode,
+                satMunicipalityCode: formValues.satMunicipalityCode,
+                satStateCode: formValues.satStateCode,
+                satCountryCode: formValues.satCountryCode,
+              }}
+              latitude={formValues.latitude}
+              longitude={formValues.longitude}
+              latitudeError={errors.latitude?.message}
+              onCoordinatesChange={(coords) => {
+                void setFormCoordinates(setValue, trigger, coords);
+                setGeocodingAccuracy("manual");
+              }}
+              disabled={disabled}
+              required={pinRequired}
+              geolocationRequired={pinRequired}
+              hint={pinRequired ? catalogCopy.fields.mapRequiredHint : null}
+              density="compact"
+            />
+          </div>
+        ) : null}
+
+        {showPinSection || hasCoordinates ? (
+          <AddressCatalogDuplicateAlert
+            draft={draftDuplicate}
+            existing={catalogSiblingCandidates}
+            resolveCardValue={resolveCatalogDuplicateCard}
+            onOpenRegistered={onOpenRegisteredDuplicate}
+          />
+        ) : null}
+
+        <AddressCatalogOptionalFolds folds={folds} />
+      </form>
+    );
+  }
 
   return (
     <EntityAddressForm

@@ -11,8 +11,10 @@
  * "cuándo usarlo" + ejemplo de import.
  */
 
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 import { Badge } from "@shared/ui/badge";
+import { ChoiceCardGroup } from "@shared/ui/choice-card-group";
 
 interface ShellSpec {
   name: string;
@@ -182,6 +184,9 @@ export function PatternsSection() {
           ))}
         </CardContent>
       </Card>
+
+      {/* ChoiceCardGroup (propose-ds · ubicaciones) */}
+      <ChoiceCardGroupDemo />
 
       {/* ChartCard pattern (ADR-0045) */}
       <Card>
@@ -820,6 +825,56 @@ function BuilderMockup() {
         <div className="h-6 w-20 rounded bg-primary/40" />
       </div>
     </div>
+  );
+}
+
+function ChoiceCardGroupDemo() {
+  const [value, setValue] = useState<"shipping" | "billing" | "office">(
+    "shipping",
+  );
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>ChoiceCardGroup</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-sm text-muted-foreground">
+          Selector de una opción en tarjetas con radio nativo (
+          <code className="font-mono text-xs">fieldset</code> /{" "}
+          <code className="font-mono text-xs">legend</code>). Propose-ds para
+          tipos de ubicación en catálogo (Clientes / Bodegas). Solo tokens
+          existentes; sin dependencia Radix nueva.
+        </p>
+        <ChoiceCardGroup
+          name="ds-choice-card-demo"
+          legend="Tipo"
+          required
+          value={value}
+          onChange={setValue}
+          options={[
+            {
+              value: "shipping",
+              title: "Entrega",
+              hint: "Sale en paradas",
+            },
+            {
+              value: "billing",
+              title: "Facturación",
+              hint: "Domicilio fiscal",
+            },
+            {
+              value: "office",
+              title: "Oficina",
+              hint: "No sale en viajes",
+            },
+          ]}
+        />
+        <pre className="overflow-x-auto rounded-md bg-muted/40 px-3 py-2 text-xs">
+          <code className="font-mono">{`import { ChoiceCardGroup } from "@shared/ui/choice-card-group";`}</code>
+        </pre>
+      </CardContent>
+    </Card>
   );
 }
 

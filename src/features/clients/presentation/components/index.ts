@@ -35,6 +35,13 @@ export { ClientAddressListRow } from "./ClientAddressListItem";
 export { ClientAddressDetailView } from "./ClientAddressDetailView";
 export { ClientAddressMasterDetail } from "./ClientAddressMasterDetail";
 export { ClientCreateReviewSummary } from "./ClientCreateReviewSummary";
+export {
+  AddressCatalogSheet,
+  AddressCatalogOptionalFolds,
+  AddressCatalogDuplicateAlert,
+  AddressReadinessChip,
+  AddressReadinessChips,
+} from "./address-catalog";
 
 // Types
 export type { ClientFormProps, ClientFormRef } from "./ClientForm";

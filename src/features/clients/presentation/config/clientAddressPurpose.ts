@@ -51,6 +51,44 @@ export function showsClientUbicacionFields(
   return isClientTripAddressType(type);
 }
 
+/** Alcance del catálogo de ubicaciones (Clientes vs Bodegas / directorio). */
+export type AddressCatalogScope = "client" | "tenant";
+
+/**
+ * R6 (web): ¿el tipo exige pin al guardar en el catálogo?
+ * - client: shipping / pickup / warehouse
+ * - tenant: todos los tipos del directorio
+ * No cambia `showsClientUbicacionFields` (wizard / billingOnCreate).
+ */
+export function requiresCatalogPin(
+  type: string | null | undefined,
+  scope: AddressCatalogScope,
+): boolean {
+  if (scope === "tenant") return Boolean(type?.trim());
+  return isClientTripAddressType(type);
+}
+
+/** ¿Mostrar la sección de mapa en layout catalog? */
+export function showsCatalogPinSection(
+  type: string | null | undefined,
+  scope: AddressCatalogScope,
+): boolean {
+  return requiresCatalogPin(type, scope);
+}
+
+/**
+ * Rol del bloque «Quién entrega o recibe» según tipo.
+ * En cliente: shipping → recibe; pickup/warehouse → entrega o recibe.
+ */
+export function catalogPartyRole(
+  type: string | null | undefined,
+): "receives" | "delivers_or_receives" | "none" {
+  if (type === "shipping") return "receives";
+  if (type === "pickup" || type === "warehouse") return "delivers_or_receives";
+  if (type === "other") return "delivers_or_receives";
+  return "none";
+}
+
 export function groupClientAddressesByPurpose<T extends { addressType: AddressType }>(
   addresses: readonly T[],
 ): {

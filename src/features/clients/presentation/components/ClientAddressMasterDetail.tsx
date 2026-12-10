@@ -26,7 +26,7 @@
  * Ubicación: src/features/clients/presentation/components/ClientAddressMasterDetail.tsx
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, MapPin, Plus } from "lucide-react";
 import { Button } from "@shared/ui/button";
 import {
@@ -39,17 +39,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@shared/ui/alert-dialog";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@shared/ui/sheet";
 import { EmptyState } from "@shared/ui/feedback-states";
 import { cn } from "@shared/lib/utils/cn";
-import { useMediaQuery } from "@shared/hooks";
 import { isApiError } from "@shared/api/interceptors/error-handler";
 
 import {
@@ -67,16 +58,22 @@ import {
 } from "./ClientAddressForm";
 import { ClientAddressListRow } from "./ClientAddressListItem";
 import { ClientAddressDetailView } from "./ClientAddressDetailView";
+import { AddressCatalogSheet } from "./address-catalog";
 import {
   clientAddressFormDataToCreateDto,
   clientAddressFormDataToUpdateDto,
   validateClientAddressFormComplete,
   type ClientAddressFormData,
 } from "../validation/clientAddressSchema";
-import { groupClientAddressesByPurpose } from "../config/clientAddressPurpose";
+import {
+  groupClientAddressesByPurpose,
+  requiresCatalogPin,
+} from "../config/clientAddressPurpose";
 import { clientDetailCopy } from "../copy/clientDetailCopy";
+import { addressCatalogCopy } from "../copy/addressCatalogCopy";
 
 const copy = clientDetailCopy.address;
+const catalogSheetCopy = addressCatalogCopy.sheet;
 
 // ============================================================================
 // TYPES
@@ -126,7 +123,6 @@ export function ClientAddressMasterDetail({
   readOnly = false,
   className,
 }: ClientAddressMasterDetailProps) {
-  const isMobile = useMediaQuery("(max-width: 1023px)");
   const {
     data: addresses,
     isLoading,
@@ -147,6 +143,7 @@ export function ClientAddressMasterDetail({
   const [mode, setMode] = useState<Mode>("view");
   const [pendingDelete, setPendingDelete] =
     useState<ClientAddressListItemEntity | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const formRef = useRef<ClientAddressFormRef>(null);
   const effectiveMode: Mode = readOnly ? "view" : mode;
@@ -205,21 +202,30 @@ export function ClientAddressMasterDetail({
 
   const handleStartCreate = () => {
     if (readOnly) return;
+    setSaveError(null);
     setSelectedId(null);
     setMode("create");
   };
 
   const handleStartEdit = () => {
+    setSaveError(null);
     setSelectedId((prev) => prev ?? resolvedViewId);
     setMode("edit");
   };
 
   const handleCancelForm = () => {
+    setSaveError(null);
     setMode("view");
     // Si veníamos de "create" sin selección previa, intentar auto-seleccionar
     if (selectedId === null && sorted.length > 0) {
       setSelectedId(sorted[0].id);
     }
+  };
+
+  const handleOpenRegisteredDuplicate = (addressId: string) => {
+    setSaveError(null);
+    setSelectedId(addressId);
+    setMode("view");
   };
 
   const handleSubmitForm = async () => {
@@ -233,7 +239,7 @@ export function ClientAddressMasterDetail({
 
     const packageResult = await validateClientAddressFormComplete(values, {
       context: "additional",
-      requireCoordinates: false,
+      requireCoordinates: requiresCatalogPin(values.addressType, "client"),
       intent: mode === "edit" ? "update" : "create",
     });
     if (!packageResult.ok) {
@@ -241,7 +247,7 @@ export function ClientAddressMasterDetail({
       return;
     }
 
-    const applyApiFieldErrors = (error: Error) => {
+    const applyMutationError = (error: Error) => {
       if (isApiError(error) && error.hasValidationErrors()) {
         formRef.current?.applyApiValidationErrors(
           error.validationErrors.map((entry) => ({
@@ -249,45 +255,45 @@ export function ClientAddressMasterDetail({
             message: entry.message,
           })),
         );
+        setSaveError(null);
+        return;
       }
+      setSaveError(
+        isApiError(error)
+          ? error.message || catalogSheetCopy.saveErrorBody
+          : catalogSheetCopy.saveErrorBody,
+      );
     };
 
-    if (mode === "create") {
-      createMutation.mutate(
-        {
+    try {
+      if (mode === "create") {
+        const created = await createMutation.mutateAsync({
           clientId,
           data: clientAddressFormDataToCreateDto(values, {
             context: "additional",
           }),
-        },
-        {
-          onSuccess: (created) => {
-            setMode("view");
-            // El backend debería retornar el id; si lo hace, seleccionar la nueva
-            if (created && "id" in created && typeof created.id === "string") {
-              setSelectedId(created.id);
-            }
-          },
-          onError: applyApiFieldErrors,
-        },
-      );
-    } else if (mode === "edit") {
-      const addressId = selectedId ?? resolvedViewId;
-      if (!addressId) return;
-      updateMutation.mutate(
-        {
+        });
+        setSaveError(null);
+        setMode("view");
+        if (created && "id" in created && typeof created.id === "string") {
+          setSelectedId(created.id);
+        }
+      } else if (mode === "edit") {
+        const addressId = selectedId ?? resolvedViewId;
+        if (!addressId) return;
+        await updateMutation.mutateAsync({
           clientId,
           addressId,
           data: clientAddressFormDataToUpdateDto(values, {
             context: "additional",
           }),
-        },
-        {
-          onSuccess: () => {
-            setMode("view");
-          },
-          onError: applyApiFieldErrors,
-        },
+        });
+        setSaveError(null);
+        setMode("view");
+      }
+    } catch (error) {
+      applyMutationError(
+        error instanceof Error ? error : new Error(catalogSheetCopy.saveErrorBody),
       );
     }
   };
@@ -309,14 +315,14 @@ export function ClientAddressMasterDetail({
         event.preventDefault();
         void handleSubmitFormRef.current();
       }
-      if (event.key === "Escape" && !isMobile) {
+      if (event.key === "Escape") {
         event.preventDefault();
         handleCancelFormRef.current();
       }
     };
     window.addEventListener("keydown", onKeydown);
     return () => window.removeEventListener("keydown", onKeydown);
-  }, [effectiveMode, isMobile, readOnly]);
+  }, [effectiveMode, readOnly]);
 
   const handleSetPrimary = () => {
     const addressId = selectedId ?? resolvedViewId;
@@ -515,66 +521,13 @@ export function ClientAddressMasterDetail({
             )}
           </div>
 
-          {/* ─── Detail: vista o formulario (sin scroll interno; crece con la página) */}
+          {/* ─── Detail: vista (crear/editar van al Sheet catalog) ─────────── */}
           <div className="flex flex-col bg-background md:rounded-r-md md:p-5">
-            {!readOnly && effectiveMode === "create" && !isMobile ? (
-              <FormPanel
-                title={copy.createTitle}
-                description={copy.createDescription}
-                isPending={isPending}
-                onCancel={handleCancelForm}
-                onSubmit={handleSubmitForm}
-                submitLabel={copy.createSubmit}
-              >
-                <ClientAddressForm
-                  ref={formRef}
-                  formContext="additional"
-                  clientId={clientId}
-                  clientRfc={clientRfc}
-                  clientName={clientName}
-                  disabled={isPending}
-                />
-              </FormPanel>
-            ) : !readOnly && effectiveMode === "edit" && (selectedId ?? resolvedViewId) && !isMobile ? (
-              showDetailUnavailable ? (
-                <EmptyState
-                  icon={<MapPin />}
-                  title={copy.detailErrorTitle}
-                  description={copy.detailErrorDescription}
-                  cta={{
-                    label: copy.detailErrorRetry,
-                    onClick: () => {
-                      void refetchDetail();
-                    },
-                  }}
-                  size="md"
-                />
-              ) : isLoadingDetail || !editFormDefaults ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                </div>
-              ) : (
-                <FormPanel
-                  title={copy.editTitle}
-                  description={copy.editDescription}
-                  isPending={isPending}
-                  onCancel={handleCancelForm}
-                  onSubmit={handleSubmitForm}
-                  submitLabel={copy.updateSubmit}
-                >
-                  <ClientAddressForm
-                    key={selectedId ?? resolvedViewId ?? "edit"}
-                    ref={formRef}
-                    formContext="additional"
-                    clientId={clientId}
-                    excludeAddressId={selectedId ?? resolvedViewId}
-                    defaultValues={editFormDefaults}
-                    clientRfc={clientRfc}
-                    clientName={clientName}
-                    disabled={isPending}
-                  />
-                </FormPanel>
-              )
+            {!readOnly &&
+            (effectiveMode === "create" || effectiveMode === "edit") ? (
+              <div className="flex items-center justify-center rounded-md border border-dashed py-12 text-sm text-muted-foreground">
+                {copy.mobileFormOpen}
+              </div>
             ) : effectiveMode === "view" && resolvedViewId ? (
               showDetailUnavailable ? (
                 <EmptyState
@@ -612,10 +565,6 @@ export function ClientAddressMasterDetail({
                   isPending={isPending}
                 />
               )
-            ) : !readOnly && (effectiveMode === "create" || effectiveMode === "edit") && isMobile ? (
-              <div className="flex items-center justify-center rounded-md border border-dashed py-12 text-sm text-muted-foreground">
-                {copy.mobileFormOpen}
-              </div>
             ) : (
               <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
                 {copy.selectPrompt}
@@ -625,84 +574,79 @@ export function ClientAddressMasterDetail({
         </div>
       )}
 
-      <Sheet
+      <AddressCatalogSheet
         open={
           !readOnly &&
-          isMobile &&
-          (effectiveMode === "create" || effectiveMode === "edit")
+          (effectiveMode === "create" ||
+            (effectiveMode === "edit" &&
+              Boolean(selectedId ?? resolvedViewId) &&
+              !showDetailUnavailable &&
+              Boolean(editFormDefaults)))
         }
         onOpenChange={(open) => {
           if (!open) handleCancelForm();
         }}
+        contextLine={catalogSheetCopy.contextClient(
+          clientName?.trim() || copy.masterTitle,
+        )}
+        title={
+          effectiveMode === "create"
+            ? catalogSheetCopy.createTitle
+            : catalogSheetCopy.editTitle
+        }
+        description={
+          effectiveMode === "create"
+            ? catalogSheetCopy.createDescription
+            : catalogSheetCopy.editDescription
+        }
+        isPending={isPending}
+        saveError={saveError}
+        showRetry={Boolean(saveError)}
+        onCancel={handleCancelForm}
+        onSubmit={() => {
+          void handleSubmitForm();
+        }}
+        submitLabel={
+          effectiveMode === "create"
+            ? catalogSheetCopy.saveCreate
+            : catalogSheetCopy.saveEdit
+        }
       >
-        <SheetContent side="bottom" className="h-[92vh] overflow-hidden p-0">
-          <SheetHeader className="border-b px-5 py-4">
-            <SheetTitle>
-              {effectiveMode === "create" ? copy.createTitle : copy.editTitle}
-            </SheetTitle>
-            <SheetDescription>
-              {copy.sheetDescription}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="h-[calc(92vh-132px)] overflow-y-auto px-5 py-4">
-            {effectiveMode === "create" ? (
-              <ClientAddressForm
-                ref={formRef}
-                formContext="additional"
-                clientId={clientId}
-                clientRfc={clientRfc}
-                clientName={clientName}
-                disabled={isPending}
-              />
-            ) : showDetailUnavailable ? (
-              <EmptyState
-                icon={<MapPin />}
-                title={copy.detailErrorTitle}
-                description={copy.detailErrorDescription}
-                cta={{
-                  label: copy.detailErrorRetry,
-                  onClick: () => {
-                    void refetchDetail();
-                  },
-                }}
-                size="md"
-              />
-            ) : isLoadingDetail || !editFormDefaults ? (
-              <div className="flex items-center justify-center py-12">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : (
-              <ClientAddressForm
-                key={selectedId ?? resolvedViewId ?? "mobile-edit"}
-                ref={formRef}
-                formContext="additional"
-                clientId={clientId}
-                defaultValues={editFormDefaults}
-                clientRfc={clientRfc}
-                clientName={clientName}
-                disabled={isPending}
-              />
-            )}
+        {effectiveMode === "create" ? (
+          <ClientAddressForm
+            ref={formRef}
+            layout="catalog"
+            catalogScope="client"
+            formContext="additional"
+            clientId={clientId}
+            clientRfc={clientRfc}
+            clientName={clientName}
+            disabled={isPending}
+            hidePrimarySwitch
+            onOpenRegisteredDuplicate={handleOpenRegisteredDuplicate}
+          />
+        ) : isLoadingDetail || !editFormDefaults ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
-          <SheetFooter className="border-t bg-background px-5 py-4">
-            <Button variant="outline" onClick={handleCancelForm} disabled={isPending}>
-              {copy.cancel}
-            </Button>
-            <Button onClick={handleSubmitForm} disabled={isPending}>
-              {isPending ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {copy.saving}
-                </>
-              ) : effectiveMode === "create" ? (
-                copy.createSubmit
-              ) : (
-                copy.updateSubmit
-              )}
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+        ) : (
+          <ClientAddressForm
+            key={selectedId ?? resolvedViewId ?? "catalog-edit"}
+            ref={formRef}
+            layout="catalog"
+            catalogScope="client"
+            formContext="additional"
+            clientId={clientId}
+            excludeAddressId={selectedId ?? resolvedViewId}
+            defaultValues={editFormDefaults}
+            clientRfc={clientRfc}
+            clientName={clientName}
+            disabled={isPending}
+            hidePrimarySwitch
+            onOpenRegisteredDuplicate={handleOpenRegisteredDuplicate}
+          />
+        )}
+      </AddressCatalogSheet>
 
       {/* ────────────────────────────────────────────────────────────────── */}
       {/* AlertDialog: confirmar eliminación                                  */}
@@ -743,57 +687,6 @@ export function ClientAddressMasterDetail({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
-  );
-}
-
-// ============================================================================
-// SUB-COMPONENT: panel del formulario (header + cuerpo + footer en flujo de página)
-// ============================================================================
-
-interface FormPanelProps {
-  title: string;
-  description?: string;
-  isPending: boolean;
-  onCancel: () => void;
-  onSubmit: () => void;
-  submitLabel: string;
-  children: ReactNode;
-}
-
-function FormPanel({
-  title,
-  description,
-  isPending,
-  onCancel,
-  onSubmit,
-  submitLabel,
-  children,
-}: FormPanelProps) {
-  return (
-    <div className="flex flex-col">
-      <header className="mb-4 border-b pb-3">
-        <h3 className="text-base font-semibold">{title}</h3>
-        {description ? (
-          <p className="text-sm text-muted-foreground">{description}</p>
-        ) : null}
-      </header>
-      <div className="min-w-0">{children}</div>
-      <footer className="mt-4 flex items-center justify-end gap-2 border-t pt-3">
-        <Button variant="outline" onClick={onCancel} disabled={isPending}>
-          {copy.cancel}
-        </Button>
-        <Button onClick={onSubmit} disabled={isPending}>
-          {isPending ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              {copy.saving}
-            </>
-          ) : (
-            submitLabel
-          )}
-        </Button>
-      </footer>
     </div>
   );
 }

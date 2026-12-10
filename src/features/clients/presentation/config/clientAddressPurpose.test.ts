@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { AddressType } from "../../domain";
 import {
+  catalogPartyRole,
   clientAddressAlertFlags,
   groupClientAddressesByPurpose,
   isClientFiscalAddressType,
   isClientTripAddressType,
+  requiresCatalogPin,
+  showsCatalogPinSection,
   showsClientUbicacionFields,
 } from "./clientAddressPurpose";
 
@@ -42,6 +45,22 @@ describe("clientAddressPurpose", () => {
       "shipping",
     ]);
     expect(grouped.other.map((a) => a.addressType)).toEqual(["office", "other"]);
+  });
+
+  it("requires catalog pin for trip types on client and all types on tenant", () => {
+    expect(requiresCatalogPin("shipping", "client")).toBe(true);
+    expect(requiresCatalogPin("pickup", "client")).toBe(true);
+    expect(requiresCatalogPin("warehouse", "client")).toBe(true);
+    expect(requiresCatalogPin("billing", "client")).toBe(false);
+    expect(requiresCatalogPin("office", "client")).toBe(false);
+    expect(requiresCatalogPin("other", "client")).toBe(false);
+    expect(requiresCatalogPin("warehouse", "tenant")).toBe(true);
+    expect(requiresCatalogPin("other", "tenant")).toBe(true);
+    expect(showsCatalogPinSection("billing", "client")).toBe(false);
+    expect(showsCatalogPinSection("other", "tenant")).toBe(true);
+    expect(catalogPartyRole("shipping")).toBe("receives");
+    expect(catalogPartyRole("warehouse")).toBe("delivers_or_receives");
+    expect(catalogPartyRole("billing")).toBe("none");
   });
 
   it("flags missing billing CP independently of trip places", () => {
