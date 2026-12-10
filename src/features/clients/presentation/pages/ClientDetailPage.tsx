@@ -62,12 +62,16 @@ import {
   ClientTripHistoryTab,
 } from "../components";
 import { clientDetailCopy } from "../copy/clientDetailCopy";
+import { addressCatalogCopy } from "../copy/addressCatalogCopy";
 import { cfdiReceptorProfileCopy } from "../copy/cfdiReceptorProfileCopy";
 import {
   getClientTypeConfig,
   getPaymentTermsConfig,
 } from "../config/clientConfig";
-import { clientAddressAlertFlags } from "../config/clientAddressPurpose";
+import {
+  clientAddressAlertFlags,
+  countTripPlacesMissingPin,
+} from "../config/clientAddressPurpose";
 import {
   ClientStatusBadge,
   operationalStatusFromClient,
@@ -244,6 +248,11 @@ export function ClientDetailPage() {
     if (!client) return [];
     return buildClientStats(summaryQuery.data, summaryQuery.isLoading);
   }, [client, summaryQuery.data, summaryQuery.isLoading]);
+
+  const addressesMissingPinCount = useMemo(() => {
+    if (!addressQuery.isSuccess || !addressQuery.data) return 0;
+    return countTripPlacesMissingPin(addressQuery.data);
+  }, [addressQuery.isSuccess, addressQuery.data]);
 
   /* collectHref retired C15: cobro vive en «Por cobrar». */
 
@@ -541,6 +550,14 @@ export function ClientDetailPage() {
             {
               value: TAB.addresses,
               label: copy.tabs.addresses,
+              signal:
+                addressesMissingPinCount > 0 ? ("attention" as const) : undefined,
+              signalLabel:
+                addressesMissingPinCount > 0
+                  ? addressCatalogCopy.master.missingPinsSignalLabel(
+                      addressesMissingPinCount,
+                    )
+                  : undefined,
               content: (
                 <ClientAddressMasterDetail
                   clientId={client.id}

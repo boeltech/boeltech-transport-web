@@ -25,6 +25,8 @@ export {
   catalogPartyRole,
   groupClientAddressesByPurpose,
   clientAddressAlertFlags,
+  hasCatalogPin,
+  countTripPlacesMissingPin,
   type AddressCatalogScope,
   type ClientFiscalAddressType,
   type ClientTripAddressType,

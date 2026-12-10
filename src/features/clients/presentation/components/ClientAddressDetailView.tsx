@@ -2,23 +2,32 @@
  * ClientAddressDetailView
  * Clean Architecture - Presentation Layer
  *
- * Vista read-only del panel detail en el master-detail de direcciones.
- * Copy operativo: sin códigos SAT crudos ni tooltips con keys técnicas.
- *
- * Ubicación: src/features/clients/presentation/components/ClientAddressDetailView.tsx
+ * Vista read-only del panel detail: chips R5, Alert R7 y menú «Más».
  */
 
-import { Pencil, Star, Trash2, AlertCircle, CheckCircle2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Star, MapPin } from "lucide-react";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@shared/ui/dropdown-menu";
 import { InfoRow } from "@shared/ui/data-display";
 import { cn } from "@shared/lib/utils/cn";
 import type { ClientAddress } from "../../domain";
 import { isCartaPorteReady } from "../../domain";
 import { getAddressTypeConfig } from "../config/clientConfig";
-import { showsClientUbicacionFields } from "../config/clientAddressPurpose";
+import {
+  hasCatalogPin,
+  showsClientUbicacionFields,
+} from "../config/clientAddressPurpose";
 import { clientDetailCopy } from "../copy/clientDetailCopy";
+import { addressCatalogCopy } from "../copy/addressCatalogCopy";
 import { useClientAddressLocationLabels } from "../hooks/useClientAddressLocationLabels";
+import { AddressReadinessChips } from "./address-catalog";
 
 // ============================================================================
 // TYPES
@@ -26,7 +35,7 @@ import { useClientAddressLocationLabels } from "../hooks/useClientAddressLocatio
 
 export interface ClientAddressDetailViewProps {
   address: ClientAddress;
-  /** Solo lectura: oculta Editar / Eliminar (ej. pestaña del detalle de cliente). */
+  /** Solo lectura: oculta Editar / Más. */
   readOnly?: boolean;
   /** Handler de "Editar" — el padre cambia a modo edit. */
   onEdit?: () => void;
@@ -40,6 +49,7 @@ export interface ClientAddressDetailViewProps {
 }
 
 const copy = clientDetailCopy.address;
+const catalogCopy = addressCatalogCopy.master;
 
 // ============================================================================
 // COMPONENT
@@ -55,10 +65,10 @@ export function ClientAddressDetailView({
   className,
 }: ClientAddressDetailViewProps) {
   const typeConfig = getAddressTypeConfig(address.addressType);
-  const TypeIcon = typeConfig.icon;
   const showUbicacion = showsClientUbicacionFields(address.addressType);
   const tripReady = address.isCartaPorteReady ?? isCartaPorteReady(address);
   const hasBillingCp = Boolean(address.postalCode?.trim());
+  const missingPin = showUbicacion && !hasCatalogPin(address);
   const locationLabels = useClientAddressLocationLabels({
     satStateCode: address.satStateCode,
     satMunicipalityCode: address.satMunicipalityCode,
@@ -86,100 +96,61 @@ export function ClientAddressDetailView({
     ? copy.catalogLoading
     : (locationLabels.municipalityLabel ?? "—");
 
-  const showActions = !readOnly && Boolean(onEdit && onDelete);
+  const showActions = !readOnly && Boolean(onEdit);
+  const showMoreMenu =
+    showActions && Boolean(onDelete || (!address.isPrimary && onSetPrimary));
 
   return (
     <div className={cn("flex flex-col", className)}>
       <header className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
-          <div
-            className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-md",
-              typeConfig.bgColor,
+        <div className="min-w-0">
+          <h3 className="truncate text-base font-semibold">
+            {address.locationName || typeConfig.label}
+          </h3>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <Badge variant="outline" tone="soft" className="font-normal">
+              {typeConfig.label}
+            </Badge>
+            {address.isPrimary ? (
+              <Badge variant="secondary" tone="soft" className="gap-1 font-normal">
+                <Star className="h-3 w-3 fill-warning text-warning" />
+                {copy.primary}
+              </Badge>
+            ) : null}
+            {!address.isActive ? (
+              <Badge variant="secondary" tone="soft" className="font-normal">
+                {copy.inactive}
+              </Badge>
+            ) : null}
+            {showUbicacion ? (
+              <AddressReadinessChips
+                showCartaPorte
+                isCartaPorteReady={tripReady}
+                showNoPinWhenEmpty
+                hasCoordinates={!missingPin}
+              />
+            ) : address.addressType === "billing" ? (
+              hasBillingCp ? (
+                <Badge variant="success" tone="soft" className="font-normal">
+                  {copy.fiscalReady}
+                </Badge>
+              ) : (
+                <Badge variant="warning" tone="soft" className="font-normal">
+                  {copy.fiscalMissingCp}
+                </Badge>
+              )
+            ) : (
+              <Badge variant="secondary" tone="soft" className="font-normal">
+                {catalogCopy.noSaleInTrips}
+              </Badge>
             )}
-          >
-            <TypeIcon className={cn("h-5 w-5", typeConfig.color)} />
-          </div>
-          <div className="min-w-0">
-            <h3 className="truncate text-base font-semibold">
-              {address.locationName || typeConfig.label}
-            </h3>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <Badge variant={typeConfig.variant}>{typeConfig.label}</Badge>
-              {address.isPrimary ? (
-                <Badge variant="outline" className="gap-1">
-                  <Star className="h-3 w-3 fill-warning text-warning" />
-                  {copy.primary}
-                </Badge>
-              ) : null}
-              {!address.isActive ? (
-                <Badge variant="secondary">{copy.inactive}</Badge>
-              ) : null}
-              {showUbicacion && address.geolocationPending ? (
-                <Badge
-                  variant="outline"
-                  className="gap-1 border-warning/40 text-warning-soft-foreground"
-                >
-                  <AlertCircle className="h-3 w-3" />
-                  {copy.geoPending}
-                </Badge>
-              ) : null}
-              {showUbicacion ? (
-                tripReady ? (
-                <Badge
-                  variant="outline"
-                  className="gap-1 border-success/40 text-success-soft-foreground"
-                >
-                  <CheckCircle2 className="h-3 w-3" />
-                  {copy.readyForTrip}
-                </Badge>
-                ) : (
-                <Badge
-                  variant="outline"
-                  className="gap-1 border-warning/40 text-warning-soft-foreground"
-                >
-                  <AlertCircle className="h-3 w-3" />
-                  {copy.missingTripData}
-                </Badge>
-                )
-              ) : address.addressType === "billing" ? (
-                hasBillingCp ? (
-                  <Badge
-                    variant="outline"
-                    className="gap-1 border-success/40 text-success-soft-foreground"
-                  >
-                    <CheckCircle2 className="h-3 w-3" />
-                    {copy.fiscalReady}
-                  </Badge>
-                ) : (
-                  <Badge
-                    variant="outline"
-                    className="gap-1 border-warning/40 text-warning-soft-foreground"
-                  >
-                    <AlertCircle className="h-3 w-3" />
-                    {copy.fiscalMissingCp}
-                  </Badge>
-                )
-              ) : null}
-            </div>
           </div>
         </div>
 
         {showActions ? (
           <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-            {!address.isPrimary && onSetPrimary ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={onSetPrimary}
-                disabled={isPending}
-              >
-                <Star className="mr-2 h-4 w-4" />
-                {copy.setPrimary}
-              </Button>
-            ) : null}
             <Button
-              variant="default"
+              variant="outline"
               size="sm"
               onClick={onEdit}
               disabled={isPending}
@@ -187,137 +158,190 @@ export function ClientAddressDetailView({
               <Pencil className="mr-2 h-4 w-4" />
               {copy.edit}
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onDelete}
-              disabled={isPending}
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            >
-              <Trash2 className="mr-2 h-4 w-4" />
-              {copy.delete}
-            </Button>
+            {showMoreMenu ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={isPending}
+                    aria-label={catalogCopy.more}
+                  >
+                    <MoreHorizontal className="mr-2 h-4 w-4" />
+                    {catalogCopy.more}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {!address.isPrimary && onSetPrimary ? (
+                    <DropdownMenuItem
+                      onClick={onSetPrimary}
+                      disabled={isPending}
+                    >
+                      <Star className="mr-2 h-4 w-4" />
+                      {catalogCopy.setPrimary}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {onDelete ? (
+                    <DropdownMenuItem
+                      onClick={onDelete}
+                      disabled={isPending}
+                      className="text-destructive focus:text-destructive"
+                    >
+                      {copy.delete}
+                    </DropdownMenuItem>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </div>
         ) : null}
       </header>
 
+      {missingPin ? (
+        <Alert variant="warning" className="mt-4" role="status">
+          <MapPin className="h-4 w-4" />
+          <AlertTitle>{catalogCopy.missingPinTitle}</AlertTitle>
+          <AlertDescription className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <span>{catalogCopy.missingPinBody}</span>
+            {showActions && onEdit ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onEdit}
+                disabled={isPending}
+                className="shrink-0"
+              >
+                {catalogCopy.fixOnMap}
+              </Button>
+            ) : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <div className="flex flex-col gap-5 pt-5">
-          <section className="rounded-md border bg-card">
-            <div className="px-4 py-3 border-b">
-              <h4 className="text-sm font-medium">{copy.locationTitle}</h4>
-            </div>
-            <div className="px-4 py-2">
-              <InfoRow variant="inline" label={copy.street} value={streetLine || "—"} />
+        <section className="rounded-md border bg-card">
+          <div className="border-b px-4 py-3">
+            <h4 className="text-sm font-medium">{copy.locationTitle}</h4>
+          </div>
+          <div className="px-4 py-2">
+            <InfoRow variant="inline" label={copy.street} value={streetLine || "—"} />
+            <InfoRow
+              variant="inline"
+              label={copy.neighborhoodPostal}
+              value={localityLine || "—"}
+            />
+            <InfoRow variant="inline" label={copy.state} value={stateValue} />
+            <InfoRow
+              variant="inline"
+              label={copy.municipality}
+              value={municipalityValue}
+            />
+            {address.reference ? (
+              <InfoRow variant="inline" label={copy.reference} value={address.reference} />
+            ) : null}
+            {showUbicacion &&
+            address.latitude != null &&
+            address.longitude != null ? (
               <InfoRow
                 variant="inline"
-                label={copy.neighborhoodPostal}
-                value={localityLine || "—"}
+                label={copy.coordinates}
+                value={`${address.latitude}, ${address.longitude}`}
+                mono
               />
-              <InfoRow variant="inline" label={copy.state} value={stateValue} />
-              <InfoRow variant="inline" label={copy.municipality} value={municipalityValue} />
-              {address.reference ? (
-                <InfoRow variant="inline" label={copy.reference} value={address.reference} />
-              ) : null}
-              {showUbicacion && address.latitude != null && address.longitude != null ? (
+            ) : null}
+          </div>
+        </section>
+
+        {showUbicacion &&
+        (address.rfcRemitenteDestinatario ||
+          address.nombreRemitenteDestinatario) ? (
+          <section className="rounded-md border bg-card">
+            <div className="border-b px-4 py-3">
+              <h4 className="text-sm font-medium">{copy.tripPartyTitle}</h4>
+            </div>
+            <div className="px-4 py-2">
+              <InfoRow
+                variant="inline"
+                label={copy.tripPartyRfc}
+                value={address.rfcRemitenteDestinatario ?? "—"}
+                mono
+                copyable={!!address.rfcRemitenteDestinatario}
+              />
+              <InfoRow
+                variant="inline"
+                label={copy.tripPartyName}
+                value={address.nombreRemitenteDestinatario ?? "—"}
+              />
+            </div>
+          </section>
+        ) : null}
+
+        {address.contactName ||
+        address.contactPhone ||
+        address.contactEmail ||
+        address.businessHours ? (
+          <section className="rounded-md border bg-card">
+            <div className="border-b px-4 py-3">
+              <h4 className="text-sm font-medium">{copy.contactTitle}</h4>
+            </div>
+            <div className="px-4 py-2">
+              {address.contactName ? (
                 <InfoRow
                   variant="inline"
-                  label={copy.coordinates}
-                  value={`${address.latitude}, ${address.longitude}`}
-                  mono
+                  label={copy.contactName}
+                  value={address.contactName}
+                />
+              ) : null}
+              {address.contactPhone ? (
+                <InfoRow
+                  variant="inline"
+                  label={copy.contactPhone}
+                  value={address.contactPhone}
+                  copyable
+                />
+              ) : null}
+              {address.contactEmail ? (
+                <InfoRow
+                  variant="inline"
+                  label={copy.contactEmail}
+                  value={address.contactEmail}
+                  copyable
+                />
+              ) : null}
+              {address.businessHours ? (
+                <InfoRow
+                  variant="inline"
+                  label={copy.businessHours}
+                  value={address.businessHours}
                 />
               ) : null}
             </div>
           </section>
+        ) : null}
 
-          {showUbicacion &&
-          (address.rfcRemitenteDestinatario ||
-            address.nombreRemitenteDestinatario) ? (
-            <section className="rounded-md border bg-card">
-              <div className="px-4 py-3 border-b">
-                <h4 className="text-sm font-medium">{copy.tripPartyTitle}</h4>
+        {address.specialInstructions || address.notes ? (
+          <section className="space-y-3 rounded-md border bg-card px-4 py-3">
+            {address.specialInstructions ? (
+              <div>
+                <p className="mb-1 text-xs font-medium text-muted-foreground">
+                  {copy.specialInstructions}
+                </p>
+                <p className="whitespace-pre-wrap text-sm">
+                  {address.specialInstructions}
+                </p>
               </div>
-              <div className="px-4 py-2">
-                <InfoRow
-                  variant="inline"
-                  label={copy.tripPartyRfc}
-                  value={address.rfcRemitenteDestinatario ?? "—"}
-                  mono
-                  copyable={!!address.rfcRemitenteDestinatario}
-                />
-                <InfoRow
-                  variant="inline"
-                  label={copy.tripPartyName}
-                  value={address.nombreRemitenteDestinatario ?? "—"}
-                />
+            ) : null}
+            {address.notes ? (
+              <div>
+                <p className="mb-1 text-xs font-medium text-muted-foreground">
+                  {copy.notes}
+                </p>
+                <p className="whitespace-pre-wrap text-sm">{address.notes}</p>
               </div>
-            </section>
-          ) : null}
-
-          {address.contactName ||
-          address.contactPhone ||
-          address.contactEmail ||
-          address.businessHours ? (
-            <section className="rounded-md border bg-card">
-              <div className="px-4 py-3 border-b">
-                <h4 className="text-sm font-medium">{copy.contactTitle}</h4>
-              </div>
-              <div className="px-4 py-2">
-                {address.contactName ? (
-                  <InfoRow
-                    variant="inline"
-                    label={copy.contactName}
-                    value={address.contactName}
-                  />
-                ) : null}
-                {address.contactPhone ? (
-                  <InfoRow
-                    variant="inline"
-                    label={copy.contactPhone}
-                    value={address.contactPhone}
-                    copyable
-                  />
-                ) : null}
-                {address.contactEmail ? (
-                  <InfoRow
-                    variant="inline"
-                    label={copy.contactEmail}
-                    value={address.contactEmail}
-                    copyable
-                  />
-                ) : null}
-                {address.businessHours ? (
-                  <InfoRow
-                    variant="inline"
-                    label={copy.businessHours}
-                    value={address.businessHours}
-                  />
-                ) : null}
-              </div>
-            </section>
-          ) : null}
-
-          {address.specialInstructions || address.notes ? (
-            <section className="rounded-md border bg-card px-4 py-3 space-y-3">
-              {address.specialInstructions ? (
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground mb-1">
-                    {copy.specialInstructions}
-                  </p>
-                  <p className="text-sm whitespace-pre-wrap">
-                    {address.specialInstructions}
-                  </p>
-                </div>
-              ) : null}
-              {address.notes ? (
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground mb-1">
-                    {copy.notes}
-                  </p>
-                  <p className="text-sm whitespace-pre-wrap">{address.notes}</p>
-                </div>
-              ) : null}
-            </section>
-          ) : null}
+            ) : null}
+          </section>
+        ) : null}
       </div>
     </div>
   );

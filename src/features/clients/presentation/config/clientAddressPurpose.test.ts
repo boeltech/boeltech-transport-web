@@ -4,7 +4,9 @@ import type { AddressType } from "../../domain";
 import {
   catalogPartyRole,
   clientAddressAlertFlags,
+  countTripPlacesMissingPin,
   groupClientAddressesByPurpose,
+  hasCatalogPin,
   isClientFiscalAddressType,
   isClientTripAddressType,
   requiresCatalogPin,
@@ -87,5 +89,21 @@ describe("clientAddressPurpose", () => {
       missingBillingCp: true,
       noTripPlaces: false,
     });
+  });
+
+  it("counts trip places missing catalog pin (R7)", () => {
+    expect(hasCatalogPin({ latitude: 25.6, longitude: -100.3 })).toBe(true);
+    expect(hasCatalogPin({ latitude: 25.6, longitude: -100.3, geolocationPending: true })).toBe(
+      false,
+    );
+    expect(hasCatalogPin({ latitude: null, longitude: null })).toBe(false);
+    expect(
+      countTripPlacesMissingPin([
+        { addressType: "shipping", latitude: null, longitude: null },
+        { addressType: "pickup", latitude: 25, longitude: -100 },
+        { addressType: "billing", latitude: null, longitude: null },
+        { addressType: "warehouse", geolocationPending: true, latitude: 1, longitude: 1 },
+      ]),
+    ).toBe(2);
   });
 });

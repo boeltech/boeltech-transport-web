@@ -2,22 +2,21 @@
  * ClientAddressListItem
  * Clean Architecture - Presentation Layer
  *
- * Versión compacta del card de dirección, diseñada para la columna master
- * del master-detail. Solo muestra lo esencial para identificar y elegir
- * (tipo, nombre del lugar, ciudad/CP, badges principal/inactiva).
- *
- * Para la vista completa, usar `<ClientAddressDetailView>`.
- *
- * Ubicación: src/features/clients/presentation/components/ClientAddressListItem.tsx
+ * Fila compacta del master: nombre, «Tipo · CP · colonia» y solo avisos
+ * (sin «Lista para Carta Porte»).
  */
 
-import { Star } from "lucide-react";
-import { cn } from "@shared/lib/utils/cn";
 import { Badge } from "@shared/ui/badge";
+import { cn } from "@shared/lib/utils/cn";
 import type { ClientAddressListItem as ClientAddressListItemEntity } from "../../domain";
 import { getAddressTypeConfig } from "../config/clientConfig";
-import { showsClientUbicacionFields } from "../config/clientAddressPurpose";
-import { clientDetailCopy } from "../copy/clientDetailCopy";
+import {
+  hasCatalogPin,
+  isClientDirectoryOnlyAddressType,
+  isClientTripAddressType,
+} from "../config/clientAddressPurpose";
+import { addressCatalogCopy } from "../copy/addressCatalogCopy";
+import { AddressReadinessChip } from "./address-catalog";
 
 // ============================================================================
 // TYPES
@@ -32,6 +31,15 @@ export interface ClientAddressListRowProps {
   className?: string;
 }
 
+function resolveListCartaPorteReady(
+  address: ClientAddressListItemEntity,
+): boolean {
+  if (typeof address.isCartaPorteReady === "boolean") {
+    return address.isCartaPorteReady;
+  }
+  return Boolean(address.postalCode?.trim() && address.satStateCode?.trim());
+}
+
 // ============================================================================
 // COMPONENT
 // ============================================================================
@@ -43,12 +51,15 @@ export function ClientAddressListRow({
   className,
 }: ClientAddressListRowProps) {
   const typeConfig = getAddressTypeConfig(address.addressType);
-  const TypeIcon = typeConfig.icon;
+  const isTrip = isClientTripAddressType(address.addressType);
+  const isDirectoryOnly = isClientDirectoryOnlyAddressType(address.addressType);
+  const showCartaPorteMissing = isTrip && !resolveListCartaPorteReady(address);
+  const showNoPin = isTrip && !hasCatalogPin(address);
 
-  // Línea 2: ciudad / CP
+  // Línea 2: Tipo · CP · colonia (sin lookup de municipio)
   const cityLine = [
-    address.neighborhoodName,
     address.postalCode ? `CP ${address.postalCode}` : null,
+    address.neighborhoodName || null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -59,60 +70,35 @@ export function ClientAddressListRow({
       onClick={onClick}
       aria-pressed={selected}
       className={cn(
-        "group w-full rounded-md border p-3 text-left transition-colors",
+        "group w-full rounded-lg border p-3 text-left transition-colors",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         selected
-          ? "border-primary bg-background shadow-sm"
-          : "border-transparent bg-card hover:border-border",
+          ? "border-primary-200 bg-card shadow-sm"
+          : "border-transparent bg-transparent hover:bg-card/80",
         !address.isActive && "opacity-60",
         className,
       )}
     >
-      {/* ── Header: icono tipo + título + badges ─────────────────────────── */}
-      <div className="flex items-start gap-2.5">
-        <div
-          className={cn(
-            "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
-            typeConfig.bgColor,
-          )}
-        >
-          <TypeIcon className={cn("h-4 w-4", typeConfig.color)} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">
-            {address.locationName || typeConfig.label}
-          </p>
-          <p className="truncate text-xs text-muted-foreground">
-            {typeConfig.label}
-            {cityLine ? ` · ${cityLine}` : null}
-          </p>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold">
+          {address.locationName || typeConfig.label}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {typeConfig.label}
+          {cityLine ? ` · ${cityLine}` : null}
+        </p>
+        {showCartaPorteMissing || showNoPin || isDirectoryOnly ? (
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
-            <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
-              {typeConfig.labelShort}
-            </Badge>
-            {address.isPrimary ? (
-              <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
-                {clientDetailCopy.address.primary}
-              </Badge>
+            {showCartaPorteMissing ? (
+              <AddressReadinessChip kind="carta_porte_not_ready" />
             ) : null}
-            {!address.isActive ? (
-              <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
-                {clientDetailCopy.address.inactive}
-              </Badge>
-            ) : null}
-            {showsClientUbicacionFields(address.addressType) &&
-            address.geolocationPending ? (
-              <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
-                {clientDetailCopy.address.geoPending}
+            {showNoPin ? <AddressReadinessChip kind="no_pin" /> : null}
+            {isDirectoryOnly ? (
+              <Badge variant="secondary" tone="soft" className="font-normal">
+                {addressCatalogCopy.master.noSaleInTrips}
               </Badge>
             ) : null}
           </div>
-        </div>
-        {address.isPrimary ? (
-          <Star
-            className="h-3.5 w-3.5 shrink-0 fill-warning text-warning"
-            aria-label="Dirección principal"
-          />
         ) : null}
       </div>
     </button>

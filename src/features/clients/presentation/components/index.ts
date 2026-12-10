@@ -37,6 +37,7 @@ export { ClientAddressMasterDetail } from "./ClientAddressMasterDetail";
 export { ClientCreateReviewSummary } from "./ClientCreateReviewSummary";
 export {
   AddressCatalogSheet,
+  AddressCatalogMasterDetail,
   AddressCatalogOptionalFolds,
   AddressCatalogDuplicateAlert,
   AddressReadinessChip,

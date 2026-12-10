@@ -130,3 +130,33 @@ export function clientAddressAlertFlags(
     noTripPlaces: !hasTripPlace,
   };
 }
+
+type CatalogPinFields = {
+  latitude?: number | null;
+  longitude?: number | null;
+  geolocationPending?: boolean | null;
+};
+
+/** ¿Tiene pin usable en catálogo? (lat/lng presentes y no pendiente). */
+export function hasCatalogPin(address: CatalogPinFields): boolean {
+  if (address.geolocationPending === true) return false;
+  return (
+    address.latitude != null &&
+    address.longitude != null &&
+    Number.isFinite(address.latitude) &&
+    Number.isFinite(address.longitude)
+  );
+}
+
+/**
+ * R7: cuántos lugares de viaje del cliente no tienen punto en el mapa.
+ * Alimenta el aviso del master y el `signal` del tab.
+ */
+export function countTripPlacesMissingPin(
+  addresses: readonly (CatalogPinFields & { addressType: AddressType })[],
+): number {
+  return addresses.filter(
+    (address) =>
+      isClientTripAddressType(address.addressType) && !hasCatalogPin(address),
+  ).length;
+}

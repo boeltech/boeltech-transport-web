@@ -81,6 +81,23 @@ export const addressCatalogCopy = {
     noPin: "Sin punto en el mapa",
     fromPostalCode: "Del CP",
   },
+  master: {
+    missingPinsNotice: (count: number) =>
+      count === 1
+        ? "1 lugar para viajes no tiene punto en el mapa."
+        : `${count} lugares para viajes no tienen punto en el mapa.`,
+    missingPinsSignalLabel: (count: number) =>
+      count === 1
+        ? "1 sin punto en el mapa"
+        : `${count} sin punto en el mapa`,
+    noSaleInTrips: "No sale en viajes",
+    more: "Más",
+    setPrimary: "Marcar como principal",
+    fixOnMap: "Fijar en el mapa",
+    missingPinTitle: "Falta el punto en el mapa",
+    missingPinBody:
+      "Sin él no se calcula la distancia de los viajes que pasan por aquí. Al editar la dirección se te pedirá fijarlo.",
+  },
   optional: {
     groupLabel: "Opcional · se puede completar después",
     partyReceivesTitle: "Quién recibe aquí (Carta Porte)",

@@ -4,6 +4,9 @@ export {
 } from "./AddressCatalogSheet";
 export type { AddressCatalogSheetProps } from "./AddressCatalogSheet";
 
+export { AddressCatalogMasterDetail } from "./AddressCatalogMasterDetail";
+export type { AddressCatalogMasterDetailProps } from "./AddressCatalogMasterDetail";
+
 export { AddressCatalogOptionalFolds } from "./AddressCatalogOptionalFolds";
 export type {
   AddressCatalogFoldItem,

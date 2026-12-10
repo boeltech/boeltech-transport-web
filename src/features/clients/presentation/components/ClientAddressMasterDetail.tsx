@@ -27,8 +27,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, MapPin, Plus } from "lucide-react";
-import { Button } from "@shared/ui/button";
+import { Loader2, MapPin } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -58,7 +57,10 @@ import {
 } from "./ClientAddressForm";
 import { ClientAddressListRow } from "./ClientAddressListItem";
 import { ClientAddressDetailView } from "./ClientAddressDetailView";
-import { AddressCatalogSheet } from "./address-catalog";
+import {
+  AddressCatalogMasterDetail,
+  AddressCatalogSheet,
+} from "./address-catalog";
 import {
   clientAddressFormDataToCreateDto,
   clientAddressFormDataToUpdateDto,
@@ -66,6 +68,7 @@ import {
   type ClientAddressFormData,
 } from "../validation/clientAddressSchema";
 import {
+  countTripPlacesMissingPin,
   groupClientAddressesByPurpose,
   requiresCatalogPin,
 } from "../config/clientAddressPurpose";
@@ -74,6 +77,7 @@ import { addressCatalogCopy } from "../copy/addressCatalogCopy";
 
 const copy = clientDetailCopy.address;
 const catalogSheetCopy = addressCatalogCopy.sheet;
+const catalogMasterCopy = addressCatalogCopy.master;
 
 // ============================================================================
 // TYPES
@@ -337,13 +341,21 @@ export function ClientAddressMasterDetail({
     );
   };
 
-  // ── Empty state ──────────────────────────────────────────────────────────
+  // ── Empty / banner R7 ────────────────────────────────────────────────────
   const showListError = !isLoading && isAddressesError;
   const showEmptyState =
     !isLoading &&
     !isAddressesError &&
     sorted.length === 0 &&
     effectiveMode !== "create";
+  const missingPinsCount = useMemo(
+    () => countTripPlacesMissingPin(sorted),
+    [sorted],
+  );
+  const missingPinsNotice =
+    missingPinsCount > 0
+      ? catalogMasterCopy.missingPinsNotice(missingPinsCount)
+      : null;
 
   // Form defaults para modo "edit"
   const editFormDefaults = useMemo<
@@ -397,175 +409,119 @@ export function ClientAddressMasterDetail({
     };
   }, [effectiveMode, selectedAddressFull]);
 
+  const listContent = (
+    <>
+      {(
+        [
+          ["fiscal", grouped.fiscal],
+          ["forTrips", grouped.forTrips],
+          ["other", grouped.other],
+        ] as const
+      ).map(([groupKey, groupItems]) =>
+        groupItems.length === 0 ? null : (
+          <div key={groupKey} className="space-y-1.5">
+            <p className="flex items-center justify-between gap-2 px-1 pt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span>{copy.groups[groupKey]}</span>
+              <span className="font-mono tabular-nums">{groupItems.length}</span>
+            </p>
+            {groupItems.map((address) => (
+              <ClientAddressListRow
+                key={address.id}
+                address={address}
+                selected={
+                  listHighlightId === address.id && effectiveMode !== "create"
+                }
+                onClick={() => handleSelect(address.id)}
+              />
+            ))}
+          </div>
+        ),
+      )}
+    </>
+  );
+
+  const detailContent = resolvedViewId ? (
+    showDetailUnavailable ? (
+      <EmptyState
+        icon={<MapPin />}
+        title={copy.detailErrorTitle}
+        description={copy.detailErrorDescription}
+        cta={{
+          label: copy.detailErrorRetry,
+          onClick: () => {
+            void refetchDetail();
+          },
+        }}
+        size="md"
+      />
+    ) : isLoadingDetail || !selectedAddressFull ? (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    ) : (
+      <ClientAddressDetailView
+        address={selectedAddressFull}
+        readOnly={readOnly || effectiveMode !== "view"}
+        onSetPrimary={
+          readOnly || effectiveMode !== "view" ? undefined : handleSetPrimary
+        }
+        onEdit={
+          readOnly || effectiveMode !== "view" ? undefined : handleStartEdit
+        }
+        onDelete={
+          readOnly || effectiveMode !== "view"
+            ? undefined
+            : () => {
+                const target = sorted.find((a) => a.id === resolvedViewId);
+                if (target) setPendingDelete(target);
+              }
+        }
+        isPending={isPending}
+      />
+    )
+  ) : (
+    <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
+      {copy.selectPrompt}
+    </div>
+  );
+
   // ── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className={cn("space-y-4", className)}>
-      {/* ────────────────────────────────────────────────────────────────── */}
-      {/* Header del bloque                                                  */}
-      {/* ────────────────────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <MapPin className="h-4 w-4 text-muted-foreground" />
-          <h3 className="flex items-center gap-2 text-base font-semibold">
-            {copy.masterTitle}
-            {sorted.length > 0 ? (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-muted px-1.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">
-                {sorted.length}
-              </span>
-            ) : null}
-          </h3>
-        </div>
-        {!readOnly ? (
-          <Button
-            size="sm"
-            onClick={handleStartCreate}
-            disabled={isPending || effectiveMode === "create"}
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            {copy.newAddress}
-          </Button>
-        ) : null}
-      </div>
-
-      {/* ────────────────────────────────────────────────────────────────── */}
-      {/* Loading inicial                                                    */}
-      {/* ────────────────────────────────────────────────────────────────── */}
-      {isLoading ? (
-        <div className="flex items-center justify-center rounded-md border py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
-      ) : showListError ? (
-        <div className="rounded-md border">
-          <EmptyState
-            icon={<MapPin />}
-            title={copy.listErrorTitle}
-            description={copy.listErrorDescription}
-            cta={{
-              label: copy.listErrorRetry,
-              onClick: () => {
-                void refetchAddresses();
-              },
-            }}
-            size="md"
-          />
-        </div>
-      ) : showEmptyState ? (
-        <div className="rounded-md border">
-          <EmptyState
-            icon={<MapPin />}
-            title={copy.emptyTitle}
-            description={
-              readOnly ? copy.emptyDescriptionReadOnly : copy.emptyDescription
-            }
-            cta={
-              readOnly
-                ? undefined
-                : {
-                    label: copy.emptyCta,
-                    icon: <Plus className="h-4 w-4" />,
-                    onClick: handleStartCreate,
-                  }
-            }
-            size="md"
-          />
-          <div className="border-t bg-muted/30 px-6 py-3">
-            <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-              <li>{copy.emptyHints.fiscal}</li>
-              <li>{copy.emptyHints.trips}</li>
-              <li>{copy.emptyHints.other}</li>
-            </ul>
-          </div>
-        </div>
-      ) : (
-        // ────────────────────────────────────────────────────────────────────
-        // Master-detail
-        // ────────────────────────────────────────────────────────────────────
-        <div className="grid gap-4 rounded-md border bg-muted/30 p-2 md:grid-cols-[280px_1fr] md:items-stretch md:gap-0">
-          {/* ─── Master: lista compacta ──────────────────────────────────── */}
-          <div className="flex flex-col gap-1.5 md:max-h-[640px] md:overflow-y-auto md:border-r md:p-2">
-            {(
-              [
-                ["fiscal", grouped.fiscal],
-                ["forTrips", grouped.forTrips],
-                ["other", grouped.other],
-              ] as const
-            ).map(([groupKey, groupItems]) =>
-              groupItems.length === 0 ? null : (
-                <div key={groupKey} className="space-y-1.5">
-                  <p className="px-1 pt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                    {copy.groups[groupKey]}
-                  </p>
-                  {groupItems.map((address) => (
-                    <ClientAddressListRow
-                      key={address.id}
-                      address={address}
-                      selected={
-                        listHighlightId === address.id &&
-                        effectiveMode !== "create"
-                      }
-                      onClick={() => handleSelect(address.id)}
-                    />
-                  ))}
-                </div>
-              ),
-            )}
-          </div>
-
-          {/* ─── Detail: vista (crear/editar van al Sheet catalog) ─────────── */}
-          <div className="flex flex-col bg-background md:rounded-r-md md:p-5">
-            {resolvedViewId ? (
-              showDetailUnavailable ? (
-                <EmptyState
-                  icon={<MapPin />}
-                  title={copy.detailErrorTitle}
-                  description={copy.detailErrorDescription}
-                  cta={{
-                    label: copy.detailErrorRetry,
-                    onClick: () => {
-                      void refetchDetail();
-                    },
-                  }}
-                  size="md"
-                />
-              ) : isLoadingDetail || !selectedAddressFull ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                </div>
-              ) : (
-                <ClientAddressDetailView
-                  address={selectedAddressFull}
-                  readOnly={readOnly || effectiveMode !== "view"}
-                  onSetPrimary={
-                    readOnly || effectiveMode !== "view"
-                      ? undefined
-                      : handleSetPrimary
-                  }
-                  onEdit={
-                    readOnly || effectiveMode !== "view"
-                      ? undefined
-                      : handleStartEdit
-                  }
-                  onDelete={
-                    readOnly || effectiveMode !== "view"
-                      ? undefined
-                      : () => {
-                          const target = sorted.find(
-                            (a) => a.id === resolvedViewId,
-                          );
-                          if (target) setPendingDelete(target);
-                        }
-                  }
-                  isPending={isPending}
-                />
-              )
-            ) : (
-              <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
-                {copy.selectPrompt}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+    <div className={cn(className)}>
+      <AddressCatalogMasterDetail
+        title={copy.masterTitle}
+        count={sorted.length}
+        missingPinsNotice={
+          !isLoading && !showListError && !showEmptyState
+            ? missingPinsNotice
+            : null
+        }
+        canEdit={!readOnly}
+        createLabel={copy.newAddress}
+        onCreate={handleStartCreate}
+        createDisabled={isPending || effectiveMode === "create"}
+        isLoading={isLoading}
+        isError={showListError}
+        onRetry={() => {
+          void refetchAddresses();
+        }}
+        errorTitle={copy.listErrorTitle}
+        errorDescription={copy.listErrorDescription}
+        errorRetryLabel={copy.listErrorRetry}
+        isEmpty={showEmptyState}
+        emptyTitle={copy.emptyTitle}
+        emptyDescription={
+          readOnly ? copy.emptyDescriptionReadOnly : copy.emptyDescription
+        }
+        emptyCtaLabel={copy.emptyCta}
+        emptyHints={[
+          copy.emptyHints.fiscal,
+          copy.emptyHints.trips,
+          copy.emptyHints.other,
+        ]}
+        list={listContent}
+        detail={detailContent}
+      />
 
       <AddressCatalogSheet
         open={
