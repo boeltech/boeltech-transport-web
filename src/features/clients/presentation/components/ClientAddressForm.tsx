@@ -1357,7 +1357,11 @@ const ClientAddressFormRoot = forwardRef<
           <div ref={validationSummaryRef}>
             <FormValidationSummary
               messages={validationMessages}
-              title={catalogCopy.validation.summaryTitle}
+              title={
+                catalogScope === "tenant"
+                  ? catalogCopy.validation.summaryTitleTenant
+                  : catalogCopy.validation.summaryTitle
+              }
             />
           </div>
         ) : null}
@@ -1546,7 +1550,11 @@ const ClientAddressFormRoot = forwardRef<
         <FormValidationSummary
           messages={validationMessages}
           title={
-            isBillingContext ? "Revisa la dirección fiscal" : "Revisa la dirección"
+            isBillingContext
+              ? "Revisa la dirección fiscal"
+              : catalogScope === "tenant"
+                ? catalogCopy.validation.summaryTitleTenant
+                : catalogCopy.validation.summaryTitle
           }
         />
       ) : null}

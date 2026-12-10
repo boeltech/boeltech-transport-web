@@ -2,7 +2,7 @@
  * ClientAddressDetailView
  * Clean Architecture - Presentation Layer
  *
- * Vista read-only del panel detail: chips R5, Alert R7 y menú «Más».
+ * Vista read-only del panel detail: chips R5, Alert R7, Domicilio 2 cols + mapa.
  */
 
 import { MoreHorizontal, Pencil, Star, MapPin } from "lucide-react";
@@ -17,6 +17,7 @@ import {
 } from "@shared/ui/dropdown-menu";
 import { InfoRow } from "@shared/ui/data-display";
 import { cn } from "@shared/lib/utils/cn";
+import { config } from "@shared/config";
 import type { ClientAddress } from "../../domain";
 import { isCartaPorteReady } from "../../domain";
 import { getAddressTypeConfig } from "../config/clientConfig";
@@ -67,6 +68,45 @@ export interface ClientAddressDetailViewProps {
 const copy = clientDetailCopy.address;
 const catalogCopy = addressCatalogCopy.master;
 
+/** Pin Mapbox en tono primary (teal Operate ≈ --palette-brand). */
+const STATIC_MAP_PIN_COLOR = "0d7a8c";
+
+function buildStaticMapUrl(lat: number, lng: number, token: string): string {
+  // Patrón alineado a GpsDeviceCard.buildStaticMapUrl; tamaño ≈ 220×260.
+  return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/pin-s+${STATIC_MAP_PIN_COLOR}(${lng},${lat})/${lng},${lat},14,0/220x260@2x?access_token=${encodeURIComponent(token)}`;
+}
+
+function resolveCountryLabel(code: string | null | undefined): string | null {
+  const trimmed = code?.trim();
+  if (!trimmed) return null;
+  if (trimmed === "MEX" || trimmed === "MX") return "México";
+  return trimmed;
+}
+
+function DetailInfoRow({
+  label,
+  value,
+  mono,
+  copyable,
+}: {
+  label: string;
+  value?: string | null;
+  mono?: boolean;
+  copyable?: boolean;
+}) {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  return (
+    <InfoRow
+      variant="inline"
+      label={label}
+      value={trimmed}
+      mono={mono}
+      copyable={copyable}
+    />
+  );
+}
+
 // ============================================================================
 // COMPONENT
 // ============================================================================
@@ -95,39 +135,72 @@ export function ClientAddressDetailView({
       ? requiresCatalogPin(address.addressType, "tenant")
       : showsClientUbicacionFields(address.addressType);
   const tripReady = address.isCartaPorteReady ?? isCartaPorteReady(address);
-  const hasBillingCp = Boolean(address.postalCode?.trim());
   const missingPin = showUbicacion && !hasCatalogPin(address);
+  const hasPin = showUbicacion && hasCatalogPin(address);
   const fixOnMap = onFixOnMap ?? onEdit;
   const locationLabels = useClientAddressLocationLabels({
     satStateCode: address.satStateCode,
     satMunicipalityCode: address.satMunicipalityCode,
   });
+  const mapboxToken = config.geolocation.mapboxPublicToken;
 
   const streetLine = [
     address.street,
-    address.exteriorNumber ? `#${address.exteriorNumber}` : null,
+    address.exteriorNumber ? String(address.exteriorNumber) : null,
     address.interiorNumber ? `Int. ${address.interiorNumber}` : null,
   ]
     .filter(Boolean)
     .join(" ");
 
-  const localityLine = [
-    address.neighborhoodName,
-    address.postalCode ? `CP ${address.postalCode}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const municipalityStateValue = (() => {
+    if (locationLabels.isLoading) return copy.catalogLoading;
+    const parts = [
+      locationLabels.municipalityLabel,
+      locationLabels.stateLabel,
+    ].filter(Boolean);
+    return parts.length > 0 ? parts.join(" · ") : null;
+  })();
 
-  const stateValue = locationLabels.isLoading
-    ? copy.catalogLoading
-    : (locationLabels.stateLabel ?? "—");
-  const municipalityValue = locationLabels.isLoading
-    ? copy.catalogLoading
-    : (locationLabels.municipalityLabel ?? "—");
+  const countryValue = resolveCountryLabel(address.satCountryCode);
+  const postalCode = address.postalCode?.trim() || null;
 
   const showActions = !readOnly && Boolean(onEdit);
   const showMoreMenu =
     showActions && Boolean(onDelete || (!address.isPrimary && onSetPrimary));
+
+  const showTripParty =
+    showUbicacion &&
+    Boolean(
+      address.rfcRemitenteDestinatario?.trim() ||
+        address.nombreRemitenteDestinatario?.trim(),
+    );
+
+  const contactLine = [
+    address.contactName?.trim() || null,
+    address.contactPhone?.trim() || null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const showContact = Boolean(
+    contactLine ||
+      address.contactEmail?.trim() ||
+      address.businessHours?.trim(),
+  );
+
+  const mapCaption = hasPin
+    ? copy.mapPinCaption
+    : postalCode
+      ? copy.mapNoPinCaption(postalCode)
+      : copy.mapNoPinNoCpCaption;
+
+  const staticMapUrl =
+    hasPin &&
+    address.latitude != null &&
+    address.longitude != null &&
+    mapboxToken
+      ? buildStaticMapUrl(address.latitude, address.longitude, mapboxToken)
+      : null;
 
   return (
     <div className={cn("flex flex-col", className)}>
@@ -156,14 +229,10 @@ export function ClientAddressDetailView({
                 showCartaPorte
                 isCartaPorteReady={tripReady}
                 showNoPinWhenEmpty
-                hasCoordinates={!missingPin}
+                hasCoordinates={hasPin}
               />
             ) : address.addressType === "billing" ? (
-              hasBillingCp ? (
-                <Badge variant="success" tone="soft" className="font-normal">
-                  {copy.fiscalReady}
-                </Badge>
-              ) : (
+              postalCode ? null : (
                 <Badge variant="warning" tone="soft" className="font-normal">
                   {copy.fiscalMissingCp}
                 </Badge>
@@ -249,102 +318,93 @@ export function ClientAddressDetailView({
       ) : null}
 
       <div className="flex flex-col gap-5 pt-5">
-        <section className="rounded-md border bg-card">
-          <div className="border-b px-4 py-3">
-            <h4 className="text-sm font-medium">{copy.locationTitle}</h4>
-          </div>
-          <div className="px-4 py-2">
-            <InfoRow variant="inline" label={copy.street} value={streetLine || "—"} />
-            <InfoRow
-              variant="inline"
-              label={copy.neighborhoodPostal}
-              value={localityLine || "—"}
-            />
-            <InfoRow variant="inline" label={copy.state} value={stateValue} />
-            <InfoRow
-              variant="inline"
-              label={copy.municipality}
-              value={municipalityValue}
-            />
-            {address.reference ? (
-              <InfoRow variant="inline" label={copy.reference} value={address.reference} />
-            ) : null}
-            {showUbicacion &&
-            address.latitude != null &&
-            address.longitude != null ? (
-              <InfoRow
-                variant="inline"
-                label={copy.coordinates}
-                value={`${address.latitude}, ${address.longitude}`}
+        <section
+          className={cn(
+            showUbicacion
+              ? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-start"
+              : undefined,
+          )}
+        >
+          <div className="min-w-0">
+            <h4 className="mb-2 text-sm font-medium">{copy.locationTitle}</h4>
+            <div>
+              <DetailInfoRow label={copy.street} value={streetLine} />
+              <DetailInfoRow
+                label={copy.neighborhood}
+                value={address.neighborhoodName}
+              />
+              <DetailInfoRow
+                label={copy.municipalityState}
+                value={municipalityStateValue}
+              />
+              <DetailInfoRow
+                label={copy.postalCode}
+                value={postalCode}
                 mono
               />
-            ) : null}
+              <DetailInfoRow label={copy.country} value={countryValue} />
+              <DetailInfoRow label={copy.reference} value={address.reference} />
+            </div>
           </div>
+
+          {showUbicacion ? (
+            <div
+              className="relative h-[260px] w-full overflow-hidden rounded-lg border bg-muted/40 lg:h-[260px] lg:w-[220px]"
+              aria-label={copy.mapAriaLabel}
+            >
+              {staticMapUrl ? (
+                <img
+                  src={staticMapUrl}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+              ) : (
+                <div
+                  className="absolute inset-0 bg-muted"
+                  aria-hidden
+                >
+                  <div className="absolute inset-6 rounded-full border border-dashed border-muted-foreground/40" />
+                </div>
+              )}
+              <span className="absolute bottom-2.5 left-2.5 rounded-md border bg-card px-2 py-1 text-xs text-muted-foreground">
+                {mapCaption}
+              </span>
+            </div>
+          ) : null}
         </section>
 
-        {showUbicacion &&
-        (address.rfcRemitenteDestinatario ||
-          address.nombreRemitenteDestinatario) ? (
-          <section className="rounded-md border bg-card">
-            <div className="border-b px-4 py-3">
-              <h4 className="text-sm font-medium">{copy.tripPartyTitle}</h4>
-            </div>
-            <div className="px-4 py-2">
-              <InfoRow
-                variant="inline"
-                label={copy.tripPartyRfc}
-                value={address.rfcRemitenteDestinatario ?? "—"}
-                mono
-                copyable={!!address.rfcRemitenteDestinatario}
-              />
-              <InfoRow
-                variant="inline"
+        {showTripParty ? (
+          <section>
+            <h4 className="mb-2 text-sm font-medium">{copy.tripPartyTitle}</h4>
+            <div>
+              <DetailInfoRow
                 label={copy.tripPartyName}
-                value={address.nombreRemitenteDestinatario ?? "—"}
+                value={address.nombreRemitenteDestinatario}
+              />
+              <DetailInfoRow
+                label={copy.tripPartyRfc}
+                value={address.rfcRemitenteDestinatario}
+                mono
+                copyable
               />
             </div>
           </section>
         ) : null}
 
-        {address.contactName ||
-        address.contactPhone ||
-        address.contactEmail ||
-        address.businessHours ? (
-          <section className="rounded-md border bg-card">
-            <div className="border-b px-4 py-3">
-              <h4 className="text-sm font-medium">{copy.contactTitle}</h4>
-            </div>
-            <div className="px-4 py-2">
-              {address.contactName ? (
-                <InfoRow
-                  variant="inline"
-                  label={copy.contactName}
-                  value={address.contactName}
-                />
-              ) : null}
-              {address.contactPhone ? (
-                <InfoRow
-                  variant="inline"
-                  label={copy.contactPhone}
-                  value={address.contactPhone}
-                  copyable
-                />
-              ) : null}
-              {address.contactEmail ? (
-                <InfoRow
-                  variant="inline"
-                  label={copy.contactEmail}
-                  value={address.contactEmail}
-                  copyable
-                />
-              ) : null}
-              {address.businessHours ? (
-                <InfoRow
-                  variant="inline"
-                  label={copy.businessHours}
-                  value={address.businessHours}
-                />
-              ) : null}
+        {showContact ? (
+          <section>
+            <h4 className="mb-2 text-sm font-medium">{copy.contactTitle}</h4>
+            <div>
+              <DetailInfoRow label={copy.contactCombined} value={contactLine} />
+              <DetailInfoRow
+                label={copy.contactEmail}
+                value={address.contactEmail}
+                copyable
+              />
+              <DetailInfoRow
+                label={copy.businessHours}
+                value={address.businessHours}
+              />
             </div>
           </section>
         ) : null}

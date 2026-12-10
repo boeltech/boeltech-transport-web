@@ -419,16 +419,18 @@ export function TenantLocationMasterDetail() {
       ).map(([groupKey, groupItems]) =>
         groupItems.length === 0 ? null : (
           <div key={groupKey} className="space-y-1.5">
-            <p className="flex items-center justify-between gap-2 px-1 pt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="flex items-center justify-between gap-2 px-1 pt-1 text-xs font-semibold text-muted-foreground">
               <span>{listCopy.groups[groupKey]}</span>
-              <span className="font-mono tabular-nums">{groupItems.length}</span>
+              <span className="font-mono tabular-nums font-medium">
+                {groupItems.length}
+              </span>
             </p>
             {groupItems.map((item) => (
               <ClientAddressListRow
                 key={item.id}
                 address={item}
                 catalogScope="tenant"
-                selected={item.id === listHighlightId && mode !== "create"}
+                selected={item.id === listHighlightId}
                 onClick={() => handleSelect(item.id)}
               />
             ))}

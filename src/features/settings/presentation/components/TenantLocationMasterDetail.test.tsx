@@ -94,6 +94,7 @@ vi.mock(
     useClientAddressLocationLabels: () => ({
       isLoading: false,
       stateLabel: "Ciudad de México",
+      stateAbbreviation: "CDMX",
       municipalityLabel: null,
     }),
     resolveAddressCatalogLabel: () => null,

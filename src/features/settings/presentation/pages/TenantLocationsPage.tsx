@@ -33,11 +33,9 @@ export function TenantLocationsPage() {
                 <span className="block text-sm font-medium leading-none tracking-tight">
                   {copy.guide.title}
                 </span>
-                {!guideOpen ? (
-                  <span className="mt-1 block text-xs text-info-soft-foreground/80">
-                    {copy.guide.collapsedHint}
-                  </span>
-                ) : null}
+                <span className="mt-1 block text-xs text-info-soft-foreground/80">
+                  {copy.guide.body}
+                </span>
               </span>
               <ChevronDown
                 className={cn(

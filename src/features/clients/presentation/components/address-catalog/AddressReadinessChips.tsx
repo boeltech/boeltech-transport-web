@@ -91,7 +91,9 @@ export function AddressReadinessChips({
         <Badge variant={accuracyVariant} tone="soft" className="font-normal">
           {accuracyLabel}
         </Badge>
-      ) : showNoPinWhenEmpty && !hasCoordinates ? (
+      ) : hasCoordinates ? (
+        <AddressReadinessChip kind="on_map" />
+      ) : showNoPinWhenEmpty ? (
         <AddressReadinessChip kind="no_pin" />
       ) : null}
       {showFromPostalCode ? (

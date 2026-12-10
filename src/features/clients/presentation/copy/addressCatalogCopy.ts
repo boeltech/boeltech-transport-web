@@ -121,6 +121,7 @@ export const addressCatalogCopy = {
   },
   validation: {
     summaryTitle: "Revisa la dirección",
+    summaryTitleTenant: "Revisa la ubicación",
   },
 } as const;
 

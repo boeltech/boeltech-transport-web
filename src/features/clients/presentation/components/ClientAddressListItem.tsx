@@ -17,6 +17,7 @@ import {
   type AddressCatalogScope,
 } from "../config/clientAddressPurpose";
 import { addressCatalogCopy } from "../copy/addressCatalogCopy";
+import { useClientAddressLocationLabels } from "../hooks/useClientAddressLocationLabels";
 import { AddressReadinessChip } from "./address-catalog";
 
 // ============================================================================
@@ -74,10 +75,24 @@ export function ClientAddressListRow({
         : typeConfig.labelShort
     : typeConfig.label;
 
-  // Línea 2: Tipo · CP · colonia (sin lookup de municipio)
+  const locationLabels = useClientAddressLocationLabels({
+    satStateCode: address.satStateCode,
+    satMunicipalityCode: address.satMunicipalityCode,
+  });
+
+  // Línea 2: Tipo · CP · Ciudad, Edo. (mismo resolver SAT); sin municipio → colonia.
+  const placeLine = locationLabels.municipalityLabel
+    ? [
+        locationLabels.municipalityLabel,
+        locationLabels.stateAbbreviation,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : address.neighborhoodName || null;
+
   const cityLine = [
     address.postalCode ? `CP ${address.postalCode}` : null,
-    address.neighborhoodName || null,
+    placeLine,
   ]
     .filter(Boolean)
     .join(" · ");

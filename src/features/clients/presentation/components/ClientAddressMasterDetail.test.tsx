@@ -154,6 +154,7 @@ vi.mock("../hooks/useClientAddressLocationLabels", () => ({
   useClientAddressLocationLabels: () => ({
     isLoading: false,
     stateLabel: "Nuevo León",
+    stateAbbreviation: "N.L.",
     municipalityLabel: null,
   }),
 }));
