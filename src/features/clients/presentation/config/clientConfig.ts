@@ -113,7 +113,7 @@ export const ADDRESS_TYPE_CONFIG: Record<AddressType, AddressTypeConfig> = {
     bgColor: "bg-info-soft",
   },
   shipping: {
-    label: "Envío/Entrega",
+    label: "Entrega",
     labelShort: "Entrega",
     icon: Truck,
     variant: "secondary",
@@ -274,7 +274,7 @@ export const STATUS_OPTIONS = [
 
 export const ADDRESS_TYPE_OPTIONS = [
   { value: "billing", label: "Facturación" },
-  { value: "shipping", label: "Envío/Entrega" },
+  { value: "shipping", label: "Entrega" },
   { value: "pickup", label: "Recolección" },
   { value: "warehouse", label: "Almacén/Bodega" },
   { value: "office", label: "Oficina" },

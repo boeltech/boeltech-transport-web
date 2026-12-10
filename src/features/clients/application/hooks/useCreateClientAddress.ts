@@ -34,6 +34,11 @@ interface CreateAddressParams {
   data: CreateClientAddressDTO;
 }
 
+interface UseCreateClientAddressOptions {
+  /** Omite toast de error (p. ej. Sheet con Alert firmado). */
+  suppressErrorToast?: boolean;
+}
+
 // ============================================================================
 // HOOK
 // ============================================================================
@@ -41,7 +46,10 @@ interface CreateAddressParams {
 /**
  * Hook mutation para crear una dirección de cliente
  */
-export function useCreateClientAddress() {
+export function useCreateClientAddress(
+  options: UseCreateClientAddressOptions = {},
+) {
+  const { suppressErrorToast = false } = options;
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -65,6 +73,7 @@ export function useCreateClientAddress() {
     },
 
     onError: (error) => {
+      if (suppressErrorToast) return;
       toast({
         title: "Error al crear dirección",
         description: error.message || "Ocurrió un error al crear la dirección.",

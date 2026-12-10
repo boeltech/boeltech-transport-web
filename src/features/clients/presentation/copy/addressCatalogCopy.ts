@@ -24,9 +24,9 @@ export const addressCatalogCopy = {
     saveCreateTenant: "Guardar ubicación",
     retry: "Reintentar",
     saving: "Guardando…",
-    saveErrorTitle: "No se pudo guardar",
+    saveErrorTitle: "No se pudo guardar la dirección",
     saveErrorBody:
-      "Revisa tu conexión e inténtalo de nuevo. Si el problema continúa, contacta a soporte.",
+      "Revisa tu conexión e intenta de nuevo. Lo que capturaste sigue aquí.",
   },
   type: {
     legend: "Tipo",

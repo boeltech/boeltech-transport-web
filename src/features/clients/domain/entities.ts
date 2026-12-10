@@ -443,7 +443,7 @@ export const PAYMENT_TERMS_LABELS: Record<PaymentTerms, string> = {
  */
 export const ADDRESS_TYPE_LABELS: Record<AddressType, string> = {
   billing: "Facturación",
-  shipping: "Envío/Entrega",
+  shipping: "Entrega",
   pickup: "Recolección",
   warehouse: "Almacén/Bodega",
   office: "Oficina",

@@ -171,8 +171,8 @@ export function ClientAddressMasterDetail({
     effectiveMode === "edit" ? (selectedId ?? resolvedViewId) : resolvedViewId;
 
   // ── Mutations ────────────────────────────────────────────────────────────
-  const createMutation = useCreateClientAddress();
-  const updateMutation = useUpdateClientAddress();
+  const createMutation = useCreateClientAddress({ suppressErrorToast: true });
+  const updateMutation = useUpdateClientAddress({ suppressErrorToast: true });
   const setPrimaryMutation = useSetPrimaryClientAddress();
   const deleteMutation = useDeleteClientAddress();
   const isPending =
@@ -258,11 +258,8 @@ export function ClientAddressMasterDetail({
         setSaveError(null);
         return;
       }
-      setSaveError(
-        isApiError(error)
-          ? error.message || catalogSheetCopy.saveErrorBody
-          : catalogSheetCopy.saveErrorBody,
-      );
+      // Copy firmado en el Sheet; sin mensaje técnico del API.
+      setSaveError(catalogSheetCopy.saveErrorBody);
     };
 
     try {
@@ -409,11 +406,11 @@ export function ClientAddressMasterDetail({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <MapPin className="h-4 w-4 text-muted-foreground" />
-          <h3 className="text-base font-semibold">
+          <h3 className="flex items-center gap-2 text-base font-semibold">
             {copy.masterTitle}
             {sorted.length > 0 ? (
-              <span className="ml-1 text-muted-foreground font-normal">
-                ({sorted.length})
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-muted px-1.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">
+                {sorted.length}
               </span>
             ) : null}
           </h3>

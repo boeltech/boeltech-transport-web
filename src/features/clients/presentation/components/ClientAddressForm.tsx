@@ -487,27 +487,40 @@ const ClientAddressFormRoot = forwardRef<
     formState: { errors, isValid },
   } = form;
 
-  const validationMessages = useMemo(() => {
+  // No memoizar contra `errors`: el Proxy de RHF no cambia de identidad al
+  // hacer setError (R6 pin vía applySatFieldErrors quedaba con messages=[]).
+  const validationMessages = (() => {
     const raw = collectFieldErrorMessages(errors);
     if (!isCatalogLayout) return raw;
     const coordMsg = catalogCopy.fields.coordinatesRequired;
     const coordSummary = catalogCopy.fields.coordinatesRequiredSummary;
     return raw.map((msg) => (msg === coordMsg ? coordSummary : msg));
-  }, [
-    catalogCopy.fields.coordinatesRequired,
-    catalogCopy.fields.coordinatesRequiredSummary,
-    errors,
-    isCatalogLayout,
-  ]);
-  const shouldShowValidationSummary = showValidationSummary && !isValid;
+  })();
+  // messages incluye setError SAT/API; formState.isValid de RHF no refleja
+  // errores manuales (el pin R6 llega por applySatFieldErrors).
+  const shouldShowValidationSummary =
+    showValidationSummary && validationMessages.length > 0;
   const validationSummaryRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!shouldShowValidationSummary || !isCatalogLayout) return;
-    validationSummaryRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "nearest",
-    });
+    const summary = validationSummaryRef.current;
+    if (!summary) return;
+
+    // R6: el resumen debe quedar visible; el foco al primer error no debe
+    // desplazar el Sheet lejos del FormValidationSummary.
+    summary.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    const focusFirstInvalidWithoutScroll = () => {
+      const formRoot = summary.closest("form");
+      const firstInvalid = formRoot?.querySelector<HTMLElement>(
+        '[aria-invalid="true"], [data-invalid="true"]',
+      );
+      firstInvalid?.focus({ preventScroll: true });
+    };
+
+    const frame = window.requestAnimationFrame(focusFirstInvalidWithoutScroll);
+    return () => window.cancelAnimationFrame(frame);
   }, [isCatalogLayout, shouldShowValidationSummary, validationMessages]);
 
   const applySatFieldErrors = useCallback(
@@ -544,7 +557,8 @@ const ClientAddressFormRoot = forwardRef<
       }
 
       setShowValidationSummary(true);
-      if (firstFocusKey) {
+      // En catálogo el efecto de scroll+preventScroll maneja el foco.
+      if (firstFocusKey && !isCatalogLayout) {
         void setFocus(firstFocusKey);
       }
     },
@@ -575,18 +589,24 @@ const ClientAddressFormRoot = forwardRef<
       }
       if (firstField) {
         setShowValidationSummary(true);
-        void setFocus(firstField);
+        if (!isCatalogLayout) {
+          void setFocus(firstField);
+        }
       }
       return unmapped;
     },
-    [setError, setFocus],
+    [isCatalogLayout, setError, setFocus],
   );
 
   useImperativeHandle(
     ref,
     () => ({
       triggerValidation: async () => {
-        const ok = await trigger(undefined, { shouldFocus: true });
+        // Catálogo: sin autofocus de RHF (hace scroll al mapa y oculta el resumen).
+        // El efecto de FormValidationSummary hace scrollIntoView + focus preventScroll.
+        const ok = await trigger(undefined, {
+          shouldFocus: !isCatalogLayout,
+        });
         if (!ok) setShowValidationSummary(true);
         else setShowValidationSummary(false);
         return ok;
@@ -605,6 +625,7 @@ const ClientAddressFormRoot = forwardRef<
       clearErrors,
       formContext,
       getValues,
+      isCatalogLayout,
       trigger,
     ],
   );
@@ -1346,7 +1367,14 @@ const ClientAddressFormRoot = forwardRef<
     return (
       <form
         onSubmit={handleSubmit(handleFormSubmit)}
-        className={cn("space-y-4", className)}
+        className={cn(
+          "space-y-4",
+          // Solo layout catálogo: campos blancos sobre Sheet bg-card (E-TEC1).
+          // No toca el default de shared/ui Input / AddressInput / AddressGeolocationPanel.
+          "[&_input]:bg-card [&_textarea]:bg-card",
+          "[&_button[role=combobox]]:bg-card",
+          className,
+        )}
         noValidate
       >
         {shouldShowValidationSummary ? (
@@ -1382,7 +1410,7 @@ const ClientAddressFormRoot = forwardRef<
           </Label>
           <Input
             id="locationName"
-            className="bg-background"
+            className="bg-card"
             placeholder={catalogCopy.fields.locationNamePlaceholder}
             disabled={disabled}
             error={Boolean(errors.locationName)}
@@ -1451,7 +1479,7 @@ const ClientAddressFormRoot = forwardRef<
               <AddressReadinessChips
                 geocodingAccuracy={
                   geocodingAccuracy ??
-                  (hasCoordinates ? "manual" : "address_only")
+                  (hasCoordinates ? "exact" : "address_only")
                 }
                 hasCoordinates={hasCoordinates}
                 showNoPinWhenEmpty

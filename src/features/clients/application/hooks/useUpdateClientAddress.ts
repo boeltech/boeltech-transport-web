@@ -36,6 +36,8 @@ interface UpdateAddressParams {
 
 interface UseUpdateClientAddressOptions {
   silent?: boolean;
+  /** Omite solo el toast de error (p. ej. Sheet con Alert firmado). */
+  suppressErrorToast?: boolean;
 }
 
 // ============================================================================
@@ -46,7 +48,7 @@ interface UseUpdateClientAddressOptions {
  * Hook mutation para actualizar una dirección de cliente
  */
 export function useUpdateClientAddress(options: UseUpdateClientAddressOptions = {}) {
-  const { silent = false } = options;
+  const { silent = false, suppressErrorToast = false } = options;
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -77,14 +79,13 @@ export function useUpdateClientAddress(options: UseUpdateClientAddressOptions = 
     },
 
     onError: (error) => {
-      if (!silent) {
-        toast({
-          title: "Error al actualizar",
-          description:
-            error.message || "Ocurrió un error al actualizar la dirección.",
-          variant: "destructive",
-        });
-      }
+      if (silent || suppressErrorToast) return;
+      toast({
+        title: "Error al actualizar",
+        description:
+          error.message || "Ocurrió un error al actualizar la dirección.",
+        variant: "destructive",
+      });
     },
   });
 }

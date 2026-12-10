@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { CircleAlert, Loader2 } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
@@ -105,8 +105,9 @@ export function AddressCatalogSheet({
         >
           {saveError ? (
             <Alert variant="destructive" className="mb-4">
+              <CircleAlert className="h-4 w-4" aria-hidden />
               <AlertTitle>{copy.saveErrorTitle}</AlertTitle>
-              <AlertDescription>{saveError}</AlertDescription>
+              <AlertDescription>{copy.saveErrorBody}</AlertDescription>
             </Alert>
           ) : null}
           {children}
