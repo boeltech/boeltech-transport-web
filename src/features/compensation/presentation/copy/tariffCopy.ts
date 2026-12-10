@@ -16,8 +16,11 @@ export const tariffCopy = {
     cannotDelete: "No se puede eliminar",
   },
   change: {
-    title: "Cambiar de tarifa",
+    title: "Cambiar tarifa",
     titleAssign: "Asignar tarifa",
+    titleWithName: (name: string) => `Cambiar tarifa · ${name}`,
+    titleAssignWithName: (name: string) => `Asignar tarifa · ${name}`,
+    titleMass: (n: number) => `Cambiar tarifa a ${n} operadores`,
     description: (n: number) =>
       plural(
         n,
@@ -30,8 +33,15 @@ export const tariffCopy = {
         "Elige la tarifa y desde cuándo aplica.",
         `Elige la tarifa para ${n} operadores y desde cuándo aplica.`,
       ),
+    descriptionMass: "Cada uno se revisa por separado antes de guardar.",
+    descriptionCurrent: (name: string, since: string, rhythm: string, paidUntil: string) =>
+      `Hoy usa ${name} desde el ${since}. Cobra ${rhythm}; ya cobró hasta el ${paidUntil}.`,
     descriptionFirst: (trips: number, hire: string) =>
       `Nunca ha tenido tarifa. Alta el ${hire}. Tiene ${trips} viaje${trips === 1 ? "" : "s"} sin pagar.`,
+    descriptionFirstOpen: (rhythm: string, firstUnpaid: string | null) =>
+      firstUnpaid
+        ? `Nunca ha tenido tarifa. Cobra ${rhythm}; tiene viajes sin pagar desde el ${firstUnpaid}.`
+        : `Nunca ha tenido tarifa. Cobra ${rhythm}.`,
     tariff: "Tarifa nueva",
     tariffAssign: "Tarifa",
     tariffPlaceholder: "Elige una tarifa activa",
@@ -40,6 +50,8 @@ export const tariffCopy = {
     goToTariffs: "Ir a Tarifas",
     inactiveTariff: "Desactivada: se puede consultar, no asignar.",
     supersededTariff: "Reemplazada: se puede consultar, no asignar.",
+    currentTariffHint: "Es la que ya tiene.",
+    usedBy: (n: number) => plural(n, "1 la usa", `${n} la usan`),
     from: "Desde",
     fromUnpaidPeriod: (date: string) => `${date} · periodo sin pagar`,
     fromNextPeriod: (date: string) => `${date} · siguiente`,
@@ -57,7 +69,7 @@ export const tariffCopy = {
       "Como nunca ha cobrado, puede empezar en cualquier periodo desde su alta. Sugerimos el del primer viaje sin pagar.",
     fromHintMid: "Elegiste una fecha que no es inicio de periodo.",
     fromHintMass: "Cada operador usa el inicio de su periodo sin pagar, salvo que elijas una misma fecha.",
-    fromSuggested: (date: string) => `Desde ${date}`,
+    fromSuggested: (date: string) => `desde ${date}`,
     fromTyped: (date: string) => `Desde ${date}`,
     useSuggested: "Usar la sugerida de cada uno",
     tooEarly: "Esa fecha cae en días ya pagados de algún operador.",
@@ -66,17 +78,37 @@ export const tariffCopy = {
     midPeriodBody:
       "Un periodo se paga completo con la tarifa que tenga al cerrar. ¿Desde cuándo quieres la tarifa nueva?",
     midPeriodNext: (date: string) => `Desde el ${date}, siguiente periodo`,
-    midPeriodNextHint: (name: string) => `El periodo actual se paga con ${name}.`,
+    midPeriodNextHint: (period: string, name: string) =>
+      `El periodo ${period} se paga con ${name}.`,
     midPeriodStart: (date: string) => `Desde el ${date}, todo este periodo`,
-    midPeriodStartHint: (name: string) => `El periodo actual se paga con ${name}.`,
+    midPeriodStartHint: (period: string, name: string) =>
+      `El periodo ${period} se paga con ${name}.`,
     whatHappens: "Qué va a pasar",
     impactClose: (name: string, date: string) =>
       `${name} termina el ${date}. Sus pagos hechos no cambian.`,
+    impactCloseThroughPay: (name: string, date: string, payDate: string) =>
+      `${name} termina el ${date}: el pago del lunes ${payDate} va completo con ella.`,
     impactStart: (name: string, date: string, period: string) =>
       `${name} empieza el ${date}, inicio de su periodo ${period}.`,
     impactStartFirst: (name: string, date: string) => `${name} empieza el ${date}.`,
+    impactStartFirstPay: (name: string, date: string, payDate: string) =>
+      `${name} empieza el ${date}; primer pago con ella, el lunes ${payDate}.`,
     impactBackward: (detail: string) => `Aplica hacia atrás: ${detail}.`,
+    impactBackwardDays: (days: number, trips: string, tariff: string) =>
+      `Aplica hacia atrás ${days} día${days === 1 ? "" : "s"}: sus ${trips}, aún sin pagar, se pagan con ${tariff}.`,
+    impactNextPay: (payDate: string, tariff: string) =>
+      `Su pago del lunes ${payDate} se calcula completo con ${tariff}.`,
+    impactCoverTrips: (detail: string) => `Se cubren sus ${detail}.`,
+    impactPendingPeriod: (period: string) =>
+      `El periodo ${period} aparece en Pagos como pendiente, con su sueldo completo.`,
     impactNote: "La nota queda en el historial de la asignación.",
+    paidLabel: "ya pagado",
+    noEnd: "sin fin",
+    rhythm: {
+      weekly: "semanal",
+      biweekly: "quincenal",
+      monthly: "mensual",
+    },
     note: "Nota",
     noteOptional: "(opcional)",
     notePlaceholder: "Por qué cambia, para el historial",
@@ -84,13 +116,15 @@ export const tariffCopy = {
     groupReview: "Se cambia, pero revisa",
     groupConflict: "Con conflicto",
     groupSkip: "No se cambian",
+    firstTariffRow: (date: string) => `Primera tarifa: cubre sus viajes sin pagar desde el ${date}.`,
+    massPartialNote: "Si uno falla al guardar, los demás se guardan igual.",
     replaceScheduled: "Reemplazar el programado",
     replaceScheduledHint: (name: string, date: string) =>
       `Ya tiene ${name} programada desde el ${date}. Se deja como está.`,
     replacingScheduled: "Reemplazando…",
     concurrentTitle: (name: string) => `La tarifa de ${name} cambió mientras revisabas`,
     concurrentBody:
-      "Alguien más guardó un cambio para ella hace un momento. Revisa cómo quedó antes de guardar el tuyo.",
+      "Alguien más guardó un cambio para esta persona hace un momento. Revisa cómo quedó antes de guardar el tuyo.",
     concurrentRefresh: "Ver cómo quedó",
     periodMismatch: (rhythm: string) =>
       `No coincide con el ritmo ${rhythm}. Elige otra tarifa o ajusta el ritmo en Empleados.`,
@@ -101,7 +135,8 @@ export const tariffCopy = {
     noTariff: "Sin tarifa en estas fechas",
     skipped: "No entra",
     cancel: "Cancelar",
-    save: (n: number) => plural(n, "Cambiar tarifa", `Cambiar tarifa a ${n}`),
+    save: (n: number) => plural(n, "Cambiar tarifa", `Cambiar ${n} operadores`),
+    saveFrom: (date: string) => `Cambiar tarifa desde el ${date}`,
     saveAssign: (n: number) => plural(n, "Asignar tarifa", `Asignar tarifa a ${n}`),
     saving: "Guardando…",
     saved: (n: number) => plural(n, "Tarifa cambiada a 1 operador", `Tarifa cambiada a ${n} operadores`),
@@ -109,7 +144,9 @@ export const tariffCopy = {
       plural(n, "Tarifa asignada a 1 operador", `Tarifa asignada a ${n} operadores`),
     partial: (n: number) => plural(n, "1 operador no cambió", `${n} operadores no cambiaron`),
     failed: "No se pudo cambiar la tarifa",
-    version: (name: string, version: number) => `${name} · versión ${version}`,
+    version: (name: string, version: number) =>
+      version > 1 ? `${name} v${version}` : name,
+    versionLong: (name: string, version: number) => `${name} · versión ${version}`,
   },
   deactivate: {
     title: "Desactivar tarifa",

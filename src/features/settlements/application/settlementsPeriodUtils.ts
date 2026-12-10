@@ -3,7 +3,12 @@
  * (p. ej. compensation) sin importar `presentation` cruzado (ADR-0102).
  */
 export {
+  alignToSalaryPeriod,
   buildSuggestedSettlementPeriod,
+  getBiweeklyPeriod,
+  getMonthlyPeriod,
+  getNextPeriod,
+  getWeekPeriod,
   type BuildSuggestedPeriodInput,
   type PeriodResult,
   type SalaryPeriodKind,

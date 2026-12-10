@@ -8,6 +8,9 @@ export interface TariffTimelineItem {
   readonly to: string | null;
   /** Resalta el tramo nuevo o el vigente al final del rango. */
   readonly emphasis?: boolean;
+  /** Porción del tramo ya pagada (barra rayada «ya pagado»). */
+  readonly paidThrough?: string | null;
+  readonly paidLabel?: string;
 }
 
 /** A1-5: debajo de esta fracción del ancho el tramo no lleva texto; va en la leyenda. */
@@ -22,20 +25,54 @@ export function TariffTimelineBar({
   rangeStart,
   rangeEnd,
   emptyLabel,
+  endLabel,
 }: {
   items: readonly TariffTimelineItem[];
   rangeStart: string;
   rangeEnd: string;
   emptyLabel: string;
+  /** Etiqueta derecha (p. ej. «sin fin»). */
+  endLabel?: string;
 }) {
   const start = tariffDayNumber(rangeStart);
   const end = tariffDayNumber(rangeEnd) + 1;
   const span = Math.max(end - start, 1);
   const visible = items
-    .map((item) => {
+    .flatMap((item) => {
       const from = Math.max(tariffDayNumber(item.from), start);
       const to = Math.min(item.to ? tariffDayNumber(item.to) + 1 : end, end);
-      return { ...item, left: (from - start) / span, width: (to - from) / span };
+      if (to <= from) return [];
+      const paidCut =
+        item.paidThrough != null
+          ? Math.min(Math.max(tariffDayNumber(item.paidThrough) + 1, from), to)
+          : from;
+      const parts: Array<{
+        key: string;
+        label: string;
+        left: number;
+        width: number;
+        emphasis?: boolean;
+        paid?: boolean;
+      }> = [];
+      if (paidCut > from) {
+        parts.push({
+          key: `${item.key}-paid`,
+          label: item.paidLabel ? `${item.label} · ${item.paidLabel}` : item.label,
+          left: (from - start) / span,
+          width: (paidCut - from) / span,
+          paid: true,
+        });
+      }
+      if (to > paidCut) {
+        parts.push({
+          key: item.key,
+          label: item.label,
+          left: (paidCut - start) / span,
+          width: (to - paidCut) / span,
+          emphasis: item.emphasis,
+        });
+      }
+      return parts;
     })
     .filter((item) => item.width > 0);
 
@@ -52,13 +89,16 @@ export function TariffTimelineBar({
             role="listitem"
             className={cn(
               "absolute inset-y-0 flex items-center truncate border-l border-background px-2 text-xs",
-              item.emphasis
-                ? "bg-primary/15 font-medium text-foreground"
-                : "bg-secondary text-secondary-foreground",
+              item.paid
+                ? "bg-[repeating-linear-gradient(135deg,var(--muted)_0_5px,var(--secondary)_5px_10px)] text-muted-foreground"
+                : item.emphasis
+                  ? "bg-primary/15 font-medium text-foreground"
+                  : "bg-secondary text-secondary-foreground",
             )}
             style={{ left: `${item.left * 100}%`, width: `${item.width * 100}%` }}
             title={item.label}
             aria-label={item.label}
+            data-paid={item.paid ? "true" : undefined}
           >
             {item.width >= NARROW_SEGMENT ? item.label : null}
           </div>
@@ -72,7 +112,14 @@ export function TariffTimelineBar({
               <li key={item.key} className="flex items-center gap-1.5">
                 <span
                   aria-hidden
-                  className={cn("inline-block h-2 w-2 rounded-sm", item.emphasis ? "bg-primary/40" : "bg-secondary-foreground/40")}
+                  className={cn(
+                    "inline-block h-2 w-2 rounded-sm",
+                    item.paid
+                      ? "bg-muted-foreground/40"
+                      : item.emphasis
+                        ? "bg-primary/40"
+                        : "bg-secondary-foreground/40",
+                  )}
                 />
                 {item.label}
               </li>
@@ -81,7 +128,7 @@ export function TariffTimelineBar({
       ) : null}
       <div className="flex justify-between text-xs text-muted-foreground">
         <span>{formatTariffDay(rangeStart)}</span>
-        <span>{formatTariffDay(rangeEnd)}</span>
+        <span>{endLabel ?? formatTariffDay(rangeEnd)}</span>
       </div>
     </div>
   );

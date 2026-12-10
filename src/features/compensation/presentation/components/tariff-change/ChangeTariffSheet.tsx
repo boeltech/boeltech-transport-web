@@ -29,19 +29,23 @@ import { COMPENSATION_TEMPLATES_PATH } from "../../../application/compensationRo
 import { compensationApi } from "../../../infrastructure/compensationApi";
 import { compensationQueryKeys, COMPENSATION_ERROR_CODES } from "../../../domain";
 import type {
+  AssignmentPayRhythm,
   BatchAssignmentConflict,
   BatchAssignmentPreviewEmployee,
   CompensationTemplate,
 } from "../../../domain/entities";
 import { tariffCopy } from "../../copy/tariffCopy";
-import { formatTariffDay, shiftTariffDay } from "../../utils/tariffDates";
+import { buildTariffOptionSummary } from "../../utils/buildTariffOptionSummary";
+import { formatTariffDay, shiftTariffDay, tariffDayNumber } from "../../utils/tariffDates";
 import {
-  isMidPeriod,
+  midPeriodForDate,
   overrideTooEarly,
+  periodContainingDate,
   planTariffChange,
   resolveChosenEffectiveFrom,
   type MidPeriodChoice,
   type TariffFromChoice,
+  type TariffPeriodBounds,
 } from "../../utils/tariffChangePlan";
 import { TariffTimelineBar } from "./TariffTimelineBar";
 
@@ -87,6 +91,16 @@ function inactiveReasonLabel(template: CompensationTemplate): string {
   return copy.inactiveTariff;
 }
 
+function rhythmLabel(rhythm: AssignmentPayRhythm | null | undefined): string {
+  if (!rhythm) return copy.rhythm.weekly;
+  return copy.rhythm[rhythm];
+}
+
+function periodPhrase(period: TariffPeriodBounds | null | undefined): string {
+  if (!period) return "";
+  return `del ${formatTariffDay(period.start)} al ${formatTariffDay(period.end)}`;
+}
+
 function SegButton({
   active,
   onClick,
@@ -114,6 +128,20 @@ function SegButton({
     >
       {children}
     </button>
+  );
+}
+
+function GroupDot({ tone }: { tone: "success" | "warning" | "muted" }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-block size-2 shrink-0 rounded-full",
+        tone === "success" && "bg-success",
+        tone === "warning" && "bg-warning",
+        tone === "muted" && "bg-muted-foreground",
+      )}
+    />
   );
 }
 
@@ -147,6 +175,7 @@ export function ChangeTariffSheet({
   const isAssign = mode === "assign";
   const isMass = operators.length > 1;
   const employeeIds = useMemo(() => operators.map((o) => o.employeeId), [operators]);
+  const primaryOperator = operators[0] ?? null;
 
   const templatesQuery = useCompensationTemplates(
     { groupBy: "family", scope: "current", page: 1, pageSize: 50 },
@@ -157,19 +186,16 @@ export function ChangeTariffSheet({
     { enabled: open },
   );
 
-  const selectableTemplates = useMemo(
-    () =>
-      (templatesQuery.data?.data ?? []).filter(
-        (tpl) => tpl.status === "active" && tpl.id !== excludeTemplateId,
-      ),
-    [excludeTemplateId, templatesQuery.data?.data],
+  const allActiveTemplates = useMemo(
+    () => (templatesQuery.data?.data ?? []).filter((tpl) => tpl.status === "active"),
+    [templatesQuery.data?.data],
   );
   const ineligibleTemplates = useMemo(() => {
-    const activeIds = new Set(selectableTemplates.map((t) => t.id));
+    const activeIds = new Set(allActiveTemplates.map((t) => t.id));
     return (inactiveQuery.data?.data ?? []).filter(
       (tpl) => tpl.id !== excludeTemplateId && !activeIds.has(tpl.id),
     );
-  }, [excludeTemplateId, inactiveQuery.data?.data, selectableTemplates]);
+  }, [allActiveTemplates, excludeTemplateId, inactiveQuery.data?.data]);
 
   const [templateId, setTemplateId] = useState("");
   const [fromChoice, setFromChoice] = useState<TariffFromChoice>("suggested");
@@ -178,26 +204,6 @@ export function ChangeTariffSheet({
   const [reason, setReason] = useState("");
   const [replaceIds, setReplaceIds] = useState<Set<string>>(() => new Set());
   const [concurrentNames, setConcurrentNames] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (!open) {
-      setTemplateId("");
-      setFromChoice("suggested");
-      setOtherDate(null);
-      setMidPeriodChoice("next");
-      setReason("");
-      setReplaceIds(new Set());
-      setConcurrentNames([]);
-      return;
-    }
-    if (
-      initialTemplateId &&
-      selectableTemplates.some((tpl) => tpl.id === initialTemplateId) &&
-      !templateId
-    ) {
-      setTemplateId(initialTemplateId);
-    }
-  }, [open, initialTemplateId, selectableTemplates, templateId]);
 
   const probe = useBatchAssignmentPreview(
     templateId
@@ -221,6 +227,43 @@ export function ChangeTariffSheet({
     }
     return null;
   }, [employeeIds, probeByEmployee]);
+
+  const currentTemplate = useMemo(() => {
+    const fromProbe = primary?.timeline?.find(
+      (s) => s.change === "closed" || s.change === "unchanged",
+    )?.templateId;
+    const id = excludeTemplateId ?? fromProbe ?? null;
+    if (!id) return null;
+    return allActiveTemplates.find((tpl) => tpl.id === id) ?? null;
+  }, [allActiveTemplates, excludeTemplateId, primary?.timeline]);
+
+  const selectableTemplates = useMemo(
+    () =>
+      allActiveTemplates.filter(
+        (tpl) => tpl.id !== excludeTemplateId && tpl.id !== currentTemplate?.id,
+      ),
+    [allActiveTemplates, currentTemplate?.id, excludeTemplateId],
+  );
+
+  useEffect(() => {
+    if (!open) {
+      setTemplateId("");
+      setFromChoice("suggested");
+      setOtherDate(null);
+      setMidPeriodChoice("next");
+      setReason("");
+      setReplaceIds(new Set());
+      setConcurrentNames([]);
+      return;
+    }
+    if (
+      initialTemplateId &&
+      selectableTemplates.some((tpl) => tpl.id === initialTemplateId) &&
+      !templateId
+    ) {
+      setTemplateId(initialTemplateId);
+    }
+  }, [open, initialTemplateId, selectableTemplates, templateId]);
 
   const suggested = useMemo(() => {
     const map = new Map<string, string | null>();
@@ -248,21 +291,69 @@ export function ChangeTariffSheet({
         !(primary.timeline ?? []).some((s) => s.change === "closed" || s.change === "unchanged"),
     );
 
+  const otherMid = useMemo(() => {
+    if (fromChoice !== "other" || !otherDate) {
+      return { mid: false, period: primary?.currentPeriod ?? null, nextStart: primary?.nextPeriodStart ?? null };
+    }
+    if (!isMass) {
+      return midPeriodForDate(otherDate, primary?.payRhythm, primary?.currentPeriod);
+    }
+    let firstMid: ReturnType<typeof midPeriodForDate> | null = null;
+    for (const id of employeeIds) {
+      const row = probeByEmployee.get(id);
+      const info = midPeriodForDate(otherDate, row?.payRhythm, row?.currentPeriod);
+      if (info.mid) {
+        firstMid = info;
+        break;
+      }
+    }
+    return (
+      firstMid ??
+      midPeriodForDate(otherDate, primary?.payRhythm, primary?.currentPeriod)
+    );
+  }, [
+    employeeIds,
+    fromChoice,
+    isMass,
+    otherDate,
+    primary?.currentPeriod,
+    primary?.nextPeriodStart,
+    primary?.payRhythm,
+    probeByEmployee,
+  ]);
+
+  const midPeriod = Boolean(otherMid.mid);
+  const midPeriodBounds = otherMid.period;
+  const midNextStart = otherMid.nextStart;
+
   const override = useMemo(
     () =>
       resolveChosenEffectiveFrom({
         choice: fromChoice,
         otherDate,
         midPeriodChoice,
-        nextPeriodStart: primary?.nextPeriodStart ?? null,
-        currentPeriod: primary?.currentPeriod ?? null,
+        nextPeriodStart:
+          fromChoice === "other" && midPeriod
+            ? midNextStart
+            : (primary?.nextPeriodStart ?? null),
+        currentPeriod:
+          fromChoice === "other" && midPeriod
+            ? midPeriodBounds
+            : (primary?.currentPeriod ?? null),
       }),
-    [fromChoice, midPeriodChoice, otherDate, primary?.currentPeriod, primary?.nextPeriodStart],
+    [
+      fromChoice,
+      midNextStart,
+      midPeriod,
+      midPeriodBounds,
+      midPeriodChoice,
+      otherDate,
+      primary?.currentPeriod,
+      primary?.nextPeriodStart,
+    ],
   );
 
   const tooEarly = overrideTooEarly(override, minEffective);
-  const midPeriod =
-    fromChoice === "other" && otherDate ? isMidPeriod(otherDate, primary?.currentPeriod) : false;
 
   const groups = useMemo(
     () => (templateId && probe.data ? planTariffChange(employeeIds, suggested, override, today) : []),
@@ -313,6 +404,21 @@ export function ChangeTariffSheet({
     return operators.map((operator) => ({ operator, ...byEmployee.get(operator.employeeId) }));
   }, [groupPreviews, groups, operators]);
 
+  /** Preview con la fecha elegida (no la sonda con hoy). */
+  const previewEmployee = rows[0]?.employee ?? null;
+  const fromDate = rows[0]?.from;
+  const closedSegment = previewEmployee?.timeline?.find((s) => s.change === "closed");
+  const newSegment = previewEmployee?.timeline?.find((s) => s.change === "new");
+  const fromPeriod = useMemo(() => {
+    if (!fromDate) return null;
+    return (
+      periodContainingDate(fromDate, previewEmployee?.payRhythm ?? primary?.payRhythm) ??
+      previewEmployee?.currentPeriod ??
+      primary?.currentPeriod ??
+      null
+    );
+  }, [fromDate, previewEmployee?.currentPeriod, previewEmployee?.payRhythm, primary?.currentPeriod, primary?.payRhythm]);
+
   const sharedRange = useMemo(() => {
     const froms = rows.map((row) => row.from).filter((from): from is string => Boolean(from)).sort();
     if (froms.length === 0) return null;
@@ -346,6 +452,59 @@ export function ChangeTariffSheet({
     }
     return min;
   }, [minEffective]);
+
+  const paidThrough = useMemo(() => {
+    const min = primary?.minEffectiveFrom;
+    if (!min || isFirstTariff) return null;
+    return shiftTariffDay(min, -1);
+  }, [isFirstTariff, primary?.minEffectiveFrom]);
+
+  const headerCurrent = useMemo(() => {
+    const seg =
+      primary?.timeline?.find((s) => s.change === "closed" || s.change === "unchanged") ??
+      closedSegment ??
+      null;
+    if (!seg) return null;
+    return {
+      name: copy.version(seg.templateName, seg.templateVersion),
+      since: formatTariffDay(seg.effectiveFrom),
+      templateId: seg.templateId,
+    };
+  }, [closedSegment, primary?.timeline]);
+
+  const sheetTitle = isMass
+    ? copy.titleMass(operators.length)
+    : isAssign
+      ? copy.titleAssignWithName(primaryOperator?.fullName ?? primary?.employeeFullName ?? "operador")
+      : copy.titleWithName(primaryOperator?.fullName ?? primary?.employeeFullName ?? "operador");
+
+  const sheetDescription = isMass
+    ? copy.descriptionMass
+    : isFirstTariff
+      ? copy.descriptionFirstOpen(
+          rhythmLabel(primary?.payRhythm),
+          primary?.firstUnpaidTripDay ? formatTariffDay(primary.firstUnpaidTripDay) : null,
+        )
+      : headerCurrent && paidThrough
+        ? copy.descriptionCurrent(
+            headerCurrent.name,
+            headerCurrent.since,
+            rhythmLabel(primary?.payRhythm),
+            formatTariffDay(paidThrough),
+          )
+        : isAssign
+          ? copy.descriptionAssign(operators.length)
+          : copy.description(operators.length);
+
+  const newTariffLabel = selectedTemplate
+    ? copy.version(selectedTemplate.name, selectedTemplate.version)
+    : newSegment
+      ? copy.version(newSegment.templateName, newSegment.templateVersion)
+      : "la tarifa nueva";
+
+  const closedTariffLabel = closedSegment
+    ? copy.version(closedSegment.templateName, closedSegment.templateVersion)
+    : headerCurrent?.name ?? "la tarifa actual";
 
   const save = async () => {
     if (!templateId || tooEarly || groups.length === 0) return;
@@ -417,9 +576,516 @@ export function ChangeTariffSheet({
     }
   };
 
-  const closedSegment = primary?.timeline?.find((s) => s.change === "closed");
-  const newSegment = primary?.timeline?.find((s) => s.change === "new");
-  const fromDate = rows[0]?.from;
+  const saveLabel = (() => {
+    if (pending) {
+      return cancelScheduled.isPending ? copy.replacingScheduled : copy.saving;
+    }
+    if (isAssign) return copy.saveAssign(Math.max(willChange, 1));
+    if (isMass) return copy.save(Math.max(willChange, 1));
+    if (fromDate) return copy.saveFrom(formatTariffDay(fromDate));
+    return copy.save(1);
+  })();
+
+  const templatePicker = isMass ? (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+      <div className="space-y-1.5">
+        <Label htmlFor="change-tariff-template-select">{copy.tariff}</Label>
+        {templatesQuery.isLoading ? (
+          <Skeleton className="h-9 w-full" />
+        ) : selectableTemplates.length === 0 ? (
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">{emptyTariffsCopy}</p>
+            <Button asChild variant="outline" size="sm">
+              <Link to={COMPENSATION_TEMPLATES_PATH}>{copy.goToTariffs}</Link>
+            </Button>
+          </div>
+        ) : (
+          <select
+            id="change-tariff-template-select"
+            className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            value={templateId}
+            onChange={(event) => setTemplateId(event.target.value)}
+            data-testid="change-tariff-template"
+          >
+            <option value="">{copy.tariffPlaceholder}</option>
+            {selectableTemplates.map((tpl) => (
+              <option key={tpl.id} value={tpl.id}>
+                {copy.version(tpl.name, tpl.version)}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <div className="space-y-1.5">
+        <Label id="change-tariff-from-label">{copy.from}</Label>
+        <div
+          className="flex flex-wrap gap-2"
+          role="radiogroup"
+          aria-labelledby="change-tariff-from-label"
+          data-testid="change-tariff-from-seg"
+        >
+          <SegButton
+            active={fromChoice === "suggested"}
+            testId="change-tariff-from-suggested"
+            onClick={() => {
+              setFromChoice("suggested");
+              setOtherDate(null);
+            }}
+          >
+            {copy.fromEachUnpaid}
+          </SegButton>
+          <SegButton
+            active={fromChoice === "other"}
+            testId="change-tariff-from-other"
+            onClick={() => setFromChoice("other")}
+          >
+            {otherDate ? copy.fromOtherWithDate(formatTariffDay(otherDate)) : copy.fromSameDate}
+          </SegButton>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div className="space-y-1.5">
+      <Label>{isAssign ? copy.tariffAssign : copy.tariff}</Label>
+      {templatesQuery.isLoading ? (
+        <Skeleton className="h-9 w-full" />
+      ) : selectableTemplates.length === 0 && !currentTemplate ? (
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">{emptyTariffsCopy}</p>
+          <Button asChild variant="outline" size="sm">
+            <Link to={COMPENSATION_TEMPLATES_PATH}>{copy.goToTariffs}</Link>
+          </Button>
+        </div>
+      ) : (
+        <div
+          className="space-y-2"
+          role="listbox"
+          aria-label={isAssign ? copy.tariffAssign : copy.tariff}
+          data-testid="change-tariff-template"
+        >
+          {selectableTemplates.map((tpl) => {
+            const selected = templateId === tpl.id;
+            const summary = buildTariffOptionSummary(tpl);
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                data-testid="change-tariff-template-option"
+                data-template-id={tpl.id}
+                className={cn(
+                  "flex w-full items-start gap-3 rounded-md border px-3 py-2 text-left text-sm",
+                  selected ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40",
+                )}
+                onClick={() => setTemplateId(tpl.id)}
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "mt-0.5 size-4 shrink-0 rounded-full border",
+                    selected ? "border-[5px] border-primary" : "border-muted-foreground",
+                  )}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{copy.version(tpl.name, tpl.version)}</span>
+                  {summary ? (
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{summary}</span>
+                  ) : null}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {copy.usedBy(tpl.activeAssignmentsCount)}
+                </span>
+              </button>
+            );
+          })}
+          {currentTemplate ? (
+            <div
+              className="flex w-full items-start gap-3 rounded-md border border-dashed border-border px-3 py-2 text-left text-sm text-muted-foreground"
+              data-testid="change-tariff-template-current"
+            >
+              <span aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium text-foreground/80">
+                  {copy.version(currentTemplate.name, currentTemplate.version)}
+                </span>
+                <span className="mt-0.5 block text-xs">{copy.currentTariffHint}</span>
+              </span>
+            </div>
+          ) : null}
+          {ineligibleTemplates.map((tpl) => (
+            <div
+              key={tpl.id}
+              className="flex w-full items-start gap-3 rounded-md border border-dashed border-border px-3 py-2 text-left text-sm text-muted-foreground"
+              data-testid="change-tariff-template-ineligible"
+            >
+              <span aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>
+                <span className="font-medium text-foreground/80">
+                  {copy.version(tpl.name, tpl.version)}
+                </span>
+                <span className="mt-0.5 block text-xs">{inactiveReasonLabel(tpl)}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const fromControls =
+    templateId && !isMass ? (
+      <div className="space-y-2">
+        <Label id="change-tariff-from-label">{copy.from}</Label>
+        <div
+          className="flex flex-wrap gap-2"
+          role="radiogroup"
+          aria-labelledby="change-tariff-from-label"
+          data-testid="change-tariff-from-seg"
+        >
+          {isFirstTariff ? (
+            <>
+              <SegButton
+                active={fromChoice === "suggested"}
+                testId="change-tariff-from-suggested"
+                onClick={() => {
+                  setFromChoice("suggested");
+                  setOtherDate(null);
+                }}
+              >
+                {copy.fromFirstTrip(formatTariffDay(primary?.suggestedEffectiveFrom ?? today))}
+              </SegButton>
+              {primary?.nextPeriodStart ? (
+                <SegButton
+                  active={fromChoice === "next"}
+                  testId="change-tariff-from-next"
+                  onClick={() => {
+                    setFromChoice("next");
+                    setOtherDate(null);
+                  }}
+                >
+                  {copy.fromCurrentPeriod(formatTariffDay(primary.nextPeriodStart))}
+                </SegButton>
+              ) : null}
+              <SegButton
+                active={fromChoice === "other"}
+                testId="change-tariff-from-other"
+                onClick={() => setFromChoice("other")}
+              >
+                {otherDate ? copy.fromOtherWithDate(formatTariffDay(otherDate)) : copy.fromOther}
+              </SegButton>
+            </>
+          ) : (
+            <>
+              <SegButton
+                active={fromChoice === "suggested"}
+                testId="change-tariff-from-suggested"
+                onClick={() => {
+                  setFromChoice("suggested");
+                  setOtherDate(null);
+                }}
+              >
+                {copy.fromUnpaidPeriod(formatTariffDay(primary?.suggestedEffectiveFrom ?? today))}
+              </SegButton>
+              {primary?.nextPeriodStart ? (
+                <SegButton
+                  active={fromChoice === "next"}
+                  testId="change-tariff-from-next"
+                  onClick={() => {
+                    setFromChoice("next");
+                    setOtherDate(null);
+                  }}
+                >
+                  {copy.fromNextPeriod(formatTariffDay(primary.nextPeriodStart))}
+                </SegButton>
+              ) : null}
+              <SegButton
+                active={fromChoice === "other"}
+                testId="change-tariff-from-other"
+                onClick={() => setFromChoice("other")}
+              >
+                {otherDate ? copy.fromOtherWithDate(formatTariffDay(otherDate)) : copy.fromOther}
+              </SegButton>
+            </>
+          )}
+        </div>
+
+        {fromChoice === "other" ? (
+          <Input
+            id="change-tariff-from"
+            type="date"
+            className="w-44"
+            value={otherDate ?? ""}
+            min={minHintDate ?? undefined}
+            onChange={(event) => {
+              setOtherDate(event.target.value || null);
+              setMidPeriodChoice("next");
+            }}
+            aria-invalid={tooEarly ? true : undefined}
+            data-testid="change-tariff-from"
+          />
+        ) : null}
+
+        <p
+          className={tooEarly ? "text-xs text-destructive" : "text-xs text-muted-foreground"}
+          data-testid="change-tariff-from-hint"
+        >
+          {tooEarly
+            ? copy.tooEarly
+            : midPeriod
+              ? copy.fromHintMid
+              : isFirstTariff
+                ? copy.fromHintFirst
+                : minHintDate
+                  ? copy.fromHintMin(formatTariffDay(minHintDate))
+                  : copy.fromHint}
+        </p>
+
+        {midPeriod && otherDate && midPeriodBounds ? (
+          <div
+            className="space-y-3 rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-soft-foreground"
+            data-testid="change-tariff-mid-period"
+          >
+            <p className="font-medium">
+              {copy.midPeriodTitle(
+                formatTariffDay(otherDate),
+                formatTariffDay(midPeriodBounds.start),
+                formatTariffDay(midPeriodBounds.end),
+              )}
+            </p>
+            <p>{copy.midPeriodBody}</p>
+            <div className="space-y-2" role="radiogroup" aria-label={copy.midPeriodBody}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={midPeriodChoice === "next"}
+                className={cn(
+                  "flex w-full gap-2 rounded-md border bg-card p-2.5 text-left",
+                  midPeriodChoice === "next" ? "border-primary" : "border-border",
+                )}
+                onClick={() => setMidPeriodChoice("next")}
+                data-testid="change-tariff-mid-next"
+              >
+                <span
+                  className={cn(
+                    "mt-0.5 size-3.5 shrink-0 rounded-full border border-primary",
+                    midPeriodChoice === "next" && "bg-primary",
+                  )}
+                />
+                <span>
+                  <span className="block font-medium">
+                    {copy.midPeriodNext(formatTariffDay(midNextStart ?? otherDate))}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {copy.midPeriodNextHint(periodPhrase(midPeriodBounds), closedTariffLabel)}
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={midPeriodChoice === "period_start"}
+                className={cn(
+                  "flex w-full gap-2 rounded-md border bg-card p-2.5 text-left",
+                  midPeriodChoice === "period_start" ? "border-primary" : "border-border",
+                )}
+                onClick={() => setMidPeriodChoice("period_start")}
+                data-testid="change-tariff-mid-start"
+              >
+                <span
+                  className={cn(
+                    "mt-0.5 size-3.5 shrink-0 rounded-full border border-primary",
+                    midPeriodChoice === "period_start" && "bg-primary",
+                  )}
+                />
+                <span>
+                  <span className="block font-medium">
+                    {copy.midPeriodStart(formatTariffDay(midPeriodBounds.start))}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {copy.midPeriodStartHint(periodPhrase(midPeriodBounds), newTariffLabel)}
+                  </span>
+                </span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    ) : templateId && isMass && fromChoice === "other" ? (
+      <div className="space-y-2">
+        <Input
+          id="change-tariff-from"
+          type="date"
+          className="w-44"
+          value={otherDate ?? ""}
+          min={minHintDate ?? undefined}
+          onChange={(event) => {
+            setOtherDate(event.target.value || null);
+            setMidPeriodChoice("next");
+          }}
+          aria-invalid={tooEarly ? true : undefined}
+          data-testid="change-tariff-from"
+        />
+        <p
+          className={tooEarly ? "text-xs text-destructive" : "text-xs text-muted-foreground"}
+          data-testid="change-tariff-from-hint"
+        >
+          {tooEarly ? copy.tooEarly : midPeriod ? copy.fromHintMid : copy.fromHintMass}
+        </p>
+        {midPeriod && otherDate && midPeriodBounds ? (
+          <div
+            className="space-y-3 rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-soft-foreground"
+            data-testid="change-tariff-mid-period"
+          >
+            <p className="font-medium">
+              {copy.midPeriodTitle(
+                formatTariffDay(otherDate),
+                formatTariffDay(midPeriodBounds.start),
+                formatTariffDay(midPeriodBounds.end),
+              )}
+            </p>
+            <p>{copy.midPeriodBody}</p>
+            <div className="space-y-2" role="radiogroup" aria-label={copy.midPeriodBody}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={midPeriodChoice === "next"}
+                className={cn(
+                  "flex w-full gap-2 rounded-md border bg-card p-2.5 text-left",
+                  midPeriodChoice === "next" ? "border-primary" : "border-border",
+                )}
+                onClick={() => setMidPeriodChoice("next")}
+                data-testid="change-tariff-mid-next"
+              >
+                <span
+                  className={cn(
+                    "mt-0.5 size-3.5 shrink-0 rounded-full border border-primary",
+                    midPeriodChoice === "next" && "bg-primary",
+                  )}
+                />
+                <span className="block font-medium">
+                  {copy.midPeriodNext(formatTariffDay(midNextStart ?? otherDate))}
+                </span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={midPeriodChoice === "period_start"}
+                className={cn(
+                  "flex w-full gap-2 rounded-md border bg-card p-2.5 text-left",
+                  midPeriodChoice === "period_start" ? "border-primary" : "border-border",
+                )}
+                onClick={() => setMidPeriodChoice("period_start")}
+                data-testid="change-tariff-mid-start"
+              >
+                <span
+                  className={cn(
+                    "mt-0.5 size-3.5 shrink-0 rounded-full border border-primary",
+                    midPeriodChoice === "period_start" && "bg-primary",
+                  )}
+                />
+                <span className="block font-medium">
+                  {copy.midPeriodStart(formatTariffDay(midPeriodBounds.start))}
+                </span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    ) : null;
+
+  const whatHappens =
+    templateId && !isMass && fromDate && !previewsLoading ? (
+      <div className="space-y-2 rounded-md border border-border bg-background p-3" data-testid="change-tariff-what-happens">
+        <p className="text-sm font-semibold">{copy.whatHappens}</p>
+        {(previewEmployee?.timeline?.length ?? 0) > 0 ? (
+          <TariffTimelineBar
+            items={(previewEmployee?.timeline ?? []).map((segment, index) => ({
+              key: `${segment.assignmentId ?? "new"}-${index}`,
+              label: copy.version(segment.templateName, segment.templateVersion),
+              from: segment.effectiveFrom,
+              to: segment.effectiveTo,
+              emphasis: segment.change === "new",
+              paidThrough:
+                segment.change === "closed" || segment.change === "unchanged"
+                  ? paidThrough
+                  : null,
+              paidLabel: copy.paidLabel,
+            }))}
+            rangeStart={
+              previewEmployee?.timeline?.[0]?.effectiveFrom ??
+              sharedRange?.start ??
+              shiftTariffDay(fromDate, -28)
+            }
+            rangeEnd={sharedRange?.end ?? shiftTariffDay(fromDate, 27)}
+            emptyLabel={copy.noTariff}
+            endLabel={copy.noEnd}
+          />
+        ) : null}
+        <ul className="space-y-1.5 text-sm text-muted-foreground">
+          {closedSegment ? (
+            <li>
+              {midPeriod && midPeriodChoice === "next" && midNextStart
+                ? copy.impactCloseThroughPay(
+                    closedTariffLabel,
+                    formatTariffDay(closedSegment.effectiveTo ?? shiftTariffDay(fromDate, -1)),
+                    formatTariffDay(midNextStart),
+                  )
+                : copy.impactClose(
+                    closedTariffLabel,
+                    formatTariffDay(closedSegment.effectiveTo ?? shiftTariffDay(fromDate, -1)),
+                  )}
+            </li>
+          ) : null}
+          {newSegment || selectedTemplate ? (
+            <li>
+              {isFirstTariff
+                ? copy.impactStartFirst(newTariffLabel, formatTariffDay(fromDate))
+                : midPeriod && midPeriodChoice === "next" && fromPeriod
+                  ? copy.impactStartFirstPay(
+                      newTariffLabel,
+                      formatTariffDay(fromDate),
+                      formatTariffDay(shiftTariffDay(fromPeriod.end, 1)),
+                    )
+                  : copy.impactStart(
+                      newTariffLabel,
+                      formatTariffDay(fromDate),
+                      periodPhrase(fromPeriod),
+                    )}
+            </li>
+          ) : null}
+          {isFirstTariff && primary?.firstUnpaidTripDay ? (
+            <>
+              <li>
+                {copy.impactCoverTrips(
+                  `viajes sin pagar desde el ${formatTariffDay(primary.firstUnpaidTripDay)}`,
+                )}
+              </li>
+              {primary.currentPeriod ? (
+                <li>{copy.impactPendingPeriod(periodPhrase(primary.currentPeriod))}</li>
+              ) : null}
+            </>
+          ) : null}
+          {!isFirstTariff &&
+          !(midPeriod && midPeriodChoice === "next") &&
+          fromDate < today ? (
+            <li>
+              {copy.impactBackwardDays(
+                Math.max(1, tariffDayNumber(today) - tariffDayNumber(fromDate)),
+                `viajes del ${formatTariffDay(fromDate)} al ${formatTariffDay(shiftTariffDay(today, -1))}`,
+                newTariffLabel,
+              )}
+            </li>
+          ) : null}
+          {!isFirstTariff && !(midPeriod && midPeriodChoice === "next") && fromPeriod ? (
+            <li>
+              {copy.impactNextPay(formatTariffDay(shiftTariffDay(fromPeriod.end, 1)), newTariffLabel)}
+            </li>
+          ) : null}
+          {reason.trim() ? <li>{copy.impactNote}</li> : null}
+        </ul>
+      </div>
+    ) : null;
 
   const form = (
     <>
@@ -444,321 +1110,10 @@ export function ChangeTariffSheet({
           </Alert>
         ) : null}
 
-        <div className="space-y-1.5">
-          <Label>{isAssign ? copy.tariffAssign : copy.tariff}</Label>
-          {templatesQuery.isLoading ? (
-            <Skeleton className="h-9 w-full" />
-          ) : selectableTemplates.length === 0 ? (
-            <div className="space-y-2">
-              <p className="text-sm text-muted-foreground">{emptyTariffsCopy}</p>
-              <Button asChild variant="outline" size="sm">
-                <Link to={COMPENSATION_TEMPLATES_PATH}>{copy.goToTariffs}</Link>
-              </Button>
-            </div>
-          ) : (
-            <div
-              className="space-y-2"
-              role="listbox"
-              aria-label={isAssign ? copy.tariffAssign : copy.tariff}
-              data-testid="change-tariff-template"
-            >
-              {selectableTemplates.map((tpl) => {
-                const selected = templateId === tpl.id;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    data-testid="change-tariff-template-option"
-                    data-template-id={tpl.id}
-                    className={cn(
-                      "flex w-full items-start justify-between gap-3 rounded-md border px-3 py-2 text-left text-sm",
-                      selected ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40",
-                    )}
-                    onClick={() => setTemplateId(tpl.id)}
-                  >
-                    <span className="font-medium">{copy.version(tpl.name, tpl.version)}</span>
-                  </button>
-                );
-              })}
-              {ineligibleTemplates.map((tpl) => (
-                <div
-                  key={tpl.id}
-                  className="flex w-full items-start justify-between gap-3 rounded-md border border-dashed border-border px-3 py-2 text-left text-sm text-muted-foreground"
-                  data-testid="change-tariff-template-ineligible"
-                >
-                  <span>
-                    <span className="font-medium text-foreground/80">
-                      {copy.version(tpl.name, tpl.version)}
-                    </span>
-                    <span className="mt-0.5 block text-xs">{inactiveReasonLabel(tpl)}</span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        {templatePicker}
+        {fromControls}
 
-        {templateId ? (
-          <div className="space-y-2">
-            <Label id="change-tariff-from-label">{copy.from}</Label>
-            <div
-              className="flex flex-wrap gap-2"
-              role="radiogroup"
-              aria-labelledby="change-tariff-from-label"
-              data-testid="change-tariff-from-seg"
-            >
-              {isMass ? (
-                <>
-                  <SegButton
-                    active={fromChoice === "suggested"}
-                    testId="change-tariff-from-suggested"
-                    onClick={() => {
-                      setFromChoice("suggested");
-                      setOtherDate(null);
-                    }}
-                  >
-                    {copy.fromEachUnpaid}
-                  </SegButton>
-                  <SegButton
-                    active={fromChoice === "other"}
-                    testId="change-tariff-from-other"
-                    onClick={() => setFromChoice("other")}
-                  >
-                    {otherDate ? copy.fromOtherWithDate(formatTariffDay(otherDate)) : copy.fromSameDate}
-                  </SegButton>
-                </>
-              ) : isFirstTariff ? (
-                <>
-                  <SegButton
-                    active={fromChoice === "suggested"}
-                    testId="change-tariff-from-suggested"
-                    onClick={() => {
-                      setFromChoice("suggested");
-                      setOtherDate(null);
-                    }}
-                  >
-                    {copy.fromFirstTrip(formatTariffDay(primary?.suggestedEffectiveFrom ?? today))}
-                  </SegButton>
-                  {primary?.nextPeriodStart ? (
-                    <SegButton
-                      active={fromChoice === "next"}
-                      testId="change-tariff-from-next"
-                      onClick={() => {
-                        setFromChoice("next");
-                        setOtherDate(null);
-                      }}
-                    >
-                      {copy.fromCurrentPeriod(formatTariffDay(primary.nextPeriodStart))}
-                    </SegButton>
-                  ) : null}
-                  <SegButton
-                    active={fromChoice === "other"}
-                    testId="change-tariff-from-other"
-                    onClick={() => setFromChoice("other")}
-                  >
-                    {otherDate ? copy.fromOtherWithDate(formatTariffDay(otherDate)) : copy.fromOther}
-                  </SegButton>
-                </>
-              ) : (
-                <>
-                  <SegButton
-                    active={fromChoice === "suggested"}
-                    testId="change-tariff-from-suggested"
-                    onClick={() => {
-                      setFromChoice("suggested");
-                      setOtherDate(null);
-                    }}
-                  >
-                    {copy.fromUnpaidPeriod(formatTariffDay(primary?.suggestedEffectiveFrom ?? today))}
-                  </SegButton>
-                  {primary?.nextPeriodStart ? (
-                    <SegButton
-                      active={fromChoice === "next"}
-                      testId="change-tariff-from-next"
-                      onClick={() => {
-                        setFromChoice("next");
-                        setOtherDate(null);
-                      }}
-                    >
-                      {copy.fromNextPeriod(formatTariffDay(primary.nextPeriodStart))}
-                    </SegButton>
-                  ) : null}
-                  <SegButton
-                    active={fromChoice === "other"}
-                    testId="change-tariff-from-other"
-                    onClick={() => setFromChoice("other")}
-                  >
-                    {otherDate ? copy.fromOtherWithDate(formatTariffDay(otherDate)) : copy.fromOther}
-                  </SegButton>
-                </>
-              )}
-            </div>
-
-            {fromChoice === "other" ? (
-              <Input
-                id="change-tariff-from"
-                type="date"
-                className="w-44"
-                value={otherDate ?? ""}
-                min={minHintDate ?? undefined}
-                onChange={(event) => {
-                  setOtherDate(event.target.value || null);
-                  setMidPeriodChoice("next");
-                }}
-                aria-invalid={tooEarly ? true : undefined}
-                data-testid="change-tariff-from"
-              />
-            ) : null}
-
-            <p
-              className={tooEarly ? "text-xs text-destructive" : "text-xs text-muted-foreground"}
-              data-testid="change-tariff-from-hint"
-            >
-              {tooEarly
-                ? copy.tooEarly
-                : midPeriod
-                  ? copy.fromHintMid
-                  : isFirstTariff
-                    ? copy.fromHintFirst
-                    : isMass
-                      ? copy.fromHintMass
-                      : minHintDate
-                        ? copy.fromHintMin(formatTariffDay(minHintDate))
-                        : copy.fromHint}
-            </p>
-
-            {midPeriod && otherDate && primary?.currentPeriod ? (
-              <div
-                className="space-y-3 rounded-md border border-warning/40 bg-warning-soft p-3 text-sm text-warning-soft-foreground"
-                data-testid="change-tariff-mid-period"
-              >
-                <p className="font-medium">
-                  {copy.midPeriodTitle(
-                    formatTariffDay(otherDate),
-                    formatTariffDay(primary.currentPeriod.start),
-                    formatTariffDay(primary.currentPeriod.end),
-                  )}
-                </p>
-                <p>{copy.midPeriodBody}</p>
-                <div className="space-y-2" role="radiogroup" aria-label={copy.midPeriodBody}>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={midPeriodChoice === "next"}
-                    className={cn(
-                      "flex w-full gap-2 rounded-md border bg-card p-2.5 text-left",
-                      midPeriodChoice === "next" ? "border-primary" : "border-border",
-                    )}
-                    onClick={() => setMidPeriodChoice("next")}
-                    data-testid="change-tariff-mid-next"
-                  >
-                    <span
-                      className={cn(
-                        "mt-0.5 size-3.5 shrink-0 rounded-full border border-primary",
-                        midPeriodChoice === "next" && "bg-primary",
-                      )}
-                    />
-                    <span>
-                      <span className="block font-medium">
-                        {copy.midPeriodNext(formatTariffDay(primary.nextPeriodStart ?? otherDate))}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {copy.midPeriodNextHint(
-                          closedSegment
-                            ? `${closedSegment.templateName} v${closedSegment.templateVersion}`
-                            : "la tarifa actual",
-                        )}
-                      </span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={midPeriodChoice === "period_start"}
-                    className={cn(
-                      "flex w-full gap-2 rounded-md border bg-card p-2.5 text-left",
-                      midPeriodChoice === "period_start" ? "border-primary" : "border-border",
-                    )}
-                    onClick={() => setMidPeriodChoice("period_start")}
-                    data-testid="change-tariff-mid-start"
-                  >
-                    <span
-                      className={cn(
-                        "mt-0.5 size-3.5 shrink-0 rounded-full border border-primary",
-                        midPeriodChoice === "period_start" && "bg-primary",
-                      )}
-                    />
-                    <span>
-                      <span className="block font-medium">
-                        {copy.midPeriodStart(formatTariffDay(primary.currentPeriod.start))}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {copy.midPeriodStartHint(
-                          selectedTemplate
-                            ? copy.version(selectedTemplate.name, selectedTemplate.version)
-                            : "la tarifa nueva",
-                        )}
-                      </span>
-                    </span>
-                  </button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {templateId && !isMass && fromDate && !previewsLoading ? (
-          <div className="space-y-2" data-testid="change-tariff-what-happens">
-            <p className="text-sm font-semibold">{copy.whatHappens}</p>
-            <ul className="space-y-1.5 text-sm text-muted-foreground">
-              {closedSegment ? (
-                <li>
-                  {copy.impactClose(
-                    `${closedSegment.templateName} v${closedSegment.templateVersion}`,
-                    formatTariffDay(closedSegment.effectiveTo ?? shiftTariffDay(fromDate, -1)),
-                  )}
-                </li>
-              ) : null}
-              {newSegment || selectedTemplate ? (
-                <li>
-                  {isFirstTariff
-                    ? copy.impactStartFirst(
-                        selectedTemplate
-                          ? copy.version(selectedTemplate.name, selectedTemplate.version)
-                          : `${newSegment?.templateName} v${newSegment?.templateVersion}`,
-                        formatTariffDay(fromDate),
-                      )
-                    : copy.impactStart(
-                        selectedTemplate
-                          ? copy.version(selectedTemplate.name, selectedTemplate.version)
-                          : `${newSegment?.templateName} v${newSegment?.templateVersion}`,
-                        formatTariffDay(fromDate),
-                        primary?.currentPeriod
-                          ? `del ${formatTariffDay(primary.currentPeriod.start)} al ${formatTariffDay(primary.currentPeriod.end)}`
-                          : "",
-                      )}
-                </li>
-              ) : null}
-              {reason.trim() ? <li>{copy.impactNote}</li> : null}
-            </ul>
-            {(rows[0]?.employee?.timeline?.length ?? 0) > 0 ? (
-              <TariffTimelineBar
-                items={(rows[0]?.employee?.timeline ?? []).map((segment, index) => ({
-                  key: `${segment.assignmentId ?? "new"}-${index}`,
-                  label: `${segment.templateName} v${segment.templateVersion}`,
-                  from: segment.effectiveFrom,
-                  to: segment.effectiveTo,
-                  emphasis: segment.change === "new",
-                }))}
-                rangeStart={sharedRange?.start ?? shiftTariffDay(fromDate, -28)}
-                rangeEnd={sharedRange?.end ?? shiftTariffDay(fromDate, 27)}
-                emptyLabel={copy.noTariff}
-              />
-            ) : null}
-          </div>
-        ) : null}
+        {whatHappens}
 
         {templateId && isMass ? (
           <div className="space-y-4" aria-busy={previewsLoading} data-testid="change-tariff-mass-groups">
@@ -788,9 +1143,11 @@ export function ChangeTariffSheet({
                   : bucket === "conflict"
                     ? copy.groupConflict
                     : copy.groupSkip;
+              const tone = bucket === "create" ? "success" : bucket === "conflict" ? "muted" : "muted";
               return (
                 <section key={bucket} className="space-y-2">
-                  <p className="text-sm font-semibold">
+                  <p className="flex items-center gap-2 text-sm font-semibold">
+                    <GroupDot tone={tone} />
                     {title}{" "}
                     <span className="font-mono text-xs font-medium text-muted-foreground">
                       {bucketRows.length}
@@ -813,6 +1170,11 @@ export function ChangeTariffSheet({
                           : null);
                       const replacing =
                         scheduled != null && replaceIds.has(scheduled.assignmentId);
+                      const rowFirst =
+                        Boolean(row.employee?.firstUnpaidTripDay) &&
+                        !(row.employee?.timeline ?? []).some(
+                          (s) => s.change === "closed" || s.change === "unchanged",
+                        );
                       return (
                         <li
                           key={row.operator.employeeId}
@@ -855,12 +1217,17 @@ export function ChangeTariffSheet({
                               </Button>
                             ) : null}
                           </div>
+                          {bucket === "create" && rowFirst && row.employee?.firstUnpaidTripDay ? (
+                            <p className="text-xs text-muted-foreground">
+                              {copy.firstTariffRow(formatTariffDay(row.employee.firstUnpaidTripDay))}
+                            </p>
+                          ) : null}
                           {bucket === "conflict" && scheduled ? (
                             <p className="text-xs text-muted-foreground">
                               {replacing
                                 ? "Se cancela el programado y se aplica el cambio."
                                 : copy.replaceScheduledHint(
-                                    `${scheduled.templateName} v${scheduled.templateVersion}`,
+                                    copy.version(scheduled.templateName, scheduled.templateVersion),
                                     formatTariffDay(scheduled.effectiveFrom),
                                   )}
                             </p>
@@ -924,10 +1291,13 @@ export function ChangeTariffSheet({
       <div
         className={
           variant === "sheet"
-            ? "mt-6 flex flex-row justify-end gap-2 border-t border-border pt-4"
-            : "flex justify-end gap-2"
+            ? "mt-6 flex flex-row items-center justify-end gap-2 border-t border-border pt-4"
+            : "flex items-center justify-end gap-2"
         }
       >
+        {isMass ? (
+          <p className="mr-auto text-xs text-muted-foreground">{copy.massPartialNote}</p>
+        ) : null}
         <Button
           variant={variant === "panel" ? "ghost" : "outline"}
           size={variant === "panel" ? "sm" : "default"}
@@ -950,13 +1320,7 @@ export function ChangeTariffSheet({
           }
           data-testid="change-tariff-save"
         >
-          {pending
-            ? cancelScheduled.isPending
-              ? copy.replacingScheduled
-              : copy.saving
-            : isAssign
-              ? copy.saveAssign(Math.max(willChange, 1))
-              : copy.save(Math.max(willChange, 1))}
+          {saveLabel}
         </Button>
       </div>
     </>
@@ -966,10 +1330,8 @@ export function ChangeTariffSheet({
     if (!open) return null;
     return (
       <div className="space-y-3 rounded-md border border-border p-4" data-testid="change-tariff-sheet">
-        <p className="text-sm font-semibold">{isAssign ? copy.titleAssign : copy.title}</p>
-        <p className="text-xs text-muted-foreground">
-          {isAssign ? copy.descriptionAssign(operators.length) : copy.description(operators.length)}
-        </p>
+        <p className="text-sm font-semibold">{sheetTitle}</p>
+        <p className="text-xs text-muted-foreground">{sheetDescription}</p>
         {form}
       </div>
     );
@@ -979,10 +1341,8 @@ export function ChangeTariffSheet({
     <Sheet open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
       <SheetContent className="flex w-full flex-col overflow-y-auto sm:max-w-lg" data-testid="change-tariff-sheet">
         <SheetHeader className="space-y-1 text-left">
-          <SheetTitle>{isAssign ? copy.titleAssign : copy.title}</SheetTitle>
-          <SheetDescription>
-            {isAssign ? copy.descriptionAssign(operators.length) : copy.description(operators.length)}
-          </SheetDescription>
+          <SheetTitle>{sheetTitle}</SheetTitle>
+          <SheetDescription>{sheetDescription}</SheetDescription>
         </SheetHeader>
         {form}
         <SheetFooter className="sr-only" />

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   isMidPeriod,
+  midPeriodForDate,
   operatorsLeftWithoutTariff,
   overrideTooEarly,
+  periodContainingDate,
   planTariffChange,
   resolveChosenEffectiveFrom,
 } from "./tariffChangePlan";
@@ -66,6 +68,19 @@ describe("isMidPeriod / resolveChosenEffectiveFrom (D4)", () => {
     expect(isMidPeriod("2026-12-07", period)).toBe(false);
     expect(isMidPeriod("2026-12-14", period)).toBe(false);
     expect(isMidPeriod("2026-12-10", null)).toBe(false);
+  });
+
+  it("P2-4: mitad de un periodo posterior al sugerido (p. ej. 17 dic)", () => {
+    expect(periodContainingDate("2026-12-17", "weekly")).toEqual({
+      start: "2026-12-14",
+      end: "2026-12-20",
+    });
+    const mid = midPeriodForDate("2026-12-17", "weekly", period);
+    expect(mid.mid).toBe(true);
+    expect(mid.period).toEqual({ start: "2026-12-14", end: "2026-12-20" });
+    expect(mid.nextStart).toBe("2026-12-21");
+    // El periodo del sugerido (7–13) no marca mitad en 17 dic.
+    expect(isMidPeriod("2026-12-17", period)).toBe(false);
   });
 
   it("suggested → null (cada uno con su fecha)", () => {

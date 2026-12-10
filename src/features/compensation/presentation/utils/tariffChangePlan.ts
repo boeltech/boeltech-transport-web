@@ -1,4 +1,6 @@
-import type { TemplateDeactivationImpact } from "../../domain/entities";
+import { alignToSalaryPeriod, type SalaryPeriodKind } from "@features/settlements/application";
+import type { AssignmentPayRhythm, TemplateDeactivationImpact } from "../../domain/entities";
+import { shiftTariffDay } from "./tariffDates";
 
 /**
  * «Cambiar de tarifa» (TEC-A F2 · D4/D5): cada operador conserva su «Desde»
@@ -13,6 +15,11 @@ export interface TariffChangeGroup {
 
 export type TariffFromChoice = "suggested" | "next" | "other";
 export type MidPeriodChoice = "next" | "period_start";
+
+export interface TariffPeriodBounds {
+  readonly start: string;
+  readonly end: string;
+}
 
 /**
  * @param employeeIds operadores en el orden elegido
@@ -52,13 +59,47 @@ export function overrideTooEarly(
   return false;
 }
 
+/** Periodo del ritmo que contiene `date` (mismo criterio que el API). */
+export function periodContainingDate(
+  date: string,
+  payRhythm: AssignmentPayRhythm | SalaryPeriodKind | null | undefined,
+): TariffPeriodBounds | null {
+  if (!payRhythm) return null;
+  const period = alignToSalaryPeriod(payRhythm, date);
+  return { start: period.periodStart, end: period.periodEnd };
+}
+
+/** Primer día del periodo siguiente al que contiene `date`. */
+export function nextPeriodStartAfter(
+  date: string,
+  payRhythm: AssignmentPayRhythm | SalaryPeriodKind | null | undefined,
+): string | null {
+  const period = periodContainingDate(date, payRhythm);
+  return period ? shiftTariffDay(period.end, 1) : null;
+}
+
 /** Fecha dentro del periodo y distinta de su inicio (aviso D4, solo UX). */
 export function isMidPeriod(
   date: string,
-  currentPeriod: { start: string; end: string } | null | undefined,
+  currentPeriod: TariffPeriodBounds | null | undefined,
 ): boolean {
   if (!currentPeriod?.start || !currentPeriod.end) return false;
   return date > currentPeriod.start && date <= currentPeriod.end;
+}
+
+/**
+ * Mitad de periodo para una fecha arbitraria: usa el periodo que la contiene
+ * (no solo el periodo del «sugerido» / probe con hoy).
+ */
+export function midPeriodForDate(
+  date: string | null | undefined,
+  payRhythm: AssignmentPayRhythm | SalaryPeriodKind | null | undefined,
+  fallbackPeriod?: TariffPeriodBounds | null,
+): { mid: boolean; period: TariffPeriodBounds | null; nextStart: string | null } {
+  if (!date) return { mid: false, period: fallbackPeriod ?? null, nextStart: null };
+  const period = periodContainingDate(date, payRhythm) ?? fallbackPeriod ?? null;
+  const nextStart = period ? shiftTariffDay(period.end, 1) : null;
+  return { mid: isMidPeriod(date, period), period, nextStart };
 }
 
 /**
@@ -70,7 +111,7 @@ export function resolveChosenEffectiveFrom(opts: {
   otherDate: string | null;
   midPeriodChoice: MidPeriodChoice | null;
   nextPeriodStart: string | null;
-  currentPeriod: { start: string; end: string } | null;
+  currentPeriod: TariffPeriodBounds | null;
 }): string | null {
   if (opts.choice === "suggested") return null;
   if (opts.choice === "next") return opts.nextPeriodStart;
