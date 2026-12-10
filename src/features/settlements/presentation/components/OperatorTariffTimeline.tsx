@@ -23,6 +23,7 @@ function shortTariffLabel(
 /**
  * Línea de tiempo de tarifas del operador (D22 / CA-U2 / F3 Tarifas).
  * Etiquetas cortas (R2-5) como en Operate-Asig-Ficha-Tarifas.
+ * R2F3-7: recorta tramos abiertos ante el siguiente; fin «sin fin» (no fecha artificial).
  */
 export function OperatorTariffTimeline({ employeeId }: { employeeId: string }) {
   const today = getTodayString();
@@ -40,17 +41,27 @@ export function OperatorTariffTimeline({ employeeId }: { employeeId: string }) {
   }
   const rangeStart = rows[0]!.effectiveFrom;
   const last = rows[rows.length - 1]!;
-  const rangeEnd = last.effectiveTo ?? shiftTariffDay(today, 45);
-  const items = rows.map((assignment) => {
+  const openEnded = last.effectiveTo == null;
+  const rangeEnd = openEnded ? shiftTariffDay(today, 45) : last.effectiveTo!;
+  const items = rows.map((assignment, index) => {
     const status = getAssignmentDisplayStatus(assignment, today);
+    const next = rows[index + 1];
+    let to = assignment.effectiveTo ?? null;
+    // Evita que un tramo abierto se coma al programado / siguiente.
+    if (to == null && next) {
+      to = shiftTariffDay(next.effectiveFrom, -1);
+    }
     return {
       key: assignment.id,
       label: shortTariffLabel(assignment.templateName, assignment.templateVersion),
       from: assignment.effectiveFrom,
-      to: assignment.effectiveTo ?? null,
+      to,
       emphasis: status === "current" || status === "scheduled",
     };
   });
+  const marks = rows.slice(1).map((assignment) => ({
+    at: assignment.effectiveFrom,
+  }));
   return (
     <section className="space-y-2" aria-label={copy.timelineTitle} data-testid="operators-panel-timeline">
       <TariffTimelineBar
@@ -58,7 +69,8 @@ export function OperatorTariffTimeline({ employeeId }: { employeeId: string }) {
         rangeStart={rangeStart}
         rangeEnd={rangeEnd}
         emptyLabel={copy.timelineEmpty}
-        endLabel={undefined}
+        endLabel={openEnded ? tariffCopy.change.noEnd : undefined}
+        marks={marks}
       />
     </section>
   );

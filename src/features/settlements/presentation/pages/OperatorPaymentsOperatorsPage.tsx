@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router-dom";
 import { Users } from "lucide-react";
 import { ListPageShell } from "@shared/ui/page-shells";
 import { Button } from "@shared/ui/button";
-import { Checkbox } from "@shared/ui/checkbox";
 import { DetailAlertCard } from "@shared/ui/data-display";
 import {
   Sheet,
@@ -68,7 +67,6 @@ export function OperatorPaymentsOperatorsPage() {
   const [bulkIds, setBulkIds] = useState<Set<string>>(() => new Set());
   const [tariffFilter, setTariffFilter] = useState<string>("all");
   const [roleFilter, setRoleFilter] = useState<string>("all");
-  const [showInactive, setShowInactive] = useState(false);
   const paySchedule = useOperatorPaySchedule();
 
   const queryFilter = chipToOperatorsQuery(chip);
@@ -90,13 +88,12 @@ export function OperatorPaymentsOperatorsPage() {
     }
   }
 
+  // R2F3-8: catálogo también sin canAssign — la etiqueta «Pasar a vN» no debe caer a v+1.
   const templatesQuery = useCompensationTemplates(
     { pageSize: 100, status: "active" },
-    { enabled: canAssign },
   );
   const inactiveCatalog = useCompensationTemplates(
     { pageSize: 100, status: "inactive", inactiveReason: "superseded" },
-    { enabled: canAssign },
   );
 
   const successorVersions = useMemo(() => {
@@ -159,10 +156,9 @@ export function OperatorPaymentsOperatorsPage() {
         );
       });
     }
-    // showInactive: gap TEC — el API solo lista activos; el toggle queda cableado para cuando exista.
-    void showInactive;
+    // R2F3-2: sin «Mostrar inactivos» hasta que C4 liste inactivos (control muerto oculto).
     return sortOperatorsByAttentionPriority(rows);
-  }, [operators, filters.search, tariffFilter, roleFilter, showInactive]);
+  }, [operators, filters.search, tariffFilter, roleFilter]);
 
   const priorAssignmentIds = useMemo(() => {
     const ids = new Set<string>();
@@ -443,14 +439,6 @@ export function OperatorPaymentsOperatorsPage() {
                 <option value="helper">Ayudante</option>
                 <option value="contractor">Contratista</option>
               </select>
-              <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Checkbox
-                  checked={showInactive}
-                  onCheckedChange={(value) => setShowInactive(value === true)}
-                  data-testid="operators-show-inactive"
-                />
-                {copy.showInactive}
-              </label>
             </div>
           ),
         }}

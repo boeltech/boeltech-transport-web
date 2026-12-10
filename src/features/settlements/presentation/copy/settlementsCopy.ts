@@ -202,6 +202,9 @@ export const settlementsCopy = {
       paymentsFilterYear: (year: number) => `Año: ${year}`,
       paymentsSummary: (count: number, total: string) =>
         `${count} pagos · ${total}`,
+      /** R2F3-6: año con más filas que la página cargada. */
+      paymentsSummaryPartial: (shown: number, total: number, amountShown: string) =>
+        `${shown} de ${total} pagos · ${amountShown}`,
       paymentsColFolio: "Folio",
       paymentsColPeriod: "Periodo",
       paymentsColTariff: "Tarifa usada",

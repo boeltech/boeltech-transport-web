@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
@@ -16,20 +16,34 @@ vi.mock("../hooks/useOperatorChangeFromHint", () => ({
   }),
 }));
 
+type SettlementsHookResult = {
+  data: { data: unknown[]; pagination: { total: number } };
+  isLoading: boolean;
+  isError: boolean;
+};
+
+const emptySettlements = (): SettlementsHookResult => ({
+  data: { data: [], pagination: { total: 0 } },
+  isLoading: false,
+  isError: false,
+});
+
+const mockUseSettlements = vi.fn<(params?: { fromDate?: string }) => SettlementsHookResult>(
+  () => emptySettlements(),
+);
+
+const mockAssignments = {
+  data: { data: [] as Array<Record<string, unknown>>, pagination: { total: 0 } },
+  isLoading: false,
+  isError: false,
+};
+
 vi.mock("../../application/hooks", () => ({
-  useSettlements: () => ({
-    data: { data: [], pagination: { total: 0 } },
-    isLoading: false,
-    isError: false,
-  }),
+  useSettlements: (params?: { fromDate?: string }) => mockUseSettlements(params),
 }));
 
 vi.mock("@features/compensation/application/hooks", () => ({
-  useTemplateAssignments: () => ({
-    data: { data: [], pagination: { total: 0 } },
-    isLoading: false,
-    isError: false,
-  }),
+  useTemplateAssignments: () => mockAssignments,
   useAssignmentSettlements: () => ({
     data: { data: [], pagination: { total: 0 } },
     isLoading: false,
@@ -73,6 +87,11 @@ const noTariff: OperatorPaymentReadiness = {
 };
 
 describe("OperatorPaymentReadinessPanel", () => {
+  beforeEach(() => {
+    mockAssignments.data = { data: [], pagination: { total: 0 } };
+    mockUseSettlements.mockImplementation(() => emptySettlements());
+  });
+
   it("muestra pestañas y checklist; CTA Asignar tarifa", async () => {
     const user = userEvent.setup();
     const onAssign = vi.fn();
@@ -194,5 +213,119 @@ describe("OperatorPaymentReadinessPanel", () => {
     );
     expect(screen.getByTestId("operators-panel-rhythm")).toHaveTextContent(/semanal/);
     expect(screen.getByTestId("operators-panel-assign")).toHaveTextContent(copy.changeTariff);
+  });
+
+  it("R2F3-3: Asignación desde usa effective_from real, no el periodo del pago", async () => {
+    const user = userEvent.setup();
+    mockAssignments.data = {
+      data: [
+        {
+          id: "asg-real",
+          templateName: "Operador Foráneo Estándar",
+          templateVersion: 2,
+          effectiveFrom: "2026-08-16",
+          effectiveTo: null,
+          isActive: true,
+        },
+      ],
+      pagination: { total: 1 },
+    };
+    mockUseSettlements.mockImplementation((params?: { fromDate?: string }) => {
+      if (params?.fromDate) {
+        return {
+          data: {
+            data: [
+              {
+                id: "stl-1",
+                settlementNumber: "LIQ-202611-0001",
+                periodStart: "2026-11-01",
+                periodEnd: "2026-11-07",
+                netAmount: 5920,
+                totalBaseSalary: 4500,
+                totalTripsCommission: 1420,
+                totalAdvancesDeducted: 0,
+                status: "disbursed",
+                disbursedAt: "2026-11-17T12:00:00.000Z",
+                disbursedByName: "Marco Aurelio",
+                approvedAt: "2026-11-10T12:00:00.000Z",
+                submittedAt: "2026-11-09T12:00:00.000Z",
+                tripsCount: 6,
+                templateSnapshot: {
+                  templateId: "tpl-1",
+                  templateName: "Operador Foráneo Estándar",
+                  version: 2,
+                  assignmentId: "asg-real",
+                },
+              },
+            ],
+            pagination: { total: 1 },
+          },
+          isLoading: false,
+          isError: false,
+        };
+      }
+      return {
+        data: { data: [], pagination: { total: 1 } },
+        isLoading: false,
+        isError: false,
+      };
+    });
+
+    renderPanel({
+      ...noTariff,
+      status: "ready",
+      template: {
+        id: "tpl-1",
+        name: "Operador Foráneo Estándar",
+        version: 2,
+        effectiveFrom: "2026-08-16",
+        payability: "active",
+      },
+      attentionReasons: [],
+    });
+
+    await user.click(screen.getByRole("tab", { name: /Pagos/i }));
+    await user.click(screen.getByTestId("operators-payment-row-stl-1"));
+
+    const how = screen.getByTestId("operators-payment-how-stl-1");
+    expect(how).toHaveTextContent(/desde 16 ago/i);
+    expect(how).not.toHaveTextContent(/desde 1 nov/i);
+
+    await user.click(screen.getByTestId("operators-payment-assignment-view-stl-1"));
+    expect(screen.getByTestId("operators-panel-tab-tarifas")).toBeInTheDocument();
+  });
+
+  it("R2F3-6: tarjeta En {año} usa el total del año, no el all-time", () => {
+    mockUseSettlements.mockImplementation((params?: { fromDate?: string }) => {
+      if (params?.fromDate) {
+        return {
+          data: { data: [], pagination: { total: 3 } },
+          isLoading: false,
+          isError: false,
+        };
+      }
+      return {
+        data: { data: [], pagination: { total: 23 } },
+        isLoading: false,
+        isError: false,
+      };
+    });
+
+    renderPanel({
+      ...noTariff,
+      status: "ready",
+      template: {
+        id: "tpl-1",
+        name: "Local estándar",
+        version: 3,
+        effectiveFrom: "2026-08-15",
+        payability: "active",
+      },
+      attentionReasons: [],
+    });
+
+    const yearCard = screen.getByTestId("operators-panel-year-payments");
+    expect(yearCard).toHaveTextContent("3");
+    expect(yearCard).not.toHaveTextContent("23");
   });
 });
