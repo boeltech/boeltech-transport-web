@@ -406,8 +406,8 @@ export function OperatorPaymentReadinessPanel({
   const yearAmountComplete =
     paymentTariffFilter === "all" && yearPaymentTotal <= yearPaymentRows.length;
 
-  const assignedWho = currentAssignment?.assignedBy
-    ? copy.assignedByShort(currentAssignment.assignedBy)
+  const assignedWho = currentAssignment?.assignedByName?.trim()
+    ? copy.assignedByShort(currentAssignment.assignedByName.trim())
     : null;
 
   return (
@@ -767,7 +767,6 @@ export function OperatorPaymentReadinessPanel({
                   rows={filteredPayments}
                   getRowId={(row) => row.id}
                   density="compact"
-                  framed={false}
                   aria-label={copy.tabPagos}
                   onRowActivate={(row) =>
                     setExpandedPaymentId((prev) => (prev === row.id ? null : row.id))

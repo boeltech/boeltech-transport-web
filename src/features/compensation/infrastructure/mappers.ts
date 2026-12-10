@@ -163,6 +163,7 @@ export interface ApiTemplateAssignmentRaw {
   effective_to: string | null;
   is_active: boolean;
   assigned_by?: string | null;
+  assigned_by_name?: string | null;
   reason?: string | null;
   is_used_in_settlement?: boolean;
   settlements_count?: number;
@@ -463,6 +464,7 @@ export function mapAssignment(raw: ApiTemplateAssignmentRaw): TemplateAssignment
     effectiveTo: raw.effective_to,
     isActive: raw.is_active,
     assignedBy: raw.assigned_by ?? null,
+    assignedByName: raw.assigned_by_name ?? null,
     reason: raw.reason ?? null,
     isUsedInSettlement: raw.is_used_in_settlement,
     ...(raw.settlements_count !== undefined
@@ -650,6 +652,7 @@ export interface ApiTemplateAssignmentCamel {
   effectiveTo: string | null;
   isActive: boolean;
   assignedBy?: string | null;
+  assignedByName?: string | null;
   reason?: string | null;
   isUsedInSettlement?: boolean;
   settlementsCount?: number;
@@ -926,6 +929,7 @@ export function mapAssignmentFromApi(raw: ApiTemplateAssignmentCamel): TemplateA
     effectiveTo: raw.effectiveTo,
     isActive: raw.isActive,
     assignedBy: raw.assignedBy ?? null,
+    assignedByName: raw.assignedByName ?? null,
     reason: raw.reason ?? null,
     isUsedInSettlement: raw.isUsedInSettlement,
     ...(raw.settlementsCount !== undefined

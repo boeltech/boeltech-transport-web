@@ -836,6 +836,31 @@ describe("compensation mappers", () => {
       expect(mapAssignment(rawSnake).settlementsCount).toBeUndefined();
     });
 
+    it("mapea assigned_by_name / assignedByName (display; UUID queda en assignedBy)", () => {
+      expect(
+        mapAssignment({
+          ...rawSnake,
+          assigned_by: "66d10682-f191-4a6d-91a4-268de3fa0558",
+          assigned_by_name: "Marco Aurelio",
+        }),
+      ).toMatchObject({
+        assignedBy: "66d10682-f191-4a6d-91a4-268de3fa0558",
+        assignedByName: "Marco Aurelio",
+      });
+      expect(
+        mapAssignmentFromApi({
+          ...rawCamel,
+          assignedBy: "66d10682-f191-4a6d-91a4-268de3fa0558",
+          assignedByName: "Sofia Ruiz",
+        }),
+      ).toMatchObject({
+        assignedBy: "66d10682-f191-4a6d-91a4-268de3fa0558",
+        assignedByName: "Sofia Ruiz",
+      });
+      expect(mapAssignment(rawSnake).assignedByName).toBeNull();
+      expect(mapAssignmentFromApi(rawCamel).assignedByName).toBeNull();
+    });
+
     it("CA-U4: mapea fila de pago de una asignación", () => {
       expect(
         mapAssignmentSettlementUsage({

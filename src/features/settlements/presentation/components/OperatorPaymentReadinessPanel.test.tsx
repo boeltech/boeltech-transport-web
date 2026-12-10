@@ -215,6 +215,76 @@ describe("OperatorPaymentReadinessPanel", () => {
     expect(screen.getByTestId("operators-panel-assign")).toHaveTextContent(copy.changeTariff);
   });
 
+  it("Resumen: «asignó» usa assignedByName; nunca UUID", () => {
+    mockAssignments.data = {
+      data: [
+        {
+          id: "asg-cur",
+          templateName: "Local estándar",
+          templateVersion: 3,
+          effectiveFrom: "2026-08-15",
+          effectiveTo: null,
+          isActive: true,
+          assignedBy: "66d10682-f191-4a6d-91a4-268de3fa0558",
+          assignedByName: "Sofia Ruiz",
+        },
+      ],
+      pagination: { total: 1 },
+    };
+
+    renderPanel({
+      ...noTariff,
+      status: "ready",
+      template: {
+        id: "tpl-1",
+        name: "Local estándar",
+        version: 3,
+        effectiveFrom: "2026-08-15",
+        payability: "active",
+      },
+      attentionReasons: [],
+    });
+
+    const tariffCard = screen.getByTestId("operators-panel-current-tariff");
+    expect(tariffCard).toHaveTextContent(/asignó Sofia Ruiz/);
+    expect(tariffCard).not.toHaveTextContent(/66d10682/);
+  });
+
+  it("Resumen: sin assignedByName no interpola UUID de assignedBy", () => {
+    mockAssignments.data = {
+      data: [
+        {
+          id: "asg-cur",
+          templateName: "Local estándar",
+          templateVersion: 3,
+          effectiveFrom: "2026-08-15",
+          effectiveTo: null,
+          isActive: true,
+          assignedBy: "66d10682-f191-4a6d-91a4-268de3fa0558",
+          assignedByName: null,
+        },
+      ],
+      pagination: { total: 1 },
+    };
+
+    renderPanel({
+      ...noTariff,
+      status: "ready",
+      template: {
+        id: "tpl-1",
+        name: "Local estándar",
+        version: 3,
+        effectiveFrom: "2026-08-15",
+        payability: "active",
+      },
+      attentionReasons: [],
+    });
+
+    const tariffCard = screen.getByTestId("operators-panel-current-tariff");
+    expect(tariffCard).not.toHaveTextContent(/asignó/);
+    expect(tariffCard).not.toHaveTextContent(/66d10682/);
+  });
+
   it("R2F3-3: Asignación desde usa effective_from real, no el periodo del pago", async () => {
     const user = userEvent.setup();
     mockAssignments.data = {
@@ -285,11 +355,17 @@ describe("OperatorPaymentReadinessPanel", () => {
     });
 
     await user.click(screen.getByRole("tab", { name: /Pagos/i }));
-    await user.click(screen.getByTestId("operators-payment-row-stl-1"));
+
+    const paymentRow = screen.getByTestId("operators-payment-row-stl-1");
+    const framedCard = paymentRow.closest(".rounded-xl.border.bg-card");
+    expect(framedCard).not.toBeNull();
+
+    await user.click(paymentRow);
 
     const how = screen.getByTestId("operators-payment-how-stl-1");
     expect(how).toHaveTextContent(/desde 16 ago/i);
     expect(how).not.toHaveTextContent(/desde 1 nov/i);
+    expect(screen.getByTestId("operators-payment-expand-stl-1")).toBeInTheDocument();
 
     await user.click(screen.getByTestId("operators-payment-assignment-view-stl-1"));
     expect(screen.getByTestId("operators-panel-tab-tarifas")).toBeInTheDocument();

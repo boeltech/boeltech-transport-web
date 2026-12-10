@@ -82,10 +82,12 @@ function assignedLine(assignment: TemplateAssignment): string | null {
   const when = assignment.createdAt
     ? formatPayDay(assignment.createdAt.slice(0, 10))
     : formatPayDay(assignment.effectiveFrom);
-  if (assignment.assignedBy) {
-    return copy.assignedBy(assignment.assignedBy, when);
+  const who = assignment.assignedByName?.trim();
+  if (who) {
+    return copy.assignedBy(who, when);
   }
-  if (assignment.createdAt) {
+  // Sin nombre: copy humano (fecha). Nunca interpolar UUID de `assignedBy`.
+  if (assignment.createdAt || assignment.assignedBy) {
     return copy.assignedByUnknown(when);
   }
   return null;

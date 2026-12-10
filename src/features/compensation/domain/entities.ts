@@ -197,7 +197,10 @@ export interface TemplateAssignment {
   effectiveFrom: string;
   effectiveTo?: string | null;
   isActive: boolean;
+  /** UUID de auditoría (`users.id`); no usar en copy Operate. */
   assignedBy?: string | null;
+  /** Display name del asignador (`assigned_by_name`); preferir en UI. */
+  assignedByName?: string | null;
   reason?: string | null;
   /**
    * Formó parte de alguna liquidación (cualquier estado): no se puede eliminar.
