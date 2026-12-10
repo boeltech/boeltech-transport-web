@@ -1444,7 +1444,10 @@ const ClientAddressFormRoot = forwardRef<
         </div>
 
         {showPinSection ? (
-          <div className="space-y-3 border-t border-border pt-4">
+          <div
+            data-catalog-section="map"
+            className="space-y-3 border-t border-border pt-4"
+          >
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-foreground">
                 {catalogCopy.fields.mapTitle}

@@ -36,6 +36,11 @@ export interface AddressCatalogSheetProps {
   readonly submitLabel: string;
   /** When true, primary becomes «Reintentar» (same handler). */
   readonly showRetry?: boolean;
+  /**
+   * `map`: al abrir, scroll al bloque «Punto en el mapa» (CTA «Fijar en el mapa»).
+   * Default: foco en nombre del lugar.
+   */
+  readonly autoFocusTarget?: "default" | "map";
 }
 
 /**
@@ -54,6 +59,7 @@ export function AddressCatalogSheet({
   onSubmit,
   submitLabel,
   showRetry = false,
+  autoFocusTarget = "default",
 }: AddressCatalogSheetProps) {
   const isMobile = useMediaQuery("(max-width: 1023px)");
   const primaryLabel = showRetry ? copy.retry : submitLabel;
@@ -72,6 +78,15 @@ export function AddressCatalogSheet({
           event.preventDefault();
           const root = event.currentTarget as HTMLElement | null;
           if (!root) return;
+
+          if (autoFocusTarget === "map") {
+            const mapBlock = root.querySelector<HTMLElement>(
+              '[data-catalog-section="map"]',
+            );
+            mapBlock?.scrollIntoView({ behavior: "smooth", block: "start" });
+            return;
+          }
+
           const locationName = root.querySelector<HTMLElement>("#locationName");
           if (locationName) {
             locationName.focus();

@@ -369,7 +369,10 @@ describe("ClientAddressMasterDetail", () => {
 
     render(<ClientAddressMasterDetail clientId="client-1" />);
 
-    await user.click(screen.getByRole("button", { name: copy.delete }));
+    await user.click(
+      screen.getByRole("button", { name: addressCatalogCopy.master.more }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: copy.delete }));
 
     expect(screen.getByText(copy.deleteTitle)).toBeInTheDocument();
     expect(

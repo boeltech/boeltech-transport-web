@@ -39,6 +39,11 @@ export interface ClientAddressDetailViewProps {
   readOnly?: boolean;
   /** Handler de "Editar" — el padre cambia a modo edit. */
   onEdit?: () => void;
+  /**
+   * «Fijar en el mapa» (R7). Si no se pasa, reutiliza `onEdit`.
+   * El padre puede abrir Editar con scroll al bloque del mapa.
+   */
+  onFixOnMap?: () => void;
   /** Handler de "Eliminar" — el padre abre el AlertDialog de confirmación. */
   onDelete?: () => void;
   /** Handler para marcar dirección como principal. */
@@ -59,6 +64,7 @@ export function ClientAddressDetailView({
   address,
   readOnly = false,
   onEdit,
+  onFixOnMap,
   onDelete,
   onSetPrimary,
   isPending = false,
@@ -69,6 +75,7 @@ export function ClientAddressDetailView({
   const tripReady = address.isCartaPorteReady ?? isCartaPorteReady(address);
   const hasBillingCp = Boolean(address.postalCode?.trim());
   const missingPin = showUbicacion && !hasCatalogPin(address);
+  const fixOnMap = onFixOnMap ?? onEdit;
   const locationLabels = useClientAddressLocationLabels({
     satStateCode: address.satStateCode,
     satMunicipalityCode: address.satMunicipalityCode,
@@ -203,12 +210,12 @@ export function ClientAddressDetailView({
           <AlertTitle>{catalogCopy.missingPinTitle}</AlertTitle>
           <AlertDescription className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span>{catalogCopy.missingPinBody}</span>
-            {showActions && onEdit ? (
+            {showActions && fixOnMap ? (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={onEdit}
+                onClick={fixOnMap}
                 disabled={isPending}
                 className="shrink-0"
               >

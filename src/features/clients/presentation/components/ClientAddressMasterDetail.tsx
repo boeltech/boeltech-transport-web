@@ -148,6 +148,10 @@ export function ClientAddressMasterDetail({
   const [pendingDelete, setPendingDelete] =
     useState<ClientAddressListItemEntity | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /** «Fijar en el mapa» abre Editar con scroll al bloque del mapa. */
+  const [sheetAutoFocus, setSheetAutoFocus] = useState<"default" | "map">(
+    "default",
+  );
 
   const formRef = useRef<ClientAddressFormRef>(null);
   const effectiveMode: Mode = readOnly ? "view" : mode;
@@ -207,18 +211,28 @@ export function ClientAddressMasterDetail({
   const handleStartCreate = () => {
     if (readOnly) return;
     setSaveError(null);
+    setSheetAutoFocus("default");
     setSelectedId(null);
     setMode("create");
   };
 
   const handleStartEdit = () => {
     setSaveError(null);
+    setSheetAutoFocus("default");
+    setSelectedId((prev) => prev ?? resolvedViewId);
+    setMode("edit");
+  };
+
+  const handleFixOnMap = () => {
+    setSaveError(null);
+    setSheetAutoFocus("map");
     setSelectedId((prev) => prev ?? resolvedViewId);
     setMode("edit");
   };
 
   const handleCancelForm = () => {
     setSaveError(null);
+    setSheetAutoFocus("default");
     setMode("view");
     // Si veníamos de "create" sin selección previa, intentar auto-seleccionar
     if (selectedId === null && sorted.length > 0) {
@@ -468,6 +482,9 @@ export function ClientAddressMasterDetail({
         onEdit={
           readOnly || effectiveMode !== "view" ? undefined : handleStartEdit
         }
+        onFixOnMap={
+          readOnly || effectiveMode !== "view" ? undefined : handleFixOnMap
+        }
         onDelete={
           readOnly || effectiveMode !== "view"
             ? undefined
@@ -551,6 +568,7 @@ export function ClientAddressMasterDetail({
         isPending={isPending}
         saveError={saveError}
         showRetry={Boolean(saveError)}
+        autoFocusTarget={sheetAutoFocus}
         onCancel={handleCancelForm}
         onSubmit={() => {
           void handleSubmitForm();
