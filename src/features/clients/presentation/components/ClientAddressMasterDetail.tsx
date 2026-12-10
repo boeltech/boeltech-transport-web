@@ -145,6 +145,11 @@ export function ClientAddressMasterDetail({
   // ── Estado del master-detail ─────────────────────────────────────────────
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("view");
+  /**
+   * true mientras el Sheet anima el cierre: `mode` sigue create/edit (sin parpadeo)
+   * y `open` ya es false.
+   */
+  const [sheetClosing, setSheetClosing] = useState(false);
   const [pendingDelete, setPendingDelete] =
     useState<ClientAddressListItemEntity | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -154,6 +159,8 @@ export function ClientAddressMasterDetail({
   );
 
   const formRef = useRef<ClientAddressFormRef>(null);
+  /** Evita que el mouseup del CTA de apertura cierre el Sheet en el mismo gesto. */
+  const ignoreSheetDismissRef = useRef(false);
   const effectiveMode: Mode = readOnly ? "view" : mode;
 
   /**
@@ -169,8 +176,8 @@ export function ClientAddressMasterDetail({
     return sorted[0].id;
   }, [sorted, selectedId]);
 
+  /** En create se conserva el detalle de detrás (no cortar el fetch). */
   const detailFetchId = useMemo(() => {
-    if (effectiveMode === "create") return undefined;
     if (effectiveMode === "edit") return selectedId ?? resolvedViewId ?? undefined;
     return resolvedViewId ?? undefined;
   }, [effectiveMode, selectedId, resolvedViewId]);
@@ -205,36 +212,56 @@ export function ClientAddressMasterDetail({
   // ── Handlers ─────────────────────────────────────────────────────────────
   const handleSelect = (id: string) => {
     setSelectedId(id);
+    setSheetClosing(false);
     setMode("view");
+  };
+
+  const openSheet = (nextMode: "create" | "edit") => {
+    ignoreSheetDismissRef.current = true;
+    setSheetClosing(false);
+    setMode(nextMode);
+    window.setTimeout(() => {
+      ignoreSheetDismissRef.current = false;
+    }, 400);
+  };
+
+  const requestCloseSheet = () => {
+    ignoreSheetDismissRef.current = false;
+    setSheetClosing(true);
   };
 
   const handleStartCreate = () => {
     if (readOnly) return;
     setSaveError(null);
     setSheetAutoFocus("default");
-    setSelectedId(null);
-    setMode("create");
+    // Conservar selectedId: el detalle de detrás no debe vaciarse.
+    openSheet("create");
   };
 
   const handleStartEdit = () => {
     setSaveError(null);
     setSheetAutoFocus("default");
     setSelectedId((prev) => prev ?? resolvedViewId);
-    setMode("edit");
+    openSheet("edit");
   };
 
   const handleFixOnMap = () => {
     setSaveError(null);
     setSheetAutoFocus("map");
     setSelectedId((prev) => prev ?? resolvedViewId);
-    setMode("edit");
+    openSheet("edit");
   };
 
+  /** Solo cierra el Sheet; el modo se resetea en onExitComplete. */
   const handleCancelForm = () => {
+    requestCloseSheet();
+  };
+
+  const handleSheetExitComplete = () => {
     setSaveError(null);
     setSheetAutoFocus("default");
+    setSheetClosing(false);
     setMode("view");
-    // Si veníamos de "create" sin selección previa, intentar auto-seleccionar
     if (selectedId === null && sorted.length > 0) {
       setSelectedId(sorted[0].id);
     }
@@ -243,7 +270,8 @@ export function ClientAddressMasterDetail({
   const handleOpenRegisteredDuplicate = (addressId: string) => {
     setSaveError(null);
     setSelectedId(addressId);
-    setMode("view");
+    requestCloseSheet();
+    // mode → view en onExitComplete (evita parpadeo del encabezado al cerrar).
   };
 
   const handleSubmitForm = async () => {
@@ -289,10 +317,10 @@ export function ClientAddressMasterDetail({
           }),
         });
         setSaveError(null);
-        setMode("view");
         if (created && "id" in created && typeof created.id === "string") {
           setSelectedId(created.id);
         }
+        requestCloseSheet();
       } else if (mode === "edit") {
         const addressId = selectedId ?? resolvedViewId;
         if (!addressId) return;
@@ -304,7 +332,7 @@ export function ClientAddressMasterDetail({
           }),
         });
         setSaveError(null);
-        setMode("view");
+        requestCloseSheet();
       }
     } catch (error) {
       applyMutationError(
@@ -422,6 +450,15 @@ export function ClientAddressMasterDetail({
       specialInstructions: a.specialInstructions ?? "",
     };
   }, [effectiveMode, selectedAddressFull]);
+
+  const sheetOpen =
+    !readOnly &&
+    !sheetClosing &&
+    (effectiveMode === "create" ||
+      (effectiveMode === "edit" &&
+        Boolean(selectedId ?? resolvedViewId) &&
+        !showDetailUnavailable &&
+        Boolean(editFormDefaults)));
 
   const listContent = (
     <>
@@ -541,17 +578,12 @@ export function ClientAddressMasterDetail({
       />
 
       <AddressCatalogSheet
-        open={
-          !readOnly &&
-          (effectiveMode === "create" ||
-            (effectiveMode === "edit" &&
-              Boolean(selectedId ?? resolvedViewId) &&
-              !showDetailUnavailable &&
-              Boolean(editFormDefaults)))
-        }
+        open={sheetOpen}
         onOpenChange={(open) => {
-          if (!open) handleCancelForm();
+          if (open || ignoreSheetDismissRef.current) return;
+          requestCloseSheet();
         }}
+        onExitComplete={handleSheetExitComplete}
         contextLine={catalogSheetCopy.contextClient(
           clientName?.trim() || copy.masterTitle,
         )}

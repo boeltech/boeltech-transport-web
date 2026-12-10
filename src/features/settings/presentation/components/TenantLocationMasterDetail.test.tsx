@@ -55,7 +55,13 @@ const locationsQueryState = vi.hoisted(() => ({
   refetch: vi.fn(),
 }));
 
+vi.mock("@shared/hooks", () => ({
+  useMediaQuery: () => false,
+  useToast: () => ({ toast: vi.fn() }),
+}));
+
 vi.mock("../../application/hooks/useTenantLocations", () => ({
+
   useTenantLocations: () => ({
     data: locationsQueryState.data,
     isLoading: locationsQueryState.isLoading,
@@ -202,5 +208,62 @@ describe("TenantLocationMasterDetail", () => {
       "data-street",
       "Av Carlos Lazo",
     );
+  });
+
+  it("al Abrir Agregar con selección, conserva el detalle y no parpadea a Editar al Cancelar", async () => {
+    const user = userEvent.setup();
+    render(<TenantLocationMasterDetail />);
+
+    expect(
+      screen.getByText("Almacén Tecnológico de Monterrey, Santa Fé"),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: tenantLocationsCopy.list.add }),
+    );
+
+    expect(
+      await screen.findByTestId("tenant-location-form"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Almacén Tecnológico de Monterrey, Santa Fé"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: addressCatalogCopy.sheet.createTitleTenant,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", {
+        name: addressCatalogCopy.sheet.editTitleTenant,
+      }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: addressCatalogCopy.sheet.cancel,
+      }),
+    );
+
+    expect(
+      screen.queryByRole("heading", {
+        name: addressCatalogCopy.sheet.editTitleTenant,
+      }),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector("[aria-busy='true']")).toBeNull();
+
+    await waitFor(
+      () => {
+        expect(
+          screen.queryByRole("heading", {
+            name: addressCatalogCopy.sheet.createTitleTenant,
+          }),
+        ).not.toBeInTheDocument();
+      },
+      { timeout: 1000 },
+    );
+    expect(
+      screen.getByText("Almacén Tecnológico de Monterrey, Santa Fé"),
+    ).toBeInTheDocument();
   });
 });

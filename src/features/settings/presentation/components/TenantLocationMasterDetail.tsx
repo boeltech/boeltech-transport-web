@@ -157,6 +157,11 @@ export function TenantLocationMasterDetail() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("view");
+  /**
+   * true mientras el Sheet anima el cierre: `mode` sigue create/edit (sin parpadeo)
+   * y `open` ya es false.
+   */
+  const [sheetClosing, setSheetClosing] = useState(false);
   const [pendingDelete, setPendingDelete] =
     useState<ClientAddressListItem | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -164,6 +169,8 @@ export function TenantLocationMasterDetail() {
     "default",
   );
   const formRef = useRef<ClientAddressFormRef>(null);
+  /** Evita que el mouseup del CTA de apertura cierre el Sheet en el mismo gesto. */
+  const ignoreSheetDismissRef = useRef(false);
 
   const resolvedViewId = useMemo(() => {
     if (sorted.length === 0) return null;
@@ -173,8 +180,8 @@ export function TenantLocationMasterDetail() {
     return sorted[0].id;
   }, [sorted, selectedId]);
 
+  /** En create se conserva el detalle de detrás (no cortar el fetch). */
   const detailFetchId = useMemo(() => {
-    if (mode === "create") return undefined;
     if (mode === "edit") return selectedId ?? resolvedViewId ?? undefined;
     return resolvedViewId ?? undefined;
   }, [mode, selectedId, resolvedViewId]);
@@ -196,6 +203,13 @@ export function TenantLocationMasterDetail() {
     return addressToFormData(detailQuery.data);
   }, [mode, detailQuery.data]);
 
+  const sheetOpen =
+    !sheetClosing &&
+    (mode === "create" ||
+      (mode === "edit" &&
+        Boolean(selectedId ?? resolvedViewId) &&
+        !showDetailUnavailable));
+
   const duplicateCandidates = useMemo(() => {
     const exclude = mode === "edit" ? (selectedId ?? resolvedViewId) : null;
     return sorted
@@ -210,20 +224,41 @@ export function TenantLocationMasterDetail() {
 
   const handleSelect = (id: string) => {
     setSelectedId(id);
+    setSheetClosing(false);
     setMode("view");
     setSaveError(null);
+  };
+
+  const openSheet = (nextMode: "create" | "edit") => {
+    ignoreSheetDismissRef.current = true;
+    setSheetClosing(false);
+    setMode(nextMode);
+    window.setTimeout(() => {
+      ignoreSheetDismissRef.current = false;
+    }, 400);
+  };
+
+  const requestCloseSheet = () => {
+    ignoreSheetDismissRef.current = false;
+    setSheetClosing(true);
   };
 
   const handleCreate = () => {
     setSaveError(null);
     setSheetAutoFocus("default");
-    setSelectedId(null);
-    setMode("create");
+    // Conservar selectedId: el detalle de detrás no debe vaciarse.
+    openSheet("create");
   };
 
+  /** Solo cierra el Sheet; el modo se resetea en onExitComplete. */
   const handleCancelForm = () => {
+    requestCloseSheet();
+  };
+
+  const handleSheetExitComplete = () => {
     setSaveError(null);
     setSheetAutoFocus("default");
+    setSheetClosing(false);
     setMode("view");
     if (selectedId === null && sorted.length > 0) {
       setSelectedId(sorted[0].id);
@@ -234,21 +269,22 @@ export function TenantLocationMasterDetail() {
     setSaveError(null);
     setSheetAutoFocus("default");
     setSelectedId((prev) => prev ?? resolvedViewId);
-    setMode("edit");
+    openSheet("edit");
   };
 
   const handleFixOnMap = () => {
     setSaveError(null);
     setSheetAutoFocus("map");
     setSelectedId((prev) => prev ?? resolvedViewId);
-    setMode("edit");
+    openSheet("edit");
   };
 
   const handleOpenRegisteredDuplicate = (addressId: string) => {
     setSaveError(null);
     setSheetAutoFocus("default");
     setSelectedId(addressId);
-    setMode("view");
+    requestCloseSheet();
+    // mode → view en onExitComplete (evita parpadeo del encabezado al cerrar).
   };
 
   const handleSubmitForm = async () => {
@@ -303,7 +339,7 @@ export function TenantLocationMasterDetail() {
         );
         setSaveError(null);
         setSelectedId(created.id);
-        setMode("view");
+        requestCloseSheet();
         return;
       }
 
@@ -314,7 +350,7 @@ export function TenantLocationMasterDetail() {
         data: tenantLocationFormDataToUpdateDto(asTenant),
       });
       setSaveError(null);
-      setMode("view");
+      requestCloseSheet();
     } catch (error) {
       applyMutationError(
         error instanceof Error
@@ -472,15 +508,13 @@ export function TenantLocationMasterDetail() {
       />
 
       <AddressCatalogSheet
-        open={
-          mode === "create" ||
-          (mode === "edit" &&
-            Boolean(selectedId ?? resolvedViewId) &&
-            !showDetailUnavailable)
-        }
+        open={sheetOpen}
         onOpenChange={(open) => {
-          if (!open) handleCancelForm();
+          if (open) return;
+          if (ignoreSheetDismissRef.current) return;
+          requestCloseSheet();
         }}
+        onExitComplete={handleSheetExitComplete}
         contextLine={catalogSheet.contextTenant}
         title={
           mode === "create"

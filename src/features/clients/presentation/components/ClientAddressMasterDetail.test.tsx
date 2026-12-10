@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { forwardRef, useImperativeHandle } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import type { ClientAddress, ClientAddressListItem } from "../../domain";
@@ -113,7 +113,15 @@ vi.mock("@shared/hooks", () => ({
 
 vi.mock("../../application", () => ({
   useClientAddresses: () => addressesQuery,
-  useClientAddress: () => addressDetailQuery,
+  useClientAddress: (_clientId: string, addressId?: string) =>
+    addressId
+      ? addressDetailQuery
+      : {
+          data: undefined,
+          isLoading: false,
+          isError: false,
+          refetch: refetchDetail,
+        },
   useCreateClientAddress: () => ({
     mutate: createMutate,
     mutateAsync: (...args: unknown[]) => {
@@ -379,5 +387,57 @@ describe("ClientAddressMasterDetail", () => {
       screen.getByText(copy.deleteDescription("Bodega Norte")),
     ).toBeInTheDocument();
     expect(screen.queryByText(/permanentemente/i)).not.toBeInTheDocument();
+  });
+
+  it("al abrir Nueva con selección, conserva el detalle y no parpadea a Editar al Cancelar", async () => {
+    const user = userEvent.setup();
+    addressesQuery = {
+      data: [listItem],
+      isLoading: false,
+      isError: false,
+      refetch: refetchAddresses,
+    };
+    addressDetailQuery = {
+      data: detail,
+      isLoading: false,
+      isError: false,
+      refetch: refetchDetail,
+    };
+
+    render(<ClientAddressMasterDetail clientId="client-1" />);
+
+    expect(screen.getByText(/Av Industrial/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: copy.newAddress }));
+
+    expect(
+      await screen.findByTestId("client-address-form-stub"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Av Industrial/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: catalogSheet.createTitle }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: catalogSheet.editTitle }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: catalogSheet.cancel }),
+    );
+
+    expect(
+      screen.queryByRole("heading", { name: catalogSheet.editTitle }),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector("[aria-busy='true']")).toBeNull();
+
+    await waitFor(
+      () => {
+        expect(
+          screen.queryByRole("heading", { name: catalogSheet.createTitle }),
+        ).not.toBeInTheDocument();
+      },
+      { timeout: 1000 },
+    );
+    expect(screen.getByText(/Av Industrial/)).toBeInTheDocument();
   });
 });

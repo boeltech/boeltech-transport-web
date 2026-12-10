@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type AnimationEvent, type ReactNode } from "react";
 import { CircleAlert, Loader2 } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
@@ -17,6 +17,9 @@ import { cn } from "@shared/lib/utils/cn";
 import { addressCatalogCopy } from "../../copy/addressCatalogCopy";
 
 const copy = addressCatalogCopy.sheet;
+
+/** Paridad con `data-[state=closed]:duration-300` del Sheet del DS. */
+const SHEET_EXIT_MS = 350;
 
 /** Ancho canónico denso lugar (paridad TripStopSearchConfirmSheet / LocationSheet). */
 export const ADDRESS_CATALOG_SHEET_CONTENT_CLASS =
@@ -42,6 +45,11 @@ export interface AddressCatalogSheetProps {
    * Default: foco en nombre del lugar.
    */
   readonly autoFocusTarget?: "default" | "map";
+  /**
+   * Tras cerrar (animación o fallback). Sirve para resetear modo create/edit
+   * sin parpadear el encabezado mientras el panel aún se desliza.
+   */
+  readonly onExitComplete?: () => void;
 }
 
 /**
@@ -62,10 +70,48 @@ export function AddressCatalogSheet({
   submitLabel,
   showRetry = false,
   autoFocusTarget = "default",
+  onExitComplete,
 }: AddressCatalogSheetProps) {
   const isMobile = useMediaQuery("(max-width: 1023px)");
   const primaryLabel = showRetry ? copy.retry : submitLabel;
   const errorTitle = saveErrorTitle ?? copy.saveErrorTitle;
+  const exitSentRef = useRef(false);
+  const wasOpenRef = useRef(false);
+  const onExitCompleteRef = useRef(onExitComplete);
+
+  useEffect(() => {
+    onExitCompleteRef.current = onExitComplete;
+  }, [onExitComplete]);
+
+  useEffect(() => {
+    if (open) {
+      wasOpenRef.current = true;
+      exitSentRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) return;
+    // jsdom / reduced-motion: puede no disparar animationend.
+    const timer = window.setTimeout(() => {
+      if (exitSentRef.current) return;
+      exitSentRef.current = true;
+      onExitCompleteRef.current?.();
+    }, SHEET_EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  const notifyExitComplete = () => {
+    if (exitSentRef.current) return;
+    exitSentRef.current = true;
+    onExitCompleteRef.current?.();
+  };
+
+  const handleContentAnimationEnd = (
+    event: AnimationEvent<HTMLDivElement>,
+  ) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.currentTarget.getAttribute("data-state") !== "closed") return;
+    notifyExitComplete();
+  };
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -77,6 +123,9 @@ export function AddressCatalogSheet({
           isMobile ? "h-[92vh] max-h-[92vh]" : "h-full",
         )}
         onFocusOutside={(event) => event.preventDefault()}
+        onPointerDownOutside={(event) => event.preventDefault()}
+        onInteractOutside={(event) => event.preventDefault()}
+        onAnimationEnd={handleContentAnimationEnd}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           const root = event.currentTarget as HTMLElement | null;
