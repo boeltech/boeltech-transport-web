@@ -237,6 +237,10 @@ interface AddressStreetFieldsProps<T extends FieldValues> {
    * cálculo de distancias y trazabilidad). SoT: `matriz-reglas-cp31-por-capas.md`
    * y `@boeltech/cfdi-domain/validadores/address-form-profiles`. */
   requireCoordinates: boolean;
+  /** `two-column`: Calle+ext · Referencia+int (artboard catálogo). */
+  layout: AddressInputLayout;
+  /** CP / números en mono (catálogo). */
+  monoNumeric?: boolean;
 }
 
 /** Campos domicilio: aislados del bloque postal para reducir coste por tecla en calle. */
@@ -248,8 +252,12 @@ function AddressInputStreetFieldsInner<T extends FieldValues>({
   showLatLng,
   requireStreetFields,
   requireCoordinates,
+  layout,
+  monoNumeric = false,
 }: AddressStreetFieldsProps<T>) {
   const coordinatesDisabled = disableCoordinates ?? disabled;
+  const twoColumn = layout === "two-column";
+  const monoClass = monoNumeric ? "font-mono tabular-nums" : undefined;
   const streetField = useController({
     control,
     name: getFieldPath(namePrefix, "street") as Path<T>,
@@ -276,7 +284,12 @@ function AddressInputStreetFieldsInner<T extends FieldValues>({
   });
   return (
     <div className="contents">
-      <div className="space-y-2 sm:col-span-2 lg:col-span-2">
+      <div
+        className={cn(
+          "space-y-2",
+          twoColumn ? null : "sm:col-span-2 lg:col-span-2",
+        )}
+      >
         <Label htmlFor={`${namePrefix}-street`}>
           Calle {requireStreetFields ? "*" : ""}
         </Label>
@@ -303,6 +316,7 @@ function AddressInputStreetFieldsInner<T extends FieldValues>({
         </Label>
         <Input
           id={`${namePrefix}-ext-number`}
+          className={monoClass}
           value={String(exteriorField.field.value ?? "")}
           onChange={(event) => exteriorField.field.onChange(event.target.value)}
           disabled={disabled}
@@ -318,25 +332,59 @@ function AddressInputStreetFieldsInner<T extends FieldValues>({
         />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor={`${namePrefix}-int-number`}>Número interior</Label>
-        <Input
-          id={`${namePrefix}-int-number`}
-          value={String(interiorField.field.value ?? "")}
-          onChange={(event) => interiorField.field.onChange(event.target.value)}
-          disabled={disabled}
-        />
-      </div>
-
-      <div className="space-y-2 sm:col-span-2 lg:col-span-3">
-        <Label htmlFor={`${namePrefix}-reference`}>Referencia</Label>
-        <Input
-          id={`${namePrefix}-reference`}
-          value={String(referenceField.field.value ?? "")}
-          onChange={(event) => referenceField.field.onChange(event.target.value)}
-          disabled={disabled}
-        />
-      </div>
+      {twoColumn ? (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor={`${namePrefix}-reference`}>Referencia</Label>
+            <Input
+              id={`${namePrefix}-reference`}
+              value={String(referenceField.field.value ?? "")}
+              onChange={(event) =>
+                referenceField.field.onChange(event.target.value)
+              }
+              disabled={disabled}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`${namePrefix}-int-number`}>Número interior</Label>
+            <Input
+              id={`${namePrefix}-int-number`}
+              className={monoClass}
+              value={String(interiorField.field.value ?? "")}
+              onChange={(event) =>
+                interiorField.field.onChange(event.target.value)
+              }
+              disabled={disabled}
+            />
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor={`${namePrefix}-int-number`}>Número interior</Label>
+            <Input
+              id={`${namePrefix}-int-number`}
+              className={monoClass}
+              value={String(interiorField.field.value ?? "")}
+              onChange={(event) =>
+                interiorField.field.onChange(event.target.value)
+              }
+              disabled={disabled}
+            />
+          </div>
+          <div className="space-y-2 sm:col-span-2 lg:col-span-3">
+            <Label htmlFor={`${namePrefix}-reference`}>Referencia</Label>
+            <Input
+              id={`${namePrefix}-reference`}
+              value={String(referenceField.field.value ?? "")}
+              onChange={(event) =>
+                referenceField.field.onChange(event.target.value)
+              }
+              disabled={disabled}
+            />
+          </div>
+        </>
+      )}
 
       {showLatLng ? (
         <>
@@ -355,6 +403,7 @@ function AddressInputStreetFieldsInner<T extends FieldValues>({
               step="any"
               min={-90}
               max={90}
+              className={monoClass}
               value={String(latitudeField.field.value ?? "")}
               onChange={(event) => {
                 const value = event.target.value.trim();
@@ -396,6 +445,7 @@ function AddressInputStreetFieldsInner<T extends FieldValues>({
               step="any"
               min={-180}
               max={180}
+              className={monoClass}
               value={String(longitudeField.field.value ?? "")}
               onChange={(event) => {
                 const value = event.target.value.trim();
@@ -712,6 +762,9 @@ function AddressInputRoot<TFieldValues extends FieldValues = FieldValues>(
           </Label>
           <Input
             id={`${props.namePrefix}-postal-code`}
+            className={
+              embedded ? "bg-background font-mono tabular-nums" : undefined
+            }
             value={String(postalCodeField.field.value ?? "")}
             onChange={(event) => {
               const numericValue = event.target.value.replace(/\D/g, "").slice(0, 5);
@@ -765,7 +818,7 @@ function AddressInputRoot<TFieldValues extends FieldValues = FieldValues>(
             onValueChange={countryField.field.onChange}
             disabled={disabled}
           >
-            <SelectTrigger>
+            <SelectTrigger className={embedded ? "bg-background" : undefined}>
               <SelectValue placeholder="Selecciona país" />
             </SelectTrigger>
             <SelectContent>
@@ -796,6 +849,7 @@ function AddressInputRoot<TFieldValues extends FieldValues = FieldValues>(
           >
             <SelectTrigger
               id={`${props.namePrefix}-state`}
+              className={embedded ? "bg-background" : undefined}
               error={Boolean(stateField.fieldState.error)}
               {...getFieldErrorAriaProps(
                 `${props.namePrefix}-state`,
@@ -844,6 +898,7 @@ function AddressInputRoot<TFieldValues extends FieldValues = FieldValues>(
           >
             <SelectTrigger
               id={`${props.namePrefix}-municipality`}
+              className={embedded ? "bg-background" : undefined}
               error={Boolean(municipalityField.fieldState.error)}
               {...getFieldErrorAriaProps(
                 `${props.namePrefix}-municipality`,
@@ -914,6 +969,8 @@ function AddressInputRoot<TFieldValues extends FieldValues = FieldValues>(
           showLatLng={showLatLng}
           requireStreetFields={requireStreetFields}
           requireCoordinates={profileUx.requireCoordinates}
+          layout={layout}
+          monoNumeric={embedded}
         />
       </div>
 

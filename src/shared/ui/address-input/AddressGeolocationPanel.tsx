@@ -100,6 +100,13 @@ export interface AddressGeolocationPanelProps {
 readonly confirmationMode?: boolean;
   /** Ubicación requerida: mapa siempre visible + chip «Ubicar automáticamente» (D6/D7). */
   readonly required?: boolean;
+  /**
+   * Oculta el badge de estado del panel (p. ej. catálogo: el chip vive junto al título).
+   * Default false — Viajes y otros contextos siguen igual.
+   */
+  readonly hideStatusBadge?: boolean;
+  /** Borde destructivo en el mapa (error de lat/lng en catálogo). */
+  readonly mapError?: boolean;
 }
 
 function buildGeocodingCandidateValue(
@@ -218,6 +225,8 @@ export function AddressGeolocationPanel({
   density = "comfortable",
   confirmationMode = false,
   required = false,
+  hideStatusBadge = false,
+  mapError = false,
 }: AddressGeolocationPanelProps) {
   const mapAndCoordsDisabled = coordinatesDisabled ?? disabled;
   const segmentDistanceDisabled = distanceDisabled ?? disabled;
@@ -288,7 +297,8 @@ export function AddressGeolocationPanel({
   });
 
   // D3: no liderar con «Sin ubicación…» en vacío opcional.
-  const showStatusBadge = mapAlwaysVisible || uxStatus !== "empty";
+  const showStatusBadge =
+    !hideStatusBadge && (mapAlwaysVisible || uxStatus !== "empty");
 
   const panelInstruction = resolvePanelInstruction({
     confirmationMode,
@@ -492,7 +502,9 @@ export function AddressGeolocationPanel({
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              variant={hasCoordinates ? "outline" : "default"}
+              variant={
+                confirmationMode || hasCoordinates ? "outline" : "default"
+              }
               onClick={() => void handleSearch()}
               disabled={mapAndCoordsDisabled || isGeocoding}
             >
@@ -607,6 +619,7 @@ export function AddressGeolocationPanel({
                 }
               }}
               markerTooltip={markerTooltip}
+              className={mapError ? "border-destructive" : undefined}
             />
           ) : (
             <Alert variant="info">

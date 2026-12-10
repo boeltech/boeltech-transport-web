@@ -6,10 +6,12 @@ import { ApiError } from "@shared/api/interceptors/error-handler";
 import type { ClientAddress, ClientAddressListItem } from "../../domain";
 import type { ClientAddressFormData } from "../validation/clientAddressSchema";
 import { clientDetailCopy } from "../copy/clientDetailCopy";
+import { addressCatalogCopy } from "../copy/addressCatalogCopy";
 import { ClientAddressMasterDetail } from "./ClientAddressMasterDetail";
 import type { ClientAddressFormRef } from "./ClientAddressForm";
 
 const copy = clientDetailCopy.address;
+const catalogSheet = addressCatalogCopy.sheet;
 
 const refetchAddresses = vi.fn();
 const refetchDetail = vi.fn();
@@ -114,12 +116,20 @@ vi.mock("../../application", () => ({
   useClientAddress: () => addressDetailQuery,
   useCreateClientAddress: () => ({
     mutate: createMutate,
+    mutateAsync: (...args: unknown[]) => {
+      createMutate(...args);
+      return Promise.resolve({ id: "addr-new" });
+    },
     get isPending() {
       return createPending;
     },
   }),
   useUpdateClientAddress: () => ({
     mutate: updateMutate,
+    mutateAsync: (...args: unknown[]) => {
+      updateMutate(...args);
+      return Promise.resolve(undefined);
+    },
     isPending: false,
   }),
   useSetPrimaryClientAddress: () => ({
@@ -299,7 +309,9 @@ describe("ClientAddressMasterDetail", () => {
     await user.click(screen.getByRole("button", { name: copy.emptyCta }));
     expect(screen.getByTestId("client-address-form-stub")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: copy.createSubmit }));
+    await user.click(
+      screen.getByRole("button", { name: catalogSheet.saveCreate }),
+    );
 
     expect(triggerValidation).toHaveBeenCalled();
     expect(getValues).toHaveBeenCalled();
@@ -312,25 +324,28 @@ describe("ClientAddressMasterDetail", () => {
           addressType: "shipping",
         }),
       }),
-      expect.any(Object),
     );
   });
 
   it("maps API validation errors onto the form on create failure", async () => {
     const user = userEvent.setup();
+    const apiError = new ApiError(
+      "Validación",
+      422,
+      "VALIDATION_ERROR",
+      undefined,
+      [{ field: "postal_code", message: "Código postal inválido", label: "CP" }],
+    );
+    createMutate.mockImplementationOnce(() => {
+      throw apiError;
+    });
+
     render(<ClientAddressMasterDetail clientId="client-1" />);
 
     await user.click(screen.getByRole("button", { name: copy.emptyCta }));
-    await user.click(screen.getByRole("button", { name: copy.createSubmit }));
-
-    const mutateOptions = createMutate.mock.calls[0]?.[1] as {
-      onError?: (error: Error) => void;
-    };
-    const apiError = new ApiError("Validación", 422, "VALIDATION_ERROR", undefined, [
-      { field: "postal_code", message: "Código postal inválido", label: "CP" },
-    ]);
-
-    mutateOptions.onError?.(apiError);
+    await user.click(
+      screen.getByRole("button", { name: catalogSheet.saveCreate }),
+    );
 
     expect(applyApiValidationErrors).toHaveBeenCalledWith([
       { field: "postal_code", message: "Código postal inválido" },

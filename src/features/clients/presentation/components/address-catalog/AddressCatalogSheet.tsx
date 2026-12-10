@@ -64,9 +64,24 @@ export function AddressCatalogSheet({
         side={isMobile ? "bottom" : "right"}
         className={cn(
           ADDRESS_CATALOG_SHEET_CONTENT_CLASS,
+          "bg-card",
           isMobile ? "h-[92vh] max-h-[92vh]" : "h-full",
         )}
         onFocusOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          const root = event.currentTarget as HTMLElement | null;
+          if (!root) return;
+          const locationName = root.querySelector<HTMLElement>("#locationName");
+          if (locationName) {
+            locationName.focus();
+            return;
+          }
+          const selectedRadio = root.querySelector<HTMLElement>(
+            'input[type="radio"]:checked',
+          );
+          selectedRadio?.focus();
+        }}
       >
         <SheetHeader className="space-y-1 border-b px-5 py-4 text-left">
           {contextLine ? (
@@ -97,7 +112,7 @@ export function AddressCatalogSheet({
           {children}
         </div>
 
-        <SheetFooter className="flex-row justify-end gap-2 border-t bg-background px-5 py-4 sm:space-x-0">
+        <SheetFooter className="flex-row justify-end gap-2 border-t bg-card px-5 py-4 sm:space-x-0">
           <Button
             type="button"
             variant="outline"

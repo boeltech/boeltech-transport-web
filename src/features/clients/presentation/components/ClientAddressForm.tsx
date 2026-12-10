@@ -487,36 +487,74 @@ const ClientAddressFormRoot = forwardRef<
     formState: { errors, isValid },
   } = form;
 
-  const validationMessages = collectFieldErrorMessages(errors);
+  const validationMessages = useMemo(() => {
+    const raw = collectFieldErrorMessages(errors);
+    if (!isCatalogLayout) return raw;
+    const coordMsg = catalogCopy.fields.coordinatesRequired;
+    const coordSummary = catalogCopy.fields.coordinatesRequiredSummary;
+    return raw.map((msg) => (msg === coordMsg ? coordSummary : msg));
+  }, [
+    catalogCopy.fields.coordinatesRequired,
+    catalogCopy.fields.coordinatesRequiredSummary,
+    errors,
+    isCatalogLayout,
+  ]);
   const shouldShowValidationSummary = showValidationSummary && !isValid;
+  const validationSummaryRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!shouldShowValidationSummary || !isCatalogLayout) return;
+    validationSummaryRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
+  }, [isCatalogLayout, shouldShowValidationSummary, validationMessages]);
 
   const applySatFieldErrors = useCallback(
     (fieldErrors: Record<string, string>) => {
       const satKeys = Object.keys(fieldErrors).filter(Boolean);
-      if (satKeys.length > 0) {
-        clearErrors(satKeys as (keyof ClientAddressFormData)[]);
-        for (const [key, message] of Object.entries(fieldErrors)) {
-          if (!key || !message) continue;
-          const remapped =
-            isCatalogLayout &&
-            (key === "latitude" || key === "longitude") &&
-            (message.includes("COORDINATES_REQUIRED") ||
-              /coordenad|mapa|ubicaci/i.test(message))
-              ? catalogCopy.fields.coordinatesRequired
-              : message;
-          setError(key as keyof ClientAddressFormData, {
+      if (satKeys.length === 0) return;
+
+      clearErrors(satKeys as (keyof ClientAddressFormData)[]);
+
+      let firstFocusKey: keyof ClientAddressFormData | null = null;
+      let wroteCoordinateError = false;
+
+      for (const [key, message] of Object.entries(fieldErrors)) {
+        if (!key || !message) continue;
+
+        if (isCatalogLayout && (key === "latitude" || key === "longitude")) {
+          if (wroteCoordinateError) continue;
+          setError("latitude", {
             type: "sat",
-            message: remapped,
+            message: catalogCopy.fields.coordinatesRequired,
           });
+          wroteCoordinateError = true;
+          if (!firstFocusKey) firstFocusKey = "latitude";
+          continue;
         }
-        setShowValidationSummary(true);
-        const firstKey = satKeys[0];
-        if (firstKey) {
-          void setFocus(firstKey as keyof ClientAddressFormData);
+
+        setError(key as keyof ClientAddressFormData, {
+          type: "sat",
+          message,
+        });
+        if (!firstFocusKey) {
+          firstFocusKey = key as keyof ClientAddressFormData;
         }
       }
+
+      setShowValidationSummary(true);
+      if (firstFocusKey) {
+        void setFocus(firstFocusKey);
+      }
     },
-    [catalogCopy.fields.coordinatesRequired, clearErrors, isCatalogLayout, setError, setFocus],
+    [
+      catalogCopy.fields.coordinatesRequired,
+      clearErrors,
+      isCatalogLayout,
+      setError,
+      setFocus,
+    ],
   );
 
   const applyApiValidationErrors = useCallback(
@@ -1153,11 +1191,21 @@ const ClientAddressFormRoot = forwardRef<
       postal_code: formValues.postalCode,
     });
 
-    const catalogTypeOptions = typeOptions.map((type) => ({
-      value: type,
-      title: catalogTypeTitle(type, catalogScope),
-      hint: catalogTypeHint(type, catalogScope),
-    }));
+    const catalogTypeOrder = [
+      "shipping",
+      "pickup",
+      "warehouse",
+      "billing",
+      "office",
+      "other",
+    ] as const satisfies readonly ClientAddressTypeValue[];
+    const catalogTypeOptions = catalogTypeOrder
+      .filter((type) => typeOptions.includes(type))
+      .map((type) => ({
+        value: type,
+        title: catalogTypeTitle(type, catalogScope),
+        hint: catalogTypeHint(type, catalogScope),
+      }));
 
     const draftDuplicate: DuplicateCandidate = {
       postalCode: formValues.postalCode ?? null,
@@ -1302,10 +1350,12 @@ const ClientAddressFormRoot = forwardRef<
         noValidate
       >
         {shouldShowValidationSummary ? (
-          <FormValidationSummary
-            messages={validationMessages}
-            title={catalogCopy.validation.summaryTitle}
-          />
+          <div ref={validationSummaryRef}>
+            <FormValidationSummary
+              messages={validationMessages}
+              title={catalogCopy.validation.summaryTitle}
+            />
+          </div>
         ) : null}
 
         <Controller
@@ -1332,6 +1382,7 @@ const ClientAddressFormRoot = forwardRef<
           </Label>
           <Input
             id="locationName"
+            className="bg-background"
             placeholder={catalogCopy.fields.locationNamePlaceholder}
             disabled={disabled}
             error={Boolean(errors.locationName)}
@@ -1379,7 +1430,8 @@ const ClientAddressFormRoot = forwardRef<
             control={control}
             setValue={setValue}
             namePrefix=""
-            layout="compact"
+            layout="two-column"
+            embedded
             showLatLng={false}
             showPrimaryToggle={false}
             hideInformativeAlerts
@@ -1427,7 +1479,10 @@ const ClientAddressFormRoot = forwardRef<
               required={pinRequired}
               geolocationRequired={pinRequired}
               hint={pinRequired ? catalogCopy.fields.mapRequiredHint : null}
+              hintPlacement="below"
               density="compact"
+              confirmationMode
+              hideStatusBadge
             />
           </div>
         ) : null}

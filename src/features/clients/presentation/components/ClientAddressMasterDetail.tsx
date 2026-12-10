@@ -486,13 +486,6 @@ export function ClientAddressMasterDetail({
         <div className="grid gap-4 rounded-md border bg-muted/30 p-2 md:grid-cols-[280px_1fr] md:items-stretch md:gap-0">
           {/* ─── Master: lista compacta ──────────────────────────────────── */}
           <div className="flex flex-col gap-1.5 md:max-h-[640px] md:overflow-y-auto md:border-r md:p-2">
-            {effectiveMode === "create" && !readOnly ? (
-              <div className="rounded-md border-2 border-dashed border-primary/40 bg-primary/5 p-3 text-xs text-primary">
-                <p className="font-medium">{copy.creatingHintTitle}</p>
-                <p className="text-primary/70">{copy.creatingHintBody}</p>
-              </div>
-            ) : null}
-
             {(
               [
                 ["fiscal", grouped.fiscal],
@@ -523,12 +516,7 @@ export function ClientAddressMasterDetail({
 
           {/* ─── Detail: vista (crear/editar van al Sheet catalog) ─────────── */}
           <div className="flex flex-col bg-background md:rounded-r-md md:p-5">
-            {!readOnly &&
-            (effectiveMode === "create" || effectiveMode === "edit") ? (
-              <div className="flex items-center justify-center rounded-md border border-dashed py-12 text-sm text-muted-foreground">
-                {copy.mobileFormOpen}
-              </div>
-            ) : effectiveMode === "view" && resolvedViewId ? (
+            {resolvedViewId ? (
               showDetailUnavailable ? (
                 <EmptyState
                   icon={<MapPin />}
@@ -549,11 +537,19 @@ export function ClientAddressMasterDetail({
               ) : (
                 <ClientAddressDetailView
                   address={selectedAddressFull}
-                  readOnly={readOnly}
-                  onSetPrimary={readOnly ? undefined : handleSetPrimary}
-                  onEdit={readOnly ? undefined : handleStartEdit}
+                  readOnly={readOnly || effectiveMode !== "view"}
+                  onSetPrimary={
+                    readOnly || effectiveMode !== "view"
+                      ? undefined
+                      : handleSetPrimary
+                  }
+                  onEdit={
+                    readOnly || effectiveMode !== "view"
+                      ? undefined
+                      : handleStartEdit
+                  }
                   onDelete={
-                    readOnly
+                    readOnly || effectiveMode !== "view"
                       ? undefined
                       : () => {
                           const target = sorted.find(

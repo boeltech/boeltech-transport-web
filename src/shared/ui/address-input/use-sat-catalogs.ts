@@ -14,7 +14,7 @@ interface CatalogOption {
 
 const MEX_COUNTRY_OPTION: CatalogOption = {
   code: "MEX",
-  name: "Mexico",
+  name: "México",
 };
 
 const mapCatalogOptions = (items: CatalogOptionApi[]): CatalogOption[] =>

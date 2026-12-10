@@ -104,7 +104,7 @@ describe("AddressInput", () => {
     } as unknown as ReturnType<typeof usePostalCodeLookup>);
 
     vi.mocked(useSatCatalogs).mockReturnValue({
-      countries: [{ code: "MEX", name: "Mexico" }],
+      countries: [{ code: "MEX", name: "México" }],
       states: [{ code: "JAL", name: "Jalisco" }],
       municipalities: [{ code: "039", name: "Guadalajara" }],
       neighborhoodsByPostalCode: [],
@@ -143,7 +143,7 @@ describe("AddressInput", () => {
     } as unknown as ReturnType<typeof usePostalCodeLookup>);
 
     vi.mocked(useSatCatalogs).mockReturnValue({
-      countries: [{ code: "MEX", name: "Mexico" }],
+      countries: [{ code: "MEX", name: "México" }],
       states: [{ code: "JAL", name: "Jalisco" }],
       municipalities: [{ code: "039", name: "Guadalajara" }],
       neighborhoodsByPostalCode: [{ code: "0001", name: "Moderna" }],
@@ -167,7 +167,7 @@ describe("AddressInput", () => {
     } as unknown as ReturnType<typeof usePostalCodeLookup>);
 
     vi.mocked(useSatCatalogs).mockReturnValue({
-      countries: [{ code: "MEX", name: "Mexico" }],
+      countries: [{ code: "MEX", name: "México" }],
       states: [{ code: "JAL", name: "Jalisco" }],
       municipalities: [{ code: "039", name: "Guadalajara" }],
       neighborhoodsByPostalCode: [],
@@ -199,7 +199,7 @@ describe("AddressInput", () => {
     } as unknown as ReturnType<typeof usePostalCodeLookup>);
 
     vi.mocked(useSatCatalogs).mockReturnValue({
-      countries: [{ code: "MEX", name: "Mexico" }],
+      countries: [{ code: "MEX", name: "México" }],
       states: [{ code: "JAL", name: "Jalisco" }],
       municipalities: [{ code: "JAL-039", name: "Guadalajara" }],
       neighborhoodsByPostalCode: [{ code: "0001", name: "Moderna" }],
@@ -248,7 +248,7 @@ describe("AddressInput", () => {
     } as unknown as ReturnType<typeof usePostalCodeLookup>);
 
     vi.mocked(useSatCatalogs).mockReturnValue({
-      countries: [{ code: "MEX", name: "Mexico" }],
+      countries: [{ code: "MEX", name: "México" }],
       states: [{ code: "JAL", name: "Jalisco" }],
       municipalities: [{ code: "JAL-039", name: "Guadalajara" }],
       neighborhoodsByPostalCode: [],
@@ -301,7 +301,7 @@ describe("AddressInput", () => {
     } as unknown as ReturnType<typeof usePostalCodeLookup>);
 
     vi.mocked(useSatCatalogs).mockReturnValue({
-      countries: [{ code: "MEX", name: "Mexico" }],
+      countries: [{ code: "MEX", name: "México" }],
       states: [{ code: "JAL", name: "Jalisco" }],
       municipalities: [{ code: "JAL-039", name: "Guadalajara" }],
       neighborhoodsByPostalCode: [],
@@ -385,7 +385,7 @@ describe("AddressInput", () => {
     } as unknown as ReturnType<typeof usePostalCodeLookup>);
 
     vi.mocked(useSatCatalogs).mockReturnValue({
-      countries: [{ code: "MEX", name: "Mexico" }],
+      countries: [{ code: "MEX", name: "México" }],
       states: [{ code: "QUE", name: "Querétaro" }],
       municipalities: [{ code: "QUE-011", name: "El Marqués" }],
       neighborhoodsByPostalCode: [],
@@ -427,7 +427,7 @@ describe("AddressInput", () => {
     } as unknown as ReturnType<typeof usePostalCodeLookup>);
 
     vi.mocked(useSatCatalogs).mockReturnValue({
-      countries: [{ code: "MEX", name: "Mexico" }],
+      countries: [{ code: "MEX", name: "México" }],
       states: [{ code: "JAL", name: "Jalisco" }],
       municipalities: [{ code: "039", name: "Guadalajara" }],
       neighborhoodsByPostalCode: [],
@@ -456,7 +456,7 @@ describe("AddressInput", () => {
     } as unknown as ReturnType<typeof usePostalCodeLookup>);
 
     vi.mocked(useSatCatalogs).mockReturnValue({
-      countries: [{ code: "MEX", name: "Mexico" }],
+      countries: [{ code: "MEX", name: "México" }],
       states: [],
       municipalities: [],
       neighborhoodsByPostalCode: [],
@@ -485,7 +485,7 @@ describe("AddressInput", () => {
     } as unknown as ReturnType<typeof usePostalCodeLookup>);
 
     vi.mocked(useSatCatalogs).mockReturnValue({
-      countries: [{ code: "MEX", name: "Mexico" }],
+      countries: [{ code: "MEX", name: "México" }],
       states: [],
       municipalities: [],
       neighborhoodsByPostalCode: [],
@@ -544,7 +544,7 @@ describe("AddressInput", () => {
     } as unknown as ReturnType<typeof usePostalCodeLookup>);
 
     vi.mocked(useSatCatalogs).mockReturnValue({
-      countries: [{ code: "MEX", name: "Mexico" }],
+      countries: [{ code: "MEX", name: "México" }],
       states: [],
       municipalities: [],
       neighborhoodsByPostalCode: [],

@@ -69,6 +69,8 @@ export const addressCatalogCopy = {
     mapOptionalHidden: "Este tipo no usa punto en el mapa.",
     coordinatesRequired:
       "Fija el punto en el mapa para guardar. Sin él no se calculan los kilómetros entre paradas.",
+    /** Texto corto del FormValidationSummary cuando falta el pin. */
+    coordinatesRequiredSummary: "Ubica el punto en el mapa",
   },
   chips: {
     cartaPorteReady: "Lista para Carta Porte",

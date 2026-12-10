@@ -64,7 +64,9 @@ export function ChoiceCardGroup<T extends string = string>({
       <div
         className={cn(
           "grid gap-2",
-          columns === 2 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 sm:grid-cols-3",
+          columns === 2
+            ? "grid-cols-2 sm:grid-cols-2"
+            : "grid-cols-2 sm:grid-cols-3",
         )}
         role="presentation"
       >
@@ -78,8 +80,8 @@ export function ChoiceCardGroup<T extends string = string>({
               key={option.value}
               htmlFor={optionId}
               className={cn(
-                "flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors",
-                "focus-within:outline-none focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2",
+                "flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-2 text-sm transition-colors sm:gap-2.5 sm:px-3 sm:py-2.5",
+                "has-[:focus-visible]:outline-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2",
                 selected
                   ? "border-primary bg-primary/5"
                   : "border-border bg-card hover:bg-muted/40",
@@ -98,7 +100,7 @@ export function ChoiceCardGroup<T extends string = string>({
                 disabled={optionDisabled}
                 required={required}
                 onChange={() => onChange(option.value)}
-                className="mt-0.5 size-4 shrink-0 accent-primary"
+                className="mt-0.5 size-4 shrink-0 accent-primary focus-visible:outline-none"
               />
               <span className="min-w-0 space-y-0.5">
                 <span className="block font-semibold text-foreground">

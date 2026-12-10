@@ -51,6 +51,14 @@ export interface AddressGeocodingSectionContentProps {
   density?: GeolocationDensity;
   /** Ubicación obligatoria: mapa siempre visible + chip de ubicar (D6/D7). */
   geolocationRequired?: boolean;
+  /**
+   * Catálogo: sin badge duplicado, sin «Más opciones», CTA outline
+   * («Ubicar con la dirección»). Defaults intactos para Viajes.
+   */
+  confirmationMode?: boolean;
+  hideStatusBadge?: boolean;
+  /** `below` = pista debajo del mapa (catálogo ancla). Default `above`. */
+  hintPlacement?: "above" | "below";
 }
 
 export function AddressGeocodingSectionTitle({
@@ -86,17 +94,22 @@ export function AddressGeocodingSectionContent({
   hint,
   density = "comfortable",
   geolocationRequired = false,
+  confirmationMode = false,
+  hideStatusBadge = false,
+  hintPlacement = "above",
 }: AddressGeocodingSectionContentProps) {
   const resolvedHint =
     hint === null
       ? null
       : (hint ?? (required ? GEOCODING_REQUIRED_HINT : null));
 
+  const hintNode = resolvedHint ? (
+    <p className="text-sm text-muted-foreground">{resolvedHint}</p>
+  ) : null;
+
   return (
     <>
-      {resolvedHint ? (
-        <p className="text-sm text-muted-foreground">{resolvedHint}</p>
-      ) : null}
+      {hintPlacement === "above" ? hintNode : null}
       {latitudeError ? (
         <FieldInlineError fieldId="geolocation-coordinates" message={latitudeError} />
       ) : null}
@@ -118,7 +131,11 @@ export function AddressGeocodingSectionContent({
         coordinatesDisabled={coordinatesDisabled}
         distanceDisabled={distanceDisabled}
         required={geolocationRequired || required}
+        confirmationMode={confirmationMode}
+        hideStatusBadge={hideStatusBadge}
+        mapError={Boolean(latitudeError)}
       />
+      {hintPlacement === "below" ? hintNode : null}
     </>
   );
 }
