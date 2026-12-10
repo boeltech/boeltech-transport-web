@@ -1050,6 +1050,16 @@ export function ChangeTariffSheet({
             rangeEnd={sharedRange?.end ?? shiftTariffDay(fromDate, 27)}
             emptyLabel={copy.noTariff}
             endLabel={copy.noEnd}
+            marks={[
+              ...(closedSegment?.effectiveTo
+                ? [{ at: closedSegment.effectiveTo }]
+                : []),
+              ...(newSegment?.effectiveFrom
+                ? [{ at: newSegment.effectiveFrom }]
+                : fromDate
+                  ? [{ at: fromDate }]
+                  : []),
+            ]}
           />
         ) : null}
         <ul className="space-y-1.5 text-sm text-muted-foreground">
@@ -1117,242 +1127,236 @@ export function ChangeTariffSheet({
       </div>
     ) : null;
 
-  const form = (
+  const formBody = (
     <>
-      <div className={variant === "sheet" ? "mt-6 flex-1 space-y-5" : "space-y-4"}>
-        {concurrentNames.length > 0 ? (
-          <Alert variant="warning" data-testid="change-tariff-concurrent">
-            <AlertTitle>{copy.concurrentTitle(concurrentNames[0]!)}</AlertTitle>
-            <AlertDescription className="space-y-2">
-              <p>{copy.concurrentBody}</p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setConcurrentNames([]);
-                  void probe.refetch();
-                }}
-              >
-                {copy.concurrentRefresh}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : null}
+      {concurrentNames.length > 0 ? (
+        <Alert variant="warning" data-testid="change-tariff-concurrent">
+          <AlertTitle>{copy.concurrentTitle(concurrentNames[0]!)}</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>{copy.concurrentBody}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setConcurrentNames([]);
+                void probe.refetch();
+              }}
+            >
+              {copy.concurrentRefresh}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
-        {templatePicker}
-        {fromControls}
+      {templatePicker}
+      {fromControls}
 
-        {whatHappens}
+      {whatHappens}
 
-        {templateId && isMass ? (
-          <div className="space-y-4" aria-busy={previewsLoading} data-testid="change-tariff-mass-groups">
-            {(["create", "conflict", "skip"] as const).map((bucket) => {
-              const bucketRows = rows.filter((row) => {
-                if (bucket === "create") {
-                  return (
-                    row.employee?.outcome === "create" &&
-                    !isScheduledConflict(row.conflict) &&
-                    !conflictBlocksConfirm(row.conflict)
-                  );
-                }
-                if (bucket === "conflict") {
-                  return isScheduledConflict(row.conflict) || conflictBlocksConfirm(row.conflict);
-                }
-                return Boolean(
-                  (row.conflict &&
-                    !isScheduledConflict(row.conflict) &&
-                    !conflictBlocksConfirm(row.conflict)) ||
-                    (row.employee?.outcome === "skip" && !row.conflict),
+      {templateId && isMass ? (
+        <div className="space-y-4" aria-busy={previewsLoading} data-testid="change-tariff-mass-groups">
+          {(["create", "conflict", "skip"] as const).map((bucket) => {
+            const bucketRows = rows.filter((row) => {
+              if (bucket === "create") {
+                return (
+                  row.employee?.outcome === "create" &&
+                  !isScheduledConflict(row.conflict) &&
+                  !conflictBlocksConfirm(row.conflict)
                 );
-              });
-              if (bucketRows.length === 0) return null;
-              const title =
-                bucket === "create"
-                  ? copy.groupWillChange
-                  : bucket === "conflict"
-                    ? copy.groupConflict
-                    : copy.groupSkip;
-              const tone = bucket === "create" ? "success" : bucket === "conflict" ? "muted" : "muted";
-              return (
-                <section key={bucket} className="space-y-2">
-                  <p className="flex items-center gap-2 text-sm font-semibold">
-                    <GroupDot tone={tone} />
-                    {title}{" "}
-                    <span className="font-mono text-xs font-medium text-muted-foreground">
-                      {bucketRows.length}
-                    </span>
-                  </p>
-                  <ul className="divide-y divide-border rounded-md border border-border">
-                    {bucketRows.map((row) => {
-                      const conflict = row.conflict;
-                      const scheduled =
-                        row.employee?.scheduled ??
-                        (conflict &&
-                        isScheduledConflict(conflict) &&
-                        conflict.existingAssignmentId
-                          ? {
-                              assignmentId: conflict.existingAssignmentId,
-                              templateName: conflict.existingTemplateName ?? "Tarifa programada",
-                              templateVersion: conflict.existingTemplateVersion ?? 1,
-                              effectiveFrom: conflict.existingEffectiveFrom ?? "",
-                            }
-                          : null);
-                      const replacing =
-                        scheduled != null && replaceIds.has(scheduled.assignmentId);
-                      const rowFirst = isFirstTariffAssignment({
-                        timeline: row.employee?.timeline,
-                        modeAssign: false,
-                        firstUnpaidTripDay: row.employee?.firstUnpaidTripDay,
-                      });
-                      return (
-                        <li
-                          key={row.operator.employeeId}
-                          className="space-y-1 px-3 py-2"
-                          data-testid="change-tariff-row"
-                        >
-                          <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <span className="text-sm font-medium">
-                              {row.operator.fullName ??
-                                row.employee?.employeeFullName ??
-                                row.operator.employeeId}
+              }
+              if (bucket === "conflict") {
+                return isScheduledConflict(row.conflict) || conflictBlocksConfirm(row.conflict);
+              }
+              return Boolean(
+                (row.conflict &&
+                  !isScheduledConflict(row.conflict) &&
+                  !conflictBlocksConfirm(row.conflict)) ||
+                  (row.employee?.outcome === "skip" && !row.conflict),
+              );
+            });
+            if (bucketRows.length === 0) return null;
+            const title =
+              bucket === "create"
+                ? copy.groupWillChange
+                : bucket === "conflict"
+                  ? copy.groupConflict
+                  : copy.groupSkip;
+            const tone = bucket === "create" ? "success" : bucket === "conflict" ? "muted" : "muted";
+            return (
+              <section key={bucket} className="space-y-2">
+                <p className="flex items-center gap-2 text-sm font-semibold">
+                  <GroupDot tone={tone} />
+                  {title}{" "}
+                  <span className="font-mono text-xs font-medium text-muted-foreground">
+                    {bucketRows.length}
+                  </span>
+                </p>
+                <ul className="divide-y divide-border rounded-md border border-border">
+                  {bucketRows.map((row) => {
+                    const conflict = row.conflict;
+                    const scheduled =
+                      row.employee?.scheduled ??
+                      (conflict &&
+                      isScheduledConflict(conflict) &&
+                      conflict.existingAssignmentId
+                        ? {
+                            assignmentId: conflict.existingAssignmentId,
+                            templateName: conflict.existingTemplateName ?? "Tarifa programada",
+                            templateVersion: conflict.existingTemplateVersion ?? 1,
+                            effectiveFrom: conflict.existingEffectiveFrom ?? "",
+                          }
+                        : null);
+                    const replacing =
+                      scheduled != null && replaceIds.has(scheduled.assignmentId);
+                    const rowFirst = isFirstTariffAssignment({
+                      timeline: row.employee?.timeline,
+                      modeAssign: false,
+                      firstUnpaidTripDay: row.employee?.firstUnpaidTripDay,
+                    });
+                    return (
+                      <li
+                        key={row.operator.employeeId}
+                        className="space-y-1 px-3 py-2"
+                        data-testid="change-tariff-row"
+                      >
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="text-sm font-medium">
+                            {row.operator.fullName ??
+                              row.employee?.employeeFullName ??
+                              row.operator.employeeId}
+                          </span>
+                          {row.from && bucket === "create" ? (
+                            <span className="text-xs text-muted-foreground">
+                              {copy.fromSuggested(formatTariffDay(row.from))}
                             </span>
-                            {row.from && bucket === "create" ? (
-                              <span className="text-xs text-muted-foreground">
-                                {copy.fromSuggested(formatTariffDay(row.from))}
-                              </span>
-                            ) : null}
-                            {bucket === "conflict" && scheduled ? (
-                              <Button
-                                type="button"
-                                variant="link"
-                                size="sm"
-                                className="h-auto p-0"
-                                disabled={pending}
-                                data-testid="change-tariff-replace-scheduled"
-                                onClick={() => {
-                                  setReplaceIds((prev) => {
-                                    const next = new Set(prev);
-                                    if (next.has(scheduled.assignmentId)) {
-                                      next.delete(scheduled.assignmentId);
-                                    } else {
-                                      next.add(scheduled.assignmentId);
-                                    }
-                                    return next;
-                                  });
-                                }}
-                              >
-                                {replacing ? "✓ " : ""}
-                                {copy.replaceScheduled}
-                              </Button>
-                            ) : null}
-                          </div>
-                          {bucket === "create" && rowFirst && row.employee?.firstUnpaidTripDay ? (
-                            <p className="text-xs text-muted-foreground">
-                              {copy.firstTariffRow(formatTariffDay(row.employee.firstUnpaidTripDay))}
-                            </p>
                           ) : null}
                           {bucket === "conflict" && scheduled ? (
-                            <p className="text-xs text-muted-foreground">
-                              {replacing
-                                ? "Se cancela el programado y se aplica el cambio."
-                                : copy.replaceScheduledHint(
-                                    copy.version(scheduled.templateName, scheduled.templateVersion),
-                                    formatTariffDay(scheduled.effectiveFrom),
-                                  )}
-                            </p>
-                          ) : row.conflict && !isScheduledConflict(row.conflict) ? (
-                            <p className="text-sm text-warning" data-testid="change-tariff-conflict">
-                              {conflictMessage(row.conflict)}
-                            </p>
+                            <Button
+                              type="button"
+                              variant="link"
+                              size="sm"
+                              className="h-auto p-0"
+                              disabled={pending}
+                              data-testid="change-tariff-replace-scheduled"
+                              onClick={() => {
+                                setReplaceIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(scheduled.assignmentId)) {
+                                    next.delete(scheduled.assignmentId);
+                                  } else {
+                                    next.add(scheduled.assignmentId);
+                                  }
+                                  return next;
+                                });
+                              }}
+                            >
+                              {replacing ? "✓ " : ""}
+                              {copy.replaceScheduled}
+                            </Button>
                           ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              );
-            })}
-            {previewsLoading ? <Skeleton className="h-16 w-full" /> : null}
-          </div>
-        ) : null}
+                        </div>
+                        {bucket === "create" && rowFirst && row.employee?.firstUnpaidTripDay ? (
+                          <p className="text-xs text-muted-foreground">
+                            {copy.firstTariffRow(formatTariffDay(row.employee.firstUnpaidTripDay))}
+                          </p>
+                        ) : null}
+                        {bucket === "conflict" && scheduled ? (
+                          <p className="text-xs text-muted-foreground">
+                            {replacing
+                              ? "Se cancela el programado y se aplica el cambio."
+                              : copy.replaceScheduledHint(
+                                  copy.version(scheduled.templateName, scheduled.templateVersion),
+                                  formatTariffDay(scheduled.effectiveFrom),
+                                )}
+                          </p>
+                        ) : row.conflict && !isScheduledConflict(row.conflict) ? (
+                          <p className="text-sm text-warning" data-testid="change-tariff-conflict">
+                            {conflictMessage(row.conflict)}
+                          </p>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+          {previewsLoading ? <Skeleton className="h-16 w-full" /> : null}
+        </div>
+      ) : null}
 
-        {templateId && !isMass ? (
-          <ul className="space-y-2" aria-busy={previewsLoading}>
-            {rows.map((row) =>
-              row.conflict && !isScheduledConflict(row.conflict) ? (
-                <li key={row.operator.employeeId}>
-                  <p
-                    className="text-sm text-warning"
-                    data-testid="change-tariff-conflict"
-                    data-conflict-code={row.conflict.code}
-                  >
-                    {conflictMessage(row.conflict)}
-                  </p>
-                </li>
-              ) : null,
-            )}
-            {previewsLoading ? (
-              <li>
-                <Skeleton className="h-8 w-full" />
+      {templateId && !isMass ? (
+        <ul className="space-y-2" aria-busy={previewsLoading}>
+          {rows.map((row) =>
+            row.conflict && !isScheduledConflict(row.conflict) ? (
+              <li key={row.operator.employeeId}>
+                <p
+                  className="text-sm text-warning"
+                  data-testid="change-tariff-conflict"
+                  data-conflict-code={row.conflict.code}
+                >
+                  {conflictMessage(row.conflict)}
+                </p>
               </li>
-            ) : null}
-          </ul>
-        ) : null}
+            ) : null,
+          )}
+          {previewsLoading ? (
+            <li>
+              <Skeleton className="h-8 w-full" />
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
 
-        {templateId ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="change-tariff-note">
-              {copy.note}{" "}
-              <span className="font-normal text-muted-foreground">{copy.noteOptional}</span>
-            </Label>
-            <Textarea
-              id="change-tariff-note"
-              rows={2}
-              value={reason}
-              onChange={(event) => setReason(event.target.value.slice(0, 2000))}
-              placeholder={copy.notePlaceholder}
-              data-testid="change-tariff-note"
-            />
-          </div>
-        ) : null}
-      </div>
+      {templateId ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="change-tariff-note">
+            {copy.note}{" "}
+            <span className="font-normal text-muted-foreground">{copy.noteOptional}</span>
+          </Label>
+          <Textarea
+            id="change-tariff-note"
+            rows={2}
+            value={reason}
+            onChange={(event) => setReason(event.target.value.slice(0, 2000))}
+            placeholder={copy.notePlaceholder}
+            data-testid="change-tariff-note"
+          />
+        </div>
+      ) : null}
+    </>
+  );
 
-      <div
-        className={
-          variant === "sheet"
-            ? "mt-6 flex flex-row items-center justify-end gap-2 border-t border-border pt-4"
-            : "flex items-center justify-end gap-2"
-        }
+  const formActions = (
+    <>
+      {isMass ? (
+        <p className="mr-auto text-xs text-muted-foreground">{copy.massPartialNote}</p>
+      ) : null}
+      <Button
+        variant={variant === "panel" ? "ghost" : "outline"}
+        size={variant === "panel" ? "sm" : "default"}
+        onClick={() => onOpenChange(false)}
+        disabled={pending}
       >
-        {isMass ? (
-          <p className="mr-auto text-xs text-muted-foreground">{copy.massPartialNote}</p>
-        ) : null}
-        <Button
-          variant={variant === "panel" ? "ghost" : "outline"}
-          size={variant === "panel" ? "sm" : "default"}
-          onClick={() => onOpenChange(false)}
-          disabled={pending}
-        >
-          {copy.cancel}
-        </Button>
-        <Button
-          size={variant === "panel" ? "sm" : "default"}
-          onClick={() => void save()}
-          disabled={
-            !templateId ||
-            tooEarly ||
-            pending ||
-            previewsLoading ||
-            willChange === 0 ||
-            hasBlockingConflict ||
-            concurrentNames.length > 0
-          }
-          data-testid="change-tariff-save"
-        >
-          {saveLabel}
-        </Button>
-      </div>
+        {copy.cancel}
+      </Button>
+      <Button
+        size={variant === "panel" ? "sm" : "default"}
+        onClick={() => void save()}
+        disabled={
+          !templateId ||
+          tooEarly ||
+          pending ||
+          previewsLoading ||
+          willChange === 0 ||
+          hasBlockingConflict ||
+          concurrentNames.length > 0
+        }
+        data-testid="change-tariff-save"
+      >
+        {saveLabel}
+      </Button>
     </>
   );
 
@@ -1362,20 +1366,31 @@ export function ChangeTariffSheet({
       <div className="space-y-3 rounded-md border border-border p-4" data-testid="change-tariff-sheet">
         <p className="text-sm font-semibold">{sheetTitle}</p>
         <p className="text-xs text-muted-foreground">{sheetDescription}</p>
-        {form}
+        <div className="space-y-4">{formBody}</div>
+        <div className="flex items-center justify-end gap-2">{formActions}</div>
       </div>
     );
   }
 
   return (
     <Sheet open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <SheetContent className="flex w-full flex-col overflow-y-auto sm:max-w-lg" data-testid="change-tariff-sheet">
-        <SheetHeader className="space-y-1 text-left">
+      <SheetContent
+        className="flex h-full w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
+        data-testid="change-tariff-sheet"
+      >
+        <SheetHeader className="shrink-0 space-y-1 border-b px-6 py-4 text-left">
           <SheetTitle>{sheetTitle}</SheetTitle>
           <SheetDescription>{sheetDescription}</SheetDescription>
         </SheetHeader>
-        {form}
-        <SheetFooter className="sr-only" />
+        <div
+          data-slot="change-tariff-body"
+          className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-4"
+        >
+          {formBody}
+        </div>
+        <SheetFooter className="mt-auto shrink-0 items-center gap-2 border-t bg-background px-6 py-4 sm:justify-end">
+          {formActions}
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   );

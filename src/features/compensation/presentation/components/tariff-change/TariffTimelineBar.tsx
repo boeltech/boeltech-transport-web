@@ -1,5 +1,9 @@
 import { cn } from "@shared/lib/utils/cn";
-import { formatTariffDay, tariffDayNumber } from "../../utils/tariffDates";
+import { tariffDayNumber } from "../../utils/tariffDates";
+import {
+  buildTimelineMarkPlacements,
+  type TariffTimelineMark,
+} from "../../utils/tariffTimelineMarks";
 
 export interface TariffTimelineItem {
   readonly key: string;
@@ -26,6 +30,7 @@ export function TariffTimelineBar({
   rangeEnd,
   emptyLabel,
   endLabel,
+  marks,
 }: {
   items: readonly TariffTimelineItem[];
   rangeStart: string;
@@ -33,6 +38,8 @@ export function TariffTimelineBar({
   emptyLabel: string;
   /** Etiqueta derecha (p. ej. «sin fin»). */
   endLabel?: string;
+  /** Anclas adicionales (fin tarifa anterior + inicio nueva). */
+  marks?: readonly TariffTimelineMark[];
 }) {
   const start = tariffDayNumber(rangeStart);
   const end = tariffDayNumber(rangeEnd) + 1;
@@ -75,6 +82,13 @@ export function TariffTimelineBar({
       return parts;
     })
     .filter((item) => item.width > 0);
+
+  const placements = buildTimelineMarkPlacements({
+    rangeStart,
+    rangeEnd,
+    endLabel,
+    marks,
+  });
 
   if (visible.length === 0) {
     return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
@@ -126,9 +140,42 @@ export function TariffTimelineBar({
             ))}
         </ul>
       ) : null}
-      <div className="flex justify-between text-xs text-muted-foreground">
-        <span>{formatTariffDay(rangeStart)}</span>
-        <span>{endLabel ?? formatTariffDay(rangeEnd)}</span>
+      <div
+        className="relative h-4 text-xs text-muted-foreground"
+        data-testid="tariff-timeline-marks"
+      >
+        {placements.map((mark) => (
+          <span
+            key={mark.key}
+            className={cn(
+              "absolute top-0 whitespace-nowrap",
+              mark.kind === "start" && "left-0",
+              mark.kind === "end" && "right-0",
+              mark.kind === "junction" && "-translate-x-1/2 text-center",
+              mark.kind === "junction" && mark.label.includes(" · ") && "leading-tight",
+            )}
+            style={mark.kind === "junction" ? { left: `${mark.pct}%` } : undefined}
+            title={mark.label}
+            data-testid="tariff-timeline-mark"
+            data-kind={mark.kind}
+            data-at={mark.at}
+          >
+            {mark.kind === "junction" && mark.label.includes(" · ") ? (
+              <span className="inline-flex flex-col items-center sm:inline sm:flex-row">
+                {mark.label.split(" · ").map((part, i, arr) => (
+                  <span key={`${mark.key}-${part}`}>
+                    {part}
+                    {i < arr.length - 1 ? (
+                      <span className="hidden sm:inline"> · </span>
+                    ) : null}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              mark.label
+            )}
+          </span>
+        ))}
       </div>
     </div>
   );
