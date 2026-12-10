@@ -35,7 +35,10 @@ import type {
   CompensationTemplate,
 } from "../../../domain/entities";
 import { tariffCopy } from "../../copy/tariffCopy";
-import { buildTariffOptionSummary } from "../../utils/buildTariffOptionSummary";
+import {
+  buildTariffOptionSummary,
+  templateIncludesSalary,
+} from "../../utils/buildTariffOptionSummary";
 import { formatTariffDay, shiftTariffDay, tariffDayNumber } from "../../utils/tariffDates";
 import {
   hasPriorTariffSegment,
@@ -1069,7 +1072,6 @@ export function ChangeTariffSheet({
                 ? copy.impactCloseThroughPay(
                     closedTariffLabel,
                     formatTariffDay(closedSegment.effectiveTo ?? shiftTariffDay(fromDate, -1)),
-                    formatTariffDay(midNextStart),
                   )
                 : copy.impactClose(
                     closedTariffLabel,
@@ -1082,11 +1084,7 @@ export function ChangeTariffSheet({
               {isFirstTariff
                 ? copy.impactStartFirst(newTariffLabel, formatTariffDay(fromDate))
                 : midPeriod && midPeriodChoice === "next" && fromPeriod
-                  ? copy.impactStartFirstPay(
-                      newTariffLabel,
-                      formatTariffDay(fromDate),
-                      formatTariffDay(shiftTariffDay(fromPeriod.end, 1)),
-                    )
+                  ? copy.impactStartFirstPay(newTariffLabel, formatTariffDay(fromDate))
                   : copy.impactStart(
                       newTariffLabel,
                       formatTariffDay(fromDate),
@@ -1102,7 +1100,12 @@ export function ChangeTariffSheet({
                 )}
               </li>
               {primary.currentPeriod ? (
-                <li>{copy.impactPendingPeriod(periodPhrase(primary.currentPeriod))}</li>
+                <li>
+                  {copy.impactPendingPeriod(periodPhrase(primary.currentPeriod), {
+                    hasSalary: templateIncludesSalary(selectedTemplate),
+                    periodClosed: primary.currentPeriod.end < today,
+                  })}
+                </li>
               ) : null}
             </>
           ) : null}
@@ -1118,9 +1121,7 @@ export function ChangeTariffSheet({
             </li>
           ) : null}
           {!isFirstTariff && !(midPeriod && midPeriodChoice === "next") && fromPeriod ? (
-            <li>
-              {copy.impactNextPay(formatTariffDay(shiftTariffDay(fromPeriod.end, 1)), newTariffLabel)}
-            </li>
+            <li>{copy.impactNextPay(newTariffLabel)}</li>
           ) : null}
           {reason.trim() ? <li>{copy.impactNote}</li> : null}
         </ul>

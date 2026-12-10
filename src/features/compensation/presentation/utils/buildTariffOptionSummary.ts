@@ -8,6 +8,22 @@ const ROUTE_SHORT: Partial<Record<TripRouteType, string>> = {
   transfer: "patio",
 };
 
+function salaryLikeAllowance(
+  template: Pick<CompensationTemplate, "fixedAllowances">,
+): CompensationTemplate["fixedAllowances"][number] | undefined {
+  return (template.fixedAllowances ?? []).find((a) => a?.label && /sueldo/i.test(a.label));
+}
+
+/** True si la tarifa declara sueldo (preset solo-sueldo o prestación etiquetada «sueldo»). */
+export function templateIncludesSalary(
+  template: Pick<CompensationTemplate, "fixedAllowances" | "salaryOnly"> | null | undefined,
+): boolean {
+  if (!template) return false;
+  if (template.salaryOnly) return true;
+  const salaryLike = salaryLikeAllowance(template);
+  return Boolean(salaryLike && typeof salaryLike.amount === "number");
+}
+
 /**
  * Resumen corto para la tarjeta del Sheet «Cambiar tarifa»
  * (p. ej. «$180 por viaje local · sin sueldo»).
@@ -35,9 +51,7 @@ export function buildTariffOptionSummary(
     }
   }
 
-  const salaryLike = (template.fixedAllowances ?? []).find(
-    (a) => a?.label && /sueldo/i.test(a.label),
-  );
+  const salaryLike = salaryLikeAllowance(template);
   if (salaryLike && typeof salaryLike.amount === "number") {
     const period =
       salaryLike.period === "weekly"

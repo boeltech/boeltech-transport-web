@@ -93,21 +93,27 @@ export const tariffCopy = {
     whatHappens: "Qué va a pasar",
     impactClose: (name: string, date: string) =>
       `${name} termina el ${date}. Sus pagos hechos no cambian.`,
-    impactCloseThroughPay: (name: string, date: string, payDate: string) =>
-      `${name} termina el ${date}: el pago del lunes ${payDate} va completo con ella.`,
+    impactCloseThroughPay: (name: string, date: string) =>
+      `${name} termina el ${date}: el pago del periodo va completo con ella.`,
     impactStart: (name: string, date: string, period: string) =>
       `${name} empieza el ${date}, inicio de su periodo ${period}.`,
     impactStartFirst: (name: string, date: string) => `${name} empieza el ${date}.`,
-    impactStartFirstPay: (name: string, date: string, payDate: string) =>
-      `${name} empieza el ${date}; primer pago con ella, el lunes ${payDate}.`,
+    impactStartFirstPay: (name: string, date: string) =>
+      `${name} empieza el ${date}; el primer pago del periodo se calcula con ella.`,
     impactBackward: (detail: string) => `Aplica hacia atrás: ${detail}.`,
     impactBackwardDays: (days: number, trips: string, tariff: string) =>
       `Aplica hacia atrás ${days} día${days === 1 ? "" : "s"}: sus ${trips}, aún sin pagar, se pagan con ${tariff}.`,
-    impactNextPay: (payDate: string, tariff: string) =>
-      `Su pago del lunes ${payDate} se calcula completo con ${tariff}.`,
+    impactNextPay: (tariff: string) =>
+      `El pago del periodo se calcula completo con ${tariff}.`,
     impactCoverTrips: (detail: string) => `Se cubren sus ${detail}.`,
-    impactPendingPeriod: (period: string) =>
-      `El periodo ${period} aparece en Pagos como pendiente, con su sueldo completo.`,
+    impactPendingPeriod: (
+      period: string,
+      opts: { hasSalary?: boolean; periodClosed?: boolean } = {},
+    ) => {
+      const closed = opts.periodClosed ? " que ya cerró" : "";
+      const salary = opts.hasSalary ? ", con su sueldo completo" : "";
+      return `El periodo ${period}${closed} aparece en Pagos como pendiente${salary}.`;
+    },
     impactNote: "La nota queda en el historial de la asignación.",
     paidLabel: "ya pagado",
     noEnd: "sin fin",
