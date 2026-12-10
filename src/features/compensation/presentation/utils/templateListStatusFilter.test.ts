@@ -23,7 +23,7 @@ describe("templateListStatusFilter (PRD D22)", () => {
     expect(parseTemplateListStatusFilter(raw)).toBe(expected);
   });
 
-  it("«Vigentes» no va en la URL; «Todos los estados» sí, como `all`", () => {
+  it("«En uso» no va en la URL; «Todos los estados» sí, como `all`", () => {
     expect(templateListStatusFilterToUrl("current")).toBe("");
     expect(templateListStatusFilterToUrl("all")).toBe("all");
     expect(templateListStatusFilterToUrl("superseded")).toBe("superseded");
@@ -44,7 +44,7 @@ describe("templateListStatusFilter (PRD D22)", () => {
 
   it("opciones visibles en orden, sin la de enlaces viejos", () => {
     expect(TEMPLATE_LIST_STATUS_OPTIONS.map(templateListStatusFilterLabel)).toEqual([
-      "Vigentes",
+      "En uso",
       "Activas",
       "Borradores",
       "Reemplazadas",

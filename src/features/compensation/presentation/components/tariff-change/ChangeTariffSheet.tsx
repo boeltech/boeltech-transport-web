@@ -59,6 +59,8 @@ const copy = tariffCopy.change;
 export interface ChangeTariffOperator {
   readonly employeeId: string;
   readonly fullName: string | null;
+  /** R3-1: sueldo del empleado (`base_salary`), no heurística de texto en la tarifa. */
+  readonly hasSalary?: boolean;
 }
 
 export type ChangeTariffMode = "change" | "assign";
@@ -620,9 +622,11 @@ export function ChangeTariffSheet({
   })();
 
   const templatePicker = isMass ? (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
       <div className="space-y-1.5">
-        <Label htmlFor="change-tariff-template-select">{copy.tariff}</Label>
+        <Label htmlFor="change-tariff-template-select">
+          {isAssign ? copy.tariff : copy.tariff}
+        </Label>
         {templatesQuery.isLoading ? (
           <Skeleton className="h-9 w-full" />
         ) : selectableTemplates.length === 0 ? (
@@ -1102,7 +1106,10 @@ export function ChangeTariffSheet({
               {primary.currentPeriod ? (
                 <li>
                   {copy.impactPendingPeriod(periodPhrase(primary.currentPeriod), {
-                    hasSalary: templateIncludesSalary(selectedTemplate),
+                    hasSalary:
+                      operators.some((op) => op.hasSalary === true) ||
+                      (operators.every((op) => op.hasSalary === undefined) &&
+                        templateIncludesSalary(selectedTemplate)),
                     periodClosed: primary.currentPeriod.end < today,
                   })}
                 </li>
@@ -1115,7 +1122,8 @@ export function ChangeTariffSheet({
             <li>
               {copy.impactBackwardDays(
                 Math.max(1, tariffDayNumber(today) - tariffDayNumber(fromDate)),
-                `viajes del ${formatTariffDay(fromDate)} al ${formatTariffDay(shiftTariffDay(today, -1))}`,
+                // R2-6: sin conteo de viajes del API → «lo que haya trabajado».
+                `lo que haya trabajado del ${formatTariffDay(fromDate)} al ${formatTariffDay(shiftTariffDay(today, -1))}`,
                 newTariffLabel,
               )}
             </li>

@@ -204,7 +204,8 @@ describe("OperatorPaymentsOperatorsPage F3", () => {
     attentionResponses.ready = pageOf([readyRow], 37, summary);
   });
 
-  it("default chip = Requieren atención cuando summary lo indica; tabla + panel", async () => {
+  it("default chip = Requieren atención cuando summary lo indica; tabla full-bleed + ficha Sheet", async () => {
+    const user = userEvent.setup();
     renderWithTheme(<OperatorPaymentsOperatorsPage />);
 
     await waitFor(() => {
@@ -216,13 +217,17 @@ describe("OperatorPaymentsOperatorsPage F3", () => {
 
     expect(screen.getByRole("heading", { name: copy.title })).toBeInTheDocument();
     expect(screen.getByTestId("operators-row-emp-m")).toBeInTheDocument();
-    expect(screen.getByTestId("operators-readiness-panel")).toBeInTheDocument();
-    expect(screen.getByTestId("operators-panel-tabs")).toBeInTheDocument();
+    expect(screen.queryByTestId("operators-readiness-panel")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: copy.assignBatch }),
     ).toBeInTheDocument();
     expect(screen.getByTestId("operators-chip-all")).toHaveTextContent("41");
     expect(screen.getByTestId("operators-chip-no_template")).toHaveTextContent("1");
+
+    await user.click(screen.getByTestId("operators-row-emp-m"));
+    expect(await screen.findByTestId("operators-ficha-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("operators-readiness-panel")).toBeInTheDocument();
+    expect(screen.getByTestId("operators-panel-tabs")).toBeInTheDocument();
   });
 
   it("chip Sin tarifa usa status=no_template (una sola query de lista)", async () => {

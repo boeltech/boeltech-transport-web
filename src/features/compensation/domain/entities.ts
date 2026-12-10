@@ -192,6 +192,8 @@ export interface TemplateAssignment {
   employeeFullName?: string | null;
   templateId: string;
   templateName?: string | null;
+  /** Aditivo F3-P2-3: versión de la tarifa en la asignación (`template_version`). */
+  templateVersion?: number | null;
   effectiveFrom: string;
   effectiveTo?: string | null;
   isActive: boolean;

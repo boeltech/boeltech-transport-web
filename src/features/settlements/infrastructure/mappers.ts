@@ -10,6 +10,7 @@ import type {
   EligibleTripPreview,
   LateReimbursementsSummary,
   OpenAdvancePreview,
+  OperatorPaymentLastAssignment,
   OperatorPaymentNextChange,
   OperatorPaymentReadiness,
   OperatorPaymentReadinessSummary,
@@ -1243,6 +1244,13 @@ export interface ApiOperatorPaymentNextChangeRaw {
   effective_from: string;
 }
 
+/** Snake_case aditivo F3-P1-1 · `last_assignment` (gap TEC si el API aún no lo manda). */
+export interface ApiOperatorPaymentLastAssignmentRaw {
+  template_name: string;
+  template_version: number;
+  effective_to?: string | null;
+}
+
 /** Snake_case C4 · `summary` (conteos del tenant). */
 export interface ApiOperatorPaymentReadinessSummaryRaw {
   all: number;
@@ -1264,6 +1272,9 @@ export interface ApiOperatorPaymentReadinessRaw {
   open_advances_balance: number;
   attention_reasons: string[];
   next_change?: ApiOperatorPaymentNextChangeRaw | null;
+  /** Aditivo: no inventar si falta. */
+  last_assignment?: ApiOperatorPaymentLastAssignmentRaw | null;
+  successor_template_version?: number | null;
 }
 
 const OPERATOR_STATUS_SET = new Set<OperatorPaymentReadinessStatus>([
@@ -1317,6 +1328,18 @@ export function mapOperatorPaymentNextChange(
   };
 }
 
+export function mapOperatorPaymentLastAssignment(
+  raw: ApiOperatorPaymentLastAssignmentRaw | null | undefined,
+): OperatorPaymentLastAssignment | null {
+  if (!raw?.template_name) return null;
+  const to = raw.effective_to == null ? null : String(raw.effective_to).slice(0, 10);
+  return {
+    templateName: String(raw.template_name),
+    templateVersion: Number(raw.template_version) || 0,
+    effectiveTo: to && to.length >= 10 ? to : null,
+  };
+}
+
 export function mapOperatorPaymentReadinessSummary(
   raw: ApiOperatorPaymentReadinessSummaryRaw | null | undefined,
 ): OperatorPaymentReadinessSummary {
@@ -1332,6 +1355,12 @@ export function mapOperatorPaymentReadiness(
   raw: ApiOperatorPaymentReadinessRaw,
 ): OperatorPaymentReadiness {
   const templateRaw = raw.template;
+  const lastAssignment = mapOperatorPaymentLastAssignment(raw.last_assignment);
+  const successorRaw = raw.successor_template_version;
+  const successorTemplateVersion =
+    successorRaw === undefined || successorRaw === null
+      ? null
+      : Number(successorRaw) || null;
   return {
     employeeId: raw.employee_id,
     fullName: raw.full_name,
@@ -1358,6 +1387,8 @@ export function mapOperatorPaymentReadiness(
     openAdvancesBalance: Number(raw.open_advances_balance) || 0,
     attentionReasons: asAttentionReasons(raw.attention_reasons),
     nextChange: mapOperatorPaymentNextChange(raw.next_change),
+    lastAssignment,
+    successorTemplateVersion,
   };
 }
 

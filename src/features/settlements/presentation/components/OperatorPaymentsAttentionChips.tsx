@@ -53,6 +53,8 @@ export interface OperatorPaymentsAttentionChipsProps {
   value: OperatorPaymentListChip;
   onChange: (next: OperatorPaymentListChip) => void;
   summary?: OperatorPaymentReadinessSummary | null;
+  /** F3-P3-1: fecha corta del próximo cambio («el próximo, 16 dic»). */
+  nextScheduledDate?: string | null;
   className?: string;
 }
 
@@ -63,6 +65,7 @@ export function OperatorPaymentsAttentionChips({
   value,
   onChange,
   summary,
+  nextScheduledDate,
   className,
 }: OperatorPaymentsAttentionChipsProps) {
   return (
@@ -78,6 +81,10 @@ export function OperatorPaymentsAttentionChips({
       {OPTIONS.map((option) => {
         const active = option.value === value;
         const count = countFor(option.value, summary);
+        const hint =
+          option.value === "scheduled" && nextScheduledDate
+            ? copy.scheduledHintWithDate(nextScheduledDate)
+            : option.hint;
         return (
           <button
             key={option.value}
@@ -111,14 +118,14 @@ export function OperatorPaymentsAttentionChips({
                 <span className="font-mono text-xs opacity-75">{count}</span>
               ) : null}
             </span>
-            {option.hint ? (
+            {hint ? (
               <span
                 className={cn(
                   "text-[11px] leading-tight",
                   active ? "text-background/75" : "text-muted-foreground",
                 )}
               >
-                {option.hint}
+                {hint}
               </span>
             ) : null}
           </button>

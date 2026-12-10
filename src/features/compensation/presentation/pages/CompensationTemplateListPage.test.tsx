@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+﻿import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -277,7 +277,7 @@ describe("CompensationTemplateListPage", () => {
   });
 
   describe("F2b: filtro por estado (PRD D22)", () => {
-    it("CA19: sin ?status → «Vigentes», sin chip, agrupado y sin is_active", () => {
+    it("CA19: sin ?status → «En uso», sin chip, agrupado y sin is_active", () => {
       renderPage();
 
       expect(listQuery()).toEqual({
@@ -287,7 +287,7 @@ describe("CompensationTemplateListPage", () => {
         page: 1,
         pageSize: 20,
       });
-      expect(screen.getByRole("combobox", { name: "Estado" })).toHaveTextContent("Vigentes");
+      expect(screen.getByRole("combobox", { name: "Estado" })).toHaveTextContent("En uso");
       expect(screen.queryByText(/^Estado: /)).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Limpiar filtros" })).not.toBeInTheDocument();
     });
@@ -299,7 +299,7 @@ describe("CompensationTemplateListPage", () => {
       await user.click(screen.getByRole("combobox", { name: "Estado" }));
 
       expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
-        "Vigentes",
+        "En uso",
         "Activas",
         "Borradores",
         "Reemplazadas",
@@ -321,7 +321,7 @@ describe("CompensationTemplateListPage", () => {
       expect(screen.getByText(`Estado: ${label}`)).toBeInTheDocument();
     });
 
-    it("CA20: «Todos los estados» queda en la URL con chip, sin status ni scope; «Limpiar filtros» vuelve a «Vigentes»", async () => {
+    it("CA20: «Todos los estados» queda en la URL con chip, sin status ni scope; «Limpiar filtros» vuelve a «En uso»", async () => {
       const user = userEvent.setup();
       renderPage();
 
@@ -340,11 +340,11 @@ describe("CompensationTemplateListPage", () => {
       await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
 
       expect(currentParams()).toEqual({});
-      expect(screen.getByRole("combobox", { name: "Estado" })).toHaveTextContent("Vigentes");
+      expect(screen.getByRole("combobox", { name: "Estado" })).toHaveTextContent("En uso");
       expect(listQuery()).toEqual(expect.objectContaining({ scope: "current" }));
     });
 
-    it("un ?status desconocido equivale a «Vigentes» sin chip", () => {
+    it("un ?status desconocido equivale a «En uso» sin chip", () => {
       renderPage("/finance/operator-payments/tariffs?status=bogus");
 
       expect(listQuery()).toEqual(expect.objectContaining({ scope: "current" }));
@@ -353,7 +353,7 @@ describe("CompensationTemplateListPage", () => {
     });
   });
 
-  describe("F2b: «Vigentes» vacío (PRD D23)", () => {
+  describe("F2b: «En uso» vacío (PRD D23)", () => {
     function emptyCurrentList(anyTotal: number) {
       mockUseCompensationTemplates.mockImplementation((params?: { pageSize?: number }) =>
         params?.pageSize === 1
@@ -373,7 +373,7 @@ describe("CompensationTemplateListPage", () => {
       );
     }
 
-    it("CA26: con tarifas en otros estados → «No hay tarifas vigentes» y «Ver todos los estados»", async () => {
+    it("CA26: con tarifas en otros estados → «No hay tarifas En uso» y «Ver todos los estados»", async () => {
       const user = userEvent.setup();
       emptyCurrentList(3);
       renderPage();
@@ -584,7 +584,7 @@ describe("CompensationTemplateListPage", () => {
       screen.getByText(/Este operador aún no tiene tarifa de pago/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Juan Pérez no tiene una tarifa de pago vigente/i),
+      screen.getByText(/Juan Pérez no tiene una tarifa de pago en uso/i),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
@@ -702,7 +702,7 @@ describe("CompensationTemplateListPage", () => {
       expect(screen.queryByTestId("operators-sheet-version-notice")).not.toBeInTheDocument();
     });
 
-    it("D5: reemplazada sin vigentes ni programadas y con filas → aviso de historial", async () => {
+    it("D5: reemplazada sin En uso ni programadas y con filas → aviso de historial", async () => {
       listWithInactiveVersion({
         inactiveReason: "superseded",
         lockedReason: "superseded",

@@ -157,6 +157,8 @@ export interface ApiTemplateAssignmentRaw {
   employee_full_name?: string | null;
   template_id: string;
   template_name?: string | null;
+  /** Aditivo F3-P2-3. */
+  template_version?: number | null;
   effective_from: string;
   effective_to: string | null;
   is_active: boolean;
@@ -453,6 +455,10 @@ export function mapAssignment(raw: ApiTemplateAssignmentRaw): TemplateAssignment
     employeeFullName: raw.employee_full_name ?? null,
     templateId: raw.template_id,
     templateName: raw.template_name ?? null,
+    templateVersion:
+      raw.template_version === undefined || raw.template_version === null
+        ? null
+        : Number(raw.template_version) || null,
     effectiveFrom: raw.effective_from,
     effectiveTo: raw.effective_to,
     isActive: raw.is_active,
@@ -638,6 +644,8 @@ export interface ApiTemplateAssignmentCamel {
   employeeFullName?: string | null;
   templateId: string;
   templateName?: string | null;
+  /** Aditivo F3-P2-3. */
+  templateVersion?: number | null;
   effectiveFrom: string;
   effectiveTo: string | null;
   isActive: boolean;
@@ -910,6 +918,10 @@ export function mapAssignmentFromApi(raw: ApiTemplateAssignmentCamel): TemplateA
     employeeFullName: raw.employeeFullName ?? null,
     templateId: raw.templateId,
     templateName: raw.templateName ?? null,
+    templateVersion:
+      raw.templateVersion === undefined || raw.templateVersion === null
+        ? null
+        : Number(raw.templateVersion) || null,
     effectiveFrom: raw.effectiveFrom,
     effectiveTo: raw.effectiveTo,
     isActive: raw.isActive,

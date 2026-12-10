@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+﻿import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -237,7 +237,7 @@ describe("TemplateAssignmentBatchSheet", () => {
     expect(mockBatchMutate).not.toHaveBeenCalled();
   });
 
-  it("(b) criterio 3: el botón de salida deja solo a ese operador y cambia «Vigente desde» sin llamar al lote", async () => {
+  it("(b) criterio 3: el botón de salida deja solo a ese operador y cambia «En uso desde» sin llamar al lote", async () => {
     const user = userEvent.setup();
     mockUsePreview.mockReturnValue(previewOf({ conflicts: [fernandoConflict] }));
     renderSheet({ initialEmployeeIds: [FERNANDO, ANA] });
@@ -249,7 +249,7 @@ describe("TemplateAssignmentBatchSheet", () => {
     );
 
     expect(selectedIds()).toEqual([FERNANDO]);
-    expect(screen.getByRole("button", { name: /Vigente desde/i })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: /En uso desde/i })).toHaveTextContent(
       formatDate("2026-10-01"),
     );
     expect(lastPreviewPayload()).toMatchObject({
@@ -329,7 +329,7 @@ describe("TemplateAssignmentBatchSheet", () => {
     expect(onAssignmentsCreated).toHaveBeenCalledWith(result);
     expect(mockToast).toHaveBeenCalledWith({
       title: "Asignación completada",
-      description: "2 asignaciones quedaron vigentes. Ya puedes armar el pago.",
+      description: "2 asignaciones quedaron en uso. Ya puedes armar el pago.",
       variant: "success",
       action: expect.objectContaining({ label: "Armar pago" }),
     });
@@ -458,7 +458,7 @@ describe("TemplateAssignmentBatchSheet", () => {
       paymentPeriodEnd: "2026-09-26",
     });
 
-    expect(screen.getByRole("button", { name: /Vigente desde/i })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: /En uso desde/i })).toHaveTextContent(
       formatDate("2026-10-01"),
     );
   });
@@ -468,7 +468,7 @@ describe("TemplateAssignmentBatchSheet", () => {
     renderSheet({ paymentPeriodStart: "2026-09-09", paymentPeriodEnd: "2026-09-26" });
 
     expect(screen.getByText(/Para cubrir el pago del/i)).toBeInTheDocument();
-    const fromField = screen.getByRole("button", { name: /Vigente desde/i });
+    const fromField = screen.getByRole("button", { name: /En uso desde/i });
     expect(fromField).toHaveTextContent(formatDate("2026-09-09"));
 
     await user.click(fromField);

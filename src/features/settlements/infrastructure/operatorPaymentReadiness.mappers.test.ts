@@ -45,9 +45,29 @@ describe("mapOperatorPaymentReadiness", () => {
       openAdvancesBalance: 3000,
       attentionReasons: [],
       nextChange: null,
+      lastAssignment: null,
+      successorTemplateVersion: null,
     });
     expect(row).not.toHaveProperty("bankClabe");
     expect(row).not.toHaveProperty("clabe");
+  });
+
+  it("mapea last_assignment aditivo (F3-P1-1)", () => {
+    const row = mapOperatorPaymentReadiness({
+      ...readyRaw,
+      status: "no_template",
+      template: null,
+      last_assignment: {
+        template_name: "Ayudantes generales",
+        template_version: 1,
+        effective_to: "2026-11-30",
+      },
+    });
+    expect(row.lastAssignment).toEqual({
+      templateName: "Ayudantes generales",
+      templateVersion: 1,
+      effectiveTo: "2026-11-30",
+    });
   });
 
   it("mapea next_change C4 a camelCase", () => {

@@ -9,7 +9,7 @@ import { Button } from "@shared/ui/button";
 import { Skeleton } from "@shared/ui/skeleton";
 import { settlementDetailPath } from "../../application/settlementsRoutes";
 import { settlementsCopy } from "../copy/settlementsCopy";
-import { formatPayDay } from "../utils/payRunFormat";
+import { formatDayShort, formatPayDay } from "../utils/payRunFormat";
 
 const copy = settlementsCopy.operatorsList.panel;
 
@@ -35,17 +35,18 @@ function AssignmentSettlementsBlock({ assignment }: { assignment: TemplateAssign
 
   const rows = settlements.data?.data ?? [];
   const total = settlements.data?.pagination.total ?? count ?? rows.length;
+  // F3-P3-7: no sumar solo la página si el conteo es el total.
+  const pageComplete = rows.length >= total;
+  const pageSum = rows.reduce((sum, row) => sum + row.netAmount, 0);
 
   return (
     <div className="space-y-1.5" data-testid={`operators-assignment-payments-${assignment.id}`}>
       <p className="text-[13px]">
         <span className="font-medium">{copy.paymentsUsed(total)}</span>
-        {total > 0 ? (
+        {total > 0 && pageComplete ? (
           <span className="text-muted-foreground">
             {" · "}
-            <span className="font-mono tabular-nums">
-              {formatMxCurrency(rows.reduce((sum, row) => sum + row.netAmount, 0))}
-            </span>
+            <span className="font-mono tabular-nums">{formatMxCurrency(pageSum)}</span>
           </span>
         ) : null}
       </p>
@@ -134,13 +135,19 @@ export function OperatorAssignmentHistory({
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium">
-                    {assignment.templateName ?? settlementsCopy.operatorsList.columns.tariff}
+                    {assignment.templateVersion != null && assignment.templateName
+                      ? settlementsCopy.operatorsList.tariffVersion(
+                          assignment.templateName,
+                          assignment.templateVersion,
+                        )
+                      : (assignment.templateName ??
+                        settlementsCopy.operatorsList.columns.tariff)}
                   </span>
                   <AssignmentDisplayStatusBadge assignment={assignment} status={status} />
                   <span className="ml-auto text-[13px] text-muted-foreground">
-                    {copy.timelineFrom(formatPayDay(assignment.effectiveFrom))}
+                    {formatDayShort(assignment.effectiveFrom)}
                     {assignment.effectiveTo
-                      ? ` – ${formatPayDay(assignment.effectiveTo)}`
+                      ? ` – ${formatDayShort(assignment.effectiveTo)}`
                       : ""}
                   </span>
                 </div>
@@ -172,6 +179,11 @@ export function OperatorAssignmentHistory({
           })}
         </ul>
       )}
+      {rows.length > 0 ? (
+        <p className="pt-1 text-xs text-muted-foreground" data-testid="operators-history-footer">
+          {copy.historyFooter}
+        </p>
+      ) : null}
     </section>
   );
 }

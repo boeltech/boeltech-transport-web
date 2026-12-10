@@ -1,7 +1,7 @@
-import { formatDate } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
 import { settlementsCopy } from "../copy/settlementsCopy";
+import { formatDayShort } from "./payRunFormat";
 
 const copy = settlementsCopy.operatorsList;
 
@@ -12,14 +12,47 @@ const SALARY_PERIOD_LABELS: Record<string, string> = {
   daily: "diario",
 };
 
+const EMPLOYMENT_LABELS: Record<string, string> = {
+  permanent: "Operador",
+  contractor: "Contratista",
+  helper: "Ayudante",
+  assistant: "Ayudante",
+};
+
+export function formatOperatorRoleLabel(employmentType: string): string {
+  return EMPLOYMENT_LABELS[employmentType] ?? "Operador";
+}
+
+/** Subtítulo de ficha: rol · ritmo · SPEI (sin inventar clave/últimos dígitos si el API no los manda). */
+export function formatOperatorHeaderContext(row: OperatorPaymentReadiness): string {
+  const parts: string[] = [formatOperatorRoleLabel(row.employmentType)];
+  const periodKey = (row.salary.period ?? "").toLowerCase();
+  const rhythm = SALARY_PERIOD_LABELS[periodKey];
+  if (rhythm) parts.push(`cobra ${rhythm}`);
+  if (row.hasClabe) parts.push("SPEI");
+  return parts.join(" · ");
+}
+
 export function formatOperatorTariffLabel(
   row: OperatorPaymentReadiness,
 ): { title: string; subtitle: string | null; muted: boolean } {
   if (!row.template) {
+    const last = row.lastAssignment;
+    if (last?.templateName) {
+      const name = copy.tariffVersion(last.templateName, last.templateVersion);
+      const until = last.effectiveTo ? formatDayShort(last.effectiveTo) : null;
+      return {
+        title: copy.noTariff,
+        subtitle: until
+          ? copy.tariffHadUntil(name, until)
+          : copy.tariffHad(name),
+        muted: true,
+      };
+    }
     return { title: copy.noTariff, subtitle: null, muted: true };
   }
   const title = copy.tariffVersion(row.template.name, row.template.version);
-  const from = formatDate(row.template.effectiveFrom);
+  const from = formatDayShort(row.template.effectiveFrom);
   if (row.status === "template_scheduled") {
     return {
       title,

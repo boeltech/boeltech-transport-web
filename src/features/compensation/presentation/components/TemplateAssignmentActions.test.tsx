@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+﻿import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -249,7 +249,7 @@ describe("TemplateAssignmentActions", () => {
           `Concluyó el ${formatDate("2026-09-30")}. Cambia la fecha solo si se capturó mal.`,
         ),
       ).toBeInTheDocument();
-      expect(within(dialog).getByLabelText("Vigente hasta")).toHaveTextContent(
+      expect(within(dialog).getByLabelText("En uso hasta")).toHaveTextContent(
         formatDate("2026-09-30"),
       );
     });
@@ -297,7 +297,7 @@ describe("TemplateAssignmentActions", () => {
           `Empieza el ${formatDate("2026-11-01")}. Indica el último día en que cobrará con esta versión.`,
         ),
       ).toBeInTheDocument();
-      expect(within(dialog).getByLabelText("Vigente hasta")).toHaveTextContent(
+      expect(within(dialog).getByLabelText("En uso hasta")).toHaveTextContent(
         formatDate("2026-11-01"),
       );
     });
@@ -319,7 +319,7 @@ describe("TemplateAssignmentActions", () => {
         within(alert).getByRole("button", { name: `Usar ${formatDate(MIN_EFFECTIVE_TO)}` }),
       );
 
-      expect(within(dialog).getByLabelText("Vigente hasta")).toHaveTextContent(
+      expect(within(dialog).getByLabelText("En uso hasta")).toHaveTextContent(
         formatDate(MIN_EFFECTIVE_TO),
       );
       expect(mockUpdateAssignment).toHaveBeenCalledTimes(1);
@@ -347,7 +347,7 @@ describe("TemplateAssignmentActions", () => {
 
       const dialog = await screen.findByRole("dialog");
       expect(within(dialog).getByText("Poner fecha de fin a la asignación")).toBeInTheDocument();
-      expect(within(dialog).getByLabelText("Vigente hasta")).toHaveTextContent(
+      expect(within(dialog).getByLabelText("En uso hasta")).toHaveTextContent(
         formatDate(MIN_EFFECTIVE_TO),
       );
       expect(within(dialog).queryByTestId("assignment-action-error")).not.toBeInTheDocument();

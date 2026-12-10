@@ -24,7 +24,7 @@ describe("templateDeleteBlockedText (ADR-0085 F8 · CA-10)", () => {
       templateDeleteBlockedText(
         tpl({ deletable: false, deleteBlockedReason: "has_assignments", assignmentsCount: 1 }),
       ),
-    ).toBe("Tiene 1 asignación, aunque ya no esté vigente");
+    ).toBe("Tiene 1 asignación, aunque ya no esté en uso");
   });
 
   it("sin motivo conocido: no se puede eliminar", () => {

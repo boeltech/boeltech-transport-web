@@ -69,7 +69,7 @@ describe("resolveOperatorRowAction", () => {
     });
   });
 
-  it("version_superseded → Pasar a vN", () => {
+  it("version_superseded → Pasar a vN (fallback version+1)", () => {
     const action = resolveOperatorRowAction({
       ...base,
       status: "version_superseded",
@@ -78,6 +78,35 @@ describe("resolveOperatorRowAction", () => {
     });
     expect(action.label).toBe("Pasar a v2");
     expect(action.kind).toBe("upgrade");
+  });
+
+  it("version_superseded → usa successorVersion real (F3-P2-1)", () => {
+    const action = resolveOperatorRowAction(
+      {
+        ...base,
+        status: "version_superseded",
+        template: { ...base.template!, version: 1 },
+        attentionReasons: ["version_superseded"],
+        successorTemplateVersion: 3,
+      },
+      { successorVersion: 3 },
+    );
+    expect(action.label).toBe("Pasar a v3");
+  });
+
+  it("no_template con lastAssignment → Reasignar sin opts", () => {
+    const action = resolveOperatorRowAction({
+      ...base,
+      status: "no_template",
+      template: null,
+      attentionReasons: ["no_template"],
+      lastAssignment: {
+        templateName: "Ayudantes generales",
+        templateVersion: 1,
+        effectiveTo: "2026-11-30",
+      },
+    });
+    expect(action.kind).toBe("reassign");
   });
 
   it("ready → Cambiar tarifa (ghost)", () => {

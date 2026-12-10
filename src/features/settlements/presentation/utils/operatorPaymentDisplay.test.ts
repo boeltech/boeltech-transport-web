@@ -43,6 +43,23 @@ describe("operatorPaymentDisplay", () => {
     });
   });
 
+  it("sin tarifa con lastAssignment → subtítulo tuvo X hasta …", () => {
+    const label = formatOperatorTariffLabel(
+      base({
+        template: null,
+        status: "no_template",
+        lastAssignment: {
+          templateName: "Ayudantes generales",
+          templateVersion: 1,
+          effectiveTo: "2026-11-30",
+        },
+      }),
+    );
+    expect(label.title).toBe(settlementsCopy.operatorsList.noTariff);
+    expect(label.subtitle).toMatch(/tuvo Ayudantes generales v1 hasta 30 nov/);
+    expect(label.muted).toBe(true);
+  });
+
   it("sueldo con ritmo en minúsculas (copy .dc.html)", () => {
     expect(formatOperatorSalaryLabel(base())).toEqual({
       amount: expect.stringContaining("2,500"),

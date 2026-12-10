@@ -56,6 +56,11 @@ export const settlementsCopy = {
     upgradeVersion: (version: number) => `Pasar a v${version}`,
     openCurrentTariff: "Abrir tarifa en uso",
     viewInEmployees: "Ver en Empleados",
+    showInactive: "Mostrar inactivos",
+    filterTariffAll: "Tarifa: todas",
+    filterRoleAll: "Puesto: todos",
+    selectedCount: (n: number) =>
+      n === 1 ? "1 seleccionado" : `${n} seleccionados`,
     chips: {
       ariaLabel: "Filtro de operadores",
       all: "Todos",
@@ -63,6 +68,7 @@ export const settlementsCopy = {
       noTemplateHint: "no entran a ningún pago",
       scheduled: "Cambios programados",
       scheduledHint: "el próximo",
+      scheduledHintWithDate: (date: string) => `el próximo, ${date}`,
       needsAttention: "Requieren atención",
       needsAttentionHint: "versión nueva, CLABE",
       ready: "Listos",
@@ -77,12 +83,15 @@ export const settlementsCopy = {
       nextPay: "Próximo pago",
       owedSince: "Adeuda desde",
       action: "Acción",
+      select: "Seleccionar",
     },
     upToDate: "Sin atrasos",
     notInPayRun: "Fuera de la corrida",
     noTariff: "Sin tarifa",
     tariffFrom: (date: string) => `desde ${date}`,
     tariffUntil: (date: string) => `tuvo hasta ${date}`,
+    tariffHadUntil: (name: string, date: string) => `tuvo ${name} hasta ${date}`,
+    tariffHad: (name: string) => `tuvo ${name}`,
     tariffVersion: (name: string, version: number) => `${name} v${version}`,
     salaryMissing: "Sin sueldo",
     advancesNone: "—",
@@ -150,12 +159,17 @@ export const settlementsCopy = {
       lastPayLabel: "Último pago",
       yearPayLabel: (year: number) => `En ${year}`,
       yearPayCount: (n: number) => (n === 1 ? "1 pago" : `${n} pagos`),
+      yearPayTariffs: (n: number) =>
+        n === 1 ? "con 1 tarifa" : `con ${n} tarifas distintas`,
+      assignedByShort: (who: string) => `asignó ${who}`,
       noTariffAssigned: "Sin tarifa asignada",
       canChangeFrom: (date: string) => `Se puede cambiar desde ${date}`,
       canChangeFromHint: "Día siguiente al último periodo ya liquidado.",
       canChangeFromLoading: "Calculando desde cuándo se puede cambiar…",
       historyTitle: "Historial de tarifas",
       historyEmpty: "Todavía no tiene tarifas asignadas.",
+      historyFooter:
+        "Las tarifas terminadas no se borran: quedan para consulta con sus pagos.",
       historyStatus: {
         current: "En uso",
         scheduled: "Programada",
@@ -174,10 +188,32 @@ export const settlementsCopy = {
       paymentsHowHint:
         "Si la tarifa cambia después, este pago no cambia: guarda la foto de la tarifa con que se calculó.",
       paymentsTariffUsed: "Tarifa usada",
+      paymentsTotalPaid: "Total pagado",
+      paymentsTripsLine: (count: number, amount: string) =>
+        count === 1
+          ? `1 viaje · ${amount}`
+          : `${count} viajes · ${amount}`,
+      paymentsTripsGeneric: "Viajes / comisión",
+      paymentsAssignmentFrom: (date: string) => `desde ${date}`,
+      paymentsAssignmentView: "ver",
+      paymentsCalculated: "Calculado",
+      paymentsPaid: "Pagado",
+      paymentsFilterTariffAll: "Tarifa: todas",
+      paymentsFilterYear: (year: number) => `Año: ${year}`,
+      paymentsSummary: (count: number, total: string) =>
+        `${count} pagos · ${total}`,
+      paymentsColFolio: "Folio",
+      paymentsColPeriod: "Periodo",
+      paymentsColTariff: "Tarifa usada",
+      paymentsColAmount: "Importe",
+      paymentsColStatus: "Estado",
+      remainingPayments: (n: number) =>
+        n === 1 ? "Ver el 1 restante" : `Ver los ${n} restantes`,
       paymentLink: (number: string) => number,
       rhythmLabel: "Ritmo",
       rhythmMissing: "Sin ritmo en Empleados",
       rhythmValue: (label: string) => label,
+      sheetAriaLabel: (name: string) => `Ficha de ${name}`,
     },
   },
   advancesList: {

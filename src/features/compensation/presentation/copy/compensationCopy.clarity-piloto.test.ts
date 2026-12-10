@@ -13,9 +13,9 @@ describe("compensationCopy — F2 claridad piloto (tarifa / asignación)", () =>
     expect(compensationCopy.templates.description).toMatch(/Empleados/i);
   });
 
-  it("toast post-asignación: estado vigente|programada + CTA Armar pago", () => {
+  it("toast post-asignación: estado en uso|programada + CTA Armar pago", () => {
     const { toasts } = compensationCopy;
-    expect(toasts.batchSuccessCurrent(1)).toMatch(/vigente/i);
+    expect(toasts.batchSuccessCurrent(1)).toMatch(/en uso/i);
     expect(toasts.batchSuccessScheduled(1)).toMatch(/programada/i);
     expect(toasts.batchSuccessArmarPago).toBe("Armar pago");
     expect(toasts.batchPartialArmarPago).toMatch(/Armar pago/i);

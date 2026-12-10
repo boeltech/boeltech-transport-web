@@ -20,22 +20,31 @@ export interface OperatorRowAction {
 /**
  * Una acción por fila (Asig-Estados).
  * `hadPriorAssignment`: sin tarifa pero con historial → Reasignar.
+ * `successorVersion`: versión real de la sucesora (F3-P2-1); si falta, `version + 1`.
  */
 export function resolveOperatorRowAction(
   row: OperatorPaymentReadiness,
-  opts: { hadPriorAssignment?: boolean } = {},
+  opts: { hadPriorAssignment?: boolean; successorVersion?: number | null } = {},
 ): OperatorRowAction {
   if (row.nextChange != null || row.status === "template_scheduled") {
     return { kind: "view_scheduled", label: copy.viewScheduled, variant: "outline" };
   }
+  const hadPrior =
+    opts.hadPriorAssignment === true ||
+    Boolean(row.lastAssignment?.templateName);
   if (row.status === "no_template" || !row.template) {
-    if (opts.hadPriorAssignment) {
+    if (hadPrior) {
       return { kind: "reassign", label: copy.reassign, variant: "outline" };
     }
     return { kind: "assign", label: copy.assignSingle, variant: "outline" };
   }
   if (row.status === "version_superseded") {
-    const nextVersion = (row.template.version || 0) + 1;
+    const fromApi = row.successorTemplateVersion;
+    const fromOpts = opts.successorVersion;
+    const nextVersion =
+      (typeof fromApi === "number" && fromApi > 0 ? fromApi : null) ??
+      (typeof fromOpts === "number" && fromOpts > 0 ? fromOpts : null) ??
+      (row.template.version || 0) + 1;
     return {
       kind: "upgrade",
       label: copy.upgradeVersion(nextVersion),

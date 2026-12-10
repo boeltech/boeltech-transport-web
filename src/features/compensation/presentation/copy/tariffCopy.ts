@@ -12,7 +12,11 @@ export const tariffCopy = {
     usedBy: (n: number) => plural(n, "La usa 1 operador", `La usan ${n} operadores`),
     noOperators: "Nadie la usa hoy",
     hasAssignments: (n: number) =>
-      plural(n, "Tiene 1 asignación, aunque ya no esté vigente", `Tiene ${n} asignaciones, aunque ya no estén vigentes`),
+      plural(
+        n,
+        "Tiene 1 asignación, aunque ya no esté en uso",
+        `Tiene ${n} asignaciones, aunque ya no estén en uso`,
+      ),
     cannotDelete: "No se puede eliminar",
   },
   change: {
@@ -50,7 +54,8 @@ export const tariffCopy = {
         ? `Sin tarifa en uso; tuvo ${name} hasta el ${until}. Cobra ${rhythm}.`
         : `Sin tarifa en uso; tuvo ${name}. Cobra ${rhythm}.`,
     tariff: "Tarifa nueva",
-    tariffAssign: "Tarifa",
+    /** F3-P3-4 / refs: también «Tarifa nueva» al asignar. */
+    tariffAssign: "Tarifa nueva",
     tariffPlaceholder: "Elige una tarifa activa",
     noTariffs: "No hay otras tarifas activas.",
     noTariffsAssign: "No hay tarifas activas. Activa una en Tarifas.",

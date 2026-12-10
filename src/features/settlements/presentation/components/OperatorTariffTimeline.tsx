@@ -8,12 +8,16 @@ import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.operatorsList.panel;
 
-function shortTariffLabel(name: string | null | undefined): string {
+function shortTariffLabel(
+  name: string | null | undefined,
+  version: number | null | undefined,
+): string {
   const raw = (name ?? settlementsCopy.operatorsList.columns.tariff).trim();
-  return tariffCopy.change.versionShort(raw.replace(/\s*v\d+\s*$/i, "").trim() || raw, 0).replace(
-    /\s*v0$/,
-    "",
-  );
+  const base = raw.replace(/\s*v\d+\s*$/i, "").trim() || raw;
+  if (version != null && version > 0) {
+    return tariffCopy.change.versionShort(base, version);
+  }
+  return base;
 }
 
 /**
@@ -22,16 +26,26 @@ function shortTariffLabel(name: string | null | undefined): string {
  */
 export function OperatorTariffTimeline({ employeeId }: { employeeId: string }) {
   const today = getTodayString();
-  const rangeStart = shiftTariffDay(today, -120);
-  const rangeEnd = shiftTariffDay(today, 45);
   const assignments = useTemplateAssignments({ employeeId, pageSize: 50 });
   if (assignments.isLoading || assignments.isError) return null;
-  const rows = assignments.data?.data ?? [];
+  const rows = [...(assignments.data?.data ?? [])].sort((a, b) =>
+    a.effectiveFrom.localeCompare(b.effectiveFrom),
+  );
+  if (rows.length === 0) {
+    return (
+      <section className="space-y-2" aria-label={copy.timelineTitle} data-testid="operators-panel-timeline">
+        <p className="text-[13px] text-muted-foreground">{copy.timelineEmpty}</p>
+      </section>
+    );
+  }
+  const rangeStart = rows[0]!.effectiveFrom;
+  const last = rows[rows.length - 1]!;
+  const rangeEnd = last.effectiveTo ?? shiftTariffDay(today, 45);
   const items = rows.map((assignment) => {
     const status = getAssignmentDisplayStatus(assignment, today);
     return {
       key: assignment.id,
-      label: shortTariffLabel(assignment.templateName),
+      label: shortTariffLabel(assignment.templateName, assignment.templateVersion),
       from: assignment.effectiveFrom,
       to: assignment.effectiveTo ?? null,
       emphasis: status === "current" || status === "scheduled",
@@ -44,7 +58,7 @@ export function OperatorTariffTimeline({ employeeId }: { employeeId: string }) {
         rangeStart={rangeStart}
         rangeEnd={rangeEnd}
         emptyLabel={copy.timelineEmpty}
-        endLabel="sin fin"
+        endLabel={undefined}
       />
     </section>
   );

@@ -2,12 +2,13 @@
  * OperatorPaymentsTable — listado Operate (`EntityListTable`).
  *
  * Nombre · Tarifa en uso · Próximo cambio · [Próximo pago] · Estado · Acción.
- * Tablet 1024: sin «Próximo pago» (`hideNextPay`).
+ * Full-bleed (ficha = Sheet). Tablet 1024: sin «Próximo pago» (`hideNextPay`).
  */
 
 import type { HTMLAttributes, MouseEvent } from "react";
 import { cn } from "@shared/lib/utils/cn";
 import { Button } from "@shared/ui/button";
+import { Checkbox } from "@shared/ui/checkbox";
 import {
   EntityListTable,
   type EntityListColumnDef,
@@ -15,7 +16,7 @@ import {
 } from "@shared/ui/table";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
 import type { OperatorPaySchedule } from "../utils/operatorPaySchedule";
-import { formatPayDay } from "../utils/payRunFormat";
+import { formatDayShort, formatPayDay } from "../utils/payRunFormat";
 import { OperatorPaymentStatusBadge } from "../config/operatorPaymentStatusConfig";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { formatOperatorTariffLabel } from "../utils/operatorPaymentDisplay";
@@ -41,6 +42,12 @@ interface OperatorPaymentsTableProps {
   onRowAction?: OperatorRowActionHandler;
   /** employeeId → tuvo asignación previa (Reasignar). */
   priorAssignmentIds?: ReadonlySet<string>;
+  /** templateId → versión real de la sucesora (Pasar a vN). */
+  successorVersions?: ReadonlyMap<string, number>;
+  /** Selección masiva. */
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (employeeId: string, selected: boolean) => void;
+  onToggleSelectAll?: (selected: boolean) => void;
 }
 
 function formatNextChange(row: OperatorPaymentReadiness): EntityListStackedValue | string {
@@ -50,7 +57,7 @@ function formatNextChange(row: OperatorPaymentReadiness): EntityListStackedValue
   }
   return {
     primary: copy.tariffVersion(next.templateName, next.templateVersion),
-    secondary: copy.tariffFrom(formatPayDay(next.effectiveFrom)),
+    secondary: copy.tariffFrom(formatDayShort(next.effectiveFrom)),
   };
 }
 
@@ -67,8 +74,44 @@ function buildColumns(opts: {
   canAssign: boolean;
   onRowAction?: OperatorRowActionHandler;
   priorAssignmentIds?: ReadonlySet<string>;
+  successorVersions?: ReadonlyMap<string, number>;
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (employeeId: string, selected: boolean) => void;
+  onToggleSelectAll?: (selected: boolean) => void;
+  allSelected: boolean;
 }): EntityListColumnDef<OperatorPaymentReadiness>[] {
-  const columns: EntityListColumnDef<OperatorPaymentReadiness>[] = [
+  const columns: EntityListColumnDef<OperatorPaymentReadiness>[] = [];
+
+  if (opts.canAssign && opts.onToggleSelect) {
+    columns.push({
+      id: "select",
+      header: (
+        <Checkbox
+          checked={opts.allSelected}
+          onCheckedChange={(checked) => opts.onToggleSelectAll?.(checked === true)}
+          aria-label={copy.columns.select}
+          data-testid="operators-select-all"
+        />
+      ) as unknown as string,
+      kind: "text",
+      className: "w-10",
+      headerClassName: "w-10",
+      accessor: (row) => (
+        <span data-no-row-nav="" onClick={(event) => event.stopPropagation()}>
+          <Checkbox
+            checked={opts.selectedIds?.has(row.employeeId) ?? false}
+            aria-label={`${copy.columns.select} ${row.fullName}`}
+            data-testid={`operators-select-${row.employeeId}`}
+            onCheckedChange={(value) => {
+              opts.onToggleSelect?.(row.employeeId, value === true);
+            }}
+          />
+        </span>
+      ),
+    });
+  }
+
+  columns.push(
     {
       id: "operator",
       header: copy.columns.operator,
@@ -106,7 +149,7 @@ function buildColumns(opts: {
       headerClassName: "whitespace-nowrap",
       accessor: (row) => formatNextChange(row),
     },
-  ];
+  );
 
   if (opts.paySchedule && !opts.hideNextPay) {
     columns.push({
@@ -131,6 +174,8 @@ function buildColumns(opts: {
     id: "status",
     header: copy.columns.status,
     kind: "status",
+    headerClassName: "whitespace-nowrap",
+    className: "whitespace-nowrap",
     accessor: (row) => (
       <OperatorPaymentStatusBadge status={displayStatus(row)} size="sm" />
     ),
@@ -141,11 +186,17 @@ function buildColumns(opts: {
       id: "actions",
       header: copy.columns.action,
       kind: "actions",
-      headerClassName: "text-right",
-      className: "text-right",
+      headerClassName: "text-right whitespace-nowrap",
+      className: "text-right whitespace-nowrap",
       accessor: (row) => {
         const action = resolveOperatorRowAction(row, {
-          hadPriorAssignment: opts.priorAssignmentIds?.has(row.employeeId),
+          hadPriorAssignment:
+            opts.priorAssignmentIds?.has(row.employeeId) ||
+            Boolean(row.lastAssignment?.templateName),
+          successorVersion:
+            row.successorTemplateVersion ??
+            (row.template ? opts.successorVersions?.get(row.template.id) : null) ??
+            null,
         });
         return (
           <Button
@@ -179,13 +230,27 @@ export function OperatorPaymentsTable({
   canAssign = false,
   onRowAction,
   priorAssignmentIds,
+  successorVersions,
+  selectedIds,
+  onToggleSelect,
+  onToggleSelectAll,
 }: OperatorPaymentsTableProps) {
+  const allSelected =
+    operators.length > 0 &&
+    Boolean(selectedIds) &&
+    operators.every((row) => selectedIds!.has(row.employeeId));
+
   const columns = buildColumns({
     paySchedule,
     hideNextPay,
     canAssign,
     onRowAction,
     priorAssignmentIds,
+    successorVersions,
+    selectedIds,
+    onToggleSelect,
+    onToggleSelectAll,
+    allSelected,
   });
 
   return (
@@ -199,9 +264,7 @@ export function OperatorPaymentsTable({
         isLoading={isLoading}
         onRowActivate={onSelect}
         getRowClassName={(row) =>
-          row.employeeId === selectedEmployeeId
-            ? "bg-primary-50 border-r-2 border-r-primary"
-            : undefined
+          row.employeeId === selectedEmployeeId ? "bg-primary-50" : undefined
         }
         getRowProps={(row) =>
           ({

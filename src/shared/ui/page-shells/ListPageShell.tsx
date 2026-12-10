@@ -58,6 +58,8 @@ export interface ListPageShellPrimaryAction {
   disabled?: boolean;
   /** Tooltip / title cuando está deshabilitado. */
   disabledTitle?: string;
+  /** Default = filled primary; outline p. ej. «Cambiar tarifa a varios» (Asig-Operadores). */
+  variant?: "default" | "outline";
 }
 
 export interface ListPageShellToolbar {
@@ -151,6 +153,7 @@ function ListPageShellPrimaryActionButton({
       onClick={action.onClick}
       leftIcon={action.icon}
       disabled={action.disabled}
+      variant={action.variant ?? "default"}
     >
       {action.label}
     </Button>

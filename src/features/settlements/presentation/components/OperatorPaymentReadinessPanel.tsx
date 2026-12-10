@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
@@ -13,20 +13,24 @@ import {
   compensationTemplateFichaPath,
 } from "@features/compensation/application/compensationRoutes";
 import { useTemplateAssignments } from "@features/compensation/application/hooks";
+import { getAssignmentDisplayStatus } from "@features/compensation/presentation/utils/getAssignmentDisplayStatus";
+import { getTodayString } from "@shared/utils/dateUtils";
 import { useSettlements } from "../../application/hooks";
 import type { DriverSettlement, OperatorPaymentReadiness } from "../../domain/entities";
 import { OperatorPaymentStatusBadge } from "../config/operatorPaymentStatusConfig";
+import { SettlementStatusBadge } from "../config/settlementStatusConfig";
 import { OperatorAssignmentHistory } from "./OperatorAssignmentHistory";
 import { OperatorTariffTimeline } from "./OperatorTariffTimeline";
 import { useOperatorChangeFromHint } from "../hooks/useOperatorChangeFromHint";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import {
   formatOperatorAdvancesLabel,
+  formatOperatorHeaderContext,
   formatOperatorSalaryLabel,
   formatOperatorTariffLabel,
   operatorPanelSubtitle,
 } from "../utils/operatorPaymentDisplay";
-import { formatPayDay } from "../utils/payRunFormat";
+import { formatDayShort, formatPeriodShort } from "../utils/payRunFormat";
 import { settlementDetailPath } from "../../application/settlementsRoutes";
 
 const copy = settlementsCopy.operatorsList.panel;
@@ -95,56 +99,93 @@ function PaymentHowCalculated({ settlement }: { settlement: DriverSettlement }) 
         ? listCopy.tariffVersion(tpl.templateName, tpl.version)
         : tpl.templateName
       : "—";
+  const tripsCount = settlement.tripsCount;
+  const tripsLabel =
+    typeof tripsCount === "number" && tripsCount > 0
+      ? copy.paymentsTripsLine(tripsCount, formatMxCurrency(settlement.totalTripsCommission))
+      : copy.paymentsTripsGeneric;
+  const paidLabel = settlement.disbursedAt
+    ? [
+        formatDayShort(settlement.disbursedAt.slice(0, 10)),
+        settlement.disbursedByName,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+  const assignmentFrom = tpl?.assignmentId
+    ? settlement.periodStart
+    : settlement.periodStart;
 
   return (
     <div
       className="space-y-3 rounded-md border border-border bg-card p-3"
       data-testid={`operators-payment-how-${settlement.id}`}
     >
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_220px]">
-        <div className="space-y-1.5">
+      {/* F3-P1-2: una columna en panel/sheet angosto; grid solo con espacio. */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(200px,260px)]">
+        <div className="min-w-0 space-y-1.5">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             {copy.paymentsHowTitle}
           </p>
           <div className="flex justify-between gap-3 border-b border-border py-1.5 text-[13px]">
-            <span>{copy.stepSalary}</span>
-            <span className="font-mono tabular-nums">
+            <span className="min-w-0">{copy.stepSalary}</span>
+            <span className="shrink-0 font-mono tabular-nums">
               {formatMxCurrency(settlement.totalBaseSalary)}
             </span>
           </div>
           <div className="flex justify-between gap-3 border-b border-border py-1.5 text-[13px]">
-            <span>Viajes / comisión</span>
-            <span className="font-mono tabular-nums">
+            <span className="min-w-0">{tripsLabel}</span>
+            <span className="shrink-0 font-mono tabular-nums">
               {formatMxCurrency(settlement.totalTripsCommission)}
             </span>
           </div>
           {settlement.totalAdvancesDeducted > 0 ? (
             <div className="flex justify-between gap-3 border-b border-border py-1.5 text-[13px]">
-              <span>Descuento de anticipo</span>
-              <span className="font-mono tabular-nums text-destructive">
+              <span className="min-w-0">Descuento de anticipo</span>
+              <span className="shrink-0 font-mono tabular-nums text-destructive">
                 −{formatMxCurrency(settlement.totalAdvancesDeducted)}
               </span>
             </div>
           ) : null}
           <div className="flex justify-between gap-3 border-t-2 border-foreground py-1.5 text-[13px] font-semibold">
-            <span>Total</span>
-            <span className="font-mono tabular-nums">
+            <span>{copy.paymentsTotalPaid}</span>
+            <span className="shrink-0 font-mono tabular-nums">
               {formatMxCurrency(settlement.netAmount)}
             </span>
           </div>
         </div>
-        <dl className="grid grid-cols-[88px_1fr] gap-x-2 gap-y-1.5 text-[13px]">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13px]">
           <dt className="text-muted-foreground">Tarifa</dt>
-          <dd>{tariffLabel}</dd>
-          <dt className="text-muted-foreground">Periodo</dt>
-          <dd>
-            {formatPayDay(settlement.periodStart)} – {formatPayDay(settlement.periodEnd)}
+          <dd className="min-w-0 break-words">{tariffLabel}</dd>
+          <dt className="text-muted-foreground">Asignación</dt>
+          <dd className="min-w-0">
+            {copy.paymentsAssignmentFrom(formatDayShort(assignmentFrom))}
+            {tpl?.assignmentId ? (
+              <>
+                {" · "}
+                <Link
+                  to={settlementDetailPath(settlement.id)}
+                  className="underline underline-offset-4"
+                >
+                  {copy.paymentsAssignmentView}
+                </Link>
+              </>
+            ) : null}
           </dd>
-          <dt className="text-muted-foreground">Pagado</dt>
+          <dt className="text-muted-foreground">{copy.paymentsCalculated}</dt>
           <dd>
-            {settlement.disbursedAt
-              ? formatPayDay(settlement.disbursedAt.slice(0, 10))
-              : settlement.status}
+            {formatDayShort(
+              (settlement.approvedAt ?? settlement.submittedAt ?? settlement.periodEnd).slice(
+                0,
+                10,
+              ),
+            )}
+          </dd>
+          <dt className="text-muted-foreground">{copy.paymentsPaid}</dt>
+          <dd className="min-w-0 break-words">
+            {paidLabel ?? (
+              <SettlementStatusBadge status={settlement.status} size="sm" />
+            )}
           </dd>
         </dl>
       </div>
@@ -158,6 +199,8 @@ interface OperatorPaymentReadinessPanelProps {
   canAssign: boolean;
   onAssignTariff: (employeeId: string) => void;
   onManageScheduled?: (employeeId: string) => void;
+  /** Sheet overlay (F3-P1-3) vs aside legacy. */
+  variant?: "sheet" | "aside";
 }
 
 /**
@@ -168,9 +211,13 @@ export function OperatorPaymentReadinessPanel({
   canAssign,
   onAssignTariff,
   onManageScheduled,
+  variant = "aside",
 }: OperatorPaymentReadinessPanelProps) {
   const [tab, setTab] = useState<PanelTab>("resumen");
   const [expandedPaymentId, setExpandedPaymentId] = useState<string | null>(null);
+  const [paymentTariffFilter, setPaymentTariffFilter] = useState("all");
+  const [paymentYear, setPaymentYear] = useState(() => new Date().getFullYear());
+  const today = getTodayString();
   const changeHint = useOperatorChangeFromHint(operator?.employeeId, {
     enabled: Boolean(operator),
     preferredTemplateId: operator?.template?.id,
@@ -183,9 +230,14 @@ export function OperatorPaymentReadinessPanel({
   const payments = useSettlements({
     employeeId: operator?.employeeId,
     page: 1,
-    pageSize: tab === "pagos" ? 25 : 5,
+    pageSize: tab === "pagos" ? 50 : 5,
     enabled: Boolean(operator),
   });
+
+  const currentAssignment = useMemo(() => {
+    const rows = assignments.data?.data ?? [];
+    return rows.find((row) => getAssignmentDisplayStatus(row, today) === "current") ?? null;
+  }, [assignments.data?.data, today]);
 
   if (!operator) {
     return (
@@ -221,7 +273,11 @@ export function OperatorPaymentReadinessPanel({
   const accountState: StepState = operator.hasClabe ? "ok" : "warn";
 
   const showPrimaryCta = canAssign && !isNotPayable;
-  const primaryLabel = hasNoTariff ? listCopy.assignSingle : listCopy.changeTariff;
+  const primaryLabel = hasNoTariff
+    ? operator.lastAssignment
+      ? listCopy.reassign
+      : listCopy.assignSingle
+    : listCopy.changeTariff;
   const tariffsHref = operator.template
     ? compensationTemplateBuildPath(operator.template.id)
     : COMPENSATION_TEMPLATES_PATH;
@@ -241,10 +297,45 @@ export function OperatorPaymentReadinessPanel({
       ? ("template_scheduled" as const)
       : operator.status;
 
+  const year = paymentYear;
+  const paymentsInYear = paymentRows.filter((row) =>
+    row.periodStart.startsWith(String(year)),
+  );
+  const yearDistinctTariffs = new Set(
+    paymentsInYear
+      .map((row) => row.templateSnapshot?.templateId ?? row.templateSnapshot?.templateName)
+      .filter(Boolean),
+  ).size;
+  const paymentTariffOptions = [
+    ...new Set(
+      paymentRows
+        .map((row) => row.templateSnapshot?.templateName)
+        .filter((name): name is string => Boolean(name)),
+    ),
+  ].sort((a, b) => a.localeCompare(b, "es"));
+  const filteredPayments = paymentRows.filter((row) => {
+    if (paymentTariffFilter !== "all") {
+      if (row.templateSnapshot?.templateName !== paymentTariffFilter) return false;
+    }
+    return row.periodStart.startsWith(String(paymentYear));
+  });
+  const filteredTotalAmount = filteredPayments.reduce(
+    (sum, row) => sum + row.netAmount,
+    0,
+  );
+
+  const assignedWho = currentAssignment?.assignedBy
+    ? copy.assignedByShort(currentAssignment.assignedBy)
+    : null;
+
   return (
-    <aside
-      className="space-y-3 border-t px-4 py-4 lg:border-t-0 lg:pt-6"
+    <div
+      className={cn(
+        "space-y-3",
+        variant === "sheet" ? "px-6 py-5" : "border-t px-4 py-4 lg:border-t-0 lg:pt-6",
+      )}
       data-testid="operators-readiness-panel"
+      data-variant={variant}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
@@ -252,6 +343,12 @@ export function OperatorPaymentReadinessPanel({
             <h2 className="text-base font-semibold leading-6">{operator.fullName}</h2>
             <OperatorPaymentStatusBadge status={badgeStatus} size="sm" />
           </div>
+          <p
+            className="mt-0.5 text-[13px] text-muted-foreground"
+            data-testid="operators-panel-header-context"
+          >
+            {formatOperatorHeaderContext(operator)}
+          </p>
           <p className="mt-0.5 text-[13px] text-muted-foreground">
             {operatorPanelSubtitle(operator)}
           </p>
@@ -306,9 +403,9 @@ export function OperatorPaymentReadinessPanel({
               >
                 {hasNoTariff ? copy.noTariffAssigned : tariff.title}
               </p>
-              {tariff.subtitle ? (
-                <p className="text-[13px] text-muted-foreground">{tariff.subtitle}</p>
-              ) : null}
+              <p className="text-[13px] text-muted-foreground">
+                {[tariff.subtitle, assignedWho].filter(Boolean).join(" · ")}
+              </p>
               <div className="flex flex-wrap gap-3 pt-1 text-[13px]">
                 {currentTariffHref && !hasNoTariff ? (
                   <Button asChild variant="link" size="sm" className="h-auto p-0" data-testid="operators-panel-open-tariff">
@@ -346,7 +443,7 @@ export function OperatorPaymentReadinessPanel({
                     )}
                   </p>
                   <p className="text-[13px] text-muted-foreground">
-                    {listCopy.tariffFrom(formatPayDay(operator.nextChange.effectiveFrom))}
+                    {listCopy.tariffFrom(formatDayShort(operator.nextChange.effectiveFrom))}
                   </p>
                   {canAssign && onManageScheduled ? (
                     <Button
@@ -447,7 +544,7 @@ export function OperatorPaymentReadinessPanel({
                 <Skeleton className="mt-1 h-4 w-24" data-testid="operators-panel-change-from-loading" />
               ) : changeHint.suggestedFrom ? (
                 <div className="mt-1 text-sm font-semibold" data-testid="operators-panel-change-from">
-                  {formatPayDay(changeHint.suggestedFrom)}
+                  {formatDayShort(changeHint.suggestedFrom)}
                 </div>
               ) : (
                 <div className="mt-1 text-sm text-muted-foreground">—</div>
@@ -461,7 +558,7 @@ export function OperatorPaymentReadinessPanel({
                     {formatMxCurrency(lastPayment.netAmount)}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {formatPayDay(lastPayment.periodEnd)} ·{" "}
+                    {formatDayShort(lastPayment.periodEnd)} ·{" "}
                     <Link
                       to={settlementDetailPath(lastPayment.id)}
                       className="underline underline-offset-4"
@@ -474,12 +571,23 @@ export function OperatorPaymentReadinessPanel({
                 <div className="mt-1 text-sm text-muted-foreground">—</div>
               )}
             </div>
-            {showAdvances ? (
-              <div className="rounded-md border border-border p-3" data-testid="operators-panel-advances">
-                <div className="text-xs text-muted-foreground">{listCopy.columns.advances}</div>
-                <div className="mt-1 font-mono text-sm font-semibold">{advances}</div>
+            <div
+              className="rounded-md border border-border p-3"
+              data-testid="operators-panel-year-payments"
+            >
+              <div className="text-xs text-muted-foreground">{copy.yearPayLabel(year)}</div>
+              <div className="mt-1 text-sm font-semibold">
+                <span className="font-mono">{paymentTotal}</span>{" "}
+                {copy.yearPayCount(paymentTotal).replace(/^\d+\s/, "")}
               </div>
-            ) : null}
+              <div className="text-xs text-muted-foreground">
+                {yearDistinctTariffs > 0
+                  ? copy.yearPayTariffs(yearDistinctTariffs)
+                  : showAdvances
+                    ? advances
+                    : null}
+              </div>
+            </div>
           </div>
 
           {operator.status === "no_template" ? (
@@ -513,52 +621,100 @@ export function OperatorPaymentReadinessPanel({
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-border rounded-md border border-border">
-              {paymentRows.map((row) => {
-                const expanded = expandedPaymentId === row.id;
-                const tpl = row.templateSnapshot;
-                const tariffUsed =
-                  tpl?.templateName != null
-                    ? tpl.version != null
-                      ? listCopy.tariffVersion(tpl.templateName, tpl.version)
-                      : tpl.templateName
-                    : "—";
-                return (
-                  <li key={row.id}>
-                    <button
-                      type="button"
-                      className={cn(
-                        "flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-muted/40",
-                        expanded && "bg-primary-50",
-                      )}
-                      data-testid={`operators-payment-row-${row.id}`}
-                      onClick={() =>
-                        setExpandedPaymentId((prev) => (prev === row.id ? null : row.id))
-                      }
-                    >
-                      <span className="font-mono text-[13px]">{row.settlementNumber}</span>
-                      <span className="text-muted-foreground">
-                        {formatPayDay(row.periodStart)} – {formatPayDay(row.periodEnd)}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                        {tariffUsed}
-                      </span>
-                      <span className="font-mono tabular-nums">
-                        {formatMxCurrency(row.netAmount)}
-                      </span>
-                    </button>
-                    {expanded ? (
-                      <div className="border-t border-border bg-primary-50/60 px-3 py-3">
-                        <PaymentHowCalculated settlement={row} />
-                      </div>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              <div
+                className="flex flex-wrap items-center gap-2"
+                data-testid="operators-payments-toolbar"
+              >
+                <select
+                  className="flex h-9 rounded-md border border-input bg-background px-2 text-sm"
+                  value={paymentTariffFilter}
+                  aria-label={copy.paymentsFilterTariffAll}
+                  onChange={(event) => setPaymentTariffFilter(event.target.value)}
+                >
+                  <option value="all">{copy.paymentsFilterTariffAll}</option>
+                  {paymentTariffOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="flex h-9 rounded-md border border-input bg-background px-2 text-sm"
+                  value={String(paymentYear)}
+                  aria-label={copy.paymentsFilterYear(paymentYear)}
+                  onChange={(event) => setPaymentYear(Number(event.target.value))}
+                >
+                  {[year, year - 1, year - 2].map((y) => (
+                    <option key={y} value={y}>
+                      {copy.paymentsFilterYear(y)}
+                    </option>
+                  ))}
+                </select>
+                <span className="ml-auto text-[13px] text-muted-foreground">
+                  {copy.paymentsSummary(
+                    filteredPayments.length,
+                    formatMxCurrency(filteredTotalAmount),
+                  )}
+                </span>
+              </div>
+              <ul className="divide-y divide-border rounded-md border border-border">
+                <li className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_auto_auto] gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
+                  <span>{copy.paymentsColFolio}</span>
+                  <span>{copy.paymentsColPeriod}</span>
+                  <span>{copy.paymentsColTariff}</span>
+                  <span className="text-right">{copy.paymentsColAmount}</span>
+                  <span>{copy.paymentsColStatus}</span>
+                </li>
+                {filteredPayments.map((row) => {
+                  const expanded = expandedPaymentId === row.id;
+                  const tpl = row.templateSnapshot;
+                  const tariffUsed =
+                    tpl?.templateName != null
+                      ? tpl.version != null
+                        ? listCopy.tariffVersion(tpl.templateName, tpl.version)
+                        : tpl.templateName
+                      : "—";
+                  return (
+                    <li key={row.id}>
+                      <button
+                        type="button"
+                        className={cn(
+                          "grid w-full grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_auto_auto] items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-muted/40",
+                          expanded && "bg-primary-50",
+                        )}
+                        data-testid={`operators-payment-row-${row.id}`}
+                        onClick={() =>
+                          setExpandedPaymentId((prev) => (prev === row.id ? null : row.id))
+                        }
+                      >
+                        <span className="font-mono text-[13px]">{row.settlementNumber}</span>
+                        <span className="text-muted-foreground">
+                          {formatPeriodShort(row.periodStart, row.periodEnd)}
+                        </span>
+                        <span className="min-w-0 break-words text-muted-foreground" title={tariffUsed}>
+                          {tariffUsed}
+                        </span>
+                        <span className="text-right font-mono tabular-nums">
+                          {formatMxCurrency(row.netAmount)}
+                        </span>
+                        <span>
+                          <SettlementStatusBadge status={row.status} size="sm" />
+                        </span>
+                      </button>
+                      {expanded ? (
+                        <div className="border-t border-border bg-primary-50/60 px-3 py-3">
+                          <PaymentHowCalculated settlement={row} />
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
         </TabsContent>
       </Tabs>
-    </aside>
+    </div>
   );
 }

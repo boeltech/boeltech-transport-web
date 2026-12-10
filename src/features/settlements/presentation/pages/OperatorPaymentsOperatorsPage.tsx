@@ -3,13 +3,22 @@ import { useSearchParams } from "react-router-dom";
 import { Users } from "lucide-react";
 import { ListPageShell } from "@shared/ui/page-shells";
 import { Button } from "@shared/ui/button";
+import { Checkbox } from "@shared/ui/checkbox";
 import { DetailAlertCard } from "@shared/ui/data-display";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@shared/ui/sheet";
 import { usePermissions } from "@shared/permissions";
 import { useListingFilters, useToast } from "@shared/hooks";
 import {
   ChangeTariffSheet,
   ScheduledChangeSheet,
 } from "@features/compensation/presentation";
+import { useCompensationTemplates } from "@features/compensation/application/hooks";
 import type { AssignmentPayRhythm } from "@features/compensation/domain/entities";
 import { useOperatorPaymentReadiness } from "../../application/hooks";
 import type { OperatorPaymentListChip } from "../../domain/enums";
@@ -22,6 +31,7 @@ import { sortOperatorsByAttentionPriority } from "../utils/operatorPaymentSort";
 import { chipToOperatorsQuery } from "../utils/operatorListFilter";
 import { useOperatorPaySchedule } from "../hooks/useOperatorPaySchedule";
 import type { OperatorRowActionKind } from "../utils/operatorRowAction";
+import { formatDayShort } from "../utils/payRunFormat";
 
 const copy = settlementsCopy.operatorsList;
 const PAGE_SIZE = 25;
@@ -34,6 +44,7 @@ function asPayRhythm(raw: string | null | undefined): AssignmentPayRhythm | null
 /**
  * Operadores — superficie canónica de asignación (D18 / CA-U / TEC-A F3).
  * Mutación: ChangeTariffSheet + ScheduledChangeSheet (C2/C3). Conteos vía C4 `summary`.
+ * Ficha = Sheet overlay (ref Operate-Asig-Ficha-*); tabla full-bleed.
  */
 export function OperatorPaymentsOperatorsPage() {
   const { toast } = useToast();
@@ -45,71 +56,130 @@ export function OperatorPaymentsOperatorsPage() {
     filters: {},
   });
 
-  const [chip, setChip] = useState<OperatorPaymentListChip | null>(null);
+  const [chip, setChip] = useState<OperatorPaymentListChip>("needs_attention");
+  const [chipBootstrapped, setChipBootstrapped] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [changeOpen, setChangeOpen] = useState(false);
   const [changeEmployeeIds, setChangeEmployeeIds] = useState<string[]>([]);
   const [changeMode, setChangeMode] = useState<"assign" | "change">("assign");
   const [scheduledOpen, setScheduledOpen] = useState(false);
   const [scheduledEmployeeId, setScheduledEmployeeId] = useState<string | null>(null);
+  const [bulkIds, setBulkIds] = useState<Set<string>>(() => new Set());
+  const [tariffFilter, setTariffFilter] = useState<string>("all");
+  const [roleFilter, setRoleFilter] = useState<string>("all");
+  const [showInactive, setShowInactive] = useState(false);
   const paySchedule = useOperatorPaySchedule();
 
-  const bootstrap = useOperatorPaymentReadiness({
-    attention: "all",
-    page: 1,
-    pageSize: 1,
-    enabled: chip === null,
-  });
-
-  if (chip === null && bootstrap.isSuccess) {
-    const needs = bootstrap.data?.summary?.needsAttention ?? 0;
-    setChip(needs > 0 ? "needs_attention" : "all");
-  }
-
-  const resolvedChip: OperatorPaymentListChip = chip ?? "needs_attention";
-  const queryFilter = chipToOperatorsQuery(resolvedChip);
+  const queryFilter = chipToOperatorsQuery(chip);
 
   const listQuery = useOperatorPaymentReadiness({
     attention: queryFilter.attention,
     status: queryFilter.status,
     page: filters.page,
     pageSize: PAGE_SIZE,
-    enabled: chip !== null,
   });
 
-  const summary = listQuery.data?.summary ?? bootstrap.data?.summary ?? null;
+  const summary = listQuery.data?.summary ?? null;
+
+  // P3-6: chip default desde el summary de la lista (sin query extra page_size=1).
+  if (!chipBootstrapped && listQuery.isSuccess && summary) {
+    setChipBootstrapped(true);
+    if (summary.needsAttention === 0 && chip === "needs_attention") {
+      setChip("all");
+    }
+  }
+
+  const templatesQuery = useCompensationTemplates(
+    { pageSize: 100, status: "active" },
+    { enabled: canAssign },
+  );
+  const inactiveCatalog = useCompensationTemplates(
+    { pageSize: 100, status: "inactive", inactiveReason: "superseded" },
+    { enabled: canAssign },
+  );
+
+  const successorVersions = useMemo(() => {
+    const map = new Map<string, number>();
+    const all = [
+      ...(templatesQuery.data?.data ?? []),
+      ...(inactiveCatalog.data?.data ?? []),
+    ];
+    for (const tpl of all) {
+      if (tpl.supersedesTemplateId && typeof tpl.version === "number") {
+        map.set(tpl.supersedesTemplateId, tpl.version);
+      }
+    }
+    for (const tpl of all) {
+      if (tpl.supersededByTemplateId) {
+        const successor = all.find((t) => t.id === tpl.supersededByTemplateId);
+        if (successor) map.set(tpl.id, successor.version);
+      }
+    }
+    return map;
+  }, [templatesQuery.data?.data, inactiveCatalog.data?.data]);
 
   const operators = useMemo(
     () => listQuery.data?.data ?? [],
     [listQuery.data?.data],
   );
 
+  const tariffOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const row of operators) {
+      if (row.template?.name) names.add(row.template.name);
+      if (row.lastAssignment?.templateName) names.add(row.lastAssignment.templateName);
+    }
+    return [...names].sort((a, b) => a.localeCompare(b, "es"));
+  }, [operators]);
+
   const filteredOperators = useMemo(() => {
     const q = filters.search.trim().toLowerCase();
-    const filtered = !q
-      ? operators
-      : operators.filter((row) => row.fullName.toLowerCase().includes(q));
-    return sortOperatorsByAttentionPriority(filtered);
-  }, [operators, filters.search]);
+    let rows = operators;
+    if (q) {
+      rows = rows.filter((row) => row.fullName.toLowerCase().includes(q));
+    }
+    if (tariffFilter !== "all") {
+      rows = rows.filter(
+        (row) =>
+          row.template?.name === tariffFilter ||
+          row.lastAssignment?.templateName === tariffFilter,
+      );
+    }
+    if (roleFilter !== "all") {
+      rows = rows.filter((row) => {
+        if (roleFilter === "helper") {
+          return row.employmentType === "helper" || row.employmentType === "assistant";
+        }
+        if (roleFilter === "contractor") return row.employmentType === "contractor";
+        return (
+          row.employmentType !== "helper" &&
+          row.employmentType !== "assistant" &&
+          row.employmentType !== "contractor"
+        );
+      });
+    }
+    // showInactive: gap TEC — el API solo lista activos; el toggle queda cableado para cuando exista.
+    void showInactive;
+    return sortOperatorsByAttentionPriority(rows);
+  }, [operators, filters.search, tariffFilter, roleFilter, showInactive]);
 
-  useEffect(() => {
-    if (filteredOperators.length === 0) {
-      setSelectedId(null);
-      return;
+  const priorAssignmentIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const row of filteredOperators) {
+      if (row.lastAssignment?.templateName) ids.add(row.employeeId);
     }
-    if (
-      selectedId &&
-      filteredOperators.some((row) => row.employeeId === selectedId)
-    ) {
-      return;
-    }
-    setSelectedId(filteredOperators[0]!.employeeId);
-  }, [filteredOperators, selectedId]);
+    return ids;
+  }, [filteredOperators]);
 
   const selectedOperator: OperatorPaymentReadiness | null = useMemo(() => {
     if (!selectedId) return null;
-    return filteredOperators.find((row) => row.employeeId === selectedId) ?? null;
-  }, [filteredOperators, selectedId]);
+    return (
+      filteredOperators.find((row) => row.employeeId === selectedId) ??
+      operators.find((row) => row.employeeId === selectedId) ??
+      null
+    );
+  }, [filteredOperators, operators, selectedId]);
 
   const scheduledOperator = useMemo(() => {
     if (!scheduledEmployeeId) return null;
@@ -118,6 +188,16 @@ export function OperatorPaymentsOperatorsPage() {
       selectedOperator
     );
   }, [filteredOperators, scheduledEmployeeId, selectedOperator]);
+
+  const earliestScheduled = useMemo(() => {
+    let min: string | null = null;
+    for (const row of operators) {
+      const from = row.nextChange?.effectiveFrom;
+      if (!from) continue;
+      if (!min || from < min) min = from;
+    }
+    return min;
+  }, [operators]);
 
   /**
    * Deep-link D20/D21: ?employee= / ?assign= abre el Sheet canónico.
@@ -132,6 +212,7 @@ export function OperatorPaymentsOperatorsPage() {
     if (ids.length > 0) {
       const first = ids[0]!;
       setSelectedId(first);
+      setSheetOpen(true);
       setChangeEmployeeIds(ids);
       const target = filteredOperators.find((row) => row.employeeId === first);
       setChangeMode(!target || target.status === "no_template" || !target.template ? "assign" : "change");
@@ -151,13 +232,13 @@ export function OperatorPaymentsOperatorsPage() {
     );
   }, [deepLinkRaw, setSearchParams]);
 
-  const showLoadError = listQuery.isError && !listQuery.isLoading && chip !== null;
-  const isBootstrapping = chip === null;
+  const showLoadError = listQuery.isError && !listQuery.isLoading;
 
   const handleChipChange = useCallback(
     (next: OperatorPaymentListChip) => {
       setChip(next);
       filters.setPage(1);
+      setBulkIds(new Set());
     },
     [filters],
   );
@@ -172,9 +253,11 @@ export function OperatorPaymentsOperatorsPage() {
       const ids =
         employeeIds.length > 0
           ? employeeIds
-          : selectedId
-            ? [selectedId]
-            : [];
+          : bulkIds.size > 0
+            ? [...bulkIds]
+            : selectedId
+              ? [selectedId]
+              : [];
       if (ids.length === 0) return;
       const first = filteredOperators.find((row) => row.employeeId === ids[0]);
       const assignMode =
@@ -186,18 +269,20 @@ export function OperatorPaymentsOperatorsPage() {
       setChangeMode(assignMode ? "assign" : "change");
       setChangeOpen(true);
     },
-    [filteredOperators, selectedId],
+    [bulkIds, filteredOperators, selectedId],
   );
 
   const openScheduled = useCallback((employeeId: string) => {
     setScheduledEmployeeId(employeeId);
     setSelectedId(employeeId);
+    setSheetOpen(true);
     setScheduledOpen(true);
   }, []);
 
   const handleRowAction = useCallback(
     (row: OperatorPaymentReadiness, kind: OperatorRowActionKind) => {
       setSelectedId(row.employeeId);
+      setSheetOpen(true);
       if (kind === "view_scheduled") {
         openScheduled(row.employeeId);
         return;
@@ -209,15 +294,23 @@ export function OperatorPaymentsOperatorsPage() {
 
   const handleChangeSuccess = useCallback(() => {
     setChangeEmployeeIds([]);
+    setBulkIds(new Set());
     void listQuery.refetch();
   }, [listQuery]);
 
   const changeOperators = useMemo(() => {
     return changeEmployeeIds.map((id) => {
-      const row = filteredOperators.find((o) => o.employeeId === id);
-      return { employeeId: id, fullName: row?.fullName ?? null };
+      const row =
+        filteredOperators.find((o) => o.employeeId === id) ??
+        operators.find((o) => o.employeeId === id);
+      return {
+        employeeId: id,
+        fullName: row?.fullName ?? null,
+        hasSalary:
+          row?.salary.amount != null && Number(row.salary.amount) > 0,
+      };
     });
-  }, [changeEmployeeIds, filteredOperators]);
+  }, [changeEmployeeIds, filteredOperators, operators]);
 
   const [isTabletViewport, setIsTabletViewport] = useState(false);
   useEffect(() => {
@@ -261,8 +354,16 @@ export function OperatorPaymentsOperatorsPage() {
           canAssign
             ? {
                 label: copy.assignBatch,
-                onClick: () => openChangeTariff(selectedId ? [selectedId] : []),
+                onClick: () =>
+                  openChangeTariff(
+                    bulkIds.size > 0
+                      ? [...bulkIds]
+                      : selectedId
+                        ? [selectedId]
+                        : [],
+                  ),
                 icon: <Users className="mr-2 h-4 w-4" />,
+                variant: "outline",
               }
             : undefined
         }
@@ -281,26 +382,29 @@ export function OperatorPaymentsOperatorsPage() {
             </DetailAlertCard>
           ) : (
             <OperatorPaymentsAttentionChips
-              value={resolvedChip}
+              value={chip}
               onChange={handleChipChange}
               summary={summary}
+              nextScheduledDate={
+                earliestScheduled ? formatDayShort(earliestScheduled) : null
+              }
               className="mb-1"
             />
           )
         }
         items={filteredOperators}
-        isLoading={isBootstrapping || listQuery.isLoading || showLoadError}
+        isLoading={listQuery.isLoading || showLoadError}
         pagination={pagination}
         onPageChange={filters.setPage}
         entityLabelPlural={copy.entityLabelPlural}
         emptyState={{
           icon: <Users className="h-8 w-8 text-muted-foreground" />,
           title:
-            resolvedChip === "all" && !filters.search.trim()
+            chip === "all" && !filters.search.trim()
               ? copy.emptyAllTitle
               : copy.emptyTitle,
           description:
-            resolvedChip === "all" && !filters.search.trim()
+            chip === "all" && !filters.search.trim()
               ? copy.emptyAllDescription
               : copy.emptyDescription,
         }}
@@ -311,36 +415,123 @@ export function OperatorPaymentsOperatorsPage() {
           },
           onRefresh: handleRefresh,
           isRefreshing: listQuery.isFetching,
+          filters: (
+            <div className="flex flex-wrap items-center gap-2" data-testid="operators-list-filters">
+              <select
+                className="flex h-9 rounded-md border border-input bg-background px-2 text-sm"
+                value={tariffFilter}
+                aria-label={copy.filterTariffAll}
+                data-testid="operators-filter-tariff"
+                onChange={(event) => setTariffFilter(event.target.value)}
+              >
+                <option value="all">{copy.filterTariffAll}</option>
+                {tariffOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="flex h-9 rounded-md border border-input bg-background px-2 text-sm"
+                value={roleFilter}
+                aria-label={copy.filterRoleAll}
+                data-testid="operators-filter-role"
+                onChange={(event) => setRoleFilter(event.target.value)}
+              >
+                <option value="all">{copy.filterRoleAll}</option>
+                <option value="operator">Operador</option>
+                <option value="helper">Ayudante</option>
+                <option value="contractor">Contratista</option>
+              </select>
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Checkbox
+                  checked={showInactive}
+                  onCheckedChange={(value) => setShowInactive(value === true)}
+                  data-testid="operators-show-inactive"
+                />
+                {copy.showInactive}
+              </label>
+            </div>
+          ),
         }}
         renderTable={() =>
           showLoadError ? null : (
-            <div
-              className="grid items-stretch gap-0 lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)]"
-              data-testid="operators-work-grid"
-            >
-              <div className="min-w-0 lg:border-r" data-testid="operators-list-pane">
-                {/* ≥1024 + corrida: columna «Próximo pago»; tablet 1024 oculta (Asig-Operadores-Tablet). */}
+            <div data-testid="operators-work-grid">
+              <div className="min-w-0" data-testid="operators-list-pane">
                 <OperatorPaymentsTable
                   operators={filteredOperators}
-                  isLoading={listQuery.isLoading || isBootstrapping}
-                  selectedEmployeeId={selectedId}
-                  onSelect={(row) => setSelectedId(row.employeeId)}
+                  isLoading={listQuery.isLoading}
+                  selectedEmployeeId={sheetOpen ? selectedId : null}
+                  onSelect={(row) => {
+                    setSelectedId(row.employeeId);
+                    setSheetOpen(true);
+                  }}
                   paySchedule={showPayColumns ? paySchedule.schedule : null}
                   hideNextPay={!showPayColumns}
                   canAssign={canAssign}
                   onRowAction={canAssign ? handleRowAction : undefined}
+                  priorAssignmentIds={priorAssignmentIds}
+                  successorVersions={successorVersions}
+                  selectedIds={canAssign ? bulkIds : undefined}
+                  onToggleSelect={
+                    canAssign
+                      ? (id, selected) => {
+                          setBulkIds((prev) => {
+                            const next = new Set(prev);
+                            if (selected) next.add(id);
+                            else next.delete(id);
+                            return next;
+                          });
+                        }
+                      : undefined
+                  }
+                  onToggleSelectAll={
+                    canAssign
+                      ? (selected) => {
+                          setBulkIds(
+                            selected
+                              ? new Set(filteredOperators.map((row) => row.employeeId))
+                              : new Set(),
+                          );
+                        }
+                      : undefined
+                  }
                 />
               </div>
-              <OperatorPaymentReadinessPanel
-                operator={selectedOperator}
-                canAssign={canAssign}
-                onAssignTariff={(employeeId) => openChangeTariff([employeeId])}
-                onManageScheduled={canAssign ? openScheduled : undefined}
-              />
             </div>
           )
         }
       />
+
+      <Sheet
+        open={sheetOpen && selectedOperator != null}
+        onOpenChange={(open) => {
+          setSheetOpen(open);
+          if (!open) setSelectedId(null);
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-[760px]"
+          data-testid="operators-ficha-sheet"
+        >
+          <SheetHeader className="sr-only">
+            <SheetTitle>
+              {selectedOperator
+                ? copy.panel.sheetAriaLabel(selectedOperator.fullName)
+                : copy.title}
+            </SheetTitle>
+            <SheetDescription>{copy.description}</SheetDescription>
+          </SheetHeader>
+          <OperatorPaymentReadinessPanel
+            operator={selectedOperator}
+            canAssign={canAssign}
+            onAssignTariff={(employeeId) => openChangeTariff([employeeId])}
+            onManageScheduled={canAssign ? openScheduled : undefined}
+            variant="sheet"
+          />
+        </SheetContent>
+      </Sheet>
 
       {canAssign ? (
         <>

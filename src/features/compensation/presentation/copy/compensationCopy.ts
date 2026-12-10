@@ -25,9 +25,9 @@ export const compensationCopy = {
     employeeAssignBanner: {
       title: "Este operador aún no tiene tarifa de pago",
       description:
-        "Llegó desde Pagos a operadores sin una tarifa vigente. Elige abajo una tarifa lista para armar el pago y asígnala, o crea una nueva.",
+        "Llegó desde Pagos a operadores sin una tarifa en uso. Elige abajo una tarifa lista para armar el pago y asígnala, o crea una nueva.",
       descriptionNamed:
-        "{{name}} no tiene una tarifa de pago vigente. Elige abajo una tarifa lista para armar el pago y asígnala, o crea una nueva.",
+        "{{name}} no tiene una tarifa de pago en uso. Elige abajo una tarifa lista para armar el pago y asígnala, o crea una nueva.",
       assignAction: "Asignar a esta tarifa",
       createAction: "Crear tarifa primero",
       dismissAction: "Cerrar aviso",
@@ -49,7 +49,7 @@ export const compensationCopy = {
     searchPlaceholder: "Buscar por nombre…",
     filters: {
       statusPlaceholder: "Estado",
-      current: "Vigentes",
+      current: "En uso",
       active: "Activas",
       draft: "Borradores",
       superseded: "Reemplazadas",
@@ -59,7 +59,7 @@ export const compensationCopy = {
       chipLabel: (value: string) => `Estado: ${value}`,
     },
     currentEmpty: {
-      title: "No hay tarifas vigentes",
+      title: "No hay tarifas en uso",
       description:
         "Las tarifas desactivadas y las reemplazadas sin operadores están en «Todos los estados».",
       viewAll: "Ver todos los estados",
@@ -742,8 +742,8 @@ export const compensationCopy = {
       notes: "Notas (opcional)",
       corridorActiveHint:
         "Si la desactivas, esta ruta no se aplicará en pagos futuros. Puedes reactivarla después.",
-      effectiveFrom: "Vigente desde",
-      effectiveTo: "Vigente hasta (opcional)",
+      effectiveFrom: "En uso desde",
+      effectiveTo: "En uso hasta (opcional)",
       closePrevious: "Cerrar asignación anterior al iniciar la nueva",
       reason: "Motivo (opcional)",
       operators: "Operadores",
@@ -858,8 +858,7 @@ export const compensationCopy = {
       deactivatedInUse:
         "No se usa para calcular pagos. Formó parte de una liquidación (aunque esté cancelada), así que se conserva como historial y no se puede eliminar.",
     },
-    summaryCurrent: (count: number) =>
-      `${count} ${count === 1 ? "en uso" : "en uso"}`,
+    summaryCurrent: (count: number) => `${count} en uso`,
     summaryScheduled: (count: number) =>
       `${count} ${count === 1 ? "programada" : "programadas"}`,
   },
@@ -897,7 +896,7 @@ export const compensationCopy = {
       concludedDescription: (to: string) =>
         `Concluyó el ${to}. Cambia la fecha solo si se capturó mal.`,
       unnamedOperator: "el operador",
-      dateLabel: "Vigente hasta",
+      dateLabel: "En uso hasta",
       confirm: "Poner fecha de fin",
       changeConfirm: "Guardar fecha",
       pending: "Guardando…",
@@ -1012,17 +1011,17 @@ export const compensationCopy = {
     corridorSaveError: "No se pudo guardar la ruta",
     corridorDeleted: "Ruta eliminada",
     batchSuccess: "Asignación completada",
-    /** Estado vigente|programada + cierre de job (F3 piloto). */
+    /** Estado en uso|programada + cierre de job (F3 piloto). */
     batchSuccessCurrent: (count: number) =>
       count === 1
-        ? "Quedó vigente. Ya puedes armar el pago de este operador."
-        : `${count} asignaciones quedaron vigentes. Ya puedes armar el pago.`,
+        ? "Quedó en uso. Ya puedes armar el pago de este operador."
+        : `${count} asignaciones quedaron en uso. Ya puedes armar el pago.`,
     batchSuccessScheduled: (count: number) =>
       count === 1
         ? "Quedó programada (empieza después de hoy). Puedes previsualizar el pago desde la fecha de inicio."
         : `${count} asignaciones quedaron programadas (empiezan después de hoy).`,
     batchSuccessMixed: (count: number) =>
-      `${count} operadores asignados (vigentes y programadas). Revisa el estado en la lista.`,
+      `${count} operadores asignados (en uso y programadas). Revisa el estado en la lista.`,
     batchSuccessArmarPago: "Armar pago",
     batchPartial: (created: number, total: number) =>
       `Se asignaron ${created} de ${total} operadores`,

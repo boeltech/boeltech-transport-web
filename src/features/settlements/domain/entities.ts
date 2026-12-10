@@ -723,6 +723,16 @@ export interface OperatorPaymentNextChange {
   readonly effectiveFrom: string;
 }
 
+/**
+ * Última asignación cerrada (aditivo · F3-P1-1).
+ * Ausente si el API aún no envía `last_assignment` (gap TEC).
+ */
+export interface OperatorPaymentLastAssignment {
+  readonly templateName: string;
+  readonly templateVersion: number;
+  readonly effectiveTo: string | null;
+}
+
 /** Conteos del tenant sin paginar (TEC-A C4 · `summary`). */
 export interface OperatorPaymentReadinessSummary {
   readonly all: number;
@@ -745,4 +755,14 @@ export interface OperatorPaymentReadiness {
   readonly attentionReasons: readonly OperatorPaymentAttentionReason[];
   /** C4: null si no hay asignación programada futura. */
   readonly nextChange: OperatorPaymentNextChange | null;
+  /**
+   * Aditivo F3-P1-1: última tarifa cerrada (Reasignar + subtítulo «tuvo X hasta …»).
+   * `null` / omitido = API sin el campo.
+   */
+  readonly lastAssignment?: OperatorPaymentLastAssignment | null;
+  /**
+   * Aditivo F3-P2-1: versión real de la sucesora cuando `version_superseded`.
+   * Si falta, la UI resuelve vía catálogo de tarifas o cae a `version + 1`.
+   */
+  readonly successorTemplateVersion?: number | null;
 }

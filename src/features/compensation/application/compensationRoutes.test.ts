@@ -178,7 +178,7 @@ describe("compensationRoutes — lote y enlace a la asignación que bloquea (api
     });
   });
 
-  describe("«Vigente desde» inicial", () => {
+  describe("«En uso desde» inicial", () => {
     it.each([
       [{ assignFrom: "2026-10-07", periodStart: "2026-09-01" }, "2026-10-07"],
       [{ assignFrom: null, periodStart: "2026-09-01" }, "2026-09-01"],
