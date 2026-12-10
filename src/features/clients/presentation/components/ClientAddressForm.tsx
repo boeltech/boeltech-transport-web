@@ -664,32 +664,8 @@ const ClientAddressFormRoot = forwardRef<
     [formContext, formValues.addressType],
   );
 
-  // Pre-llenar remitente/destinatario desde el cliente si el formulario viene vacío.
-  useEffect(() => {
-    if (isBillingContext) return;
-    if (!showsClientUbicacionFields(formValues.addressType)) return;
-    if (!clientRfc && !clientName) return;
-    const currentRfc = (formValues.rfcRemitenteDestinatario ?? "").trim();
-    const currentName = (formValues.nombreRemitenteDestinatario ?? "").trim();
-    if (!currentRfc && clientRfc) {
-      setValue("rfcRemitenteDestinatario", clientRfc.toUpperCase(), {
-        shouldDirty: false,
-      });
-    }
-    if (!currentName && clientName) {
-      setValue("nombreRemitenteDestinatario", clientName, {
-        shouldDirty: false,
-      });
-    }
-  }, [
-    clientName,
-    clientRfc,
-    formValues.addressType,
-    formValues.nombreRemitenteDestinatario,
-    formValues.rfcRemitenteDestinatario,
-    isBillingContext,
-    setValue,
-  ]);
+  // RFC/nombre: precarga solo en defaultValues al montar; reaplicar con el botón
+  // «Usar datos del cliente». No hay effect «fill if empty» (reinyectaba al borrar).
 
   // Notificar cambios al padre (onChange no va en deps: identidad inestable → bucle infinito con setState del padre).
   // Dedup por contenido: useWatch puede entregar nueva referencia en renders sin cambios reales de valores.
