@@ -16,6 +16,11 @@ import {
 } from "../../infrastructure/tenantLocationApi";
 import { tenantLocationsCopy } from "../../presentation/copy/tenantLocationsCopy";
 
+interface SuppressErrorToastOptions {
+  /** Omite toast de error (Sheet con Alert firmado). */
+  suppressErrorToast?: boolean;
+}
+
 export function useTenantLocations() {
   return useQuery({
     queryKey: settingsQueryKeys.locations(),
@@ -33,7 +38,10 @@ export function useTenantLocation(id: string | undefined) {
   });
 }
 
-export function useCreateTenantLocation() {
+export function useCreateTenantLocation(
+  options: SuppressErrorToastOptions = {},
+) {
+  const { suppressErrorToast = false } = options;
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -44,6 +52,7 @@ export function useCreateTenantLocation() {
       toast({ title: tenantLocationsCopy.toast.created });
     },
     onError: () => {
+      if (suppressErrorToast) return;
       toast({
         title: tenantLocationsCopy.toast.error,
         variant: "destructive",
@@ -52,7 +61,10 @@ export function useCreateTenantLocation() {
   });
 }
 
-export function useUpdateTenantLocation() {
+export function useUpdateTenantLocation(
+  options: SuppressErrorToastOptions = {},
+) {
+  const { suppressErrorToast = false } = options;
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -70,6 +82,7 @@ export function useUpdateTenantLocation() {
       toast({ title: tenantLocationsCopy.toast.updated });
     },
     onError: () => {
+      if (suppressErrorToast) return;
       toast({
         title: tenantLocationsCopy.toast.error,
         variant: "destructive",

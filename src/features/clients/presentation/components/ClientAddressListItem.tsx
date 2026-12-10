@@ -13,7 +13,8 @@ import { getAddressTypeConfig } from "../config/clientConfig";
 import {
   hasCatalogPin,
   isClientDirectoryOnlyAddressType,
-  isClientTripAddressType,
+  requiresCatalogPin,
+  type AddressCatalogScope,
 } from "../config/clientAddressPurpose";
 import { addressCatalogCopy } from "../copy/addressCatalogCopy";
 import { AddressReadinessChip } from "./address-catalog";
@@ -26,6 +27,10 @@ export interface ClientAddressListRowProps {
   address: ClientAddressListItemEntity;
   /** Si esta dirección es la seleccionada en el master-detail. */
   selected?: boolean;
+  /**
+   * En `tenant` (Bodegas) warehouse/other exigen pin y salen en paradas.
+   */
+  catalogScope?: AddressCatalogScope;
   /** Click en cualquier parte del item. */
   onClick: () => void;
   className?: string;
@@ -47,14 +52,27 @@ function resolveListCartaPorteReady(
 export function ClientAddressListRow({
   address,
   selected = false,
+  catalogScope = "client",
   onClick,
   className,
 }: ClientAddressListRowProps) {
   const typeConfig = getAddressTypeConfig(address.addressType);
-  const isTrip = isClientTripAddressType(address.addressType);
-  const isDirectoryOnly = isClientDirectoryOnlyAddressType(address.addressType);
-  const showCartaPorteMissing = isTrip && !resolveListCartaPorteReady(address);
-  const showNoPin = isTrip && !hasCatalogPin(address);
+  const isTenantScope = catalogScope === "tenant";
+  const isDirectoryOnly =
+    !isTenantScope && isClientDirectoryOnlyAddressType(address.addressType);
+  const pinApplies =
+    isTenantScope || requiresCatalogPin(address.addressType, catalogScope);
+  const showCartaPorteMissing =
+    pinApplies && !resolveListCartaPorteReady(address);
+  const showNoPin = pinApplies && !hasCatalogPin(address);
+  // Artboard Bodegas: «Bodega» / «Otra»; clientes mantienen label largo.
+  const typeLineLabel = isTenantScope
+    ? address.addressType === "warehouse"
+      ? "Bodega"
+      : address.addressType === "other"
+        ? "Otra"
+        : typeConfig.labelShort
+    : typeConfig.label;
 
   // Línea 2: Tipo · CP · colonia (sin lookup de municipio)
   const cityLine = [
@@ -84,7 +102,7 @@ export function ClientAddressListRow({
           {address.locationName || typeConfig.label}
         </p>
         <p className="truncate text-xs text-muted-foreground">
-          {typeConfig.label}
+          {typeLineLabel}
           {cityLine ? ` · ${cityLine}` : null}
         </p>
         {showCartaPorteMissing || showNoPin || isDirectoryOnly ? (

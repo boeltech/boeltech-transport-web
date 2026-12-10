@@ -19,8 +19,22 @@ export {
   ClientAddressListRow,
   ClientAddressDetailView,
   ClientAddressMasterDetail,
+  AddressCatalogSheet,
+  AddressCatalogMasterDetail,
+  AddressCatalogOptionalFolds,
+  AddressCatalogDuplicateAlert,
+  AddressReadinessChip,
+  AddressReadinessChips,
   ClientDetailDataTab,
   ClientDetailCommercialTab,
+} from "./components";
+
+export type {
+  ClientAddressFormRef,
+  ClientAddressFormProps,
+  ClientAddressListRowProps,
+  ClientAddressDetailViewProps,
+  ClientAddressMasterDetailProps,
 } from "./components";
 
 // Pages

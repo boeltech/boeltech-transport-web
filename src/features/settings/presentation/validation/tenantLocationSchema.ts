@@ -155,7 +155,8 @@ export async function validateTenantLocationFormComplete(
 
   const parsed = await parseFn(ux.data as unknown as Record<string, unknown>, {
     context: "warehouse",
-    requireCoordinates: false,
+    // R6/B2: Bodegas exige pin en web (API sigue opcional — Q2).
+    requireCoordinates: true,
   });
 
   if (!parsed.ok) {

@@ -1373,6 +1373,7 @@ const ClientAddressFormRoot = forwardRef<
               value={field.value}
               onChange={field.onChange}
               options={catalogTypeOptions}
+              columns={catalogScope === "tenant" ? 2 : 3}
               disabled={disabled}
               error={Boolean(errors.addressType)}
             />

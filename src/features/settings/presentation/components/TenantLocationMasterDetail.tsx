@@ -1,10 +1,10 @@
 /**
- * Master-detail para el directorio de ubicaciones del tenant.
+ * Master-detail — directorio de Bodegas (tenant locations).
+ * F3: chrome compartido AddressCatalog* + layout catalog con scope="tenant".
  */
 
-import { useMemo, useRef, useState } from "react";
-import { Loader2, MapPin, Plus } from "lucide-react";
-import { Button } from "@shared/ui/button";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, MapPin } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,13 +16,27 @@ import {
   AlertDialogTitle,
 } from "@shared/ui/alert-dialog";
 import { EmptyState } from "@shared/ui/feedback-states";
-import { ClientAddressDetailView } from "@features/clients/presentation/components/ClientAddressDetailView";
-import { ClientAddressListRow } from "@features/clients/presentation/components/ClientAddressListItem";
+import { isApiError } from "@shared/api/interceptors/error-handler";
+import type { DuplicateCandidate } from "@shared/location/detectPossibleDuplicates";
+import type { LocationValue } from "@shared/ui/location";
 import {
+  AddressCatalogMasterDetail,
+  AddressCatalogSheet,
+  ClientAddressDetailView,
   ClientAddressForm,
+  ClientAddressListRow,
   type ClientAddressFormRef,
-} from "@features/clients/presentation/components/ClientAddressForm";
-import type { ClientAddress, ClientAddressListItem } from "@features/clients/domain";
+} from "@features/clients/presentation";
+import type {
+  ClientAddress,
+  ClientAddressListItem,
+} from "@features/clients/domain";
+import {
+  defaultClientAddressFormValues,
+  type ClientAddressFormData,
+} from "@features/clients/presentation/validation/clientAddressSchema";
+import { hasCatalogPin } from "@features/clients/presentation/config/clientAddressPurpose";
+import { addressCatalogCopy } from "@features/clients/presentation/copy/addressCatalogCopy";
 import {
   useCreateTenantLocation,
   useDeleteTenantLocation,
@@ -39,12 +53,11 @@ import {
   validateTenantLocationFormComplete,
   type TenantLocationFormData,
 } from "../validation/tenantLocationSchema";
-import {
-  defaultClientAddressFormValues,
-  type ClientAddressFormData,
-} from "@features/clients/presentation/validation/clientAddressSchema";
 
 type Mode = "view" | "edit" | "create";
+
+const catalogSheet = addressCatalogCopy.sheet;
+const listCopy = tenantLocationsCopy.list;
 
 function sortLocations(list: ClientAddressListItem[]): ClientAddressListItem[] {
   return [...list].sort((a, b) =>
@@ -52,6 +65,23 @@ function sortLocations(list: ClientAddressListItem[]): ClientAddressListItem[] {
       b.locationName || b.postalCode || b.id,
     ),
   );
+}
+
+function groupTenantLocations(list: ClientAddressListItem[]): {
+  warehouses: ClientAddressListItem[];
+  other: ClientAddressListItem[];
+} {
+  const warehouses: ClientAddressListItem[] = [];
+  const other: ClientAddressListItem[] = [];
+  for (const item of list) {
+    if (item.addressType === "other") other.push(item);
+    else warehouses.push(item);
+  }
+  return { warehouses, other };
+}
+
+function countMissingPins(list: readonly ClientAddressListItem[]): number {
+  return list.filter((item) => !hasCatalogPin(item)).length;
 }
 
 function addressToFormData(address: ClientAddress): ClientAddressFormData {
@@ -86,27 +116,55 @@ function addressToFormData(address: ClientAddress): ClientAddressFormData {
   };
 }
 
+function toDuplicateCandidate(
+  item: ClientAddressListItem,
+): DuplicateCandidate {
+  return {
+    id: item.id,
+    postalCode: item.postalCode ?? null,
+    street: item.address ?? null,
+    exteriorNumber: null,
+    latitude: item.latitude ?? null,
+    longitude: item.longitude ?? null,
+  };
+}
+
+function toDuplicateCard(item: ClientAddressListItem): LocationValue {
+  return {
+    locationName: item.locationName ?? null,
+    postalCode: item.postalCode ?? null,
+    street: item.address ?? null,
+    latitude: item.latitude ?? null,
+    longitude: item.longitude ?? null,
+    isCartaPorteReady: item.isCartaPorteReady,
+  };
+}
+
 export function TenantLocationMasterDetail() {
-  const { data: locations = [], isLoading } = useTenantLocations();
-  const createMutation = useCreateTenantLocation();
-  const updateMutation = useUpdateTenantLocation();
+  const {
+    data: locations = [],
+    isLoading,
+    isError: isLocationsError,
+    refetch: refetchLocations,
+  } = useTenantLocations();
+  const createMutation = useCreateTenantLocation({ suppressErrorToast: true });
+  const updateMutation = useUpdateTenantLocation({ suppressErrorToast: true });
   const deleteMutation = useDeleteTenantLocation();
 
   const sorted = useMemo(() => sortLocations(locations), [locations]);
+  const grouped = useMemo(() => groupTenantLocations(sorted), [sorted]);
+  const missingPinsCount = useMemo(() => countMissingPins(sorted), [sorted]);
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("view");
-  const [pendingDelete, setPendingDelete] = useState<ClientAddressListItem | null>(
-    null,
+  const [pendingDelete, setPendingDelete] =
+    useState<ClientAddressListItem | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [sheetAutoFocus, setSheetAutoFocus] = useState<"default" | "map">(
+    "default",
   );
-  const [formData, setFormData] = useState<ClientAddressFormData | null>(null);
   const formRef = useRef<ClientAddressFormRef>(null);
 
-  /**
-   * Selección efectiva en modo vista: si `selectedId` no existe en la lista
-   * (p. ej. tras borrar) o es null, se muestra la primera ubicación — sin
-   * `useEffect` (evita react-hooks/set-state-in-effect).
-   * Misma convención que ClientAddressMasterDetail.
-   */
   const resolvedViewId = useMemo(() => {
     if (sorted.length === 0) return null;
     if (selectedId != null && sorted.some((a) => a.id === selectedId)) {
@@ -128,28 +186,90 @@ export function TenantLocationMasterDetail() {
   const selectedListItem =
     sorted.find((a) => a.id === detailFetchId) ?? null;
 
+  const showDetailUnavailable =
+    !detailQuery.isLoading &&
+    detailFetchId != null &&
+    (detailQuery.isError || detailQuery.data == null);
+
+  const editFormDefaults = useMemo(() => {
+    if (mode !== "edit" || !detailQuery.data) return undefined;
+    return addressToFormData(detailQuery.data);
+  }, [mode, detailQuery.data]);
+
+  const duplicateCandidates = useMemo(() => {
+    const exclude = mode === "edit" ? (selectedId ?? resolvedViewId) : null;
+    return sorted
+      .filter((item) => !exclude || item.id !== exclude)
+      .map(toDuplicateCandidate);
+  }, [sorted, mode, selectedId, resolvedViewId]);
+
+  const resolveDuplicateCard = (id: string): LocationValue | null => {
+    const hit = sorted.find((item) => item.id === id);
+    return hit ? toDuplicateCard(hit) : null;
+  };
+
+  const handleSelect = (id: string) => {
+    setSelectedId(id);
+    setMode("view");
+    setSaveError(null);
+  };
+
   const handleCreate = () => {
+    setSaveError(null);
+    setSheetAutoFocus("default");
     setSelectedId(null);
-    setFormData(null);
     setMode("create");
   };
 
   const handleCancelForm = () => {
+    setSaveError(null);
+    setSheetAutoFocus("default");
     setMode("view");
-    setFormData(null);
     if (selectedId === null && sorted.length > 0) {
       setSelectedId(sorted[0].id);
     }
   };
 
+  const handleEdit = () => {
+    setSaveError(null);
+    setSheetAutoFocus("default");
+    setSelectedId((prev) => prev ?? resolvedViewId);
+    setMode("edit");
+  };
+
+  const handleFixOnMap = () => {
+    setSaveError(null);
+    setSheetAutoFocus("map");
+    setSelectedId((prev) => prev ?? resolvedViewId);
+    setMode("edit");
+  };
+
+  const handleOpenRegisteredDuplicate = (addressId: string) => {
+    setSaveError(null);
+    setSheetAutoFocus("default");
+    setSelectedId(addressId);
+    setMode("view");
+  };
+
   const handleSubmitForm = async () => {
+    if (
+      createMutation.isPending ||
+      updateMutation.isPending ||
+      deleteMutation.isPending
+    ) {
+      return;
+    }
+
     const valid = await formRef.current?.triggerValidation();
-    if (!valid || !formData) return;
+    if (!valid) return;
+
+    const values = formRef.current?.getValues();
+    if (!values) return;
 
     const asTenant: TenantLocationFormData = {
       ...defaultTenantLocationFormValues,
-      ...formData,
-      addressType: formData.addressType === "other" ? "other" : "warehouse",
+      ...values,
+      addressType: values.addressType === "other" ? "other" : "warehouse",
       isPrimary: false,
     };
 
@@ -162,33 +282,71 @@ export function TenantLocationMasterDetail() {
       return;
     }
 
-    if (mode === "create") {
-      const created = await createMutation.mutateAsync(
-        tenantLocationFormDataToCreateDto(asTenant),
-      );
-      setSelectedId(created.id);
-      setFormData(null);
+    const applyMutationError = (error: Error) => {
+      if (isApiError(error) && error.hasValidationErrors()) {
+        formRef.current?.applyApiValidationErrors(
+          error.validationErrors.map((entry) => ({
+            field: entry.field,
+            message: entry.message,
+          })),
+        );
+        setSaveError(null);
+        return;
+      }
+      setSaveError(catalogSheet.saveErrorBody);
+    };
+
+    try {
+      if (mode === "create") {
+        const created = await createMutation.mutateAsync(
+          tenantLocationFormDataToCreateDto(asTenant),
+        );
+        setSaveError(null);
+        setSelectedId(created.id);
+        setMode("view");
+        return;
+      }
+
+      const locationId = selectedId ?? resolvedViewId;
+      if (!locationId) return;
+      await updateMutation.mutateAsync({
+        id: locationId,
+        data: tenantLocationFormDataToUpdateDto(asTenant),
+      });
+      setSaveError(null);
       setMode("view");
-      return;
+    } catch (error) {
+      applyMutationError(
+        error instanceof Error
+          ? error
+          : new Error(catalogSheet.saveErrorBody),
+      );
     }
-
-    const locationId = selectedId ?? resolvedViewId;
-    if (!locationId) return;
-    await updateMutation.mutateAsync({
-      id: locationId,
-      data: tenantLocationFormDataToUpdateDto(asTenant),
-    });
-    setFormData(null);
-    setMode("view");
   };
 
-  const handleSave = () => {};
+  const handleSubmitFormRef = useRef(handleSubmitForm);
+  const handleCancelFormRef = useRef(handleCancelForm);
 
-  const handleEdit = () => {
-    setSelectedId((prev) => prev ?? resolvedViewId);
-    setMode("edit");
-    setFormData(null);
-  };
+  useEffect(() => {
+    handleSubmitFormRef.current = handleSubmitForm;
+    handleCancelFormRef.current = handleCancelForm;
+  });
+
+  useEffect(() => {
+    if (mode !== "create" && mode !== "edit") return;
+    const onKeydown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void handleSubmitFormRef.current();
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        handleCancelFormRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKeydown);
+    return () => window.removeEventListener("keydown", onKeydown);
+  }, [mode]);
 
   const confirmDelete = async () => {
     if (!pendingDelete) return;
@@ -206,160 +364,196 @@ export function TenantLocationMasterDetail() {
     updateMutation.isPending ||
     deleteMutation.isPending;
 
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">
-          {tenantLocationsCopy.list.title} ({sorted.length})
-        </h2>
-        <Button type="button" size="sm" onClick={handleCreate}>
-          <Plus className="mr-2 h-4 w-4" />
-          {tenantLocationsCopy.list.add}
-        </Button>
-      </div>
+  const showListError = !isLoading && isLocationsError;
+  const showEmptyState =
+    !isLoading &&
+    !isLocationsError &&
+    sorted.length === 0 &&
+    mode !== "create";
+  const missingPinsNotice =
+    missingPinsCount > 0 ? listCopy.missingPinsNotice(missingPinsCount) : null;
 
-      <div className="grid min-h-[420px] grid-cols-1 gap-4 lg:grid-cols-[minmax(240px,320px)_1fr]">
-        <div className="space-y-2 rounded-lg border bg-muted/20 p-2">
-          {isLoading ? (
-            <div className="flex justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
-          ) : sorted.length === 0 ? (
-            <EmptyState
-              icon={<MapPin className="h-10 w-10 text-muted-foreground" />}
-              title={tenantLocationsCopy.list.emptyTitle}
-              description={tenantLocationsCopy.list.emptyDescription}
-              cta={{
-                label: tenantLocationsCopy.list.add,
-                onClick: handleCreate,
-              }}
-            />
-          ) : (
-            sorted.map((item) => (
+  const listContent = (
+    <>
+      {(
+        [
+          ["warehouses", grouped.warehouses],
+          ["other", grouped.other],
+        ] as const
+      ).map(([groupKey, groupItems]) =>
+        groupItems.length === 0 ? null : (
+          <div key={groupKey} className="space-y-1.5">
+            <p className="flex items-center justify-between gap-2 px-1 pt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span>{listCopy.groups[groupKey]}</span>
+              <span className="font-mono tabular-nums">{groupItems.length}</span>
+            </p>
+            {groupItems.map((item) => (
               <ClientAddressListRow
                 key={item.id}
                 address={item}
+                catalogScope="tenant"
                 selected={item.id === listHighlightId && mode !== "create"}
-                onClick={() => {
-                  setSelectedId(item.id);
-                  setMode("view");
-                  setFormData(null);
-                }}
+                onClick={() => handleSelect(item.id)}
               />
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        ),
+      )}
+    </>
+  );
 
-        <div className="rounded-lg border bg-card p-4">
-          {mode === "create" ? (
-            <div className="space-y-4">
-              <h3 className="font-medium">{tenantLocationsCopy.form.createTitle}</h3>
-              <ClientAddressForm
-                ref={formRef}
-                formContext="additional"
-                hidePrimarySwitch
-                infoMessage={tenantLocationsCopy.form.hint}
-                locationOwnerTypes={["tenant"]}
-                locationSearchLabel={tenantLocationsCopy.form.locationSearchLabel}
-                locationSearchPlaceholder={
-                  tenantLocationsCopy.form.locationSearchPlaceholder
-                }
-                defaultValues={{
-                  ...defaultTenantLocationFormValues,
-                  isPrimary: false,
-                }}
-                addressTypeOptions={TENANT_LOCATION_TYPES}
-                onChange={(data) => setFormData(data)}
-                onSubmit={handleSave}
-                disabled={isPending}
-              />
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleCancelForm}
-                >
-                  {tenantLocationsCopy.form.cancel}
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => void handleSubmitForm()}
-                  disabled={isPending}
-                >
-                  {tenantLocationsCopy.form.save}
-                </Button>
-              </div>
-            </div>
-          ) : mode === "edit" && (selectedId ?? resolvedViewId) ? (
-            <div className="space-y-4">
-              <h3 className="font-medium">{tenantLocationsCopy.form.editTitle}</h3>
-              {!detailQuery.data ? (
-                <div className="flex justify-center py-12" aria-busy="true">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                </div>
-              ) : (
-                <>
-                  <ClientAddressForm
-                    ref={formRef}
-                    key={`${detailQuery.data.id}:${detailQuery.data.updatedAt}`}
-                    formContext="additional"
-                    hidePrimarySwitch
-                    infoMessage={tenantLocationsCopy.form.hint}
-                    locationOwnerTypes={["tenant"]}
-                    locationSearchLabel={
-                      tenantLocationsCopy.form.locationSearchLabel
-                    }
-                    locationSearchPlaceholder={
-                      tenantLocationsCopy.form.locationSearchPlaceholder
-                    }
-                    defaultValues={addressToFormData(detailQuery.data)}
-                    addressTypeOptions={TENANT_LOCATION_TYPES}
-                    onChange={(data) => setFormData(data)}
-                    onSubmit={handleSave}
-                    disabled={isPending}
-                  />
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={handleCancelForm}
-                    >
-                      {tenantLocationsCopy.form.cancel}
-                    </Button>
-                    <Button
-                      type="button"
-                      onClick={() => void handleSubmitForm()}
-                      disabled={isPending}
-                    >
-                      {tenantLocationsCopy.form.save}
-                    </Button>
-                  </div>
-                </>
-              )}
-            </div>
-          ) : selectedListItem && detailQuery.data ? (
-            <ClientAddressDetailView
-              address={detailQuery.data}
-              onEdit={handleEdit}
-              onDelete={() => setPendingDelete(selectedListItem)}
-              isPending={isPending}
-            />
-          ) : selectedListItem ? (
-            <div className="flex justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
-          ) : (
-            <EmptyState
-              icon={<MapPin className="h-10 w-10 text-muted-foreground" />}
-              title={tenantLocationsCopy.list.emptyTitle}
-              description={tenantLocationsCopy.list.emptyDescription}
-            />
-          )}
-        </div>
+  const detailContent = resolvedViewId ? (
+    showDetailUnavailable ? (
+      <EmptyState
+        icon={<MapPin />}
+        title={listCopy.detailErrorTitle}
+        description={listCopy.detailErrorDescription}
+        cta={{
+          label: listCopy.detailErrorRetry,
+          onClick: () => {
+            void detailQuery.refetch();
+          },
+        }}
+        size="md"
+      />
+    ) : detailQuery.isLoading || !detailQuery.data ? (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
+    ) : (
+      <ClientAddressDetailView
+        address={detailQuery.data}
+        catalogScope="tenant"
+        readOnly={mode !== "view"}
+        onEdit={mode === "view" ? handleEdit : undefined}
+        onFixOnMap={mode === "view" ? handleFixOnMap : undefined}
+        onDelete={
+          mode === "view" && selectedListItem
+            ? () => setPendingDelete(selectedListItem)
+            : undefined
+        }
+        isPending={isPending}
+      />
+    )
+  ) : (
+    <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
+      {listCopy.selectPrompt}
+    </div>
+  );
+
+  return (
+    <div>
+      <AddressCatalogMasterDetail
+        title={listCopy.title}
+        count={sorted.length}
+        missingPinsNotice={
+          !isLoading && !showListError && !showEmptyState
+            ? missingPinsNotice
+            : null
+        }
+        canEdit
+        createLabel={listCopy.add}
+        onCreate={handleCreate}
+        createDisabled={isPending || mode === "create"}
+        isLoading={isLoading}
+        isError={showListError}
+        onRetry={() => {
+          void refetchLocations();
+        }}
+        errorTitle={listCopy.listErrorTitle}
+        errorDescription={listCopy.listErrorDescription}
+        errorRetryLabel={listCopy.listErrorRetry}
+        isEmpty={showEmptyState}
+        emptyTitle={listCopy.emptyTitle}
+        emptyDescription={listCopy.emptyDescription}
+        emptyCtaLabel={listCopy.emptyCta}
+        list={listContent}
+        detail={detailContent}
+      />
+
+      <AddressCatalogSheet
+        open={
+          mode === "create" ||
+          (mode === "edit" &&
+            Boolean(selectedId ?? resolvedViewId) &&
+            !showDetailUnavailable)
+        }
+        onOpenChange={(open) => {
+          if (!open) handleCancelForm();
+        }}
+        contextLine={catalogSheet.contextTenant}
+        title={
+          mode === "create"
+            ? catalogSheet.createTitleTenant
+            : catalogSheet.editTitleTenant
+        }
+        description={
+          mode === "create"
+            ? catalogSheet.createDescription
+            : catalogSheet.editDescription
+        }
+        isPending={isPending}
+        saveError={saveError}
+        saveErrorTitle={catalogSheet.saveErrorTitleTenant}
+        showRetry={Boolean(saveError)}
+        autoFocusTarget={sheetAutoFocus}
+        onCancel={handleCancelForm}
+        onSubmit={() => {
+          void handleSubmitForm();
+        }}
+        submitLabel={
+          mode === "create"
+            ? catalogSheet.saveCreateTenant
+            : catalogSheet.saveEdit
+        }
+      >
+        {mode === "create" ? (
+          <ClientAddressForm
+            ref={formRef}
+            layout="catalog"
+            catalogScope="tenant"
+            formContext="additional"
+            hidePrimarySwitch
+            addressTypeOptions={TENANT_LOCATION_TYPES}
+            locationOwnerTypes={["tenant"]}
+            defaultValues={{
+              ...defaultTenantLocationFormValues,
+              isPrimary: false,
+            }}
+            duplicateCandidates={duplicateCandidates}
+            resolveDuplicateCard={resolveDuplicateCard}
+            onOpenRegisteredDuplicate={handleOpenRegisteredDuplicate}
+            disabled={isPending}
+          />
+        ) : detailQuery.isLoading || !editFormDefaults ? (
+          <div
+            className="flex items-center justify-center py-12"
+            aria-busy="true"
+          >
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : (
+          <ClientAddressForm
+            key={selectedId ?? resolvedViewId ?? "tenant-edit"}
+            ref={formRef}
+            layout="catalog"
+            catalogScope="tenant"
+            formContext="additional"
+            hidePrimarySwitch
+            addressTypeOptions={TENANT_LOCATION_TYPES}
+            locationOwnerTypes={["tenant"]}
+            excludeAddressId={selectedId ?? resolvedViewId}
+            defaultValues={editFormDefaults}
+            duplicateCandidates={duplicateCandidates}
+            resolveDuplicateCard={resolveDuplicateCard}
+            onOpenRegisteredDuplicate={handleOpenRegisteredDuplicate}
+            disabled={isPending}
+          />
+        )}
+      </AddressCatalogSheet>
 
       <AlertDialog
-        open={!!pendingDelete}
+        open={pendingDelete !== null}
         onOpenChange={(open) => !open && setPendingDelete(null)}
       >
         <AlertDialogContent>
@@ -370,9 +564,22 @@ export function TenantLocationMasterDetail() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{tenantLocationsCopy.delete.cancel}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void confirmDelete()}>
-              {tenantLocationsCopy.delete.confirm}
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
+              {tenantLocationsCopy.delete.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void confirmDelete()}
+              disabled={deleteMutation.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleteMutation.isPending ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  {tenantLocationsCopy.delete.confirm}
+                </>
+              ) : (
+                tenantLocationsCopy.delete.confirm
+              )}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

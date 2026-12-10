@@ -22,12 +22,18 @@ import { isCartaPorteReady } from "../../domain";
 import { getAddressTypeConfig } from "../config/clientConfig";
 import {
   hasCatalogPin,
+  requiresCatalogPin,
   showsClientUbicacionFields,
+  type AddressCatalogScope,
 } from "../config/clientAddressPurpose";
 import { clientDetailCopy } from "../copy/clientDetailCopy";
-import { addressCatalogCopy } from "../copy/addressCatalogCopy";
+import {
+  addressCatalogCopy,
+  catalogTypeTitle,
+} from "../copy/addressCatalogCopy";
 import { useClientAddressLocationLabels } from "../hooks/useClientAddressLocationLabels";
 import { AddressReadinessChips } from "./address-catalog";
+import type { ClientAddressTypeValue } from "../validation/clientAddressSchema";
 
 // ============================================================================
 // TYPES
@@ -37,6 +43,11 @@ export interface ClientAddressDetailViewProps {
   address: ClientAddress;
   /** Solo lectura: oculta Editar / Más. */
   readOnly?: boolean;
+  /**
+   * Alcance del catálogo. En `tenant` (Bodegas) todos los tipos exigen pin
+   * y salen en paradas — no se muestra «No sale en viajes».
+   */
+  catalogScope?: AddressCatalogScope;
   /** Handler de "Editar" — el padre cambia a modo edit. */
   onEdit?: () => void;
   /**
@@ -63,6 +74,7 @@ const catalogCopy = addressCatalogCopy.master;
 export function ClientAddressDetailView({
   address,
   readOnly = false,
+  catalogScope = "client",
   onEdit,
   onFixOnMap,
   onDelete,
@@ -71,7 +83,17 @@ export function ClientAddressDetailView({
   className,
 }: ClientAddressDetailViewProps) {
   const typeConfig = getAddressTypeConfig(address.addressType);
-  const showUbicacion = showsClientUbicacionFields(address.addressType);
+  const typeBadgeLabel =
+    catalogScope === "tenant"
+      ? catalogTypeTitle(
+          address.addressType as ClientAddressTypeValue,
+          "tenant",
+        )
+      : typeConfig.label;
+  const showUbicacion =
+    catalogScope === "tenant"
+      ? requiresCatalogPin(address.addressType, "tenant")
+      : showsClientUbicacionFields(address.addressType);
   const tripReady = address.isCartaPorteReady ?? isCartaPorteReady(address);
   const hasBillingCp = Boolean(address.postalCode?.trim());
   const missingPin = showUbicacion && !hasCatalogPin(address);
@@ -116,7 +138,7 @@ export function ClientAddressDetailView({
           </h3>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <Badge variant="outline" tone="soft" className="font-normal">
-              {typeConfig.label}
+              {typeBadgeLabel}
             </Badge>
             {address.isPrimary ? (
               <Badge variant="secondary" tone="soft" className="gap-1 font-normal">

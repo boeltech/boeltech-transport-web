@@ -25,6 +25,7 @@ export const addressCatalogCopy = {
     retry: "Reintentar",
     saving: "Guardando…",
     saveErrorTitle: "No se pudo guardar la dirección",
+    saveErrorTitleTenant: "No se pudo guardar la ubicación",
     saveErrorBody:
       "Revisa tu conexión e intenta de nuevo. Lo que capturaste sigue aquí.",
   },
@@ -51,8 +52,8 @@ export const addressCatalogCopy = {
       other: "Otra ubicación",
     } as const,
     tenantHints: {
-      warehouse: "Sale en paradas",
-      other: "Sale en paradas",
+      warehouse: "Propia o de un tercero",
+      other: "Báscula, caseta, punto de cruce",
     } as const,
   },
   fields: {

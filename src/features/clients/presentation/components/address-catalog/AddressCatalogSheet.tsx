@@ -31,6 +31,7 @@ export interface AddressCatalogSheetProps {
   readonly children: ReactNode;
   readonly isPending?: boolean;
   readonly saveError?: string | null;
+  readonly saveErrorTitle?: string;
   readonly onCancel: () => void;
   readonly onSubmit: () => void;
   readonly submitLabel: string;
@@ -55,6 +56,7 @@ export function AddressCatalogSheet({
   children,
   isPending = false,
   saveError = null,
+  saveErrorTitle,
   onCancel,
   onSubmit,
   submitLabel,
@@ -63,6 +65,7 @@ export function AddressCatalogSheet({
 }: AddressCatalogSheetProps) {
   const isMobile = useMediaQuery("(max-width: 1023px)");
   const primaryLabel = showRetry ? copy.retry : submitLabel;
+  const errorTitle = saveErrorTitle ?? copy.saveErrorTitle;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -121,7 +124,7 @@ export function AddressCatalogSheet({
           {saveError ? (
             <Alert variant="destructive" className="mb-4">
               <CircleAlert className="h-4 w-4" aria-hidden />
-              <AlertTitle>{copy.saveErrorTitle}</AlertTitle>
+              <AlertTitle>{errorTitle}</AlertTitle>
               <AlertDescription>{copy.saveErrorBody}</AlertDescription>
             </Alert>
           ) : null}

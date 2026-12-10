@@ -8,6 +8,7 @@ import type {
 
 import { TenantLocationMasterDetail } from "./TenantLocationMasterDetail";
 import { tenantLocationsCopy } from "../copy/tenantLocationsCopy";
+import { addressCatalogCopy } from "@features/clients/presentation/copy/addressCatalogCopy";
 
 const locationId = "loc-1";
 
@@ -43,16 +44,29 @@ const detail: ClientAddress = {
 const detailQueryState = vi.hoisted(() => ({
   data: undefined as ClientAddress | undefined,
   isLoading: false,
+  isError: false,
+  refetch: vi.fn(),
+}));
+
+const locationsQueryState = vi.hoisted(() => ({
+  data: [] as ClientAddressListItem[],
+  isLoading: false,
+  isError: false,
+  refetch: vi.fn(),
 }));
 
 vi.mock("../../application/hooks/useTenantLocations", () => ({
   useTenantLocations: () => ({
-    data: [listItem],
-    isLoading: false,
+    data: locationsQueryState.data,
+    isLoading: locationsQueryState.isLoading,
+    isError: locationsQueryState.isError,
+    refetch: locationsQueryState.refetch,
   }),
   useTenantLocation: (id: string | undefined) => ({
     data: id === locationId ? detailQueryState.data : undefined,
     isLoading: detailQueryState.isLoading,
+    isError: detailQueryState.isError,
+    refetch: detailQueryState.refetch,
   }),
   useCreateTenantLocation: () => ({
     mutateAsync: vi.fn(),
@@ -80,27 +94,43 @@ vi.mock(
   }),
 );
 
-vi.mock("@features/clients/presentation/components/ClientAddressForm", () => ({
-  ClientAddressForm: ({
-    locationOwnerTypes,
-    defaultValues,
-  }: {
-    locationOwnerTypes?: string[];
-    defaultValues?: { street?: string };
-  }) => (
-    <div
-      data-testid="tenant-location-form"
-      data-owner-types={(locationOwnerTypes ?? []).join(",")}
-      data-street={defaultValues?.street ?? ""}
-    />
-  ),
-}));
+vi.mock("@features/clients/presentation", async () => {
+  const actual = await vi.importActual<
+    typeof import("@features/clients/presentation")
+  >("@features/clients/presentation");
+  return {
+    ...actual,
+    ClientAddressForm: ({
+      locationOwnerTypes,
+      defaultValues,
+      catalogScope,
+      layout,
+    }: {
+      locationOwnerTypes?: string[];
+      defaultValues?: { street?: string };
+      catalogScope?: string;
+      layout?: string;
+    }) => (
+      <div
+        data-testid="tenant-location-form"
+        data-owner-types={(locationOwnerTypes ?? []).join(",")}
+        data-street={defaultValues?.street ?? ""}
+        data-catalog-scope={catalogScope ?? ""}
+        data-layout={layout ?? ""}
+      />
+    ),
+  };
+});
 
 describe("TenantLocationMasterDetail", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    locationsQueryState.data = [listItem];
+    locationsQueryState.isLoading = false;
+    locationsQueryState.isError = false;
     detailQueryState.data = detail;
     detailQueryState.isLoading = false;
+    detailQueryState.isError = false;
   });
 
   it("abre edición de la primera ubicación sin click previo en la lista", async () => {
@@ -117,7 +147,7 @@ describe("TenantLocationMasterDetail", () => {
     await user.click(screen.getByRole("button", { name: /Editar/i }));
 
     expect(
-      screen.getByText(tenantLocationsCopy.form.editTitle),
+      screen.getByText(addressCatalogCopy.sheet.editTitleTenant),
     ).toBeInTheDocument();
     expect(screen.getByTestId("tenant-location-form")).toBeInTheDocument();
     expect(screen.getByTestId("tenant-location-form")).toHaveAttribute(
@@ -127,6 +157,14 @@ describe("TenantLocationMasterDetail", () => {
     expect(screen.getByTestId("tenant-location-form")).toHaveAttribute(
       "data-street",
       "Av Carlos Lazo",
+    );
+    expect(screen.getByTestId("tenant-location-form")).toHaveAttribute(
+      "data-catalog-scope",
+      "tenant",
+    );
+    expect(screen.getByTestId("tenant-location-form")).toHaveAttribute(
+      "data-layout",
+      "catalog",
     );
     expect(
       screen.queryByText(tenantLocationsCopy.list.emptyTitle),
@@ -148,7 +186,7 @@ describe("TenantLocationMasterDetail", () => {
     rerender(<TenantLocationMasterDetail />);
 
     expect(
-      screen.getByText(tenantLocationsCopy.form.editTitle),
+      screen.getByText(addressCatalogCopy.sheet.editTitleTenant),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("tenant-location-form")).not.toBeInTheDocument();
     expect(document.querySelector("[aria-busy='true']")).toBeTruthy();
