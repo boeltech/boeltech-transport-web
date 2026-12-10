@@ -27,6 +27,7 @@ const base = (
   openAdvancesCount: 0,
   openAdvancesBalance: 0,
   attentionReasons: [],
+  nextChange: null,
   ...overrides,
 });
 
@@ -70,7 +71,7 @@ describe("operatorPaymentDisplay", () => {
     );
   });
 
-  it("tarifa programada: subtítulo Vigente desde", () => {
+  it("tarifa programada: subtítulo desde fecha", () => {
     const label = formatOperatorTariffLabel(
       base({
         status: "template_scheduled",
@@ -86,7 +87,7 @@ describe("operatorPaymentDisplay", () => {
     expect(label.title).toBe(
       settlementsCopy.operatorsList.tariffVersion("Foránea", 2),
     );
-    expect(label.subtitle).toMatch(/^Vigente desde /);
+    expect(label.subtitle).toMatch(/^desde /);
     expect(label.muted).toBe(false);
   });
 });

@@ -715,6 +715,22 @@ export interface OperatorPaymentReadinessSalary {
   readonly period: string | null;
 }
 
+/** Próximo cambio programado (TEC-A C4 · `next_change`). */
+export interface OperatorPaymentNextChange {
+  readonly assignmentId: string;
+  readonly templateName: string;
+  readonly templateVersion: number;
+  readonly effectiveFrom: string;
+}
+
+/** Conteos del tenant sin paginar (TEC-A C4 · `summary`). */
+export interface OperatorPaymentReadinessSummary {
+  readonly all: number;
+  readonly noTemplate: number;
+  readonly scheduled: number;
+  readonly needsAttention: number;
+}
+
 /** Fila de `GET /settlements/operators` (HB-T5: solo `hasClabe`, nunca CLABE completa). */
 export interface OperatorPaymentReadiness {
   readonly employeeId: string;
@@ -727,4 +743,6 @@ export interface OperatorPaymentReadiness {
   readonly openAdvancesCount: number;
   readonly openAdvancesBalance: number;
   readonly attentionReasons: readonly OperatorPaymentAttentionReason[];
+  /** C4: null si no hay asignación programada futura. */
+  readonly nextChange: OperatorPaymentNextChange | null;
 }

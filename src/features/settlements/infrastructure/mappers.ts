@@ -10,7 +10,9 @@ import type {
   EligibleTripPreview,
   LateReimbursementsSummary,
   OpenAdvancePreview,
+  OperatorPaymentNextChange,
   OperatorPaymentReadiness,
+  OperatorPaymentReadinessSummary,
   PeriodicBlockPreview,
   ReimbursementPreviewLine,
   ReimbursementRequiringPayeeLine,
@@ -1233,6 +1235,22 @@ export interface ApiOperatorPaymentReadinessSalaryRaw {
   period: string | null;
 }
 
+/** Snake_case C4 · `next_change`. */
+export interface ApiOperatorPaymentNextChangeRaw {
+  assignment_id: string;
+  template_name: string;
+  template_version: number;
+  effective_from: string;
+}
+
+/** Snake_case C4 · `summary` (conteos del tenant). */
+export interface ApiOperatorPaymentReadinessSummaryRaw {
+  all: number;
+  no_template: number;
+  scheduled: number;
+  needs_attention: number;
+}
+
 /** Snake_case de `GET /settlements/operators` — HB-T5: nunca `bank_clabe` / CLABE. */
 export interface ApiOperatorPaymentReadinessRaw {
   employee_id: string;
@@ -1245,6 +1263,7 @@ export interface ApiOperatorPaymentReadinessRaw {
   open_advances_count: number;
   open_advances_balance: number;
   attention_reasons: string[];
+  next_change?: ApiOperatorPaymentNextChangeRaw | null;
 }
 
 const OPERATOR_STATUS_SET = new Set<OperatorPaymentReadinessStatus>([
@@ -1286,6 +1305,29 @@ function asAttentionReasons(
   );
 }
 
+export function mapOperatorPaymentNextChange(
+  raw: ApiOperatorPaymentNextChangeRaw | null | undefined,
+): OperatorPaymentNextChange | null {
+  if (!raw?.assignment_id) return null;
+  return {
+    assignmentId: String(raw.assignment_id),
+    templateName: String(raw.template_name ?? ""),
+    templateVersion: Number(raw.template_version) || 0,
+    effectiveFrom: String(raw.effective_from ?? "").slice(0, 10),
+  };
+}
+
+export function mapOperatorPaymentReadinessSummary(
+  raw: ApiOperatorPaymentReadinessSummaryRaw | null | undefined,
+): OperatorPaymentReadinessSummary {
+  return {
+    all: Number(raw?.all) || 0,
+    noTemplate: Number(raw?.no_template) || 0,
+    scheduled: Number(raw?.scheduled) || 0,
+    needsAttention: Number(raw?.needs_attention) || 0,
+  };
+}
+
 export function mapOperatorPaymentReadiness(
   raw: ApiOperatorPaymentReadinessRaw,
 ): OperatorPaymentReadiness {
@@ -1315,16 +1357,23 @@ export function mapOperatorPaymentReadiness(
     openAdvancesCount: Number(raw.open_advances_count) || 0,
     openAdvancesBalance: Number(raw.open_advances_balance) || 0,
     attentionReasons: asAttentionReasons(raw.attention_reasons),
+    nextChange: mapOperatorPaymentNextChange(raw.next_change),
   };
 }
+
+export type MappedOperatorsResult = MappedPaginatedResult<OperatorPaymentReadiness> & {
+  summary: OperatorPaymentReadinessSummary;
+};
 
 export function mapListOperatorsResponse(response: {
   data: ApiOperatorPaymentReadinessRaw[];
   pagination: ApiPaginationRaw;
-}): MappedPaginatedResult<OperatorPaymentReadiness> {
+  summary?: ApiOperatorPaymentReadinessSummaryRaw | null;
+}): MappedOperatorsResult {
   return {
     data: (response.data || []).map(mapOperatorPaymentReadiness),
     pagination: extractPagination(response.pagination, 1, 25),
+    summary: mapOperatorPaymentReadinessSummary(response.summary),
   };
 }
 

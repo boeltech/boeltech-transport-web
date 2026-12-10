@@ -14,6 +14,7 @@ function row(
     openAdvancesCount: 0,
     openAdvancesBalance: 0,
     attentionReasons: [],
+    nextChange: null,
     ...overrides,
   };
 }

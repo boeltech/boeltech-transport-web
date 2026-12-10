@@ -1,14 +1,13 @@
 /**
  * OperatorPaymentsTable — listado Operate (`EntityListTable`).
  *
- * Operador · Tarifa · Sueldo · Estado. Selección puntual vía
- * `data-state="selected"` + `bg-primary-50` + acento borde derecho.
- * Empty → null. `framed={false}` bajo ListPageShell.
- * Anticipos: solo en el panel de readiness (no en columnas).
+ * Nombre · Tarifa en uso · Próximo cambio · [Próximo pago] · Estado · Acción.
+ * Tablet 1024: sin «Próximo pago» (`hideNextPay`).
  */
 
-import type { HTMLAttributes } from "react";
+import type { HTMLAttributes, MouseEvent } from "react";
 import { cn } from "@shared/lib/utils/cn";
+import { Button } from "@shared/ui/button";
 import {
   EntityListTable,
   type EntityListColumnDef,
@@ -19,31 +18,70 @@ import type { OperatorPaySchedule } from "../utils/operatorPaySchedule";
 import { formatPayDay } from "../utils/payRunFormat";
 import { OperatorPaymentStatusBadge } from "../config/operatorPaymentStatusConfig";
 import { settlementsCopy } from "../copy/settlementsCopy";
-import {
-  formatOperatorSalaryLabel,
-  formatOperatorTariffLabel,
-} from "../utils/operatorPaymentDisplay";
+import { formatOperatorTariffLabel } from "../utils/operatorPaymentDisplay";
+import { resolveOperatorRowAction } from "../utils/operatorRowAction";
 
 const copy = settlementsCopy.operatorsList;
+
+export type OperatorRowActionHandler = (
+  row: OperatorPaymentReadiness,
+  kind: ReturnType<typeof resolveOperatorRowAction>["kind"],
+) => void;
 
 interface OperatorPaymentsTableProps {
   operators: readonly OperatorPaymentReadiness[];
   isLoading: boolean;
   selectedEmployeeId: string | null;
   onSelect: (row: OperatorPaymentReadiness) => void;
-  /** Con corridas encendidas: «Próximo pago» y «Adeuda desde» (D15). */
+  /** Con corridas encendidas: «Próximo pago» (desktop). */
   paySchedule?: ReadonlyMap<string, OperatorPaySchedule> | null;
+  /** Tablet / sin corrida: ocultar columna «Próximo pago». */
+  hideNextPay?: boolean;
+  canAssign?: boolean;
+  onRowAction?: OperatorRowActionHandler;
+  /** employeeId → tuvo asignación previa (Reasignar). */
+  priorAssignmentIds?: ReadonlySet<string>;
 }
 
-function buildColumns(
-  paySchedule: ReadonlyMap<string, OperatorPaySchedule> | null,
-): EntityListColumnDef<OperatorPaymentReadiness>[] {
+function formatNextChange(row: OperatorPaymentReadiness): EntityListStackedValue | string {
+  const next = row.nextChange;
+  if (!next) {
+    return { primary: <span className="text-muted-foreground">—</span> };
+  }
+  return {
+    primary: copy.tariffVersion(next.templateName, next.templateVersion),
+    secondary: copy.tariffFrom(formatPayDay(next.effectiveFrom)),
+  };
+}
+
+function displayStatus(row: OperatorPaymentReadiness) {
+  if (row.nextChange != null && row.status !== "template_scheduled") {
+    return "template_scheduled" as const;
+  }
+  return row.status;
+}
+
+function buildColumns(opts: {
+  paySchedule: ReadonlyMap<string, OperatorPaySchedule> | null;
+  hideNextPay: boolean;
+  canAssign: boolean;
+  onRowAction?: OperatorRowActionHandler;
+  priorAssignmentIds?: ReadonlySet<string>;
+}): EntityListColumnDef<OperatorPaymentReadiness>[] {
   const columns: EntityListColumnDef<OperatorPaymentReadiness>[] = [
     {
       id: "operator",
       header: copy.columns.operator,
-      kind: "primary",
-      accessor: (row) => row.fullName,
+      kind: "stacked",
+      accessor: (row): EntityListStackedValue => ({
+        primary: row.fullName,
+        secondary:
+          row.employmentType === "contractor"
+            ? "Contratista"
+            : row.employmentType === "helper" || row.employmentType === "assistant"
+              ? "Ayudante"
+              : "Operador",
+      }),
     },
     {
       id: "tariff",
@@ -62,72 +100,73 @@ function buildColumns(
       },
     },
     {
-      id: "salary",
-      header: copy.columns.salary,
+      id: "nextChange",
+      header: copy.columns.nextChange,
       kind: "stacked",
-      className: "text-right",
-      headerClassName: "text-right",
-      accessor: (row): EntityListStackedValue => {
-        const salary = formatOperatorSalaryLabel(row);
-        if (!salary.amount) {
-          return {
-            primary: (
-              <span className="text-muted-foreground">{copy.salaryMissing}</span>
-            ),
-          };
-        }
-        return {
-          primary: (
-            <span className="font-mono tabular-nums">{salary.amount}</span>
-          ),
-          secondary: salary.period,
-        };
-      },
-    },
-    {
-      id: "status",
-      header: copy.columns.status,
-      kind: "status",
-      accessor: (row) => (
-        <OperatorPaymentStatusBadge status={row.status} size="sm" />
-      ),
+      headerClassName: "whitespace-nowrap",
+      accessor: (row) => formatNextChange(row),
     },
   ];
-  if (!paySchedule) return columns;
-  const scheduleColumns: EntityListColumnDef<OperatorPaymentReadiness>[] = [
-    {
+
+  if (opts.paySchedule && !opts.hideNextPay) {
+    columns.push({
       id: "nextPay",
       header: copy.columns.nextPay,
       kind: "text",
       headerClassName: "whitespace-nowrap",
       accessor: (row) => {
-        const next = paySchedule.get(row.employeeId)?.nextPay;
+        const next = opts.paySchedule!.get(row.employeeId)?.nextPay;
         return next ? (
-          <span data-testid={`operators-next-pay-${row.employeeId}`}>{formatPayDay(next)}</span>
+          <span data-testid={`operators-next-pay-${row.employeeId}`}>
+            {formatPayDay(next)}
+          </span>
         ) : (
           <span className="text-muted-foreground">{copy.notInPayRun}</span>
         );
       },
-    },
-    {
-      id: "owedSince",
-      header: copy.columns.owedSince,
-      kind: "text",
-      headerClassName: "whitespace-nowrap",
+    });
+  }
+
+  columns.push({
+    id: "status",
+    header: copy.columns.status,
+    kind: "status",
+    accessor: (row) => (
+      <OperatorPaymentStatusBadge status={displayStatus(row)} size="sm" />
+    ),
+  });
+
+  if (opts.canAssign && opts.onRowAction) {
+    columns.push({
+      id: "actions",
+      header: copy.columns.action,
+      kind: "actions",
+      headerClassName: "text-right",
+      className: "text-right",
       accessor: (row) => {
-        const owed = paySchedule.get(row.employeeId)?.owedSince;
-        return owed ? (
-          <span className="font-medium text-warning" data-testid={`operators-owed-since-${row.employeeId}`}>
-            {formatPayDay(owed)}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">{copy.upToDate}</span>
+        const action = resolveOperatorRowAction(row, {
+          hadPriorAssignment: opts.priorAssignmentIds?.has(row.employeeId),
+        });
+        return (
+          <Button
+            type="button"
+            size="sm"
+            variant={action.variant}
+            data-testid={`operators-row-action-${row.employeeId}`}
+            data-action={action.kind}
+            onClick={(event: MouseEvent<HTMLButtonElement>) => {
+              event.stopPropagation();
+              opts.onRowAction?.(row, action.kind);
+            }}
+          >
+            {action.label}
+          </Button>
         );
       },
-    },
-  ];
-  // Antes de «Estado», que sigue al final.
-  return [...columns.slice(0, -1), ...scheduleColumns, columns[columns.length - 1]!];
+    });
+  }
+
+  return columns;
 }
 
 export function OperatorPaymentsTable({
@@ -136,8 +175,18 @@ export function OperatorPaymentsTable({
   selectedEmployeeId,
   onSelect,
   paySchedule = null,
+  hideNextPay = false,
+  canAssign = false,
+  onRowAction,
+  priorAssignmentIds,
 }: OperatorPaymentsTableProps) {
-  const columns = buildColumns(paySchedule);
+  const columns = buildColumns({
+    paySchedule,
+    hideNextPay,
+    canAssign,
+    onRowAction,
+    priorAssignmentIds,
+  });
 
   return (
     <div data-testid="operators-table">

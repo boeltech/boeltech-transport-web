@@ -11,6 +11,7 @@ import type {
   DriverAdvance,
   DriverSettlement,
   OperatorPaymentReadiness,
+  OperatorPaymentReadinessSummary,
   SettlementPreview,
   SettlementsNavBadges,
   SettlementWorkbenchData,
@@ -34,6 +35,7 @@ import type {
 import type {
   AdvanceStatus,
   OperatorPaymentAttentionFilter,
+  OperatorPaymentStatusFilter,
   SettlementStatus,
 } from "../domain/enums";
 import type { ManualSettlementItemInput } from "../domain/settlementTotals";
@@ -63,6 +65,7 @@ import {
   mapSettlementPreview,
   mapListAdvancesResponse,
   mapListOperatorsResponse,
+  type ApiOperatorPaymentReadinessSummaryRaw,
   mapListSettlementsResponse,
   mapNavBadgesResponse,
   mapWorkbenchResponse,
@@ -185,6 +188,8 @@ export interface ListWorkbenchParams {
 
 export interface ListOperatorsParams {
   attention?: OperatorPaymentAttentionFilter;
+  /** C4: `no_template` | `scheduled` (junto a `attention`). */
+  status?: OperatorPaymentStatusFilter;
   includeContractors?: boolean;
   page?: number;
   pageSize?: number;
@@ -382,15 +387,22 @@ export const settlementsApi = {
   // ==========================================================================
   // SETTLEMENTS & PREVIEW
   // ==========================================================================
-  /** GET /settlements/operators — readiness agregado (F3 / TEC §C.3). */
+  /** GET /settlements/operators — readiness agregado (F3 / TEC §C.3 + C4). */
   listOperators: async (
     params: ListOperatorsParams = {},
-  ): Promise<MappedPaginatedResult<OperatorPaymentReadiness>> => {
+  ): Promise<
+    MappedPaginatedResult<OperatorPaymentReadiness> & {
+      summary: OperatorPaymentReadinessSummary;
+    }
+  > => {
     const queryParams: Record<string, string> = {
       attention: params.attention ?? "all",
       page: String(params.page ?? 1),
       page_size: String(params.pageSize ?? 25),
     };
+    if (params.status) {
+      queryParams.status = params.status;
+    }
     if (params.includeContractors) {
       queryParams.include_contractors = "true";
     }
@@ -398,6 +410,7 @@ export const settlementsApi = {
     const response = await apiClient.get<{
       data: ApiOperatorPaymentReadinessRaw[];
       pagination: ApiPaginationRaw;
+      summary?: ApiOperatorPaymentReadinessSummaryRaw | null;
     }>(`${BASE_ENDPOINT}/operators`, { params: queryParams });
 
     return mapListOperatorsResponse(response);

@@ -1035,7 +1035,7 @@ export function ChangeTariffSheet({
           <TariffTimelineBar
             items={(previewEmployee?.timeline ?? []).map((segment, index) => ({
               key: `${segment.assignmentId ?? "new"}-${index}`,
-              label: copy.version(segment.templateName, segment.templateVersion),
+              label: copy.versionShort(segment.templateName, segment.templateVersion),
               from: segment.effectiveFrom,
               to: segment.effectiveTo,
               emphasis: segment.change === "new",

@@ -5,6 +5,7 @@ import { getAssignmentDisplayStatus } from "@features/compensation/presentation/
 import type { TemplateAssignment } from "@features/compensation/domain/entities";
 import { getTodayString } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { Button } from "@shared/ui/button";
 import { Skeleton } from "@shared/ui/skeleton";
 import { settlementDetailPath } from "../../application/settlementsRoutes";
 import { settlementsCopy } from "../copy/settlementsCopy";
@@ -37,20 +38,33 @@ function AssignmentSettlementsBlock({ assignment }: { assignment: TemplateAssign
 
   return (
     <div className="space-y-1.5" data-testid={`operators-assignment-payments-${assignment.id}`}>
-      <p className="text-[13px] text-muted-foreground">{copy.paymentsUsed(total)}</p>
+      <p className="text-[13px]">
+        <span className="font-medium">{copy.paymentsUsed(total)}</span>
+        {total > 0 ? (
+          <span className="text-muted-foreground">
+            {" · "}
+            <span className="font-mono tabular-nums">
+              {formatMxCurrency(rows.reduce((sum, row) => sum + row.netAmount, 0))}
+            </span>
+          </span>
+        ) : null}
+      </p>
       {rows.length > 0 ? (
         <ul className="space-y-1">
-          {rows.map((row) => (
-            <li key={row.id} className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
-              <Link
-                to={settlementDetailPath(row.id)}
-                className="font-medium text-primary underline underline-offset-4"
-                data-testid={`operators-payment-link-${row.id}`}
-              >
-                {copy.paymentLink(row.settlementNumber)}
-              </Link>
-              <span className="text-muted-foreground">
-                {formatPayDay(row.periodStart)} – {formatPayDay(row.periodEnd)}
+          {rows.slice(0, 3).map((row) => (
+            <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-2 text-[13px]">
+              <span>
+                <Link
+                  to={settlementDetailPath(row.id)}
+                  className="font-medium text-primary underline underline-offset-4"
+                  data-testid={`operators-payment-link-${row.id}`}
+                >
+                  {copy.paymentLink(row.settlementNumber)}
+                </Link>
+                <span className="text-muted-foreground">
+                  {" · "}
+                  {formatPayDay(row.periodStart)} – {formatPayDay(row.periodEnd)}
+                </span>
               </span>
               <span className="font-mono tabular-nums text-muted-foreground">
                 {formatMxCurrency(row.netAmount)}
@@ -63,17 +77,36 @@ function AssignmentSettlementsBlock({ assignment }: { assignment: TemplateAssign
   );
 }
 
+function assignedLine(assignment: TemplateAssignment): string | null {
+  const when = assignment.createdAt
+    ? formatPayDay(assignment.createdAt.slice(0, 10))
+    : formatPayDay(assignment.effectiveFrom);
+  if (assignment.assignedBy) {
+    return copy.assignedBy(assignment.assignedBy, when);
+  }
+  if (assignment.createdAt) {
+    return copy.assignedByUnknown(when);
+  }
+  return null;
+}
+
 /**
- * Historial de asignaciones del operador (CA-U2 / CA-U4): tramos + N pagos + links.
+ * Historial de asignaciones del operador (CA-U2 / CA-U4 / F3 Tarifas):
+ * quién, nota, pagos. Badge D7 «En uso».
  */
-export function OperatorAssignmentHistory({ employeeId }: { employeeId: string }) {
+export function OperatorAssignmentHistory({
+  employeeId,
+  onManageScheduled,
+}: {
+  employeeId: string;
+  onManageScheduled?: (assignmentId: string) => void;
+}) {
   const today = getTodayString();
   const assignments = useTemplateAssignments({ employeeId, pageSize: 50 });
 
   if (assignments.isLoading) {
     return (
       <section className="space-y-2" aria-label={copy.historyTitle} data-testid="operators-panel-history">
-        <p className="text-sm font-semibold">{copy.historyTitle}</p>
         <Skeleton className="h-16 w-full" />
       </section>
     );
@@ -85,13 +118,13 @@ export function OperatorAssignmentHistory({ employeeId }: { employeeId: string }
 
   return (
     <section className="space-y-2" aria-label={copy.historyTitle} data-testid="operators-panel-history">
-      <p className="text-sm font-semibold">{copy.historyTitle}</p>
       {rows.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{copy.historyEmpty}</p>
       ) : (
         <ul className="space-y-3">
           {rows.map((assignment) => {
             const status = getAssignmentDisplayStatus(assignment, today);
+            const who = assignedLine(assignment);
             return (
               <li
                 key={assignment.id}
@@ -104,14 +137,36 @@ export function OperatorAssignmentHistory({ employeeId }: { employeeId: string }
                     {assignment.templateName ?? settlementsCopy.operatorsList.columns.tariff}
                   </span>
                   <AssignmentDisplayStatusBadge assignment={assignment} status={status} />
+                  <span className="ml-auto text-[13px] text-muted-foreground">
+                    {copy.timelineFrom(formatPayDay(assignment.effectiveFrom))}
+                    {assignment.effectiveTo
+                      ? ` – ${formatPayDay(assignment.effectiveTo)}`
+                      : ""}
+                  </span>
                 </div>
-                <p className="text-[13px] text-muted-foreground">
-                  {copy.timelineFrom(formatPayDay(assignment.effectiveFrom))}
-                  {assignment.effectiveTo
-                    ? ` · ${copy.timelineUntil(formatPayDay(assignment.effectiveTo))}`
-                    : ""}
-                </p>
+                {who ? (
+                  <p className="text-xs text-muted-foreground">
+                    {who}
+                    {assignment.reason ? ` · «${assignment.reason}»` : ""}
+                  </p>
+                ) : assignment.reason ? (
+                  <p className="text-xs text-muted-foreground">«{assignment.reason}»</p>
+                ) : null}
                 <AssignmentSettlementsBlock assignment={assignment} />
+                {status === "scheduled" && onManageScheduled ? (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0"
+                      data-testid={`operators-history-manage-${assignment.id}`}
+                      onClick={() => onManageScheduled(assignment.id)}
+                    >
+                      {copy.nextChangeManage}
+                    </Button>
+                  </div>
+                ) : null}
               </li>
             );
           })}

@@ -36,15 +36,16 @@ export const OPERATOR_PAYMENT_STATUS_CONFIG: Record<
     icon: PauseCircle,
     description: "Tiene tarifa asignada, pero no es pagable (borrador o inactiva)",
   }),
-  template_scheduled: createStatusConfig("warning", {
+  template_scheduled: createStatusConfig("neutral", {
     label: OPERATOR_PAYMENT_STATUS_LABELS.template_scheduled,
     icon: CalendarClock,
-    description: "La tarifa pagable todavía no empieza",
+    description: "Hay una tarifa que empieza en una fecha futura",
+    tone: "soft",
   }),
   dual_template: createStatusConfig("warning", {
     label: OPERATOR_PAYMENT_STATUS_LABELS.dual_template,
     icon: Layers,
-    description: "Hay más de una tarifa pagable vigente",
+    description: "Hay más de una tarifa pagable en uso",
   }),
   no_clabe: createStatusConfig("warning", {
     label: OPERATOR_PAYMENT_STATUS_LABELS.no_clabe,
@@ -55,6 +56,7 @@ export const OPERATOR_PAYMENT_STATUS_CONFIG: Record<
     label: OPERATOR_PAYMENT_STATUS_LABELS.version_superseded,
     icon: AlertTriangle,
     description: "La versión de tarifa asignada ya fue reemplazada",
+    tone: "soft",
   }),
 };
 

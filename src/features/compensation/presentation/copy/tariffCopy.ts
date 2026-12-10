@@ -47,8 +47,8 @@ export const tariffCopy = {
     /** Sin vigente con historial (Reasignar): no usar «Nunca ha tenido tarifa». */
     descriptionReassign: (name: string, until: string | null, rhythm: string) =>
       until
-        ? `Sin tarifa vigente; tuvo ${name} hasta el ${until}. Cobra ${rhythm}.`
-        : `Sin tarifa vigente; tuvo ${name}. Cobra ${rhythm}.`,
+        ? `Sin tarifa en uso; tuvo ${name} hasta el ${until}. Cobra ${rhythm}.`
+        : `Sin tarifa en uso; tuvo ${name}. Cobra ${rhythm}.`,
     tariff: "Tarifa nueva",
     tariffAssign: "Tarifa",
     tariffPlaceholder: "Elige una tarifa activa",
@@ -157,8 +157,19 @@ export const tariffCopy = {
       plural(n, "Tarifa asignada a 1 operador", `Tarifa asignada a ${n} operadores`),
     partial: (n: number) => plural(n, "1 operador no cambió", `${n} operadores no cambiaron`),
     failed: "No se pudo cambiar la tarifa",
-    version: (name: string, version: number) =>
-      version > 1 ? `${name} v${version}` : name,
+    /** R2-4: siempre mostrar versión en etiquetas de tarifa. */
+    version: (name: string, version: number) => `${name} v${version}`,
+    /** R2-5: etiqueta corta para tramos estrechos de timeline. */
+    versionShort: (name: string, version: number) => {
+      const parts = name.trim().split(/\s+/);
+      const short =
+        parts.length <= 1
+          ? name
+          : parts[0]!.length >= 4
+            ? parts[0]!
+            : parts.slice(0, 2).join(" ");
+      return `${short} v${version}`;
+    },
     versionLong: (name: string, version: number) => `${name} · versión ${version}`,
   },
   deactivate: {
@@ -220,5 +231,52 @@ export const tariffCopy = {
         "Se usó en 1 pago. Para cambiarla se crea una versión nueva, que aplica desde que la actives; los pagos hechos no cambian.",
         `Se usó en ${n} pagos. Para cambiarla se crea una versión nueva, que aplica desde que la actives; los pagos hechos no cambian.`,
       ),
+  },
+  /** TEC-A F3 · Operate-Asig-Programado */
+  scheduled: {
+    title: (name: string) => `Cambio programado · ${name}`,
+    description: (fromName: string, toName: string) =>
+      `Pasa de ${fromName} a ${toName}.`,
+    descriptionToOnly: (toName: string) => `Empieza ${toName}.`,
+    starts: "Empieza",
+    keepCurrent: (date: string) => `${date}, como está`,
+    nextPeriod: (date: string) => date,
+    otherPeriod: (rhythm: string) =>
+      rhythm === "biweekly"
+        ? "Otra quincena"
+        : rhythm === "monthly"
+          ? "Otro mes"
+          : "Otra semana",
+    otherDateLabel: "Fecha (inicio de periodo)",
+    periodHint: (kind: string, currentName: string) =>
+      `Las opciones son inicios de ${kind}. Hasta que empiece, sigue con ${currentName}.`,
+    periodKind: {
+      weekly: "semana (lun–dom)",
+      biweekly: "quincena",
+      monthly: "mes",
+    },
+    periodPhrase: (kind: string, start: string, end: string) => {
+      if (kind === "biweekly") return `Quincena del ${start} al ${end}`;
+      if (kind === "monthly") return `Mes del ${start} al ${end}`;
+      return `Semana del ${start} al ${end}`;
+    },
+    whatHappens: "Qué va a pasar",
+    keepsUntil: (name: string, date: string) =>
+      `${name} sigue hasta el ${date}.`,
+    startsAlone: (name: string, date: string) =>
+      `${name} empieza sola el ${date}.`,
+    cancelTitle: "Cancelar el cambio",
+    cancelHint: (name: string) =>
+      `Sigue con ${name} sin fecha de fin. Queda en el historial que se canceló.`,
+    cancelAction: "Cancelar cambio",
+    cancelPending: "Cancelando…",
+    close: "Cerrar",
+    save: "Guardar fecha",
+    saving: "Guardando…",
+    saved: "Fecha del cambio actualizada",
+    cancelled: "Cambio programado cancelado",
+    failed: "No se pudo actualizar el cambio programado",
+    cancelFailed: "No se pudo cancelar el cambio programado",
+    noScheduled: "Ya no hay un cambio programado para este operador.",
   },
 } as const;

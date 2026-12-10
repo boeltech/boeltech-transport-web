@@ -4,7 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
 import { OperatorPaymentsOperatorsPage } from "./OperatorPaymentsOperatorsPage";
 import { settlementsCopy } from "../copy/settlementsCopy";
-import type { OperatorPaymentReadiness } from "../../domain/entities";
+import type {
+  OperatorPaymentReadiness,
+  OperatorPaymentReadinessSummary,
+} from "../../domain/entities";
 
 const copy = settlementsCopy.operatorsList;
 
@@ -16,6 +19,7 @@ type PageResult = {
     total: number;
     totalPages: number;
   };
+  summary: OperatorPaymentReadinessSummary;
 };
 
 const {
@@ -49,6 +53,7 @@ vi.mock("@shared/hooks", async (importOriginal) => {
 vi.mock("../../application/hooks", () => ({
   useOperatorPaymentReadiness: (params: {
     attention?: string;
+    status?: string;
     page?: number;
     pageSize?: number;
     enabled?: boolean;
@@ -65,7 +70,12 @@ vi.mock("../../application/hooks", () => ({
       };
     }
     mockList(params);
-    const key = (params.attention ?? "all") as keyof typeof attentionResponses;
+    const key =
+      params.status === "no_template"
+        ? "no_template"
+        : params.status === "scheduled"
+          ? "scheduled"
+          : ((params.attention ?? "all") as string);
     const data = attentionResponses[key];
     return {
       data,
@@ -76,10 +86,16 @@ vi.mock("../../application/hooks", () => ({
       refetch: vi.fn(),
     };
   },
+  useSettlements: () => ({
+    data: { data: [], pagination: { total: 0 } },
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 vi.mock("@features/compensation/presentation", () => ({
   ChangeTariffSheet: () => null,
+  ScheduledChangeSheet: () => null,
 }));
 
 const mockPaySchedule = vi.hoisted(() => ({
@@ -100,15 +116,32 @@ vi.mock("../hooks/useOperatorChangeFromHint", () => ({
 }));
 
 vi.mock("@features/compensation/application/hooks", () => ({
-  useTemplateAssignments: () => ({ data: { data: [] }, isLoading: false, isError: false }),
-  useAssignmentSettlements: () => ({ data: { data: [], pagination: { total: 0 } }, isLoading: false, isError: false }),
+  useTemplateAssignments: () => ({
+    data: { data: [], pagination: { total: 0 } },
+    isLoading: false,
+    isError: false,
+  }),
+  useAssignmentSettlements: () => ({
+    data: { data: [], pagination: { total: 0 } },
+    isLoading: false,
+    isError: false,
+  }),
   useCompensationTemplates: () => ({
     data: { data: [], pagination: { total: 0 } },
     isLoading: false,
     isError: false,
   }),
   useBatchAssignmentPreview: () => ({ data: undefined, isFetching: false, isSuccess: false }),
+  useRescheduleAssignment: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCancelScheduledAssignment: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
+
+const summaryBase: OperatorPaymentReadinessSummary = {
+  all: 41,
+  noTemplate: 1,
+  scheduled: 0,
+  needsAttention: 1,
+};
 
 const attentionRow: OperatorPaymentReadiness = {
   employeeId: "emp-m",
@@ -121,6 +154,7 @@ const attentionRow: OperatorPaymentReadiness = {
   openAdvancesCount: 0,
   openAdvancesBalance: 0,
   attentionReasons: ["no_template"],
+  nextChange: null,
 };
 
 const readyRow: OperatorPaymentReadiness = {
@@ -140,15 +174,18 @@ const readyRow: OperatorPaymentReadiness = {
   openAdvancesCount: 1,
   openAdvancesBalance: 3000,
   attentionReasons: [],
+  nextChange: null,
 };
 
 function pageOf(
   rows: OperatorPaymentReadiness[],
   total = rows.length,
+  summary: OperatorPaymentReadinessSummary = summaryBase,
 ): PageResult {
   return {
     data: rows,
     pagination: { page: 1, limit: 25, total, totalPages: 1 },
+    summary,
   };
 }
 
@@ -159,12 +196,15 @@ describe("OperatorPaymentsOperatorsPage F3", () => {
       "settlements.update",
     ]);
     mockList.mockReset();
-    attentionResponses.needs_attention = pageOf([attentionRow], 1);
-    attentionResponses.ready = pageOf([readyRow], 37);
-    attentionResponses.all = pageOf([attentionRow, readyRow], 41);
+    const summary = { ...summaryBase, needsAttention: 1, all: 41 };
+    attentionResponses.needs_attention = pageOf([attentionRow], 1, summary);
+    attentionResponses.all = pageOf([attentionRow, readyRow], 41, summary);
+    attentionResponses.no_template = pageOf([attentionRow], 1, summary);
+    attentionResponses.scheduled = pageOf([], 0, summary);
+    attentionResponses.ready = pageOf([readyRow], 37, summary);
   });
 
-  it("default chip = Requieren atención cuando hay alguno; tabla + panel", async () => {
+  it("default chip = Requieren atención cuando summary lo indica; tabla + panel", async () => {
     renderWithTheme(<OperatorPaymentsOperatorsPage />);
 
     await waitFor(() => {
@@ -175,55 +215,42 @@ describe("OperatorPaymentsOperatorsPage F3", () => {
     });
 
     expect(screen.getByRole("heading", { name: copy.title })).toBeInTheDocument();
-    expect(screen.getByText(copy.description)).toBeInTheDocument();
     expect(screen.getByTestId("operators-row-emp-m")).toBeInTheDocument();
-    expect(screen.getByTestId("operators-row-emp-m")).toHaveAttribute(
-      "data-state",
-      "selected",
-    );
     expect(screen.getByTestId("operators-readiness-panel")).toBeInTheDocument();
-    expect(
-      within(screen.getByTestId("operators-readiness-panel")).getByText(
-        copy.panel.stepTariff,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("operators-panel-tabs")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: copy.assignBatch }),
     ).toBeInTheDocument();
-
-    const grid = screen.getByTestId("operators-work-grid");
-    expect(grid.className).toMatch(/gap-0/);
-    expect(grid.className).toMatch(/items-stretch/);
-    expect(
-      within(screen.getByTestId("operators-table")).queryByRole("columnheader", {
-        name: copy.columns.advances,
-      }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("operators-chip-all")).toHaveTextContent("41");
+    expect(screen.getByTestId("operators-chip-no_template")).toHaveTextContent("1");
   });
 
-  it("chip Listos filtra a ready", async () => {
+  it("chip Sin tarifa usa status=no_template (una sola query de lista)", async () => {
     const user = userEvent.setup();
     renderWithTheme(<OperatorPaymentsOperatorsPage />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("operators-chip-ready")).toBeInTheDocument();
+      expect(screen.getByTestId("operators-chip-no_template")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByTestId("operators-chip-ready"));
+    await user.click(screen.getByTestId("operators-chip-no_template"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("operators-row-emp-j")).toBeInTheDocument();
+      expect(mockList).toHaveBeenCalledWith(
+        expect.objectContaining({ attention: "all", status: "no_template" }),
+      );
     });
-    expect(screen.queryByTestId("operators-row-emp-m")).not.toBeInTheDocument();
-    expect(mockList).toHaveBeenCalledWith(
-      expect.objectContaining({ attention: "ready" }),
-    );
   });
 
   it("default chip = Todos cuando nadie requiere atención", async () => {
-    attentionResponses.needs_attention = pageOf([], 0);
-    attentionResponses.all = pageOf([readyRow], 1);
-    attentionResponses.ready = pageOf([readyRow], 1);
+    const summary = {
+      all: 1,
+      noTemplate: 0,
+      scheduled: 0,
+      needsAttention: 0,
+    };
+    attentionResponses.all = pageOf([readyRow], 1, summary);
+    attentionResponses.needs_attention = pageOf([], 0, summary);
 
     renderWithTheme(<OperatorPaymentsOperatorsPage />);
 
@@ -234,38 +261,66 @@ describe("OperatorPaymentsOperatorsPage F3", () => {
       );
     });
   });
+
+  it("columna Próximo cambio y acción Ver cambio", async () => {
+    const scheduled: OperatorPaymentReadiness = {
+      ...readyRow,
+      employeeId: "emp-l",
+      fullName: "Laura Ortiz",
+      nextChange: {
+        assignmentId: "asg-1",
+        templateName: "Foráneo estándar",
+        templateVersion: 2,
+        effectiveFrom: "2026-12-16",
+      },
+    };
+    const summary = { ...summaryBase, scheduled: 1, needsAttention: 1 };
+    attentionResponses.needs_attention = pageOf([scheduled], 1, summary);
+    attentionResponses.all = pageOf([scheduled], 1, summary);
+
+    renderWithTheme(<OperatorPaymentsOperatorsPage />);
+    await screen.findByTestId("operators-row-emp-l");
+    const table = screen.getByTestId("operators-table");
+    expect(
+      within(table).getByRole("columnheader", { name: copy.columns.nextChange }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("operators-row-action-emp-l")).toHaveTextContent(
+      copy.viewScheduled,
+    );
+  });
 });
 
 describe("OperatorPaymentsOperatorsPage F8 (D15)", () => {
   beforeEach(() => {
     mockPermissions.granted = new Set(["settlements.read", "settlements.update"]);
     mockList.mockReset();
-    attentionResponses.needs_attention = pageOf([attentionRow], 1);
-    attentionResponses.ready = pageOf([readyRow], 37);
-    attentionResponses.all = pageOf([attentionRow, readyRow], 41);
+    const summary = summaryBase;
+    attentionResponses.needs_attention = pageOf([attentionRow], 1, summary);
+    attentionResponses.all = pageOf([attentionRow, readyRow], 41, summary);
   });
   afterEach(() => {
     mockPaySchedule.enabled = false;
     mockPaySchedule.schedule = new Map();
   });
 
-  it("con corridas apagadas no muestra «Próximo pago» ni «Adeuda desde»", async () => {
+  it("con corridas apagadas no muestra «Próximo pago»", async () => {
     renderWithTheme(<OperatorPaymentsOperatorsPage />);
     await screen.findByTestId("operators-row-emp-m");
     const table = screen.getByTestId("operators-table");
-    expect(within(table).queryByRole("columnheader", { name: copy.columns.nextPay })).not.toBeInTheDocument();
-    expect(within(table).queryByRole("columnheader", { name: copy.columns.owedSince })).not.toBeInTheDocument();
+    expect(
+      within(table).queryByRole("columnheader", { name: copy.columns.nextPay }),
+    ).not.toBeInTheDocument();
   });
 
-  it("con corridas encendidas muestra el próximo pago y desde cuándo se le debe", async () => {
+  it("con corridas encendidas muestra el próximo pago", async () => {
     mockPaySchedule.enabled = true;
     mockPaySchedule.schedule = new Map([["emp-m", { nextPay: "2026-12-11", owedSince: "2026-11-23" }]]);
     renderWithTheme(<OperatorPaymentsOperatorsPage />);
     await screen.findByTestId("operators-row-emp-m");
     const table = screen.getByTestId("operators-table");
-    expect(within(table).getByRole("columnheader", { name: copy.columns.nextPay })).toBeInTheDocument();
-    expect(within(table).getByRole("columnheader", { name: copy.columns.owedSince })).toBeInTheDocument();
+    expect(
+      within(table).getByRole("columnheader", { name: copy.columns.nextPay }),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("operators-next-pay-emp-m")).toHaveTextContent("Vie 11 dic");
-    expect(screen.getByTestId("operators-owed-since-emp-m")).toHaveTextContent("Lun 23 nov");
   });
 });

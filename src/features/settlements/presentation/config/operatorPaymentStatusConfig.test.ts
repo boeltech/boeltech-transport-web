@@ -24,12 +24,15 @@ describe("OPERATOR_PAYMENT_STATUS_CONFIG (C)", () => {
     }
   });
 
-  it("labels de badge nuevos", () => {
+  it("labels de badge F3 (Asig-Estados)", () => {
     expect(OPERATOR_PAYMENT_STATUS_LABELS.template_not_payable).toBe(
       "No pagable",
     );
     expect(OPERATOR_PAYMENT_STATUS_LABELS.template_scheduled).toBe(
-      "Programada",
+      "Cambio programado",
+    );
+    expect(OPERATOR_PAYMENT_STATUS_LABELS.version_superseded).toBe(
+      "Hay versión nueva",
     );
   });
 });

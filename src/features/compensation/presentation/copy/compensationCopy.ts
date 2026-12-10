@@ -845,9 +845,9 @@ export const compensationCopy = {
     showDeactivated: (count: number) => `Mostrar desactivadas (${count})`,
     hideDeactivated: "Ocultar desactivadas",
     displayStatus: {
-      current: "Vigente",
+      current: "En uso",
       scheduled: "Programada",
-      concluded: "Concluida",
+      concluded: "Terminada",
       deactivated: "Desactivada",
     },
     displayStatusTooltip: {
@@ -858,7 +858,8 @@ export const compensationCopy = {
       deactivatedInUse:
         "No se usa para calcular pagos. Formó parte de una liquidación (aunque esté cancelada), así que se conserva como historial y no se puede eliminar.",
     },
-    summaryCurrent: (count: number) => `${count} ${count === 1 ? "vigente" : "vigentes"}`,
+    summaryCurrent: (count: number) =>
+      `${count} ${count === 1 ? "en uso" : "en uso"}`,
     summaryScheduled: (count: number) =>
       `${count} ${count === 1 ? "programada" : "programadas"}`,
   },

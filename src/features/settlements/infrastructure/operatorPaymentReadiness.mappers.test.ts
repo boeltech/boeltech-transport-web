@@ -44,9 +44,28 @@ describe("mapOperatorPaymentReadiness", () => {
       openAdvancesCount: 1,
       openAdvancesBalance: 3000,
       attentionReasons: [],
+      nextChange: null,
     });
     expect(row).not.toHaveProperty("bankClabe");
     expect(row).not.toHaveProperty("clabe");
+  });
+
+  it("mapea next_change C4 a camelCase", () => {
+    const row = mapOperatorPaymentReadiness({
+      ...readyRaw,
+      next_change: {
+        assignment_id: "asg-next",
+        template_name: "Local estándar",
+        template_version: 3,
+        effective_from: "2026-12-16T00:00:00.000Z",
+      },
+    });
+    expect(row.nextChange).toEqual({
+      assignmentId: "asg-next",
+      templateName: "Local estándar",
+      templateVersion: 3,
+      effectiveFrom: "2026-12-16",
+    });
   });
 
   it("mapea estados de atención y salary null", () => {
@@ -122,7 +141,7 @@ describe("mapOperatorPaymentReadiness", () => {
     expect(row.template?.payability).toBe("deactivated");
   });
 
-  it("mapListOperatorsResponse pagina con page_size", () => {
+  it("mapListOperatorsResponse pagina con page_size y summary C4", () => {
     const result = mapListOperatorsResponse({
       data: [readyRaw],
       pagination: {
@@ -131,6 +150,12 @@ describe("mapOperatorPaymentReadiness", () => {
         total: 41,
         total_pages: 2,
       },
+      summary: {
+        all: 41,
+        no_template: 3,
+        scheduled: 2,
+        needs_attention: 5,
+      },
     });
     expect(result.data).toHaveLength(1);
     expect(result.pagination).toEqual({
@@ -138,6 +163,12 @@ describe("mapOperatorPaymentReadiness", () => {
       limit: 25,
       total: 41,
       totalPages: 2,
+    });
+    expect(result.summary).toEqual({
+      all: 41,
+      noTemplate: 3,
+      scheduled: 2,
+      needsAttention: 5,
     });
   });
 });

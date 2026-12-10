@@ -65,7 +65,7 @@ describe("TemplateAssignmentsTable", () => {
     vi.useRealTimers();
   });
 
-  it("criterio 10: con fin antes de hoy (CDMX) es «Concluida», nunca «Vigente»", () => {
+  it("criterio 10: con fin antes de hoy (CDMX) es «Terminada», nunca «En uso»", () => {
     renderTable([
       makeAssignment({
         id: "ended",
@@ -76,15 +76,15 @@ describe("TemplateAssignmentsTable", () => {
     ]);
 
     const [row] = bodyRows();
-    expect(within(row).getByText("Concluida")).toBeInTheDocument();
-    expect(within(row).queryByText("Vigente")).not.toBeInTheDocument();
+    expect(within(row).getByText("Terminada")).toBeInTheDocument();
+    expect(within(row).queryByText("En uso")).not.toBeInTheDocument();
   });
 
-  it("termina hoy (CDMX) sigue «Vigente» aunque en UTC ya sea mañana", () => {
+  it("termina hoy (CDMX) sigue «En uso» aunque en UTC ya sea mañana", () => {
     renderTable([makeAssignment({ id: "today", effectiveTo: "2026-09-30" })]);
 
     const [row] = bodyRows();
-    expect(within(row).getByText("Vigente")).toBeInTheDocument();
+    expect(within(row).getByText("En uso")).toBeInTheDocument();
   });
 
   it("ordena Vigente, Programada, Concluida, Desactivada y «Desde» descendente en cada grupo", async () => {

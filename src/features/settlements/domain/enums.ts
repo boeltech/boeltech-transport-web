@@ -254,6 +254,19 @@ export type OperatorPaymentAttentionFilter =
   | "needs_attention"
   | "ready";
 
+/** Filtro aditivo C4 (`status=`) junto a `attention`. */
+export type OperatorPaymentStatusFilter = "no_template" | "scheduled";
+
+/**
+ * Chip de la tira Operadores (artboard Asig-Operadores):
+ * `all` / `needs_attention` → `attention`; `no_template` / `scheduled` → `status`.
+ */
+export type OperatorPaymentListChip =
+  | "all"
+  | "no_template"
+  | "scheduled"
+  | "needs_attention";
+
 export const OPERATOR_PAYMENT_STATUS_LABELS: Record<
   OperatorPaymentReadinessStatus,
   string
@@ -261,10 +274,10 @@ export const OPERATOR_PAYMENT_STATUS_LABELS: Record<
   ready: "Listo",
   no_template: "Sin tarifa",
   template_not_payable: "No pagable",
-  template_scheduled: "Programada",
+  template_scheduled: "Cambio programado",
   dual_template: "Dos tarifas a la vez",
   no_clabe: "Sin CLABE",
-  version_superseded: "Versión reemplazada",
+  version_superseded: "Hay versión nueva",
 };
 
 export type OperatorTemplatePayability =
