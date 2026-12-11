@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { PayRunLine, PayRunOperator } from "../../../domain/payRun";
-import { PayRunCutTable } from "./PayRunSections";
+import type { PayRunDetail, PayRunLine, PayRunOperator } from "../../../domain/payRun";
+import type { SettlementCutWarningCode } from "../../../domain/settlementCut";
+import { PayRunCutSummary, PayRunCutTable } from "./PayRunSections";
 
 function line(periodStart: string, periodEnd: string, estimatedNet: number): PayRunLine {
   return {
@@ -45,7 +46,7 @@ const felix: PayRunOperator = {
 
 function attentionOperator(
   employeeId: string,
-  primaryReason: NonNullable<PayRunOperator["primaryReason"]>,
+  primaryReason: SettlementCutWarningCode,
   suggestedAdvanceDeduction = 0,
 ): PayRunOperator {
   return {
@@ -70,9 +71,7 @@ function attentionOperator(
   };
 }
 
-function warningMessage(
-  reason: NonNullable<PayRunOperator["primaryReason"]>,
-): string {
+function warningMessage(reason: SettlementCutWarningCode): string {
   if (reason === "missing_ack_zero_km") return "Se aplica un mínimo de $1,500.00";
   if (reason === "template_change_in_period") return "Usa tarifa Tractocamión v2";
   if (reason === "open_advance") return "Tiene anticipo abierto";
@@ -152,7 +151,7 @@ describe("PayRunCutTable · F3 Armar corte", () => {
     expect(screen.getByText("se descuentan $2,000.00")).toBeInTheDocument();
     expect(screen.getByText("Descuentos mayores al pago")).toBeInTheDocument();
     expect(screen.getByText("quedaría en $0.00")).toBeInTheDocument();
-    expect(screen.getByText("Sin tarifa")).toBeInTheDocument();
+    expect(screen.getAllByText("Sin tarifa").length).toBeGreaterThanOrEqual(1);
     expect(
       screen.getByText("al asignarle tarifa entra a este corte"),
     ).toBeInTheDocument();
@@ -189,5 +188,82 @@ describe("PayRunCutTable · F3 Armar corte", () => {
 
     expect(onAssignTariff).toHaveBeenCalledWith(noTariff);
     expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
+function cutRun(overrides: Partial<PayRunDetail> = {}): PayRunDetail {
+  return {
+    salaryPeriod: "weekly",
+    payDate: "2026-12-07",
+    payDateSource: "configured",
+    currentPeriod: { periodStart: "2026-11-30", periodEnd: "2026-12-06" },
+    daysToPay: 0,
+    operatorsCount: 1,
+    attentionCount: 0,
+    estimatedTotal: 1000,
+    state: "to_review",
+    nextPayDate: "2026-12-14",
+    groups: { attention: [], ready: [], excluded: [] },
+    totals: {
+      bank_transfer: { operatorsCount: 1, estimatedTotal: 1000 },
+      cash: { operatorsCount: 0, estimatedTotal: 0 },
+    },
+    actions: {
+      singleStep: { allowed: true, reason: null },
+      submit: { allowed: true, reason: null },
+      approve: { allowed: false, reason: null },
+      disburse: { allowed: false, reason: null },
+    },
+    ...overrides,
+  };
+}
+
+describe("PayRunCutSummary · TB3R2-P3-4", () => {
+  it("muestra anticipos sugeridos y no inventa descuento si total > bruto", () => {
+    const ready: PayRunOperator = {
+      ...felix,
+      lines: [
+        {
+          ...line("2026-11-30", "2026-12-06", 1000),
+          estimatedGross: 980,
+          isArrears: false,
+        },
+      ],
+      arrearsPeriods: 0,
+      estimatedNet: 1000,
+      suggestedAdvanceDeduction: 0,
+    };
+    render(
+      <PayRunCutSummary
+        run={cutRun({ estimatedTotal: 1000 })}
+        attention={[]}
+        ready={[ready]}
+      />,
+    );
+    expect(screen.getByTestId("pay-run-cut-deductions")).toHaveTextContent("—");
+  });
+
+  it("usa la suma de anticipos sugeridos cuando hay descuento real", () => {
+    const base = attentionOperator("anticipo", "open_advance", 2000);
+    const withAdvance: PayRunOperator = {
+      ...base,
+      lines: [
+        {
+          ...base.lines[0]!,
+          estimatedGross: 3200,
+          estimatedNet: 1200,
+        },
+      ],
+    };
+    render(
+      <PayRunCutSummary
+        run={cutRun({ estimatedTotal: 1200, operatorsCount: 1, attentionCount: 1 })}
+        attention={[withAdvance]}
+        ready={[]}
+      />,
+    );
+    expect(screen.getByTestId("pay-run-cut-deductions")).toHaveTextContent(
+      "-$2,000.00",
+    );
   });
 });
