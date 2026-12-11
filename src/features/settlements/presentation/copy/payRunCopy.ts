@@ -214,6 +214,12 @@ export const payRunCopy = {
       `${operators} · ${payments === 1 ? "1 pago" : `${payments} pagos`}`,
     footerOnTime:
       "«A tiempo» compara la fecha real del registro con el día de pago configurado del ritmo.",
+    /** TB4-P3-6: pie ListingResultsFrame en Por corte. */
+    entityLabelPluralCuts: "cortes",
+    /** TB4-P3-4: filtro cliente sobre history (limit≤100). */
+    lastThreeMonths: "Últimos 3 meses",
+    allCuts: "Todos",
+    periodFilterAria: "Periodo del historial",
     export: "Exportar",
     exportPdf: "PDF del corte firmado",
     exportPdfHint: "Resumen, pagos por operador y quién autorizó y registró",

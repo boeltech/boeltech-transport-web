@@ -164,6 +164,8 @@ export interface ListSettlementsParams {
   search?: string;
   /** Addendum ADR-0085 F7: pagos de una corrida. */
   payRunDate?: string;
+  /** TB4-P3-3 · filtro fuera de ciclo. */
+  motive?: "finiquito" | "adjustment" | "reimbursement";
   page?: number;
   pageSize?: number;
 }
@@ -496,6 +498,7 @@ export const settlementsApi = {
     if (params.toDate) queryParams.to_date = params.toDate;
     if (params.payRunDate) queryParams.pay_run_date = params.payRunDate;
     if (params.search) queryParams.search = params.search;
+    if (params.motive) queryParams.motive = params.motive;
 
     const response = await apiClient.get<{
       data: ApiDriverSettlementRaw[];
@@ -519,6 +522,7 @@ export const settlementsApi = {
       ...payload,
       customItems: (payload.customItems ?? []).map(toManualItemBody),
       notes: payload.notes?.trim() ? payload.notes.trim() : undefined,
+      motive: payload.motive ?? undefined,
     };
     const response = await apiClient.post<ApiSingleResponse<ApiDriverSettlementRaw>>(
       BASE_ENDPOINT,

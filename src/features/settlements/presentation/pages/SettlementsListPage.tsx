@@ -99,6 +99,15 @@ import {
 } from "../utils/settlementBatchOmit";
 import type { DriverSettlement } from "../../domain/entities";
 import { roundCents } from "../../domain/settlementTotals";
+import { getTodayString } from "@shared/utils/dateUtils";
+import { payRunCopy } from "../copy/payRunCopy";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@shared/ui/select";
 
 const copy = settlementsCopy;
 const workbenchCopy = settlementsCopy.workbench;
@@ -128,6 +137,10 @@ export function SettlementsListPage() {
     useState<BacklogRhythm>("weekly");
   /** Operate-Pag-Pagados: default Por corte. */
   const [paidView, setPaidView] = useState<PaidViewMode>("by_cut");
+  /** TB4-P3-4: filtro cliente sobre history (API solo `limit` ≤100). */
+  const [paidHistoryWindow, setPaidHistoryWindow] = useState<
+    "last_3_months" | "all"
+  >("last_3_months");
 
   const { data: branchesData } = useBranches({
     limit: 100,
@@ -241,7 +254,18 @@ export function SettlementsListPage() {
     isFetching: isPayRunHistoryFetching,
     isError: isPayRunHistoryError,
     refetch: refetchPayRunHistory,
-  } = usePayRunHistory(20);
+  } = usePayRunHistory(100);
+
+  const visiblePayRunHistoryRows = useMemo(() => {
+    if (paidHistoryWindow === "all") return payRunHistoryRows;
+    const today = getTodayString();
+    const [y, m] = today.split("-").map(Number);
+    const cutoffMonth = (m ?? 1) - 3;
+    const cutoffYear = (y ?? 2026) + Math.floor((cutoffMonth - 1) / 12);
+    const normalizedMonth = ((cutoffMonth - 1 + 12 * 4) % 12) + 1;
+    const cutoff = `${cutoffYear}-${String(normalizedMonth).padStart(2, "0")}-01`;
+    return payRunHistoryRows.filter((row) => row.payDate >= cutoff);
+  }, [paidHistoryWindow, payRunHistoryRows]);
 
   const pipelineStatus =
     activeBucket !== "pending"
@@ -747,7 +771,7 @@ export function SettlementsListPage() {
     }
 
     if (showPaidByCut) {
-      const total = payRunHistoryRows.length;
+      const total = visiblePayRunHistoryRows.length;
       return {
         page: 1,
         totalPages: 1,
@@ -782,11 +806,11 @@ export function SettlementsListPage() {
   }, [
     activeBucket,
     filters.page,
-    payRunHistoryRows.length,
     pipelineData,
     rejectedPipelineData,
     showPaidByCut,
     visibleBacklogGroups.length,
+    visiblePayRunHistoryRows.length,
   ]);
   const hasBranchFilter = Boolean(branchIdFilter);
   const hasContractorFilter = includeContractors && activeBucket === "pending";
@@ -833,7 +857,7 @@ export function SettlementsListPage() {
   const isSurfaceEmpty = isPendingBucket
     ? visibleBacklogRows.length === 0
     : showPaidByCut
-      ? payRunHistoryRows.length === 0
+      ? visiblePayRunHistoryRows.length === 0
       : pipelineSettlements.length === 0;
 
   // D5: checklist XOR bridge XOR EmptyState — solo cuando la cola está vacía.
@@ -1056,6 +1080,32 @@ export function SettlementsListPage() {
               {isPaidBucket ? (
                 <PaidViewToggle value={paidView} onChange={setPaidView} />
               ) : null}
+              {showPaidByCut ? (
+                <Select
+                  value={paidHistoryWindow}
+                  onValueChange={(value) =>
+                    setPaidHistoryWindow(
+                      value === "all" ? "all" : "last_3_months",
+                    )
+                  }
+                >
+                  <SelectTrigger
+                    className="w-[11.5rem]"
+                    aria-label={payRunCopy.history.periodFilterAria}
+                    data-testid="paid-history-window"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="last_3_months">
+                      {payRunCopy.history.lastThreeMonths}
+                    </SelectItem>
+                    <SelectItem value="all">
+                      {payRunCopy.history.allCuts}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              ) : null}
               {activeBucket === "pending" ? (
                 <div className="flex items-center gap-2 px-1">
                   <Checkbox
@@ -1155,7 +1205,9 @@ export function SettlementsListPage() {
 
           const entityLabelPlural = isPendingBucket
             ? copy.operatorsList.entityLabelPlural
-            : copy.registry.entityLabelPlural;
+            : showPaidByCut
+              ? payRunCopy.history.entityLabelPluralCuts
+              : copy.registry.entityLabelPlural;
 
           const emptyTitle = hasToolbarFilters
             ? workbenchCopy.empty.withFiltersTitle
@@ -1170,7 +1222,7 @@ export function SettlementsListPage() {
 
           const resultsBody = showPaidByCut ? (
             <PayRunHistoryTable
-              rows={payRunHistoryRows}
+              rows={visiblePayRunHistoryRows}
               isLoading={activeLoading}
               isError={isPayRunHistoryError}
               onRetry={() => void refetchPayRunHistory()}
@@ -1321,6 +1373,7 @@ export function SettlementsListPage() {
           }}
           settlements={registerEligible}
           hasClabeByEmployeeId={hasClabeByEmployeeId}
+          payDate={closedPeriod?.payDate ?? null}
           currentUserId={user?.id}
           onSuccess={() => {
             setSelectedIds(new Set());

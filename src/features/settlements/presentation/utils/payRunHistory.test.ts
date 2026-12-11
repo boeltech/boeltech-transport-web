@@ -5,6 +5,8 @@ import { payRunHistoryResult } from "./payRunHistory";
 const base: PayRunHistoryRow = {
   salaryPeriod: "weekly",
   payDate: "2026-11-20",
+  periodStart: "2026-11-13",
+  periodEnd: "2026-11-19",
   operatorsCount: 2,
   settlementsCount: 3,
   totalNet: 8500,

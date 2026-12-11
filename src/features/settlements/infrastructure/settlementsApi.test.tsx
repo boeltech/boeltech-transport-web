@@ -54,6 +54,85 @@ describe("settlementsApi.listSettlements", () => {
       page_size: "25",
     });
   });
+
+  it("TB4-P3-3: serializa motive en query", async () => {
+    await settlementsApi.listSettlements({
+      motive: "finiquito",
+      page: 1,
+      pageSize: 25,
+    });
+
+    const [, config] = getMock.mock.calls[0] as [
+      string,
+      { params: Record<string, string> },
+    ];
+    expect(config.params).toMatchObject({ motive: "finiquito" });
+  });
+});
+
+describe("settlementsApi.createSettlement", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    postMock.mockResolvedValue({
+      data: {
+        id: "st-1",
+        tenant_id: "t1",
+        settlement_number: "LIQ-1",
+        employee_id: "emp-1",
+        agreement_snapshot: {},
+        period_start: "2026-08-01",
+        period_end: "2026-08-07",
+        status: "draft",
+        total_trips_commission: 0,
+        total_base_salary: 0,
+        total_reimbursable_expenses: 0,
+        total_bonuses: 0,
+        total_advances_deducted: 0,
+        total_other_deductions: 0,
+        gross_amount: 0,
+        net_amount: 0,
+        currency: "MXN",
+        disbursed_at: null,
+        disbursed_by: null,
+        disbursement_method: null,
+        disbursement_reference: null,
+        approved_at: null,
+        approved_by: null,
+        rejection_reason: null,
+        notes: "Patio",
+        motive: "adjustment",
+        created_at: "2026-08-07T18:00:00Z",
+        updated_at: "2026-08-07T18:00:00Z",
+      },
+    });
+  });
+
+  it("TB4-P3-3: envía motive y notes por separado", async () => {
+    const result = await settlementsApi.createSettlement({
+      employeeId: "emp-1",
+      periodStart: "2026-08-01",
+      periodEnd: "2026-08-07",
+      tripIds: [],
+      confirmedReimbursementExpenseIds: [],
+      advancesToApply: [],
+      customItems: [],
+      notes: "Patio",
+      motive: "adjustment",
+      submitForApproval: false,
+      acknowledgeZeroKmTrips: false,
+      acknowledgeZeroFreightTrips: false,
+      acknowledgeNoRuleTrips: false,
+    });
+
+    expect(postMock).toHaveBeenCalledTimes(1);
+    const [url, body] = postMock.mock.calls[0] as [string, Record<string, unknown>];
+    expect(url).toBe("/settlements");
+    expect(body).toMatchObject({
+      motive: "adjustment",
+      notes: "Patio",
+    });
+    expect(result.motive).toBe("adjustment");
+  });
 });
 
 describe("settlementsApi.disburseSettlement", () => {

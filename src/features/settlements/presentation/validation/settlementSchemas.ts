@@ -279,6 +279,11 @@ export const createSettlementFormSchema = z
     advancesToApply: z.array(appliedAdvanceInputSchema).default([]),
     customItems: z.array(customSettlementItemInputSchema).default([]),
     notes: z.string().max(1000, "Máximo 1000 caracteres").optional().or(z.literal("")),
+    /** TB4-P3-3 · fuera de ciclo; el API lo persiste aparte de notes. */
+    motive: z
+      .enum(["finiquito", "adjustment", "reimbursement"])
+      .nullable()
+      .optional(),
     submitForApproval: z.boolean().default(false),
     acknowledgeZeroKmTrips: z.boolean().default(false),
     acknowledgeZeroFreightTrips: z.boolean().default(false),

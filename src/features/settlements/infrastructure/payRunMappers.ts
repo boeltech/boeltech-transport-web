@@ -295,6 +295,9 @@ export function mapPayRunWriteResult(raw: ApiPayRunWriteRaw, message?: string): 
 export interface ApiPayRunHistoryRowRaw {
   salary_period: PayRunPeriod;
   pay_date: string;
+  /** TB4-P3-2: periodo ancla del corte (YYYY-MM-DD). */
+  period_start: string;
+  period_end: string;
   operators_count: number | string;
   settlements_count: number | string;
   total_net: number | string;
@@ -308,6 +311,8 @@ export function mapPayRunHistoryRow(raw: ApiPayRunHistoryRowRaw): PayRunHistoryR
   return {
     salaryPeriod: raw.salary_period,
     payDate: raw.pay_date,
+    periodStart: String(raw.period_start).slice(0, 10),
+    periodEnd: String(raw.period_end).slice(0, 10),
     operatorsCount: Number(raw.operators_count) || 0,
     settlementsCount: Number(raw.settlements_count) || 0,
     totalNet: Number(raw.total_net) || 0,

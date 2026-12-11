@@ -423,21 +423,44 @@ export const settlementsCopy = {
           ? `1 pago sale del lote: ${motives}`
           : `${count} pagos salen del lote: ${motives}`,
     },
-    /** Sheet Registrar N pagos (pieza #13 · F7 / Operate-Pagos-Registrar). */
+    /** Sheet Registrar N pagos (pieza #13 · F7 / Operate-Pag-Registrar). */
     batchRegister: {
-      title: (count: number) =>
-        count === 1 ? "Registrar 1 pago" : `Registrar ${count} pagos`,
-      /** Operate-Pag-Registrar: un operador multi-semana se registra una vez. */
-      description:
+      /** Operate-Pag-Registrar: título por operadores. */
+      title: (operatorCount: number) =>
+        operatorCount === 1
+          ? "Registrar pago · 1 operador"
+          : `Registrar pago · ${operatorCount} operadores`,
+      /** Subtítulo: N pagos · $total (sin corte si no hay contexto de corrida). */
+      description: (paymentCount: number, total: string) =>
+        `${paymentCount === 1 ? "1 pago" : `${paymentCount} pagos`} · ${total}`,
+      descriptionHint:
         "Anota la referencia y la fecha real de cada forma de pago. Un operador con varias semanas se registra una vez.",
       transfer: "Transferencia",
       cash: "Efectivo",
-      transferReference: "Clave de rastreo SPEI",
+      transferReference: "Referencia (rastreo SPEI)",
       cashReference: "Folio del recibo",
+      cashReferenceHint: "Por operador",
       disbursedAtLabel: "Fecha de pago",
       operators: (n: number) => (n === 1 ? "1 operador" : `${n} operadores`),
+      weeks: (n: number) => (n === 1 ? "1 semana" : `${n} semanas`),
+      speiMask: (lastFour: string) => `SPEI ·· ${lastFour}`,
+      speiPlain: "SPEI",
+      noClabe: "sin CLABE",
       multiWeekHint:
         "Un operador con varias semanas se paga en una sola transferencia y cubre sus pagos.",
+      downloadCashReceipts: "Descargar recibos para firma",
+      downloadCashReceiptsUnavailable:
+        "Los recibos se descargan desde Pagados › Exportar del corte.",
+      daysAfterPayDay: (n: number) =>
+        n === 0
+          ? "El mismo día de pago"
+          : n === 1
+            ? "1 día después del día de pago"
+            : `${n} días después del día de pago`,
+      daysBeforePayDay: (n: number) =>
+        n === 1
+          ? "1 día antes del día de pago"
+          : `${n} días antes del día de pago`,
       referenceRequired: "Falta la referencia",
       futureDate: "La fecha no puede ser futura",
       disbursedAtRequired: "La fecha de pago es obligatoria",
@@ -473,8 +496,11 @@ export const settlementsCopy = {
         "Quedará marcado como un solo responsable en el historial.",
       totalLabel: "Total a registrar",
       cancel: "Cancelar",
-      confirm: (count: number) =>
-        count === 1 ? "Registrar 1 pago" : `Registrar ${count} pagos`,
+      confirm: (operatorCount: number) =>
+        operatorCount === 1
+          ? "Registrar pago de 1 operador"
+          : `Registrar pago de ${operatorCount} operadores`,
+      /** @deprecated Prefer `confirm(operatorCount)`. */
       confirmTotal: (total: string) => `Registrar ${total}`,
       pending: "Registrando…",
       successTitle: (count: number) =>
@@ -1230,6 +1256,12 @@ export const settlementsCopy = {
       title: "Observaciones y notas de patio",
       noNotes: "Sin observaciones registradas.",
     },
+    motive: {
+      title: "Motivo",
+      finiquito: "Finiquito",
+      adjustment: "Ajuste",
+      reimbursement: "Reembolso",
+    },
     receipt: {
       documentTitle: "Pago a operador — Período",
       documentSubtitle: "Comprobante operativo de pago a operador del período",
@@ -1310,14 +1342,33 @@ export const settlementsCopy = {
       outOfCycleSubtitle:
         "Para finiquito, ajuste o reembolso. Los atrasos ya entran al corte.",
     },
-    /** Operate-Pag-FueraDeCiclo — solo UI; el API create no tiene `motive` (va a notes). */
+    /** Operate-Pag-FueraDeCiclo — TB4-P3-3: `motive` en create; notes intacto. */
     outOfCycleMotive: {
       label: "Motivo",
       groupAria: "Motivo del pago fuera de ciclo",
       finiquito: "Finiquito",
       adjustment: "Ajuste",
       reimbursement: "Reembolso",
-      notesPrefix: (motive: string) => `Motivo: ${motive}`,
+    },
+    /** H-DOM-1 · Operate-Pag-FueraDeCiclo: una semana del ritmo, no rango libre. */
+    outOfCyclePeriod: {
+      label: "Semana",
+      labelBiweekly: "Quincena",
+      labelMonthly: "Mes",
+      placeholder: "Elige el periodo del ritmo",
+      lastSuffix: "(su última semana)",
+      lastSuffixBiweekly: "(su última quincena)",
+      lastSuffixMonthly: "(su último mes)",
+      hint:
+        "Se elige una semana de su ritmo, no un rango libre: así el sueldo y los fijos se calculan una sola vez por semana.",
+      hintBiweekly:
+        "Se elige una quincena de su ritmo, no un rango libre: así el sueldo y los fijos se calculan una sola vez por quincena.",
+      hintMonthly:
+        "Se elige un mes de su ritmo, no un rango libre: así el sueldo y los fijos se calculan una sola vez por mes.",
+      needsSalary:
+        "Este operador no tiene frecuencia de pago en Empleados. Configúrala para elegir una semana de su ritmo.",
+      needsSalaryLink: "Abrir Empleados",
+      needsEmployee: "Selecciona un operador para ver las semanas de su ritmo.",
     },
     /** 422 SETTLEMENT_PERIOD_NOT_ALIGNED (F0/F9). */
     periodNotAligned: {

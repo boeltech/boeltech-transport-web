@@ -284,6 +284,49 @@ describe("Settlements Infrastructure Mappers", () => {
     expect(mapped.selfSegregatedDisbursement).toBe(false);
     expect(mapped.executorCountAtDisburse).toBeNull();
     expect(mapped.templateSnapshot).toBeNull();
+    expect(mapped.motive).toBeNull();
+  });
+
+  it("TB4-P3-3: mapea motive fuera de ciclo", () => {
+    const base = {
+      id: "st-motive",
+      tenant_id: "t1",
+      settlement_number: "LIQ-202608-0099",
+      employee_id: "emp-1",
+      employee_full_name: "Ana",
+      agreement_snapshot: {},
+      period_start: "2026-08-01",
+      period_end: "2026-08-15",
+      status: "draft",
+      total_trips_commission: 0,
+      total_base_salary: 0,
+      total_reimbursable_expenses: 0,
+      total_bonuses: 0,
+      total_advances_deducted: 0,
+      total_other_deductions: 0,
+      gross_amount: 0,
+      net_amount: 0,
+      currency: "MXN",
+      disbursed_at: null,
+      disbursed_by: null,
+      disbursement_method: null,
+      disbursement_reference: null,
+      approved_at: null,
+      approved_by: null,
+      rejection_reason: null,
+      notes: "Nota libre",
+      created_at: "2026-08-15T18:00:00Z",
+      updated_at: "2026-08-15T18:00:00Z",
+    } satisfies ApiDriverSettlementRaw;
+
+    expect(mapSettlement({ ...base, motive: "finiquito" }).motive).toBe("finiquito");
+    expect(mapSettlement({ ...base, motive: "adjustment" }).motive).toBe("adjustment");
+    expect(mapSettlement({ ...base, motive: "reimbursement" }).motive).toBe(
+      "reimbursement",
+    );
+    expect(mapSettlement({ ...base, motive: "nope" }).motive).toBeNull();
+    expect(mapSettlement({ ...base, motive: null }).motive).toBeNull();
+    expect(mapSettlement(base).notes).toBe("Nota libre");
   });
 
   it("mapea template_snapshot a nombre+versión (C19)", () => {

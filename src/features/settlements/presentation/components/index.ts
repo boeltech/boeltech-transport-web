@@ -32,6 +32,7 @@ export * from "./SettlementRegistryFilters";
 export * from "./SettlementPipelineQueue";
 export * from "./SettlementsSetupChecklist";
 export * from "./SettlementKindBadge";
+export * from "./SettlementMotiveBadge";
 export * from "./LateReimbursementsAlert";
 export * from "./OperatorPaymentsAttentionChips";
 export * from "./OperatorPaymentsTable";

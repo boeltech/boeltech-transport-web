@@ -220,6 +220,8 @@ vi.mock("../../application/hooks", () => ({
       {
         salaryPeriod: "weekly",
         payDate: "2026-11-30",
+        periodStart: "2026-11-23",
+        periodEnd: "2026-11-29",
         operatorsCount: 2,
         settlementsCount: 2,
         totalNet: 10_000,
@@ -633,7 +635,7 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     };
     settlementsList.data = {
       data: [],
-      pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+      pagination: { page: 1, limit: 100, total: 0, totalPages: 0 },
     };
 
     renderWithTheme(<SettlementsListPage />, {
@@ -681,11 +683,13 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     expect(
       screen.getByRole("radio", { name: payRunCopy.history.byCut }),
     ).toHaveAttribute("aria-checked", "true");
-    expect(screen.getAllByText("Semanal").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Semanal · 23 – 29 nov")).toBeInTheDocument();
     expect(
       screen.getAllByText(payRunCopy.history.onTime).length,
     ).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(payRunCopy.history.footerOnTime)).toBeInTheDocument();
+    expect(screen.getByTestId("paid-history-window")).toBeInTheDocument();
+    expect(screen.getByText(/cortes/i)).toBeInTheDocument();
 
     const enabledPipeline = useSettlementsCalls.filter(
       (call) => call?.enabled !== false,

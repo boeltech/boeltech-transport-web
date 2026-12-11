@@ -179,6 +179,9 @@ export type PayRunHistoryState = "paid" | "partial" | "pending";
 export interface PayRunHistoryRow {
   readonly salaryPeriod: PayRunPeriod;
   readonly payDate: string;
+  /** Periodo ancla del corte (TB4-P3-2); no el span de atrasos. */
+  readonly periodStart: string;
+  readonly periodEnd: string;
   readonly operatorsCount: number;
   readonly settlementsCount: number;
   readonly totalNet: number;

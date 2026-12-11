@@ -21,13 +21,12 @@ import { Textarea } from "@shared/ui/text-area/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@shared/ui/card";
 import { cn } from "@shared/lib/utils/cn";
 import {
-  DateField,
   FieldInlineError,
   FormValidationSummary,
   getFieldErrorAriaProps,
   MoneyInput,
 } from "@shared/ui/form";
-import { PeriodStepper } from "../components/PeriodStepper";
+import { OutOfCyclePeriodSelect } from "../components/OutOfCyclePeriodSelect";
 import {
   alignToSalaryPeriod,
   buildSuggestedSettlementPeriod,
@@ -265,13 +264,10 @@ export function SettlementCreatePage() {
   // Selected advances deduction state: map of advanceId -> amount
   const [advanceDeductions, setAdvanceDeductions] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState<string>("");
-  /** Operate-Pag-FueraDeCiclo — UI only; API create no tiene `motive`. */
+  /** Operate-Pag-FueraDeCiclo — TB4-P3-3: va en `motive` del create. */
   const [outOfCycleMotive, setOutOfCycleMotive] =
     useState<OutOfCycleMotive>("finiquito");
   const motiveCopy = createCopy.outOfCycleMotive;
-  const motiveLabel =
-    OUT_OF_CYCLE_MOTIVE_OPTIONS.find((o) => o.value === outOfCycleMotive)
-      ?.label ?? motiveCopy.finiquito;
   // CEO-2 / D24: partidas manuales desde el alta.
   const [manualItems, setManualItems] = useState<ManualItemRow[]>([]);
   const [manualItemErrors, setManualItemErrors] = useState<ManualItemRowErrors[]>([]);
@@ -899,13 +895,6 @@ export function SettlementCreatePage() {
           };
         });
 
-      const notesWithMotive = [
-        motiveCopy.notesPrefix(motiveLabel),
-        notes.trim(),
-      ]
-        .filter(Boolean)
-        .join("\n");
-
       const payload: CreateSettlementFormData = {
         employeeId: selectedEmployeeId,
         periodStart,
@@ -914,7 +903,9 @@ export function SettlementCreatePage() {
         confirmedReimbursementExpenseIds: confirmedPayeeLines.map((line) => line.tripExpenseId),
         advancesToApply,
         customItems,
-        notes: notesWithMotive || undefined,
+        notes: notes.trim() || undefined,
+        /** TB4-P3-3: campo dedicado; notes ya no lleva el prefijo Motivo. */
+        motive: outOfCycleMotive,
         submitForApproval,
         acknowledgeZeroKmTrips: missingDataAcknowledged,
         acknowledgeZeroFreightTrips: missingDataAcknowledged,
@@ -1076,12 +1067,22 @@ export function SettlementCreatePage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>{settlementsCopy.periodStepper.label} *</Label>
-                {salaryPeriod ? (
-                  <PeriodStepper
+                {!selectedEmployeeId ? (
+                  <>
+                    <Label>{createCopy.outOfCyclePeriod.label}</Label>
+                    <p
+                      className="text-sm text-muted-foreground"
+                      data-testid="out-of-cycle-period-needs-employee"
+                    >
+                      {createCopy.outOfCyclePeriod.needsEmployee}
+                    </p>
+                  </>
+                ) : salaryPeriod ? (
+                  <OutOfCyclePeriodSelect
                     salaryPeriod={salaryPeriod}
                     periodStart={periodStart}
                     periodEnd={periodEnd}
+                    asOfDate={getTodayString()}
                     onChange={(start, end) => {
                       setPeriodStart(start);
                       setPeriodEnd(end);
@@ -1089,29 +1090,28 @@ export function SettlementCreatePage() {
                     }}
                   />
                 ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    <DateField
-                      id="create-start"
-                      value={periodStart}
-                      onChange={(val) => {
-                        setPeriodStart(val);
-                        setAdvanceDeductions({});
-                      }}
-                    />
-                    <DateField
-                      id="create-end"
-                      value={periodEnd}
-                      onChange={(val) => {
-                        setPeriodEnd(val);
-                        setAdvanceDeductions({});
-                      }}
-                    />
+                  <div
+                    className="space-y-2 rounded-md border border-dashed border-border p-3"
+                    data-testid="out-of-cycle-period-needs-salary"
+                  >
+                    <Label>{createCopy.outOfCyclePeriod.label}</Label>
+                    <p className="text-sm text-muted-foreground">
+                      {createCopy.outOfCyclePeriod.needsSalary}
+                    </p>
+                    <Button variant="outline" size="sm" asChild>
+                      <Link
+                        to={`/employees/${selectedEmployeeId}/edit`}
+                        state={createReturnState}
+                      >
+                        {createCopy.outOfCyclePeriod.needsSalaryLink}
+                      </Link>
+                    </Button>
                   </div>
                 )}
               </div>
             </div>
 
-            {selectedEmployeeId ? (
+            {selectedEmployeeId && salaryPeriod ? (
               <p className="text-xs text-muted-foreground">
                 {createCopy.sections.periodFrequencyHint}{" "}
                 <Link

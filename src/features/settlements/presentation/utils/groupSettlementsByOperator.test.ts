@@ -70,12 +70,34 @@ describe("groupSettlementsByOperator", () => {
         employeeId: "e1",
         employeeFullName: "Ana",
         settlementIds: ["s1", "s2"],
+        settlements: [
+          {
+            id: "s1",
+            settlementNumber: "PAG-s1",
+            periodStart: "2026-11-02",
+            periodEnd: "2026-11-08",
+          },
+          {
+            id: "s2",
+            settlementNumber: "PAG-s2",
+            periodStart: "2026-11-09",
+            periodEnd: "2026-11-15",
+          },
+        ],
         total: 3500.55,
       },
       {
         employeeId: "e2",
         employeeFullName: "Luis",
         settlementIds: ["s3"],
+        settlements: [
+          {
+            id: "s3",
+            settlementNumber: "PAG-s3",
+            periodStart: "2026-11-02",
+            periodEnd: "2026-11-08",
+          },
+        ],
         total: 800,
       },
     ]);

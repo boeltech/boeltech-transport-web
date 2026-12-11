@@ -180,6 +180,9 @@ const mockPreview = {
 describe("SettlementCreatePage Component", () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.setPointerCapture ??= () => undefined;
+    Element.prototype.releasePointerCapture ??= () => undefined;
     vi.clearAllMocks();
     mockFetchEmployees.mockResolvedValue({
       data: [mockEmployee],
@@ -250,6 +253,11 @@ describe("SettlementCreatePage Component", () => {
     expect(
       screen.getByRole("radio", { name: motive.finiquito }),
     ).toHaveAttribute("aria-checked", "true");
+    expect(
+      screen.getByTestId("out-of-cycle-period-needs-employee"),
+    ).toHaveTextContent(
+      settlementsCopy.createPage.outOfCyclePeriod.needsEmployee,
+    );
 
     await user.click(screen.getByRole("radio", { name: motive.adjustment }));
     expect(
@@ -258,6 +266,30 @@ describe("SettlementCreatePage Component", () => {
     expect(
       screen.getByRole("radio", { name: motive.finiquito }),
     ).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("TB4-P2-2: con ritmo semanal muestra select H-DOM-1 (sin DateField libres)", async () => {
+    const queryClient = createTestQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter
+          initialEntries={[
+            "/finance/operator-payments/new?employeeId=emp-1&periodStart=2026-08-03&periodEnd=2026-08-09",
+          ]}
+        >
+          <SettlementCreatePage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("out-of-cycle-period-select")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(settlementsCopy.createPage.outOfCyclePeriod.hint),
+    ).toBeInTheDocument();
+    expect(document.getElementById("create-start")).toBeNull();
+    expect(document.getElementById("create-end")).toBeNull();
   });
 
   it("renderiza el formulario inicial y carga el cálculo del pago cuando hay empleado seleccionado", async () => {
@@ -353,6 +385,7 @@ describe("SettlementCreatePage Component", () => {
       expect.objectContaining({
         employeeId: "emp-1",
         submitForApproval: true,
+        motive: "finiquito",
         tripIds: ["trip-1", "trip-2"],
         advancesToApply: expect.arrayContaining([
           { advanceId: "adv-1", amountToDeduct: 2000 },
@@ -446,10 +479,12 @@ describe("SettlementCreatePage Component", () => {
     await user.click(screen.getByRole("button", { name: /Descontar todo/i }));
     expect(screen.getAllByText("-$3,000.00").length).toBeGreaterThanOrEqual(1);
 
-    // Navegar al período siguiente vía PeriodStepper
-    const nextBtn = screen.getByRole("button", { name: /Período siguiente/i });
-    expect(nextBtn).toBeInTheDocument();
-    await user.click(nextBtn);
+    // Cambiar de periodo vía select H-DOM-1 (limpia deducciones)
+    const periodRoot = screen.getByTestId("out-of-cycle-period-select");
+    await user.click(within(periodRoot).getByRole("combobox"));
+    const options = await screen.findAllByRole("option");
+    expect(options.length).toBeGreaterThan(1);
+    await user.click(options[1]!);
 
     // Las deducciones deben haberse limpiado
     expect(screen.getAllByText("$0.00").length).toBeGreaterThanOrEqual(1);

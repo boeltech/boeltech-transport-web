@@ -189,6 +189,8 @@ export interface ApiDriverSettlementRaw {
   submitted_by_name?: string | null;
   rejection_reason: string | null;
   notes: string | null;
+  /** TB4-P3-3: finiquito | adjustment | reimbursement | null. */
+  motive?: string | null;
   trips_count?: number;
   created_at: string;
   updated_at: string;
@@ -608,6 +610,15 @@ export function mapSettlementItem(raw: ApiSettlementItemRaw): SettlementItem {
   };
 }
 
+function mapSettlementMotive(
+  raw: string | null | undefined,
+): DriverSettlement["motive"] {
+  if (raw === "finiquito" || raw === "adjustment" || raw === "reimbursement") {
+    return raw;
+  }
+  return null;
+}
+
 function mapSettlementKind(raw: string | undefined): DriverSettlement["settlementKind"] {
   return raw === "reimbursement_only" ? "reimbursement_only" : "regular";
 }
@@ -750,6 +761,7 @@ export function mapSettlement(raw: ApiDriverSettlementRaw): DriverSettlement {
     approvedByName: raw.approved_by_name,
     rejectionReason: raw.rejection_reason,
     notes: raw.notes,
+    motive: mapSettlementMotive(raw.motive),
     items: raw.items ? raw.items.map(mapSettlementItem) : undefined,
     hasManualAdjustments: Boolean(raw.has_manual_adjustments),
     voboRequired: raw.vobo_required,

@@ -29,6 +29,8 @@ const copy = payRunCopy.history;
 const row: PayRunHistoryRow = {
   salaryPeriod: "weekly",
   payDate: "2026-11-30",
+  periodStart: "2026-11-23",
+  periodEnd: "2026-11-29",
   operatorsCount: 34,
   settlementsCount: 34,
   totalNet: 402915,
@@ -41,6 +43,8 @@ const row: PayRunHistoryRow = {
 const lateRow: PayRunHistoryRow = {
   ...row,
   payDate: "2026-11-23",
+  periodStart: "2026-11-16",
+  periodEnd: "2026-11-22",
   paidOn: "2026-11-26",
   daysLate: 3,
   paidTotal: 391200,
@@ -65,7 +69,12 @@ describe("PayRunHistoryTable", () => {
     expect(
       screen.getByRole("columnheader", { name: copy.paidOnCol }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Semanal").length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByText("Semanal · 23 – 29 nov"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Semanal · 16 – 22 nov"),
+    ).toBeInTheDocument();
     expect(screen.getAllByText(copy.onTime).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("3 días tarde")).toBeInTheDocument();
     expect(screen.getByText(copy.footerOnTime)).toBeInTheDocument();

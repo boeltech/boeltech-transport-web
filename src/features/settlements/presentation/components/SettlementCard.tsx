@@ -11,6 +11,7 @@ import { isSettlementReturned } from "../utils/settlementEditing";
 import { SettlementStatusBadge } from "./SettlementStatusBadge";
 import { SettlementActions } from "./SettlementActions";
 import { SettlementKindBadge } from "./SettlementKindBadge";
+import { SettlementMotiveBadge } from "./SettlementMotiveBadge";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { settlementPeriodLabel } from "../utils/reimbursementLines";
 
@@ -56,6 +57,7 @@ export function SettlementCard({
               {settlement.settlementNumber}
             </span>
             <SettlementKindBadge kind={settlement.settlementKind} className="text-[10px]" />
+            <SettlementMotiveBadge motive={settlement.motive} className="text-[10px]" />
           </span>
         </div>
         <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>

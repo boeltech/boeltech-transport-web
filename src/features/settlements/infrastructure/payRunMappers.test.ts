@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mapPayRunDetail, mapPayRunWriteResult } from "./payRunMappers";
+import {
+  mapPayRunDetail,
+  mapPayRunHistoryRow,
+  mapPayRunWriteResult,
+} from "./payRunMappers";
 import { mapSettlementSettings } from "./mappers";
 
 describe("payRunMappers (F6)", () => {
@@ -193,5 +197,31 @@ describe("payRunMappers (F6)", () => {
     const base = { vobo_threshold_mxn: 0, active_approver_count: 1, active_executor_count: 1 };
     expect(mapSettlementSettings({ ...base, pay_runs_enabled: true }).payRunsEnabled).toBe(true);
     expect(mapSettlementSettings(base).payRunsEnabled).toBe(false);
+  });
+
+  it("TB4-P3-2: history mapea period_start/end ancla del corte", () => {
+    expect(
+      mapPayRunHistoryRow({
+        salary_period: "weekly",
+        pay_date: "2026-11-30",
+        period_start: "2026-11-23",
+        period_end: "2026-11-29",
+        operators_count: 34,
+        settlements_count: 34,
+        total_net: "402915.00",
+        paid_total: "402915.00",
+        paid_on: "2026-11-30",
+        days_late: 0,
+        state: "paid",
+      }),
+    ).toMatchObject({
+      salaryPeriod: "weekly",
+      payDate: "2026-11-30",
+      periodStart: "2026-11-23",
+      periodEnd: "2026-11-29",
+      operatorsCount: 34,
+      paidTotal: 402915,
+      state: "paid",
+    });
   });
 });

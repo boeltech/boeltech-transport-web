@@ -71,6 +71,7 @@ function renderSheet(
   settlements: DriverSettlement[],
   hasClabeByEmployeeId: Map<string, boolean>,
   currentUserId?: string | null,
+  payDate?: string | null,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -87,6 +88,7 @@ function renderSheet(
           settlements={settlements}
           hasClabeByEmployeeId={hasClabeByEmployeeId}
           currentUserId={currentUserId}
+          payDate={payDate}
           onSuccess={vi.fn()}
         />
       </MemoryRouter>
@@ -144,13 +146,29 @@ describe("SettlementBatchRegisterSheet F4 two-block", () => {
       "Juan Pérez",
     );
     expect(screen.getByTestId("batch-register-spei")).toHaveTextContent(
+      "2 semanas",
+    );
+    expect(screen.getByTestId("batch-register-spei")).toHaveTextContent(
       copy.operators(1),
+    );
+    expect(screen.getByTestId("batch-register-spei")).toHaveTextContent(
+      copy.speiPlain,
     );
     expect(screen.getByTestId("batch-register-cash")).toHaveTextContent(
       copy.cash,
     );
     expect(screen.getByTestId("batch-register-cash")).toHaveTextContent(
       "Héctor Vázquez",
+    );
+    expect(screen.getByTestId("batch-register-cash")).toHaveTextContent(
+      copy.noClabe,
+    );
+    expect(
+      screen.getByTestId("batch-register-download-receipts"),
+    ).toHaveTextContent(copy.downloadCashReceipts);
+    expect(screen.getByRole("heading", { name: copy.title(2) })).toBeInTheDocument();
+    expect(screen.getByTestId("batch-register-submit")).toHaveTextContent(
+      copy.confirm(2),
     );
     expect(screen.queryByText(/BancaNet|Banamex|dispersión/i)).not.toBeInTheDocument();
     expect(screen.getByTestId("batch-register-actor-alert")).toHaveTextContent(
@@ -213,6 +231,18 @@ describe("SettlementBatchRegisterSheet F4 two-block", () => {
     expect(
       screen.queryByText(/Tú no hiciste ninguno de esos pasos/),
     ).not.toBeInTheDocument();
+  });
+
+  it("TB4-P2-1: con payDate muestra pie de días después del día de pago", () => {
+    const own = makeSettlement({
+      id: "a",
+      employeeId: "e1",
+      settlementNumber: "PAG-0601",
+    });
+    renderSheet([own], new Map([["e1", true]]), "other", "2026-12-09");
+    expect(
+      screen.getByTestId("batch-register-payday-footnote"),
+    ).toHaveTextContent(/día/);
   });
 
   it("resolveBatchRegisterActorAlertKind distingue A/B/C", () => {

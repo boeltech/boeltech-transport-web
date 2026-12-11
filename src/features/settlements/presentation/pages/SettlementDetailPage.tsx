@@ -71,6 +71,7 @@ import {
   SettlementActions,
   SettlementCorrectionSheet,
   SettlementKindBadge,
+  SettlementMotiveBadge,
   LateReimbursementsAlert,
   SettlementPaymentFormula,
   SettlementTripsRuleTable,
@@ -364,6 +365,7 @@ export function SettlementDetailPage() {
                 size="sm"
               />
               <SettlementKindBadge kind={settlement.settlementKind} />
+              <SettlementMotiveBadge motive={settlement.motive} />
             </span>
           ) : (
             dCopy.fallbacks.paymentTitle
@@ -683,6 +685,21 @@ export function SettlementDetailPage() {
                     </CollapsibleContent>
                   </Card>
                 </Collapsible>
+
+                {settlement.motive ? (
+                  <Card data-testid="settlement-motive">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm font-semibold">
+                        {dCopy.motive.title}
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-sm">
+                        {dCopy.motive[settlement.motive]}
+                      </p>
+                    </CardContent>
+                  </Card>
+                ) : null}
 
                 {settlement.notes && (
                   <Card>

@@ -5,16 +5,10 @@ import { formatPeriodShort } from "./payRunFormat";
 const copy = payRunCopy.history;
 
 /**
- * Etiqueta «Corte» de Operate-Pag-Pagados.
- * Si el API añade `period_start` / `period_end` al historial, se muestran con
- * `formatPeriodShort`; hoy solo viene el ritmo.
+ * Etiqueta «Corte» de Operate-Pag-Pagados (TB4-P3-2).
+ * Periodo ancla del corte → `ritmo · formatPeriodShort`.
  */
-export function formatPayRunHistoryCut(
-  row: PayRunHistoryRow & {
-    readonly periodStart?: string | null;
-    readonly periodEnd?: string | null;
-  },
-): string {
+export function formatPayRunHistoryCut(row: PayRunHistoryRow): string {
   const rhythm = copy.rhythms[row.salaryPeriod];
   if (row.periodStart && row.periodEnd) {
     return `${rhythm} · ${formatPeriodShort(row.periodStart, row.periodEnd)}`;

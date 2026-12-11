@@ -287,6 +287,29 @@ describe("Settlement Validation Schemas (Fase 0)", () => {
       expect(result.success).toBe(true);
     });
 
+    it("TB4-P3-3: acepta motive fuera de ciclo", () => {
+      const result = createSettlementFormSchema.safeParse({
+        employeeId: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+        periodStart: "2026-08-01",
+        periodEnd: "2026-08-15",
+        motive: "finiquito",
+        notes: "Nota libre",
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.motive).toBe("finiquito");
+        expect(result.data.notes).toBe("Nota libre");
+      }
+      expect(
+        createSettlementFormSchema.safeParse({
+          employeeId: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+          periodStart: "2026-08-01",
+          periodEnd: "2026-08-15",
+          motive: "otro",
+        }).success,
+      ).toBe(false);
+    });
+
     it("rechaza anticipos con amountToDeduct menor o igual a 0", () => {
       const invalidData = {
         employeeId: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",

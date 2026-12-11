@@ -23,6 +23,7 @@ import { roundCents } from "../../domain/settlementTotals";
 import { SettlementStatusBadge } from "./SettlementStatusBadge";
 import { SettlementActions } from "./SettlementActions";
 import { SettlementKindBadge } from "./SettlementKindBadge";
+import { SettlementMotiveBadge } from "./SettlementMotiveBadge";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { settlementPeriodLabel } from "../utils/reimbursementLines";
 import {
@@ -105,6 +106,7 @@ function settlementNumberCell(st: DriverSettlement): ReactNode {
     <span className="inline-flex items-center gap-1.5 font-mono tabular-nums whitespace-nowrap">
       {st.settlementNumber}
       <SettlementKindBadge kind={st.settlementKind} className="font-sans text-xs" />
+      <SettlementMotiveBadge motive={st.motive} className="font-sans text-xs" />
     </span>
   );
 }

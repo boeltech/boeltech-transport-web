@@ -225,6 +225,14 @@ export interface AgreementSnapshot {
 /** ADR-0085 E11 punto 9: `reimbursement_only` = «Pago de reembolsos» (sin viajes ni período). */
 export type SettlementKind = "regular" | "reimbursement_only";
 
+/** TB4-P3-3 · motivo de pago fuera de ciclo (Operate-Pag-FueraDeCiclo). */
+export const SETTLEMENT_MOTIVES = [
+  "finiquito",
+  "adjustment",
+  "reimbursement",
+] as const;
+export type SettlementMotive = (typeof SETTLEMENT_MOTIVES)[number];
+
 /** Pago del operador que trae la comisión de un viaje. */
 export interface TripSettledInRef {
   readonly settlementId: string;
@@ -300,6 +308,11 @@ export interface DriverSettlement {
   readonly approvedByName?: string | null;
   readonly rejectionReason: string | null;
   readonly notes: string | null;
+  /**
+   * TB4-P3-3 · motivo fuera de ciclo.
+   * `null` = corrida / históricos previos a migr. 317.
+   */
+  readonly motive?: SettlementMotive | null;
   readonly items?: readonly SettlementItem[];
   readonly hasManualAdjustments?: boolean;
   readonly voboRequired?: boolean;
