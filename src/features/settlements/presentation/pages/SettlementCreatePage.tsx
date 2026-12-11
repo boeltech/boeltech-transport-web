@@ -987,15 +987,11 @@ export function SettlementCreatePage() {
         crumbs: [
           { label: SETTLEMENTS_MODULE_LABEL, to: SETTLEMENTS_LIST_PATH },
           {
-            label: settings?.payRunsEnabled
-              ? createCopy.header.outOfCycleTitle
-              : createCopy.header.title,
+            label: createCopy.header.outOfCycleTitle,
           },
         ],
-        title: settings?.payRunsEnabled ? createCopy.header.outOfCycleTitle : createCopy.header.title,
-        subtitle: settings?.payRunsEnabled
-          ? createCopy.header.outOfCycleSubtitle
-          : createCopy.header.subtitle,
+        title: createCopy.header.outOfCycleTitle,
+        subtitle: createCopy.header.outOfCycleSubtitle,
       }}
     >
       <div className="space-y-6">
@@ -1006,9 +1002,7 @@ export function SettlementCreatePage() {
               {createCopy.sections.filtersTitle}
             </CardTitle>
             <CardDescription>
-              {settings?.payRunsEnabled
-                ? createCopy.sections.filtersDescriptionOutOfCycle
-                : createCopy.sections.filtersDescription}
+              {createCopy.sections.filtersDescriptionOutOfCycle}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

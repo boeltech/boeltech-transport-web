@@ -393,16 +393,9 @@ const DispatchRunDetailPage = lazyWithRetry(() =>
   import("@features/finance").then((m) => ({ default: m.DispatchRunDetailPage })),
 );
 
-// Settlements / Pagos a operadores (canónico /finance/operator-payments — F2)
-// Addendum ADR-0085 · F6: la entrada decide portada (flag) o workbench.
+// Settlements / Pagos a operadores (canónico /finance/operator-payments — TEC-B F2: siempre workbench)
 const OperatorPaymentsEntryPage = lazyWithRetry(
   () => import("@features/settlements/presentation/pages/OperatorPaymentsEntryPage"),
-);
-const PayRunPage = lazyWithRetry(
-  () => import("@features/settlements/presentation/pages/PayRunPage"),
-);
-const PayRunHistoryPage = lazyWithRetry(
-  () => import("@features/settlements/presentation/pages/PayRunHistoryPage"),
 );
 const SettlementsAdvancesPage = lazyWithRetry(() =>
   import("@features/settlements").then((m) => ({
@@ -1315,16 +1308,6 @@ export const router = createBrowserRouter([
                   {
                     path: "/finance/operator-payments",
                     element: withSuspense(OperatorPaymentsEntryPage),
-                  },
-                  {
-                    // Addendum ADR-0085 · F7: historial de corridas.
-                    path: "/finance/operator-payments/history",
-                    element: withSuspense(PayRunHistoryPage),
-                  },
-                  {
-                    // Addendum ADR-0085 · F6: corrida del día de pago.
-                    path: "/finance/operator-payments/runs/:salaryPeriod",
-                    element: withSuspense(PayRunPage),
                   },
                   {
                     path: "/finance/operator-payments/:id",

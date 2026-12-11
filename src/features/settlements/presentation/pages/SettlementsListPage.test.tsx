@@ -156,6 +156,24 @@ vi.mock("@features/approvals/application", () => ({
 vi.mock("../../application/hooks", () => ({
   useSettlementWorkbench: () => workbench,
   useSettlementWorkbenchCounts: () => workbenchCounts,
+  usePayRuns: () => ({
+    data: [
+      {
+        salaryPeriod: "weekly",
+        payDate: "2026-11-10",
+        payDateSource: "configured",
+        currentPeriod: { periodStart: "2026-11-02", periodEnd: "2026-11-08" },
+        daysToPay: -2,
+        operatorsCount: 2,
+        attentionCount: 0,
+        estimatedTotal: 10_000,
+        state: "to_review",
+        nextPayDate: "2026-11-17",
+      },
+    ],
+    isLoading: false,
+    isError: false,
+  }),
   useSettlements: (params?: Record<string, unknown>) => {
     useSettlementsCalls.push(params);
     return settlementsList;
@@ -211,21 +229,21 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     readiness.isLoading = false;
   });
 
-  it("F4: header con Pago fuera de ciclo, KPIs y pipeline chevrons", async () => {
+  it("TEC-B F2: header, riel, puente anticipos, aviso con días tarde (sin KPI)", async () => {
     workbenchCounts.summary = {
       pending: 2,
       draft: 0,
       approval: 1,
       payable: 0,
       closed: 0,
-      openAdvances: 0,
+      openAdvances: 4,
       approvalAgingDaysMax: 2,
-      advancesDeductibleEstimate: 1000,
+      advancesDeductibleEstimate: 18_500,
       kpis: {
         toArm: { count: 2, amount: 10_000 },
         inApproval: { count: 1, amount: 5_000 },
         authorizedUnpaid: { count: 0, amount: 0 },
-        advancesToDeduct: { count: 0, amount: 0 },
+        advancesToDeduct: { count: 4, amount: 18_500 },
       },
     };
     workbench.data = {
@@ -256,17 +274,25 @@ describe("SettlementsListPage — F1 Por pagar", () => {
       screen.getByRole("heading", { name: settlementsCopy.hub.title }),
     ).toBeInTheDocument();
     expect(screen.getByTestId("pago-fuera-de-ciclo")).toBeInTheDocument();
-    expect(screen.getByTestId("settlement-workbench-kpis")).toBeInTheDocument();
+    expect(screen.queryByTestId("settlement-workbench-kpis")).not.toBeInTheDocument();
     expect(
       screen.getByTestId("settlement-pipeline-chevrons"),
     ).toBeInTheDocument();
     expect(
       screen.getByTestId("settlement-closed-period-banner"),
     ).toBeInTheDocument();
+    expect(screen.getByTestId("settlement-closed-period-days-late")).toHaveTextContent(
+      "2 días tarde",
+    );
+    expect(screen.getByTestId("settlement-open-advances-bridge")).toHaveTextContent(
+      "4 anticipos por descontar",
+    );
+    expect(
+      screen.getByRole("link", { name: workbenchCopy.openAdvancesBridge.viewLink }),
+    ).toHaveAttribute("href", "/finance/operator-payments/advances");
     expect(
       screen.getByLabelText(workbenchCopy.actions.includeContractors),
     ).toBeInTheDocument();
-    // V-M7: Operate fija tabla; sin toggle lista/grid en toolbar.
     expect(screen.queryByTitle("Vista de tabla")).not.toBeInTheDocument();
     expect(screen.queryByTitle("Vista de tarjetas")).not.toBeInTheDocument();
   });

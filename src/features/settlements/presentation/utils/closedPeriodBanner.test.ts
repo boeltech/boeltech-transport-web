@@ -72,7 +72,26 @@ describe("closedPeriodBanner", () => {
       periodStart: "2026-11-02",
       periodEnd: "2026-11-08",
       namedWeek: true,
+      daysToPay: null,
     });
+  });
+
+  it("TEC-B F2: toma daysToPay de la corrida del periodo anunciado", () => {
+    const model = resolveClosedPeriodBanner(summary, backlog, [
+      {
+        salaryPeriod: "weekly",
+        payDate: "2026-11-10",
+        payDateSource: "configured",
+        currentPeriod: { periodStart: "2026-11-02", periodEnd: "2026-11-08" },
+        daysToPay: -2,
+        operatorsCount: 2,
+        attentionCount: 0,
+        estimatedTotal: 390_760,
+        state: "to_review",
+        nextPayDate: "2026-11-17",
+      },
+    ]);
+    expect(model?.daysToPay).toBe(-2);
   });
 
   it("counts only the announced period and notes others (C7)", () => {

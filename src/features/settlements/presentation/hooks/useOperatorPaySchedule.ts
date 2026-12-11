@@ -9,7 +9,7 @@ import { buildOperatorPaySchedule, type OperatorPaySchedule } from "../utils/ope
 
 /**
  * «Próximo pago» y «Adeuda desde» por operador, de las corridas abiertas (D15).
- * Con el flag de corridas apagado no pide nada y `enabled` es `false`.
+ * TEC-B F2: ya no se lee `payRunsEnabled`; la columna se muestra con los datos de corrida.
  */
 export function useOperatorPaySchedule(): {
   enabled: boolean;
@@ -19,7 +19,7 @@ export function useOperatorPaySchedule(): {
   schedule: Map<string, OperatorPaySchedule>;
 } {
   const settings = useSettlementSettings();
-  const enabled = settings.data?.payRunsEnabled === true;
+  const enabled = settings.isSuccess;
   const runsQuery = usePayRuns({ enabled });
   const runs = useMemo(() => (enabled ? runsQuery.data ?? [] : []), [enabled, runsQuery.data]);
   const details = useQueries({

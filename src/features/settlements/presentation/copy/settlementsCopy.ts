@@ -380,6 +380,9 @@ export const settlementsCopy = {
         count === 1
           ? "1 con avisos que revisar antes de enviar"
           : `${count} con avisos que revisar antes de enviar`,
+      /** TEC-B F2: chip de atraso desde `PayRunSummary.days_to_pay`. */
+      daysLate: (days: number) =>
+        days === 1 ? "1 día tarde" : `${days} días tarde`,
       cta: (week: string) => `Armar corte de la semana ${week}`,
       ctaGeneric: "Armar corte",
     },
@@ -476,12 +479,20 @@ export const settlementsCopy = {
       emptyEligible: "Ningún pago de la selección se puede rechazar",
     },
     openAdvancesBridge: {
+      /** @deprecated Preferir `summary` + `viewLink` (TEC-B F2). */
       linkLabel: (count: number) =>
         count === 1
           ? "1 anticipo abierto →"
           : `${count} anticipos abiertos →`,
       description:
         "Saldo pendiente de descontar en un pago.",
+      summary: (count: number, amount: string | null) => {
+        const head =
+          count === 1 ? "1 anticipo por descontar" : `${count} anticipos por descontar`;
+        const money = amount ? ` · ${amount}` : "";
+        return `${head}${money} · se descuentan solos en el siguiente corte`;
+      },
+      viewLink: "Ver anticipos",
     },
     bucketDescriptionTooltip: "Qué incluye esta etapa",
     approvalLink: (count: number) =>

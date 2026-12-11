@@ -2,6 +2,7 @@ import type {
   SettlementBacklogRow,
   SettlementWorkbenchSummary,
 } from "../../domain/entities";
+import type { PayRunSummary } from "../../domain/payRun";
 import type { ClosedPeriodBannerModel } from "../components/SettlementClosedPeriodBanner";
 
 const MONTH_SHORT_ES = [
@@ -42,6 +43,20 @@ function periodKey(row: Pick<SettlementBacklogRow, "periodStart" | "periodEnd">)
   return `${row.periodStart}|${row.periodEnd}`;
 }
 
+/** TEC-B F2: `days_to_pay` de la corrida cuyo periodo actual coincide. */
+export function resolvePayRunDaysToPay(
+  payRuns: readonly PayRunSummary[],
+  periodStart: string,
+  periodEnd: string,
+): number | null {
+  const match = payRuns.find(
+    (run) =>
+      run.currentPeriod.periodStart === periodStart &&
+      run.currentPeriod.periodEnd === periodEnd,
+  );
+  return match?.daysToPay ?? null;
+}
+
 /**
  * Deriva el aviso de periodo cerrado desde backlog + summary KPIs.
  * El título solo cuenta operadores del periodo anunciado (D4 / C7).
@@ -49,6 +64,7 @@ function periodKey(row: Pick<SettlementBacklogRow, "periodStart" | "periodEnd">)
 export function resolveClosedPeriodBanner(
   summary: SettlementWorkbenchSummary,
   backlog: readonly SettlementBacklogRow[],
+  payRuns: readonly PayRunSummary[] = [],
 ): ClosedPeriodBannerModel | null {
   const kpiCount = summary.kpis?.toArm.count ?? summary.pending;
   if (kpiCount <= 0 || backlog.length === 0) return null;
@@ -57,6 +73,11 @@ export function resolveClosedPeriodBanner(
   const announcedStart = first.periodStart;
   const announcedEnd = first.periodEnd;
   const announcedKey = periodKey(first);
+  const daysToPay = resolvePayRunDaysToPay(
+    payRuns,
+    announcedStart,
+    announcedEnd,
+  );
 
   const samePeriod = backlog.filter((row) => periodKey(row) === announcedKey);
   const otherPeriodCount = backlog.length - samePeriod.length;
@@ -97,6 +118,7 @@ export function resolveClosedPeriodBanner(
       periodStart: announcedStart,
       periodEnd: announcedEnd,
       namedWeek: false,
+      daysToPay,
     };
   }
 
@@ -117,5 +139,6 @@ export function resolveClosedPeriodBanner(
     periodStart: announcedStart,
     periodEnd: announcedEnd,
     namedWeek: true,
+    daysToPay,
   };
 }

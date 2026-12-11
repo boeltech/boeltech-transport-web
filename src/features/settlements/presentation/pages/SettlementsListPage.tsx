@@ -42,6 +42,7 @@ import {
   useBatchApproveSettlements,
   useBatchRejectSettlements,
   useOperatorPaymentReadiness,
+  usePayRuns,
   useSettlements,
   useSettlementWorkbench,
   useSettlementWorkbenchCounts,
@@ -70,10 +71,10 @@ import {
   SettlementBatchRegisterSheet,
   SettlementBulkBar,
   SettlementClosedPeriodBanner,
+  SettlementOpenAdvancesBridge,
   SettlementPipelineChevrons,
   SettlementPipelineQueue,
   SettlementListFilters,
-  SettlementWorkbenchKpis,
   SettlementsSetupChecklist,
 } from "../components";
 import { filterSettlementBacklog } from "../utils/filterSettlementBacklog";
@@ -173,6 +174,9 @@ export function SettlementsListPage() {
     isError: isWorkbenchError,
     refetch: refetchWorkbench,
   } = useSettlementWorkbench(workbenchParams);
+
+  /** TEC-B F2: días tarde del aviso de periodo cerrado (PayRunSummary). */
+  const payRunsQuery = usePayRuns();
 
   const listRedirect = resolveSettlementsListRedirect(location.search);
 
@@ -359,8 +363,9 @@ export function SettlementsListPage() {
       resolveClosedPeriodBanner(
         workbenchSummary,
         workbenchData?.backlog ?? [],
+        payRunsQuery.data ?? [],
       ),
-    [workbenchData?.backlog, workbenchSummary],
+    [payRunsQuery.data, workbenchData?.backlog, workbenchSummary],
   );
 
   const selectionEnabled =
@@ -896,14 +901,18 @@ export function SettlementsListPage() {
                 armCutDisabledReason={hubCopy.createCutDisabledReason}
               />
             ) : null}
-            <SettlementWorkbenchKpis
-              summary={workbenchSummary}
-              isLoading={workbenchCountsLoading}
-            />
-            <SettlementPipelineChevrons
-              buckets={pipelineChevrons}
-              isLoading={workbenchCountsLoading}
-            />
+            <div className="flex flex-col gap-2">
+              <SettlementPipelineChevrons
+                buckets={pipelineChevrons}
+                isLoading={workbenchCountsLoading}
+              />
+              <SettlementOpenAdvancesBridge
+                openAdvances={workbenchSummary.openAdvances}
+                advancesDeductibleEstimate={
+                  workbenchSummary.advancesDeductibleEstimate
+                }
+              />
+            </div>
           </div>
         }
         toolbar={{

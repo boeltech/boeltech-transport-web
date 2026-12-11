@@ -218,7 +218,7 @@ describe("SettlementCreatePage Component", () => {
     ).toHaveAttribute("href", "/finance/operator-payments");
     expect(
       within(crumbs)
-        .getByText(settlementsCopy.createPage.header.title)
+        .getByText(settlementsCopy.createPage.header.outOfCycleTitle)
         .closest("[aria-current='page']"),
     ).not.toBeNull();
     expect(
@@ -226,7 +226,7 @@ describe("SettlementCreatePage Component", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
-        name: settlementsCopy.createPage.header.title,
+        name: settlementsCopy.createPage.header.outOfCycleTitle,
       }),
     ).toBeInTheDocument();
   });
@@ -247,8 +247,8 @@ describe("SettlementCreatePage Component", () => {
       expect(screen.getByText("VIA-100")).toBeInTheDocument();
     });
 
-    // Validar encabezado y resumen de acuerdo activo
-    expect(screen.getAllByText("Armar pago").length).toBeGreaterThan(0);
+    // Validar encabezado y resumen de acuerdo activo (TEC-B F2: siempre fuera de ciclo)
+    expect(screen.getAllByText("Pago fuera de ciclo").length).toBeGreaterThan(0);
     expect(screen.getByText("Tarifa de pago aplicada:")).toBeInTheDocument();
     expect(screen.getByText(/^Operador estándar — /)).toBeInTheDocument();
     expect(screen.getByText(/Sueldo base semanal de \$3,500\.00/i)).toBeInTheDocument();

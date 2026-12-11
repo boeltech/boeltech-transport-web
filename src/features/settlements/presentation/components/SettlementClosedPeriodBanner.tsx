@@ -22,6 +22,11 @@ export interface ClosedPeriodBannerModel {
   periodEnd: string;
   /** Si false, copy genérico sin número de semana (D4). */
   namedWeek: boolean;
+  /**
+   * TEC-B F2: `PayRunSummary.days_to_pay` del ritmo del periodo anunciado.
+   * Negativo = atraso (chip «N días tarde»).
+   */
+  daysToPay?: number | null;
 }
 
 interface SettlementClosedPeriodBannerProps {
@@ -74,6 +79,14 @@ export function SettlementClosedPeriodBanner({
             : ""}
         </p>
       </div>
+      {model.daysToPay != null && model.daysToPay < 0 ? (
+        <span
+          className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-soft-foreground"
+          data-testid="settlement-closed-period-days-late"
+        >
+          {copy.daysLate(Math.abs(model.daysToPay))}
+        </span>
+      ) : null}
       <Button
         type="button"
         variant="outline"
