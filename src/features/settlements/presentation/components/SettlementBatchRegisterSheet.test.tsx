@@ -94,20 +94,33 @@ function renderSheet(
   );
 }
 
-describe("SettlementBatchRegisterSheet F7", () => {
+describe("SettlementBatchRegisterSheet F4 two-block", () => {
   beforeEach(() => {
     mockMutateAsync.mockReset();
     mockToast.mockReset();
-    mockMutateAsync.mockResolvedValue({ processed: [{ settlementId: "a" }], omitted: [] });
+    mockMutateAsync.mockResolvedValue({
+      processed: [{ settlementId: "a" }],
+      omitted: [],
+    });
   });
 
-  it("muestra SPEI vs efectivo y oculta Banamex; envía lote sin disbursementMethod", async () => {
+  it("muestra Transferencia y Efectivo; envía un disburse por método con references", async () => {
     const user = userEvent.setup();
-    const spei = makeSettlement({
+    const week1 = makeSettlement({
       id: "a",
       employeeId: "e1",
       employeeFullName: "Juan Pérez",
-      netAmount: 86000,
+      netAmount: 40000,
+      approvalRevision: "rev-1",
+    });
+    const week2 = makeSettlement({
+      id: "a2",
+      employeeId: "e1",
+      employeeFullName: "Juan Pérez",
+      netAmount: 46000,
+      periodStart: "2026-11-09",
+      periodEnd: "2026-11-15",
+      approvalRevision: "rev-1b",
     });
     const cash = makeSettlement({
       id: "b",
@@ -121,44 +134,65 @@ describe("SettlementBatchRegisterSheet F7", () => {
       ["e2", false],
     ]);
 
-    renderSheet([spei, cash], clabe);
+    renderSheet([week1, week2, cash], clabe);
 
     expect(screen.getByTestId("settlement-batch-register-sheet")).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: copy.title(2) }),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("batch-register-spei")).toHaveTextContent("SPEI");
-    expect(screen.getByTestId("batch-register-cash")).toHaveTextContent("efectivo");
-    expect(screen.getByTestId("batch-register-cash")).toHaveTextContent("Héctor Vázquez");
+    expect(screen.getByTestId("batch-register-spei")).toHaveTextContent(
+      copy.transfer,
+    );
+    expect(screen.getByTestId("batch-register-spei")).toHaveTextContent(
+      "Juan Pérez",
+    );
+    expect(screen.getByTestId("batch-register-spei")).toHaveTextContent(
+      copy.operators(1),
+    );
+    expect(screen.getByTestId("batch-register-cash")).toHaveTextContent(
+      copy.cash,
+    );
+    expect(screen.getByTestId("batch-register-cash")).toHaveTextContent(
+      "Héctor Vázquez",
+    );
     expect(screen.queryByText(/BancaNet|Banamex|dispersión/i)).not.toBeInTheDocument();
     expect(screen.getByTestId("batch-register-actor-alert")).toHaveTextContent(
       "Rosa Alcántara",
     );
-    expect(screen.getByTestId("batch-register-actor-alert")).toHaveTextContent(
-      "Tú no hiciste ninguno de esos pasos",
-    );
 
-    await user.type(screen.getByLabelText(copy.referenceLabel), "Semana 45");
+    await user.type(
+      screen.getByLabelText(copy.transferReference),
+      "SPEI-WEEK-45",
+    );
+    await user.type(screen.getByLabelText(copy.cashReference), "REC-HECTOR");
     await user.click(screen.getByTestId("batch-register-submit"));
 
     await waitFor(() => {
-      expect(mockMutateAsync).toHaveBeenCalled();
+      expect(mockMutateAsync).toHaveBeenCalledTimes(2);
     });
 
-    const payload = mockMutateAsync.mock.calls[0]?.[0] as {
+    const transferPayload = mockMutateAsync.mock.calls[0]?.[0] as {
       settlementIds: string[];
-      disbursementReference: string;
+      references?: Record<string, string>;
+      disbursementReference?: string;
       disbursementMethod?: string;
       disbursedAt: string;
       expectedRevisions: Record<string, string>;
-      generateDispersionFile?: boolean;
     };
-    expect(payload.settlementIds).toEqual(["a", "b"]);
-    expect(payload.disbursementReference).toBe("Semana 45");
-    expect(payload.disbursementMethod).toBeUndefined();
-    expect(payload.generateDispersionFile).toBeUndefined();
-    expect(payload.expectedRevisions).toEqual({ a: "rev-1", b: "rev-2" });
-    expect(payload.disbursedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(transferPayload.settlementIds).toEqual(["a", "a2"]);
+    expect(transferPayload.references).toEqual({
+      bank_transfer: "SPEI-WEEK-45",
+    });
+    expect(transferPayload.disbursementReference).toBeUndefined();
+    expect(transferPayload.disbursementMethod).toBeUndefined();
+    expect(transferPayload.expectedRevisions).toEqual({
+      a: "rev-1",
+      a2: "rev-1b",
+    });
+
+    const cashPayload = mockMutateAsync.mock.calls[1]?.[0] as {
+      settlementIds: string[];
+      references?: Record<string, string>;
+    };
+    expect(cashPayload.settlementIds).toEqual(["b"]);
+    expect(cashPayload.references).toEqual({ cash: "REC-HECTOR" });
   });
 
   it("C23: si la sesión armó/autorizó, muestra un solo responsable (no miente)", () => {

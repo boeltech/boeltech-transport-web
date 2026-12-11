@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { Banknote, Landmark } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -15,7 +12,6 @@ import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
-import { FieldInlineError, RHFDateField } from "@shared/ui/form";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import {
@@ -31,16 +27,19 @@ import {
   partitionSettlementsByClabe,
   sumNetAmount,
 } from "../utils/settlementBatchOmit";
+import {
+  groupSettlementsByOperator,
+  type SettlementOperatorGroup,
+} from "../utils/groupSettlementsByOperator";
 
 const copy = settlementsCopy.workbench.batchRegister;
 
-const formSchema = z.object({
-  disbursedAt: z.string().min(1, copy.disbursedAtRequired),
-  disbursementReference: z.string().trim().min(1, copy.referenceRequired).max(100),
-  sourceAccount: z.string().trim().max(120).optional(),
-});
+type MethodKey = "bank_transfer" | "cash";
 
-type FormValues = z.infer<typeof formSchema>;
+interface BlockDraft {
+  readonly reference: string;
+  readonly paidOn: string;
+}
 
 /** Fecha calendario local → ISO con offset (hora local actual del día). */
 function localDateToDisbursedAtIso(dateYmd: string): string {
@@ -62,13 +61,6 @@ function uniqueNames(
   return [...names].join(", ");
 }
 
-function formatCashNames(names: string[]): string {
-  if (names.length === 0) return "";
-  if (names.length === 1) return names[0]!;
-  if (names.length === 2) return `${names[0]} y ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
-}
-
 function sessionParticipatedInActors(
   settlements: readonly DriverSettlement[],
   userId: string | null | undefined,
@@ -82,7 +74,10 @@ function sessionParticipatedInActors(
   );
 }
 
-export type BatchRegisterActorAlertKind = "separation_ok" | "sole_responsible" | "none";
+export type BatchRegisterActorAlertKind =
+  | "separation_ok"
+  | "sole_responsible"
+  | "none";
 
 export function resolveBatchRegisterActorAlertKind(input: {
   settlements: readonly DriverSettlement[];
@@ -97,6 +92,13 @@ export function resolveBatchRegisterActorAlertKind(input: {
   return "separation_ok";
 }
 
+interface MethodBlock {
+  readonly method: MethodKey;
+  readonly operators: readonly SettlementOperatorGroup[];
+  readonly settlementIds: readonly string[];
+  readonly total: number;
+}
+
 interface SettlementBatchRegisterSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -109,8 +111,8 @@ interface SettlementBatchRegisterSheetProps {
 }
 
 /**
- * Pieza #13 · Sheet Registrar N pagos (~480).
- * Banamex checkbox oculto hasta F8. No escribe operational-cash-ledger.
+ * Operate-Pag-Registrar · dos bloques (Transferencia / Efectivo).
+ * Un `batch/disburse` por método con `references` (TEC-B F4).
  */
 export function SettlementBatchRegisterSheet({
   open,
@@ -123,45 +125,54 @@ export function SettlementBatchRegisterSheet({
   const { toast } = useToast();
   const mutation = useBatchDisburseSettlements();
   const [apiError, setApiError] = useState<string | null>(null);
-
-  const {
-    register,
-    control,
-    handleSubmit,
-    reset,
-    formState: { errors, isSubmitting },
-  } = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      disbursedAt: getTodayString(),
-      disbursementReference: "",
-      sourceAccount: "",
-    },
-  });
+  const today = getTodayString();
+  const [drafts, setDrafts] = useState<Record<MethodKey, BlockDraft>>(() => ({
+    bank_transfer: { reference: "", paidOn: today },
+    cash: { reference: "", paidOn: today },
+  }));
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setApiError(null);
-    reset({
-      disbursedAt: getTodayString(),
-      disbursementReference: "",
-      sourceAccount: "",
+    setTouched(false);
+    setDrafts({
+      bank_transfer: { reference: "", paidOn: getTodayString() },
+      cash: { reference: "", paidOn: getTodayString() },
     });
-  }, [open, reset]);
+  }, [open]);
 
   const { spei, cash } = useMemo(
     () => partitionSettlementsByClabe(settlements, hasClabeByEmployeeId),
     [settlements, hasClabeByEmployeeId],
   );
+
+  const blocks = useMemo((): MethodBlock[] => {
+    const result: MethodBlock[] = [];
+    if (spei.length > 0) {
+      const operators = groupSettlementsByOperator(spei);
+      result.push({
+        method: "bank_transfer",
+        operators,
+        settlementIds: spei.map((s) => s.id),
+        total: roundCents(sumNetAmount(spei)),
+      });
+    }
+    if (cash.length > 0) {
+      const operators = groupSettlementsByOperator(cash);
+      result.push({
+        method: "cash",
+        operators,
+        settlementIds: cash.map((s) => s.id),
+        total: roundCents(sumNetAmount(cash)),
+      });
+    }
+    return result;
+  }, [spei, cash]);
+
   const total = useMemo(
     () => roundCents(sumNetAmount(settlements)),
     [settlements],
-  );
-  const speiTotal = useMemo(() => roundCents(sumNetAmount(spei)), [spei]);
-  const cashTotal = useMemo(() => roundCents(sumNetAmount(cash)), [cash]);
-  const cashNames = useMemo(
-    () => formatCashNames(cash.map((s) => s.employeeFullName)),
-    [cash],
   );
 
   const armers = useMemo(
@@ -187,44 +198,76 @@ export function SettlementBatchRegisterSheet({
     [approvers, armers, currentUserId, settlements],
   );
 
-  const isPending = isSubmitting || mutation.isPending;
+  const isPending = mutation.isPending;
   const count = settlements.length;
 
-  const onSubmit = async (data: FormValues) => {
+  const errors = (method: MethodKey): { reference?: string; paidOn?: string } => {
+    const draft = drafts[method];
+    return {
+      reference: draft.reference.trim() ? undefined : copy.referenceRequired,
+      paidOn: !draft.paidOn
+        ? copy.disbursedAtRequired
+        : draft.paidOn > today
+          ? copy.futureDate
+          : undefined,
+    };
+  };
+
+  const valid = blocks.every((block) => {
+    const e = errors(block.method);
+    return !e.reference && !e.paidOn;
+  });
+
+  const update = (method: MethodKey, patch: Partial<BlockDraft>) =>
+    setDrafts((prev) => ({ ...prev, [method]: { ...prev[method], ...patch } }));
+
+  const onSubmit = async () => {
+    setTouched(true);
     setApiError(null);
-    const expectedRevisions: Record<string, string> = {};
+    if (!valid || isPending || blocks.length === 0) return;
+
     for (const s of settlements) {
       if (!s.approvalRevision) {
         setApiError(copy.emptyEligible);
         return;
       }
-      expectedRevisions[s.id] = s.approvalRevision;
     }
 
-    const source = data.sourceAccount?.trim();
-    const notes = source ? `Cuenta origen: ${source}` : undefined;
-
     try {
-      const result = await mutation.mutateAsync({
-        settlementIds: settlements.map((s) => s.id),
-        disbursementReference: data.disbursementReference.trim(),
-        disbursedAt: localDateToDisbursedAtIso(data.disbursedAt),
-        notes,
-        // Sin disbursementMethod → API deriva SPEI/cash por hasClabe.
-        expectedRevisions,
-      });
+      let processed = 0;
+      const omittedReasons: string[] = [];
+      for (const block of blocks) {
+        const expectedRevisions: Record<string, string> = {};
+        for (const id of block.settlementIds) {
+          const settlement = settlements.find((s) => s.id === id);
+          if (!settlement?.approvalRevision) {
+            setApiError(copy.emptyEligible);
+            return;
+          }
+          expectedRevisions[id] = settlement.approvalRevision;
+        }
+        const result = await mutation.mutateAsync({
+          settlementIds: [...block.settlementIds],
+          references: {
+            [block.method]: drafts[block.method].reference.trim(),
+          },
+          disbursedAt: localDateToDisbursedAtIso(drafts[block.method].paidOn),
+          expectedRevisions,
+        });
+        processed += result.processed.length;
+        for (const omit of result.omitted) {
+          omittedReasons.push(omit.reason);
+        }
+      }
 
-      const processed = result.processed.length;
-      const omitted = result.omitted.length;
+      const omitted = omittedReasons.length;
       toast({
         title:
           omitted > 0
             ? copy.successPartial(processed, omitted)
             : copy.successTitle(processed),
         description:
-          omitted > 0
-            ? result.omitted.map((o) => o.reason).slice(0, 3).join("; ")
-            : undefined,
+          omitted > 0 ? omittedReasons.slice(0, 3).join("; ") : undefined,
         variant: "success",
       });
       onOpenChange(false);
@@ -241,110 +284,111 @@ export function SettlementBatchRegisterSheet({
   };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => !isPending && onOpenChange(next)}
+    >
       <SheetContent
-        className="flex w-full flex-col sm:max-w-[480px]"
+        className="flex w-full flex-col overflow-y-auto sm:max-w-md"
         data-testid="settlement-batch-register-sheet"
+        onFocusOutside={(e) => e.preventDefault()}
       >
-        <SheetHeader>
+        <SheetHeader className="space-y-1 text-left">
           <SheetTitle>{copy.title(count)}</SheetTitle>
           <SheetDescription>{copy.description}</SheetDescription>
         </SheetHeader>
 
-        <form
-          className="mt-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
-          onSubmit={handleSubmit(onSubmit)}
-          noValidate
-        >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <RHFDateField
-              control={control}
-              name="disbursedAt"
-              label={copy.disbursedAtLabel}
-              fieldId="batch-disbursed-at"
-              required
-            />
-            <div className="space-y-2">
-              <Label htmlFor="batch-reference">{copy.referenceLabel}</Label>
-              <Input
-                id="batch-reference"
-                placeholder={copy.referencePlaceholder}
-                aria-invalid={Boolean(errors.disbursementReference)}
-                {...register("disbursementReference")}
-              />
-              {errors.disbursementReference ? (
-                <FieldInlineError
-                  fieldId="batch-reference"
-                  message={
-                    errors.disbursementReference.message ?? copy.referenceRequired
-                  }
-                />
-              ) : null}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="batch-source-account">{copy.sourceAccountLabel}</Label>
-            <Input
-              id="batch-source-account"
-              placeholder={copy.sourceAccountPlaceholder}
-              {...register("sourceAccount")}
-            />
-            <p className="text-xs text-muted-foreground">{copy.sourceAccountHint}</p>
-          </div>
-
-          <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              {copy.howPaidLabel}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              {spei.length > 0 ? (
-                <div
-                  className="flex items-center justify-between rounded-md border px-3 py-2.5 text-sm"
-                  data-testid="batch-register-spei"
-                >
-                  <span>
-                    <span className="font-semibold">{copy.speiLabel(spei.length)}</span>
-                    <div className="text-xs text-muted-foreground">{copy.speiHint}</div>
+        <div className="mt-6 flex-1 space-y-6">
+          {blocks.map((block) => {
+            const e = touched ? errors(block.method) : {};
+            const Icon = block.method === "bank_transfer" ? Landmark : Banknote;
+            const refId = `batch-register-ref-${block.method}`;
+            const dateId = `batch-register-date-${block.method}`;
+            const title =
+              block.method === "bank_transfer" ? copy.transfer : copy.cash;
+            return (
+              <section
+                key={block.method}
+                className="space-y-4 rounded-lg border border-border p-4"
+                aria-label={title}
+                data-testid={
+                  block.method === "bank_transfer"
+                    ? "batch-register-spei"
+                    : "batch-register-cash"
+                }
+              >
+                <header className="flex items-baseline gap-2">
+                  <Icon
+                    aria-hidden
+                    className="h-4 w-4 self-center text-muted-foreground"
+                  />
+                  <h3 className="text-sm font-semibold">{title}</h3>
+                  <span className="text-xs text-muted-foreground">
+                    {copy.operators(block.operators.length)}
                   </span>
-                  <span className="font-mono tabular-nums">
-                    {formatMxCurrency(speiTotal)}
+                  <span className="ml-auto font-mono text-sm font-semibold tabular-nums">
+                    {formatMxCurrency(block.total)}
                   </span>
+                </header>
+                <ul className="space-y-1 text-sm">
+                  {block.operators.map((row) => (
+                    <li key={row.employeeId} className="flex gap-2">
+                      <span className="min-w-0 break-words">
+                        {row.employeeFullName}
+                      </span>
+                      <span className="ml-auto font-mono tabular-nums text-muted-foreground">
+                        {formatMxCurrency(row.total)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {block.operators.some((o) => o.settlementIds.length > 1) ? (
+                  <p className="text-xs text-muted-foreground">
+                    {copy.multiWeekHint}
+                  </p>
+                ) : null}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor={dateId}>{copy.disbursedAtLabel}</Label>
+                    <Input
+                      id={dateId}
+                      type="date"
+                      max={today}
+                      value={drafts[block.method].paidOn}
+                      onChange={(event) =>
+                        update(block.method, { paidOn: event.target.value })
+                      }
+                      aria-invalid={e.paidOn ? true : undefined}
+                    />
+                    {e.paidOn ? (
+                      <p className="text-xs text-destructive">{e.paidOn}</p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor={refId}>
+                      {block.method === "bank_transfer"
+                        ? copy.transferReference
+                        : copy.cashReference}
+                    </Label>
+                    <Input
+                      id={refId}
+                      value={drafts[block.method].reference}
+                      onChange={(event) =>
+                        update(block.method, {
+                          reference: event.target.value,
+                        })
+                      }
+                      aria-invalid={e.reference ? true : undefined}
+                      autoComplete="off"
+                    />
+                    {e.reference ? (
+                      <p className="text-xs text-destructive">{e.reference}</p>
+                    ) : null}
+                  </div>
                 </div>
-              ) : null}
-              {cash.length > 0 ? (
-                <div
-                  className="flex items-center justify-between rounded-md border px-3 py-2.5 text-sm"
-                  data-testid="batch-register-cash"
-                >
-                  <span>
-                    <span className="font-semibold">{copy.cashLabel(cash.length)}</span>
-                    <div className="text-xs text-muted-foreground">
-                      {cash.length === 1
-                        ? copy.cashHint(cashNames)
-                        : copy.cashHintPlural(cashNames)}
-                      {cash[0] ? (
-                        <>
-                          {" · "}
-                          <Link
-                            to={`/employees/${cash[0].employeeId}`}
-                            className="font-medium text-foreground underline-offset-2 hover:underline"
-                          >
-                            {copy.captureClabe}
-                          </Link>
-                        </>
-                      ) : null}
-                    </div>
-                  </span>
-                  <span className="font-mono tabular-nums">
-                    {formatMxCurrency(cashTotal)}
-                  </span>
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          {/* F8: casilla Banamex oculta hasta Q1 / SETTLEMENT_BANAMEX_DISPERSION_ENABLED */}
+              </section>
+            );
+          })}
 
           {actorAlertKind === "separation_ok" ? (
             <Alert data-testid="batch-register-actor-alert">
@@ -367,34 +411,34 @@ export function SettlementBatchRegisterSheet({
               <AlertDescription>{apiError}</AlertDescription>
             </Alert>
           ) : null}
+        </div>
 
-          <div className="mt-auto flex items-baseline justify-between border-t border-foreground pt-3">
-            <span className="font-semibold">{copy.totalLabel}</span>
-            <span className="font-mono text-xl font-semibold tabular-nums">
+        <SheetFooter className="mt-6 flex-row items-center gap-2 border-t border-border pt-4 sm:justify-between">
+          <span className="text-sm">
+            <span className="text-muted-foreground">{`${copy.totalLabel} `}</span>
+            <span className="font-mono font-semibold tabular-nums">
               {formatMxCurrency(total)}
             </span>
-          </div>
-
-          <SheetFooter className="gap-2 sm:justify-end">
+          </span>
+          <div className="flex gap-2">
             <Button
               type="button"
-              variant="ghost"
-              size="sm"
-              disabled={isPending}
+              variant="outline"
               onClick={() => onOpenChange(false)}
+              disabled={isPending}
             >
               {copy.cancel}
             </Button>
             <Button
-              type="submit"
-              size="sm"
-              disabled={isPending || count === 0}
+              type="button"
+              onClick={() => void onSubmit()}
+              disabled={isPending || count === 0 || blocks.length === 0}
               data-testid="batch-register-submit"
             >
-              {isPending ? copy.pending : copy.confirm(count)}
+              {isPending ? copy.pending : copy.confirmTotal(formatMxCurrency(total))}
             </Button>
-          </SheetFooter>
-        </form>
+          </div>
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   );
