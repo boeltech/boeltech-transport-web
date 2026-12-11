@@ -89,6 +89,8 @@ export interface DetailPageShellTabs {
   value?: string;
   onValueChange?: (value: string) => void;
   items: DetailPageShellTabItem[];
+  /** Prefijo E2E → `data-testid="${prefix}-${value}"` (p. ej. `trip-tab`). */
+  testIdPrefix?: string;
 }
 
 export interface DetailPageShellProps {
@@ -121,6 +123,8 @@ export interface DetailPageShellProps {
 
   // ── Misc ──────────────────────────────────────────────────────────────────
   className?: string;
+  /** E2E — p. ej. `trip-detail-shell`. */
+  dataTestId?: string;
 }
 
 // ============================================================================
@@ -174,6 +178,7 @@ export const DetailPageShell = memo(function DetailPageShell({
   children,
   metadata,
   className,
+  dataTestId,
 }: DetailPageShellProps) {
   const navigate = useNavigate();
   const portal = isPortalHeader(header);
@@ -197,7 +202,7 @@ export const DetailPageShell = memo(function DetailPageShell({
   }
 
   return (
-    <div className={cn("space-y-6", className)}>
+    <div className={cn("space-y-6", className)} data-testid={dataTestId}>
       {/* ====================================================================
        * Header
        * ================================================================== */}
@@ -278,7 +283,15 @@ export const DetailPageShell = memo(function DetailPageShell({
         >
           <TabsList>
             {tabs.items.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value}>
+              <TabsTrigger
+                key={tab.value}
+                value={tab.value}
+                data-testid={
+                  tabs.testIdPrefix
+                    ? `${tabs.testIdPrefix}-${tab.value}`
+                    : undefined
+                }
+              >
                 <TabLabel item={tab} />
               </TabsTrigger>
             ))}

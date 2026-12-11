@@ -444,7 +444,11 @@ export function TripNextStepBlock({
         type="button"
         size="sm"
         variant={primaryDemoted ? "outline" : "default"}
-        data-testid="trip-next-step-primary"
+        data-testid={
+          primary.id === "confirm_reserve"
+            ? "trip-confirm-reserve-cta"
+            : "trip-next-step-primary"
+        }
         data-demoted={primaryDemoted ? "true" : undefined}
         onClick={() => runAction(primary, handlers)}
       >

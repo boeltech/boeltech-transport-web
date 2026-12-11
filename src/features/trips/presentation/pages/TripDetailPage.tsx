@@ -1642,6 +1642,7 @@ export function TripDetailPage() {
     <>
       <DetailPageShell
       isLoading={false}
+      dataTestId="trip-detail-shell"
       header={tripNavHeader(
         <TooltipProvider delayDuration={200}>
           <Tooltip>
@@ -1845,6 +1846,7 @@ export function TripDetailPage() {
       alerts={composedAboveTabs}
       tabs={{
         defaultValue: "overview",
+        testIdPrefix: "trip-tab",
         value: resolvedActiveTab,
         onValueChange: (value) => {
           if (!canFetchExpenses && value === "costs") return;

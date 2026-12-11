@@ -434,6 +434,11 @@ export function TripAssignmentResourceFields({
               >
                 <SelectTrigger
                   id="vehicleId"
+                  data-testid={
+                    idPrefix === "reserve-"
+                      ? "trip-canvas-vehicle"
+                      : `${idPrefix}vehicle`
+                  }
                   error={Boolean(fieldState.error)}
                   {...getFieldErrorAriaProps(
                     "vehicleId",
@@ -581,6 +586,11 @@ export function TripAssignmentResourceFields({
               >
                 <SelectTrigger
                   id="driverId"
+                  data-testid={
+                    idPrefix === "reserve-"
+                      ? "trip-canvas-driver"
+                      : `${idPrefix}driver`
+                  }
                   error={Boolean(fieldState.error)}
                   {...getFieldErrorAriaProps(
                     "driverId",

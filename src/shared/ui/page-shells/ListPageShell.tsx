@@ -60,6 +60,8 @@ export interface ListPageShellPrimaryAction {
   disabledTitle?: string;
   /** Default = filled primary; outline p. ej. «Cambiar tarifa a varios» (Asig-Operadores). */
   variant?: "default" | "outline";
+  /** Ancla E2E (`data-testid`) — suite Playwright ola 1+. */
+  dataTestId?: string;
 }
 
 export interface ListPageShellToolbar {
@@ -154,6 +156,7 @@ function ListPageShellPrimaryActionButton({
       leftIcon={action.icon}
       disabled={action.disabled}
       variant={action.variant ?? "default"}
+      data-testid={action.dataTestId}
     >
       {action.label}
     </Button>

@@ -694,9 +694,9 @@ export function TripsListPage() {
             ? activationGapEmpty.cta.onClick
             : goCreateReserve,
           visible: canCreate || Boolean(activationGapEmpty),
-          dataHelpAnchor: activationGapEmpty
+          dataTestId: activationGapEmpty
             ? "trip-activation-gap-cta"
-            : "trip-reservar-cta",
+            : "trips-list-reserve-cta",
         }}
         buckets={buckets}
         bucketsAriaLabel={workbenchCopy.scorecardAriaLabel}

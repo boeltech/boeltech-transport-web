@@ -123,6 +123,7 @@ export function ReservePedidoStep({
                 >
                   <SelectTrigger
                     id="clientId"
+                    data-testid="trip-canvas-client"
                     error={Boolean(fieldState.error)}
                     {...getFieldErrorAriaProps(
                       "clientId",
@@ -201,18 +202,20 @@ export function ReservePedidoStep({
                       originEndpointError ?? fieldState.error?.message
                     }
                   >
-                    <LocationField
-                      context="tripStop"
-                      clientId={selectedClientId || null}
-                      value={originLocation ?? null}
-                      onChange={onOriginLocationChange}
-                      placeholder={fields.placeholder.originCity}
-                      error={
-                        originEndpointError ?? fieldState.error?.message
-                      }
-                      ownerTypes={ownerTypesForRouteSlot("origin")}
-                      filterItem={isAllowedRoutePickerItem}
-                    />
+                    <div data-testid="trip-canvas-origin">
+                      <LocationField
+                        context="tripStop"
+                        clientId={selectedClientId || null}
+                        value={originLocation ?? null}
+                        onChange={onOriginLocationChange}
+                        placeholder={fields.placeholder.originCity}
+                        error={
+                          originEndpointError ?? fieldState.error?.message
+                        }
+                        ownerTypes={ownerTypesForRouteSlot("origin")}
+                        filterItem={isAllowedRoutePickerItem}
+                      />
+                    </div>
                   </FormFieldShell>
                 )}
               />
@@ -228,18 +231,20 @@ export function ReservePedidoStep({
                       destinationEndpointError ?? fieldState.error?.message
                     }
                   >
-                    <LocationField
-                      context="tripStop"
-                      clientId={selectedClientId || null}
-                      value={destinationLocation ?? null}
-                      onChange={onDestinationLocationChange}
-                      placeholder={fields.placeholder.destinationCity}
-                      error={
-                        destinationEndpointError ?? fieldState.error?.message
-                      }
-                      ownerTypes={ownerTypesForRouteSlot("destination")}
-                      filterItem={isAllowedRoutePickerItem}
-                    />
+                    <div data-testid="trip-canvas-destination">
+                      <LocationField
+                        context="tripStop"
+                        clientId={selectedClientId || null}
+                        value={destinationLocation ?? null}
+                        onChange={onDestinationLocationChange}
+                        placeholder={fields.placeholder.destinationCity}
+                        error={
+                          destinationEndpointError ?? fieldState.error?.message
+                        }
+                        ownerTypes={ownerTypesForRouteSlot("destination")}
+                        filterItem={isAllowedRoutePickerItem}
+                      />
+                    </div>
                   </FormFieldShell>
                 )}
               />

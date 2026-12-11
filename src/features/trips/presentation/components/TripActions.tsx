@@ -604,6 +604,7 @@ export function TripActions(props: TripActionsProps) {
                   onSelect={() => setCancelDialog({ open: true, reason: "" })}
                   disabled={isLoading}
                   className="text-warning focus:text-warning"
+                  data-testid="trip-cancel-cta"
                 >
                   <XCircle className="mr-2 h-4 w-4" />
                   Cancelar viaje
@@ -668,6 +669,7 @@ export function TripActions(props: TripActionsProps) {
           <Button
             variant="outline"
             size="sm"
+            data-testid="trip-cancel-cta"
             onClick={() => setCancelDialog({ open: true, reason: "" })}
             disabled={isLoading}
           >

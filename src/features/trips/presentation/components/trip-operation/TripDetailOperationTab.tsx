@@ -261,6 +261,7 @@ export function TripDetailOperationTab({
                 type="button"
                 size="sm"
                 variant="outline"
+                data-testid="trip-fleet-assign-cta"
                 onClick={() => setIsFleetAssignmentSheetOpen(true)}
                 className="shrink-0 gap-1.5"
               >

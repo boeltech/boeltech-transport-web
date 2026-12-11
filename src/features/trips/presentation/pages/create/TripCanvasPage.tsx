@@ -382,7 +382,12 @@ export function TripCanvasPage() {
         subtitle: copy.page.subtitle,
       }}
     >
-      <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-6"
+        noValidate
+        data-testid="trip-canvas-form"
+      >
         <div className="grid gap-6 lg:grid-cols-2">
           <FormSectionCard
             title={copy.columns.pedido}
@@ -484,6 +489,7 @@ export function TripCanvasPage() {
           <div className="flex justify-end">
             <Button
               type="submit"
+              data-testid="trip-canvas-submit"
               disabled={createMutation.isPending || hasIncompletePlaceEndpoint}
               leftIcon={
                 createMutation.isPending ? undefined : (

@@ -26,6 +26,8 @@ export type StopActionInlineProps = {
   /** Visible + title/aria cuando el CTA está deshabilitado. */
   disabledReason?: string;
   className?: string;
+  /** E2E — suite Playwright ola 1+ */
+  dataTestId?: string;
 };
 
 export function StopActionInline({
@@ -39,6 +41,7 @@ export function StopActionInline({
   showTransition = true,
   disabledReason,
   className,
+  dataTestId,
 }: StopActionInlineProps) {
   const transitionId = useId();
   const reasonId = useId();
@@ -52,6 +55,18 @@ export function StopActionInline({
   ]
     .filter(Boolean)
     .join(" ") || undefined;
+  const resolvedTestId =
+    dataTestId ??
+    (
+      {
+        dispatch: "trip-tracking-start-cta",
+        start: "trip-tracking-start-cta",
+        arrive: "trip-tracking-arrive-cta",
+        depart: "trip-tracking-depart-cta",
+        departOrigin: "trip-tracking-depart-cta",
+        close: "trip-tracking-finish-cta",
+      } as Partial<Record<StopTransitionAction, string>>
+    )[action];
 
   return (
     <div className={cn("space-y-0.5", className)}>
@@ -72,6 +87,7 @@ export function StopActionInline({
           showReason ? `${label}. ${disabledReason}` : undefined
         }
         aria-describedby={describedBy}
+        data-testid={resolvedTestId}
       >
         {pending ? (
           <Loader2 className="mr-1.5 h-3.5 w-3.5 shrink-0 animate-spin" />
