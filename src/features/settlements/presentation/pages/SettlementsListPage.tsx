@@ -42,6 +42,7 @@ import {
   useBatchApproveSettlements,
   useBatchRejectSettlements,
   useOperatorPaymentReadiness,
+  usePayRunHistory,
   usePayRuns,
   useSettlements,
   useSettlementWorkbench,
@@ -67,6 +68,9 @@ import {
 } from "../config/settlementWorkbenchConfig";
 import {
   DisburseSettlementDialog,
+  PaidViewToggle,
+  type PaidViewMode,
+  PayRunHistoryTable,
   SettlementBacklogTable,
   SettlementBatchRegisterSheet,
   SettlementBulkBar,
@@ -122,6 +126,8 @@ export function SettlementsListPage() {
   const defaultsAppliedRef = useRef(false);
   const [backlogRhythm, setBacklogRhythm] =
     useState<BacklogRhythm>("weekly");
+  /** Operate-Pag-Pagados: default Por corte. */
+  const [paidView, setPaidView] = useState<PaidViewMode>("by_cut");
 
   const { data: branchesData } = useBranches({
     limit: 100,
@@ -226,6 +232,17 @@ export function SettlementsListPage() {
   const [rejectSheetOpen, setRejectSheetOpen] = useState(false);
   const [rejectEligible, setRejectEligible] = useState<DriverSettlement[]>([]);
 
+  const isPaidBucket = activeBucket === "closed";
+  const showPaidByCut = isPaidBucket && paidView === "by_cut";
+
+  const {
+    data: payRunHistoryRows = [],
+    isLoading: isPayRunHistoryLoading,
+    isFetching: isPayRunHistoryFetching,
+    isError: isPayRunHistoryError,
+    refetch: refetchPayRunHistory,
+  } = usePayRunHistory(20);
+
   const pipelineStatus =
     activeBucket !== "pending"
       ? BUCKET_PIPELINE_STATUSES[activeBucket][0]
@@ -247,7 +264,7 @@ export function SettlementsListPage() {
     search: filters.search.trim() || undefined,
     page: filters.page,
     pageSize: 25,
-    enabled: activeBucket !== "pending",
+    enabled: activeBucket !== "pending" && !showPaidByCut,
   });
 
   const {
@@ -289,17 +306,21 @@ export function SettlementsListPage() {
 
   const handleRefresh = useCallback(async () => {
     await Promise.all([refetchWorkbenchCounts(), refetchWorkbench()]);
-    if (activeBucket !== "pending") {
+    if (showPaidByCut) {
+      await refetchPayRunHistory();
+    } else if (activeBucket !== "pending") {
       await refetchPipelinePrimary();
       if (activeBucket === "draft") await refetchRejectedPipeline();
     }
     toast({ title: copy.toasts.dataRefreshed, variant: "success" });
   }, [
     activeBucket,
+    refetchPayRunHistory,
     refetchPipelinePrimary,
     refetchRejectedPipeline,
     refetchWorkbench,
     refetchWorkbenchCounts,
+    showPaidByCut,
     toast,
   ]);
 
@@ -309,12 +330,18 @@ export function SettlementsListPage() {
       void refetchWorkbenchCounts();
       return;
     }
+    if (showPaidByCut) {
+      void refetchPayRunHistory();
+      return;
+    }
     void refetchPipelinePrimary();
     if (activeBucket === "draft") void refetchRejectedPipeline();
   }, [
     activeBucket,
+    refetchPayRunHistory,
     refetchPipelinePrimary,
     refetchRejectedPipeline,
+    showPaidByCut,
     refetchWorkbench,
     refetchWorkbenchCounts,
   ]);
@@ -624,14 +651,19 @@ export function SettlementsListPage() {
     if (activeBucket === "pending") {
       return workbenchLoading || workbenchCountsLoading;
     }
+    if (showPaidByCut) {
+      return isPayRunHistoryLoading;
+    }
     return (
       isPipelineLoading ||
       (activeBucket === "draft" && isRejectedPipelineLoading)
     );
   }, [
     activeBucket,
+    isPayRunHistoryLoading,
     isPipelineLoading,
     isRejectedPipelineLoading,
+    showPaidByCut,
     workbenchCountsLoading,
     workbenchLoading,
   ]);
@@ -639,6 +671,10 @@ export function SettlementsListPage() {
   const activeError = useMemo(() => {
     if (activeBucket === "pending") {
       return isWorkbenchError || !isWorkbenchAvailable;
+    }
+    if (showPaidByCut) {
+      // PayRunHistoryTable posee el estado de error (C8 / historial).
+      return false;
     }
     if (activeBucket === "draft") {
       return isPipelineError || isRejectedPipelineError;
@@ -650,6 +686,7 @@ export function SettlementsListPage() {
     isRejectedPipelineError,
     isWorkbenchAvailable,
     isWorkbenchError,
+    showPaidByCut,
   ]);
 
   const handleViewSettlement = useCallback(
@@ -660,6 +697,7 @@ export function SettlementsListPage() {
   const isRefreshing =
     isPipelineFetching ||
     isRejectedPipelineFetching ||
+    isPayRunHistoryFetching ||
     workbenchCountsFetching ||
     workbenchFetching;
 
@@ -708,6 +746,16 @@ export function SettlementsListPage() {
       };
     }
 
+    if (showPaidByCut) {
+      const total = payRunHistoryRows.length;
+      return {
+        page: 1,
+        totalPages: 1,
+        total,
+        limit: total || 20,
+      };
+    }
+
     if (activeBucket === "draft" && pipelineData?.pagination) {
       const total =
         (pipelineData.pagination.total ?? 0) +
@@ -734,8 +782,10 @@ export function SettlementsListPage() {
   }, [
     activeBucket,
     filters.page,
+    payRunHistoryRows.length,
     pipelineData,
     rejectedPipelineData,
+    showPaidByCut,
     visibleBacklogGroups.length,
   ]);
   const hasBranchFilter = Boolean(branchIdFilter);
@@ -782,7 +832,9 @@ export function SettlementsListPage() {
   const isPendingBucket = activeBucket === "pending";
   const isSurfaceEmpty = isPendingBucket
     ? visibleBacklogRows.length === 0
-    : pipelineSettlements.length === 0;
+    : showPaidByCut
+      ? payRunHistoryRows.length === 0
+      : pipelineSettlements.length === 0;
 
   // D5: checklist XOR bridge XOR EmptyState — solo cuando la cola está vacía.
   const showChecklist =
@@ -1001,6 +1053,9 @@ export function SettlementsListPage() {
           // V-M7: Operate fija tabla; toggle lista/grid fuera del toolbar.
           filters: (
             <>
+              {isPaidBucket ? (
+                <PaidViewToggle value={paidView} onChange={setPaidView} />
+              ) : null}
               {activeBucket === "pending" ? (
                 <div className="flex items-center gap-2 px-1">
                   <Checkbox
@@ -1021,14 +1076,16 @@ export function SettlementsListPage() {
                   </Label>
                 </div>
               ) : null}
-              <SettlementListFilters
-                branchId={branchIdFilter}
-                branches={branches}
-                activePanelFilterCount={Number(hasBranchFilter)}
-                onBranchChange={(value) =>
-                  filters.setFilter("branchId", value === "all" ? "" : value)
-                }
-              />
+              {!showPaidByCut ? (
+                <SettlementListFilters
+                  branchId={branchIdFilter}
+                  branches={branches}
+                  activePanelFilterCount={Number(hasBranchFilter)}
+                  onBranchChange={(value) =>
+                    filters.setFilter("branchId", value === "all" ? "" : value)
+                  }
+                />
+              ) : null}
             </>
           ),
         }}
@@ -1111,7 +1168,14 @@ export function SettlementsListPage() {
               ? (helpEmpty?.phrase ?? workbenchCopy.empty.backlogDescription)
               : workbenchCopy.empty.pipelineDescription;
 
-          const resultsBody = activeLoading ? (
+          const resultsBody = showPaidByCut ? (
+            <PayRunHistoryTable
+              rows={payRunHistoryRows}
+              isLoading={activeLoading}
+              isError={isPayRunHistoryError}
+              onRetry={() => void refetchPayRunHistory()}
+            />
+          ) : activeLoading ? (
             isPendingBucket ? (
               <SettlementBacklogTable
                 rows={[]}

@@ -813,6 +813,41 @@ export const settlementsApi = {
     return (response.data ?? []).map(mapPayRunHistoryRow);
   },
 
+  /**
+   * TEC-B C8 — GET /pay-runs/:salary_period/export?pay_date=&format=pdf|csv
+   * Descarga blob (PDF del corte o CSV/Excel).
+   */
+  exportPayRun: async (
+    salaryPeriod: PayRunPeriod,
+    payDate: string,
+    format: "pdf" | "csv",
+  ): Promise<void> => {
+    const filename =
+      format === "csv"
+        ? `corte-${salaryPeriod}-${payDate}.csv`
+        : `corte-${salaryPeriod}-${payDate}.pdf`;
+    await apiClient.downloadFile(
+      `${BASE_ENDPOINT}/pay-runs/${salaryPeriod}/export`,
+      filename,
+      { params: { pay_date: payDate, format } },
+    );
+  },
+
+  /**
+   * TEC-B C8 — GET /pay-runs/:salary_period/receipts?pay_date=
+   * PDF con un recibo por operador pagado en efectivo.
+   */
+  exportPayRunReceipts: async (
+    salaryPeriod: PayRunPeriod,
+    payDate: string,
+  ): Promise<void> => {
+    await apiClient.downloadFile(
+      `${BASE_ENDPOINT}/pay-runs/${salaryPeriod}/receipts`,
+      `recibos-${salaryPeriod}-${payDate}.pdf`,
+      { params: { pay_date: payDate } },
+    );
+  },
+
   /** Día de pago por ritmo (P1): cuerpo completo. */
   updatePaySchedule: async (schedule: SettlementPaySchedule): Promise<void> => {
     await apiClient.put(`${BASE_ENDPOINT}/settings/pay-schedule`, {

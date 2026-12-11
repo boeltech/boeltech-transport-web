@@ -20,6 +20,8 @@ export * from "./SettlementPipelineChevrons";
 export * from "./SettlementClosedPeriodBanner";
 export * from "./SettlementBulkBar";
 export * from "./SettlementBatchRegisterSheet";
+export * from "./PayRunHistoryTable";
+export * from "./PaidViewToggle";
 export * from "./SettlementPaymentFormula";
 export * from "./SettlementTripsRuleTable";
 export * from "./SettlementDetailInspector";

@@ -215,6 +215,25 @@ vi.mock("../../application/hooks", () => ({
     mutateAsync: vi.fn(),
     isPending: false,
   }),
+  usePayRunHistory: () => ({
+    data: [
+      {
+        salaryPeriod: "weekly",
+        payDate: "2026-11-30",
+        operatorsCount: 2,
+        settlementsCount: 2,
+        totalNet: 10_000,
+        paidTotal: 10_000,
+        paidOn: "2026-11-30",
+        daysLate: 0,
+        state: "paid",
+      },
+    ],
+    isLoading: false,
+    isFetching: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
 }));
 
 describe("SettlementsListPage — F1 Por pagar", () => {
@@ -652,47 +671,82 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     expect(screen.queryByText("Operador filtrado")).not.toBeInTheDocument();
   });
 
-  it("H5: bucket closed + search pasa search y status disbursed a useSettlements", async () => {
+  it("F4: Pagados default Por corte muestra historial y no llama pipeline", async () => {
+    const { payRunCopy } = await import("../copy/payRunCopy");
+    renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=closed"],
+    });
+
+    expect(await screen.findByTestId("paid-view-toggle")).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: payRunCopy.history.byCut }),
+    ).toHaveAttribute("aria-checked", "true");
+    expect(screen.getAllByText("Semanal").length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText(payRunCopy.history.onTime).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(payRunCopy.history.footerOnTime)).toBeInTheDocument();
+
+    const enabledPipeline = useSettlementsCalls.filter(
+      (call) => call?.enabled !== false,
+    );
+    expect(enabledPipeline.some((call) => call?.status === "disbursed")).toBe(
+      false,
+    );
+  });
+
+  it("H5: Por pago + search pasa search y status disbursed a useSettlements", async () => {
+    const user = userEvent.setup();
+    const { payRunCopy } = await import("../copy/payRunCopy");
     renderWithTheme(<SettlementsListPage />, {
       route: ["/finance/operator-payments?bucket=closed&search=adriana"],
     });
 
-    await screen.findByRole("tab", {
-      name: new RegExp(workbenchCopy.buckets.closed),
-    });
+    await screen.findByTestId("paid-view-toggle");
+    await user.click(
+      screen.getByRole("radio", { name: payRunCopy.history.byPayment }),
+    );
 
-    const pipelineCalls = useSettlementsCalls.filter(
-      (call) => call?.enabled !== false,
-    );
-    expect(pipelineCalls.length).toBeGreaterThan(0);
-    expect(pipelineCalls.some((call) => call?.search === "adriana")).toBe(true);
-    expect(pipelineCalls.some((call) => call?.status === "disbursed")).toBe(
-      true,
-    );
+    await waitFor(() => {
+      const pipelineCalls = useSettlementsCalls.filter(
+        (call) => call?.enabled !== false,
+      );
+      expect(pipelineCalls.some((call) => call?.search === "adriana")).toBe(
+        true,
+      );
+      expect(pipelineCalls.some((call) => call?.status === "disbursed")).toBe(
+        true,
+      );
+    });
   });
 
-  it("H5: branchId de URL llega a useSettlements en pipeline", async () => {
+  it("H5: Por pago + branchId de URL llega a useSettlements", async () => {
+    const user = userEvent.setup();
+    const { payRunCopy } = await import("../copy/payRunCopy");
     renderWithTheme(<SettlementsListPage />, {
       route: [
         "/finance/operator-payments?bucket=closed&branchId=b1&search=adriana",
       ],
     });
 
-    await screen.findByRole("tab", {
-      name: new RegExp(workbenchCopy.buckets.closed),
-    });
-
-    const pipelineCalls = useSettlementsCalls.filter(
-      (call) => call?.enabled !== false,
+    await screen.findByTestId("paid-view-toggle");
+    await user.click(
+      screen.getByRole("radio", { name: payRunCopy.history.byPayment }),
     );
-    expect(
-      pipelineCalls.some(
-        (call) =>
-          call?.branchId === "b1" &&
-          call?.search === "adriana" &&
-          call?.status === "disbursed",
-      ),
-    ).toBe(true);
+
+    await waitFor(() => {
+      const pipelineCalls = useSettlementsCalls.filter(
+        (call) => call?.enabled !== false,
+      );
+      expect(
+        pipelineCalls.some(
+          (call) =>
+            call?.branchId === "b1" &&
+            call?.search === "adriana" &&
+            call?.status === "disbursed",
+        ),
+      ).toBe(true);
+    });
   });
 
   it("H3: placeholder pipeline no promete viaje", async () => {

@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deepToSnake } from "@shared/api/utils/case-transformer";
 
-const { getMock, postMock } = vi.hoisted(() => ({
+const { getMock, postMock, downloadFileMock } = vi.hoisted(() => ({
   getMock: vi.fn(),
   postMock: vi.fn(),
+  downloadFileMock: vi.fn(),
 }));
 
 vi.mock("@shared/api", async (importOriginal) => {
@@ -14,6 +15,7 @@ vi.mock("@shared/api", async (importOriginal) => {
     apiClient: {
       get: getMock,
       post: postMock,
+      downloadFile: downloadFileMock,
     },
   };
 });
@@ -145,5 +147,37 @@ describe("settlementsApi pay-run C5", () => {
         amount_to_deduct: 1_250,
       },
     ]);
+  });
+});
+
+describe("settlementsApi pay-run C8 export", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    downloadFileMock.mockResolvedValue(undefined);
+  });
+
+  it("exportPayRun PDF/CSV con pay_date y format", async () => {
+    await settlementsApi.exportPayRun("weekly", "2026-11-30", "pdf");
+    expect(downloadFileMock).toHaveBeenCalledWith(
+      "/settlements/pay-runs/weekly/export",
+      "corte-weekly-2026-11-30.pdf",
+      { params: { pay_date: "2026-11-30", format: "pdf" } },
+    );
+
+    await settlementsApi.exportPayRun("biweekly", "2026-11-30", "csv");
+    expect(downloadFileMock).toHaveBeenCalledWith(
+      "/settlements/pay-runs/biweekly/export",
+      "corte-biweekly-2026-11-30.csv",
+      { params: { pay_date: "2026-11-30", format: "csv" } },
+    );
+  });
+
+  it("exportPayRunReceipts con pay_date", async () => {
+    await settlementsApi.exportPayRunReceipts("weekly", "2026-11-30");
+    expect(downloadFileMock).toHaveBeenCalledWith(
+      "/settlements/pay-runs/weekly/receipts",
+      "recibos-weekly-2026-11-30.pdf",
+      { params: { pay_date: "2026-11-30" } },
+    );
   });
 });
