@@ -8,7 +8,8 @@
  *   1. Loading skeleton (variant="detail")
  *   2. Not-found state
  *   3. Header (staff crumbs | portal back) + title + actions
- *   4. Alerts → preStats → stats → tabs/children → metadata
+ *   4. preStats → Alerts → stats → tabs/children → metadata
+ *      (P2-19 / artboard Detalle: franja de montos antes de «Qué sigue»)
  *
  * NL2–NL4 / NL6: staff = migas sin flecha/ícono; portal = ← Volver;
  * tabs con count/signal (label string).
@@ -250,9 +251,9 @@ export const DetailPageShell = memo(function DetailPageShell({
         ) : null}
       </div>
 
-      {alerts}
-
       {preStats ? <div className="space-y-4">{preStats}</div> : null}
+
+      {alerts}
 
       {stats && stats.length > 0 ? (
         <div

@@ -192,6 +192,19 @@ interface ApiInvoice {
   portal_payment_status?: string | null;
   /** Cierre V5 A3 — vencimiento calendario (`YYYY-MM-DD`), misma base que el listado. */
   due_date?: string | null;
+  /** A1-F3 / C.2 — meta del XML timbrado; `null` sin XML. */
+  cfdi_meta?: {
+    version: string | null;
+    tipo_comprobante: string | null;
+    complemento_carta_porte: string | null;
+    id_ccp: string | null;
+    no_certificado_sat: string | null;
+    no_certificado_emisor: string | null;
+    cfdi_relacionados?: Array<{
+      tipo_relacion: string;
+      uuids: string[];
+    }>;
+  } | null;
 }
 
 interface ApiInvoiceListItem {
@@ -490,6 +503,25 @@ function mapTimeline(raw: unknown): Invoice["timeline"] {
   });
 }
 
+function mapCfdiMeta(
+  raw: ApiInvoice["cfdi_meta"],
+): Invoice["cfdiMeta"] {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  return {
+    version: raw.version ?? null,
+    tipoComprobante: raw.tipo_comprobante ?? null,
+    complementoCartaPorte: raw.complemento_carta_porte ?? null,
+    idCcp: raw.id_ccp ?? null,
+    noCertificadoSat: raw.no_certificado_sat ?? null,
+    noCertificadoEmisor: raw.no_certificado_emisor ?? null,
+    cfdiRelacionados: (raw.cfdi_relacionados ?? []).map((group) => ({
+      tipoRelacion: group.tipo_relacion,
+      uuids: group.uuids ?? [],
+    })),
+  };
+}
+
 export function mapInvoice(raw: unknown): Invoice {
   const invoice = raw as ApiInvoice;
   return {
@@ -498,6 +530,7 @@ export function mapInvoice(raw: unknown): Invoice {
     serie: invoice.serie,
     folio: invoice.folio,
     cfdiUuid: invoice.cfdi_uuid,
+    cfdiMeta: mapCfdiMeta(invoice.cfdi_meta),
     invoiceType:
       invoice.invoice_type === "pago" ? "pago" : "ingreso",
     parentInvoiceId: invoice.parent_invoice_id ?? null,

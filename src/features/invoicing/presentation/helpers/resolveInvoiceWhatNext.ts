@@ -8,7 +8,7 @@
  * destinatarios no pide envío (D9).
  */
 
-import { formatDate } from "@shared/utils/dateUtils";
+import { formatDate, formatDayMonth } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type {
   Invoice,
@@ -429,15 +429,25 @@ export function resolveInvoiceWhatNext(
     };
   }
 
-  // Cancelada → acuse
+  // Cancelada → fecha · motivo · viaje (A1-19 / P2-20); acuse en Expediente
   if (invoice.status === "cancelled") {
+    const code = invoice.cancellationCode?.trim() || null;
+    const tripReturnedToPending = code === "01" || code === "02";
+    const tripCode = invoice.trips[0]?.tripCode?.trim() || null;
     return {
       kind: "cancelled_receipt",
       tone: "info",
       title: copy.cancelledTitle,
-      body: copy.cancelledBody,
-      action: "download_receipt",
-      ctaLabel: copy.cancelledCta,
+      body: copy.cancelledBody({
+        dateLabel: invoice.cancelledAt
+          ? formatDayMonth(invoice.cancelledAt)
+          : null,
+        code,
+        tripCode,
+        tripReturnedToPending,
+      }),
+      action: "none",
+      ctaLabel: null,
     };
   }
 

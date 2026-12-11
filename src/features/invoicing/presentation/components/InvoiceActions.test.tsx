@@ -225,7 +225,10 @@ function buildInvoice(overrides: Partial<Invoice> = {}): Invoice {
 
 function renderActions(
   invoice: Invoice,
-  options?: { openResumeCancelRequestKey?: number },
+  options?: {
+    openResumeCancelRequestKey?: number;
+    omitSubstituteFromHeader?: boolean;
+  },
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -243,6 +246,7 @@ function renderActions(
             invoiceStatus={invoice.status}
             fullInvoice={invoice}
             openResumeCancelRequestKey={options?.openResumeCancelRequestKey}
+            omitSubstituteFromHeader={options?.omitSubstituteFromHeader}
           />
         </MemoryRouter>
       </TooltipProvider>
@@ -413,7 +417,7 @@ describe("InvoiceActions RBAC execute/delete", () => {
     ).toBeInTheDocument();
   });
 
-  it("elevates Sustituir inline (outline) when linked trip requires fiscal attention", async () => {
+  it("A1-10: does not elevate Sustituir; keeps it in Más under fiscal attention", async () => {
     mockHasPermission.mockImplementation(
       (_module: string, action: string) =>
         action === "execute" || action === "read",
@@ -451,25 +455,69 @@ describe("InvoiceActions RBAC execute/delete", () => {
     );
 
     const user = userEvent.setup();
-    const primarySubstitute = screen.getByRole("button", {
-      name: actionsCopy.substitute,
-    });
-    expect(primarySubstitute).toBeInTheDocument();
+    // Header: no Sustituir primary (la sólida vive en Qué sigue).
     expect(
-      screen.queryByRole("menuitem", { name: actionsCopy.substitute }),
+      screen.queryByRole("button", { name: actionsCopy.substitute }),
     ).not.toBeInTheDocument();
-
-    // W7: el encabezado no lleva acción sólida (la sólida vive en «Qué sigue»);
-    // el cobro pasa a Más.
-    expect(primarySubstitute.className).toMatch(/border/);
     expect(
       screen.queryByRole("button", { name: actionsCopy.registerPayment }),
     ).not.toBeInTheDocument();
 
-    await user.click(primarySubstitute);
+    await openMoreMenu(user);
+    await user.click(
+      screen.getByRole("menuitem", { name: actionsCopy.substitute }),
+    );
     expect(
       await screen.findByRole("dialog", { name: "Sustituir factura" }),
     ).toBeInTheDocument();
+  });
+
+  it("A1-10: omitSubstituteFromHeader hides Sustituir from Más when Qué sigue owns it", async () => {
+    mockHasPermission.mockImplementation(
+      (_module: string, action: string) =>
+        action === "execute" || action === "read",
+    );
+    mockUseTrip.mockReturnValue({
+      data: {
+        requiresFiscalAttention: true,
+        operationalOutcome: "completed",
+        status: "in_progress",
+      },
+    });
+
+    renderActions(
+      buildInvoice({
+        status: "stamped",
+        canSubstituteInvoice: true,
+        paymentMethod: "PPD",
+        balanceDue: 660,
+        totalPaid: 500,
+        trips: [
+          {
+            tripId: "trip-1",
+            tripCode: "TRP-1",
+            clientName: "Cliente",
+            scheduledDeparture: "2026-06-01T12:00:00.000Z",
+            baseRate: 1000,
+            billingScope: "primary_transport",
+            originCity: "Mty",
+            originState: "NL",
+            destinationCity: "Gdl",
+            destinationState: "JAL",
+          },
+        ],
+      }),
+      { omitSubstituteFromHeader: true },
+    );
+
+    const user = userEvent.setup();
+    expect(
+      screen.queryByRole("button", { name: actionsCopy.substitute }),
+    ).not.toBeInTheDocument();
+    await openMoreMenu(user);
+    expect(
+      screen.queryByRole("menuitem", { name: actionsCopy.substitute }),
+    ).not.toBeInTheDocument();
   });
 
   it("does not elevate Sustituir when activeReplacement; elevates Reintentar cancelación", async () => {

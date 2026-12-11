@@ -141,6 +141,26 @@ export interface ActiveReplacementSummary {
   readonly cfdiUuid: string | null;
 }
 
+/** A1-F3 / C.2 — grupo CfdiRelacionados del XML timbrado. */
+export interface InvoiceCfdiMetaRelacionados {
+  readonly tipoRelacion: string;
+  readonly uuids: readonly string[];
+}
+
+/**
+ * A1-F3 / C.2 — meta del CFDI timbrado para Expediente (`cfdi_meta` del detalle).
+ * `null` cuando la factura no tiene XML timbrado.
+ */
+export interface InvoiceCfdiMeta {
+  readonly version: string | null;
+  readonly tipoComprobante: string | null;
+  readonly complementoCartaPorte: string | null;
+  readonly idCcp: string | null;
+  readonly noCertificadoSat: string | null;
+  readonly noCertificadoEmisor: string | null;
+  readonly cfdiRelacionados: readonly InvoiceCfdiMetaRelacionados[];
+}
+
 export interface Invoice {
   readonly id: string;
   readonly tenantId: string;
@@ -148,6 +168,11 @@ export interface Invoice {
   readonly serie: string;
   readonly folio: number;
   readonly cfdiUuid: string | null;
+  /**
+   * A1-F3 — atributos del XML timbrado (Expediente).
+   * `null` sin XML; `undefined` si la API aún no envía el campo.
+   */
+  readonly cfdiMeta?: InvoiceCfdiMeta | null;
   readonly invoiceType: "ingreso" | "pago";
   readonly parentInvoiceId: string | null;
   /**

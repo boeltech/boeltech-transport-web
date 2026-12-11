@@ -84,6 +84,64 @@ const staff = {
 };
 
 describe("resolveInvoiceWhatNext", () => {
+  it("A1-19 / P2-20: cancelled shows date, motivo 02 and trip returned to Por facturar", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({
+        status: "cancelled",
+        cancelledAt: "2026-10-28T18:00:00.000Z",
+        cancellationCode: "02",
+        trips: [
+          {
+            tripId: "trip-1",
+            tripCode: "TR-0915",
+            clientName: "Cliente",
+            scheduledDeparture: "2026-10-20T12:00:00.000Z",
+            baseRate: 1000,
+            billingScope: "primary_transport",
+            originCity: "Mty",
+            originState: "NL",
+            destinationCity: "Saltillo",
+            destinationState: "COA",
+          },
+        ],
+      }),
+    });
+    expect(next.kind).toBe("cancelled_receipt");
+    expect(next.tone).toBe("info");
+    expect(next.action).toBe("none");
+    expect(next.ctaLabel).toBeNull();
+    expect(next.body).toMatch(/motivo 02/i);
+    expect(next.body).toMatch(/TR-0915 volvió a Por facturar/i);
+  });
+
+  it("A1-19: cancelled with motivo 03 omits trip returned clause", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({
+        status: "cancelled",
+        cancelledAt: "2026-10-28T18:00:00.000Z",
+        cancellationCode: "03",
+        trips: [
+          {
+            tripId: "trip-1",
+            tripCode: "TR-0915",
+            clientName: "Cliente",
+            scheduledDeparture: "2026-10-20T12:00:00.000Z",
+            baseRate: 1000,
+            billingScope: "primary_transport",
+            originCity: "Mty",
+            originState: "NL",
+            destinationCity: "Saltillo",
+            destinationState: "COA",
+          },
+        ],
+      }),
+    });
+    expect(next.body).toMatch(/motivo 03/i);
+    expect(next.body).not.toMatch(/Por facturar/i);
+  });
+
   it("prioritizes stamp error on draft (FA7)", () => {
     const next = resolveInvoiceWhatNext({
       ...staff,

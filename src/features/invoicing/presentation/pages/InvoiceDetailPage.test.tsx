@@ -98,6 +98,7 @@ vi.mock("../components/InvoiceActions", () => ({
     openSubstituteRequestKey?: number;
     openCancelRequestKey?: number;
     openResumeCancelRequestKey?: number;
+    omitSubstituteFromHeader?: boolean;
   }) => (
     <div
       data-testid="invoice-actions"
@@ -106,6 +107,7 @@ vi.mock("../components/InvoiceActions", () => ({
       data-open-substitute={String(props.openSubstituteRequestKey ?? 0)}
       data-open-cancel={String(props.openCancelRequestKey ?? 0)}
       data-open-resume-cancel={String(props.openResumeCancelRequestKey ?? 0)}
+      data-omit-substitute={String(Boolean(props.omitSubstituteFromHeader))}
     />
   ),
 }));
@@ -347,6 +349,99 @@ describe("InvoiceDetailPage", () => {
     expect(
       screen.queryByText(invoicingCopy.detail.whatNext.consultSatTitle),
     ).not.toBeInTheDocument();
+  });
+
+  it("A1-19 / P2-20: cancelled Qué sigue shows date, motivo 02 and trip returned", () => {
+    mockUseRole.mockReturnValue("admin");
+    mockHasPermission.mockImplementation(
+      (resource?: string, action?: string) =>
+        (resource === "invoices" && action === "execute") ||
+        (resource === "finance" && action === "read"),
+    );
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        status: "cancelled",
+        cancelledAt: "2026-10-28T18:00:00.000Z",
+        cancellationCode: "02",
+        trips: [
+          {
+            tripId: "trip-1",
+            tripCode: "TR-0915",
+            clientName: "Cliente",
+            scheduledDeparture: "2026-10-20T12:00:00.000Z",
+            baseRate: 1000,
+            billingScope: "primary_transport",
+            originCity: "Mty",
+            originState: "NL",
+            destinationCity: "Saltillo",
+            destinationState: "COA",
+          },
+        ],
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+
+    renderPage();
+
+    expect(
+      screen.getAllByText(invoicingCopy.detail.whatNext.cancelledTitle).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/motivo 02/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/TR-0915 volvió a Por facturar/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: /Acuse de cancelación/i,
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("A1-10: passes omitSubstituteFromHeader when Qué sigue is Sustituir", () => {
+    mockUseRole.mockReturnValue("manager");
+    mockHasPermission.mockImplementation(
+      (resource?: string, action?: string) =>
+        (resource === "invoices" && action === "execute") ||
+        (resource === "finance" && action === "read"),
+    );
+    useTripMock.mockReturnValue({
+      data: {
+        requiresFiscalAttention: true,
+        operationalOutcome: "completed",
+        status: "in_progress",
+      },
+    });
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        canSubstituteInvoice: true,
+        trips: [
+          {
+            tripId: "trip-1",
+            tripCode: "TRP-1",
+            clientName: "Cliente",
+            scheduledDeparture: "2026-06-01T12:00:00.000Z",
+            baseRate: 1000,
+            billingScope: "primary_transport",
+            originCity: "Mty",
+            originState: "NL",
+            destinationCity: "Gdl",
+            destinationState: "JAL",
+          },
+        ],
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+
+    renderPage();
+
+    const actions = screen.getByTestId("invoice-actions");
+    expect(actions).toHaveAttribute("data-omit-substitute", "true");
   });
 
   it("accountant on stamped invoice sees Qué sigue · Enviar without trip banners", () => {

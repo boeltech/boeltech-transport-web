@@ -11,7 +11,7 @@ import {
   SheetTitle,
 } from "@shared/ui/sheet";
 import { Button } from "@shared/ui/button";
-import { Alert, AlertDescription, AlertTitle, AlertWithIcon } from "@shared/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import {
   FormValidationSummary,
   RHFTextareaField,
@@ -65,6 +65,28 @@ import {
 } from "../helpers/substitutionStopRfcPreflight";
 
 const copy = invoicingCopy.detail.substitute;
+
+/** A1-16 — conteo de cambios que captura el usuario (sin precarga del drift). */
+function countSubstitutionCorrections(
+  dirty: SubstitutionCorrectionsDirtyFields | undefined,
+  tripCorrectionCount: number,
+): number {
+  if (!dirty) return tripCorrectionCount > 0 ? tripCorrectionCount : 0;
+  let count = 0;
+  if (dirty.receiver_rfc) count += 1;
+  if (dirty.receiver_name) count += 1;
+  if (dirty.receiver_tax_regime) count += 1;
+  if (dirty.receiver_postal_code) count += 1;
+  if (dirty.cfdi_usage) count += 1;
+  if (dirty.payment_form) count += 1;
+  if (dirty.payment_method) count += 1;
+  if (dirty.subtotal || dirty.discount || dirty.total_tax || dirty.retained_tax) {
+    count += 1;
+  }
+  if (dirty.concepts) count += 1;
+  if (tripCorrectionCount > 0) count += tripCorrectionCount;
+  return count;
+}
 
 function substitutionCancelFailedDescription(
   pacCode: unknown,
@@ -176,6 +198,10 @@ function SubstituteInvoiceSheetForm({
   const substitutionDirtyFields =
     dirtyFields as SubstitutionCorrectionsDirtyFields;
   const amountsEdited = hasSubstitutionAmountDirtyFields(substitutionDirtyFields);
+  const correctionChangeCount = countSubstitutionCorrections(
+    substitutionDirtyFields,
+    tripCorrections.length,
+  );
   const hasConcepts = invoiceHasConcepts(invoice);
   const retentionRequired = useWatch({ control, name: "retention_required" }) ?? false;
   const conceptsTaxRate =
@@ -394,20 +420,41 @@ function SubstituteInvoiceSheetForm({
             </Alert>
           ) : null}
 
-          <AlertWithIcon variant="info">
-            <AlertTitle>{copy.introTitle}</AlertTitle>
-            <AlertDescription>
-              <ol className="mt-1 list-decimal space-y-1 pl-4 text-sm">
-                <li>{copy.introStepEmit}</li>
-                <li>
-                  {copy.introStepCancel(invoice.serie, invoice.folio)}
-                </li>
-              </ol>
-              <p className="mt-2 text-xs text-muted-foreground">
-                {copy.introFootnote}
-              </p>
-            </AlertDescription>
-          </AlertWithIcon>
+          <section className="space-y-3 rounded-lg border bg-card p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-medium">{copy.introTitle}</h3>
+              <span className="text-xs text-muted-foreground">
+                {copy.introRelationBadge}
+              </span>
+            </div>
+            <ol className="list-none space-y-3 text-sm">
+              <li className="flex gap-3">
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums"
+                  aria-hidden
+                >
+                  1
+                </span>
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-medium">{copy.introStepEmit}</p>
+                </div>
+              </li>
+              <li className="flex gap-3">
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums"
+                  aria-hidden
+                >
+                  2
+                </span>
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-medium">
+                    {copy.introStepCancel(invoice.serie, invoice.folio)}
+                  </p>
+                </div>
+              </li>
+            </ol>
+            <p className="text-xs text-muted-foreground">{copy.introFootnote}</p>
+          </section>
 
           <RHFTextareaField
             control={control}
@@ -419,12 +466,21 @@ function SubstituteInvoiceSheetForm({
             rows={3}
           />
 
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <p className="text-sm font-medium">{copy.optionalSectionHeading}</p>
-              <p className="text-xs text-muted-foreground">
-                {copy.optionalSectionHint}
-              </p>
+          <section className="space-y-3 rounded-lg border bg-card p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium">
+                  {copy.optionalSectionHeading}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {copy.optionalSectionHint}
+                </p>
+              </div>
+              {correctionChangeCount > 0 ? (
+                <span className="rounded-md bg-info-soft px-2 py-0.5 text-xs font-medium text-info-soft-foreground">
+                  {copy.correctionsCount(correctionChangeCount)}
+                </span>
+              ) : null}
             </div>
 
             <SubstitutionCorrectionsSection control={control} />
@@ -460,7 +516,7 @@ function SubstituteInvoiceSheetForm({
               setValue={setValue}
               sheetOpen
             />
-          </div>
+          </section>
 
           <RHFTextareaField
             control={control}
@@ -470,6 +526,27 @@ function SubstituteInvoiceSheetForm({
             placeholder={copy.notesPlaceholder}
             rows={2}
           />
+
+          <ul className="space-y-2 text-sm text-muted-foreground">
+            <li className="flex gap-2">
+              <span className="shrink-0 text-success" aria-hidden>
+                ✓
+              </span>
+              <span>{copy.confirmFooterHintYes}</span>
+            </li>
+            <li className="flex gap-2">
+              <span className="shrink-0 text-warning" aria-hidden>
+                !
+              </span>
+              <span>{copy.confirmFooterHintPart}</span>
+            </li>
+            <li className="flex gap-2">
+              <span className="shrink-0" aria-hidden>
+                –
+              </span>
+              <span>{copy.confirmFooterHintNo}</span>
+            </li>
+          </ul>
 
           {showValidationSummary && summaryMessages.length > 0 ? (
             <FormValidationSummary
@@ -498,7 +575,7 @@ function SubstituteInvoiceSheetForm({
               ? copy.processing
               : isTripsLoading
                 ? copy.confirmLoadingTrips
-                : copy.confirm}
+                : copy.confirmWithFolio(invoice.serie, invoice.folio)}
           </Button>
         </SheetFooter>
       </form>

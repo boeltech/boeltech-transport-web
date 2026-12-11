@@ -47,6 +47,8 @@ export type {
   InvoiceFilters,
   PueCollectionPhase,
   InvoiceLastStampError,
+  InvoiceCfdiMeta,
+  InvoiceCfdiMetaRelacionados,
   InvoiceStampFieldRef,
   InvoiceStampAttempt,
   InvoiceStampAttemptOutcome,

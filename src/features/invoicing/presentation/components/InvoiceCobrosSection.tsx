@@ -163,7 +163,9 @@ export function InvoiceCobrosSection({
         header: copy.columns.comprobante,
         kind: "status",
         accessor: (row) => (
-          <RepStatusBadge status={row.payment.repStatus} />
+          <span className="inline-flex whitespace-nowrap">
+            <RepStatusBadge status={row.payment.repStatus} />
+          </span>
         ),
       },
       ...(onViewCobro
@@ -201,7 +203,7 @@ export function InvoiceCobrosSection({
             {copy.title(invoice.payments.length)}
           </CardTitle>
           {showRegister ? (
-            <Button type="button" size="sm" asChild>
+            <Button type="button" size="sm" variant="outline" asChild>
               <Link to={registerHref} aria-label={copy.registerCtaAria}>
                 <DollarSign className="mr-1.5 h-4 w-4" aria-hidden />
                 {copy.registerCta}

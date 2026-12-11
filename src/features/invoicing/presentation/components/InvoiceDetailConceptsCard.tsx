@@ -40,7 +40,7 @@ export function InvoiceDetailConceptsCard({
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <Receipt className="h-4 w-4 text-muted-foreground" aria-hidden />
-          {invoicingCopy.section.concepts}
+          {detailCopy.section.billed}
         </CardTitle>
         <CardDescription>
           {detailCopy.hint.conceptsSummary(concepts.length, formatMxCurrency(subtotal))}

@@ -14,19 +14,24 @@ import {
   type Invoice,
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
+import { formatPacProviderName } from "../helpers/formatPacProviderName";
 
 const copy = invoicingCopy.detail;
+const expedienteCopy = copy.expediente;
 
 interface InvoiceDetailFiscalLabelsProps {
   invoice: Invoice;
 }
 
-/** Condiciones de cobro (banda «Qué se cobró») — sin repetir cliente ni sellado. */
+/** A1-9 — «Datos de la factura»: cobro, uso, régimen y folio fiscal con Copiar. */
 export function InvoiceDetailPaymentTermsCard({
   invoice,
 }: InvoiceDetailFiscalLabelsProps) {
   const { label: paymentFormLabel } = useFormaPagoLabel(invoice.paymentForm);
   const { label: paymentMethodLabel } = useMetodoPagoLabel(invoice.paymentMethod);
+  const { label: receiverTaxRegimeLabel } = useRegimenFiscalLabel(
+    invoice.receiverTaxRegime,
+  );
   const showExchangeRate =
     invoice.currency.toUpperCase() !== "MXN" || invoice.exchangeRate !== 1;
 
@@ -42,14 +47,33 @@ export function InvoiceDetailPaymentTermsCard({
         <div className="grid gap-x-6 sm:grid-cols-2">
           <InfoRow
             variant="inline"
+            label={copy.label.paymentMethod}
+            value={paymentMethodLabel ?? invoice.paymentMethod ?? "—"}
+          />
+          <InfoRow
+            variant="inline"
             label={copy.label.paymentForm}
             value={paymentFormLabel ?? invoice.paymentForm ?? "—"}
           />
           <InfoRow
             variant="inline"
-            label={copy.label.paymentMethod}
-            value={paymentMethodLabel ?? invoice.paymentMethod ?? "—"}
+            label={invoicingCopy.label.cfdiUsage}
+            value={invoice.cfdiUsage || "—"}
           />
+          <InfoRow
+            variant="inline"
+            label={invoicingCopy.label.taxRegime}
+            value={receiverTaxRegimeLabel ?? invoice.receiverTaxRegime ?? "—"}
+          />
+          {invoice.cfdiUuid ? (
+            <InfoRow
+              variant="inline"
+              label={copy.label.cfdiUuid}
+              value={invoice.cfdiUuid}
+              copyable
+              mono
+            />
+          ) : null}
           <InfoRow
             variant="inline"
             label={copy.label.currency}
@@ -66,11 +90,6 @@ export function InvoiceDetailPaymentTermsCard({
             variant="inline"
             label={copy.label.issueDate}
             value={formatDate(invoice.issuedAt)}
-          />
-          <InfoRow
-            variant="inline"
-            label={invoicingCopy.label.cfdiUsage}
-            value={invoice.cfdiUsage || "—"}
           />
         </div>
       </CardContent>
@@ -120,35 +139,151 @@ export function InvoiceDetailAmountsPanel({
             className="text-warning"
           />
         ) : null}
+        <Separator className="my-2" />
+        <InfoRow
+          variant="inline"
+          label={copy.label.total}
+          value={formatMxCurrency(invoice.total)}
+        />
         {displayAmounts.isPueSettled ? (
-          <>
-            <Separator className="my-2" />
-            <p
-              className="text-xs text-muted-foreground"
-              title={copy.hint.pueSettledTitle}
-            >
-              {copy.hint.pueSettled}
-            </p>
-          </>
+          <p
+            className="text-xs text-muted-foreground"
+            title={copy.hint.pueSettledTitle}
+          >
+            {copy.hint.pueSettled}
+          </p>
         ) : null}
       </CardContent>
     </Card>
   );
 }
 
-/** Contenido del expediente (emisor + cliente fiscal + sellado). */
+function formatVersionLabel(invoice: Invoice): string {
+  const version = invoice.cfdiMeta?.version?.trim() || "4.0";
+  if (invoice.invoiceType === "pago") {
+    return expedienteCopy.versionPago(version);
+  }
+  return expedienteCopy.versionIngreso(version);
+}
+
+function formatComplementoLabel(invoice: Invoice): string {
+  const cp = invoice.cfdiMeta?.complementoCartaPorte?.trim();
+  if (!cp) return expedienteCopy.complementoNone;
+  return expedienteCopy.complementoCp(cp);
+}
+
+function formatRelacionesLabel(invoice: Invoice): string {
+  const groups = invoice.cfdiMeta?.cfdiRelacionados ?? [];
+  if (groups.length === 0) return expedienteCopy.relacionesNinguna;
+  return groups
+    .flatMap((group) =>
+      group.uuids.map((uuid) =>
+        expedienteCopy.relacionLine(group.tipoRelacion, uuid),
+      ),
+    )
+    .join("; ");
+}
+
+/** A1-15 — «Datos del comprobante» (IdCCP, certificados, relaciones, Copiar). */
 export function InvoiceDetailFiscalDossierBody({
   invoice,
 }: InvoiceDetailFiscalLabelsProps) {
-  const { label: issuerTaxRegimeLabel } = useRegimenFiscalLabel(
-    invoice.issuerTaxRegime,
-  );
-  const { label: receiverTaxRegimeLabel } = useRegimenFiscalLabel(
-    invoice.receiverTaxRegime,
-  );
+  const meta = invoice.cfdiMeta;
+  const serieFolio = `${invoice.serie}-${invoice.folio}`;
 
   return (
     <div className="space-y-5">
+      <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+        {invoice.cfdiUuid ? (
+          <InfoRow
+            variant="inline"
+            label={copy.label.cfdiUuid}
+            value={invoice.cfdiUuid}
+            copyable
+            mono
+          />
+        ) : null}
+        <InfoRow
+          variant="inline"
+          label={expedienteCopy.labelSerieFolio}
+          value={serieFolio}
+          copyable
+          mono
+        />
+        <InfoRow
+          variant="inline"
+          label={expedienteCopy.labelVersion}
+          value={formatVersionLabel(invoice)}
+        />
+        <InfoRow
+          variant="inline"
+          label={expedienteCopy.labelComplemento}
+          value={formatComplementoLabel(invoice)}
+        />
+        {meta?.idCcp ? (
+          <InfoRow
+            variant="inline"
+            label={expedienteCopy.labelIdCcp}
+            value={meta.idCcp}
+            copyable
+            mono
+          />
+        ) : null}
+        <InfoRow
+          variant="inline"
+          label={expedienteCopy.labelIssueLocation}
+          value={invoice.issueLocation || "—"}
+          copyable
+          mono
+        />
+        <InfoRow
+          variant="inline"
+          label={expedienteCopy.labelIssuedAt}
+          value={formatDateTime(invoice.issuedAt)}
+        />
+        {invoice.stampedAt ? (
+          <InfoRow
+            variant="inline"
+            label={expedienteCopy.labelStampedAt}
+            value={formatDateTime(invoice.stampedAt)}
+          />
+        ) : null}
+        {invoice.pacProvider || meta ? (
+          <InfoRow
+            variant="inline"
+            label={expedienteCopy.labelPac}
+            value={formatPacProviderName(invoice.pacProvider)}
+          />
+        ) : null}
+        {meta?.noCertificadoSat ? (
+          <InfoRow
+            variant="inline"
+            label={expedienteCopy.labelCertSat}
+            value={meta.noCertificadoSat}
+            copyable
+            mono
+          />
+        ) : null}
+        {meta?.noCertificadoEmisor ? (
+          <InfoRow
+            variant="inline"
+            label={expedienteCopy.labelCertEmisor}
+            value={meta.noCertificadoEmisor}
+            copyable
+            mono
+          />
+        ) : null}
+        <InfoRow
+          variant="inline"
+          label={expedienteCopy.labelRelaciones}
+          value={formatRelacionesLabel(invoice)}
+          copyable={Boolean(meta?.cfdiRelacionados?.length)}
+          mono={Boolean(meta?.cfdiRelacionados?.length)}
+        />
+      </div>
+
+      <Separator />
+
       <section className="space-y-3">
         <h3 className="flex items-center gap-2 text-sm font-medium">
           <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden />
@@ -166,16 +301,6 @@ export function InvoiceDetailFiscalDossierBody({
             value={invoice.issuerRfc || "—"}
             copyable
             mono
-          />
-          <InfoRow
-            variant="inline"
-            label={invoicingCopy.label.issuerRegime}
-            value={issuerTaxRegimeLabel ?? invoice.issuerTaxRegime ?? "—"}
-          />
-          <InfoRow
-            variant="inline"
-            label={invoicingCopy.label.issueLocation}
-            value={invoice.issueLocation || "—"}
           />
         </div>
       </section>
@@ -200,25 +325,10 @@ export function InvoiceDetailFiscalDossierBody({
             copyable
             mono
           />
-          <InfoRow
-            variant="inline"
-            label={invoicingCopy.label.taxRegime}
-            value={receiverTaxRegimeLabel ?? invoice.receiverTaxRegime ?? "—"}
-          />
-          <InfoRow
-            variant="inline"
-            label={invoicingCopy.label.postalCode}
-            value={invoice.receiverPostalCode || "—"}
-          />
-          <InfoRow
-            variant="inline"
-            label={invoicingCopy.label.cfdiUsage}
-            value={invoice.cfdiUsage || "—"}
-          />
         </div>
       </section>
 
-      {(invoice.cfdiUuid || invoice.stampedAt || invoice.pacProvider) ? (
+      {!invoice.cfdiUuid && !invoice.stampedAt && !meta ? (
         <>
           <Separator />
           <section className="space-y-3">
@@ -226,31 +336,7 @@ export function InvoiceDetailFiscalDossierBody({
               <FileCheck2 className="h-4 w-4 text-muted-foreground" aria-hidden />
               {copy.section.stamping}
             </h3>
-            <div className="grid gap-x-6 sm:grid-cols-2">
-              {invoice.cfdiUuid ? (
-                <InfoRow
-                  variant="inline"
-                  label={copy.label.cfdiUuid}
-                  value={invoice.cfdiUuid}
-                  copyable
-                  mono
-                />
-              ) : null}
-              {invoice.stampedAt ? (
-                <InfoRow
-                  variant="inline"
-                  label={copy.label.stampedAt}
-                  value={formatDateTime(invoice.stampedAt)}
-                />
-              ) : null}
-              {invoice.pacProvider ? (
-                <InfoRow
-                  variant="inline"
-                  label={copy.label.pacProvider}
-                  value={invoice.pacProvider}
-                />
-              ) : null}
-            </div>
+            <p className="text-sm text-muted-foreground">—</p>
           </section>
         </>
       ) : null}

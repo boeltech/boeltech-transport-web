@@ -151,6 +151,10 @@ interface InvoiceActionsProps {
    * Incrementar desde Qué sigue para abrir Sustituir con defaults PUE→PPD.
    */
   openSubstitutePueToPpdRequestKey?: number;
+  /**
+   * A1-10 — cuando «Qué sigue» ya es Sustituir, no repetir en el header ni en Más.
+   */
+  omitSubstituteFromHeader?: boolean;
 }
 
 export function InvoiceActions({
@@ -171,6 +175,7 @@ export function InvoiceActions({
   openResumeCancelRequestKey = 0,
   substitutePueToPpd = false,
   openSubstitutePueToPpdRequestKey = 0,
+  omitSubstituteFromHeader = false,
 }: InvoiceActionsProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -311,9 +316,6 @@ export function InvoiceActions({
     hideSubstituteForPostCancel ||
     hideSubstituteForPartial;
 
-  const tripNeedsFiscalAttention =
-    Boolean(linkedTrip?.requiresFiscalAttention) && !hideSubstitute;
-
   const needsFalseTripCancel =
     linkedBillingScope === "primary_transport" &&
     Boolean(linkedTrip?.invoicing) &&
@@ -356,13 +358,13 @@ export function InvoiceActions({
     !fullInvoice!.canSubstituteInvoice &&
     hasRegisteredCobros;
 
-  /** Eleva Sustituir fuera de «Más» cuando el viaje pide continuidad fiscal mid-trip. */
-  const elevateSubstitutePrimary =
-    variant === "buttons" &&
-    tripNeedsFiscalAttention &&
-    !hasActiveReplacement &&
-    !parentCancelStillOpen &&
-    (canShowSubstitute || showBlockedSubstitute);
+  /**
+   * A1-10 / artboard Detalle: la acción principal vive solo en «Qué sigue».
+   * No elevar Sustituir en el header (Descargar · Enviar/Reenviar · Más).
+   */
+  const elevateSubstitutePrimary = false;
+  const hideSubstituteInHeader =
+    omitSubstituteFromHeader || elevateSubstitutePrimary;
 
   const canShowCancel =
     cancelAvailableForStatus &&
@@ -758,15 +760,14 @@ export function InvoiceActions({
   const hasTertiaryInMore =
     (isDraft && (canUpdate || canDelete)) ||
     showOwnedFiscalInactive ||
-    (showBlockedSubstitute && !elevateSubstitutePrimary) ||
-    (canShowSubstitute && Boolean(fullInvoice) && !elevateSubstitutePrimary) ||
+    (showBlockedSubstitute && !hideSubstituteInHeader) ||
+    (canShowSubstitute && Boolean(fullInvoice) && !hideSubstituteInHeader) ||
     (showBlockedCancel && !elevateCancelPrimary) ||
     (canShowCancel && !elevateCancelPrimary);
   const hasMoreMenu = hasTertiaryInMore || paymentIsSecondary;
 
   const hasToolbar =
     primaryIsStamp ||
-    elevateSubstitutePrimary ||
     elevateCancelPrimary ||
     elevateResumeCancelPrimary ||
     canShowSendByEmail ||
@@ -781,7 +782,7 @@ export function InvoiceActions({
   const moreHasSubstituteItem =
     (showBlockedSubstitute ||
       (canShowSubstitute && Boolean(fullInvoice))) &&
-    !elevateSubstitutePrimary;
+    !hideSubstituteInHeader;
   const moreHasCancelItem =
     (showBlockedCancel || canShowCancel) && !elevateCancelPrimary;
   const moreHasEditDraft = isDraft && canUpdate;
@@ -1067,7 +1068,7 @@ export function InvoiceActions({
                 </DropdownMenuItem>
               ) : null}
 
-              {showBlockedSubstitute && !elevateSubstitutePrimary ? (
+              {showBlockedSubstitute && !hideSubstituteInHeader ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <span className="block w-full">
@@ -1087,7 +1088,7 @@ export function InvoiceActions({
                 </Tooltip>
               ) : null}
 
-              {canShowSubstitute && fullInvoice && !elevateSubstitutePrimary ? (
+              {canShowSubstitute && fullInvoice && !hideSubstituteInHeader ? (
                 <DropdownMenuItem
                   disabled={isLoading}
                   onSelect={() => {

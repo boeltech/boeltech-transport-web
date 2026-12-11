@@ -1,6 +1,8 @@
 import { useToast } from "@shared/hooks";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
+import { InfoRow } from "@shared/ui/data-display";
+import { Badge } from "@shared/ui/badge";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { formatDateTime } from "@shared/utils/dateUtils";
 import type { Invoice } from "@features/invoicing/domain";
@@ -8,11 +10,15 @@ import {
   useConsultSatStatus,
   useDownloadCancellationReceipt,
   downloadCancellationReceiptFile,
+  useOpenInvoicePdf,
+  useDownloadInvoiceXml,
 } from "@features/invoicing/application";
 import { InvoiceDetailFiscalDossierBody } from "./InvoiceDetailFiscalLabels";
+import { InvoiceStatusLabels } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
 
 const copy = invoicingCopy.detail;
+const expedienteCopy = copy.expediente;
 
 export interface InvoiceExpedienteTabProps {
   invoice: Invoice;
@@ -20,8 +26,17 @@ export interface InvoiceExpedienteTabProps {
   isClientPortal?: boolean;
 }
 
+function canCancelLabel(invoice: Invoice): string {
+  if (typeof invoice.canCancelInvoice === "boolean") {
+    return invoice.canCancelInvoice
+      ? expedienteCopy.canCancelYes
+      : expedienteCopy.canCancelNo;
+  }
+  return expedienteCopy.canCancelUnknown;
+}
+
 /**
- * FA6 tab Expediente + X9 acuse + X7 Consultar ahora (sat-status).
+ * FA6 tab Expediente + A1-15 (IdCCP / certificados / relaciones) + X9 acuse + X7 Consultar.
  */
 export function InvoiceExpedienteTab({
   invoice,
@@ -32,20 +47,22 @@ export function InvoiceExpedienteTab({
   const showCancellation =
     invoice.status === "cancelled" ||
     invoice.status === "cancellation_pending";
+  const serieFolio = `${invoice.serie}-${invoice.folio}`;
+  const hasStampedXml = invoice.hasStampedXml ?? Boolean(invoice.xmlContent);
 
   const { mutate: consultSat, isPending: consulting } = useConsultSatStatus({
     onSuccess: (result) => {
       toast({
-        title: copy.expediente.satStatusHeading,
+        title: expedienteCopy.satStatusHeading,
         description: result.syncedToCancelled
-          ? copy.expediente.satSyncedCancelled
-          : result.message || copy.expediente.satStillPending,
+          ? expedienteCopy.satSyncedCancelled
+          : result.message || expedienteCopy.satStillPending,
       });
     },
     onError: (err) => {
       toast({
         variant: "destructive",
-        title: copy.expediente.satStatusHeading,
+        title: expedienteCopy.satStatusHeading,
         description: getErrorMessage(err),
       });
     },
@@ -55,16 +72,50 @@ export function InvoiceExpedienteTab({
     useDownloadCancellationReceipt({
       onSuccess: (receipt) => {
         downloadCancellationReceiptFile(receipt);
-        toast({ title: copy.expediente.receiptDownload });
+        toast({ title: expedienteCopy.receiptDownload });
       },
       onError: (err) => {
         toast({
           variant: "destructive",
-          title: copy.expediente.receiptError,
+          title: expedienteCopy.receiptError,
           description: getErrorMessage(err),
         });
       },
     });
+
+  const { mutate: openPdf, isPending: openingPdf } = useOpenInvoicePdf({
+    onError: (err) => {
+      toast({
+        variant: "destructive",
+        title: expedienteCopy.filePdf,
+        description: getErrorMessage(err),
+      });
+    },
+  });
+
+  const { mutate: downloadXml, isPending: downloadingXml } =
+    useDownloadInvoiceXml({
+      onError: (err) => {
+        toast({
+          variant: "destructive",
+          title: expedienteCopy.fileXml,
+          description: getErrorMessage(err),
+        });
+      },
+    });
+
+  const stampedRepPayments = invoice.payments.filter(
+    (payment) => payment.repStatus === "stamped",
+  );
+
+  const satStatusLabel =
+    invoice.status === "cancelled"
+      ? copy.section.cancellation
+      : invoice.status === "cancellation_pending"
+        ? copy.section.cancellationPending
+        : invoice.cfdiUuid
+          ? expedienteCopy.satStatusVigente
+          : InvoiceStatusLabels[invoice.status];
 
   return (
     <div className="space-y-4">
@@ -90,7 +141,7 @@ export function InvoiceExpedienteTab({
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
-              <span>{copy.expediente.satStatusHeading}</span>
+              <span>{expedienteCopy.satStatusHeading}</span>
               {canConsultSat ? (
                 <Button
                   type="button"
@@ -100,30 +151,56 @@ export function InvoiceExpedienteTab({
                   onClick={() => consultSat(invoice.id)}
                 >
                   {consulting
-                    ? copy.expediente.satStatusConsulting
-                    : copy.expediente.satStatusConsultNow}
+                    ? expedienteCopy.satStatusConsulting
+                    : expedienteCopy.satStatusConsultNow}
                 </Button>
               ) : null}
             </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <p>
-              <span className="text-muted-foreground">{copy.label.satStatus}: </span>
-              {invoice.status === "cancelled"
-                ? copy.section.cancellation
-                : invoice.status === "cancellation_pending"
-                  ? copy.section.cancellationPending
-                  : "Vigente"}
+            <p className="text-sm text-muted-foreground">
+              {expedienteCopy.satStatusHint}
             </p>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm">
+            <InfoRow
+              variant="inline"
+              label={copy.label.satStatus}
+              value={
+                <Badge
+                  variant={
+                    invoice.status === "cancelled"
+                      ? "neutral"
+                      : invoice.status === "cancellation_pending"
+                        ? "warning"
+                        : "success"
+                  }
+                  tone="soft"
+                  className="text-xs font-normal"
+                >
+                  {satStatusLabel}
+                </Badge>
+              }
+            />
+            <InfoRow
+              variant="inline"
+              label={expedienteCopy.canCancelLabel}
+              value={canCancelLabel(invoice)}
+            />
+            <InfoRow
+              variant="inline"
+              label={expedienteCopy.lastConsultLabel}
+              value={
+                invoice.satCancellationCheckedAt ||
+                invoice.satCancellationUpdatedAt
+                  ? formatDateTime(
+                      invoice.satCancellationCheckedAt ??
+                        invoice.satCancellationUpdatedAt,
+                    )
+                  : expedienteCopy.lastConsultNever
+              }
+            />
             {invoice.satCancellationMessage ? (
-              <p className="text-muted-foreground">
+              <p className="pt-1 text-muted-foreground">
                 {invoice.satCancellationMessage}
-              </p>
-            ) : null}
-            {invoice.satCancellationUpdatedAt ? (
-              <p className="text-xs text-muted-foreground">
-                Última consulta{" "}
-                {formatDateTime(invoice.satCancellationUpdatedAt)}
               </p>
             ) : null}
           </CardContent>
@@ -133,12 +210,71 @@ export function InvoiceExpedienteTab({
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">
-            {copy.expediente.filesHeading}
+            {expedienteCopy.filesHeading}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <div className="flex items-center justify-between gap-3">
-            <span>{copy.expediente.receiptLabel}</span>
+            <span>{expedienteCopy.fileXml}</span>
+            {hasStampedXml ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={downloadingXml}
+                onClick={() =>
+                  downloadXml({ id: invoice.id, serieFolio })
+                }
+              >
+                {downloadingXml
+                  ? expedienteCopy.receiptDownloading
+                  : expedienteCopy.fileDownload}
+              </Button>
+            ) : (
+              <span className="text-muted-foreground">
+                {expedienteCopy.receiptNa}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span>{expedienteCopy.filePdf}</span>
+            {invoice.status !== "draft" ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={openingPdf}
+                onClick={() => openPdf({ id: invoice.id, serieFolio })}
+              >
+                {openingPdf
+                  ? expedienteCopy.receiptDownloading
+                  : expedienteCopy.fileOpen}
+              </Button>
+            ) : (
+              <span className="text-muted-foreground">
+                {expedienteCopy.receiptNa}
+              </span>
+            )}
+          </div>
+          {stampedRepPayments.map((payment) => {
+            const repLabel =
+              payment.repNumParcialidad != null
+                ? `P-${String(payment.repNumParcialidad).padStart(4, "0")}`
+                : payment.repCfdiUuid?.slice(0, 8) ?? "REP";
+            return (
+              <div
+                key={payment.id}
+                className="flex items-center justify-between gap-3"
+              >
+                <span>{expedienteCopy.fileRep(repLabel)}</span>
+                <span className="text-muted-foreground">
+                  {expedienteCopy.fileXmlPdf}
+                </span>
+              </div>
+            );
+          })}
+          <div className="flex items-center justify-between gap-3">
+            <span>{expedienteCopy.receiptLabel}</span>
             {showCancellation && !isClientPortal ? (
               <Button
                 type="button"
@@ -148,12 +284,12 @@ export function InvoiceExpedienteTab({
                 onClick={() => downloadReceipt(invoice.id)}
               >
                 {downloading
-                  ? copy.expediente.receiptDownloading
-                  : copy.expediente.receiptDownload}
+                  ? expedienteCopy.receiptDownloading
+                  : expedienteCopy.receiptDownload}
               </Button>
             ) : (
               <span className="text-muted-foreground">
-                {copy.expediente.receiptNa}
+                {expedienteCopy.receiptNa}
               </span>
             )}
           </div>

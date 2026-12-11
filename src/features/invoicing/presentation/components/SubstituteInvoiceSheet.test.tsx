@@ -234,7 +234,7 @@ describe("SubstituteInvoiceSheet", () => {
       screen.getByRole("button", { name: substituteCopy.resumeCancel }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /^Sustituir factura$/i }),
+      screen.getByRole("button", { name: /Timbrar y cancelar A-15/i }),
     ).toBeDisabled();
   });
 
@@ -262,7 +262,7 @@ describe("SubstituteInvoiceSheet", () => {
       screen.getByRole("button", { name: substituteCopy.resumeCancel }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /^Sustituir factura$/i }),
+      screen.getByRole("button", { name: /Timbrar y cancelar A-15/i }),
     ).toBeDisabled();
   });
 
@@ -307,7 +307,7 @@ describe("SubstituteInvoiceSheet", () => {
       screen.getByRole("button", { name: substituteCopy.resumeCancel }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /^Sustituir factura$/i }),
+      screen.getByRole("button", { name: /Timbrar y cancelar A-15/i }),
     ).toBeDisabled();
   });
 
@@ -321,11 +321,13 @@ describe("SubstituteInvoiceSheet", () => {
     expect(
       screen.queryByText("Motivo SAT 01 — errores con relación"),
     ).not.toBeInTheDocument();
+    expect(screen.getByText(/Qué va a pasar/i)).toBeInTheDocument();
+    expect(screen.getByText(/Relación 04 · motivo 01/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/Se emite una factura nueva/i),
+      screen.getByText(/Se timbra la nueva factura/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Se cancela la factura A-15/i),
+      screen.getByText(/Se cancela A-15/i),
     ).toBeInTheDocument();
     expect(
       screen.queryByText(/no tiene pagos registrados/i),
@@ -333,11 +335,9 @@ describe("SubstituteInvoiceSheet", () => {
     expect(
       screen.getByText(/Si no cambias nada abajo/i),
     ).toBeInTheDocument();
+    expect(screen.getByText(/^Qué corriges$/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/¿Qué quieres corregir\? \(opcional\)/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Reasignar flota/i),
+      screen.getByText(/Solo se envía lo que cambies/i),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("checkbox", {
@@ -345,7 +345,7 @@ describe("SubstituteInvoiceSheet", () => {
       }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /^Sustituir factura$/i }),
+      screen.getByRole("button", { name: /Timbrar y cancelar A-15/i }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Detalle fiscal de la sustitución/i }),
@@ -399,7 +399,7 @@ describe("SubstituteInvoiceSheet", () => {
       ).toBeInTheDocument();
 
       await user.click(
-        screen.getByRole("button", { name: /^Sustituir factura$/i }),
+        screen.getByRole("button", { name: /Timbrar y cancelar A-15/i }),
       );
 
       await vi.waitFor(

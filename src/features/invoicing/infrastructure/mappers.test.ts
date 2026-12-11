@@ -374,6 +374,41 @@ describe("invoicing mappers can_cancel_invoice", () => {
     updated_by_name: null,
   };
 
+  it("mapInvoice maps cfdi_meta (A1-F3)", () => {
+    const invoice = mapInvoice({
+      ...baseRaw,
+      cfdi_meta: {
+        version: "4.0",
+        tipo_comprobante: "I",
+        complemento_carta_porte: "3.1",
+        id_ccp: "CCC5D2E1-0A9B-4F7E-8C3D-21B6F04A7E19",
+        no_certificado_sat: "00001000000509846663",
+        no_certificado_emisor: "00001000000712345678",
+        cfdi_relacionados: [
+          { tipo_relacion: "04", uuids: ["aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"] },
+        ],
+      },
+    });
+    expect(invoice.cfdiMeta).toEqual({
+      version: "4.0",
+      tipoComprobante: "I",
+      complementoCartaPorte: "3.1",
+      idCcp: "CCC5D2E1-0A9B-4F7E-8C3D-21B6F04A7E19",
+      noCertificadoSat: "00001000000509846663",
+      noCertificadoEmisor: "00001000000712345678",
+      cfdiRelacionados: [
+        {
+          tipoRelacion: "04",
+          uuids: ["aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"],
+        },
+      ],
+    });
+  });
+
+  it("mapInvoice maps cfdi_meta null without stamped XML", () => {
+    expect(mapInvoice({ ...baseRaw, cfdi_meta: null }).cfdiMeta).toBeNull();
+  });
+
   it("mapInvoice maps can_cancel_invoice true/false", () => {
     expect(
       mapInvoice({ ...baseRaw, can_cancel_invoice: true }).canCancelInvoice,

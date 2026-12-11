@@ -757,6 +757,7 @@ export function InvoiceDetailPage() {
             openResumeCancelRequestKey={openResumeCancelRequestKey}
             openPaymentRequestKey={openPaymentRequestKey}
             substitutePueToPpd={Boolean(whatNext?.substitutePueToPpd)}
+            omitSubstituteFromHeader={whatNext?.action === "substitute"}
           />
         ),
       }}
@@ -793,13 +794,7 @@ export function InvoiceDetailPage() {
                   />
                 ) : null}
 
-                <InvoiceDetailContextStrip
-                  invoice={invoice}
-                  fromPath={location.pathname}
-                  isClientPortal={isClientPortal}
-                  fiscalAttentionTripIds={fiscalAttentionTripIds}
-                />
-
+                {/* A1-9: Qué se cobró → Importes → Viaje vinculado → Datos de la factura */}
                 <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(260px,300px)]">
                   <InvoiceDetailConceptsCard concepts={invoice.concepts} />
                   <InvoiceDetailAmountsPanel
@@ -807,6 +802,13 @@ export function InvoiceDetailPage() {
                     displayAmounts={displayAmounts}
                   />
                 </div>
+
+                <InvoiceDetailContextStrip
+                  invoice={invoice}
+                  fromPath={location.pathname}
+                  isClientPortal={isClientPortal}
+                  fiscalAttentionTripIds={fiscalAttentionTripIds}
+                />
 
                 <InvoiceDetailPaymentTermsCard invoice={invoice} />
 

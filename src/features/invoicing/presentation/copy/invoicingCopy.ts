@@ -492,16 +492,17 @@ export const invoicingCopy = {
       receiver: "Cliente facturado",
       cfdi: "Datos fiscales",
       comprobante: "Datos de la factura",
-      paymentTerms: "Condiciones de cobro",
+      paymentTerms: "Datos de la factura",
       stamping: "Factura timbrada",
-      amounts: "Desglose de montos",
+      amounts: "Importes",
       billed: "Qué se cobró",
-      fiscalDossier: "Expediente fiscal",
+      fiscalDossier: "Datos del comprobante",
       fiscalDossierHint:
-        "Folio fiscal, timbrado, régimen y datos SAT (útil para contabilidad)",
+        "Lo que pide contabilidad. Copia cualquier dato.",
       fiscalDossierClient: "Datos del comprobante",
       fiscalDossierHintClient:
         "Folio y datos del comprobante (para tu contabilidad)",
+      linkedTripHint: "Viaje de esta factura (no editable aquí).",
       linkedTrips: (count: number) =>
         count === 1 ? "Viaje vinculado" : `Viajes vinculados (${count})`,
       linkedTripsClient: (count: number) =>
@@ -763,8 +764,27 @@ export const invoicingCopy = {
         `Por cobrar ${amount}. Contado (PUE): registra el cobro en el mes de emisión.`,
       collectCta: "Registrar cobro",
       cancelledTitle: "Cancelada ante el SAT",
-      cancelledBody: "Puedes descargar el acuse de cancelación en el expediente.",
-      cancelledCta: "Acuse de cancelación",
+      /** A1-19 / P2-20 — fecha · motivo · viaje (01/02 vuelven a Por facturar). */
+      cancelledBody: (parts: {
+        dateLabel: string | null;
+        code: string | null;
+        tripCode: string | null;
+        tripReturnedToPending: boolean;
+      }) => {
+        const chunks: string[] = [];
+        if (parts.dateLabel) chunks.push(parts.dateLabel);
+        if (parts.code) chunks.push(`motivo ${parts.code}`);
+        if (parts.tripReturnedToPending && parts.tripCode) {
+          chunks.push(`${parts.tripCode} volvió a Por facturar`);
+        } else if (parts.tripReturnedToPending) {
+          chunks.push("El viaje volvió a Por facturar");
+        }
+        if (chunks.length === 0) {
+          return "Puedes descargar el acuse de cancelación en el expediente.";
+        }
+        return `${chunks.join(" · ")}.`;
+      },
+      cancelledCta: null as string | null,
       noneTitle: "Sin pendientes",
       noneBody: "Esta factura no tiene una acción pendiente ahora.",
     },
@@ -829,9 +849,23 @@ export const invoicingCopy = {
     },
     expediente: {
       satStatusHeading: "Estado ante el SAT",
+      satStatusHint: "Consultado al PAC.",
       satStatusConsultNow: "Consultar ahora",
       satStatusConsulting: "Consultando…",
+      satStatusVigente: "Vigente",
+      canCancelLabel: "¿Se puede cancelar?",
+      canCancelYes: "Sí",
+      canCancelNo: "No",
+      canCancelUnknown: "—",
+      lastConsultLabel: "Última consulta",
+      lastConsultNever: "Sin consulta",
       filesHeading: "Archivos",
+      fileXml: "XML timbrado",
+      filePdf: "PDF (representación impresa)",
+      fileRep: (folio: string) => `Comprobante de pago ${folio}`,
+      fileXmlPdf: "XML · PDF",
+      fileOpen: "Abrir",
+      fileDownload: "Descargar",
       receiptLabel: "Acuse de cancelación",
       receiptDownload: "Descargar",
       receiptDownloading: "Descargando…",
@@ -844,6 +878,23 @@ export const invoicingCopy = {
       satOutcomeUnconfirmed: "El SAT aún no refleja la solicitud.",
       satOutcomeRejected: "El receptor rechazó la cancelación.",
       satOutcomeNoChange: "Sin cambios ante el SAT.",
+      labelSerieFolio: "Serie y folio",
+      labelVersion: "Versión",
+      labelComplemento: "Complemento",
+      labelIdCcp: "IdCCP",
+      labelIssueLocation: "Lugar de expedición",
+      labelIssuedAt: "Emitida",
+      labelStampedAt: "Timbrada",
+      labelPac: "PAC",
+      labelCertSat: "Certificado SAT",
+      labelCertEmisor: "Certificado de tu empresa",
+      labelRelaciones: "Relaciones",
+      relacionesNinguna: "Ninguna",
+      versionIngreso: (version: string) => `CFDI ${version} · Ingreso`,
+      versionPago: (version: string) => `CFDI ${version} · Pago`,
+      complementoCp: (version: string) => `Carta Porte ${version}`,
+      complementoNone: "Ninguno",
+      relacionLine: (tipo: string, uuid: string) => `${tipo} · ${uuid}`,
     },
     puePhaseB: {
       registerDisabledReason:
@@ -1013,16 +1064,24 @@ export const invoicingCopy = {
       satCodesHint:
         "Cancelación por errores con factura de reemplazo (motivo SAT 01). La nueva factura queda relacionada con la original (relación SAT 04).",
       introTitle: "Qué va a pasar",
+      /** A1-16 — layout artboard; precarga del drift → motor F1+ (Q-A1-6). */
+      introRelationBadge: "Relación 04 · motivo 01",
       introStepEmit:
-        "Se emite una factura nueva con los mismos viajes vinculados.",
+        "Se timbra la nueva factura. Mismo viaje y cliente, con tus correcciones. Queda relacionada con esta factura.",
       introStepCancel: (serie: string, folio: number) =>
-        `Se cancela la factura ${serie}-${folio}.`,
+        `Se cancela ${serie}-${folio}. Con el folio fiscal de la nueva, sin capturarlo a mano. Si este paso falla, la nueva queda vigente y aquí mismo reintentas solo la cancelación.`,
       introFootnote:
         "Si no cambias nada abajo, se repite el contenido actual.",
-      optionalSectionHeading: "¿Qué quieres corregir? (opcional)",
-      optionalSectionHint:
-        "Los campos muestran los datos actuales; solo se envían los que modifiques. Flota con docs vencidos, remolques o equipo: corrige en Operación del viaje (Reasignar flota), no aquí.",
+      optionalSectionHeading: "Qué corriges",
+      optionalSectionHint: "Solo se envía lo que cambies",
+      correctionsCount: (n: number) =>
+        n === 1 ? "1 cambio" : `${n} cambios`,
       optionalBadge: "Opcional",
+      confirmFooterHintYes: "Gasta 1 timbre (la nueva factura).",
+      confirmFooterHintPart:
+        "Si el SAT pide aceptación del receptor, la original queda «En cancelación»; la nueva ya es la vigente.",
+      confirmFooterHintNo:
+        "No se envía al cliente: lo haces desde la nueva factura.",
       sectionHintMoreLabel: "Más detalle",
       amounts: {
         sectionTitle: "Importes",
@@ -1153,8 +1212,10 @@ export const invoicingCopy = {
         "Opcional. Solo para tu equipo; no aparecen en la factura.",
       notesPlaceholder: "Contexto para auditoría o seguimiento interno",
       validationSummary: "Revisa los datos antes de confirmar",
-      close: "Cerrar",
+      close: "Volver",
       confirm: "Sustituir factura",
+      confirmWithFolio: (serie: string, folio: number) =>
+        `Timbrar y cancelar ${serie}-${folio}`,
       processing: "Procesando…",
       confirmLoadingTrips: "Cargando viajes…",
       successTitle: "Sustitución completada",

@@ -52,6 +52,8 @@ export function InvoiceDetailContextStrip({
         </CardTitle>
         {!isClientPortal && invoice.status === "draft" ? (
           <CardDescription>{invoicingCopy.hint.tripEdit}</CardDescription>
+        ) : !isClientPortal ? (
+          <CardDescription>{detailCopy.section.linkedTripHint}</CardDescription>
         ) : null}
       </CardHeader>
       <CardContent>
