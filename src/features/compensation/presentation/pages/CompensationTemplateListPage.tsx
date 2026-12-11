@@ -4,13 +4,6 @@ import { AlertCircle, AlertTriangle, ListFilter, Plus } from "lucide-react";
 import { ListPageShell } from "@shared/ui/page-shells/ListPageShell";
 import { Button } from "@shared/ui/button";
 import { DetailAlertCard } from "@shared/ui/data-display";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@shared/ui/select";
 import { useEmployee } from "@features/employees";
 import { BranchStatus, useBranches } from "@features/branches";
 import { usePermissions } from "@shared/permissions";
@@ -40,12 +33,13 @@ import {
 import { findTemplateFocusTarget } from "../utils/templateListRow";
 import {
   parseTemplateListStatusFilter,
-  TEMPLATE_LIST_STATUS_OPTIONS,
+  TEMPLATE_LIST_STATUS_SEGMENTS,
   templateListStatusFilterLabel,
   templateListStatusFilterToQuery,
   templateListStatusFilterToUrl,
   type TemplateListStatusFilter,
 } from "../utils/templateListStatusFilter";
+import { cn } from "@shared/lib/utils/cn";
 import { TariffPresetSelector } from "../components/TariffPresetSelector";
 import { TariffListTabs } from "../components/TariffListTabs";
 import { COMPENSATION_CORRIDORS_HREF } from "../../application/compensationRoutes";
@@ -127,7 +121,7 @@ export function CompensationTemplateListPage() {
     [setSearchParams],
   );
 
-  /** Un valor de `?status=` desconocido equivale a «Vigentes»: sin chip. */
+  /** Un valor de `?status=` desconocido equivale a «En uso»: sin chip. */
   const activeFilterChips = useMemo(
     () =>
       statusFilter === "current"
@@ -150,7 +144,7 @@ export function CompensationTemplateListPage() {
   const templates = useMemo(() => data?.data ?? [], [data?.data]);
   const showLoadError = isError && !isLoading;
 
-  /** PRD D23: «Vigentes» vacío, pero el tenant sí tiene tarifas (desactivadas o reemplazadas). */
+  /** PRD D23: «En uso» vacío, pero el tenant sí tiene tarifas (desactivadas o reemplazadas). */
   const isCurrentEmpty =
     statusFilter === "current" && !searchTerm && data !== undefined && templates.length === 0;
   const { data: anyTemplatesData, isLoading: isAnyTemplatesLoading } = useCompensationTemplates(
@@ -488,31 +482,48 @@ export function CompensationTemplateListPage() {
             placeholder: copy.searchPlaceholder,
           },
           filters: (
-            <Select
-              value={statusFilter}
-              onValueChange={(value) =>
-                setStatusFilter(parseTemplateListStatusFilter(value))
-              }
+            <div
+              className="flex flex-wrap gap-1 rounded-lg border border-border bg-muted/30 p-1"
+              role="group"
+              aria-label={copy.filters.statusGroupAria}
+              data-testid="tariff-list-status-segments"
             >
-              <SelectTrigger
-                className="w-56"
-                aria-label={copy.filters.statusPlaceholder}
-              >
-                <SelectValue placeholder={copy.filters.statusPlaceholder} />
-              </SelectTrigger>
-              <SelectContent>
-                {TEMPLATE_LIST_STATUS_OPTIONS.map((option) => (
-                  <SelectItem key={option} value={option}>
+              {TEMPLATE_LIST_STATUS_SEGMENTS.map((option) => {
+                const selected = statusFilter === option;
+                return (
+                  <Button
+                    key={option}
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-pressed={selected}
+                    className={cn(
+                      "h-8 px-2.5 text-xs font-medium",
+                      selected
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => setStatusFilter(option)}
+                  >
                     {templateListStatusFilterLabel(option)}
-                  </SelectItem>
-                ))}
-                {statusFilter === "inactive" ? (
-                  <SelectItem value="inactive">
-                    {templateListStatusFilterLabel("inactive")}
-                  </SelectItem>
-                ) : null}
-              </SelectContent>
-            </Select>
+                  </Button>
+                );
+              })}
+              {statusFilter === "inactive" ||
+              statusFilter === "active" ||
+              statusFilter === "superseded" ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed
+                  className="h-8 bg-background px-2.5 text-xs font-medium shadow-sm"
+                  onClick={() => setStatusFilter("current")}
+                >
+                  {templateListStatusFilterLabel(statusFilter)}
+                </Button>
+              ) : null}
+            </div>
           ),
           onRefresh: handleRefresh,
           isRefreshing: isFetching,

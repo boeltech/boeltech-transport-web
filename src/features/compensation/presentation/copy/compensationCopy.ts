@@ -49,20 +49,25 @@ export const compensationCopy = {
     searchPlaceholder: "Buscar por nombre…",
     filters: {
       statusPlaceholder: "Estado",
+      statusGroupAria: "Filtrar tarifas por estado",
       current: "En uso",
       active: "Activas",
       draft: "Borradores",
+      withoutOperators: "Sin operadores",
       superseded: "Reemplazadas",
       deactivated: "Desactivadas",
-      all: "Todos los estados",
+      all: "Todas",
       inactive: "Reemplazadas o desactivadas",
       chipLabel: (value: string) => `Estado: ${value}`,
+      /** Pie Tar-Lista. */
+      enUsoHint:
+        "«En uso» = tiene operadores hoy, sea activa o reemplazada. La fila abre la ficha.",
     },
     currentEmpty: {
       title: "No hay tarifas en uso",
       description:
-        "Las tarifas desactivadas y las reemplazadas sin operadores están en «Todos los estados».",
-      viewAll: "Ver todos los estados",
+        "Las tarifas desactivadas y las reemplazadas sin operadores están en «Todas».",
+      viewAll: "Ver todas",
     },
     family: {
       otherVersions: (count: number) => `Otras versiones (${count})`,
@@ -591,6 +596,8 @@ export const compensationCopy = {
     delete: "Eliminar tarifa",
     activateDialog: {
       title: "¿Activar esta tarifa?",
+      titleNamed: (name: string, version: number) =>
+        `Activar ${name} v${version}`,
       description:
         "Pasará a usarse en pagos. Si hay otra versión activa, quedará reemplazada.",
       reassignWarning:
@@ -604,7 +611,21 @@ export const compensationCopy = {
         "Esta versión vuelve a usarse en pagos. Los operadores no cambian de versión.",
       replacesActiveVersion: (version: number) =>
         `La v${version}, que hoy está activa, quedará reemplazada.`,
+      /** TEC-B F5 · Operate-Tar-ActivarVersion */
+      operatorsQuestion: (n: number, prevVersion: number) =>
+        n === 1
+          ? `¿Qué pasa con el 1 operador de la v${prevVersion}?`
+          : `¿Qué pasa con los ${n} operadores de la v${prevVersion}?`,
+      migrateOption: (version: number) =>
+        `Pasarlos a la v${version} desde su periodo sin pagar`,
+      migrateOptionHint:
+        "Antes de guardar ves a cada uno. Empiezan en su periodo sin pagar.",
+      activateOnlyOption: "Solo activar",
+      activateOnlyHint:
+        "Siguen con la versión anterior hasta que los pases. Las asignaciones nuevas ya usan esta.",
       confirm: "Activar",
+      confirmAndReview: (n: number) =>
+        n === 1 ? "Activar y revisar al 1" : `Activar y revisar a los ${n}`,
       pending: "Activando…",
       cancel: "Cancelar",
     },
@@ -830,10 +851,15 @@ export const compensationCopy = {
   assignments: {
     columns: {
       operator: "Operador",
+      name: "Nombre",
       validity: "Desde / hasta",
+      since: "Con esta tarifa",
+      nextChange: "Próximo cambio",
+      nextPay: "Próximo pago",
       effectiveFrom: "Desde",
       effectiveTo: "Hasta",
       status: "Estado",
+      action: "Acción",
     },
     active: "Activa",
     inactive: "Inactiva",

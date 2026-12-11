@@ -150,6 +150,14 @@ export interface ApiCompensationTemplateFamilySummaryRaw {
   superseded_scheduled_assignments_count?: number;
 }
 
+/** TEC-B F5 · próximo cambio en asignación de ficha (aditivo; shape C4). */
+export interface ApiAssignmentNextChangeRaw {
+  assignment_id: string;
+  template_name: string;
+  template_version: number | string;
+  effective_from: string;
+}
+
 export interface ApiTemplateAssignmentRaw {
   id: string;
   tenant_id?: string;
@@ -167,6 +175,10 @@ export interface ApiTemplateAssignmentRaw {
   reason?: string | null;
   is_used_in_settlement?: boolean;
   settlements_count?: number;
+  /** TEC-B F5 aditivo. */
+  next_change?: ApiAssignmentNextChangeRaw | null;
+  /** YYYY-MM-DD; TEC-B F5 aditivo. */
+  next_pay_date?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -449,6 +461,19 @@ export function mapTemplate(raw: ApiCompensationTemplateRaw): CompensationTempla
   };
 }
 
+function mapAssignmentNextChange(
+  raw: ApiAssignmentNextChangeRaw | null | undefined,
+): TemplateAssignment["nextChange"] {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  return {
+    assignmentId: raw.assignment_id,
+    templateName: raw.template_name,
+    templateVersion: Number(raw.template_version) || 0,
+    effectiveFrom: String(raw.effective_from).slice(0, 10),
+  };
+}
+
 export function mapAssignment(raw: ApiTemplateAssignmentRaw): TemplateAssignment {
   return {
     id: raw.id,
@@ -469,6 +494,16 @@ export function mapAssignment(raw: ApiTemplateAssignmentRaw): TemplateAssignment
     isUsedInSettlement: raw.is_used_in_settlement,
     ...(raw.settlements_count !== undefined
       ? { settlementsCount: Number(raw.settlements_count) }
+      : {}),
+    ...(raw.next_change !== undefined
+      ? { nextChange: mapAssignmentNextChange(raw.next_change) }
+      : {}),
+    ...(raw.next_pay_date !== undefined
+      ? {
+          nextPayDate: raw.next_pay_date
+            ? String(raw.next_pay_date).slice(0, 10)
+            : null,
+        }
       : {}),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
@@ -656,6 +691,13 @@ export interface ApiTemplateAssignmentCamel {
   reason?: string | null;
   isUsedInSettlement?: boolean;
   settlementsCount?: number;
+  nextChange?: {
+    assignmentId: string;
+    templateName: string;
+    templateVersion: number | string;
+    effectiveFrom: string;
+  } | null;
+  nextPayDate?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -934,6 +976,26 @@ export function mapAssignmentFromApi(raw: ApiTemplateAssignmentCamel): TemplateA
     isUsedInSettlement: raw.isUsedInSettlement,
     ...(raw.settlementsCount !== undefined
       ? { settlementsCount: Number(raw.settlementsCount) }
+      : {}),
+    ...(raw.nextChange !== undefined
+      ? {
+          nextChange:
+            raw.nextChange === null
+              ? null
+              : {
+                  assignmentId: raw.nextChange.assignmentId,
+                  templateName: raw.nextChange.templateName,
+                  templateVersion: Number(raw.nextChange.templateVersion) || 0,
+                  effectiveFrom: String(raw.nextChange.effectiveFrom).slice(0, 10),
+                },
+        }
+      : {}),
+    ...(raw.nextPayDate !== undefined
+      ? {
+          nextPayDate: raw.nextPayDate
+            ? String(raw.nextPayDate).slice(0, 10)
+            : null,
+        }
       : {}),
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,

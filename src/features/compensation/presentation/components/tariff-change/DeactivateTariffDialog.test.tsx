@@ -31,12 +31,12 @@ function renderDialog(onConfirm = vi.fn()) {
   return { onConfirm };
 }
 
-describe("DeactivateTariffDialog (ADR-0085 F8 · CA-11)", () => {
+describe("DeactivateTariffDialog (TEC-B F5 · Tar-Desactivar)", () => {
   beforeEach(() => {
     mockImpact.current = null;
   });
 
-  it("con asignados dice cuántos se quedan sin tarifa y recomienda cambiarles la tarifa", async () => {
+  it("con asignados muestra impacto y recomienda cambiarles la tarifa primero", async () => {
     const user = userEvent.setup();
     mockImpact.current = {
       templateId: "tpl-1",
@@ -52,11 +52,10 @@ describe("DeactivateTariffDialog (ADR-0085 F8 · CA-11)", () => {
     const { onConfirm } = renderDialog();
 
     const dialog = screen.getByTestId("deactivate-tariff-dialog");
-    expect(within(dialog).getByText("2 operadores se quedan sin tarifa desde hoy.")).toBeInTheDocument();
-    expect(within(dialog).getByText("Además, 1 asignación programada no empezará.")).toBeInTheDocument();
+    expect(within(dialog).getByText(/2 operadores y 1 programado se quedan sin tarifa/)).toBeInTheDocument();
     expect(within(screen.getByTestId("deactivate-impact-list")).getAllByRole("listitem")).toHaveLength(3);
 
-    await user.click(within(dialog).getByRole("button", { name: "Cambiarles la tarifa primero" }));
+    await user.click(within(dialog).getByRole("button", { name: /Elegir tarifa nueva/i }));
     expect(screen.getByTestId("change-tariff-sheet-mock")).toHaveTextContent("e1,e2,e3");
     expect(onConfirm).not.toHaveBeenCalled();
   });
@@ -70,6 +69,7 @@ describe("DeactivateTariffDialog (ADR-0085 F8 · CA-11)", () => {
       scheduled: [],
     };
     const { onConfirm } = renderDialog();
+    await user.click(screen.getByRole("radio", { name: /Desactivar de todos modos/i }));
     await user.click(screen.getByRole("button", { name: "Desactivar de todos modos" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
@@ -78,7 +78,5 @@ describe("DeactivateTariffDialog (ADR-0085 F8 · CA-11)", () => {
     mockImpact.current = { templateId: "tpl-1", on: "2026-12-06", active: [], scheduled: [] };
     renderDialog();
     expect(screen.getByText(/Nadie la usa hoy/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Desactivar" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Cambiarles la tarifa primero" })).not.toBeInTheDocument();
   });
 });

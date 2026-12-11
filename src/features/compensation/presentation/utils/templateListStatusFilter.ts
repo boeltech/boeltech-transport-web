@@ -4,24 +4,35 @@ import { compensationCopy } from "../copy/compensationCopy";
 const filterCopy = compensationCopy.templates.filters;
 
 /**
- * Filtro «Estado» del listado de tarifas. `current` («Vigentes») es el valor por defecto y
- * nunca va en la URL; `all` sí (`?status=all`) porque «Todos los estados» ya no es el default.
- * `inactive` solo existe para enlaces viejos (`?status=inactive`).
+ * Filtro «Estado» del listado de tarifas (TEC-B F5 · Tar-Lista).
+ * `current` («En uso») es el default y no va en la URL; `all` sí (`?status=all`).
+ * `active` / `superseded` / `inactive` quedan por enlaces viejos.
  */
 export type TemplateListStatusFilter =
   | "current"
   | "active"
   | "draft"
+  | "without_operators"
   | "superseded"
   | "deactivated"
   | "all"
   | "inactive";
 
-/** Opciones visibles del selector, en orden; `inactive` solo se muestra mientras está activo. */
+/** Segmentos visibles Tar-Lista (orden artboard). */
+export const TEMPLATE_LIST_STATUS_SEGMENTS = [
+  "current",
+  "draft",
+  "without_operators",
+  "deactivated",
+  "all",
+] as const satisfies readonly TemplateListStatusFilter[];
+
+/** Opciones del Select legacy + segmentos; `inactive` solo mientras está activo. */
 export const TEMPLATE_LIST_STATUS_OPTIONS = [
   "current",
   "active",
   "draft",
+  "without_operators",
   "superseded",
   "deactivated",
   "all",
@@ -30,13 +41,14 @@ export const TEMPLATE_LIST_STATUS_OPTIONS = [
 const URL_VALUES: ReadonlySet<string> = new Set<TemplateListStatusFilter>([
   "active",
   "draft",
+  "without_operators",
   "superseded",
   "deactivated",
   "all",
   "inactive",
 ]);
 
-/** `?status=` → filtro. Sin parámetro o con un valor desconocido = «Vigentes». */
+/** `?status=` → filtro. Sin parámetro o con un valor desconocido = «En uso». */
 export function parseTemplateListStatusFilter(
   raw: string | null | undefined,
 ): TemplateListStatusFilter {
@@ -65,6 +77,8 @@ export function templateListStatusFilterToQuery(
       return { groupBy: "family", status: "active" };
     case "draft":
       return { groupBy: "family", status: "draft" };
+    case "without_operators":
+      return { groupBy: "family", scope: "without_operators" };
     case "superseded":
       return { groupBy: "family", status: "inactive", inactiveReason: "superseded" };
     case "deactivated":
@@ -80,6 +94,7 @@ const LABELS: Record<TemplateListStatusFilter, string> = {
   current: filterCopy.current,
   active: filterCopy.active,
   draft: filterCopy.draft,
+  without_operators: filterCopy.withoutOperators,
   superseded: filterCopy.superseded,
   deactivated: filterCopy.deactivated,
   all: filterCopy.all,

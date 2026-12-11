@@ -250,7 +250,7 @@ describe("CompensationTemplateListPage", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/finance/operator-payments/tariffs/tpl-2");
   });
 
-  it("D12/CA21: ?status=inactive se rotula «Reemplazadas o desactivadas» y filtra inactive sin motivo", async () => {
+  it("D12/CA21: ?status=inactive muestra chip legacy y filtra inactive sin motivo", async () => {
     const user = userEvent.setup();
     renderPage("/finance/operator-payments/tariffs?status=inactive");
 
@@ -259,24 +259,14 @@ describe("CompensationTemplateListPage", () => {
     );
     expect(listQuery()).not.toHaveProperty("inactiveReason");
     expect(listQuery()).not.toHaveProperty("scope");
-    expect(screen.getByRole("combobox", { name: "Estado" })).toHaveTextContent(
-      "Reemplazadas o desactivadas",
-    );
     expect(screen.getByText("Estado: Reemplazadas o desactivadas")).toBeInTheDocument();
     expect(currentParams()).toEqual({ status: "inactive" });
 
-    await user.click(screen.getByRole("combobox", { name: "Estado" }));
-    await user.click(await screen.findByRole("option", { name: "Activas" }));
-
-    expect(currentParams()).toEqual({ status: "active", page: "1" });
-    await user.click(screen.getByRole("combobox", { name: "Estado" }));
-    expect(await screen.findByRole("option", { name: "Activas" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("option", { name: "Reemplazadas o desactivadas" }),
-    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "En uso" }));
+    expect(currentParams()).toEqual({ page: "1" });
   });
 
-  describe("F2b: filtro por estado (PRD D22)", () => {
+  describe("F5: filtro segmentado Tar-Lista", () => {
     it("CA19: sin ?status → «En uso», sin chip, agrupado y sin is_active", () => {
       renderPage();
 
@@ -287,46 +277,46 @@ describe("CompensationTemplateListPage", () => {
         page: 1,
         pageSize: 20,
       });
-      expect(screen.getByRole("combobox", { name: "Estado" })).toHaveTextContent("En uso");
+      expect(screen.getByTestId("tariff-list-status-segments")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "En uso" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       expect(screen.queryByText(/^Estado: /)).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Limpiar filtros" })).not.toBeInTheDocument();
     });
 
-    it("las opciones van en el orden del PRD", async () => {
-      const user = userEvent.setup();
+    it("segmentos Tar-Lista en orden artboard", () => {
       renderPage();
-
-      await user.click(screen.getByRole("combobox", { name: "Estado" }));
-
-      expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      const labels = within(screen.getByTestId("tariff-list-status-segments"))
+        .getAllByRole("button")
+        .map((button) => button.textContent);
+      expect(labels).toEqual([
         "En uso",
-        "Activas",
         "Borradores",
-        "Reemplazadas",
+        "Sin operadores",
         "Desactivadas",
-        "Todos los estados",
+        "Todas",
       ]);
     });
 
     it.each([
-      ["superseded", "Reemplazadas", { status: "inactive", inactiveReason: "superseded" }],
       ["deactivated", "Desactivadas", { status: "inactive", inactiveReason: "manual" }],
       ["draft", "Borradores", { status: "draft" }],
-    ])("CA20: ?status=%s → «%s» con su motivo y chip", (status, label, query) => {
+      ["without_operators", "Sin operadores", { scope: "without_operators" }],
+    ])("CA20: ?status=%s → «%s» con chip", (status, label, query) => {
       renderPage(`/finance/operator-payments/tariffs?status=${status}`);
 
       expect(listQuery()).toEqual(expect.objectContaining({ groupBy: "family", ...query }));
-      expect(listQuery()).not.toHaveProperty("scope");
-      expect(screen.getByRole("combobox", { name: "Estado" })).toHaveTextContent(label);
+      expect(screen.getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "true");
       expect(screen.getByText(`Estado: ${label}`)).toBeInTheDocument();
     });
 
-    it("CA20: «Todos los estados» queda en la URL con chip, sin status ni scope; «Limpiar filtros» vuelve a «En uso»", async () => {
+    it("«Todas» queda en la URL con chip, sin status ni scope; «Limpiar filtros» vuelve a «En uso»", async () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(screen.getByRole("combobox", { name: "Estado" }));
-      await user.click(await screen.findByRole("option", { name: "Todos los estados" }));
+      await user.click(screen.getByRole("button", { name: "Todas" }));
 
       expect(currentParams()).toEqual({ status: "all", page: "1" });
       expect(listQuery()).toEqual({
@@ -335,12 +325,15 @@ describe("CompensationTemplateListPage", () => {
         page: 1,
         pageSize: 20,
       });
-      expect(screen.getByText("Estado: Todos los estados")).toBeInTheDocument();
+      expect(screen.getByText("Estado: Todas")).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
 
       expect(currentParams()).toEqual({});
-      expect(screen.getByRole("combobox", { name: "Estado" })).toHaveTextContent("En uso");
+      expect(screen.getByRole("button", { name: "En uso" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       expect(listQuery()).toEqual(expect.objectContaining({ scope: "current" }));
     });
 
@@ -373,7 +366,7 @@ describe("CompensationTemplateListPage", () => {
       );
     }
 
-    it("CA26: con tarifas en otros estados → «No hay tarifas En uso» y «Ver todos los estados»", async () => {
+    it("CA26: con tarifas en otros estados → vacío «En uso» y «Ver todas»", async () => {
       const user = userEvent.setup();
       emptyCurrentList(3);
       renderPage();
@@ -525,8 +518,7 @@ describe("CompensationTemplateListPage", () => {
         "true",
       );
 
-      await user.click(screen.getByRole("combobox", { name: "Estado" }));
-      await user.click(await screen.findByRole("option", { name: "Activas" }));
+      await user.click(screen.getByRole("button", { name: "Borradores" }));
 
       expect(screen.getByTestId("template-family-toggle")).toHaveAttribute(
         "aria-expanded",
@@ -536,12 +528,10 @@ describe("CompensationTemplateListPage", () => {
   });
 
   describe("F3 hub list (D4/D6/D7)", () => {
-    it("mantiene un filtro toolbar (estado) sin ListingFilterPanel vacío", () => {
+    it("mantiene segmentos de estado en toolbar sin ListingFilterPanel vacío", () => {
       renderPage();
 
-      expect(
-        screen.getByRole("combobox", { name: copy.filters.statusPlaceholder }),
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("tariff-list-status-segments")).toBeInTheDocument();
       expect(
         screen.queryByRole("button", { name: /^Filtros/ }),
       ).not.toBeInTheDocument();

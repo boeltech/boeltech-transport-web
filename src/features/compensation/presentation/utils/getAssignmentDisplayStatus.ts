@@ -3,7 +3,7 @@ import type { TemplateAssignment } from "../../domain/entities";
 
 /**
  * Estado de una asignación contra hoy (CDMX). Misma partición que los conteos de la API:
- * «Vigente» = `active_assignments_count`, «Programada» = `scheduled_assignments_count`.
+ * «En uso» = `active_assignments_count`, «Programada» = `scheduled_assignments_count`.
  */
 export type AssignmentDisplayStatus = "current" | "scheduled" | "concluded" | "deactivated";
 

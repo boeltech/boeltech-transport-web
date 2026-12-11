@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRightLeft, Users } from "lucide-react";
 import { Alert, AlertDescription } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
+import { cn } from "@shared/lib/utils/cn";
 import { getTodayString } from "@shared/utils/dateUtils";
 import { SETTLEMENTS_OPERATORS_PATH } from "@features/settlements/application/settlementsRoutes";
 import { useTemplateAssignments } from "../../application/hooks";
@@ -20,6 +21,7 @@ import { TemplateAssignmentsTable } from "./TemplateAssignmentsTable";
 const copy = compensationCopy.templateDetail;
 const panelCopy = compensationCopy.compositionCanvas;
 const assignmentsCopy = compensationCopy.assignments;
+const detailCopy = tariffCopy.detail;
 
 /** Conteos de la API (la tabla se trunca a 100); programadas por filas solo si la API no las manda. */
 function buildAssignmentsSummary(
@@ -39,9 +41,13 @@ function buildAssignmentsSummary(
   return segments.join(" · ");
 }
 
+type OperatorsSegment = "current" | "previous";
+
 interface TemplateOperatorsPanelProps {
   template: CompensationTemplate;
   canUpdate?: boolean;
+  /** `detail` = ficha Tar-Ficha (segmentos + columnas artboard). */
+  variant?: "sheet" | "detail";
   compositionEditing?: boolean;
   batchOpen?: boolean;
   onBatchOpenChange?: (open: boolean) => void;
@@ -54,6 +60,8 @@ interface TemplateOperatorsPanelProps {
   onBatchSuccess?: () => void;
   /** Asignación a resaltar (`focus`, PRD D20). */
   focusAssignmentId?: string;
+  /** Ficha: CTA «Cambiar tarifa a varios» (abre Sheet en el padre o aquí). */
+  onChangeMany?: () => void;
   className?: string;
 }
 
@@ -64,6 +72,7 @@ interface TemplateOperatorsPanelProps {
 export function TemplateOperatorsPanel({
   template,
   canUpdate = false,
+  variant = "sheet",
   compositionEditing = false,
   batchOpen: batchOpenProp,
   onBatchOpenChange,
@@ -71,9 +80,15 @@ export function TemplateOperatorsPanel({
   onAssignmentsChange,
   onBatchSuccess,
   focusAssignmentId,
+  onChangeMany,
   className,
 }: TemplateOperatorsPanelProps) {
   const [internalChangeOpen, setInternalChangeOpen] = useState(false);
+  const [singleChange, setSingleChange] = useState<{
+    employeeId: string;
+    fullName: string | null;
+  } | null>(null);
+  const [segment, setSegment] = useState<OperatorsSegment>("current");
   const changeOpen = batchOpenProp ?? internalChangeOpen;
   const setChangeOpen = onBatchOpenChange ?? setInternalChangeOpen;
 
@@ -94,6 +109,26 @@ export function TemplateOperatorsPanel({
   const summary = buildAssignmentsSummary(template, pageAssignments ?? []);
 
   const today = getTodayString();
+  const segmentCounts = useMemo(() => {
+    let current = 0;
+    let previous = 0;
+    for (const row of assignments) {
+      const status = getAssignmentDisplayStatus(row, today);
+      if (status === "current" || status === "scheduled") current += 1;
+      else previous += 1;
+    }
+    return { current, previous };
+  }, [assignments, today]);
+
+  const visibleAssignments = useMemo(() => {
+    if (variant !== "detail") return assignments;
+    return assignments.filter((row) => {
+      const status = getAssignmentDisplayStatus(row, today);
+      const isCurrent = status === "current" || status === "scheduled";
+      return segment === "current" ? isCurrent : !isCurrent;
+    });
+  }, [assignments, segment, today, variant]);
+
   const changeOperators = useMemo(() => {
     if (batchInitialEmployeeIds && batchInitialEmployeeIds.length > 0) {
       return batchInitialEmployeeIds.map((employeeId) => {
@@ -127,6 +162,8 @@ export function TemplateOperatorsPanel({
       ? `${SETTLEMENTS_OPERATORS_PATH}?employee=${batchInitialEmployeeIds.join(",")}`
       : SETTLEMENTS_OPERATORS_PATH;
 
+  const isDetail = variant === "detail";
+
   return (
     <div className={className}>
       {compositionEditing ? (
@@ -135,7 +172,59 @@ export function TemplateOperatorsPanel({
         </Alert>
       ) : null}
 
-      {canUpdate || summary ? (
+      {isDetail ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <h2 id="tariff-operators-heading" className="text-base font-semibold">
+            {detailCopy.operators}
+          </h2>
+          <div
+            className="inline-flex items-center rounded-lg border bg-muted p-1"
+            role="group"
+            aria-label="Filtrar operadores"
+            data-testid="tariff-operators-segment"
+          >
+            {(
+              [
+                ["current", detailCopy.operatorsCurrent, segmentCounts.current],
+                ["previous", detailCopy.operatorsPrevious, segmentCounts.previous],
+              ] as const
+            ).map(([value, label, count]) => {
+              const active = segment === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    active
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                  onClick={() => setSegment(value)}
+                >
+                  {label}{" "}
+                  <span className="tabular-nums text-muted-foreground">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          {canUpdate && changeOperators.length > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="ml-auto"
+              leftIcon={<ArrowRightLeft className="h-4 w-4" />}
+              onClick={() => (onChangeMany ? onChangeMany() : setChangeOpen(true))}
+              data-testid="template-operators-change-many"
+            >
+              {detailCopy.changeTariffMany}
+            </Button>
+          ) : null}
+        </div>
+      ) : canUpdate || summary ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <p
             className="text-sm text-muted-foreground"
@@ -169,13 +258,52 @@ export function TemplateOperatorsPanel({
       ) : null}
 
       <TemplateAssignmentsTable
-        assignments={assignments}
+        assignments={visibleAssignments}
         fixedAllowances={template.fixedAllowances}
         isLoading={assignmentsLoading}
         focusedAssignmentId={focused.status === "found" ? focused.assignment.id : undefined}
+        variant={isDetail ? "detail" : "sheet"}
+        canUpdate={canUpdate}
+        onChangeTariff={
+          canUpdate
+            ? (assignment) => {
+                setSingleChange({
+                  employeeId: assignment.employeeId,
+                  fullName: assignment.employeeFullName ?? null,
+                });
+              }
+            : undefined
+        }
       />
 
-      {changeOperators.length > 0 ? (
+      {changeOperators.length > 0 && !isDetail ? (
+        <ChangeTariffSheet
+          open={changeOpen}
+          onOpenChange={setChangeOpen}
+          operators={changeOperators}
+          excludeTemplateId={template.id}
+          mode="change"
+          onDone={handleActionComplete}
+        />
+      ) : null}
+
+      {singleChange ? (
+        <ChangeTariffSheet
+          open
+          onOpenChange={(open) => {
+            if (!open) setSingleChange(null);
+          }}
+          operators={[singleChange]}
+          excludeTemplateId={template.id}
+          mode="change"
+          onDone={() => {
+            setSingleChange(null);
+            handleActionComplete();
+          }}
+        />
+      ) : null}
+
+      {isDetail && changeOpen && !onChangeMany && changeOperators.length > 0 ? (
         <ChangeTariffSheet
           open={changeOpen}
           onOpenChange={setChangeOpen}

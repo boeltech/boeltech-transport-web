@@ -180,17 +180,31 @@ export const tariffCopy = {
   },
   deactivate: {
     title: "Desactivar tarifa",
+    titleNamed: (name: string) => `¿Desactivar ${name}?`,
     noImpact: "Nadie la usa hoy ni tiene asignaciones programadas. Deja de ofrecerse para asignar.",
     loading: "Revisando quién la usa…",
     impactError: "No pudimos revisar quién la usa. Si la desactivas, sus operadores se pueden quedar sin tarifa.",
     impact: (n: number, date: string) =>
       plural(n, `1 operador se queda sin tarifa desde ${date}.`, `${n} operadores se quedan sin tarifa desde ${date}.`),
+    impactAlert: (active: number, scheduled: number) => {
+      const parts: string[] = [];
+      if (active > 0) parts.push(plural(active, "1 operador", `${active} operadores`));
+      if (scheduled > 0) parts.push(plural(scheduled, "1 programado", `${scheduled} programados`));
+      const who = parts.join(" y ");
+      return `${who} se quedan sin tarifa desde hoy`;
+    },
+    impactAlertBody:
+      "Una tarifa desactivada no calcula pagos, tampoco los periodos que aún no se pagan. Sus pagos quedarían en «Requieren atención» hasta que les cambies la tarifa.",
     scheduled: (n: number) =>
       plural(n, "Además, 1 asignación programada no empezará.", `Además, ${n} asignaciones programadas no empezarán.`),
     since: (date: string) => `desde ${date}`,
     recommended: "Cambiarles la tarifa primero",
+    recommendedHint:
+      "Eliges la tarifa nueva; la desactivas cuando ya nadie la use.",
     confirm: "Desactivar de todos modos",
+    confirmHint: "Los pagos ya hechos no cambian. Puedes activarla de nuevo después.",
     confirmPlain: "Desactivar",
+    chooseNew: "Elegir tarifa nueva",
     pending: "Desactivando…",
     cancel: "Cancelar",
     today: "hoy",
@@ -205,17 +219,64 @@ export const tariffCopy = {
       inactive: "Inactiva",
       superseded: "Reemplazada",
     },
-    assign: "Asignar operadores",
+    assign: "Asignar a operadores",
     activate: "Activar",
     edit: "Editar",
     view: "Ver configuración",
+    viewFullConfig: "Ver configuración completa",
     formula: "Cómo paga",
-    operators: "Operadores que la usan",
+    operators: "Operadores",
     operatorsEmpty: "Nadie la usa hoy.",
+    operatorsCurrent: "Actuales",
+    operatorsPrevious: "Anteriores",
+    operatorsColName: "Nombre",
+    operatorsColSince: "Con esta tarifa",
+    operatorsColNextChange: "Próximo cambio",
+    operatorsColNextPay: "Próximo pago",
+    operatorsColStatus: "Estado",
+    operatorsColAction: "Acción",
     operatorSince: (date: string) => `desde ${date}`,
     operatorUntil: (date: string) => `hasta ${date}`,
-    changeTariff: "Cambiar de tarifa",
+    nextChangeTo: (name: string, version: number, date: string) =>
+      `pasa a ${name} v${version} · ${date}`,
+    nextChangeUntil: (date: string) => `hasta el ${date}`,
+    nextChangeStarts: (date: string) => `empieza el ${date}`,
+    nextChangeEmpty: "—",
+    nextPayEmpty: "—",
+    viewScheduled: "Ver cambio",
+    noAssignCandidates:
+      "No hay operadores sin tarifa. Elige a quién asignar desde Operadores.",
+    changeTariff: "Cambiar tarifa",
+    changeTariffMany: "Cambiar tarifa a varios",
     versions: "Versiones",
+    versionsHint:
+      "Una versión usada en pagos no se edita: tus cambios se guardan como versión nueva y nadie se cambia solo.",
+    versionsReviewActivate: "Revisar y activar",
+    versionsView: "Ver",
+    versionsYouAreHere: "estás viendo esta",
+    versionsInUse: (n: number) => plural(n, "1 en uso", `${n} en uso`),
+    versionsScheduled: (n: number) => plural(n, "1 programado", `${n} programados`),
+    versionsStillOn: (n: number) =>
+      plural(n, "1 sigue con ella", `${n} siguen con ella`),
+    versionsUsedIn: (n: number) => plural(n, "se usó en 1 pago", `se usó en ${n} pagos`),
+    versionsActiveSince: (date: string) => `Activa desde el ${date}`,
+    versionsSupersededOn: (date: string) => `Reemplazada el ${date}`,
+    versionsStillPays: "sigue pagando a quien la tenga",
+    activity: "Actividad",
+    activityEmpty: "Sin actividad registrada.",
+    activityViewAll: "Ver todo",
+    supersededBannerTitle: (activeVersion: number, date: string | null) =>
+      date
+        ? `La v${activeVersion} reemplazó a esta versión el ${date}`
+        : `La v${activeVersion} reemplazó a esta versión`,
+    supersededMigrate: (n: number, version: number) =>
+      plural(n, `Pasar al 1 a la v${version}`, `Pasar a los ${n} a la v${version}`),
+    supersededMigrateBody: (n: number, version: number) =>
+      plural(
+        n,
+        `1 operador sigue cobrando con esta versión. No se cambia solo: pásalo cuando quieras y empieza la v${version} en su periodo sin pagar.`,
+        `${n} operadores siguen cobrando con esta versión. No se cambian solos: pásalos cuando quieras y cada uno empieza la v${version} en su periodo sin pagar.`,
+      ),
     timeline: {
       title: "Tarifas en el tiempo",
       empty: "Sin tarifas en estas semanas",

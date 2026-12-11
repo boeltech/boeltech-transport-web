@@ -38,6 +38,7 @@ import {
   useCreateCompensationTemplateVersion,
   useDeactivateCompensationTemplate,
   useDeleteCompensationTemplate,
+  useTemplateAssignments,
 } from "../../application/hooks";
 import { compensationTemplateBuildPath } from "../../application/compensationRoutes";
 import type {
@@ -49,7 +50,11 @@ import { getCompensationLifecycleErrorMessage } from "../utils/compensationLifec
 import { getTemplateUsageStatus } from "../utils/getTemplateCompleteness";
 import { getTemplateDisplayStatus } from "../utils/getTemplateDisplayStatus";
 import { templateDeleteBlockedText } from "../utils/templateDeleteBlocked";
+import { getAssignmentDisplayStatus } from "../utils/getAssignmentDisplayStatus";
 import { DeactivateTariffDialog } from "./tariff-change/DeactivateTariffDialog";
+import { getTodayString } from "@shared/utils/dateUtils";
+import { Label } from "@shared/ui/label";
+import { TEMPLATE_OPERATORS_PAGE_SIZE } from "../hooks/useFocusedTemplateAssignment";
 
 const copy = compensationCopy.templateActions;
 const hubCopy = compensationCopy.hub;
@@ -72,6 +77,15 @@ interface CompensationTemplateActionsProps {
   familyActiveVersion?: CompensationTemplateVersionRef | null;
   /** La familia ya tiene un borrador: sin «Crear nueva versión» (PRD D17). */
   familyHasDraft?: boolean;
+  /**
+   * TEC-B F5 · tras activar con «Pasarlos a la vN», abre el Sheet de pase
+   * con los operadores de la versión que queda reemplazada.
+   */
+  onMigrateOperatorsAfterActivate?: (
+    operators: { employeeId: string; fullName: string | null }[],
+    targetTemplateId: string,
+    excludeTemplateId: string,
+  ) => void;
 }
 
 type DialogKind = "activate" | "deactivate" | "createVersion" | "delete" | null;
@@ -102,6 +116,8 @@ function resolveFamilyActiveVersion(
   return template.family ? template.family.activeVersion : undefined;
 }
 
+type ActivatePath = "migrate" | "only";
+
 export function CompensationTemplateActions({
   template,
   onDeleted,
@@ -111,6 +127,7 @@ export function CompensationTemplateActions({
   layout = "table",
   familyActiveVersion,
   familyHasDraft = false,
+  onMigrateOperatorsAfterActivate,
 }: CompensationTemplateActionsProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -126,6 +143,7 @@ export function CompensationTemplateActions({
   const deleteMutation = useDeleteCompensationTemplate();
 
   const [dialog, setDialog] = useState<DialogKind>(null);
+  const [activatePath, setActivatePath] = useState<ActivatePath>("migrate");
 
   const displayStatus = getTemplateDisplayStatus(template);
   const isSuperseded = displayStatus === "superseded";
@@ -152,6 +170,33 @@ export function CompensationTemplateActions({
   const activeVersion = resolveFamilyActiveVersion(template, familyActiveVersion);
   const replacedVersion =
     activeVersion && activeVersion.id !== template.id ? activeVersion.version : null;
+  const previousTemplateId =
+    activeVersion && activeVersion.id !== template.id ? activeVersion.id : null;
+  const previousAssignmentsQuery = useTemplateAssignments({
+    templateId: previousTemplateId ?? "",
+    pageSize: TEMPLATE_OPERATORS_PAGE_SIZE,
+  });
+  const previousOperators = (() => {
+    if (!previousTemplateId) return [] as { employeeId: string; fullName: string | null }[];
+    const today = getTodayString();
+    const seen = new Set<string>();
+    const list: { employeeId: string; fullName: string | null }[] = [];
+    for (const row of previousAssignmentsQuery.data?.data ?? []) {
+      const status = getAssignmentDisplayStatus(row, today);
+      if (status !== "current" && status !== "scheduled") continue;
+      if (seen.has(row.employeeId)) continue;
+      seen.add(row.employeeId);
+      list.push({ employeeId: row.employeeId, fullName: row.employeeFullName ?? null });
+    }
+    return list;
+  })();
+  const previousOperatorCount = previousOperators.length;
+  const showMigrateChoice =
+    Boolean(onMigrateOperatorsAfterActivate) &&
+    !isSuperseded &&
+    previousTemplateId !== null &&
+    previousOperatorCount > 0;
+
   const activateDescription =
     activeVersion === undefined
       ? isSuperseded
@@ -264,7 +309,20 @@ export function CompensationTemplateActions({
     try {
       await activateMutation.mutateAsync({ id: template.id });
       toast({ title: copy.toasts.activateSuccess, variant: "success" });
+      const shouldMigrate =
+        showMigrateChoice &&
+        activatePath === "migrate" &&
+        previousOperators.length > 0 &&
+        previousTemplateId &&
+        onMigrateOperatorsAfterActivate;
       closeDialog();
+      if (shouldMigrate) {
+        onMigrateOperatorsAfterActivate(
+          previousOperators,
+          template.id,
+          previousTemplateId,
+        );
+      }
     } catch (error) {
       resolveError(error, copy.toasts.activateError);
     }
@@ -376,18 +434,63 @@ export function CompensationTemplateActions({
 
       <AlertDialog
         open={dialog === "activate"}
-        onOpenChange={(open) => !open && closeDialog()}
+        onOpenChange={(open) => {
+          if (!open) closeDialog();
+          else setActivatePath("migrate");
+        }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent data-testid="tariff-activate-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {isSuperseded
                 ? copy.activateDialog.reactivateSupersededTitle(template.version)
-                : copy.activateDialog.title}
+                : showMigrateChoice
+                  ? copy.activateDialog.titleNamed(template.name, template.version)
+                  : copy.activateDialog.title}
             </AlertDialogTitle>
             <AlertDialogDescription>{activateDescription}</AlertDialogDescription>
           </AlertDialogHeader>
-          {!isSuperseded && template.version > 1 ? (
+          {showMigrateChoice && replacedVersion !== null ? (
+            <div className="space-y-3" role="radiogroup" aria-label={copy.activateDialog.operatorsQuestion(previousOperatorCount, replacedVersion)}>
+              <Label className="text-sm font-medium">
+                {copy.activateDialog.operatorsQuestion(previousOperatorCount, replacedVersion)}
+              </Label>
+              {(
+                [
+                  ["migrate", copy.activateDialog.migrateOption(template.version), copy.activateDialog.migrateOptionHint],
+                  ["only", copy.activateDialog.activateOnlyOption, copy.activateDialog.activateOnlyHint],
+                ] as const
+              ).map(([value, label, hint]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={activatePath === value}
+                  className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left text-sm ${
+                    activatePath === value
+                      ? "border-primary bg-primary/5"
+                      : "border-border"
+                  }`}
+                  onClick={() => setActivatePath(value)}
+                >
+                  <span
+                    className={`mt-0.5 h-4 w-4 shrink-0 rounded-full border ${
+                      activatePath === value
+                        ? "border-primary border-[5px]"
+                        : "border-muted-foreground"
+                    }`}
+                    aria-hidden
+                  />
+                  <span>
+                    <span className="font-medium">{label}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {hint}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : !isSuperseded && template.version > 1 ? (
             <Alert variant="warning">
               <AlertDescription>{copy.activateDialog.reassignWarning}</AlertDescription>
             </Alert>
@@ -403,7 +506,9 @@ export function CompensationTemplateActions({
             >
               {activateMutation.isPending
                 ? copy.activateDialog.pending
-                : copy.activateDialog.confirm}
+                : showMigrateChoice && activatePath === "migrate"
+                  ? copy.activateDialog.confirmAndReview(previousOperatorCount)
+                  : copy.activateDialog.confirm}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

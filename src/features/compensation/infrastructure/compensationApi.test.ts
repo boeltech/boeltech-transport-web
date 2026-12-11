@@ -171,10 +171,19 @@ describe("compensationApi", () => {
 
     await compensationApi.listTemplates({
       groupBy: "family",
+      scope: "without_operators",
+    });
+    expect(getMock.mock.calls[1]?.[1]?.params).toMatchObject({
+      group_by: "family",
+      scope: "without_operators",
+    });
+
+    await compensationApi.listTemplates({
+      groupBy: "family",
       status: "inactive",
       inactiveReason: "superseded",
     });
-    expect(getMock.mock.calls[1]?.[1]?.params).toMatchObject({
+    expect(getMock.mock.calls[2]?.[1]?.params).toMatchObject({
       group_by: "family",
       status: "inactive",
       inactive_reason: "superseded",

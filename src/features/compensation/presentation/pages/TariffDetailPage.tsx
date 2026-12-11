@@ -1,16 +1,19 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRightLeft, Pencil, Eye, Users } from "lucide-react";
+import { AlertTriangle, Pencil, Eye, Users } from "lucide-react";
 import { DetailPageShell } from "@shared/ui/page-shells";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
+import { DetailAlertCard } from "@shared/ui/data-display";
 import { EmptyState } from "@shared/ui/feedback-states";
+import { Skeleton } from "@shared/ui/skeleton";
 import { usePermissions } from "@shared/permissions";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
-import { getTodayString } from "@shared/utils/dateUtils";
-import { SETTLEMENTS_OPERATORS_PATH } from "@features/settlements/application/settlementsRoutes";
+import { formatDate, formatDateTime, getTodayString } from "@shared/utils/dateUtils";
+import { useOperatorPaymentReadiness } from "@features/settlements/application";
 import {
   useCompensationTemplate,
+  useTemplateActivity,
   useTemplateAssignments,
   useTemplateVersions,
 } from "../../application/hooks";
@@ -20,20 +23,22 @@ import {
   compensationTemplateFichaPath,
 } from "../../application/compensationRoutes";
 import type { CompensationTemplate } from "../../domain/entities";
+import {
+  COMPENSATION_TEMPLATE_EVENT_ACTION_LABELS,
+} from "../../domain/enums";
 import { CompensationTemplateActions } from "../components/CompensationTemplateActions";
 import { TemplateOperatorsPanel } from "../components/TemplateOperatorsPanel";
 import { ChangeTariffSheet } from "../components/tariff-change/ChangeTariffSheet";
-import {
-  TariffOperatorsTimeline,
-  type TariffTimelineOperator,
-} from "../components/tariff-change/TariffOperatorsTimeline";
+import { CompensationTemplateDisplayStatusBadge } from "../config/compensationStatusConfig";
 import { tariffCopy } from "../copy/tariffCopy";
 import { buildPaysHowProse } from "../utils/buildPaysHowProse";
 import { getAssignmentDisplayStatus } from "../utils/getAssignmentDisplayStatus";
 import {
   getTemplateDisplayStatus,
   getTemplateDisplayStatusLabel,
+  pickActiveTemplateVersion,
 } from "../utils/getTemplateDisplayStatus";
+import { formatTariffDay } from "../utils/tariffDates";
 import { TEMPLATE_OPERATORS_PAGE_SIZE } from "../hooks/useFocusedTemplateAssignment";
 
 const copy = tariffCopy.detail;
@@ -46,16 +51,25 @@ const STATUS_TONE = {
   inactive_unknown: "neutral",
 } as const;
 
+type SheetMode =
+  | { kind: "assign" }
+  | { kind: "change"; operators: { employeeId: string; fullName: string | null }[] }
+  | {
+      kind: "pass";
+      operators: { employeeId: string; fullName: string | null }[];
+      destinationId: string;
+      excludeId: string;
+    };
+
 /**
- * Ficha de la tarifa (addendum ADR-0085 F8, PRD D11 · CA-9): qué paga, quién la usa y
- * sus versiones; desde aquí se edita, se asigna o se desactiva.
+ * Ficha de la tarifa (TEC-B F5 · Tar-Ficha): qué paga, quién la usa, versiones y actividad.
  */
 export function TariffDetailPage({ templateId }: { templateId: string }) {
   const { hasPermission } = usePermissions();
   const canUpdate = hasPermission("settlements", "update");
   const templateQuery = useCompensationTemplate(templateId);
   const template = templateQuery.data;
-  const [changeOpen, setChangeOpen] = useState(false);
+  const [sheet, setSheet] = useState<SheetMode | null>(null);
 
   const crumbs = [
     { label: copy.breadcrumbRoot, to: "/finance/operator-payments" },
@@ -90,28 +104,57 @@ export function TariffDetailPage({ templateId }: { templateId: string }) {
           ) : undefined,
           crumbs,
           actions: template ? (
-            <TariffHeaderActions template={template} canUpdate={canUpdate} />
+            <TariffHeaderActions
+              template={template}
+              canUpdate={canUpdate}
+              onAssign={() => setSheet({ kind: "assign" })}
+              onMigrateOperators={(operators, destinationId, excludeId) =>
+                setSheet({
+                  kind: "pass",
+                  operators,
+                  destinationId,
+                  excludeId,
+                })
+              }
+            />
           ) : undefined,
         }}
       >
         {template ? (
           <div className="space-y-6">
-            <TariffFormulaCard template={template} />
+            <TariffSupersededBanner
+              template={template}
+              canUpdate={canUpdate}
+              onPass={(operators, destinationId) =>
+                setSheet({
+                  kind: "pass",
+                  operators,
+                  destinationId,
+                  excludeId: template.id,
+                })
+              }
+            />
+            <div className="grid gap-6 lg:grid-cols-2">
+              <TariffFormulaCard template={template} />
+              <TariffVersionsSection template={template} />
+            </div>
             <TariffOperatorsSection
               template={template}
               canUpdate={canUpdate}
-              onChangeTariff={() => setChangeOpen(true)}
+              onChangeMany={(operators) => setSheet({ kind: "change", operators })}
             />
-            <TariffVersionsSection template={template} />
+            <TariffActivitySection templateId={template.id} />
           </div>
         ) : null}
       </DetailPageShell>
 
-      {template && changeOpen ? (
-        <TariffChangeForOperators
+      {template && sheet ? (
+        <TariffDetailSheet
           template={template}
-          open={changeOpen}
-          onOpenChange={setChangeOpen}
+          sheet={sheet}
+          onOpenChange={(open) => {
+            if (!open) setSheet(null);
+          }}
         />
       ) : null}
     </>
@@ -121,12 +164,26 @@ export function TariffDetailPage({ templateId }: { templateId: string }) {
 function TariffHeaderActions({
   template,
   canUpdate,
+  onAssign,
+  onMigrateOperators,
 }: {
   template: CompensationTemplate;
   canUpdate: boolean;
+  onAssign: () => void;
+  onMigrateOperators: (
+    operators: { employeeId: string; fullName: string | null }[],
+    destinationId: string,
+    excludeId: string,
+  ) => void;
 }) {
   const editable =
     !template.lockedForEdit && (template.status === "draft" || template.status === "active");
+  const showAssign = canUpdate && template.status === "active";
+  const versionsQuery = useTemplateVersions(template.id);
+  const familyActive = pickActiveTemplateVersion(versionsQuery.data);
+  const familyActiveVersion = familyActive
+    ? { id: familyActive.id, version: familyActive.version }
+    : template.family?.activeVersion ?? null;
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="tariff-detail-actions">
       {canUpdate ? (
@@ -141,14 +198,16 @@ function TariffHeaderActions({
           </Link>
         </Button>
       ) : null}
-      {/* Borrador: «Activar» y el menú salen de las acciones de la tarifa. */}
-      <CompensationTemplateActions template={template} navigateOnVersionCreate />
-      {canUpdate && template.status === "active" ? (
-        <Button size="sm" asChild>
-          <Link to={SETTLEMENTS_OPERATORS_PATH} data-testid="tariff-detail-assign-canonical">
-            <Users aria-hidden className="mr-1.5 h-4 w-4" />
-            {copy.assign}
-          </Link>
+      <CompensationTemplateActions
+        template={template}
+        navigateOnVersionCreate
+        familyActiveVersion={familyActiveVersion}
+        onMigrateOperatorsAfterActivate={onMigrateOperators}
+      />
+      {showAssign ? (
+        <Button size="sm" onClick={onAssign} data-testid="tariff-detail-assign-canonical">
+          <Users aria-hidden className="mr-1.5 h-4 w-4" />
+          {copy.assign}
         </Button>
       ) : null}
     </div>
@@ -193,36 +252,76 @@ function TariffFormulaCard({ template }: { template: CompensationTemplate }) {
   );
 }
 
-function TariffOperatorsSection({
+function TariffSupersededBanner({
   template,
   canUpdate,
-  onChangeTariff,
+  onPass,
 }: {
   template: CompensationTemplate;
   canUpdate: boolean;
-  onChangeTariff: () => void;
+  onPass: (
+    operators: { employeeId: string; fullName: string | null }[],
+    destinationId: string,
+  ) => void;
 }) {
-  const hasOperators = template.activeAssignmentsCount + (template.scheduledAssignmentsCount ?? 0) > 0;
-  const { operators } = useTariffOperators(template.id);
+  const isSuperseded = getTemplateDisplayStatus(template) === "superseded";
+  const versionsQuery = useTemplateVersions(template.id, isSuperseded);
+  const active = pickActiveTemplateVersion(versionsQuery.data);
+  const { operators } = useTariffCurrentOperators(template.id, isSuperseded && canUpdate);
+  if (!isSuperseded || !active || active.id === template.id) return null;
+  const count = template.activeAssignmentsCount;
+  if (count <= 0) return null;
+  const date = template.inactivatedAt ? formatTariffDay(template.inactivatedAt) : null;
+  return (
+    <div data-testid="tariff-superseded-banner">
+      <DetailAlertCard
+        severity="info"
+        title={copy.supersededBannerTitle(active.version, date)}
+        action={
+          canUpdate ? (
+            <Button
+              size="sm"
+              onClick={() => onPass(operators, active.id)}
+              disabled={operators.length === 0}
+              data-testid="tariff-superseded-pass"
+            >
+              {copy.supersededMigrate(count, active.version)}
+            </Button>
+          ) : undefined
+        }
+      >
+        <p>{copy.supersededMigrateBody(count, active.version)}</p>
+      </DetailAlertCard>
+    </div>
+  );
+}
+
+function TariffOperatorsSection({
+  template,
+  canUpdate,
+  onChangeMany,
+}: {
+  template: CompensationTemplate;
+  canUpdate: boolean;
+  onChangeMany: (operators: { employeeId: string; fullName: string | null }[]) => void;
+}) {
+  const { operators } = useTariffCurrentOperators(template.id, canUpdate);
   return (
     <section
       className="rounded-lg border border-border bg-card p-5"
       aria-labelledby="tariff-operators-heading"
       data-testid="tariff-operators"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 id="tariff-operators-heading" className="text-base font-semibold">
-          {copy.operators}
-        </h2>
-        {canUpdate && hasOperators ? (
-          <Button variant="outline" size="sm" onClick={onChangeTariff}>
-            <ArrowRightLeft aria-hidden className="mr-1.5 h-4 w-4" />
-            {copy.changeTariff}
-          </Button>
-        ) : null}
-      </div>
-      <TariffOperatorsTimeline operators={operators} templateId={template.id} />
-      <TemplateOperatorsPanel template={template} canUpdate={false} />
+      <TemplateOperatorsPanel
+        template={template}
+        canUpdate={canUpdate}
+        variant="detail"
+        onChangeMany={
+          canUpdate && operators.length > 0
+            ? () => onChangeMany(operators)
+            : undefined
+        }
+      />
     </section>
   );
 }
@@ -230,6 +329,14 @@ function TariffOperatorsSection({
 function TariffVersionsSection({ template }: { template: CompensationTemplate }) {
   const versionsQuery = useTemplateVersions(template.id);
   const versions = versionsQuery.data ?? [];
+  if (versionsQuery.isLoading) {
+    return (
+      <section className="rounded-lg border border-border bg-card p-5" data-testid="tariff-versions">
+        <Skeleton className="mb-3 h-5 w-28" />
+        <Skeleton className="h-16 w-full" />
+      </section>
+    );
+  }
   if (versions.length <= 1) return null;
   return (
     <section
@@ -240,37 +347,144 @@ function TariffVersionsSection({ template }: { template: CompensationTemplate })
       <h2 id="tariff-versions-heading" className="mb-3 text-base font-semibold">
         {copy.versions}
       </h2>
-      <ul className="divide-y divide-border">
+      <ul className="space-y-2">
         {[...versions]
           .sort((a, b) => b.version - a.version)
-          .map((version) => (
-            <li key={version.id} className="flex items-center gap-3 py-2 text-sm">
-              {version.id === template.id ? (
-                <span className="font-medium">{copy.version(version.version)}</span>
-              ) : (
-                <Link
-                  to={compensationTemplateFichaPath(version.id)}
-                  className="font-medium underline-offset-4 hover:underline"
-                >
-                  {copy.version(version.version)}
-                </Link>
-              )}
-              <Badge variant={STATUS_TONE[getTemplateDisplayStatus(version)]} tone="soft">
-                {getTemplateDisplayStatusLabel(version)}
-              </Badge>
-              <span className="ml-auto text-muted-foreground">
-                {tariffCopy.usage.usedBy(version.activeAssignmentsCount)}
-              </span>
-            </li>
-          ))}
+          .map((version) => {
+            const isCurrent = version.id === template.id;
+            const status = getTemplateDisplayStatus(version);
+            const counts = versionUsageLine(version, status);
+            const detail = versionDetailLine(version, status, isCurrent);
+            const href =
+              version.status === "draft"
+                ? compensationTemplateBuildPath(version.id)
+                : compensationTemplateFichaPath(version.id);
+            return (
+              <li
+                key={version.id}
+                className="flex flex-wrap items-center gap-3 rounded-md border border-border px-3 py-2 text-sm"
+                data-testid="tariff-version-row"
+              >
+                <span className="font-semibold tabular-nums">v{version.version}</span>
+                <CompensationTemplateDisplayStatusBadge template={version} />
+                {counts ? <span className="text-muted-foreground">{counts}</span> : null}
+                <span className="ml-auto flex items-center gap-2">
+                  {!isCurrent ? (
+                    <Button type="button" size="sm" variant="link" className="h-auto px-0" asChild>
+                      <Link to={href}>
+                        {version.status === "draft"
+                          ? copy.versionsReviewActivate
+                          : copy.versionsView}
+                      </Link>
+                    </Button>
+                  ) : null}
+                </span>
+                {detail ? (
+                  <p className="basis-full text-xs text-muted-foreground">{detail}</p>
+                ) : null}
+              </li>
+            );
+          })}
       </ul>
+      <p className="mt-3 text-xs text-muted-foreground">{copy.versionsHint}</p>
     </section>
   );
 }
 
-/** Operadores vigentes o programados de esta tarifa, una vez cada uno. */
-function useTariffOperators(templateId: string): {
-  operators: TariffTimelineOperator[];
+function versionUsageLine(
+  version: CompensationTemplate,
+  status: ReturnType<typeof getTemplateDisplayStatus>,
+): string | null {
+  const current = version.activeAssignmentsCount;
+  const scheduled = version.scheduledAssignmentsCount ?? 0;
+  if (status === "superseded" && current > 0) return copy.versionsStillOn(current);
+  if (status === "active" || status === "draft") {
+    const parts: string[] = [];
+    if (current > 0) parts.push(copy.versionsInUse(current));
+    if (scheduled > 0) parts.push(copy.versionsScheduled(scheduled));
+    return parts.length > 0 ? parts.join(" · ") : null;
+  }
+  return null;
+}
+
+function versionDetailLine(
+  version: CompensationTemplate,
+  status: ReturnType<typeof getTemplateDisplayStatus>,
+  isCurrent: boolean,
+): string | null {
+  const parts: string[] = [];
+  if (status === "superseded" && version.inactivatedAt) {
+    parts.push(copy.versionsSupersededOn(formatTariffDay(version.inactivatedAt)));
+  }
+  if (version.settlementsCount !== undefined && version.settlementsCount > 0) {
+    parts.push(copy.versionsUsedIn(version.settlementsCount));
+  }
+  if (status === "superseded") parts.push(copy.versionsStillPays);
+  if (isCurrent) parts.push(copy.versionsYouAreHere);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+function TariffActivitySection({ templateId }: { templateId: string }) {
+  const { data: activity, isLoading } = useTemplateActivity(templateId, { pageSize: 8 });
+  return (
+    <section
+      className="rounded-lg border border-border bg-card p-5"
+      aria-labelledby="tariff-activity-heading"
+      data-testid="tariff-activity"
+    >
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 id="tariff-activity-heading" className="text-base font-semibold">
+          {copy.activity}
+        </h2>
+      </div>
+      {isLoading ? (
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+        </div>
+      ) : !activity?.data.length ? (
+        <p className="text-sm text-muted-foreground">{copy.activityEmpty}</p>
+      ) : (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {activity.data.map((event) => {
+            const who = [event.actorFirstName, event.actorLastName].filter(Boolean).join(" ").trim();
+            const actor = who || event.actorEmail || null;
+            return (
+              <li key={event.id} className="grid grid-cols-[3.5rem_1fr] gap-2 text-sm">
+                <span className="text-xs text-muted-foreground">
+                  {formatDate(event.createdAt)}
+                </span>
+                <span>
+                  {COMPENSATION_TEMPLATE_EVENT_ACTION_LABELS[event.action] ?? event.action}
+                  {actor ? (
+                    <span className="text-muted-foreground">
+                      {" · "}
+                      {actor}
+                      {" · "}
+                      {formatDateTime(event.createdAt)}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">
+                      {" · "}
+                      {formatDateTime(event.createdAt)}
+                    </span>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Operadores actuales o programados de esta tarifa, una vez cada uno. */
+function useTariffCurrentOperators(
+  templateId: string,
+  enabled = true,
+): {
+  operators: { employeeId: string; fullName: string | null }[];
   isLoading: boolean;
 } {
   const today = getTodayString();
@@ -279,8 +493,9 @@ function useTariffOperators(templateId: string): {
     pageSize: TEMPLATE_OPERATORS_PAGE_SIZE,
   });
   const operators = useMemo(() => {
+    if (!enabled) return [];
     const seen = new Set<string>();
-    const list: TariffTimelineOperator[] = [];
+    const list: { employeeId: string; fullName: string | null }[] = [];
     for (const row of assignmentsQuery.data?.data ?? []) {
       const status = getAssignmentDisplayStatus(row, today);
       if (status !== "current" && status !== "scheduled") continue;
@@ -289,28 +504,75 @@ function useTariffOperators(templateId: string): {
       list.push({ employeeId: row.employeeId, fullName: row.employeeFullName ?? null });
     }
     return list;
-  }, [assignmentsQuery.data, today]);
+  }, [assignmentsQuery.data, enabled, today]);
   return { operators, isLoading: assignmentsQuery.isLoading };
 }
 
-/** «Cambiar de tarifa» para los operadores de esta tarifa. */
-function TariffChangeForOperators({
+function TariffDetailSheet({
   template,
-  open,
+  sheet,
   onOpenChange,
 }: {
   template: CompensationTemplate;
-  open: boolean;
+  sheet: SheetMode;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { operators, isLoading } = useTariffOperators(template.id);
-  if (isLoading) return null;
+  const noTemplateQuery = useOperatorPaymentReadiness({
+    attention: "all",
+    status: "no_template",
+    page: 1,
+    pageSize: 50,
+    enabled: sheet.kind === "assign",
+  });
+
+  if (sheet.kind === "assign") {
+    if (noTemplateQuery.isLoading) return null;
+    const operators = (noTemplateQuery.data?.data ?? []).map((row) => ({
+      employeeId: row.employeeId,
+      fullName: row.fullName,
+    }));
+    if (operators.length === 0) {
+      return (
+        <ChangeTariffSheet
+          open
+          onOpenChange={onOpenChange}
+          operators={[]}
+          initialTemplateId={template.id}
+          mode="assign"
+        />
+      );
+    }
+    return (
+      <ChangeTariffSheet
+        open
+        onOpenChange={onOpenChange}
+        operators={operators}
+        initialTemplateId={template.id}
+        mode="assign"
+      />
+    );
+  }
+
+  if (sheet.kind === "pass") {
+    return (
+      <ChangeTariffSheet
+        open
+        onOpenChange={onOpenChange}
+        operators={sheet.operators}
+        excludeTemplateId={sheet.excludeId}
+        initialTemplateId={sheet.destinationId}
+        mode="change"
+      />
+    );
+  }
+
   return (
     <ChangeTariffSheet
-      open={open}
+      open
       onOpenChange={onOpenChange}
-      operators={operators}
+      operators={sheet.operators}
       excludeTemplateId={template.id}
+      mode="change"
     />
   );
 }

@@ -44,7 +44,7 @@ export const COMPENSATION_ACTIVE_STATUS_CONFIG: Record<
   active: createStatusConfig("success", {
     label: copy.active,
     icon: CheckCircle2,
-    description: "Vigente en pagos",
+    description: "En uso en pagos",
     tone: "soft",
   }),
   inactive: createStatusConfig("neutral", {

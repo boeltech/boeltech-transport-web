@@ -22,6 +22,7 @@ vi.mock("../../application/hooks", () => ({
     mutateAsync: vi.fn(),
     isPending: false,
   }),
+  useTemplateAssignments: () => ({ data: { data: [] }, isLoading: false }),
 }));
 
 vi.mock("@shared/permissions", () => ({

@@ -861,6 +861,61 @@ describe("compensation mappers", () => {
       expect(mapAssignmentFromApi(rawCamel).assignedByName).toBeNull();
     });
 
+    it("TEC-B F5: mapea next_change y next_pay_date (null / objeto / ausente)", () => {
+      expect(mapAssignment(rawSnake).nextChange).toBeUndefined();
+      expect(mapAssignment(rawSnake).nextPayDate).toBeUndefined();
+
+      expect(
+        mapAssignment({
+          ...rawSnake,
+          next_change: null,
+          next_pay_date: null,
+        }),
+      ).toMatchObject({ nextChange: null, nextPayDate: null });
+
+      expect(
+        mapAssignment({
+          ...rawSnake,
+          next_change: {
+            assignment_id: "asg-next",
+            template_name: "Local estándar",
+            template_version: "3",
+            effective_from: "2027-01-04T00:00:00.000Z",
+          },
+          next_pay_date: "2026-12-14",
+        }),
+      ).toMatchObject({
+        nextChange: {
+          assignmentId: "asg-next",
+          templateName: "Local estándar",
+          templateVersion: 3,
+          effectiveFrom: "2027-01-04",
+        },
+        nextPayDate: "2026-12-14",
+      });
+
+      expect(
+        mapAssignmentFromApi({
+          ...rawCamel,
+          nextChange: {
+            assignmentId: "asg-next",
+            templateName: "Local estándar",
+            templateVersion: 3,
+            effectiveFrom: "2027-01-04",
+          },
+          nextPayDate: "2026-12-14",
+        }),
+      ).toMatchObject({
+        nextChange: {
+          assignmentId: "asg-next",
+          templateName: "Local estándar",
+          templateVersion: 3,
+          effectiveFrom: "2027-01-04",
+        },
+        nextPayDate: "2026-12-14",
+      });
+    });
+
     it("CA-U4: mapea fila de pago de una asignación", () => {
       expect(
         mapAssignmentSettlementUsage({

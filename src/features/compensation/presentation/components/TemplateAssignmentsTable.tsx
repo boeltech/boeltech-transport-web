@@ -1,9 +1,8 @@
 /**
  * TemplateAssignmentsTable — operadores asignados a una tarifa (`EntityListTable`).
  *
- * [expand?] · Operador · Vigencia (stacked) · Estado · Acciones.
- * density compact · framed false. Empty = EmptyState del detalle (host no aporta).
- * Foco D20 vía `data-focused` + querySelector (sin ref en EntityListTable).
+ * sheet: [expand?] · Operador · Vigencia (stacked) · Estado
+ * detail (Tar-Ficha): Nombre · Con esta tarifa · Próximo cambio · Próximo pago · Estado · Acción
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,14 +19,17 @@ import {
 import { formatDate, getTodayString } from "@shared/utils/dateUtils";
 import type { TemplateAssignment, TemplateFixedAllowance } from "../../domain/entities";
 import { compensationCopy } from "../copy/compensationCopy";
+import { tariffCopy } from "../copy/tariffCopy";
 import { AssignmentDisplayStatusBadge } from "../config/compensationStatusConfig";
 import {
   type AssignmentDisplayStatus,
   getAssignmentDisplayStatus,
 } from "../utils/getAssignmentDisplayStatus";
+import { formatTariffDay } from "../utils/tariffDates";
 import { FixedAllowanceOverridePanel } from "./FixedAllowanceOverridePanel";
 
 const copy = compensationCopy.assignments;
+const detailCopy = tariffCopy.detail;
 const TABLE_ARIA_LABEL = "Operadores asignados a la tarifa de pago";
 
 const STATUS_ORDER: Record<AssignmentDisplayStatus, number> = {
@@ -60,6 +62,50 @@ function operatorLabel(assignment: TemplateAssignment): string {
   return assignment.employeeFullName ?? assignment.employeeId.slice(0, 8);
 }
 
+function nextChangeCell(assignment: TemplateAssignment, status: AssignmentDisplayStatus) {
+  if (assignment.nextChange) {
+    const change = assignment.nextChange;
+    const when =
+      status === "scheduled"
+        ? detailCopy.nextChangeStarts(formatTariffDay(change.effectiveFrom))
+        : detailCopy.nextChangeUntil(formatTariffDay(change.effectiveFrom));
+    return (
+      <div className="min-w-0">
+        <div className="text-sm">{when}</div>
+        <div className="truncate text-xs text-muted-foreground">
+          {`${change.templateName} v${change.templateVersion}`}
+        </div>
+      </div>
+    );
+  }
+  if (status === "current" && assignment.effectiveTo) {
+    return (
+      <span className="text-sm text-muted-foreground">
+        {detailCopy.nextChangeUntil(formatTariffDay(assignment.effectiveTo))}
+      </span>
+    );
+  }
+  if (status === "scheduled") {
+    return (
+      <span className="text-sm text-muted-foreground">
+        {detailCopy.nextChangeStarts(formatTariffDay(assignment.effectiveFrom))}
+      </span>
+    );
+  }
+  return <span className="text-muted-foreground">{detailCopy.nextChangeEmpty}</span>;
+}
+
+function nextPayCell(assignment: TemplateAssignment) {
+  if (assignment.nextPayDate) {
+    return (
+      <span className="whitespace-nowrap text-sm">
+        {formatTariffDay(assignment.nextPayDate)}
+      </span>
+    );
+  }
+  return <span className="text-muted-foreground">{detailCopy.nextPayEmpty}</span>;
+}
+
 interface TemplateAssignmentsTableProps {
   assignments: TemplateAssignment[];
   fixedAllowances?: TemplateFixedAllowance[];
@@ -69,6 +115,10 @@ interface TemplateAssignmentsTableProps {
   /** Período del corte (deep-link desde Pagos); precarga el panel de suspensión. */
   paymentPeriodStart?: string;
   paymentPeriodEnd?: string;
+  /** `detail` = columnas Tar-Ficha. */
+  variant?: "sheet" | "detail";
+  canUpdate?: boolean;
+  onChangeTariff?: (assignment: TemplateAssignment) => void;
 }
 
 /** PRD D20: lleva la fila a la vista y deja el foco en ella (mutación solo vía ChangeTariffSheet). */
@@ -77,7 +127,7 @@ function focusFocusedRow(row: HTMLElement) {
   row.focus();
 }
 
-function buildColumns(
+function buildSheetColumns(
   showOverrides: boolean,
   expandedId: string | null,
   setExpandedId: (id: string | null) => void,
@@ -100,9 +150,7 @@ function buildColumns(
             className="h-7 w-7"
             aria-expanded={isExpanded}
             aria-label={isExpanded ? copy.collapseRow : copy.expandRow}
-            onClick={() =>
-              setExpandedId(isExpanded ? null : assignment.id)
-            }
+            onClick={() => setExpandedId(isExpanded ? null : assignment.id)}
           >
             {isExpanded ? (
               <ChevronDown className="h-4 w-4" />
@@ -157,6 +205,84 @@ function buildColumns(
   return columns;
 }
 
+function buildDetailColumns(
+  canUpdate: boolean,
+  onChangeTariff?: (assignment: TemplateAssignment) => void,
+): EntityListColumnDef<AssignmentRow>[] {
+  const columns: EntityListColumnDef<AssignmentRow>[] = [
+    {
+      id: "name",
+      header: detailCopy.operatorsColName,
+      kind: "text",
+      className: "min-w-0",
+      accessor: ({ assignment }) => {
+        const name = operatorLabel(assignment);
+        return (
+          <span className="block truncate font-medium" title={name}>
+            {name}
+          </span>
+        );
+      },
+    },
+    {
+      id: "since",
+      header: detailCopy.operatorsColSince,
+      kind: "text",
+      className: "whitespace-nowrap",
+      accessor: ({ assignment }) => (
+        <span className="text-sm">
+          {detailCopy.operatorSince(formatTariffDay(assignment.effectiveFrom))}
+        </span>
+      ),
+    },
+    {
+      id: "nextChange",
+      header: detailCopy.operatorsColNextChange,
+      kind: "text",
+      className: "min-w-[10rem]",
+      accessor: ({ assignment, status }) => nextChangeCell(assignment, status),
+    },
+    {
+      id: "nextPay",
+      header: detailCopy.operatorsColNextPay,
+      kind: "text",
+      className: "whitespace-nowrap",
+      accessor: ({ assignment }) => nextPayCell(assignment),
+    },
+    {
+      id: "status",
+      header: detailCopy.operatorsColStatus,
+      kind: "status",
+      className: "whitespace-nowrap",
+      accessor: ({ assignment, status }) => (
+        <AssignmentDisplayStatusBadge assignment={assignment} status={status} />
+      ),
+    },
+  ];
+
+  if (canUpdate && onChangeTariff) {
+    columns.push({
+      id: "action",
+      header: detailCopy.operatorsColAction,
+      kind: "actions",
+      className: "w-36 text-right",
+      accessor: ({ assignment, status }) => (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-8"
+          onClick={() => onChangeTariff(assignment)}
+        >
+          {status === "scheduled" ? detailCopy.viewScheduled : detailCopy.changeTariff}
+        </Button>
+      ),
+    });
+  }
+
+  return columns;
+}
+
 export function TemplateAssignmentsTable({
   assignments,
   fixedAllowances = [],
@@ -164,18 +290,23 @@ export function TemplateAssignmentsTable({
   focusedAssignmentId,
   paymentPeriodStart,
   paymentPeriodEnd,
+  variant = "sheet",
+  canUpdate = false,
+  onChangeTariff,
 }: TemplateAssignmentsTableProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showDeactivated, setShowDeactivated] = useState(false);
   const [openedForFocusId, setOpenedForFocusId] = useState<string | null>(null);
-  const showOverrides = fixedAllowances.length > 0;
+  const isDetail = variant === "detail";
+  const showOverrides = !isDetail && fixedAllowances.length > 0;
   const rows = useMemo(
     () => sortByDisplayStatus(assignments, getTodayString()),
     [assignments],
   );
   const deactivatedCount = rows.filter(({ status }) => status === "deactivated").length;
   /** PRD D6: solo se colapsa si conviven desactivadas con otros estados. */
-  const canCollapseDeactivated = deactivatedCount > 0 && deactivatedCount < rows.length;
+  const canCollapseDeactivated =
+    !isDetail && deactivatedCount > 0 && deactivatedCount < rows.length;
 
   // Se abre durante el render (no en un efecto) para que la fila exista cuando corra el foco D20.
   const focusTargetsDeactivated = rows.some(
@@ -222,7 +353,10 @@ export function TemplateAssignmentsTable({
     );
   }
 
-  const colSpan = showOverrides ? 4 : 3;
+  const columns = isDetail
+    ? buildDetailColumns(canUpdate, onChangeTariff)
+    : buildSheetColumns(showOverrides, expandedId, setExpandedId);
+  const colSpan = columns.length;
 
   return (
     <div className="space-y-2">
@@ -230,7 +364,7 @@ export function TemplateAssignmentsTable({
         framed={false}
         className="rounded-md border"
         density="compact"
-        columns={buildColumns(showOverrides, expandedId, setExpandedId)}
+        columns={columns}
         rows={visibleRows}
         getRowId={(row) => row.assignment.id}
         isLoading={Boolean(isLoading)}

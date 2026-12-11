@@ -26,6 +26,7 @@ vi.mock("../../application/hooks", () => ({
   useActivateCompensationTemplate: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeactivateCompensationTemplate: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCreateCompensationTemplateVersion: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useTemplateAssignments: () => ({ data: { data: [] }, isLoading: false }),
 }));
 
 vi.mock("@shared/permissions", () => ({

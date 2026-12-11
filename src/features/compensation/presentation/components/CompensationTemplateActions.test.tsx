@@ -38,6 +38,10 @@ vi.mock("../../application/hooks", () => ({
     mutateAsync: mockCreateVersionMutateAsync,
     isPending: false,
   }),
+  useTemplateAssignments: () => ({
+    data: { data: [] },
+    isLoading: false,
+  }),
 }));
 
 const mockRole = vi.fn(() => "admin" as string | null);

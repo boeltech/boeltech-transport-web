@@ -135,7 +135,7 @@ export interface TemplateDeactivationImpactAssignment {
 export interface TemplateDeactivationImpact {
   templateId: string;
   on: string;
-  /** Vigentes en `on`. */
+  /** En uso en `on`. */
   active: TemplateDeactivationImpactAssignment[];
   /** Activas que empiezan después de `on`. */
   scheduled: TemplateDeactivationImpactAssignment[];
@@ -152,7 +152,7 @@ export interface CompensationTemplateFamilySummary {
   activeVersion: CompensationTemplateVersionRef | null;
   /** Borrador de mayor versión de la familia, sin contar la fila. */
   draftVersion: CompensationTemplateVersionRef | null;
-  /** Vigentes hoy (CDMX) en las otras versiones reemplazadas de la familia. */
+  /** En uso hoy (CDMX) en las otras versiones reemplazadas de la familia. */
   supersededActiveAssignmentsCount: number;
   /** Programadas (empiezan después de hoy) en las otras versiones reemplazadas. */
   supersededScheduledAssignmentsCount: number;
@@ -165,8 +165,12 @@ export interface CompensationTemplateListQuery {
   isActive?: boolean;
   /** Implica `status=inactive`; `manual` incluye las desactivadas sin motivo. */
   inactiveReason?: CompensationTemplateInactiveReason;
-  /** «Vigentes»: activas, borradores y reemplazadas con operadores vigentes o programados. */
-  scope?: "current";
+  /**
+   * Filtro de lista (TEC-B F5 · Tar-Lista):
+   * - `current` = En uso (activas/reemplazadas con operadores hoy o programados)
+   * - `without_operators` = Sin operadores (ninguna asignación vigente ni programada)
+   */
+  scope?: "current" | "without_operators";
   /** Una fila por familia; la paginación cuenta familias. */
   groupBy?: "family";
   page?: number;
@@ -184,6 +188,14 @@ export interface CompensationTemplateEvent {
   action: CompensationTemplateEventAction;
   payload: Record<string, unknown>;
   createdAt: string;
+}
+
+/** Próximo cambio programado en asignación de ficha (TEC-B F5; shape alineado a C4). */
+export interface AssignmentNextChange {
+  readonly assignmentId: string;
+  readonly templateName: string;
+  readonly templateVersion: number;
+  readonly effectiveFrom: string;
 }
 
 export interface TemplateAssignment {
@@ -212,6 +224,16 @@ export interface TemplateAssignment {
    * Invariante API: `> 0` ⇔ `isUsedInSettlement`.
    */
   settlementsCount?: number;
+  /**
+   * TEC-B F5 · columna «Próximo cambio» en ficha.
+   * `null` = sin cambio programado; `undefined` = API aún no envía el campo.
+   */
+  nextChange?: AssignmentNextChange | null;
+  /**
+   * TEC-B F5 · columna «Próximo pago» (`YYYY-MM-DD`).
+   * `null` = asignación no vigente hoy o sin día; `undefined` = API aún no envía el campo.
+   */
+  nextPayDate?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
