@@ -186,6 +186,7 @@ const UserMenu = memo(function UserMenu({ user, onLogout }: UserMenuProps) {
             variant="ghost"
             className="flex h-8 items-center gap-1.5 px-1.5"
             data-header-user-menu
+            data-testid="header-user-menu"
           >
             {/* Avatar */}
             <div className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
@@ -239,6 +240,7 @@ const UserMenu = memo(function UserMenu({ user, onLogout }: UserMenuProps) {
           {/* Logout */}
           <DropdownMenuItem
             className="text-destructive focus:text-destructive"
+            data-testid="header-logout"
             onClick={onLogout}
           >
             <LogOut className="mr-2 h-4 w-4" />

@@ -290,6 +290,7 @@ const LoginPage = () => {
         <form
           onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
           className="auth-funnel-login-form"
+          data-testid="login-form"
         >
           <div className="space-y-2">
             <Label htmlFor="subdomain">{copy.fields.subdomain}</Label>
@@ -301,6 +302,7 @@ const LoginPage = () => {
                 placeholder={copy.fields.subdomainPlaceholder}
                 autoComplete="organization"
                 className="pl-10"
+                data-testid="login-subdomain"
                 {...register("subdomain")}
                 {...getRegisterFieldErrorProps(
                   "subdomain",
@@ -326,6 +328,7 @@ const LoginPage = () => {
               type="email"
               placeholder={copy.fields.emailPlaceholder}
               autoComplete="email"
+              data-testid="login-email"
               {...register("email")}
               {...getRegisterFieldErrorProps("email", errors.email?.message)}
             />
@@ -349,6 +352,7 @@ const LoginPage = () => {
                 placeholder={copy.fields.passwordPlaceholder}
                 autoComplete="current-password"
                 className="pr-10"
+                data-testid="login-password"
                 {...register("password")}
                 {...getRegisterFieldErrorProps(
                   "password",
@@ -387,6 +391,7 @@ const LoginPage = () => {
             size="lg"
             disabled={isSubmitting}
             isLoading={isSubmitting}
+            data-testid="login-submit"
           >
             {!isSubmitting && <LogIn className="mr-2 h-4 w-4" />}
             {isSubmitting ? copy.submitting : copy.submit}
