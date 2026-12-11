@@ -76,12 +76,15 @@ function PendingSendBar({
 export interface FinanceDispatchPendingPanelProps {
   requestSend: (selected: DispatchDocumentItem[]) => void;
   onPendingTotalChange?: (total: number) => void;
+  /** P2-14 — fallidos visibles (solo si caben en una página). */
+  onPendingFailedChange?: (failed: number) => void;
   selectionResetKey?: number;
 }
 
 export function FinanceDispatchPendingPanel({
   requestSend,
   onPendingTotalChange,
+  onPendingFailedChange,
   selectionResetKey = 0,
 }: FinanceDispatchPendingPanelProps) {
   const { hasPermission } = usePermissions();
@@ -126,6 +129,18 @@ export function FinanceDispatchPendingPanel({
   useEffect(() => {
     onPendingTotalChange?.(pendingTotal);
   }, [onPendingTotalChange, pendingTotal]);
+
+  useEffect(() => {
+    if (!onPendingFailedChange) return;
+    const totalPages = pagination?.totalPages ?? 1;
+    if (totalPages > 1) {
+      onPendingFailedChange(0);
+      return;
+    }
+    onPendingFailedChange(
+      documents.filter((doc) => Boolean(doc.lastDispatchError)).length,
+    );
+  }, [documents, onPendingFailedChange, pagination?.totalPages]);
 
   const selectedDocuments = useMemo(
     () =>

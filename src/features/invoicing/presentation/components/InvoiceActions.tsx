@@ -1313,6 +1313,7 @@ export function InvoiceActions({
               billingSchemeName: null,
               nextCutAt: null,
               lastDispatchError: null,
+              lastDispatch: null,
             } satisfies DispatchDocumentItem,
           ]}
           onBatchComplete={() => {

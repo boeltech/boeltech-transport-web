@@ -1,11 +1,11 @@
 /**
  * FinanceDispatchRunsTable — Correo del periodo (`EntityListTable`).
  *
- * Periodo · Esquema · Origen · Estado · Creada · Acciones.
+ * A1-18: Periodo · Frecuencia · Origen · Documentos · Estado · acción por fila.
  * Empty → null (FinanceDispatchPeriodPage / ListPageShell). `framed={false}`.
- * Fechas con `formatDate`. Sin sort API nuevo.
  */
 
+import { Button } from "@shared/ui/button";
 import {
   EntityListTable,
   type EntityListColumnDef,
@@ -14,8 +14,9 @@ import type { BillingDispatchRunListItem } from "../../domain/billingDispatchRun
 import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
 import { DispatchRunStatusBadge } from "./DispatchRunStatusBadge";
 import { formatDispatchPeriodListLabel } from "../utils/formatDispatchPeriod";
+import { formatDispatchRunDocuments } from "../utils/formatDispatchRunDocuments";
+import { resolveDispatchRunRowAction } from "../utils/resolveDispatchRunRowAction";
 import { DispatchRunOriginBadge } from "./DispatchRunOriginBadge";
-import { DispatchRunActions } from "./DispatchRunActions";
 
 const copy = dispatchRunsCopy.tab;
 const PAGE_SIZE = 20;
@@ -52,6 +53,13 @@ function buildColumns(
       accessor: (run) => <DispatchRunOriginBadge origin={run.origin} />,
     },
     {
+      id: "documents",
+      header: copy.table.documents,
+      kind: "text",
+      className: "text-sm",
+      accessor: (run) => formatDispatchRunDocuments(run.documents),
+    },
+    {
       id: "status",
       header: copy.table.status,
       kind: "status",
@@ -60,24 +68,24 @@ function buildColumns(
       ),
     },
     {
-      id: "createdAt",
-      header: copy.table.createdAt,
-      kind: "date",
-      accessor: (run) => run.createdAt,
-    },
-    {
       id: "actions",
       header: "",
       kind: "actions",
-      accessor: (run) => (
-        <DispatchRunActions
-          variant="dropdown"
-          runId={run.id}
-          status={run.status}
-          periodLabel={formatDispatchPeriodListLabel(run)}
-          onView={onView}
-        />
-      ),
+      accessor: (run) => {
+        const action = resolveDispatchRunRowAction(run);
+        return (
+          <span data-no-row-nav="" onClick={(e) => e.stopPropagation()}>
+            <Button
+              type="button"
+              size="sm"
+              variant={action.variant}
+              onClick={() => onView(run.id)}
+            >
+              {action.label}
+            </Button>
+          </span>
+        );
+      },
     },
   ];
 }

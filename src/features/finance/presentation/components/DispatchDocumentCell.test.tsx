@@ -25,6 +25,7 @@ function buildDoc(
     billingSchemeName: null,
     nextCutAt: null,
     lastDispatchError: null,
+              lastDispatch: null,
     ...overrides,
   };
 }

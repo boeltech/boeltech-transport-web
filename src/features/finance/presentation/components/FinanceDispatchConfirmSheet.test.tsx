@@ -65,6 +65,7 @@ function buildDocument(
     billingSchemeName: null,
     nextCutAt: null,
     lastDispatchError: null,
+              lastDispatch: null,
     ...overrides,
   };
 }
@@ -248,7 +249,10 @@ describe("FinanceDispatchConfirmSheet", () => {
 
     renderSheet(documents);
 
-    expect(screen.getByText(copy.linkHint)).toBeInTheDocument();
+    expect(screen.getByText(copy.combinedNotice.title)).toBeInTheDocument();
+    expect(
+      screen.getByText(copy.combinedNotice.send[0]!),
+    ).toBeInTheDocument();
     expect(
       screen.queryByText(/más de 4 facturas/i),
     ).not.toBeInTheDocument();
@@ -468,7 +472,10 @@ describe("FinanceDispatchConfirmSheet", () => {
     expect(
       screen.getByRole("heading", { name: copy.titleResend }),
     ).toBeInTheDocument();
-    expect(screen.getByText(copy.resendWarning)).toBeInTheDocument();
+    expect(screen.getByText(copy.combinedNotice.title)).toBeInTheDocument();
+    expect(
+      screen.getByText(copy.combinedNotice.resend[0]!),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: copy.confirmResend }),
     ).toBeInTheDocument();

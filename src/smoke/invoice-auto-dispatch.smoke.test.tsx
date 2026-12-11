@@ -387,6 +387,8 @@ describe("invoice auto-dispatch workflow smoke (ADR-0083)", () => {
         inclusiveEnd: "2026-08-07",
         cutDate: "2026-08-08",
         windowHours: null,
+        documents: { invoices: 2, reps: 0, clients: 1 },
+        needsAction: false,
       },
       {
         id: "run-scheduled",
@@ -405,6 +407,8 @@ describe("invoice auto-dispatch workflow smoke (ADR-0083)", () => {
         inclusiveEnd: "2026-08-14",
         cutDate: "2026-08-15",
         windowHours: null,
+        documents: { invoices: 1, reps: 1, clients: 2 },
+        needsAction: false,
       },
     ];
 

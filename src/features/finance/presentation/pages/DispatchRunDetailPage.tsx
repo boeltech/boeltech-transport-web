@@ -54,7 +54,6 @@ import {
   DispatchRunSendResults,
 } from "../components";
 import { DispatchRunStatusBadge } from "../components/DispatchRunStatusBadge";
-import { DispatchRunOriginBadge } from "../components/DispatchRunOriginBadge";
 import { DispatchRunActions } from "../components/DispatchRunActions";
 import { DispatchRunConfirmSheet } from "../components/DispatchRunConfirmSheet";
 import { DispatchRunCutBar } from "../components/DispatchRunCutBar";
@@ -83,6 +82,8 @@ import {
   summarizeReadyToSend,
 } from "../utils/dispatchRunPreviewBuckets";
 import { formatDispatchPeriodCutLabel } from "../utils/formatDispatchPeriodCutLabel";
+import { formatDispatchRunTitle } from "../utils/formatDispatchPeriod";
+import { formatDateTime } from "@shared/utils/dateUtils";
 import {
   buildRecipientOverrides,
   clientsWithZeroSelected,
@@ -418,6 +419,17 @@ export function DispatchRunDetailPage() {
   const periodCutLabel = run
     ? formatDispatchPeriodCutLabel(run)
     : copy.titleFallback;
+  const runTitle = run ? formatDispatchRunTitle(run) : copy.titleFallback;
+  const sentAtIso =
+    run?.completedAt ?? run?.sendConfirmedAt ?? run?.failedAt ?? null;
+  const resultSubtitle =
+    run &&
+    (run.status === "completed" || run.status === "failed") &&
+    sentAtIso
+      ? run.origin === "scheduled"
+        ? copy.subtitleSentAlone(schemeName, formatDateTime(sentAtIso))
+        : copy.subtitleSentConfirmed(schemeName, formatDateTime(sentAtIso))
+      : null;
 
   const onlyRepsBatch =
     readySummary.invoiceCount === 0 && readySummary.repCount > 0;
@@ -598,20 +610,16 @@ export function DispatchRunDetailPage() {
         crumbs: dispatchCrumbs,
         title: (
           <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-            <span>{copy.titleFallback}</span>
+            <span>{runTitle}</span>
             <DispatchRunStatusBadge
               status={run.status}
               origin={run.origin}
               showIcon
               size="sm"
             />
-            <DispatchRunOriginBadge
-              origin={run.origin}
-              glossary="detail"
-              className="text-xs font-medium"
-            />
           </span>
         ),
+        subtitle: resultSubtitle,
       }}
     >
       <div className="space-y-5">

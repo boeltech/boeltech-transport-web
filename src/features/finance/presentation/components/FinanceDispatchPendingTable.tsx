@@ -34,6 +34,7 @@ import {
 
 const copy = dispatchRunsCopy.workbench.pending;
 const howCopy = dispatchRunsCopy.workbench.howItSends;
+const typeCopy = dispatchRunsCopy.workbench.documentLabels;
 
 function DocumentStatusCell({ doc }: { doc: DispatchDocumentItem }) {
   if (doc.lastDispatchError) {
@@ -158,7 +159,28 @@ function buildColumns(opts: {
       header: copy.columns.document,
       kind: "text",
       className: "font-medium",
-      accessor: (doc) => <DispatchDocumentCell doc={doc} />,
+      accessor: (doc) => (
+        <span className="inline-flex flex-wrap items-baseline gap-0.5">
+          <DispatchDocumentCell doc={doc} />
+          <span
+            className="ml-1 inline-flex rounded px-1 font-mono text-[10px] font-semibold uppercase tracking-wide bg-secondary text-foreground"
+            title={
+              doc.documentKind === "rep"
+                ? typeCopy.typeRepLong
+                : undefined
+            }
+            aria-label={
+              doc.documentKind === "rep"
+                ? typeCopy.typeRepLong
+                : undefined
+            }
+          >
+            {doc.documentKind === "rep"
+              ? typeCopy.typeRep
+              : typeCopy.typeInvoice}
+          </span>
+        </span>
+      ),
     },
     {
       id: "issuedAt",

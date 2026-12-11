@@ -278,7 +278,7 @@ describe("DispatchRunDetailPage F3", () => {
     ).toBeInTheDocument();
   });
 
-  it("pulido: H1 sin rango, CutBar con periodo, origen glosario detalle", () => {
+  it("pulido: H1 con periodo (P2-22), CutBar, sin badge Listos", () => {
     mocks.run = {
       ...baseRun,
       summary: {
@@ -313,19 +313,11 @@ describe("DispatchRunDetailPage F3", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: new RegExp(dispatchRunsCopy.detail.titleFallback),
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", {
         name: /Lista del periodo ·/,
       }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByLabelText(dispatchRunsCopy.detail.cutBar.ariaLabel),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(dispatchRunsCopy.detail.originManual),
+      screen.getByLabelText(dispatchRunsCopy.detail.cutBar.ariaLabel),
     ).toBeInTheDocument();
     expect(
       screen.queryByText(dispatchRunsCopy.detail.counts.readyBadge),

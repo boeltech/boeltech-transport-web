@@ -154,6 +154,7 @@ export const invoicingApi = {
     if (filters.dateFrom) params.append("date_from", filters.dateFrom);
     if (filters.dateTo) params.append("date_to", filters.dateTo);
     if (filters.search) params.append("search", filters.search);
+    if (filters.month) params.append("month", filters.month);
     if (filters.page) params.append("page", String(filters.page));
     if (filters.limit) params.append("limit", String(filters.limit));
     if (filters.howItSends) {

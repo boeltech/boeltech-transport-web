@@ -1213,6 +1213,14 @@ interface ApiDispatchDocumentItem {
   billing_scheme_name?: string | null;
   next_cut_at?: string | null;
   last_dispatch_error?: string | null;
+  last_dispatch?: {
+    recipients?: unknown;
+    failed_recipients?: unknown;
+    origin?: unknown;
+    actor_name?: unknown;
+    result?: unknown;
+    error_message?: unknown;
+  } | null;
 }
 
 /** Valor desconocido o ausente → null (se trata como respuesta previa). */
@@ -1259,6 +1267,47 @@ export function mapRepSerieFolio(raw: unknown): string | null {
   return typeof raw === "string" && raw.trim() ? raw.trim() : null;
 }
 
+function mapEmailList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of raw) {
+    if (typeof value !== "string") continue;
+    const email = value.trim().toLowerCase();
+    if (!email || seen.has(email)) continue;
+    seen.add(email);
+    out.push(email);
+  }
+  return out;
+}
+
+/** A1-F4 PUNTO DE MAPEO: `last_dispatch` (ausente/null → null). */
+export function mapDispatchLastDispatch(
+  raw: ApiDispatchDocumentItem["last_dispatch"],
+): DispatchDocumentItem["lastDispatch"] {
+  if (raw == null || typeof raw !== "object") return null;
+  const origin =
+    raw.origin === "period_run" ||
+    raw.origin === "invoice" ||
+    raw.origin === "pending_tab"
+      ? raw.origin
+      : "pending_tab";
+  const result =
+    raw.result === "sent" ||
+    raw.result === "partial" ||
+    raw.result === "failed"
+      ? raw.result
+      : "failed";
+  return {
+    recipients: mapEmailList(raw.recipients),
+    failedRecipients: mapEmailList(raw.failed_recipients),
+    origin,
+    actorName: mapOptionalTrimmedString(raw.actor_name),
+    result,
+    errorMessage: mapOptionalTrimmedString(raw.error_message),
+  };
+}
+
 export function mapDispatchDocumentItem(
   raw: unknown,
 ): DispatchDocumentItem {
@@ -1285,6 +1334,7 @@ export function mapDispatchDocumentItem(
     billingSchemeName: data.billing_scheme_name ?? null,
     nextCutAt: data.next_cut_at ?? null,
     lastDispatchError: data.last_dispatch_error ?? null,
+    lastDispatch: mapDispatchLastDispatch(data.last_dispatch),
   };
 }
 

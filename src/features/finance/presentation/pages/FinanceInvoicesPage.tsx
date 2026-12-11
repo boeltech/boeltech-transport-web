@@ -138,6 +138,7 @@ function toDispatchDocuments(
     billingSchemeName: null,
     nextCutAt: null,
     lastDispatchError: null,
+              lastDispatch: null,
   }));
 }
 

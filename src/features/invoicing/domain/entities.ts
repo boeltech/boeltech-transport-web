@@ -715,6 +715,23 @@ export type DispatchDocumentBucket = "pending" | "sent";
 export type DispatchDocumentKind = "invoice" | "rep";
 /** F0 D.4 — «Cómo sale» por tipo de documento. */
 export type DispatchHowItSends = "auto" | "confirm" | "none";
+
+/** A1-F4 / handoff-tec-a1 §C.3 — origen del último envío. */
+export type DispatchLastOrigin = "period_run" | "invoice" | "pending_tab";
+
+/** A1-F4 — resultado del último envío. */
+export type DispatchLastResult = "sent" | "partial" | "failed";
+
+/** A1-F4 — bloque aditivo en filas del bucket `sent`. */
+export interface DispatchLastDispatch {
+  readonly recipients: readonly string[];
+  readonly failedRecipients: readonly string[];
+  readonly origin: DispatchLastOrigin;
+  readonly actorName: string | null;
+  readonly result: DispatchLastResult;
+  readonly errorMessage: string | null;
+}
+
 /**
  * R1 = A — de dónde sale el «cliente de envío» del documento:
  * pierna del prorrateo, cliente del padrón con RFC = receptor, o respaldo al
@@ -775,6 +792,11 @@ export interface DispatchDocumentItem {
   readonly nextCutAt: string | null;
   /** Causa de rebote; fallidos vuelven a Por enviar. */
   readonly lastDispatchError: string | null;
+  /**
+   * A1-F4 — último envío (destinatarios, origen, resultado). Solo en `bucket=sent`;
+   * `null` si no hay rastro.
+   */
+  readonly lastDispatch: DispatchLastDispatch | null;
 }
 
 export interface DispatchDocumentsFilters {
@@ -785,6 +807,10 @@ export interface DispatchDocumentsFilters {
   readonly search?: string;
   readonly page?: number;
   readonly limit?: number;
+  /**
+   * A1-F4 — mes civil CDMX `YYYY-MM` sobre `dispatch_sent_at` (solo bucket `sent`).
+   */
+  readonly month?: string;
   /** F0 D.4 — filtro opcional por modo de salida. */
   readonly howItSends?: DispatchHowItSends;
 }

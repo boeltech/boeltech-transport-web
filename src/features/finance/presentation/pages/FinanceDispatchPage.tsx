@@ -1,25 +1,22 @@
 /**
  * Workbench unificado de Envíos (facturas + comprobantes de pago REP).
- * Tabs: Pendientes · Enviadas. Lotes del periodo vía crossLink + CTA de cabecera.
+ * Tabs: Por enviar · Enviados · Correo del periodo (A1-12 / A1-18).
  */
 
 import { useCallback, useMemo, useState } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
-import { Plus } from "lucide-react";
-import { WorkbenchPageShell } from "@shared/ui/page-shells";
-import { Button } from "@shared/ui/button";
-import { usePermissions } from "@shared/permissions";
-import {
-  useDispatchDocuments,
-  type DispatchDocumentItem,
-} from "@features/invoicing";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { useDispatchDocuments, type DispatchDocumentItem } from "@features/invoicing";
 import {
   useBillingDispatchRuns,
   useRefreshDispatchOnReturn,
 } from "@features/finance/application";
+import { Button } from "@shared/ui/button";
+import { WorkbenchPageShell } from "@shared/ui/page-shells";
+import { usePermissions } from "@shared/permissions";
 import {
   DEFAULT_DISPATCH_TAB,
   DISPATCH_DOCUMENT_KIND_PARAM,
+  DISPATCH_PERIOD_NEEDS_ACTION_SCAN_LIMIT,
   DISPATCH_TAB_PARAM,
   parseDispatchDocumentKindFilter,
   parseDispatchWorkbenchTab,
@@ -31,9 +28,10 @@ import {
 } from "../components/FinanceDispatchConfirmSheet";
 import { FinanceDispatchCreateRunDialog } from "../components/FinanceDispatchCreateRunDialog";
 import { FinanceDispatchPendingPanel } from "../components/FinanceDispatchPendingPanel";
+import { FinanceDispatchPeriodPanel } from "../components/FinanceDispatchPeriodPanel";
 import { FinanceDispatchSentPanel } from "../components/FinanceDispatchSentPanel";
-import { FINANCE_DISPATCH_PERIOD_PATH } from "../../application/financeRoutes";
 import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
+import { countNeedsActionRuns } from "../utils/formatDispatchRunDocuments";
 import { mapDispatchWorkbenchBuckets } from "../utils/mapDispatchWorkbenchBuckets";
 import { useInvoiceQueueFromState } from "../utils/invoiceQueueFrom";
 
@@ -52,7 +50,9 @@ export function FinanceDispatchPage() {
   const canExecute = hasPermission("invoices", "execute");
   const activeTab = parseDispatchWorkbenchTab(tabParam);
   const [pendingCountFromPanel, setPendingCountFromPanel] = useState(0);
+  const [pendingFailedFromPanel, setPendingFailedFromPanel] = useState(0);
   const [sentCountFromPanel, setSentCountFromPanel] = useState(0);
+  const [sentMonthLabel, setSentMonthLabel] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [createRunOpen, setCreateRunOpen] = useState(false);
   const [confirmMode, setConfirmMode] =
@@ -72,6 +72,27 @@ export function FinanceDispatchPage() {
   const pendingCount =
     pendingMeta?.pagination?.total ?? pendingCountFromPanel;
 
+  const { data: pendingInvoicesMeta } = useDispatchDocuments({
+    bucket: "pending",
+    documentKind: "invoice",
+    page: 1,
+    limit: 1,
+  });
+  const { data: pendingRepsMeta } = useDispatchDocuments({
+    bucket: "pending",
+    documentKind: "rep",
+    page: 1,
+    limit: 1,
+  });
+  const pendingInvoiceCount =
+    documentKind === "rep"
+      ? 0
+      : (pendingInvoicesMeta?.pagination?.total ?? 0);
+  const pendingRepCount =
+    documentKind === "invoice"
+      ? 0
+      : (pendingRepsMeta?.pagination?.total ?? 0);
+
   const { data: sentMeta } = useDispatchDocuments({
     bucket: "sent",
     documentKind,
@@ -80,12 +101,12 @@ export function FinanceDispatchPage() {
   });
   const sentCount = sentMeta?.pagination?.total ?? sentCountFromPanel;
 
-  const { data: periodMeta } = useBillingDispatchRuns({
+  const { data: periodScan } = useBillingDispatchRuns({
     page: 1,
-    limit: 1,
+    limit: DISPATCH_PERIOD_NEEDS_ACTION_SCAN_LIMIT,
     excludeEmptyScheduled: true,
   });
-  const periodCount = periodMeta?.pagination?.total ?? 0;
+  const periodNeedsActionCount = countNeedsActionRuns(periodScan?.data ?? []);
 
   const handleTabChange = useCallback(
     (tab: DispatchWorkbenchTabId) => {
@@ -129,20 +150,39 @@ export function FinanceDispatchPage() {
     setSelectionResetKey((key) => key + 1);
   }, []);
 
+  const pendingMetaLabel = copy.bucketMeta.pending(
+    pendingInvoiceCount,
+    pendingRepCount,
+    pendingFailedFromPanel,
+  );
+
   const buckets = useMemo(
     () =>
       mapDispatchWorkbenchBuckets({
         activeTab,
         onTabChange: handleTabChange,
         pendingCount,
+        pendingMeta: pendingMetaLabel,
         sentCount,
-        periodCount,
+        sentMeta: sentMonthLabel
+          ? copy.bucketMeta.sentMonth(sentMonthLabel)
+          : undefined,
+        periodNeedsActionCount,
       }),
-    [activeTab, handleTabChange, pendingCount, sentCount, periodCount],
+    [
+      activeTab,
+      handleTabChange,
+      pendingCount,
+      pendingMetaLabel,
+      sentCount,
+      sentMonthLabel,
+      periodNeedsActionCount,
+    ],
   );
 
+  /** Compat F6: ?tab=history → Correo del periodo. */
   if (tabParam === "history") {
-    return <Navigate to={FINANCE_DISPATCH_PERIOD_PATH} replace />;
+    return <Navigate to="/finance/dispatch?tab=period" replace />;
   }
 
   return (
@@ -151,17 +191,14 @@ export function FinanceDispatchPage() {
         title={copy.title}
         description={copy.description}
         secondaryActions={
-          canExecute ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setCreateRunOpen(true)}
+          <Button type="button" variant="ghost" size="sm" asChild>
+            <Link
+              to={copy.relatedConfig.href}
+              aria-label={copy.frequenciesAria}
             >
-              <Plus className="mr-2 h-4 w-4" aria-hidden />
-              {copy.armPeriodCta}
-            </Button>
-          ) : undefined
+              {copy.frequenciesCta}
+            </Link>
+          </Button>
         }
         buckets={buckets}
         bucketsAriaLabel={copy.bucketsAriaLabel}
@@ -171,7 +208,18 @@ export function FinanceDispatchPage() {
               <FinanceDispatchSentPanel
                 requestResend={requestResend}
                 onSentTotalChange={setSentCountFromPanel}
+                onSentMonthLabelChange={setSentMonthLabel}
                 selectionResetKey={selectionResetKey}
+              />
+            );
+          }
+          if (activeTab === "period") {
+            return (
+              <FinanceDispatchPeriodPanel
+                embedded
+                onArmPeriod={() => setCreateRunOpen(true)}
+                canExecute={canExecute}
+                returnTo={returnTo}
               />
             );
           }
@@ -180,14 +228,10 @@ export function FinanceDispatchPage() {
             <FinanceDispatchPendingPanel
               requestSend={requestSend}
               onPendingTotalChange={setPendingCountFromPanel}
+              onPendingFailedChange={setPendingFailedFromPanel}
               selectionResetKey={selectionResetKey}
             />
           );
-        }}
-        relatedConfig={{
-          label: copy.relatedConfig.label,
-          href: copy.relatedConfig.href,
-          description: copy.relatedConfig.description,
         }}
       />
 

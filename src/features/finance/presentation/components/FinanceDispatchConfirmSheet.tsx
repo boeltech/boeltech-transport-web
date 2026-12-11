@@ -465,27 +465,20 @@ export function FinanceDispatchConfirmSheet({
           data-slot="dispatch-confirm-body"
           className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4 text-sm"
         >
-          {isResend ? (
-            <Alert variant="warning">
-              <AlertDescription>{copy.resendWarning}</AlertDescription>
-            </Alert>
-          ) : null}
-
           {!showResults ? (
-            <div className="space-y-3">
-              <Alert variant="info">
-                <AlertDescription>{copy.linkHint}</AlertDescription>
-              </Alert>
-              {copy.alConfirmar ? (
-                <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
-                  <p className="font-medium">{copy.alConfirmar.title}</p>
-                  <ul className="mt-1 list-disc space-y-1 pl-4 text-muted-foreground">
-                    <li>{copy.alConfirmar.oneMail}</li>
-                    <li>{copy.alConfirmar.background}</li>
-                  </ul>
-                </div>
-              ) : null}
-            </div>
+            <Alert variant={isResend ? "warning" : "info"}>
+              <AlertDescription>
+                <p className="font-medium">{copy.combinedNotice.title}</p>
+                <ul className="mt-1 list-disc space-y-1 pl-4">
+                  {(isResend
+                    ? copy.combinedNotice.resend
+                    : copy.combinedNotice.send
+                  ).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
           ) : null}
 
           <p className="text-sm font-medium text-foreground">

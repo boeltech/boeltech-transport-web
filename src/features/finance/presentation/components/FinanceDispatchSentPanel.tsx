@@ -1,15 +1,24 @@
 /**
  * Cola Enviadas del workbench Envíos (tipado factura + REP).
+ * A1-17: selector de mes + columnas A quién / Cómo salió / Resultado.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { AlertCircle, Mail, Send } from "lucide-react";
 import { usePermissions } from "@shared/permissions";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent } from "@shared/ui/card";
 import { DetailAlertCard } from "@shared/ui/data-display";
+import { Label } from "@shared/ui/label";
 import { ListPageShell } from "@shared/ui/page-shells/ListPageShell";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@shared/ui/select";
 import { useFinanceListingFilters } from "@features/finance/application";
 import {
   useDispatchDocuments,
@@ -18,18 +27,25 @@ import {
 } from "@features/invoicing";
 import {
   DISPATCH_DOCUMENT_KIND_PARAM,
+  DISPATCH_SENT_MONTH_PARAM,
   DISPATCH_SENT_PAGE_SIZE,
   DISPATCH_TAB_PARAM,
   parseDispatchDocumentKindFilter,
+  parseDispatchSentMonth,
 } from "../config/dispatchWorkbenchConfig";
 import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
 import { dispatchDocumentSelectionKey } from "../utils/groupDispatchDocumentsForSend";
-import { useInvoiceQueueFromState } from "../utils/invoiceQueueFrom";
+import {
+  currentMonthKey,
+  formatMonthLabel,
+  recentMonthKeys,
+} from "../utils/invoiceListPeriod";
 import { FinanceDispatchListFilters } from "./FinanceDispatchListFilters";
 import { FinanceDispatchSentTable } from "./FinanceDispatchSentTable";
 
 const copy = dispatchRunsCopy.workbench.sent;
 const typeCopy = dispatchRunsCopy.workbench.typeFilter;
+const ALL_MONTHS = "__all__";
 
 function SentResendBar({
   count,
@@ -52,43 +68,43 @@ function SentResendBar({
 export interface FinanceDispatchSentPanelProps {
   requestResend: (selected: DispatchDocumentItem[]) => void;
   onSentTotalChange?: (total: number) => void;
+  onSentMonthLabelChange?: (label: string | null) => void;
   selectionResetKey?: number;
 }
 
 export function FinanceDispatchSentPanel({
   requestResend,
   onSentTotalChange,
+  onSentMonthLabelChange,
   selectionResetKey = 0,
 }: FinanceDispatchSentPanelProps) {
   const { hasPermission } = usePermissions();
   const canResend = hasPermission("invoices", "execute");
-  const navigate = useNavigate();
-  const fromState = useInvoiceQueueFromState();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const documentKind = parseDispatchDocumentKindFilter(
     searchParams.get(DISPATCH_DOCUMENT_KIND_PARAM),
   );
+  const monthFilter = parseDispatchSentMonth(
+    searchParams.get(DISPATCH_SENT_MONTH_PARAM),
+  );
+  const currentMonth = currentMonthKey();
+  const monthOptions = useMemo(
+    () => recentMonthKeys(11, currentMonth),
+    [currentMonth],
+  );
 
-  const filters = useFinanceListingFilters<"dateFrom" | "dateTo">({
-    filters: {
-      dateFrom: {},
-      dateTo: {},
-    },
+  const filters = useFinanceListingFilters({
+    filters: {},
     searchParamName: "search",
-    chipLabels: {
-      dateFrom: copy.filters.chipFrom,
-      dateTo: copy.filters.chipTo,
-    },
   });
 
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const selectionScope = [
     filters.search,
     filters.page,
-    filters.filters.dateFrom,
-    filters.filters.dateTo,
     documentKind,
+    monthFilter,
     selectionResetKey,
   ].join("\0");
   const [selectionEpoch, setSelectionEpoch] = useState(selectionScope);
@@ -102,8 +118,7 @@ export function FinanceDispatchSentPanel({
       bucket: "sent",
       documentKind,
       search: filters.search || undefined,
-      dateFrom: filters.filters.dateFrom || undefined,
-      dateTo: filters.filters.dateTo || undefined,
+      month: monthFilter || undefined,
       page: filters.page,
       limit: DISPATCH_SENT_PAGE_SIZE,
     },
@@ -116,6 +131,12 @@ export function FinanceDispatchSentPanel({
   useEffect(() => {
     onSentTotalChange?.(sentTotal);
   }, [onSentTotalChange, sentTotal]);
+
+  useEffect(() => {
+    onSentMonthLabelChange?.(
+      monthFilter ? formatMonthLabel(monthFilter) : null,
+    );
+  }, [monthFilter, onSentMonthLabelChange]);
 
   const selectedDocuments = useMemo(
     () =>
@@ -134,6 +155,25 @@ export function FinanceDispatchSentPanel({
             params.delete(DISPATCH_DOCUMENT_KIND_PARAM);
           } else {
             params.set(DISPATCH_DOCUMENT_KIND_PARAM, next);
+          }
+          params.delete("page");
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  const handleMonthChange = useCallback(
+    (next: string) => {
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev);
+          if (!next || next === ALL_MONTHS) {
+            params.delete(DISPATCH_SENT_MONTH_PARAM);
+          } else {
+            params.set(DISPATCH_SENT_MONTH_PARAM, next);
           }
           params.delete("page");
           return params;
@@ -186,8 +226,8 @@ export function FinanceDispatchSentPanel({
         next.delete(DISPATCH_TAB_PARAM);
         next.delete("search");
         next.delete("page");
-        next.delete("dateFrom");
-        next.delete("dateTo");
+        next.delete(DISPATCH_SENT_MONTH_PARAM);
+        next.delete(DISPATCH_DOCUMENT_KIND_PARAM);
         return next;
       },
       { replace: true },
@@ -198,7 +238,6 @@ export function FinanceDispatchSentPanel({
     requestResend(selectedDocuments);
   }, [requestResend, selectedDocuments]);
 
-  /** EN1: Reenviar por fila abre el panel único de envío (mismo sheet que la barra). */
   const handleRowResend = useCallback(
     (doc: DispatchDocumentItem) => {
       requestResend([doc]);
@@ -206,21 +245,12 @@ export function FinanceDispatchSentPanel({
     [requestResend],
   );
 
-  const handleRowView = useCallback(
-    (doc: DispatchDocumentItem) => {
-      if (doc.documentKind !== "invoice") return;
-      navigate(`/invoices/${doc.id}`, { state: fromState });
-    },
-    [fromState, navigate],
-  );
-
   const hasSearch = Boolean(filters.search.trim());
-  const hasDateFilter =
-    Boolean(filters.filters.dateFrom) || Boolean(filters.filters.dateTo);
   const hasTypeFilter = documentKind !== "all";
-  const hasActiveFilters = hasSearch || hasDateFilter || hasTypeFilter;
+  const hasMonthFilter = Boolean(monthFilter);
+  const hasActiveFilters = hasSearch || hasTypeFilter || hasMonthFilter;
   const activePanelFilterCount =
-    (hasTypeFilter ? 1 : 0) + (hasDateFilter ? 1 : 0);
+    (hasTypeFilter ? 1 : 0) + (hasMonthFilter ? 1 : 0);
 
   const typeChipLabel =
     documentKind === "invoice"
@@ -237,6 +267,15 @@ export function FinanceDispatchSentPanel({
             id: "document_kind",
             label: typeCopy.chip(typeChipLabel),
             onRemove: () => handleDocumentKindChange("all"),
+          },
+        ]
+      : []),
+    ...(hasMonthFilter
+      ? [
+          {
+            id: "month",
+            label: copy.filters.monthChip(formatMonthLabel(monthFilter)),
+            onRemove: () => handleMonthChange(ALL_MONTHS),
           },
         ]
       : []),
@@ -278,23 +317,43 @@ export function FinanceDispatchSentPanel({
             className: "sm:w-auto sm:min-w-[20rem] sm:max-w-xl sm:flex-1",
           },
           filters: (
-            <FinanceDispatchListFilters
-              key={
-                activePanelFilterCount > 0 ? "filters-active" : "filters-idle"
-              }
-              documentKind={documentKind}
-              activePanelFilterCount={activePanelFilterCount}
-              onDocumentKindChange={handleDocumentKindChange}
-              showDateRange
-              dateFrom={filters.filters.dateFrom}
-              dateTo={filters.filters.dateTo}
-              onApplyDateRange={(nextFrom, nextTo) =>
-                filters.setFilters({ dateFrom: nextFrom, dateTo: nextTo })
-              }
-              onClearDateRange={() =>
-                filters.setFilters({ dateFrom: "", dateTo: "" })
-              }
-            />
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="dispatch-sent-month" className="sr-only">
+                  {copy.filters.monthLabel}
+                </Label>
+                <Select
+                  value={monthFilter || ALL_MONTHS}
+                  onValueChange={handleMonthChange}
+                >
+                  <SelectTrigger
+                    id="dispatch-sent-month"
+                    className="w-[11.5rem]"
+                    aria-label={copy.filters.monthLabel}
+                  >
+                    <SelectValue placeholder={copy.filters.monthLabel} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL_MONTHS}>
+                      {copy.filters.monthAll}
+                    </SelectItem>
+                    {monthOptions.map((key) => (
+                      <SelectItem key={key} value={key}>
+                        {formatMonthLabel(key)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <FinanceDispatchListFilters
+                key={
+                  activePanelFilterCount > 0 ? "filters-active" : "filters-idle"
+                }
+                documentKind={documentKind}
+                activePanelFilterCount={activePanelFilterCount}
+                onDocumentKindChange={handleDocumentKindChange}
+              />
+            </>
           ),
           onRefresh: handleRefresh,
           isRefreshing: isFetching,
@@ -303,6 +362,7 @@ export function FinanceDispatchSentPanel({
             ? () => {
                 filters.clearAll();
                 if (hasTypeFilter) handleDocumentKindChange("all");
+                if (hasMonthFilter) handleMonthChange(ALL_MONTHS);
               }
             : undefined,
           activeFilterChips: activeChips,
@@ -331,7 +391,6 @@ export function FinanceDispatchSentPanel({
               onToggle={toggleDocument}
               onTogglePage={togglePage}
               onResend={canResend ? handleRowResend : undefined}
-              onView={handleRowView}
             />
             {showResendBar ? (
               <Card className="sticky bottom-4 border-primary/30 bg-primary/5 shadow-md">
@@ -357,6 +416,7 @@ export function FinanceDispatchSentPanel({
                 onClick: () => {
                   filters.clearAll();
                   if (hasTypeFilter) handleDocumentKindChange("all");
+                  if (hasMonthFilter) handleMonthChange(ALL_MONTHS);
                 },
                 variant: "outline",
               }
@@ -366,7 +426,6 @@ export function FinanceDispatchSentPanel({
               },
         }}
       />
-
     </>
   );
 }

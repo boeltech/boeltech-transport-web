@@ -1,21 +1,14 @@
 /**
  * FinanceDispatchSentTable — Envíos enviados (`EntityListTable`).
  *
- * Checkbox de lote (si selectable) · Documento · Cliente · Emisión · Enviado ·
- * Total · Tipo · Acciones. Empty → null. Bajo ListPageShell: `framed={false}`.
+ * A1-17: Documento · Cliente · Enviado · A quién · Cómo salió · Resultado · Reenviar.
+ * Empty → null. Bajo ListPageShell: `framed={false}`.
  */
 
 import { useMemo } from "react";
-import { MoreHorizontal } from "lucide-react";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { Checkbox } from "@shared/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@shared/ui/dropdown-menu";
 import {
   EntityListTable,
   type EntityListColumnDef,
@@ -28,23 +21,27 @@ import {
   dispatchDocumentSelectionKey,
   formatDispatchDocumentLabel,
 } from "../utils/groupDispatchDocumentsForSend";
+import {
+  dispatchSendResultTone,
+  formatDispatchHowItLeft,
+  formatDispatchRecipientsLabel,
+  formatDispatchSendResult,
+} from "../utils/formatDispatchLastDispatch";
 import { DispatchDocumentCell } from "./DispatchDocumentCell";
 
 const copy = dispatchRunsCopy.workbench.sent;
 const typeCopy = dispatchRunsCopy.workbench.documentLabels;
 
-function TypeBadge({ doc }: { doc: DispatchDocumentItem }) {
+function DocumentKindChip({ doc }: { doc: DispatchDocumentItem }) {
   const isRep = doc.documentKind === "rep";
   return (
-    <Badge
-      variant="neutral"
-      tone="soft"
-      className="text-xs font-medium"
+    <span
+      className="ml-1 inline-flex rounded px-1 font-mono text-[10px] font-semibold uppercase tracking-wide bg-secondary text-foreground"
       title={isRep ? typeCopy.typeRepLong : undefined}
       aria-label={isRep ? typeCopy.typeRepLong : undefined}
     >
       {isRep ? typeCopy.typeRep : typeCopy.typeInvoice}
-    </Badge>
+    </span>
   );
 }
 
@@ -55,9 +52,8 @@ interface FinanceDispatchSentTableProps {
   isLoading?: boolean;
   onToggle: (doc: DispatchDocumentItem, checked: boolean) => void;
   onTogglePage: (checked: boolean) => void;
-  /** Reenvío unitario: factura → SendInvoiceDialog; REP → SendRepDialog. */
+  /** Reenvío unitario: abre el panel de confirmación. */
   onResend?: (doc: DispatchDocumentItem) => void;
-  onView?: (doc: DispatchDocumentItem) => void;
 }
 
 function buildColumns(opts: {
@@ -68,7 +64,6 @@ function buildColumns(opts: {
   onToggle: (doc: DispatchDocumentItem, checked: boolean) => void;
   onTogglePage: (checked: boolean) => void;
   onResend?: (doc: DispatchDocumentItem) => void;
-  onView?: (doc: DispatchDocumentItem) => void;
 }): EntityListColumnDef<DispatchDocumentItem>[] {
   const {
     selectable,
@@ -78,7 +73,6 @@ function buildColumns(opts: {
     onToggle,
     onTogglePage,
     onResend,
-    onView,
   } = opts;
 
   const columns: EntityListColumnDef<DispatchDocumentItem>[] = [];
@@ -119,7 +113,12 @@ function buildColumns(opts: {
       header: copy.columns.document,
       kind: "text",
       className: "font-medium",
-      accessor: (doc) => <DispatchDocumentCell doc={doc} />,
+      accessor: (doc) => (
+        <span className="inline-flex flex-wrap items-baseline gap-0.5">
+          <DispatchDocumentCell doc={doc} />
+          <DocumentKindChip doc={doc} />
+        </span>
+      ),
     },
     {
       id: "client",
@@ -134,12 +133,6 @@ function buildColumns(opts: {
       },
     },
     {
-      id: "issuedAt",
-      header: copy.columns.issuedAt,
-      kind: "date",
-      accessor: (doc) => doc.stampedAt,
-    },
-    {
       id: "sentAt",
       header: copy.columns.sentAt,
       kind: "text",
@@ -148,52 +141,57 @@ function buildColumns(opts: {
         doc.dispatchSentAt ? formatDateTime(doc.dispatchSentAt) : null,
     },
     {
-      id: "total",
-      header: copy.columns.total,
-      kind: "money",
-      accessor: (doc) => doc.amount,
+      id: "recipients",
+      header: copy.columns.recipients,
+      kind: "text",
+      className: "text-sm",
+      accessor: (doc) => formatDispatchRecipientsLabel(doc.lastDispatch),
     },
     {
-      id: "type",
-      header: copy.columns.type,
+      id: "how",
+      header: copy.columns.how,
+      kind: "text",
+      className: "text-sm",
+      accessor: (doc) => formatDispatchHowItLeft(doc.lastDispatch),
+    },
+    {
+      id: "result",
+      header: copy.columns.result,
       kind: "status",
-      accessor: (doc) => <TypeBadge doc={doc} />,
+      accessor: (doc) => {
+        const tone = dispatchSendResultTone(doc.lastDispatch);
+        const variant =
+          tone === "success"
+            ? "success"
+            : tone === "warning"
+              ? "warning"
+              : tone === "destructive"
+                ? "destructive"
+                : "neutral";
+        return (
+          <Badge variant={variant} tone="soft" className="text-xs font-medium">
+            {formatDispatchSendResult(doc.lastDispatch)}
+          </Badge>
+        );
+      },
     },
     {
       id: "actions",
       header: "",
       kind: "actions",
       accessor: (doc) => {
-        const label = formatDispatchDocumentLabel(doc);
-        const showView = doc.documentKind === "invoice" && Boolean(onView);
-        const showRowActions = Boolean(onResend) || showView;
-        if (!showRowActions) return null;
+        if (!onResend) return null;
         return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                aria-label={copy.rowActionsAria(label)}
-              >
-                <MoreHorizontal className="h-4 w-4" aria-hidden />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {showView ? (
-                <DropdownMenuItem onSelect={() => onView?.(doc)}>
-                  {copy.actions.view}
-                </DropdownMenuItem>
-              ) : null}
-              {onResend ? (
-                <DropdownMenuItem onSelect={() => onResend(doc)}>
-                  {copy.actions.resend}
-                </DropdownMenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <span data-no-row-nav="" onClick={(e) => e.stopPropagation()}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onResend(doc)}
+            >
+              {copy.actions.resend}
+            </Button>
+          </span>
         );
       },
     },
@@ -210,7 +208,6 @@ export function FinanceDispatchSentTable({
   onToggle,
   onTogglePage,
   onResend,
-  onView,
 }: FinanceDispatchSentTableProps) {
   const selectedOnPage = documents.filter(
     (doc) => selected[dispatchDocumentSelectionKey(doc)],
@@ -237,7 +234,6 @@ export function FinanceDispatchSentTable({
         onToggle,
         onTogglePage,
         onResend,
-        onView,
       }),
     [
       selectable,
@@ -247,7 +243,6 @@ export function FinanceDispatchSentTable({
       onToggle,
       onTogglePage,
       onResend,
-      onView,
     ],
   );
 

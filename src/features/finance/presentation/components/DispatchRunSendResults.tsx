@@ -1,17 +1,21 @@
 /**
- * Resultado por cliente tras confirmar envío.
- * Montado en `DispatchRunDetailPage` cuando hay filas de envío (terminal o con receipts).
+ * Resultado por cliente tras confirmar envío (P2-22 / Operate-Envios-Resultado).
+ * Tabla Cliente · Destinatarios · Documentos · Resultado + un aviso del shell.
  */
-import { useState } from "react";
+
 import { Badge } from "@shared/ui/badge";
-import { Button } from "@shared/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@shared/ui/card";
+import {
+  EntityListTable,
+  type EntityListColumnDef,
+} from "@shared/ui/table";
 import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
 import type { ClientSendResultRow } from "../utils/dispatchRunPreviewBuckets";
 
@@ -19,65 +23,78 @@ const copy = dispatchRunsCopy.detail.result;
 
 function statusBadge(status: ClientSendResultRow["status"]) {
   if (status === "failed") {
-    return <Badge variant="destructive">{copy.statusFailed}</Badge>;
+    return (
+      <Badge variant="destructive" tone="soft">
+        {copy.statusFailed}
+      </Badge>
+    );
   }
   if (status === "mixed") {
-    return <Badge variant="warning">{copy.statusMixed}</Badge>;
+    return (
+      <Badge variant="warning" tone="soft">
+        {copy.statusMixed}
+      </Badge>
+    );
   }
-  return <Badge variant="success">{copy.statusSent}</Badge>;
-}
-
-function ResultRow({ row }: { row: ClientSendResultRow }) {
-  const [open, setOpen] = useState(false);
-  const label =
-    row.clientRfc != null && row.clientRfc.length > 0
-      ? `${row.clientName} · ${row.clientRfc}`
-      : row.clientName;
-
   return (
-    <div className="space-y-2 rounded-md border px-3 py-2">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 space-y-1">
-          <p className="text-sm font-medium">{label}</p>
-          <p className="text-xs text-muted-foreground">
-            {copy.folioCount(row.folioCount)}
-            {" · "}
-            {copy.recipientCount(row.recipientCount)}
-          </p>
-          {row.errorMessage ? (
-            <p className="text-xs text-destructive">{row.errorMessage}</p>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {statusBadge(row.status)}
-          {row.folios.length > 0 ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={() => setOpen((v) => !v)}
-            >
-              {copy.expandFolios}
-            </Button>
-          ) : null}
-        </div>
-      </div>
-      {open && row.folios.length > 0 ? (
-        <ul className="space-y-0.5 border-t pt-2 text-xs text-muted-foreground">
-          {row.folios.map((folio) => (
-            <li key={folio}>
-              {dispatchRunsCopy.detail.buckets.invoiceLabel(folio)}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {row.recipientCount === 0 && row.receiptStatus == null ? (
-        <p className="text-xs text-muted-foreground">{copy.noReceipts}</p>
-      ) : null}
-    </div>
+    <Badge variant="success" tone="soft">
+      {copy.statusSent}
+    </Badge>
   );
 }
+
+function formatRecipients(row: ClientSendResultRow): string {
+  const emails = row.recipientEmails ?? [];
+  if (emails.length === 0) {
+    return row.recipientCount > 0
+      ? copy.recipientCount(row.recipientCount)
+      : copy.recipientsEmpty;
+  }
+  if (emails.length === 1) return emails[0]!;
+  return copy.recipientsMore(emails[0]!, emails.length - 1);
+}
+
+function formatDocuments(row: ClientSendResultRow): string {
+  if (row.folios.length === 0) {
+    return row.folioCount > 0
+      ? copy.folioCount(row.folioCount)
+      : copy.documentsEmpty;
+  }
+  if (row.folios.length <= 3) return row.folios.join(", ");
+  return `${row.folios.slice(0, 2).join(", ")} +${row.folios.length - 2}`;
+}
+
+const columns: EntityListColumnDef<ClientSendResultRow>[] = [
+  {
+    id: "client",
+    header: copy.colClient,
+    kind: "text",
+    accessor: (row) =>
+      row.clientRfc
+        ? `${row.clientName} · ${row.clientRfc}`
+        : row.clientName,
+  },
+  {
+    id: "recipients",
+    header: copy.colRecipients,
+    kind: "text",
+    className: "text-sm",
+    accessor: (row) => formatRecipients(row),
+  },
+  {
+    id: "documents",
+    header: copy.colFolios,
+    kind: "text",
+    className: "text-sm font-mono",
+    accessor: (row) => formatDocuments(row),
+  },
+  {
+    id: "result",
+    header: copy.colStatus,
+    kind: "status",
+    accessor: (row) => statusBadge(row.status),
+  },
+];
 
 export function DispatchRunSendResults({
   rows,
@@ -92,11 +109,19 @@ export function DispatchRunSendResults({
         <CardTitle>{copy.byClientTitle}</CardTitle>
         <CardDescription>{copy.byClientDescription}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-2">
-        {rows.map((row) => (
-          <ResultRow key={row.clientId} row={row} />
-        ))}
+      <CardContent>
+        <EntityListTable
+          framed={false}
+          density="list"
+          aria-label={copy.byClientTitle}
+          columns={columns}
+          rows={rows}
+          getRowId={(row) => row.clientId}
+        />
       </CardContent>
+      <CardFooter>
+        <p className="text-xs text-muted-foreground">{copy.footerHint}</p>
+      </CardFooter>
     </Card>
   );
 }

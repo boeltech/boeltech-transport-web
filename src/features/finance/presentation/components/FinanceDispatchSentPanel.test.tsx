@@ -45,6 +45,7 @@ function buildDocument(
     billingSchemeName: null,
     nextCutAt: null,
     lastDispatchError: null,
+              lastDispatch: null,
     ...overrides,
   };
 }
@@ -159,9 +160,10 @@ describe("FinanceDispatchSentPanel", () => {
     const { requestResend } = renderPanel();
 
     await user.click(
-      screen.getAllByRole("button", { name: "Acciones de A-10" })[0]!,
+      screen.getAllByRole("button", {
+        name: dispatchRunsCopy.workbench.sent.actions.resend,
+      })[0]!,
     );
-    await user.click(screen.getByRole("menuitem", { name: "Reenviar" }));
 
     expect(requestResend).toHaveBeenCalledTimes(1);
     expect(requestResend.mock.calls[0]![0]).toEqual([
@@ -181,10 +183,9 @@ describe("FinanceDispatchSentPanel", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: /Acciones de REP-abcdef12/,
+        name: dispatchRunsCopy.workbench.sent.actions.resend,
       }),
     );
-    await user.click(screen.getByRole("menuitem", { name: "Reenviar" }));
 
     expect(requestResend).toHaveBeenCalledTimes(1);
     expect(requestResend.mock.calls[0]![0]).toEqual([

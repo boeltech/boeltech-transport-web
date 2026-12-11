@@ -183,8 +183,11 @@ export const FINANCE_DISPATCH_PERIOD_PATH = "/finance/dispatch/period";
 
 export const FINANCE_DISPATCH_PENDING_HREF = `${FINANCE_DISPATCH_PATH}?tab=pending`;
 
+/** A1-18 — Correo del periodo como tercer tab del workbench. */
+export const FINANCE_DISPATCH_PERIOD_HREF = `${FINANCE_DISPATCH_PATH}?tab=period`;
+
 /** Compat: historial de corridas → Correo del periodo. */
-export const FINANCE_DISPATCH_HISTORY_HREF = FINANCE_DISPATCH_PERIOD_PATH;
+export const FINANCE_DISPATCH_HISTORY_HREF = FINANCE_DISPATCH_PERIOD_HREF;
 
 const TAB_TO_PATH: Record<string, string> = {
   summary: FINANCE_HUB_PATH,

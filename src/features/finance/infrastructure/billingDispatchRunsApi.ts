@@ -11,6 +11,7 @@ import type {
   BillingDispatchPeriodPreview,
   BillingDispatchRun,
   BillingDispatchRunItem,
+  BillingDispatchRunDocuments,
   BillingDispatchRunListItem,
   BillingDispatchRunSummary,
   ConfirmSendDispatchRunPayload,
@@ -107,6 +108,13 @@ type ApiRunRaw = {
   inclusive_end?: string | null;
   cut_date?: string | null;
   window_hours?: number | null;
+  /** A1-F4 — presente en listado; ausente en detalle/payload viejo. */
+  documents?: {
+    invoices?: number;
+    reps?: number;
+    clients?: number;
+  } | null;
+  needs_action?: boolean | null;
   summary?: {
     pending_stamp_count: number;
     ready_to_send_count: number;
@@ -297,21 +305,42 @@ export function mapBillingDispatchRun(
   };
 }
 
+function mapRunDocuments(
+  raw: DeepCamelCase<NonNullable<ApiRunRaw["documents"]>> | null | undefined,
+): BillingDispatchRunDocuments {
+  return {
+    invoices: Number(raw?.invoices ?? 0),
+    reps: Number(raw?.reps ?? 0),
+    clients: Number(raw?.clients ?? 0),
+  };
+}
+
+function mapNeedsAction(
+  status: DispatchRunStatus,
+  raw: boolean | null | undefined,
+): boolean {
+  if (typeof raw === "boolean") return raw;
+  return status === "draft" || status === "previewed" || status === "failed";
+}
+
 function mapListItem(
   raw: DeepCamelCase<Omit<ApiRunRaw, "summary" | "items">>,
 ): BillingDispatchRunListItem {
+  const status = raw.status as DispatchRunStatus;
   return {
     id: raw.id,
     billingSchemeId: raw.billingSchemeId,
     periodStart: raw.periodStart,
     periodEnd: raw.periodEnd,
     origin: (raw.origin ?? "manual") as DispatchRunOrigin,
-    status: raw.status as DispatchRunStatus,
+    status,
     previewedAt: raw.previewedAt,
     sendConfirmedAt: raw.sendConfirmedAt,
     completedAt: raw.completedAt,
     createdAt: raw.createdAt,
     ...mapPeriodWindow(raw),
+    documents: mapRunDocuments(raw.documents),
+    needsAction: mapNeedsAction(status, raw.needsAction),
   };
 }
 

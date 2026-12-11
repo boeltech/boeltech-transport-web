@@ -74,7 +74,7 @@ describe("FinanceDispatchPage", () => {
     });
   });
 
-  it("renders Envíos title and Armar as outline secondaryAction", () => {
+  it("renders Envíos title and Frecuencias in header (A1-12)", () => {
     renderWithTheme(<FinanceDispatchPage />, {
       route: ["/finance/dispatch"],
     });
@@ -83,12 +83,18 @@ describe("FinanceDispatchPage", () => {
       screen.getByRole("heading", { name: dispatchRunsCopy.workbench.title }),
     ).toBeInTheDocument();
 
-    const arm = screen.getByRole("button", {
-      name: dispatchRunsCopy.workbench.armPeriodCta,
+    const frequencies = screen.getByRole("link", {
+      name: dispatchRunsCopy.workbench.frequenciesAria,
     });
-    expect(arm).toBeInTheDocument();
-    expect(arm.className).toMatch(/border-input|bg-background/);
-    expect(arm.className).not.toMatch(/\bbg-primary\b/);
+    expect(frequencies).toHaveAttribute(
+      "href",
+      dispatchRunsCopy.workbench.relatedConfig.href,
+    );
+    expect(
+      screen.queryByRole("button", {
+        name: dispatchRunsCopy.workbench.armPeriodCta,
+      }),
+    ).not.toBeInTheDocument();
 
     expect(screen.getByTestId("dispatch-pending-panel")).toBeInTheDocument();
   });

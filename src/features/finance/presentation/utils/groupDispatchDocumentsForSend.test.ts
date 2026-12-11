@@ -26,6 +26,7 @@ function makeDoc(
     billingSchemeName: null,
     nextCutAt: null,
     lastDispatchError: null,
+              lastDispatch: null,
     ...overrides,
   };
 }

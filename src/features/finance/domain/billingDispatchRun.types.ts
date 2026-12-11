@@ -166,6 +166,13 @@ export interface BillingDispatchRun extends DispatchPeriodWindowFields {
   clientReceipts?: BillingDispatchClientReceipt[] | null;
 }
 
+/** A1-F4 / handoff-tec-a1 §C.4 — conteos de documentos por corrida. */
+export interface BillingDispatchRunDocuments {
+  invoices: number;
+  reps: number;
+  clients: number;
+}
+
 export interface BillingDispatchRunListItem extends DispatchPeriodWindowFields {
   id: string;
   billingSchemeId: string | null;
@@ -177,6 +184,13 @@ export interface BillingDispatchRunListItem extends DispatchPeriodWindowFields {
   sendConfirmedAt: string | null;
   completedAt: string | null;
   createdAt: string;
+  /** A1-F4 — facturas · comprobantes · clientes (ready_to_send). */
+  documents: BillingDispatchRunDocuments;
+  /**
+   * A1-F4 — true si la corrida está por revisar (draft/previewed) o con errores
+   * (failed); alimenta el meta del pipe de Envíos.
+   */
+  needsAction: boolean;
 }
 
 export interface CreateBillingDispatchRunPayload {

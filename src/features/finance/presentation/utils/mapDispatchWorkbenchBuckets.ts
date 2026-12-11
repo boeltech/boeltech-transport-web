@@ -1,5 +1,4 @@
 import type { WorkbenchBucket } from "@shared/ui/page-shells";
-import { FINANCE_DISPATCH_PERIOD_PATH } from "../../application/financeRoutes";
 import {
   DISPATCH_WORKBENCH_TABS,
   type DispatchWorkbenchTabId,
@@ -13,42 +12,62 @@ export interface MapDispatchWorkbenchBucketsParams {
   onTabChange: (tab: DispatchWorkbenchTabId) => void;
   /** Total de documentos tipados pendientes (respeta filtro Tipo). */
   pendingCount?: number;
-  /** Total de documentos tipados enviados (respeta filtro Tipo). */
+  /** Meta Por enviar: facturas · comprobantes · falló (P2-14). */
+  pendingMeta?: string;
+  /** Total de documentos tipados enviados (respeta filtro Tipo / mes). */
   sentCount?: number;
-  /** Total de listas en Correo del periodo (`pagination.total`). */
-  periodCount?: number;
+  /** Meta Enviados (p. ej. etiqueta del mes). */
+  sentMeta?: string;
+  /**
+   * A1-12 — corridas con `needs_action` (por revisar / con errores), no el
+   * histórico de listas.
+   */
+  periodNeedsActionCount?: number;
 }
 
 export function mapDispatchWorkbenchBuckets({
   activeTab,
   onTabChange,
   pendingCount = 0,
+  pendingMeta,
   sentCount = 0,
-  periodCount = 0,
+  sentMeta,
+  periodNeedsActionCount = 0,
 }: MapDispatchWorkbenchBucketsParams): WorkbenchBucket[] {
-  const buckets: WorkbenchBucket[] = DISPATCH_WORKBENCH_TABS.map((tab) => ({
-    id: tab,
-    label: copy.buckets[tab],
-    description: copy.bucketDescriptions[tab],
-    count: tab === "pending" ? pendingCount : sentCount,
-    isActive: activeTab === tab,
-    onClick: () => onTabChange(tab),
-    tone: "default" as const,
-  }));
-
-  buckets.push({
-    id: "period",
-    label: copy.buckets.period,
-    description: copy.bucketDescriptions.period,
-    count: periodCount,
-    isActive: false,
-    onClick: () => undefined,
-    tone: "default",
-    crossLink: {
-      href: FINANCE_DISPATCH_PERIOD_PATH,
-      label: copy.periodLinkAria,
-    },
+  return DISPATCH_WORKBENCH_TABS.map((tab) => {
+    if (tab === "pending") {
+      return {
+        id: tab,
+        label: copy.buckets.pending,
+        description: pendingMeta ?? copy.bucketDescriptions.pending,
+        count: pendingCount,
+        isActive: activeTab === tab,
+        onClick: () => onTabChange(tab),
+        tone: pendingCount > 0 ? ("warning" as const) : ("default" as const),
+      };
+    }
+    if (tab === "sent") {
+      return {
+        id: tab,
+        label: copy.buckets.sent,
+        description: sentMeta ?? copy.bucketDescriptions.sent,
+        count: sentCount,
+        isActive: activeTab === tab,
+        onClick: () => onTabChange(tab),
+        tone: "default" as const,
+      };
+    }
+    return {
+      id: tab,
+      label: copy.buckets.period,
+      description: copy.bucketMeta.periodNeedsAction(periodNeedsActionCount),
+      count: periodNeedsActionCount,
+      isActive: activeTab === tab,
+      onClick: () => onTabChange(tab),
+      tone:
+        periodNeedsActionCount > 0
+          ? ("warning" as const)
+          : ("default" as const),
+    };
   });
-
-  return buckets;
 }

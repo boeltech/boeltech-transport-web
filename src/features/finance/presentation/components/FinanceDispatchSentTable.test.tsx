@@ -7,15 +7,17 @@ import type { DispatchDocumentItem } from "@features/invoicing";
 import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
 import { FinanceDispatchSentTable } from "./FinanceDispatchSentTable";
 
+const copy = dispatchRunsCopy.workbench.sent;
+
 function buildDocument(
   overrides: Partial<DispatchDocumentItem> = {},
 ): DispatchDocumentItem {
   return {
-    id: "inv-1",
     documentKind: "invoice",
+    id: "inv-1",
     clientId: "client-a",
     clientName: "Receptor Demo",
-    receiverRfc: "XAXX010101000",
+    receiverRfc: "AAA010101AAA",
     folioLabel: "A-10",
     amount: 1160,
     currency: "MXN",
@@ -28,6 +30,14 @@ function buildDocument(
     billingSchemeName: null,
     nextCutAt: null,
     lastDispatchError: null,
+    lastDispatch: {
+      recipients: ["cxp@demo.mx", "tesoreria@demo.mx"],
+      failedRecipients: [],
+      origin: "period_run",
+      actorName: null,
+      result: "sent",
+      errorMessage: null,
+    },
     ...overrides,
   };
 }
@@ -41,11 +51,10 @@ function renderTable(
       <FinanceDispatchSentTable
         documents={documents}
         selected={props.selected ?? {}}
-        selectable={props.selectable}
+        selectable={props.selectable ?? true}
         onToggle={props.onToggle ?? vi.fn()}
         onTogglePage={props.onTogglePage ?? vi.fn()}
         onResend={props.onResend ?? vi.fn()}
-        onView={props.onView ?? vi.fn()}
         isLoading={props.isLoading}
       />
     </MemoryRouter>,
@@ -53,65 +62,41 @@ function renderTable(
 }
 
 describe("FinanceDispatchSentTable", () => {
-  it("links folio and shows receptor + enviado el", () => {
+  it("shows A quién · Cómo salió · Resultado (A1-17)", () => {
     renderTable();
 
-    const folioLinks = screen.getAllByRole("link", { name: "A-10" });
-    expect(folioLinks[0]).toHaveAttribute("href", "/invoices/inv-1");
-    expect(screen.getAllByText("Receptor Demo").length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "A-10" })[0]).toHaveAttribute(
+      "href",
+      "/invoices/inv-1",
+    );
+    expect(screen.getByText(copy.recipientsMore("cxp@demo.mx", 1))).toBeInTheDocument();
+    expect(screen.getByText(copy.howPeriodAuto)).toBeInTheDocument();
     expect(
-      screen.getAllByText(dispatchRunsCopy.workbench.sent.columns.sentAt)
-        .length,
+      screen.getAllByText(copy.resultSent).length,
     ).toBeGreaterThan(0);
-    expect(screen.getAllByText("Factura").length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("button", { name: copy.actions.resend }),
+    ).toBeInTheDocument();
   });
 
-  it("renders short REP seudofolio with row actions menu", () => {
+  it("shows partial bounce result", () => {
     renderTable({
       documents: [
         buildDocument({
-          id: "pay-1",
-          documentKind: "rep",
-          folioLabel: "REP-abcdef12",
+          lastDispatch: {
+            recipients: ["a@x.com", "b@x.com"],
+            failedRecipients: ["b@x.com"],
+            origin: "pending_tab",
+            actorName: "Rosa",
+            result: "partial",
+            errorMessage: null,
+          },
         }),
       ],
     });
 
-    expect(screen.getAllByText("REP-abcdef12").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("REP").length).toBeGreaterThan(0);
-    expect(
-      screen.getByRole("button", {
-        name: /Acciones de REP-abcdef12/,
-      }),
-    ).toBeInTheDocument();
-  });
-
-  it("links related income folios for REP Documento", () => {
-    renderTable({
-      documents: [
-        buildDocument({
-          id: "pay-1",
-          documentKind: "rep",
-          folioLabel: "REP-abcdef12",
-          relatedInvoices: [
-            { id: "inv-a", folioLabel: "A-71" },
-            { id: "inv-b", folioLabel: "B-2" },
-          ],
-        }),
-      ],
-    });
-
-    expect(
-      screen.getAllByRole("link", { name: "A-71" })[0],
-    ).toHaveAttribute("href", "/invoices/inv-a");
-    expect(
-      screen.getAllByRole("link", { name: "B-2" })[0],
-    ).toHaveAttribute("href", "/invoices/inv-b");
-    expect(
-      screen.getByRole("button", {
-        name: /Acciones de REP-abcdef12 · A-71, B-2/,
-      }),
-    ).toBeInTheDocument();
+    expect(screen.getByText(copy.resultPartial("b@x.com"))).toBeInTheDocument();
+    expect(screen.getByText(copy.howFromPending("Rosa"))).toBeInTheDocument();
   });
 
   it("allows selecting documents from different clients", async () => {

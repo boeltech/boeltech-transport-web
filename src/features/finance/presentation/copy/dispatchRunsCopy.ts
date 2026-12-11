@@ -7,6 +7,8 @@ export const dispatchRunsCopy = {
       "Manda por correo facturas y comprobantes de pago ya timbrados. Un correo por cliente con enlace para descargar PDF y XML. No factura ni cobra.",
     bucketsAriaLabel: "Etapas de envíos",
     armPeriodCta: "Armar lista del periodo",
+    frequenciesCta: "Frecuencias de envío",
+    frequenciesAria: "Ir a frecuencias de envío",
     buckets: {
       pending: "Por enviar",
       sent: "Enviados",
@@ -15,7 +17,24 @@ export const dispatchRunsCopy = {
     bucketDescriptions: {
       pending: "Documentos por mandar o reenviar",
       sent: "Ya se mandaron por correo",
-      period: "Listas armadas o enviadas del corte",
+      period: "Listas por revisar o con errores",
+    },
+    /** A1-12 / P2-14 — meta del pipe bajo el conteo. */
+    bucketMeta: {
+      pending: (invoices: number, reps: number, failed: number) => {
+        const inv =
+          invoices === 1 ? "1 factura" : `${invoices} facturas`;
+        const rep =
+          reps === 1 ? "1 comprobante" : `${reps} comprobantes`;
+        if (failed > 0) {
+          const fail = failed === 1 ? "1 falló" : `${failed} falló`;
+          return `${inv} · ${rep} · ${fail}`;
+        }
+        return `${inv} · ${rep}`;
+      },
+      sentMonth: (monthLabel: string) => monthLabel,
+      periodNeedsAction: (count: number) =>
+        count === 1 ? "lista por revisar" : "listas por revisar",
     },
     periodLinkAria: "Ver correo del periodo",
     relatedConfig: {
@@ -23,6 +42,7 @@ export const dispatchRunsCopy = {
       description: "Define cada cuánto se agrupa el correo a cada cliente.",
       href: "/settings/billing-schemes",
     },
+
     /** EN1–EN4 — «Cómo sale». */
     howItSends: {
       filterLabel: "Cómo sale",
@@ -162,13 +182,27 @@ export const dispatchRunsCopy = {
       },
       howPeriodAuto: "Correo del periodo · salió solo",
       howPeriodConfirm: "Correo del periodo · lo confirmaste",
+      howFromInvoice: (actor: string) => `Desde la factura · ${actor}`,
+      howFromInvoiceNoActor: "Desde la factura",
+      howFromPending: (actor: string) => `Por enviar · ${actor}`,
+      howFromPendingNoActor: "Por enviar",
       howManual: "Envío manual",
+      howUnknown: "—",
+      recipientsEmpty: "—",
+      recipientsMore: (first: string, extra: number) => `${first} +${extra}`,
       resultSent: "Enviado",
+      resultPartial: (email: string) => `Parcial · ${email} rebotó`,
+      resultPartialFallback: "Parcial",
+      resultFailed: "Falló",
+      resultUnknown: "—",
       actions: {
         resend: "Reenviar",
         view: "Ver factura",
       },
       filters: {
+        monthLabel: "Mes",
+        monthAll: "Todos los meses",
+        monthChip: (label: string) => `Mes: ${label}`,
         dateRangeHeading: "Periodo de emisión",
         dateRangePlaceholder: "Filtrar por fecha de emisión",
         chipFrom: (value: string) => `Desde: ${value}`,
@@ -185,16 +219,35 @@ export const dispatchRunsCopy = {
         ctaPending: "Ir a Por enviar",
         noResultsTitle: "Sin resultados",
         withFilters:
-          "No hay enviados con los filtros actuales. Prueba otra búsqueda, periodo o tipo.",
+          "No hay enviados con los filtros actuales. Prueba otra búsqueda, mes o tipo.",
         clearFilters: "Limpiar filtros",
       },
     },
+
     /** Sheet de confirmación multi-cliente (mixto factura + REP). */
     confirmSheet: {
       title: "Confirmar envío",
       titleResend: "Confirmar reenvío",
       description:
         "Se enviará un correo por cliente con la lista de facturas y comprobantes de pago, y un enlace para descargar PDF y XML. No se regeneran los archivos.",
+      /**
+       * P2-12 — un solo aviso pre-envío (enlace + segundo plano; en reenvío
+       * incluye el aviso de duplicado).
+       */
+      combinedNotice: {
+        title: "Antes de mandar",
+        send: [
+          "Los archivos se descargan desde el correo (enlace), no van adjuntos.",
+          "Sale un correo por cliente con los documentos marcados.",
+          "Se procesa en segundo plano: el resultado queda en Enviados y lo que falle vuelve a Por enviar.",
+        ] as const,
+        resend: [
+          "Estos documentos ya se enviaron antes. Reenviar puede duplicar el correo y genera un enlace nuevo; no regenera PDF ni XML.",
+          "Los archivos se descargan desde el correo (enlace), no van adjuntos.",
+          "Se procesa en segundo plano: el resultado queda en Enviados y lo que falle vuelve a Por enviar.",
+        ] as const,
+      },
+      /** @deprecated P2-12 — fusionado en combinedNotice; se conserva por tests viejos. */
       alConfirmar: {
         title: "Al confirmar",
         oneMail:
@@ -335,8 +388,9 @@ export const dispatchRunsCopy = {
     },
     table: {
       period: "Periodo",
-      scheme: "Frecuencia de envío",
+      scheme: "Frecuencia",
       origin: "Origen",
+      documents: "Documentos",
       status: "Estado",
       createdAt: "Creada",
       actions: "Acciones",
@@ -344,11 +398,28 @@ export const dispatchRunsCopy = {
         `${inclusiveStart} — corte ${cutDate}`,
       periodEvent: (hours: number) => `Últimas ${hours} h`,
     },
+    /** A1-18 — columna Documentos. */
+    documents: {
+      empty: "Nada listo",
+      summary: (invoices: number, reps: number, clients: number) => {
+        const inv =
+          invoices === 1 ? "1 factura" : `${invoices} facturas`;
+        const rep =
+          reps === 1 ? "1 comprobante" : `${reps} comprobantes`;
+        const cli =
+          clients === 1 ? "1 cliente" : `${clients} clientes`;
+        return `${inv} · ${rep} · ${cli}`;
+      },
+    },
     actions: {
       open: "Abrir",
+      reviewAndSend: "Revisar y mandar",
+      viewResult: "Ver resultado",
+      view: "Ver",
       cancel: "Cancelar envío",
       menuAria: (periodLabel: string) => `Acciones del envío ${periodLabel}`,
     },
+
     cancelDialog: {
       title: "¿Cancelar este envío?",
       body: "El lote queda cancelado y deja de usarse. No se borra. Después puedes armar otro del mismo corte.",
@@ -431,6 +502,12 @@ export const dispatchRunsCopy = {
     titleEvent: (hours: number) => `Lista del periodo · últimas ${hours} h`,
     /** Lead opcional ≤1 línea; detalle pulido omite subtítulo (CutBar + anclas bastan). */
     pageSubtitle: "",
+    /** P2-22 — subtítulo de resultado (automática). */
+    subtitleSentAlone: (schemeLabel: string, whenLabel: string) =>
+      `${schemeLabel} · salió sola el ${whenLabel}`,
+    /** P2-22 — subtítulo de resultado (confirmada a mano). */
+    subtitleSentConfirmed: (schemeLabel: string, whenLabel: string) =>
+      `${schemeLabel} · salió el ${whenLabel}`,
     subtitleClosedCut: (schemeName: string) =>
       `Último corte cerrado · ${schemeName}`,
     loadErrorTitle: "No se pudo cargar la lista del periodo",
@@ -704,12 +781,11 @@ export const dispatchRunsCopy = {
       errorHint:
         "Revisa el resultado por cliente o arma un nuevo envío del periodo para reintentar.",
       byClientTitle: "Resultado por cliente",
-      byClientDescription:
-        "Resumen de a quién se envió el correo y qué documentos se incluyeron.",
+      byClientDescription: "A quién se envió y qué documentos iban.",
       colClient: "Cliente",
       colRecipients: "Destinatarios",
       colFolios: "Documentos",
-      colStatus: "Estado",
+      colStatus: "Resultado",
       statusSent: "Enviado",
       statusFailed: "Fallido",
       statusMixed: "Parcial",
@@ -717,6 +793,12 @@ export const dispatchRunsCopy = {
         n === 1 ? "1 documento" : `${n} documentos`,
       recipientCount: (n: number) =>
         n === 1 ? "1 destinatario" : `${n} destinatarios`,
+      recipientsEmpty: "—",
+      recipientsMore: (first: string, extra: number) =>
+        `${first} +${extra}`,
+      documentsEmpty: "—",
+      footerHint:
+        "Destinatarios con que salió el correo (fotografía del envío).",
       expandFolios: "Ver documentos",
       noReceipts: "Sin detalle de destinatarios para este cliente.",
     },

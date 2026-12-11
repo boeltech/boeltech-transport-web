@@ -3,7 +3,7 @@
  * Mock de hooks; no requiere backend ni SMTP.
  * Cubre: Pendientes/Enviadas tipadas, filtro Tipo (Todos/Facturas/REPs),
  * fila REP F0/F3 (badge REP + seudofolio ± related), ConfirmSheet mixto
- * (invoice_ids + payment_ids), crossLink Por periodo, CTA Armar envío,
+ * (invoice_ids + payment_ids), tab Correo del periodo, CTA Armar en periodo,
  * redirects legacy, sidebar un solo Envíos.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
@@ -141,6 +141,7 @@ function buildDocument(
     billingSchemeName: null,
     nextCutAt: null,
     lastDispatchError: null,
+              lastDispatch: null,
     ...overrides,
   };
 }
@@ -504,7 +505,7 @@ describe("finance-dispatch-workbench smoke (F5)", () => {
     ).toBeInTheDocument();
   });
 
-  it("cambia a Enviadas y enlaza Por periodo", async () => {
+  it("cambia a Enviadas y abre Correo del periodo como tab", async () => {
     const user = userEvent.setup();
     render(
       <TestProviders>
@@ -519,10 +520,15 @@ describe("finance-dispatch-workbench smoke (F5)", () => {
     );
     expect(screen.getAllByText("A-99").length).toBeGreaterThan(0);
 
-    const periodLink = screen.getByRole("link", {
-      name: copy.periodLinkAria,
-    });
-    expect(periodLink).toHaveAttribute("href", FINANCE_DISPATCH_PERIOD_PATH);
+    expect(
+      screen.getByRole("link", { name: copy.frequenciesAria }),
+    ).toHaveAttribute("href", copy.relatedConfig.href);
+
+    await user.click(
+      screen.getByRole("tab", {
+        name: new RegExp(copy.buckets.period),
+      }),
+    );
     expect(
       screen.getByRole("button", {
         name: copy.armPeriodCta,
@@ -540,7 +546,11 @@ describe("finance-dispatch-workbench smoke (F5)", () => {
       </TestProviders>,
     );
 
-    expect(screen.getByTestId("period-page")).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", {
+        name: new RegExp(copy.buckets.period),
+      }),
+    ).toHaveAttribute("aria-selected", "true");
   });
 
   it("legacy redirects llevan al workbench o al periodo", () => {
@@ -559,12 +569,16 @@ describe("finance-dispatch-workbench smoke (F5)", () => {
         <FinanceDispatchPage />
       </TestProviders>,
     );
+    // Legacy dispatch-runs → /period → redirect a ?tab=period en la app real;
+    // en este harness el redirect termina en period-page stub.
     expect(screen.getByTestId("period-page")).toBeInTheDocument();
 
     expect(FINANCE_DISPATCH_PENDING_HREF).toBe(
       "/finance/dispatch?tab=pending",
     );
-    expect(FINANCE_DISPATCH_HISTORY_HREF).toBe(FINANCE_DISPATCH_PERIOD_PATH);
+    expect(FINANCE_DISPATCH_HISTORY_HREF).toBe(
+      "/finance/dispatch?tab=period",
+    );
     expect(resolveLegacyFinanceLocation("?tab=dispatch-runs")).toBe(
       FINANCE_DISPATCH_PERIOD_PATH,
     );

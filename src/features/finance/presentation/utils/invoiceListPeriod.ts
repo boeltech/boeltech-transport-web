@@ -20,6 +20,27 @@ export function currentMonthKey(now = new Date()): string {
   return `${y}-${m}`;
 }
 
+/** Meses recientes inclusivos (`count` atrás desde `fromKey`), más reciente primero. */
+export function recentMonthKeys(
+  countBack: number,
+  fromKey = currentMonthKey(),
+): string[] {
+  const match = /^(\d{4})-(\d{2})$/.exec(fromKey);
+  if (!match) return [fromKey];
+  let year = Number(match[1]);
+  let monthIndex = Number(match[2]) - 1;
+  const keys: string[] = [];
+  for (let i = 0; i <= countBack; i += 1) {
+    keys.push(`${year}-${String(monthIndex + 1).padStart(2, "0")}`);
+    monthIndex -= 1;
+    if (monthIndex < 0) {
+      monthIndex = 11;
+      year -= 1;
+    }
+  }
+  return keys;
+}
+
 export function monthBounds(yyyyMm: string): {
   dateFrom: string;
   dateTo: string;

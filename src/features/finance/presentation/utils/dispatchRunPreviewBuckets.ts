@@ -316,6 +316,8 @@ export interface ClientSendResultRow {
   status: ClientSendResultStatus;
   errorMessage: string | null;
   recipientCount: number;
+  /** P2-22 — emails del snapshot de envío. */
+  recipientEmails: string[];
   receiptStatus: "sent" | "failed" | null;
   folios: string[];
 }
@@ -353,6 +355,8 @@ export function buildClientSendResults(
     const first = clientItems[0]!;
     const named = first.clientName?.trim();
     const rfc = first.clientRfc?.trim() ?? null;
+    const recipientEmails =
+      receipt?.recipients.map((r) => r.email).filter(Boolean) ?? [];
     rows.push({
       clientId,
       clientName: named || shortId(clientId) || clientId,
@@ -365,10 +369,15 @@ export function buildClientSendResults(
         receipt?.errorMessage ??
         clientItems.find((i) => i.errorMessage)?.errorMessage ??
         null,
-      recipientCount: receipt?.recipients.length ?? 0,
+      recipientCount: recipientEmails.length || (receipt?.recipients.length ?? 0),
+      recipientEmails,
       receiptStatus: receipt?.status ?? null,
       folios: clientItems
-        .map((i) => i.folio?.trim())
+        .map((i) =>
+          i.documentKind === "rep" && i.repSerieFolio?.trim()
+            ? i.repSerieFolio.trim()
+            : i.folio?.trim(),
+        )
         .filter((f): f is string => Boolean(f)),
     });
   }
@@ -376,6 +385,9 @@ export function buildClientSendResults(
   // Include receipt-only clients (edge) not present in items.
   for (const receipt of receipts ?? []) {
     if (byClient.has(receipt.clientId)) continue;
+    const recipientEmails = receipt.recipients
+      .map((r) => r.email)
+      .filter(Boolean);
     rows.push({
       clientId: receipt.clientId,
       clientName: shortId(receipt.clientId) || receipt.clientId,
@@ -385,7 +397,8 @@ export function buildClientSendResults(
       failedCount: receipt.status === "failed" ? 1 : 0,
       status: receipt.status === "failed" ? "failed" : "sent",
       errorMessage: receipt.errorMessage,
-      recipientCount: receipt.recipients.length,
+      recipientCount: recipientEmails.length,
+      recipientEmails,
       receiptStatus: receipt.status,
       folios: [],
     });
