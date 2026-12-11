@@ -32,14 +32,19 @@ describe("buildTariffOptionSummary", () => {
       }),
     ).toBe("Solo sueldo");
   });
-});
 
-describe("templateIncludesSalary", () => {
-  it("detecta salaryOnly y prestación etiquetada sueldo", () => {
-    expect(templateIncludesSalary({ salaryOnly: true, fixedAllowances: [] })).toBe(true);
+  it("R3-1: prestación etiquetada «sueldo» no añade sueldo al resumen", () => {
     expect(
-      templateIncludesSalary({
+      buildTariffOptionSummary({
         salaryOnly: false,
+        rules: [
+          {
+            routeType: "local",
+            commissionType: "fixed_per_trip",
+            rateValue: 180,
+            minimumGuaranteedAmount: 0,
+          },
+        ],
         fixedAllowances: [
           {
             allowanceType: "other",
@@ -50,8 +55,31 @@ describe("templateIncludesSalary", () => {
           },
         ],
       }),
-    ).toBe(true);
-    expect(templateIncludesSalary({ salaryOnly: false, fixedAllowances: [] })).toBe(false);
+    ).toBe("$180.00 por viaje local · sin sueldo");
+  });
+});
+
+describe("templateIncludesSalary (R3-1)", () => {
+  it("solo el flag salaryOnly; no infiere por texto «sueldo» en prestaciones", () => {
+    expect(templateIncludesSalary({ salaryOnly: true })).toBe(true);
+    expect(templateIncludesSalary({ salaryOnly: false })).toBe(false);
+    expect(templateIncludesSalary(null)).toBe(false);
+    expect(
+      templateIncludesSalary({
+        salaryOnly: false,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("tariffCopy.change impactBackwardDays (R2-6)", () => {
+  it("no afirma conteo de viajes; usa «lo que haya trabajado»", () => {
+    const text = tariffCopy.change.impactBackwardDays(7, "7 dic", "13 dic", "Local v3");
+    expect(text).toBe(
+      "Aplica hacia atrás 7 días: lo que haya trabajado del 7 dic al 13 dic, aún sin pagar, se paga con Local v3.",
+    );
+    expect(text).not.toMatch(/sus viajes/i);
+    expect(text).not.toMatch(/\d+\s+viaje/i);
   });
 });
 

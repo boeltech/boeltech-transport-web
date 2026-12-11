@@ -12,6 +12,11 @@ export interface TariffTimelineItem {
   readonly to: string | null;
   /** Resalta el tramo nuevo o el vigente al final del rango. */
   readonly emphasis?: boolean;
+  /**
+   * R3F3-3 / Operate-Asig-Ficha-Tarifas: tramo programado (borde punteado + etiqueta).
+   * Tiene prioridad visual sobre `emphasis`.
+   */
+  readonly scheduled?: boolean;
   /** Porción del tramo ya pagada (barra rayada «ya pagado»). */
   readonly paidThrough?: string | null;
   readonly paidLabel?: string;
@@ -19,6 +24,8 @@ export interface TariffTimelineItem {
 
 /** A1-5: debajo de esta fracción del ancho el tramo no lleva texto; va en la leyenda. */
 const NARROW_SEGMENT = 0.14;
+/** Programados: umbral más bajo para preferir etiqueta dentro (ref. Foráneo v2). */
+const NARROW_SCHEDULED = 0.08;
 
 /**
  * Línea de tiempo horizontal de tramos de tarifa (VP-8). Se usa en el panel de la corrida,
@@ -59,6 +66,7 @@ export function TariffTimelineBar({
         left: number;
         width: number;
         emphasis?: boolean;
+        scheduled?: boolean;
         paid?: boolean;
       }> = [];
       if (paidCut > from) {
@@ -76,7 +84,8 @@ export function TariffTimelineBar({
           label: item.label,
           left: (paidCut - start) / span,
           width: (to - paidCut) / span,
-          emphasis: item.emphasis,
+          emphasis: item.emphasis && !item.scheduled,
+          scheduled: item.scheduled,
         });
       }
       return parts;
@@ -97,31 +106,44 @@ export function TariffTimelineBar({
   return (
     <div className="space-y-1.5" data-testid="tariff-timeline">
       <div className="relative h-8 overflow-hidden rounded-md bg-muted" role="list">
-        {visible.map((item) => (
-          <div
-            key={item.key}
-            role="listitem"
-            className={cn(
-              "absolute inset-y-0 flex items-center truncate border-l border-background px-2 text-xs",
-              item.paid
-                ? "bg-[repeating-linear-gradient(135deg,var(--muted)_0_5px,var(--secondary)_5px_10px)] text-muted-foreground"
-                : item.emphasis
-                  ? "bg-primary/15 font-medium text-foreground"
-                  : "bg-secondary text-secondary-foreground",
-            )}
-            style={{ left: `${item.left * 100}%`, width: `${item.width * 100}%` }}
-            title={item.label}
-            aria-label={item.label}
-            data-paid={item.paid ? "true" : undefined}
-          >
-            {item.width >= NARROW_SEGMENT ? item.label : null}
-          </div>
-        ))}
+        {visible.map((item) => {
+          const narrowFloor = item.scheduled ? NARROW_SCHEDULED : NARROW_SEGMENT;
+          const showLabel = item.width >= narrowFloor;
+          return (
+            <div
+              key={item.key}
+              role="listitem"
+              className={cn(
+                "absolute inset-y-0 flex items-center truncate border-l border-background px-2 text-xs",
+                item.paid
+                  ? "bg-[repeating-linear-gradient(135deg,var(--muted)_0_5px,var(--secondary)_5px_10px)] text-muted-foreground"
+                  : item.scheduled
+                    ? "border border-dashed border-primary/50 bg-background font-medium text-foreground"
+                    : item.emphasis
+                      ? "bg-primary/15 font-medium text-foreground"
+                      : "bg-secondary text-secondary-foreground",
+              )}
+              style={{ left: `${item.left * 100}%`, width: `${item.width * 100}%` }}
+              title={item.label}
+              aria-label={item.label}
+              data-paid={item.paid ? "true" : undefined}
+              data-scheduled={item.scheduled ? "true" : undefined}
+            >
+              {showLabel ? item.label : null}
+            </div>
+          );
+        })}
       </div>
-      {visible.some((item) => item.width < NARROW_SEGMENT) ? (
+      {visible.some((item) => {
+        const narrowFloor = item.scheduled ? NARROW_SCHEDULED : NARROW_SEGMENT;
+        return item.width < narrowFloor;
+      }) ? (
         <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground" data-testid="tariff-timeline-legend">
           {visible
-            .filter((item) => item.width < NARROW_SEGMENT)
+            .filter((item) => {
+              const narrowFloor = item.scheduled ? NARROW_SCHEDULED : NARROW_SEGMENT;
+              return item.width < narrowFloor;
+            })
             .map((item) => (
               <li key={item.key} className="flex items-center gap-1.5">
                 <span
@@ -130,9 +152,11 @@ export function TariffTimelineBar({
                     "inline-block h-2 w-2 rounded-sm",
                     item.paid
                       ? "bg-muted-foreground/40"
-                      : item.emphasis
-                        ? "bg-primary/40"
-                        : "bg-secondary-foreground/40",
+                      : item.scheduled
+                        ? "border border-dashed border-primary/50 bg-background"
+                        : item.emphasis
+                          ? "bg-primary/40"
+                          : "bg-secondary-foreground/40",
                   )}
                 />
                 {item.label}

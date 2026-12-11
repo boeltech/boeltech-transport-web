@@ -106,8 +106,9 @@ export const tariffCopy = {
     impactStartFirstPay: (name: string, date: string) =>
       `${name} empieza el ${date}; el primer pago del periodo se calcula con ella.`,
     impactBackward: (detail: string) => `Aplica hacia atrás: ${detail}.`,
-    impactBackwardDays: (days: number, trips: string, tariff: string) =>
-      `Aplica hacia atrás ${days} día${days === 1 ? "" : "s"}: sus ${trips}, aún sin pagar, se pagan con ${tariff}.`,
+    /** R2-6: sin conteo de viajes del API — no afirma «sus viajes». */
+    impactBackwardDays: (days: number, from: string, to: string, tariff: string) =>
+      `Aplica hacia atrás ${days} día${days === 1 ? "" : "s"}: lo que haya trabajado del ${from} al ${to}, aún sin pagar, se paga con ${tariff}.`,
     impactNextPay: (tariff: string) =>
       `El pago del periodo se calcula completo con ${tariff}.`,
     impactCoverTrips: (detail: string) => `Se cubren sus ${detail}.`,

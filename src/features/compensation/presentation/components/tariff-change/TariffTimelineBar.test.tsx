@@ -42,4 +42,35 @@ describe("TariffTimelineBar", () => {
       "end",
     ]);
   });
+
+  it("R3F3-3: tramo programado lleva etiqueta y data-scheduled", () => {
+    render(
+      <TariffTimelineBar
+        items={[
+          {
+            key: "current",
+            label: "Local v3",
+            from: "2026-08-16",
+            to: "2026-12-15",
+            emphasis: true,
+          },
+          {
+            key: "scheduled",
+            label: "Foráneo v2",
+            from: "2026-12-16",
+            to: null,
+            scheduled: true,
+          },
+        ]}
+        rangeStart="2026-08-16"
+        rangeEnd="2027-01-30"
+        emptyLabel="Sin tramos"
+        endLabel="sin fin"
+      />,
+    );
+
+    const scheduled = screen.getByLabelText("Foráneo v2");
+    expect(scheduled).toHaveAttribute("data-scheduled", "true");
+    expect(scheduled).toHaveTextContent("Foráneo v2");
+  });
 });

@@ -8,26 +8,21 @@ const ROUTE_SHORT: Partial<Record<TripRouteType, string>> = {
   transfer: "patio",
 };
 
-function salaryLikeAllowance(
-  template: Pick<CompensationTemplate, "fixedAllowances">,
-): CompensationTemplate["fixedAllowances"][number] | undefined {
-  return (template.fixedAllowances ?? []).find((a) => a?.label && /sueldo/i.test(a.label));
-}
-
-/** True si la tarifa declara sueldo (preset solo-sueldo o prestación etiquetada «sueldo»). */
+/**
+ * R3-1: la tarifa solo declara sueldo con el flag `salaryOnly`.
+ * El sueldo operativo vive en el empleado (`base_salary` → `hasSalary` en el Sheet);
+ * no se infiere por el texto «sueldo» en prestaciones.
+ */
 export function templateIncludesSalary(
-  template: Pick<CompensationTemplate, "fixedAllowances" | "salaryOnly"> | null | undefined,
+  template: Pick<CompensationTemplate, "salaryOnly"> | null | undefined,
 ): boolean {
-  if (!template) return false;
-  if (template.salaryOnly) return true;
-  const salaryLike = salaryLikeAllowance(template);
-  return Boolean(salaryLike && typeof salaryLike.amount === "number");
+  return Boolean(template?.salaryOnly);
 }
 
 /**
  * Resumen corto para la tarjeta del Sheet «Cambiar tarifa»
  * (p. ej. «$180 por viaje local · sin sueldo»).
- * El sueldo base vive en Empleados; aquí no se inventa.
+ * El sueldo base vive en Empleados; aquí no se inventa por etiqueta.
  */
 export function buildTariffOptionSummary(
   template: Pick<CompensationTemplate, "rules" | "fixedAllowances" | "salaryOnly">,
@@ -51,22 +46,7 @@ export function buildTariffOptionSummary(
     }
   }
 
-  const salaryLike = salaryLikeAllowance(template);
-  if (salaryLike && typeof salaryLike.amount === "number") {
-    const period =
-      salaryLike.period === "weekly"
-        ? "semanal"
-        : salaryLike.period === "biweekly"
-          ? "quincenal"
-          : salaryLike.period === "monthly"
-            ? "mensual"
-            : "";
-    parts.push(
-      period
-        ? `sueldo ${formatMxCurrency(salaryLike.amount)} ${period}`
-        : `sueldo ${formatMxCurrency(salaryLike.amount)}`,
-    );
-  } else if (parts.length > 0 && !(template.fixedAllowances ?? []).some((a) => (a?.amount ?? 0) > 0)) {
+  if (parts.length > 0) {
     parts.push("sin sueldo");
   }
 

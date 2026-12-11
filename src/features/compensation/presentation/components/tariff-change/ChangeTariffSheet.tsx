@@ -35,10 +35,7 @@ import type {
   CompensationTemplate,
 } from "../../../domain/entities";
 import { tariffCopy } from "../../copy/tariffCopy";
-import {
-  buildTariffOptionSummary,
-  templateIncludesSalary,
-} from "../../utils/buildTariffOptionSummary";
+import { buildTariffOptionSummary } from "../../utils/buildTariffOptionSummary";
 import { formatTariffDay, shiftTariffDay, tariffDayNumber } from "../../utils/tariffDates";
 import {
   hasPriorTariffSegment,
@@ -622,63 +619,65 @@ export function ChangeTariffSheet({
   })();
 
   const templatePicker = isMass ? (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-      <div className="space-y-1.5">
-        <Label htmlFor="change-tariff-template-select">
-          {isAssign ? copy.tariff : copy.tariff}
-        </Label>
-        {templatesQuery.isLoading ? (
-          <Skeleton className="h-9 w-full" />
-        ) : selectableTemplates.length === 0 ? (
-          <div className="space-y-2">
-            <p className="text-sm text-muted-foreground">{emptyTariffsCopy}</p>
-            <Button asChild variant="outline" size="sm">
-              <Link to={COMPENSATION_TEMPLATES_PATH}>{copy.goToTariffs}</Link>
-            </Button>
-          </div>
-        ) : (
-          <select
-            id="change-tariff-template-select"
-            className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-            value={templateId}
-            onChange={(event) => setTemplateId(event.target.value)}
-            data-testid="change-tariff-template"
-          >
-            <option value="">{copy.tariffPlaceholder}</option>
-            {selectableTemplates.map((tpl) => (
-              <option key={tpl.id} value={tpl.id}>
-                {copy.version(tpl.name, tpl.version)}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      <div className="space-y-1.5">
-        <Label id="change-tariff-from-label">{copy.from}</Label>
-        <div
-          className="flex flex-wrap gap-2"
-          role="radiogroup"
-          aria-labelledby="change-tariff-from-label"
-          data-testid="change-tariff-from-seg"
-        >
-          <SegButton
-            active={fromChoice === "suggested"}
-            testId="change-tariff-from-suggested"
-            onClick={() => {
-              setFromChoice("suggested");
-              setOtherDate(null);
-            }}
-          >
-            {copy.fromEachUnpaid}
-          </SegButton>
-          <SegButton
-            active={fromChoice === "other"}
-            testId="change-tariff-from-other"
-            onClick={() => setFromChoice("other")}
-          >
-            {otherDate ? copy.fromOtherWithDate(formatTariffDay(otherDate)) : copy.fromSameDate}
-          </SegButton>
+    // R2-7: misma fila de etiquetas y misma altura de controles (Tarifa nueva / Desde).
+    <div
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 gap-y-1.5"
+      data-testid="change-tariff-mass-fields"
+    >
+      <Label htmlFor="change-tariff-template-select" className="self-end">
+        {isAssign ? copy.tariffAssign : copy.tariff}
+      </Label>
+      <Label id="change-tariff-from-label" className="self-end">
+        {copy.from}
+      </Label>
+      {templatesQuery.isLoading ? (
+        <Skeleton className="h-9 w-full" />
+      ) : selectableTemplates.length === 0 ? (
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">{emptyTariffsCopy}</p>
+          <Button asChild variant="outline" size="sm">
+            <Link to={COMPENSATION_TEMPLATES_PATH}>{copy.goToTariffs}</Link>
+          </Button>
         </div>
+      ) : (
+        <select
+          id="change-tariff-template-select"
+          className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          value={templateId}
+          onChange={(event) => setTemplateId(event.target.value)}
+          data-testid="change-tariff-template"
+        >
+          <option value="">{copy.tariffPlaceholder}</option>
+          {selectableTemplates.map((tpl) => (
+            <option key={tpl.id} value={tpl.id}>
+              {copy.version(tpl.name, tpl.version)}
+            </option>
+          ))}
+        </select>
+      )}
+      <div
+        className="flex h-9 flex-wrap items-center gap-2"
+        role="radiogroup"
+        aria-labelledby="change-tariff-from-label"
+        data-testid="change-tariff-from-seg"
+      >
+        <SegButton
+          active={fromChoice === "suggested"}
+          testId="change-tariff-from-suggested"
+          onClick={() => {
+            setFromChoice("suggested");
+            setOtherDate(null);
+          }}
+        >
+          {copy.fromEachUnpaid}
+        </SegButton>
+        <SegButton
+          active={fromChoice === "other"}
+          testId="change-tariff-from-other"
+          onClick={() => setFromChoice("other")}
+        >
+          {otherDate ? copy.fromOtherWithDate(formatTariffDay(otherDate)) : copy.fromSameDate}
+        </SegButton>
       </div>
     </div>
   ) : (
@@ -1106,10 +1105,8 @@ export function ChangeTariffSheet({
               {primary.currentPeriod ? (
                 <li>
                   {copy.impactPendingPeriod(periodPhrase(primary.currentPeriod), {
-                    hasSalary:
-                      operators.some((op) => op.hasSalary === true) ||
-                      (operators.every((op) => op.hasSalary === undefined) &&
-                        templateIncludesSalary(selectedTemplate)),
+                    // R3-1: sueldo del empleado (`hasSalary` ← base_salary), no heurística de tarifa.
+                    hasSalary: operators.some((op) => op.hasSalary === true),
                     periodClosed: primary.currentPeriod.end < today,
                   })}
                 </li>
@@ -1122,8 +1119,8 @@ export function ChangeTariffSheet({
             <li>
               {copy.impactBackwardDays(
                 Math.max(1, tariffDayNumber(today) - tariffDayNumber(fromDate)),
-                // R2-6: sin conteo de viajes del API → «lo que haya trabajado».
-                `lo que haya trabajado del ${formatTariffDay(fromDate)} al ${formatTariffDay(shiftTariffDay(today, -1))}`,
+                formatTariffDay(fromDate),
+                formatTariffDay(shiftTariffDay(today, -1)),
                 newTariffLabel,
               )}
             </li>

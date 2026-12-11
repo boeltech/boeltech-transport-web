@@ -56,7 +56,9 @@ export function OperatorTariffTimeline({ employeeId }: { employeeId: string }) {
       label: shortTariffLabel(assignment.templateName, assignment.templateVersion),
       from: assignment.effectiveFrom,
       to,
-      emphasis: status === "current" || status === "scheduled",
+      emphasis: status === "current",
+      // R3F3-3: tramo programado con etiqueta / estilo dashed (Operate-Asig-Ficha-Tarifas).
+      scheduled: status === "scheduled",
     };
   });
   const marks = rows.slice(1).map((assignment) => ({
