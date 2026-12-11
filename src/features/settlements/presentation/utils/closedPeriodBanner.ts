@@ -43,18 +43,28 @@ function periodKey(row: Pick<SettlementBacklogRow, "periodStart" | "periodEnd">)
   return `${row.periodStart}|${row.periodEnd}`;
 }
 
+/** Corrida cuyo `current_period` coincide con el periodo anunciado. */
+export function findPayRunForPeriod(
+  payRuns: readonly PayRunSummary[],
+  periodStart: string,
+  periodEnd: string,
+): PayRunSummary | null {
+  return (
+    payRuns.find(
+      (run) =>
+        run.currentPeriod.periodStart === periodStart &&
+        run.currentPeriod.periodEnd === periodEnd,
+    ) ?? null
+  );
+}
+
 /** TEC-B F2: `days_to_pay` de la corrida cuyo periodo actual coincide. */
 export function resolvePayRunDaysToPay(
   payRuns: readonly PayRunSummary[],
   periodStart: string,
   periodEnd: string,
 ): number | null {
-  const match = payRuns.find(
-    (run) =>
-      run.currentPeriod.periodStart === periodStart &&
-      run.currentPeriod.periodEnd === periodEnd,
-  );
-  return match?.daysToPay ?? null;
+  return findPayRunForPeriod(payRuns, periodStart, periodEnd)?.daysToPay ?? null;
 }
 
 /**
@@ -73,14 +83,18 @@ export function resolveClosedPeriodBanner(
   const announcedStart = first.periodStart;
   const announcedEnd = first.periodEnd;
   const announcedKey = periodKey(first);
-  const daysToPay = resolvePayRunDaysToPay(
-    payRuns,
-    announcedStart,
-    announcedEnd,
-  );
+  const payRun = findPayRunForPeriod(payRuns, announcedStart, announcedEnd);
+  const daysToPay = payRun?.daysToPay ?? null;
+  const payDate = payRun?.payDate ?? null;
 
   const samePeriod = backlog.filter((row) => periodKey(row) === announcedKey);
   const otherPeriodCount = backlog.length - samePeriod.length;
+  /** Operadores con filas de periodos anteriores en el mismo backlog (= atrasados en el corte). */
+  const arrearsOperatorsCount = new Set(
+    backlog
+      .filter((row) => periodKey(row) !== announcedKey)
+      .map((row) => row.employeeId),
+  ).size;
 
   const homogeneous =
     samePeriod.length > 0 &&
@@ -115,10 +129,12 @@ export function resolveClosedPeriodBanner(
       estimatedAmount: resolveEstimate(rawEstimate, backlog.length),
       warningsCount: backlog.filter((row) => row.warnings.length > 0).length,
       otherPeriodsCount: 0,
+      arrearsOperatorsCount: 0,
       periodStart: announcedStart,
       periodEnd: announcedEnd,
       namedWeek: false,
       daysToPay,
+      payDate,
     };
   }
 
@@ -136,9 +152,11 @@ export function resolveClosedPeriodBanner(
     estimatedAmount: resolveEstimate(rawEstimate, operatorCount),
     warningsCount,
     otherPeriodsCount: otherPeriodCount,
+    arrearsOperatorsCount,
     periodStart: announcedStart,
     periodEnd: announcedEnd,
     namedWeek: true,
     daysToPay,
+    payDate,
   };
 }

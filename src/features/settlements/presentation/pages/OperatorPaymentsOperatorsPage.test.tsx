@@ -317,6 +317,26 @@ describe("OperatorPaymentsOperatorsPage F4-P2-1 deep-links", () => {
     expect(screen.queryByTestId("change-tariff-sheet-open")).not.toBeInTheDocument();
   });
 
+  it("TB2-P2-1: ?ficha= de operador Listo abre ficha aunque el chip default sea atención", async () => {
+    mockPermissions.granted = new Set(["settlements.read"]);
+    // Solo atención en needs_attention; Listo solo aparece en all.
+    attentionResponses.needs_attention = pageOf([attentionRow], 1, summaryBase);
+    attentionResponses.all = pageOf([attentionRow, readyRow], 41, summaryBase);
+
+    renderWithTheme(<OperatorPaymentsOperatorsPage />, {
+      route: ["/finance/operator-payments/operators?ficha=emp-j"],
+    });
+
+    expect(await screen.findByTestId("operators-ficha-sheet")).toBeInTheDocument();
+    expect(screen.queryByTestId("change-tariff-sheet-open")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("operators-chip-all")).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+    });
+  });
+
   it("?employee= con canAssign abre ficha + Cambiar tarifa", async () => {
     mockPermissions.granted = new Set(["settlements.read", "settlements.update"]);
     renderWithTheme(<OperatorPaymentsOperatorsPage />, {

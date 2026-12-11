@@ -284,6 +284,11 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     expect(screen.getByTestId("settlement-closed-period-days-late")).toHaveTextContent(
       "2 días tarde",
     );
+    expect(screen.getByTestId("settlement-closed-period-cal")).toHaveTextContent("SEM");
+    expect(screen.getByTestId("settlement-closed-period-cal")).toHaveTextContent("45");
+    expect(screen.getByTestId("settlement-closed-period-banner")).toHaveTextContent(
+      /se pagaba el/i,
+    );
     expect(screen.getByTestId("settlement-open-advances-bridge")).toHaveTextContent(
       "4 anticipos por descontar",
     );

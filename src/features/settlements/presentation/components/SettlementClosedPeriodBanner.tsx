@@ -1,16 +1,17 @@
 import { CalendarDays } from "lucide-react";
 import { Button } from "@shared/ui/button";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { formatPayDay, formatPeriodShort } from "../utils/payRunFormat";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.workbench.closedPeriod;
 
 export interface ClosedPeriodBannerModel {
-  /** Etiqueta corta del calendario (p. ej. «NOV»). */
+  /** Etiqueta corta del calendario (p. ej. «NOV») — legacy; preferir weekLabel + namedWeek. */
   monthLabel: string;
   /** Rango compacto (p. ej. «2–8»). */
   dayRange: string;
-  /** Número de semana ISO o etiqueta del periodo. */
+  /** Número de semana ISO. */
   weekLabel: string;
   operatorCount: number;
   /** `null` = sin monto legible (PM-01); no publicar Estimado $0.00. */
@@ -18,6 +19,11 @@ export interface ClosedPeriodBannerModel {
   warningsCount?: number;
   /** Operadores por armar de periodos distintos al anunciado. */
   otherPeriodsCount?: number;
+  /**
+   * Operadores del periodo anunciado con atrasos (filas con más de un periodo
+   * o marcadas vía otherPeriods del corte). TB2-P3-2.
+   */
+  arrearsOperatorsCount?: number;
   periodStart: string;
   periodEnd: string;
   /** Si false, copy genérico sin número de semana (D4). */
@@ -27,6 +33,8 @@ export interface ClosedPeriodBannerModel {
    * Negativo = atraso (chip «N días tarde»).
    */
   daysToPay?: number | null;
+  /** Día de pago de la corrida (`PayRunSummary.pay_date`). */
+  payDate?: string | null;
 }
 
 interface SettlementClosedPeriodBannerProps {
@@ -37,8 +45,8 @@ interface SettlementClosedPeriodBannerProps {
 }
 
 /**
- * Aviso periodo cerrado (pieza #10 · CA F4.2 · remediación C7).
- * Primary soft + CTA «Armar corte de la semana N».
+ * Aviso periodo cerrado (pieza #10 · CA F4.2 · remediación C7 · TB2-P3-2).
+ * Ícono SEM + semana; título con rango; atrasados + día en que se pagaba.
  */
 export function SettlementClosedPeriodBanner({
   model,
@@ -46,12 +54,29 @@ export function SettlementClosedPeriodBanner({
   canArmCut,
   armCutDisabledReason,
 }: SettlementClosedPeriodBannerProps) {
+  const periodLabel =
+    model.periodStart && model.periodEnd
+      ? formatPeriodShort(model.periodStart, model.periodEnd)
+      : model.weekLabel;
   const title = model.namedWeek
-    ? copy.title(model.weekLabel, model.operatorCount)
+    ? copy.title(periodLabel, model.operatorCount)
     : copy.titleGeneric(model.operatorCount);
   const cta = model.namedWeek
     ? copy.cta(model.weekLabel)
     : copy.ctaGeneric;
+
+  const metaParts: string[] = [];
+  if (model.estimatedAmount != null) {
+    metaParts.push(copy.estimate(formatMxCurrency(model.estimatedAmount)));
+  } else {
+    metaParts.push(copy.estimateUnavailable);
+  }
+  if (model.warningsCount != null && model.warningsCount > 0) {
+    metaParts.push(copy.warnings(model.warningsCount));
+  }
+  if (model.payDate) {
+    metaParts.push(copy.paidOn(formatPayDay(model.payDate)));
+  }
 
   return (
     <div
@@ -59,25 +84,34 @@ export function SettlementClosedPeriodBanner({
       data-testid="settlement-closed-period-banner"
       role="status"
     >
-      <div className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] border border-primary/30 bg-card text-[10px] font-bold leading-3 text-primary">
-        <span>{model.monthLabel}</span>
-        <span className="text-[15px] text-foreground">{model.dayRange}</span>
+      <div
+        className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] border border-primary/30 bg-card text-[10px] font-bold leading-3 text-primary"
+        data-testid="settlement-closed-period-cal"
+      >
+        {model.namedWeek && model.weekLabel ? (
+          <>
+            <span>{copy.calendarWeekEyebrow}</span>
+            <span className="text-[15px] text-foreground">{model.weekLabel}</span>
+          </>
+        ) : (
+          <>
+            <span>{model.monthLabel}</span>
+            <span className="text-[15px] text-foreground">{model.dayRange}</span>
+          </>
+        )}
       </div>
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-foreground">{title}</p>
-        {model.otherPeriodsCount != null && model.otherPeriodsCount > 0 ? (
+        {model.arrearsOperatorsCount != null && model.arrearsOperatorsCount > 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {copy.arrearsInCut(model.arrearsOperatorsCount)}
+          </p>
+        ) : model.otherPeriodsCount != null && model.otherPeriodsCount > 0 ? (
           <p className="text-sm text-muted-foreground">
             {copy.otherPeriods(model.otherPeriodsCount)}
           </p>
         ) : null}
-        <p className="text-sm text-muted-foreground">
-          {model.estimatedAmount != null
-            ? copy.estimate(formatMxCurrency(model.estimatedAmount))
-            : copy.estimateUnavailable}
-          {model.warningsCount != null && model.warningsCount > 0
-            ? ` · ${copy.warnings(model.warningsCount)}`
-            : ""}
-        </p>
+        <p className="text-sm text-muted-foreground">{metaParts.join(" · ")}</p>
       </div>
       {model.daysToPay != null && model.daysToPay < 0 ? (
         <span

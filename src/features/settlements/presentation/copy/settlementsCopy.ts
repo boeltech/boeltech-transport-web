@@ -361,10 +361,11 @@ export const settlementsCopy = {
       },
     },
     closedPeriod: {
-      title: (week: string, operators: number) =>
+      /** TB2-P3-2: título con rango de fechas (ref Operate-Pag-Workbench). */
+      title: (periodLabel: string, operators: number) =>
         operators === 1
-          ? `Semana ${week} cerró: 1 operador tiene pago pendiente`
-          : `Semana ${week} cerró: ${operators} operadores tienen pago pendiente`,
+          ? `Semana ${periodLabel} cerró: 1 operador tiene pago pendiente`
+          : `Semana ${periodLabel} cerró: ${operators} operadores tienen pago pendiente`,
       titleGeneric: (operators: number) =>
         operators === 1
           ? "1 operador con pagos pendientes de periodos anteriores"
@@ -373,6 +374,11 @@ export const settlementsCopy = {
         count === 1
           ? "1 operador más con pagos pendientes de otros periodos"
           : `${count} operadores más con pagos pendientes de otros periodos`,
+      /** Operadores del periodo anunciado con semanas atrasadas en el mismo corte. */
+      arrearsInCut: (count: number) =>
+        count === 1
+          ? "1 con semanas atrasadas entra en el mismo corte, una liquidación por semana."
+          : `${count} con semanas atrasadas entran en el mismo corte, una liquidación por semana.`,
       estimate: (amount: string) => `Estimado ${amount}`,
       /** PM-01 / D-PM-3: periodo con operadores pero sin monto legible. */
       estimateUnavailable: "Sin monto estimable aún",
@@ -380,9 +386,11 @@ export const settlementsCopy = {
         count === 1
           ? "1 con avisos que revisar antes de enviar"
           : `${count} con avisos que revisar antes de enviar`,
+      paidOn: (payDay: string) => `se pagaba el ${payDay}`,
       /** TEC-B F2: chip de atraso desde `PayRunSummary.days_to_pay`. */
       daysLate: (days: number) =>
         days === 1 ? "1 día tarde" : `${days} días tarde`,
+      calendarWeekEyebrow: "SEM",
       cta: (week: string) => `Armar corte de la semana ${week}`,
       ctaGeneric: "Armar corte",
     },

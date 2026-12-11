@@ -69,14 +69,16 @@ describe("closedPeriodBanner", () => {
       estimatedAmount: 390_760,
       warningsCount: 1,
       otherPeriodsCount: 0,
+      arrearsOperatorsCount: 0,
       periodStart: "2026-11-02",
       periodEnd: "2026-11-08",
       namedWeek: true,
       daysToPay: null,
+      payDate: null,
     });
   });
 
-  it("TEC-B F2: toma daysToPay de la corrida del periodo anunciado", () => {
+  it("TEC-B F2 / TB2-P3-2: daysToPay y payDate de la corrida del periodo", () => {
     const model = resolveClosedPeriodBanner(summary, backlog, [
       {
         salaryPeriod: "weekly",
@@ -92,6 +94,8 @@ describe("closedPeriodBanner", () => {
       },
     ]);
     expect(model?.daysToPay).toBe(-2);
+    expect(model?.payDate).toBe("2026-11-10");
+    expect(model?.weekLabel).toBe("45");
   });
 
   it("counts only the announced period and notes others (C7)", () => {
