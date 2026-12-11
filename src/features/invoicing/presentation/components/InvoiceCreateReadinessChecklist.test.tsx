@@ -211,6 +211,30 @@ describe("buildCartaPorteChecklistItem (A1-F1)", () => {
     });
   });
 
+  it("A1-F2 H-3: fix_stop_fiscal + domicilio → Corregir domicilio de la parada", () => {
+    const item = buildCartaPorteChecklistItem(
+      cartaPorte({
+        ready: false,
+        issues: [
+          {
+            code: "CP31_POSTAL_CODE_NOT_IN_CATALOG",
+            message: "CP inválido",
+            target: {
+              kind: "stop",
+              id: "s-5",
+              label: "Parada 5",
+            },
+            action: "fix_stop_fiscal",
+          },
+        ],
+      }),
+    );
+    expect(item).toMatchObject({
+      action: "fix_stop_fiscal",
+      actionLabel: copy.cartaPorteFixStopDomicilio,
+    });
+  });
+
   it("A1-F1b: action null → sin CTA", () => {
     const item = buildCartaPorteChecklistItem(
       cartaPorte({

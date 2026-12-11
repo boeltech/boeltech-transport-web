@@ -39,8 +39,10 @@ import { cn } from "@shared/lib/utils/cn";
 type FormHeaderBase = {
   /** Título principal. */
   title: string;
-  /** Subtítulo opcional. */
-  subtitle?: string;
+  /** Chip u otro meta junto al h1 (p. ej. badge Borrador). */
+  titleAddon?: ReactNode;
+  /** Subtítulo opcional (texto o nodo — p. ej. línea de viaje con enlace). */
+  subtitle?: ReactNode;
   /** Slot a la derecha del título (badge, acciones). */
   trailing?: ReactNode;
 };
@@ -193,9 +195,18 @@ export const FormPageShell = memo(function FormPageShell({
               </div>
             ) : null}
             <div className="min-w-0">
-              <h1 className="text-2xl font-bold">{header.title}</h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold">{header.title}</h1>
+                {header.titleAddon}
+              </div>
               {header.subtitle ? (
-                <p className="text-sm text-muted-foreground">{header.subtitle}</p>
+                typeof header.subtitle === "string" ? (
+                  <p className="text-sm text-muted-foreground">
+                    {header.subtitle}
+                  </p>
+                ) : (
+                  <div className="mt-0.5">{header.subtitle}</div>
+                )
               ) : null}
             </div>
           </div>

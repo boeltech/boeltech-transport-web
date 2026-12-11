@@ -6,7 +6,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ClipboardList, StickyNote } from "lucide-react";
+import { Check, ClipboardList, Minus, StickyNote } from "lucide-react";
 import {
   useForm,
   useWatch,
@@ -17,6 +17,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { usePermissions } from "@shared/permissions";
 import { InvoiceFormPageShell } from "../components/InvoiceFormPageShell";
 import { InvoiceCreateContextCards } from "../components/InvoiceCreateContextCards";
+import { InvoiceCreateTripSubline } from "../components/InvoiceCreateTripSubline";
 import { InvoiceFiscalComprobanteCard } from "../components/InvoiceFiscalComprobanteCard";
 import { InvoiceReceiverEditSheet } from "../components/InvoiceReceiverEditSheet";
 import type { InvoiceReceiverApplyMeta } from "../components/InvoiceReceiverEditSheet";
@@ -34,9 +35,9 @@ import { getInvoiceCreateReadiness } from "../invoiceCreateReadiness";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import { resolveTripReturnHrefFromInvoiceCreate } from "@features/trips/presentation/utils/tripWayfinding";
 import { resolveInvoiceBackHref } from "../utils/invoiceWayfinding";
+import { formatInvoiceDraftSavedLabel } from "../utils/formatInvoiceDraftSavedAt";
 import {
   MODULE_LIST_PATH_LABELS,
-  resolveDetailCrumbs,
 } from "@shared/utils/masterWayfinding";
 import type { Crumb } from "@shared/ui/breadcrumbs";
 import {
@@ -67,13 +68,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@shared/ui/alert-dialog";
+import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 import { FormSectionCard } from "@shared/ui/form-section-card";
-import { FormValidationSummary, RHFTextField } from "@shared/ui/form";
+import {
+  FormValidationSummary,
+  RHFTextField,
+  UnsavedChangesDialog,
+} from "@shared/ui/form";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
-import { useToast } from "@shared/hooks";
+import { useToast, useUnsavedChangesGuard } from "@shared/hooks";
 import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
 import {
   armCartaPorteReadinessRefreshOnReturn,
@@ -95,6 +101,7 @@ import {
   buildCartaPorteFixTripHref,
   isServiceOnlyBillingScope,
   parseInvoiceBillingScope,
+  resolveCartaPorteFixCorrectionKind,
   resolveCartaPorteIssueAction,
   resolveGenericReceiverAdjustment,
 } from "@features/invoicing/domain";
@@ -114,6 +121,7 @@ import { findSplitShareLegAlreadyInvoiced } from "../utils/splitShareLegAlreadyI
 const copy = invoicingCopy;
 
 const INVOICES_LIST_PATH = "/finance/invoices";
+const INVOICEABLE_PATH = "/finance/invoiceable";
 const INVOICES_MODULE_LABEL =
   MODULE_LIST_PATH_LABELS[INVOICES_LIST_PATH] ?? "Facturas";
 
@@ -187,27 +195,6 @@ export function CreateInvoicePage() {
 
   /** Opción S: chevron del viaje → Por facturar (nunca `/invoices/new`). */
   const tripReturnFrom = resolveTripReturnHrefFromInvoiceCreate(fromState);
-
-  const shellTitle = isEditMode
-    ? copy.edit.title
-    : isFalseTripScope
-      ? copy.create.titleFalseTrip
-      : isSplitShareScope
-        ? copy.create.titleSplitShare
-        : isAccessoryScope
-          ? copy.create.titleAccessory
-          : copy.create.title;
-
-  const shellCrumbs: readonly Crumb[] = isEditMode
-    ? resolveDetailCrumbs({
-        from: fromState,
-        module: { listPath: INVOICES_LIST_PATH, label: INVOICES_MODULE_LABEL },
-        current: { label: "Editar" },
-      })
-    : [
-        { label: INVOICES_MODULE_LABEL, to: INVOICES_LIST_PATH },
-        { label: shellTitle },
-      ];
 
   const [showValidationSummary, setShowValidationSummary] = useState(false);
   const [apiErrorMessages, setApiErrorMessages] = useState<string[]>([]);
@@ -323,7 +310,9 @@ export function CreateInvoicePage() {
     if (action === "fix_stop_fiscal") {
       const stopId = firstIssue?.target.id;
       if (!stopId) return;
-      openFiscalFixSheet(stopId, { correctionKind: "rfc" });
+      openFiscalFixSheet(stopId, {
+        correctionKind: resolveCartaPorteFixCorrectionKind(firstIssue?.code),
+      });
       return;
     }
     if (action === null) return;
@@ -408,6 +397,11 @@ export function CreateInvoicePage() {
   });
 
   const { control } = form;
+  const formIsDirty = form.formState.isDirty;
+  const { blocker, allowLeave, resetAllowLeave } = useUnsavedChangesGuard({
+    isDirty: formIsDirty,
+    enabled: true,
+  });
 
   const receiverName = useWatch({ control: form.control, name: "receiver_name" });
   const receiverRfc = useWatch({ control: form.control, name: "receiver_rfc" });
@@ -726,6 +720,7 @@ export function CreateInvoicePage() {
     const postFrom = isEditMode
       ? `/invoices/${id}/edit`
       : resolveInvoiceBackHref(fromState, { tripId: tripId || undefined });
+    allowLeave();
     navigate(`/invoices/${id}`, { state: { from: postFrom } });
   };
 
@@ -765,6 +760,7 @@ export function CreateInvoicePage() {
     },
     onError: (err) => {
       setActiveSubmitIntent(null);
+      resetAllowLeave();
       if (submitIntentRef.current === "stamp") {
         void recoverDraftAfterStampFailure(err);
         return;
@@ -781,6 +777,7 @@ export function CreateInvoicePage() {
     },
     onError: (err) => {
       setActiveSubmitIntent(null);
+      resetAllowLeave();
       void recoverDraftAfterStampFailure(err);
     },
   });
@@ -797,6 +794,7 @@ export function CreateInvoicePage() {
     },
     onError: (err) => {
       setActiveSubmitIntent(null);
+      resetAllowLeave();
       handleMutationError(copy.edit.errorToast, err);
     },
   });
@@ -805,13 +803,27 @@ export function CreateInvoicePage() {
     onSuccess: () => {
       setActiveSubmitIntent(null);
       toast({ title: copy.edit.deleteSuccessToast });
-      navigate(INVOICES_LIST_PATH);
+      allowLeave();
+      navigate(INVOICEABLE_PATH);
     },
     onError: (err) => {
       setActiveSubmitIntent(null);
+      resetAllowLeave();
       handleMutationError(copy.edit.errorToast, err);
     },
   });
+
+  const handleDiscardChanges = () => {
+    form.reset();
+  };
+
+  const handleCancelNavigate = () => {
+    if (formIsDirty) {
+      // El guard bloquea; forzar salida intencional vía allowLeave.
+      allowLeave();
+    }
+    navigate(shellBackHref);
+  };
 
   const onSubmit = (values: InvoiceFormValues) => {
     setApiErrorMessages([]);
@@ -958,11 +970,92 @@ export function CreateInvoicePage() {
         ? copy.edit.submit
         : copy.create.draftSubmit;
 
-  // En alta el código del viaje vive en la tarjeta resumen.
-  const shellSubtitle =
+  const shellTitle = isEditMode
+    ? editableInvoice
+      ? copy.edit.titleWithFolio(editableInvoice.serie, editableInvoice.folio)
+      : copy.edit.title
+    : isFalseTripScope
+      ? copy.create.titleFalseTrip
+      : isSplitShareScope
+        ? copy.create.titleSplitShare
+        : isAccessoryScope
+          ? copy.create.titleAccessory
+          : copy.create.title;
+
+  const shellCrumbs: readonly Crumb[] = isEditMode
+    ? [
+        { label: INVOICES_MODULE_LABEL, to: INVOICES_LIST_PATH },
+        {
+          label: editableInvoice
+            ? `${editableInvoice.serie}-${editableInvoice.folio}`
+            : copy.edit.title,
+        },
+      ]
+    : [
+        { label: copy.create.crumbsInvoiceable, to: INVOICEABLE_PATH },
+        { label: copy.create.crumbsCurrent },
+      ];
+
+  const tripSublineTrip = isEditMode
+    ? editableInvoice?.trips[0]
+    : null;
+  const shellSubtitle = (
+    <InvoiceCreateTripSubline
+      tripId={
+        isEditMode
+          ? tripSublineTrip?.tripId
+          : tripContext?.id || prefill?.tripId || tripId
+      }
+      tripCode={
+        isEditMode
+          ? tripSublineTrip?.tripCode
+          : tripContext?.tripCode || prefill?.tripCode
+      }
+      originCity={
+        isEditMode
+          ? tripSublineTrip?.originCity
+          : tripContext?.originCity
+      }
+      destinationCity={
+        isEditMode
+          ? tripSublineTrip?.destinationCity
+          : tripContext?.destinationCity
+      }
+      completedAt={
+        isEditMode
+          ? tripSublineTrip?.scheduledDeparture
+          : tripContext?.actualArrival
+      }
+      tripReturnFrom={isEditMode ? undefined : tripReturnFrom}
+    />
+  );
+
+  const shellTitleAddon = isEditMode ? (
+    <Badge variant="neutral" tone="soft">
+      {copy.edit.draftBadge}
+    </Badge>
+  ) : null;
+
+  /** A1-F2: el tipo va en el título; badge de alcance solo si no es flete primario. */
+  const shellTrailing =
+    formBillingScope !== "primary_transport" ? (
+      <InvoiceBillingScopeBadge scope={formBillingScope} />
+    ) : null;
+
+  const draftSavedLabel =
     isEditMode && editableInvoice
-      ? copy.edit.subtitleDraft(editableInvoice.serie, editableInvoice.folio)
-      : undefined;
+      ? formatInvoiceDraftSavedLabel({
+          updatedAt: editableInvoice.updatedAt,
+          userName:
+            editableInvoice.updatedByName?.trim() ||
+            editableInvoice.createdByName?.trim() ||
+            null,
+        })
+      : null;
+
+  const linkedTripCodeForDelete =
+    editableInvoice?.trips[0]?.tripCode?.trim() || null;
+
   const hasTripPrefill = !isEditMode && Boolean(prefill);
   const conceptsSectionDescription =
     hasTripPrefill
@@ -1297,8 +1390,9 @@ export function CreateInvoicePage() {
     <InvoiceFormPageShell
       crumbs={shellCrumbs}
       title={shellTitle}
+      titleAddon={shellTitleAddon}
       subtitle={shellSubtitle}
-      trailing={<InvoiceBillingScopeBadge scope={formBillingScope} />}
+      trailing={shellTrailing}
     >
       <form
         onSubmit={(event) => {
@@ -1457,8 +1551,8 @@ export function CreateInvoicePage() {
           </aside>
         </div>
 
-        {/* W6 (FA5): barra inferior fija en todos los anchos — Cancelar · Guardar borrador · Timbrar factura. */}
-        <div className="sticky bottom-0 z-10 space-y-3 rounded-lg border bg-card/95 p-4 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80">
+        {/* A1-F2: barra inferior — alta vs borrador (artboards Nueva / EditarBorrador). */}
+        <div className="sticky bottom-0 z-10 space-y-3 border-t bg-card/95 px-4 py-3 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-5">
           {showValidationSummary && validationSummaryMessages.length > 0 ? (
             <FormValidationSummary
               title={validationSummaryTitle}
@@ -1467,28 +1561,59 @@ export function CreateInvoicePage() {
             />
           ) : null}
 
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-sm text-muted-foreground">
-                {copy.amountsPanel.totalLabel}{" "}
-                <span className="font-semibold tabular-nums text-foreground">
-                  {formatMxCurrency(total)}
-                </span>
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {copy.create.submitHint}
-              </p>
-            </div>
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-3">
+            {isEditMode ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                {canDeleteDraft && editableInvoice ? (
+                  <button
+                    type="button"
+                    className="text-sm text-destructive underline-offset-4 hover:underline disabled:opacity-50"
+                    disabled={isBusy}
+                    onClick={() => setDeleteDialogOpen(true)}
+                  >
+                    {copy.edit.deleteDraft}
+                  </button>
+                ) : null}
+                {draftSavedLabel ? (
+                  <span className="text-xs text-muted-foreground">
+                    {draftSavedLabel}
+                  </span>
+                ) : null}
+              </div>
+            ) : (
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-sm text-muted-foreground">
+                  {copy.amountsPanel.totalLabel}{" "}
+                  <span className="font-semibold tabular-nums text-foreground">
+                    {formatMxCurrency(total)}
+                  </span>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {copy.create.submitHint}
+                </p>
+              </div>
+            )}
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={isBusy}
-                onClick={() => navigate(shellBackHref)}
-              >
-                {copy.label.cancel}
-              </Button>
+            <div className="flex flex-col gap-2 sm:ml-auto sm:flex-row sm:flex-wrap sm:items-center">
+              {isEditMode && formIsDirty ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={isBusy}
+                  onClick={handleDiscardChanges}
+                >
+                  {copy.edit.discardChanges}
+                </Button>
+              ) : !isEditMode ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={isBusy}
+                  onClick={handleCancelNavigate}
+                >
+                  {copy.label.cancel}
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"
@@ -1516,16 +1641,6 @@ export function CreateInvoicePage() {
                 </div>
               ) : null}
             </div>
-            {isEditMode && canDeleteDraft && editableInvoice ? (
-              <button
-                type="button"
-                className="text-left text-sm text-destructive underline-offset-4 hover:underline"
-                disabled={isBusy}
-                onClick={() => setDeleteDialogOpen(true)}
-              >
-                {copy.edit.deleteDraft}
-              </button>
-            ) : null}
           </div>
         </div>
       </form>
@@ -1542,6 +1657,8 @@ export function CreateInvoicePage() {
         issueLocation={issueLocationForReceiver}
       />
 
+      <UnsavedChangesDialog blocker={blocker} />
+
       {isEditMode && editableInvoice ? (
         <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
           <AlertDialogContent>
@@ -1556,6 +1673,25 @@ export function CreateInvoicePage() {
                 {copy.edit.deleteBody}
               </AlertDialogDescription>
             </AlertDialogHeader>
+            <ul className="space-y-2 text-sm">
+              {linkedTripCodeForDelete ? (
+                <li className="flex items-start gap-2">
+                  <Check
+                    className="mt-0.5 h-4 w-4 shrink-0 text-success"
+                    aria-hidden
+                  />
+                  <span>
+                    {copy.edit.deleteReturnsToInvoiceable(
+                      linkedTripCodeForDelete,
+                    )}
+                  </span>
+                </li>
+              ) : null}
+              <li className="flex items-start gap-2 text-muted-foreground">
+                <Minus className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <span>{copy.edit.deleteCannotUndo}</span>
+              </li>
+            </ul>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={isDeleting}>
                 {copy.label.cancel}

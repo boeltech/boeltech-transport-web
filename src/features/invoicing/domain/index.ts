@@ -83,6 +83,11 @@ export {
   resolveCartaPorteFixTripTab,
   resolveCartaPorteIssueAction,
 } from "./cartaPorteReadiness";
+export {
+  isStopDomicilioIssueCode,
+  resolveCartaPorteFixCorrectionKind,
+  type CartaPorteFixCorrectionKind,
+} from "./cartaPorteFixCorrectionKind";
 
 export {
   InvoiceStatusLabels,

@@ -23,11 +23,12 @@ export function InvoiceBillingScopeBadge({
           ? invoicingCopy.billingScope.splitShare
           : invoicingCopy.billingScope.primary;
 
+  // A1-F2 / P2-17: «Flete prorrateado» no sólido teal — outline + soft info.
   const variant =
     resolved === "false_trip"
       ? "warning"
       : resolved === "split_share"
-        ? "default"
+        ? "info"
         : resolved === "primary_transport"
           ? "secondary"
           : "outline";
@@ -35,7 +36,11 @@ export function InvoiceBillingScopeBadge({
   return (
     <Badge
       variant={variant}
-      tone={resolved === "false_trip" ? "soft" : undefined}
+      tone={
+        resolved === "false_trip" || resolved === "split_share"
+          ? "soft"
+          : undefined
+      }
       className={className}
     >
       {label}

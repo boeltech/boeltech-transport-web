@@ -1,6 +1,7 @@
 import { AlertCircle, CheckCircle2, Circle } from "lucide-react";
 import {
   isStampsBagLow,
+  isStopDomicilioIssueCode,
   resolveCartaPorteIssueAction,
   stampsRemainingInBag,
   type CartaPorteReadiness,
@@ -17,12 +18,17 @@ import {
 
 const copy = invoicingCopy.checklist;
 
-/** Copy del CTA según `issues[].action` (A1-F1b). `null` → sin botón. */
+/** Copy del CTA según `issues[].action` (A1-F1b / A1-F2 H-3). `null` → sin botón. */
 export function cartaPorteChecklistActionLabel(
   action: CartaPorteReadinessIssueAction,
+  issueCode?: string | null,
 ): string | null {
   if (action === "open_trip_tab") return copy.cartaPorteFixInTrip;
-  if (action === "fix_stop_fiscal") return copy.cartaPorteFixStopFiscal;
+  if (action === "fix_stop_fiscal") {
+    return isStopDomicilioIssueCode(issueCode)
+      ? copy.cartaPorteFixStopDomicilio
+      : copy.cartaPorteFixStopFiscal;
+  }
   return null;
 }
 
@@ -193,7 +199,7 @@ export function buildCartaPorteChecklistItem(
     pendingHint: formatCartaPortePendingHint(readiness),
     actionLabel: readiness.ready
       ? null
-      : cartaPorteChecklistActionLabel(resolvedAction),
+      : cartaPorteChecklistActionLabel(resolvedAction, firstIssue?.code),
     action: resolvedAction,
   };
 }

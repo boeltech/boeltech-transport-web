@@ -84,6 +84,7 @@ export function InvoiceFiscalComprobanteCard({
   const paymentForm = useWatch({ control, name: "payment_form" });
   const paymentMethod = useWatch({ control, name: "payment_method" });
   const receiverRfc = useWatch({ control, name: "receiver_rfc" });
+  const receiverName = useWatch({ control, name: "receiver_name" });
   const genericKind = classifyGenericRfc(receiverRfc);
 
   const taxRegimeName = useCatalogName(
@@ -145,7 +146,7 @@ export function InvoiceFiscalComprobanteCard({
             />
           </Button>
         </CollapsibleTrigger>
-        <Button type="button" variant="outline" size="sm" onClick={onEdit}>
+        <Button type="button" variant="ghost" size="sm" onClick={onEdit}>
           <Pencil className="mr-2 h-4 w-4 shrink-0" aria-hidden />
           {comprobanteCopy.edit}
         </Button>
@@ -161,6 +162,16 @@ export function InvoiceFiscalComprobanteCard({
           </p>
         ) : null}
         <div className="grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2">
+          <InfoRow
+            className="min-w-0"
+            label={comprobanteCopy.clientLabel}
+            value={displayFiscalValue(receiverName)}
+          />
+          <InfoRow
+            className="min-w-0"
+            label={comprobanteCopy.rfcLabel}
+            value={displayFiscalValue(receiverRfc, true)}
+          />
           <InfoRow
             className="min-w-0"
             label={

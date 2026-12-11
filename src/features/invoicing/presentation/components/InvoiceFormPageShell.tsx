@@ -7,7 +7,9 @@ import { resolveInvoiceWayfindingBackLabel } from "../utils/invoiceWayfinding";
 type InvoiceFormPageShellBase = {
   isLoading?: boolean;
   title: string;
-  subtitle?: string;
+  /** Chip junto al h1 (A1-F2: Borrador). */
+  titleAddon?: ReactNode;
+  subtitle?: ReactNode;
   /** Badge o acción a la derecha del título (p. ej. alcance de la factura). */
   trailing?: ReactNode;
   children?: ReactNode;
@@ -35,6 +37,7 @@ export function InvoiceFormPageShell(props: InvoiceFormPageShellProps) {
   const {
     isLoading = false,
     title,
+    titleAddon,
     subtitle,
     trailing,
     children,
@@ -45,6 +48,7 @@ export function InvoiceFormPageShell(props: InvoiceFormPageShellProps) {
       ? {
           crumbs: props.crumbs,
           title,
+          titleAddon,
           subtitle,
           trailing,
         }
@@ -55,6 +59,7 @@ export function InvoiceFormPageShell(props: InvoiceFormPageShellProps) {
             resolveInvoiceWayfindingBackLabel(props.backHref!),
           icon: <Receipt className="h-5 w-5" />,
           title,
+          titleAddon,
           subtitle,
           trailing,
         };

@@ -12,10 +12,16 @@ const genericAudience = (kind: GenericRfcKind) =>
  */
 export const invoicingCopy = {
   create: {
-    title: "Nueva factura",
+    /** A1-F2 / P2-16 — tipo en el título (viene de Por facturar). */
+    title: "Nueva factura de flete",
     titleAccessory: "Nueva factura de servicios adicionales",
     titleFalseTrip: "Nueva factura de viaje en falso",
     titleSplitShare: "Nueva factura de flete prorrateado",
+    crumbsCurrent: "Nueva factura",
+    crumbsInvoiceable: "Por facturar",
+    /** Artboard A1-F2 — enlace corto en la línea del viaje. */
+    viewTrip: "Ver viaje",
+    tripCompleted: (dayMonth: string) => `completado ${dayMonth}`,
     subtitleSplitShare: (
       receiverName: string,
       percent: number,
@@ -54,8 +60,13 @@ export const invoicingCopy = {
       "Factura cada porción del reparto desde el detalle del viaje",
   },
   edit: {
-    title: "Editar factura",
+    /** A1-F2 — «Editar borrador {serie-folio}». */
+    title: "Editar borrador",
+    titleWithFolio: (serie: string, folio: number) =>
+      `Editar borrador ${serie}-${folio}`,
+    draftBadge: "Borrador",
     submit: "Guardar cambios",
+    discardChanges: "Descartar cambios",
     successToast: "Borrador actualizado",
     errorToast: "Error al actualizar factura",
     loadErrorToast: "No se pudo cargar el borrador",
@@ -66,19 +77,23 @@ export const invoicingCopy = {
     loadErrorForbiddenBody:
       "No tienes permiso para ver o editar esta factura.",
     loadErrorRetry: "Reintentar",
+    /** @deprecated A1-F2: el folio va en el título; se conserva por compat. */
     subtitleDraft: (serie: string, folio: number) => `Borrador ${serie}-${folio}`,
     notEditableTitle: "Edición no disponible",
     notEditableHint: "Solo borradores son editables",
     notEditableBody:
       "Solo las facturas en estado borrador pueden editarse.",
     backToFinance: "Volver a finanzas",
-    /** PA5 */
+    /** PA5 / A1-F2 */
     deleteDraft: "Eliminar borrador",
     deleteTitle: (serie: string, folio: number) =>
       `¿Eliminar el borrador ${serie}-${folio}?`,
     deleteBody:
-      "Se pierde el folio de este borrador. Esta acción no se puede deshacer.",
-    deleteConfirm: "Eliminar",
+      "Se borra el borrador. No se envió nada al SAT y no gasta timbre.",
+    deleteReturnsToInvoiceable: (tripCode: string) =>
+      `${tripCode} vuelve a Por facturar.`,
+    deleteCannotUndo: "No se puede deshacer.",
+    deleteConfirm: "Eliminar borrador",
     deleteSuccessToast: "Borrador eliminado",
   },
   empty: {
@@ -180,6 +195,8 @@ export const invoicingCopy = {
     cartaPorteFixInTrip: "Corregir en el viaje",
     /** A1-F1b — CTA cuando action === fix_stop_fiscal (sheet fiscal, no detalle RO). */
     cartaPorteFixStopFiscal: "Corregir RFC de la parada",
+    /** A1-F2 H-3 — CTA cuando el issue es domicilio/CP de parada. */
+    cartaPorteFixStopDomicilio: "Corregir domicilio de la parada",
     cartaPorteStampDisabled:
       "Timbrar inactivo: falta completar la Carta Porte del viaje",
   },
@@ -252,10 +269,12 @@ export const invoicingCopy = {
   comprobante: {
     title: "Datos de cobro",
     description:
-      "Régimen, uso de la factura y condiciones de pago del cliente a cobrar.",
+      "Del cliente del viaje. Lo que cambies aplica solo a esta factura.",
     edit: "Revisar o corregir",
     collapsedReady: "Listos para guardar",
     collapsedPending: "Faltan datos de cobro",
+    clientLabel: "Cliente",
+    rfcLabel: "RFC",
     subsectionReceiver: "Receptor",
     subsectionPayment: "Condiciones de cobro",
     paymentSummary: (paymentMethod: string, paymentForm: string) =>
