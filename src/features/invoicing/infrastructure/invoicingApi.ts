@@ -29,6 +29,8 @@ import type {
   SendInvoiceBatchResult,
   SendBatchPollResult,
   StampingReadiness,
+  CartaPorteReadiness,
+  CartaPorteReadinessQuery,
   ConsultPacResult,
   SatStatusResult,
   CancellationReceipt,
@@ -42,6 +44,7 @@ import {
   mapDispatchDocumentItem,
   mapSendInvoiceBatchResult,
   mapSendBatchPollResult,
+  mapCartaPorteReadiness,
   mapStampingReadiness,
   mapConsultPacResult,
   mapSatStatusResult,
@@ -106,6 +109,33 @@ export const invoicingApi = {
       `${INVOICES}/stamping-readiness`,
     );
     return mapStampingReadiness(response.data);
+  },
+
+  /** A1-F1 — Carta Porte en «Antes de timbrar». */
+  getCartaPorteReadiness: async (
+    query: CartaPorteReadinessQuery,
+  ): Promise<CartaPorteReadiness> => {
+    const params = new URLSearchParams();
+    if ("tripId" in query && query.tripId) {
+      params.append("trip_id", query.tripId);
+    }
+    if ("invoiceId" in query && query.invoiceId) {
+      params.append("invoice_id", query.invoiceId);
+    }
+    if (query.billingScope) {
+      params.append("billing_scope", query.billingScope);
+    }
+    if (typeof query.attachCartaPorte === "boolean") {
+      params.append(
+        "attach_carta_porte",
+        query.attachCartaPorte ? "true" : "false",
+      );
+    }
+    const qs = params.toString();
+    const response = await apiClient.get<{ data: unknown }>(
+      `${INVOICES}/carta-porte-readiness${qs ? `?${qs}` : ""}`,
+    );
+    return mapCartaPorteReadiness(response.data);
   },
 
   /**

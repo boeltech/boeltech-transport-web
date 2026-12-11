@@ -1,7 +1,16 @@
-import { describe, expect, it } from "vitest";
-import type { StampingReadiness } from "@features/invoicing/domain";
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type {
+  CartaPorteReadiness,
+  StampingReadiness,
+} from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
-import { buildStampingChecklistItems } from "./InvoiceCreateReadinessChecklist";
+import {
+  buildCartaPorteChecklistItem,
+  buildStampingChecklistItems,
+  InvoiceCreateReadinessChecklist,
+} from "./InvoiceCreateReadinessChecklist";
 
 const copy = invoicingCopy.checklist;
 
@@ -108,5 +117,123 @@ describe("buildStampingChecklistItems (W6)", () => {
   it("Timbres sin permiso de billing → pide a un administrador", () => {
     const [, stamps] = buildStampingChecklistItems(readiness({ stamps: null }));
     expect(stamps?.hint).toBe(copy.stampsNoAccess);
+  });
+});
+
+function cartaPorte(
+  overrides: Partial<CartaPorteReadiness> = {},
+): CartaPorteReadiness {
+  return {
+    applies: true,
+    ready: true,
+    summary: {
+      stopsTotal: 2,
+      stopsReady: 2,
+      cargosTotal: 3,
+      cargosReady: 3,
+    },
+    issues: [],
+    ...overrides,
+  };
+}
+
+describe("buildCartaPorteChecklistItem (A1-F1)", () => {
+  it("sin datos o applies:false no inventa fila", () => {
+    expect(buildCartaPorteChecklistItem(undefined)).toBeNull();
+    expect(
+      buildCartaPorteChecklistItem(cartaPorte({ applies: false })),
+    ).toBeNull();
+  });
+
+  it("lista ✓ con resumen de paradas y cargas", () => {
+    const item = buildCartaPorteChecklistItem(cartaPorte());
+    expect(item).toMatchObject({
+      key: "cartaPorte",
+      ok: true,
+      warn: false,
+      doneHint: copy.cartaPorteSummary(2, 3),
+    });
+  });
+
+  it("con issues ⚠ y enlace Corregir en el viaje", () => {
+    const item = buildCartaPorteChecklistItem(
+      cartaPorte({
+        ready: false,
+        summary: {
+          stopsTotal: 2,
+          stopsReady: 1,
+          cargosTotal: 3,
+          cargosReady: 3,
+        },
+        issues: [
+          {
+            code: "STOP_POSTAL_CODE_INVALID",
+            message: "El CP del destino no está en el catálogo del SAT",
+            target: {
+              kind: "stop",
+              id: "s-2",
+              label: "Parada 2 · Bodega Saltillo Norte",
+            },
+          },
+        ],
+      }),
+    );
+    expect(item).toMatchObject({
+      ok: false,
+      warn: true,
+      actionLabel: copy.cartaPorteFixInTrip,
+    });
+    expect(item?.pendingHint).toContain("Parada 2 · Bodega Saltillo Norte");
+  });
+});
+
+describe("InvoiceCreateReadinessChecklist Carta Porte (A1-F1)", () => {
+  const baseReadiness = {
+    receiverOk: true,
+    conceptsOk: true,
+    totalOk: true,
+    allOk: true,
+  };
+
+  it("servicios adicionales: no muestra fila Carta Porte", () => {
+    render(
+      <InvoiceCreateReadinessChecklist
+        readiness={baseReadiness}
+        cartaPorteReadiness={cartaPorte({ applies: false, ready: true })}
+      />,
+    );
+    expect(screen.queryByText(copy.cartaPorte)).not.toBeInTheDocument();
+    expect(screen.getByText(copy.allReady)).toBeInTheDocument();
+  });
+
+  it("no listo: avisa, oculta Listo para timbrar y dispara Corregir", async () => {
+    const user = userEvent.setup();
+    const onFix = vi.fn();
+    render(
+      <InvoiceCreateReadinessChecklist
+        readiness={baseReadiness}
+        cartaPorteReadiness={cartaPorte({
+          ready: false,
+          issues: [
+            {
+              code: "STOP_POSTAL_CODE_INVALID",
+              message: "El CP del destino no está en el catálogo del SAT",
+              target: {
+                kind: "stop",
+                id: "s-2",
+                label: "Parada 2 · Bodega Saltillo Norte",
+              },
+            },
+          ],
+        })}
+        onFixCartaPorte={onFix}
+      />,
+    );
+    expect(screen.getByText(copy.cartaPorte)).toBeInTheDocument();
+    expect(screen.queryByText(copy.allReady)).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: copy.cartaPorteFixInTrip }),
+    );
+    expect(onFix).toHaveBeenCalledOnce();
   });
 });

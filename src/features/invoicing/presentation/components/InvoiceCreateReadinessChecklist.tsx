@@ -2,11 +2,16 @@ import { AlertCircle, CheckCircle2, Circle } from "lucide-react";
 import {
   isStampsBagLow,
   stampsRemainingInBag,
+  type CartaPorteReadiness,
   type StampingReadiness,
 } from "@features/invoicing/domain";
 import { cn } from "@shared/lib/utils/cn";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import type { InvoiceCreateReadiness } from "../invoiceCreateReadiness";
+import {
+  formatCartaPortePendingHint,
+  formatCartaPorteReadyHint,
+} from "../utils/cartaPorteChecklistHints";
 
 const copy = invoicingCopy.checklist;
 
@@ -18,6 +23,11 @@ type ChecklistItemProps = {
   doneHint: string;
   pendingHint: string;
   onAction?: () => void;
+  /**
+   * Si hay onAction y actionLabel, el hint queda como texto y el enlace
+   * usa actionLabel (A1-F1 «Corregir en el viaje»).
+   */
+  actionLabel?: string;
 };
 
 function ChecklistItem({
@@ -27,9 +37,11 @@ function ChecklistItem({
   doneHint,
   pendingHint,
   onAction,
+  actionLabel,
 }: ChecklistItemProps) {
   const Icon = warn ? AlertCircle : ok ? CheckCircle2 : Circle;
   const hint = ok ? doneHint : pendingHint;
+  const showSeparateAction = Boolean(onAction && !ok && actionLabel);
 
   return (
     <li className="flex items-start gap-2">
@@ -46,7 +58,18 @@ function ChecklistItem({
       />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium leading-none">{label}</p>
-        {onAction && !ok ? (
+        {showSeparateAction ? (
+          <>
+            <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+            <button
+              type="button"
+              onClick={onAction}
+              className="mt-1 text-left text-xs text-primary underline-offset-4 hover:underline"
+            >
+              {actionLabel}
+            </button>
+          </>
+        ) : onAction && !ok ? (
           <button
             type="button"
             onClick={onAction}
@@ -124,20 +147,52 @@ export function buildStampingChecklistItems(
   return [certificateItem, stampsItem];
 }
 
+export type CartaPorteChecklistItem = {
+  key: "cartaPorte";
+  ok: boolean;
+  warn: boolean;
+  label: string;
+  doneHint: string;
+  pendingHint: string;
+  actionLabel: string;
+};
+
+/**
+ * A1-F1: fila Carta Porte solo si `applies`. Sin datos no se inventa fila.
+ */
+export function buildCartaPorteChecklistItem(
+  readiness: CartaPorteReadiness | null | undefined,
+): CartaPorteChecklistItem | null {
+  if (!readiness?.applies) return null;
+  return {
+    key: "cartaPorte",
+    ok: readiness.ready,
+    warn: !readiness.ready,
+    label: copy.cartaPorte,
+    doneHint: formatCartaPorteReadyHint(readiness),
+    pendingHint: formatCartaPortePendingHint(readiness),
+    actionLabel: copy.cartaPorteFixInTrip,
+  };
+}
+
 /**
  * FA5 — riel «Antes de timbrar». Siempre visible (incluso con todo OK).
  */
 export function InvoiceCreateReadinessChecklist({
   readiness,
   stampingReadiness,
+  cartaPorteReadiness,
   onFixReceiver,
   onFixConcepts,
+  onFixCartaPorte,
   className,
 }: {
   readiness: InvoiceCreateReadiness;
   stampingReadiness?: StampingReadiness | null;
+  cartaPorteReadiness?: CartaPorteReadiness | null;
   onFixReceiver?: () => void;
   onFixConcepts?: () => void;
+  onFixCartaPorte?: () => void;
   className?: string;
 }) {
   const items = [
@@ -166,6 +221,14 @@ export function InvoiceCreateReadinessChecklist({
     },
   ];
 
+  const cartaPorteItem = buildCartaPorteChecklistItem(cartaPorteReadiness);
+  const cartaPorteBlocks =
+    cartaPorteReadiness?.applies === true && cartaPorteReadiness.ready === false;
+  const allReady =
+    readiness.allOk &&
+    stampingReadiness?.canStamp !== false &&
+    !cartaPorteBlocks;
+
   return (
     <div
       className={cn(
@@ -189,6 +252,18 @@ export function InvoiceCreateReadinessChecklist({
             onAction={item.onAction}
           />
         ))}
+        {cartaPorteItem ? (
+          <ChecklistItem
+            key={cartaPorteItem.key}
+            ok={cartaPorteItem.ok}
+            warn={cartaPorteItem.warn}
+            label={cartaPorteItem.label}
+            doneHint={cartaPorteItem.doneHint}
+            pendingHint={cartaPorteItem.pendingHint}
+            onAction={onFixCartaPorte}
+            actionLabel={cartaPorteItem.actionLabel}
+          />
+        ) : null}
         {buildStampingChecklistItems(stampingReadiness).map((item) => (
           <ChecklistItem
             key={item.key}
@@ -200,7 +275,7 @@ export function InvoiceCreateReadinessChecklist({
           />
         ))}
       </ul>
-      {readiness.allOk && stampingReadiness?.canStamp !== false ? (
+      {allReady ? (
         <p className="mt-3 text-xs font-medium text-success">{copy.allReady}</p>
       ) : null}
     </div>

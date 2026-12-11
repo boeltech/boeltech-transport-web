@@ -75,17 +75,21 @@ import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
 import {
+  armCartaPorteReadinessRefreshOnReturn,
+  useCartaPorteReadiness,
   useCreateInvoice,
   useDeleteInvoice,
   useInvoice,
   useInvoicePrefill,
   useInvoiceReceiverClientType,
+  useRefreshCartaPorteReadinessOnReturn,
   useStampInvoice,
   useStampingReadiness,
   useUpdateInvoice,
 } from "@features/invoicing/application";
 import { useTrip, useTripRevenueSplit } from "@features/trips";
 import {
+  buildCartaPorteFixTripHref,
   isServiceOnlyBillingScope,
   parseInvoiceBillingScope,
   resolveGenericReceiverAdjustment,
@@ -223,6 +227,7 @@ export function CreateInvoicePage() {
   });
   const stampingBlocked =
     stampingReadiness != null && stampingReadiness.canStamp === false;
+  useRefreshCartaPorteReadinessOnReturn();
   const { data: revenueSplit, isLoading: isRevenueSplitLoading } =
     useTripRevenueSplit(tripId, {
       enabled: !isEditMode && isSplitShareScope && hasTripContext,
@@ -276,6 +281,22 @@ export function CreateInvoicePage() {
   const editBillingScope =
     editableInvoice?.trips[0]?.billingScope ?? "primary_transport";
   const formBillingScope = isEditMode ? editBillingScope : billingScope;
+  const linkedTripIdForCartaPorte = isEditMode
+    ? (editableInvoice?.trips[0]?.tripId ?? null)
+    : tripId || null;
+  const { data: cartaPorteReadiness } = useCartaPorteReadiness({
+    tripId: isEditMode ? null : tripId || null,
+    invoiceId: isEditMode ? (invoiceId ?? null) : null,
+    billingScope: isEditMode ? null : billingScope,
+    attachCartaPorte:
+      isEditMode || !isSplitShareScope ? null : attachCartaPorte,
+    enabled: isEditMode
+      ? Boolean(invoiceId) && editableInvoice?.status === "draft"
+      : Boolean(tripId),
+  });
+  const cartaPorteBlocksStamp =
+    cartaPorteReadiness?.applies === true &&
+    cartaPorteReadiness.ready === false;
 
   const prefillErrorMessage = prefillError ? getErrorMessage(prefillError) : "";
   const prefillErrorCode = isApiError(prefillError) ? prefillError.code : undefined;
@@ -749,6 +770,15 @@ export function CreateInvoicePage() {
         variant: "destructive",
         title: copy.createReadiness.blockedTitle,
         description: copy.createReadiness.blockedBody,
+      });
+      return;
+    }
+
+    if (wantStamp && cartaPorteBlocksStamp) {
+      toast({
+        variant: "destructive",
+        title: copy.createReadiness.blockedTitle,
+        description: copy.checklist.cartaPorteStampDisabled,
       });
       return;
     }
@@ -1344,6 +1374,7 @@ export function CreateInvoicePage() {
             <InvoiceCreateReadinessChecklist
               readiness={readiness}
               stampingReadiness={stampingReadiness}
+              cartaPorteReadiness={cartaPorteReadiness}
               onFixReceiver={() => openReceiverSheet()}
               onFixConcepts={() => {
                 document.getElementById(CONCEPTS_SECTION_ID)?.scrollIntoView({
@@ -1351,6 +1382,28 @@ export function CreateInvoicePage() {
                   block: "center",
                 });
               }}
+              onFixCartaPorte={
+                linkedTripIdForCartaPorte
+                  ? () => {
+                      armCartaPorteReadinessRefreshOnReturn();
+                      const kind =
+                        cartaPorteReadiness?.issues[0]?.target.kind ?? null;
+                      navigate(
+                        buildCartaPorteFixTripHref(
+                          linkedTripIdForCartaPorte,
+                          kind,
+                        ),
+                        {
+                          state: {
+                            from: isEditMode
+                              ? `/invoices/${invoiceId}/edit`
+                              : tripReturnFrom,
+                          },
+                        },
+                      );
+                    }
+                  : undefined
+              }
             />
 
             <InvoiceCreateStampRail
@@ -1410,13 +1463,22 @@ export function CreateInvoicePage() {
                 {draftButtonLabel}
               </Button>
               {canExecuteStamp ? (
-                <Button
-                  type="button"
-                  disabled={isBusy || stampingBlocked}
-                  onClick={() => requestSubmitWithIntent("stamp")}
-                >
-                  {stampButtonLabel}
-                </Button>
+                <div className="flex flex-col items-stretch gap-1 sm:items-end">
+                  <Button
+                    type="button"
+                    disabled={
+                      isBusy || stampingBlocked || cartaPorteBlocksStamp
+                    }
+                    onClick={() => requestSubmitWithIntent("stamp")}
+                  >
+                    {stampButtonLabel}
+                  </Button>
+                  {cartaPorteBlocksStamp ? (
+                    <p className="text-xs text-muted-foreground">
+                      {copy.checklist.cartaPorteStampDisabled}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
             </div>
             {isEditMode && canDeleteDraft && editableInvoice ? (

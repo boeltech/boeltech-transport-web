@@ -32,6 +32,7 @@ import {
   type DispatchDocumentItem,
   type DispatchDocumentKind,
   type DispatchShippingClientSource,
+  type CartaPorteReadiness,
   type StampingReadiness,
   type PueCollectionPhase,
   type InvoiceLastStampError,
@@ -1251,6 +1252,61 @@ export function mapDispatchDocumentItem(
     billingSchemeName: data.billing_scheme_name ?? null,
     nextCutAt: data.next_cut_at ?? null,
     lastDispatchError: data.last_dispatch_error ?? null,
+  };
+}
+
+export function mapCartaPorteReadiness(raw: unknown): CartaPorteReadiness {
+  const data = (raw ?? {}) as Record<string, unknown>;
+  const summaryRaw =
+    (data.summary as Record<string, unknown> | undefined) ?? {};
+  const issuesRaw = Array.isArray(data.issues) ? data.issues : [];
+
+  return {
+    applies: Boolean(data.applies),
+    ready: Boolean(data.ready),
+    summary: {
+      stopsTotal: Number(
+        summaryRaw.stops_total ?? summaryRaw.stopsTotal ?? 0,
+      ),
+      stopsReady: Number(
+        summaryRaw.stops_ready ?? summaryRaw.stopsReady ?? 0,
+      ),
+      cargosTotal: Number(
+        summaryRaw.cargos_total ?? summaryRaw.cargosTotal ?? 0,
+      ),
+      cargosReady: Number(
+        summaryRaw.cargos_ready ?? summaryRaw.cargosReady ?? 0,
+      ),
+    },
+    issues: issuesRaw.map((item) => {
+      const row = (item ?? {}) as Record<string, unknown>;
+      const targetRaw =
+        (row.target as Record<string, unknown> | undefined) ?? {};
+      const kindRaw = String(targetRaw.kind ?? "route");
+      const kind: CartaPorteReadiness["issues"][number]["target"]["kind"] =
+        kindRaw === "stop" ||
+        kindRaw === "cargo" ||
+        kindRaw === "vehicle" ||
+        kindRaw === "driver" ||
+        kindRaw === "route"
+          ? kindRaw
+          : "route";
+      return {
+        code: String(row.code ?? ""),
+        message: String(row.message ?? ""),
+        target: {
+          kind,
+          id:
+            targetRaw.id == null || targetRaw.id === ""
+              ? null
+              : String(targetRaw.id),
+          label:
+            targetRaw.label == null || targetRaw.label === ""
+              ? null
+              : String(targetRaw.label),
+        },
+      };
+    }),
   };
 }
 

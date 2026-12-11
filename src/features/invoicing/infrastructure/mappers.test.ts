@@ -10,6 +10,7 @@ import {
   mapSendInvoiceBatchResult,
   mapSendBatchPollResult,
   mapSatStatusResult,
+  mapCartaPorteReadiness,
   toApiCreateInvoice,
   toApiSendInvoice,
   toApiSendInvoiceBatch,
@@ -856,5 +857,68 @@ describe("mapInvoiceSendRecipients · is_global_invoice (D9)", () => {
       mapInvoiceSendRecipients({ client_id: "c1", client_name: "X", recipients: [] })
         .isGlobalInvoice,
     ).toBe(false);
+  });
+});
+
+describe("mapCartaPorteReadiness (A1-F1)", () => {
+  it("mapea snake_case a camelCase con issues y summary", () => {
+    const mapped = mapCartaPorteReadiness({
+      applies: true,
+      ready: false,
+      summary: {
+        stops_total: 2,
+        stops_ready: 1,
+        cargos_total: 3,
+        cargos_ready: 3,
+      },
+      issues: [
+        {
+          code: "STOP_POSTAL_CODE_INVALID",
+          message: "El CP del destino no está en el catálogo del SAT",
+          target: {
+            kind: "stop",
+            id: "stop-2",
+            label: "Parada 2 · Bodega Saltillo Norte",
+          },
+        },
+      ],
+    });
+    expect(mapped).toEqual({
+      applies: true,
+      ready: false,
+      summary: {
+        stopsTotal: 2,
+        stopsReady: 1,
+        cargosTotal: 3,
+        cargosReady: 3,
+      },
+      issues: [
+        {
+          code: "STOP_POSTAL_CODE_INVALID",
+          message: "El CP del destino no está en el catálogo del SAT",
+          target: {
+            kind: "stop",
+            id: "stop-2",
+            label: "Parada 2 · Bodega Saltillo Norte",
+          },
+        },
+      ],
+    });
+  });
+
+  it("applies:false deja issues vacíos", () => {
+    expect(
+      mapCartaPorteReadiness({
+        applies: false,
+        ready: true,
+        summary: {
+          stops_total: 0,
+          stops_ready: 0,
+          cargos_total: 0,
+          cargos_ready: 0,
+        },
+        issues: [],
+      }),
+    ).toMatchObject({ applies: false, ready: true, issues: [] });
   });
 });

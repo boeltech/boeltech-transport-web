@@ -42,6 +42,15 @@ export type {
 
 export { useStampingReadiness } from "./hooks/useStampingReadiness";
 
+export { useCartaPorteReadiness } from "./hooks/useCartaPorteReadiness";
+export type { UseCartaPorteReadinessParams } from "./hooks/useCartaPorteReadiness";
+export {
+  armCartaPorteReadinessRefreshOnReturn,
+  isCartaPorteReadinessRefreshArmed,
+  useRefreshCartaPorteReadinessOnReturn,
+  invalidateCartaPorteReadinessQueries,
+} from "./hooks/useRefreshCartaPorteReadinessOnReturn";
+
 export {
   useConsultPac,
   useConsultSatStatus,

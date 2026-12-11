@@ -33,6 +33,21 @@ export const invoiceQueryKeys = {
     [...invoiceQueryKeys.all, "payment-send-recipients", paymentId] as const,
   stampingReadiness: () =>
     [...invoiceQueryKeys.all, "stamping-readiness"] as const,
+  /** A1-F1 — revisión Carta Porte antes de timbrar. */
+  cartaPorteReadiness: (params: {
+    tripId?: string | null;
+    invoiceId?: string | null;
+    billingScope?: string | null;
+    attachCartaPorte?: boolean | null;
+  }) =>
+    [
+      ...invoiceQueryKeys.all,
+      "carta-porte-readiness",
+      params.tripId ?? null,
+      params.invoiceId ?? null,
+      params.billingScope ?? null,
+      params.attachCartaPorte ?? null,
+    ] as const,
   /** F0 D.2 X9 — acuse de cancelación (on demand). */
   cancellationReceipt: (id: string) =>
     [...invoiceQueryKeys.detail(id), "cancellation-receipt"] as const,

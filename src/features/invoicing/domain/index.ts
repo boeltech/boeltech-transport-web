@@ -69,6 +69,19 @@ export type {
 } from "./stampingReadiness";
 export { stampsRemainingInBag, isStampsBagLow } from "./stampingReadiness";
 
+export type {
+  CartaPorteReadiness,
+  CartaPorteReadinessIssue,
+  CartaPorteReadinessQuery,
+  CartaPorteReadinessSummary,
+  CartaPorteReadinessTarget,
+  CartaPorteReadinessTargetKind,
+} from "./cartaPorteReadiness";
+export {
+  buildCartaPorteFixTripHref,
+  resolveCartaPorteFixTripTab,
+} from "./cartaPorteReadiness";
+
 export {
   InvoiceStatusLabels,
   isServiceOnlyBillingScope,

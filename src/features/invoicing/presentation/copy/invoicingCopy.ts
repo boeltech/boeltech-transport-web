@@ -169,6 +169,17 @@ export const invoicingCopy = {
       "Si se agota, sigues timbrando y el excedente se suma al estimado del mes.",
     stampsBlocked: "La bolsa de timbres bloquea el timbrado. Revisa Tu plan.",
     stampsNoAccess: "Pide a un administrador que revise la bolsa.",
+    /** A1-F1 — Carta Porte en «Antes de timbrar». */
+    cartaPorte: "Carta Porte",
+    cartaPorteSummary: (stops: number, cargos: number) =>
+      `${stops} ${stops === 1 ? "parada" : "paradas"} con domicilio y ${cargos} ${
+        cargos === 1 ? "carga" : "cargas"
+      } con clave SAT`,
+    cartaPorteMissing: (message: string) => `Falta: ${message}`,
+    cartaPorteMore: (count: number) => `+${count} más`,
+    cartaPorteFixInTrip: "Corregir en el viaje",
+    cartaPorteStampDisabled:
+      "Timbrar inactivo: falta completar la Carta Porte del viaje",
   },
   /** FA5 riel — «Al timbrar» (informativo). */
   stampRail: {
