@@ -1,9 +1,11 @@
 /**
  * A1-F2 — criterios de copy del alta/borrador (sin montar la página completa).
+ * H-4 (fecha «completado»): ver `resolveInvoiceCreateTripCompletedAt.test.ts`.
  */
 import { describe, expect, it } from "vitest";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import { resolveCartaPorteFixCorrectionKind } from "@features/invoicing/domain";
+import { resolveInvoiceCreateTripCompletedAt } from "../utils/resolveInvoiceCreateTripCompletedAt";
 
 const copy = invoicingCopy;
 
@@ -43,5 +45,20 @@ describe("CreateInvoicePage A1-F2 copy / H-3", () => {
     expect(copy.comprobante.title).toBe("Datos de cobro");
     expect(copy.comprobante.description).toMatch(/Del cliente del viaje/);
     expect(copy.comprobante.edit).toBe("Revisar o corregir");
+  });
+
+  it("H-4: edición usa actualArrival, no scheduledDeparture", () => {
+    expect(
+      resolveInvoiceCreateTripCompletedAt({
+        mode: "edit",
+        editActualArrival: "2026-11-17T18:00:00.000Z",
+      }),
+    ).toBe("2026-11-17T18:00:00.000Z");
+    expect(
+      resolveInvoiceCreateTripCompletedAt({
+        mode: "edit",
+        editActualArrival: null,
+      }),
+    ).toBeNull();
   });
 });

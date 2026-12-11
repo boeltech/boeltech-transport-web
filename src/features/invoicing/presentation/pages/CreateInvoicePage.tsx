@@ -36,6 +36,7 @@ import { invoicingCopy } from "../copy/invoicingCopy";
 import { resolveTripReturnHrefFromInvoiceCreate } from "@features/trips/presentation/utils/tripWayfinding";
 import { resolveInvoiceBackHref } from "../utils/invoiceWayfinding";
 import { formatInvoiceDraftSavedLabel } from "../utils/formatInvoiceDraftSavedAt";
+import { resolveInvoiceCreateTripCompletedAt } from "../utils/resolveInvoiceCreateTripCompletedAt";
 import {
   MODULE_LIST_PATH_LABELS,
 } from "@shared/utils/masterWayfinding";
@@ -254,6 +255,12 @@ export function CreateInvoicePage() {
     error: editableInvoiceError,
     refetch: refetchEditableInvoice,
   } = useInvoice(invoiceId ?? "");
+
+  /** H-4: InvoiceTripRef no trae actualArrival; se lee del viaje ligado. */
+  const editLinkedTripId = editableInvoice?.trips[0]?.tripId ?? "";
+  const { data: editTripForCompletedAt } = useTrip(editLinkedTripId, {
+    enabled: isEditMode && Boolean(editLinkedTripId),
+  });
 
   const { clientType: receiverClientType, isResolving: isResolvingReceiverClientType } =
     useInvoiceReceiverClientType(isEditMode ? editableInvoice : undefined);
@@ -1021,11 +1028,11 @@ export function CreateInvoicePage() {
           ? tripSublineTrip?.destinationCity
           : tripContext?.destinationCity
       }
-      completedAt={
-        isEditMode
-          ? tripSublineTrip?.scheduledDeparture
-          : tripContext?.actualArrival
-      }
+      completedAt={resolveInvoiceCreateTripCompletedAt({
+        mode: isEditMode ? "edit" : "create",
+        createActualArrival: tripContext?.actualArrival,
+        editActualArrival: editTripForCompletedAt?.actualArrival,
+      })}
       tripReturnFrom={isEditMode ? undefined : tripReturnFrom}
     />
   );
