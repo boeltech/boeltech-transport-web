@@ -79,6 +79,8 @@ type UseTripFiscalSheetsOptions = {
   onStampSuccess?: () => void;
   /** Si se define, reemplaza el toast de éxito por defecto al timbrar. */
   onStampSuccessToast?: () => void;
+  /** A1-F1b — tras PATCH fiscal apply-now (p. ej. invalidar carta-porte-readiness). */
+  onFiscalFixSuccess?: (result: PatchTripStopFiscalResult) => void;
   getStampErrorDescription?: (error: unknown) => string;
   /** Receptor de la factura a timbrar; habilita el ajuste previo para RFC genérico. */
   invoiceReceiver?: {
@@ -95,6 +97,7 @@ export function useTripFiscalSheets(options: UseTripFiscalSheetsOptions = {}) {
     enableAutoRestamp = false,
     onStampSuccess,
     onStampSuccessToast,
+    onFiscalFixSuccess,
     getStampErrorDescription = describeStampApiError,
     invoiceReceiver,
   } = options;
@@ -325,8 +328,12 @@ export function useTripFiscalSheets(options: UseTripFiscalSheetsOptions = {}) {
       if (sheetOptions?.pendingInvoiceId !== undefined) {
         setPendingStampInvoiceId(sheetOptions.pendingInvoiceId);
       }
+      // A1-F1b checklist puede abrir el sheet antes del fetch de stamp.
+      if (!stopsById.has(stopId)) {
+        void fetchTripsForStamp();
+      }
     },
-    [],
+    [fetchTripsForStamp, stopsById],
   );
 
   const handleStampError = useCallback(
@@ -567,6 +574,7 @@ export function useTripFiscalSheets(options: UseTripFiscalSheetsOptions = {}) {
       // El toast de éxito implica PATCH OK; hay que refrescar paradas antes del
       // preflight o se reabre «Revisa el RFC…» con cache vieja (RFC aún vacío).
       applyPatchedStopToLocalTrips(result);
+      onFiscalFixSuccess?.(result);
 
       if (
         resolvePostFiscalFixStampMode({
@@ -581,6 +589,7 @@ export function useTripFiscalSheets(options: UseTripFiscalSheetsOptions = {}) {
     [
       applyPatchedStopToLocalTrips,
       enableAutoRestamp,
+      onFiscalFixSuccess,
       pendingStampInvoiceId,
       requestStamp,
     ],

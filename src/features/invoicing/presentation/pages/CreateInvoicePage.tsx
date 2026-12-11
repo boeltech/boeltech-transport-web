@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   useLocation,
   useNavigate,
   useParams,
   useSearchParams,
 } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { ClipboardList, StickyNote } from "lucide-react";
 import {
   useForm,
@@ -76,6 +77,7 @@ import { useToast } from "@shared/hooks";
 import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
 import {
   armCartaPorteReadinessRefreshOnReturn,
+  invalidateCartaPorteReadinessQueries,
   useCartaPorteReadiness,
   useCreateInvoice,
   useDeleteInvoice,
@@ -88,10 +90,12 @@ import {
   useUpdateInvoice,
 } from "@features/invoicing/application";
 import { useTrip, useTripRevenueSplit } from "@features/trips";
+import { useTripFiscalSheets } from "@features/trips/presentation/components/trip-fiscal";
 import {
   buildCartaPorteFixTripHref,
   isServiceOnlyBillingScope,
   parseInvoiceBillingScope,
+  resolveCartaPorteIssueAction,
   resolveGenericReceiverAdjustment,
 } from "@features/invoicing/domain";
 import {
@@ -164,6 +168,7 @@ export function CreateInvoicePage() {
   const isSplitShareMissingLegId =
     !isEditMode && isSplitShareScope && hasTripContext && !splitLegId?.trim();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
   const canInvoiceFromTrip = canShowInvoiceFromTripCta(hasPermission);
   const canDeleteDraft = hasPermission("invoices", "delete");
@@ -297,6 +302,54 @@ export function CreateInvoicePage() {
   const cartaPorteBlocksStamp =
     cartaPorteReadiness?.applies === true &&
     cartaPorteReadiness.ready === false;
+
+  const handleCartaPorteFiscalFixSuccess = useCallback(() => {
+    invalidateCartaPorteReadinessQueries(queryClient, "active");
+  }, [queryClient]);
+
+  /** A1-F1b — sheet fiscal apply-now (mismo hook que InvoiceActions; sin auto-retimbrar). */
+  const fiscalSheets = useTripFiscalSheets({
+    trip: !isEditMode ? tripContext : undefined,
+    invoiceTripRefs: isEditMode ? (editableInvoice?.trips ?? []) : [],
+    enableAutoRestamp: false,
+    onFiscalFixSuccess: handleCartaPorteFiscalFixSuccess,
+  });
+
+  const openFiscalFixSheet = fiscalSheets.openFixSheet;
+  const handleFixCartaPorte = useCallback(() => {
+    if (!linkedTripIdForCartaPorte) return;
+    const firstIssue = cartaPorteReadiness?.issues[0];
+    const action = resolveCartaPorteIssueAction(firstIssue);
+    if (action === "fix_stop_fiscal") {
+      const stopId = firstIssue?.target.id;
+      if (!stopId) return;
+      openFiscalFixSheet(stopId, { correctionKind: "rfc" });
+      return;
+    }
+    if (action === null) return;
+    armCartaPorteReadinessRefreshOnReturn();
+    navigate(
+      buildCartaPorteFixTripHref(
+        linkedTripIdForCartaPorte,
+        firstIssue?.target.kind ?? null,
+      ),
+      {
+        state: {
+          from: isEditMode
+            ? `/invoices/${invoiceId}/edit`
+            : tripReturnFrom,
+        },
+      },
+    );
+  }, [
+    cartaPorteReadiness?.issues,
+    invoiceId,
+    isEditMode,
+    linkedTripIdForCartaPorte,
+    navigate,
+    openFiscalFixSheet,
+    tripReturnFrom,
+  ]);
 
   const prefillErrorMessage = prefillError ? getErrorMessage(prefillError) : "";
   const prefillErrorCode = isApiError(prefillError) ? prefillError.code : undefined;
@@ -1383,28 +1436,10 @@ export function CreateInvoicePage() {
                 });
               }}
               onFixCartaPorte={
-                linkedTripIdForCartaPorte
-                  ? () => {
-                      armCartaPorteReadinessRefreshOnReturn();
-                      const kind =
-                        cartaPorteReadiness?.issues[0]?.target.kind ?? null;
-                      navigate(
-                        buildCartaPorteFixTripHref(
-                          linkedTripIdForCartaPorte,
-                          kind,
-                        ),
-                        {
-                          state: {
-                            from: isEditMode
-                              ? `/invoices/${invoiceId}/edit`
-                              : tripReturnFrom,
-                          },
-                        },
-                      );
-                    }
-                  : undefined
+                linkedTripIdForCartaPorte ? handleFixCartaPorte : undefined
               }
             />
+            {fiscalSheets.sheets}
 
             <InvoiceCreateStampRail
               tripCode={

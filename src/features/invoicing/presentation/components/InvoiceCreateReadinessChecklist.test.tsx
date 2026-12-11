@@ -155,7 +155,7 @@ describe("buildCartaPorteChecklistItem (A1-F1)", () => {
     });
   });
 
-  it("con issues ⚠ y enlace Corregir en el viaje", () => {
+  it("sin action (F1): enlace Corregir en el viaje", () => {
     const item = buildCartaPorteChecklistItem(
       cartaPorte({
         ready: false,
@@ -181,9 +181,54 @@ describe("buildCartaPorteChecklistItem (A1-F1)", () => {
     expect(item).toMatchObject({
       ok: false,
       warn: true,
+      action: "open_trip_tab",
       actionLabel: copy.cartaPorteFixInTrip,
     });
     expect(item?.pendingHint).toContain("Parada 2 · Bodega Saltillo Norte");
+  });
+
+  it("A1-F1b: fix_stop_fiscal → Corregir RFC de la parada", () => {
+    const item = buildCartaPorteChecklistItem(
+      cartaPorte({
+        ready: false,
+        issues: [
+          {
+            code: "CP31_STOP_RFC_REQUIRED",
+            message: "Falta RFC",
+            target: {
+              kind: "stop",
+              id: "s-4",
+              label: "Parada 4",
+            },
+            action: "fix_stop_fiscal",
+          },
+        ],
+      }),
+    );
+    expect(item).toMatchObject({
+      action: "fix_stop_fiscal",
+      actionLabel: copy.cartaPorteFixStopFiscal,
+    });
+  });
+
+  it("A1-F1b: action null → sin CTA", () => {
+    const item = buildCartaPorteChecklistItem(
+      cartaPorte({
+        ready: false,
+        issues: [
+          {
+            code: "CP31_CARGO_MISSING",
+            message: "Falta clave SAT",
+            target: { kind: "cargo", id: "c-1", label: "Carga 1" },
+            action: null,
+          },
+        ],
+      }),
+    );
+    expect(item).toMatchObject({
+      action: null,
+      actionLabel: null,
+    });
   });
 });
 
@@ -235,5 +280,56 @@ describe("InvoiceCreateReadinessChecklist Carta Porte (A1-F1)", () => {
       screen.getByRole("button", { name: copy.cartaPorteFixInTrip }),
     );
     expect(onFix).toHaveBeenCalledOnce();
+  });
+
+  it("A1-F1b: CTA Corregir RFC de la parada; action null sin botón", async () => {
+    const user = userEvent.setup();
+    const onFix = vi.fn();
+    const { rerender } = render(
+      <InvoiceCreateReadinessChecklist
+        readiness={baseReadiness}
+        cartaPorteReadiness={cartaPorte({
+          ready: false,
+          issues: [
+            {
+              code: "CP31_STOP_RFC_REQUIRED",
+              message: "Falta RFC",
+              target: { kind: "stop", id: "s-1", label: "Parada 1" },
+              action: "fix_stop_fiscal",
+            },
+          ],
+        })}
+        onFixCartaPorte={onFix}
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: copy.cartaPorteFixStopFiscal }),
+    );
+    expect(onFix).toHaveBeenCalledOnce();
+
+    rerender(
+      <InvoiceCreateReadinessChecklist
+        readiness={baseReadiness}
+        cartaPorteReadiness={cartaPorte({
+          ready: false,
+          issues: [
+            {
+              code: "CP31_CARGO_MISSING",
+              message: "Falta clave SAT",
+              target: { kind: "cargo", id: "c-1", label: "Carga 1" },
+              action: null,
+            },
+          ],
+        })}
+        onFixCartaPorte={onFix}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: copy.cartaPorteFixInTrip }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: copy.cartaPorteFixStopFiscal }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/Falta clave SAT/)).toBeInTheDocument();
   });
 });

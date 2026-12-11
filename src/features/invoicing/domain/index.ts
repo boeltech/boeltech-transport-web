@@ -72,6 +72,7 @@ export { stampsRemainingInBag, isStampsBagLow } from "./stampingReadiness";
 export type {
   CartaPorteReadiness,
   CartaPorteReadinessIssue,
+  CartaPorteReadinessIssueAction,
   CartaPorteReadinessQuery,
   CartaPorteReadinessSummary,
   CartaPorteReadinessTarget,
@@ -80,6 +81,7 @@ export type {
 export {
   buildCartaPorteFixTripHref,
   resolveCartaPorteFixTripTab,
+  resolveCartaPorteIssueAction,
 } from "./cartaPorteReadiness";
 
 export {

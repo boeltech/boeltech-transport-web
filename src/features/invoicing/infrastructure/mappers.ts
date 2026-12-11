@@ -1291,6 +1291,15 @@ export function mapCartaPorteReadiness(raw: unknown): CartaPorteReadiness {
         kindRaw === "route"
           ? kindRaw
           : "route";
+      const actionRaw = row.action;
+      const action: CartaPorteReadiness["issues"][number]["action"] =
+        actionRaw === undefined
+          ? undefined
+          : actionRaw === null
+            ? null
+            : actionRaw === "open_trip_tab" || actionRaw === "fix_stop_fiscal"
+              ? actionRaw
+              : undefined;
       return {
         code: String(row.code ?? ""),
         message: String(row.message ?? ""),
@@ -1305,6 +1314,7 @@ export function mapCartaPorteReadiness(raw: unknown): CartaPorteReadiness {
               ? null
               : String(targetRaw.label),
         },
+        ...(action !== undefined ? { action } : {}),
       };
     }),
   };

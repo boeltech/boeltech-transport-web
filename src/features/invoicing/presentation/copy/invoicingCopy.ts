@@ -178,6 +178,8 @@ export const invoicingCopy = {
     cartaPorteMissing: (message: string) => `Falta: ${message}`,
     cartaPorteMore: (count: number) => `+${count} más`,
     cartaPorteFixInTrip: "Corregir en el viaje",
+    /** A1-F1b — CTA cuando action === fix_stop_fiscal (sheet fiscal, no detalle RO). */
+    cartaPorteFixStopFiscal: "Corregir RFC de la parada",
     cartaPorteStampDisabled:
       "Timbrar inactivo: falta completar la Carta Porte del viaje",
   },

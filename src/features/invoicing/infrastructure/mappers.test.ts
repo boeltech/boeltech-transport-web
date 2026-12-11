@@ -904,6 +904,42 @@ describe("mapCartaPorteReadiness (A1-F1)", () => {
         },
       ],
     });
+    expect(mapped.issues[0]).not.toHaveProperty("action");
+  });
+
+  it("A1-F1b: mapea action open_trip_tab | fix_stop_fiscal | null", () => {
+    expect(
+      mapCartaPorteReadiness({
+        applies: true,
+        ready: false,
+        summary: {
+          stops_total: 1,
+          stops_ready: 0,
+          cargos_total: 0,
+          cargos_ready: 0,
+        },
+        issues: [
+          {
+            code: "CP31_STOP_RFC_REQUIRED",
+            message: "Falta RFC",
+            target: { kind: "stop", id: "s-1", label: "Parada 1" },
+            action: "fix_stop_fiscal",
+          },
+          {
+            code: "CP31_CARGO_MISSING",
+            message: "Falta carga",
+            target: { kind: "cargo", id: "c-1", label: "Carga 1" },
+            action: null,
+          },
+          {
+            code: "CP31_STOP_RFC_INVALID",
+            message: "RFC inválido",
+            target: { kind: "stop", id: "s-2", label: "Parada 2" },
+            action: "open_trip_tab",
+          },
+        ],
+      }).issues.map((issue) => issue.action),
+    ).toEqual(["fix_stop_fiscal", null, "open_trip_tab"]);
   });
 
   it("applies:false deja issues vacíos", () => {

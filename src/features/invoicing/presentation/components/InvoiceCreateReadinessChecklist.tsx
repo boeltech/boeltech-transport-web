@@ -1,8 +1,10 @@
 import { AlertCircle, CheckCircle2, Circle } from "lucide-react";
 import {
   isStampsBagLow,
+  resolveCartaPorteIssueAction,
   stampsRemainingInBag,
   type CartaPorteReadiness,
+  type CartaPorteReadinessIssueAction,
   type StampingReadiness,
 } from "@features/invoicing/domain";
 import { cn } from "@shared/lib/utils/cn";
@@ -14,6 +16,15 @@ import {
 } from "../utils/cartaPorteChecklistHints";
 
 const copy = invoicingCopy.checklist;
+
+/** Copy del CTA según `issues[].action` (A1-F1b). `null` → sin botón. */
+export function cartaPorteChecklistActionLabel(
+  action: CartaPorteReadinessIssueAction,
+): string | null {
+  if (action === "open_trip_tab") return copy.cartaPorteFixInTrip;
+  if (action === "fix_stop_fiscal") return copy.cartaPorteFixStopFiscal;
+  return null;
+}
 
 type ChecklistItemProps = {
   ok: boolean;
@@ -154,16 +165,25 @@ export type CartaPorteChecklistItem = {
   label: string;
   doneHint: string;
   pendingHint: string;
-  actionLabel: string;
+  /** `null` = sin CTA (action null o sin stopId en fix_stop_fiscal). */
+  actionLabel: string | null;
+  action: CartaPorteReadinessIssueAction;
 };
 
 /**
- * A1-F1: fila Carta Porte solo si `applies`. Sin datos no se inventa fila.
+ * A1-F1 / A1-F1b: fila Carta Porte solo si `applies`. Sin datos no se inventa fila.
+ * CTA según `issues[0].action`; sin `action` → F1 (`open_trip_tab`).
  */
 export function buildCartaPorteChecklistItem(
   readiness: CartaPorteReadiness | null | undefined,
 ): CartaPorteChecklistItem | null {
   if (!readiness?.applies) return null;
+  const firstIssue = readiness.issues[0];
+  const action = resolveCartaPorteIssueAction(firstIssue);
+  const canFixStopFiscal =
+    action === "fix_stop_fiscal" && Boolean(firstIssue?.target.id);
+  const resolvedAction: CartaPorteReadinessIssueAction =
+    action === "fix_stop_fiscal" && !canFixStopFiscal ? null : action;
   return {
     key: "cartaPorte",
     ok: readiness.ready,
@@ -171,7 +191,10 @@ export function buildCartaPorteChecklistItem(
     label: copy.cartaPorte,
     doneHint: formatCartaPorteReadyHint(readiness),
     pendingHint: formatCartaPortePendingHint(readiness),
-    actionLabel: copy.cartaPorteFixInTrip,
+    actionLabel: readiness.ready
+      ? null
+      : cartaPorteChecklistActionLabel(resolvedAction),
+    action: resolvedAction,
   };
 }
 
@@ -260,8 +283,10 @@ export function InvoiceCreateReadinessChecklist({
             label={cartaPorteItem.label}
             doneHint={cartaPorteItem.doneHint}
             pendingHint={cartaPorteItem.pendingHint}
-            onAction={onFixCartaPorte}
-            actionLabel={cartaPorteItem.actionLabel}
+            onAction={
+              cartaPorteItem.actionLabel ? onFixCartaPorte : undefined
+            }
+            actionLabel={cartaPorteItem.actionLabel ?? undefined}
           />
         ) : null}
         {buildStampingChecklistItems(stampingReadiness).map((item) => (
