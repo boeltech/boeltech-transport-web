@@ -107,7 +107,8 @@ describe("SettlementBacklogTable period tooltip", () => {
     const user = userEvent.setup();
     renderTable([makeRow(rowType)]);
 
-    await user.hover(screen.getByText(/17 ago 2026/i));
+    // TB3-P3-1: fechas sin año (Operate-Pag-Workbench).
+    await user.hover(screen.getByText(/17 – 23 ago/i));
 
     expect(
       await screen.findByRole("tooltip", { name: expectedText }),

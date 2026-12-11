@@ -50,6 +50,12 @@ vi.mock("@shared/hooks", async (importOriginal) => {
   };
 });
 
+const mockFichaLookup = vi.hoisted(() => ({
+  data: null as import("../../domain/entities").OperatorPaymentReadiness | null,
+  isSuccess: false,
+  isError: false,
+}));
+
 vi.mock("../../application/hooks", () => ({
   useOperatorPaymentReadiness: (params: {
     attention?: string;
@@ -84,6 +90,17 @@ vi.mock("../../application/hooks", () => ({
       isError: false,
       isSuccess: Boolean(data),
       refetch: vi.fn(),
+    };
+  },
+  useOperatorFichaLookup: (employeeId: string | null) => {
+    mockList({ attention: "all", fichaEmployeeId: employeeId, pageSize: 100 });
+    if (!employeeId) {
+      return { data: undefined, isSuccess: false, isError: false };
+    }
+    return {
+      data: mockFichaLookup.data,
+      isSuccess: mockFichaLookup.isSuccess,
+      isError: mockFichaLookup.isError,
     };
   },
   useSettlements: () => ({
@@ -299,6 +316,9 @@ describe("OperatorPaymentsOperatorsPage F3", () => {
 describe("OperatorPaymentsOperatorsPage F4-P2-1 deep-links", () => {
   beforeEach(() => {
     mockList.mockReset();
+    mockFichaLookup.data = null;
+    mockFichaLookup.isSuccess = false;
+    mockFichaLookup.isError = false;
     const summary = { ...summaryBase, needsAttention: 1, all: 41 };
     attentionResponses.needs_attention = pageOf([attentionRow], 1, summary);
     attentionResponses.all = pageOf([attentionRow, readyRow], 41, summary);
@@ -322,6 +342,8 @@ describe("OperatorPaymentsOperatorsPage F4-P2-1 deep-links", () => {
     // Solo atención en needs_attention; Listo solo aparece en all.
     attentionResponses.needs_attention = pageOf([attentionRow], 1, summaryBase);
     attentionResponses.all = pageOf([attentionRow, readyRow], 41, summaryBase);
+    mockFichaLookup.data = readyRow;
+    mockFichaLookup.isSuccess = true;
 
     renderWithTheme(<OperatorPaymentsOperatorsPage />, {
       route: ["/finance/operator-payments/operators?ficha=emp-j"],
@@ -335,6 +357,24 @@ describe("OperatorPaymentsOperatorsPage F4-P2-1 deep-links", () => {
         "true",
       );
     });
+  });
+
+  it("TB3-P3-4: ?ficha= usa lookup paginado (no se limita a la 1.ª página)", async () => {
+    mockPermissions.granted = new Set(["settlements.read"]);
+    attentionResponses.needs_attention = pageOf([attentionRow], 1, summaryBase);
+    attentionResponses.all = pageOf([attentionRow], 150, summaryBase);
+    // Operador solo disponible vía lookup (simula página 2+).
+    mockFichaLookup.data = readyRow;
+    mockFichaLookup.isSuccess = true;
+
+    renderWithTheme(<OperatorPaymentsOperatorsPage />, {
+      route: ["/finance/operator-payments/operators?ficha=emp-j"],
+    });
+
+    expect(await screen.findByTestId("operators-ficha-sheet")).toBeInTheDocument();
+    expect(mockList).toHaveBeenCalledWith(
+      expect.objectContaining({ fichaEmployeeId: "emp-j", pageSize: 100 }),
+    );
   });
 
   it("?employee= con canAssign abre ficha + Cambiar tarifa", async () => {

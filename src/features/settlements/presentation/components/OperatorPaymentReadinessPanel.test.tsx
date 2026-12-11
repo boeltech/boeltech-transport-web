@@ -404,4 +404,32 @@ describe("OperatorPaymentReadinessPanel", () => {
     expect(yearCard).toHaveTextContent("3");
     expect(yearCard).not.toHaveTextContent("23");
   });
+
+  it("TB3-P3-2: tarjeta En YYYY no muestra saldo de anticipos bajo el conteo de pagos", () => {
+    mockUseSettlements.mockReturnValue({
+      data: { data: [], pagination: { total: 0 } },
+      isLoading: false,
+      isError: false,
+    });
+
+    renderPanel({
+      ...noTariff,
+      status: "ready",
+      template: {
+        id: "tpl-1",
+        name: "Local estándar",
+        version: 1,
+        effectiveFrom: "2026-01-01",
+        payability: "active",
+      },
+      attentionReasons: [],
+      openAdvancesCount: 1,
+      openAdvancesBalance: 2_000,
+    });
+
+    const yearCard = screen.getByTestId("operators-panel-year-payments");
+    expect(yearCard).toHaveTextContent(/0\s+pagos/i);
+    expect(yearCard).not.toHaveTextContent(/2[,.]000/);
+    expect(yearCard).not.toHaveTextContent(/anticipo/i);
+  });
 });

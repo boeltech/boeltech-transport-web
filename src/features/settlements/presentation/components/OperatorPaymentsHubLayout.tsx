@@ -19,7 +19,6 @@ import {
   SETTLEMENTS_LIST_PATH,
   isOperatorPaymentsRegistryPath,
   resolveOperatorPaymentsHubTab,
-  settlementCutsNewPath,
   type OperatorPaymentsHubTab,
 } from "../../application/settlementsRoutes";
 import { useSettlementsReadiness } from "../../application/hooks/useSettlementsReadiness";
@@ -72,12 +71,13 @@ export function OperatorPaymentsHubLayout() {
   const onRegistry = isOperatorPaymentsRegistryPath(pathname);
   const approvalConcept = APPROVAL_CONCEPT_BY_TAB[activeTab];
   // F5 R1: Hub legacy no soporta disabled+motivo → ocultar (Workbench sí lo muestra).
+  // TB3-P3-3: hub legacy ya no enlaza `/cuts/new`; manda al workbench.
   const porPagarCreate =
     activeTab === "por-pagar" && !onRegistry && canCreate
       ? {
           id: "create-cut",
           label: copy.createCut,
-          onClick: () => navigate(settlementCutsNewPath(), { state: fromState }),
+          onClick: () => navigate(SETTLEMENTS_LIST_PATH, { state: fromState }),
           icon: <Plus className="mr-2 h-4 w-4" />,
           dataHelpAnchor: "stl-liquidar-periodo",
         }

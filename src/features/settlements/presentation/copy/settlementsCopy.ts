@@ -32,6 +32,9 @@ export const settlementsCopy = {
      */
     createCutDisabledReason:
       "El Gerente no arma pagos ni anticipos: así siempre puede autorizar. Pídeselo a un contador o administrador.",
+    /** TB3-P3-3: sin corrida no caemos al wizard `/cuts/new`. */
+    createCutNoPayRunReason:
+      "No hay un día de pago configurado para armar el corte. Configura el ritmo en Más › días de pago.",
     /** P5 — entry outline en Workbench Pagos → create 1:1 existente. */
     outOfCycle: "Pago fuera de ciclo",
     outOfCycleDisabledReason:

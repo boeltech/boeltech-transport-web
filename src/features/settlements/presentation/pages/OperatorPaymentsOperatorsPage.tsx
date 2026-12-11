@@ -19,7 +19,10 @@ import {
 } from "@features/compensation/presentation";
 import { useCompensationTemplates } from "@features/compensation/application/hooks";
 import type { AssignmentPayRhythm } from "@features/compensation/domain/entities";
-import { useOperatorPaymentReadiness } from "../../application/hooks";
+import {
+  useOperatorFichaLookup,
+  useOperatorPaymentReadiness,
+} from "../../application/hooks";
 import type { OperatorPaymentListChip } from "../../domain/enums";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
 import { OperatorPaymentsAttentionChips } from "../components/OperatorPaymentsAttentionChips";
@@ -67,8 +70,11 @@ export function OperatorPaymentsOperatorsPage() {
   const [bulkIds, setBulkIds] = useState<Set<string>>(() => new Set());
   const [tariffFilter, setTariffFilter] = useState<string>("all");
   const [roleFilter, setRoleFilter] = useState<string>("all");
-  /** TB2-P2-1: ficha pendiente de resolver aunque no esté en la página actual. */
+  /** TB2-P2-1 / TB3-P3-4: ficha pendiente de resolver aunque no esté en la página actual. */
   const [pendingFichaId, setPendingFichaId] = useState<string | null>(null);
+  /** Operador resuelto por lookup (sobrevive al limpiar pending; no está en la página). */
+  const [resolvedFichaOperator, setResolvedFichaOperator] =
+    useState<OperatorPaymentReadiness | null>(null);
   const paySchedule = useOperatorPaySchedule();
 
   const queryFilter = chipToOperatorsQuery(chip);
@@ -80,13 +86,8 @@ export function OperatorPaymentsOperatorsPage() {
     pageSize: PAGE_SIZE,
   });
 
-  /** Lookup amplio para `?ficha=` (chip por defecto = atención no incluye «Listo»). */
-  const fichaLookupQuery = useOperatorPaymentReadiness({
-    attention: "all",
-    page: 1,
-    pageSize: 100,
-    enabled: Boolean(pendingFichaId),
-  });
+  /** TB3-P3-4: lookup paginado sin tope de 100 (todas las páginas). */
+  const fichaLookupQuery = useOperatorFichaLookup(pendingFichaId);
 
   const summary = listQuery.data?.summary ?? null;
 
@@ -180,21 +181,27 @@ export function OperatorPaymentsOperatorsPage() {
 
   const fichaLookupOperator = useMemo(() => {
     if (!pendingFichaId) return null;
-    return (
-      fichaLookupQuery.data?.data.find((row) => row.employeeId === pendingFichaId) ??
-      null
-    );
-  }, [fichaLookupQuery.data?.data, pendingFichaId]);
+    return fichaLookupQuery.data?.employeeId === pendingFichaId
+      ? fichaLookupQuery.data
+      : null;
+  }, [fichaLookupQuery.data, pendingFichaId]);
 
   const selectedOperator: OperatorPaymentReadiness | null = useMemo(() => {
     if (!selectedId) return null;
     return (
       filteredOperators.find((row) => row.employeeId === selectedId) ??
       operators.find((row) => row.employeeId === selectedId) ??
+      (resolvedFichaOperator?.employeeId === selectedId ? resolvedFichaOperator : null) ??
       (fichaLookupOperator?.employeeId === selectedId ? fichaLookupOperator : null) ??
       null
     );
-  }, [fichaLookupOperator, filteredOperators, operators, selectedId]);
+  }, [
+    fichaLookupOperator,
+    filteredOperators,
+    operators,
+    resolvedFichaOperator,
+    selectedId,
+  ]);
 
   const scheduledOperator = useMemo(() => {
     if (!scheduledEmployeeId) return null;
@@ -258,20 +265,6 @@ export function OperatorPaymentsOperatorsPage() {
     }
   }
 
-  // TB2-P2-1: resolver ficha vía lookup amplio (mismo patrón setState-en-render que deep link).
-  if (pendingFichaId && fichaLookupOperator) {
-    setPendingFichaId(null);
-    setSelectedId(fichaLookupOperator.employeeId);
-    setSheetOpen(true);
-  } else if (
-    pendingFichaId &&
-    fichaLookupQuery.isSuccess &&
-    !fichaLookupQuery.isFetching &&
-    !fichaLookupOperator
-  ) {
-    setPendingFichaId(null);
-  }
-
   useEffect(() => {
     if (!deepLinkKey) return;
     setSearchParams(
@@ -285,6 +278,26 @@ export function OperatorPaymentsOperatorsPage() {
       { replace: true },
     );
   }, [deepLinkKey, setSearchParams]);
+
+  // TB2-P2-1 / TB3-P3-4: al resolver ficha, abrir Sheet y limpiar pending.
+  useEffect(() => {
+    if (!pendingFichaId) return;
+    if (fichaLookupOperator) {
+      setResolvedFichaOperator(fichaLookupOperator);
+      setSelectedId(fichaLookupOperator.employeeId);
+      setSheetOpen(true);
+      setPendingFichaId(null);
+      return;
+    }
+    if (fichaLookupQuery.isSuccess || fichaLookupQuery.isError) {
+      setPendingFichaId(null);
+    }
+  }, [
+    fichaLookupOperator,
+    fichaLookupQuery.isError,
+    fichaLookupQuery.isSuccess,
+    pendingFichaId,
+  ]);
 
   const showLoadError = listQuery.isError && !listQuery.isLoading;
 
@@ -553,7 +566,10 @@ export function OperatorPaymentsOperatorsPage() {
         open={sheetOpen && selectedOperator != null}
         onOpenChange={(open) => {
           setSheetOpen(open);
-          if (!open) setSelectedId(null);
+          if (!open) {
+            setSelectedId(null);
+            setResolvedFichaOperator(null);
+          }
         }}
       >
         <SheetContent

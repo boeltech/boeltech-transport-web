@@ -9,6 +9,7 @@ export * from "./useSettlementWorkbenchCounts";
 export * from "./useSettlementsReadiness";
 export * from "./useSettlementSettings";
 export * from "./useOperatorPaymentReadiness";
+export * from "./useOperatorFichaLookup";
 export * from "./useSettlementsNavBadges";
 export * from "./usePayRuns";
 export * from "./usePayRunRegister";

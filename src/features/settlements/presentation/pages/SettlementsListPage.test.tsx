@@ -465,6 +465,60 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     );
   });
 
+  it("TB3-P3-3: sin corrida deshabilita Armar corte (no cae a /cuts/new)", () => {
+    payRuns.data = [];
+    workbenchCounts.summary = {
+      pending: 1,
+      draft: 0,
+      approval: 0,
+      payable: 0,
+      closed: 0,
+      openAdvances: 0,
+      kpis: {
+        toArm: { count: 1, amount: 5_000 },
+        inApproval: { count: 0, amount: 0 },
+        authorizedUnpaid: { count: 0, amount: 0 },
+        advancesToDeduct: { count: 0, amount: 0 },
+      },
+    };
+    workbench.data = {
+      backlog: [
+        {
+          employeeId: "e1",
+          employeeFullName: "Juan",
+          branchId: null,
+          branchName: null,
+          periodStart: "2026-11-02",
+          periodEnd: "2026-11-08",
+          pendingTripsCount: 1,
+          oldestTripAgeDays: 1,
+          estimatedNetAmount: 5000,
+          rowType: "trips_pending",
+          warnings: [],
+          periodOverlap: null,
+        },
+      ],
+      summary: workbenchCounts.summary,
+    };
+
+    renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=pending"],
+    });
+
+    const headerArm = screen.getByRole("button", {
+      name: settlementsCopy.hub.createCut,
+    });
+    expect(headerArm).toBeDisabled();
+    const bannerArm = within(
+      screen.getByTestId("settlement-closed-period-banner"),
+    ).getByRole("button");
+    expect(bannerArm).toBeDisabled();
+    expect(bannerArm).toHaveAttribute(
+      "title",
+      settlementsCopy.hub.createCutNoPayRunReason,
+    );
+  });
+
   it("sucursal vive en ListingFilterPanel", async () => {
     const user = userEvent.setup();
     renderWithTheme(<SettlementsListPage />, {

@@ -30,7 +30,6 @@ import { OperatorTariffTimeline } from "./OperatorTariffTimeline";
 import { useOperatorChangeFromHint } from "../hooks/useOperatorChangeFromHint";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import {
-  formatOperatorAdvancesLabel,
   formatOperatorHeaderContext,
   formatOperatorSalaryLabel,
   formatOperatorTariffLabel,
@@ -332,8 +331,6 @@ export function OperatorPaymentReadinessPanel({
 
   const tariff = formatOperatorTariffLabel(operator);
   const salary = formatOperatorSalaryLabel(operator);
-  const advances = formatOperatorAdvancesLabel(operator);
-  const showAdvances = advances !== listCopy.advancesNone;
   const employeeHref = `/employees/${operator.employeeId}`;
   const isNotPayable = operator.status === "template_not_payable";
   const isScheduled = operator.status === "template_scheduled";
@@ -669,11 +666,10 @@ export function OperatorPaymentReadinessPanel({
                 {copy.yearPayCount(yearPaymentTotal).replace(/^\d+\s/, "")}
               </div>
               <div className="text-xs text-muted-foreground">
+                {/* TB3-P3-2: no mezclar saldo de anticipos bajo «N pagos». */}
                 {yearDistinctTariffs > 0
                   ? copy.yearPayTariffs(yearDistinctTariffs)
-                  : showAdvances
-                    ? advances
-                    : null}
+                  : null}
               </div>
             </div>
           </div>

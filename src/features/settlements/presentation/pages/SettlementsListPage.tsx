@@ -52,7 +52,6 @@ import {
   resolveSettlementsListRedirect,
   payRunPath,
   settlementCreatePath,
-  settlementCutsNewPath,
   settlementDetailPath,
   SETTLEMENTS_LIST_PATH,
   settlementsRegistryPath,
@@ -818,7 +817,7 @@ export function SettlementsListPage() {
     return <Navigate to={listRedirect} replace />;
   }
 
-  const armCut = () => {
+  const resolveArmCutPayRun = () => {
     const payRuns = payRunsQuery.data ?? [];
     const matchingRun = closedPeriod
       ? findPayRunForPeriod(
@@ -827,28 +826,32 @@ export function SettlementsListPage() {
           closedPeriod.periodEnd,
         )
       : null;
-    const fallbackRun =
+    return (
+      matchingRun ??
       payRuns.find(
         (run) =>
           run.state === "to_review" ||
           run.attentionCount > 0 ||
           run.operatorsCount > 0,
-      ) ?? payRuns[0];
-    const payRun = matchingRun ?? fallbackRun;
-
-    navigate(
-      payRun
-        ? payRunPath(payRun.salaryPeriod, payRun.payDate)
-        : settlementCutsNewPath(
-            closedPeriod
-              ? {
-                  periodStart: closedPeriod.periodStart,
-                  periodEnd: closedPeriod.periodEnd,
-                }
-              : undefined,
-          ),
-      { state: fromState },
+      ) ??
+      payRuns[0] ??
+      null
     );
+  };
+
+  /** TB3-P3-3: solo corridas; sin fallback a `/cuts/new`. */
+  const armCutPayRun = resolveArmCutPayRun();
+  const armCut = () => {
+    if (!armCutPayRun) {
+      toast({
+        title: hubCopy.createCutNoPayRunReason,
+        variant: "warning",
+      });
+      return;
+    }
+    navigate(payRunPath(armCutPayRun.salaryPeriod, armCutPayRun.payDate), {
+      state: fromState,
+    });
   };
 
   return (
@@ -865,10 +868,13 @@ export function SettlementsListPage() {
                 icon: <Plus className="mr-2 h-4 w-4" />,
                 dataHelpAnchor: "stl-liquidar-periodo",
                 // F5 R1: Gerente ve CTA + motivo; Contador/Admin arman.
-                disabled: !canCreate,
+                // TB3-P3-3: sin corrida no hay Armar corte (no wizard).
+                disabled: !canCreate || !armCutPayRun,
                 disabledTitle: !canCreate
                   ? hubCopy.createCutDisabledReason
-                  : undefined,
+                  : !armCutPayRun
+                    ? hubCopy.createCutNoPayRunReason
+                    : undefined,
               }
             : undefined
         }
@@ -908,9 +914,13 @@ export function SettlementsListPage() {
                 size="sm"
                 className="gap-2"
                 onClick={armCut}
-                disabled={!canCreate}
+                disabled={!canCreate || !armCutPayRun}
                 title={
-                  !canCreate ? hubCopy.createCutDisabledReason : undefined
+                  !canCreate
+                    ? hubCopy.createCutDisabledReason
+                    : !armCutPayRun
+                      ? hubCopy.createCutNoPayRunReason
+                      : undefined
                 }
                 data-help-anchor="stl-liquidar-periodo"
               >
@@ -950,8 +960,14 @@ export function SettlementsListPage() {
               <SettlementClosedPeriodBanner
                 model={closedPeriod}
                 onArmCut={armCut}
-                canArmCut={canCreate}
-                armCutDisabledReason={hubCopy.createCutDisabledReason}
+                canArmCut={canCreate && Boolean(armCutPayRun)}
+                armCutDisabledReason={
+                  !canCreate
+                    ? hubCopy.createCutDisabledReason
+                    : !armCutPayRun
+                      ? hubCopy.createCutNoPayRunReason
+                      : undefined
+                }
               />
             ) : null}
             <div className="flex flex-col gap-2">

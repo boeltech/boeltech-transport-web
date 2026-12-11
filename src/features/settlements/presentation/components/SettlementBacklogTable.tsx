@@ -23,7 +23,6 @@ import {
   type EntityListStackedValue,
 } from "@shared/ui/table";
 import { cn } from "@shared/lib/utils/cn";
-import { formatDate } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { usePermissions } from "@shared/permissions";
 import type { SettlementBacklogRow } from "../../domain/entities";
@@ -39,6 +38,7 @@ import {
 import { resolveTemplateChangeTooltip } from "../utils/templateChangeNotice";
 import { resolveTemplateSupersededText } from "../utils/templateSupersededNotice";
 import { OperatorPaymentStatusBadge } from "../config/operatorPaymentStatusConfig";
+import { formatPeriodShort } from "../utils/payRunFormat";
 import {
   countBacklogRhythms,
   groupSettlementBacklog,
@@ -105,7 +105,7 @@ function BacklogPeriod({ row }: { row: SettlementBacklogRow }) {
         >
           {notApplicable
             ? reimbursementCopy.backlog.periodNotApplicable
-            : `${formatDate(row.periodStart)} – ${formatDate(row.periodEnd)}`}
+            : formatPeriodShort(row.periodStart, row.periodEnd)}
         </span>
       </TooltipTrigger>
       <TooltipContent side="top" className="max-w-xs text-xs">
