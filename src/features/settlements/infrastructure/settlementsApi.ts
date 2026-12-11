@@ -847,6 +847,15 @@ export const settlementsApi = {
         employeeIds: payload.employeeIds,
         submitForApproval: payload.submitForApproval ?? true,
         acknowledgements: payload.acknowledgements ?? [],
+        ...(payload.advancesToApply !== undefined
+          ? {
+              advances_to_apply: payload.advancesToApply.map((advance) => ({
+                employee_id: advance.employeeId,
+                advance_id: advance.advanceId,
+                amount_to_deduct: advance.amountToDeduct,
+              })),
+            }
+          : {}),
       },
       { headers: { "Idempotency-Key": idempotencyKey } },
     );
@@ -867,6 +876,15 @@ export const settlementsApi = {
         payDate: payload.payDate,
         employeeIds: payload.employeeIds,
         acknowledgements: payload.acknowledgements ?? [],
+        ...(payload.advancesToApply !== undefined
+          ? {
+              advances_to_apply: payload.advancesToApply.map((advance) => ({
+                employee_id: advance.employeeId,
+                advance_id: advance.advanceId,
+                amount_to_deduct: advance.amountToDeduct,
+              })),
+            }
+          : {}),
       },
       { headers: { "Idempotency-Key": idempotencyKey } },
     );

@@ -415,6 +415,9 @@ const SettlementCutWizardPage = lazyWithRetry(() =>
     default: m.SettlementCutWizardPage,
   })),
 );
+const PayRunPage = lazyWithRetry(
+  () => import("@features/settlements/presentation/pages/PayRunPage"),
+);
 const SettlementDetailPage = lazyWithRetry(() =>
   import("@features/settlements").then((m) => ({ default: m.SettlementDetailPage })),
 );
@@ -1308,6 +1311,10 @@ export const router = createBrowserRouter([
                   {
                     path: "/finance/operator-payments",
                     element: withSuspense(OperatorPaymentsEntryPage),
+                  },
+                  {
+                    path: "/finance/operator-payments/runs/:salaryPeriod",
+                    element: withSuspense(PayRunPage),
                   },
                   {
                     path: "/finance/operator-payments/:id",

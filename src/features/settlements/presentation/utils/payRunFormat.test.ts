@@ -89,7 +89,7 @@ describe("payRunPrimaryAction (D5, VP-3; P1-4 por etapas en F7)", () => {
   });
 
   it("H4: 2 pasos en un paso, 3 con autorización; el paso activo sigue a las etapas", () => {
-    expect(payRunSteps("to_review", true).map((s) => s.label)).toEqual(["Revisar y pagar", "Registrar"]);
+    expect(payRunSteps("to_review", true).map((s) => s.label)).toEqual(["Armar y pagar", "Registrar"]);
     const steps = payRunSteps("in_approval", false);
     expect(steps.map((s) => [s.label, s.active, s.done])).toEqual([
       ["Revisar", false, true],

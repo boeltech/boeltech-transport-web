@@ -26,6 +26,15 @@ export const SETTLEMENTS_OPERATORS_PATH = `${OPERATOR_PAYMENTS_BASE_PATH}/operat
 /** Armar corte en lote (legacy wizard; deprecado en TEC-B F3). */
 export const SETTLEMENTS_CUTS_NEW_PATH = `${OPERATOR_PAYMENTS_BASE_PATH}/cuts/new`;
 
+/** Armar corte desde la corrida por ritmo. */
+export const PAY_RUN_ROUTE_PATTERN = `${OPERATOR_PAYMENTS_BASE_PATH}/runs/:salaryPeriod`;
+
+export function payRunPath(salaryPeriod: string, payDate?: string): string {
+  const path = `${OPERATOR_PAYMENTS_BASE_PATH}/runs/${encodeURIComponent(salaryPeriod)}`;
+  if (!payDate) return path;
+  return `${path}?${new URLSearchParams({ pay_date: payDate }).toString()}`;
+}
+
 export function settlementCutsNewPath(params?: {
   periodStart?: string;
   periodEnd?: string;

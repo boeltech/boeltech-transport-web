@@ -5,6 +5,7 @@ import {
   LEGACY_FINANCE_SETTLEMENTS_PENDING_APPROVAL_PATH,
   LEGACY_FINANCE_SETTLEMENTS_REGISTRY_PATH,
   OPERATOR_PAYMENTS_BASE_PATH,
+  PAY_RUN_ROUTE_PATTERN,
   SETTLEMENTS_ADVANCES_PATH,
   SETTLEMENTS_CREATE_PATH,
   SETTLEMENTS_LIST_PATH,
@@ -12,6 +13,7 @@ import {
   SETTLEMENTS_OPERATORS_PATH,
   resolveLegacySettlementsPath,
   resolveSettlementsListRedirect,
+  payRunPath,
   settlementCreatePath,
   settlementCutsNewPath,
   settlementDetailPath,
@@ -49,6 +51,18 @@ describe("settlementsRoutes (F2 canónicas)", () => {
       }),
     ).toBe(
       "/finance/operator-payments/cuts/new?periodStart=2026-11-03&periodEnd=2026-11-09&salaryPeriod=weekly",
+    );
+  });
+
+  it("arma la ruta de Armar corte por ritmo y día de pago", () => {
+    expect(PAY_RUN_ROUTE_PATTERN).toBe(
+      "/finance/operator-payments/runs/:salaryPeriod",
+    );
+    expect(payRunPath("weekly")).toBe(
+      "/finance/operator-payments/runs/weekly",
+    );
+    expect(payRunPath("biweekly", "2026-12-15")).toBe(
+      "/finance/operator-payments/runs/biweekly?pay_date=2026-12-15",
     );
   });
 

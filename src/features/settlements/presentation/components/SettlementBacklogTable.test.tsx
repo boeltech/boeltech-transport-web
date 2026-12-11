@@ -24,6 +24,7 @@ import {
   resolvePeriodOverlapWarningCopy,
 } from "../utils/backlogPeriodOverlap";
 import { SettlementBacklogTable } from "./SettlementBacklogTable";
+import type { BacklogRhythm } from "../utils/groupSettlementBacklog";
 
 const mockHasPermission = vi.fn();
 
@@ -72,6 +73,8 @@ function renderTable(
   viewMode: "table" | "cards" = "table",
   onNavigateCreate = vi.fn(),
   fromState?: { from: string },
+  rhythm?: BacklogRhythm,
+  onRhythmChange?: (rhythm: BacklogRhythm) => void,
 ) {
   return render(
     <MemoryRouter>
@@ -82,6 +85,8 @@ function renderTable(
           viewMode={viewMode}
           onNavigateCreate={onNavigateCreate}
           fromState={fromState}
+          rhythm={rhythm}
+          onRhythmChange={onRhythmChange}
         />
       </TooltipProvider>
     </MemoryRouter>,
@@ -129,16 +134,27 @@ describe("SettlementBacklogTable density and warnings", () => {
     expect(within(body!).queryByText(settlementsCopy.fields.pendingConcept)).toBeNull();
   });
 
-  it("renders primary amount, concept badge, and Armar pago CTA (CA-2)", () => {
+  it("TB2-P3-3: muestra Operador, Qué se le debe, Estimado y Aviso", () => {
     renderTable([makeRow("trips_pending")]);
 
     expect(screen.getByText(/\$4,523\.14/)).toBeInTheDocument();
-    expect(screen.getByText("3 viajes pendientes")).toBeInTheDocument();
+    expect(screen.getByText(settlementsCopy.workbench.backlog.noNotice)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", {
-        name: settlementsCopy.workbench.actions.settlePeriod,
+      screen.getByRole("columnheader", {
+        name: settlementsCopy.workbench.backlog.whatIsOwed,
       }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", {
+        name: settlementsCopy.workbench.backlog.estimate,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", {
+        name: settlementsCopy.workbench.backlog.notice,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: settlementsCopy.workbench.actions.settlePeriod })).not.toBeInTheDocument();
   });
 
   it("hides no_client_invoice surface in table and cards (CA-3)", () => {
@@ -186,26 +202,48 @@ describe("SettlementBacklogTable density and warnings", () => {
     expect(screen.queryByText("Nota de factura")).toBeNull();
   });
 
-  it("navigates Armar pago with employee and period (CA-6)", async () => {
-    const user = userEvent.setup();
-    const onNavigateCreate = vi.fn();
-    renderTable([makeRow("salary_close")], "table", onNavigateCreate);
-
-    await user.click(
-      screen.getByRole("button", {
-        name: settlementsCopy.workbench.actions.settlePeriod,
+  it("TB2-P3-3: agrupa periodos del mismo operador en una sola fila", () => {
+    renderTable([
+      makeRow("salary_close", {
+        periodStart: "2026-08-10",
+        periodEnd: "2026-08-16",
+        estimatedNetAmount: 2_000,
       }),
+      makeRow("salary_close", {
+        periodStart: "2026-08-17",
+        periodEnd: "2026-08-23",
+        estimatedNetAmount: 2_500,
+      }),
+    ]);
+
+    expect(screen.getAllByText("Xaime Weir Rojo")).toHaveLength(1);
+    expect(screen.getByText("2 semanas · desde 10 ago")).toBeInTheDocument();
+    expect(screen.getByText("1 semana atrasado")).toBeInTheDocument();
+    expect(screen.getByText("$4,500.00")).toBeInTheDocument();
+  });
+
+  it("TB2-P3-3: permite cambiar entre Semanal y Quincenal", async () => {
+    const user = userEvent.setup();
+    const onRhythmChange = vi.fn();
+    renderTable(
+      [
+        makeRow("salary_close"),
+        makeRow("salary_close", {
+          employeeId: "emp-2",
+          employeeFullName: "Ana López",
+          periodStart: "2026-08-16",
+          periodEnd: "2026-08-31",
+        }),
+      ],
+      "table",
+      vi.fn(),
+      undefined,
+      "weekly",
+      onRhythmChange,
     );
 
-    expect(onNavigateCreate).toHaveBeenCalledWith(
-      expect.stringMatching(/employeeId=emp-1/),
-    );
-    expect(onNavigateCreate).toHaveBeenCalledWith(
-      expect.stringMatching(/periodStart=2026-08-17/),
-    );
-    expect(onNavigateCreate).toHaveBeenCalledWith(
-      expect.stringMatching(/periodEnd=2026-08-23/),
-    );
+    await user.click(screen.getByRole("radio", { name: "Quincenal 1" }));
+    expect(onRhythmChange).toHaveBeenCalledWith("biweekly");
   });
 });
 
@@ -254,7 +292,7 @@ describe("SettlementBacklogTable period_overlap soft CTA (F1)", () => {
     );
   });
 
-  it("keeps Armar pago enabled when period_overlap is present", () => {
+  it("mantiene visible el aviso period_overlap", () => {
     renderTable([
       makeRow("trips_pending", {
         warnings: ["period_overlap"],
@@ -262,10 +300,11 @@ describe("SettlementBacklogTable period_overlap soft CTA (F1)", () => {
       }),
     ]);
 
-    const settleButton = screen.getByRole("button", {
-      name: settlementsCopy.workbench.actions.settlePeriod,
-    });
-    expect(settleButton).toBeEnabled();
+    expect(
+      screen.getByRole("link", {
+        name: settlementsCopy.workbench.warnings.period_overlap_cta,
+      }),
+    ).toBeInTheDocument();
   });
 
   it("leaves open_advance as plain badge without registry link or tooltip", async () => {
@@ -401,7 +440,7 @@ describe("SettlementBacklogTable period_overlap copy by status (F3)", () => {
     });
   });
 
-  it("keeps Armar pago enabled and open_advance intact with disbursed overlap", () => {
+  it("mantiene open_advance con el solape pagado", () => {
     renderTable([
       makeRow("mixed", {
         warnings: ["period_overlap", "open_advance"],
@@ -409,11 +448,6 @@ describe("SettlementBacklogTable period_overlap copy by status (F3)", () => {
       }),
     ]);
 
-    expect(
-      screen.getByRole("button", {
-        name: settlementsCopy.workbench.actions.settlePeriod,
-      }),
-    ).toBeEnabled();
     expect(
       screen.getByText(settlementsCopy.workbench.warnings.open_advance),
     ).toBeInTheDocument();
@@ -614,24 +648,6 @@ describe("SettlementBacklogTable ADR-0085 E11", () => {
     expect(resolveBacklogCreatePath(outOfRange)).toContain("periodStart=2026-08-17");
   });
 
-  it("el botón de armar usa la fecha sugerida", async () => {
-    const user = userEvent.setup();
-    const onNavigateCreate = vi.fn();
-    renderTable(
-      [
-        makeRow("salary_close", {
-          warnings: ["period_overlap"],
-          periodOverlap: makeOverlap({ overlapKind: "partial" }),
-          suggestedPeriodStart: "2026-08-20",
-        }),
-      ],
-      "table",
-      onNavigateCreate,
-    );
-
-    await user.click(screen.getByRole("button", { name: settlementsCopy.workbench.actions.settlePeriod }));
-    expect(onNavigateCreate).toHaveBeenCalledWith(expect.stringContaining("periodStart=2026-08-20"));
-  });
 });
 
 describe("SettlementBacklogTable reimbursement_only (E11-F3)", () => {
@@ -652,10 +668,8 @@ describe("SettlementBacklogTable reimbursement_only (E11-F3)", () => {
     });
   }
 
-  it("muestra «Solo reembolsos», período «No aplica» y el CTA de pago de reembolsos", async () => {
-    const user = userEvent.setup();
-    const onNavigateCreate = vi.fn();
-    renderTable([reimbursementRow()], "table", onNavigateCreate);
+  it("muestra «Solo reembolsos» y período «No aplica» sin acción por fila", () => {
+    renderTable([reimbursementRow()]);
 
     expect(screen.getByText(reimbursementCopy.backlog.rowType)).toBeInTheDocument();
     expect(screen.getByText(reimbursementCopy.backlog.periodNotApplicable)).toBeInTheDocument();
@@ -663,12 +677,9 @@ describe("SettlementBacklogTable reimbursement_only (E11-F3)", () => {
     expect(
       screen.queryByRole("button", { name: settlementsCopy.workbench.actions.settlePeriod }),
     ).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: reimbursementCopy.createAction }));
-    const target = String(onNavigateCreate.mock.calls[0][0]);
-    expect(target).toContain("kind=reimbursements");
-    expect(target).toContain("employeeId=emp-1");
-    expect(target).not.toContain("periodStart");
+    expect(
+      screen.queryByRole("button", { name: reimbursementCopy.createAction }),
+    ).not.toBeInTheDocument();
   });
 
   it("tooltip del período explica que no lleva período", async () => {

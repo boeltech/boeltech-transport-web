@@ -99,3 +99,51 @@ describe("settlementsApi.disburseSettlement", () => {
     expect(result.approvalRevision).toBe("rev-2");
   });
 });
+
+describe("settlementsApi pay-run C5", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    postMock.mockResolvedValue({
+      data: {
+        created: [],
+        existing: [],
+        omitted: [],
+        ready_to_register: [],
+        idempotent_replay: false,
+      },
+    });
+  });
+
+  it.each([
+    ["create", settlementsApi.createFromPayRun],
+    ["review-and-pay", settlementsApi.reviewAndPayPayRun],
+  ] as const)("envía advances_to_apply en snake_case a %s", async (_mode, write) => {
+    await write(
+      "weekly",
+      {
+        payDate: "2026-12-11",
+        employeeIds: ["emp-1"],
+        advancesToApply: [
+          {
+            employeeId: "emp-1",
+            advanceId: "adv-1",
+            amountToDeduct: 1_250,
+          },
+        ],
+      },
+      "idem-1",
+    );
+
+    const [, body] = postMock.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(body.advances_to_apply).toEqual([
+      {
+        employee_id: "emp-1",
+        advance_id: "adv-1",
+        amount_to_deduct: 1_250,
+      },
+    ]);
+  });
+});

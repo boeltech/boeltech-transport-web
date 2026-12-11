@@ -1,8 +1,8 @@
 /**
  * SettlementBacklogTable — Por armar backlog (`EntityListTable` en modo tabla).
  *
- * Conform SoT §7: Operador primary · A pagar money · Periodo stacked+avisos ·
- * Concepto status · Armar pago outline sm (excepción workbench D4).
+ * Conform SoT §7 / TB2-P3-3: una fila por operador, ritmo segmentado y columnas
+ * Operador · Qué se le debe · Estimado · Aviso.
  * Empty → null (SettlementsListPage). `framed={false}` bajo workbench.
  * Cards: misma tipografía Operate (medium / mono tabular); layout cards sin rediseño.
  */
@@ -39,6 +39,13 @@ import {
 import { resolveTemplateChangeTooltip } from "../utils/templateChangeNotice";
 import { resolveTemplateSupersededText } from "../utils/templateSupersededNotice";
 import { OperatorPaymentStatusBadge } from "../config/operatorPaymentStatusConfig";
+import {
+  countBacklogRhythms,
+  groupSettlementBacklog,
+  type BacklogRhythm,
+  type SettlementBacklogOperatorGroup,
+} from "../utils/groupSettlementBacklog";
+import { formatDayShort } from "../utils/payRunFormat";
 
 const copy = settlementsCopy.workbench;
 const fieldsCopy = settlementsCopy.fields;
@@ -51,6 +58,8 @@ interface SettlementBacklogTableProps {
   onNavigateCreate: (path: string) => void;
   /** Misma cola que Armar pago / Ver detalle (`state.from`). */
   fromState?: { from: string };
+  rhythm?: BacklogRhythm;
+  onRhythmChange?: (rhythm: BacklogRhythm) => void;
 }
 
 function RowTypeBadge({ row }: { row: SettlementBacklogRow }) {
@@ -149,8 +158,8 @@ const WARNINGS_WITH_OWN_BADGE = new Set([
 ]);
 
 function visibleBacklogWarnings(
-  warnings: readonly string[],
-): string[] {
+  warnings: SettlementBacklogRow["warnings"],
+): Array<SettlementBacklogRow["warnings"][number]> {
   return warnings
     .filter((w) => !IGNORED_BACKLOG_WARNINGS.has(w))
     .filter(
@@ -319,12 +328,97 @@ function PeriodWarnings({
   );
 }
 
-function buildTableColumns(opts: {
-  canCreate: boolean;
+function GroupWarnings({
+  group,
+  fromState,
+}: {
+  group: SettlementBacklogOperatorGroup;
   fromState?: { from: string };
-  onNavigateCreate: (path: string) => void;
-}): EntityListColumnDef<SettlementBacklogRow>[] {
-  const { canCreate, fromState, onNavigateCreate } = opts;
+}) {
+  const seen = new Set<string>();
+  const rowsWithUniqueWarnings = group.rows.flatMap((row) => {
+    const warnings = visibleBacklogWarnings(row.warnings).filter((warning) => {
+      if (seen.has(warning)) return false;
+      seen.add(warning);
+      return true;
+    });
+    return warnings.length > 0 ? [{ ...row, warnings }] : [];
+  });
+
+  if (
+    group.estimatedNetAmount != null &&
+    rowsWithUniqueWarnings.length === 0
+  ) {
+    return <span className="text-muted-foreground">{copy.backlog.noNotice}</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {group.estimatedNetAmount == null ? (
+        <OperatorPaymentStatusBadge status="no_template" size="sm" />
+      ) : null}
+      {rowsWithUniqueWarnings.map((row) => (
+        <PeriodWarnings
+          key={`${row.periodStart}-${row.periodEnd}`}
+          row={row}
+          fromState={fromState}
+        />
+      ))}
+    </div>
+  );
+}
+
+function owedText(
+  group: SettlementBacklogOperatorGroup,
+  rhythm: BacklogRhythm,
+): EntityListStackedValue {
+  if (group.rows.every((row) => row.rowType === "reimbursement_only")) {
+    return {
+      primary: <BacklogPeriod row={group.rows[0]!} />,
+      secondary: reimbursementCopy.backlog.rowType,
+    };
+  }
+  if (group.periodCount === 1) {
+    return {
+      primary: <BacklogPeriod row={group.rows[0]!} />,
+    };
+  }
+  const periodNoun =
+    rhythm === "weekly"
+      ? group.periodCount === 1
+        ? "semana"
+        : "semanas"
+      : group.periodCount === 1
+        ? "quincena"
+        : "quincenas";
+  const arrearsNoun =
+    rhythm === "weekly"
+      ? group.arrearsPeriods === 1
+        ? "semana"
+        : "semanas"
+      : group.arrearsPeriods === 1
+        ? "quincena"
+        : "quincenas";
+  return {
+    primary: copy.backlog.owedPeriods(
+      group.periodCount,
+      periodNoun,
+      formatDayShort(group.oldestPeriodStart),
+    ),
+    secondary:
+      group.arrearsPeriods > 0 ? (
+        <Badge variant="warning" tone="soft" className="text-xs">
+          {copy.backlog.arrearsBadge(group.arrearsPeriods, arrearsNoun)}
+        </Badge>
+      ) : undefined,
+  };
+}
+
+function buildTableColumns(opts: {
+  rhythm: BacklogRhythm;
+  fromState?: { from: string };
+}): EntityListColumnDef<SettlementBacklogOperatorGroup>[] {
+  const { rhythm, fromState } = opts;
 
   return [
     {
@@ -332,71 +426,32 @@ function buildTableColumns(opts: {
       header: fieldsCopy.employee,
       kind: "primary",
       className: "min-w-[180px] whitespace-nowrap",
-      accessor: (row) => row.employeeFullName,
+      accessor: (group) => group.employeeFullName,
+    },
+    {
+      id: "owed",
+      header: copy.backlog.whatIsOwed,
+      kind: "stacked",
+      stackedWeight: "normal",
+      className: "min-w-[240px]",
+      accessor: (group) => owedText(group, rhythm),
     },
     {
       id: "estimatedAmount",
-      header: fieldsCopy.estimatedAmount,
+      header: copy.backlog.estimate,
       kind: "money",
       className: "min-w-[120px]",
-      accessor: (row) =>
-        row.estimatedNetAmount != null ? (
-          row.estimatedNetAmount
-        ) : (
-          <OperatorPaymentStatusBadge status="no_template" size="sm" />
-        ),
+      accessor: (group) =>
+        group.estimatedNetAmount ?? copy.backlog.uncalculated,
     },
     {
-      id: "period",
-      header: fieldsCopy.period,
-      kind: "stacked",
-      stackedWeight: "normal",
-      className: "min-w-[200px]",
-      accessor: (row): EntityListStackedValue => {
-        const hasWarnings = visibleBacklogWarnings(row.warnings).length > 0;
-        return {
-          primary: <BacklogPeriod row={row} />,
-          secondary: hasWarnings ? (
-            <PeriodWarnings row={row} fromState={fromState} />
-          ) : undefined,
-        };
-      },
-    },
-    {
-      id: "pendingConcept",
-      header: fieldsCopy.pendingConcept,
-      kind: "status",
-      className: "min-w-[160px]",
-      accessor: (row) => <RowTypeBadge row={row} />,
-    },
-    {
-      id: "action",
-      header: fieldsCopy.action,
-      kind: "actions",
-      // Workbench D4: CTA outline sm visible (no ⋯). Ancho para el label más largo.
-      className: "w-[12rem] whitespace-nowrap",
-      headerClassName: "w-[12rem] text-right",
-      accessor: (row) => {
-        const createPath = resolveBacklogCreatePath(row);
-        if (!canCreate) {
-          return (
-            <span className="text-xs text-muted-foreground">
-              {copy.backlog.readOnly}
-            </span>
-          );
-        }
-        return (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onNavigateCreate(createPath)}
-            data-help-anchor="stl-liquidar-periodo"
-          >
-            {backlogCtaLabel(row)}
-          </Button>
-        );
-      },
+      id: "notice",
+      header: copy.backlog.notice,
+      kind: "text",
+      className: "min-w-[220px]",
+      accessor: (group) => (
+        <GroupWarnings group={group} fromState={fromState} />
+      ),
     },
   ];
 }
@@ -407,9 +462,14 @@ export function SettlementBacklogTable({
   viewMode,
   onNavigateCreate,
   fromState,
+  rhythm,
+  onRhythmChange,
 }: SettlementBacklogTableProps) {
   const { hasPermission } = usePermissions();
   const canCreate = hasPermission("settlements", "create");
+  const rhythmCounts = countBacklogRhythms(rows);
+  const activeRhythm =
+    rhythm ?? (rhythmCounts.weekly > 0 ? "weekly" : "biweekly");
 
   if (viewMode === "cards") {
     if (isLoading) {
@@ -499,23 +559,58 @@ export function SettlementBacklogTable({
     );
   }
 
-  const columns = buildTableColumns({
-    canCreate,
-    fromState,
-    onNavigateCreate,
-  });
+  const groupedRows = groupSettlementBacklog(rows, activeRhythm);
+  const columns = buildTableColumns({ rhythm: activeRhythm, fromState });
 
   return (
-    <EntityListTable
-      framed={false}
-      density="list"
-      aria-label={copy.backlog.tableAriaLabel}
-      columns={columns}
-      rows={[...rows]}
-      getRowId={(row) =>
-        `${row.employeeId}-${row.periodStart}-${row.periodEnd}`
-      }
-      isLoading={isLoading}
-    />
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-3 py-2">
+        <div
+          role="radiogroup"
+          aria-label={copy.backlog.rhythmLabel}
+          className="inline-flex items-center rounded-lg border border-border bg-muted p-1"
+        >
+          {(["weekly", "biweekly"] as const).map((option) => {
+            const active = activeRhythm === option;
+            const count = rhythmCounts[option];
+            return (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={count === 0}
+                onClick={() => {
+                  if (!active && count > 0) onRhythmChange?.(option);
+                }}
+                className={cn(
+                  "rounded-md px-3 py-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                  active
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {option === "weekly"
+                  ? copy.backlog.weekly
+                  : copy.backlog.biweekly}{" "}
+                <span className="font-mono text-xs tabular-nums">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Primero lo atrasado, luego lo que tiene aviso
+        </p>
+      </div>
+      <EntityListTable
+        framed={false}
+        density="list"
+        aria-label={copy.backlog.tableAriaLabel}
+        columns={columns}
+        rows={groupedRows}
+        getRowId={(group) => group.employeeId}
+        isLoading={isLoading}
+      />
+    </>
   );
 }

@@ -534,6 +534,18 @@ export const settlementsCopy = {
     },
     backlog: {
       tableAriaLabel: "Operadores pendientes de pago",
+      rhythmLabel: "Ritmo de pago",
+      weekly: "Semanal",
+      biweekly: "Quincenal",
+      whatIsOwed: "Qué se le debe",
+      estimate: "Estimado",
+      notice: "Aviso",
+      noNotice: "Sin aviso",
+      uncalculated: "Sin calcular",
+      owedPeriods: (count: number, noun: string, since: string) =>
+        `${count} ${noun} · desde ${since}`,
+      arrearsBadge: (count: number, noun: string) =>
+        `${count} ${noun} atrasado`,
       periodTooltips: {
         trips_pending:
           "Rango sugerido con base en los viajes y pagos pendientes de este operador.",

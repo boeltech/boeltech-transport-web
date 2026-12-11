@@ -12,6 +12,7 @@ import {
 } from "@shared/ui/sheet";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useTemplateAssignments } from "@features/compensation/application/hooks";
+import type { DriverAdvance } from "../../../domain/entities";
 import type { PayRunOperator, PayRunPeriod } from "../../../domain/payRun";
 import { ackCodesToConfirm, blockingReasons } from "../../../domain/payRunGroups";
 import { settlementDetailPath, settlementsWorkbenchBucketPath } from "../../../application/settlementsRoutes";
@@ -41,6 +42,8 @@ export function PayRunOperatorSheet({
   onOpenChange,
   onAcknowledge,
   onResolved,
+  advanceSelection,
+  onRepartirAdvance,
 }: {
   operator: PayRunOperator | null;
   salaryPeriod: PayRunPeriod;
@@ -48,6 +51,11 @@ export function PayRunOperatorSheet({
   onOpenChange: (open: boolean) => void;
   onAcknowledge: (operator: PayRunOperator) => void;
   onResolved: () => void;
+  advanceSelection?: {
+    advance: DriverAdvance;
+    needsPlan: boolean;
+  } | null;
+  onRepartirAdvance?: (advance: DriverAdvance) => void;
 }) {
   return (
     <Sheet open={operator !== null} onOpenChange={onOpenChange}>
@@ -60,6 +68,8 @@ export function PayRunOperatorSheet({
             acknowledged={acknowledged}
             onAcknowledge={onAcknowledge}
             onResolved={onResolved}
+            advanceSelection={advanceSelection}
+            onRepartirAdvance={onRepartirAdvance}
           />
         ) : null}
       </SheetContent>
@@ -73,12 +83,19 @@ function OperatorPanelBody({
   acknowledged,
   onAcknowledge,
   onResolved,
+  advanceSelection,
+  onRepartirAdvance,
 }: {
   operator: PayRunOperator;
   salaryPeriod: PayRunPeriod;
   acknowledged: boolean;
   onAcknowledge: (operator: PayRunOperator) => void;
   onResolved: () => void;
+  advanceSelection?: {
+    advance: DriverAdvance;
+    needsPlan: boolean;
+  } | null;
+  onRepartirAdvance?: (advance: DriverAdvance) => void;
 }) {
   const [changingTariff, setChangingTariff] = useState(false);
   const lines = operator.lines;
@@ -200,9 +217,21 @@ function OperatorPanelBody({
           </li>
         </ul>
         {operator.suggestedAdvanceDeduction > 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            {copy.advance(formatMxCurrency(operator.suggestedAdvanceDeduction))}
-          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              {copy.advance(formatMxCurrency(operator.suggestedAdvanceDeduction))}
+            </p>
+            {advanceSelection?.needsPlan && onRepartirAdvance ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onRepartirAdvance(advanceSelection.advance)}
+              >
+                {copy.repartirAdvance}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </section>
 

@@ -88,7 +88,7 @@ export function payRunSteps(
   stages?: PayRunStageCounts,
 ): PayRunStep[] {
   const labels = singleStep
-    ? ["Revisar y pagar", "Registrar"]
+    ? ["Armar y pagar", "Registrar"]
     : ["Revisar", "Autorizar", "Registrar"];
   const index = (() => {
     if (stages) {

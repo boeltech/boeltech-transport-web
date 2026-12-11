@@ -110,6 +110,11 @@ export interface PayRunWritePayload {
   /** Solo `create`. */
   submitForApproval?: boolean;
   acknowledgements?: PayRunAcknowledgement[];
+  advancesToApply?: Array<{
+    employeeId: string;
+    advanceId: string;
+    amountToDeduct: number;
+  }>;
 }
 
 export interface PayRunWrittenRow {

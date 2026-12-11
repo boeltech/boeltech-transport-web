@@ -24,6 +24,30 @@ export function usePayRun(salaryPeriod: PayRunPeriod | null, payDate?: string) {
   });
 }
 
+/** Anticipos entregados que C5 puede aplicar al armar la corrida. */
+export function usePayRunOpenAdvances(enabled: boolean) {
+  const params = { scope: "pay-run-open", pageSize: 100 };
+  return useQuery({
+    queryKey: settlementsQueryKeys.advancesList(params),
+    queryFn: async () => {
+      const [disbursed, partial] = await Promise.all([
+        settlementsApi.listAdvances({
+          status: "disbursed",
+          page: 1,
+          pageSize: params.pageSize,
+        }),
+        settlementsApi.listAdvances({
+          status: "partially_applied",
+          page: 1,
+          pageSize: params.pageSize,
+        }),
+      ]);
+      return [...disbursed.data, ...partial.data];
+    },
+    enabled,
+  });
+}
+
 export type PayRunWriteMode = "create" | "review_and_pay";
 
 /** Crear desde la corrida o «Revisar y pagar»; refresca todo Pagos al terminar. */

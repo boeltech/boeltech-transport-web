@@ -4,7 +4,7 @@
  */
 export const payRunCopy = {
   breadcrumbRoot: "Pagos a operadores",
-  breadcrumbPagos: "Pagos",
+  breadcrumbPagos: "Armar corte",
   home: {
     title: "Pagos",
     description: "Próximos días de pago por ritmo.",
@@ -31,12 +31,12 @@ export const payRunCopy = {
     register: "Registrar",
   },
   groups: {
-    attention: "Necesitan atención",
-    attentionHint: "No se pagan hasta resolverlos",
-    resolveFirst: "Resolver uno por uno",
-    ready: "Listos para pagar",
-    readyEmpty: "Nadie listo todavía: resuelve los de arriba.",
-    excluded: "No entran",
+    attention: "Revisa",
+    attentionHint: "Entran al corte cuando confirmes o corrijas",
+    resolveFirst: "Revisar el primero",
+    ready: "Entran",
+    readyEmpty: "Nadie entra todavía: resuelve los avisos de arriba.",
+    excluded: "Quedan fuera",
     show: "Ver",
     hide: "Ocultar",
     byMethod: (transfer: string, cash: string) => `Transferencia ${transfer} · Efectivo ${cash}`,
@@ -52,11 +52,14 @@ export const payRunCopy = {
     cash: "Efectivo · sin CLABE",
   },
   uncalculated: "Sin calcular",
-  // La corrida no aplica anticipos (F3): solo avisa que hay uno por descontar.
-  advanceDeducted: (amount: string) => `Anticipo por descontar ${amount}`,
+  advanceDeducted: (amount: string) => `Anticipo ${amount}`,
   primary: {
-    reviewAndPay: (n: number, total: string) => `Revisar y pagar ${n} · ${total}`,
-    submit: (n: number, total: string) => `Enviar a autorizar ${n} · ${total}`,
+    reviewAndPay: (n: number) =>
+      n === 1 ? "Armar y pagar 1 pago" : `Armar y pagar ${n} pagos`,
+    submit: (n: number) =>
+      n === 1
+        ? "Enviar 1 pago a autorización"
+        : `Enviar ${n} pagos a autorización`,
     approve: "Autorizar",
     approveN: (n: number) => (n === 1 ? "Autorizar 1 pago" : `Autorizar ${n} pagos`),
     register: "Registrar pago",
@@ -73,7 +76,6 @@ export const payRunCopy = {
     approveOmitted: (n: number) => (n === 1 ? "1 pago no se autorizó" : `${n} pagos no se autorizaron`),
   },
   header: {
-    history: "Historial",
     schedule: "Configurar días de pago",
     /** F9 (PRD D8): finiquito, ajuste o pago que no entra en la corrida. */
     outOfCycle: "Pago fuera de ciclo",
@@ -151,7 +153,9 @@ export const payRunCopy = {
     periodsPaid: "Semanas que se le pagan",
     trips: (n: number) => (n === 1 ? "1 viaje" : `${n} viajes`),
     advance: (amount: string) =>
-      `Tiene un anticipo por descontar de ${amount}. No entra en este monto; se descuenta al registrar el pago.`,
+      `Se descontarán ${amount} de su anticipo en la liquidación más reciente de este corte.`,
+    repartirAdvance:
+      "Repartir",
     toPay: "A pagar",
     tariff: "Tarifa",
     noTariff: "Sin tarifa asignada en estas fechas.",

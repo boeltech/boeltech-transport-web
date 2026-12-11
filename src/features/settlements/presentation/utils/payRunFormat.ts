@@ -55,9 +55,9 @@ export function formatDaysToPay(daysToPay: number): DaysToPayLabel {
 }
 
 const RUN_TITLE: Record<PayRunPeriod, string> = {
-  weekly: "Pago semanal",
-  biweekly: "Pago quincenal",
-  monthly: "Pago mensual",
+  weekly: "Corte semanal",
+  biweekly: "Corte quincenal",
+  monthly: "Corte mensual",
 };
 
 const PERIOD_NOUN: Record<PayRunPeriod, { one: string; many: string }> = {
@@ -66,8 +66,14 @@ const PERIOD_NOUN: Record<PayRunPeriod, { one: string; many: string }> = {
   monthly: { one: "mes", many: "meses" },
 };
 
-export function payRunTitle(salaryPeriod: PayRunPeriod): string {
-  return RUN_TITLE[salaryPeriod];
+export function payRunTitle(
+  salaryPeriod: PayRunPeriod,
+  period?: { periodStart: string; periodEnd: string },
+): string {
+  const title = RUN_TITLE[salaryPeriod];
+  return period
+    ? `${title} · ${formatPeriodShort(period.periodStart, period.periodEnd)}`
+    : title;
 }
 
 /** `3 semanas` · `1 quincena` */

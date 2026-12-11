@@ -50,6 +50,7 @@ import {
 } from "../../application/hooks";
 import {
   resolveSettlementsListRedirect,
+  payRunPath,
   settlementCreatePath,
   settlementCutsNewPath,
   settlementDetailPath,
@@ -78,7 +79,15 @@ import {
   SettlementsSetupChecklist,
 } from "../components";
 import { filterSettlementBacklog } from "../utils/filterSettlementBacklog";
-import { resolveClosedPeriodBanner } from "../utils/closedPeriodBanner";
+import {
+  findPayRunForPeriod,
+  resolveClosedPeriodBanner,
+} from "../utils/closedPeriodBanner";
+import {
+  countBacklogRhythms,
+  groupSettlementBacklog,
+  type BacklogRhythm,
+} from "../utils/groupSettlementBacklog";
 import { useEmployeeFilterChipLabel } from "../hooks/useEmployeeFilterChipLabel";
 import { settlementToApprovableItem } from "../utils/settlementApprovableItem";
 import {
@@ -112,6 +121,8 @@ export function SettlementsListPage() {
   const batchApproveMutation = useBatchApproveSettlements();
   const batchRejectMutation = useBatchRejectSettlements();
   const defaultsAppliedRef = useRef(false);
+  const [backlogRhythm, setBacklogRhythm] =
+    useState<BacklogRhythm>("weekly");
 
   const { data: branchesData } = useBranches({
     limit: 100,
@@ -663,11 +674,29 @@ export function SettlementsListPage() {
     () => filterSettlementBacklog(backlogRows, filters.search),
     [backlogRows, filters.search],
   );
+  const backlogRhythmCounts = useMemo(
+    () => countBacklogRhythms(visibleBacklogRows),
+    [visibleBacklogRows],
+  );
+  const effectiveBacklogRhythm =
+    backlogRhythmCounts[backlogRhythm] > 0 ||
+    backlogRhythmCounts[
+      backlogRhythm === "weekly" ? "biweekly" : "weekly"
+    ] === 0
+      ? backlogRhythm
+      : backlogRhythm === "weekly"
+        ? "biweekly"
+        : "weekly";
+  const visibleBacklogGroups = useMemo(
+    () =>
+      groupSettlementBacklog(visibleBacklogRows, effectiveBacklogRhythm),
+    [effectiveBacklogRhythm, visibleBacklogRows],
+  );
 
   /** Pie T8: pipeline = API; pending sin API → síntesis (summary sin controles). */
   const activePagination = useMemo(() => {
     if (activeBucket === "pending") {
-      const total = visibleBacklogRows.length;
+      const total = visibleBacklogGroups.length;
       return {
         page: 1,
         totalPages: 1,
@@ -704,7 +733,7 @@ export function SettlementsListPage() {
     filters.page,
     pipelineData,
     rejectedPipelineData,
-    visibleBacklogRows.length,
+    visibleBacklogGroups.length,
   ]);
   const hasBranchFilter = Boolean(branchIdFilter);
   const hasContractorFilter = includeContractors && activeBucket === "pending";
@@ -785,18 +814,38 @@ export function SettlementsListPage() {
     return <Navigate to={listRedirect} replace />;
   }
 
-  const armCut = () =>
+  const armCut = () => {
+    const payRuns = payRunsQuery.data ?? [];
+    const matchingRun = closedPeriod
+      ? findPayRunForPeriod(
+          payRuns,
+          closedPeriod.periodStart,
+          closedPeriod.periodEnd,
+        )
+      : null;
+    const fallbackRun =
+      payRuns.find(
+        (run) =>
+          run.state === "to_review" ||
+          run.attentionCount > 0 ||
+          run.operatorsCount > 0,
+      ) ?? payRuns[0];
+    const payRun = matchingRun ?? fallbackRun;
+
     navigate(
-      settlementCutsNewPath(
-        closedPeriod
-          ? {
-              periodStart: closedPeriod.periodStart,
-              periodEnd: closedPeriod.periodEnd,
-            }
-          : undefined,
-      ),
+      payRun
+        ? payRunPath(payRun.salaryPeriod, payRun.payDate)
+        : settlementCutsNewPath(
+            closedPeriod
+              ? {
+                  periodStart: closedPeriod.periodStart,
+                  periodEnd: closedPeriod.periodEnd,
+                }
+              : undefined,
+          ),
       { state: fromState },
     );
+  };
 
   return (
     <TooltipProvider delayDuration={0}>
@@ -1052,6 +1101,8 @@ export function SettlementsListPage() {
                 onNavigateCreate={(path) =>
                   navigate(path, { state: fromState })
                 }
+                rhythm={effectiveBacklogRhythm}
+                onRhythmChange={setBacklogRhythm}
               />
             ) : (
               <SettlementPipelineQueue
@@ -1088,6 +1139,8 @@ export function SettlementsListPage() {
               onNavigateCreate={(path) =>
                 navigate(path, { state: fromState })
               }
+              rhythm={effectiveBacklogRhythm}
+              onRhythmChange={setBacklogRhythm}
             />
           ) : (
             <SettlementPipelineQueue

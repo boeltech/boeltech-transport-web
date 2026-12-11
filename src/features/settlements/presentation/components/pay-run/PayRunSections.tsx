@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode, type Ref } from "react";
-import { Banknote, Landmark } from "lucide-react";
+import { Banknote, ChevronDown, ChevronRight, Landmark } from "lucide-react";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { cn } from "@shared/lib/utils/cn";
@@ -40,9 +40,9 @@ export function PayRunSummaryCard({
   return (
     <section
       className="flex flex-col gap-6 rounded-lg border border-border bg-card p-6 lg:flex-row lg:items-center"
-      aria-label={payRunTitle(run.salaryPeriod)}
+      aria-label={payRunTitle(run.salaryPeriod, run.currentPeriod)}
     >
-      <h2 className="sr-only">{payRunTitle(run.salaryPeriod)}</h2>
+      <h2 className="sr-only">{payRunTitle(run.salaryPeriod, run.currentPeriod)}</h2>
       <dl className="flex flex-wrap gap-8">
         <SummaryCell label={copy.summary.payDay}>
           <span className="text-xl font-semibold leading-9">{formatPayDay(run.payDate)}</span>
@@ -201,6 +201,17 @@ export function PayRunReadyGroup({
   onOpen: (operator: PayRunOperator) => void;
 }) {
   const periodsLabel = salaryPeriod === "weekly" ? copy.columns.periods : "Periodos";
+  const [expandedEmployees, setExpandedEmployees] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const toggleExpanded = (employeeId: string) => {
+    setExpandedEmployees((current) => {
+      const next = new Set(current);
+      if (next.has(employeeId)) next.delete(employeeId);
+      else next.add(employeeId);
+      return next;
+    });
+  };
   return (
     <section
       className="overflow-hidden rounded-lg border border-border bg-card"
@@ -233,7 +244,14 @@ export function PayRunReadyGroup({
           </thead>
           <tbody className="max-sm:block">
             {operators.map((operator) => (
-              <ReadyRows key={operator.employeeId} operator={operator} salaryPeriod={salaryPeriod} onOpen={onOpen} />
+              <ReadyRows
+                key={operator.employeeId}
+                operator={operator}
+                salaryPeriod={salaryPeriod}
+                expanded={expandedEmployees.has(operator.employeeId)}
+                onToggleExpanded={() => toggleExpanded(operator.employeeId)}
+                onOpen={onOpen}
+              />
             ))}
           </tbody>
           <tfoot className="max-sm:block">
@@ -253,16 +271,19 @@ export function PayRunReadyGroup({
 function ReadyRows({
   operator,
   salaryPeriod,
+  expanded,
+  onToggleExpanded,
   onOpen,
 }: {
   operator: PayRunOperator;
   salaryPeriod: PayRunPeriod;
+  expanded: boolean;
+  onToggleExpanded: () => void;
   onOpen: (operator: PayRunOperator) => void;
 }) {
   const multi = operator.lines.length > 1;
   const single = operator.lines[0];
   const last = operator.lines[operator.lines.length - 1];
-  // A1-1 (CEO 2026-12-07, CA-2 enmendado): un renglón por operador; las semanas, en su panel.
   const span = multi && single && last ? formatPeriodShort(single.periodStart, last.periodEnd) : null;
   return (
     <>
@@ -271,13 +292,32 @@ function ReadyRows({
         data-testid="pay-run-ready-row"
       >
         <td className="px-4 max-sm:col-start-1 max-sm:pr-0">
-          <button
-            type="button"
-            className="text-left font-medium hover:underline"
-            onClick={() => onOpen(operator)}
-          >
-            {operator.employeeFullName}
-          </button>
+          <span className="flex min-w-0 items-center gap-1">
+            {multi ? (
+              <button
+                type="button"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={`${expanded ? "Ocultar" : "Mostrar"} periodos de ${operator.employeeFullName}`}
+                aria-expanded={expanded}
+                onClick={onToggleExpanded}
+              >
+                {expanded ? (
+                  <ChevronDown aria-hidden className="h-4 w-4" />
+                ) : (
+                  <ChevronRight aria-hidden className="h-4 w-4" />
+                )}
+              </button>
+            ) : (
+              <span aria-hidden className="w-7" />
+            )}
+            <button
+              type="button"
+              className="min-w-0 break-words text-left font-medium hover:underline"
+              onClick={() => onOpen(operator)}
+            >
+              {operator.employeeFullName}
+            </button>
+          </span>
         </td>
         <td className="px-4 max-sm:col-start-1 max-sm:row-start-2 max-sm:pr-0">
           {operator.arrearsPeriods > 0 ? (
@@ -304,6 +344,30 @@ function ReadyRows({
           {formatMxCurrency(operator.estimatedNet)}
         </td>
       </tr>
+      {multi && expanded
+        ? operator.lines.map((line) => (
+            <tr
+              key={`${operator.employeeId}-${line.periodStart}-${line.periodEnd}`}
+              className="h-9 border-t border-border/70 bg-muted/30 text-xs text-muted-foreground max-sm:grid max-sm:h-auto max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:py-2"
+              data-testid="pay-run-period-row"
+            >
+              <td className="px-4 pl-12">
+                {formatPeriodShort(line.periodStart, line.periodEnd)}
+              </td>
+              <td className="px-4">
+                {copy.panel.trips(line.tripIds.length)}
+              </td>
+              <td className="hidden px-4 md:table-cell">
+                {line.isArrears ? "Atrasado" : "Actual"}
+              </td>
+              <td className="px-4 text-right font-mono tabular-nums">
+                {line.estimatedNet == null
+                  ? copy.uncalculated
+                  : formatMxCurrency(line.estimatedNet)}
+              </td>
+            </tr>
+          ))
+        : null}
     </>
   );
 }

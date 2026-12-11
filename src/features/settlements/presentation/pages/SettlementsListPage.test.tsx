@@ -2,10 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
+import { useLocation } from "react-router-dom";
 import { SettlementsListPage } from "./SettlementsListPage";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
 const workbenchCopy = settlementsCopy.workbench;
+
+function LocationProbe() {
+  const location = useLocation();
+  return (
+    <output data-testid="location-probe">
+      {`${location.pathname}${location.search}`}
+    </output>
+  );
+}
 
 const {
   workbench,
@@ -13,6 +23,7 @@ const {
   settlementsList,
   readiness,
   branches,
+  payRuns,
   useSettlementsCalls,
 } = vi.hoisted(() => ({
   useSettlementsCalls: [] as Array<Record<string, unknown> | undefined>,
@@ -105,6 +116,25 @@ const {
       data: [{ id: "b1", name: "Monterrey" }],
     },
   },
+  payRuns: {
+    data: [
+      {
+        salaryPeriod: "weekly",
+        payDate: "2026-11-10",
+        payDateSource: "configured",
+        currentPeriod: {
+          periodStart: "2026-11-02",
+          periodEnd: "2026-11-08",
+        },
+        daysToPay: -2,
+        operatorsCount: 2,
+        attentionCount: 0,
+        estimatedTotal: 10_000,
+        state: "to_review",
+        nextPayDate: "2026-11-17",
+      },
+    ],
+  },
 }));
 
 vi.mock("@shared/permissions", () => ({
@@ -157,20 +187,7 @@ vi.mock("../../application/hooks", () => ({
   useSettlementWorkbench: () => workbench,
   useSettlementWorkbenchCounts: () => workbenchCounts,
   usePayRuns: () => ({
-    data: [
-      {
-        salaryPeriod: "weekly",
-        payDate: "2026-11-10",
-        payDateSource: "configured",
-        currentPeriod: { periodStart: "2026-11-02", periodEnd: "2026-11-08" },
-        daysToPay: -2,
-        operatorsCount: 2,
-        attentionCount: 0,
-        estimatedTotal: 10_000,
-        state: "to_review",
-        nextPayDate: "2026-11-17",
-      },
-    ],
+    data: payRuns.data,
     isLoading: false,
     isError: false,
   }),
@@ -227,6 +244,23 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     readiness.items = [];
     readiness.isReady = true;
     readiness.isLoading = false;
+    payRuns.data = [
+      {
+        salaryPeriod: "weekly",
+        payDate: "2026-11-10",
+        payDateSource: "configured",
+        currentPeriod: {
+          periodStart: "2026-11-02",
+          periodEnd: "2026-11-08",
+        },
+        daysToPay: -2,
+        operatorsCount: 2,
+        attentionCount: 0,
+        estimatedTotal: 10_000,
+        state: "to_review",
+        nextPayDate: "2026-11-17",
+      },
+    ];
   });
 
   it("TEC-B F2: header, riel, puente anticipos, aviso con días tarde (sin KPI)", async () => {
@@ -300,6 +334,63 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     ).toBeInTheDocument();
     expect(screen.queryByTitle("Vista de tabla")).not.toBeInTheDocument();
     expect(screen.queryByTitle("Vista de tarjetas")).not.toBeInTheDocument();
+  });
+
+  it("F3: Armar corte navega a la corrida del periodo con pay_date", async () => {
+    const user = userEvent.setup();
+    workbenchCounts.summary = {
+      pending: 1,
+      draft: 0,
+      approval: 0,
+      payable: 0,
+      closed: 0,
+      openAdvances: 0,
+      kpis: {
+        toArm: { count: 1, amount: 5_000 },
+        inApproval: { count: 0, amount: 0 },
+        authorizedUnpaid: { count: 0, amount: 0 },
+        advancesToDeduct: { count: 0, amount: 0 },
+      },
+    };
+    workbench.data = {
+      backlog: [
+        {
+          employeeId: "e1",
+          employeeFullName: "Juan",
+          branchId: null,
+          branchName: null,
+          periodStart: "2026-11-02",
+          periodEnd: "2026-11-08",
+          pendingTripsCount: 1,
+          oldestTripAgeDays: 1,
+          estimatedNetAmount: 5_000,
+          rowType: "trips_pending",
+          warnings: [],
+          periodOverlap: null,
+        },
+      ],
+      summary: workbenchCounts.summary,
+    };
+
+    renderWithTheme(
+      <>
+        <SettlementsListPage />
+        <LocationProbe />
+      </>,
+      {
+        route: ["/finance/operator-payments?bucket=pending"],
+      },
+    );
+
+    await user.click(
+      screen.getAllByRole("button", {
+        name: settlementsCopy.hub.createCut,
+      })[0]!,
+    );
+
+    expect(screen.getByTestId("location-probe")).toHaveTextContent(
+      "/finance/operator-payments/runs/weekly?pay_date=2026-11-10",
+    );
   });
 
   it("sucursal vive en ListingFilterPanel", async () => {

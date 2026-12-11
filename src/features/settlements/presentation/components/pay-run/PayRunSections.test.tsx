@@ -42,8 +42,9 @@ const felix: PayRunOperator = {
   primaryReason: null,
 };
 
-describe("PayRunReadyGroup (addendum A1-1, CA-2 enmendado)", () => {
-  it("un renglón por operador con «Atrasado N semanas» y su total, sin renglones por semana", async () => {
+describe("PayRunReadyGroup · F3 Armar corte", () => {
+  it("muestra el operador y despliega una subfila por periodo", async () => {
+    const user = userEvent.setup();
     const onOpen = vi.fn();
     render(
       <PayRunReadyGroup
@@ -61,9 +62,16 @@ describe("PayRunReadyGroup (addendum A1-1, CA-2 enmendado)", () => {
     expect(within(row).getByText(/Atrasado 3 semanas/)).toBeInTheDocument();
     expect(within(row).getByText("$8,400.00")).toBeInTheDocument();
     expect(screen.queryByText("$2,800.00")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { expanded: true })).not.toBeInTheDocument();
 
-    await userEvent.setup().click(within(row).getByRole("button", { name: "Félix Andrade" }));
+    await user.click(
+      within(row).getByRole("button", {
+        name: "Mostrar periodos de Félix Andrade",
+      }),
+    );
+    expect(screen.getAllByTestId("pay-run-period-row")).toHaveLength(3);
+    expect(screen.getAllByText("$2,800.00")).toHaveLength(3);
+
+    await user.click(within(row).getByRole("button", { name: "Félix Andrade" }));
     expect(onOpen).toHaveBeenCalledWith(felix);
   });
 });
