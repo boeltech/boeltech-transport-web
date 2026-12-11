@@ -28,19 +28,15 @@ import {
   parseAssignEmployeeIds,
   TEMPLATE_OPERATORS_PARAMS,
   withBatchCompleted,
-  withBlockingAssignmentFocus,
   withFocusDismissed,
   withOperatorsClosed,
   withReturnToBatch,
-  withSameTemplateFocus,
 } from "../../application/compensationRoutes";
 import { compensationCopy } from "../copy/compensationCopy";
 import {
   CompensationTemplatesTable,
   TemplateOperatorsSheet,
 } from "../components";
-import type { BatchAssignmentFormSnapshot } from "../components/TemplateAssignmentBatchSheet";
-import type { BatchConflictLink } from "../utils/resolveBatchConflictView";
 import { findTemplateFocusTarget } from "../utils/templateListRow";
 import {
   parseTemplateListStatusFilter,
@@ -296,29 +292,6 @@ export function CompensationTemplateListPage() {
     if (suppressPendingBatch) return undefined;
     return pendingEmployeeId && operatorsTemplateId ? [pendingEmployeeId] : undefined;
   }, [suppressPendingBatch, pendingEmployeeId, operatorsTemplateId]);
-
-  const openBlockingAssignment = useCallback(
-    (link: BatchConflictLink, form: BatchAssignmentFormSnapshot) => {
-      setSearchParams(
-        (prev) => {
-          if (link.type === "same-template") {
-            return withSameTemplateFocus(prev, link.assignmentId);
-          }
-          const originTemplateId = prev.get(TEMPLATE_OPERATORS_PARAMS.operators)?.trim();
-          if (!originTemplateId) return prev;
-          return withBlockingAssignmentFocus(prev, {
-            targetTemplateId: link.templateId,
-            assignmentId: link.assignmentId,
-            returnTemplateId: originTemplateId,
-            returnEmployeeIds: form.employeeIds,
-            returnEffectiveFrom: form.effectiveFrom,
-          });
-        },
-        { replace: true },
-      );
-    },
-    [setSearchParams],
-  );
 
   const returnToBatch = useCallback(() => {
     setSearchParams(withReturnToBatch, { replace: true });
@@ -580,7 +553,6 @@ export function CompensationTemplateListPage() {
         returnEffectiveFrom={returnEffectiveFrom}
         onReturnToBatch={returnToBatch}
         onDismissFocus={dismissFocus}
-        onOpenBlockingAssignment={openBlockingAssignment}
         getCloseFocusTarget={findTemplateFocusTarget}
       />
 

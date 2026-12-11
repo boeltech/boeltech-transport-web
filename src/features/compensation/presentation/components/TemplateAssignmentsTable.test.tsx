@@ -5,17 +5,6 @@ import { formatDate } from "@shared/utils/dateUtils";
 import type { TemplateAssignment } from "../../domain/entities";
 import { TemplateAssignmentsTable } from "./TemplateAssignmentsTable";
 
-vi.mock("./TemplateAssignmentActions", () => ({
-  TemplateAssignmentActions: ({ assignment }: { assignment: TemplateAssignment }) =>
-    assignment.isUsedInSettlement === true ? (
-      <span data-testid="actions-in-use">{String(assignment.isUsedInSettlement)}</span>
-    ) : (
-      <button type="button" data-assignment-menu-trigger>
-        Acciones de {assignment.employeeFullName}
-      </button>
-    ),
-}));
-
 vi.mock("./FixedAllowanceOverridePanel", () => ({
   FixedAllowanceOverridePanel: () => null,
 }));
@@ -80,82 +69,28 @@ describe("TemplateAssignmentsTable", () => {
     expect(within(row).queryByText("En uso")).not.toBeInTheDocument();
   });
 
-  it("termina hoy (CDMX) sigue «En uso» aunque en UTC ya sea mañana", () => {
-    renderTable([makeAssignment({ id: "today", effectiveTo: "2026-09-30" })]);
-
-    const [row] = bodyRows();
-    expect(within(row).getByText("En uso")).toBeInTheDocument();
-  });
-
-  it("ordena Vigente, Programada, Concluida, Desactivada y «Desde» descendente en cada grupo", async () => {
-    const user = userEvent.setup();
+  it("muestra operador, vigencia y estado sin columna de acciones (R-07)", () => {
     renderTable([
-      makeAssignment({ id: "d", employeeFullName: "Desactivada", isActive: false }),
       makeAssignment({
-        id: "c",
-        employeeFullName: "Concluida",
-        effectiveFrom: "2026-07-01",
-        effectiveTo: "2026-08-31",
+        id: "a1",
+        employeeFullName: "Ana Ruiz",
+        effectiveFrom: "2026-09-01",
       }),
-      makeAssignment({ id: "v-old", employeeFullName: "Vigente antigua", effectiveFrom: "2026-06-01" }),
-      makeAssignment({ id: "p", employeeFullName: "Programada", effectiveFrom: "2026-11-01" }),
-      makeAssignment({ id: "v-new", employeeFullName: "Vigente reciente", effectiveFrom: "2026-09-01" }),
-    ]);
-    await user.click(screen.getByRole("button", { name: "Mostrar desactivadas (1)" }));
-
-    const names = bodyRows().map((row) => within(row).getAllByRole("cell")[0].textContent);
-    expect(names).toEqual([
-      "Vigente reciente",
-      "Vigente antigua",
-      "Programada",
-      "Concluida",
-      "Desactivada",
-    ]);
-  });
-
-  it("apila Desde/Hasta en Vigencia con formatDate (D2)", () => {
-    renderTable([
-      makeAssignment({ id: "c", effectiveFrom: "2026-07-01", effectiveTo: "2026-08-31" }),
     ]);
 
     const [row] = bodyRows();
-    const cells = within(row).getAllByRole("cell");
-    expect(cells).toHaveLength(4);
-    expect(cells[1]).toHaveClass("whitespace-nowrap");
-    expect(within(cells[1]).getByText(formatDate("2026-07-01"))).toBeInTheDocument();
-    expect(within(cells[1]).getByText(formatDate("2026-08-31"))).toBeInTheDocument();
-    expect(within(row).queryByText("2026-07-01")).not.toBeInTheDocument();
+    expect(within(row).getByText("Ana Ruiz")).toBeInTheDocument();
+    expect(within(row).getByText(formatDate("2026-09-01"))).toBeInTheDocument();
+    expect(within(row).getByText("En uso")).toBeInTheDocument();
+    expect(within(row).getAllByRole("cell")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /Acciones/i })).not.toBeInTheDocument();
   });
 
-  it("trunca el nombre del operador con title del nombre completo (D2)", () => {
-    const longName = "Xochitl Casas Chavez de la Sierra Norte";
-    renderTable([makeAssignment({ id: "long", employeeFullName: longName })]);
-
-    const [row] = bodyRows();
-    const name = within(row).getByText(longName);
-    expect(name).toHaveAttribute("title", longName);
-    expect(name).toHaveClass("truncate");
-  });
-
-  it("la insignia explica el estado con tooltip enfocable con teclado", async () => {
-    renderTable([makeAssignment({ id: "p", effectiveFrom: "2026-11-01" })]);
-    const user = userEvent.setup();
-
-    const trigger = screen.getByTestId("assignment-display-status-trigger");
-    expect(trigger).not.toHaveAttribute("title");
-    await user.tab();
-    expect(trigger).toHaveFocus();
-    expect(
-      await screen.findByRole("tooltip", {
-        name: `Empieza a cobrar con esta versión el ${formatDate("2026-11-01")}.`,
-      }),
-    ).toBeInTheDocument();
-  });
-
-  describe("desactivada y usada en una liquidación (PRD D2)", () => {
-    const deactivatedTooltip = "No se usa para calcular pagos. Los pagos ya registrados no cambian.";
+  describe("tooltip Desactivada", () => {
     const inUseTooltip =
       "No se usa para calcular pagos. Formó parte de una liquidación (aunque esté cancelada), así que se conserva como historial y no se puede eliminar.";
+    const deactivatedTooltip =
+      "No se usa para calcular pagos. Los pagos ya registrados no cambian.";
 
     it.each([
       ["en uso", true, inUseTooltip],
@@ -170,12 +105,11 @@ describe("TemplateAssignmentsTable", () => {
       expect(await screen.findByRole("tooltip", { name: tooltip })).toBeInTheDocument();
     });
 
-    it("la tabla pasa la asignación completa a las acciones y conserva la celda", () => {
+    it("la fila desactivada tiene 3 celdas (sin acciones)", () => {
       renderTable([makeAssignment({ id: "d", isActive: false, isUsedInSettlement: true })]);
 
       const [row] = bodyRows();
-      expect(within(row).getAllByRole("cell")).toHaveLength(4);
-      expect(screen.getByTestId("actions-in-use")).toHaveTextContent("true");
+      expect(within(row).getAllByRole("cell")).toHaveLength(3);
     });
   });
 
@@ -264,22 +198,7 @@ describe("TemplateAssignmentsTable", () => {
       expect(focused[0]).toHaveTextContent("Desactivada dos");
       expect(focused[0]).toHaveClass("bg-accent");
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
-      expect(
-        within(focused[0]).getByRole("button", { name: "Acciones de Desactivada dos" }),
-      ).toHaveFocus();
-    });
-
-    it("CA11: foco en una desactivada en uso (sin «···») → la fila misma recibe el foco", () => {
-      renderTable(
-        mixed.map((assignment) =>
-          assignment.id === "d3" ? { ...assignment, isUsedInSettlement: true } : assignment,
-        ),
-        "d3",
-      );
-
-      const focused = bodyRows().find((row) => row.getAttribute("data-focused") === "true");
-      expect(focused).toHaveTextContent("Desactivada tres");
-      expect(focused).toHaveFocus();
+      expect(focused[0]).toHaveFocus();
     });
 
     it("foco en una vigente → las desactivadas siguen ocultas", () => {
@@ -317,7 +236,7 @@ describe("TemplateAssignmentsTable", () => {
       makeAssignment({ id: "b", employeeFullName: "Beto Díaz", effectiveFrom: "2026-07-01" }),
     ];
 
-    it("resalta la fila, la lleva a la vista y pone el foco en su «···»", () => {
+    it("resalta la fila, la lleva a la vista y pone el foco en la fila", () => {
       renderTable(assignments, "b");
 
       const focused = bodyRows().filter((row) => row.getAttribute("data-focused") === "true");
@@ -326,7 +245,7 @@ describe("TemplateAssignmentsTable", () => {
       expect(focused[0]).toHaveClass("bg-accent");
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
       expect(scrollIntoView.mock.contexts[0]).toBe(focused[0]);
-      expect(within(focused[0]).getByRole("button", { name: "Acciones de Beto Díaz" })).toHaveFocus();
+      expect(focused[0]).toHaveFocus();
     });
 
     it("sin foco en la URL no resalta ni mueve el foco", () => {

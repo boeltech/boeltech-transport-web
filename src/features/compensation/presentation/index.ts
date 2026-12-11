@@ -3,7 +3,6 @@ export {
   CompensationTemplatesTable,
   CorridorTariffSheet,
   CorridorTariffsTable,
-  TemplateAssignmentBatchSheet,
   TemplateAssignmentsTable,
 } from "./components";
 

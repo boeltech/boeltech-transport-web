@@ -26,7 +26,6 @@ import {
   getAssignmentDisplayStatus,
 } from "../utils/getAssignmentDisplayStatus";
 import { FixedAllowanceOverridePanel } from "./FixedAllowanceOverridePanel";
-import { TemplateAssignmentActions } from "./TemplateAssignmentActions";
 
 const copy = compensationCopy.assignments;
 const TABLE_ARIA_LABEL = "Operadores asignados a la tarifa de pago";
@@ -65,26 +64,23 @@ interface TemplateAssignmentsTableProps {
   assignments: TemplateAssignment[];
   fixedAllowances?: TemplateFixedAllowance[];
   isLoading?: boolean;
-  /** PRD D20: fila resaltada, desplazada a la vista y con el foco en su «···». */
+  /** PRD D20: fila resaltada, desplazada a la vista y con el foco en la fila. */
   focusedAssignmentId?: string;
-  onActionComplete?: () => void;
   /** Período del corte (deep-link desde Pagos); precarga el panel de suspensión. */
   paymentPeriodStart?: string;
   paymentPeriodEnd?: string;
 }
 
-/** Botón «···» de la fila; si no hay menú (sin permisos), la fila misma recibe el foco. */
-function focusRowMenu(row: HTMLElement) {
+/** PRD D20: lleva la fila a la vista y deja el foco en ella (mutación solo vía ChangeTariffSheet). */
+function focusFocusedRow(row: HTMLElement) {
   row.scrollIntoView?.({ block: "center" });
-  const trigger = row.querySelector<HTMLElement>("[data-assignment-menu-trigger]");
-  (trigger ?? row).focus();
+  row.focus();
 }
 
 function buildColumns(
   showOverrides: boolean,
   expandedId: string | null,
   setExpandedId: (id: string | null) => void,
-  onActionComplete?: () => void,
 ): EntityListColumnDef<AssignmentRow>[] {
   const columns: EntityListColumnDef<AssignmentRow>[] = [];
 
@@ -156,18 +152,6 @@ function buildColumns(
         <AssignmentDisplayStatusBadge assignment={assignment} status={status} />
       ),
     },
-    {
-      id: "actions",
-      header: "",
-      kind: "actions",
-      accessor: ({ assignment, status }) => (
-        <TemplateAssignmentActions
-          assignment={assignment}
-          displayStatus={status}
-          onActionComplete={onActionComplete}
-        />
-      ),
-    },
   );
 
   return columns;
@@ -178,7 +162,6 @@ export function TemplateAssignmentsTable({
   fixedAllowances = [],
   isLoading,
   focusedAssignmentId,
-  onActionComplete,
   paymentPeriodStart,
   paymentPeriodEnd,
 }: TemplateAssignmentsTableProps) {
@@ -225,7 +208,7 @@ export function TemplateAssignmentsTable({
     );
     if (!row) return;
     focusedOnceRef.current = focusedAssignmentId;
-    focusRowMenu(row);
+    focusFocusedRow(row);
   }, [focusedAssignmentId, visibleRows, isLoading]);
 
   if (!isLoading && assignments.length === 0) {
@@ -239,7 +222,7 @@ export function TemplateAssignmentsTable({
     );
   }
 
-  const colSpan = showOverrides ? 5 : 4;
+  const colSpan = showOverrides ? 4 : 3;
 
   return (
     <div className="space-y-2">
@@ -247,12 +230,7 @@ export function TemplateAssignmentsTable({
         framed={false}
         className="rounded-md border"
         density="compact"
-        columns={buildColumns(
-          showOverrides,
-          expandedId,
-          setExpandedId,
-          onActionComplete,
-        )}
+        columns={buildColumns(showOverrides, expandedId, setExpandedId)}
         rows={visibleRows}
         getRowId={(row) => row.assignment.id}
         isLoading={Boolean(isLoading)}

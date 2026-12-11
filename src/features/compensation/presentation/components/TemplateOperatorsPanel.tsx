@@ -14,8 +14,6 @@ import {
   useFocusedTemplateAssignment,
 } from "../hooks/useFocusedTemplateAssignment";
 import { getAssignmentDisplayStatus } from "../utils/getAssignmentDisplayStatus";
-import type { BatchConflictLink } from "../utils/resolveBatchConflictView";
-import type { BatchAssignmentFormSnapshot } from "./TemplateAssignmentBatchSheet";
 import { ChangeTariffSheet } from "./tariff-change/ChangeTariffSheet";
 import { TemplateAssignmentsTable } from "./TemplateAssignmentsTable";
 
@@ -56,11 +54,6 @@ interface TemplateOperatorsPanelProps {
   onBatchSuccess?: () => void;
   /** Asignación a resaltar (`focus`, PRD D20). */
   focusAssignmentId?: string;
-  /** Conservado por firma; el Sheet canónico ya no navega desde conflictos de BatchSheet. */
-  onOpenBlockingAssignment?: (
-    link: BatchConflictLink,
-    form: BatchAssignmentFormSnapshot,
-  ) => void;
   className?: string;
 }
 
@@ -180,7 +173,6 @@ export function TemplateOperatorsPanel({
         fixedAllowances={template.fixedAllowances}
         isLoading={assignmentsLoading}
         focusedAssignmentId={focused.status === "found" ? focused.assignment.id : undefined}
-        onActionComplete={handleActionComplete}
       />
 
       {changeOperators.length > 0 ? (

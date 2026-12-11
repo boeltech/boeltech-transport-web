@@ -19,8 +19,6 @@ import {
   useFocusedTemplateAssignment,
 } from "../hooks/useFocusedTemplateAssignment";
 import { getTemplateDisplayStatus } from "../utils/getTemplateDisplayStatus";
-import type { BatchConflictLink } from "../utils/resolveBatchConflictView";
-import type { BatchAssignmentFormSnapshot } from "./TemplateAssignmentBatchSheet";
 import { TemplateOperatorsPanel } from "./TemplateOperatorsPanel";
 
 const copy = compensationCopy.operatorsSheet;
@@ -47,10 +45,6 @@ interface TemplateOperatorsSheetProps {
   onReturnToBatch?: () => void;
   /** «Listo»: quita foco y regreso. */
   onDismissFocus?: () => void;
-  onOpenBlockingAssignment?: (
-    link: BatchConflictLink,
-    form: BatchAssignmentFormSnapshot,
-  ) => void;
   /**
    * Dónde dejar el foco al cerrar. El panel suele abrirse desde la URL, sin disparador al que
    * Radix pueda regresar; `null` = comportamiento por defecto.
@@ -145,7 +139,6 @@ export function TemplateOperatorsSheet({
   returnEffectiveFrom,
   onReturnToBatch,
   onDismissFocus,
-  onOpenBlockingAssignment,
   getCloseFocusTarget,
 }: TemplateOperatorsSheetProps) {
   const [batchOpen, setBatchOpen] = useState(false);
@@ -231,7 +224,6 @@ export function TemplateOperatorsSheet({
             onAssignmentsChange={onAssignmentsChange}
             onBatchSuccess={onBatchSuccess}
             focusAssignmentId={focusAssignmentId}
-            onOpenBlockingAssignment={onOpenBlockingAssignment}
           />
         </div>
       </SheetContent>
