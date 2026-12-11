@@ -19,6 +19,7 @@ import { Label } from "@shared/ui/label";
 import { Badge } from "@shared/ui/badge";
 import { Textarea } from "@shared/ui/text-area/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@shared/ui/card";
+import { cn } from "@shared/lib/utils/cn";
 import {
   DateField,
   FieldInlineError,
@@ -162,6 +163,17 @@ const capCopy = settlementsCopy.settlementFlow.deductionsCap;
 const SETTLEMENTS_MODULE_LABEL =
   MODULE_LIST_PATH_LABELS[SETTLEMENTS_LIST_PATH] ?? "Pagos";
 
+type OutOfCycleMotive = "finiquito" | "adjustment" | "reimbursement";
+
+const OUT_OF_CYCLE_MOTIVE_OPTIONS: ReadonlyArray<{
+  value: OutOfCycleMotive;
+  label: string;
+}> = [
+  { value: "finiquito", label: createCopy.outOfCycleMotive.finiquito },
+  { value: "adjustment", label: createCopy.outOfCycleMotive.adjustment },
+  { value: "reimbursement", label: createCopy.outOfCycleMotive.reimbursement },
+];
+
 const ZERO_REASON_BADGES: Partial<
   Record<ZeroCommissionReason, { variant: "warning" | "neutral"; label: string; title: string }>
 > = {
@@ -253,6 +265,13 @@ export function SettlementCreatePage() {
   // Selected advances deduction state: map of advanceId -> amount
   const [advanceDeductions, setAdvanceDeductions] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState<string>("");
+  /** Operate-Pag-FueraDeCiclo — UI only; API create no tiene `motive`. */
+  const [outOfCycleMotive, setOutOfCycleMotive] =
+    useState<OutOfCycleMotive>("finiquito");
+  const motiveCopy = createCopy.outOfCycleMotive;
+  const motiveLabel =
+    OUT_OF_CYCLE_MOTIVE_OPTIONS.find((o) => o.value === outOfCycleMotive)
+      ?.label ?? motiveCopy.finiquito;
   // CEO-2 / D24: partidas manuales desde el alta.
   const [manualItems, setManualItems] = useState<ManualItemRow[]>([]);
   const [manualItemErrors, setManualItemErrors] = useState<ManualItemRowErrors[]>([]);
@@ -880,6 +899,13 @@ export function SettlementCreatePage() {
           };
         });
 
+      const notesWithMotive = [
+        motiveCopy.notesPrefix(motiveLabel),
+        notes.trim(),
+      ]
+        .filter(Boolean)
+        .join("\n");
+
       const payload: CreateSettlementFormData = {
         employeeId: selectedEmployeeId,
         periodStart,
@@ -888,7 +914,7 @@ export function SettlementCreatePage() {
         confirmedReimbursementExpenseIds: confirmedPayeeLines.map((line) => line.tripExpenseId),
         advancesToApply,
         customItems,
-        notes: notes || undefined,
+        notes: notesWithMotive || undefined,
         submitForApproval,
         acknowledgeZeroKmTrips: missingDataAcknowledged,
         acknowledgeZeroFreightTrips: missingDataAcknowledged,
@@ -1006,6 +1032,35 @@ export function SettlementCreatePage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="space-y-1.5" data-testid="out-of-cycle-motive">
+              <Label>{motiveCopy.label}</Label>
+              <div
+                role="radiogroup"
+                aria-label={motiveCopy.groupAria}
+                className="inline-flex flex-wrap items-center rounded-lg border bg-muted p-1"
+              >
+                {OUT_OF_CYCLE_MOTIVE_OPTIONS.map((option) => {
+                  const active = option.value === outOfCycleMotive;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setOutOfCycleMotive(option.value)}
+                      className={cn(
+                        "rounded-md px-3 py-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        active
+                          ? "bg-background text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <EmployeeAsyncCombobox

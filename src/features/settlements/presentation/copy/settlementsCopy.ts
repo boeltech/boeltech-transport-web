@@ -427,9 +427,21 @@ export const settlementsCopy = {
     batchRegister: {
       title: (count: number) =>
         count === 1 ? "Registrar 1 pago" : `Registrar ${count} pagos`,
+      /** Operate-Pag-Registrar: un operador multi-semana se registra una vez. */
       description:
-        "Marca como pagados los pagos autorizados. Registra lo que tesorería pagó o pagará hoy; tlamx no mueve el dinero.",
+        "Anota la referencia y la fecha real de cada forma de pago. Un operador con varias semanas se registra una vez.",
+      transfer: "Transferencia",
+      cash: "Efectivo",
+      transferReference: "Clave de rastreo SPEI",
+      cashReference: "Folio del recibo",
       disbursedAtLabel: "Fecha de pago",
+      operators: (n: number) => (n === 1 ? "1 operador" : `${n} operadores`),
+      multiWeekHint:
+        "Un operador con varias semanas se paga en una sola transferencia y cubre sus pagos.",
+      referenceRequired: "Falta la referencia",
+      futureDate: "La fecha no puede ser futura",
+      disbursedAtRequired: "La fecha de pago es obligatoria",
+      /** @deprecated Conservado por tests/copy legado del form de un solo bloque. */
       referenceLabel: "Referencia",
       referencePlaceholder: "Ej. Semana 45",
       sourceAccountLabel: "Cuenta de origen",
@@ -463,9 +475,8 @@ export const settlementsCopy = {
       cancel: "Cancelar",
       confirm: (count: number) =>
         count === 1 ? "Registrar 1 pago" : `Registrar ${count} pagos`,
+      confirmTotal: (total: string) => `Registrar ${total}`,
       pending: "Registrando…",
-      referenceRequired: "La referencia es obligatoria",
-      disbursedAtRequired: "La fecha de pago es obligatoria",
       successTitle: (count: number) =>
         count === 1 ? "1 pago registrado" : `${count} pagos registrados`,
       successPartial: (processed: number, omitted: number) =>
@@ -1297,7 +1308,16 @@ export const settlementsCopy = {
       /** Con la corrida encendida (addendum ADR-0085 F9, PRD D8). */
       outOfCycleTitle: "Pago fuera de ciclo",
       outOfCycleSubtitle:
-        "Para un finiquito, un ajuste o un pago que no entra en la corrida. Cubre un período completo de su frecuencia de pago; las semanas atrasadas se pagan en la corrida.",
+        "Para finiquito, ajuste o reembolso. Los atrasos ya entran al corte.",
+    },
+    /** Operate-Pag-FueraDeCiclo — solo UI; el API create no tiene `motive` (va a notes). */
+    outOfCycleMotive: {
+      label: "Motivo",
+      groupAria: "Motivo del pago fuera de ciclo",
+      finiquito: "Finiquito",
+      adjustment: "Ajuste",
+      reimbursement: "Reembolso",
+      notesPrefix: (motive: string) => `Motivo: ${motive}`,
     },
     /** 422 SETTLEMENT_PERIOD_NOT_ALIGNED (F0/F9). */
     periodNotAligned: {

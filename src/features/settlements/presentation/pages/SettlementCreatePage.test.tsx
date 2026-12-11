@@ -231,6 +231,35 @@ describe("SettlementCreatePage Component", () => {
     ).toBeInTheDocument();
   });
 
+  it("F4: motivo fuera de ciclo (Finiquito / Ajuste / Reembolso)", async () => {
+    const user = userEvent.setup();
+    const queryClient = createTestQueryClient();
+    const motive = settlementsCopy.createPage.outOfCycleMotive;
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/finance/operator-payments/new"]}>
+          <SettlementCreatePage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId("out-of-cycle-motive")).toBeInTheDocument();
+    expect(
+      screen.getByText(settlementsCopy.createPage.header.outOfCycleSubtitle),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: motive.finiquito }),
+    ).toHaveAttribute("aria-checked", "true");
+
+    await user.click(screen.getByRole("radio", { name: motive.adjustment }));
+    expect(
+      screen.getByRole("radio", { name: motive.adjustment }),
+    ).toHaveAttribute("aria-checked", "true");
+    expect(
+      screen.getByRole("radio", { name: motive.finiquito }),
+    ).toHaveAttribute("aria-checked", "false");
+  });
+
   it("renderiza el formulario inicial y carga el cálculo del pago cuando hay empleado seleccionado", async () => {
     const user = userEvent.setup();
     const queryClient = createTestQueryClient();
