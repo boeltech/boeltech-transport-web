@@ -17,6 +17,7 @@ const MAPBOX_CHECKLIST = [
   "Inicializar con useMapboxStyle() — no hardcodear streets-v12.",
   "Al cambiar tema: map.setStyle() y esperar style.load antes de re-aplicar capas.",
   "Re-sincronizar markers y GeoJSON tras setStyle (syncMapOverlays).",
+  "Static Images: resolveMapboxStaticStyleId(tema) — dark-v11 en oscuro; sin filter CSS.",
   "line-color y fills desde tokens CSS (--chart-1 vía getChartPrimaryColor).",
   "Popups HTML: evitar color:#666; usar opacity o clases del DS.",
 ] as const;
@@ -30,6 +31,7 @@ const EMBED_CHECKLIST = [
 
 const ANTI_PATTERNS = [
   "mapbox://styles/mapbox/streets-v12 fijo en dark mode.",
+  "Static streets-v12 fijo en dark mode (o filter invert en la miniatura).",
   "line-color: #2563eb hardcodeado.",
   "Olvidar re-aplicar markers tras setStyle.",
   "Popups con estilos inline no adaptativos.",

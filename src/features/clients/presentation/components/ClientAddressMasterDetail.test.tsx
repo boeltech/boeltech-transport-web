@@ -109,6 +109,15 @@ const applyApiValidationErrors = vi.fn(() => []);
 vi.mock("@shared/hooks", () => ({
   useMediaQuery: () => false,
   useToast: () => ({ toast: vi.fn() }),
+  useTheme: () => ({
+    resolvedTheme: "light",
+    mode: "light",
+    isDark: false,
+    isLight: true,
+    setMode: vi.fn(),
+    toggleTheme: vi.fn(),
+    cycleMode: vi.fn(),
+  }),
 }));
 
 vi.mock("../../application", () => ({

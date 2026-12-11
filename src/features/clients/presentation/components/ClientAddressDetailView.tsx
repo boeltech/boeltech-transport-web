@@ -18,6 +18,9 @@ import {
 import { InfoRow } from "@shared/ui/data-display";
 import { cn } from "@shared/lib/utils/cn";
 import { config } from "@shared/config";
+import { useTheme } from "@shared/hooks";
+import { resolveMapboxStaticStyleId } from "@shared/geolocation/mapboxStyles";
+import type { ResolvedTheme } from "@shared/ui/theme/types";
 import type { ClientAddress } from "../../domain";
 import { isCartaPorteReady } from "../../domain";
 import { getAddressTypeConfig } from "../config/clientConfig";
@@ -71,9 +74,15 @@ const catalogCopy = addressCatalogCopy.master;
 /** Pin Mapbox en tono primary (teal Operate ≈ --palette-brand). */
 const STATIC_MAP_PIN_COLOR = "0d7a8c";
 
-function buildStaticMapUrl(lat: number, lng: number, token: string): string {
-  // Patrón alineado a GpsDeviceCard.buildStaticMapUrl; tamaño ≈ 220×260.
-  return `https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/pin-s+${STATIC_MAP_PIN_COLOR}(${lng},${lat})/${lng},${lat},14,0/220x260@2x?access_token=${encodeURIComponent(token)}`;
+function buildStaticMapUrl(
+  lat: number,
+  lng: number,
+  token: string,
+  resolvedTheme: ResolvedTheme,
+): string {
+  // Style id por tema (paridad con resolveMapboxStyle / mapas GL). Sin filtro CSS.
+  const styleId = resolveMapboxStaticStyleId(resolvedTheme);
+  return `https://api.mapbox.com/styles/v1/${styleId}/static/pin-s+${STATIC_MAP_PIN_COLOR}(${lng},${lat})/${lng},${lat},14,0/220x260@2x?access_token=${encodeURIComponent(token)}`;
 }
 
 function resolveCountryLabel(code: string | null | undefined): string | null {
@@ -142,6 +151,7 @@ export function ClientAddressDetailView({
     satStateCode: address.satStateCode,
     satMunicipalityCode: address.satMunicipalityCode,
   });
+  const { resolvedTheme } = useTheme();
   const mapboxToken = config.geolocation.mapboxPublicToken;
 
   const streetLine = [
@@ -199,7 +209,12 @@ export function ClientAddressDetailView({
     address.latitude != null &&
     address.longitude != null &&
     mapboxToken
-      ? buildStaticMapUrl(address.latitude, address.longitude, mapboxToken)
+      ? buildStaticMapUrl(
+          address.latitude,
+          address.longitude,
+          mapboxToken,
+          resolvedTheme,
+        )
       : null;
 
   return (
