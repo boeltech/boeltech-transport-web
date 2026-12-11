@@ -32,7 +32,14 @@ interface ApiWarningRaw {
   message: string;
 }
 
-export interface ApiPayRunLineRaw {
+export interface ApiPayRunTemplateRaw {
+  template_name?: string | null;
+  template_version?: number | string | null;
+  previous_template_name?: string | null;
+  previous_template_version?: number | string | null;
+}
+
+export interface ApiPayRunLineRaw extends ApiPayRunTemplateRaw {
   period_start: string;
   period_end: string;
   is_arrears: boolean;
@@ -49,7 +56,7 @@ export interface ApiPayRunLineRaw {
   primary_reason: string | null;
 }
 
-export interface ApiPayRunOperatorRaw {
+export interface ApiPayRunOperatorRaw extends ApiPayRunTemplateRaw {
   employee_id: string;
   employee_full_name: string;
   employment_type: string;
@@ -146,6 +153,25 @@ function mapRunWarnings(raw: ApiWarningRaw[] | null | undefined): PayRunWarning[
   }));
 }
 
+function mapTemplateSnapshot(raw: ApiPayRunTemplateRaw | null | undefined) {
+  const name =
+    typeof raw?.template_name === "string" && raw.template_name.trim()
+      ? raw.template_name.trim()
+      : null;
+  const previousName =
+    typeof raw?.previous_template_name === "string" && raw.previous_template_name.trim()
+      ? raw.previous_template_name.trim()
+      : null;
+  return {
+    templateName: name,
+    templateVersion: name ? toNullableNumber(raw?.template_version) : null,
+    previousTemplateName: previousName,
+    previousTemplateVersion: previousName
+      ? toNullableNumber(raw?.previous_template_version)
+      : null,
+  };
+}
+
 export function mapPayRunLine(raw: ApiPayRunLineRaw): PayRunLine {
   return {
     periodStart: raw.period_start,
@@ -162,6 +188,7 @@ export function mapPayRunLine(raw: ApiPayRunLineRaw): PayRunLine {
     warnings: mapCutWarnings(raw.warnings),
     effect: raw.effect as SettlementCutEffect | "created",
     primaryReason: (raw.primary_reason as SettlementCutWarningCode | null) ?? null,
+    ...mapTemplateSnapshot(raw),
   };
 }
 
@@ -179,6 +206,7 @@ export function mapPayRunOperator(raw: ApiPayRunOperatorRaw): PayRunOperator {
     suggestedAdvanceDeduction: toNumber(raw.suggested_advance_deduction),
     warnings: mapRunWarnings(raw.warnings),
     primaryReason: (raw.primary_reason as PayRunWarningCode | null) ?? null,
+    ...mapTemplateSnapshot(raw),
   };
 }
 

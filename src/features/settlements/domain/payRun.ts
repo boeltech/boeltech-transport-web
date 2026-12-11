@@ -27,8 +27,23 @@ export interface PayRunWarning {
   readonly message: string;
 }
 
+/** Snapshot de tarifa en uso / transición (TB3R2-P3-5 · aditivo API). */
+export interface PayRunTemplateSnapshot {
+  readonly templateName: string | null;
+  readonly templateVersion: number | null;
+  readonly previousTemplateName: string | null;
+  readonly previousTemplateVersion: number | null;
+}
+
+export const EMPTY_PAY_RUN_TEMPLATE: PayRunTemplateSnapshot = {
+  templateName: null,
+  templateVersion: null,
+  previousTemplateName: null,
+  previousTemplateVersion: null,
+};
+
 /** Una línea = un periodo del ritmo (una liquidación). */
-export interface PayRunLine {
+export interface PayRunLine extends PayRunTemplateSnapshot {
   readonly periodStart: string;
   readonly periodEnd: string;
   readonly isArrears: boolean;
@@ -45,7 +60,7 @@ export interface PayRunLine {
   readonly primaryReason: SettlementCutWarningCode | null;
 }
 
-export interface PayRunOperator {
+export interface PayRunOperator extends PayRunTemplateSnapshot {
   readonly employeeId: string;
   readonly employeeFullName: string;
   readonly employmentType: string;

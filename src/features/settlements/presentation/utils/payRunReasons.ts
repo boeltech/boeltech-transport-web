@@ -1,4 +1,8 @@
-import type { PayRunOperator, PayRunWarningCode } from "../../domain/payRun";
+import type {
+  PayRunOperator,
+  PayRunTemplateSnapshot,
+  PayRunWarningCode,
+} from "../../domain/payRun";
 import { blockingReasons, isProblemLine } from "../../domain/payRunGroups";
 import { formatPeriodCount } from "./payRunFormat";
 
@@ -136,6 +140,38 @@ function tripsLabel(count: number): string {
   return count === 1 ? "1 viaje" : `${count} viajes`;
 }
 
+/** «Foráneo estándar v2»; sin versión → solo el nombre. */
+export function formatPayRunTariffLabel(
+  name: string | null | undefined,
+  version: number | null | undefined,
+): string | null {
+  const trimmed = name?.trim();
+  if (!trimmed) return null;
+  if (version == null) return trimmed;
+  return `${trimmed} v${version}`;
+}
+
+function resolveTemplateSnapshot(operator: PayRunOperator): PayRunTemplateSnapshot {
+  if (operator.templateName) {
+    return {
+      templateName: operator.templateName,
+      templateVersion: operator.templateVersion,
+      previousTemplateName: operator.previousTemplateName,
+      previousTemplateVersion: operator.previousTemplateVersion,
+    };
+  }
+  const line =
+    operator.lines.find((row) => row.templateName) ?? operator.lines[0] ?? null;
+  return {
+    templateName: line?.templateName ?? null,
+    templateVersion: line?.templateVersion ?? null,
+    previousTemplateName:
+      operator.previousTemplateName ?? line?.previousTemplateName ?? null,
+    previousTemplateVersion:
+      operator.previousTemplateVersion ?? line?.previousTemplateVersion ?? null,
+  };
+}
+
 function tariffTransitionInMessage(
   operator: PayRunOperator,
   code: PayRunWarningCode,
@@ -150,8 +186,8 @@ function tariffTransitionInMessage(
 }
 
 /**
- * Sublabel bajo el nombre (Operate-Pag-Corte). Mejor esfuerzo sin `template_name`
- * en el payload del pay-run: parsea avisos; si no hay nombre, periodos · viajes.
+ * Sublabel bajo el nombre (Operate-Pag-Corte / TB3R2-P3-5).
+ * Prefiere `template_name` del pay-run; si es null, parsea avisos / periodos · viajes.
  */
 export function payRunOperatorSublabel(operator: PayRunOperator): string {
   const trips = new Set(operator.lines.flatMap((line) => line.tripIds)).size;
@@ -163,9 +199,27 @@ export function payRunOperatorSublabel(operator: PayRunOperator): string {
         ? "monthly"
         : "weekly";
   const periods = formatPeriodCount(salaryPeriod, operator.lines.length);
+  const snapshot = resolveTemplateSnapshot(operator);
+  const current = formatPayRunTariffLabel(
+    snapshot.templateName,
+    snapshot.templateVersion,
+  );
+  const previous = formatPayRunTariffLabel(
+    snapshot.previousTemplateName,
+    snapshot.previousTemplateVersion,
+  );
 
   if (code === "no_payable_template") {
     return trips > 0 ? `Sin tarifa · ${tripsLabel(trips)}` : "Sin tarifa";
+  }
+
+  if (previous && current) {
+    return `${previous} → ${current}`;
+  }
+
+  if (current) {
+    if (operator.lines.length > 1) return `${current} · ${periods}`;
+    return trips > 0 ? `${current} · ${tripsLabel(trips)}` : current;
   }
 
   if (code === "template_change_in_period" || code === "template_version_superseded") {

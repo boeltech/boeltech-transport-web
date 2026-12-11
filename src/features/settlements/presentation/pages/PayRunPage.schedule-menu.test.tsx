@@ -123,6 +123,10 @@ const readyRun: PayRunDetail = {
         salaryType: "weekly",
         paymentMethod: "bank_transfer",
         group: "ready",
+        templateName: "Foráneo estándar",
+        templateVersion: 1,
+        previousTemplateName: null,
+        previousTemplateVersion: null,
         lines: [
           {
             periodStart: "2026-12-01",
@@ -139,6 +143,10 @@ const readyRun: PayRunDetail = {
             warnings: [],
             effect: "created",
             primaryReason: null,
+            templateName: "Foráneo estándar",
+            templateVersion: 1,
+            previousTemplateName: null,
+            previousTemplateVersion: null,
           },
         ],
         arrearsPeriods: 0,
@@ -174,6 +182,10 @@ const noTariffRun: PayRunDetail = {
         salaryType: "weekly",
         paymentMethod: "bank_transfer",
         group: "attention",
+        templateName: null,
+        templateVersion: null,
+        previousTemplateName: null,
+        previousTemplateVersion: null,
         lines: [
           {
             periodStart: "2026-12-01",
@@ -195,6 +207,10 @@ const noTariffRun: PayRunDetail = {
             ],
             effect: "excluded",
             primaryReason: "no_payable_template",
+            templateName: null,
+            templateVersion: null,
+            previousTemplateName: null,
+            previousTemplateVersion: null,
           },
         ],
         arrearsPeriods: 0,

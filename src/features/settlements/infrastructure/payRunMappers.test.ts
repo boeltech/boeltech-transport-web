@@ -66,8 +66,93 @@ describe("payRunMappers (F6)", () => {
     expect(run.groups.attention).toEqual([]);
     expect(run.groups.ready[0]!.lines.map((l) => l.estimatedNet)).toEqual([5120, 5420, 6180]);
     expect(run.groups.ready[0]!.arrearsPeriods).toBe(2);
+    expect(run.groups.ready[0]!.templateName).toBeNull();
+    expect(run.groups.ready[0]!.lines[0]).toMatchObject({
+      templateName: null,
+      templateVersion: null,
+      previousTemplateName: null,
+      previousTemplateVersion: null,
+    });
     expect(run.totals.cash).toEqual({ operatorsCount: 0, estimatedTotal: 0 });
     expect(run.actions.singleStep).toEqual({ allowed: false, reason: "counterpart_available" });
+  });
+
+  it("TB3R2-P3-5: mapea template_name / previous_template_* en operador y línea", () => {
+    const run = mapPayRunDetail({
+      salary_period: "weekly",
+      pay_date: "2026-12-11",
+      pay_date_source: "configured",
+      current_period: { period_start: "2026-11-30", period_end: "2026-12-06" },
+      days_to_pay: 0,
+      operators_count: 1,
+      attention_count: 0,
+      estimated_total: 1000,
+      state: "to_review",
+      next_pay_date: "2026-12-18",
+      groups: {
+        ready: [
+          {
+            employee_id: "emp-1",
+            employee_full_name: "Luis",
+            employment_type: "employee",
+            salary_type: "weekly",
+            payment_method: "bank_transfer",
+            group: "ready",
+            arrears_periods: 0,
+            estimated_net: 1000,
+            suggested_advance_deduction: 0,
+            warnings: [],
+            primary_reason: null,
+            template_name: "Foráneo estándar",
+            template_version: 2,
+            previous_template_name: "Foráneo",
+            previous_template_version: 1,
+            lines: [
+              {
+                period_start: "2026-11-30",
+                period_end: "2026-12-06",
+                is_arrears: false,
+                settlement_id: null,
+                settlement_number: null,
+                status: null,
+                pay_run_date: null,
+                estimated_net: 1000,
+                estimated_gross: 1000,
+                suggested_advance_deduction: null,
+                trip_ids: ["t-1"],
+                warnings: [],
+                effect: "includable",
+                primary_reason: null,
+                template_name: "Foráneo estándar",
+                template_version: "2",
+                previous_template_name: "Foráneo",
+                previous_template_version: "1",
+              },
+            ],
+          },
+        ],
+      },
+      totals: { bank_transfer: { operators_count: 1, estimated_total: 1000 } },
+      actions: {
+        single_step: { allowed: true, reason: null },
+        submit: { allowed: true, reason: null },
+        approve: { allowed: false, reason: null },
+        disburse: { allowed: false, reason: null },
+      },
+    });
+
+    expect(run.groups.ready[0]).toMatchObject({
+      templateName: "Foráneo estándar",
+      templateVersion: 2,
+      previousTemplateName: "Foráneo",
+      previousTemplateVersion: 1,
+    });
+    expect(run.groups.ready[0]!.lines[0]).toMatchObject({
+      templateName: "Foráneo estándar",
+      templateVersion: 2,
+      previousTemplateName: "Foráneo",
+      previousTemplateVersion: 1,
+    });
   });
 
   it("escritura: listos para registrar y omitidos con su frase", () => {

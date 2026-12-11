@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PayRunLine, PayRunOperator } from "../../domain/payRun";
+import { EMPTY_PAY_RUN_TEMPLATE } from "../../domain/payRun";
 import {
   payRunOperatorSublabel,
   payRunReasonExplanation,
@@ -9,6 +10,7 @@ import {
 } from "./payRunReasons";
 
 const baseLine: PayRunLine = {
+  ...EMPTY_PAY_RUN_TEMPLATE,
   periodStart: "2026-11-30",
   periodEnd: "2026-12-06",
   isArrears: false,
@@ -27,6 +29,7 @@ const baseLine: PayRunLine = {
 
 function operator(lines: Partial<PayRunLine>[], overrides: Partial<PayRunOperator> = {}): PayRunOperator {
   return {
+    ...EMPTY_PAY_RUN_TEMPLATE,
     employeeId: "e",
     employeeFullName: "E",
     employmentType: "employee",
@@ -109,25 +112,49 @@ describe("payRunReasons (V4 R6)", () => {
     expect(payRunReasonExplanation(op)).toBe("toda la semana va con la tarifa en uso");
   });
 
-  it("TB3R2-P3-5: sublabel usa tarifa/transición del aviso cuando el payload no trae template_name", () => {
+  it("TB3R2-P3-5: sublabel usa template_name del pay-run (y fallback a avisos si es null)", () => {
+    const ready = operator(
+      [
+        {
+          effect: "includable",
+          primaryReason: null,
+          tripIds: ["a", "b", "c", "d", "e"],
+          templateName: "Foráneo estándar",
+          templateVersion: 2,
+        },
+      ],
+      {
+        group: "ready",
+        primaryReason: null,
+        templateName: "Foráneo estándar",
+        templateVersion: 2,
+      },
+    );
+    expect(payRunOperatorSublabel(ready)).toBe("Foráneo estándar v2 · 5 viajes");
+
     const transition = operator(
       [
         {
           primaryReason: "template_change_in_period",
           tripIds: ["t1", "t2"],
-          warnings: [
-            {
-              code: "template_change_in_period",
-              message: "De Foráneo v1 a Tractocamión v2; se usa Tractocamión v2",
-            },
-          ],
+          templateName: "Tractocamión",
+          templateVersion: 2,
+          previousTemplateName: "Foráneo",
+          previousTemplateVersion: 1,
+          warnings: [],
         },
       ],
-      { primaryReason: "template_change_in_period" },
+      {
+        primaryReason: "template_change_in_period",
+        templateName: "Tractocamión",
+        templateVersion: 2,
+        previousTemplateName: "Foráneo",
+        previousTemplateVersion: 1,
+      },
     );
     expect(payRunOperatorSublabel(transition)).toBe("Foráneo v1 → Tractocamión v2");
 
-    const named = operator(
+    const fromWarning = operator(
       [
         {
           effect: "includable",
@@ -143,7 +170,7 @@ describe("payRunReasons (V4 R6)", () => {
       ],
       { primaryReason: "missing_ack_zero_km" },
     );
-    expect(payRunOperatorSublabel(named)).toBe("Foráneo estándar v2 · 5 viajes");
+    expect(payRunOperatorSublabel(fromWarning)).toBe("Foráneo estándar v2 · 5 viajes");
 
     const noTariff = operator(
       [

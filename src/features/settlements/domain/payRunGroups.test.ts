@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PayRunDetail, PayRunLine, PayRunOperator } from "./payRun";
+import { EMPTY_PAY_RUN_TEMPLATE } from "./payRun";
 import {
   ackCodesToConfirm,
   acknowledgementsFor,
@@ -12,6 +13,7 @@ import {
 
 function line(overrides: Partial<PayRunLine> = {}): PayRunLine {
   return {
+    ...EMPTY_PAY_RUN_TEMPLATE,
     periodStart: "2026-11-30",
     periodEnd: "2026-12-06",
     isArrears: false,
@@ -32,6 +34,7 @@ function line(overrides: Partial<PayRunLine> = {}): PayRunLine {
 
 function operator(id: string, overrides: Partial<PayRunOperator> = {}): PayRunOperator {
   return {
+    ...EMPTY_PAY_RUN_TEMPLATE,
     employeeId: id,
     employeeFullName: `Operador ${id}`,
     employmentType: "employee",

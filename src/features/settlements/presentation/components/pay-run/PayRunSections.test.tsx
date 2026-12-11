@@ -3,11 +3,13 @@ import type { ComponentProps } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PayRunDetail, PayRunLine, PayRunOperator } from "../../../domain/payRun";
+import { EMPTY_PAY_RUN_TEMPLATE } from "../../../domain/payRun";
 import type { SettlementCutWarningCode } from "../../../domain/settlementCut";
 import { PayRunCutSummary, PayRunCutTable } from "./PayRunSections";
 
 function line(periodStart: string, periodEnd: string, estimatedNet: number): PayRunLine {
   return {
+    ...EMPTY_PAY_RUN_TEMPLATE,
     periodStart,
     periodEnd,
     isArrears: true,
@@ -26,6 +28,7 @@ function line(periodStart: string, periodEnd: string, estimatedNet: number): Pay
 }
 
 const felix: PayRunOperator = {
+  ...EMPTY_PAY_RUN_TEMPLATE,
   employeeId: "e1",
   employeeFullName: "Félix Andrade",
   employmentType: "employee",

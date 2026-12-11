@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DriverAdvance } from "./entities";
 import type { PayRunOperator } from "./payRun";
+import { EMPTY_PAY_RUN_TEMPLATE } from "./payRun";
 import {
   payRunAdvancesToApply,
   resolvePayRunAdvanceSelections,
@@ -11,6 +12,7 @@ function operator(
   suggestedAdvanceDeduction: number,
 ): PayRunOperator {
   return {
+    ...EMPTY_PAY_RUN_TEMPLATE,
     employeeId,
     employeeFullName: employeeId,
     employmentType: "employee",
