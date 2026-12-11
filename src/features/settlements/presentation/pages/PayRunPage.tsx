@@ -559,6 +559,9 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
               <li>{copy.reviewAndPayDialog.authorized}</li>
               <li>{copy.reviewAndPayDialog.later}</li>
             </ul>
+            <p className="text-xs text-muted-foreground">
+              {copy.reviewAndPayDialog.note}
+            </p>
             {reviewAndPayError ? (
               <Alert variant="destructive">
                 <AlertTitle>{copy.reviewAndPayDialog.failed}</AlertTitle>

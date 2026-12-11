@@ -134,8 +134,10 @@ export const payRunCopy = {
       "Quedan autorizados por ti; en cada uno se anota «autoaprobado, un solo responsable».",
     later:
       "Después registras lo que ya pagaste: transferencias y efectivo por separado.",
+    note:
+      "Si alguien más puede autorizar, este botón no aparece: el corte va a «En autorización».",
     cancel: "Cancelar",
-    confirm: "Armar y pagar a registrar",
+    confirm: "Armar y pasar a registrar",
     failed: "No se pudo armar y pagar el corte",
   },
   directTariff: {

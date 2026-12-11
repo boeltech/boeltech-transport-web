@@ -18,6 +18,7 @@ import {
 } from "../../utils/payRunFormat";
 import type { PayRunStep } from "../../utils/payRunPrimaryAction";
 import {
+  payRunOperatorSublabel,
   payRunReasonExplanation,
   payRunReasonLabel,
   payRunReasonSentence,
@@ -466,7 +467,17 @@ export function PayRunCutSummary({
     grossLines.length > 0
       ? grossLines.reduce((total, line) => total + line.estimatedGross, 0)
       : null;
-  const deductions = gross === null ? null : gross - run.estimatedTotal;
+  // TB3R2-P3-4: no inferir descuentos de bruto−total (ignora reembolsos y sale negativo).
+  const advanceDeductions = candidates.reduce(
+    (total, operator) => total + Math.max(0, operator.suggestedAdvanceDeduction),
+    0,
+  );
+  const deductionsLabel =
+    advanceDeductions > 0
+      ? `-${formatMxCurrency(advanceDeductions)}`
+      : gross !== null && gross - run.estimatedTotal > 0.005
+        ? `-${formatMxCurrency(gross - run.estimatedTotal)}`
+        : "—";
 
   return (
     <section
@@ -489,12 +500,11 @@ export function PayRunCutSummary({
           <span>Sin desglose en esta corrida</span>
         </CutSummaryCell>
         <CutSummaryCell label={copy.summary.deductions}>
-          <strong className="font-mono tabular-nums">
-            {deductions === null
-              ? "—"
-              : deductions > 0
-                ? `-${formatMxCurrency(deductions)}`
-                : formatMxCurrency(Math.abs(deductions))}
+          <strong
+            className="font-mono tabular-nums"
+            data-testid="pay-run-cut-deductions"
+          >
+            {deductionsLabel}
           </strong>
         </CutSummaryCell>
         <CutSummaryCell label={copy.summary.toPay} emphasize>
@@ -790,12 +800,11 @@ function GroupHeader({
 }
 
 function OperatorCell({ operator }: { operator: PayRunOperator }) {
-  const trips = new Set(operator.lines.flatMap((line) => line.tripIds)).size;
   return (
     <div className="min-w-0">
       <p className="break-words font-medium">{operator.employeeFullName}</p>
       <p className="text-xs text-muted-foreground">
-        {`${formatPeriodCount(operator.salaryType === "biweekly" ? "biweekly" : operator.salaryType === "monthly" ? "monthly" : "weekly", operator.lines.length)} · ${copy.panel.trips(trips)}`}
+        {payRunOperatorSublabel(operator)}
       </p>
     </div>
   );

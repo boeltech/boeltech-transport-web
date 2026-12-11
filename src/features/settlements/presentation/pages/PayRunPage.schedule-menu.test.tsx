@@ -399,6 +399,11 @@ describe("PayRunPage · F3 Armar corte", () => {
     expect(
       screen.getByRole("dialog", { name: copy.reviewAndPayDialog.title }),
     ).toBeInTheDocument();
+    expect(copy.reviewAndPayDialog.confirm).toBe("Armar y pasar a registrar");
+    expect(
+      screen.getByRole("button", { name: "Armar y pasar a registrar" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(copy.reviewAndPayDialog.note)).toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", {

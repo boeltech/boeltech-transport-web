@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PayRunLine, PayRunOperator } from "../../domain/payRun";
 import {
+  payRunOperatorSublabel,
   payRunReasonExplanation,
   payRunReasonLabel,
   payRunReasonSentence,
@@ -98,5 +99,62 @@ describe("payRunReasons (V4 R6)", () => {
     expect(payRunReasonExplanation(noTariff)).toBe(
       "al asignarle tarifa entra a este corte",
     );
+  });
+
+  it("TB3R2-P3-3: respaldo de dos tarifas dice «en uso», no «vigente»", () => {
+    const op = operator(
+      [{ primaryReason: "template_change_in_period", warnings: [] }],
+      { primaryReason: "template_change_in_period" },
+    );
+    expect(payRunReasonExplanation(op)).toBe("toda la semana va con la tarifa en uso");
+  });
+
+  it("TB3R2-P3-5: sublabel usa tarifa/transición del aviso cuando el payload no trae template_name", () => {
+    const transition = operator(
+      [
+        {
+          primaryReason: "template_change_in_period",
+          tripIds: ["t1", "t2"],
+          warnings: [
+            {
+              code: "template_change_in_period",
+              message: "De Foráneo v1 a Tractocamión v2; se usa Tractocamión v2",
+            },
+          ],
+        },
+      ],
+      { primaryReason: "template_change_in_period" },
+    );
+    expect(payRunOperatorSublabel(transition)).toBe("Foráneo v1 → Tractocamión v2");
+
+    const named = operator(
+      [
+        {
+          effect: "includable",
+          primaryReason: null,
+          tripIds: ["a", "b", "c", "d", "e"],
+          warnings: [
+            {
+              code: "missing_ack_zero_km",
+              message: "Se aplica el mínimo de la tarifa Foráneo estándar v2",
+            },
+          ],
+        },
+      ],
+      { primaryReason: "missing_ack_zero_km" },
+    );
+    expect(payRunOperatorSublabel(named)).toBe("Foráneo estándar v2 · 5 viajes");
+
+    const noTariff = operator(
+      [
+        {
+          effect: "excluded",
+          primaryReason: "no_payable_template",
+          tripIds: ["x", "y"],
+        },
+      ],
+      { primaryReason: "no_payable_template" },
+    );
+    expect(payRunOperatorSublabel(noTariff)).toBe("Sin tarifa · 2 viajes");
   });
 });

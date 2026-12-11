@@ -1,5 +1,6 @@
 import type { PayRunOperator, PayRunWarningCode } from "../../domain/payRun";
 import { blockingReasons, isProblemLine } from "../../domain/payRunGroups";
+import { formatPeriodCount } from "./payRunFormat";
 
 /**
  * Frases de la corrida por código de aviso (VP-4, R6 de V4). El mensaje del API habla
@@ -109,7 +110,7 @@ export function payRunReasonExplanation(operator: PayRunOperator): string {
     case "template_change_in_period":
     case "template_version_superseded": {
       const tariff = tariffInMessage(operator, code);
-      return `toda la semana va con ${tariff ?? "la tarifa vigente al cierre"}`;
+      return `toda la semana va con ${tariff ?? "la tarifa en uso"}`;
     }
     case "open_advance": {
       const amount =
@@ -129,4 +130,64 @@ export function payRunReasonExplanation(operator: PayRunOperator): string {
     default:
       return payRunReasonSentence(operator);
   }
+}
+
+function tripsLabel(count: number): string {
+  return count === 1 ? "1 viaje" : `${count} viajes`;
+}
+
+function tariffTransitionInMessage(
+  operator: PayRunOperator,
+  code: PayRunWarningCode,
+): string | null {
+  const message = apiMessageFor(operator, code);
+  if (!message) return null;
+  const arrow = message.match(/([^→;\n]+?)\s*→\s*([^.;\n]+)/);
+  if (arrow) return `${arrow[1].trim()} → ${arrow[2].trim()}`;
+  const fromTo = message.match(/de\s+(.+?)\s+a\s+(.+?)(?:\.|;|$)/i);
+  if (fromTo) return `${fromTo[1].trim()} → ${fromTo[2].trim()}`;
+  return null;
+}
+
+/**
+ * Sublabel bajo el nombre (Operate-Pag-Corte). Mejor esfuerzo sin `template_name`
+ * en el payload del pay-run: parsea avisos; si no hay nombre, periodos · viajes.
+ */
+export function payRunOperatorSublabel(operator: PayRunOperator): string {
+  const trips = new Set(operator.lines.flatMap((line) => line.tripIds)).size;
+  const code = primaryReasonCode(operator);
+  const salaryPeriod =
+    operator.salaryType === "biweekly"
+      ? "biweekly"
+      : operator.salaryType === "monthly"
+        ? "monthly"
+        : "weekly";
+  const periods = formatPeriodCount(salaryPeriod, operator.lines.length);
+
+  if (code === "no_payable_template") {
+    return trips > 0 ? `Sin tarifa · ${tripsLabel(trips)}` : "Sin tarifa";
+  }
+
+  if (code === "template_change_in_period" || code === "template_version_superseded") {
+    const transition = tariffTransitionInMessage(operator, code);
+    if (transition) return transition;
+    const tariff = tariffInMessage(operator, code);
+    if (tariff) return trips > 0 ? `${tariff} · ${tripsLabel(trips)}` : tariff;
+  }
+
+  for (const warning of [
+    ...operator.warnings,
+    ...operator.lines.flatMap((line) => line.warnings),
+  ]) {
+    const match = warning.message.match(/(?:tarifa|con)\s+([^.;]+)/i);
+    const tariff = match?.[1]?.trim();
+    if (!tariff) continue;
+    if (operator.lines.length > 1) return `${tariff} · ${periods}`;
+    return trips > 0 ? `${tariff} · ${tripsLabel(trips)}` : tariff;
+  }
+
+  if (operator.lines.length > 1) {
+    return `${periods} · ${tripsLabel(trips)}`;
+  }
+  return trips > 0 ? tripsLabel(trips) : periods;
 }
