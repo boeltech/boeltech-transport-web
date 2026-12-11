@@ -198,7 +198,7 @@ export const employeesCopy = {
         description: "Observaciones del expediente no visibles en otros módulos.",
       },
       compensation: {
-        title: "Compensación",
+        title: "Sueldo y forma de pago",
         description:
           "Salario base y frecuencia para el corte operativo; el método de pago es de referencia.",
       },
@@ -208,6 +208,20 @@ export const employeesCopy = {
         /** F5 R4 — Gerente no edita CLABE (Roles.dc.html). */
         readOnlyReason:
           "La CLABE es a donde se manda el dinero: solo la editan Administrador o Contador.",
+      },
+      tariff: {
+        title: "Tarifa",
+        readOnlyBadge: "solo lectura",
+        description:
+          "La tarifa, su historial y sus pagos se administran en Pagos a operadores.",
+        empty: "Sin tarifa asignada",
+        viewInOperators: "Ver en Operadores",
+        inUse: "En uso",
+        nextChange: "Próximo cambio",
+        lastPayment: "Último pago",
+        from: (date: string) => `desde ${date}`,
+        version: (name: string, version: number | null | undefined) =>
+          version != null ? `${name} v${version}` : name,
       },
     },
     label: {
@@ -245,9 +259,10 @@ export const employeesCopy = {
       hireDate: "Fecha de ingreso",
       terminationDate: "Fecha de baja",
       terminationReason: "Motivo de baja",
-      baseSalary: "Salario base",
-      salaryType: "Frecuencia de pago",
+      baseSalary: "Sueldo",
+      salaryType: "Ritmo",
       paymentMethod: "Método de pago",
+      account: "Cuenta",
       bankName: "Banco",
       bankAccount: "No. de cuenta",
       bankClabe: "CLABE",
