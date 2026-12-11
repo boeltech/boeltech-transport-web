@@ -647,8 +647,12 @@ export interface SettlementWorkbenchSummary {
   readonly advancesDeductibleEstimate?: number;
   readonly kpis?: {
     readonly toArm: WorkbenchKpiBucket;
+    /** En revisión (`draft`+`rejected`). Ausente si el API aún no lo manda (TB2-P3-1). */
+    readonly inReview?: WorkbenchKpiBucket;
     readonly inApproval: WorkbenchKpiBucket;
     readonly authorizedUnpaid: WorkbenchKpiBucket;
+    /** Pagados (`disbursed`). Ausente si el API aún no lo manda (TB2-P3-1). */
+    readonly paid?: WorkbenchKpiBucket;
     readonly advancesToDeduct: WorkbenchKpiBucket;
   };
 }

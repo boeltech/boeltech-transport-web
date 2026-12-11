@@ -1066,8 +1066,12 @@ export interface ApiSettlementWorkbenchRaw {
     advances_deductible_estimate?: number;
     kpis?: {
       to_arm?: ApiWorkbenchKpiBucketRaw;
+      /** TB2-P3-1: En revisión (draft+rejected). */
+      in_review?: ApiWorkbenchKpiBucketRaw;
       in_approval?: ApiWorkbenchKpiBucketRaw;
       authorized_unpaid?: ApiWorkbenchKpiBucketRaw;
+      /** TB2-P3-1: Pagados (disbursed). */
+      paid?: ApiWorkbenchKpiBucketRaw;
       advances_to_deduct?: ApiWorkbenchKpiBucketRaw;
     };
   };
@@ -1162,8 +1166,12 @@ export function mapWorkbenchResponse(raw: unknown): SettlementWorkbenchData {
       ? {
           kpis: {
             toArm: mapKpiBucket(kpisRaw.to_arm),
+            ...(kpisRaw.in_review
+              ? { inReview: mapKpiBucket(kpisRaw.in_review) }
+              : {}),
             inApproval: mapKpiBucket(kpisRaw.in_approval),
             authorizedUnpaid: mapKpiBucket(kpisRaw.authorized_unpaid),
+            ...(kpisRaw.paid ? { paid: mapKpiBucket(kpisRaw.paid) } : {}),
             advancesToDeduct: mapKpiBucket(kpisRaw.advances_to_deduct),
           },
         }

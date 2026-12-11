@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
 import { useLocation } from "react-router-dom";
@@ -42,8 +42,10 @@ const {
             advancesDeductibleEstimate?: number;
             kpis?: {
               toArm: { count: number; amount: number };
+              inReview?: { count: number; amount: number };
               inApproval: { count: number; amount: number };
               authorizedUnpaid: { count: number; amount: number };
+              paid?: { count: number; amount: number };
               advancesToDeduct: { count: number; amount: number };
             };
           };
@@ -73,8 +75,10 @@ const {
       advancesDeductibleEstimate?: number;
       kpis?: {
         toArm: { count: number; amount: number };
+        inReview?: { count: number; amount: number };
         inApproval: { count: number; amount: number };
         authorizedUnpaid: { count: number; amount: number };
+        paid?: { count: number; amount: number };
         advancesToDeduct: { count: number; amount: number };
       };
     },
@@ -334,6 +338,74 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     ).toBeInTheDocument();
     expect(screen.queryByTitle("Vista de tabla")).not.toBeInTheDocument();
     expect(screen.queryByTitle("Vista de tarjetas")).not.toBeInTheDocument();
+  });
+
+  it("TB2-P3-1: riel muestra montos de En revisión y Pagados desde kpis", async () => {
+    workbenchCounts.summary = {
+      pending: 2,
+      draft: 2,
+      approval: 1,
+      payable: 0,
+      closed: 4,
+      openAdvances: 0,
+      kpis: {
+        toArm: { count: 2, amount: 10_000 },
+        inReview: { count: 2, amount: 18_240 },
+        inApproval: { count: 1, amount: 5_000 },
+        authorizedUnpaid: { count: 0, amount: 0 },
+        paid: { count: 4, amount: 55_000 },
+        advancesToDeduct: { count: 0, amount: 0 },
+      },
+    };
+    workbench.data = { backlog: [], summary: workbenchCounts.summary };
+
+    renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=pending"],
+    });
+
+    const rail = screen.getByTestId("settlement-pipeline-chevrons");
+    const draftTab = within(rail).getByRole("tab", {
+      name: new RegExp(workbenchCopy.buckets.draft),
+    });
+    const closedTab = within(rail).getByRole("tab", {
+      name: new RegExp(workbenchCopy.buckets.closed),
+    });
+    expect(draftTab).toHaveTextContent(/18[,.]240/);
+    expect(closedTab).toHaveTextContent(/55[,.]000/);
+    expect(draftTab).not.toHaveTextContent(workbenchCopy.pipeline.amountMissingSum);
+    expect(closedTab).not.toHaveTextContent(workbenchCopy.pipeline.amountMissingSum);
+  });
+
+  it("TB2-P3-1: sin inReview/paid el riel sigue con «Ver tabla»", async () => {
+    workbenchCounts.summary = {
+      pending: 0,
+      draft: 2,
+      approval: 0,
+      payable: 0,
+      closed: 3,
+      openAdvances: 0,
+      kpis: {
+        toArm: { count: 0, amount: 0 },
+        inApproval: { count: 0, amount: 0 },
+        authorizedUnpaid: { count: 0, amount: 0 },
+        advancesToDeduct: { count: 0, amount: 0 },
+      },
+    };
+    workbench.data = { backlog: [], summary: workbenchCounts.summary };
+
+    renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=draft"],
+    });
+
+    const rail = screen.getByTestId("settlement-pipeline-chevrons");
+    const draftTab = within(rail).getByRole("tab", {
+      name: new RegExp(workbenchCopy.buckets.draft),
+    });
+    const closedTab = within(rail).getByRole("tab", {
+      name: new RegExp(workbenchCopy.buckets.closed),
+    });
+    expect(draftTab).toHaveTextContent(workbenchCopy.pipeline.amountMissingSum);
+    expect(closedTab).toHaveTextContent(workbenchCopy.pipeline.amountMissingSum);
   });
 
   it("F3: Armar corte navega a la corrida del periodo con pay_date", async () => {

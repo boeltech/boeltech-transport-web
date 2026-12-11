@@ -348,15 +348,19 @@ export function SettlementsListPage() {
                 : bucket === "payable"
                   ? workbenchSummary.payable
                   : workbenchSummary.closed;
-        // PM-02: draft/closed sin suma API → null; chevron muestra «Ver tabla» si count>0.
+        // TB2-P3-1: in_review/paid del API; si faltan → null («Ver tabla» si count>0).
         const amount =
           bucket === "pending"
             ? workbenchSummary.kpis?.toArm.amount
-            : bucket === "approval"
-              ? workbenchSummary.kpis?.inApproval.amount
-              : bucket === "payable"
-                ? workbenchSummary.kpis?.authorizedUnpaid.amount
-                : null;
+            : bucket === "draft"
+              ? workbenchSummary.kpis?.inReview?.amount
+              : bucket === "approval"
+                ? workbenchSummary.kpis?.inApproval.amount
+                : bucket === "payable"
+                  ? workbenchSummary.kpis?.authorizedUnpaid.amount
+                  : bucket === "closed"
+                    ? workbenchSummary.kpis?.paid?.amount
+                    : null;
         return {
           id: bucket,
           label: workbenchCopy.buckets[bucket],
