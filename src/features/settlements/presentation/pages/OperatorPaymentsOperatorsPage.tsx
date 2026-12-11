@@ -196,37 +196,56 @@ export function OperatorPaymentsOperatorsPage() {
   }, [operators]);
 
   /**
-   * Deep-link D20/D21: ?employee= / ?assign= abre el Sheet canónico.
+   * Deep-link D20/D21: ?employee= / ?assign= abre ficha + Sheet Cambiar tarifa (requiere canAssign).
+   * F4-P2-1: ?ficha= solo abre la ficha (sin Sheet de edición; sin canAssign).
    */
-  const deepLinkRaw = canAssign
+  const assignDeepLinkRaw = canAssign
     ? searchParams.get("employee")?.trim() || searchParams.get("assign")?.trim() || ""
     : "";
+  const fichaDeepLinkRaw = searchParams.get("ficha")?.trim() || "";
+  const deepLinkKey = assignDeepLinkRaw
+    ? `assign:${assignDeepLinkRaw}`
+    : fichaDeepLinkRaw
+      ? `ficha:${fichaDeepLinkRaw}`
+      : "";
   const [handledDeepLink, setHandledDeepLink] = useState("");
-  if (deepLinkRaw !== handledDeepLink) {
-    setHandledDeepLink(deepLinkRaw);
-    const ids = deepLinkRaw.split(",").map((id) => id.trim()).filter(Boolean);
-    if (ids.length > 0) {
-      const first = ids[0]!;
-      setSelectedId(first);
-      setSheetOpen(true);
-      setChangeEmployeeIds(ids);
-      const target = filteredOperators.find((row) => row.employeeId === first);
-      setChangeMode(!target || target.status === "no_template" || !target.template ? "assign" : "change");
-      setChangeOpen(true);
+  if (deepLinkKey !== handledDeepLink) {
+    setHandledDeepLink(deepLinkKey);
+    if (assignDeepLinkRaw) {
+      const ids = assignDeepLinkRaw.split(",").map((id) => id.trim()).filter(Boolean);
+      if (ids.length > 0) {
+        const first = ids[0]!;
+        setSelectedId(first);
+        setSheetOpen(true);
+        setChangeEmployeeIds(ids);
+        const target = filteredOperators.find((row) => row.employeeId === first);
+        setChangeMode(
+          !target || target.status === "no_template" || !target.template ? "assign" : "change",
+        );
+        setChangeOpen(true);
+      }
+    } else if (fichaDeepLinkRaw) {
+      const first = fichaDeepLinkRaw.split(",").map((id) => id.trim()).filter(Boolean)[0];
+      if (first) {
+        setSelectedId(first);
+        setSheetOpen(true);
+        setChangeOpen(false);
+      }
     }
   }
   useEffect(() => {
-    if (!deepLinkRaw) return;
+    if (!deepLinkKey) return;
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
         next.delete("employee");
         next.delete("assign");
+        next.delete("ficha");
         return next;
       },
       { replace: true },
     );
-  }, [deepLinkRaw, setSearchParams]);
+  }, [deepLinkKey, setSearchParams]);
 
   const showLoadError = listQuery.isError && !listQuery.isLoading;
 

@@ -94,7 +94,8 @@ vi.mock("../../application/hooks", () => ({
 }));
 
 vi.mock("@features/compensation/presentation", () => ({
-  ChangeTariffSheet: () => null,
+  ChangeTariffSheet: ({ open }: { open: boolean }) =>
+    open ? <div data-testid="change-tariff-sheet-open" /> : null,
   ScheduledChangeSheet: () => null,
 }));
 
@@ -292,6 +293,51 @@ describe("OperatorPaymentsOperatorsPage F3", () => {
     expect(screen.getByTestId("operators-row-action-emp-l")).toHaveTextContent(
       copy.viewScheduled,
     );
+  });
+});
+
+describe("OperatorPaymentsOperatorsPage F4-P2-1 deep-links", () => {
+  beforeEach(() => {
+    mockList.mockReset();
+    const summary = { ...summaryBase, needsAttention: 1, all: 41 };
+    attentionResponses.needs_attention = pageOf([attentionRow], 1, summary);
+    attentionResponses.all = pageOf([attentionRow, readyRow], 41, summary);
+    attentionResponses.no_template = pageOf([attentionRow], 1, summary);
+    attentionResponses.scheduled = pageOf([], 0, summary);
+    attentionResponses.ready = pageOf([readyRow], 37, summary);
+  });
+
+  it("?ficha= abre la ficha sin Sheet Cambiar tarifa (sin canAssign)", async () => {
+    mockPermissions.granted = new Set(["settlements.read"]);
+    renderWithTheme(<OperatorPaymentsOperatorsPage />, {
+      route: ["/finance/operator-payments/operators?ficha=emp-m"],
+    });
+
+    expect(await screen.findByTestId("operators-ficha-sheet")).toBeInTheDocument();
+    expect(screen.queryByTestId("change-tariff-sheet-open")).not.toBeInTheDocument();
+  });
+
+  it("?employee= con canAssign abre ficha + Cambiar tarifa", async () => {
+    mockPermissions.granted = new Set(["settlements.read", "settlements.update"]);
+    renderWithTheme(<OperatorPaymentsOperatorsPage />, {
+      route: ["/finance/operator-payments/operators?employee=emp-m"],
+    });
+
+    expect(await screen.findByTestId("operators-ficha-sheet")).toBeInTheDocument();
+    expect(await screen.findByTestId("change-tariff-sheet-open")).toBeInTheDocument();
+  });
+
+  it("?employee= sin canAssign no abre ficha ni Sheet", async () => {
+    mockPermissions.granted = new Set(["settlements.read"]);
+    renderWithTheme(<OperatorPaymentsOperatorsPage />, {
+      route: ["/finance/operator-payments/operators?employee=emp-m"],
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("operators-row-emp-m")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("operators-ficha-sheet")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("change-tariff-sheet-open")).not.toBeInTheDocument();
   });
 });
 
