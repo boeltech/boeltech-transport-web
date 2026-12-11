@@ -26,7 +26,6 @@ const mocks = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
   replaceMutateAsync: vi.fn(),
   replanMutateAsync: vi.fn(),
-  updateTripMutateAsync: vi.fn(),
   toast: vi.fn(),
   isPending: false,
   corridors: [] as ClientCorridor[],
@@ -76,10 +75,6 @@ vi.mock("@features/trips/application", () => ({
       return mocks.mutateAsync(...args);
     },
     isPending: mocks.isPending,
-  }),
-  useUpdateTrip: () => ({
-    mutateAsync: (...args: unknown[]) => mocks.updateTripMutateAsync(...args),
-    isPending: false,
   }),
   useClientCorridors: () => ({
     data: mocks.corridors,
@@ -391,7 +386,6 @@ describe("TripDetailRouteTab", () => {
     mocks.mutateAsync.mockResolvedValue({});
     mocks.replaceMutateAsync.mockResolvedValue({});
     mocks.replanMutateAsync.mockResolvedValue({});
-    mocks.updateTripMutateAsync.mockResolvedValue({});
     mocks.isPending = false;
     mocks.corridors = [];
     mocks.nextPickerItems = [];
@@ -1559,8 +1553,8 @@ describe("TripDetailRouteTab", () => {
     ).not.toBeInTheDocument();
   });
 
-  describe("F9e — Destino ETA → trip.scheduledArrival", () => {
-    it("projects destination ETA via updateTrip after replace success", async () => {
+  describe("F0 — espejo ETA en API (sin updateTrip del cliente)", () => {
+    it("does not call updateTrip after replace with new destination ETA", async () => {
       const user = userEvent.setup();
       mocks.nextEstimatedArrival = "2026-08-14T18:00";
       const dest = tripStop({
@@ -1593,82 +1587,11 @@ describe("TripDetailRouteTab", () => {
       await user.click(screen.getByRole("button", { name: "submit-stop" }));
 
       expect(mocks.replaceMutateAsync).toHaveBeenCalledTimes(1);
-      expect(mocks.updateTripMutateAsync).toHaveBeenCalledTimes(1);
-      const updateArg = mocks.updateTripMutateAsync.mock.calls[0]?.[0] as {
-        id: string;
-        data: { scheduledArrival?: string; scheduledDeparture?: string };
-      };
-      expect(updateArg.id).toBe("trip-1");
-      expect(updateArg.data.scheduledArrival).toBeDefined();
-      expect(updateArg.data.scheduledDeparture).toBeDefined();
-      expect(updateArg.data).not.toHaveProperty("stops");
+      expect(mocks.replanMutateAsync).not.toHaveBeenCalled();
+      expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
     });
 
-    it("does not call updateTrip when destination has no ETA", async () => {
-      const user = userEvent.setup();
-      mocks.nextEstimatedArrival = "";
-      const dest = tripStop({
-        id: "stop-2",
-        sequenceOrder: 2,
-        stopType: [StopType.DESTINATION, StopType.DELIVERY],
-        locationName: "CEDIS Sur",
-        estimatedArrival: null,
-      });
-
-      renderTab(
-        <TripDetailRouteTab
-          trip={{
-            ...trip,
-            scheduledArrival: new Date("2026-08-14T18:00:00.000Z"),
-          }}
-          tripStatus={TripStatus.DRAFT}
-          orderedStops={[tripStop(), dest]}
-          progress={0}
-          canEditStructural
-        />,
-      );
-
-      await user.click(
-        screen.getAllByRole("button", { name: copy.action.editStop })[1]!,
-      );
-      await user.click(screen.getByRole("button", { name: "submit-stop" }));
-
-      expect(mocks.replaceMutateAsync).toHaveBeenCalledTimes(1);
-      expect(mocks.updateTripMutateAsync).not.toHaveBeenCalled();
-    });
-
-    it("does not project when saving origin", async () => {
-      const user = userEvent.setup();
-      mocks.nextEstimatedArrival = "2026-08-14T18:00";
-
-      renderTab(
-        <TripDetailRouteTab
-          trip={trip}
-          tripStatus={TripStatus.DRAFT}
-          orderedStops={[
-            tripStop(),
-            tripStop({
-              id: "stop-2",
-              sequenceOrder: 2,
-              stopType: [StopType.DESTINATION, StopType.DELIVERY],
-              locationName: "CEDIS Sur",
-            }),
-          ]}
-          progress={0}
-          canEditStructural
-        />,
-      );
-
-      await user.click(
-        screen.getAllByRole("button", { name: copy.action.editStop })[0]!,
-      );
-      await user.click(screen.getByRole("button", { name: "submit-stop" }));
-
-      expect(mocks.replaceMutateAsync).toHaveBeenCalledTimes(1);
-      expect(mocks.updateTripMutateAsync).not.toHaveBeenCalled();
-    });
-
-    it("projects destination ETA after mid-trip replan success", async () => {
+    it("does not call updateTrip after mid-trip replan with new destination ETA", async () => {
       const user = userEvent.setup();
       mocks.nextEstimatedArrival = "2026-08-14T20:00";
       const origin = tripStop({
@@ -1707,49 +1630,12 @@ describe("TripDetailRouteTab", () => {
 
       expect(mocks.replanMutateAsync).toHaveBeenCalledTimes(1);
       expect(mocks.replaceMutateAsync).not.toHaveBeenCalled();
-      expect(mocks.updateTripMutateAsync).toHaveBeenCalledTimes(1);
-    });
-
-    it("toasts schedule error without reverting stops when updateTrip fails", async () => {
-      const user = userEvent.setup();
-      mocks.nextEstimatedArrival = "2026-08-14T18:00";
-      mocks.updateTripMutateAsync.mockRejectedValueOnce(
-        new Error("schedule failed"),
-      );
-      const dest = tripStop({
-        id: "stop-2",
-        sequenceOrder: 2,
-        stopType: [StopType.DESTINATION, StopType.DELIVERY],
-        locationName: "CEDIS Sur",
-      });
-
-      renderTab(
-        <TripDetailRouteTab
-          trip={{ ...trip, scheduledArrival: null }}
-          tripStatus={TripStatus.DRAFT}
-          orderedStops={[tripStop(), dest]}
-          progress={0}
-          canEditStructural
-        />,
-      );
-
-      await user.click(
-        screen.getAllByRole("button", { name: copy.action.editStop })[1]!,
-      );
-      await user.click(screen.getByRole("button", { name: "submit-stop" }));
-
-      expect(mocks.replaceMutateAsync).toHaveBeenCalledTimes(1);
-      expect(mocks.updateTripMutateAsync).toHaveBeenCalledTimes(1);
-      expect(mocks.toast).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: tripDetailCopy.operation.toast.scheduleUpdateError,
-        }),
-      );
+      expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("F9g — Destino ETA ≤ salida bloquea Guardar", () => {
-    it("blocks replace/updateTrip, shows inline ETA error, keeps sheet open, zero toasts", async () => {
+    it("blocks replace, shows inline ETA error, keeps sheet open, zero toasts", async () => {
       const user = userEvent.setup();
       // trip.scheduledDeparture = 2026-08-14T10:00Z → 04:00 CDMX; ETA igual = inválida
       mocks.nextEstimatedArrival = "2026-08-14T04:00";
@@ -1782,18 +1668,13 @@ describe("TripDetailRouteTab", () => {
 
       expect(mocks.replaceMutateAsync).not.toHaveBeenCalled();
       expect(mocks.replanMutateAsync).not.toHaveBeenCalled();
-      expect(mocks.updateTripMutateAsync).not.toHaveBeenCalled();
+      expect(mocks.mutateAsync).not.toHaveBeenCalled();
       expect(
         await screen.findByTestId("estimated-arrival-error"),
       ).toHaveTextContent(DESTINATION_ETA_MUST_BE_AFTER_DEPARTURE);
       expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
       expect(mocks.toast).not.toHaveBeenCalledWith(
         expect.objectContaining({ title: copy.toast.stopsSaved }),
-      );
-      expect(mocks.toast).not.toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: tripDetailCopy.operation.toast.scheduleUpdateError,
-        }),
       );
       expect(mocks.toast).not.toHaveBeenCalled();
     });
@@ -1826,7 +1707,6 @@ describe("TripDetailRouteTab", () => {
       await user.click(screen.getByRole("button", { name: "submit-stop" }));
 
       expect(mocks.replaceMutateAsync).toHaveBeenCalledTimes(1);
-      expect(mocks.updateTripMutateAsync).not.toHaveBeenCalled();
       expect(
         screen.queryByTestId("estimated-arrival-error"),
       ).not.toBeInTheDocument();

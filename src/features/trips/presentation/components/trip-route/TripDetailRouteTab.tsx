@@ -8,7 +8,6 @@ import {
   useClientCorridors,
   useReplaceTripStops,
   useReplanTripStops,
-  useUpdateTrip,
 } from "@features/trips/application";
 import {
   shouldFlagFiscalAttentionAfterTripMutation,
@@ -44,13 +43,11 @@ import {
 } from "../../pages/create/components/stopDialogAddressMapper";
 import { mapStopToReplaceStopInput } from "../trip-detail-patch/mapStopToCreateStopInput";
 import {
-  buildScheduleUpdateFromDestinationEta,
   DESTINATION_ETA_MUST_BE_AFTER_DEPARTURE,
   isDestinationEtaAfterDeparture,
 } from "../trip-detail-patch";
 import { StopFormFieldValidationError } from "../../pages/create/components/stopFormFieldValidationError";
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
-import { showTripDetailErrorToast } from "../../helpers/toastTripDetailError";
 import { CorridorPicker } from "../corridor/CorridorPicker";
 import { filterCorridorsMatchingCityPair } from "./corridorMatchesCityPair";
 import { resolveRouteSearchProximity } from "./resolveRouteSearchProximity";
@@ -110,7 +107,6 @@ import { tripDetailCopy } from "../../copy";
 import { trackingCopy } from "../../copy/tripDetail/trackingCopy";
 
 const copy = tripDetailCopy.route;
-const operationCopy = tripDetailCopy.operation;
 
 type RemoveWaypointDialog =
   | { kind: "confirm"; stopId: string }
@@ -280,7 +276,6 @@ export function TripDetailRouteTab({
   const { toast } = useToast();
   const replaceStops = useReplaceTripStops(trip.id);
   const replanStops = useReplanTripStops(trip.id);
-  const updateTrip = useUpdateTrip();
   const showMidTripReplan = canReplanPendingStops && !canEditStructural;
   const canMutateRoute = canEditStructural || showMidTripReplan;
   const corridorsQuery = useClientCorridors(
@@ -303,29 +298,9 @@ export function TripDetailRouteTab({
     syncKey: string;
   } | null>(null);
 
+  // F0: espejo Destino→scheduledArrival lo hace la API en replace/replan/append.
   const isRouteMutationPending =
-    replaceStops.isPending ||
-    replanStops.isPending ||
-    updateTrip.isPending;
-
-  /** F9e — tras éxito de stops Destino+ETA → proyectar `trip.scheduledArrival`. */
-  const projectDestinationEtaIfNeeded = async (data: StopFormData) => {
-    if (data.stopCategory !== "destination") return;
-    const payload = buildScheduleUpdateFromDestinationEta(
-      trip,
-      data.estimatedArrival,
-    );
-    if (!payload) return;
-    try {
-      await updateTrip.mutateAsync({ id: trip.id, data: payload });
-    } catch (error) {
-      showTripDetailErrorToast(
-        toast,
-        error,
-        operationCopy.toast.scheduleUpdateError,
-      );
-    }
-  };
+    replaceStops.isPending || replanStops.isPending;
 
   const needsFiscalConfirm = shouldFlagFiscalAttentionAfterTripMutation({
     invoiceStatus: trip.invoicing?.invoiceStatus ?? null,
@@ -870,7 +845,7 @@ export function TripDetailRouteTab({
   const handleSheetSubmit = async (data: StopFormData) => {
     if (isRouteMutationPending) return;
 
-    // F9g — Destino + ETA ≤ salida: bloquear antes de replace/replan/proyección.
+    // F9g — Destino + ETA ≤ salida: bloquear antes de replace/replan (API también 400).
     const destinationEta = data.estimatedArrival?.trim() ?? "";
     if (
       data.stopCategory === "destination" &&
@@ -959,7 +934,6 @@ export function TripDetailRouteTab({
             const ok = await runReplan(pending);
             if (ok) {
               finishOk();
-              await projectDestinationEtaIfNeeded(data);
             }
             return ok;
           },
@@ -973,7 +947,6 @@ export function TripDetailRouteTab({
         throw new Error(copy.toast.stopSaveError);
       }
       finishOk();
-      await projectDestinationEtaIfNeeded(data);
       return;
     }
 
@@ -982,7 +955,6 @@ export function TripDetailRouteTab({
       throw new Error(copy.toast.stopSaveError);
     }
     finishOk();
-    await projectDestinationEtaIfNeeded(data);
   };
 
   // F9f — create (p. ej. Cambiar destino) siembra con prefill del pick, no el stop persistido.

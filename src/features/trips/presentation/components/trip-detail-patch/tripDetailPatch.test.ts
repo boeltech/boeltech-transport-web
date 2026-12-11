@@ -5,7 +5,6 @@ import { tripInvoicingFixture } from "@features/trips/test/tripInvoicingFixture"
 import { validateUpdateTripApiPayload } from "../../pages/create/validateTripApiPayload";
 import {
   buildScheduleDestinationEtaReplaceStops,
-  buildScheduleUpdateFromDestinationEta,
   buildScheduleUpdateInput,
 } from "./tripSchedulePatch";
 import {
@@ -208,29 +207,6 @@ describe("tripDetailPatch", () => {
     expect(stops?.[1]?.sourceAddressId).toBeUndefined();
   });
 
-  it("F9e: destination ETA builds schedule update with scheduledArrival", () => {
-    const etaLocal = "2026-05-14T18:30";
-    const payload = buildScheduleUpdateFromDestinationEta(baseTrip, etaLocal);
-    expect(payload).not.toBeNull();
-    expect(payload?.scheduledDeparture).toContain("2026-05-14");
-    expect(payload?.scheduledArrival).toBeDefined();
-    expect(payload).not.toHaveProperty("stops");
-    expect(validateUpdateTripApiPayload(payload!)).toEqual({ ok: true });
-  });
-
-  it("F9e: empty destination ETA returns null (does not clear arrival)", () => {
-    expect(buildScheduleUpdateFromDestinationEta(baseTrip, "")).toBeNull();
-    expect(buildScheduleUpdateFromDestinationEta(baseTrip, "   ")).toBeNull();
-    expect(buildScheduleUpdateFromDestinationEta(baseTrip, undefined)).toBeNull();
-    expect(buildScheduleUpdateFromDestinationEta(baseTrip, null)).toBeNull();
-  });
-
-  it("F9e: same instant as trip.scheduledArrival skips update", () => {
-    const sameLocal = utcIsoToLocalInput(
-      baseTrip.scheduledArrival!.toISOString(),
-    );
-    expect(buildScheduleUpdateFromDestinationEta(baseTrip, sameLocal)).toBeNull();
-  });
 });
 
 describe("isDestinationEtaAfterDeparture (F9g)", () => {

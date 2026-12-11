@@ -7,7 +7,6 @@ export {
 export { buildCreateLikeFromTrip } from "./tripCreateLikeFromTrip";
 export {
   buildScheduleUpdateInput,
-  buildScheduleUpdateFromDestinationEta,
   buildScheduleDestinationEtaReplaceStops,
 } from "./tripSchedulePatch";
 export {

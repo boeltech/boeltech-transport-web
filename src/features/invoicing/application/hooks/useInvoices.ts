@@ -337,6 +337,8 @@ export function useUpdateInvoice(
         queryKey: invoiceQueryKeys.detail(data.id),
       });
       queryClient.invalidateQueries({ queryKey: invoicePrefillQueriesKey });
+      // F0: sync flete → trips.base_rate refresca snapshot financiero (paridad create).
+      queryClient.invalidateQueries({ queryKey: financeQueryKeys.all });
       // Update can project into trip.invoicing; prefer trips from response.
       if (data.trips?.length) {
         await invalidateInvoiceLinkedTripCaches(queryClient, data);

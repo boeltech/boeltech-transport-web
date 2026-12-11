@@ -179,7 +179,7 @@ describe("useUpdateInvoice cache invalidation", () => {
     useMutationMock.mockClear();
   });
 
-  it("invalidates linked trip caches when update response includes trips", async () => {
+  it("invalidates finance root and linked trip caches when update response includes trips", async () => {
     const tripId = "trip-updated-link";
     const mutationConfig = useUpdateInvoice({
       onSuccess: onSuccessSpy,
@@ -199,6 +199,9 @@ describe("useUpdateInvoice cache invalidation", () => {
       {},
     );
 
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ["finance"],
+    });
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: tripQueryKeys.detail(tripId),
     });
@@ -228,6 +231,9 @@ describe("useUpdateInvoice cache invalidation", () => {
       {},
     );
 
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ["finance"],
+    });
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: tripQueryKeys.lists(),
     });
