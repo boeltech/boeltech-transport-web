@@ -19,6 +19,16 @@ export function formatPayDay(iso: string): string {
   return `${SHORT_WEEKDAY[p.weekday]} ${p.day} ${SHORT_MONTH[p.month]}`;
 }
 
+/** `viernes 11 dic` */
+export function formatPayDayLong(iso: string): string {
+  const p = parts(iso);
+  const weekday = new Intl.DateTimeFormat("es-MX", {
+    weekday: "long",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(p.year, p.month, p.day)));
+  return `${weekday} ${p.day} ${SHORT_MONTH[p.month]}`;
+}
+
 /** `16 – 22 nov` · `30 nov – 6 dic` · `28 dic 2026 – 3 ene 2027` */
 export function formatPeriodShort(start: string, end: string): string {
   const s = parts(start);

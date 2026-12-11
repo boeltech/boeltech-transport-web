@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/renderWithProviders";
@@ -60,6 +61,27 @@ vi.mock("../../application/hooks/usePayRunRegister", () => ({
   usePayRunRegister: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdatePaySchedule: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
+
+vi.mock(
+  "@features/compensation/presentation/components/tariff-change/ChangeTariffSheet",
+  () => ({
+    ChangeTariffSheet: ({
+      open,
+      contextBlock,
+      confirmLabel,
+    }: {
+      open: boolean;
+      contextBlock?: ReactNode;
+      confirmLabel?: string;
+    }) =>
+      open ? (
+        <div data-testid="change-tariff-sheet-open">
+          {contextBlock}
+          <button type="button">{confirmLabel}</button>
+        </div>
+      ) : null,
+  }),
+);
 
 const emptyRun: PayRunDetail = {
   salaryPeriod: "weekly",
@@ -134,6 +156,69 @@ const readyRun: PayRunDetail = {
   actions: {
     singleStep: { allowed: false, reason: null },
     submit: { allowed: true, reason: null },
+    approve: { allowed: false, reason: null },
+    disburse: { allowed: false, reason: null },
+  },
+};
+
+const noTariffRun: PayRunDetail = {
+  ...readyRun,
+  attentionCount: 1,
+  estimatedTotal: 0,
+  groups: {
+    attention: [
+      {
+        employeeId: "emp-no-tariff",
+        employeeFullName: "Martín Salas",
+        employmentType: "employee",
+        salaryType: "weekly",
+        paymentMethod: "bank_transfer",
+        group: "attention",
+        lines: [
+          {
+            periodStart: "2026-12-01",
+            periodEnd: "2026-12-07",
+            isArrears: false,
+            settlementId: null,
+            settlementNumber: null,
+            status: null,
+            payRunDate: null,
+            estimatedNet: null,
+            estimatedGross: null,
+            suggestedAdvanceDeduction: null,
+            tripIds: ["trip-1", "trip-2"],
+            warnings: [
+              {
+                code: "no_payable_template",
+                message: "Sin tarifa asignada",
+              },
+            ],
+            effect: "excluded",
+            primaryReason: "no_payable_template",
+          },
+        ],
+        arrearsPeriods: 0,
+        estimatedNet: 0,
+        suggestedAdvanceDeduction: 0,
+        warnings: [
+          {
+            code: "no_payable_template",
+            message: "Sin tarifa asignada",
+          },
+        ],
+        primaryReason: "no_payable_template",
+      },
+    ],
+    excluded: [],
+    ready: [],
+  },
+  totals: {
+    bank_transfer: { operatorsCount: 0, estimatedTotal: 0 },
+    cash: { operatorsCount: 0, estimatedTotal: 0 },
+  },
+  actions: {
+    singleStep: { allowed: false, reason: null },
+    submit: { allowed: false, reason: null },
     approve: { allowed: false, reason: null },
     disburse: { allowed: false, reason: null },
   },
@@ -241,6 +326,12 @@ describe("PayRunPage · F3 Armar corte", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Historial/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(copy.summary.steps),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: copy.primary.saveDrafts }),
+    ).toBeInTheDocument();
     const submit = screen.getByRole("button", {
       name: "Enviar 1 pago a autorización",
     });
@@ -265,7 +356,8 @@ describe("PayRunPage · F3 Armar corte", () => {
     });
   });
 
-  it("muestra Armar y pagar solo cuando singleStep está permitido", () => {
+  it("pide confirmación antes de llamar review-and-pay", async () => {
+    const user = userEvent.setup();
     mockPayRun.mockReturnValue({
       data: {
         ...readyRun,
@@ -298,5 +390,60 @@ describe("PayRunPage · F3 Armar corte", () => {
         name: "Enviar 1 pago a autorización",
       }),
     ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Armar y pagar 1 pago" }),
+    );
+
+    expect(mockWrite).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("dialog", { name: copy.reviewAndPayDialog.title }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: copy.reviewAndPayDialog.confirm,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mockWrite).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: "review_and_pay" }),
+      );
+    });
+  });
+
+  it("abre Asignar tarifa directo desde Revisa con el contexto del corte", async () => {
+    const user = userEvent.setup();
+    mockPayRun.mockReturnValue({
+      data: noTariffRun,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    mockSettings.mockReturnValue({
+      data: { paySchedule: null },
+      isLoading: false,
+      isError: false,
+    });
+
+    renderWithProviders(<PayRunPage />, {
+      route: "/finance/operator-payments/runs/weekly?pay_date=2026-12-11",
+      path: PAY_RUN_ROUTE_PATTERN,
+    });
+
+    await user.click(
+      screen.getByRole("button", { name: copy.table.assignTariff }),
+    );
+
+    expect(screen.queryByTestId("pay-run-operator-sheet")).not.toBeInTheDocument();
+    expect(screen.getByTestId("change-tariff-sheet-open")).toBeInTheDocument();
+    expect(screen.getByTestId("pay-run-tariff-context")).toHaveTextContent(
+      copy.directTariff.contextTitle,
+    );
+    expect(
+      screen.getByRole("button", { name: copy.directTariff.submit }),
+    ).toBeInTheDocument();
   });
 });

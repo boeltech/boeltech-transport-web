@@ -18,6 +18,13 @@ export const payRunCopy = {
     payDay: "Día de pago",
     operators: "Operadores",
     total: "Total",
+    payments: (n: number) => (n === 1 ? "1 pago" : `${n} pagos`),
+    gross: "Viajes, sueldo y fijos",
+    reimbursements: "Reembolsos",
+    deductions: "Anticipos y descuentos",
+    toPay: "A pagar",
+    spei: "SPEI",
+    cash: "efectivo",
     toResolve: (n: number) => (n === 1 ? "1 por resolver" : `${n} por resolver`),
     noneToResolve: "todos listos",
     uncalculated: (n: number) => (n === 1 ? "más 1 sin calcular" : `más ${n} sin calcular`),
@@ -32,17 +39,21 @@ export const payRunCopy = {
   },
   groups: {
     attention: "Revisa",
-    attentionHint: "Entran al corte cuando confirmes o corrijas",
+    attentionHint: "entran al corte; confirma o corrige",
     resolveFirst: "Revisar el primero",
     ready: "Entran",
+    readyHint: "sin avisos",
     readyEmpty: "Nadie entra todavía: resuelve los avisos de arriba.",
     excluded: "Quedan fuera",
+    excludedHint: "no se les crea pago en este corte",
     show: "Ver",
     hide: "Ocultar",
     byMethod: (transfer: string, cash: string) => `Transferencia ${transfer} · Efectivo ${cash}`,
   },
   columns: {
     operator: "Operador",
+    outcome: "Qué pasa",
+    action: "Acción",
     periods: "Semanas",
     method: "Cómo se paga",
     amount: "A pagar",
@@ -66,10 +77,12 @@ export const payRunCopy = {
     registerTotal: (total: string) => `Registrar pago · ${total}`,
     working: "Enviando…",
     nothingReady: "Sin operadores listos",
+    saveDrafts: "Guardar como borradores",
   },
   toast: {
     reviewed: "Listos para registrar el pago",
     submitted: "Enviados a autorizar",
+    drafted: "Guardados como borradores",
     partial: (n: number) => (n === 1 ? "1 operador no entró: revisa el motivo" : `${n} operadores no entraron: revisa el motivo`),
     replay: "Ya se habían creado: no se duplicó nada",
     approved: (n: number) => (n === 1 ? "1 pago autorizado" : `${n} pagos autorizados`),
@@ -82,6 +95,54 @@ export const payRunCopy = {
     /** A1-4: «Configurar días de pago» va en «Más» para que el encabezado quepa en un renglón. */
     more: "Más",
     moreSr: "Más acciones de la corrida",
+    subtitle: (payDay: string, rhythm: string) =>
+      `Se pagaba el ${payDay}. Tlamx calculó a todos los ${rhythm}, con sus semanas atrasadas; revisa solo lo que tiene aviso.`,
+  },
+  toolbar: {
+    weekly: "Semanal",
+    biweekly: "Quincenal",
+    monthly: "Mensual",
+    all: "Todos",
+    attention: "Revisa",
+    arrears: "Atrasados",
+    excluded: "Quedan fuera",
+  },
+  table: {
+    remaining: (n: number) => `Ver los ${n} restantes`,
+    hideRemaining: "Ver menos",
+    noWarnings: "Sin avisos",
+    paymentPerPeriod: (n: number, period: string) =>
+      n === 1 ? `1 pago, uno por ${period}` : `${n} pagos, uno por ${period}`,
+    noClabe: "Sin CLABE: se paga en efectivo",
+    outOfCycle: "Pago fuera de ciclo",
+    review: "Revisar",
+    confirmKm: "Confirmar km",
+    confirm: "Confirmar",
+    changeAmount: "Cambiar monto",
+    assignTariff: "Asignar tarifa",
+  },
+  note: {
+    approval: (n: number, period: string) =>
+      `Se crea un pago por operador y ${period}. Según tus reglas de autorización, los ${n} van a «En autorización». Nada se paga todavía.`,
+    singleStep: (period: string) =>
+      `Se crea un pago por operador y ${period}. Quedan autorizados por ti; después registras transferencias y efectivo. Nada se paga todavía.`,
+  },
+  reviewAndPayDialog: {
+    title: "Armar y pagar el corte",
+    creates: (n: number) => (n === 1 ? "Se crea 1 pago." : `Se crean ${n} pagos.`),
+    authorized:
+      "Quedan autorizados por ti; en cada uno se anota «autoaprobado, un solo responsable».",
+    later:
+      "Después registras lo que ya pagaste: transferencias y efectivo por separado.",
+    cancel: "Cancelar",
+    confirm: "Armar y pagar a registrar",
+    failed: "No se pudo armar y pagar el corte",
+  },
+  directTariff: {
+    contextTitle: "En este corte",
+    context: (period: string, trips: number, estimate: string | null) =>
+      `Al guardar, entra al corte con el periodo ${period}: ${trips} ${trips === 1 ? "viaje" : "viajes"}${estimate ? ` y un estimado de ${estimate}` : ""}.`,
+    submit: "Asignar y volver al corte",
   },
   scheduleNotice: {
     text: "Sin día de pago configurado: se usa el último día del periodo.",

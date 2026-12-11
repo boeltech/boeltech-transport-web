@@ -30,6 +30,25 @@ function apiMessageFor(operator: PayRunOperator, code: PayRunWarningCode): strin
   return null;
 }
 
+function primaryReasonCode(operator: PayRunOperator): PayRunWarningCode | null {
+  if (operator.primaryReason) return operator.primaryReason;
+  for (const line of operator.lines) {
+    if (line.primaryReason) return line.primaryReason;
+  }
+  return operator.warnings[0]?.code ?? null;
+}
+
+function amountInMessage(operator: PayRunOperator, code: PayRunWarningCode): string | null {
+  return apiMessageFor(operator, code)?.match(/\$\s?[\d,]+(?:\.\d{2})?/)?.[0] ?? null;
+}
+
+function tariffInMessage(operator: PayRunOperator, code: PayRunWarningCode): string | null {
+  const message = apiMessageFor(operator, code);
+  if (!message) return null;
+  const match = message.match(/(?:tarifa|con)\s+([^.;]+)/i);
+  return match?.[1]?.trim() ?? null;
+}
+
 /** Códigos que explican por qué el operador no entra, en orden y sin repetir. */
 function reasonCodes(operator: PayRunOperator): PayRunWarningCode[] {
   const codes = new Set<PayRunWarningCode>(blockingReasons(operator));
@@ -54,4 +73,60 @@ export function payRunReasonSentences(operator: PayRunOperator): string[] {
 /** La frase principal (fila del grupo). */
 export function payRunReasonSentence(operator: PayRunOperator): string {
   return payRunReasonSentences(operator)[0] ?? "";
+}
+
+/** Badge corto para la tabla de revisión por excepción. */
+export function payRunReasonLabel(operator: PayRunOperator): string {
+  switch (primaryReasonCode(operator)) {
+    case "missing_ack_zero_km":
+    case "zero_km_trips":
+      return "Viaje sin km";
+    case "template_change_in_period":
+    case "template_version_superseded":
+      return "Dos tarifas en la semana";
+    case "open_advance":
+      return "Anticipo abierto";
+    case "deductions_exceed_capacity":
+      return "Descuentos mayores al pago";
+    case "no_payable_template":
+      return "Sin tarifa";
+    default:
+      return payRunReasonSentence(operator) || "Revisar";
+  }
+}
+
+/** Explicación operativa al lado del badge; usa el contrato disponible sin inventar datos. */
+export function payRunReasonExplanation(operator: PayRunOperator): string {
+  const code = primaryReasonCode(operator);
+  switch (code) {
+    case "missing_ack_zero_km":
+    case "zero_km_trips": {
+      const minimum = amountInMessage(operator, code);
+      return minimum
+        ? `se paga el mínimo de ${minimum} si no lo confirmas`
+        : "se aplica el mínimo de la tarifa si no lo confirmas";
+    }
+    case "template_change_in_period":
+    case "template_version_superseded": {
+      const tariff = tariffInMessage(operator, code);
+      return `toda la semana va con ${tariff ?? "la tarifa vigente al cierre"}`;
+    }
+    case "open_advance": {
+      const amount =
+        operator.suggestedAdvanceDeduction > 0
+          ? new Intl.NumberFormat("es-MX", {
+              style: "currency",
+              currency: "MXN",
+              minimumFractionDigits: 2,
+            }).format(operator.suggestedAdvanceDeduction)
+          : amountInMessage(operator, code);
+      return amount ? `se descuentan ${amount}` : "se descuenta el anticipo abierto";
+    }
+    case "deductions_exceed_capacity":
+      return "quedaría en $0.00";
+    case "no_payable_template":
+      return "al asignarle tarifa entra a este corte";
+    default:
+      return payRunReasonSentence(operator);
+  }
 }

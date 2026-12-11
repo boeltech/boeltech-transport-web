@@ -1,4 +1,5 @@
 import { Fragment, useState, type ReactNode, type Ref } from "react";
+import { Link } from "react-router-dom";
 import { Banknote, ChevronDown, ChevronRight, Landmark } from "lucide-react";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
@@ -16,7 +17,11 @@ import {
   payRunTitle,
 } from "../../utils/payRunFormat";
 import type { PayRunStep } from "../../utils/payRunPrimaryAction";
-import { payRunReasonSentence } from "../../utils/payRunReasons";
+import {
+  payRunReasonExplanation,
+  payRunReasonLabel,
+  payRunReasonSentence,
+} from "../../utils/payRunReasons";
 
 const copy = payRunCopy;
 
@@ -422,5 +427,617 @@ export function PayRunExcludedGroup({ operators }: { operators: readonly PayRunO
         </ul>
       ) : null}
     </section>
+  );
+}
+
+// ============================================================================
+// Corte Operate firmado (TB3): resumen, toolbar y una sola tabla agrupada
+// ============================================================================
+
+export type PayRunCutFilter = "all" | "attention" | "arrears" | "excluded";
+
+export function PayRunCutSummary({
+  run,
+  attention,
+  ready,
+}: {
+  run: PayRunDetail;
+  attention: readonly PayRunOperator[];
+  ready: readonly PayRunOperator[];
+}) {
+  const candidates = [...attention, ...ready];
+  const calculable = candidates.filter((operator) =>
+    operator.lines.some((line) => line.estimatedNet !== null),
+  );
+  const payments = calculable.reduce(
+    (total, operator) =>
+      total +
+      operator.lines.filter((line) => line.estimatedNet !== null).length,
+    0,
+  );
+  const grossLines = candidates
+    .flatMap((operator) => operator.lines)
+    .filter(
+      (line): line is PayRunOperator["lines"][number] & {
+        estimatedGross: number;
+      } => line.estimatedGross !== null,
+    );
+  const gross =
+    grossLines.length > 0
+      ? grossLines.reduce((total, line) => total + line.estimatedGross, 0)
+      : null;
+  const deductions = gross === null ? null : gross - run.estimatedTotal;
+
+  return (
+    <section
+      className="overflow-hidden rounded-xl border border-border bg-card shadow-sm"
+      aria-label="Resumen del corte"
+      data-testid="pay-run-cut-summary"
+    >
+      <dl className="grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-5">
+        <CutSummaryCell label={copy.summary.operators}>
+          <strong>{`${calculable.length} de ${run.operatorsCount}`}</strong>
+          <span>{copy.summary.payments(payments)}</span>
+        </CutSummaryCell>
+        <CutSummaryCell label={copy.summary.gross}>
+          <strong className="font-mono tabular-nums">
+            {gross === null ? "—" : formatMxCurrency(gross)}
+          </strong>
+        </CutSummaryCell>
+        <CutSummaryCell label={copy.summary.reimbursements}>
+          <strong className="font-mono tabular-nums">—</strong>
+          <span>Sin desglose en esta corrida</span>
+        </CutSummaryCell>
+        <CutSummaryCell label={copy.summary.deductions}>
+          <strong className="font-mono tabular-nums">
+            {deductions === null
+              ? "—"
+              : deductions > 0
+                ? `-${formatMxCurrency(deductions)}`
+                : formatMxCurrency(Math.abs(deductions))}
+          </strong>
+        </CutSummaryCell>
+        <CutSummaryCell label={copy.summary.toPay} emphasize>
+          <strong className="font-mono text-lg tabular-nums">
+            {formatMxCurrency(run.estimatedTotal)}
+          </strong>
+          <span>
+            {`${copy.summary.spei} ${formatMxCurrency(run.totals.bank_transfer.estimatedTotal)} · ${copy.summary.cash} ${formatMxCurrency(run.totals.cash.estimatedTotal)}`}
+          </span>
+        </CutSummaryCell>
+      </dl>
+    </section>
+  );
+}
+
+function CutSummaryCell({
+  label,
+  children,
+  emphasize = false,
+}: {
+  label: string;
+  children: ReactNode;
+  emphasize?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-0.5 px-4 py-3",
+        emphasize && "xl:items-end xl:text-right",
+      )}
+    >
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="m-0 flex min-w-0 flex-col text-sm [&>span]:text-xs [&>span]:text-muted-foreground">
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+export function PayRunCutToolbar({
+  salaryPeriod,
+  periodLabel,
+  filter,
+  counts,
+  onSalaryPeriodChange,
+  onFilterChange,
+}: {
+  salaryPeriod: PayRunPeriod;
+  periodLabel: string;
+  filter: PayRunCutFilter;
+  counts: {
+    all: number;
+    attention: number;
+    arrears: number;
+    excluded: number;
+  };
+  onSalaryPeriodChange: (period: PayRunPeriod) => void;
+  onFilterChange: (filter: PayRunCutFilter) => void;
+}) {
+  const rhythms: Array<{ value: PayRunPeriod; label: string }> = [
+    { value: "weekly", label: copy.toolbar.weekly },
+    { value: "biweekly", label: copy.toolbar.biweekly },
+    ...(salaryPeriod === "monthly"
+      ? [{ value: "monthly" as const, label: copy.toolbar.monthly }]
+      : []),
+  ];
+  const filters: Array<{ value: PayRunCutFilter; label: string }> = [
+    { value: "all", label: copy.toolbar.all },
+    { value: "attention", label: copy.toolbar.attention },
+    { value: "arrears", label: copy.toolbar.arrears },
+    { value: "excluded", label: copy.toolbar.excluded },
+  ];
+
+  return (
+    <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="inline-flex rounded-lg border border-border bg-card p-0.5"
+          aria-label="Ritmo del corte"
+        >
+          {rhythms.map((rhythm) => (
+            <Button
+              key={rhythm.value}
+              type="button"
+              size="sm"
+              variant={salaryPeriod === rhythm.value ? "secondary" : "ghost"}
+              className="h-7 px-2.5"
+              aria-pressed={salaryPeriod === rhythm.value}
+              onClick={() => onSalaryPeriodChange(rhythm.value)}
+            >
+              {rhythm.label}
+            </Button>
+          ))}
+        </div>
+        <span className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-sm">
+          {periodLabel}
+        </span>
+      </div>
+      <div
+        className="flex max-w-full gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5"
+        aria-label="Filtrar operadores del corte"
+      >
+        {filters.map((item) => (
+          <Button
+            key={item.value}
+            type="button"
+            size="sm"
+            variant={filter === item.value ? "secondary" : "ghost"}
+            className="h-7 shrink-0 px-2.5"
+            aria-pressed={filter === item.value}
+            onClick={() => onFilterChange(item.value)}
+          >
+            {`${item.label} ${counts[item.value]}`}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function PayRunCutTable({
+  attention,
+  ready,
+  excluded,
+  salaryPeriod,
+  filter,
+  outOfCycleHref,
+  onOpen,
+  onAcknowledge,
+  onChangeAmount,
+  onAssignTariff,
+}: {
+  attention: readonly PayRunOperator[];
+  ready: readonly PayRunOperator[];
+  excluded: readonly PayRunOperator[];
+  salaryPeriod: PayRunPeriod;
+  filter: PayRunCutFilter;
+  outOfCycleHref: string;
+  onOpen: (operator: PayRunOperator) => void;
+  onAcknowledge: (operator: PayRunOperator) => void;
+  onChangeAmount: (operator: PayRunOperator) => void;
+  onAssignTariff: (operator: PayRunOperator) => void;
+}) {
+  const [expandedEmployees, setExpandedEmployees] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [showAllReady, setShowAllReady] = useState(false);
+  const visibleAttention =
+    filter === "all" || filter === "attention" ? attention : [];
+  const filteredReady =
+    filter === "all"
+      ? ready
+      : filter === "arrears"
+        ? ready.filter((operator) => operator.arrearsPeriods > 0)
+        : [];
+  const visibleExcluded =
+    filter === "all" || filter === "excluded" ? excluded : [];
+  const readyLimit = 5;
+  const visibleReady = showAllReady
+    ? filteredReady
+    : filteredReady.slice(0, readyLimit);
+  const remaining = filteredReady.length - visibleReady.length;
+
+  const toggleExpanded = (employeeId: string) => {
+    setExpandedEmployees((current) => {
+      const next = new Set(current);
+      if (next.has(employeeId)) next.delete(employeeId);
+      else next.add(employeeId);
+      return next;
+    });
+  };
+
+  return (
+    <section
+      className="overflow-hidden rounded-xl border border-border bg-card shadow-sm"
+      aria-label="Operadores del corte"
+      data-testid="pay-run-cut-table"
+    >
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
+          <thead className="h-9 bg-muted text-xs text-muted-foreground">
+            <tr>
+              <th scope="col" className="px-4 text-left font-medium">
+                {copy.columns.operator}
+              </th>
+              <th scope="col" className="px-4 text-left font-medium">
+                {copy.columns.outcome}
+              </th>
+              <th scope="col" className="px-4 text-right font-medium">
+                {copy.columns.amount}
+              </th>
+              <th scope="col" className="px-4 text-right font-medium">
+                {copy.columns.action}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {visibleAttention.length > 0 ? (
+              <>
+                <GroupHeader
+                  label={copy.groups.attention}
+                  count={visibleAttention.length}
+                  hint={copy.groups.attentionHint}
+                />
+                {visibleAttention.map((operator) => (
+                  <AttentionRow
+                    key={operator.employeeId}
+                    operator={operator}
+                    onOpen={onOpen}
+                    onAcknowledge={onAcknowledge}
+                    onChangeAmount={onChangeAmount}
+                    onAssignTariff={onAssignTariff}
+                  />
+                ))}
+              </>
+            ) : null}
+            {visibleReady.length > 0 ? (
+              <>
+                <GroupHeader
+                  label={copy.groups.ready}
+                  count={filteredReady.length}
+                  hint={copy.groups.readyHint}
+                />
+                {visibleReady.map((operator) => (
+                  <CutReadyRows
+                    key={operator.employeeId}
+                    operator={operator}
+                    salaryPeriod={salaryPeriod}
+                    expanded={expandedEmployees.has(operator.employeeId)}
+                    onToggle={() => toggleExpanded(operator.employeeId)}
+                    onOpen={onOpen}
+                  />
+                ))}
+                {remaining > 0 || showAllReady ? (
+                  <tr className="border-t border-border">
+                    <td colSpan={4} className="px-4 py-2 text-center">
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        onClick={() => setShowAllReady((current) => !current)}
+                      >
+                        {showAllReady
+                          ? copy.table.hideRemaining
+                          : copy.table.remaining(remaining)}
+                      </Button>
+                    </td>
+                  </tr>
+                ) : null}
+              </>
+            ) : null}
+            {visibleExcluded.length > 0 ? (
+              <>
+                <GroupHeader
+                  label={copy.groups.excluded}
+                  count={visibleExcluded.length}
+                  hint={copy.groups.excludedHint}
+                />
+                {visibleExcluded.map((operator) => (
+                  <ExcludedRow
+                    key={operator.employeeId}
+                    operator={operator}
+                    outOfCycleHref={outOfCycleHref}
+                    onAssignTariff={onAssignTariff}
+                  />
+                ))}
+              </>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function GroupHeader({
+  label,
+  count,
+  hint,
+}: {
+  label: string;
+  count: number;
+  hint: string;
+}) {
+  return (
+    <tr className="border-t border-border bg-muted/70">
+      <th colSpan={4} scope="rowgroup" className="px-4 py-2 text-left text-xs">
+        <span className="font-semibold">{`${label} · ${count}`}</span>
+        <span className="font-normal text-muted-foreground">{` — ${hint}`}</span>
+      </th>
+    </tr>
+  );
+}
+
+function OperatorCell({ operator }: { operator: PayRunOperator }) {
+  const trips = new Set(operator.lines.flatMap((line) => line.tripIds)).size;
+  return (
+    <div className="min-w-0">
+      <p className="break-words font-medium">{operator.employeeFullName}</p>
+      <p className="text-xs text-muted-foreground">
+        {`${formatPeriodCount(operator.salaryType === "biweekly" ? "biweekly" : operator.salaryType === "monthly" ? "monthly" : "weekly", operator.lines.length)} · ${copy.panel.trips(trips)}`}
+      </p>
+    </div>
+  );
+}
+
+function AttentionRow({
+  operator,
+  onOpen,
+  onAcknowledge,
+  onChangeAmount,
+  onAssignTariff,
+}: {
+  operator: PayRunOperator;
+  onOpen: (operator: PayRunOperator) => void;
+  onAcknowledge: (operator: PayRunOperator) => void;
+  onChangeAmount: (operator: PayRunOperator) => void;
+  onAssignTariff: (operator: PayRunOperator) => void;
+}) {
+  const reasons = blockingReasons(operator);
+  const ackCodes = ackCodesToConfirm(operator);
+  const noTariff = reasons.includes("no_payable_template");
+  const changeAmount =
+    reasons.includes("open_advance") ||
+    reasons.includes("deductions_exceed_capacity");
+  const zeroKm = reasons.includes("missing_ack_zero_km");
+  const label = payRunReasonLabel(operator);
+
+  return (
+    <tr
+      className="h-12 border-t border-border hover:bg-muted/30"
+      data-testid="pay-run-attention-row"
+    >
+      <td className="px-4 py-2">
+        <OperatorCell operator={operator} />
+      </td>
+      <td className="px-4 py-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge
+            variant={noTariff ? "destructive" : "warning"}
+            tone="soft"
+          >
+            {label}
+          </Badge>
+          <span className="text-xs text-muted-foreground">
+            {payRunReasonExplanation(operator)}
+          </span>
+        </div>
+      </td>
+      <td className="px-4 py-2 text-right">
+        <AmountCell operator={operator} />
+      </td>
+      <td className="px-4 py-2 text-right">
+        {noTariff ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onAssignTariff(operator)}
+          >
+            {copy.table.assignTariff}
+          </Button>
+        ) : ackCodes ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onAcknowledge(operator)}
+          >
+            {zeroKm ? copy.table.confirmKm : copy.table.confirm}
+          </Button>
+        ) : changeAmount ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onChangeAmount(operator)}
+          >
+            {copy.table.changeAmount}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onOpen(operator)}
+          >
+            {copy.table.review}
+          </Button>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function CutReadyRows({
+  operator,
+  salaryPeriod,
+  expanded,
+  onToggle,
+  onOpen,
+}: {
+  operator: PayRunOperator;
+  salaryPeriod: PayRunPeriod;
+  expanded: boolean;
+  onToggle: () => void;
+  onOpen: (operator: PayRunOperator) => void;
+}) {
+  const multi = operator.lines.length > 1;
+  const periodName =
+    salaryPeriod === "weekly"
+      ? "semana"
+      : salaryPeriod === "biweekly"
+        ? "quincena"
+        : "mes";
+  return (
+    <>
+      <tr
+        className="h-12 border-t border-border hover:bg-muted/30"
+        data-testid="pay-run-ready-row"
+      >
+        <td className="px-4 py-2">
+          <div className="flex items-start gap-1">
+            {multi ? (
+              <button
+                type="button"
+                className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={`${expanded ? "Ocultar" : "Mostrar"} periodos de ${operator.employeeFullName}`}
+                aria-expanded={expanded}
+                onClick={onToggle}
+              >
+                {expanded ? (
+                  <ChevronDown aria-hidden className="h-4 w-4" />
+                ) : (
+                  <ChevronRight aria-hidden className="h-4 w-4" />
+                )}
+              </button>
+            ) : (
+              <span aria-hidden className="w-7" />
+            )}
+            <button
+              type="button"
+              className="min-w-0 text-left hover:underline"
+              onClick={() => onOpen(operator)}
+            >
+              <OperatorCell operator={operator} />
+            </button>
+          </div>
+        </td>
+        <td className="px-4 py-2">
+          {operator.arrearsPeriods > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="warning" tone="soft">
+                {formatArrears(salaryPeriod, operator.arrearsPeriods)}
+              </Badge>
+              <span className="text-xs text-muted-foreground">
+                {copy.table.paymentPerPeriod(operator.lines.length, periodName)}
+              </span>
+            </div>
+          ) : operator.suggestedAdvanceDeduction > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="neutral" tone="soft">
+                {copy.advanceDeducted(
+                  formatMxCurrency(operator.suggestedAdvanceDeduction),
+                )}
+              </Badge>
+            </div>
+          ) : operator.paymentMethod === "cash" ? (
+            <span className="text-xs text-muted-foreground">
+              {copy.table.noClabe}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              {copy.table.noWarnings}
+            </span>
+          )}
+        </td>
+        <td className="px-4 py-2 text-right font-mono tabular-nums">
+          {formatMxCurrency(operator.estimatedNet)}
+        </td>
+        <td className="px-4 py-2 text-right text-muted-foreground">—</td>
+      </tr>
+      {multi && expanded
+        ? operator.lines.map((line) => (
+            <tr
+              key={`${operator.employeeId}-${line.periodStart}-${line.periodEnd}`}
+              className="h-9 border-t border-border/70 bg-muted/30 text-xs text-muted-foreground"
+              data-testid="pay-run-period-row"
+            >
+              <td className="px-4 py-2 pl-12">
+                {formatPeriodShort(line.periodStart, line.periodEnd)}
+              </td>
+              <td className="px-4 py-2">
+                {`${copy.panel.trips(line.tripIds.length)} · ${line.isArrears ? "atrasado" : "actual"}`}
+              </td>
+              <td className="px-4 py-2 text-right font-mono tabular-nums">
+                {line.estimatedNet === null
+                  ? copy.uncalculated
+                  : formatMxCurrency(line.estimatedNet)}
+              </td>
+              <td className="px-4 py-2 text-right">—</td>
+            </tr>
+          ))
+        : null}
+    </>
+  );
+}
+
+function ExcludedRow({
+  operator,
+  outOfCycleHref,
+  onAssignTariff,
+}: {
+  operator: PayRunOperator;
+  outOfCycleHref: string;
+  onAssignTariff: (operator: PayRunOperator) => void;
+}) {
+  const noTariff = blockingReasons(operator).includes("no_payable_template");
+  return (
+    <tr className="h-12 border-t border-border" data-testid="pay-run-excluded-row">
+      <td className="px-4 py-2">
+        <OperatorCell operator={operator} />
+      </td>
+      <td className="px-4 py-2 text-xs text-muted-foreground">
+        {payRunReasonSentence(operator)}
+      </td>
+      <td className="px-4 py-2 text-right text-muted-foreground">—</td>
+      <td className="px-4 py-2 text-right">
+        {noTariff ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onAssignTariff(operator)}
+          >
+            {copy.table.assignTariff}
+          </Button>
+        ) : (
+          <Button asChild variant="link" size="sm">
+            <Link to={outOfCycleHref}>{copy.table.outOfCycle}</Link>
+          </Button>
+        )}
+      </td>
+    </tr>
   );
 }

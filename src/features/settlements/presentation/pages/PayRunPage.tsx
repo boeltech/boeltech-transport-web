@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { DetailPageShell } from "@shared/ui/page-shells";
 import { Button } from "@shared/ui/button";
 import { EmptyState } from "@shared/ui/feedback-states";
-import { AlertTriangle, CalendarCog, FilePlus2, MoreHorizontal } from "lucide-react";
+import { AlertTriangle, CalendarCog, MoreHorizontal } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@shared/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,6 +33,7 @@ import { useBatchApproveSettlements } from "../../application/hooks/useSettlemen
 import { useSettlementSettings } from "../../application/hooks/useSettlementSettings";
 import {
   SETTLEMENTS_LIST_PATH,
+  payRunPath,
   settlementCreatePath,
 } from "../../application/settlementsRoutes";
 import type { DriverAdvance } from "../../domain/entities";
@@ -40,19 +50,24 @@ import {
   payRunStages,
 } from "../../domain/payRunGroups";
 import {
-  PayRunAttentionGroup,
-  PayRunExcludedGroup,
-  PayRunReadyGroup,
-  PayRunSummaryCard,
+  PayRunCutSummary,
+  PayRunCutTable,
+  PayRunCutToolbar,
+  type PayRunCutFilter,
 } from "../components/pay-run/PayRunSections";
+import { PayRunChangeTariff } from "../components/pay-run/PayRunChangeTariff";
 import { PayRunOperatorSheet } from "../components/pay-run/PayRunOperatorSheet";
 import { PayRunRegisterSheet } from "../components/pay-run/PayRunRegisterSheet";
 import { PayRunScheduleSheet } from "../components/pay-run/PayRunScheduleSheet";
 import { AdvancePeriodDeductionSheet } from "../components/AdvancePeriodDeductionSheet";
 import { payRunCopy } from "../copy/payRunCopy";
-import { isPayRunPeriod, payRunTitle } from "../utils/payRunFormat";
 import {
-  payRunSteps,
+  formatPayDayLong,
+  formatPeriodShort,
+  isPayRunPeriod,
+  payRunTitle,
+} from "../utils/payRunFormat";
+import {
   resolvePayRunPrimaryAction,
   type PayRunPrimaryAction,
   type PayRunStageCounts,
@@ -72,6 +87,7 @@ export default function PayRunPage() {
 
 function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | "monthly" }) {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const payDate = searchParams.get("pay_date") ?? undefined;
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
@@ -83,8 +99,13 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   const [registerKey, setRegisterKey] = useState(0);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleKey, setScheduleKey] = useState(0);
+  const [cutFilter, setCutFilter] = useState<PayRunCutFilter>("all");
+  const [reviewAndPayOpen, setReviewAndPayOpen] = useState(false);
+  const [reviewAndPayError, setReviewAndPayError] = useState<string | null>(null);
   const [repartirAdvance, setRepartirAdvance] =
     useState<DriverAdvance | null>(null);
+  const [assignTariffOperator, setAssignTariffOperator] =
+    useState<PayRunOperator | null>(null);
   const canConfigure = hasPermission("settlements", "update");
   const canCreate = hasPermission("settlements", "create");
   const [acknowledged, setAcknowledged] = useState<Map<string, PayRunAcknowledgement>>(new Map());
@@ -150,10 +171,42 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     );
   }, [advanceSelections, toWrite]);
   const primary = run && stageCounts ? resolvePayRunPrimaryAction({ actions: run.actions, stages: stageCounts }) : null;
-  const steps = run ? payRunSteps(run.state, run.actions.singleStep.allowed, stageCounts ?? undefined) : [];
   const registerTotal = useMemo(
     () => Math.round((stages?.toRegister ?? []).reduce((sum, operator) => sum + operator.total, 0) * 100) / 100,
     [stages],
+  );
+  const toWriteOperators = useMemo(() => {
+    const employeeIds = new Set(toWrite);
+    return (view?.groups.ready ?? []).filter((operator) =>
+      employeeIds.has(operator.employeeId),
+    );
+  }, [toWrite, view?.groups.ready]);
+  const toWritePaymentCount = useMemo(
+    () =>
+      toWriteOperators.reduce(
+        (total, operator) =>
+          total +
+          operator.lines.filter((line) => line.settlementId === null).length,
+        0,
+      ),
+    [toWriteOperators],
+  );
+  const toWriteTotal = useMemo(
+    () =>
+      Math.round(
+        toWriteOperators.reduce(
+          (total, operator) =>
+            total +
+            operator.lines.reduce(
+              (lineTotal, line) =>
+                lineTotal +
+                (line.settlementId === null ? (line.estimatedNet ?? 0) : 0),
+              0,
+            ),
+          0,
+        ) * 100,
+      ) / 100,
+    [toWriteOperators],
   );
 
   const handleAcknowledge = useCallback((operator: PayRunOperator) => {
@@ -165,6 +218,71 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       return next;
     });
   }, []);
+
+  const writeCut = useCallback(async (
+    mode: "create" | "review_and_pay",
+    submitForApproval: boolean,
+    keepErrorInDialog = false,
+  ) => {
+    if (!run || !view || !stages || toWrite.length === 0) return false;
+    try {
+      const result = await write.mutateAsync({
+        mode,
+        salaryPeriod,
+        idempotencyKey: idempotencyKey.current,
+        payload: {
+          payDate: run.payDate,
+          employeeIds: [...toWrite],
+          submitForApproval,
+          acknowledgements: acknowledgementsFor(
+            view.groups.ready,
+            acknowledged,
+          ),
+          advancesToApply,
+        },
+      });
+      idempotencyKey.current = crypto.randomUUID();
+      setAcknowledged(new Map());
+      setReviewAndPayError(null);
+      toast({
+        title: result.idempotentReplay
+          ? copy.toast.replay
+          : mode === "review_and_pay"
+            ? copy.toast.reviewed
+            : submitForApproval
+              ? copy.toast.submitted
+              : copy.toast.drafted,
+        description:
+          result.omitted.length > 0
+            ? `${copy.toast.partial(result.omitted.length)}: ${result.omitted[0]!.message}`
+            : result.message,
+        variant: result.omitted.length > 0 ? "warning" : "success",
+      });
+      return true;
+    } catch (error) {
+      const description = getErrorMessage(error);
+      if (keepErrorInDialog) {
+        setReviewAndPayError(description);
+      } else {
+        toast({
+          title: payRunTitle(salaryPeriod),
+          description,
+          variant: "destructive",
+        });
+      }
+      return false;
+    }
+  }, [
+    acknowledged,
+    advancesToApply,
+    run,
+    salaryPeriod,
+    stages,
+    toWrite,
+    toast,
+    view,
+    write,
+  ]);
 
   const runPrimary = useCallback(async () => {
     if (!run || !view || !stages || !primary?.enabled) return;
@@ -190,49 +308,34 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       setRegisterOpen(true);
       return;
     }
-    if (primary.kind !== "review_and_pay" && primary.kind !== "submit") return;
-    try {
-      const result = await write.mutateAsync({
-        mode: primary.kind === "review_and_pay" ? "review_and_pay" : "create",
-        salaryPeriod,
-        idempotencyKey: idempotencyKey.current,
-        payload: {
-          payDate: run.payDate,
-          employeeIds: [...toWrite],
-          submitForApproval: true,
-          acknowledgements: acknowledgementsFor(view.groups.ready, acknowledged),
-          advancesToApply,
-        },
-      });
-      idempotencyKey.current = crypto.randomUUID();
-      setAcknowledged(new Map());
-      toast({
-        title: result.idempotentReplay
-          ? copy.toast.replay
-          : primary.kind === "review_and_pay"
-            ? copy.toast.reviewed
-            : copy.toast.submitted,
-        description:
-          result.omitted.length > 0
-            ? `${copy.toast.partial(result.omitted.length)}: ${result.omitted[0]!.message}`
-            : result.message,
-        variant: result.omitted.length > 0 ? "warning" : "success",
-      });
-    } catch (error) {
-      toast({ title: payRunTitle(salaryPeriod), description: getErrorMessage(error), variant: "destructive" });
+    if (primary.kind === "review_and_pay") {
+      setReviewAndPayError(null);
+      setReviewAndPayOpen(true);
+      return;
     }
-  }, [acknowledged, advancesToApply, approve, primary, run, runQuery, salaryPeriod, stages, toWrite, toast, view, write]);
+    if (primary.kind === "submit") {
+      await writeCut("create", true);
+    }
+  }, [
+    approve,
+    primary,
+    run,
+    runQuery,
+    salaryPeriod,
+    stages,
+    toast,
+    view,
+    writeCut,
+  ]);
 
-  // H3: la barra fija aparece cuando el encabezado de «Listos» sale de la vista.
-  const readyHeaderRef = useRef<HTMLElement | null>(null);
-  const [headerVisible, setHeaderVisible] = useState(true);
-  useEffect(() => {
-    const node = readyHeaderRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => setHeaderVisible(entry?.isIntersecting ?? true));
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [view]);
+  const saveDrafts = useCallback(async () => {
+    await writeCut("create", false);
+  }, [writeCut]);
+
+  const confirmReviewAndPay = useCallback(async () => {
+    const saved = await writeCut("review_and_pay", true, true);
+    if (saved) setReviewAndPayOpen(false);
+  }, [writeCut]);
 
   const crumbs = [
     { label: copy.breadcrumbRoot, to: SETTLEMENTS_LIST_PATH },
@@ -259,7 +362,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   const primaryLabel =
     primary && view && stages
       ? primaryText(primary, {
-          toWrite: toWrite.length,
+          toWrite: toWritePaymentCount,
           toApprove: stages.toApprove.length,
           registerTotal,
         })
@@ -286,16 +389,26 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             ? payRunTitle(salaryPeriod, run.currentPeriod)
             : payRunTitle(salaryPeriod),
           crumbs,
+          subtitle: run
+            ? copy.header.subtitle(
+                formatPayDayLong(run.payDate),
+                rhythmPlural(salaryPeriod),
+              )
+            : undefined,
           actions: (
-            <div className="flex flex-nowrap gap-2">
-              {canCreate ? (
-                <Button variant="outline" size="sm" asChild>
-                  <Link to={settlementCreatePath()} data-testid="pay-run-out-of-cycle">
-                    <FilePlus2 aria-hidden className="mr-1.5 h-4 w-4" />
-                    {copy.header.outOfCycle}
-                  </Link>
+            <div className="flex flex-wrap justify-end gap-2">
+              {canCreate && toWrite.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void saveDrafts()}
+                >
+                  {copy.primary.saveDrafts}
                 </Button>
               ) : null}
+              {primaryButton}
               {canConfigure ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -325,15 +438,13 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
         }}
         preStats={
           run && view ? (
-            <PayRunSummaryCard
+            <PayRunCutSummary
               run={run}
-              steps={steps}
-              attentionCount={view.groups.attention.length}
-              uncalculatedCount={view.uncalculatedCount}
+              attention={view.groups.attention}
+              ready={view.groups.ready}
             />
           ) : null
         }
-        className="pb-24"
       >
         {run && view ? (
           <div className="space-y-4">
@@ -361,45 +472,121 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             {run.state === "paid" ? (
               <p className="text-sm text-muted-foreground">{copy.run.paid}</p>
             ) : null}
-            <PayRunAttentionGroup
-              operators={view.groups.attention}
-              onOpen={(operator) => setOpenEmployeeId(operator.employeeId)}
+            {toWritePaymentCount > 0 ? (
+              <p className="border-l border-border pl-3 text-xs text-muted-foreground">
+                {run.actions.singleStep.allowed
+                  ? copy.note.singleStep(periodNoun(salaryPeriod))
+                  : copy.note.approval(
+                      toWritePaymentCount,
+                      periodNoun(salaryPeriod),
+                    )}
+              </p>
+            ) : null}
+            <PayRunCutToolbar
+              salaryPeriod={salaryPeriod}
+              periodLabel={formatPeriodShort(
+                run.currentPeriod.periodStart,
+                run.currentPeriod.periodEnd,
+              )}
+              filter={cutFilter}
+              counts={{
+                all: run.operatorsCount,
+                attention: view.groups.attention.length,
+                arrears: view.groups.ready.filter(
+                  (operator) => operator.arrearsPeriods > 0,
+                ).length,
+                excluded: view.groups.excluded.length,
+              }}
+              onSalaryPeriodChange={(period) =>
+                navigate(payRunPath(period))
+              }
+              onFilterChange={setCutFilter}
             />
-            {view.groups.attention.length === 0 && view.groups.ready.length === 0 ? (
+            {view.groups.attention.length === 0 &&
+            view.groups.ready.length === 0 &&
+            view.groups.excluded.length === 0 ? (
               <p className="rounded-lg border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
                 {copy.run.empty}
               </p>
             ) : (
-              <PayRunReadyGroup
-                operators={view.groups.ready}
+              <PayRunCutTable
+                attention={view.groups.attention}
+                ready={view.groups.ready}
+                excluded={view.groups.excluded}
                 salaryPeriod={salaryPeriod}
-                total={view.readyTotal}
-                byMethod={view.readyByMethod}
-                headerRef={readyHeaderRef}
-                action={primaryButton}
-                onOpen={(operator) => setOpenEmployeeId(operator.employeeId)}
+                filter={cutFilter}
+                outOfCycleHref={settlementCreatePath()}
+                onOpen={(operator) =>
+                  setOpenEmployeeId(operator.employeeId)
+                }
+                onAcknowledge={handleAcknowledge}
+                onChangeAmount={(operator) => {
+                  const selection = advanceSelectionByEmployee.get(
+                    operator.employeeId,
+                  );
+                  if (selection && !selection.canApply) {
+                    setRepartirAdvance(selection.advance);
+                    return;
+                  }
+                  setOpenEmployeeId(operator.employeeId);
+                }}
+                onAssignTariff={setAssignTariffOperator}
               />
             )}
-            <PayRunExcludedGroup operators={view.groups.excluded} />
-          </div>
-        ) : null}
-        {/* A1-2: barra dentro de la columna de contenido (sticky), no fija sobre el menú lateral. */}
-        {view && primaryButton && !headerVisible ? (
-          <div
-            className="sticky bottom-0 z-20 -mx-4 mt-4 border-t border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:-mx-6 sm:px-6"
-            data-testid="pay-run-action-bar"
-          >
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="text-sm">
-                <span className="font-semibold">{`${view.groups.ready.length} listos · `}</span>
-                <span className="font-mono font-semibold tabular-nums">{formatMxCurrency(view.readyTotal)}</span>
-              </span>
-              <div className="ml-auto">{primaryButton}</div>
-            </div>
           </div>
         ) : null}
       </DetailPageShell>
 
+      {run ? (
+        <Dialog
+          open={reviewAndPayOpen}
+          onOpenChange={(open) => {
+            if (!write.isPending) {
+              setReviewAndPayOpen(open);
+              if (!open) setReviewAndPayError(null);
+            }
+          }}
+        >
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>{copy.reviewAndPayDialog.title}</DialogTitle>
+              <DialogDescription>
+                {`${periodLabel(salaryPeriod)} ${formatPeriodShort(run.currentPeriod.periodStart, run.currentPeriod.periodEnd)} · ${toWriteOperators.length} ${toWriteOperators.length === 1 ? "operador" : "operadores"} · ${copy.summary.payments(toWritePaymentCount)} · ${formatMxCurrency(toWriteTotal)}`}
+              </DialogDescription>
+            </DialogHeader>
+            <ul className="list-disc space-y-1.5 pl-5 text-sm">
+              <li>{copy.reviewAndPayDialog.creates(toWritePaymentCount)}</li>
+              <li>{copy.reviewAndPayDialog.authorized}</li>
+              <li>{copy.reviewAndPayDialog.later}</li>
+            </ul>
+            {reviewAndPayError ? (
+              <Alert variant="destructive">
+                <AlertTitle>{copy.reviewAndPayDialog.failed}</AlertTitle>
+                <AlertDescription>{reviewAndPayError}</AlertDescription>
+              </Alert>
+            ) : null}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={write.isPending}
+                onClick={() => setReviewAndPayOpen(false)}
+              >
+                {copy.reviewAndPayDialog.cancel}
+              </Button>
+              <Button
+                type="button"
+                disabled={write.isPending}
+                onClick={() => void confirmReviewAndPay()}
+              >
+                {write.isPending
+                  ? copy.primary.working
+                  : copy.reviewAndPayDialog.confirm}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
 
       {run && stages ? (
         <PayRunRegisterSheet
@@ -451,6 +638,21 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           }}
         />
       ) : null}
+      {run && assignTariffOperator ? (
+        <PayRunChangeTariff
+          employeeId={assignTariffOperator.employeeId}
+          employeeName={assignTariffOperator.employeeFullName}
+          mode="assign"
+          variant="sheet"
+          currentPeriod={run.currentPeriod}
+          lines={assignTariffOperator.lines}
+          onCancel={() => setAssignTariffOperator(null)}
+          onDone={() => {
+            setAssignTariffOperator(null);
+            void runQuery.refetch();
+          }}
+        />
+      ) : null}
       <AdvancePeriodDeductionSheet
         advance={repartirAdvance}
         open={Boolean(repartirAdvance)}
@@ -460,6 +662,24 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       />
     </TooltipProvider>
   );
+}
+
+function periodNoun(period: "weekly" | "biweekly" | "monthly"): string {
+  if (period === "weekly") return "semana";
+  if (period === "biweekly") return "quincena";
+  return "mes";
+}
+
+function periodLabel(period: "weekly" | "biweekly" | "monthly"): string {
+  if (period === "weekly") return "Semana";
+  if (period === "biweekly") return "Quincena";
+  return "Mes";
+}
+
+function rhythmPlural(period: "weekly" | "biweekly" | "monthly"): string {
+  if (period === "weekly") return "semanales";
+  if (period === "biweekly") return "quincenales";
+  return "mensuales";
 }
 
 function primaryText(

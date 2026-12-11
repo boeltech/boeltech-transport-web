@@ -3,6 +3,7 @@ import {
   formatArrears,
   formatDaysToPay,
   formatPayDay,
+  formatPayDayLong,
   formatPeriodShort,
   isPayRunPeriod,
 } from "./payRunFormat";
@@ -14,6 +15,7 @@ const denied = (reason: string) => ({ allowed: false, reason });
 describe("payRunFormat (F6)", () => {
   it("día de pago y rangos cortos en es-MX", () => {
     expect(formatPayDay("2026-12-11")).toBe("Vie 11 dic");
+    expect(formatPayDayLong("2026-12-11")).toBe("viernes 11 dic");
     expect(formatPeriodShort("2026-11-16", "2026-11-22")).toBe("16 – 22 nov");
     expect(formatPeriodShort("2026-11-30", "2026-12-06")).toBe("30 nov – 6 dic");
     expect(formatPeriodShort("2026-12-28", "2027-01-03")).toBe("28 dic 2026 – 3 ene 2027");

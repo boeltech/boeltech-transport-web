@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { PayRunLine, PayRunOperator } from "../../domain/payRun";
-import { payRunReasonSentence, payRunReasonSentences } from "./payRunReasons";
+import {
+  payRunReasonExplanation,
+  payRunReasonLabel,
+  payRunReasonSentence,
+  payRunReasonSentences,
+} from "./payRunReasons";
 
 const baseLine: PayRunLine = {
   periodStart: "2026-11-30",
@@ -64,5 +69,34 @@ describe("payRunReasons (V4 R6)", () => {
       warnings: [{ code: "too_many_pending_periods", message: "Demasiados periodos" }],
     });
     expect(payRunReasonSentence(other)).toBe("Demasiados periodos");
+  });
+
+  it("da badge y explicación operativa para la fila Revisa", () => {
+    const zeroKm = operator(
+      [
+        {
+          primaryReason: "missing_ack_zero_km",
+          warnings: [
+            {
+              code: "missing_ack_zero_km",
+              message: "Se aplica el mínimo de $1,500.00",
+            },
+          ],
+        },
+      ],
+      { primaryReason: "missing_ack_zero_km" },
+    );
+    expect(payRunReasonLabel(zeroKm)).toBe("Viaje sin km");
+    expect(payRunReasonExplanation(zeroKm)).toBe(
+      "se paga el mínimo de $1,500.00 si no lo confirmas",
+    );
+
+    const noTariff = operator([], {
+      primaryReason: "no_payable_template",
+    });
+    expect(payRunReasonLabel(noTariff)).toBe("Sin tarifa");
+    expect(payRunReasonExplanation(noTariff)).toBe(
+      "al asignarle tarifa entra a este corte",
+    );
   });
 });

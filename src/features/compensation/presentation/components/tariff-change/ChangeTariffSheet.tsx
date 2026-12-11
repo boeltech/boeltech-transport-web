@@ -161,6 +161,8 @@ export function ChangeTariffSheet({
   initialTemplateId,
   mode = "change",
   variant = "sheet",
+  contextBlock,
+  confirmLabel,
   onDone,
 }: {
   open: boolean;
@@ -172,6 +174,10 @@ export function ChangeTariffSheet({
   initialTemplateId?: string;
   mode?: ChangeTariffMode;
   variant?: "sheet" | "panel";
+  /** Contexto de la superficie que abrió el Sheet (p. ej. efecto en un corte). */
+  contextBlock?: ReactNode;
+  /** Copy de retorno cuando el Sheet forma parte de un job mayor. */
+  confirmLabel?: string;
   onDone?: () => void;
 }) {
   const { toast } = useToast();
@@ -612,6 +618,7 @@ export function ChangeTariffSheet({
     if (pending) {
       return cancelScheduled.isPending ? copy.replacingScheduled : copy.saving;
     }
+    if (confirmLabel) return confirmLabel;
     if (isAssign) return copy.saveAssign(Math.max(willChange, 1));
     if (isMass) return copy.save(Math.max(willChange, 1));
     if (fromDate) return copy.saveFrom(formatTariffDay(fromDate));
@@ -1159,6 +1166,7 @@ export function ChangeTariffSheet({
       {fromControls}
 
       {whatHappens}
+      {contextBlock}
 
       {templateId && isMass ? (
         <div className="space-y-4" aria-busy={previewsLoading} data-testid="change-tariff-mass-groups">
