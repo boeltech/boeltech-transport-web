@@ -42,6 +42,7 @@ import {
   useBatchApproveSettlements,
   useBatchRejectSettlements,
   useOperatorPaymentReadiness,
+  usePayRun,
   usePayRunHistory,
   usePayRuns,
   useSettlements,
@@ -450,6 +451,44 @@ export function SettlementsListPage() {
     }
     return map;
   }, [operatorsData?.data]);
+
+  /** Corrida del periodo cerrado (o la primera) para `clabe_last4` en Registrar. */
+  const registerPayRunSummary = useMemo(() => {
+    const payRuns = payRunsQuery.data ?? [];
+    if (closedPeriod) {
+      return (
+        findPayRunForPeriod(
+          payRuns,
+          closedPeriod.periodStart,
+          closedPeriod.periodEnd,
+        ) ??
+        payRuns[0] ??
+        null
+      );
+    }
+    return payRuns[0] ?? null;
+  }, [closedPeriod, payRunsQuery.data]);
+
+  const registerPayRunDetailQuery = usePayRun(
+    selectionEnabled || registerSheetOpen
+      ? (registerPayRunSummary?.salaryPeriod ?? null)
+      : null,
+    registerPayRunSummary?.payDate,
+  );
+
+  /** TB5-P3-4 · SPEI · últimos 4 desde PayRunOperator.clabe_last4. */
+  const clabeLastFourByEmployeeId = useMemo(() => {
+    const map = new Map<string, string>();
+    const groups = registerPayRunDetailQuery.data?.groups;
+    if (!groups) return map;
+    for (const operators of Object.values(groups)) {
+      for (const operator of operators ?? []) {
+        const last4 = operator.clabeLast4?.trim();
+        if (last4) map.set(operator.employeeId, last4.slice(-4));
+      }
+    }
+    return map;
+  }, [registerPayRunDetailQuery.data?.groups]);
 
   const selectedSettlements = useMemo(
     () => pipelineSettlements.filter((s) => selectedIds.has(s.id)),
@@ -1373,6 +1412,7 @@ export function SettlementsListPage() {
           }}
           settlements={registerEligible}
           hasClabeByEmployeeId={hasClabeByEmployeeId}
+          clabeLastFourByEmployeeId={clabeLastFourByEmployeeId}
           payDate={closedPeriod?.payDate ?? null}
           currentUserId={user?.id}
           onSuccess={() => {

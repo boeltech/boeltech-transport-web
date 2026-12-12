@@ -443,7 +443,7 @@ export const settlementsCopy = {
       disbursedAtLabel: "Fecha de pago",
       operators: (n: number) => (n === 1 ? "1 operador" : `${n} operadores`),
       weeks: (n: number) => (n === 1 ? "1 semana" : `${n} semanas`),
-      speiMask: (lastFour: string) => `SPEI ·· ${lastFour}`,
+      speiMask: (lastFour: string) => `SPEI · ${lastFour}`,
       speiPlain: "SPEI",
       noClabe: "sin CLABE",
       multiWeekHint:

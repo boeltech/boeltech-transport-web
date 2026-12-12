@@ -73,6 +73,11 @@ export interface PayRunOperator extends PayRunTemplateSnapshot {
   readonly suggestedAdvanceDeduction: number;
   readonly warnings: readonly PayRunWarning[];
   readonly primaryReason: PayRunWarningCode | null;
+  /**
+   * TB5-P3-4 · últimos 4 de CLABE (`clabe_last4`). `null` sin CLABE;
+   * `undefined` = API aún no envía el campo. HB-T5: nunca la CLABE completa.
+   */
+  readonly clabeLast4?: string | null;
 }
 
 export interface PayRunActionCheck {

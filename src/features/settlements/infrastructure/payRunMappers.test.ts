@@ -71,6 +71,7 @@ describe("payRunMappers (F6)", () => {
     expect(run.groups.ready[0]!.lines.map((l) => l.estimatedNet)).toEqual([5120, 5420, 6180]);
     expect(run.groups.ready[0]!.arrearsPeriods).toBe(2);
     expect(run.groups.ready[0]!.templateName).toBeNull();
+    expect(run.groups.ready[0]!.clabeLast4).toBeUndefined();
     expect(run.groups.ready[0]!.lines[0]).toMatchObject({
       templateName: null,
       templateVersion: null,
@@ -79,6 +80,64 @@ describe("payRunMappers (F6)", () => {
     });
     expect(run.totals.cash).toEqual({ operatorsCount: 0, estimatedTotal: 0 });
     expect(run.actions.singleStep).toEqual({ allowed: false, reason: "counterpart_available" });
+  });
+
+  it("TB5-P3-4: mapea clabe_last4 aditivo (string / null)", () => {
+    const withClabe = mapPayRunDetail({
+      salary_period: "weekly",
+      pay_date: "2026-12-11",
+      pay_date_source: "configured",
+      current_period: { period_start: "2026-11-30", period_end: "2026-12-06" },
+      days_to_pay: 0,
+      operators_count: 2,
+      attention_count: 0,
+      estimated_total: 1000,
+      state: "to_review",
+      next_pay_date: "2026-12-18",
+      groups: {
+        ready: [
+          {
+            employee_id: "emp-1",
+            employee_full_name: "Ana",
+            employment_type: "employee",
+            salary_type: "weekly",
+            payment_method: "bank_transfer",
+            group: "ready",
+            arrears_periods: 0,
+            estimated_net: 500,
+            suggested_advance_deduction: 0,
+            warnings: [],
+            primary_reason: null,
+            clabe_last4: "4321",
+            lines: [],
+          },
+          {
+            employee_id: "emp-2",
+            employee_full_name: "Beto",
+            employment_type: "employee",
+            salary_type: "weekly",
+            payment_method: "cash",
+            group: "ready",
+            arrears_periods: 0,
+            estimated_net: 500,
+            suggested_advance_deduction: 0,
+            warnings: [],
+            primary_reason: null,
+            clabe_last4: null,
+            lines: [],
+          },
+        ],
+      },
+      totals: {},
+      actions: {
+        single_step: { allowed: false, reason: null },
+        submit: { allowed: true, reason: null },
+        approve: { allowed: false, reason: null },
+        disburse: { allowed: true, reason: null },
+      },
+    });
+    expect(withClabe.groups.ready[0]!.clabeLast4).toBe("4321");
+    expect(withClabe.groups.ready[1]!.clabeLast4).toBeNull();
   });
 
   it("TB3R2-P3-5: mapea template_name / previous_template_* en operador y línea", () => {

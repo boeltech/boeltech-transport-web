@@ -69,6 +69,8 @@ export interface ApiPayRunOperatorRaw extends ApiPayRunTemplateRaw {
   suggested_advance_deduction: number | string;
   warnings: ApiWarningRaw[] | null;
   primary_reason: string | null;
+  /** Aditivo TB5-P3-4 · HB-T5. */
+  clabe_last4?: string | null;
 }
 
 export interface ApiPayRunSummaryRaw {
@@ -206,6 +208,14 @@ export function mapPayRunOperator(raw: ApiPayRunOperatorRaw): PayRunOperator {
     suggestedAdvanceDeduction: toNumber(raw.suggested_advance_deduction),
     warnings: mapRunWarnings(raw.warnings),
     primaryReason: (raw.primary_reason as PayRunWarningCode | null) ?? null,
+    ...(raw.clabe_last4 !== undefined
+      ? {
+          clabeLast4:
+            raw.clabe_last4 === null || String(raw.clabe_last4).trim() === ""
+              ? null
+              : String(raw.clabe_last4).trim().slice(-4),
+        }
+      : {}),
     ...mapTemplateSnapshot(raw),
   };
 }
