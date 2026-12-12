@@ -66,27 +66,31 @@ type TemplateListStatusQuery = Pick<
   "groupBy" | "scope" | "status" | "inactiveReason"
 >;
 
-/** Filtro → parámetros del API. Siempre agrupa por familia; «Todos» no manda `status` ni `scope`. */
+/**
+ * Filtro → parámetros del API.
+ * Tar-Lista es plano (una fila por versión): no manda `group_by=family`, para que
+ * «Todas» muestre v1 reemplazada y v3 borrador como filas propias (TB5-P3-1).
+ */
 export function templateListStatusFilterToQuery(
   filter: TemplateListStatusFilter,
 ): TemplateListStatusQuery {
   switch (filter) {
     case "current":
-      return { groupBy: "family", scope: "current" };
+      return { scope: "current" };
     case "active":
-      return { groupBy: "family", status: "active" };
+      return { status: "active" };
     case "draft":
-      return { groupBy: "family", status: "draft" };
+      return { status: "draft" };
     case "without_operators":
-      return { groupBy: "family", scope: "without_operators" };
+      return { scope: "without_operators" };
     case "superseded":
-      return { groupBy: "family", status: "inactive", inactiveReason: "superseded" };
+      return { status: "inactive", inactiveReason: "superseded" };
     case "deactivated":
-      return { groupBy: "family", status: "inactive", inactiveReason: "manual" };
+      return { status: "inactive", inactiveReason: "manual" };
     case "inactive":
-      return { groupBy: "family", status: "inactive" };
+      return { status: "inactive" };
     case "all":
-      return { groupBy: "family" };
+      return {};
   }
 }
 

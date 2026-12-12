@@ -88,8 +88,9 @@ export const compensationCopy = {
     columns: {
       name: "Tarifa",
       status: "Estado",
-      summary: "Así paga",
-      operators: "Operadores",
+      summary: "Cómo paga",
+      operators: "La usan",
+      payments: "Pagos",
       actions: "Acciones",
     },
     tabs: {

@@ -298,6 +298,22 @@ function buildColumns(
       accessor: (template) => <TemplateOperatorsCount template={template} />,
     },
     {
+      id: "payments",
+      header: copy.columns.payments,
+      kind: "number",
+      accessor: (template) => {
+        const count = template.settlementsCount;
+        if (count === undefined) {
+          return <span className="text-muted-foreground">—</span>;
+        }
+        return (
+          <span className="tabular-nums" data-testid="template-payments-count">
+            {count}
+          </span>
+        );
+      },
+    },
+    {
       id: "actions",
       header: "",
       kind: "actions",

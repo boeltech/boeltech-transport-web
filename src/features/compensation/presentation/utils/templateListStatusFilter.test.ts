@@ -33,15 +33,15 @@ describe("templateListStatusFilter (TEC-B F5 · Tar-Lista)", () => {
   });
 
   it.each([
-    ["current", { groupBy: "family", scope: "current" }],
-    ["active", { groupBy: "family", status: "active" }],
-    ["draft", { groupBy: "family", status: "draft" }],
-    ["without_operators", { groupBy: "family", scope: "without_operators" }],
-    ["superseded", { groupBy: "family", status: "inactive", inactiveReason: "superseded" }],
-    ["deactivated", { groupBy: "family", status: "inactive", inactiveReason: "manual" }],
-    ["inactive", { groupBy: "family", status: "inactive" }],
-    ["all", { groupBy: "family" }],
-  ] as const)("%s → parámetros del API", (filter, expected) => {
+    ["current", { scope: "current" }],
+    ["active", { status: "active" }],
+    ["draft", { status: "draft" }],
+    ["without_operators", { scope: "without_operators" }],
+    ["superseded", { status: "inactive", inactiveReason: "superseded" }],
+    ["deactivated", { status: "inactive", inactiveReason: "manual" }],
+    ["inactive", { status: "inactive" }],
+    ["all", {}],
+  ] as const)("%s → parámetros del API (plano, sin group_by)", (filter, expected) => {
     expect(templateListStatusFilterToQuery(filter)).toEqual(expected);
   });
 

@@ -14,7 +14,9 @@ import {
   useCompensationTemplate,
   useCompensationTemplates,
   useCorridorBranchNameMap,
+  useTariffListSegmentCounts,
   useTariffListTabCounts,
+  segmentCountLabel,
 } from "../../application/hooks";
 import {
   compensationTemplateBuildPath,
@@ -140,6 +142,7 @@ export function CompensationTemplateListPage() {
     });
 
   const { tariffsCount, routesCount } = useTariffListTabCounts();
+  const segmentCounts = useTariffListSegmentCounts(searchTerm || undefined);
 
   const templates = useMemo(() => data?.data ?? [], [data?.data]);
   const showLoadError = isError && !isLoading;
@@ -148,7 +151,7 @@ export function CompensationTemplateListPage() {
   const isCurrentEmpty =
     statusFilter === "current" && !searchTerm && data !== undefined && templates.length === 0;
   const { data: anyTemplatesData, isLoading: isAnyTemplatesLoading } = useCompensationTemplates(
-    { groupBy: "family", page: 1, pageSize: 1 },
+    { page: 1, pageSize: 1 },
     { enabled: isCurrentEmpty },
   );
   const showCurrentEmpty = isCurrentEmpty && (anyTemplatesData?.pagination.total ?? 0) > 0;
@@ -490,6 +493,10 @@ export function CompensationTemplateListPage() {
             >
               {TEMPLATE_LIST_STATUS_SEGMENTS.map((option) => {
                 const selected = statusFilter === option;
+                const label = segmentCountLabel(
+                  templateListStatusFilterLabel(option),
+                  segmentCounts[option],
+                );
                 return (
                   <Button
                     key={option}
@@ -505,7 +512,7 @@ export function CompensationTemplateListPage() {
                     )}
                     onClick={() => setStatusFilter(option)}
                   >
-                    {templateListStatusFilterLabel(option)}
+                    {label}
                   </Button>
                 );
               })}
@@ -533,17 +540,25 @@ export function CompensationTemplateListPage() {
         }}
         renderTable={() =>
           showLoadError ? null : (
-            <CompensationTemplatesTable
-              templates={templates}
-              isLoading={isLoading}
-              pendingEmployeeId={pendingEmployeeId || undefined}
-              branchNameMap={branchNameMap}
-              layout={isDesktop ? "table" : "cards"}
-              expandedFamilyIds={expandedFamilyIds}
-              onFamilyExpandedChange={setFamilyExpanded}
-              onOpenOperators={openOperators}
-              onDeleted={handleDeleted}
-            />
+            <div className="space-y-2">
+              <CompensationTemplatesTable
+                templates={templates}
+                isLoading={isLoading}
+                pendingEmployeeId={pendingEmployeeId || undefined}
+                branchNameMap={branchNameMap}
+                layout={isDesktop ? "table" : "cards"}
+                expandedFamilyIds={expandedFamilyIds}
+                onFamilyExpandedChange={setFamilyExpanded}
+                onOpenOperators={openOperators}
+                onDeleted={handleDeleted}
+              />
+              <p
+                className="px-1 text-xs italic text-muted-foreground"
+                data-testid="tariff-list-en-uso-hint"
+              >
+                {copy.filters.enUsoHint}
+              </p>
+            </div>
           )
         }
       />
