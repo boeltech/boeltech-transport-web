@@ -43,6 +43,14 @@ vi.mock("../../application/hooks", async (importOriginal) => {
       mutateAsync: vi.fn(),
       isPending: false,
     }),
+    usePreviewCompensationTemplateVersion: () => ({
+      mutate: vi.fn(),
+      reset: vi.fn(),
+      data: undefined,
+      isPending: false,
+      isError: false,
+      error: null,
+    }),
     useTemplateVersions: (...args: unknown[]) => mockUseTemplateVersions(...args),
     useTemplateActivity: () => ({
       data: { data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } },
@@ -59,6 +67,7 @@ vi.mock("../../application/hooks", async (importOriginal) => {
             templateId: "tpl-1",
             isActive: true,
             effectiveFrom: "2026-08-01",
+            effectiveTo: null,
           },
         ],
       },
@@ -139,6 +148,10 @@ function renderPage(initialPath = "/finance/operator-payments/tariffs/tpl-1/buil
       {
         path: "/finance/operator-payments/tariffs",
         element: <div>Lista de esquemas</div>,
+      },
+      {
+        path: "/finance/operator-payments/tariffs/:id",
+        element: <div>Ficha de tarifa</div>,
       },
       {
         path: "/finance/operator-payments/new",
@@ -295,16 +308,16 @@ describe("CompensationSchemeBuilderPage", () => {
     });
   });
 
-  it("descarta sin confirmar cuando no hay cambios", async () => {
+  it("descarta sin confirmar cuando no hay cambios → ficha (F6)", async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.click(screen.getByRole("button", { name: "Descartar" }));
 
-    expect(await screen.findByText("Lista de esquemas")).toBeInTheDocument();
+    expect(await screen.findByText("Ficha de tarifa")).toBeInTheDocument();
   });
 
-  it("H-15: con cambios, Descartar abre UnsavedChangesDialog; Seguir editando permanece y Salir navega", async () => {
+  it("H-15: con cambios, Descartar abre UnsavedChangesDialog; Seguir editando permanece y Salir va a ficha", async () => {
     const user = userEvent.setup();
     renderPage();
 
@@ -325,7 +338,7 @@ describe("CompensationSchemeBuilderPage", () => {
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
     expect(screen.getByLabelText("Nombre")).toHaveValue("Operador foráneo v2");
-    expect(screen.queryByText("Lista de esquemas")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ficha de tarifa")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Descartar" }));
     await user.click(
@@ -336,7 +349,7 @@ describe("CompensationSchemeBuilderPage", () => {
       ).getByRole("button", { name: UNSAVED_CHANGES_COPY.confirmLabel }),
     );
 
-    expect(await screen.findByText("Lista de esquemas")).toBeInTheDocument();
+    expect(await screen.findByText("Ficha de tarifa")).toBeInTheDocument();
   });
 
   it("H-15: footer con un solo primary — Guardar sólido y Activar outline deshabilitado en borrador incompleto", () => {
@@ -372,6 +385,98 @@ describe("CompensationSchemeBuilderPage", () => {
     renderPage();
 
     expect(screen.getByText("Tarifa no encontrada")).toBeInTheDocument();
+  });
+
+  it("F6: borrador v3 muestra subtítulo de reemplazo con operadores de la activa", () => {
+    mockUseCompensationTemplate.mockReturnValue({
+      data: {
+        ...template,
+        id: "tpl-v3",
+        status: "draft",
+        isActive: false,
+        version: 3,
+        activeAssignmentsCount: 0,
+      },
+      isLoading: false,
+      isError: false,
+    });
+    mockUseTemplateVersions.mockReturnValue({
+      data: [
+        { ...template, id: "tpl-v2", version: 2, activeAssignmentsCount: 18 },
+        {
+          ...template,
+          id: "tpl-v3",
+          status: "draft",
+          isActive: false,
+          version: 3,
+          activeAssignmentsCount: 0,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    });
+
+    renderPage("/finance/operator-payments/tariffs/tpl-v3/build");
+
+    expect(
+      screen.getByText("Reemplazará a la v2 (18 en uso). Nadie se cambia solo."),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("builder-week-compare")).toBeInTheDocument();
+  });
+
+  it("F6: Probar abre Sheet (no navega a armar pago)", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(
+      screen.getByRole("button", { name: /Probar con un operador real/i }),
+    );
+
+    expect(screen.getByTestId("builder-try-operator-sheet")).toBeInTheDocument();
+    expect(screen.queryByText("Armar pago")).not.toBeInTheDocument();
+  });
+
+  it("F6: Activar usa el diálogo de ficha con Pasarlos", async () => {
+    const user = userEvent.setup();
+    mockUseCompensationTemplate.mockReturnValue({
+      data: {
+        ...template,
+        id: "tpl-v3",
+        status: "draft",
+        isActive: false,
+        version: 3,
+        rules: template.rules,
+        corridorIds: ["cor-1"],
+      },
+      isLoading: false,
+      isError: false,
+    });
+    mockUseTemplateVersions.mockReturnValue({
+      data: [
+        { ...template, id: "tpl-v2", version: 2, activeAssignmentsCount: 2 },
+        {
+          ...template,
+          id: "tpl-v3",
+          status: "draft",
+          isActive: false,
+          version: 3,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    });
+
+    renderPage("/finance/operator-payments/tariffs/tpl-v3/build");
+
+    const activate = screen.getByRole("button", {
+      name: compensationCopy.templateActions.activate,
+    });
+    expect(activate).toBeEnabled();
+    await user.click(activate);
+
+    expect(screen.getByTestId("tariff-activate-dialog")).toBeInTheDocument();
+    expect(screen.getByText(/Pasarlos a la v3/i)).toBeInTheDocument();
+    expect(screen.getByText(/Solo activar/i)).toBeInTheDocument();
   });
 });
 
@@ -435,7 +540,7 @@ describe("CompensationSchemeBuilderPage — versiones reemplazadas y desactivada
     ).toBeInTheDocument();
     expect(screen.queryByText(builderCopy.lockedBannerTitle)).not.toBeInTheDocument();
     expect(screen.getAllByText("Reemplazada").length).toBeGreaterThan(0);
-    expect(mockUseTemplateVersions).toHaveBeenCalledWith("tpl-v2", true);
+    expect(mockUseTemplateVersions).toHaveBeenCalledWith("tpl-v2", true); // family versions always on F6
 
     const openV1 = within(banner).getByRole("link", { name: "Abrir versión 1" });
     expect(openV1).toHaveAttribute("href", "/finance/operator-payments/tariffs/tpl-v1/build");
@@ -476,7 +581,7 @@ describe("CompensationSchemeBuilderPage — versiones reemplazadas y desactivada
     ).toBeInTheDocument();
   });
 
-  it("criterio 6: sin versión activa — «Ninguna versión…» y solo «Crear nueva versión»", () => {
+  it("criterio 6: sin versión activa — «Ninguna versión…» y «Crear nueva versión» (+ volver a ficha F6)", () => {
     mockUseTemplateVersions.mockReturnValue({
       data: [superseded],
       isLoading: false,
@@ -488,38 +593,84 @@ describe("CompensationSchemeBuilderPage — versiones reemplazadas y desactivada
     expect(
       within(banner).getByText("Ninguna versión de esta tarifa está activa hoy."),
     ).toBeInTheDocument();
-    expect(within(banner).queryByRole("link")).not.toBeInTheDocument();
-    expect(within(banner).getAllByRole("button")).toHaveLength(1);
+    expect(
+      within(banner).queryByRole("link", { name: /Abrir versión/i }),
+    ).not.toBeInTheDocument();
     expect(
       within(banner).getByRole("button", { name: builderCopy.lockedBannerAction }),
     ).toBeInTheDocument();
+    expect(
+      within(banner).getByRole("link", { name: builderCopy.backToFicha }),
+    ).toBeInTheDocument();
   });
 
-  it("cargando versiones: sin frase de versión activa y solo «Crear nueva versión»", () => {
+  it("cargando versiones: sin frase de versión activa y «Crear nueva versión»", () => {
     mockUseTemplateVersions.mockReturnValue({ data: undefined, isLoading: true, isError: false });
     renderPage("/finance/operator-payments/tariffs/tpl-v2/build");
 
     const banner = screen.getByTestId("builder-superseded-banner");
     expect(within(banner).queryByText(/versión activa hoy|Ninguna versión/)).not.toBeInTheDocument();
-    expect(within(banner).queryByRole("link")).not.toBeInTheDocument();
-    expect(within(banner).getAllByRole("button")).toHaveLength(1);
+    expect(
+      within(banner).queryByRole("link", { name: /Abrir versión/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(banner).getByRole("button", { name: builderCopy.lockedBannerAction }),
+    ).toBeInTheDocument();
   });
 
   it.each([
     ["locked_reason ausente (API anterior)", {}],
     ["used_in_settlements", { lockedReason: "used_in_settlements" as const }],
-  ])("criterio 7: bloqueada con %s conserva el aviso actual palabra por palabra", (_label, extra) => {
-    templatesById({ "tpl-1": { ...template, lockedForEdit: true, ...extra } });
+  ])("criterio 7 / F6: bloqueada con %s muestra aviso Bld-Bloqueada", (_label, extra) => {
+    templatesById({
+      "tpl-1": { ...template, lockedForEdit: true, settlementsCount: 23, ...extra },
+    });
     renderPage();
 
-    expect(screen.getByText("Esta tarifa ya fue utilizada en pagos")).toBeInTheDocument();
+    const banner = screen.getByTestId("builder-locked-used-banner");
     expect(
-      screen.getByText(
-        "La configuración está bloqueada. Crea una nueva versión para cambiar el pago.",
-      ),
+      within(banner).getByText("La v1 ya se usó en 23 pagos: no se edita"),
     ).toBeInTheDocument();
+    expect(
+      within(banner).getByRole("button", { name: builderCopy.lockedBannerAction }),
+    ).toBeInTheDocument();
+    expect(
+      within(banner).getByRole("link", { name: builderCopy.backToFicha }),
+    ).toHaveAttribute("href", "/finance/operator-payments/tariffs/tpl-1");
     expect(screen.queryByTestId("builder-superseded-banner")).not.toBeInTheDocument();
-    expect(mockUseTemplateVersions).toHaveBeenCalledWith("tpl-1", false);
+    expect(mockUseTemplateVersions).toHaveBeenCalledWith("tpl-1", true);
+  });
+
+  it("F6: bloqueada con borrador ofrece «Editar el borrador vN»", () => {
+    templatesById({
+      "tpl-1": {
+        ...template,
+        lockedForEdit: true,
+        lockedReason: "used_in_settlements",
+        settlementsCount: 23,
+      },
+    });
+    mockUseTemplateVersions.mockReturnValue({
+      data: [
+        template,
+        {
+          ...template,
+          id: "tpl-draft",
+          status: "draft",
+          isActive: false,
+          version: 2,
+          lockedForEdit: false,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    });
+    renderPage();
+
+    const banner = screen.getByTestId("builder-locked-used-banner");
+    expect(
+      within(banner).getByRole("link", { name: "Editar el borrador v2" }),
+    ).toHaveAttribute("href", "/finance/operator-payments/tariffs/tpl-draft/build");
   });
 
   it("criterio 8: 409 superseded — mensaje persistente y la pantalla pasa a bloqueada sin recargar", async () => {

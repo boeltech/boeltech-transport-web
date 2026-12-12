@@ -313,7 +313,11 @@ describe("CompensationTemplateActions", () => {
   it("CA4: «Crear nueva versión» confirma, crea y abre el editor del borrador", async () => {
     const user = userEvent.setup();
     allowAll();
-    mockCreateVersionMutateAsync.mockResolvedValue({ id: "tpl-v2" });
+    mockCreateVersionMutateAsync.mockResolvedValue({
+      id: "tpl-v2",
+      version: 2,
+      reusedDraft: false,
+    });
     renderActions({ template, onOpenOperators: vi.fn() });
 
     await openMenu(user);
