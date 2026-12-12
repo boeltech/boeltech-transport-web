@@ -113,6 +113,7 @@ import { tripHasInferredReturnStop } from "../components/trip-tracking/planRetur
 import { buildRegisterCollectionPath } from "@features/finance/application";
 import { tripFiscalCopy } from "../copy/tripFiscalCopy";
 import { buildTripJourneyStripModel } from "../helpers/buildTripJourneyStripModel";
+import { canShowSinCfdiRegisterCashCta } from "../utils/tripSinCfdiCashGating";
 import {
   formatTripLateDelayChip,
   resolveTripLateDelayMs,
@@ -1851,7 +1852,11 @@ export function TripDetailPage() {
             ) : isDriverPortal ? null : (
               <>
                 {/* D5: Confirmar / Despachar viven en Qué sigue — no en header. */}
-                {trip.cfdiEmissionIntent === "sin_cfdi_efectivo" ? (
+                {/* UX-C0 / PRD D1: cancelled + Sin factura → sin CTA Registrar cobro. */}
+                {canShowSinCfdiRegisterCashCta({
+                  cfdiEmissionIntent: trip.cfdiEmissionIntent,
+                  status: resolvedDisplayStatus,
+                }) ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -1871,7 +1876,7 @@ export function TripDetailPage() {
                       {shell.action.registerCash}
                     </Link>
                   </Button>
-                ) : (
+                ) : trip.cfdiEmissionIntent === "sin_cfdi_efectivo" ? null : (
                   <TripInvoiceActions
                     trip={trip}
                     presentation="headerMenu"

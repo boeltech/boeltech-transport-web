@@ -12,6 +12,8 @@ import {
   type TripStop,
 } from "@features/trips/domain";
 
+import { billingCopy } from "../copy/tripDetail/billingCopy";
+
 export type TripJourneyPhaseId =
   | "draft"
   | "scheduled"
@@ -432,13 +434,26 @@ function buildFacts(input: BuildTripJourneyStripModelInput): TripJourneyFact[] {
   } else if (rate != null && rate > 0) {
     rateValue = formatMoneyMxn(rate);
     if (trip.cfdiEmissionIntent === "sin_cfdi_efectivo") {
-      const pending =
-        trip.operationalCash?.pendingAmount ??
-        Math.max(0, rate - (trip.operationalCashAmount ?? 0));
-      if (pending <= 0.01) {
-        rateDetail = "Cobrado";
+      // UX-C0 / PRD D2: cancelled → pérdida / anticipo; nunca «Falta cobrar».
+      if (status === TripStatus.CANCELLED) {
+        const collected =
+          trip.operationalCash?.collectedTotal ??
+          (trip.operationalCashAmount != null
+            ? Number(trip.operationalCashAmount)
+            : 0);
+        rateDetail =
+          collected > 0.01
+            ? billingCopy.sinCfdi.rateDetailCancelledWithCash
+            : billingCopy.sinCfdi.rateDetailCancelledNoCash;
       } else {
-        rateDetail = `Falta cobrar ${formatMoneyMxn(pending)}`;
+        const pending =
+          trip.operationalCash?.pendingAmount ??
+          Math.max(0, rate - (trip.operationalCashAmount ?? 0));
+        if (pending <= 0.01) {
+          rateDetail = "Cobrado";
+        } else {
+          rateDetail = `Falta cobrar ${formatMoneyMxn(pending)}`;
+        }
       }
     } else if (trip.invoicing.invoiceStatus === "stamped") {
       const cobrado = trip.cobradoViaje ?? 0;

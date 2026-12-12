@@ -90,4 +90,80 @@ describe("buildTripJourneyStripModel", () => {
     expect(route?.detail).toBe("Solo ciudades");
     expect(route?.tone).toBe("missing");
   });
+
+  it("Sin factura operativo con pending: Tarifa «Falta cobrar»", () => {
+    const model = buildTripJourneyStripModel({
+      trip: makeTrip({
+        cfdiEmissionIntent: "sin_cfdi_efectivo",
+        costs: { baseRate: 24000 },
+        operationalCash: {
+          status: "pending",
+          collectedTotal: 0,
+          pendingAmount: 24000,
+          baseRate: 24000,
+          receiptCount: 0,
+        },
+      }),
+      status: TripStatus.SCHEDULED,
+      orderedStops: [],
+      cargoCount: 1,
+      distanceKm: 100,
+      durationLabel: null,
+      nowMs: new Date("2026-11-13T12:00:00.000Z").getTime(),
+    });
+    const rate = model.facts.find((f) => f.id === "rate");
+    expect(rate?.detail).toMatch(/^Falta cobrar /);
+  });
+
+  it("UX-C0 D2: cancelled + Sin factura sin abonos → Cancelado · sin cobro (no Falta cobrar)", () => {
+    const model = buildTripJourneyStripModel({
+      trip: makeTrip({
+        status: TripStatus.CANCELLED,
+        cfdiEmissionIntent: "sin_cfdi_efectivo",
+        costs: { baseRate: 24000 },
+        operationalCash: {
+          status: "pending",
+          collectedTotal: 0,
+          pendingAmount: 24000,
+          baseRate: 24000,
+          receiptCount: 0,
+        },
+      }),
+      status: TripStatus.CANCELLED,
+      orderedStops: [],
+      cargoCount: 1,
+      distanceKm: 100,
+      durationLabel: null,
+      nowMs: new Date("2026-11-15T12:00:00.000Z").getTime(),
+    });
+    const rate = model.facts.find((f) => f.id === "rate");
+    expect(rate?.detail).toBe("Cancelado · sin cobro");
+    expect(rate?.detail).not.toMatch(/Falta cobrar/);
+  });
+
+  it("UX-C0 D2: cancelled + Sin factura con anticipo → Anticipo registrado", () => {
+    const model = buildTripJourneyStripModel({
+      trip: makeTrip({
+        status: TripStatus.CANCELLED,
+        cfdiEmissionIntent: "sin_cfdi_efectivo",
+        costs: { baseRate: 24000 },
+        operationalCash: {
+          status: "partial",
+          collectedTotal: 5000,
+          pendingAmount: 19000,
+          baseRate: 24000,
+          receiptCount: 1,
+        },
+      }),
+      status: TripStatus.CANCELLED,
+      orderedStops: [],
+      cargoCount: 1,
+      distanceKm: 100,
+      durationLabel: null,
+      nowMs: new Date("2026-11-15T12:00:00.000Z").getTime(),
+    });
+    const rate = model.facts.find((f) => f.id === "rate");
+    expect(rate?.detail).toBe("Anticipo registrado");
+    expect(rate?.detail).not.toMatch(/Falta cobrar/);
+  });
 });

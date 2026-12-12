@@ -15,6 +15,7 @@ import { useOperationalCashReceipts } from "@features/trips/application";
 import {
   canRegisterOperationalCashAbono,
   resolveOperationalCashSummary,
+  TripStatus,
   type OperationalCashReceipt,
   type Trip,
 } from "@features/trips/domain";
@@ -60,6 +61,7 @@ export function TripSinCfdiCobroPanel({
 }: TripSinCfdiCobroPanelProps) {
   const tripId = trip.id;
   const baseRate = trip.costs.baseRate;
+  const isCancelled = trip.status === TripStatus.CANCELLED;
   const { hasPermission } = usePermissions();
   const canCreate = hasPermission("operational_cash", "create");
 
@@ -70,7 +72,11 @@ export function TripSinCfdiCobroPanel({
     },
     baseRate,
   );
-  const canRegister = canCreate && canRegisterOperationalCashAbono(cashSummary);
+  // UX-C0 / PRD D1+D3: cancelled no empuja alta; hint a Registrar cobro oculto.
+  const canRegister =
+    !isCancelled &&
+    canCreate &&
+    canRegisterOperationalCashAbono(cashSummary);
 
   const {
     data: receipts = [],
@@ -98,10 +104,22 @@ export function TripSinCfdiCobroPanel({
   );
 
   const activeCount = receipts.filter((r) => r.voidedAt == null).length;
-  const panelDescription =
-    cashSummary.status === "collected" && activeCount === 1
+  const panelDescription = isCancelled
+    ? copy.panelDescriptionCancelled
+    : cashSummary.status === "collected" && activeCount === 1
       ? copy.panelDescriptionCollected
       : copy.panelDescription;
+
+  const statusBadgeLabel = isCancelled
+    ? cashSummary.status === "pending"
+      ? copy.cancelledBadge
+      : operationalCashStatusLabel(cashSummary.status)
+    : operationalCashStatusLabel(cashSummary.status);
+  const statusBadgeVariant = isCancelled
+    ? cashSummary.status === "pending"
+      ? "neutral"
+      : operationalCashStatusBadgeVariant(cashSummary.status)
+    : operationalCashStatusBadgeVariant(cashSummary.status);
 
   const columns: EntityListColumnDef<CobroRow>[] = useMemo(
     () => [
@@ -228,8 +246,13 @@ export function TripSinCfdiCobroPanel({
       data-testid="trip-billing-sin-cfdi-cobro"
     >
       <div className="space-y-4">
-        <DetailAlertCard severity="info" title={cfdiEmissionIntentCopy.options.sin_cfdi_efectivo}>
-          <p className="text-sm text-muted-foreground">{copy.banner}</p>
+        <DetailAlertCard
+          severity="info"
+          title={cfdiEmissionIntentCopy.options.sin_cfdi_efectivo}
+        >
+          <p className="text-sm text-muted-foreground">
+            {isCancelled ? copy.cancelledBanner : copy.banner}
+          </p>
         </DetailAlertCard>
 
         <Card>
@@ -237,12 +260,12 @@ export function TripSinCfdiCobroPanel({
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle className="text-base">{copy.panelTitle}</CardTitle>
               <Badge
-                variant={operationalCashStatusBadgeVariant(cashSummary.status)}
+                variant={statusBadgeVariant}
                 tone="soft"
                 className="text-xs font-medium"
                 data-testid="trip-cobro-status-badge"
               >
-                {operationalCashStatusLabel(cashSummary.status)}
+                {statusBadgeLabel}
               </Badge>
             </div>
             <CardDescription>{panelDescription}</CardDescription>
@@ -270,22 +293,31 @@ export function TripSinCfdiCobroPanel({
                 ) : null}
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">{copy.porCobrar}</p>
-                <p className="text-lg font-semibold tabular-nums">
-                  {formatMxCurrency(cashSummary.pendingAmount)}
+                <p className="text-xs text-muted-foreground">
+                  {isCancelled ? copy.cancelledPorCobrarLabel : copy.porCobrar}
                 </p>
-                <div
-                  className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
-                  role="progressbar"
-                  aria-valuenow={progressPct}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
+                <p
+                  className="text-lg font-semibold tabular-nums"
+                  data-testid="trip-cobro-por-cobrar-value"
                 >
+                  {isCancelled
+                    ? copy.cancelledPorCobrarValue
+                    : formatMxCurrency(cashSummary.pendingAmount)}
+                </p>
+                {isCancelled ? null : (
                   <div
-                    className="h-full rounded-full bg-primary"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
+                    className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
+                    role="progressbar"
+                    aria-valuenow={progressPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className="h-full rounded-full bg-primary"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                )}
               </div>
             </div>
 

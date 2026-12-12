@@ -191,14 +191,23 @@ export const billingCopy = {
   sinCfdi: {
     banner:
       "Este viaje no se factura. Este modo no emite CFDI ni Carta Porte. La responsabilidad fiscal queda en tu operación.",
+    /** UX-C0 / PRD D3 — terminal cancelado: sin alta de cobro. */
+    cancelledBanner:
+      "Viaje cancelado. No se registra cobro de flete. Los abonos previos son historial de caja; puedes anularlos para corregir.",
     panelTitle: "Cobro sin factura",
     panelDescription:
       "Cada cobro que tocó este viaje, con lo que abonó. Para corregir un monto, anula el cobro desde su detalle y registra uno nuevo.",
     panelDescriptionCollected:
       "Cobrado con un solo cobro. Se consulta y se anula desde su detalle.",
+    panelDescriptionCancelled:
+      "Viaje cancelado · Sin factura. No hay cobro pendiente de flete. Consulta o anula abonos desde su detalle.",
     tarifa: "Tarifa",
     cobrado: "Cobrado",
     porCobrar: "Por cobrar",
+    /** Label KPI cuando el viaje ya no es cobrable (cancelled). */
+    cancelledPorCobrarLabel: "Pérdida / no cobrable",
+    cancelledPorCobrarValue: "No aplica",
+    cancelledBadge: "Viaje cancelado",
     tableTitle: "Cobros de este viaje",
     columns: {
       date: "Fecha del cobro",
@@ -227,5 +236,8 @@ export const billingCopy = {
     ],
     invoiceCardTitle: "Factura del viaje",
     invoiceCardSin: "Sin factura",
+    /** Franja Tarifa (D2) — detalle cuando status=cancelled. */
+    rateDetailCancelledNoCash: "Cancelado · sin cobro",
+    rateDetailCancelledWithCash: "Anticipo registrado",
   },
 } as const;
