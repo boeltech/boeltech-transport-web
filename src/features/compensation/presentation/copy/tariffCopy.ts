@@ -213,6 +213,23 @@ export const tariffCopy = {
     breadcrumbRoot: "Pagos a operadores",
     breadcrumbTariffs: "Tarifas",
     version: (n: number) => `Versión ${n}`,
+    /** Subtítulo de cabecera Tar-Ficha (uso fuera de «Cómo paga»). */
+    headerSubtitle: (version: number, operators: number, payments: number | undefined) => {
+      const parts = [`Versión ${version}`];
+      parts.push(
+        operators > 0
+          ? plural(operators, "la usa 1 operador", `la usan ${operators} operadores`)
+          : "nadie la usa hoy",
+      );
+      if (payments !== undefined) {
+        parts.push(
+          payments > 0
+            ? plural(payments, "se usó en 1 pago", `se usó en ${payments} pagos`)
+            : "todavía no se usa en pagos",
+        );
+      }
+      return parts.join(" · ");
+    },
     status: {
       active: "Activa",
       draft: "Borrador",
@@ -225,6 +242,11 @@ export const tariffCopy = {
     view: "Ver configuración",
     viewFullConfig: "Ver configuración completa",
     formula: "Cómo paga",
+    paysRhythm: {
+      weekly: "Cobra semanal",
+      biweekly: "Cobra quincenal",
+      monthly: "Cobra mensual",
+    },
     operators: "Operadores",
     operatorsEmpty: "Nadie la usa hoy.",
     operatorsCurrent: "Actuales",
@@ -261,6 +283,8 @@ export const tariffCopy = {
     versionsUsedIn: (n: number) => plural(n, "se usó en 1 pago", `se usó en ${n} pagos`),
     versionsActiveSince: (date: string) => `Activa desde el ${date}`,
     versionsSupersededOn: (date: string) => `Reemplazada el ${date}`,
+    versionsCreatedBy: (who: string, date: string) => `Creada por ${who} el ${date}`,
+    versionsCreatedOn: (date: string) => `Creada el ${date}`,
     versionsStillPays: "sigue pagando a quien la tenga",
     activity: "Actividad",
     activityEmpty: "Sin actividad registrada.",

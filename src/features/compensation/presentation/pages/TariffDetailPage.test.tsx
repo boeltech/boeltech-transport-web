@@ -82,6 +82,7 @@ const template = makeCompensationTemplate({
   version: 2,
   activeAssignmentsCount: 2,
   settlementsCount: 10,
+  paymentPeriod: "weekly",
   rules: [
     {
       routeType: "long_haul",
@@ -166,12 +167,13 @@ describe("TariffDetailPage (TEC-B F5)", () => {
             templateId: "tpl-active",
             familyId: "fam",
             action: "activated",
-            payload: {},
+            payload: { version: 2 },
             createdAt: "2026-08-15T12:00:00.000Z",
             actorFirstName: "Sofía",
             actorLastName: "Ruiz",
           },
         ],
+        pagination: { page: 1, limit: 8, total: 1, totalPages: 1 },
       },
       isLoading: false,
     });
@@ -185,6 +187,13 @@ describe("TariffDetailPage (TEC-B F5)", () => {
     const user = userEvent.setup();
     renderPage();
 
+    expect(screen.getByText(/Versión 2 · la usan 2 operadores · se usó en 10 pagos/i)).toBeInTheDocument();
+    expect(screen.getByTestId("tariff-pays-rhythm")).toHaveTextContent("Cobra semanal");
+    expect(screen.getByTestId("tariff-view-full-config")).toHaveTextContent(
+      "Ver configuración completa",
+    );
+    expect(screen.getByTestId("tariff-activity-view-all")).toBeInTheDocument();
+    expect(screen.getByText(/Sofía Ruiz activó la v2/i)).toBeInTheDocument();
     expect(screen.queryByTestId("tariff-operators-timeline")).not.toBeInTheDocument();
     expect(screen.getByTestId("tariff-operators-segment")).toBeInTheDocument();
     expect(screen.getByTestId("tariff-activity")).toBeInTheDocument();
