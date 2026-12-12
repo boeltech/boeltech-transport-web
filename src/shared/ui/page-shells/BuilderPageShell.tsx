@@ -71,6 +71,8 @@ export interface BuilderFormulaTerm {
   status: BuilderSectionStatus;
   /** El 4º término (= Recibe) no navega a sección: enfoca inspector. */
   isResult?: boolean;
+  /** TEC-B F6 · p. ej. «1 cambio» al diff contra la versión en uso. */
+  changeLabel?: string;
 }
 
 export type BuilderNavVariant = "rail" | "formula";
@@ -228,6 +230,11 @@ function FormulaNav({
                 )}
               >
                 {term.label}
+                {term.changeLabel ? (
+                  <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning-foreground">
+                    {term.changeLabel}
+                  </span>
+                ) : null}
               </span>
               <span
                 className={cn(

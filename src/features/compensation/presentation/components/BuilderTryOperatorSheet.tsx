@@ -1,0 +1,290 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@shared/ui/sheet";
+import { Button } from "@shared/ui/button";
+import { Label } from "@shared/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@shared/ui/select";
+import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import {
+  buildSuggestedSettlementPeriod,
+  getPreviousPeriod,
+  type SalaryPeriodKind,
+} from "@features/settlements/application";
+import type { SettlementPreview } from "@features/settlements";
+import type { CompensationTemplate } from "../../domain/entities";
+import type { TemplatePaymentPeriod } from "../../domain/enums";
+import { usePreviewCompensationTemplateVersion } from "../../application/hooks";
+import { compensationCopy } from "../copy/compensationCopy";
+
+const copy = compensationCopy.builder.tryOperatorSheet;
+
+export interface TryOperatorOption {
+  employeeId: string;
+  fullName: string | null;
+  /** Versión de tarifa en uso (si se conoce); para el label del select. */
+  currentVersion?: number | null;
+}
+
+interface BuilderTryOperatorSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  template: CompensationTemplate;
+  /** Versión activa de la familia (para columnas); null si no hay. */
+  activeVersion: number | null;
+  operators: TryOperatorOption[];
+}
+
+function toSalaryPeriod(period: TemplatePaymentPeriod | undefined): SalaryPeriodKind {
+  if (period === "biweekly" || period === "monthly") return period;
+  return "weekly";
+}
+
+function formatPeriodLabel(start: string, end: string): string {
+  return `${start} – ${end}`;
+}
+
+function PreviewRows({
+  current,
+  candidate,
+  activeVersion,
+  candidateVersion,
+}: {
+  current: SettlementPreview | null;
+  candidate: SettlementPreview;
+  activeVersion: number | null;
+  candidateVersion: number;
+}) {
+  const rows: { label: string; current: number | null; candidate: number }[] = [
+    {
+      label: copy.tripsLabel,
+      current: current?.summary.totalCommissions ?? null,
+      candidate: candidate.summary.totalCommissions,
+    },
+    {
+      label: copy.salaryLabel,
+      current: current?.summary.totalBaseSalary ?? null,
+      candidate: candidate.summary.totalBaseSalary,
+    },
+    {
+      label: copy.allowancesLabel,
+      current: current?.summary.totalFixedAllowances ?? null,
+      candidate: candidate.summary.totalFixedAllowances ?? 0,
+    },
+    {
+      label: copy.deductionsLabel,
+      current: current?.summary.totalDeductions ?? null,
+      candidate: candidate.summary.totalDeductions ?? 0,
+    },
+    {
+      label: copy.netLabel,
+      current: current?.summary.netAmount ?? null,
+      candidate: candidate.summary.netAmount,
+    },
+  ];
+
+  const delta =
+    current != null ? candidate.summary.netAmount - current.summary.netAmount : null;
+
+  return (
+    <div className="space-y-2" data-testid="builder-try-preview-table">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b text-left text-xs text-muted-foreground">
+            <th className="py-2 font-medium">{copy.conceptLabel}</th>
+            <th className="py-2 text-right font-medium">
+              {activeVersion != null
+                ? copy.columnCurrent(activeVersion)
+                : copy.columnCurrentNoTariff}
+            </th>
+            <th className="py-2 text-right font-medium">
+              {copy.columnCandidate(candidateVersion)}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.label} className="border-b border-border/60">
+              <td className="py-2">{row.label}</td>
+              <td className="py-2 text-right font-mono tabular-nums text-muted-foreground">
+                {current == null
+                  ? "—"
+                  : row.current == null
+                    ? "—"
+                    : formatMxCurrency(row.current)}
+              </td>
+              <td className="py-2 text-right font-mono tabular-nums">
+                {formatMxCurrency(row.candidate)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {current == null ? (
+        <p className="text-xs text-muted-foreground" data-testid="builder-try-no-current">
+          {copy.noCurrentTariffHint}
+        </p>
+      ) : delta != null && delta !== 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {copy.deltaHint(
+            `${delta > 0 ? "+" : ""}${formatMxCurrency(delta)}`,
+          )}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * TEC-B F6 · hoja «Probar con un operador real» sobre C6 (Bld-Probar).
+ * Contempla `current: null` (R2-8).
+ */
+export function BuilderTryOperatorSheet({
+  open,
+  onOpenChange,
+  template,
+  activeVersion,
+  operators,
+}: BuilderTryOperatorSheetProps) {
+  const previewMutation = usePreviewCompensationTemplateVersion();
+  const [employeeId, setEmployeeId] = useState<string>("");
+
+  const rhythm = toSalaryPeriod(template.paymentPeriod);
+  const period = useMemo(() => {
+    const current = buildSuggestedSettlementPeriod({ salaryPeriod: rhythm });
+    return getPreviousPeriod(rhythm, current.periodStart);
+  }, [rhythm]);
+
+  useEffect(() => {
+    if (!open) {
+      setEmployeeId("");
+      previewMutation.reset();
+      return;
+    }
+    if (!employeeId && operators[0]) {
+      setEmployeeId(operators[0].employeeId);
+    }
+    // Solo al abrir / cambiar lista — no re-disparar previewMutation en cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, operators]);
+
+  useEffect(() => {
+    if (!open || !employeeId) return;
+    previewMutation.mutate({
+      id: template.id,
+      employeeId,
+      periodStart: period.periodStart,
+      periodEnd: period.periodEnd,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, employeeId, period.periodStart, period.periodEnd, template.id]);
+
+  const selected = operators.find((row) => row.employeeId === employeeId);
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col sm:max-w-lg"
+        data-testid="builder-try-operator-sheet"
+      >
+        <SheetHeader>
+          <SheetTitle>{copy.title}</SheetTitle>
+          <SheetDescription>{copy.description(template.version)}</SheetDescription>
+        </SheetHeader>
+
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto py-4">
+          {operators.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{copy.emptyOperators}</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="builder-try-operator">{copy.operatorLabel}</Label>
+                <Select value={employeeId || undefined} onValueChange={setEmployeeId}>
+                  <SelectTrigger id="builder-try-operator">
+                    <SelectValue placeholder={copy.pickOperator} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {operators.map((row) => (
+                      <SelectItem key={row.employeeId} value={row.employeeId}>
+                        {row.fullName?.trim() || row.employeeId}
+                        {row.currentVersion != null ? ` · v${row.currentVersion}` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>{copy.periodLabel}</Label>
+                <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm">
+                  {formatPeriodLabel(period.periodStart, period.periodEnd)}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {previewMutation.isError ? (
+            <Alert variant="destructive">
+              <AlertTitle>{copy.errorTitle}</AlertTitle>
+              <AlertDescription>
+                {getErrorMessage(previewMutation.error)}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
+          {previewMutation.isPending ? (
+            <p className="text-sm text-muted-foreground" aria-busy="true">
+              {copy.loading}
+            </p>
+          ) : null}
+
+          {previewMutation.data && selected ? (
+            <PreviewRows
+              current={previewMutation.data.current}
+              candidate={previewMutation.data.candidate}
+              activeVersion={
+                previewMutation.data.current == null
+                  ? null
+                  : (previewMutation.data.current.template?.version ?? activeVersion)
+              }
+              candidateVersion={template.version}
+            />
+          ) : null}
+        </div>
+
+        <SheetFooter className="gap-2 sm:justify-between">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={operators.length <= 1}
+            onClick={() => {
+              if (operators.length <= 1) return;
+              const idx = operators.findIndex((row) => row.employeeId === employeeId);
+              const next = operators[(idx + 1) % operators.length];
+              if (next) setEmployeeId(next.employeeId);
+            }}
+          >
+            {copy.tryAnother}
+          </Button>
+          <Button type="button" size="sm" onClick={() => onOpenChange(false)}>
+            {copy.done}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}

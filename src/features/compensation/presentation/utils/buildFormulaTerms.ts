@@ -21,6 +21,7 @@ function sumAmounts(
 
 /**
  * Construye los 4 términos de la barra de fórmula a partir del snapshot del form.
+ * `sectionChangeCount` (TEC-B F6) marca «N cambios» contra la versión en uso.
  */
 export function buildFormulaTerms(
   template: Pick<
@@ -33,6 +34,7 @@ export function buildFormulaTerms(
     | "name"
   >,
   weekTotalFormatted: string | null,
+  sectionChangeCount?: Partial<Record<BuilderSectionId, number>>,
 ): { terms: BuilderFormulaTerm[]; sections: BuilderSectionId[] } {
   const statuses = getTemplateSectionStatuses(template);
   const corridorCount = template.corridorIds.length;
@@ -63,6 +65,11 @@ export function buildFormulaTerms(
       ? formulaCopy.deductionsValueEmpty
       : formulaCopy.deductionsValue(formatMxCurrency(deductionSum));
 
+  const changeLabel = (section: BuilderSectionId) => {
+    const count = sectionChangeCount?.[section];
+    return count && count > 0 ? compensationCopy.builder.formulaChangeCount(count) : undefined;
+  };
+
   const terms: BuilderFormulaTerm[] = [
     {
       id: "trips",
@@ -70,6 +77,7 @@ export function buildFormulaTerms(
       value: tripsValue,
       summary: tripsSummary,
       status: statuses.trips,
+      changeLabel: changeLabel("trips"),
     },
     {
       id: "allowances",
@@ -77,6 +85,7 @@ export function buildFormulaTerms(
       value: allowancesValue,
       summary: formulaCopy.allowancesSummary(template.fixedAllowances.length),
       status: statuses.allowances,
+      changeLabel: changeLabel("allowances"),
     },
     {
       id: "deductions",
@@ -84,6 +93,7 @@ export function buildFormulaTerms(
       value: deductionsValue,
       summary: formulaCopy.deductionsSummary((template.deductions ?? []).length),
       status: statuses.deductions === "empty" ? "empty" : "complete",
+      changeLabel: changeLabel("deductions"),
     },
     {
       id: "result",

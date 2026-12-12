@@ -21,6 +21,8 @@ import {
 } from "../utils/formatCorridorRoute";
 import { BuilderAddCorridorsSheet } from "./BuilderAddCorridorsSheet";
 import { BuilderRulePhraseCard } from "./BuilderRulePhraseCard";
+import type { TemplateVersionDiff } from "../utils/diffTemplateVersions";
+import { buildRulePhrasePlain } from "../utils/rulePhrase";
 
 const copy = compensationCopy.builder;
 
@@ -35,6 +37,7 @@ type BuilderTripLadderSectionProps = Pick<
   "form" | "ruleFields" | "appendRule" | "removeRule" | "watchedRules"
 > & {
   readOnly?: boolean;
+  versionDiff?: TemplateVersionDiff | null;
 };
 
 export function BuilderTripLadderSection({
@@ -44,6 +47,7 @@ export function BuilderTripLadderSection({
   removeRule,
   watchedRules,
   readOnly = false,
+  versionDiff = null,
 }: BuilderTripLadderSectionProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const corridorIds =
@@ -250,6 +254,7 @@ export function BuilderTripLadderSection({
           <div className="flex flex-col gap-2">
             {ROUTE_ORDER.map((routeType) => {
               const index = ruleIndexByType.get(routeType) ?? null;
+              const ruleDiff = versionDiff?.rules.find((row) => row.routeType === routeType);
               return (
                 <BuilderRulePhraseCard
                   key={routeType}
@@ -260,6 +265,14 @@ export function BuilderTripLadderSection({
                   appendRule={appendRule}
                   removeRule={removeRule}
                   readOnly={readOnly}
+                  changeAgainstVersion={
+                    ruleDiff?.changed ? versionDiff?.activeVersion ?? null : null
+                  }
+                  previousRulePhrase={
+                    ruleDiff?.changed && ruleDiff.previous
+                      ? buildRulePhrasePlain(ruleDiff.previous)
+                      : null
+                  }
                 />
               );
             })}

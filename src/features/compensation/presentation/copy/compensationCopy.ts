@@ -218,6 +218,50 @@ export const compensationCopy = {
     collapseInspectorLabel: "Ocultar resumen",
     pageDescription:
       "Define cuánto se paga a los operadores con esta tarifa.",
+    /** TEC-B F6 · borrador vN>1 con versión activa en la familia. */
+    replacesActiveSubtitle: (version: number, operatorsInUse: number) =>
+      `Reemplazará a la v${version} (${operatorsInUse} en uso). Nadie se cambia solo.`,
+    changeAgainstVersion: (version: number) => `Cambió contra la v${version}`,
+    changesAgainstTitle: (version: number) => `Cambios contra la v${version}`,
+    changesAgainstSubtitle: "la que está en uso",
+    formulaChangeCount: (count: number) =>
+      count === 1 ? "1 cambio" : `${count} cambios`,
+    editDraftVersion: (version: number) => `Editar el borrador v${version}`,
+    lockedUsedTitle: (version: number, settlements: number) =>
+      settlements === 1
+        ? `La v${version} ya se usó en 1 pago: no se edita`
+        : `La v${version} ya se usó en ${settlements} pagos: no se edita`,
+    lockedUsedDescriptionWithDraft: (draftVersion: number) =>
+      `Para no cambiar pagos ya hechos, los cambios van en una versión nueva. Ya hay un borrador v${draftVersion}.`,
+    lockedUsedDescriptionCreate:
+      "Para no cambiar pagos ya hechos, los cambios van en una versión nueva.",
+    backToFicha: "Volver a la ficha",
+    weekCompareColumn: (version: number) => `v${version}`,
+    tryOperatorSheet: {
+      title: "Probar con un operador real",
+      description: (version: number) =>
+        `Recalcula su último periodo con la v${version}, sin guardar nada.`,
+      operatorLabel: "Operador",
+      periodLabel: "Periodo",
+      columnCurrent: (version: number) => `Con la v${version}`,
+      columnCandidate: (version: number) => `Con la v${version}`,
+      columnCurrentNoTariff: "Sin tarifa en uso",
+      noCurrentTariffHint:
+        "Este operador no tiene tarifa en uso en ese periodo. Solo se muestra el cálculo con el borrador.",
+      emptyOperators: "No hay operadores con esta tarifa para probar.",
+      conceptLabel: "Concepto",
+      netLabel: "Recibe",
+      tripsLabel: "Viajes",
+      allowancesLabel: "Fijos",
+      deductionsLabel: "Descuentos",
+      salaryLabel: "Sueldo",
+      deltaHint: (amount: string) => `${amount} en el periodo.`,
+      tryAnother: "Probar con otro",
+      done: "Listo",
+      loading: "Calculando…",
+      errorTitle: "No se pudo calcular la vista previa",
+      pickOperator: "Elige un operador",
+    },
     statusLabels: {
       complete: "completo",
       partial: "parcial",
@@ -660,6 +704,7 @@ export const compensationCopy = {
       deactivateSuccess: "Tarifa desactivada",
       deactivateError: "No se pudo desactivar la tarifa",
       createVersionSuccess: "Nueva versión creada",
+      reusedDraftSuccess: (version: number) => `Abriste el borrador v${version}`,
       createVersionError: "No se pudo crear la versión",
       deleteSuccess: "Tarifa eliminada",
       deleteError: "No se pudo eliminar la tarifa",
@@ -1032,6 +1077,7 @@ export const compensationCopy = {
     templateActivated: "Tarifa activada",
     templateDeactivated: "Tarifa desactivada",
     templateVersionCreated: "Nueva versión creada",
+    templateVersionReused: (version: number) => `Abriste el borrador v${version}`,
     templateDeleted: "Tarifa eliminada",
     corridorCreated: "Ruta creada",
     corridorUpdated: "Ruta actualizada",

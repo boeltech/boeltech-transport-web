@@ -36,6 +36,9 @@ interface BuilderRulePhraseCardProps {
   appendRule: UseFieldArrayAppend<CompensationTemplateFormData, "rules">;
   removeRule: UseFieldArrayRemove;
   readOnly?: boolean;
+  /** TEC-B F6 · marca «Cambió contra la vN» y valor anterior tachado. */
+  changeAgainstVersion?: number | null;
+  previousRulePhrase?: string | null;
 }
 
 function Phrase({
@@ -73,10 +76,14 @@ export function BuilderRulePhraseCard({
   appendRule,
   removeRule,
   readOnly = false,
+  changeAgainstVersion = null,
+  previousRulePhrase = null,
 }: BuilderRulePhraseCardProps) {
   const [open, setOpen] = useState(false);
   const isEmpty = ruleIndex == null || !watchedRule;
   const classLabel = routeTypeLabel(routeType);
+  const showChange =
+    changeAgainstVersion != null && Boolean(previousRulePhrase || changeAgainstVersion);
 
   if (isEmpty) {
     return (
@@ -128,7 +135,19 @@ export function BuilderRulePhraseCard({
     >
       <div className="flex items-center gap-2.5">
         <span className="min-w-[7rem] text-xs font-semibold">{classLabel}</span>
-        <Phrase rule={watchedRule} />
+        <div className="min-w-0 flex-1">
+          <Phrase rule={watchedRule} />
+          {showChange && previousRulePhrase ? (
+            <p className="mt-0.5 text-xs text-muted-foreground line-through">
+              {previousRulePhrase}
+            </p>
+          ) : null}
+        </div>
+        {showChange ? (
+          <span className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning-foreground">
+            {copy.changeAgainstVersion(changeAgainstVersion!)}
+          </span>
+        ) : null}
         {!readOnly ? (
           open ? (
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>

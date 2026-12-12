@@ -29,7 +29,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@shared/ui/alert-dialog";
-import { Alert, AlertDescription } from "@shared/ui/alert";
 import { usePermissions } from "@shared/permissions";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
@@ -51,9 +50,9 @@ import { getTemplateUsageStatus } from "../utils/getTemplateCompleteness";
 import { getTemplateDisplayStatus } from "../utils/getTemplateDisplayStatus";
 import { templateDeleteBlockedText } from "../utils/templateDeleteBlocked";
 import { getAssignmentDisplayStatus } from "../utils/getAssignmentDisplayStatus";
+import { ActivateTariffDialog } from "./tariff-change/ActivateTariffDialog";
 import { DeactivateTariffDialog } from "./tariff-change/DeactivateTariffDialog";
 import { getTodayString } from "@shared/utils/dateUtils";
-import { Label } from "@shared/ui/label";
 import { TEMPLATE_OPERATORS_PAGE_SIZE } from "../hooks/useFocusedTemplateAssignment";
 
 const copy = compensationCopy.templateActions;
@@ -116,8 +115,6 @@ function resolveFamilyActiveVersion(
   return template.family ? template.family.activeVersion : undefined;
 }
 
-type ActivatePath = "migrate" | "only";
-
 export function CompensationTemplateActions({
   template,
   onDeleted,
@@ -143,7 +140,6 @@ export function CompensationTemplateActions({
   const deleteMutation = useDeleteCompensationTemplate();
 
   const [dialog, setDialog] = useState<DialogKind>(null);
-  const [activatePath, setActivatePath] = useState<ActivatePath>("migrate");
 
   const displayStatus = getTemplateDisplayStatus(template);
   const isSuperseded = displayStatus === "superseded";
@@ -168,8 +164,6 @@ export function CompensationTemplateActions({
   const canActivateFromMenu = canUpdate && canActivateRole && isInactive;
 
   const activeVersion = resolveFamilyActiveVersion(template, familyActiveVersion);
-  const replacedVersion =
-    activeVersion && activeVersion.id !== template.id ? activeVersion.version : null;
   const previousTemplateId =
     activeVersion && activeVersion.id !== template.id ? activeVersion.id : null;
   const previousAssignmentsQuery = useTemplateAssignments({
@@ -190,26 +184,6 @@ export function CompensationTemplateActions({
     }
     return list;
   })();
-  const previousOperatorCount = previousOperators.length;
-  const showMigrateChoice =
-    Boolean(onMigrateOperatorsAfterActivate) &&
-    !isSuperseded &&
-    previousTemplateId !== null &&
-    previousOperatorCount > 0;
-
-  const activateDescription =
-    activeVersion === undefined
-      ? isSuperseded
-        ? copy.activateDialog.reactivateSupersededDescription
-        : copy.activateDialog.description
-      : [
-          isSuperseded
-            ? copy.activateDialog.reactivateSupersededDescriptionKnownFamily
-            : copy.activateDialog.descriptionKnownFamily,
-          replacedVersion !== null ? copy.activateDialog.replacesActiveVersion(replacedVersion) : null,
-        ]
-          .filter(Boolean)
-          .join(" ");
 
   const openOperatorsFromMenu = () => {
     if (!onOpenOperators) return;
@@ -305,12 +279,11 @@ export function CompensationTemplateActions({
     });
   };
 
-  const handleActivate = async () => {
+  const handleActivate = async (activatePath: "migrate" | "only") => {
     try {
       await activateMutation.mutateAsync({ id: template.id });
       toast({ title: copy.toasts.activateSuccess, variant: "success" });
       const shouldMigrate =
-        showMigrateChoice &&
         activatePath === "migrate" &&
         previousOperators.length > 0 &&
         previousTemplateId &&
@@ -341,7 +314,12 @@ export function CompensationTemplateActions({
   const handleCreateVersion = async () => {
     try {
       const created = await createVersionMutation.mutateAsync(template.id);
-      toast({ title: copy.toasts.createVersionSuccess, variant: "success" });
+      toast({
+        title: created.reusedDraft
+          ? copy.toasts.reusedDraftSuccess(created.version)
+          : copy.toasts.createVersionSuccess,
+        variant: "success",
+      });
       closeDialog();
       if (navigateOnVersionCreate) {
         navigate(compensationTemplateBuildPath(created.id));
@@ -432,87 +410,18 @@ export function CompensationTemplateActions({
       {contextualButton}
       {menu}
 
-      <AlertDialog
+      <ActivateTariffDialog
+        template={template}
         open={dialog === "activate"}
         onOpenChange={(open) => {
           if (!open) closeDialog();
-          else setActivatePath("migrate");
+          else setDialog("activate");
         }}
-      >
-        <AlertDialogContent data-testid="tariff-activate-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {isSuperseded
-                ? copy.activateDialog.reactivateSupersededTitle(template.version)
-                : showMigrateChoice
-                  ? copy.activateDialog.titleNamed(template.name, template.version)
-                  : copy.activateDialog.title}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{activateDescription}</AlertDialogDescription>
-          </AlertDialogHeader>
-          {showMigrateChoice && replacedVersion !== null ? (
-            <div className="space-y-3" role="radiogroup" aria-label={copy.activateDialog.operatorsQuestion(previousOperatorCount, replacedVersion)}>
-              <Label className="text-sm font-medium">
-                {copy.activateDialog.operatorsQuestion(previousOperatorCount, replacedVersion)}
-              </Label>
-              {(
-                [
-                  ["migrate", copy.activateDialog.migrateOption(template.version), copy.activateDialog.migrateOptionHint],
-                  ["only", copy.activateDialog.activateOnlyOption, copy.activateDialog.activateOnlyHint],
-                ] as const
-              ).map(([value, label, hint]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={activatePath === value}
-                  className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left text-sm ${
-                    activatePath === value
-                      ? "border-primary bg-primary/5"
-                      : "border-border"
-                  }`}
-                  onClick={() => setActivatePath(value)}
-                >
-                  <span
-                    className={`mt-0.5 h-4 w-4 shrink-0 rounded-full border ${
-                      activatePath === value
-                        ? "border-primary border-[5px]"
-                        : "border-muted-foreground"
-                    }`}
-                    aria-hidden
-                  />
-                  <span>
-                    <span className="font-medium">{label}</span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {hint}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : !isSuperseded && template.version > 1 ? (
-            <Alert variant="warning">
-              <AlertDescription>{copy.activateDialog.reassignWarning}</AlertDescription>
-            </Alert>
-          ) : null}
-          <AlertDialogFooter>
-            <AlertDialogCancel>{copy.activateDialog.cancel}</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={isPending}
-              onClick={(event) => {
-                event.preventDefault();
-                void handleActivate();
-              }}
-            >
-              {activateMutation.isPending
-                ? copy.activateDialog.pending
-                : showMigrateChoice && activatePath === "migrate"
-                  ? copy.activateDialog.confirmAndReview(previousOperatorCount)
-                  : copy.activateDialog.confirm}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        pending={activateMutation.isPending}
+        familyActiveVersion={familyActiveVersion}
+        previousOperators={onMigrateOperatorsAfterActivate ? previousOperators : []}
+        onConfirm={(path) => void handleActivate(path)}
+      />
 
       {dialog === "deactivate" ? (
         <DeactivateTariffDialog

@@ -3,6 +3,7 @@ import { useWatch, type Control } from "react-hook-form";
 import { User } from "lucide-react";
 import { Button } from "@shared/ui/button";
 import { cn } from "@shared/lib/utils/cn";
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { CompensationTemplate } from "../../domain/entities";
 import type { CompensationTemplateFormData } from "../validation/compensationSchemas";
 import { buildPaysHowProse } from "../utils/buildPaysHowProse";
@@ -10,6 +11,7 @@ import {
   buildSampleWeekTrips,
   simulateCompensationWeek,
 } from "../utils/simulateCompensation";
+import type { TemplateVersionDiff } from "../utils/diffTemplateVersions";
 import { compensationCopy } from "../copy/compensationCopy";
 import { BuilderHistoryPanel } from "./BuilderHistoryPanel";
 import { tariffCopy } from "../copy/tariffCopy";
@@ -19,10 +21,14 @@ const copy = compensationCopy.builder;
 interface BuilderPaysHowInspectorProps {
   control: Control<CompensationTemplateFormData>;
   template: CompensationTemplate;
-  previewHref: string | null;
-  onPreview: () => void;
+  /** Abre la hoja C6; si falta, el botón queda deshabilitado. */
+  onTryOperator?: () => void;
+  canTryOperator?: boolean;
   weekTotalFormatted: string | null;
   onWeekTotalChange?: (formatted: string | null) => void;
+  /** Versión activa de la familia para la semana en 2 columnas. */
+  activeVersionTemplate?: CompensationTemplate | null;
+  versionDiff?: TemplateVersionDiff | null;
 }
 
 function formSnapshot(
@@ -48,8 +54,10 @@ function formSnapshot(
 export function BuilderPaysHowInspector({
   control,
   template,
-  previewHref,
-  onPreview,
+  onTryOperator,
+  canTryOperator = false,
+  activeVersionTemplate = null,
+  versionDiff = null,
 }: BuilderPaysHowInspectorProps) {
   const [compactTrips, setCompactTrips] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -83,9 +91,40 @@ export function BuilderPaysHowInspector({
     [snapshot, trips],
   );
 
+  const activeWeek = useMemo(() => {
+    if (!activeVersionTemplate) return null;
+    return simulateCompensationWeek(
+      activeVersionTemplate.rules,
+      activeVersionTemplate.fixedAllowances,
+      trips,
+      activeVersionTemplate.deductions,
+    );
+  }, [activeVersionTemplate, trips]);
+
   const tripLines = week.lines.filter((line) => line.group === "trips");
   const allowanceLines = week.lines.filter((line) => line.group === "allowances");
   const deductionLines = week.lines.filter((line) => line.group === "deductions");
+
+  const compareRows = useMemo(() => {
+    if (!activeWeek || !activeVersionTemplate) return null;
+    const byId = new Map(activeWeek.lines.map((line) => [line.id, line]));
+    const rows = week.lines.map((line) => ({
+      id: line.id,
+      label: line.label,
+      why: line.why,
+      group: line.group,
+      draftAmount: line.formattedAmount,
+      activeAmount: byId.get(line.id)?.formattedAmount ?? "—",
+      changed: byId.get(line.id)?.formattedAmount !== line.formattedAmount,
+    }));
+    return {
+      rows,
+      activeTotal: activeWeek.formattedTotal,
+      draftTotal: week.formattedTotal,
+      activeVersion: activeVersionTemplate.version,
+      draftVersion: template.version,
+    };
+  }, [activeWeek, activeVersionTemplate, week, template.version]);
 
   if (showHistory) {
     return (
@@ -105,7 +144,6 @@ export function BuilderPaysHowInspector({
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold leading-6">{copy.paysHowTitle}</h2>
             <p className="mt-0.5 text-[13px] text-muted-foreground">{copy.paysHowSubtitle}</p>
-            {/* D16 (a): quién la usa, para editar sabiendo a quién afecta. */}
             <p className="mt-1 text-[13px] font-medium" data-testid="builder-used-by">
               {template.activeAssignmentsCount > 0
                 ? tariffCopy.builder.usedBy(template.activeAssignmentsCount)
@@ -134,6 +172,67 @@ export function BuilderPaysHowInspector({
         </ul>
       </section>
 
+      {versionDiff?.hasAnyChange && versionDiff.activeVersion != null ? (
+        <section
+          className="rounded-xl border bg-card"
+          data-testid="builder-changes-against"
+        >
+          <div className="flex items-baseline gap-2 px-5 pt-4">
+            <h2 className="text-base font-semibold leading-6">
+              {copy.changesAgainstTitle(versionDiff.activeVersion)}
+            </h2>
+            <span className="text-[12px] text-muted-foreground">
+              {copy.changesAgainstSubtitle}
+            </span>
+          </div>
+          <ul className="space-y-1 px-5 py-3 text-[13px]">
+            {versionDiff.rules
+              .filter((row) => row.changed)
+              .map((row) => (
+                <li key={row.routeType} className="list-disc list-inside">
+                  {copy.changeAgainstVersion(versionDiff.activeVersion!)} ·{" "}
+                  {row.routeType}
+                </li>
+              ))}
+            {versionDiff.allowances
+              .filter((row) => row.changed)
+              .map((row) => (
+                <li key={row.key} className="list-disc list-inside">
+                  {row.label}:{" "}
+                  <span className="line-through text-muted-foreground">
+                    {row.previousAmount != null
+                      ? formatMxCurrency(row.previousAmount)
+                      : "—"}
+                  </span>{" "}
+                  →{" "}
+                  {row.currentAmount != null
+                    ? formatMxCurrency(row.currentAmount)
+                    : "—"}
+                </li>
+              ))}
+            {versionDiff.deductions
+              .filter((row) => row.changed)
+              .map((row) => (
+                <li key={row.key} className="list-disc list-inside">
+                  {row.label}:{" "}
+                  <span className="line-through text-muted-foreground">
+                    {row.previousAmount != null
+                      ? formatMxCurrency(row.previousAmount)
+                      : "—"}
+                  </span>{" "}
+                  →{" "}
+                  {row.currentAmount != null
+                    ? formatMxCurrency(row.currentAmount)
+                    : "—"}
+                </li>
+              ))}
+            {versionDiff.corridorIdsChanged ? (
+              <li className="list-disc list-inside">Rutas con tarifa fija</li>
+            ) : null}
+          </ul>
+        </section>
+      ) : null}
+
       <section className="rounded-xl border bg-card">
         <div className="flex items-start gap-2 px-5 pt-4">
           <div className="min-w-0 flex-1">
@@ -152,43 +251,101 @@ export function BuilderPaysHowInspector({
           </Button>
         </div>
         <div className="px-5 pb-5 pt-3">
-          {tripLines.length > 0 ? (
+          {compareRows ? (
+            <div data-testid="builder-week-compare">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                    <th className="py-1.5 font-semibold">Concepto</th>
+                    <th className="py-1.5 text-right font-semibold">
+                      {copy.weekCompareColumn(compareRows.activeVersion)}
+                    </th>
+                    <th className="py-1.5 text-right font-semibold">
+                      {copy.weekCompareColumn(compareRows.draftVersion)}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {compareRows.rows.map((row) => (
+                    <tr key={row.id} className="border-b border-border/60">
+                      <td className="py-1.5">
+                        <div>{row.label}</div>
+                        <div className="text-[11px] text-muted-foreground">{row.why}</div>
+                      </td>
+                      <td
+                        className={cn(
+                          "py-1.5 text-right font-mono tabular-nums",
+                          row.group === "deductions" && "text-destructive",
+                          row.changed && "line-through text-muted-foreground",
+                        )}
+                      >
+                        {row.activeAmount}
+                      </td>
+                      <td
+                        className={cn(
+                          "py-1.5 text-right font-mono tabular-nums",
+                          row.group === "deductions" && "text-destructive",
+                        )}
+                      >
+                        {row.draftAmount}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="mt-1 flex items-baseline justify-between border-t-2 border-foreground pt-3">
+                <span className="font-semibold">{copy.weekTotalLabel}</span>
+                <div className="flex items-baseline gap-4">
+                  <span className="font-mono text-sm text-muted-foreground line-through">
+                    {compareRows.activeTotal}
+                  </span>
+                  <b className="font-mono text-xl" data-testid="week-example-total">
+                    {compareRows.draftTotal}
+                  </b>
+                </div>
+              </div>
+            </div>
+          ) : (
             <>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {copy.weekGroupTrips}
-              </p>
-              {tripLines.map((line) => (
-                <WeekLine key={line.id} line={line} />
-              ))}
-            </>
-          ) : null}
-          {allowanceLines.length > 0 ? (
-            <>
-              <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {copy.weekGroupAllowances}
-              </p>
-              {allowanceLines.map((line) => (
-                <WeekLine key={line.id} line={line} />
-              ))}
-            </>
-          ) : null}
-          {deductionLines.length > 0 ? (
-            <>
-              <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {copy.weekGroupDeductions}
-              </p>
-              {deductionLines.map((line) => (
-                <WeekLine key={line.id} line={line} negative />
-              ))}
-            </>
-          ) : null}
+              {tripLines.length > 0 ? (
+                <>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {copy.weekGroupTrips}
+                  </p>
+                  {tripLines.map((line) => (
+                    <WeekLine key={line.id} line={line} />
+                  ))}
+                </>
+              ) : null}
+              {allowanceLines.length > 0 ? (
+                <>
+                  <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {copy.weekGroupAllowances}
+                  </p>
+                  {allowanceLines.map((line) => (
+                    <WeekLine key={line.id} line={line} />
+                  ))}
+                </>
+              ) : null}
+              {deductionLines.length > 0 ? (
+                <>
+                  <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {copy.weekGroupDeductions}
+                  </p>
+                  {deductionLines.map((line) => (
+                    <WeekLine key={line.id} line={line} negative />
+                  ))}
+                </>
+              ) : null}
 
-          <div className="mt-1 flex items-baseline justify-between border-t-2 border-foreground pt-3">
-            <span className="font-semibold">{copy.weekTotalLabel}</span>
-            <b className="font-mono text-xl" data-testid="week-example-total">
-              {week.formattedTotal}
-            </b>
-          </div>
+              <div className="mt-1 flex items-baseline justify-between border-t-2 border-foreground pt-3">
+                <span className="font-semibold">{copy.weekTotalLabel}</span>
+                <b className="font-mono text-xl" data-testid="week-example-total">
+                  {week.formattedTotal}
+                </b>
+              </div>
+            </>
+          )}
           <p className="mt-2.5 text-xs text-muted-foreground">
             {copy.weekFooter(tripLines.length || trips.length)}
           </p>
@@ -198,8 +355,8 @@ export function BuilderPaysHowInspector({
               variant="outline"
               size="sm"
               leftIcon={<User className="h-3.5 w-3.5" />}
-              disabled={!previewHref}
-              onClick={onPreview}
+              disabled={!canTryOperator}
+              onClick={() => onTryOperator?.()}
             >
               {copy.weekTryOperator}
             </Button>
