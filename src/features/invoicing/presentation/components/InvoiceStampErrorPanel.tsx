@@ -18,6 +18,8 @@ export interface InvoiceStampErrorPanelProps {
   invoice?: Invoice;
   onCorrectDraft?: () => void;
   onCorrectReceptor?: () => void;
+  /** Q-12 — no repetir el banner si «Qué sigue» ya cuenta el rechazo. */
+  hideBanner?: boolean;
 }
 
 function attemptLabel(outcome: InvoiceStampAttempt["outcome"]): string {
@@ -68,6 +70,7 @@ export function InvoiceStampErrorPanel({
   invoice,
   onCorrectDraft,
   onCorrectReceptor,
+  hideBanner = false,
 }: InvoiceStampErrorPanelProps) {
   const code = error.code ?? error.pacCode;
   const attempts = invoice?.stampAttempts ?? [];
@@ -104,15 +107,17 @@ export function InvoiceStampErrorPanel({
 
   return (
     <div className="space-y-4">
-      <Alert variant="destructive">
-        <AlertCircle className="h-4 w-4" aria-hidden />
-        <AlertTitle>{copy.bannerTitle}</AlertTitle>
-        <AlertDescription>
-          {[when, copy.attemptMeta(who, totalAttempts, totalAttempts)]
-            .filter(Boolean)
-            .join(" · ")}
-        </AlertDescription>
-      </Alert>
+      {!hideBanner ? (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" aria-hidden />
+          <AlertTitle>{copy.bannerTitle}</AlertTitle>
+          <AlertDescription>
+            {[when, copy.attemptMeta(who, totalAttempts, totalAttempts)]
+              .filter(Boolean)
+              .join(" · ")}
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       <Card className="border-destructive/40">
         <CardHeader className="pb-3">

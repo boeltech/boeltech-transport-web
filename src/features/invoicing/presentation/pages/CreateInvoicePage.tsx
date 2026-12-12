@@ -1525,6 +1525,13 @@ export function CreateInvoicePage() {
           </div>
 
           <aside className="order-1 space-y-4 lg:sticky lg:top-20 lg:order-2 lg:self-start">
+            {/* Q-9: Importes primero en el riel (artboard Nueva). */}
+            <InvoiceAmountsSummaryPanel
+              control={control}
+              className="w-full"
+              hideTotal={false}
+            />
+
             <InvoiceCreateReadinessChecklist
               readiness={readiness}
               stampingReadiness={stampingReadiness}
@@ -1548,12 +1555,6 @@ export function CreateInvoicePage() {
                   ? editableInvoice?.trips[0]?.tripCode
                   : (tripContext?.tripCode ?? prefill?.tripCode)
               }
-            />
-
-            <InvoiceAmountsSummaryPanel
-              control={control}
-              className="w-full"
-              hideTotal={!isEditMode}
             />
           </aside>
         </div>
@@ -1596,7 +1597,7 @@ export function CreateInvoicePage() {
                   </span>
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {copy.create.submitHint}
+                  {copy.create.submitHint(prefill?.serie ?? "")}
                 </p>
               </div>
             )}

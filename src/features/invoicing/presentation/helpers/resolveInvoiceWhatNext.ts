@@ -52,6 +52,7 @@ export type InvoiceWhatNextAction =
   | "cancel"
   | "substitute"
   | "register_payment"
+  | "view_payments"
   | "send"
   | "download_receipt"
   | "resolve_stamping"
@@ -406,6 +407,22 @@ export function resolveInvoiceWhatNext(
   // 5 — atención fiscal mid-trip
   if (input.showTripFiscalAttention) {
     const owns = input.canAdminManagerFiscal;
+    // Q-5: canSubstituteInvoice=false (cobros/REP) → explicar y llevar a Cobros.
+    const canSubstitute =
+      invoice.canSubstituteInvoice === true ||
+      (invoice.canSubstituteInvoice == null &&
+        invoice.totalPaid <= 0.009 &&
+        invoice.payments.length === 0);
+    if (!canSubstitute) {
+      return {
+        kind: "fiscal_attention_substitute",
+        tone: "warning",
+        title: copy.fiscalAttentionBlockedTitle,
+        body: copy.fiscalAttentionBlockedBody,
+        action: input.canExecute ? "view_payments" : "none",
+        ctaLabel: input.canExecute ? copy.fiscalAttentionBlockedCta : null,
+      };
+    }
     return {
       kind: "fiscal_attention_substitute",
       tone: "warning",
@@ -429,14 +446,20 @@ export function resolveInvoiceWhatNext(
     };
   }
 
-  // Cancelada → fecha · motivo · viaje (A1-19 / P2-20); acuse en Expediente
+  // Cancelada → fecha · motivo · desenlace (A1-19 / P2-20 / Q-4); acuse (Q-13)
   if (invoice.status === "cancelled") {
     const code = invoice.cancellationCode?.trim() || null;
-    const tripReturnedToPending = code === "01" || code === "02";
     const tripCode = invoice.trips[0]?.tripCode?.trim() || null;
+    const replacement = invoice.activeReplacement;
+    const replacedByFolio =
+      code === "01" && replacement
+        ? `${replacement.serie}-${replacement.folio}`
+        : null;
+    // Q-4: «volvió a Por facturar» solo con motivo 02.
+    const tripReturnedToPending = code === "02";
     return {
       kind: "cancelled_receipt",
-      tone: "info",
+      tone: "default",
       title: copy.cancelledTitle,
       body: copy.cancelledBody({
         dateLabel: invoice.cancelledAt
@@ -445,9 +468,10 @@ export function resolveInvoiceWhatNext(
         code,
         tripCode,
         tripReturnedToPending,
+        replacedByFolio,
       }),
-      action: "none",
-      ctaLabel: null,
+      action: input.canExecute ? "download_receipt" : "none",
+      ctaLabel: input.canExecute ? copy.cancelledCta : null,
     };
   }
 

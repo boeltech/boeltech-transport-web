@@ -14,7 +14,8 @@ export function formatDispatchRunDocuments(
   const reps = documents?.reps ?? 0;
   const clients = documents?.clients ?? 0;
   if (invoices === 0 && reps === 0) return copy.empty;
-  return copy.summary(invoices, reps, clients);
+  // Q-15: omitir «0 facturas» / «0 comprobantes».
+  return copy.summaryOmitZero(invoices, reps, clients);
 }
 
 export function countNeedsActionRuns(

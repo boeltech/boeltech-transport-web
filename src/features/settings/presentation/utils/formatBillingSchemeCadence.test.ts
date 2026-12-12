@@ -82,8 +82,9 @@ describe("formatBillingSchemeNaturalDescription", () => {
       cadenceKind: "periodic_weekly",
       params: { weekdays: [4, 5] },
     });
-    expect(formatBillingSchemeNaturalDescription(s)).toContain("Jue");
-    expect(formatBillingSchemeNaturalDescription(s)).toContain("Vie");
+    // Q-15: días en largo («jueves»), no abreviatura «Jue».
+    expect(formatBillingSchemeNaturalDescription(s)).toContain("jueves");
+    expect(formatBillingSchemeNaturalDescription(s)).toContain("viernes");
     expect(formatBillingSchemeNaturalDescription(s)).toContain("correo");
   });
 

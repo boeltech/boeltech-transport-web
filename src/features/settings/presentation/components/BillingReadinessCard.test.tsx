@@ -199,6 +199,8 @@ describe("BillingReadinessCard", () => {
 
   it("avisa del vencimiento próximo del sello en la franja", () => {
     const expiresAt = new Date("2026-09-20T12:00:00.000Z");
+    // Q-6: fecha civil UTC YMD (sin toISOString → −1 día CDMX).
+    const civilYmd = "2026-09-20";
     renderCard({
       certificate: {
         status: "warning",
@@ -211,7 +213,7 @@ describe("BillingReadinessCard", () => {
     expect(screen.getByText("Requiere atención")).toBeInTheDocument();
     expect(screen.getByText("Por vencer")).toBeInTheDocument();
     expect(
-      screen.getByText(`hasta ${formatDate(expiresAt.toISOString())}`),
+      screen.getByText(`hasta ${formatDate(civilYmd)}`),
     ).toBeInTheDocument();
   });
 

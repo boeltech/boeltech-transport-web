@@ -143,6 +143,7 @@ export function InvoiceDetailPage() {
           openSubstitutePueToPpd?: boolean;
           openStampError?: boolean;
           openResumeCancel?: boolean;
+          openCobrosTab?: boolean;
         }
       | null
       | undefined;
@@ -158,6 +159,9 @@ export function InvoiceDetailPage() {
     }
     if (state.openStampError) {
       setActiveTab(TAB.summary);
+    }
+    if (state.openCobrosTab) {
+      setActiveTab(TAB.cobros);
     }
   }, [location.state]);
 
@@ -570,6 +574,9 @@ export function InvoiceDetailPage() {
           }),
         );
         break;
+      case "view_payments":
+        setActiveTab(TAB.cobros);
+        break;
       case "send":
         setOpenSendRequestKey((k) => k + 1);
         break;
@@ -700,6 +707,18 @@ export function InvoiceDetailPage() {
             ) : (
               <InvoiceStatusBadge status={invoice.status} showIcon size="sm" />
             )}
+            {/* Q-12: chip «No se timbró» cuando hay rechazo SAT en borrador. */}
+            {!isClientPortal &&
+            invoice.status === "draft" &&
+            invoice.lastStampError ? (
+              <Badge
+                variant="destructive"
+                tone="soft"
+                className="text-xs font-normal"
+              >
+                {copy.stampError.notStampedChip}
+              </Badge>
+            ) : null}
             {isClientPortal ? null : (
               <InvoiceBillingScopeBadge
                 scope={resolveInvoiceBillingScope(invoice.trips)}
@@ -785,6 +804,8 @@ export function InvoiceDetailPage() {
                   <InvoiceStampErrorPanel
                     error={invoice.lastStampError}
                     invoice={invoice}
+                    // Q-12: el rechazo ya va en «Qué sigue»; sin banner duplicado.
+                    hideBanner={whatNext?.kind === "stamp_error"}
                     onCorrectDraft={() =>
                       navigate(`/invoices/${invoice.id}/edit`)
                     }

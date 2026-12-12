@@ -13,6 +13,10 @@ import {
   useCatalogOptions,
   type CatalogTypeCodeValue,
 } from "@features/catalogs";
+import {
+  FormaPagoSelect,
+  MetodoPagoSelect,
+} from "@features/catalogs/presentation/components";
 import { Button } from "@shared/ui/button";
 import {
   Collapsible,
@@ -20,6 +24,14 @@ import {
   CollapsibleTrigger,
 } from "@shared/ui/collapsible";
 import { InfoRow } from "@shared/ui/data-display";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@shared/ui/select";
+import { RHFCatalogField, getFieldErrorAriaProps } from "@shared/ui/form";
 import { cn } from "@shared/lib/utils/cn";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import type { InvoiceFormValues } from "../validation/invoiceFormSchema";
@@ -27,6 +39,8 @@ import { InvoiceDualLabel } from "./InvoiceDualLabel";
 
 const dual = invoicingCopy.labelDual;
 const comprobanteCopy = invoicingCopy.comprobante;
+const labelCopy = invoicingCopy.label;
+const CATALOG_DISPLAY_FORMAT = "name-code" as const;
 
 /** Nombre humano del código SAT; si el catálogo no responde, se muestra el código. */
 function useCatalogName(
@@ -81,8 +95,6 @@ export function InvoiceFiscalComprobanteCard({
   const taxRegime = useWatch({ control, name: "receiver_tax_regime" });
   const postalCode = useWatch({ control, name: "receiver_postal_code" });
   const cfdiUsage = useWatch({ control, name: "cfdi_usage" });
-  const paymentForm = useWatch({ control, name: "payment_form" });
-  const paymentMethod = useWatch({ control, name: "payment_method" });
   const receiverRfc = useWatch({ control, name: "receiver_rfc" });
   const receiverName = useWatch({ control, name: "receiver_name" });
   const genericKind = classifyGenericRfc(receiverRfc);
@@ -95,19 +107,6 @@ export function InvoiceFiscalComprobanteCard({
     CatalogTypeCode.SAT_USO_CFDI as CatalogTypeCodeValue,
     cfdiUsage,
   );
-  const paymentFormName = useCatalogName(
-    CatalogTypeCode.SAT_FORMA_PAGO as CatalogTypeCodeValue,
-    paymentForm,
-  );
-  const paymentMethodName = useCatalogName(
-    CatalogTypeCode.SAT_METODO_PAGO as CatalogTypeCodeValue,
-    paymentMethod,
-  );
-
-  const paymentSummary =
-    paymentMethodName && paymentFormName
-      ? comprobanteCopy.paymentSummary(paymentMethodName, paymentFormName)
-      : paymentMethodName || paymentFormName;
 
   const StatusIcon = receiverReady ? CheckCircle2 : AlertCircle;
   const statusLabel = receiverReady
@@ -202,11 +201,89 @@ export function InvoiceFiscalComprobanteCard({
             }
             value={displayFiscalValue(postalCode, true)}
           />
-          <InfoRow
-            className="min-w-0"
-            label={comprobanteCopy.subsectionPayment}
-            value={displayFiscalValue(paymentSummary)}
-          />
+        </div>
+
+        {/* Q-10 / artboard 2A: cobro · medio · moneda editables inline. */}
+        <div className="mt-4 space-y-3 border-t border-border pt-4">
+          <h3 className="text-sm font-medium">
+            {comprobanteCopy.subsectionPayment}
+          </h3>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <RHFCatalogField
+              control={control}
+              name="payment_method"
+              label={
+                <InvoiceDualLabel
+                  primary={dual.paymentMethod}
+                  sat={dual.paymentMethodSat}
+                />
+              }
+              required
+            >
+              {({ field, fieldState, resolvedId, errorMessage }) => (
+                <MetodoPagoSelect
+                  ref={field.ref}
+                  triggerId={resolvedId}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  placeholder={comprobanteCopy.selectPlaceholder}
+                  showCode={false}
+                  displayFormat={CATALOG_DISPLAY_FORMAT}
+                  error={Boolean(fieldState.error)}
+                  {...getFieldErrorAriaProps(resolvedId, errorMessage)}
+                />
+              )}
+            </RHFCatalogField>
+            <RHFCatalogField
+              control={control}
+              name="payment_form"
+              label={
+                <InvoiceDualLabel
+                  primary={dual.paymentForm}
+                  sat={dual.paymentFormSat}
+                />
+              }
+              required
+            >
+              {({ field, fieldState, resolvedId, errorMessage }) => (
+                <FormaPagoSelect
+                  ref={field.ref}
+                  triggerId={resolvedId}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  placeholder={comprobanteCopy.selectPlaceholder}
+                  showCode={false}
+                  displayFormat={CATALOG_DISPLAY_FORMAT}
+                  error={Boolean(fieldState.error)}
+                  {...getFieldErrorAriaProps(resolvedId, errorMessage)}
+                />
+              )}
+            </RHFCatalogField>
+            <RHFCatalogField
+              control={control}
+              name="currency"
+              label={labelCopy.currency}
+              required
+            >
+              {({ field, fieldState, resolvedId, errorMessage }) => (
+                <Select
+                  value={field.value || "MXN"}
+                  onValueChange={field.onChange}
+                >
+                  <SelectTrigger
+                    id={resolvedId}
+                    error={Boolean(fieldState.error)}
+                    {...getFieldErrorAriaProps(resolvedId, errorMessage)}
+                  >
+                    <SelectValue placeholder="MXN" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="MXN">MXN · Peso mexicano</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            </RHFCatalogField>
+          </div>
         </div>
       </CollapsibleContent>
     </Collapsible>

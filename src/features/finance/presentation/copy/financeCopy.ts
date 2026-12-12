@@ -907,6 +907,8 @@ export const financeCopy = {
       resumeCancelOwned: "Lo hace un gerente o administrador",
       substitutePpd: "Sustituir por PPD",
       substitute: "Sustituir",
+      /** Q-5 — atención fiscal con cobros. */
+      viewPayments: "Ver cobros",
       rowHint: "Cada fila dice qué pasó y trae su acción.",
       toasts: {
         consultPacOk: "Consulta al PAC lista",

@@ -31,6 +31,31 @@ vi.mock("@features/catalogs", () => ({
   },
 }));
 
+vi.mock("@features/catalogs/presentation/components", () => ({
+  MetodoPagoSelect: ({
+    value,
+    triggerId,
+  }: {
+    value?: string;
+    triggerId?: string;
+  }) => (
+    <div data-testid="metodo-pago-select" id={triggerId}>
+      {value}
+    </div>
+  ),
+  FormaPagoSelect: ({
+    value,
+    triggerId,
+  }: {
+    value?: string;
+    triggerId?: string;
+  }) => (
+    <div data-testid="forma-pago-select" id={triggerId}>
+      {value}
+    </div>
+  ),
+}));
+
 const dual = invoicingCopy.labelDual;
 const comprobanteCopy = invoicingCopy.comprobante;
 
@@ -46,6 +71,7 @@ function renderCard(
         cfdi_usage: "S01",
         payment_form: "99",
         payment_method: "PUE",
+        currency: "MXN",
       } as InvoiceFormValues,
     });
 
@@ -91,9 +117,12 @@ describe("InvoiceFiscalComprobanteCard", () => {
     expect(screen.getByText(dual.cfdiUsage)).toBeInTheDocument();
     expect(screen.getByText("Sin efectos fiscales")).toBeInTheDocument();
     expect(screen.getByText("63734")).toBeInTheDocument();
-    expect(
-      screen.getByText("Pago en una sola exhibición · Por definir"),
-    ).toBeInTheDocument();
+    // Q-10: cobro / medio / moneda editables inline (no solo resumen).
+    expect(screen.getByText(dual.paymentMethod)).toBeInTheDocument();
+    expect(screen.getByText(dual.paymentForm)).toBeInTheDocument();
+    expect(screen.getByTestId("metodo-pago-select")).toHaveTextContent("PUE");
+    expect(screen.getByTestId("forma-pago-select")).toHaveTextContent("99");
+    expect(screen.getByText(invoicingCopy.label.currency)).toBeInTheDocument();
   });
 
   it("shows pending status when receiver is not ready", () => {

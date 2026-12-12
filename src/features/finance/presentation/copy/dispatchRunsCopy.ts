@@ -410,6 +410,20 @@ export const dispatchRunsCopy = {
           clients === 1 ? "1 cliente" : `${clients} clientes`;
         return `${inv} · ${rep} · ${cli}`;
       },
+      /** Q-15 — sin ceros sobrantes. */
+      summaryOmitZero: (invoices: number, reps: number, clients: number) => {
+        const parts: string[] = [];
+        if (invoices > 0) {
+          parts.push(invoices === 1 ? "1 factura" : `${invoices} facturas`);
+        }
+        if (reps > 0) {
+          parts.push(reps === 1 ? "1 comprobante" : `${reps} comprobantes`);
+        }
+        if (clients > 0) {
+          parts.push(clients === 1 ? "1 cliente" : `${clients} clientes`);
+        }
+        return parts.join(" · ") || "Nada listo";
+      },
     },
     actions: {
       open: "Abrir",

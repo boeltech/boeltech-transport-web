@@ -251,8 +251,11 @@ export function InvoiceActions({
 
   const isDraft = invoiceStatus === "draft";
   const isStamped = invoiceStatus === "stamped";
+  // Q-13: Cancelada también ofrece Descargar (XML/PDF del CFDI cancelado).
   const isStampedLike =
-    invoiceStatus === "stamped" || invoiceStatus === "cancellation_pending";
+    invoiceStatus === "stamped" ||
+    invoiceStatus === "cancellation_pending" ||
+    invoiceStatus === "cancelled";
   /**
    * `cancellation_pending` con sub-estado SAT: reenviar solo si el receptor
    * rechazó y el API lo permite. Sin sub-estado (API previa) = como antes.

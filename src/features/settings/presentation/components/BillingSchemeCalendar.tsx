@@ -86,11 +86,12 @@ export function BillingSchemeCalendar({ schemeId }: { schemeId: string }) {
   const endKey = end ? civilKey(end) : null;
   const cutKey = cut ? civilKey(cut) : null;
 
-  const monthLabel = monthAnchor.toLocaleDateString("es-MX", {
+  // Q-15: «Diciembre 2026», sin «de».
+  const monthName = monthAnchor.toLocaleDateString("es-MX", {
     month: "long",
-    year: "numeric",
     timeZone: "UTC",
   });
+  const monthLabel = `${monthName.charAt(0).toUpperCase()}${monthName.slice(1)} ${year}`;
 
   if (isLoading) {
     return (

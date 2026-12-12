@@ -418,7 +418,8 @@ function BillingSchemeFormPanel({
   }));
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col">
+    <div className={SETTINGS_SHEET_BODY_CLASS}>
       {summaryMessages.length > 0 ? (
         <FormValidationSummary
           title={copy.form.validation.summaryTitle}
@@ -590,8 +591,9 @@ function BillingSchemeFormPanel({
         </div>
       ) : null}
 
-      <div className="flex items-center justify-between rounded-md border p-3">
-        <div className="space-y-0.5">
+      {/* Q-14: texto e interruptor sin solaparse. */}
+      <div className="flex items-start gap-4 rounded-md border p-3">
+        <div className="min-w-0 flex-1 space-y-0.5">
           <Label htmlFor="billing-scheme-default">{copy.form.isDefault}</Label>
           <p className="text-xs text-muted-foreground">
             {copy.form.isDefaultHint}
@@ -599,6 +601,7 @@ function BillingSchemeFormPanel({
         </div>
         <Switch
           id="billing-scheme-default"
+          className="mt-0.5 shrink-0"
           checked={form.isDefault}
           disabled={isPending || !canMutate}
           onCheckedChange={(checked) =>
@@ -629,7 +632,9 @@ function BillingSchemeFormPanel({
           <BillingSchemeCalendar schemeId={schemeId} />
         ) : null}
       </div>
+    </div>
 
+      {/* Q-14: botones al pie del panel (fuera del scroll). */}
       {canMutate ? (
         <SheetFooter className={SETTINGS_SHEET_FOOTER_CLASS}>
           <Button
@@ -702,17 +707,15 @@ function BillingSchemeFormSheet({
           </SheetDescription>
         </SheetHeader>
         {open ? (
-          <div className={SETTINGS_SHEET_BODY_CLASS}>
-            <BillingSchemeFormPanel
-              key={formKey}
-              initial={formInitial}
-              isPending={isPending}
-              canMutate={canMutate}
-              schemeId={isCreating ? null : (scheme?.id ?? null)}
-              onSave={onSave}
-              onCancel={() => onOpenChange(false)}
-            />
-          </div>
+          <BillingSchemeFormPanel
+            key={formKey}
+            initial={formInitial}
+            isPending={isPending}
+            canMutate={canMutate}
+            schemeId={isCreating ? null : (scheme?.id ?? null)}
+            onSave={onSave}
+            onCancel={() => onOpenChange(false)}
+          />
         ) : null}
       </SheetContent>
     </Sheet>

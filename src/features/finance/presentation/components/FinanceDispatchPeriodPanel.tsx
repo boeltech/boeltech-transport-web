@@ -247,6 +247,17 @@ export function FinanceDispatchPeriodPanel({
         toolbar={{
           filters: (
             <>
+              {/* Q-3: Armar en barra de filtros (header embedded no pinta primaryAction). */}
+              {embedded && canExecute && hasSchemes ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleArm}
+                >
+                  <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+                  {copy.executeCta}
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant={excludeEmptyScheduled ? "secondary" : "outline"}

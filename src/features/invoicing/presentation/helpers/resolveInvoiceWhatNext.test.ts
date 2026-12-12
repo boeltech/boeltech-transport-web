@@ -108,11 +108,45 @@ describe("resolveInvoiceWhatNext", () => {
       }),
     });
     expect(next.kind).toBe("cancelled_receipt");
-    expect(next.tone).toBe("info");
-    expect(next.action).toBe("none");
-    expect(next.ctaLabel).toBeNull();
+    expect(next.tone).toBe("default");
+    expect(next.action).toBe("download_receipt");
+    expect(next.ctaLabel).toMatch(/acuse/i);
     expect(next.body).toMatch(/motivo 02/i);
     expect(next.body).toMatch(/TR-0915 volvió a Por facturar/i);
+  });
+
+  it("Q-4: cancelled motivo 01 shows la sustituye {folio}, not Por facturar", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({
+        status: "cancelled",
+        cancelledAt: "2026-11-19T18:00:00.000Z",
+        cancellationCode: "01",
+        activeReplacement: {
+          id: "rep-1",
+          serie: "A",
+          folio: 79,
+          cfdiUuid: "uuid-79",
+        },
+        trips: [
+          {
+            tripId: "trip-1",
+            tripCode: "TRP-261119-0001",
+            clientName: "Cliente",
+            scheduledDeparture: "2026-11-19T12:00:00.000Z",
+            baseRate: 1000,
+            billingScope: "primary_transport",
+            originCity: "Mty",
+            originState: "NL",
+            destinationCity: "Saltillo",
+            destinationState: "COA",
+          },
+        ],
+      }),
+    });
+    expect(next.body).toMatch(/motivo 01/i);
+    expect(next.body).toMatch(/la sustituye A-79/i);
+    expect(next.body).not.toMatch(/Por facturar/i);
   });
 
   it("A1-19: cancelled with motivo 03 omits trip returned clause", () => {
@@ -640,6 +674,22 @@ describe("resolveInvoiceWhatNext", () => {
     });
     expect(next.kind).toBe("stamp");
     expect(next.stampWarning).toBe(false);
+  });
+
+  it("Q-5: atención fiscal con canSubstituteInvoice=false → Revisar cobros, sin Sustituir", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      showTripFiscalAttention: true,
+      invoice: baseInvoice({
+        status: "stamped",
+        canSubstituteInvoice: false,
+        totalPaid: 1000,
+      }),
+    });
+    expect(next.kind).toBe("fiscal_attention_substitute");
+    expect(next.action).toBe("view_payments");
+    expect(next.ctaLabel).toMatch(/Cobros/i);
+    expect(next.body).toMatch(/No se puede sustituir con cobros/i);
   });
 
   it("W18: modo de prueba en el borrador → stampWarning (avisa, no bloquea)", () => {

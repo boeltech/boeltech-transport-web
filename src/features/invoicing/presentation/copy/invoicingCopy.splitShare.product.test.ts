@@ -7,7 +7,7 @@ import { invoicingCopy } from "./invoicingCopy";
 const userFacingStrings = [
   invoicingCopy.create.titleSplitShare,
   invoicingCopy.create.blockedSubtitleSplitShare,
-  invoicingCopy.create.submitHint,
+  invoicingCopy.create.submitHint("A"),
   invoicingCopy.blocked.titleSplitShare,
   invoicingCopy.blocked.bodySplitShare,
   invoicingCopy.scopeBanner.primary.notThis,
@@ -40,7 +40,8 @@ describe("invoicingCopy split_share product handoff", () => {
   it("copy operativo del alta sin timbrar en hint principal (FA5 / R8)", () => {
     expect(invoicingCopy.create.draftSubmit).toBe("Guardar borrador");
     expect(invoicingCopy.create.stampSubmit).toMatch(/timbrar/i);
-    expect(invoicingCopy.create.submitHint).not.toMatch(/timbrar/i);
+    expect(invoicingCopy.create.submitHint("A")).not.toMatch(/timbrar/i);
+    expect(invoicingCopy.create.submitHint("A")).not.toMatch(/tenant/i);
     expect(invoicingCopy.createContext.receiverHeading).toBe("Cliente a cobrar");
   });
 

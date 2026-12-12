@@ -40,10 +40,16 @@ const portalCopy = financeCopy.page.portal;
 const WRAP_STACKED = "[&_.truncate]:whitespace-normal [&_.truncate]:break-words";
 const FOLIO_CELL_CLASS = `max-w-[10rem] ${WRAP_STACKED}`;
 const CLIENT_CELL_CLASS = `max-w-[12rem] ${WRAP_STACKED}`;
+/** Q-1: Cliente más angosto en Requieren atención para que quepa la acción. */
+const CLIENT_CELL_ATTENTION_CLASS = `max-w-[9rem] ${WRAP_STACKED}`;
 /** P2-27: Cobro ≤2 líneas; monto puede partir, etiqueta no. */
 const COBRO_CELL_CLASS = `max-w-[11rem] text-right ${WRAP_STACKED}`;
-/** P2-27: Emisión en una línea («19 nov 2026»). */
+const COBRO_CELL_ATTENTION_CLASS = `max-w-[9rem] text-right ${WRAP_STACKED}`;
+/** P2-27: Emisión en una línea («19 nov 2026»). Q-1 atención: sin año. */
 const ISSUED_CELL_CLASS = "whitespace-nowrap";
+/** Q-1: columna de acción fija a la derecha a 1440. */
+const ACTIONS_STICKY_CLASS =
+  "sticky right-0 z-[1] w-auto whitespace-nowrap bg-card pl-2 pr-4 text-right shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]";
 
 function daysOverdueFromDueDate(dueDateYmd: string, now = new Date()): number {
   const due = new Date(`${dueDateYmd}T12:00:00`);
@@ -254,7 +260,9 @@ function buildColumns(opts: {
       id: "client",
       header: copy.table.client,
       kind: "stacked",
-      className: CLIENT_CELL_CLASS,
+      className: attentionLayout
+        ? CLIENT_CELL_ATTENTION_CLASS
+        : CLIENT_CELL_CLASS,
       accessor: (invoice): EntityListStackedValue => ({
         primary: invoice.receiverName,
         secondary: invoice.receiverRfc,
@@ -278,12 +286,12 @@ function buildColumns(opts: {
       header: copy.table.date,
       kind: "text",
       className: ISSUED_CELL_CLASS,
-      accessor: (invoice) =>
-        invoice.status === "draft" || invoice.status === "stamping"
-          ? invoice.status === "stamping"
-            ? formatDate(invoice.issuedAt)
-            : "—"
-          : formatDate(invoice.issuedAt),
+      accessor: (invoice) => {
+        if (invoice.status === "draft") return "—";
+        // Q-1: en atención, sin año para ganar espacio a la acción.
+        if (attentionLayout) return formatDayMonth(invoice.issuedAt);
+        return formatDate(invoice.issuedAt);
+      },
     },
   );
 
@@ -352,7 +360,9 @@ function buildColumns(opts: {
         header: copy.table.balance,
         kind: "stacked",
         headerClassName: "text-right",
-        className: COBRO_CELL_CLASS,
+        className: attentionLayout
+          ? COBRO_CELL_ATTENTION_CLASS
+          : COBRO_CELL_CLASS,
         accessor: (invoice): EntityListStackedValue => {
           if (invoice.status === "draft" || invoice.status === "stamping") {
             return {
@@ -378,6 +388,7 @@ function buildColumns(opts: {
                 {head}
               </span>
             ),
+            // Q-15: si la etiqueta ya va en head («Cobrada»), no repetirla.
             secondary: cell.amount ? (
               <span
                 className={
@@ -388,7 +399,7 @@ function buildColumns(opts: {
               >
                 {cell.amount}
               </span>
-            ) : (
+            ) : cell.label != null ? undefined : (
               <span className="text-muted-foreground">{cell.primary}</span>
             ),
           };
@@ -397,7 +408,8 @@ function buildColumns(opts: {
     }
   }
 
-  if (!isClientPortal && showAmounts) {
+  // Q-1: Envío se omite en Requieren atención (la acción es prioritaria).
+  if (!isClientPortal && showAmounts && !attentionLayout) {
     columns.push({
       id: "dispatch",
       header: copy.table.dispatch,
@@ -496,10 +508,10 @@ function buildColumns(opts: {
       id: "actions",
       header: "",
       kind: "actions",
-      className: attentionLayout
-        ? "w-auto whitespace-nowrap pr-4 text-right"
-        : "w-auto",
-      headerClassName: "w-0",
+      className: attentionLayout ? ACTIONS_STICKY_CLASS : "w-auto",
+      headerClassName: attentionLayout
+        ? "sticky right-0 z-[1] w-0 bg-muted"
+        : "w-0",
       accessor: (invoice) => (
         <span data-no-row-nav="" onClick={(e) => e.stopPropagation()}>
           {renderRowAction(invoice) ?? null}
@@ -585,6 +597,7 @@ export function AttentionRowActions({
   onResumeCancel,
   onSubstitutePpd,
   onSubstitute,
+  onViewPayments,
   canResumeCancel,
   busy = false,
 }: {
@@ -594,6 +607,8 @@ export function AttentionRowActions({
   onResumeCancel: (id: string) => void;
   onSubstitutePpd: (id: string) => void;
   onSubstitute: (id: string) => void;
+  /** Q-5 — atención fiscal con cobros → detalle Cobros. */
+  onViewPayments?: (id: string) => void;
   /** RL2 — solo admin/gerente ejecutan reintento de cancelación. */
   canResumeCancel: boolean;
   busy?: boolean;
@@ -655,6 +670,19 @@ export function AttentionRowActions({
     );
   }
   if (reason === "fiscal_attention") {
+    // Q-5: con cobros no ofrecer Sustituir (mismo gate que canSubstituteInvoice).
+    if (invoice.totalPaid > 0.009) {
+      return (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => onViewPayments?.(invoice.id)}
+        >
+          {copy.attention.viewPayments}
+        </Button>
+      );
+    }
     return (
       <Button
         size="sm"

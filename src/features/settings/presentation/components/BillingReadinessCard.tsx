@@ -303,8 +303,15 @@ function describeCertificateCell(
     };
   }
 
+  // Q-6: fecha civil del sello sin toISOString() (evita −1 día en CDMX).
   const date = certificate.expiresAt
-    ? formatDate(certificate.expiresAt.toISOString())
+    ? formatDate(
+        [
+          certificate.expiresAt.getUTCFullYear(),
+          String(certificate.expiresAt.getUTCMonth() + 1).padStart(2, "0"),
+          String(certificate.expiresAt.getUTCDate()).padStart(2, "0"),
+        ].join("-"),
+      )
     : null;
 
   if (certificate.status === "pending") {

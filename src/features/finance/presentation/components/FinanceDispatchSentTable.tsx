@@ -14,7 +14,7 @@ import {
   type EntityListColumnDef,
   type EntityListStackedValue,
 } from "@shared/ui/table";
-import { formatDateTime } from "@shared/utils/dateUtils";
+import { formatDayMonth, formatTime } from "@shared/utils/dateUtils";
 import type { DispatchDocumentItem } from "@features/invoicing";
 import { dispatchRunsCopy } from "../copy/dispatchRunsCopy";
 import {
@@ -112,7 +112,7 @@ function buildColumns(opts: {
       id: "document",
       header: copy.columns.document,
       kind: "text",
-      className: "font-medium",
+      className: "font-medium max-w-[9rem]",
       accessor: (doc) => (
         <span className="inline-flex flex-wrap items-baseline gap-0.5">
           <DispatchDocumentCell doc={doc} />
@@ -124,11 +124,13 @@ function buildColumns(opts: {
       id: "client",
       header: copy.columns.client,
       kind: "stacked",
+      className: "max-w-[10rem]",
       accessor: (doc): EntityListStackedValue => {
         const name = doc.clientName?.trim();
+        // Q-2: no repetir RFC cuando ya hay nombre (gana espacio).
         return {
           primary: name || doc.receiverRfc,
-          secondary: name ? doc.receiverRfc : undefined,
+          secondary: undefined,
         };
       },
     },
@@ -137,27 +139,37 @@ function buildColumns(opts: {
       header: copy.columns.sentAt,
       kind: "text",
       className: "whitespace-nowrap text-sm",
-      accessor: (doc) =>
-        doc.dispatchSentAt ? formatDateTime(doc.dispatchSentAt) : null,
+      accessor: (doc) => {
+        if (!doc.dispatchSentAt) return null;
+        // Q-2: fecha sin año + hora compacta.
+        const day = formatDayMonth(doc.dispatchSentAt);
+        const time = formatTime(doc.dispatchSentAt);
+        return `${day}, ${time}`;
+      },
     },
     {
       id: "recipients",
       header: copy.columns.recipients,
       kind: "text",
-      className: "text-sm",
+      className: "max-w-[9rem] truncate text-sm",
       accessor: (doc) => formatDispatchRecipientsLabel(doc.lastDispatch),
     },
     {
       id: "how",
       header: copy.columns.how,
       kind: "text",
-      className: "text-sm",
-      accessor: (doc) => formatDispatchHowItLeft(doc.lastDispatch),
+      className: "max-w-[8rem] text-sm",
+      accessor: (doc) => (
+        <span className="line-clamp-2 whitespace-normal">
+          {formatDispatchHowItLeft(doc.lastDispatch)}
+        </span>
+      ),
     },
     {
       id: "result",
       header: copy.columns.result,
       kind: "status",
+      className: "whitespace-nowrap",
       accessor: (doc) => {
         const tone = dispatchSendResultTone(doc.lastDispatch);
         const variant =
@@ -179,6 +191,9 @@ function buildColumns(opts: {
       id: "actions",
       header: "",
       kind: "actions",
+      className:
+        "sticky right-0 z-[1] whitespace-nowrap bg-card pl-2 pr-3 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]",
+      headerClassName: "sticky right-0 z-[1] bg-muted",
       accessor: (doc) => {
         if (!onResend) return null;
         return (

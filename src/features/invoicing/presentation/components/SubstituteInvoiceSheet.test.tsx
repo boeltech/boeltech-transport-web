@@ -314,10 +314,12 @@ describe("SubstituteInvoiceSheet", () => {
   it("renders operative header, intro and confirm without SAT codes in subtitle", () => {
     renderSheet();
 
+    // Q-8: título con folio + cliente.
     expect(
-      screen.getByRole("heading", { name: "Sustituir factura" }),
+      screen.getByRole("heading", {
+        name: "Sustituir A-15 · Cliente Demo SA",
+      }),
     ).toBeInTheDocument();
-    expect(screen.getByText("A-15 · Cliente Demo SA")).toBeInTheDocument();
     expect(
       screen.queryByText("Motivo SAT 01 — errores con relación"),
     ).not.toBeInTheDocument();

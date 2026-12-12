@@ -31,6 +31,10 @@ function iconOf(tone: InvoiceWhatNext["tone"]) {
   return <Receipt className="h-5 w-5" />;
 }
 
+/** Q-13 — cancelada: bloque neutro (gris), no azul primary. */
+const CANCELLED_NEUTRAL_CLASS =
+  "border-l-border bg-muted/40 [&_svg]:text-muted-foreground";
+
 /**
  * FA6 — un solo bloque «Qué sigue» (X5).
  */
@@ -49,17 +53,24 @@ export function InvoiceWhatNextAlert({
     whatNext.action !== "none" &&
     typeof onAction === "function";
 
+  const isCancelledNeutral = whatNext.kind === "cancelled_receipt";
+
   return (
     <DetailAlertCard
       severity={severityOf(whatNext.tone)}
       icon={iconOf(whatNext.tone)}
       title={whatNext.title}
+      className={isCancelledNeutral ? CANCELLED_NEUTRAL_CLASS : undefined}
       action={
         showCta ? (
           <Button
             type="button"
             size="sm"
-            variant={whatNext.tone === "default" ? "default" : "outline"}
+            variant={
+              whatNext.tone === "default" && !isCancelledNeutral
+                ? "default"
+                : "outline"
+            }
             disabled={busy}
             onClick={() => onAction?.(whatNext.action)}
           >

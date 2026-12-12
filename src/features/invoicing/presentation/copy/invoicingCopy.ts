@@ -36,8 +36,9 @@ export const invoicingCopy = {
     draftSubmit: "Guardar borrador",
     /** @deprecated FA5: usar draftSubmit / stampSubmit. */
     submit: "Guardar borrador",
-    /** Hint del rail CTA (alta). */
-    submitHint: "Serie del tenant · el folio se asigna al guardar.",
+    /** Hint del rail CTA (alta). Artboard Nueva: «Serie F · el folio…». */
+    submitHint: (serie: string) =>
+      `Serie ${serie.trim() || "—"} · el folio se asigna al guardar.`,
     stampHint:
       "Se envía al SAT. Si el PAC rechaza, el borrador queda para corregir.",
     draftSuccessToast: "Borrador guardado",
@@ -737,6 +738,11 @@ export const invoicingCopy = {
       fiscalAttentionBodyOwned:
         "Hubo cambios en el viaje después de facturar. Sustituir la factura lo hace un gerente o administrador. Tú puedes enviarla y registrar cobros.",
       fiscalAttentionCta: "Sustituir",
+      /** Q-5 — atención fiscal con cobros: no ofrecer Sustituir. */
+      fiscalAttentionBlockedTitle: "Qué sigue · Revisar cobros",
+      fiscalAttentionBlockedBody:
+        "No se puede sustituir con cobros. Ya tiene cobros o complementos de pago. No hay asistente para migrar REP.",
+      fiscalAttentionBlockedCta: "Ir a Cobros y comprobantes",
       ownerHintAdminManager: "Lo hace un gerente o administrador",
       pueApproachingTitle: "Qué sigue · Registrar cobro",
       pueApproachingBody: (deadline: string) =>
@@ -764,17 +770,26 @@ export const invoicingCopy = {
         `Por cobrar ${amount}. Contado (PUE): registra el cobro en el mes de emisión.`,
       collectCta: "Registrar cobro",
       cancelledTitle: "Cancelada ante el SAT",
-      /** A1-19 / P2-20 — fecha · motivo · viaje (01/02 vuelven a Por facturar). */
+      /**
+       * A1-19 / P2-20 / Q-4 — fecha · motivo · desenlace del viaje.
+       * Motivo 01 con sustituta: «la sustituye {folio}».
+       * Motivo 02: «volvió a Por facturar».
+       */
       cancelledBody: (parts: {
         dateLabel: string | null;
         code: string | null;
         tripCode: string | null;
+        /** Motivo 02: el viaje volvió a Por facturar. */
         tripReturnedToPending: boolean;
+        /** Motivo 01: folio serie-folio de la sustituta. */
+        replacedByFolio: string | null;
       }) => {
         const chunks: string[] = [];
         if (parts.dateLabel) chunks.push(parts.dateLabel);
         if (parts.code) chunks.push(`motivo ${parts.code}`);
-        if (parts.tripReturnedToPending && parts.tripCode) {
+        if (parts.replacedByFolio) {
+          chunks.push(`la sustituye ${parts.replacedByFolio}`);
+        } else if (parts.tripReturnedToPending && parts.tripCode) {
           chunks.push(`${parts.tripCode} volvió a Por facturar`);
         } else if (parts.tripReturnedToPending) {
           chunks.push("El viaje volvió a Por facturar");
@@ -784,7 +799,7 @@ export const invoicingCopy = {
         }
         return `${chunks.join(" · ")}.`;
       },
-      cancelledCta: null as string | null,
+      cancelledCta: "Descargar acuse",
       noneTitle: "Sin pendientes",
       noneBody: "Esta factura no tiene una acción pendiente ahora.",
     },
@@ -793,6 +808,8 @@ export const invoicingCopy = {
       panelSubtitle:
         "Mensaje del PAC traducido. El original queda abajo para soporte.",
       bannerTitle: "El SAT rechazó la factura",
+      /** Q-12 — chip junto al folio en el encabezado. */
+      notStampedChip: "No se timbró",
       attemptMeta: (who: string, attempt: number, total: number) =>
         `${who} · intento ${attempt} de ${total}`,
       ruleLabel: "Regla",
@@ -1058,6 +1075,9 @@ export const invoicingCopy = {
     },
     substitute: {
       title: "Sustituir factura",
+      /** Q-8 — título del panel con folio + cliente. */
+      titleWithContext: (serie: string, folio: number, clientName: string) =>
+        `Sustituir ${serie}-${folio} · ${clientName}`,
       contextLine: (serie: string, folio: number, clientName: string) =>
         `${serie}-${folio} · ${clientName}`,
       satCodesHintLabel: "Detalle fiscal de la sustitución",

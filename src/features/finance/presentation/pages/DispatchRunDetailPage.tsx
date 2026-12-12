@@ -623,12 +623,20 @@ export function DispatchRunDetailPage() {
       }}
     >
       <div className="space-y-5">
-        <Alert variant="info" className="border-info/25 py-2">
-          <AlertCircle className="h-3.5 w-3.5" aria-hidden />
-          <AlertDescription className="text-xs leading-snug">
-            {copy.i1Banner}
-          </AlertDescription>
-        </Alert>
+        {/* Q-11 / P2-22: un solo aviso — no apilar i1Banner con el resultado. */}
+        {!(
+          isCompleted ||
+          run.status === "failed" ||
+          showEmptyScheduledAlert ||
+          inFlight
+        ) ? (
+          <Alert variant="info" className="border-info/25 py-2">
+            <AlertCircle className="h-3.5 w-3.5" aria-hidden />
+            <AlertDescription className="text-xs leading-snug">
+              {copy.i1Banner}
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         <DispatchRunCutBar
           periodLabel={periodCutLabel}

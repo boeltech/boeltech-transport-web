@@ -93,7 +93,8 @@ describe("FinanceInvoiceListTable", () => {
       ],
     });
 
-    expect(screen.getByText("Cobrada")).toBeInTheDocument();
+    // Q-15: una sola línea «PUE · Cobrada» (sin repetir Cobrada abajo).
+    expect(screen.getByText("PUE · Cobrada")).toBeInTheDocument();
     expect(screen.queryByText("Liquidada")).not.toBeInTheDocument();
   });
 

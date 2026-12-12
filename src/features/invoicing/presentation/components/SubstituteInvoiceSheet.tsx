@@ -375,10 +375,17 @@ function SubstituteInvoiceSheetForm({
     <>
       <SheetHeader className={SUBSTITUTION_SHEET_HEADER_CLASS}>
         <div className="flex items-center gap-1 pr-8">
-          <SheetTitle>{copy.title}</SheetTitle>
-          <HintIcon label={copy.satCodesHintLabel}>{copy.satCodesHint}</HintIcon>
+          {/* Q-8: título con folio + cliente; hint sin auto-foco al abrir. */}
+          <SheetTitle>
+            {copy.titleWithContext(invoice.serie, invoice.folio, clientName)}
+          </SheetTitle>
+          <span className="inline-flex" tabIndex={-1}>
+            <HintIcon label={copy.satCodesHintLabel}>
+              {copy.satCodesHint}
+            </HintIcon>
+          </span>
         </div>
-        <SheetDescription className="text-muted-foreground">
+        <SheetDescription className="sr-only">
           {copy.contextLine(invoice.serie, invoice.folio, clientName)}
         </SheetDescription>
       </SheetHeader>

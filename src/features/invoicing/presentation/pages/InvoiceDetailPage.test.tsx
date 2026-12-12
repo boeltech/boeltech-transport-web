@@ -393,11 +393,12 @@ describe("InvoiceDetailPage", () => {
     expect(
       screen.getByText(/TR-0915 volvió a Por facturar/i),
     ).toBeInTheDocument();
+    // Q-13: CTA del acuse en Qué sigue.
     expect(
-      screen.queryByRole("button", {
-        name: /Acuse de cancelación/i,
+      screen.getByRole("button", {
+        name: invoicingCopy.detail.whatNext.cancelledCta,
       }),
-    ).not.toBeInTheDocument();
+    ).toBeInTheDocument();
   });
 
   it("A1-10: passes omitSubstituteFromHeader when Qué sigue is Sustituir", () => {

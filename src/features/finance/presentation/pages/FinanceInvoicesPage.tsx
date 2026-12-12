@@ -922,6 +922,19 @@ export function FinanceInvoicesPage() {
     [navigate, queueFrom],
   );
 
+  /** Q-5 — atención fiscal con cobros: abrir detalle en Cobros. */
+  const handleViewPayments = useCallback(
+    (id: string) => {
+      navigate(`/invoices/${id}`, {
+        state: {
+          from: queueFrom,
+          openCobrosTab: true,
+        },
+      });
+    },
+    [navigate, queueFrom],
+  );
+
   const handleToggleSelect = useCallback(
     (invoice: FinanceInvoiceListItem, checked: boolean) => {
       setSelectedIds((prev) => {
@@ -963,6 +976,7 @@ export function FinanceInvoicesPage() {
           onResumeCancel={handleResumeCancel}
           onSubstitutePpd={handleSubstitutePpd}
           onSubstitute={handleSubstitute}
+          onViewPayments={handleViewPayments}
           canResumeCancel={canAdminManagerFiscal}
           busy={rowActionBusyId === invoice.id}
         />
@@ -976,6 +990,7 @@ export function FinanceInvoicesPage() {
       handleResumeCancel,
       handleSubstitutePpd,
       handleSubstitute,
+      handleViewPayments,
       canAdminManagerFiscal,
       rowActionBusyId,
     ],

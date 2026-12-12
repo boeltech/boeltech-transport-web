@@ -83,8 +83,9 @@ export const billingSchemesCopy = {
     event: (hours: number) =>
       `Al vuelo: cuando un viaje se cierra, sus facturas listas pueden incluirse en un envío hasta ${hours} horas después del cierre.`,
     weekly: (weekdays: number[]) => {
+      // Q-15: «Cada lunes…», no «Cada Lun…».
       const days = weekdays
-        .map((d) => billingSchemesCopy.weekdays[d] ?? d)
+        .map((d) => billingSchemesCopy.weekdaysLong[d] ?? d)
         .join(" y ");
       return `Cada ${days} se agrupan las facturas listas de los viajes cerrados en el periodo y se preparan para envío por correo.`;
     },

@@ -233,7 +233,8 @@ export function StampingReadinessAlert({
   return (
     <Alert
       variant={model.variant}
-      className={compact ? "mb-0 py-2" : "mb-0"}
+      // Q-7: separación respecto a la tarjeta/buckets de abajo.
+      className={compact ? "mb-0 py-2" : "mb-4"}
     >
       <AlertTitle className={compact ? "text-sm" : undefined}>
         {model.title}
