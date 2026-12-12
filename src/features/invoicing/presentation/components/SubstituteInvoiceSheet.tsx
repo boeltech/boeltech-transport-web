@@ -502,6 +502,7 @@ function SubstituteInvoiceSheetForm({
                 setValue={setValue}
                 taxRate={conceptsTaxRate}
                 retentionRequired={retentionRequired}
+                defaultOpen={focusSection === "amount"}
               />
             ) : (
               <SubstitutionAmountCorrectionsSection
@@ -511,6 +512,7 @@ function SubstituteInvoiceSheetForm({
                 hasTripCorrections={tripCorrections.length > 0}
                 enableAutoSync={amountsEdited}
                 retentionRequired={retentionRequired}
+                defaultOpen={focusSection === "amount"}
               />
             )}
 
@@ -611,6 +613,8 @@ export function SubstituteInvoiceSheet({
         // que el foco entre al panel; sin preventDefault se cierra al instante.
         // Ver .cursor/rules/sheet-from-menu-focus.mdc
         onFocusOutside={(e) => e.preventDefault()}
+        // Q-8: no auto-enfocar el HintIcon del título (tapa «Qué va a pasar»).
+        onOpenAutoFocus={(event) => event.preventDefault()}
       >
         {open ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

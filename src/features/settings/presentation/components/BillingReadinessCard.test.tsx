@@ -28,6 +28,8 @@ function finkokReady(): FinkokEmitterReadiness {
     detail: null,
     rowStatus: "ready",
     blocksReady: false,
+    // R-3 / K-8: checkedAt requerido por el tipo.
+    checkedAt: null,
   };
 }
 
@@ -38,6 +40,7 @@ function finkokNotRegistered(): FinkokEmitterReadiness {
     detail: null,
     rowStatus: "pending",
     blocksReady: true,
+    checkedAt: null,
   };
 }
 
@@ -48,6 +51,7 @@ function finkokSuspended(): FinkokEmitterReadiness {
     detail: null,
     rowStatus: "pending",
     blocksReady: true,
+    checkedAt: null,
   };
 }
 
@@ -112,6 +116,7 @@ describe("BillingReadinessCard", () => {
         detail: null,
         rowStatus: "unknown",
         blocksReady: false,
+        checkedAt: null,
       },
     });
 

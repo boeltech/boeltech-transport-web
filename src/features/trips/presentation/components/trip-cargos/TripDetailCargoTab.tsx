@@ -227,6 +227,22 @@ export function TripDetailCargoTab({
 
   const postCloseUi = useMemo(() => {
     if (!isCompleted) return null;
+    const governing = linkedInvoices
+      .filter(
+        (inv) =>
+          inv.billingScope !== "accessory" && inv.status !== "cancelled",
+      )
+      .sort((a, b) => {
+        const rank = (status: string) =>
+          status === "stamping"
+            ? 0
+            : status === "stamped" || status === "cancellation_pending"
+              ? 1
+              : 2;
+        const diff = rank(a.status) - rank(b.status);
+        if (diff !== 0) return diff;
+        return b.createdAt.localeCompare(a.createdAt);
+      })[0];
     return resolvePostCloseCorrection({
       type: "cargo_fiscal",
       tripStatus,
@@ -237,6 +253,8 @@ export function TripDetailCargoTab({
       canAdminManagerFiscal,
       invoicesLoading,
       linkedInvoices,
+      // K-7: con cobros → explicar + abrir factura (eco Q-5).
+      canSubstituteInvoice: governing ? (governing.totalPaid ?? 0) <= 0 : true,
     });
   }, [
     isCompleted,
@@ -312,10 +330,16 @@ export function TripDetailCargoTab({
     : [];
 
   const editingWeightKg = editingCargo ? getCargoWeightKg(editingCargo) : 0;
-  const totalWeightKg = cargos.reduce(
-    (sum, cargo) => sum + getCargoWeightKg(cargo),
-    0,
-  );
+  // K-12: peso sin canceladas/devueltas.
+  const totalWeightKg = cargos.reduce((sum, cargo) => {
+    if (
+      cargo.status === CargoStatus.CANCELLED ||
+      cargo.status === CargoStatus.RETURNED
+    ) {
+      return sum;
+    }
+    return sum + getCargoWeightKg(cargo);
+  }, 0);
   const baselineWeightKg = totalWeightKg - editingWeightKg;
 
   const vehicleCapacityKg = useMemo(() => {

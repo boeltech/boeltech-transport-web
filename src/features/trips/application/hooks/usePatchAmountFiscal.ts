@@ -5,6 +5,8 @@ import {
 } from "@tanstack/react-query";
 import { invalidateCartaPorteReadinessQueries } from "@features/invoicing/application";
 import { invoiceQueryKeys } from "@features/invoicing/domain";
+import { invalidateFinanceAnalysisQueries } from "@features/finance/application/invalidateFinanceAnalysisQueries";
+import { financeQueryKeys } from "@features/finance/domain";
 import {
   tripQueryKeys,
   type PatchTripAmountFiscalPayload,
@@ -50,6 +52,9 @@ export function usePatchAmountFiscal(
       invalidateCartaPorteReadinessQueries(queryClient, "active");
       queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
       queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.all });
+      // K-14: refrescar listas de Finanzas al guardar flete.
+      invalidateFinanceAnalysisQueries(queryClient);
+      queryClient.invalidateQueries({ queryKey: financeQueryKeys.all });
       if (data.draft?.id) {
         queryClient.invalidateQueries({
           queryKey: invoiceQueryKeys.detail(data.draft.id),

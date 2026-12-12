@@ -96,4 +96,17 @@ describe("cargoFiscalFormBridge", () => {
       }),
     ).toBeNull();
   });
+
+  it("K-13: vaciar opcional envía null (no omite el campo)", () => {
+    const baseline = baseValues({ packagingType: "XPK", packagingDescription: "Caja" });
+    const next = baseValues({ packagingType: "", packagingDescription: "" });
+    const patch = formValuesToPatchCargoFiscalPayload(next, baseline, {
+      reason: "Sin empaque",
+      expectedUpdatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(patch).toMatchObject({
+      packagingType: null,
+      packagingDescription: null,
+    });
+  });
 });

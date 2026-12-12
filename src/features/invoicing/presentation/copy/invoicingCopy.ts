@@ -673,10 +673,21 @@ export const invoicingCopy = {
     /** FA6 — un «Qué sigue» (X5); copy alineado a Estados / Enmienda PUE. */
     whatNext: {
       stampErrorTitle: "Qué sigue · Corregir y timbrar",
-      stampErrorBody: (code: string, message: string) =>
-        code
-          ? `${code}${message ? ` · ${message}` : ""}. Un rechazo no gasta timbre.`
-          : message || "El SAT rechazó el timbrado. Corrige y vuelve a intentar.",
+      stampErrorBody: (code: string, message: string) => {
+        // R-2: si el mensaje del PAC ya termina en punto, no duplicar.
+        const detail = message?.trim() ?? "";
+        const detailPart = detail
+          ? ` · ${detail.replace(/\.+$/, "")}`
+          : "";
+        if (code) {
+          return `${code}${detailPart}. Un rechazo no gasta timbre.`;
+        }
+        if (detail) {
+          const cleaned = detail.replace(/\.+$/, "");
+          return `${cleaned}. Un rechazo no gasta timbre.`;
+        }
+        return "El SAT rechazó el timbrado. Corrige y vuelve a intentar.";
+      },
       stampErrorCta: "Corregir y timbrar",
       consultPacTitle: "Qué sigue · Consultar en el PAC",
       consultPacBody:

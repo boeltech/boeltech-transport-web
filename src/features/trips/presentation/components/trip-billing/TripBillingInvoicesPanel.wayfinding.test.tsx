@@ -10,6 +10,16 @@ import { billingCopy } from "../../copy/tripDetail/billingCopy";
 import { tripInvoiceNavState } from "../../utils/tripWayfinding";
 import { TripBillingInvoicesPanel } from "./TripBillingInvoicesPanel";
 
+vi.mock("@features/trips/presentation/components/trip-fiscal", async () => {
+  const actual = await vi.importActual<
+    typeof import("@features/trips/presentation/components/trip-fiscal")
+  >("@features/trips/presentation/components/trip-fiscal");
+  return {
+    ...actual,
+    AmountFiscalCorrectionSheet: () => null,
+  };
+});
+
 const mockNavigate = vi.fn();
 
 vi.mock("react-router-dom", async () => {
@@ -29,6 +39,16 @@ vi.mock("@features/trips/application", () => ({
 vi.mock("@shared/permissions", () => ({
   usePermissions: () => ({
     hasPermission: () => true,
+  }),
+  // K-8: C2-3 usa useRole en TripBillingInvoicesPanel.
+  useRole: () => "admin",
+}));
+
+vi.mock("@features/invoicing/application", () => ({
+  useInvoice: () => ({
+    data: undefined,
+    isLoading: false,
+    isFetching: false,
   }),
 }));
 

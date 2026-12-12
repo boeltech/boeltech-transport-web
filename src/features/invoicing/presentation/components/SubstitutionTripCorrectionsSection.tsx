@@ -187,13 +187,18 @@ export function SubstitutionTripCorrectionsSection({
     [tripCorrections],
   );
 
-  const handleSaveCorrection = (entry: TripCorrectionFormEntry) => {
+  const handleSaveCorrection = (
+    entry: TripCorrectionFormEntry,
+    options?: { replaceIndex?: number },
+  ) => {
     if (entry.cargo) {
-      setValue(
-        "trip_corrections",
-        mergeSubstitutionCargoEntry(tripCorrections, entry),
-        { shouldDirty: true },
-      );
+      const next =
+        options?.replaceIndex != null
+          ? tripCorrections.map((item, index) =>
+              index === options.replaceIndex ? entry : item,
+            )
+          : mergeSubstitutionCargoEntry(tripCorrections, entry);
+      setValue("trip_corrections", next, { shouldDirty: true });
       setEditingTripId(null);
       setEditingStopId(null);
       setEditingMode(null);

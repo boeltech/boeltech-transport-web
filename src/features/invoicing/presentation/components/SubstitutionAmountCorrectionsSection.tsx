@@ -49,6 +49,8 @@ interface Props {
   /** Solo recalcula IVA/retención/total tras edición explícita de importes. */
   enableAutoSync?: boolean;
   retentionRequired?: boolean;
+  /** K-10: abre al montar (substituteFocus: amount). */
+  defaultOpen?: boolean;
 }
 
 function SubstitutionAmountMoneyField({
@@ -107,6 +109,7 @@ export function SubstitutionAmountCorrectionsSection({
   hasTripCorrections = false,
   enableAutoSync = false,
   retentionRequired = false,
+  defaultOpen = false,
 }: Props) {
   const { data: billing } = useBillingSettings();
   const taxRate = billing?.tasaIva ?? 0.16;
@@ -155,7 +158,7 @@ export function SubstitutionAmountCorrectionsSection({
   const retainedTaxFieldId = "substitute_retained_tax";
 
   return (
-    <Collapsible defaultOpen={false} className={SUBSTITUTION_COLLAPSIBLE_CLASS}>
+    <Collapsible defaultOpen={defaultOpen} className={SUBSTITUTION_COLLAPSIBLE_CLASS}>
       <CollapsibleTrigger className={SUBSTITUTION_COLLAPSIBLE_TRIGGER_CLASS}>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span>{copy.sectionTitle}</span>

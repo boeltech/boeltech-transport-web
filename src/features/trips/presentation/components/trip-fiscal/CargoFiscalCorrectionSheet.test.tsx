@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   CargoStatus,
   StopStatus,
@@ -209,23 +210,28 @@ const sampleCargo = {
       notes: null,
     },
   ],
-} as TripCargo;
+} as unknown as TripCargo;
 
 function renderSheet(
   props: Partial<React.ComponentProps<typeof CargoFiscalCorrectionSheet>> = {},
 ) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   return render(
-    <CargoFiscalCorrectionSheet
-      mode="apply-now"
-      intent="create"
-      tripId="trip-1"
-      tripCode="TLX-2398"
-      expectedUpdatedAt="2026-01-01T00:00:00.000Z"
-      stops={[pickupA, deliveryA]}
-      open
-      onOpenChange={vi.fn()}
-      {...props}
-    />,
+    <QueryClientProvider client={queryClient}>
+      <CargoFiscalCorrectionSheet
+        mode="apply-now"
+        intent="create"
+        tripId="trip-1"
+        tripCode="TLX-2398"
+        expectedUpdatedAt="2026-01-01T00:00:00.000Z"
+        stops={[pickupA, deliveryA]}
+        open
+        onOpenChange={vi.fn()}
+        {...props}
+      />
+    </QueryClientProvider>,
   );
 }
 
@@ -309,6 +315,9 @@ describe("CargoFiscalCorrectionSheet", () => {
 
   it("409 concurrente: conserva el motivo y muestra recarga", async () => {
     const user = userEvent.setup({ delay: null });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     const { rerender } = renderSheet({
       intent: "edit",
       cargo: sampleCargo,
@@ -326,17 +335,19 @@ describe("CargoFiscalCorrectionSheet", () => {
     });
 
     rerender(
-      <CargoFiscalCorrectionSheet
-        mode="apply-now"
-        intent="edit"
-        tripId="trip-1"
-        tripCode="TLX-2398"
-        expectedUpdatedAt="2026-01-01T00:00:00.000Z"
-        stops={[pickupA, deliveryA]}
-        cargo={sampleCargo}
-        open
-        onOpenChange={vi.fn()}
-      />,
+      <QueryClientProvider client={queryClient}>
+        <CargoFiscalCorrectionSheet
+          mode="apply-now"
+          intent="edit"
+          tripId="trip-1"
+          tripCode="TLX-2398"
+          expectedUpdatedAt="2026-01-01T00:00:00.000Z"
+          stops={[pickupA, deliveryA]}
+          cargo={sampleCargo}
+          open
+          onOpenChange={vi.fn()}
+        />
+      </QueryClientProvider>,
     );
 
     expect(reasonInput).toHaveValue("Peso mal capturado en patio");

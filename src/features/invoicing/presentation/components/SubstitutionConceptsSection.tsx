@@ -25,6 +25,8 @@ interface Props {
   setValue: UseFormSetValue<SubstituteInvoiceSheetValues>;
   taxRate: number;
   retentionRequired?: boolean;
+  /** K-10: abre Conceptos al montar (substituteFocus: amount). */
+  defaultOpen?: boolean;
 }
 
 /**
@@ -37,9 +39,10 @@ export function SubstitutionConceptsSection({
   setValue,
   taxRate,
   retentionRequired = false,
+  defaultOpen = false,
 }: Props) {
   return (
-    <Collapsible defaultOpen={false} className={SUBSTITUTION_COLLAPSIBLE_CLASS}>
+    <Collapsible defaultOpen={defaultOpen} className={SUBSTITUTION_COLLAPSIBLE_CLASS}>
       <CollapsibleTrigger className={SUBSTITUTION_COLLAPSIBLE_TRIGGER_CLASS}>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span>{copy.sectionTitle}</span>

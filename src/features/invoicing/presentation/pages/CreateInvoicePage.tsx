@@ -104,6 +104,7 @@ import {
 } from "@features/trips/presentation/components/trip-fiscal";
 import { TripFleetSnapshotRefreshSheet } from "@features/trips/presentation/components/trip-fleet-snapshot";
 import { useFleetCatalogLabels } from "@features/trips/presentation/components/trip-fleet-snapshot/useFleetCatalogLabels";
+import { useVehicle } from "@features/vehicles";
 import {
   buildCartaPorteFixTripHref,
   isServiceOnlyBillingScope,
@@ -335,6 +336,13 @@ export function CreateInvoicePage() {
       enabled:
         Boolean(linkedTripIdForCartaPorte) &&
         (cargoFiscalOpen || amountFiscalOpen),
+    },
+  );
+  // K-12: capacidad/unidad reales al corregir carga desde alta/borrador.
+  const { data: cartaPorteVehicle } = useVehicle(
+    cartaPorteTrip?.vehicleId ?? "",
+    {
+      enabled: cargoFiscalOpen && Boolean(cartaPorteTrip?.vehicleId),
     },
   );
   const fleetCatalogLabels = useFleetCatalogLabels(
@@ -1625,9 +1633,22 @@ export function CreateInvoicePage() {
                         null)
                       : null
                   }
+                  // K-12: peso sin canceladas/devueltas; resaltar faltantes de readiness.
                   otherCargosWeightKg={cartaPorteCargos
-                    .filter((c) => c.id !== cargoFiscalId)
+                    .filter(
+                      (c) =>
+                        c.id !== cargoFiscalId &&
+                        c.status !== "cancelled" &&
+                        c.status !== "returned",
+                    )
                     .reduce((sum, c) => sum + (c.weightInKg ?? 0), 0)}
+                  vehicleCapacityKg={
+                    cartaPorteVehicle?.capacities?.loadCapacity != null
+                      ? cartaPorteVehicle.capacities.loadCapacity * 1000
+                      : null
+                  }
+                  vehicleUnitNumber={cartaPorteVehicle?.unitNumber ?? null}
+                  highlightMissing={cargoFiscalOpen}
                   open={cargoFiscalOpen}
                   onOpenChange={setCargoFiscalOpen}
                   onSuccess={handleCartaPorteFiscalFixSuccess}

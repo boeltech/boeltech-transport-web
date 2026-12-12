@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Check, Minus } from "lucide-react";
 import { recomputeInvoiceAmountsFromConcepts } from "@boeltech/cfdi-domain";
 import { usePatchAmountFiscal } from "@features/trips/application";
+import { tripQueryKeys } from "@features/trips/domain";
 import type { Invoice } from "@features/invoicing/domain";
 import { mapInvoiceConceptToFormInput } from "@features/invoicing/presentation/validation/invoiceFormSchema";
 import { usePermissions } from "@shared/permissions";
@@ -54,6 +56,12 @@ function formatInputMoney(value: number): string {
   });
 }
 
+function formatRateLabel(prefix: string, rate: number): string {
+  const pct = Math.round(rate * 1000) / 10;
+  const label = Number.isInteger(pct) ? String(pct) : pct.toFixed(1);
+  return `${prefix} ${label}%`;
+}
+
 export interface AmountFiscalCorrectionSheetProps {
   tripId: string;
   tripCode: string;
@@ -61,6 +69,8 @@ export interface AmountFiscalCorrectionSheetProps {
   expectedUpdatedAt: string;
   /** Borrador de flete ligado (scope primary / false_trip), o null. */
   draftInvoice: Invoice | null;
+  /** K-14: true mientras carga el detalle del borrador. */
+  draftLoading?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: (result: {
@@ -68,6 +78,8 @@ export interface AmountFiscalCorrectionSheetProps {
     draftFolio: string | null;
   }) => void;
   canExecute?: boolean;
+  /** K-6: refresca viaje (padre) antes de leer expected_updated_at. */
+  onReloadCurrent?: () => void | Promise<void>;
 }
 
 type SheetBodyProps = Omit<AmountFiscalCorrectionSheetProps, "open">;
@@ -78,11 +90,14 @@ function AmountFiscalCorrectionSheetBody({
   currentBaseRate,
   expectedUpdatedAt,
   draftInvoice,
+  draftLoading = false,
   onOpenChange,
   onSuccess,
   canExecute: canExecuteOverride,
+  onReloadCurrent,
 }: SheetBodyProps) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
   const canExecute =
     canExecuteOverride ?? hasPermission("trips_fiscal_edit", "execute");
@@ -95,13 +110,22 @@ function AmountFiscalCorrectionSheetBody({
   const [expectedAt, setExpectedAt] = useState(expectedUpdatedAt);
   const [beforeRate, setBeforeRate] = useState(currentBaseRate);
   const [concurrentMode, setConcurrentMode] = useState(false);
+  const [reloading, setReloading] = useState(false);
 
   const { submissionError, showOverlayError, clearOverlayError } =
     useOverlayMutationFeedback({
-      errorTitle: tripFiscalCopy.stamp.errorTitle,
+      // K-18: no «Error al timbrar» en corrección post-cierre.
+      errorTitle: copy.correctAmount.errorTitle,
       seeInlineCopy: tripFiscalCopy.overlayErrorSeeInline,
       toast,
     });
+
+  // K-6: al refrescar el viaje, actualizar «Antes» y versión; conservar capturado.
+  useEffect(() => {
+    if (!concurrentMode) return;
+    setExpectedAt(expectedUpdatedAt);
+    setBeforeRate(currentBaseRate);
+  }, [concurrentMode, expectedUpdatedAt, currentBaseRate]);
 
   const mutation = usePatchAmountFiscal(tripId, {
     onSuccess: (result) => {
@@ -118,6 +142,7 @@ function AmountFiscalCorrectionSheetBody({
         showOverlayError(copy.concurrent.body);
         return;
       }
+      // K-17: errores inesperados visibles (no solo consola).
       showOverlayError(getErrorMessage(error));
     },
   });
@@ -138,15 +163,14 @@ function AmountFiscalCorrectionSheetBody({
   const preview = useMemo(() => {
     if (!draftInvoice || freightAmbiguous || parsedRate == null) return null;
     const formConcepts = draftInvoice.concepts.map(mapInvoiceConceptToFormInput);
-    const taxRate =
-      formConcepts.find((line) => line.concept_type === "flete")?.iva_rate ??
-      formConcepts[0]?.iva_rate ??
-      0.16;
+    const freight = formConcepts.find((line) => line.concept_type === "flete");
+    const taxRate = freight?.iva_rate ?? formConcepts[0]?.iva_rate ?? 0.16;
+    const retainedRate = freight?.retained_iva_rate ?? 0;
     const discount = draftInvoice.discount ?? 0;
 
     const today = recomputeInvoiceAmountsFromConcepts(formConcepts, discount, {
       tasaIva: taxRate,
-      retainedTaxRate: 0,
+      retainedTaxRate: retainedRate,
     });
 
     const afterConcepts = formConcepts.map((line) => {
@@ -160,7 +184,7 @@ function AmountFiscalCorrectionSheetBody({
     });
     const after = recomputeInvoiceAmountsFromConcepts(afterConcepts, discount, {
       tasaIva: taxRate,
-      retainedTaxRate: 0,
+      retainedTaxRate: retainedRate,
     });
 
     const otherLines = formConcepts.filter((l) => l.concept_type !== "flete");
@@ -177,6 +201,8 @@ function AmountFiscalCorrectionSheetBody({
         amount: l.amount,
       })),
       discount,
+      ivaLabel: formatRateLabel("IVA", taxRate),
+      retainedLabel: formatRateLabel("IVA retenido", retainedRate),
       todayIva: today.total_tax,
       afterIva: after.total_tax,
       todayRetained: today.retained_tax ?? 0,
@@ -186,11 +212,24 @@ function AmountFiscalCorrectionSheetBody({
     };
   }, [draftInvoice, freightAmbiguous, parsedRate, beforeRate]);
 
-  const handleReload = () => {
-    setExpectedAt(expectedUpdatedAt);
-    setBeforeRate(currentBaseRate);
-    setConcurrentMode(false);
-    clearOverlayError();
+  const handleReload = async () => {
+    setReloading(true);
+    try {
+      if (onReloadCurrent) {
+        await onReloadCurrent();
+      } else {
+        await queryClient.refetchQueries({
+          queryKey: tripQueryKeys.detail(tripId),
+        });
+      }
+      // Props se sincronizan vía useEffect; no tocar baseRateInput ni reason.
+      setConcurrentMode(false);
+      clearOverlayError();
+    } catch (error) {
+      showOverlayError(getErrorMessage(error));
+    } finally {
+      setReloading(false);
+    }
   };
 
   const handleSubmit = () => {
@@ -244,7 +283,7 @@ function AmountFiscalCorrectionSheetBody({
             <AlertTitle>
               {concurrentMode
                 ? copy.concurrent.title
-                : tripFiscalCopy.stamp.errorTitle}
+                : copy.correctAmount.errorTitle}
             </AlertTitle>
             <AlertDescription className="select-text whitespace-pre-wrap break-words">
               {submissionError}
@@ -255,7 +294,8 @@ function AmountFiscalCorrectionSheetBody({
                 variant="outline"
                 size="sm"
                 className="mt-3"
-                onClick={handleReload}
+                disabled={reloading}
+                onClick={() => void handleReload()}
               >
                 {copy.concurrent.reload}
               </Button>
@@ -297,6 +337,22 @@ function AmountFiscalCorrectionSheetBody({
                 {copy.correctAmount.beforeHint(formatMxCurrency(beforeRate))}
               </p>
             </div>
+
+            {draftLoading && !draftInvoice ? (
+              <div className="space-y-2" data-testid="amount-fiscal-draft-loading">
+                <p className="text-sm font-medium">
+                  {copy.correctAmount.draftLoadingTitle}
+                </p>
+                <div className="overflow-hidden rounded-lg border">
+                  <div className="animate-pulse space-y-2 p-3">
+                    <div className="h-4 w-2/3 rounded bg-muted" />
+                    <div className="h-4 w-full rounded bg-muted" />
+                    <div className="h-4 w-5/6 rounded bg-muted" />
+                    <div className="h-4 w-1/2 rounded bg-muted" />
+                  </div>
+                </div>
+              </div>
+            ) : null}
 
             {preview ? (
               <div className="space-y-2">
@@ -355,9 +411,7 @@ function AmountFiscalCorrectionSheetBody({
                         </tr>
                       ) : null}
                       <tr className="border-b">
-                        <td className="px-3 py-2">
-                          {copy.correctAmount.draftRowIva}
-                        </td>
+                        <td className="px-3 py-2">{preview.ivaLabel}</td>
                         <td className="px-3 py-2 text-right tabular-nums">
                           {formatInputMoney(preview.todayIva)}
                         </td>
@@ -374,9 +428,7 @@ function AmountFiscalCorrectionSheetBody({
                       {(preview.todayRetained > 0 ||
                         preview.afterRetained > 0) && (
                         <tr className="border-b">
-                          <td className="px-3 py-2">
-                            {copy.correctAmount.draftRowRetained}
-                          </td>
+                          <td className="px-3 py-2">{preview.retainedLabel}</td>
                           <td className="px-3 py-2 text-right tabular-nums">
                             −{formatInputMoney(preview.todayRetained)}
                           </td>
@@ -414,6 +466,7 @@ function AmountFiscalCorrectionSheetBody({
               onChange={setReason}
               error={reasonError}
               label={copy.reason.label}
+              placeholder={copy.reason.placeholder}
               onBlur={() => {
                 if (
                   reason.trim().length > 0 &&
@@ -510,8 +563,9 @@ export function AmountFiscalCorrectionSheet({
     <Sheet open={open} onOpenChange={props.onOpenChange}>
       <SheetContent side="right" className={FISCAL_CORRECTION_SHEET_CONTENT_CLASS}>
         {open ? (
+          // K-6: versión fuera de la key — conservar capturado al refrescar.
           <AmountFiscalCorrectionSheetBody
-            key={`${props.tripId}-${props.expectedUpdatedAt}-${props.currentBaseRate}`}
+            key={props.tripId}
             {...props}
           />
         ) : null}

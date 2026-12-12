@@ -1755,7 +1755,10 @@ export function TripDetailPage() {
           </div>
         ),
         actions: (
-          <div className="flex max-w-full flex-nowrap items-center justify-end gap-2">
+          <div
+            className="flex max-w-full flex-wrap items-center justify-end gap-2"
+            data-testid="trip-header-actions"
+          >
             {isClientPortal ? (
               canReadInvoices ? (
                 <Button type="button" variant="outline" size="sm" asChild>

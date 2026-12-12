@@ -99,6 +99,18 @@ export function buildCartaPorteFixTripHref(
 }
 
 /**
+ * Aliases legacy / typos de API → acción canónica web.
+ * K-1: `form_stop_fiscal` (regresión C2) y `open_stop_fiscal` se tratan
+ * como `fix_stop_fiscal`.
+ */
+const CARTA_PORTE_ISSUE_ACTION_ALIASES: Readonly<
+  Record<string, Exclude<CartaPorteReadinessIssueAction, null>>
+> = {
+  form_stop_fiscal: "fix_stop_fiscal",
+  open_stop_fiscal: "fix_stop_fiscal",
+};
+
+/**
  * Resuelve el CTA del primer issue.
  * Sin `action` (API pre-F1b) → `open_trip_tab` (paridad F1).
  * Valor desconocido → `null` (sin botón); no navegar al viaje.
@@ -111,5 +123,7 @@ export function resolveCartaPorteIssueAction(
   if (KNOWN_CARTA_PORTE_ISSUE_ACTIONS.has(issue.action)) {
     return issue.action;
   }
+  const aliased = CARTA_PORTE_ISSUE_ACTION_ALIASES[issue.action];
+  if (aliased) return aliased;
   return null;
 }

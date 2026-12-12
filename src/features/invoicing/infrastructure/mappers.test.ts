@@ -977,6 +977,35 @@ describe("mapCartaPorteReadiness (A1-F1)", () => {
     ).toEqual(["fix_stop_fiscal", null, "open_trip_tab"]);
   });
 
+  it("K-1: aliases form_stop_fiscal / open_stop_fiscal → fix_stop_fiscal", () => {
+    expect(
+      mapCartaPorteReadiness({
+        applies: true,
+        ready: false,
+        summary: {
+          stops_total: 1,
+          stops_ready: 0,
+          cargos_total: 0,
+          cargos_ready: 0,
+        },
+        issues: [
+          {
+            code: "CP31_STOP_RFC_REQUIRED",
+            message: "Falta RFC",
+            target: { kind: "stop", id: "s-1", label: "Parada 1" },
+            action: "form_stop_fiscal",
+          },
+          {
+            code: "CP31_STOP_DOMICILIO_INCOMPLETE",
+            message: "Falta domicilio",
+            target: { kind: "stop", id: "s-2", label: "Parada 2" },
+            action: "open_stop_fiscal",
+          },
+        ],
+      }).issues.map((issue) => issue.action),
+    ).toEqual(["fix_stop_fiscal", "fix_stop_fiscal"]);
+  });
+
   it("applies:false deja issues vacíos", () => {
     expect(
       mapCartaPorteReadiness({

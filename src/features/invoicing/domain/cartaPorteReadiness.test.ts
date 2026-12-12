@@ -40,6 +40,19 @@ describe("resolveCartaPorteIssueAction (A1-F1b)", () => {
     expect(resolveCartaPorteIssueAction({ action: null })).toBeNull();
   });
 
+  it("K-1: aliases form_stop_fiscal / open_stop_fiscal → fix_stop_fiscal", () => {
+    expect(
+      resolveCartaPorteIssueAction({
+        action: "form_stop_fiscal" as never,
+      }),
+    ).toBe("fix_stop_fiscal");
+    expect(
+      resolveCartaPorteIssueAction({
+        action: "open_stop_fiscal" as never,
+      }),
+    ).toBe("fix_stop_fiscal");
+  });
+
   it("C2: form_cargo_fiscal / form_amount_fiscal / form_fleet_fiscal", () => {
     expect(
       resolveCartaPorteIssueAction({ action: "form_cargo_fiscal" }),

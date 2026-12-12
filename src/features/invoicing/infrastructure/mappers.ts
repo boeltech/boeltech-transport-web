@@ -1376,17 +1376,22 @@ export function mapCartaPorteReadiness(raw: unknown): CartaPorteReadiness {
           ? kindRaw
           : "route";
       const actionRaw = row.action;
+      // K-1: aliases form_stop_fiscal / open_stop_fiscal → fix_stop_fiscal.
+      const normalizedActionRaw =
+        actionRaw === "form_stop_fiscal" || actionRaw === "open_stop_fiscal"
+          ? "fix_stop_fiscal"
+          : actionRaw;
       const action: CartaPorteReadiness["issues"][number]["action"] =
-        actionRaw === undefined
+        normalizedActionRaw === undefined
           ? undefined
-          : actionRaw === null
+          : normalizedActionRaw === null
             ? null
-            : actionRaw === "open_trip_tab" ||
-                actionRaw === "fix_stop_fiscal" ||
-                actionRaw === "form_cargo_fiscal" ||
-                actionRaw === "form_fleet_fiscal" ||
-                actionRaw === "form_amount_fiscal"
-              ? actionRaw
+            : normalizedActionRaw === "open_trip_tab" ||
+                normalizedActionRaw === "fix_stop_fiscal" ||
+                normalizedActionRaw === "form_cargo_fiscal" ||
+                normalizedActionRaw === "form_fleet_fiscal" ||
+                normalizedActionRaw === "form_amount_fiscal"
+              ? normalizedActionRaw
               : // Desconocido: null (sin CTA). No mapear a undefined (= open_trip_tab).
                 null;
       return {

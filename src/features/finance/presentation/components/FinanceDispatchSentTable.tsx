@@ -112,9 +112,10 @@ function buildColumns(opts: {
       id: "document",
       header: copy.columns.document,
       kind: "text",
-      className: "font-medium max-w-[9rem]",
+      // R-1: no cortar «REP-23 · Comprobante…»
+      className: "font-medium min-w-[12rem] max-w-[16rem]",
       accessor: (doc) => (
-        <span className="inline-flex flex-wrap items-baseline gap-0.5">
+        <span className="inline-flex flex-wrap items-baseline gap-0.5 break-words">
           <DispatchDocumentCell doc={doc} />
           <DocumentKindChip doc={doc} />
         </span>

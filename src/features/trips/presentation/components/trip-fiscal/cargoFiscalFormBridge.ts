@@ -9,43 +9,58 @@ function emptyToUndefined(value: string | undefined | null): string | undefined 
   return trimmed ? trimmed : undefined;
 }
 
-function formFiscalFields(values: TripCargoFormValues) {
+/**
+ * K-13 — vaciar opcional: enviar `null` (API normaliza a "" → persiste null).
+ * No omitir el campo o la API conserva el valor anterior.
+ */
+function emptyToClearable(
+  value: string | undefined | null,
+): string | null | undefined {
+  if (value == null) return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+function formFiscalFields(
+  values: TripCargoFormValues,
+  options?: { clearEmptyOptionals?: boolean },
+) {
+  const clear = options?.clearEmptyOptionals === true;
+  const opt = clear ? emptyToClearable : emptyToUndefined;
   return {
     description: values.description.trim(),
     satProductCode: (values.satProductCode ?? "").trim(),
     satUnitCode: (values.satUnitCode ?? "").trim(),
     units: Number(values.units ?? 0),
     weightInKg: Number(values.weightInKg ?? 0),
-    satProductDescription: emptyToUndefined(values.satProductDescription),
-    satUnitName: emptyToUndefined(values.satUnitName),
+    satProductDescription: opt(values.satProductDescription),
+    satUnitName: opt(values.satUnitName),
     hazardousMaterial: values.hazardousMaterial ?? false,
-    hazardousMaterialCode: emptyToUndefined(values.hazardousMaterialCode),
-    packagingType: emptyToUndefined(values.packagingType),
-    packagingDescription: emptyToUndefined(values.packagingDescription),
-    sectorCofepris: emptyToUndefined(values.sectorCofepris),
-    nombreIngredienteActivo: emptyToUndefined(values.nombreIngredienteActivo),
-    nomQuimico: emptyToUndefined(values.nomQuimico),
-    denominacionGenericaProd: emptyToUndefined(values.denominacionGenericaProd),
-    denominacionDistintivaProd: emptyToUndefined(
-      values.denominacionDistintivaProd,
-    ),
-    fabricante: emptyToUndefined(values.fabricante),
-    fechaCaducidad: emptyToUndefined(values.fechaCaducidad),
-    loteMedicamento: emptyToUndefined(values.loteMedicamento),
-    formaFarmaceutica: emptyToUndefined(values.formaFarmaceutica),
-    condicionesEspTransp: emptyToUndefined(values.condicionesEspTransp),
-    registroSanitarioFolioAutorizacion: emptyToUndefined(
+    hazardousMaterialCode: opt(values.hazardousMaterialCode),
+    packagingType: opt(values.packagingType),
+    packagingDescription: opt(values.packagingDescription),
+    sectorCofepris: opt(values.sectorCofepris),
+    nombreIngredienteActivo: opt(values.nombreIngredienteActivo),
+    nomQuimico: opt(values.nomQuimico),
+    denominacionGenericaProd: opt(values.denominacionGenericaProd),
+    denominacionDistintivaProd: opt(values.denominacionDistintivaProd),
+    fabricante: opt(values.fabricante),
+    fechaCaducidad: opt(values.fechaCaducidad),
+    loteMedicamento: opt(values.loteMedicamento),
+    formaFarmaceutica: opt(values.formaFarmaceutica),
+    condicionesEspTransp: opt(values.condicionesEspTransp),
+    registroSanitarioFolioAutorizacion: opt(
       values.registroSanitarioFolioAutorizacion,
     ),
-    permisoImportacion: emptyToUndefined(values.permisoImportacion),
-    folioImpoVucem: emptyToUndefined(values.folioImpoVucem),
-    numCas: emptyToUndefined(values.numCas),
-    razonSocialEmpImp: emptyToUndefined(values.razonSocialEmpImp),
-    numRegSanPlagCofepris: emptyToUndefined(values.numRegSanPlagCofepris),
-    datosFabricante: emptyToUndefined(values.datosFabricante),
-    datosFormulador: emptyToUndefined(values.datosFormulador),
-    datosMaquilador: emptyToUndefined(values.datosMaquilador),
-    usoAutorizado: emptyToUndefined(values.usoAutorizado),
+    permisoImportacion: opt(values.permisoImportacion),
+    folioImpoVucem: opt(values.folioImpoVucem),
+    numCas: opt(values.numCas),
+    razonSocialEmpImp: opt(values.razonSocialEmpImp),
+    numRegSanPlagCofepris: opt(values.numRegSanPlagCofepris),
+    datosFabricante: opt(values.datosFabricante),
+    datosFormulador: opt(values.datosFormulador),
+    datosMaquilador: opt(values.datosMaquilador),
+    usoAutorizado: opt(values.usoAutorizado),
   };
 }
 
@@ -123,8 +138,9 @@ export function formValuesToPatchCargoFiscalPayload(
     expectedUpdatedAt: string;
   },
 ): PatchTripCargoFiscalPayload | null {
-  const next = formFiscalFields(values);
-  const prev = formFiscalFields(baseline);
+  // K-13: comparar con clear → null para opcional vaciado.
+  const next = formFiscalFields(values, { clearEmptyOptionals: true });
+  const prev = formFiscalFields(baseline, { clearEmptyOptionals: true });
   const patch: PatchTripCargoFiscalPayload = {
     reason: input.reason.trim(),
     expectedUpdatedAt: input.expectedUpdatedAt,
@@ -278,7 +294,11 @@ export function formValuesToSubstitutionCargoPatch(
   };
 
   for (const [camel, snakeKey] of Object.entries(map)) {
-    if ((fields as Record<string, unknown>)[camel] !== undefined) {
+    // K-13: incluir null (vaciar); omitir solo undefined.
+    if (
+      Object.prototype.hasOwnProperty.call(fields, camel) &&
+      (fields as Record<string, unknown>)[camel] !== undefined
+    ) {
       snake[snakeKey] = (fields as Record<string, unknown>)[camel];
     }
   }

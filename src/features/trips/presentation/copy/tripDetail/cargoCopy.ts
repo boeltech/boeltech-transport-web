@@ -22,6 +22,9 @@ export const cargoCopy = {
   hint: {
     /** Una sola línea above-the-fold (planeación vs Seguimiento). */
     list: "Planeación de cargas. Recogida y entrega se registran en Seguimiento.",
+    /** K-19: viaje completado — solo corrección Carta Porte. */
+    listCompleted:
+      "El viaje está completado: aquí solo corriges lo que lleva la Carta Porte.",
     selectCargo: "Selecciona una carga de la lista.",
     /**
      * Pie del panel solo mid-trip / cuando se puede operar.

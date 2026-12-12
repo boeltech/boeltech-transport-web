@@ -5,18 +5,22 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { buildInvoiceCreateHref } from "@features/invoicing/application/invoiceCreateHref";
 import { useInvoice } from "@features/invoicing/application";
 import { InvoiceStatusLabels } from "@features/invoicing/domain";
 import { useTripLinkedInvoices } from "@features/trips/application";
 import {
+  tripQueryKeys,
   TripStatus,
   type Trip,
+  type TripLinkedInvoice,
   type TripRevenueSplit,
 } from "@features/trips/domain";
 import { usePermissions, useRole } from "@shared/permissions";
 import { ROLES } from "@shared/constants/roles";
+import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@shared/ui/card";
@@ -34,6 +38,14 @@ import {
 } from "../trip-fiscal";
 import { canShowFiscalSubstituteCta } from "../../helpers/resolveFiscalAttentionCta";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
+
+/** K-7: proxy de canSubstituteInvoice cuando el libro del viaje no lo trae. */
+function canSubstituteLinkedInvoice(
+  invoice: Pick<TripLinkedInvoice, "totalPaid"> | null | undefined,
+): boolean {
+  if (!invoice) return true;
+  return (invoice.totalPaid ?? 0) <= 0;
+}
 
 import { billingCopy } from "../../copy/tripDetail/billingCopy";
 import { tripInvoiceNavState } from "../../utils/tripWayfinding";
@@ -138,6 +150,7 @@ export function TripBillingInvoicesPanel({
   hasPartialSubstitution = false,
 }: TripBillingInvoicesPanelProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
   const role = useRole();
   const canCreate = hasPermission("invoices", "create");
@@ -159,6 +172,21 @@ export function TripBillingInvoicesPanel({
     trip.id,
   );
 
+  const governingPaid = useMemo(() => {
+    const relevant = linkedInvoices.filter(
+      (invRow) =>
+        invRow.billingScope !== "accessory" && invRow.status !== "cancelled",
+    );
+    const stamped = relevant
+      .filter(
+        (invRow) =>
+          invRow.status === "stamped" ||
+          invRow.status === "cancellation_pending",
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return stamped[0] ?? relevant[0] ?? null;
+  }, [linkedInvoices]);
+
   const amountCorrectionUi = useMemo(() => {
     if (trip.status !== TripStatus.COMPLETED) return null;
     return resolvePostCloseCorrection({
@@ -171,6 +199,8 @@ export function TripBillingInvoicesPanel({
       canAdminManagerFiscal,
       invoicesLoading: isLoading,
       linkedInvoices,
+      // K-7: con cobros → no ofrecer Sustituir.
+      canSubstituteInvoice: canSubstituteLinkedInvoice(governingPaid),
     });
   }, [
     trip.status,
@@ -181,6 +211,7 @@ export function TripBillingInvoicesPanel({
     canAdminManagerFiscal,
     isLoading,
     linkedInvoices,
+    governingPaid,
   ]);
 
   const draftLinked = useMemo(
@@ -192,7 +223,11 @@ export function TripBillingInvoicesPanel({
       ) ?? null,
     [linkedInvoices],
   );
-  const { data: draftInvoice } = useInvoice(draftLinked?.id ?? "", {
+  const {
+    data: draftInvoice,
+    isLoading: draftInvoiceLoading,
+    isFetching: draftInvoiceFetching,
+  } = useInvoice(draftLinked?.id ?? "", {
     enabled: amountSheetOpen && Boolean(draftLinked?.id),
   });
 
@@ -550,26 +585,6 @@ export function TripBillingInvoicesPanel({
                 {tripFiscalCopy.postClose.correctAmount.title}
               </Button>
             ) : null}
-            {amountCorrectionUi?.kind === "defer" &&
-            amountCorrectionUi.canSubstitute &&
-            canSubstituteFiscal &&
-            amountCorrectionUi.invoiceId ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  navigate(`/invoices/${amountCorrectionUi.invoiceId}`, {
-                    state: {
-                      openSubstitute: true,
-                      substituteFocus: "amount",
-                    },
-                  })
-                }
-              >
-                {tripFiscalCopy.postClose.defer.substituteCta}
-              </Button>
-            ) : null}
             {onOpenHistory ? (
               <Button
                 type="button"
@@ -619,6 +634,76 @@ export function TripBillingInvoicesPanel({
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
+          {/* K-11: avisos timbrada / timbrando / reparto (+ texto contador). */}
+          {amountCorrectionUi?.kind === "defer" ||
+          amountCorrectionUi?.kind === "blocked" ? (
+            <Alert className="border-warning/50 bg-warning/5">
+              <AlertTitle>
+                {amountCorrectionUi.kind === "defer"
+                  ? tripFiscalCopy.postClose.defer.stampedTitle(
+                      amountCorrectionUi.folio,
+                    )
+                  : amountCorrectionUi.reason === "INVOICE_STAMPING"
+                    ? tripFiscalCopy.postClose.defer.stampingTitle(
+                        amountCorrectionUi.folio,
+                      )
+                    : tripFiscalCopy.postClose.defer.splitTitle}
+              </AlertTitle>
+              <AlertDescription className="space-y-2">
+                <p>
+                  {amountCorrectionUi.kind === "defer"
+                    ? amountCorrectionUi.canSubstitute
+                      ? tripFiscalCopy.postClose.defer.stampedBody
+                      : tripFiscalCopy.postClose.defer.cannotSubstituteBody
+                    : amountCorrectionUi.reason === "INVOICE_STAMPING"
+                      ? tripFiscalCopy.postClose.defer.stampingBody
+                      : tripFiscalCopy.postClose.defer.splitBody}
+                </p>
+                {amountCorrectionUi.kind === "defer" &&
+                amountCorrectionUi.askAdminHint ? (
+                  <p className="text-xs text-muted-foreground">
+                    {tripFiscalCopy.postClose.defer.askAdmin}
+                  </p>
+                ) : null}
+                {amountCorrectionUi.kind === "defer" &&
+                amountCorrectionUi.canSubstitute &&
+                canSubstituteFiscal &&
+                amountCorrectionUi.invoiceId ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      navigate(`/invoices/${amountCorrectionUi.invoiceId}`, {
+                        state: {
+                          openSubstitute: true,
+                          substituteFocus: "amount",
+                        },
+                      })
+                    }
+                  >
+                    {tripFiscalCopy.postClose.defer.substituteCta}
+                  </Button>
+                ) : null}
+                {amountCorrectionUi.kind === "defer" &&
+                !amountCorrectionUi.canSubstitute &&
+                amountCorrectionUi.invoiceId ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      navigate(`/invoices/${amountCorrectionUi.invoiceId}`, {
+                        state: { openPayments: true },
+                      })
+                    }
+                  >
+                    {tripFiscalCopy.postClose.defer.openInvoice}
+                  </Button>
+                ) : null}
+              </AlertDescription>
+            </Alert>
+          ) : null}
           {legRows.length === 0 && !isLoading ? (
             <p className="text-sm text-muted-foreground">{copy.emptyTable}</p>
           ) : (
@@ -685,19 +770,31 @@ export function TripBillingInvoicesPanel({
         </Card>
       ) : null}
 
-      {amountCorrectionUi?.kind === "apply_now" ? (
+      {amountCorrectionUi?.kind === "apply_now" && amountSheetOpen ? (
         <AmountFiscalCorrectionSheet
           tripId={trip.id}
           tripCode={trip.tripCode}
-          currentBaseRate={trip.costs.baseRate}
+          currentBaseRate={trip.costs?.baseRate ?? 0}
           expectedUpdatedAt={
             typeof trip.updatedAt === "string"
               ? trip.updatedAt
-              : trip.updatedAt.toISOString()
+              : trip.updatedAt instanceof Date
+                ? trip.updatedAt.toISOString()
+                : new Date(0).toISOString()
           }
           draftInvoice={draftInvoice ?? null}
+          draftLoading={
+            Boolean(draftLinked?.id) &&
+            (draftInvoiceLoading || draftInvoiceFetching) &&
+            !draftInvoice
+          }
           open={amountSheetOpen}
           onOpenChange={setAmountSheetOpen}
+          onReloadCurrent={() =>
+            queryClient.refetchQueries({
+              queryKey: tripQueryKeys.detail(trip.id),
+            })
+          }
         />
       ) : null}
     </div>

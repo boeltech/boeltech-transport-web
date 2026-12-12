@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Invoice, InvoiceConcept } from "@features/invoicing/domain";
 import { AmountFiscalCorrectionSheet } from "./AmountFiscalCorrectionSheet";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
@@ -57,19 +58,24 @@ function draft(concepts: InvoiceConcept[]): Invoice {
 }
 
 function renderSheet(props: Partial<React.ComponentProps<typeof AmountFiscalCorrectionSheet>> = {}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   return render(
-    <MemoryRouter>
-      <AmountFiscalCorrectionSheet
-        tripId="trip-1"
-        tripCode="TLX-2398"
-        currentBaseRate={28500}
-        expectedUpdatedAt="2026-01-01T00:00:00.000Z"
-        draftInvoice={null}
-        open
-        onOpenChange={vi.fn()}
-        {...props}
-      />
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <AmountFiscalCorrectionSheet
+          tripId="trip-1"
+          tripCode="TLX-2398"
+          currentBaseRate={28500}
+          expectedUpdatedAt="2026-01-01T00:00:00.000Z"
+          draftInvoice={null}
+          open
+          onOpenChange={vi.fn()}
+          {...props}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -84,10 +90,9 @@ describe("AmountFiscalCorrectionSheet", () => {
         }),
         concept({
           description: "Maniobra de carga",
-          conceptType: "servicio",
+          conceptType: "service",
           amount: 1250,
           id: "c2",
-          lineNumber: 2,
         }),
       ]),
     });
@@ -121,7 +126,6 @@ describe("AmountFiscalCorrectionSheet", () => {
           conceptType: "flete",
           amount: 2000,
           id: "c2",
-          lineNumber: 2,
         }),
       ]),
     });

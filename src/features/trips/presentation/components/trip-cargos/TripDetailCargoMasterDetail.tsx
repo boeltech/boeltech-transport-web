@@ -599,7 +599,9 @@ export function TripDetailCargoMasterDetail({
 
   const listSubtitle = showAppendOnlyBanner
     ? copy.hint.appendOnlyBanner
-    : copy.hint.list;
+    : tripStatus === "completed"
+      ? copy.hint.listCompleted
+      : copy.hint.list;
 
   const detail =
     selectedCargo != null ? (

@@ -398,12 +398,16 @@ export const tripFiscalCopy = {
       fieldLabel: "Flete del viaje",
       beforeHint: (amount: string) => `Antes ${amount} · sin impuestos`,
       draftTableTitle: (folio: string) => `Así queda el borrador ${folio}`,
+      /** K-14: skeleton mientras carga el borrador. */
+      draftLoadingTitle: "Así queda el borrador…",
       draftColConcept: "Concepto",
       draftColToday: "Hoy",
       draftColAfter: "Queda",
       draftRowFreight: "Flete",
       draftRowDiscount: "Descuento",
+      /** @deprecated K-14: usar tasas reales del borrador en la tabla. */
       draftRowIva: "IVA 16%",
+      /** @deprecated K-14: usar tasas reales del borrador en la tabla. */
       draftRowRetained: "IVA retenido 4%",
       draftRowTotal: "Total",
       ambiguousTitle: "El borrador no tiene una sola línea de flete",
@@ -412,6 +416,8 @@ export const tripFiscalCopy = {
       openDraft: "Abrir borrador",
       submit: "Guardar corrección",
       successTitle: "Flete corregido",
+      /** K-18: título de error de corrección (no «Error al timbrar»). */
+      errorTitle: "No se pudo guardar la corrección",
       impactRate: (amount: string) => `La tarifa del viaje pasa a ${amount}`,
       impactRateHint: "El ingreso y la utilidad del viaje se recalculan.",
       impactDraft: (folio: string) => `El borrador ${folio} se actualiza`,
@@ -433,8 +439,12 @@ export const tripFiscalCopy = {
     reason: {
       label: "Motivo de la corrección",
       hint: "Obligatorio. Queda en el historial del viaje con tu nombre y la fecha.",
+      /** K-19: ejemplo de motivo (no RFC). */
+      placeholder: "Ej. Cliente pidió ajustar el peso de la carga",
       tooShort: "El motivo debe tener al menos 5 caracteres",
     },
+    /** K-18: error genérico de corrección de carga. */
+    correctCargoErrorTitle: "No se pudo guardar la corrección",
     impact: {
       title: "Al guardar",
       cargoDelivered:

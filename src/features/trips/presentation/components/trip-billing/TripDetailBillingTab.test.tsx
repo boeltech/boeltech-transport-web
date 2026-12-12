@@ -47,6 +47,12 @@ vi.mock("@features/invoicing/application", () => ({
     if (params.legId) q.set("legId", params.legId);
     return `/invoices/new?${q.toString()}`;
   },
+  // K-8 / C2: TripBillingInvoicesPanel carga borrador con useInvoice.
+  useInvoice: () => ({
+    data: undefined,
+    isLoading: false,
+    isFetching: false,
+  }),
 }));
 
 const useTripLinkedInvoicesMock = vi.fn((..._args: unknown[]) => ({
@@ -90,6 +96,8 @@ vi.mock("@shared/permissions", () => ({
   usePermissions: () => ({
     hasPermission: () => true,
   }),
+  // K-8: C2-3 usa useRole en TripBillingInvoicesPanel.
+  useRole: () => "admin",
 }));
 
 function baseTrip(overrides: Partial<Trip> = {}): Trip {

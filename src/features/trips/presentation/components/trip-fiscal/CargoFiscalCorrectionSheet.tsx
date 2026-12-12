@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { Check, Minus } from "lucide-react";
 import {
   useCreateCargoFiscal,
@@ -10,6 +11,7 @@ import {
   CargoStatus,
   StopStatus,
   StopType,
+  tripQueryKeys,
   type TripCargo,
   type TripStop,
 } from "@features/trips/domain";
@@ -43,6 +45,7 @@ import { FormSectionCard } from "@shared/ui/form-section-card";
 import { formatDateTime } from "@shared/utils/dateUtils";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
 import { tripCargoToFormValues } from "../trip-cargos/tripCargoFormBridge";
+import { resolveStopForMovement } from "../../utils/stopCargoCorrelation";
 import {
   CargoMovementSheetProductSection,
   CargoMovementSheetQuantityWeightSection,
@@ -197,6 +200,10 @@ export interface CargoFiscalCorrectionSheetProps {
   /** Tras alta apply-now: mantener sheet abierto con formulario vacío. */
   onSavedAndAddAnother?: () => void;
   canExecute?: boolean;
+  /** K-6: refresca viaje antes de leer expected_updated_at. */
+  onReloadCurrent?: () => void | Promise<void>;
+  /** K-9: valores ya corregidos (defer) para precargar al editar de nuevo. */
+  deferredBaselineValues?: import("../../pages/create/components/validation").TripCargoFormValues | null;
 }
 
 type SheetBodyProps = Omit<CargoFiscalCorrectionSheetProps, "open">;
@@ -218,8 +225,11 @@ function CargoFiscalCorrectionSheetBody({
   onDeferSave,
   onSavedAndAddAnother,
   canExecute: canExecuteOverride,
+  onReloadCurrent,
+  deferredBaselineValues = null,
 }: SheetBodyProps) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
   const canExecute =
     canExecuteOverride ?? hasPermission("trips_fiscal_edit", "execute");
@@ -227,8 +237,10 @@ function CargoFiscalCorrectionSheetBody({
   const sheetCopy = isCreate ? copy.addCargo : copy.correctCargo;
 
   const baseline = useMemo(
-    () => (cargo ? tripCargoToFormValues(cargo) : buildEmptyCargoForm()),
-    [cargo],
+    () =>
+      deferredBaselineValues ??
+      (cargo ? tripCargoToFormValues(cargo) : buildEmptyCargoForm()),
+    [cargo, deferredBaselineValues],
   );
 
   const pickupStops = useMemo(() => stops.filter(isPickupStop), [stops]);
@@ -249,14 +261,22 @@ function CargoFiscalCorrectionSheetBody({
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [expectedAt, setExpectedAt] = useState(expectedUpdatedAt);
   const [concurrentMode, setConcurrentMode] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const requirementsForceOpen = highlightMissing;
 
   const { submissionError, showOverlayError, clearOverlayError } =
     useOverlayMutationFeedback({
-      errorTitle: tripFiscalCopy.stamp.errorTitle,
+      // K-18: no «Error al timbrar» en corrección.
+      errorTitle: copy.correctCargoErrorTitle,
       seeInlineCopy: tripFiscalCopy.overlayErrorSeeInline,
       toast,
     });
+
+  // K-6: al refrescar el viaje, actualizar versión; conservar capturado.
+  useEffect(() => {
+    if (!concurrentMode) return;
+    setExpectedAt(expectedUpdatedAt);
+  }, [concurrentMode, expectedUpdatedAt]);
 
   const form = useForm<TripCargoFormValues>({
     // Zod input ≠ output: cast del resolver (misma pauta que CargoMovementSheet).
@@ -408,6 +428,7 @@ function CargoFiscalCorrectionSheetBody({
       showOverlayError(getErrorMessage(error));
       return;
     }
+    // K-17: error inesperado visible (no solo consola).
     showOverlayError(getErrorMessage(error));
   }
 
@@ -467,11 +488,25 @@ function CargoFiscalCorrectionSheetBody({
   };
 
   const handleReloadCurrent = async () => {
-    // El padre invalida/refetch; aquí solo refrescamos expectedAt desde prop
-    // vía remount. Conservamos lo capturado.
-    setExpectedAt(expectedUpdatedAt);
-    setConcurrentMode(false);
-    clearOverlayError();
+    setReloading(true);
+    try {
+      if (onReloadCurrent) {
+        await onReloadCurrent();
+      } else {
+        await queryClient.refetchQueries({
+          queryKey: tripQueryKeys.detail(tripId),
+        });
+        await queryClient.refetchQueries({
+          queryKey: tripQueryKeys.cargos(tripId),
+        });
+      }
+      setConcurrentMode(false);
+      clearOverlayError();
+    } catch (error) {
+      showOverlayError(getErrorMessage(error));
+    } finally {
+      setReloading(false);
+    }
   };
 
   const buildDeferEntry = (
@@ -561,11 +596,16 @@ function CargoFiscalCorrectionSheetBody({
     const deliveryMv = cargo?.movements?.find(
       (m) => m.movementType === "delivery",
     );
+    // K-12: resolver por stopId o stopIndex (no solo id exacto).
     const pickup = pickupMv
-      ? stops.find((s) => s.id === pickupMv.stopId)
+      ? resolveStopForMovement(pickupMv, stops) ??
+        stops.find((s) => s.id === pickupMv.stopId) ??
+        null
       : null;
     const delivery = deliveryMv
-      ? stops.find((s) => s.id === deliveryMv.stopId)
+      ? resolveStopForMovement(deliveryMv, stops) ??
+        stops.find((s) => s.id === deliveryMv.stopId) ??
+        null
       : null;
     if (pickup && delivery) {
       return copy.correctCargo.whereArrow(
@@ -612,7 +652,7 @@ function CargoFiscalCorrectionSheetBody({
             <AlertTitle>
               {concurrentMode
                 ? copy.concurrent.title
-                : tripFiscalCopy.stamp.errorTitle}
+                : copy.correctCargoErrorTitle}
             </AlertTitle>
             <AlertDescription className="select-text whitespace-pre-wrap break-words">
               {submissionError}
@@ -623,6 +663,7 @@ function CargoFiscalCorrectionSheetBody({
                 variant="outline"
                 size="sm"
                 className="mt-3"
+                disabled={reloading}
                 onClick={() => void handleReloadCurrent()}
               >
                 {copy.concurrent.reload}
@@ -797,6 +838,7 @@ function CargoFiscalCorrectionSheetBody({
           onChange={setReason}
           error={reasonError}
           label={copy.reason.label}
+          placeholder={copy.reason.placeholder}
           onBlur={() => {
             if (reason.trim().length > 0 && !isFiscalCorrectionReasonValid(reason)) {
               setReasonError(copy.reason.tooShort);
@@ -881,8 +923,9 @@ export function CargoFiscalCorrectionSheet({
     <Sheet open={open} onOpenChange={props.onOpenChange}>
       <SheetContent side="right" className={FISCAL_CORRECTION_SHEET_CONTENT_CLASS}>
         {open ? (
+          // K-6: versión fuera de la key — conservar capturado al refrescar.
           <CargoFiscalCorrectionSheetBody
-            key={`${intent}-${cargo?.id ?? "new"}-${props.expectedUpdatedAt}`}
+            key={`${intent}-${cargo?.id ?? "new"}`}
             intent={intent}
             cargo={cargo}
             {...props}
