@@ -152,6 +152,30 @@ export const cargoCopy = {
     cancel: "Cancelar",
     completePickupHere: "Recoger aquí",
     completeDeliveryHere: "Entregar aquí",
+    /**
+     * Confirmaciones Operate (Seguimiento) — opción B: Entregar + Devolver + Cancelar.
+     * Recoger no usa dialog. Cuerpos citan descripción cuando existe (P2).
+     */
+    confirmDeliverTitle: "¿Registrar la entrega de esta carga?",
+    confirmDeliverBody: (description?: string | null) =>
+      description
+        ? `«${description}» se marcará como entregada en esta parada. Esta acción no se puede deshacer desde Seguimiento.`
+        : "Se marcará como entregada en esta parada. Esta acción no se puede deshacer desde Seguimiento.",
+    confirmDeliver: "Entregar",
+    confirmReturnTitle: "¿Marcar esta carga como devuelta?",
+    confirmReturnBody: (description?: string | null) =>
+      description
+        ? `«${description}» quedará a bordo. Después debes planear el retorno al origen. Esta acción no se puede deshacer desde Seguimiento.`
+        : "La carga quedará a bordo. Después debes planear el retorno al origen. Esta acción no se puede deshacer desde Seguimiento.",
+    confirmReturn: "Devolver",
+    confirmCancelTitle: "¿Cancelar esta carga?",
+    confirmCancelBody: (description?: string | null) =>
+      description
+        ? `«${description}» quedará cancelada y no se entregará en este viaje. Esta acción no se puede deshacer desde Seguimiento.`
+        : "La carga quedará cancelada y no se entregará en este viaje. Esta acción no se puede deshacer desde Seguimiento.",
+    confirmCancel: "Cancelar carga",
+    /** Descartar confirmación Operate (misma idea que Conservar en Eliminar carga). */
+    keepOperateState: "Conservar estado",
   },
   state: {
     emptyTitle: "Sin cargas registradas",

@@ -73,7 +73,11 @@ import {
   resolveTrackingTrafficLight,
   canDeclareFalseTrip,
   canQuickCloseTrip,
+  ConfirmOperateAlertDialog,
+  requiresCargoOperateConfirm,
+  resolveCargoOperateConfirmCopy,
   trackingCopy,
+  type PendingConfirmCargoAction,
   type TrackingContactInfo,
   type TrackingOperationalFocusRequest,
 } from "./trip-tracking";
@@ -187,6 +191,9 @@ export function TripTrackingTab({
     action: CargoManualAction;
     movementId?: string;
   } | null>(null);
+  /** Opción B: Entregar / Devolver / Cancelar — dialog antes de mutar. */
+  const [pendingConfirmCargoAction, setPendingConfirmCargoAction] =
+    useState<PendingConfirmCargoAction | null>(null);
   const [refreshTickMs, setRefreshTickMs] = useState(() => Date.now());
   const { toast } = useToast();
 
@@ -275,12 +282,11 @@ export function TripTrackingTab({
     },
   });
 
-  const handleCargoAction = (
+  const executeCargoAction = (
     cargoId: string,
     action: CargoManualAction,
     movementId?: string,
   ) => {
-    if (!canMutateCargo) return;
     if (action === "pickup" || action === "deliver") {
       if (!movementId) {
         toast({
@@ -299,6 +305,34 @@ export function TripTrackingTab({
       data: { status: cargoActionToStatus(action) },
     });
   };
+
+  const handleCargoAction = (
+    cargoId: string,
+    action: CargoManualAction,
+    movementId?: string,
+  ) => {
+    if (!canMutateCargo) return;
+    if (requiresCargoOperateConfirm(action)) {
+      if (action === "deliver" && !movementId) {
+        toast({
+          title: tripDetailCopy.cargo.toast.movementError,
+          variant: "error",
+        });
+        return;
+      }
+      setPendingConfirmCargoAction({ cargoId, action, movementId });
+      return;
+    }
+    executeCargoAction(cargoId, action, movementId);
+  };
+
+  const confirmCargoOperateCopy = pendingConfirmCargoAction
+    ? resolveCargoOperateConfirmCopy(
+        pendingConfirmCargoAction.action,
+        cargosProp.find((c) => c.id === pendingConfirmCargoAction.cargoId)
+          ?.description,
+      )
+    : null;
 
   const orderedStops = useMemo(
     () => (timeline ? getOrderedStops(timeline.stops) : []),
@@ -956,6 +990,33 @@ export function TripTrackingTab({
             onOpenChange={setCloseIncidentSheetOpen}
           />
         </>
+      ) : null}
+
+      {confirmCargoOperateCopy && pendingConfirmCargoAction ? (
+        <ConfirmOperateAlertDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPendingConfirmCargoAction(null);
+          }}
+          title={confirmCargoOperateCopy.title}
+          description={confirmCargoOperateCopy.description}
+          confirmLabel={confirmCargoOperateCopy.confirmLabel}
+          discardLabel={confirmCargoOperateCopy.discardLabel}
+          destructive={confirmCargoOperateCopy.destructive}
+          isPending={
+            updateCargoMutation.isPending ||
+            completeCargoMovementMutation.isPending
+          }
+          onConfirm={() => {
+            const pending = pendingConfirmCargoAction;
+            setPendingConfirmCargoAction(null);
+            executeCargoAction(
+              pending.cargoId,
+              pending.action,
+              pending.movementId,
+            );
+          }}
+        />
       ) : null}
     </div>
   );

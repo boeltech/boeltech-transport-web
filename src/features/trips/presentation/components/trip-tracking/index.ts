@@ -39,6 +39,17 @@ export { StopActionInline } from "./StopActionInline";
 export type { StopActionInlineProps } from "./StopActionInline";
 export { CargoActionInline } from "./CargoActionInline";
 export type { CargoActionInlineProps } from "./CargoActionInline";
+export { ConfirmOperateAlertDialog } from "./ConfirmOperateAlertDialog";
+export type { ConfirmOperateAlertDialogProps } from "./ConfirmOperateAlertDialog";
+export {
+  requiresCargoOperateConfirm,
+  resolveCargoOperateConfirmCopy,
+} from "./cargoOperateConfirm";
+export type {
+  CargoOperateConfirmAction,
+  CargoOperateConfirmCopy,
+  PendingConfirmCargoAction,
+} from "./cargoOperateConfirm";
 export { StopStateMachineLegend } from "./StopStateMachineLegend";
 export { CargoStateMachineLegend } from "./CargoStateMachineLegend";
 export { TrackingStatesLegend } from "./TrackingStatesLegend";
