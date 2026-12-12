@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { billingSchemesCopy } from "../copy/billingSchemesCopy";
@@ -180,5 +181,65 @@ describe("BillingSchemesCompactCard", () => {
         billingSchemesCopy.detail.nextCutWithRange("lun 7 dic", "30 nov", "6 dic"),
       ),
     ).toBeInTheDocument();
+  });
+
+  it("H-2: al editar, si el ritmo diverge de lo guardado oculta calendario y avisa pending", async () => {
+    const user = userEvent.setup();
+    const savedCutLabel = billingSchemesCopy.detail.nextCutWithRange(
+      "lun 7 dic",
+      "30 nov",
+      "6 dic",
+    );
+    schemesState.data = [
+      {
+        id: "s-weekly",
+        tenantId: "t",
+        name: "Corte semanal Lunes",
+        cadenceKind: "periodic_weekly",
+        params: { weekdays: [1] },
+        isDefault: true,
+        isActive: true,
+        createdAt: "",
+        updatedAt: "",
+      },
+    ];
+    previewState.data = {
+      cutDate: "2026-11-30",
+      inclusiveStart: "2026-11-23",
+      inclusiveEnd: "2026-11-29",
+      nextCutAt: "2026-12-07",
+    };
+    renderCard();
+
+    await user.click(
+      screen.getByRole("button", { name: billingSchemesCopy.detail.edit }),
+    );
+
+    const sheet = screen.getByRole("dialog");
+    // Con ritmo igual a lo guardado: corte/calendario de period-preview en el form.
+    expect(within(sheet).getByText(new RegExp(savedCutLabel))).toBeInTheDocument();
+    expect(
+      within(sheet).getByText(billingSchemesCopy.calendar.title),
+    ).toBeInTheDocument();
+    expect(
+      within(sheet).queryByText(billingSchemesCopy.form.previewNextCutPending),
+    ).not.toBeInTheDocument();
+
+    const monthlyRadio = within(sheet).getByDisplayValue("periodic_monthly");
+    await user.click(monthlyRadio);
+    expect(monthlyRadio).toBeChecked();
+
+    // Divergencia: no mezclar API guardada; pending como al crear.
+    expect(
+      within(sheet).getByText(
+        new RegExp(billingSchemesCopy.form.previewNextCutPending),
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(sheet).queryByText(new RegExp(savedCutLabel)),
+    ).not.toBeInTheDocument();
+    expect(
+      within(sheet).queryByText(billingSchemesCopy.calendar.title),
+    ).not.toBeInTheDocument();
   });
 });

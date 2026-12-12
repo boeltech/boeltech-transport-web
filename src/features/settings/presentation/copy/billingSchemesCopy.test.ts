@@ -65,10 +65,12 @@ describe("billingSchemesCopy (F4 capa A)", () => {
     );
   });
 
-  it("empty de primer uso explica el ritmo y CTA crear", () => {
+  it("empty de primer uso invita a crear (P2-25 compacto) y CTA crear", () => {
     expect(billingSchemesCopy.list.emptyTitle).toMatch(/frecuencias/i);
-    expect(billingSchemesCopy.list.emptyDescription).toMatch(/ritmo/i);
-    expect(billingSchemesCopy.list.emptyDescription).toMatch(/al vuelo/i);
+    // P2-25: una línea; ya no glosa ritmos («al vuelo», etc.).
+    expect(billingSchemesCopy.list.emptyDescription).toBe(
+      "Crea la primera para asignarla a tus clientes.",
+    );
     expect(billingSchemesCopy.list.emptyCta).toMatch(/Crear primera frecuencia/i);
   });
 

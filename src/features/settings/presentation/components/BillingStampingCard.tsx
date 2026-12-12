@@ -36,6 +36,12 @@ export interface BillingStampingCardProps {
   isCheckingConnection: boolean;
   canRunDiagnostics: boolean;
   connectionResult?: TestPacConnectionResult;
+  /**
+   * Hora en que terminó/arrancó la prueba de sesión (p. ej. ISO desde
+   * `useMutation.submittedAt`). Con `connectionResult`, manda sobre
+   * `finkokEmitter.checkedAt` viejo. No inventar `new Date()` en cada render.
+   */
+  connectionCheckedAt?: string | null;
   onTestConnection: () => void;
   finkokEmitter?: FinkokEmitterReadiness;
   isFinkokEmitterMutating?: boolean;
@@ -52,6 +58,7 @@ export const BillingStampingCard = memo(function BillingStampingCard({
   isCheckingConnection,
   canRunDiagnostics,
   connectionResult,
+  connectionCheckedAt,
   onTestConnection,
   finkokEmitter,
   isFinkokEmitterMutating = false,
@@ -70,6 +77,12 @@ export const BillingStampingCard = memo(function BillingStampingCard({
           includeReadyVerify: true,
         })
       : null;
+
+  /** Sesión de «Probar conexión» → hora de esa prueba; si no, cache Finkok. */
+  const lastCheckAt =
+    connectionResult != null
+      ? (connectionCheckedAt ?? null)
+      : (finkokEmitter?.checkedAt ?? null);
 
   return (
     <section
@@ -113,11 +126,7 @@ export const BillingStampingCard = memo(function BillingStampingCard({
             variant="inline"
             label={copy.lastCheckLabel}
             value={formatBillingLastCheck({
-              checkedAt:
-                finkokEmitter?.checkedAt ??
-                (connectionResult != null
-                  ? new Date().toISOString()
-                  : null),
+              checkedAt: lastCheckAt,
               status: finkokEmitter?.status,
               sessionSuccess:
                 connectionResult != null ? connectionResult.success : null,

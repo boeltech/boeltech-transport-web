@@ -371,6 +371,14 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
               isCheckingConnection={testConnectionMutation.isPending}
               canRunDiagnostics={canUpdateSettings}
               connectionResult={testConnectionMutation.data}
+              connectionCheckedAt={
+                testConnectionMutation.data != null &&
+                testConnectionMutation.submittedAt > 0
+                  ? new Date(
+                      testConnectionMutation.submittedAt,
+                    ).toISOString()
+                  : null
+              }
               onTestConnection={handleTestConnection}
               finkokEmitter={finkokEmitterReadiness}
               isFinkokEmitterMutating={isFinkokEmitterMutating}

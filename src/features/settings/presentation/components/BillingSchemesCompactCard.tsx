@@ -207,6 +207,40 @@ function validateForm(form: FormState): FieldErrors {
   return errors;
 }
 
+/**
+ * H-2 · A1-F5: si el ritmo o sus parámetros difieren de lo guardado (`initial`),
+ * no usar period-preview/calendario de la API (se contradicen con «Así se vería»).
+ */
+function isCadenceDraftDiverged(form: FormState, initial: FormState): boolean {
+  if (form.cadenceKind !== initial.cadenceKind) return true;
+
+  switch (form.cadenceKind) {
+    case "event":
+      return form.windowHours !== initial.windowHours;
+    case "periodic_weekly": {
+      const a = [...form.weekdays].sort((x, y) => x - y).join(",");
+      const b = [...initial.weekdays].sort((x, y) => x - y).join(",");
+      return a !== b;
+    }
+    case "periodic_decadal":
+      return (
+        parseMonthDays(form.monthDays).join(",") !==
+        parseMonthDays(initial.monthDays).join(",")
+      );
+    case "periodic_monthly":
+      if (form.monthlyMode !== initial.monthlyMode) return true;
+      if (form.monthlyMode === "business") {
+        return form.businessDays !== initial.businessDays;
+      }
+      return (
+        parseMonthDays(form.monthDays).join(",") !==
+        parseMonthDays(initial.monthDays).join(",")
+      );
+    default:
+      return false;
+  }
+}
+
 interface SchemeListRowProps {
   scheme: BillingScheme;
   selected: boolean;
@@ -312,8 +346,12 @@ function BillingSchemeFormPanel({
 }: BillingSchemeFormPanelProps) {
   const [form, setForm] = useState(initial);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const cadenceDraftDiverged = isCadenceDraftDiverged(form, initial);
+  const useSavedPeriodPreview = Boolean(schemeId) && !cadenceDraftDiverged;
   const { data: periodPreview, isLoading: previewLoading } =
-    useBillingDispatchPeriodPreview(schemeId ?? undefined);
+    useBillingDispatchPeriodPreview(
+      useSavedPeriodPreview ? (schemeId ?? undefined) : undefined,
+    );
 
   const monthDays = parseMonthDays(form.monthDays);
   const windowHours = Number(form.windowHours);
@@ -334,7 +372,8 @@ function BillingSchemeFormPanel({
 
   const nextCutLine = (() => {
     if (form.cadenceKind === "event") return null;
-    if (!schemeId) return copy.form.previewNextCutPending;
+    // Crear o borrador divergente: no mezclar corte/calendario de la API guardada.
+    if (!useSavedPeriodPreview) return copy.form.previewNextCutPending;
     if (previewLoading) return copy.calendar.loading;
     const nextWindow = resolveNextCutWindow(periodPreview);
     const nextCutLabel = formatNextCutLabel(nextWindow.cutDate);
@@ -586,7 +625,7 @@ function BillingSchemeFormPanel({
             ) : null}
           </div>
         </div>
-        {schemeId && form.cadenceKind !== "event" ? (
+        {useSavedPeriodPreview && form.cadenceKind !== "event" && schemeId ? (
           <BillingSchemeCalendar schemeId={schemeId} />
         ) : null}
       </div>
