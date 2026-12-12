@@ -292,14 +292,41 @@ describe("cargoStatusActions", () => {
     expect(actions).toContain("cancel");
   });
 
-  it("microcopy Cancelar≠Devolver según contexto", () => {
-    expect(resolveCargoActionTransitionHint("cancel", stop)).toMatch(/No se cargó/);
+  it("microcopy Cancelar load_only: pending → no se cargó; in_transit → ya recogida", () => {
     expect(
-      resolveCargoActionTransitionHint("return", {
-        ...stop,
-        stopType: ["delivery"],
-      }),
-    ).toMatch(/retorno/);
+      resolveCargoActionTransitionHint("cancel", stop, CargoStatus.PENDING),
+    ).toMatch(/No se cargó/);
+    expect(
+      resolveCargoActionTransitionHint(
+        "cancel",
+        stop,
+        CargoStatus.IN_TRANSIT,
+      ),
+    ).toMatch(/ya recogida/);
+    expect(
+      resolveCargoActionTransitionHint(
+        "cancel",
+        stop,
+        CargoStatus.IN_TRANSIT,
+      ),
+    ).not.toMatch(/No se cargó/);
+  });
+
+  it("microcopy Devolver: unload genérico; load_only post-Recoger afinado", () => {
+    expect(
+      resolveCargoActionTransitionHint(
+        "return",
+        { ...stop, stopType: ["delivery"] },
+        CargoStatus.IN_TRANSIT,
+      ),
+    ).toMatch(/retorno al origen/);
+    expect(
+      resolveCargoActionTransitionHint(
+        "return",
+        stop,
+        CargoStatus.IN_TRANSIT,
+      ),
+    ).toMatch(/sin continuar el viaje/);
   });
 
   it("L-D1′: 1 CTA primaria → side-by-side; con Devolver/Cancelar → stack", () => {

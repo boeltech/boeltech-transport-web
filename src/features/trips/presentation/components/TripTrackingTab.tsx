@@ -313,7 +313,10 @@ export function TripTrackingTab({
   ) => {
     if (!canMutateCargo) return;
     if (requiresCargoOperateConfirm(action)) {
-      if (action === "deliver" && !movementId) {
+      if (
+        (action === "deliver" || action === "pickup") &&
+        !movementId
+      ) {
         toast({
           title: tripDetailCopy.cargo.toast.movementError,
           variant: "error",

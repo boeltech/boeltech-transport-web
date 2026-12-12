@@ -9,8 +9,8 @@ import {
 const copy = tripDetailCopy.cargo.action;
 
 describe("requiresCargoOperateConfirm", () => {
-  it("opción B: confirma deliver, return y cancel; no pickup", () => {
-    expect(requiresCargoOperateConfirm("pickup")).toBe(false);
+  it("opción B ampliada: confirma pickup, deliver, return y cancel", () => {
+    expect(requiresCargoOperateConfirm("pickup")).toBe(true);
     expect(requiresCargoOperateConfirm("deliver")).toBe(true);
     expect(requiresCargoOperateConfirm("return")).toBe(true);
     expect(requiresCargoOperateConfirm("cancel")).toBe(true);
@@ -18,6 +18,16 @@ describe("requiresCargoOperateConfirm", () => {
 });
 
 describe("resolveCargoOperateConfirmCopy", () => {
+  it("Recoger cita descripción y no es destructive", () => {
+    const resolved = resolveCargoOperateConfirmCopy("pickup", "Harina 50 kg");
+    expect(resolved.title).toBe(copy.confirmPickupTitle);
+    expect(resolved.description).toContain("«Harina 50 kg»");
+    expect(resolved.description).toContain("tránsito");
+    expect(resolved.confirmLabel).toBe(copy.confirmPickup);
+    expect(resolved.discardLabel).toBe(copy.keepOperateState);
+    expect(resolved.destructive).toBe(false);
+  });
+
   it("Entregar cita descripción y no es destructive", () => {
     const resolved = resolveCargoOperateConfirmCopy("deliver", "Harina 50 kg");
     expect(resolved.title).toBe(copy.confirmDeliverTitle);
@@ -47,6 +57,10 @@ describe("resolveCargoOperateConfirmCopy", () => {
   });
 
   it("sin descripción usa cuerpo genérico (P2 fallback)", () => {
+    const pickup = resolveCargoOperateConfirmCopy("pickup", "  ");
+    expect(pickup.description).not.toContain("«");
+    expect(pickup.description).toMatch(/Se marcará en tránsito/);
+
     const deliver = resolveCargoOperateConfirmCopy("deliver", "  ");
     expect(deliver.description).not.toContain("«");
     expect(deliver.description).toMatch(/Se marcará como entregada/);

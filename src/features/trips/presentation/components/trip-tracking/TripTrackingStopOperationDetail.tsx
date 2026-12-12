@@ -277,6 +277,7 @@ export function TripTrackingStopOperationDetail({
                         const hint = resolveCargoActionTransitionHint(
                           action,
                           row.stop,
+                          link.cargo.status,
                         );
                         return (
                           <CargoActionInline

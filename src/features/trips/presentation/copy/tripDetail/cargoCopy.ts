@@ -153,9 +153,15 @@ export const cargoCopy = {
     completePickupHere: "Recoger aquí",
     completeDeliveryHere: "Entregar aquí",
     /**
-     * Confirmaciones Operate (Seguimiento) — opción B: Entregar + Devolver + Cancelar.
-     * Recoger no usa dialog. Cuerpos citan descripción cuando existe (P2).
+     * Confirmaciones Operate (Seguimiento) — opción B ampliada:
+     * Entregar + Devolver + Cancelar + Recoger. Cuerpos citan descripción (P2).
      */
+    confirmPickupTitle: "¿Registrar la recogida de esta carga?",
+    confirmPickupBody: (description?: string | null) =>
+      description
+        ? `«${description}» se marcará en tránsito en esta parada. Esta acción no se puede deshacer desde Seguimiento.`
+        : "Se marcará en tránsito en esta parada. Esta acción no se puede deshacer desde Seguimiento.",
+    confirmPickup: "Recoger",
     confirmDeliverTitle: "¿Registrar la entrega de esta carga?",
     confirmDeliverBody: (description?: string | null) =>
       description

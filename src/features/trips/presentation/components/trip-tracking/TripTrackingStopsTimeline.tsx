@@ -544,6 +544,7 @@ function TripTrackingStopsTimelineItem({
                                   const hint = resolveCargoActionTransitionHint(
                                     action,
                                     row.stop,
+                                    link.cargo.status,
                                   );
                                   return (
                                     <CargoActionInline

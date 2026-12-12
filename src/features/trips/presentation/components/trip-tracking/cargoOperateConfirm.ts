@@ -1,10 +1,10 @@
 import { tripDetailCopy } from "../../copy";
 import type { CargoManualAction } from "../../utils/cargoStatusActions";
 
-/** Opción B (Daniel): Entregar + Devolver + Cancelar. Recoger no confirma. */
+/** Opción B ampliada (Daniel α): Entregar + Devolver + Cancelar + Recoger. */
 export type CargoOperateConfirmAction = Extract<
   CargoManualAction,
-  "deliver" | "return" | "cancel"
+  "pickup" | "deliver" | "return" | "cancel"
 >;
 
 export type PendingConfirmCargoAction = {
@@ -14,6 +14,7 @@ export type PendingConfirmCargoAction = {
 };
 
 const CONFIRM_ACTIONS = new Set<CargoManualAction>([
+  "pickup",
   "deliver",
   "return",
   "cancel",
@@ -34,7 +35,7 @@ export type CargoOperateConfirmCopy = {
 };
 
 /**
- * Copy ES de confirmación Operate (PRD confirmaciones cargas · opción B).
+ * Copy ES de confirmación Operate (PRD confirmaciones cargas · opción B ampliada).
  * Cita descripción cuando existe (P2); cuerpo genérico sin variante origen/descarga (P3).
  */
 export function resolveCargoOperateConfirmCopy(
@@ -45,6 +46,14 @@ export function resolveCargoOperateConfirmCopy(
   const description = cargoDescription?.trim() || null;
 
   switch (action) {
+    case "pickup":
+      return {
+        title: copy.confirmPickupTitle,
+        description: copy.confirmPickupBody(description),
+        confirmLabel: copy.confirmPickup,
+        discardLabel: copy.keepOperateState,
+        destructive: false,
+      };
     case "deliver":
       return {
         title: copy.confirmDeliverTitle,

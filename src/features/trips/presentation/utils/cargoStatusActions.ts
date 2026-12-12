@@ -114,16 +114,20 @@ export function resolveCargoCtaLayout(
   return "stack";
 }
 
-/** Microcopy Cancelar≠Devolver (handoff-prd). */
+/** Microcopy Cancelar≠Devolver (handoff-prd · α post-Recoger). */
 export function resolveCargoActionTransitionHint(
   action: CargoManualAction,
   stop: Pick<TripStop, "stopType">,
+  cargoStatus: CargoStatusType,
 ): string | null {
   const stopRole = resolveCargoReturnStopRole({
     stopType: normalizeStopTypes(stop.stopType),
   });
   if (action === "cancel") {
     if (stopRole === "load_only") {
+      if (cargoStatus === CargoStatus.IN_TRANSIT) {
+        return "Se anula esta mercancía ya recogida.";
+      }
       return "No se cargó. Luego declara viaje en falso o cancela el viaje.";
     }
     if (stopRole === "unload" || stopRole === "both") {
@@ -131,6 +135,9 @@ export function resolveCargoActionTransitionHint(
     }
   }
   if (action === "return") {
+    if (stopRole === "load_only" && cargoStatus === CargoStatus.IN_TRANSIT) {
+      return "Queda a bordo sin continuar el viaje. Después planea el retorno.";
+    }
     return "Queda a bordo. Después planea el retorno al origen.";
   }
   return null;
