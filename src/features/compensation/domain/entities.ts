@@ -166,9 +166,9 @@ export interface CompensationTemplateListQuery {
   /** Implica `status=inactive`; `manual` incluye las desactivadas sin motivo. */
   inactiveReason?: CompensationTemplateInactiveReason;
   /**
-   * Filtro de lista (TEC-B F5 · Tar-Lista):
-   * - `current` = En uso (activas/reemplazadas con operadores hoy o programados)
-   * - `without_operators` = Sin operadores (ninguna asignación vigente ni programada)
+   * Filtro de lista (TEC-B F5 · Tar-Lista · TB5-P2-1):
+   * - `current` = En uso (active o inactive+superseded **con** asignación vigente o programada)
+   * - `without_operators` = Sin operadores (`status=active` sin vigente ni programada; no cruza drafts)
    */
   scope?: "current" | "without_operators";
   /** Una fila por familia; la paginación cuenta familias. */
