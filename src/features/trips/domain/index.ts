@@ -299,6 +299,16 @@ export type {
   PatchTripFiscalResult,
 } from "./tripFiscal.types";
 
+export type {
+  CreateTripCargoFiscalPayload,
+  CreateTripCargoFiscalResult,
+  PatchTripAmountFiscalDraftInfo,
+  PatchTripAmountFiscalPayload,
+  PatchTripAmountFiscalResult,
+  PatchTripCargoFiscalPayload,
+  PatchTripCargoFiscalResult,
+} from "./tripCargoFiscal.types";
+
 export type { TripLinkedInvoice } from "./tripLinkedInvoice.types";
 
 export type {

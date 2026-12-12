@@ -198,6 +198,11 @@ export const invoicingCopy = {
     cartaPorteFixStopFiscal: "Corregir RFC de la parada",
     /** A1-F2 H-3 — CTA cuando el issue es domicilio/CP de parada. */
     cartaPorteFixStopDomicilio: "Corregir domicilio de la parada",
+    /** C2-3 — readiness form_* */
+    cartaPorteFixCargoFiscalAdd: "Agregar carga",
+    cartaPorteFixCargoFiscalEdit: "Corregir carga",
+    cartaPorteFixAmountFiscal: "Corregir flete",
+    cartaPorteFixFleetFiscal: "Refrescar datos",
     cartaPorteStampDisabled:
       "Timbrar inactivo: falta completar la Carta Porte del viaje",
   },
@@ -1138,6 +1143,30 @@ export const invoicingCopy = {
         correctAddress: "Corregir dirección",
         editAgain: "Editar de nuevo",
         saveStopCorrection: "Incluir en sustitución",
+      },
+      cargos: {
+        sectionTitle: "Cargas",
+        sectionHint:
+          "Corrige o agrega cargas del viaje. Los cambios se reflejan en la Carta Porte de la nueva factura.",
+        sectionHintDetail:
+          "Solo en viajes completados. Corregir la misma carga reemplaza la entrada; cada alta es una entrada aparte.",
+        noPermission:
+          "Tu rol no permite corregir cargas del viaje. Solicita acceso a un administrador.",
+        loadingTrip: (tripCode: string) => `Cargando cargas del viaje ${tripCode}…`,
+        noCargos: (tripCode: string) =>
+          `El viaje ${tripCode} no tiene cargas registradas.`,
+        tripHeading: (tripCode: string, origin: string, destination: string) =>
+          `${tripCode}: ${origin} → ${destination}`,
+        cargoSummary: (description: string, units: string, weight: string) =>
+          `${description}: ${units} · ${weight}`,
+        cargoUnchanged: "sin cambio",
+        correctCargo: "Corregir",
+        addCargo: "Agregar carga",
+        editAgain: "Editar de nuevo",
+        removeEntry: "Quitar",
+        changeBadge: (count: number) =>
+          count === 1 ? "1 cambio" : `${count} cambios`,
+        saveCargoCorrection: "Incluir en sustitución",
       },
       assignment: {
         sectionTitle: "Operador y unidad",

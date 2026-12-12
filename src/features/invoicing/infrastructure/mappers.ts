@@ -930,6 +930,7 @@ function toApiSubstitutionCorrections(
       ...(entry.vehicleId ? { vehicle_id: entry.vehicleId } : {}),
       ...(entry.addressId ? { address_id: entry.addressId } : {}),
       ...(entry.stopAddress ? { stop_address: entry.stopAddress } : {}),
+      ...(entry.cargo ? { cargo: entry.cargo } : {}),
       reason: entry.reason,
       ...(entry.propagateToClient !== undefined
         ? { propagate_to_client: entry.propagateToClient }
@@ -1380,9 +1381,14 @@ export function mapCartaPorteReadiness(raw: unknown): CartaPorteReadiness {
           ? undefined
           : actionRaw === null
             ? null
-            : actionRaw === "open_trip_tab" || actionRaw === "fix_stop_fiscal"
+            : actionRaw === "open_trip_tab" ||
+                actionRaw === "fix_stop_fiscal" ||
+                actionRaw === "form_cargo_fiscal" ||
+                actionRaw === "form_fleet_fiscal" ||
+                actionRaw === "form_amount_fiscal"
               ? actionRaw
-              : undefined;
+              : // Desconocido: null (sin CTA). No mapear a undefined (= open_trip_tab).
+                null;
       return {
         code: String(row.code ?? ""),
         message: String(row.message ?? ""),

@@ -26,8 +26,13 @@ import {
   SUBSTITUTION_COLLAPSIBLE_CONTENT_CLASS,
   SUBSTITUTION_COLLAPSIBLE_TRIGGER_CLASS,
 } from "./substitutionSheetLayout";
+import {
+  mergeSubstitutionCargoEntry,
+  SubstitutionTripCargosBlock,
+} from "./SubstitutionTripCargosBlock";
 
 const copy = invoicingCopy.detail.substitute.trips;
+const cargosCopy = invoicingCopy.detail.substitute.cargos;
 const sheetCopy = invoicingCopy.detail.substitute;
 
 type EditMode = "rfc" | "address";
@@ -37,6 +42,8 @@ interface Props {
   control: Control<SubstituteInvoiceSheetValues>;
   setValue: UseFormSetValue<SubstituteInvoiceSheetValues>;
   sheetOpen: boolean;
+  /** C2 — abre la sección Cargas al montar (desde viaje). */
+  focusCargos?: boolean;
 }
 
 function TripStopsLoader({
@@ -144,6 +151,7 @@ export function SubstitutionTripCorrectionsSection({
   control,
   setValue,
   sheetOpen,
+  focusCargos = false,
 }: Props) {
   const { hasPermission } = usePermissions();
   const canExecuteStopFiscal = hasPermission("trips_stops_fiscal", "execute");
@@ -180,6 +188,18 @@ export function SubstitutionTripCorrectionsSection({
   );
 
   const handleSaveCorrection = (entry: TripCorrectionFormEntry) => {
+    if (entry.cargo) {
+      setValue(
+        "trip_corrections",
+        mergeSubstitutionCargoEntry(tripCorrections, entry),
+        { shouldDirty: true },
+      );
+      setEditingTripId(null);
+      setEditingStopId(null);
+      setEditingMode(null);
+      setEditingClientId(null);
+      return;
+    }
     const next = [
       ...tripCorrections.filter((item) => {
         if (item.trip_id !== entry.trip_id) return true;
@@ -203,6 +223,14 @@ export function SubstitutionTripCorrectionsSection({
     setEditingClientId(null);
   };
 
+  const handleRemoveCargoEntry = (index: number) => {
+    setValue(
+      "trip_corrections",
+      tripCorrections.filter((_, i) => i !== index),
+      { shouldDirty: true },
+    );
+  };
+
   const activeStop = editingStopId
     ? editingTrip?.stops?.find((stop) => stop.id === editingStopId)
     : undefined;
@@ -213,6 +241,43 @@ export function SubstitutionTripCorrectionsSection({
 
   return (
     <>
+      <Collapsible
+        defaultOpen={focusCargos}
+        className={SUBSTITUTION_COLLAPSIBLE_CLASS}
+      >
+        <CollapsibleTrigger className={SUBSTITUTION_COLLAPSIBLE_TRIGGER_CLASS}>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span>{cargosCopy.sectionTitle}</span>
+            <span className="text-xs font-normal text-muted-foreground">
+              {sheetCopy.optionalBadge}
+            </span>
+          </span>
+          <ChevronDown className={SUBSTITUTION_COLLAPSIBLE_CHEVRON_CLASS} />
+        </CollapsibleTrigger>
+        <CollapsibleContent className={SUBSTITUTION_COLLAPSIBLE_CONTENT_CLASS}>
+          {canExecuteTripFiscal ? (
+            <div className="space-y-4">
+              {invoice.trips.map((tripRef) => (
+                <SubstitutionTripCargosBlock
+                  key={`cargos-${tripRef.tripId}`}
+                  tripRef={tripRef}
+                  enabled={sheetOpen}
+                  canExecute={canExecuteTripFiscal}
+                  tripCorrections={tripCorrections}
+                  onSave={handleSaveCorrection}
+                  onRemoveEntry={handleRemoveCargoEntry}
+                  defaultOpen={focusCargos}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {cargosCopy.noPermission}
+            </p>
+          )}
+        </CollapsibleContent>
+      </Collapsible>
+
       <Collapsible defaultOpen={false} className={SUBSTITUTION_COLLAPSIBLE_CLASS}>
         <CollapsibleTrigger className={SUBSTITUTION_COLLAPSIBLE_TRIGGER_CLASS}>
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">

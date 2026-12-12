@@ -22,6 +22,7 @@ const copy = invoicingCopy.checklist;
 export function cartaPorteChecklistActionLabel(
   action: CartaPorteReadinessIssueAction,
   issueCode?: string | null,
+  targetId?: string | null,
 ): string | null {
   if (action === "open_trip_tab") return copy.cartaPorteFixInTrip;
   if (action === "fix_stop_fiscal") {
@@ -29,6 +30,13 @@ export function cartaPorteChecklistActionLabel(
       ? copy.cartaPorteFixStopDomicilio
       : copy.cartaPorteFixStopFiscal;
   }
+  if (action === "form_cargo_fiscal") {
+    return targetId
+      ? copy.cartaPorteFixCargoFiscalEdit
+      : copy.cartaPorteFixCargoFiscalAdd;
+  }
+  if (action === "form_amount_fiscal") return copy.cartaPorteFixAmountFiscal;
+  if (action === "form_fleet_fiscal") return copy.cartaPorteFixFleetFiscal;
   return null;
 }
 
@@ -199,7 +207,11 @@ export function buildCartaPorteChecklistItem(
     pendingHint: formatCartaPortePendingHint(readiness),
     actionLabel: readiness.ready
       ? null
-      : cartaPorteChecklistActionLabel(resolvedAction, firstIssue?.code),
+      : cartaPorteChecklistActionLabel(
+          resolvedAction,
+          firstIssue?.code,
+          firstIssue?.target.id,
+        ),
     action: resolvedAction,
   };
 }

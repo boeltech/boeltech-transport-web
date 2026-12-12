@@ -103,18 +103,22 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   /** F3 FA9 — defaults PPD · 99 cuando PUE→PPD. */
   pueToPpd?: boolean;
+  /** C2 — abre Cargas o Conceptos al montar. */
+  focusSection?: "cargo" | "amount" | null;
 }
 
 interface FormProps {
   invoice: Invoice;
   onOpenChange: (open: boolean) => void;
   pueToPpd?: boolean;
+  focusSection?: "cargo" | "amount" | null;
 }
 
 function SubstituteInvoiceSheetForm({
   invoice,
   onOpenChange,
   pueToPpd = false,
+  focusSection = null,
 }: FormProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -522,6 +526,7 @@ function SubstituteInvoiceSheetForm({
               control={control}
               setValue={setValue}
               sheetOpen
+              focusCargos={focusSection === "cargo"}
             />
           </section>
 
@@ -595,6 +600,7 @@ export function SubstituteInvoiceSheet({
   open,
   onOpenChange,
   pueToPpd = false,
+  focusSection = null,
 }: Props) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -609,10 +615,11 @@ export function SubstituteInvoiceSheet({
         {open ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <SubstituteInvoiceSheetForm
-              key={`${invoice.id}:${pueToPpd ? "pue-ppd" : "default"}`}
+              key={`${invoice.id}:${pueToPpd ? "pue-ppd" : "default"}:${focusSection ?? "none"}`}
               invoice={invoice}
               onOpenChange={onOpenChange}
               pueToPpd={pueToPpd}
+              focusSection={focusSection}
             />
           </div>
         ) : null}

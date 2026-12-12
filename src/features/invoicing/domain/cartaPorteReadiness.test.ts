@@ -39,4 +39,24 @@ describe("resolveCartaPorteIssueAction (A1-F1b)", () => {
     ).toBe("fix_stop_fiscal");
     expect(resolveCartaPorteIssueAction({ action: null })).toBeNull();
   });
+
+  it("C2: form_cargo_fiscal / form_amount_fiscal / form_fleet_fiscal", () => {
+    expect(
+      resolveCartaPorteIssueAction({ action: "form_cargo_fiscal" }),
+    ).toBe("form_cargo_fiscal");
+    expect(
+      resolveCartaPorteIssueAction({ action: "form_amount_fiscal" }),
+    ).toBe("form_amount_fiscal");
+    expect(
+      resolveCartaPorteIssueAction({ action: "form_fleet_fiscal" }),
+    ).toBe("form_fleet_fiscal");
+  });
+
+  it("C2: valor desconocido → null (sin CTA al viaje)", () => {
+    expect(
+      resolveCartaPorteIssueAction({
+        action: "weird_future_action" as never,
+      }),
+    ).toBeNull();
+  });
 });

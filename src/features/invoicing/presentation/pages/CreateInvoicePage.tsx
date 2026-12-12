@@ -96,8 +96,14 @@ import {
   useStampingReadiness,
   useUpdateInvoice,
 } from "@features/invoicing/application";
-import { useTrip, useTripRevenueSplit } from "@features/trips";
-import { useTripFiscalSheets } from "@features/trips/presentation/components/trip-fiscal";
+import { useTrip, useTripCargos, useTripRevenueSplit } from "@features/trips";
+import {
+  AmountFiscalCorrectionSheet,
+  CargoFiscalCorrectionSheet,
+  useTripFiscalSheets,
+} from "@features/trips/presentation/components/trip-fiscal";
+import { TripFleetSnapshotRefreshSheet } from "@features/trips/presentation/components/trip-fleet-snapshot";
+import { useFleetCatalogLabels } from "@features/trips/presentation/components/trip-fleet-snapshot/useFleetCatalogLabels";
 import {
   buildCartaPorteFixTripHref,
   isServiceOnlyBillingScope,
@@ -201,6 +207,13 @@ export function CreateInvoicePage() {
   const [apiErrorMessages, setApiErrorMessages] = useState<string[]>([]);
   const hydratedPrefillKeyRef = useRef<string | null>(null);
   const hydratedEditKeyRef = useRef<string | null>(null);
+  const [cargoFiscalOpen, setCargoFiscalOpen] = useState(false);
+  const [cargoFiscalIntent, setCargoFiscalIntent] = useState<"create" | "edit">(
+    "create",
+  );
+  const [cargoFiscalId, setCargoFiscalId] = useState<string | null>(null);
+  const [amountFiscalOpen, setAmountFiscalOpen] = useState(false);
+  const [fleetRefreshOpen, setFleetRefreshOpen] = useState(false);
 
   const {
     data: prefill,
@@ -310,6 +323,24 @@ export function CreateInvoicePage() {
   });
 
   const openFiscalFixSheet = fiscalSheets.openFixSheet;
+  const canRefreshFleet = hasPermission("trips_fleet_snapshot", "execute");
+  const { data: cartaPorteTrip } = useTrip(linkedTripIdForCartaPorte ?? "", {
+    enabled:
+      Boolean(linkedTripIdForCartaPorte) &&
+      (cargoFiscalOpen || amountFiscalOpen || fleetRefreshOpen),
+  });
+  const { data: cartaPorteCargos = [] } = useTripCargos(
+    linkedTripIdForCartaPorte ?? "",
+    {
+      enabled:
+        Boolean(linkedTripIdForCartaPorte) &&
+        (cargoFiscalOpen || amountFiscalOpen),
+    },
+  );
+  const fleetCatalogLabels = useFleetCatalogLabels(
+    fleetRefreshOpen && Boolean(cartaPorteTrip),
+  );
+
   const handleFixCartaPorte = useCallback(() => {
     if (!linkedTripIdForCartaPorte) return;
     const firstIssue = cartaPorteReadiness?.issues[0];
@@ -319,6 +350,32 @@ export function CreateInvoicePage() {
       if (!stopId) return;
       openFiscalFixSheet(stopId, {
         correctionKind: resolveCartaPorteFixCorrectionKind(firstIssue?.code),
+      });
+      return;
+    }
+    if (action === "form_cargo_fiscal") {
+      const cargoId = firstIssue?.target.id ?? null;
+      setCargoFiscalIntent(cargoId ? "edit" : "create");
+      setCargoFiscalId(cargoId);
+      setCargoFiscalOpen(true);
+      return;
+    }
+    if (action === "form_amount_fiscal") {
+      setAmountFiscalOpen(true);
+      return;
+    }
+    if (action === "form_fleet_fiscal") {
+      if (canRefreshFleet) {
+        setFleetRefreshOpen(true);
+        return;
+      }
+      armCartaPorteReadinessRefreshOnReturn();
+      navigate(`/trips/${linkedTripIdForCartaPorte}?tab=overview`, {
+        state: {
+          from: isEditMode
+            ? `/invoices/${invoiceId}/edit`
+            : tripReturnFrom,
+        },
       });
       return;
     }
@@ -338,6 +395,7 @@ export function CreateInvoicePage() {
       },
     );
   }, [
+    canRefreshFleet,
     cartaPorteReadiness?.issues,
     invoiceId,
     isEditMode,
@@ -1548,6 +1606,61 @@ export function CreateInvoicePage() {
               }
             />
             {fiscalSheets.sheets}
+            {linkedTripIdForCartaPorte && cartaPorteTrip ? (
+              <>
+                <CargoFiscalCorrectionSheet
+                  mode="apply-now"
+                  intent={cargoFiscalIntent}
+                  tripId={linkedTripIdForCartaPorte}
+                  tripCode={cartaPorteTrip.tripCode}
+                  expectedUpdatedAt={
+                    typeof cartaPorteTrip.updatedAt === "string"
+                      ? cartaPorteTrip.updatedAt
+                      : cartaPorteTrip.updatedAt.toISOString()
+                  }
+                  stops={cartaPorteTrip.stops ?? []}
+                  cargo={
+                    cargoFiscalId
+                      ? (cartaPorteCargos.find((c) => c.id === cargoFiscalId) ??
+                        null)
+                      : null
+                  }
+                  otherCargosWeightKg={cartaPorteCargos
+                    .filter((c) => c.id !== cargoFiscalId)
+                    .reduce((sum, c) => sum + (c.weightInKg ?? 0), 0)}
+                  open={cargoFiscalOpen}
+                  onOpenChange={setCargoFiscalOpen}
+                  onSuccess={handleCartaPorteFiscalFixSuccess}
+                />
+                <AmountFiscalCorrectionSheet
+                  tripId={linkedTripIdForCartaPorte}
+                  tripCode={cartaPorteTrip.tripCode}
+                  currentBaseRate={cartaPorteTrip.costs?.baseRate ?? 0}
+                  expectedUpdatedAt={
+                    typeof cartaPorteTrip.updatedAt === "string"
+                      ? cartaPorteTrip.updatedAt
+                      : cartaPorteTrip.updatedAt.toISOString()
+                  }
+                  draftInvoice={
+                    isEditMode && editableInvoice?.status === "draft"
+                      ? editableInvoice
+                      : null
+                  }
+                  open={amountFiscalOpen}
+                  onOpenChange={setAmountFiscalOpen}
+                  onSuccess={handleCartaPorteFiscalFixSuccess}
+                />
+                <TripFleetSnapshotRefreshSheet
+                  trip={cartaPorteTrip}
+                  labels={fleetCatalogLabels}
+                  open={fleetRefreshOpen}
+                  onOpenChange={(open) => {
+                    setFleetRefreshOpen(open);
+                    if (!open) handleCartaPorteFiscalFixSuccess();
+                  }}
+                />
+              </>
+            ) : null}
 
             <InvoiceCreateStampRail
               tripCode={

@@ -77,6 +77,8 @@ export type TripDetailCargoMasterDetailProps = {
   showAppendOnlyBanner?: boolean;
   /** Q6: append con CFDI de flete vigente → aviso Atención fiscal. */
   appendMarksFiscalAttention?: boolean;
+  /** Post-cierre: «Corregir carga»; default «Editar carga». */
+  editCargoLabel?: string;
   onAddCargo: () => void;
   onEditCargo: (cargoId: string) => void;
   onRemoveCargo: (cargoId: string) => void;
@@ -250,6 +252,7 @@ function CargoReadPanel({
   orderedStops,
   canEditStructural,
   canDeleteCargo,
+  editCargoLabel,
   onEdit,
   onRequestRemove,
 }: {
@@ -258,6 +261,7 @@ function CargoReadPanel({
   tripStatus?: TripStatusType;
   canEditStructural: boolean;
   canDeleteCargo: boolean;
+  editCargoLabel: string;
   onEdit: () => void;
   onRequestRemove: () => void;
 }) {
@@ -477,7 +481,7 @@ function CargoReadPanel({
               onClick={onEdit}
             >
               <Edit2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-              {copy.action.editCargo}
+              {editCargoLabel}
             </Button>
           ) : null}
         </div>
@@ -495,6 +499,7 @@ export function TripDetailCargoMasterDetail({
   canAppendCargo = false,
   showAppendOnlyBanner = false,
   appendMarksFiscalAttention = false,
+  editCargoLabel = copy.action.editCargo,
   onAddCargo,
   onEditCargo,
   onRemoveCargo,
@@ -604,6 +609,7 @@ export function TripDetailCargoMasterDetail({
         tripStatus={tripStatus}
         canEditStructural={canEditStructural}
         canDeleteCargo={canDeleteCargo}
+        editCargoLabel={editCargoLabel}
         onEdit={() => {
           setSelectedId((prev) => prev ?? resolvedViewId);
           onEditCargo(selectedCargo.id);
@@ -867,6 +873,7 @@ export function TripDetailCargoMasterDetail({
                 tripStatus={tripStatus}
                 canEditStructural={canEditStructural}
                 canDeleteCargo={canDeleteCargo}
+                editCargoLabel={editCargoLabel}
                 onEdit={() => {
                   onEditCargo(selectedCargo.id);
                   setMobileSheetOpen(false);

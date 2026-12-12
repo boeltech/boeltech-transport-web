@@ -316,6 +316,15 @@ export function buildSubstitutionTripCorrectionsDiff(
       continue;
     }
 
+    if (entry.cargo) {
+      changed.push({
+        tripId: entry.trip_id,
+        cargo: entry.cargo as Record<string, unknown>,
+        reason: entry.reason,
+      });
+      continue;
+    }
+
     if (!entry.stop_id) {
       continue;
     }

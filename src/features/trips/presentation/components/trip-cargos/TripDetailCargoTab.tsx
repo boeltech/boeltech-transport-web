@@ -8,24 +8,33 @@ import {
   useAddCargoMovement,
   useDeleteCargo,
   useReassignCargoMovementStop,
+  useTripLinkedInvoices,
   useUpdateCargo,
 } from "@features/trips/application";
 import {
+  CargoStatus,
   StopType,
   TripStatus,
   type CfdiEmissionIntent,
   type TripCargo,
+  type TripOperationalOutcomeType,
   type TripStatusType,
   type TripStop,
   type UpdateCargoMovementStopInput,
 } from "@features/trips/domain";
 import { useVehicle } from "@features/vehicles";
 import { useToast } from "@shared/hooks";
-import { usePermissions } from "@shared/permissions";
+import { usePermissions, useRole } from "@shared/permissions";
+import { ROLES } from "@shared/constants/roles";
+import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent } from "@shared/ui/card";
 import { EmptyState } from "@shared/ui/feedback-states";
 import { Skeleton } from "@shared/ui/skeleton";
+import { CargoFiscalCorrectionSheet } from "../trip-fiscal/CargoFiscalCorrectionSheet";
+import { resolvePostCloseCorrection } from "../trip-fiscal/resolvePostCloseCorrection";
+import { canShowFiscalSubstituteCta } from "../../helpers/resolveFiscalAttentionCta";
+import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
 
 import { tripDetailCopy } from "../../copy";
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
@@ -96,6 +105,10 @@ function CargoLoadError({ onRetry }: { onRetry: () => void }) {
 export interface TripDetailCargoTabProps {
   tripId: string;
   tripStatus: TripStatusType;
+  tripCode?: string;
+  tripUpdatedAt?: string | Date | null;
+  operationalOutcome?: TripOperationalOutcomeType;
+  hasActiveSplit?: boolean;
   cargos: TripCargo[];
   orderedStops: TripStop[];
   pickupStops: TripStop[];
@@ -160,6 +173,10 @@ function toDeliverySheetStops(
 export function TripDetailCargoTab({
   tripId,
   tripStatus,
+  tripCode = "",
+  tripUpdatedAt = null,
+  operationalOutcome = "standard",
+  hasActiveSplit = false,
   cargos,
   orderedStops,
   pickupStops,
@@ -177,6 +194,7 @@ export function TripDetailCargoTab({
 }: TripDetailCargoTabProps) {
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
+  const role = useRole();
   const navigate = useNavigate();
   const addCargo = useAddCargo(tripId);
   const updateCargo = useUpdateCargo(tripId);
@@ -191,11 +209,54 @@ export function TripDetailCargoTab({
   );
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingCargoId, setEditingCargoId] = useState<string | null>(null);
+  const [fiscalSheetOpen, setFiscalSheetOpen] = useState(false);
+  const [fiscalIntent, setFiscalIntent] = useState<"create" | "edit">("create");
+  const [fiscalCargoId, setFiscalCargoId] = useState<string | null>(null);
+  const [fiscalExpectedAt, setFiscalExpectedAt] = useState("");
+
+  const isCompleted = tripStatus === TripStatus.COMPLETED;
+  const canExecuteFiscalEdit = hasPermission("trips_fiscal_edit", "execute");
+  const canAdminManagerFiscal =
+    role === ROLES.ADMIN || role === ROLES.MANAGER;
+  const canSubstituteFiscal = canShowFiscalSubstituteCta({
+    canAdminManagerFiscal,
+  });
+
+  const { data: linkedInvoices = [], isLoading: invoicesLoading } =
+    useTripLinkedInvoices(tripId, { enabled: isCompleted && canExecuteFiscalEdit });
+
+  const postCloseUi = useMemo(() => {
+    if (!isCompleted) return null;
+    return resolvePostCloseCorrection({
+      type: "cargo_fiscal",
+      tripStatus,
+      operationalOutcome,
+      cfdiEmissionIntent,
+      hasActiveSplit,
+      canExecuteFiscalEdit,
+      canAdminManagerFiscal,
+      invoicesLoading,
+      linkedInvoices,
+    });
+  }, [
+    isCompleted,
+    tripStatus,
+    operationalOutcome,
+    cfdiEmissionIntent,
+    hasActiveSplit,
+    canExecuteFiscalEdit,
+    canAdminManagerFiscal,
+    invoicesLoading,
+    linkedInvoices,
+  ]);
+
+  const canPostCloseApply = postCloseUi?.kind === "apply_now";
+  const postCloseDefer = postCloseUi?.kind === "defer" ? postCloseUi : null;
 
   useEffect(() => {
-    onEditingChange?.(sheetOpen);
+    onEditingChange?.(sheetOpen || fiscalSheetOpen);
     return () => onEditingChange?.(false);
-  }, [onEditingChange, sheetOpen]);
+  }, [onEditingChange, sheetOpen, fiscalSheetOpen]);
   /** Pickup elegido en alta cuando el viaje tiene varias recogidas. */
   const [createPickupStopId, setCreatePickupStopId] = useState<string | null>(
     null,
@@ -312,7 +373,39 @@ export function TripDetailCargoTab({
     setEditPickupStopId(null);
   };
 
+  const toExpectedUpdatedAtIso = (): string => {
+    if (!tripUpdatedAt) return new Date().toISOString();
+    if (typeof tripUpdatedAt === "string") return tripUpdatedAt;
+    return tripUpdatedAt.toISOString();
+  };
+
+  const openFiscalCreate = () => {
+    setFiscalIntent("create");
+    setFiscalCargoId(null);
+    setFiscalExpectedAt(toExpectedUpdatedAtIso());
+    setFiscalSheetOpen(true);
+  };
+
+  const openFiscalEdit = (cargoId: string) => {
+    const cargo = cargos.find((item) => item.id === cargoId) ?? null;
+    if (
+      !cargo ||
+      cargo.status === CargoStatus.CANCELLED ||
+      cargo.status === CargoStatus.RETURNED
+    ) {
+      return;
+    }
+    setFiscalIntent("edit");
+    setFiscalCargoId(cargoId);
+    setFiscalExpectedAt(toExpectedUpdatedAtIso());
+    setFiscalSheetOpen(true);
+  };
+
   const openAddCargo = (pickupStopId?: string) => {
+    if (canPostCloseApply) {
+      openFiscalCreate();
+      return;
+    }
     setEditingCargoId(null);
     setEditPickupStopId(null);
     setCreatePickupStopId(
@@ -322,12 +415,115 @@ export function TripDetailCargoTab({
   };
 
   const openEditCargo = (cargoId: string) => {
+    if (canPostCloseApply) {
+      openFiscalEdit(cargoId);
+      return;
+    }
     setCreatePickupStopId(null);
     setEditingCargoId(cargoId);
     const cargo = cargos.find((item) => item.id === cargoId) ?? null;
     setEditPickupStopId(resolvePickupStopForCargo(cargo)?.id ?? null);
     setSheetOpen(true);
   };
+
+  const fiscalCargo =
+    fiscalCargoId != null
+      ? (cargos.find((item) => item.id === fiscalCargoId) ?? null)
+      : null;
+  const fiscalOtherWeightKg = cargos.reduce((sum, item) => {
+    if (fiscalCargoId && item.id === fiscalCargoId) return sum;
+    if (
+      item.status === CargoStatus.CANCELLED ||
+      item.status === CargoStatus.RETURNED
+    ) {
+      return sum;
+    }
+    return sum + getCargoWeightKg(item);
+  }, 0);
+
+  const postCloseBanner =
+    postCloseDefer || postCloseUi?.kind === "blocked" ? (
+      <Alert className="border-warning/50 bg-warning/5">
+        <AlertTitle>
+          {postCloseDefer
+            ? tripFiscalCopy.postClose.defer.stampedTitle(postCloseDefer.folio)
+            : postCloseUi?.kind === "blocked" &&
+                postCloseUi.reason === "INVOICE_STAMPING"
+              ? tripFiscalCopy.postClose.defer.stampingTitle(postCloseUi.folio)
+              : tripFiscalCopy.postClose.defer.splitTitle}
+        </AlertTitle>
+        <AlertDescription className="space-y-2">
+          <p>
+            {postCloseDefer
+              ? postCloseDefer.canSubstitute
+                ? tripFiscalCopy.postClose.defer.stampedBody
+                : tripFiscalCopy.postClose.defer.cannotSubstituteBody
+              : postCloseUi?.kind === "blocked" &&
+                  postCloseUi.reason === "INVOICE_STAMPING"
+                ? tripFiscalCopy.postClose.defer.stampingBody
+                : tripFiscalCopy.postClose.defer.splitBody}
+          </p>
+          {postCloseDefer?.askAdminHint ? (
+            <p className="text-xs text-muted-foreground">
+              {tripFiscalCopy.postClose.defer.askAdmin}
+            </p>
+          ) : null}
+          {postCloseDefer &&
+          postCloseDefer.canSubstitute &&
+          canSubstituteFiscal &&
+          postCloseDefer.invoiceId ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                navigate(`/invoices/${postCloseDefer.invoiceId}`, {
+                  state: {
+                    openSubstitute: true,
+                    substituteFocus: "cargo",
+                  },
+                })
+              }
+            >
+              {tripFiscalCopy.postClose.defer.substituteCta}
+            </Button>
+          ) : null}
+          {postCloseDefer && !postCloseDefer.canSubstitute && postCloseDefer.invoiceId ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => navigate(`/invoices/${postCloseDefer.invoiceId}`)}
+            >
+              {tripFiscalCopy.postClose.defer.openInvoice}
+            </Button>
+          ) : null}
+        </AlertDescription>
+      </Alert>
+    ) : null;
+
+  const fiscalSheet = canPostCloseApply ? (
+    <CargoFiscalCorrectionSheet
+      mode="apply-now"
+      intent={fiscalIntent}
+      tripId={tripId}
+      tripCode={tripCode || tripId}
+      expectedUpdatedAt={fiscalExpectedAt}
+      stops={orderedStops}
+      cargo={fiscalCargo}
+      otherCargosWeightKg={fiscalOtherWeightKg}
+      vehicleCapacityKg={vehicleCapacityKg}
+      vehicleUnitNumber={vehicle?.unitNumber ?? null}
+      open={fiscalSheetOpen}
+      onOpenChange={(open) => {
+        setFiscalSheetOpen(open);
+        if (!open) setFiscalCargoId(null);
+      }}
+      onSuccess={() => {
+        onCargosChanged?.();
+      }}
+    />
+  ) : null;
 
   const handlePickupStopChange = (stop: CargoSheetPickupStop) => {
     const matched = orderedStops[stop.index];
@@ -606,23 +802,30 @@ export function TripDetailCargoTab({
 
   if (cargos.length === 0) {
     const hasPickup = pickupStops.length > 0;
-    const canMutateCargo = canEditStructural || canAppendCargo;
+    const canMutateCargo =
+      canEditStructural || canAppendCargo || canPostCloseApply;
     const isSinCfdiEmpty =
       hasPickup && cfdiEmissionIntent === "sin_cfdi_efectivo";
-    const emptyTitle = hasPickup
-      ? isSinCfdiEmpty
-        ? cfdiEmissionIntentCopy.cargoGate.emptyTitle
-        : copy.state.emptyTitle
-      : copy.state.emptyNoPickupTitle;
-    const emptyDescription = hasPickup
-      ? isSinCfdiEmpty
-        ? cfdiEmissionIntentCopy.cargoGate.emptyBody
-        : copy.state.emptyDescription
-      : copy.state.emptyNoPickupDescription;
+    const usePostCloseEmpty = isCompleted && canPostCloseApply;
+    const emptyTitle = usePostCloseEmpty
+      ? tripFiscalCopy.postClose.emptyCompleted.title
+      : hasPickup
+        ? isSinCfdiEmpty
+          ? cfdiEmissionIntentCopy.cargoGate.emptyTitle
+          : copy.state.emptyTitle
+        : copy.state.emptyNoPickupTitle;
+    const emptyDescription = usePostCloseEmpty
+      ? tripFiscalCopy.postClose.emptyCompleted.body
+      : hasPickup
+        ? isSinCfdiEmpty
+          ? cfdiEmissionIntentCopy.cargoGate.emptyBody
+          : copy.state.emptyDescription
+        : copy.state.emptyNoPickupDescription;
     return (
       <>
         <div className="space-y-4">
           {summaryStrip}
+          {postCloseBanner}
           <div className="rounded-xl border border-dashed bg-card">
             <EmptyState
               icon={<Package />}
@@ -630,9 +833,11 @@ export function TripDetailCargoTab({
               description={emptyDescription}
               size="md"
               cta={
-                canMutateCargo && hasPickup
+                canMutateCargo && (hasPickup || usePostCloseEmpty)
                   ? {
-                      label: copy.action.addCargo,
+                      label: usePostCloseEmpty
+                        ? tripFiscalCopy.postClose.emptyCompleted.cta
+                        : copy.action.addCargo,
                       icon: <Plus />,
                       onClick: () => openAddCargo(),
                     }
@@ -644,13 +849,14 @@ export function TripDetailCargoTab({
                     : undefined
               }
             />
-            {isSinCfdiEmpty ? (
+            {isSinCfdiEmpty && !usePostCloseEmpty ? (
               <p className="px-6 pb-6 -mt-2 text-center text-xs text-muted-foreground">
                 {cfdiEmissionIntentCopy.cargoGate.emptyHint}
               </p>
             ) : null}
           </div>
         </div>
+        {fiscalSheet}
         {cargoSheet}
       </>
     );
@@ -660,19 +866,29 @@ export function TripDetailCargoTab({
     <>
       <div className="space-y-4">
         {summaryStrip}
+        {postCloseBanner}
         <TripDetailCargoMasterDetail
           cargos={cargos}
           orderedStops={orderedStops}
           tripStatus={tripStatus}
-          canEditStructural={canEditStructural}
-          canDeleteCargo={canDeleteCargo}
-          canAppendCargo={canEditStructural || canAppendCargo}
-          showAppendOnlyBanner={canAppendCargo && !canEditStructural}
+          canEditStructural={canEditStructural || canPostCloseApply}
+          canDeleteCargo={isCompleted ? false : canDeleteCargo}
+          canAppendCargo={
+            canEditStructural || canAppendCargo || canPostCloseApply
+          }
+          showAppendOnlyBanner={
+            !isCompleted && canAppendCargo && !canEditStructural
+          }
           appendMarksFiscalAttention={shouldWarnFiscalAttentionOnCargoAppend({
             cfdiEmissionIntent,
             hasActivePrimaryInvoice,
             invoiceStatus,
           })}
+          editCargoLabel={
+            canPostCloseApply
+              ? tripFiscalCopy.postClose.correctCargo.title
+              : undefined
+          }
           onAddCargo={() => openAddCargo()}
           onEditCargo={openEditCargo}
           onRemoveCargo={handleRemoveCargo}
@@ -680,6 +896,7 @@ export function TripDetailCargoTab({
           isRemoving={deleteCargo.isPending}
         />
       </div>
+      {fiscalSheet}
       {cargoSheet}
     </>
   );

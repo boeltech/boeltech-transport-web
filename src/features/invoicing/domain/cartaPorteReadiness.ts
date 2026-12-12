@@ -9,11 +9,24 @@ export type CartaPorteReadinessTargetKind =
   | "driver"
   | "route";
 
-/** A1-F1b — CTA del checklist según estado del viaje/factura. */
+/** A1-F1b / C2 — CTA del checklist según estado del viaje/factura. */
 export type CartaPorteReadinessIssueAction =
   | "open_trip_tab"
   | "fix_stop_fiscal"
+  | "form_cargo_fiscal"
+  | "form_fleet_fiscal"
+  | "form_amount_fiscal"
   | null;
+
+const KNOWN_CARTA_PORTE_ISSUE_ACTIONS = new Set<
+  Exclude<CartaPorteReadinessIssueAction, null>
+>([
+  "open_trip_tab",
+  "fix_stop_fiscal",
+  "form_cargo_fiscal",
+  "form_fleet_fiscal",
+  "form_amount_fiscal",
+]);
 
 export interface CartaPorteReadinessTarget {
   readonly kind: CartaPorteReadinessTargetKind;
@@ -88,10 +101,15 @@ export function buildCartaPorteFixTripHref(
 /**
  * Resuelve el CTA del primer issue.
  * Sin `action` (API pre-F1b) → `open_trip_tab` (paridad F1).
+ * Valor desconocido → `null` (sin botón); no navegar al viaje.
  */
 export function resolveCartaPorteIssueAction(
   issue: Pick<CartaPorteReadinessIssue, "action"> | null | undefined,
 ): CartaPorteReadinessIssueAction {
   if (!issue || issue.action === undefined) return "open_trip_tab";
-  return issue.action;
+  if (issue.action === null) return null;
+  if (KNOWN_CARTA_PORTE_ISSUE_ACTIONS.has(issue.action)) {
+    return issue.action;
+  }
+  return null;
 }

@@ -155,6 +155,8 @@ interface InvoiceActionsProps {
    * A1-10 — cuando «Qué sigue» ya es Sustituir, no repetir en el header ni en Más.
    */
   omitSubstituteFromHeader?: boolean;
+  /** C2 — foco al abrir Sustituir desde el viaje (cargas / flete). */
+  substituteFocus?: "cargo" | "amount" | null;
 }
 
 export function InvoiceActions({
@@ -176,6 +178,7 @@ export function InvoiceActions({
   substitutePueToPpd = false,
   openSubstitutePueToPpdRequestKey = 0,
   omitSubstituteFromHeader = false,
+  substituteFocus = null,
 }: InvoiceActionsProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -1275,6 +1278,7 @@ export function InvoiceActions({
           invoice={overlayInvoice}
           open={substituteSheetOpen}
           pueToPpd={substitutePueToPpdActive}
+          focusSection={substituteFocus}
           onOpenChange={(open) => {
             if (!open) setSubstitutePueToPpdActive(false);
             handleOverlayOpenChange("substitute", open);

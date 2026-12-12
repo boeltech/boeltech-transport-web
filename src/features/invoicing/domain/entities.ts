@@ -576,6 +576,8 @@ export interface TripCorrectionEntry {
   readonly vehicleId?: string;
   readonly addressId?: string;
   readonly stopAddress?: CreateTripStopAddressInput;
+  /** C2 — entrada `cargo` snake_case del paquete (alta o patch). */
+  readonly cargo?: Record<string, unknown>;
   readonly reason: string;
   readonly propagateToClient?: boolean;
 }

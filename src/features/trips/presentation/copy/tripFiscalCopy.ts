@@ -366,4 +366,111 @@ export const tripFiscalCopy = {
     /** ADR-0081: remap de listado «Parcial». */
     splitPartial: "Facturación en curso",
   },
+  /** C2-3 — Corregir carga / flete en viaje cerrado. */
+  postClose: {
+    addCargo: {
+      title: "Agregar carga",
+      context: (tripCode: string) => `Viaje completado · ${tripCode}`,
+      description:
+        "Completa la Carta Porte. No reabre el viaje ni avisa al cliente.",
+      submit: "Agregar carga",
+      submitAndAnother: "Guardar y agregar otra",
+      successTitle: "Carga agregada",
+    },
+    correctCargo: {
+      title: "Corregir carga",
+      context: (tripCode: string, description: string) =>
+        `Viaje completado · ${tripCode} · ${description}`,
+      description:
+        "Corrige la Carta Porte. No reabre el viaje ni avisa al cliente.",
+      submit: "Guardar corrección",
+      successTitle: "Carga corregida",
+      whereReadonly:
+        "No se corrige: el viaje ya terminó.",
+      whereArrow: (pickup: string, delivery: string) =>
+        `${pickup} → ${delivery}. No se corrige: el viaje ya terminó.`,
+    },
+    correctAmount: {
+      title: "Corregir flete",
+      context: (tripCode: string) => `Viaje completado · ${tripCode}`,
+      description:
+        "Cambia la tarifa del viaje y la línea de flete de su borrador.",
+      fieldLabel: "Flete del viaje",
+      beforeHint: (amount: string) => `Antes ${amount} · sin impuestos`,
+      draftTableTitle: (folio: string) => `Así queda el borrador ${folio}`,
+      draftColConcept: "Concepto",
+      draftColToday: "Hoy",
+      draftColAfter: "Queda",
+      draftRowFreight: "Flete",
+      draftRowDiscount: "Descuento",
+      draftRowIva: "IVA 16%",
+      draftRowRetained: "IVA retenido 4%",
+      draftRowTotal: "Total",
+      ambiguousTitle: "El borrador no tiene una sola línea de flete",
+      ambiguousBody:
+        "Abre el borrador y deja una sola partida de flete; luego vuelve a corregir aquí.",
+      openDraft: "Abrir borrador",
+      submit: "Guardar corrección",
+      successTitle: "Flete corregido",
+      impactRate: (amount: string) => `La tarifa del viaje pasa a ${amount}`,
+      impactRateHint: "El ingreso y la utilidad del viaje se recalculan.",
+      impactDraft: (folio: string) => `El borrador ${folio} se actualiza`,
+      impactDraftHint:
+        "Solo la línea de flete; los demás conceptos se conservan.",
+      impactNoOperatorPay: "No cambian los pagos a operadores",
+      impactNoOperatorPayHint:
+        "Su sueldo y sus comisiones salen de sus tarifas.",
+      impactNoStamp: "No se timbra ni se envía nada.",
+    },
+    whereSection: {
+      title: "Dónde fue",
+      hint: "Se toma de la ruta ya recorrida.",
+      pickupLabel: "Recogida",
+      deliveryLabel: "Entrega",
+      pickupRequired: "Elige la parada de recogida",
+      deliveryRequired: "Elige la parada de entrega",
+    },
+    reason: {
+      label: "Motivo de la corrección",
+      hint: "Obligatorio. Queda en el historial del viaje con tu nombre y la fecha.",
+      tooShort: "El motivo debe tener al menos 5 caracteres",
+    },
+    impact: {
+      title: "Al guardar",
+      cargoDelivered:
+        "La carga queda como Entregada, con las horas reales del viaje.",
+      cargoInCp: "La Carta Porte la incluirá al timbrar.",
+      cargoNoOps: "No cambian paradas, fechas, costos ni pagos a operadores.",
+      cargoEditInCp:
+        "Al timbrar, la Carta Porte sale con estos datos. El borrador y su importe no cambian.",
+    },
+    defer: {
+      stampedTitle: (folio: string) => `${folio} ya está timbrada`,
+      stampedBody:
+        "Para corregir cargas o el flete hay que sustituir la factura.",
+      substituteCta: "Sustituir factura",
+      askAdmin:
+        "Pide a un administrador o gerente que la sustituya.",
+      cannotSubstituteBody:
+        "Esta factura no se puede sustituir ahora (por ejemplo, tiene cobros). Revisa la factura.",
+      openInvoice: "Abrir factura",
+      stampingTitle: (folio: string) => `${folio} se está timbrando`,
+      stampingBody: "Espera a que termine el timbrado antes de corregir.",
+      splitTitle: "Hay un reparto de flete activo",
+      splitBody:
+        "No se puede corregir el flete del viaje mientras el reparto esté activo.",
+    },
+    concurrent: {
+      title: "Este viaje cambió mientras lo corregías",
+      body: "Se conservó lo que capturaste. Revisa los datos actuales y vuelve a guardar.",
+      reload: "Ver datos actuales",
+    },
+    emptyCompleted: {
+      title: "Falta la carga",
+      body: "Agrégala para poder timbrar la factura con Carta Porte.",
+      cta: "Agregar carga",
+    },
+    cancel: "Cancelar",
+    currencySuffix: "MXN",
+  },
 } as const;

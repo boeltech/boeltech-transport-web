@@ -254,6 +254,85 @@ describe("buildCartaPorteChecklistItem (A1-F1)", () => {
       actionLabel: null,
     });
   });
+
+  it("C2: form_cargo_fiscal sin id → Agregar carga", () => {
+    const item = buildCartaPorteChecklistItem(
+      cartaPorte({
+        ready: false,
+        issues: [
+          {
+            code: "CP31_CARGO_REQUIRED",
+            message: "Falta carga",
+            target: { kind: "cargo", id: null, label: null },
+            action: "form_cargo_fiscal",
+          },
+        ],
+      }),
+    );
+    expect(item).toMatchObject({
+      action: "form_cargo_fiscal",
+      actionLabel: copy.cartaPorteFixCargoFiscalAdd,
+    });
+  });
+
+  it("C2: form_cargo_fiscal con id → Corregir carga", () => {
+    const item = buildCartaPorteChecklistItem(
+      cartaPorte({
+        ready: false,
+        issues: [
+          {
+            code: "CP31_CARGO_WEIGHT_INVALID",
+            message: "Peso inválido",
+            target: { kind: "cargo", id: "c-2", label: "Carga 2" },
+            action: "form_cargo_fiscal",
+          },
+        ],
+      }),
+    );
+    expect(item).toMatchObject({
+      action: "form_cargo_fiscal",
+      actionLabel: copy.cartaPorteFixCargoFiscalEdit,
+    });
+  });
+
+  it("C2: form_amount_fiscal / form_fleet_fiscal", () => {
+    expect(
+      buildCartaPorteChecklistItem(
+        cartaPorte({
+          ready: false,
+          issues: [
+            {
+              code: "X",
+              message: "flete",
+              target: { kind: "route", id: null, label: null },
+              action: "form_amount_fiscal",
+            },
+          ],
+        }),
+      ),
+    ).toMatchObject({
+      action: "form_amount_fiscal",
+      actionLabel: copy.cartaPorteFixAmountFiscal,
+    });
+    expect(
+      buildCartaPorteChecklistItem(
+        cartaPorte({
+          ready: false,
+          issues: [
+            {
+              code: "X",
+              message: "flota",
+              target: { kind: "vehicle", id: "v-1", label: "TR-1" },
+              action: "form_fleet_fiscal",
+            },
+          ],
+        }),
+      ),
+    ).toMatchObject({
+      action: "form_fleet_fiscal",
+      actionLabel: copy.cartaPorteFixFleetFiscal,
+    });
+  });
 });
 
 describe("InvoiceCreateReadinessChecklist Carta Porte (A1-F1)", () => {

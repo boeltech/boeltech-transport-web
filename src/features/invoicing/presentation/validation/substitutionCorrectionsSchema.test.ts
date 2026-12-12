@@ -233,6 +233,60 @@ describe("buildSubstitutionCorrectionsDiff", () => {
       ],
     });
   });
+
+  it("C2: incluye entradas cargo (alta y patch)", () => {
+    const cargoId = "11111111-1111-4111-8111-111111111111";
+    const diff = buildSubstitutionCorrectionsDiff(
+      invoice,
+      {
+        ...baseValues,
+        trip_corrections: [
+          {
+            trip_id: tripId,
+            reason: "Falta carga al cerrar",
+            cargo: {
+              description: "Bebidas",
+              sat_product_code: "50202306",
+              sat_unit_code: "XPK",
+              units: 18,
+              weight_in_kg: 12400,
+            },
+          },
+          {
+            trip_id: tripId,
+            reason: "Peso corregido",
+            cargo: {
+              cargo_id: cargoId,
+              weight_in_kg: 6800,
+            },
+          },
+        ],
+      },
+      new Map(),
+      new Map(),
+    );
+    expect(diff?.tripCorrections).toEqual([
+      {
+        tripId,
+        reason: "Falta carga al cerrar",
+        cargo: {
+          description: "Bebidas",
+          sat_product_code: "50202306",
+          sat_unit_code: "XPK",
+          units: 18,
+          weight_in_kg: 12400,
+        },
+      },
+      {
+        tripId,
+        reason: "Peso corregido",
+        cargo: {
+          cargo_id: cargoId,
+          weight_in_kg: 6800,
+        },
+      },
+    ]);
+  });
 });
 
 describe("substitución multi-concepto", () => {

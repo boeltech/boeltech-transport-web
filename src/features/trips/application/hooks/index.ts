@@ -80,6 +80,9 @@ export { useUpdateTripStatus } from "./trip/useUpdateTripStatus";
 export { invalidateTripAssignmentResources } from "./trip/invalidateTripAssignmentResources";
 export { usePatchStopFiscal } from "./usePatchStopFiscal";
 export { usePatchTripFiscal } from "./usePatchTripFiscal";
+export { useCreateCargoFiscal } from "./useCreateCargoFiscal";
+export { usePatchCargoFiscal } from "./usePatchCargoFiscal";
+export { usePatchAmountFiscal } from "./usePatchAmountFiscal";
 export {
   useTripRevenueSplit,
   useUpsertTripRevenueSplit,

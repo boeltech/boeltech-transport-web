@@ -1968,6 +1968,10 @@ export function TripDetailPage() {
                 <TripDetailCargoTabLazy
                   tripId={trip.id}
                   tripStatus={resolvedDisplayStatus}
+                  tripCode={trip.tripCode}
+                  tripUpdatedAt={trip.updatedAt}
+                  operationalOutcome={trip.operationalOutcome}
+                  hasActiveSplit={trip.invoicing.hasActiveSplit}
                   cargos={cargos}
                   orderedStops={orderedStops}
                   pickupStops={pickupStops}

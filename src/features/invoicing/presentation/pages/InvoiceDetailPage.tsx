@@ -125,6 +125,9 @@ export function InvoiceDetailPage() {
   const fromLabel = incoming?.fromLabel;
   const [interactionBusy, setInteractionBusy] = useState(false);
   const [openSubstituteRequestKey, setOpenSubstituteRequestKey] = useState(0);
+  const [substituteFocus, setSubstituteFocus] = useState<
+    "cargo" | "amount" | null
+  >(null);
   const [openSubstitutePueToPpdRequestKey, setOpenSubstitutePueToPpdRequestKey] =
     useState(0);
   const [openCancelRequestKey, setOpenCancelRequestKey] = useState(0);
@@ -144,6 +147,7 @@ export function InvoiceDetailPage() {
           openStampError?: boolean;
           openResumeCancel?: boolean;
           openCobrosTab?: boolean;
+          substituteFocus?: "cargo" | "amount";
         }
       | null
       | undefined;
@@ -152,6 +156,9 @@ export function InvoiceDetailPage() {
     if (state.openSubstitutePueToPpd) {
       setOpenSubstitutePueToPpdRequestKey((k) => k + 1);
     } else if (state.openSubstitute) {
+      if (state.substituteFocus === "cargo" || state.substituteFocus === "amount") {
+        setSubstituteFocus(state.substituteFocus);
+      }
       setOpenSubstituteRequestKey((k) => k + 1);
     }
     if (state.openResumeCancel) {
@@ -776,6 +783,7 @@ export function InvoiceDetailPage() {
             openResumeCancelRequestKey={openResumeCancelRequestKey}
             openPaymentRequestKey={openPaymentRequestKey}
             substitutePueToPpd={Boolean(whatNext?.substitutePueToPpd)}
+            substituteFocus={substituteFocus}
             omitSubstituteFromHeader={whatNext?.action === "substitute"}
           />
         ),

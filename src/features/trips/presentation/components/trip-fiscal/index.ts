@@ -1,5 +1,12 @@
 export { FixStopRfcSheet } from "./FixStopRfcSheet";
 export { TripFiscalCorrectionSheet } from "./TripFiscalCorrectionSheet";
+export { CargoFiscalCorrectionSheet } from "./CargoFiscalCorrectionSheet";
+export { AmountFiscalCorrectionSheet } from "./AmountFiscalCorrectionSheet";
+export {
+  resolvePostCloseCorrection,
+  type PostCloseCorrectionUi,
+  type ResolvePostCloseCorrectionInput,
+} from "./resolvePostCloseCorrection";
 export { StopPickerSheet } from "./StopPickerSheet";
 export { PreflightBlockerSheet } from "./PreflightBlockerSheet";
 export { useTripFiscalSheets } from "./useTripFiscalSheets";

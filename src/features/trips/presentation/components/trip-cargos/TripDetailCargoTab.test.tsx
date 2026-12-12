@@ -10,6 +10,7 @@ import {
 } from "@features/trips/domain";
 import { tripDetailCopy } from "../../copy";
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
+import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
 import type { TripCargoFormValues } from "../../pages/create/components/validation";
 import { TripDetailCargoTab } from "./TripDetailCargoTab";
 
@@ -19,23 +20,36 @@ const mutateDelete = vi.fn();
 const mutateReassignAsync = vi.fn();
 const mutateAddMovementAsync = vi.fn();
 
-const { mockUseVehicle, mockHasPermission } = vi.hoisted(() => ({
-  mockUseVehicle: vi.fn(() => ({
-    data: undefined as
-      | {
-          unitNumber: string;
-          brand: string;
-          model: string;
-          capacities: { loadCapacity: number | null };
-        }
-      | undefined,
-    isLoading: false,
-  })),
-  mockHasPermission: vi.fn((module: string, action: string) => {
-    if (module === "trips" && action === "delete") return true;
-    return true;
-  }),
-}));
+const { mockUseVehicle, mockHasPermission, mockUseRole, mockLinkedInvoices } =
+  vi.hoisted(() => ({
+    mockUseVehicle: vi.fn(() => ({
+      data: undefined as
+        | {
+            unitNumber: string;
+            brand: string;
+            model: string;
+            capacities: { loadCapacity: number | null };
+          }
+        | undefined,
+      isLoading: false,
+    })),
+    mockHasPermission: vi.fn((module: string, action: string) => {
+      if (module === "trips" && action === "delete") return true;
+      return true;
+    }),
+    mockUseRole: vi.fn(() => "admin"),
+    mockLinkedInvoices: vi.fn(() => ({
+      data: [] as Array<{
+        id: string;
+        status: string;
+        billingScope: string;
+        serie: string;
+        folio: number;
+        createdAt: string;
+      }>,
+      isLoading: false,
+    })),
+  }));
 
 vi.mock("@shared/hooks", () => ({
   useToast: () => ({ toast: vi.fn() }),
@@ -44,6 +58,7 @@ vi.mock("@shared/hooks", () => ({
 
 vi.mock("@shared/permissions", () => ({
   usePermissions: () => ({ hasPermission: mockHasPermission }),
+  useRole: () => mockUseRole(),
 }));
 
 vi.mock("@features/vehicles", () => ({
@@ -80,6 +95,26 @@ vi.mock("@features/trips/application", () => ({
     mutateAsync: mutateReassignAsync,
     isPending: false,
   }),
+  useTripLinkedInvoices: () => mockLinkedInvoices(),
+  useCreateCargoFiscal: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  usePatchCargoFiscal: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+}));
+
+vi.mock("../trip-fiscal/CargoFiscalCorrectionSheet", () => ({
+  CargoFiscalCorrectionSheet: ({
+    open,
+    intent,
+  }: {
+    open: boolean;
+    intent: string;
+  }) =>
+    open ? <div data-testid="cargo-fiscal-sheet">{intent}</div> : null,
 }));
 
 vi.mock("../../pages/create/components/CargoMovementSheet", () => ({
@@ -366,6 +401,10 @@ describe("TripDetailCargoTab", () => {
       if (module === "trips" && action === "delete") return true;
       return true;
     });
+    mockUseRole.mockReset();
+    mockUseRole.mockReturnValue("admin");
+    mockLinkedInvoices.mockReset();
+    mockLinkedInvoices.mockReturnValue({ data: [], isLoading: false });
     mockUseVehicle.mockReset();
     mockUseVehicle.mockReturnValue({ data: undefined, isLoading: false });
   });
@@ -1061,5 +1100,102 @@ describe("TripDetailCargoTab", () => {
       });
     });
     expect(mutateUpdateAsync).toHaveBeenCalled();
+  });
+
+  it("C2 completed vacío: CTA Agregar carga abre sheet fiscal", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.COMPLETED}
+          tripUpdatedAt="2026-01-01T00:00:00.000Z"
+          cargos={[]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText(tripFiscalCopy.postClose.emptyCompleted.title),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", {
+        name: tripFiscalCopy.postClose.emptyCompleted.cta,
+      }),
+    );
+    expect(screen.getByTestId("cargo-fiscal-sheet")).toHaveTextContent(
+      "create",
+    );
+  });
+
+  it("C2 completed con carga: Corregir carga abre sheet fiscal; sin Eliminar", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.COMPLETED}
+          tripUpdatedAt="2026-01-01T00:00:00.000Z"
+          cargos={[
+            {
+              ...sampleCargo,
+              status: "delivered",
+              deliveredAt: "2026-10-15T18:00:00.000Z",
+            },
+          ]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: copy.action.removeCargo }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", {
+        name: tripFiscalCopy.postClose.correctCargo.title,
+      }),
+    );
+    expect(screen.getByTestId("cargo-fiscal-sheet")).toHaveTextContent("edit");
+  });
+
+  it("C2 completed sin trips_fiscal_edit: no muestra acciones post-cierre", () => {
+    mockHasPermission.mockImplementation(
+      (module: string, action: string) =>
+        !(module === "trips_fiscal_edit" && action === "execute"),
+    );
+
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.COMPLETED}
+          cargos={[]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByRole("button", {
+        name: tripFiscalCopy.postClose.emptyCompleted.cta,
+      }),
+    ).not.toBeInTheDocument();
   });
 });
