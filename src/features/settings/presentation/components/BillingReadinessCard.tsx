@@ -168,7 +168,7 @@ function StripCell({
         emphasize && "bg-muted/30",
       )}
     >
-      <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+      <span className="text-[11px] font-medium tracking-wide text-muted-foreground">
         {cell.label}
       </span>
       <span

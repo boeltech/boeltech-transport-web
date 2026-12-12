@@ -1,5 +1,6 @@
 /**
- * Columna Cobro (FA3 / X23 / PU6) — nunca «Liquidada al emitir».
+ * Columna Cobro (FA3 / X23 / PU6 / P2-27) — nunca «Liquidada al emitir».
+ * P2-27: etiqueta («PPD · Por cobrar») y monto en líneas separadas.
  */
 
 import { formatDate } from "@shared/utils/dateUtils";
@@ -25,6 +26,14 @@ function methodLabel(paymentMethod: string): string {
 
 export type InvoiceCobroCellModel = {
   readonly method: string;
+  /** Etiqueta corta bajo el método («Por cobrar», «Cobrado»). */
+  readonly label: string | null;
+  /** Monto / detalle de la 2.ª línea. */
+  readonly amount: string | null;
+  /**
+   * Compat tests / fallback: texto único legado («Por cobrar $X»).
+   * Preferir `label` + `amount` en UI.
+   */
   readonly primary: string;
   readonly secondary?: string;
   /** Fase PUE overdue: la fila pide Sustituir por PPD (acción en bucket). */
@@ -49,13 +58,21 @@ export function formatInvoiceCobroCell(
     invoice.satCancellationStatus === "pending_receiver" ||
     invoice.status === "draft"
   ) {
-    return { method, primary: cobroCopy.noBalance, isPueOverdue: false };
+    return {
+      method,
+      label: null,
+      amount: null,
+      primary: cobroCopy.noBalance,
+      isPueOverdue: false,
+    };
   }
 
   if (invoice.paymentMethod === "PUE" && invoice.status === "stamped") {
     if (phase?.phase === "ok" || paid) {
       return {
         method,
+        label: cobroCopy.collected,
+        amount: null,
         primary: cobroCopy.collected,
         isPueOverdue: false,
       };
@@ -66,12 +83,16 @@ export function formatInvoiceCobroCell(
     if (deadline) {
       return {
         method,
+        label: "Por cobrar",
+        amount: `${amount} · hasta ${deadlineLabel(deadline)}`,
         primary: cobroCopy.dueUntil(amount, deadlineLabel(deadline)),
         isPueOverdue: phase?.phase === "overdue_unpaid",
       };
     }
     return {
       method,
+      label: "Por cobrar",
+      amount,
       primary: cobroCopy.dueAmount(amount),
       isPueOverdue: false,
     };
@@ -80,14 +101,19 @@ export function formatInvoiceCobroCell(
   if (paid) {
     return {
       method,
+      label: cobroCopy.collected,
+      amount: null,
       primary: cobroCopy.collected,
       isPueOverdue: false,
     };
   }
 
+  const amount = formatMxCurrency(balance);
   return {
     method,
-    primary: cobroCopy.dueAmount(formatMxCurrency(balance)),
+    label: "Por cobrar",
+    amount,
+    primary: cobroCopy.dueAmount(amount),
     isPueOverdue: false,
   };
 }

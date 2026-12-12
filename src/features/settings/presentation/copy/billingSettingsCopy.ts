@@ -9,7 +9,8 @@
 
 export const billingSettingsCopy = {
   page: {
-    sectionTitle: "Datos para facturar",
+    /** A1-13 · migas del grupo (Configuración › Facturación y plan). */
+    sectionTitle: "Facturación y plan",
     title: "Datos para facturar",
     description:
       "Lo que necesita tu empresa para timbrar: sello, numeración y RFC ante el timbrador.",
@@ -134,6 +135,10 @@ export const billingSettingsCopy = {
     expiryLabel: "Vigencia",
     expiryValue: (date: string) => `Hasta el ${date}`,
     expiryMissing: "Sin cargar",
+    /** A1-13 · artboard «Cargado · {fecha} · {quién}»; API solo trae fecha. */
+    loadedLabel: "Cargado",
+    loadedMissing: "Sin dato",
+    loadedValue: (date: string) => date,
     /** 5b — CSD cargado sin vigencia conocida (ámbar, no bloquea). */
     statusExpiryUnverified: "Sin verificar",
     expiryUnverifiedValue: "Sin verificar",
@@ -251,6 +256,8 @@ export const billingSettingsCopy = {
     lastCheckLabel: "Última comprobación",
     lastCheckOk: "correcta",
     lastCheckFail: "falló",
+    lastCheckUnknown: "Sin comprobar",
+    lastCheckValue: (when: string, outcome: string) => `${when} · ${outcome}`,
     testConnection: "Comprobar conexión",
     testingConnection: "Comprobando…",
     connectionOkTitle: "La conexión funciona",

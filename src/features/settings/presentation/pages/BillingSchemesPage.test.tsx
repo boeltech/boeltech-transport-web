@@ -44,7 +44,8 @@ describe("BillingSchemesPage (F4)", () => {
     );
 
     const shell = screen.getByTestId("settings-page-shell");
-    expect(shell).toHaveAttribute("data-section", copy.title);
+    // A1-13: migas del grupo «Facturación y plan»; H1 = Frecuencias.
+    expect(shell).toHaveAttribute("data-section", "Facturación y plan");
     expect(shell).toHaveAttribute("data-title", copy.title);
     expect(copy.title).toBe("Frecuencias de envío");
 

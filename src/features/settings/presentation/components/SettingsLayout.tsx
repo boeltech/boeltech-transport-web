@@ -55,6 +55,9 @@ export const SettingsLayout = memo(function SettingsLayout({
           />
         ) : null}
 
+        {/* A1-13: pestañas del grupo arriba del título (artboard DatosFacturar). */}
+        {!hideNavigation && <SettingsNavTabs />}
+
         <div className="flex items-start gap-4">
           {headerSlot ? <div className="shrink-0 pt-0.5">{headerSlot}</div> : null}
           <div className="min-w-0">
@@ -67,8 +70,6 @@ export const SettingsLayout = memo(function SettingsLayout({
           </div>
         </div>
       </div>
-
-      {!hideNavigation && <SettingsNavTabs />}
 
       {/* region (no <main>): el app shell ya expone <main id="contenido"> */}
       <div

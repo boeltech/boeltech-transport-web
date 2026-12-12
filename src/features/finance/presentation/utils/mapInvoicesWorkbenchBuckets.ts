@@ -34,7 +34,7 @@ function toneForBucket(
   if (bucket === "requires_attention") return "destructive";
   if (bucket === "unsent" || bucket === "cancellation_pending") return "warning";
   if (bucket === "vigentes") return "success";
-  if (bucket === "cancelled") return "destructive";
+  // P2-34: Canceladas es historial — neutro, sin punto rojo.
   return "default";
 }
 

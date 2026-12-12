@@ -24,6 +24,7 @@ import {
   type FinkokEmitterCtaKind,
   type FinkokEmitterReadiness,
 } from "../utils/billingReadiness";
+import { formatBillingLastCheck } from "../utils/formatBillingLastCheck";
 import { BILLING_ANCHORS } from "./BillingReadinessCard";
 
 const copy = billingSettingsCopy.stamping;
@@ -108,29 +109,20 @@ export const BillingStampingCard = memo(function BillingStampingCard({
               value={describeFinkokValue(finkokEmitter)}
             />
           ) : null}
-          {connectionResult ? (
-            <InfoRow
-              variant="inline"
-              label={copy.lastCheckLabel}
-              value={
-                connectionResult.success
-                  ? copy.lastCheckOk
-                  : copy.lastCheckFail
-              }
-            />
-          ) : (
-            <InfoRow
-              variant="inline"
-              label={copy.connectionLabel}
-              value={
-                connection === "ready"
-                  ? readinessCopy.check.ok
-                  : connection === "pending"
-                    ? readinessCopy.check.failed
-                    : copy.connectionUnknown
-              }
-            />
-          )}
+          <InfoRow
+            variant="inline"
+            label={copy.lastCheckLabel}
+            value={formatBillingLastCheck({
+              checkedAt:
+                finkokEmitter?.checkedAt ??
+                (connectionResult != null
+                  ? new Date().toISOString()
+                  : null),
+              status: finkokEmitter?.status,
+              sessionSuccess:
+                connectionResult != null ? connectionResult.success : null,
+            })}
+          />
         </div>
 
         {finkokVisible &&

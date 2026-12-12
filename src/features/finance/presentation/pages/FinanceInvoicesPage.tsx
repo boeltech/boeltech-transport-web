@@ -1017,7 +1017,8 @@ export function FinanceInvoicesPage() {
         onRemove: () => handleTipoChange("all"),
       });
     }
-    if (!isClientPortal && staffMonth !== defaultStaffMonth) {
+    // P2-31: chip del mes junto a Filtros también con el mes en curso.
+    if (!isClientPortal) {
       const monthLabel =
         staffMonth === "all"
           ? copy.month.filterAll
@@ -1027,7 +1028,10 @@ export function FinanceInvoicesPage() {
       chips.push({
         id: "mes",
         label: copy.month.chip(monthLabel),
-        onRemove: () => handleMonthChange(defaultStaffMonth),
+        onRemove: () =>
+          handleMonthChange(
+            staffMonth === defaultStaffMonth ? "all" : defaultStaffMonth,
+          ),
       });
     }
     if (isClientPortal && portalPeriod !== "6m") {

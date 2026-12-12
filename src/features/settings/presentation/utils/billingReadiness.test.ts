@@ -227,6 +227,7 @@ describe("resolveFinkokEmitterReadiness", () => {
     });
     expect(result.blocksReady).toBe(false);
     expect(result.rowStatus).toBe("ready");
+    expect(result.checkedAt).toBe("2026-10-23T15:00:00.000Z");
   });
 });
 

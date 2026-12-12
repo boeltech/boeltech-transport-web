@@ -33,6 +33,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@shared/ui/dropdown-menu";
+import { ChoiceCardGroup } from "@shared/ui/choice-card-group";
 import { EmptyState } from "@shared/ui/feedback-states";
 import { FormFieldShell, FormValidationSummary } from "@shared/ui/form";
 import { Input } from "@shared/ui/input";
@@ -295,17 +296,24 @@ interface BillingSchemeFormPanelProps {
   initial: FormState;
   isPending: boolean;
   canMutate: boolean;
+  /** Edit: id para period-preview / calendario. Create: null. */
+  schemeId: string | null;
   onSave: (form: FormState) => Promise<void>;
+  onCancel: () => void;
 }
 
 function BillingSchemeFormPanel({
   initial,
   isPending,
   canMutate,
+  schemeId,
   onSave,
+  onCancel,
 }: BillingSchemeFormPanelProps) {
   const [form, setForm] = useState(initial);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const { data: periodPreview, isLoading: previewLoading } =
+    useBillingDispatchPeriodPreview(schemeId ?? undefined);
 
   const monthDays = parseMonthDays(form.monthDays);
   const windowHours = Number(form.windowHours);
@@ -323,6 +331,20 @@ function BillingSchemeFormPanel({
         Number.isInteger(businessDays) && businessDays >= 1 ? businessDays : 3,
     }),
   });
+
+  const nextCutLine = (() => {
+    if (form.cadenceKind === "event") return null;
+    if (!schemeId) return copy.form.previewNextCutPending;
+    if (previewLoading) return copy.calendar.loading;
+    const nextWindow = resolveNextCutWindow(periodPreview);
+    const nextCutLabel = formatNextCutLabel(nextWindow.cutDate);
+    if (!nextCutLabel) return copy.detail.nextCutUnknown;
+    const from = civilDayMonth(nextWindow.inclusiveStart);
+    const to = civilDayMonth(nextWindow.inclusiveEnd);
+    return from && to
+      ? copy.detail.nextCutWithRange(nextCutLabel, from, to)
+      : nextCutLabel;
+  })();
 
   const handleSave = async () => {
     const errors = validateForm(form);
@@ -349,6 +371,12 @@ function BillingSchemeFormPanel({
   const summaryMessages = Object.values(fieldErrors).filter(
     (message): message is string => Boolean(message),
   );
+
+  const cadenceOptions = BILLING_CADENCE_KINDS.map((kind) => ({
+    value: kind,
+    title: copy.cadence[kind],
+    hint: copy.cadenceCardHint[kind],
+  }));
 
   return (
     <div className="space-y-4">
@@ -380,33 +408,21 @@ function BillingSchemeFormPanel({
         />
       </FormFieldShell>
 
-      <FormFieldShell
-        fieldId="billing-scheme-cadence"
-        label={copy.form.cadence}
-        description={copy.form.cadenceHint}
-      >
-        <Select
-          value={form.cadenceKind}
-          disabled={isPending || !canMutate}
-          onValueChange={(value) =>
-            setForm((prev) => ({
-              ...prev,
-              cadenceKind: value as BillingCadenceKind,
-            }))
-          }
-        >
-          <SelectTrigger id="billing-scheme-cadence">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {BILLING_CADENCE_KINDS.map((kind) => (
-              <SelectItem key={kind} value={kind}>
-                {copy.cadenceOption[kind]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </FormFieldShell>
+      <ChoiceCardGroup
+        name="billing-scheme-cadence"
+        legend={copy.form.cadence}
+        value={form.cadenceKind}
+        disabled={isPending || !canMutate}
+        columns={2}
+        options={cadenceOptions}
+        onChange={(value) =>
+          setForm((prev) => ({
+            ...prev,
+            cadenceKind: value,
+          }))
+        }
+      />
+      <p className="text-xs text-muted-foreground">{copy.form.cadenceHint}</p>
 
       {form.cadenceKind === "event" ? (
         <FormFieldShell
@@ -535,19 +551,6 @@ function BillingSchemeFormPanel({
         </div>
       ) : null}
 
-      <div className="flex items-start gap-2 rounded-md border bg-muted/20 px-3 py-2">
-        <CalendarClock
-          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
-          aria-hidden
-        />
-        <div className="space-y-0.5">
-          <p className="text-xs font-medium text-foreground">
-            {copy.form.previewLabel}
-          </p>
-          <p className="text-xs text-muted-foreground">{previewText}</p>
-        </div>
-      </div>
-
       <div className="flex items-center justify-between rounded-md border p-3">
         <div className="space-y-0.5">
           <Label htmlFor="billing-scheme-default">{copy.form.isDefault}</Label>
@@ -565,8 +568,39 @@ function BillingSchemeFormPanel({
         />
       </div>
 
+      <div className="space-y-3 rounded-md border bg-muted/20 px-3 py-3">
+        <div className="flex items-start gap-2">
+          <CalendarClock
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
+            aria-hidden
+          />
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-medium text-foreground">
+              {copy.form.previewLabel}
+            </p>
+            <p className="text-xs text-foreground">{previewText}</p>
+            {nextCutLine ? (
+              <p className="text-xs text-muted-foreground">
+                {copy.detail.nextCutLabel}: {nextCutLine}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        {schemeId && form.cadenceKind !== "event" ? (
+          <BillingSchemeCalendar schemeId={schemeId} />
+        ) : null}
+      </div>
+
       {canMutate ? (
         <SheetFooter className={SETTINGS_SHEET_FOOTER_CLASS}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            disabled={isPending}
+          >
+            {copy.form.cancel}
+          </Button>
           <Button
             type="button"
             onClick={() => void handleSave()}
@@ -635,7 +669,9 @@ function BillingSchemeFormSheet({
               initial={formInitial}
               isPending={isPending}
               canMutate={canMutate}
+              schemeId={isCreating ? null : (scheme?.id ?? null)}
               onSave={onSave}
+              onCancel={() => onOpenChange(false)}
             />
           </div>
         ) : null}
@@ -725,8 +761,8 @@ export function BillingSchemesCompactCard() {
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
             <CardTitle>{copy.list.title}</CardTitle>
+            {/* P2-25: un solo subtítulo (el de la page); aquí solo el enlace. */}
             <CardDescription>
-              {copy.page.assignmentTip}{" "}
               <Button type="button" variant="link" className="h-auto p-0" asChild>
                 <Link to="/clients">{copy.page.clientsCta}</Link>
               </Button>
@@ -766,8 +802,9 @@ export function BillingSchemesCompactCard() {
             />
           ) : isEmpty ? (
             <EmptyState
+              size="sm"
               icon={
-                <CalendarClock className="h-10 w-10 text-muted-foreground" />
+                <CalendarClock className="h-8 w-8 text-muted-foreground" />
               }
               title={copy.list.emptyTitle}
               description={copy.list.emptyDescription}

@@ -146,7 +146,7 @@ export function ClientCollectableCard({
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-3 pt-0">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="text-xs font-medium tracking-wide text-muted-foreground">
             {copy.totalLabel}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">

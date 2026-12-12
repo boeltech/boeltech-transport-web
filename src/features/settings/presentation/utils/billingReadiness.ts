@@ -58,6 +58,8 @@ export interface FinkokEmitterReadiness {
   visible: boolean;
   status: FinkokEmitterStatus;
   detail: string | null;
+  /** ISO UTC de la última consulta al PAC; A1-13 «Última comprobación». */
+  checkedAt: string | null;
   /** Icono de fila en checklist. */
   rowStatus: BillingRequirementStatus;
   /** A3: bloquea ready / readyUnverified cuando visible y no ready. */
@@ -217,6 +219,7 @@ export function resolveFinkokEmitterReadiness(
       visible: false,
       status: FinkokEmitterStatuses.UNAVAILABLE,
       detail: null,
+      checkedAt: null,
       rowStatus: "unknown",
       blocksReady: false,
     };
@@ -234,6 +237,7 @@ export function resolveFinkokEmitterReadiness(
     visible: true,
     status,
     detail: raw?.detail ?? null,
+    checkedAt: raw?.checkedAt ?? null,
     rowStatus: finkokRowStatus(status, isMutating),
     blocksReady: !ready,
   };

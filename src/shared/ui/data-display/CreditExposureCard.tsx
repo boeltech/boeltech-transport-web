@@ -94,7 +94,7 @@ export function CreditExposureCard({
     isCompact ? "text-xl" : "text-3xl",
   );
   const microLabelClass =
-    "text-xs font-medium uppercase tracking-wide text-muted-foreground";
+    "text-xs font-medium tracking-wide text-muted-foreground";
 
   const header = (
     <div className="flex flex-wrap items-start justify-between gap-2">

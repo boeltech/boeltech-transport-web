@@ -886,7 +886,8 @@ export const financeCopy = {
       splitShare: (percent: number | null | undefined) =>
         percent == null
           ? "Porción del flete"
-          : `Porción del flete · ${percent} %`,
+          : // P2-27: sin espacio antes de % (evita «%» huérfano al partir).
+            `Porción del flete · ${percent}%`,
       none: null,
     },
     month: {

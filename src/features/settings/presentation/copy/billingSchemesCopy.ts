@@ -19,8 +19,8 @@ export const billingSchemesCopy = {
     title: "Frecuencias",
     add: "Nueva frecuencia",
     emptyTitle: "Aún no hay frecuencias de envío",
-    emptyDescription:
-      "Aquí se define el ritmo del correo: al vuelo, semanal, cortes del mes o mensual. Crea la primera para poder asignarla a tus clientes.",
+    /** P2-25: vacío compacto (una línea). */
+    emptyDescription: "Crea la primera para asignarla a tus clientes.",
     emptyCta: "Crear primera frecuencia",
     loading: "Cargando frecuencias…",
     defaultBadge: "Predeterminada",
@@ -39,7 +39,7 @@ export const billingSchemesCopy = {
     periodic_monthly: "Mensual",
   } satisfies Record<BillingCadenceKind, string>,
   /**
-   * Opciones del select: título patio + glosa humana.
+   * Opciones del select / tarjetas: título patio + glosa humana.
    * Nunca mostrar solo el kind crudo (`event`, `periodic_decadal`, …).
    */
   cadenceOption: {
@@ -47,6 +47,13 @@ export const billingSchemesCopy = {
     periodic_weekly: "Semanal",
     periodic_decadal: "Cortes del mes — p. ej. día 10, 20, fin",
     periodic_monthly: "Mensual",
+  } satisfies Record<BillingCadenceKind, string>,
+  /** A1-F5 · hints de las 4 tarjetas de ritmo (artboard Nueva). */
+  cadenceCardHint: {
+    event: "Diario, con lo que cerró en las últimas horas.",
+    periodic_weekly: "Uno o varios días de la semana.",
+    periodic_decadal: "Días fijos, p. ej. 10, 20 y fin.",
+    periodic_monthly: "Un día del mes o el N.º día hábil.",
   } satisfies Record<BillingCadenceKind, string>,
   weekdays: ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] as const,
   monthsShort: [
@@ -142,13 +149,15 @@ export const billingSchemesCopy = {
     editDescription: "Ajusta el nombre, el ritmo o los días de corte.",
     name: "Nombre",
     nameHint: "Ej. Corte semanal jueves–viernes",
-    cadence: "¿Con qué ritmo se prepara el envío?",
+    cadence: "¿Cada cuánto?",
     cadenceHint:
       "Cada opción define un ciclo distinto. Las facturas de viajes cerrados entre un corte y el siguiente entran en el envío.",
     isDefault: "Frecuencia predeterminada",
     isDefaultHint:
       "Se ofrece por defecto al asignar clientes (o si el cliente no tiene frecuencia). Solo una activa puede serlo.",
-    previewLabel: "Así se vería el envío",
+    previewLabel: "Así se vería",
+    previewNextCutPending:
+      "El próximo corte se calcula al guardar la frecuencia.",
     params: {
       windowHours: "Horas después de cerrar el viaje",
       windowHoursHint:
@@ -162,7 +171,7 @@ export const billingSchemesCopy = {
       monthlyByDays: "Por días calendario",
       monthlyByBusiness: "Por día hábil",
     },
-    save: "Guardar",
+    save: "Guardar frecuencia",
     cancel: "Cancelar",
     validation: {
       summaryTitle: "Revisa estos campos",

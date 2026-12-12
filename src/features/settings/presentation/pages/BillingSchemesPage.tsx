@@ -1,8 +1,11 @@
 import { SettingsPageShell } from "@shared/ui/page-shells";
 import { BillingSchemesCompactCard } from "../components/BillingSchemesCompactCard";
 import { billingSchemesCopy } from "../copy/billingSchemesCopy";
+import { settingsHubCopy } from "../copy/settingsHubCopy";
 
 const copy = billingSchemesCopy.page;
+/** A1-13 · mismo grupo que Datos para facturar. */
+const groupTitle = settingsHubCopy.groups.facturacion.title;
 
 /**
  * Capa A — catálogo de frecuencias de envío (solo CRUD de cadencia).
@@ -13,7 +16,7 @@ const copy = billingSchemesCopy.page;
 export function BillingSchemesPage() {
   return (
     <SettingsPageShell
-      sectionTitle={copy.title}
+      sectionTitle={groupTitle}
       title={copy.title}
       description={copy.description}
     >

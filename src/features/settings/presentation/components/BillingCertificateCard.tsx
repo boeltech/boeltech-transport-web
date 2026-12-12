@@ -280,6 +280,17 @@ export const BillingCertificateCard = memo(function BillingCertificateCard({
                 }
               />
             ) : null}
+            <InfoRow
+              variant="inline"
+              label={copy.loadedLabel}
+              value={
+                settings.certificateClassifiedAt
+                  ? copy.loadedValue(
+                      formatDate(settings.certificateClassifiedAt),
+                    )
+                  : copy.loadedMissing
+              }
+            />
           </div>
         )}
 

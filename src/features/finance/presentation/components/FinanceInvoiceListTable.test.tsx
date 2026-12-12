@@ -76,8 +76,8 @@ describe("FinanceInvoiceListTable", () => {
       ],
     });
 
-    expect(screen.getByText("PUE")).toBeInTheDocument();
-    expect(screen.getByText(/Por cobrar/)).toBeInTheDocument();
+    // P2-27: «PUE · Por cobrar» en una línea; monto abajo.
+    expect(screen.getByText("PUE · Por cobrar")).toBeInTheDocument();
     expect(screen.queryByText("Liquidada")).not.toBeInTheDocument();
     expect(screen.getByText("Sin enviar")).toBeInTheDocument();
   });
@@ -122,7 +122,7 @@ describe("FinanceInvoiceListTable", () => {
       ],
     });
 
-    expect(screen.getByText(/Porción del flete · 40 %/)).toBeInTheDocument();
+    expect(screen.getByText(/Porción del flete · 40%/)).toBeInTheDocument();
   });
 
   it("hides client / RFC column in client portal mode", () => {
@@ -256,10 +256,10 @@ describe("FinanceInvoiceListTable", () => {
     ]) {
       expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
     }
-    // Sin columna Viajes en el bucket (cabe a 1440 px).
+    // A1-14: Viajes también en Requieren atención.
     expect(
-      screen.queryByRole("columnheader", { name: financeCopy.invoices.table.trips }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("columnheader", { name: financeCopy.invoices.table.trips }),
+    ).toBeInTheDocument();
   });
 
   it("W16: Factura, Cliente y Cobro pueden bajar a 2 líneas (no empujan Estado)", () => {

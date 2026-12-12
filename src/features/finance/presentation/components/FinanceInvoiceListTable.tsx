@@ -40,9 +40,10 @@ const portalCopy = financeCopy.page.portal;
 const WRAP_STACKED = "[&_.truncate]:whitespace-normal [&_.truncate]:break-words";
 const FOLIO_CELL_CLASS = `max-w-[10rem] ${WRAP_STACKED}`;
 const CLIENT_CELL_CLASS = `max-w-[12rem] ${WRAP_STACKED}`;
+/** P2-27: Cobro ≤2 líneas; monto puede partir, etiqueta no. */
 const COBRO_CELL_CLASS = `max-w-[11rem] text-right ${WRAP_STACKED}`;
-/** Si falta ancho, «25 nov» / «2026» en 2 líneas, como el artboard. */
-const ISSUED_CELL_CLASS = WRAP_STACKED;
+/** P2-27: Emisión en una línea («19 nov 2026»). */
+const ISSUED_CELL_CLASS = "whitespace-nowrap";
 
 function daysOverdueFromDueDate(dueDateYmd: string, now = new Date()): number {
   const due = new Date(`${dueDateYmd}T12:00:00`);
@@ -175,8 +176,8 @@ export interface FinanceInvoiceListTableProps {
   /** Acciones por fila en Requieren atención (opcionales). */
   renderRowAction?: (invoice: FinanceInvoiceListItem) => ReactNode;
   /**
-   * FA2 · R12 (P1-1): bucket Requieren atención. Sin columna Viajes (cabe a
-   * 1440 px), borde de atención a la izquierda y acción por fila a la derecha.
+   * FA2 · R12 (P1-1) / A1-14: bucket Requieren atención. Borde de atención a
+   * la izquierda, acción por fila a la derecha; Viajes igual que los demás.
    */
   attentionLayout?: boolean;
 }
@@ -240,7 +241,9 @@ function buildColumns(opts: {
           </span>
         ),
         secondary: tipo ? (
-          <span className="font-sans text-xs text-muted-foreground">{tipo}</span>
+          <span className="whitespace-nowrap font-sans text-xs text-muted-foreground">
+            {tipo}
+          </span>
         ) : undefined,
       };
     },
@@ -259,16 +262,15 @@ function buildColumns(opts: {
     });
   }
 
-  if (!attentionLayout) {
-    columns.push({
-      id: "trips",
-      header: isClientPortal ? copy.table.tripsClient : copy.table.trips,
-      kind: "status",
-      // W16: la columna se ajusta al chip (una línea); el sobrante va a Cliente.
-      className: "w-px",
-      accessor: (invoice) => <TripCodes codes={invoice.tripCodes} />,
-    });
-  }
+  // A1-14: Viajes también en Requieren atención (paridad con los otros buckets).
+  columns.push({
+    id: "trips",
+    header: isClientPortal ? copy.table.tripsClient : copy.table.trips,
+    kind: "status",
+    // W16: la columna se ajusta al chip (una línea); el sobrante va a Cliente.
+    className: "w-px",
+    accessor: (invoice) => <TripCodes codes={invoice.tripCodes} />,
+  });
 
   columns.push(
     {
@@ -365,13 +367,18 @@ function buildColumns(opts: {
             };
           }
           const cell = formatInvoiceCobroCell(invoice);
+          // P2-27: «PPD · Por cobrar» arriba, monto abajo (máx. 2 líneas).
+          const head =
+            cell.label != null
+              ? `${cell.method} · ${cell.label}`
+              : cell.method;
           return {
             primary: (
-              <span className="text-muted-foreground text-xs">
-                {cell.method}
+              <span className="whitespace-nowrap text-xs text-muted-foreground">
+                {head}
               </span>
             ),
-            secondary: (
+            secondary: cell.amount ? (
               <span
                 className={
                   cell.isPueOverdue
@@ -379,8 +386,10 @@ function buildColumns(opts: {
                     : "font-medium tabular-nums"
                 }
               >
-                {cell.primary}
+                {cell.amount}
               </span>
+            ) : (
+              <span className="text-muted-foreground">{cell.primary}</span>
             ),
           };
         },
@@ -446,14 +455,10 @@ function buildColumns(opts: {
         secondary = (
           <span className="text-destructive">{copy.attention.pueSinCobro}</span>
         );
-      } else if (reason === "fiscal_attention") {
-        secondary = (
-          <span className="text-warning-foreground">
-            {copy.attention.fiscalAttention}
-          </span>
-        );
       }
 
+      // P2-26: «Atención fiscal» es chip ámbar (como los otros motivos), no
+      // badge Vigente + texto secundario.
       const badge =
         reason === "stamp_failed" ? (
           <Badge variant="destructive" tone="soft" className="text-xs font-normal">
@@ -463,13 +468,17 @@ function buildColumns(opts: {
           <Badge variant="warning" tone="soft" className="text-xs font-normal">
             {copy.attention.stampingNoResponse}
           </Badge>
+        ) : reason === "fiscal_attention" ? (
+          <Badge variant="warning" tone="soft" className="text-xs font-normal">
+            {copy.attention.fiscalAttention}
+          </Badge>
         ) : (
           <FinanceInvoiceStatusBadge status={invoice.status} />
         );
 
       if (!secondary) return { primary: badge };
 
-      // P1-1: el motivo no se recorta («Atención fisc…»); máx. 2 líneas.
+      // P1-1: el motivo no se recorta; máx. 2 líneas.
       // W16: ancho acotado para que Estado (y la acción) quepan a 1440 px.
       return (
         <div className="min-w-[7rem] max-w-[8.5rem] space-y-0.5">

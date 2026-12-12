@@ -38,7 +38,8 @@ export const FINANCE_INVOICE_STATUS_CONFIG: Record<
     icon: Clock,
     description: "En cancelación ante el SAT",
   }),
-  cancelled: createStatusConfig("destructive", {
+  // P2-34: chip Cancelada neutro (el rojo queda en Requieren atención).
+  cancelled: createStatusConfig("neutral", {
     label: labels.cancelled,
     icon: XCircle,
     description: "Factura cancelada",
