@@ -293,6 +293,116 @@ describe("DriverAdvancesTable polish Conform (D1–D5)", () => {
   });
 });
 
+describe("DriverAdvancesTable variant open (TEC-B F7 · Ant-Abiertos)", () => {
+  it("columnas Operador · Entregado · Descontado · Saldo · Se descuenta en · Acción", () => {
+    renderWithTheme(
+      <DriverAdvancesTable
+        advances={[
+          makeAdvance({
+            amount: 9500,
+            balanceRemaining: 9500,
+            availableBalance: 9500,
+            tripCode: "TLX-2398",
+            category: "travel_advance",
+          }),
+        ]}
+        isLoading={false}
+        variant="open"
+        fallbackDeductionPeriod={{
+          periodStart: "2026-11-30",
+          periodEnd: "2026-12-06",
+        }}
+      />,
+    );
+
+    const table = screen.getByRole("table", { name: /listado de anticipos/i });
+    const headerRow = within(table).getAllByRole("row")[0]!;
+    expect(
+      within(headerRow).getByRole("columnheader", { name: fieldsCopy.employee }),
+    ).toBeInTheDocument();
+    expect(
+      within(headerRow).getByRole("columnheader", {
+        name: advancesCopy.deliveredLabel,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(headerRow).getByRole("columnheader", {
+        name: advancesCopy.deductedLabel,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(headerRow).getByRole("columnheader", {
+        name: advancesCopy.balanceLabel,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(headerRow).getByRole("columnheader", {
+        name: advancesCopy.deductsInLabel,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(headerRow).getByRole("columnheader", { name: fieldsCopy.action }),
+    ).toBeInTheDocument();
+    expect(
+      within(headerRow).queryByRole("columnheader", { name: fieldsCopy.folio }),
+    ).not.toBeInTheDocument();
+
+    const row = screen.getByRole("row", { name: /Pedro Infante/i });
+    expect(
+      within(row).getByText(advancesCopy.operatorSecondary("Anticipo de viaje", "TLX-2398")),
+    ).toBeInTheDocument();
+    expect(within(row).getByText("Corte 30 nov – 6 dic")).toBeInTheDocument();
+    expect(within(row).getAllByText(/\$9,500\.00/).length).toBeGreaterThanOrEqual(2);
+    expect(within(row).getByText(/\$0\.00/)).toBeInTheDocument();
+  });
+
+  it("Se descuenta en: plan por corte o badge supera", () => {
+    renderWithTheme(
+      <DriverAdvancesTable
+        advances={[
+          makeAdvance({
+            id: "adv-plan",
+            employeeId: "emp-plan",
+            amount: 8000,
+            balanceRemaining: 4000,
+            availableBalance: 4000,
+            periodDeductionCap: 2000,
+          }),
+          makeAdvance({
+            id: "adv-exceeds",
+            folio: "ANT-EX",
+            employeeId: "emp-1",
+            employeeFullName: "Carlos Reyes",
+            amount: 9500,
+            balanceRemaining: 9500,
+            availableBalance: 9500,
+            periodDeductionCap: null,
+          }),
+        ]}
+        isLoading={false}
+        variant="open"
+        onRepartir={vi.fn()}
+        estimatedByEmployee={
+          new Map([
+            ["emp-plan", 10_000],
+            ["emp-1", 2000],
+          ])
+        }
+        fallbackDeductionPeriod={{
+          periodStart: "2026-11-30",
+          periodEnd: "2026-12-06",
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByText(advancesCopy.planPerPeriod("$2,000.00", 2)),
+    ).toBeInTheDocument();
+    expect(screen.getByText(advancesCopy.exceedsBadge)).toBeInTheDocument();
+    expect(screen.getByTestId("advance-repartir-adv-exceeds")).toBeInTheDocument();
+  });
+});
+
 describe("DriverAdvancesTable Entrega column (D1–D5)", () => {
   function deliveryCell(row: HTMLElement): HTMLElement {
     return within(row).getByText(fieldsCopy.deliveryPending).closest("td") as HTMLElement;

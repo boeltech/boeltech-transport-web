@@ -27,20 +27,26 @@ import {
   SettlementPipelineChevrons,
 } from "../components";
 import { useEmployeeFilterChipLabel } from "../hooks/useEmployeeFilterChipLabel";
+import {
+  ADVANCE_OPEN_STAGE,
+  normalizeAdvancePipelineStage,
+  type AdvancePipelineStage,
+} from "../utils/advancePipelineStage";
+import {
+  fallbackAdvanceDeductionPeriod,
+  formatAdvancePeriodSpan,
+  resolveAdvanceDeductionPeriod,
+  type AdvanceDeductionPeriod,
+} from "../utils/advanceDeductionPeriod";
+import { advanceVisibleBalance } from "../utils/advanceOpenAmounts";
 
 const copy = settlementsCopy;
 const advancesCopy = settlementsCopy.advancesList;
 
-type AdvancePipelineBucket =
-  | "pending_approval"
-  | "pending_disbursement"
-  | "open"
-  | "deducted";
-
 const OPEN_STATUSES: AdvanceStatus[] = ["disbursed", "partially_applied"];
 
 /**
- * Anticipos workbench — pipeline 4 etapas + P10 Repartir (F4).
+ * Anticipos workbench — pipeline 4 etapas + P10 Repartir (F4) · TEC-B F7 Abiertos.
  */
 export function SettlementsAdvancesPage() {
   const { toast } = useToast();
@@ -51,18 +57,30 @@ export function SettlementsAdvancesPage() {
   const [repartirAdvance, setRepartirAdvance] = useState<DriverAdvance | null>(
     null,
   );
-  const [activeBucket, setActiveBucket] =
-    useState<AdvancePipelineBucket>("open");
 
   const openCreate = useCallback(() => setAdvanceDialogOpen(true), []);
 
-  const filters = useListingFilters<"employeeId">({
+  const filters = useListingFilters<"employeeId" | "stage">({
     filters: {
       employeeId: {},
+      stage: {},
     },
+    defaultFilterValues: { stage: ADVANCE_OPEN_STAGE },
+    preserveParamsOnClear: ["stage"],
   });
 
+  const activeBucket: AdvancePipelineStage = normalizeAdvancePipelineStage(
+    filters.filters.stage || undefined,
+  );
   const employeeIdFilter = filters.filters.employeeId || "";
+  const { setFilters } = filters;
+
+  const setActiveBucket = useCallback(
+    (stage: AdvancePipelineStage) => {
+      setFilters({ stage });
+    },
+    [setFilters],
+  );
 
   const {
     data: advancesData,
@@ -128,22 +146,37 @@ export function SettlementsAdvancesPage() {
     advancesList,
   );
 
+  const fallbackPeriod = useMemo(() => fallbackAdvanceDeductionPeriod(), []);
+
   /**
-   * C25: capacidad deductiva del próximo pago.
-   * El backlog solo expone `estimatedNetAmount` (neto), no bruto/`max_advance_deductible`.
-   * Sin campo de capacidad → no inventar; el aviso de exceso no se muestra (escala TEC).
+   * Pago estimado por operador desde backlog del workbench (Ant-Abiertos).
+   * Honest fallback hasta que advances exponga capacidad / `next_deduction_period`.
    */
   const capacityByEmployee = useMemo(() => {
     const map = new Map<string, number>();
-    // Campo canónico pendiente en backlog (TEC). No usar estimatedNetAmount como capacidad.
-    void workbenchData?.backlog;
+    for (const row of workbenchData?.backlog ?? []) {
+      if (row.estimatedNetAmount != null) {
+        map.set(row.employeeId, row.estimatedNetAmount);
+      }
+    }
     return map;
   }, [workbenchData?.backlog]);
+
+  const deductionPeriodByEmployee = useMemo(() => {
+    const map = new Map<string, AdvanceDeductionPeriod>();
+    for (const row of workbenchData?.backlog ?? []) {
+      map.set(
+        row.employeeId,
+        resolveAdvanceDeductionPeriod(row.employeeId, [row], fallbackPeriod),
+      );
+    }
+    return map;
+  }, [fallbackPeriod, workbenchData?.backlog]);
 
   const exceedsAdvances = useMemo(() => {
     return advancesList.filter((a) => {
       if (!OPEN_STATUSES.includes(a.status as AdvanceStatus)) return false;
-      const balance = a.availableBalance ?? a.balanceRemaining;
+      const balance = advanceVisibleBalance(a);
       const capacity = capacityByEmployee.get(a.employeeId);
       if (capacity == null) return false;
       return balance > capacity;
@@ -163,7 +196,6 @@ export function SettlementsAdvancesPage() {
         isActive: activeBucket === "pending_approval",
         onClick: () => {
           setActiveBucket("pending_approval");
-          filters.setPage(1);
         },
       },
       {
@@ -174,7 +206,6 @@ export function SettlementsAdvancesPage() {
         isActive: activeBucket === "pending_disbursement",
         onClick: () => {
           setActiveBucket("pending_disbursement");
-          filters.setPage(1);
         },
       },
       {
@@ -182,10 +213,9 @@ export function SettlementsAdvancesPage() {
         label: advancesCopy.pipeline.open,
         count: openCount,
         amount: workbenchData?.summary.advancesDeductibleEstimate,
-        isActive: activeBucket === "open",
+        isActive: activeBucket === ADVANCE_OPEN_STAGE,
         onClick: () => {
-          setActiveBucket("open");
-          filters.setPage(1);
+          setActiveBucket(ADVANCE_OPEN_STAGE);
         },
       },
       {
@@ -196,31 +226,30 @@ export function SettlementsAdvancesPage() {
         isActive: activeBucket === "deducted",
         onClick: () => {
           setActiveBucket("deducted");
-          filters.setPage(1);
         },
       },
     ];
   }, [
     activeBucket,
     deductedCount?.pagination.total,
-    filters,
     openDisbursed?.pagination.total,
     openPartial?.pagination.total,
     pendingApprovalCount?.pagination.total,
     pendingDisburseCount?.pagination.total,
+    setActiveBucket,
     workbenchData?.summary.advancesDeductibleEstimate,
   ]);
 
   const activeFilterChips: ActiveFilterChip[] = employeeIdFilter
     ? [
-        ...filters.activeChips,
+        ...filters.activeChips.filter((chip) => chip.id !== "stage"),
         {
           id: "employeeId",
           label: employeeChipLabel,
           onRemove: () => filters.setFilter("employeeId", ""),
         },
       ]
-    : filters.activeChips;
+    : filters.activeChips.filter((chip) => chip.id !== "stage");
 
   const handleRefresh = useCallback(async () => {
     await refetch();
@@ -270,6 +299,15 @@ export function SettlementsAdvancesPage() {
   const isEmpty =
     !isLoading && !showLoadError && advancesList.length === 0;
 
+  const exceedsAlertPeriod =
+    exceedsAdvances[0] != null
+      ? resolveAdvanceDeductionPeriod(
+          exceedsAdvances[0].employeeId,
+          workbenchData?.backlog,
+          fallbackPeriod,
+        )
+      : null;
+
   return (
     <>
       <WorkbenchPageShell
@@ -300,7 +338,7 @@ export function SettlementsAdvancesPage() {
         }
         afterAwareness={
           <div className="grid gap-3 md:grid-cols-2">
-            {exceedsAdvances[0] ? (
+            {exceedsAdvances[0] && exceedsAlertPeriod ? (
               <Alert variant="warning" data-testid="advance-exceeds-alert">
                 <AlertTitle>
                   {advancesCopy.exceedsPaymentAlert.title(
@@ -311,15 +349,18 @@ export function SettlementsAdvancesPage() {
                 <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <span>
                     {(() => {
-                      const bal =
-                        exceedsAdvances[0].availableBalance ??
-                        exceedsAdvances[0].balanceRemaining;
+                      const bal = advanceVisibleBalance(exceedsAdvances[0]!);
                       const capacity =
-                        capacityByEmployee.get(exceedsAdvances[0].employeeId) ??
+                        capacityByEmployee.get(exceedsAdvances[0]!.employeeId) ??
                         0;
+                      const netAfter = capacity - bal;
                       return advancesCopy.exceedsPaymentAlert.description(
+                        formatAdvancePeriodSpan(
+                          exceedsAlertPeriod.periodStart,
+                          exceedsAlertPeriod.periodEnd,
+                        ),
                         formatMxCurrency(capacity),
-                        formatMxCurrency(bal),
+                        formatMxCurrency(netAfter),
                       );
                     })()}
                   </span>
@@ -425,12 +466,15 @@ export function SettlementsAdvancesPage() {
             <DriverAdvancesTable
               advances={advancesList}
               isLoading={isLoading}
+              variant={activeBucket === ADVANCE_OPEN_STAGE ? "open" : "pipeline"}
               onRepartir={
-                canUpdate && activeBucket === "open"
+                canUpdate && activeBucket === ADVANCE_OPEN_STAGE
                   ? (advance) => setRepartirAdvance(advance)
                   : undefined
               }
               estimatedByEmployee={capacityByEmployee}
+              deductionPeriodByEmployee={deductionPeriodByEmployee}
+              fallbackDeductionPeriod={fallbackPeriod}
             />
           );
 

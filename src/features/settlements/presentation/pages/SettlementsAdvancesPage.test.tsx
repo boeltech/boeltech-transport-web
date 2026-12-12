@@ -84,6 +84,37 @@ vi.mock("../components/AdvanceActions", () => ({
   ),
 }));
 
+const { workbenchQuery } = vi.hoisted(() => ({
+  workbenchQuery: {
+    data: {
+      backlog: [] as Array<{
+        employeeId: string;
+        employeeFullName: string;
+        branchId: string | null;
+        branchName: string | null;
+        periodStart: string;
+        periodEnd: string;
+        pendingTripsCount: number;
+        oldestTripAgeDays: number;
+        estimatedNetAmount: number | null;
+        rowType: string;
+        warnings: string[];
+        periodOverlap: null;
+      }>,
+      summary: {
+        pending: 0,
+        draft: 0,
+        approval: 0,
+        payable: 0,
+        closed: 0,
+        openAdvances: 0,
+        advancesDeductibleEstimate: undefined as number | undefined,
+      },
+    },
+    isLoading: false,
+  },
+}));
+
 vi.mock("../../application/hooks", () => ({
   useDriverAdvances: (params?: {
     status?: string;
@@ -107,20 +138,7 @@ vi.mock("../../application/hooks", () => ({
     }
     return advancesQuery;
   },
-  useSettlementWorkbench: () => ({
-    data: {
-      backlog: [],
-      summary: {
-        pending: 0,
-        draft: 0,
-        approval: 0,
-        payable: 0,
-        closed: 0,
-        openAdvances: 0,
-      },
-    },
-    isLoading: false,
-  }),
+  useSettlementWorkbench: () => workbenchQuery,
   useSetAdvancePeriodDeductionPlan: () => ({
     mutateAsync: vi.fn(),
     isPending: false,
@@ -173,6 +191,8 @@ describe("SettlementsAdvancesPage F4", () => {
     countByStatus.pending_approval = 0;
     countByStatus.pending_disbursement = 0;
     countByStatus.fully_applied = 0;
+    workbenchQuery.data.backlog = [];
+    workbenchQuery.data.summary.advancesDeductibleEstimate = undefined;
   });
 
   it("muestra pipeline 4 etapas y alerta anticipo≠reembolso", () => {
@@ -289,5 +309,75 @@ describe("SettlementsAdvancesPage F4", () => {
       (call) => call?.pageSize !== 1,
     );
     expect(listCalls.some((call) => call?.search === "adriana")).toBe(true);
+  });
+
+  it("F7: ?stage=open honra Abiertos (default también open)", () => {
+    renderWithTheme(<SettlementsAdvancesPage />, {
+      route: ["/finance/operator-payments/advances?stage=open"],
+    });
+
+    const openTab = screen.getByRole("tab", {
+      name: new RegExp(advancesCopy.pipeline.open, "i"),
+    });
+    expect(openTab).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("F7: ?stage=pending_approval selecciona Por autorizar", () => {
+    renderWithTheme(<SettlementsAdvancesPage />, {
+      route: ["/finance/operator-payments/advances?stage=pending_approval"],
+    });
+
+    const tab = screen.getByRole("tab", {
+      name: new RegExp(advancesCopy.pipeline.pendingApproval, "i"),
+    });
+    expect(tab).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("F7: alert supera pago usa fechas de periodo (no número de semana)", () => {
+    workbenchQuery.data.backlog = [
+      {
+        employeeId: "emp-1",
+        employeeFullName: "Carlos Reyes",
+        branchId: null,
+        branchName: null,
+        periodStart: "2026-11-30",
+        periodEnd: "2026-12-06",
+        pendingTripsCount: 1,
+        oldestTripAgeDays: 2,
+        estimatedNetAmount: 5000,
+        rowType: "trips_pending",
+        warnings: [],
+        periodOverlap: null,
+      },
+    ];
+    advancesQuery.data = {
+      data: [
+        makeAdvance({
+          id: "adv-carlos",
+          folio: "ANT-9",
+          employeeId: "emp-1",
+          employeeFullName: "Carlos Reyes",
+          amount: 9500,
+          balanceRemaining: 9500,
+          availableBalance: 9500,
+          status: "disbursed",
+        }),
+      ],
+      pagination: { page: 1, limit: 25, total: 1, totalPages: 1 },
+    };
+    countByStatus.disbursed = 1;
+
+    renderWithTheme(<SettlementsAdvancesPage />, {
+      route: ["/finance/operator-payments/advances?stage=open"],
+    });
+
+    expect(screen.getByTestId("advance-exceeds-alert")).toBeInTheDocument();
+    expect(
+      screen.getByText(advancesCopy.exceedsPaymentAlert.title("Carlos Reyes")),
+    ).toBeInTheDocument();
+    const alertText = screen.getByTestId("advance-exceeds-alert").textContent ?? "";
+    expect(alertText).toMatch(/semana 30 nov – 6 dic/);
+    expect(alertText).not.toMatch(/Corte semana\s+\d+/);
+    expect(alertText).not.toMatch(/semana\s+\d{1,2}\s*(?:·|$)/);
   });
 });
