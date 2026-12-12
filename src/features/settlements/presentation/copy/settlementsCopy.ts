@@ -439,7 +439,8 @@ export const settlementsCopy = {
       cash: "Efectivo",
       transferReference: "Referencia (rastreo SPEI)",
       cashReference: "Folio del recibo",
-      cashReferenceHint: "Por operador",
+      /** TB4-P3-7 · D1=A: un folio por método (contrato `references`); no por operador. */
+      cashReferenceHint: "Un folio para este bloque de efectivo",
       disbursedAtLabel: "Fecha de pago",
       operators: (n: number) => (n === 1 ? "1 operador" : `${n} operadores`),
       weeks: (n: number) => (n === 1 ? "1 semana" : `${n} semanas`),

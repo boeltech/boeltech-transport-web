@@ -163,6 +163,13 @@ describe("SettlementBatchRegisterSheet F4 two-block", () => {
     expect(screen.getByTestId("batch-register-cash")).toHaveTextContent(
       copy.noClabe,
     );
+    // TB4-P3-7 · D1=A: un folio por bloque/método (placeholder), no «Por operador».
+    expect(screen.getByLabelText(copy.cashReference)).toHaveAttribute(
+      "placeholder",
+      copy.cashReferenceHint,
+    );
+    expect(copy.cashReferenceHint).toMatch(/bloque de efectivo/i);
+    expect(copy.cashReferenceHint).not.toMatch(/por operador/i);
     expect(
       screen.getByTestId("batch-register-download-receipts"),
     ).toHaveTextContent(copy.downloadCashReceipts);
