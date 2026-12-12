@@ -234,7 +234,13 @@ export const settlementsCopy = {
     retry: "Reintentar",
     operatorAll: "Todos los operadores",
     deliveredLabel: "Entregado",
+    deductedLabel: "Descontado",
+    balanceLabel: "Saldo",
+    deductsInLabel: "Se descuenta en",
     balancePendingLabel: "Saldo pendiente",
+    /** Sub de Operador: `Categoría · viaje` o solo categoría. */
+    operatorSecondary: (category: string, tripCode: string | null | undefined) =>
+      tripCode ? `${category} · ${tripCode}` : category,
     primaryAction: "Nuevo anticipo",
     pipeline: {
       ariaLabel: "Etapas de anticipos",
@@ -252,10 +258,18 @@ export const settlementsCopy = {
         "Si el operador pagó un gasto del viaje de su bolsa, regístralo en Costos: se le regresa como reembolso (+). El anticipo se descuenta (−).",
     },
     exceedsPaymentAlert: {
-      title: (name: string) =>
-        `El anticipo de ${name} supera su pago de la semana`,
-      description: (capacity: string, balance: string) =>
-        `Su pago del periodo alcanza a descontar hasta ${capacity}; el anticipo tiene ${balance}. Reparte el descuento en varios cortes.`,
+      /** Ant-Abiertos: sin «de la semana» en el título. */
+      title: (name: string) => `El anticipo de ${name} supera su pago`,
+      /**
+       * `periodSpan` = fechas cortas (`30 nov – 6 dic`).
+       * `netAfter` = estimado − saldo del anticipo (puede ser negativo → se formatea igual).
+       */
+      description: (
+        periodSpan: string,
+        capacity: string,
+        netAfter: string,
+      ) =>
+        `Su pago estimado de la semana ${periodSpan} es ${capacity}; si se descuenta todo, recibe ${netAfter}.`,
       action: "Repartir",
     },
     exceedsBadge: "supera su pago",

@@ -102,6 +102,9 @@ describe("settlementsRoutes (F2 canónicas)", () => {
     expect(settlementsAdvancesPath()).toBe(
       "/finance/operator-payments/advances",
     );
+    expect(settlementsAdvancesPath({ stage: "open" })).toBe(
+      "/finance/operator-payments/advances?stage=open",
+    );
   });
 
   it("redirige query legacy del listado", () => {

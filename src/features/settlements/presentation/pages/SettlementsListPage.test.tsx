@@ -353,7 +353,7 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     );
     expect(
       screen.getByRole("link", { name: workbenchCopy.openAdvancesBridge.viewLink }),
-    ).toHaveAttribute("href", "/finance/operator-payments/advances");
+    ).toHaveAttribute("href", "/finance/operator-payments/advances?stage=open");
     expect(
       screen.getByLabelText(workbenchCopy.actions.includeContractors),
     ).toBeInTheDocument();

@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
-import { SETTLEMENTS_ADVANCES_PATH } from "../../application/settlementsRoutes";
+import { settlementsAdvancesPath } from "../../application/settlementsRoutes";
+import { ADVANCE_OPEN_STAGE } from "../utils/advancePipelineStage";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.workbench.openAdvancesBridge;
@@ -11,7 +12,7 @@ interface SettlementOpenAdvancesBridgeProps {
 }
 
 /**
- * Puente bajo el riel (TEC-B F2 · D10): conteo + monto → Anticipos (etapa Abiertos por defecto).
+ * Puente bajo el riel (TEC-B F2 · D10 / F7): conteo + monto → Anticipos `?stage=open`.
  */
 export function SettlementOpenAdvancesBridge({
   openAdvances,
@@ -32,7 +33,7 @@ export function SettlementOpenAdvancesBridge({
         {copy.summary(openAdvances, amount)}
       </span>
       <Link
-        to={SETTLEMENTS_ADVANCES_PATH}
+        to={settlementsAdvancesPath({ stage: ADVANCE_OPEN_STAGE })}
         className="font-medium text-primary underline-offset-4 hover:underline"
       >
         {copy.viewLink}
