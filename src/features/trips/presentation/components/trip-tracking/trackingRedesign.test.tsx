@@ -217,7 +217,7 @@ describe("trackingNextAction", () => {
     );
   });
 
-  it("F3b: origin_outcome Sin factura no manda a viaje en falso", () => {
+  it("F3b: origin_outcome Sin factura + canRegularize → guía (a)", () => {
     const action = resolveTrackingPrimaryAction(
       TripStatus.IN_PROGRESS,
       [
@@ -233,6 +233,7 @@ describe("trackingNextAction", () => {
       {
         originNoCargoPendingOutcome: true,
         cfdiEmissionIntent: "sin_cfdi_efectivo",
+        canRegularizeSinCfdi: true,
       },
     );
     expect(action.kind).toBe("origin_outcome");
@@ -243,6 +244,33 @@ describe("trackingNextAction", () => {
       trackingCopy.hint.originNoCargoOutcomeBody,
     );
     expect(action.transitionText).toMatch(/Con factura/i);
+  });
+
+  it("F3b: origin_outcome Sin factura + !canRegularize → pérdida sin Con factura", () => {
+    const action = resolveTrackingPrimaryAction(
+      TripStatus.IN_PROGRESS,
+      [
+        {
+          ...origin,
+          actualArrival: new Date("2026-01-01T09:00:00Z"),
+          status: "in_progress",
+        },
+        waypoint,
+        destination,
+      ],
+      [],
+      {
+        originNoCargoPendingOutcome: true,
+        cfdiEmissionIntent: "sin_cfdi_efectivo",
+        canRegularizeSinCfdi: false,
+      },
+    );
+    expect(action.kind).toBe("origin_outcome");
+    expect(action.transitionText).toBe(
+      trackingCopy.hint.originNoCargoOutcomeBodySinCfdiNoRegularize,
+    );
+    expect(action.transitionText).not.toMatch(/Con factura|Pasar a|regulariz/i);
+    expect(action.transitionText).toMatch(/pérdida/i);
   });
 
   it("F3b: return_replan bloquea cierre con plan_return", () => {

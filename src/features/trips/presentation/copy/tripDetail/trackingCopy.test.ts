@@ -2,6 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import { trackingCopy } from "./trackingCopy";
 
+describe("trackingCopy — Sin factura patio vacío (copy bifurcado)", () => {
+  it("guía (a) menciona Con factura; !canRegularize no", () => {
+    expect(trackingCopy.hint.originNoCargoOutcomeBodySinCfdi).toMatch(
+      /Con factura/i,
+    );
+    expect(
+      trackingCopy.hint.originNoCargoOutcomeBodySinCfdiNoRegularize,
+    ).toMatch(/pérdida/i);
+    expect(
+      trackingCopy.hint.originNoCargoOutcomeBodySinCfdiNoRegularize,
+    ).not.toMatch(/Con factura|Pasar a|regulariz/i);
+  });
+});
+
 describe("trackingCopy — portal cliente (D11)", () => {
   it("narra estado del envío sin Iniciar/Registrar/Completar/falso", () => {
     expect(trackingCopy.section.statusClient).toBe("Estado del envío");

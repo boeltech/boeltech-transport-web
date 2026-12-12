@@ -292,12 +292,16 @@ export const tripsListCopy = {
     falseTripInsteadCta: "Ir a Seguimiento",
     /**
      * Sin factura (opción a): no hay falso en Seguimiento; cancelar = pérdida.
-     * Si cobran el vacío → regularizar a Con factura y luego declarar falso.
+     * Si `canRegularize`: cobrar vacío → Con factura y luego falso.
+     * Si `!canRegularize` (p. ej. comercial_only): solo cancelar = pérdida.
      */
     sinCfdiCancelLossTitle:
       "Cancelar deja el viaje como pérdida y no se factura.",
     sinCfdiCancelLossBody:
       "Si vas a cobrar el vacío, pasa a Con factura y luego declara viaje en falso. No uses Cancelar para cobrar.",
+    /** Patio vacío Sin factura sin regularizar (comercial_only, etc.). */
+    sinCfdiCancelLossBodyNoRegularize:
+      "Cancelar registra el viaje como pérdida. En este viaje no hay forma de cobrar el vacío desde aquí.",
     sinCfdiCancelRegularizeCta: "Pasar a Con factura",
   },
 

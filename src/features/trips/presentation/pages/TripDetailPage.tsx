@@ -1605,8 +1605,12 @@ export function TripDetailPage() {
               linkedDraftCount: linkedDraftInvoiceIds.length,
               splitLegsInvoiced: trip.invoicing.splitLegsInvoiced,
               splitLegsTotal: trip.invoicing.splitLegsTotal,
+              originNoCargoPendingOutcome: trip.originNoCargoPendingOutcome,
+              canDeclareFalseTrip: declareFalseTripEligible,
+              canRegularizeSinCfdiTrip: canRegularizeSinCfdiEligible,
             })
       }
+      canRegularizeSinCfdi={canRegularizeSinCfdiEligible}
       confirmReserveSlot={
         nextStepPlan.primary.id === "confirm_reserve"
           ? confirmReserveButton
@@ -2159,6 +2163,7 @@ export function TripDetailPage() {
           requiresFiscalAttention={trip.requiresFiscalAttention}
           originNoCargoPendingOutcome={trip.originNoCargoPendingOutcome}
           returnReplanRequired={trip.returnReplanRequired}
+          canRegularizeSinCfdi={canRegularizeSinCfdiEligible}
           open={phaseOperateOpen}
           onOpenChange={setPhaseOperateOpen}
           onFallbackToTracking={goToTrackingTab}

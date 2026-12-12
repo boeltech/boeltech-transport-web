@@ -60,6 +60,11 @@ export type ResolveTrackingPrimaryActionOptions = {
   returnReplanRequired?: boolean;
   /** ADR-0096 — copy de desenlace sin «viaje en falso» bajo Sin factura. */
   cfdiEmissionIntent?: CfdiEmissionIntent | null;
+  /**
+   * Sin factura + patio vacío: copy (a) solo si regularizar es elegible.
+   * Ausente/false → pérdida única (sin «Con factura»).
+   */
+  canRegularizeSinCfdi?: boolean;
 };
 
 function resolvePlanReturnPrimaryAction(
@@ -131,11 +136,14 @@ export function resolveTrackingPrimaryAction(
 
   if (originNoCargoPendingOutcome) {
     const sinCfdi = options?.cfdiEmissionIntent === "sin_cfdi_efectivo";
+    const canRegularize = options?.canRegularizeSinCfdi === true;
     return {
       kind: "origin_outcome",
       title: trackingCopy.hint.originNoCargoOutcomeTitle,
       transitionText: sinCfdi
-        ? trackingCopy.hint.originNoCargoOutcomeBodySinCfdi
+        ? canRegularize
+          ? trackingCopy.hint.originNoCargoOutcomeBodySinCfdi
+          : trackingCopy.hint.originNoCargoOutcomeBodySinCfdiNoRegularize
         : trackingCopy.hint.originNoCargoOutcomeBody,
     };
   }

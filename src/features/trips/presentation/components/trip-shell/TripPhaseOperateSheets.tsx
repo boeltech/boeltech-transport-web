@@ -42,6 +42,8 @@ export type TripPhaseOperateSheetsProps = {
   requiresFiscalAttention?: boolean;
   originNoCargoPendingOutcome?: boolean;
   returnReplanRequired?: boolean;
+  /** Sin factura: copy patio vacío bifurcado en resolveTrackingPrimaryAction. */
+  canRegularizeSinCfdi?: boolean;
   /** Cuando true, abre el sheet que corresponde a la acción de fase. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -63,6 +65,7 @@ export function TripPhaseOperateSheets({
   requiresFiscalAttention,
   originNoCargoPendingOutcome = false,
   returnReplanRequired = false,
+  canRegularizeSinCfdi = false,
   open,
   onOpenChange,
   onFallbackToTracking,
@@ -95,6 +98,7 @@ export function TripPhaseOperateSheets({
         originNoCargoPendingOutcome,
         returnReplanRequired,
         cfdiEmissionIntent,
+        canRegularizeSinCfdi,
       }).kind,
     [
       tripStatus,
@@ -104,6 +108,7 @@ export function TripPhaseOperateSheets({
       originNoCargoPendingOutcome,
       returnReplanRequired,
       cfdiEmissionIntent,
+      canRegularizeSinCfdi,
     ],
   );
 

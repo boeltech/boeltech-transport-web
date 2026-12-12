@@ -339,6 +339,9 @@ export const shellCopy = {
       "Elige: cobrar el desplazamiento (viaje en falso) o cancelar el viaje.",
     descriptionOriginOutcomeSinCfdi:
       "Cancelar deja el viaje como pérdida. Si vas a cobrar el vacío, pasa a Con factura y luego declara viaje en falso.",
+    /** Sin factura + `!canRegularize`: cancelar = único camino (pérdida). */
+    descriptionOriginOutcomeSinCfdiNoRegularize:
+      "Sin mercancía en origen. Cancelar deja el viaje como pérdida. En este viaje no hay forma de cobrar el vacío desde aquí.",
     descriptionReturnReplan:
       "Hay mercancía devuelta. Planea el retorno antes de cerrar el viaje.",
     /**

@@ -150,6 +150,16 @@ describe("tripsListCopy", () => {
     expect(tripsListCopy.page.descriptionDispatcher).not.toMatch(/flota/i);
   });
 
+  it("Sin factura cancel dialog: guía (a) vs pérdida-única sin Con factura", () => {
+    expect(tripsListCopy.dialog.sinCfdiCancelLossBody).toMatch(/Con factura/i);
+    expect(tripsListCopy.dialog.sinCfdiCancelLossBodyNoRegularize).toMatch(
+      /pérdida/i,
+    );
+    expect(tripsListCopy.dialog.sinCfdiCancelLossBodyNoRegularize).not.toMatch(
+      /Con factura|Pasar a|regulariz/i,
+    );
+  });
+
   it("relato de 4 pasos Reservar → completar → confirmar → iniciar", () => {
     expect(tripsListCopy.orientation.steps).toHaveLength(4);
     expect(tripsListCopy.orientation.steps[0]).toMatch(/Reservar/i);

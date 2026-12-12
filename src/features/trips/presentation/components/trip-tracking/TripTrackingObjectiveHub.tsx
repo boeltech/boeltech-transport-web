@@ -107,6 +107,8 @@ export type TripTrackingObjectiveHubProps = {
   onPlanReturn?: () => void;
   originNoCargoPendingOutcome?: boolean;
   returnReplanRequired?: boolean;
+  /** Sin factura: bifurca copy de patio vacío (no prometer Con factura si false). */
+  canRegularizeSinCfdi?: boolean;
   /**
    * Legacy / workbench: abrir cargas de la parada (N cargas o sin onCargoAction).
    * F3: no debe ser el único camino cuando hay mutación directa.
@@ -249,6 +251,7 @@ export function TripTrackingObjectiveHub({
   onPlanReturn,
   originNoCargoPendingOutcome = false,
   returnReplanRequired = false,
+  canRegularizeSinCfdi = false,
   onGoToCargos,
   onCargoAction,
   pendingCargoAction = null,
@@ -281,6 +284,7 @@ export function TripTrackingObjectiveHub({
         originNoCargoPendingOutcome,
         returnReplanRequired,
         cfdiEmissionIntent,
+        canRegularizeSinCfdi,
       }),
     [
       tripStatus,
@@ -291,6 +295,7 @@ export function TripTrackingObjectiveHub({
       originNoCargoPendingOutcome,
       returnReplanRequired,
       cfdiEmissionIntent,
+      canRegularizeSinCfdi,
     ],
   );
 

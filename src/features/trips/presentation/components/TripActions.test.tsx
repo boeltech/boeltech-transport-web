@@ -203,7 +203,7 @@ describe("TripActions", () => {
     ).toBeInTheDocument();
   });
 
-  it("Sin factura: cancel dialog shows loss copy, not Ir a Seguimiento", async () => {
+  it("Sin factura + canRegularize: cancel dialog shows guía (a) + CTA", async () => {
     const user = userEvent.setup();
     const onRegularize = vi.fn();
     render(
@@ -241,6 +241,9 @@ describe("TripActions", () => {
     expect(
       screen.getByText(tripsListCopy.dialog.sinCfdiCancelLossBody),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByText(tripsListCopy.dialog.sinCfdiCancelLossBodyNoRegularize),
+    ).not.toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", {
@@ -248,6 +251,52 @@ describe("TripActions", () => {
       }),
     );
     expect(onRegularize).toHaveBeenCalledTimes(1);
+  });
+
+  it("Sin factura + !canRegularize: cancel dialog = pérdida única, sin Con factura", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <TooltipProvider delayDuration={0}>
+          <TripActions
+            variant="detailMenu"
+            tripId="trip-1"
+            tripCode="TR-001"
+            status={TripStatus.IN_PROGRESS}
+            hasRealArrival
+            canDeclareFalseTrip={false}
+            cfdiEmissionIntent="sin_cfdi_efectivo"
+            canRegularizeSinCfdi={false}
+          />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+
+    await openMoreMenu(user);
+    await user.click(screen.getByRole("menuitem", { name: /Cancelar viaje/i }));
+
+    expect(
+      screen.getByText(tripsListCopy.dialog.sinCfdiCancelLossTitle),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(tripsListCopy.dialog.sinCfdiCancelLossBodyNoRegularize),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(tripsListCopy.dialog.sinCfdiCancelLossBody),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: tripsListCopy.dialog.sinCfdiCancelRegularizeCta,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", {
+        name: tripsListCopy.dialog.sinCfdiCancelRegularizeCta,
+      }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(tripsListCopy.dialog.sinCfdiCancelLossBodyNoRegularize).textContent).not.toMatch(
+      /Con factura|Pasar a|regulariz/i,
+    );
   });
 
   it("does not show Confirmar reserva in the table dropdown even with onSchedule", async () => {

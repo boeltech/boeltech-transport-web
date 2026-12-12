@@ -26,6 +26,12 @@ export type ResolveTripNextStepDescriptionInput = {
   readonly splitLegsInvoiced?: number;
   /** Total de porciones del prorrateo (F11c / D28) — solo Completado (RP-3). */
   readonly splitLegsTotal?: number;
+  /** F3b — patio vacío: description de desenlace (no genérico de parada). */
+  readonly originNoCargoPendingOutcome?: boolean;
+  /** Con factura: primaria declarar falso. */
+  readonly canDeclareFalseTrip?: boolean;
+  /** Sin factura: copy (a) vs pérdida-única según elegibilidad. */
+  readonly canRegularizeSinCfdiTrip?: boolean;
 };
 
 function isSplitPartial(
@@ -49,6 +55,9 @@ export function resolveTripNextStepDescription(
     linkedDraftCount = 0,
     splitLegsInvoiced,
     splitLegsTotal,
+    originNoCargoPendingOutcome = false,
+    canDeclareFalseTrip = false,
+    canRegularizeSinCfdiTrip = false,
   } = input;
 
   const splitPartial = isSplitPartial(splitLegsInvoiced, splitLegsTotal);
@@ -66,6 +75,13 @@ export function resolveTripNextStepDescription(
       if (linkedDraftCount === 1) return copy.descriptionScheduledWithDraft;
       return copy.descriptionScheduledOperate;
     case "in_progress":
+      // F3b: patio vacío — description de desenlace (no genérico de parada).
+      if (originNoCargoPendingOutcome) {
+        if (canDeclareFalseTrip) return copy.descriptionOriginOutcome;
+        return canRegularizeSinCfdiTrip
+          ? copy.descriptionOriginOutcomeSinCfdi
+          : copy.descriptionOriginOutcomeSinCfdiNoRegularize;
+      }
       // RP-3: En ruta = operación de parada; sin N de M porciones.
       if (elevateInvoice) return copy.descriptionInProgressCreate;
       if (linkedDraftCount >= 1) return copy.descriptionInProgressWithDraft;

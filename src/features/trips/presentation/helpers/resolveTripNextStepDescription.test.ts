@@ -76,6 +76,39 @@ describe("resolveTripNextStepDescription (F8 / F9)", () => {
     expect(text).not.toMatch(/iniciar/i);
   });
 
+  it("F3b origin outcome Con factura: descriptionOriginOutcome", () => {
+    expect(
+      resolveTripNextStepDescription({
+        phase: "in_progress",
+        originNoCargoPendingOutcome: true,
+        canDeclareFalseTrip: true,
+      }),
+    ).toBe(copy.descriptionOriginOutcome);
+  });
+
+  it("F3b origin outcome Sin factura + canRegularize: guía (a)", () => {
+    const text = resolveTripNextStepDescription({
+      phase: "in_progress",
+      originNoCargoPendingOutcome: true,
+      canDeclareFalseTrip: false,
+      canRegularizeSinCfdiTrip: true,
+    });
+    expect(text).toBe(copy.descriptionOriginOutcomeSinCfdi);
+    expect(text).toMatch(/Con factura/i);
+  });
+
+  it("F3b origin outcome Sin factura + !canRegularize: pérdida sin Con factura", () => {
+    const text = resolveTripNextStepDescription({
+      phase: "in_progress",
+      originNoCargoPendingOutcome: true,
+      canDeclareFalseTrip: false,
+      canRegularizeSinCfdiTrip: false,
+    });
+    expect(text).toBe(copy.descriptionOriginOutcomeSinCfdiNoRegularize);
+    expect(text).not.toMatch(/Con factura|Pasar a|regulariz/i);
+    expect(text).toMatch(/pérdida/i);
+  });
+
   it("RP-3 scheduled: split parcial no entra al cuerpo (sigue elevate/operate)", () => {
     const text = resolveTripNextStepDescription({
       phase: "scheduled",

@@ -45,6 +45,11 @@ export type TripNextStepBlockProps = {
   onCancelTrip?: () => void;
   /** Opción (a) Sin factura: abrir dialog Pasar a Con factura. */
   onRegularizeSinCfdi?: () => void;
+  /**
+   * Sin factura + patio vacío: fallback de description bifurcado
+   * (solo si el caller no pasa `description`).
+   */
+  canRegularizeSinCfdi?: boolean;
   /** F3b: deep-link a Ruta con intent plan_return. */
   onPlanReturn?: () => void;
   /** Description ya resuelta (F8/F9: blockers / create / borrador). */
@@ -403,6 +408,7 @@ export function TripNextStepBlock({
   onDeclareFalseTrip,
   onCancelTrip,
   onRegularizeSinCfdi,
+  canRegularizeSinCfdi = false,
   onPlanReturn,
   description,
   operatePrimaryLabel,
@@ -425,7 +431,9 @@ export function TripNextStepBlock({
       : primary.id === "declare_false_trip"
         ? copy.descriptionOriginOutcome
         : primary.id === "cancel_trip"
-          ? copy.descriptionOriginOutcomeSinCfdi
+          ? canRegularizeSinCfdi
+            ? copy.descriptionOriginOutcomeSinCfdi
+            : copy.descriptionOriginOutcomeSinCfdiNoRegularize
           : primary.id === "plan_return"
             ? copy.descriptionReturnReplan
             : phaseDescription(phase));

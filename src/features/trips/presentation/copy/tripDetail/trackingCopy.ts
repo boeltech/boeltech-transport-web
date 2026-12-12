@@ -442,6 +442,9 @@ export const trackingCopy = {
       "Elige: cobrar el desplazamiento (viaje en falso) o cancelar el viaje.",
     originNoCargoOutcomeBodySinCfdi:
       "Cancelar deja el viaje como pérdida. Si vas a cobrar el vacío, pasa a Con factura y luego declara viaje en falso.",
+    /** Sin factura + `!canRegularize`: no mencionar Con factura / regularizar. */
+    originNoCargoOutcomeBodySinCfdiNoRegularize:
+      "Cancelar deja el viaje como pérdida. En este viaje no hay forma de cobrar el vacío desde aquí.",
     /** F3b CA-08 — blocker de cierre con retorno pendiente. */
     planReturnBlockedClose: "Planea el retorno antes de cerrar",
     objectiveGuide: "La siguiente operación y el botón para registrarla.",

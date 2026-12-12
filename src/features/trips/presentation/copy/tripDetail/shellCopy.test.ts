@@ -76,6 +76,12 @@ describe("shellCopy — léxico operativo (Capa 1 D8)", () => {
     expect(shellCopy.nextStep.descriptionOriginOutcomeSinCfdi).not.toMatch(
       /Ir a Seguimiento/i,
     );
+    expect(
+      shellCopy.nextStep.descriptionOriginOutcomeSinCfdiNoRegularize,
+    ).toMatch(/pérdida/i);
+    expect(
+      shellCopy.nextStep.descriptionOriginOutcomeSinCfdiNoRegularize,
+    ).not.toMatch(/Con factura|Pasar a|regulariz/i);
     expect(shellCopy.readiness.startGroup).toBe("Para iniciar");
     expect(shellCopy.readiness.operateHint).toBe(
       "no bloquea confirmar ni iniciar",

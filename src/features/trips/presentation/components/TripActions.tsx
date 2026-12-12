@@ -438,7 +438,11 @@ export function TripActions(props: TripActionsProps) {
                 variant="warning"
                 title={tripsListCopy.dialog.sinCfdiCancelLossTitle}
               >
-                <p>{tripsListCopy.dialog.sinCfdiCancelLossBody}</p>
+                <p>
+                  {canRegularizeSinCfdi
+                    ? tripsListCopy.dialog.sinCfdiCancelLossBody
+                    : tripsListCopy.dialog.sinCfdiCancelLossBodyNoRegularize}
+                </p>
                 {canRegularizeSinCfdi && onRegularizeSinCfdi ? (
                   <button
                     type="button"
