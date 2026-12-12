@@ -438,4 +438,91 @@ describe("compensationApi", () => {
       });
     });
   });
+
+  describe("TEC-B F6 · C6/C7", () => {
+    const previewRaw = {
+      employee_id: "emp-1",
+      employee_name: "Luis",
+      period_start: "2026-09-01",
+      period_end: "2026-09-07",
+      agreement: {},
+      eligible_trips: [],
+      open_advances: [],
+      summary: {
+        total_commissions: 1000,
+        total_base_salary: 0,
+        total_reimbursements: 0,
+        suggested_advance_deduction: 0,
+        gross_amount: 1000,
+        net_amount: 1000,
+      },
+    };
+
+    it("previewTemplateVersion POST /preview y mapea current + candidate", async () => {
+      postMock.mockResolvedValue({
+        data: {
+          current: { ...previewRaw, summary: { ...previewRaw.summary, net_amount: 900 } },
+          candidate: previewRaw,
+        },
+      });
+
+      const result = await compensationApi.previewTemplateVersion("tpl-draft", {
+        employeeId: "emp-1",
+        periodStart: "2026-09-01",
+        periodEnd: "2026-09-07",
+      });
+
+      expect(postMock).toHaveBeenCalledWith("/compensation/templates/tpl-draft/preview", {
+        employeeId: "emp-1",
+        periodStart: "2026-09-01",
+        periodEnd: "2026-09-07",
+      });
+      expect(result.current?.summary.netAmount).toBe(900);
+      expect(result.candidate.summary.netAmount).toBe(1000);
+    });
+
+    it("previewTemplateVersion contempla current: null (R2-8)", async () => {
+      postMock.mockResolvedValue({
+        data: { current: null, candidate: previewRaw },
+      });
+
+      const result = await compensationApi.previewTemplateVersion("tpl-draft", {
+        employeeId: "emp-1",
+        periodStart: "2026-09-01",
+        periodEnd: "2026-09-07",
+      });
+
+      expect(result.current).toBeNull();
+      expect(result.candidate.employeeId).toBe("emp-1");
+    });
+
+    it("createTemplateVersion mapea reused_draft (C7)", async () => {
+      postMock.mockResolvedValue({
+        data: {
+          id: "tpl-draft",
+          name: "Foráneo",
+          status: "draft",
+          is_active: false,
+          version: 3,
+          family_id: "fam-1",
+          locked_for_edit: false,
+          rules: [],
+          fixed_allowances: [],
+          deductions: [],
+          corridor_ids: [],
+          corridors: [],
+          active_assignments_count: 0,
+          reused_draft: true,
+        },
+        message: "Borrador existente reutilizado",
+      });
+
+      const result = await compensationApi.createTemplateVersion("tpl-v2");
+
+      expect(postMock).toHaveBeenCalledWith("/compensation/templates/tpl-v2/versions");
+      expect(result.id).toBe("tpl-draft");
+      expect(result.reusedDraft).toBe(true);
+      expect(result.version).toBe(3);
+    });
+  });
 });

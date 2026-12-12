@@ -8,6 +8,7 @@ export {
   getBiweeklyPeriod,
   getMonthlyPeriod,
   getNextPeriod,
+  getPreviousPeriod,
   getWeekPeriod,
   type BuildSuggestedPeriodInput,
   type PeriodResult,

@@ -13,6 +13,7 @@ import type {
   CompensationTemplateListQuery,
   CreateCompensationTemplatePayload,
   ReplaceTemplateConfigurationPayload,
+  TemplateVersionPreviewPayload,
   UpdateCompensationTemplatePayload,
 } from "../../domain/entities";
 
@@ -192,10 +193,21 @@ export function useCreateCompensationTemplateVersion() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => compensationApi.createTemplateVersion(id),
-    onSuccess: (template, sourceId) => {
+    onSuccess: (result, sourceId) => {
       invalidateTemplateFamily(queryClient, sourceId);
-      invalidateTemplateFamily(queryClient, template.id);
+      invalidateTemplateFamily(queryClient, result.id);
     },
+  });
+}
+
+/** TEC-B C6 · vista previa borrador vs tarifa en uso (mutation: cada Probar es on-demand). */
+export function usePreviewCompensationTemplateVersion() {
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...payload
+    }: { id: string } & TemplateVersionPreviewPayload) =>
+      compensationApi.previewTemplateVersion(id, payload),
   });
 }
 

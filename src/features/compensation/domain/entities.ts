@@ -1,5 +1,6 @@
 import type {
   AgreementCommissionType,
+  SettlementPreview,
   TripRouteType,
 } from "@features/settlements";
 import type {
@@ -401,6 +402,27 @@ export interface CreateCompensationTemplatePayload {
 export interface ActivateCompensationTemplatePayload {
   deactivateSiblings?: boolean;
 }
+
+/** TEC-B C6 · body de `POST /templates/:id/preview`. */
+export interface TemplateVersionPreviewPayload {
+  employeeId: string;
+  periodStart: string;
+  periodEnd: string;
+}
+
+/**
+ * TEC-B C6 · vista previa borrador vs tarifa en uso.
+ * `current` puede ser `null` (R2-8) si el operador no tiene tarifa en el periodo.
+ */
+export interface TemplateVersionPreview {
+  current: SettlementPreview | null;
+  candidate: SettlementPreview;
+}
+
+/** TEC-B C7 · resultado de crear/reutilizar borrador. */
+export type CreateTemplateVersionResult = CompensationTemplate & {
+  reusedDraft: boolean;
+};
 
 export interface ReplaceTemplateConfigurationPayload {
   rules: CompensationTemplateRule[];

@@ -6,6 +6,10 @@ import {
   type ApiSingleResponse,
   type Pagination,
 } from "@shared/api";
+import {
+  mapSettlementPreview,
+  type ApiSettlementPreviewRaw,
+} from "@features/settlements/infrastructure";
 import type {
   ActivateCompensationTemplatePayload,
   AssignmentSettlementUsage,
@@ -18,6 +22,7 @@ import type {
   CompensationTemplateRule,
   CreateCompensationTemplatePayload,
   CreateCorridorTariffPayload,
+  CreateTemplateVersionResult,
   FixedAllowanceOverride,
   FrequentCityPair,
   ReplaceTemplateConfigurationPayload,
@@ -25,6 +30,8 @@ import type {
   TemplateAssignment,
   TemplateDeactivationImpact,
   TemplateDeduction,
+  TemplateVersionPreview,
+  TemplateVersionPreviewPayload,
   UpdateCompensationTemplatePayload,
   UpdateTemplateAssignmentPayload,
   UpsertFixedAllowanceOverridePayload,
@@ -313,12 +320,39 @@ export const compensationApi = {
     return mapTemplateFromApi(data);
   },
 
-  createTemplateVersion: async (id: string): Promise<CompensationTemplate> => {
-    const response = await apiClient.post<ApiSingleResponse<ApiCompensationTemplateCamel>>(
-      `${BASE}/templates/${id}/versions`,
-    );
+  createTemplateVersion: async (id: string): Promise<CreateTemplateVersionResult> => {
+    const response = await apiClient.post<
+      ApiSingleResponse<ApiCompensationTemplateCamel & { reused_draft?: boolean }>
+    >(`${BASE}/templates/${id}/versions`);
     const { data } = mapSingleResponse(response);
-    return mapTemplateFromApi(data);
+    const reusedDraft = Boolean(
+      (data as ApiCompensationTemplateCamel & { reusedDraft?: boolean }).reusedDraft,
+    );
+    return { ...mapTemplateFromApi(data), reusedDraft };
+  },
+
+  /**
+   * TEC-B C6 · compara la tarifa en uso del operador (`current`, nullable R2-8)
+   * con la versión candidata del builder (`candidate`).
+   */
+  previewTemplateVersion: async (
+    id: string,
+    payload: TemplateVersionPreviewPayload,
+  ): Promise<TemplateVersionPreview> => {
+    const response = await apiClient.post<
+      ApiSingleResponse<{
+        current: ApiSettlementPreviewRaw | null;
+        candidate: ApiSettlementPreviewRaw;
+      }>
+    >(`${BASE}/templates/${id}/preview`, {
+      employeeId: payload.employeeId,
+      periodStart: payload.periodStart,
+      periodEnd: payload.periodEnd,
+    });
+    return {
+      current: response.data.current ? mapSettlementPreview(response.data.current) : null,
+      candidate: mapSettlementPreview(response.data.candidate),
+    };
   },
 
   listTemplateVersions: async (id: string): Promise<CompensationTemplate[]> => {
