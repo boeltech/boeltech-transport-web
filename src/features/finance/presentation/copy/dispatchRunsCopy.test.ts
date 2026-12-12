@@ -114,7 +114,7 @@ describe("dispatchRunsCopy glossary", () => {
       "Comprobante de pago (REP)",
     );
     expect(dispatchRunsCopy.workbench.bucketDescriptions.period).toMatch(
-      /Listas armadas o enviadas del corte/,
+      /Listas por revisar o con errores/,
     );
     expect(dispatchRunsCopy.detail.emptyScheduledAlert.cta).toBe(
       "Armar lista del periodo",

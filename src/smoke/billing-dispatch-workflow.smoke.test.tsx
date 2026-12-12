@@ -56,6 +56,11 @@ vi.mock("@features/settings/application/hooks/useBillingSchemes", () => ({
     ],
     isLoading: false,
   }),
+  useBillingSchemeClients: () => ({
+    data: [],
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 const contactKey = "contact:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -845,7 +850,7 @@ describe("billing-dispatch smoke (ADR-0082)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("post-send muestra resultado por cliente y banner con errores parciales", async () => {
+  it("post-send muestra resultado por cliente y banner con errores parciales", () => {
     mocks.run = {
       ...previewedRun,
       status: "completed",
@@ -959,7 +964,6 @@ describe("billing-dispatch smoke (ADR-0082)", () => {
       ],
     };
 
-    const user = userEvent.setup();
     renderDetail();
 
     expect(
@@ -975,13 +979,13 @@ describe("billing-dispatch smoke (ADR-0082)", () => {
     ).toBeGreaterThan(0);
     expect(screen.getAllByText("Cliente Demo").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Cliente Fallido").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/1 documento/).length).toBeGreaterThan(0);
-    const expandFolios = screen.getAllByRole("button", {
-      name: dispatchRunsCopy.detail.result.expandFolios,
-    });
-    for (const button of expandFolios) {
-      await user.click(button);
-    }
+    // P2-22: columna Documentos muestra folios (no «1 documento»).
+    expect(
+      screen.getByRole("columnheader", {
+        name: dispatchRunsCopy.detail.result.colFolios,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/1 documento/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/A-100/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/A-101/).length).toBeGreaterThan(0);
     expect(

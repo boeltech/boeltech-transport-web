@@ -118,6 +118,12 @@ vi.mock("@features/settings/application/hooks/useBillingSchemes", () => ({
     ],
     isLoading: false,
   }),
+  // F4 · FinanceDispatchPeriodSchemeCards lee clientes por frecuencia.
+  useBillingSchemeClients: () => ({
+    data: [],
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 function buildDocument(
@@ -318,11 +324,13 @@ describe("finance-dispatch-workbench smoke (F5)", () => {
     expect(screen.getByText(copy.description)).toBeInTheDocument();
     expect(screen.getAllByText("A-45").length).toBeGreaterThan(0);
     expect(screen.getAllByText("REP-abcdef12").length).toBeGreaterThan(0);
-    // F4 (EN2 · `Operate-Envios-PorEnviar`): sin badge de tipo «REP» por fila;
-    // el tipo va en el texto del documento («P-0312 · Comprobante de pago»).
+    // P2-21: chip mono «REP» / «Factura» junto al folio (no el prefijo largo).
     expect(
-      screen.queryByText(copy.documentLabels.typeRep),
-    ).not.toBeInTheDocument();
+      screen.getAllByText(copy.documentLabels.typeRep).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(copy.documentLabels.typeInvoice).length,
+    ).toBeGreaterThan(0);
     expect(
       screen.queryByText("Comprobante de pago (REP) · REP-abcdef12"),
     ).not.toBeInTheDocument();
