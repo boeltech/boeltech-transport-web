@@ -65,6 +65,17 @@ describe("shellCopy — léxico operativo (Capa 1 D8)", () => {
     expect(shellCopy.nextStep.openDraft).toBe("Abrir borrador");
     expect(shellCopy.nextStep.viewInvoices).toBe("Ver facturas");
     expect(shellCopy.nextStep.registerNote).toBe("Nota");
+    expect(shellCopy.nextStep.regularizeSinCfdi).toMatch(/Con factura/i);
+    expect(shellCopy.nextStep.regularizeSinCfdi).toMatch(/falso/i);
+    expect(shellCopy.nextStep.descriptionOriginOutcomeSinCfdi).toMatch(
+      /pérdida/i,
+    );
+    expect(shellCopy.nextStep.descriptionOriginOutcomeSinCfdi).toMatch(
+      /Con factura/i,
+    );
+    expect(shellCopy.nextStep.descriptionOriginOutcomeSinCfdi).not.toMatch(
+      /Ir a Seguimiento/i,
+    );
     expect(shellCopy.readiness.startGroup).toBe("Para iniciar");
     expect(shellCopy.readiness.operateHint).toBe(
       "no bloquea confirmar ni iniciar",

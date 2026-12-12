@@ -51,9 +51,13 @@ type CobroRow = {
 
 export interface TripSinCfdiCobroPanelProps {
   trip: Trip;
+  openRegularizeSignal?: number;
 }
 
-export function TripSinCfdiCobroPanel({ trip }: TripSinCfdiCobroPanelProps) {
+export function TripSinCfdiCobroPanel({
+  trip,
+  openRegularizeSignal = 0,
+}: TripSinCfdiCobroPanelProps) {
   const tripId = trip.id;
   const baseRate = trip.costs.baseRate;
   const { hasPermission } = usePermissions();
@@ -336,6 +340,7 @@ export function TripSinCfdiCobroPanel({ trip }: TripSinCfdiCobroPanelProps) {
           trip={trip}
           layout="panel"
           showCashFreeze={activeCount > 0}
+          openRegularizeSignal={openRegularizeSignal}
         />
 
         <Card>

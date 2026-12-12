@@ -32,6 +32,11 @@ export type TripNextStepActionId =
   | "declare_false_trip"
   /** F3b desenlaces: cancelar viaje (mismo dialog del shell). */
   | "cancel_trip"
+  /**
+   * Opción (a) Sin factura: regularizar a Con factura (luego declarar falso).
+   * Nunca bajo Con factura elegible a falso.
+   */
+  | "regularize_sin_cfdi"
   /** F4b: abre Sheet Planear retorno en Seguimiento (ya no deep-link a Ruta). */
   | "plan_return";
 
@@ -96,6 +101,11 @@ export type ResolveTripNextStepActionsInput = {
   readonly returnReplanRequired?: boolean;
   /** Dominio + UX: puede declarar viaje en falso. */
   readonly canDeclareFalseTrip?: boolean;
+  /**
+   * Sin factura: puede regularizar a Con factura (`canRegularizeSinCfdiTrip`).
+   * Solo eleva secundaria en origen sin carga cuando el falso no aplica.
+   */
+  readonly canRegularizeSinCfdiTrip?: boolean;
 };
 
 const MAX_SECONDARIES = 2;
@@ -191,14 +201,25 @@ export function resolveTripNextStepActions(
         input.originNoCargoPendingOutcome === true
       ) {
         const canFalse = input.canDeclareFalseTrip === true;
-        const secondaries: TripNextStepAction[] = canFalse
-          ? [{ id: "cancel_trip" }, { id: "register_note" }]
-          : [{ id: "register_note" }];
+        if (canFalse) {
+          return {
+            phase,
+            primary: { id: "declare_false_trip" },
+            secondaries: takeSecondaries([
+              { id: "cancel_trip" },
+              { id: "register_note" },
+            ]),
+          };
+        }
+        // Sin factura / no elegible a falso: nunca `declare_false_trip`.
+        const secondaries: TripNextStepAction[] = [];
+        if (input.canRegularizeSinCfdiTrip === true) {
+          secondaries.push({ id: "regularize_sin_cfdi" });
+        }
+        secondaries.push({ id: "register_note" });
         return {
           phase,
-          primary: {
-            id: canFalse ? "declare_false_trip" : "cancel_trip",
-          },
+          primary: { id: "cancel_trip" },
           secondaries: takeSecondaries(secondaries),
         };
       }

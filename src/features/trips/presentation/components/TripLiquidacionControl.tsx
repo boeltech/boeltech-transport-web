@@ -50,11 +50,13 @@ export function TripLiquidacionControl({
   isLeanTripPortal = false,
   layout = "strip",
   showCashFreeze = false,
+  openRegularizeSignal = 0,
 }: {
   trip: Trip;
   isLeanTripPortal?: boolean;
   layout?: TripLiquidacionChipLayout;
   showCashFreeze?: boolean;
+  openRegularizeSignal?: number;
 }) {
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
@@ -237,6 +239,7 @@ export function TripLiquidacionControl({
       actions={actions}
       layout={layout}
       showCashFreeze={showCashFreeze}
+      openRegularizeSignal={openRegularizeSignal}
     />
   );
 }

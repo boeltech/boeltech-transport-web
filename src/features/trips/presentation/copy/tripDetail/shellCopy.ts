@@ -332,9 +332,13 @@ export const shellCopy = {
     /** F3b desenlaces. */
     declareFalseTrip: "Declarar viaje en falso",
     cancelTrip: "Cancelar viaje",
+    /** Opción (a) Sin factura: regularizar → falso → CFDI. */
+    regularizeSinCfdi: "Pasar a Con factura y declarar falso",
     planReturn: "Planear retorno",
     descriptionOriginOutcome:
       "Elige: cobrar el desplazamiento (viaje en falso) o cancelar el viaje.",
+    descriptionOriginOutcomeSinCfdi:
+      "Cancelar deja el viaje como pérdida. Si vas a cobrar el vacío, pasa a Con factura y luego declara viaje en falso.",
     descriptionReturnReplan:
       "Hay mercancía devuelta. Planea el retorno antes de cerrar el viaje.",
     /**

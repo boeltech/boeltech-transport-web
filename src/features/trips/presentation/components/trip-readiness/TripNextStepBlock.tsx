@@ -43,6 +43,8 @@ export type TripNextStepBlockProps = {
   onDeclareFalseTrip?: () => void;
   /** F3b: abrir dialog Cancelar viaje del shell. */
   onCancelTrip?: () => void;
+  /** Opción (a) Sin factura: abrir dialog Pasar a Con factura. */
+  onRegularizeSinCfdi?: () => void;
   /** F3b: deep-link a Ruta con intent plan_return. */
   onPlanReturn?: () => void;
   /** Description ya resuelta (F8/F9: blockers / create / borrador). */
@@ -143,6 +145,8 @@ function primaryLabel(
       return copy.declareFalseTrip;
     case "cancel_trip":
       return copy.cancelTrip;
+    case "regularize_sin_cfdi":
+      return copy.regularizeSinCfdi;
     case "plan_return":
       return copy.planReturn;
   }
@@ -173,6 +177,7 @@ function secondaryLabel(
   if (action.id === "register_note") return copy.registerNote;
   if (action.id === "declare_false_trip") return copy.declareFalseTrip;
   if (action.id === "cancel_trip") return copy.cancelTrip;
+  if (action.id === "regularize_sin_cfdi") return copy.regularizeSinCfdi;
   if (action.id === "plan_return") return copy.planReturn;
   return primaryLabel(
     { phase, primary: action, secondaries: [] },
@@ -222,6 +227,7 @@ function runAction(
     onRegisterNote?: () => void;
     onDeclareFalseTrip?: () => void;
     onCancelTrip?: () => void;
+    onRegularizeSinCfdi?: () => void;
     onPlanReturn?: () => void;
   },
 ): void {
@@ -255,6 +261,10 @@ function runAction(
   }
   if (action.id === "cancel_trip") {
     handlers.onCancelTrip?.();
+    return;
+  }
+  if (action.id === "regularize_sin_cfdi") {
+    handlers.onRegularizeSinCfdi?.();
     return;
   }
   if (action.id === "plan_return") {
@@ -392,6 +402,7 @@ export function TripNextStepBlock({
   onRegisterNote,
   onDeclareFalseTrip,
   onCancelTrip,
+  onRegularizeSinCfdi,
   onPlanReturn,
   description,
   operatePrimaryLabel,
@@ -411,11 +422,13 @@ export function TripNextStepBlock({
     description ??
     (primary.id === "assign_fleet"
       ? copy.descriptionAssignFleet
-      : primary.id === "declare_false_trip" || primary.id === "cancel_trip"
+      : primary.id === "declare_false_trip"
         ? copy.descriptionOriginOutcome
-        : primary.id === "plan_return"
-          ? copy.descriptionReturnReplan
-          : phaseDescription(phase));
+        : primary.id === "cancel_trip"
+          ? copy.descriptionOriginOutcomeSinCfdi
+          : primary.id === "plan_return"
+            ? copy.descriptionReturnReplan
+            : phaseDescription(phase));
   const handlers = {
     onNavigateTab,
     onInvoice,
@@ -423,6 +436,7 @@ export function TripNextStepBlock({
     onAssignFleet,
     onDeclareFalseTrip,
     onCancelTrip,
+    onRegularizeSinCfdi,
     onPlanReturn,
     onOpenDraft,
     onViewInvoices,

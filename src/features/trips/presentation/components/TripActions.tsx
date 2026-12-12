@@ -55,6 +55,7 @@ import {
 } from "../../application";
 import {
   TripStatus,
+  type CfdiEmissionIntent,
   type TripListItem,
   type Trip,
   type TripStatusType,
@@ -128,6 +129,17 @@ interface CommonProps {
   /** PD3: aviso en Cancelar si hay llegada y no hay carga entregada. */
   hasRealArrival?: boolean;
   hasDeliveredCargo?: boolean;
+  /**
+   * Elegibilidad de viaje en falso. Default true (Con factura / callers legacy).
+   * Si false o intent Sin factura → no mostrar «Ir a Seguimiento».
+   */
+  canDeclareFalseTrip?: boolean;
+  /** ADR-0096 — para copy alternativo del dialog Cancelar. */
+  cfdiEmissionIntent?: CfdiEmissionIntent | null;
+  /** Puede regularizar Sin→Con (`canRegularizeSinCfdiTrip` + permiso). */
+  canRegularizeSinCfdi?: boolean;
+  /** Abre dialog Pasar a Con factura (opción a). */
+  onRegularizeSinCfdi?: () => void;
   /** Precarga del sheet Clonar cuando no hay objeto `trip` (detalle). */
   scheduledDeparture?: Date;
   scheduledArrival?: Date | null;
@@ -183,6 +195,10 @@ export function TripActions(props: TripActionsProps) {
     onActionComplete,
     hasRealArrival = false,
     hasDeliveredCargo = false,
+    canDeclareFalseTrip = true,
+    cfdiEmissionIntent = null,
+    canRegularizeSinCfdi = false,
+    onRegularizeSinCfdi,
     scheduledDeparture,
     scheduledArrival,
     openCancelSignal = 0,
@@ -283,11 +299,24 @@ export function TripActions(props: TripActionsProps) {
   const validTransitions = VALID_TRANSITIONS[currentStatus] || [];
 
   const canCancelTrip = validTransitions.includes("cancel") && canUpdate;
-  const showFalseTripCancelHint =
+  const intentFromTrip =
+    props.trip && "cfdiEmissionIntent" in props.trip
+      ? props.trip.cfdiEmissionIntent
+      : null;
+  const resolvedIntent = cfdiEmissionIntent ?? intentFromTrip ?? null;
+  const isSinCfdi = resolvedIntent === "sin_cfdi_efectivo";
+  const patioCancelHintEligible =
     canCancelTrip &&
     currentStatus === TripStatus.IN_PROGRESS &&
     hasRealArrival &&
     !hasDeliveredCargo;
+  /** Con factura + elegible a falso: aviso ámbar → Seguimiento. */
+  const showFalseTripCancelHint =
+    patioCancelHintEligible && canDeclareFalseTrip && !isSinCfdi;
+  /**
+   * Sin factura: no hay falso en Seguimiento. Copy de pérdida + CTA regularizar.
+   */
+  const showSinCfdiCancelHint = patioCancelHintEligible && isSinCfdi;
   const canDeleteTrip = validTransitions.includes("delete") && canDelete;
   const canCloneTrip = canCreate;
 
@@ -402,6 +431,34 @@ export function TripActions(props: TripActionsProps) {
                 >
                   {tripsListCopy.dialog.falseTripInsteadCta}
                 </Link>
+              </AlertWithIcon>
+            ) : null}
+            {showSinCfdiCancelHint ? (
+              <AlertWithIcon
+                variant="warning"
+                title={tripsListCopy.dialog.sinCfdiCancelLossTitle}
+              >
+                <p>{tripsListCopy.dialog.sinCfdiCancelLossBody}</p>
+                {canRegularizeSinCfdi && onRegularizeSinCfdi ? (
+                  <button
+                    type="button"
+                    className="mt-2 inline-flex text-sm font-medium text-primary hover:underline"
+                    onClick={() => {
+                      setCancelDialog({ open: false, reason: "" });
+                      onRegularizeSinCfdi();
+                    }}
+                  >
+                    {tripsListCopy.dialog.sinCfdiCancelRegularizeCta}
+                  </button>
+                ) : canRegularizeSinCfdi ? (
+                  <Link
+                    to={`/trips/${id}?tab=billing&intent=regularize`}
+                    className="mt-2 inline-flex text-sm font-medium text-primary hover:underline"
+                    onClick={() => setCancelDialog({ open: false, reason: "" })}
+                  >
+                    {tripsListCopy.dialog.sinCfdiCancelRegularizeCta}
+                  </Link>
+                ) : null}
               </AlertWithIcon>
             ) : null}
             <div>

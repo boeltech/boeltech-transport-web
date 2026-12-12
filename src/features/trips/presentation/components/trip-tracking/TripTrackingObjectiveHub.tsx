@@ -280,6 +280,7 @@ export function TripTrackingObjectiveHub({
         canMutateCargo: canMutateCargoProp ?? canOperateTracking,
         originNoCargoPendingOutcome,
         returnReplanRequired,
+        cfdiEmissionIntent,
       }),
     [
       tripStatus,
@@ -289,6 +290,7 @@ export function TripTrackingObjectiveHub({
       canOperateTracking,
       originNoCargoPendingOutcome,
       returnReplanRequired,
+      cfdiEmissionIntent,
     ],
   );
 

@@ -94,6 +94,7 @@ export function TripPhaseOperateSheets({
         canMutateCargo,
         originNoCargoPendingOutcome,
         returnReplanRequired,
+        cfdiEmissionIntent,
       }).kind,
     [
       tripStatus,
@@ -102,6 +103,7 @@ export function TripPhaseOperateSheets({
       canMutateCargo,
       originNoCargoPendingOutcome,
       returnReplanRequired,
+      cfdiEmissionIntent,
     ],
   );
 

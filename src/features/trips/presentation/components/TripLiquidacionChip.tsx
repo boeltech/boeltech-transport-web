@@ -2,7 +2,7 @@
  * Factura del viaje: badge de solo lectura y, si el gobierno lo permite,
  * diálogo con motivo para pasar a Sin factura o regularizar.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -94,6 +94,11 @@ interface TripLiquidacionChipProps {
   layout?: TripLiquidacionChipLayout;
   /** En panel Cobro: aviso de freeze aunque el actor no pueda regularizar. */
   showCashFreeze?: boolean;
+  /**
+   * Opción (a): cuando el nonce cambia, abre dialog Pasar a Con factura
+   * (Qué sigue / dialog Cancelar).
+   */
+  openRegularizeSignal?: number;
 }
 
 export function TripLiquidacionChip({
@@ -102,6 +107,7 @@ export function TripLiquidacionChip({
   actions = null,
   layout = "strip",
   showCashFreeze = false,
+  openRegularizeSignal = 0,
 }: TripLiquidacionChipProps) {
   const intent = trip.cfdiEmissionIntent ?? "emitir_cfdi";
   const isSinFactura = intent === "sin_cfdi_efectivo";
@@ -117,6 +123,14 @@ export function TripLiquidacionChip({
     form.reset({ reason: "" });
     setDialog(mode);
   }
+
+  useEffect(() => {
+    if (!openRegularizeSignal) return;
+    if (governance?.canRegularize !== true) return;
+    openDialog("regularize");
+    // Solo reacciona al nonce; openDialog es estable en intención.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- signal-driven open
+  }, [openRegularizeSignal, governance?.canRegularize]);
 
   async function submitReason(values: ReasonForm) {
     if (!actions || !dialog || dialog === "approve") return;

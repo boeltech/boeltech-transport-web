@@ -290,6 +290,15 @@ export const tripsListCopy = {
     falseTripInsteadBody:
       "Declara viaje en falso en Seguimiento. Cancelar deja el viaje como pérdida y no se factura.",
     falseTripInsteadCta: "Ir a Seguimiento",
+    /**
+     * Sin factura (opción a): no hay falso en Seguimiento; cancelar = pérdida.
+     * Si cobran el vacío → regularizar a Con factura y luego declarar falso.
+     */
+    sinCfdiCancelLossTitle:
+      "Cancelar deja el viaje como pérdida y no se factura.",
+    sinCfdiCancelLossBody:
+      "Si vas a cobrar el vacío, pasa a Con factura y luego declara viaje en falso. No uses Cancelar para cobrar.",
+    sinCfdiCancelRegularizeCta: "Pasar a Con factura",
   },
 
   entityLabelPlural: "viajes",

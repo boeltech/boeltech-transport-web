@@ -1,4 +1,9 @@
-import type { TripCargo, TripStatusType, TripStop } from "@features/trips/domain";
+import type {
+  CfdiEmissionIntent,
+  TripCargo,
+  TripStatusType,
+  TripStop,
+} from "@features/trips/domain";
 import { CargoStatus, TripStatus } from "@features/trips/domain";
 import { getCargoBlockAtStop } from "../../utils/trackingCargoGating";
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
@@ -53,6 +58,8 @@ export type ResolveTrackingPrimaryActionOptions = {
   originNoCargoPendingOutcome?: boolean;
   /** GET aditivo — bloquea cierre hasta replan de retorno. */
   returnReplanRequired?: boolean;
+  /** ADR-0096 — copy de desenlace sin «viaje en falso» bajo Sin factura. */
+  cfdiEmissionIntent?: CfdiEmissionIntent | null;
 };
 
 function resolvePlanReturnPrimaryAction(
@@ -123,10 +130,13 @@ export function resolveTrackingPrimaryAction(
   }
 
   if (originNoCargoPendingOutcome) {
+    const sinCfdi = options?.cfdiEmissionIntent === "sin_cfdi_efectivo";
     return {
       kind: "origin_outcome",
       title: trackingCopy.hint.originNoCargoOutcomeTitle,
-      transitionText: trackingCopy.hint.originNoCargoOutcomeBody,
+      transitionText: sinCfdi
+        ? trackingCopy.hint.originNoCargoOutcomeBodySinCfdi
+        : trackingCopy.hint.originNoCargoOutcomeBody,
     };
   }
 

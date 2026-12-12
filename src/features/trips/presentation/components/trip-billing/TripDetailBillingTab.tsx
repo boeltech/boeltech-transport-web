@@ -40,6 +40,8 @@ export interface TripDetailBillingTabProps {
   onOpenRevenueSplit?: () => void;
   onOpenHistory?: () => void;
   onCorrectStop?: (stopId: string) => void;
+  /** Opción (a): abre dialog Pasar a Con factura en el panel Sin factura. */
+  openRegularizeSignal?: number;
 }
 
 export function TripDetailBillingTab({
@@ -49,6 +51,7 @@ export function TripDetailBillingTab({
   onOpenRevenueSplit,
   onOpenHistory,
   onCorrectStop,
+  openRegularizeSignal = 0,
 }: TripDetailBillingTabProps) {
   const isSinCfdi = trip.cfdiEmissionIntent === "sin_cfdi_efectivo";
   const isTraslado = trip.cfdiDocumentIntent === "traslado";
@@ -96,7 +99,12 @@ export function TripDetailBillingTab({
       : trip.invoicing.invoiceId;
 
   if (isSinCfdi) {
-    return <TripSinCfdiCobroPanel trip={trip} />;
+    return (
+      <TripSinCfdiCobroPanel
+        trip={trip}
+        openRegularizeSignal={openRegularizeSignal}
+      />
+    );
   }
 
   // FJ-8: traslado no monta gobierno «Factura del viaje».

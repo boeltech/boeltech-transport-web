@@ -367,6 +367,43 @@ describe("resolveTripNextStepActions", () => {
     ]);
   });
 
+  it("F3b origen sin carga Sin factura: primaria cancelar; nunca declare_false_trip", () => {
+    const plan = resolveTripNextStepActions({
+      status: TripStatus.IN_PROGRESS,
+      routeReady: true,
+      cargoReady: true,
+      canUpdateTrip: true,
+      canInvoice: false,
+      originNoCargoPendingOutcome: true,
+      canDeclareFalseTrip: false,
+      canRegularizeSinCfdiTrip: false,
+    });
+    expect(plan?.primary).toEqual({ id: "cancel_trip" });
+    expect(plan?.secondaries.map((s) => s.id)).toEqual(["register_note"]);
+    expect(plan?.secondaries.map((s) => s.id)).not.toContain(
+      "declare_false_trip",
+    );
+  });
+
+  it("F3b origen sin carga Sin factura regularizable: secundaria regularize_sin_cfdi", () => {
+    const plan = resolveTripNextStepActions({
+      status: TripStatus.IN_PROGRESS,
+      routeReady: true,
+      cargoReady: true,
+      canUpdateTrip: true,
+      canInvoice: false,
+      originNoCargoPendingOutcome: true,
+      canDeclareFalseTrip: false,
+      canRegularizeSinCfdiTrip: true,
+    });
+    expect(plan?.primary).toEqual({ id: "cancel_trip" });
+    expect(plan?.secondaries.map((s) => s.id)).toEqual([
+      "regularize_sin_cfdi",
+      "register_note",
+    ]);
+    expect(plan?.primary.id).not.toBe("declare_false_trip");
+  });
+
   it("F3b retorno pendiente: primaria plan_return", () => {
     const plan = resolveTripNextStepActions({
       status: TripStatus.IN_PROGRESS,

@@ -440,6 +440,8 @@ export const trackingCopy = {
     originNoCargoOutcomeTitle: "Sin mercancía en origen",
     originNoCargoOutcomeBody:
       "Elige: cobrar el desplazamiento (viaje en falso) o cancelar el viaje.",
+    originNoCargoOutcomeBodySinCfdi:
+      "Cancelar deja el viaje como pérdida. Si vas a cobrar el vacío, pasa a Con factura y luego declara viaje en falso.",
     /** F3b CA-08 — blocker de cierre con retorno pendiente. */
     planReturnBlockedClose: "Planea el retorno antes de cerrar",
     objectiveGuide: "La siguiente operación y el botón para registrarla.",

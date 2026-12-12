@@ -182,6 +182,8 @@ describe("TripActions", () => {
             tripCode="TR-001"
             status={TripStatus.IN_PROGRESS}
             hasRealArrival
+            canDeclareFalseTrip
+            cfdiEmissionIntent="emitir_cfdi"
           />
         </TooltipProvider>
       </MemoryRouter>,
@@ -199,6 +201,53 @@ describe("TripActions", () => {
     expect(
       screen.getByRole("button", { name: tripsListCopy.dialog.cancelBack }),
     ).toBeInTheDocument();
+  });
+
+  it("Sin factura: cancel dialog shows loss copy, not Ir a Seguimiento", async () => {
+    const user = userEvent.setup();
+    const onRegularize = vi.fn();
+    render(
+      <MemoryRouter>
+        <TooltipProvider delayDuration={0}>
+          <TripActions
+            variant="detailMenu"
+            tripId="trip-1"
+            tripCode="TR-001"
+            status={TripStatus.IN_PROGRESS}
+            hasRealArrival
+            canDeclareFalseTrip={false}
+            cfdiEmissionIntent="sin_cfdi_efectivo"
+            canRegularizeSinCfdi
+            onRegularizeSinCfdi={onRegularize}
+          />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+
+    await openMoreMenu(user);
+    await user.click(screen.getByRole("menuitem", { name: /Cancelar viaje/i }));
+
+    expect(
+      screen.queryByText(tripsListCopy.dialog.falseTripInsteadTitle),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", {
+        name: tripsListCopy.dialog.falseTripInsteadCta,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(tripsListCopy.dialog.sinCfdiCancelLossTitle),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(tripsListCopy.dialog.sinCfdiCancelLossBody),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: tripsListCopy.dialog.sinCfdiCancelRegularizeCta,
+      }),
+    );
+    expect(onRegularize).toHaveBeenCalledTimes(1);
   });
 
   it("does not show Confirmar reserva in the table dropdown even with onSchedule", async () => {

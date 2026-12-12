@@ -63,6 +63,7 @@ import {
   formatDuration,
 } from "@features/trips";
 import { useInvoice } from "@features/invoicing/application";
+import { canRegularizeSinCfdiTrip } from "@boeltech/cfdi-domain";
 
 // ── Domain Types ───────────────────────────────────────────────────────────
 import {
@@ -251,6 +252,7 @@ export function TripDetailPage() {
   const canCreateInvoices = hasPermission("invoices", "create");
   /** Q-R3 — casilla tarifa del Sheet Planear retorno. */
   const canReadFinance = hasPermission("finance", "read");
+  const canUpdateSettlement = hasPermission("trips_settlement", "update");
   const canSubstituteFiscal = canShowFiscalSubstituteCta({
     canAdminManagerFiscal:
       role === ROLES.ADMIN || role === ROLES.MANAGER,
@@ -481,6 +483,8 @@ export function TripDetailPage() {
   const [phaseOperateOpen, setPhaseOperateOpen] = useState(false);
   /** F3b: abre dialog Cancelar viaje de TripActions desde Qué sigue. */
   const [openCancelSignal, setOpenCancelSignal] = useState(0);
+  /** Opción (a): abre dialog Pasar a Con factura (LiquidacionChip). */
+  const [openRegularizeSignal, setOpenRegularizeSignal] = useState(0);
   /** F3d-4: Nota desde Qué sigue (chrome), sin montar el tab Seguimiento. */
   const [chromeNoteSheetOpen, setChromeNoteSheetOpen] = useState(false);
   /** F4b — Sheet Planear retorno (Seguimiento; no deep-link a Ruta). */
@@ -641,6 +645,22 @@ export function TripDetailPage() {
     );
   }, [trip, displayStatus, orderedStops, cargos]);
 
+  const canRegularizeSinCfdiEligible = useMemo(() => {
+    if (!trip || trip.cfdiEmissionIntent !== "sin_cfdi_efectivo") return false;
+    if (!canUpdateSettlement) return false;
+    const profile = trip.client?.cfdiReceptorProfile;
+    if (!profile) return false;
+    const result = canRegularizeSinCfdiTrip({
+      status: displayStatus ?? trip.status,
+      currentIntent: trip.cfdiEmissionIntent,
+      nextIntent: "emitir_cfdi",
+      clientProfile: profile,
+      allowCompleted: false,
+      hasOperationalCashCollected: hasOperationalCashCollected(trip),
+    });
+    return result.ok;
+  }, [trip, displayStatus, canUpdateSettlement]);
+
   const nextStepPlan = useMemo(() => {
     if (!trip || isLeanTripPortal || !tripReadiness) return null;
     const routeReady = tripReadiness.items.some(
@@ -665,6 +685,7 @@ export function TripDetailPage() {
       originNoCargoPendingOutcome: trip.originNoCargoPendingOutcome,
       returnReplanRequired: trip.returnReplanRequired,
       canDeclareFalseTrip: declareFalseTripEligible,
+      canRegularizeSinCfdiTrip: canRegularizeSinCfdiEligible,
     });
   }, [
     trip,
@@ -676,6 +697,7 @@ export function TripDetailPage() {
     resolvedActiveTab,
     linkedDraftInvoiceIds,
     declareFalseTripEligible,
+    canRegularizeSinCfdiEligible,
   ]);
 
   const tripAlerts = useMemo(() => {
@@ -1391,6 +1413,18 @@ export function TripDetailPage() {
     setOpenCancelSignal((n) => n + 1);
   };
 
+  const handleRegularizeSinCfdi = () => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("tab", "billing");
+        return next;
+      },
+      { replace: true },
+    );
+    setOpenRegularizeSignal((n) => n + 1);
+  };
+
   const handlePlanReturn = () => {
     setSearchParams(
       (prev) => {
@@ -1450,6 +1484,7 @@ export function TripDetailPage() {
           canMutateCargo: canUpdateTrip,
           originNoCargoPendingOutcome: trip?.originNoCargoPendingOutcome,
           returnReplanRequired: trip?.returnReplanRequired,
+          cfdiEmissionIntent: trip?.cfdiEmissionIntent,
         },
       )
     : null;
@@ -1591,6 +1626,7 @@ export function TripDetailPage() {
       onRegisterNote={handleNextStepRegisterNote}
       onDeclareFalseTrip={handleNextStepDeclareFalseTrip}
       onCancelTrip={handleNextStepCancelTrip}
+      onRegularizeSinCfdi={handleRegularizeSinCfdi}
       onPlanReturn={handlePlanReturn}
       readinessStatus={
         resolvedDisplayStatus === TripStatus.DRAFT ||
@@ -1827,6 +1863,10 @@ export function TripDetailPage() {
                   hasDeliveredCargo={cargos.some(
                     (cargo) => cargo.status === CargoStatus.DELIVERED,
                   )}
+                  canDeclareFalseTrip={declareFalseTripEligible}
+                  cfdiEmissionIntent={trip.cfdiEmissionIntent}
+                  canRegularizeSinCfdi={canRegularizeSinCfdiEligible}
+                  onRegularizeSinCfdi={handleRegularizeSinCfdi}
                   openCancelSignal={openCancelSignal}
                   revenueSplitMenuItem={revenueSplitMenuItem}
                   onActionComplete={(updated) => {
@@ -2077,6 +2117,7 @@ export function TripDetailPage() {
                         onOpenRevenueSplit={() =>
                           setRevenueSplitSheetOpen(true)
                         }
+                        openRegularizeSignal={openRegularizeSignal}
                       />
                     </Suspense>
                   ),

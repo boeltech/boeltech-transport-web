@@ -212,6 +212,37 @@ describe("trackingNextAction", () => {
     );
     expect(action.kind).toBe("origin_outcome");
     expect(action.title).toBe(trackingCopy.hint.originNoCargoOutcomeTitle);
+    expect(action.transitionText).toBe(
+      trackingCopy.hint.originNoCargoOutcomeBody,
+    );
+  });
+
+  it("F3b: origin_outcome Sin factura no manda a viaje en falso", () => {
+    const action = resolveTrackingPrimaryAction(
+      TripStatus.IN_PROGRESS,
+      [
+        {
+          ...origin,
+          actualArrival: new Date("2026-01-01T09:00:00Z"),
+          status: "in_progress",
+        },
+        waypoint,
+        destination,
+      ],
+      [],
+      {
+        originNoCargoPendingOutcome: true,
+        cfdiEmissionIntent: "sin_cfdi_efectivo",
+      },
+    );
+    expect(action.kind).toBe("origin_outcome");
+    expect(action.transitionText).toBe(
+      trackingCopy.hint.originNoCargoOutcomeBodySinCfdi,
+    );
+    expect(action.transitionText).not.toBe(
+      trackingCopy.hint.originNoCargoOutcomeBody,
+    );
+    expect(action.transitionText).toMatch(/Con factura/i);
   });
 
   it("F3b: return_replan bloquea cierre con plan_return", () => {
