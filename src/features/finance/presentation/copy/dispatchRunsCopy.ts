@@ -242,7 +242,7 @@ export const dispatchRunsCopy = {
           "Se procesa en segundo plano: el resultado queda en Enviados y lo que falle vuelve a Por enviar.",
         ] as const,
         resend: [
-          "Estos documentos ya se enviaron antes. Reenviar puede duplicar el correo y genera un enlace nuevo; no regenera PDF ni XML.",
+          "Estos documentos ya se enviaron antes. Reenviar puede duplicar el correo y genera un enlace nuevo; el enlace anterior de este mismo paquete deja de funcionar. No regenera PDF ni XML.",
           "Los archivos se descargan desde el correo (enlace), no van adjuntos.",
           "Se procesa en segundo plano: el resultado queda en Enviados y lo que falle vuelve a Por enviar.",
         ] as const,
@@ -256,7 +256,7 @@ export const dispatchRunsCopy = {
           "Se procesa en segundo plano: el resultado queda en Enviados y lo que falle vuelve a Por enviar.",
       },
       resendWarning:
-        "Estos documentos ya se enviaron antes. Reenviar puede duplicar el correo en la bandeja del cliente y genera un enlace nuevo. No se regenera el PDF ni el XML.",
+        "Estos documentos ya se enviaron antes. Reenviar puede duplicar el correo en la bandeja del cliente y genera un enlace nuevo; el enlace anterior de este mismo paquete deja de funcionar. No se regenera el PDF ni el XML.",
       /** P12 — hint único (sin umbral >4). */
       linkHint:
         "Los archivos se descargan desde el correo (enlace), no van adjuntos.",
@@ -751,7 +751,7 @@ export const dispatchRunsCopy = {
       riskNote:
         "No se regeneran el PDF ni el XML. Solo se reenvía el correo con los archivos ya generados. Por defecto estos documentos se omiten del envío normal.",
       emailNote:
-        "Se reenviará un correo por cliente solo con los documentos que marcaste y un enlace nuevo para descargar PDF y XML en un ZIP. No se regeneran los archivos.",
+        "Se reenviará un correo por cliente solo con los documentos que marcaste y un enlace nuevo para descargar PDF y XML en un ZIP. El enlace anterior de este mismo paquete deja de funcionar; un envío con otros documentos no afecta ese enlace. No se regeneran los archivos.",
       summaryClients: (n: number) =>
         n === 1 ? "1 cliente" : `${n} clientes`,
       summaryInvoices: (n: number) =>

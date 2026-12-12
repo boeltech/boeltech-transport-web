@@ -406,7 +406,7 @@ export const invoicingCopy = {
       description:
         "Se enviará un correo con la lista de facturas y un enlace para descargar PDF y XML en un ZIP. No se vuelve a timbrar ni se regeneran los archivos. El envío se procesa en segundo plano.",
       resendWarning:
-        "Esta factura ya se envió antes. Reenviar puede duplicar el correo en la bandeja del cliente y genera un enlace nuevo. No se regenera el PDF ni el XML y no se vuelve a timbrar.",
+        "Esta factura ya se envió antes. Reenviar puede duplicar el correo en la bandeja del cliente y genera un enlace nuevo; el enlace anterior de esta misma factura deja de funcionar. No se regenera el PDF ni el XML y no se vuelve a timbrar.",
       recipientsHeading: "Destinatarios",
       recipientsHint:
         "Correo de facturación y contactos que reciben facturas. Por defecto van todos marcados.",
@@ -441,7 +441,7 @@ export const invoicingCopy = {
       description:
         "Se enviará un correo con el comprobante de pago (REP) y un enlace para descargar PDF y XML en un ZIP. No se vuelve a timbrar ni se regeneran los archivos. El envío se procesa en segundo plano.",
       resendWarning:
-        "Este comprobante de pago (REP) ya se envió antes. Reenviar puede duplicar el correo en la bandeja del cliente y genera un enlace nuevo. No se regenera el PDF ni el XML y no se vuelve a timbrar.",
+        "Este comprobante de pago (REP) ya se envió antes. Reenviar puede duplicar el correo en la bandeja del cliente y genera un enlace nuevo; el enlace anterior de este mismo comprobante deja de funcionar. No se regenera el PDF ni el XML y no se vuelve a timbrar.",
       recipientsHeading: "Destinatarios",
       recipientsHint:
         "Correo de facturación y contactos que reciben facturas. Por defecto van todos marcados.",

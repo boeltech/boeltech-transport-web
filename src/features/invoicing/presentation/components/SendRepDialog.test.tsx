@@ -83,6 +83,11 @@ describe("SendRepDialog", () => {
 
     expect(screen.getByText(copy.titleResend)).toBeInTheDocument();
     expect(screen.getByText(copy.resendWarning)).toBeInTheDocument();
+    // D1′ — mismo comprobante invalida el enlace anterior; no «cualquier correo».
+    expect(copy.resendWarning).toMatch(
+      /enlace anterior de este mismo comprobante deja de funcionar/i,
+    );
+    expect(copy.resendWarning).not.toMatch(/cualquier (nuevo )?correo/i);
     expect(
       screen.getByRole("button", { name: copy.submitResend }),
     ).toBeInTheDocument();

@@ -73,6 +73,13 @@ describe("SendInvoiceDialog", () => {
     expect(
       screen.getByText(invoicingCopy.send.dialog.resendWarning),
     ).toBeInTheDocument();
+    // D1′ — mismo documento invalida el enlace anterior; no «cualquier correo».
+    expect(invoicingCopy.send.dialog.resendWarning).toMatch(
+      /enlace anterior de esta misma factura deja de funcionar/i,
+    );
+    expect(invoicingCopy.send.dialog.resendWarning).not.toMatch(
+      /cualquier (nuevo )?correo/i,
+    );
     expect(
       screen.getByRole("button", {
         name: invoicingCopy.send.dialog.submitResend,

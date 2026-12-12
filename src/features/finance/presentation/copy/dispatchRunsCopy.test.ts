@@ -152,6 +152,25 @@ describe("dispatchRunsCopy glossary", () => {
     expect(dispatchRunsCopy.detail.resendConfirm.emailNote).not.toMatch(
       /adjunto/i,
     );
+    // D1′ — reenvío del mismo paquete invalida el enlace anterior; otros docs no.
+    expect(dispatchRunsCopy.detail.resendConfirm.emailNote).toMatch(
+      /enlace anterior de este mismo paquete deja de funcionar/i,
+    );
+    expect(dispatchRunsCopy.detail.resendConfirm.emailNote).toMatch(
+      /otros documentos no afecta/i,
+    );
+    expect(dispatchRunsCopy.detail.resendConfirm.emailNote).not.toMatch(
+      /cualquier (nuevo )?correo/i,
+    );
+    expect(dispatchRunsCopy.workbench.confirmSheet.combinedNotice.resend[0]).toMatch(
+      /enlace anterior de este mismo paquete deja de funcionar/i,
+    );
+    expect(dispatchRunsCopy.workbench.confirmSheet.combinedNotice.resend[0]).not.toMatch(
+      /cualquier (nuevo )?correo/i,
+    );
+    expect(dispatchRunsCopy.workbench.confirmSheet.resendWarning).toMatch(
+      /enlace anterior de este mismo paquete deja de funcionar/i,
+    );
     expect(dispatchRunsCopy.tab.createDialog.alreadyOpen.title).toBe(
       "Ya hay una lista de este corte",
     );
