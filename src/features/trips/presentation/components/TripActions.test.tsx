@@ -10,6 +10,7 @@ import { TripActions } from "./TripActions";
 
 const mockHasPermission = vi.fn();
 const mockNavigate = vi.fn();
+const mockCancelMutate = vi.fn();
 let deleteOnSuccess: (() => void) | undefined;
 
 vi.mock("react-router-dom", async () => {
@@ -40,7 +41,7 @@ vi.mock("@shared/hooks", async () => {
 });
 
 vi.mock("@features/trips/application", () => ({
-  useCancelTrip: () => ({ mutate: vi.fn(), isPending: false }),
+  useCancelTrip: () => ({ mutate: mockCancelMutate, isPending: false }),
   useDeleteTrip: (options?: { onSuccess?: () => void }) => {
     deleteOnSuccess = options?.onSuccess;
     return {
@@ -64,6 +65,7 @@ describe("TripActions", () => {
     mockHasPermission.mockReturnValue(true);
     deleteOnSuccess = undefined;
     mockNavigate.mockReset();
+    mockCancelMutate.mockReset();
   });
 
   it("does not show Confirmar reserva or Edición completa in the Más menu", async () => {
@@ -375,5 +377,128 @@ describe("TripActions", () => {
     await user.click(screen.getByRole("button", { name: /^Confirmar$/i }));
 
     expect(mockNavigate).toHaveBeenCalledWith("/trips");
+  });
+
+  describe("W1 — openCancelSignal / tripId reset", () => {
+    it("openCancelSignal>0 + cancelable → abre dialog Cancelar viaje", () => {
+      render(
+        <MemoryRouter>
+          <TooltipProvider delayDuration={0}>
+            <TripActions
+              variant="detailMenu"
+              tripId="trip-1"
+              tripCode="TR-001"
+              status={TripStatus.DRAFT}
+              openCancelSignal={1}
+            />
+          </TooltipProvider>
+        </MemoryRouter>,
+      );
+
+      expect(
+        screen.getByRole("heading", { name: /Cancelar viaje/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("signal>0 + cambio tripId → dialog cerrado (sin mutar cancel)", () => {
+      const { rerender } = render(
+        <MemoryRouter>
+          <TooltipProvider delayDuration={0}>
+            <TripActions
+              variant="detailMenu"
+              tripId="trip-origen"
+              tripCode="TR-ORIG"
+              status={TripStatus.IN_PROGRESS}
+              openCancelSignal={1}
+            />
+          </TooltipProvider>
+        </MemoryRouter>,
+      );
+
+      expect(
+        screen.getByRole("heading", { name: /Cancelar viaje/i }),
+      ).toBeInTheDocument();
+
+      // Simula clon: padre resetea nonce a 0 y cambia id (misma instancia o key).
+      rerender(
+        <MemoryRouter>
+          <TooltipProvider delayDuration={0}>
+            <TripActions
+              variant="detailMenu"
+              tripId="trip-clon"
+              tripCode="TR-CLON"
+              status={TripStatus.DRAFT}
+              openCancelSignal={0}
+            />
+          </TooltipProvider>
+        </MemoryRouter>,
+      );
+
+      expect(
+        screen.queryByRole("heading", { name: /Cancelar viaje/i }),
+      ).not.toBeInTheDocument();
+      expect(mockCancelMutate).not.toHaveBeenCalled();
+    });
+
+    it("signal>0 + no cancelable → no abre dialog", () => {
+      render(
+        <MemoryRouter>
+          <TooltipProvider delayDuration={0}>
+            <TripActions
+              variant="detailMenu"
+              tripId="trip-1"
+              tripCode="TR-001"
+              status={TripStatus.COMPLETED}
+              openCancelSignal={1}
+            />
+          </TooltipProvider>
+        </MemoryRouter>,
+      );
+
+      expect(
+        screen.queryByRole("heading", { name: /Cancelar viaje/i }),
+      ).not.toBeInTheDocument();
+      expect(mockCancelMutate).not.toHaveBeenCalled();
+    });
+
+    it("nonce stale + paso a draft cancelable (clon) no reabre Cancelar", () => {
+      const { rerender } = render(
+        <MemoryRouter>
+          <TooltipProvider delayDuration={0}>
+            <TripActions
+              variant="detailMenu"
+              tripId="trip-origen"
+              tripCode="TR-ORIG"
+              status={TripStatus.CANCELLED}
+              openCancelSignal={1}
+            />
+          </TooltipProvider>
+        </MemoryRouter>,
+      );
+
+      expect(
+        screen.queryByRole("heading", { name: /Cancelar viaje/i }),
+      ).not.toBeInTheDocument();
+
+      // Clon draft con mismo nonce stale (padre debería poner 0; defensa local).
+      rerender(
+        <MemoryRouter>
+          <TooltipProvider delayDuration={0}>
+            <TripActions
+              variant="detailMenu"
+              tripId="trip-clon"
+              tripCode="TR-CLON"
+              status={TripStatus.DRAFT}
+              openCancelSignal={1}
+            />
+          </TooltipProvider>
+        </MemoryRouter>,
+      );
+
+      expect(
+        screen.queryByRole("heading", { name: /Cancelar viaje/i }),
+      ).not.toBeInTheDocument();
+      expect(mockCancelMutate).not.toHaveBeenCalled();
+    });
   });
 });

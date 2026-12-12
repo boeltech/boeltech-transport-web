@@ -12,7 +12,13 @@
  * Clean Architecture: Page compone componentes de Presentation + hooks de Application
  */
 
-import { Suspense, useEffect, useMemo, useState, type ReactElement } from "react";
+import {
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+} from "react";
 import {
   Link,
   useLocation,
@@ -492,6 +498,25 @@ export function TripDetailPage() {
   /** D44 — edición local en tab Ruta (drafts / sheet parada) o Sheet de carga. */
   const [routeEditing, setRouteEditing] = useState(false);
   const [cargoEditing, setCargoEditing] = useState(false);
+  /**
+   * W1: misma instancia de página al clonar/cambiar `:id`. Reset síncrono en
+   * render (no effect) para que hijos con `key={tripId}` no monten con nonce>0.
+   */
+  const [signalsTripId, setSignalsTripId] = useState(tripId);
+  if (tripId !== signalsTripId) {
+    setSignalsTripId(tripId);
+    setOpenCancelSignal(0);
+    setOpenRegularizeSignal(0);
+    setPostCancelFiscal(null);
+    setRevenueSplitSheetOpen(false);
+    setInvoiceScopeSheetOpen(false);
+    setLinkedDraftsSheetOpen(false);
+    setPhaseOperateOpen(false);
+    setChromeNoteSheetOpen(false);
+    setPlanReturnSheetOpen(false);
+    setRouteEditing(false);
+    setCargoEditing(false);
+  }
   useEffect(() => {
     const id = window.setInterval(() => {
       setComparisonNowMs(Date.now());
@@ -1855,6 +1880,7 @@ export function TripDetailPage() {
                   />
                 )}
                 <TripActions
+                  key={trip.id}
                   variant="detailMenu"
                   tripId={trip.id}
                   tripCode={trip.tripCode}

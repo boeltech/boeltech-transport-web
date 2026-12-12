@@ -124,11 +124,18 @@ export function TripLiquidacionChip({
     setDialog(mode);
   }
 
+  /** W1: al cambiar de viaje, no reabrir dialog/sheet de regularize stale. */
+  useEffect(() => {
+    setDialog(null);
+    setHistoryOpen(false);
+    form.reset({ reason: "" });
+  }, [trip.id, form]);
+
   useEffect(() => {
     if (!openRegularizeSignal) return;
     if (governance?.canRegularize !== true) return;
     openDialog("regularize");
-    // Solo reacciona al nonce; openDialog es estable en intención.
+    // Nonce + gobierno listo; trip.id se resetea aparte (W1) y el padre pone nonce=0.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- signal-driven open
   }, [openRegularizeSignal, governance?.canRegularize]);
 

@@ -242,11 +242,6 @@ export function TripActions(props: TripActionsProps) {
 
   const [cloneSheetOpen, setCloneSheetOpen] = useState(false);
 
-  useEffect(() => {
-    if (!openCancelSignal) return;
-    setCancelDialog({ open: true, reason: "" });
-  }, [openCancelSignal]);
-
   // ---------------------------------------------------------------------------
   // MUTATIONS (variant "buttons" y "detailMenu")
   // ---------------------------------------------------------------------------
@@ -299,6 +294,30 @@ export function TripActions(props: TripActionsProps) {
   const validTransitions = VALID_TRANSITIONS[currentStatus] || [];
 
   const canCancelTrip = validTransitions.includes("cancel") && canUpdate;
+
+  /** W1: al cambiar de viaje, no arrastrar dialogs/sheets del anterior. */
+  useEffect(() => {
+    setCancelDialog({ open: false, reason: "" });
+    setConfirmDialog({
+      open: false,
+      action: null,
+      title: "",
+      description: "",
+    });
+    setCloneSheetOpen(false);
+  }, [id]);
+
+  /**
+   * W1: solo un bump del nonce abre Cancelar (y solo si cancelable).
+   * No listar `canCancelTrip` como dep: si el viaje pasa a cancelable con
+   * nonce stale (p. ej. clon draft), no debe reabrir el dialog.
+   */
+  useEffect(() => {
+    if (!openCancelSignal) return;
+    if (!canCancelTrip) return;
+    setCancelDialog({ open: true, reason: "" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- signal-driven open
+  }, [openCancelSignal]);
   const intentFromTrip =
     props.trip && "cfdiEmissionIntent" in props.trip
       ? props.trip.cfdiEmissionIntent

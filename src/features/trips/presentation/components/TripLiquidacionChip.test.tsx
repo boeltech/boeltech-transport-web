@@ -10,6 +10,17 @@ import {
   type TripLiquidacionGovernance,
 } from "./TripLiquidacionChip";
 
+const regularizeGovernance = (): TripLiquidacionGovernance => ({
+  canOpenSinCfdi: false,
+  changeKind: "apply",
+  canRegularize: true,
+  regularizeCashLocked: false,
+  openRequest: null,
+  canApprove: false,
+  canCancel: false,
+  approvalsHref: null,
+});
+
 function makeOpenRequest(
   overrides: Partial<TripSettlementException> = {},
 ): TripSettlementException {
@@ -391,5 +402,77 @@ describe("TripLiquidacionChip — Sheet Historial (F1 Conform)", () => {
     expect(
       screen.queryByRole("link", { name: g.approvalsLink }),
     ).not.toBeInTheDocument();
+  });
+
+  describe("W1 — openRegularizeSignal / tripId reset", () => {
+    it("openRegularizeSignal>0 + canRegularize → abre dialog", () => {
+      const g = cfdiEmissionIntentCopy.governance;
+      render(
+        <MemoryRouter>
+          <TripLiquidacionChip
+            trip={makeTrip({ cfdiEmissionIntent: "sin_cfdi_efectivo" })}
+            governance={regularizeGovernance()}
+            openRegularizeSignal={1}
+          />
+        </MemoryRouter>,
+      );
+      expect(
+        screen.getByRole("heading", { name: g.dialogTitleRegularize }),
+      ).toBeInTheDocument();
+    });
+
+    it("signal>0 + cambio trip.id → dialog cerrado", () => {
+      const g = cfdiEmissionIntentCopy.governance;
+      const { rerender } = render(
+        <MemoryRouter>
+          <TripLiquidacionChip
+            trip={makeTrip({
+              id: "trip-origen",
+              cfdiEmissionIntent: "sin_cfdi_efectivo",
+            })}
+            governance={regularizeGovernance()}
+            openRegularizeSignal={1}
+          />
+        </MemoryRouter>,
+      );
+      expect(
+        screen.getByRole("heading", { name: g.dialogTitleRegularize }),
+      ).toBeInTheDocument();
+
+      rerender(
+        <MemoryRouter>
+          <TripLiquidacionChip
+            trip={makeTrip({
+              id: "trip-clon",
+              cfdiEmissionIntent: "sin_cfdi_efectivo",
+            })}
+            governance={regularizeGovernance()}
+            openRegularizeSignal={0}
+          />
+        </MemoryRouter>,
+      );
+      expect(
+        screen.queryByRole("heading", { name: g.dialogTitleRegularize }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("signal>0 + !canRegularize → no abre", () => {
+      const g = cfdiEmissionIntentCopy.governance;
+      render(
+        <MemoryRouter>
+          <TripLiquidacionChip
+            trip={makeTrip({ cfdiEmissionIntent: "sin_cfdi_efectivo" })}
+            governance={{
+              ...regularizeGovernance(),
+              canRegularize: false,
+            }}
+            openRegularizeSignal={1}
+          />
+        </MemoryRouter>,
+      );
+      expect(
+        screen.queryByRole("heading", { name: g.dialogTitleRegularize }),
+      ).not.toBeInTheDocument();
+    });
   });
 });
