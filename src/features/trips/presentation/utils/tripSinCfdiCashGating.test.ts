@@ -29,6 +29,15 @@ describe("canShowSinCfdiRegisterCashCta", () => {
     ).toBe(false);
   });
 
+  it("L-4: oculta CTA en draft + Sin factura", () => {
+    expect(
+      canShowSinCfdiRegisterCashCta({
+        cfdiEmissionIntent: "sin_cfdi_efectivo",
+        status: TripStatus.DRAFT,
+      }),
+    ).toBe(false);
+  });
+
   it("no muestra CTA en Con factura (cualquier status)", () => {
     expect(
       canShowSinCfdiRegisterCashCta({
