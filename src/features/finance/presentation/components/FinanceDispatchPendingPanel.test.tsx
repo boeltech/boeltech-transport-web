@@ -154,7 +154,12 @@ describe("FinanceDispatchPendingPanel", () => {
       name: "Enviar 2 documentos",
     });
     expect(sendButton).toBeInTheDocument();
-    expect(sendButton.closest(".sticky")).toBeTruthy();
+    expect(sendButton.closest(".sticky")).toBeNull();
+    const table = screen.getByRole("table");
+    expect(
+      sendButton.compareDocumentPosition(table) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeGreaterThan(0);
 
     await user.click(sendButton);
     expect(requestSend).toHaveBeenCalledTimes(1);
@@ -283,9 +288,13 @@ describe("FinanceDispatchPendingPanel", () => {
     await user.click(
       screen.getAllByRole("checkbox", { name: "Seleccionar A-1" })[0]!,
     );
+    const sendOne = screen.getByRole("button", { name: "Enviar 1 documento" });
+    expect(sendOne).toBeInTheDocument();
+    expect(sendOne.closest(".sticky")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Enviar 1 documento" }),
-    ).toBeInTheDocument();
+      sendOne.compareDocumentPosition(screen.getByRole("table")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeGreaterThan(0);
     expect(
       screen.getAllByText(dispatchRunsCopy.workbench.pending.selectedHint)
         .length,

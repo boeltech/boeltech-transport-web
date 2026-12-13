@@ -354,17 +354,9 @@ export function FinanceDispatchPendingPanel({
       entityLabelPlural={copy.entityLabelPlural}
       renderTable={() => (
         <div className="space-y-4">
-          <FinanceDispatchPendingTable
-            documents={documents}
-            selected={selected}
-            selectable={canSend}
-            isLoading={isLoading}
-            onToggle={toggleDocument}
-            onTogglePage={togglePage}
-            onSendGroup={canSend ? requestSend : undefined}
-          />
+          {/* EN1 / C1: lote above the table (not sticky). Group CTA stays on the header row. */}
           {showSendBar ? (
-            <Card className="sticky bottom-4 border-primary/30 bg-primary/5 shadow-md">
+            <Card className="border-primary/30 bg-primary/5 shadow-md">
               <CardContent className="p-4">
                 <PendingSendBar
                   count={selectedDocuments.length}
@@ -375,6 +367,15 @@ export function FinanceDispatchPendingPanel({
               </CardContent>
             </Card>
           ) : null}
+          <FinanceDispatchPendingTable
+            documents={documents}
+            selected={selected}
+            selectable={canSend}
+            isLoading={isLoading}
+            onToggle={toggleDocument}
+            onTogglePage={togglePage}
+            onSendGroup={canSend ? requestSend : undefined}
+          />
           {documents.length > 0 ? (
             <p className="text-xs text-muted-foreground">{howCopy.footerHint}</p>
           ) : null}
