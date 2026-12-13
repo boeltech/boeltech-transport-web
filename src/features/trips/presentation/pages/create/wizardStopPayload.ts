@@ -93,6 +93,19 @@ export function buildTripEndpointSummary(stop: WizardStopRow): {
   };
 }
 
+/**
+ * Solo UUID unificado de `addresses`. Omite draft-endpoint / Mapbox / temp ids
+ * que rompen `createStopSchema.source_address_id` (uuid opcional).
+ */
+export function resolveCatalogSourceAddressId(
+  sourceAddressId?: string | null,
+  clientAddressId?: string | null,
+): string | undefined {
+  if (isUnifiedAddressId(sourceAddressId)) return sourceAddressId!.trim();
+  if (isUnifiedAddressId(clientAddressId)) return clientAddressId!.trim();
+  return undefined;
+}
+
 /** Paradas del wizard → payload de API (camelCase; `apiClient` → snake_case). */
 export function mapWizardStopsToCreateInput(
   stops: WizardStopRow[] | undefined,
@@ -100,10 +113,13 @@ export function mapWizardStopsToCreateInput(
   if (!stops?.length) return undefined;
   return stops.map((stop) => {
     const endpointSummary = buildTripEndpointSummary(stop);
-    const catalogSourceId =
-      stop.sourceAddressId?.trim() ||
-      stop.clientAddressId?.trim() ||
-      undefined;
+    const catalogSourceId = resolveCatalogSourceAddressId(
+      stop.sourceAddressId,
+      stop.clientAddressId,
+    );
+    const catalogClientId = isUnifiedAddressId(stop.clientAddressId)
+      ? stop.clientAddressId!.trim()
+      : undefined;
 
     return {
       sequenceOrder: stop.sequenceOrder,
@@ -154,7 +170,7 @@ export function mapWizardStopsToCreateInput(
         ? localInputToUtcIso(stop.estimatedArrival)
         : undefined,
       clientId: stop.clientId || undefined,
-      clientAddressId: stop.clientAddressId || undefined,
+      clientAddressId: catalogClientId,
       sourceAddressId: catalogSourceId,
     };
   });

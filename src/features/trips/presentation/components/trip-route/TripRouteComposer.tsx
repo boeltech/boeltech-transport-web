@@ -166,6 +166,11 @@ export function TripRouteMasterRow({
                 {visitLabel}
               </Badge>
             ) : null}
+            {needsPlace && draftLabel ? (
+              <Badge variant="secondary" className="text-xs font-normal">
+                {copy.composer.draftEndpointBadge}
+              </Badge>
+            ) : null}
             {needsPlace && !draftLabel ? (
               <Badge variant="warning" tone="soft" className="text-xs font-normal">
                 {copy.composer.choosePlaceBadge}
@@ -190,7 +195,7 @@ export function TripRouteMasterRow({
             </p>
           ) : needsPlace && draftLabel ? (
             <p className="truncate text-xs text-muted-foreground">
-              {cityLabel ? copy.composer.cityReserveHint : subtitle}
+              {copy.composer.draftEndpointHint}
             </p>
           ) : (
             <p className="truncate text-xs text-muted-foreground">{subtitle}</p>

@@ -19,6 +19,7 @@ import {
   type TripStop,
 } from "@features/trips/domain";
 import { useToast } from "@shared/hooks";
+import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import type { AddressSearchListItem } from "@shared/ui/address-picker/types";
 import {
   AlertDialog,
@@ -297,6 +298,7 @@ export function TripDetailRouteTab({
     execute: () => Promise<boolean>;
     syncKey: string;
   } | null>(null);
+  const lastRouteMutationErrorRef = useRef<unknown>(null);
 
   // F0: espejo Destino→scheduledArrival lo hace la API en replace/replan/append.
   const isRouteMutationPending =
@@ -464,6 +466,7 @@ export function TripDetailRouteTab({
 
   const runReplace = async (stops: CreateStopInput[]) => {
     if (replaceStops.isPending) return false;
+    lastRouteMutationErrorRef.current = null;
     try {
       // Q17 — distancias vía finalizeReplaceStopsPayload (misma que «Calcular distancias»).
       // Si no se pueden rellenar, la ruta igual queda; el aviso «Faltan distancias» + CTA.
@@ -473,9 +476,10 @@ export function TripDetailRouteTab({
       setCaptureError(null);
       return true;
     } catch (error) {
+      lastRouteMutationErrorRef.current = error;
       toast({
         title: copy.toast.stopSaveError,
-        description: error instanceof Error ? error.message : undefined,
+        description: getErrorMessage(error),
         variant: "error",
       });
       return false;
@@ -487,6 +491,7 @@ export function TripDetailRouteTab({
     toastTitle: string = copy.toast.stopsSaved,
   ) => {
     if (replanStops.isPending) return false;
+    lastRouteMutationErrorRef.current = null;
     try {
       await replanStops.mutateAsync(pendingStops);
       toast({ title: toastTitle, variant: "success" });
@@ -494,13 +499,21 @@ export function TripDetailRouteTab({
       setCaptureError(null);
       return true;
     } catch (error) {
+      lastRouteMutationErrorRef.current = error;
       toast({
         title: copy.toast.stopSaveError,
-        description: error instanceof Error ? error.message : undefined,
+        description: getErrorMessage(error),
         variant: "error",
       });
       return false;
     }
+  };
+
+  const throwLastRouteMutationError = () => {
+    const err = lastRouteMutationErrorRef.current;
+    lastRouteMutationErrorRef.current = null;
+    if (err != null) throw err;
+    throw new Error(copy.toast.stopSaveError);
   };
 
   const persistRouteChange = async (
@@ -769,7 +782,7 @@ export function TripDetailRouteTab({
       } catch (error) {
         toast({
           title: copy.toast.stopSaveError,
-          description: error instanceof Error ? error.message : undefined,
+          description: getErrorMessage(error),
           variant: "error",
         });
         return false;
@@ -944,7 +957,7 @@ export function TripDetailRouteTab({
       }
       const ok = await runReplan(pending);
       if (!ok) {
-        throw new Error(copy.toast.stopSaveError);
+        throwLastRouteMutationError();
       }
       finishOk();
       return;
@@ -952,7 +965,7 @@ export function TripDetailRouteTab({
 
     const ok = await runReplace(stops);
     if (!ok) {
-      throw new Error(copy.toast.stopSaveError);
+      throwLastRouteMutationError();
     }
     finishOk();
   };

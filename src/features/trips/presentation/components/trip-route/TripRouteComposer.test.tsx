@@ -127,6 +127,28 @@ describe("TripRouteComposer", () => {
     expect(onChoosePlace).toHaveBeenCalledWith(ROUTE_SLOT_ORIGIN_ID);
   });
 
+  it("shows honest draft badge/hint when origin is put-ready buffer (Opción A)", () => {
+    const rows = buildRouteMasterRows({
+      waypoints: [],
+      originCityHint: "Guadalajara",
+      destinationCityHint: "Monterrey",
+      originDraftLabel: "Bodega Alpha",
+    });
+    render(
+      <TripRouteComposer
+        rows={rows}
+        selectedId={ROUTE_SLOT_ORIGIN_ID}
+        onSelect={vi.fn()}
+        onAddWaypoint={vi.fn()}
+        onChoosePlace={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(copy.composer.draftEndpointBadge)).toBeInTheDocument();
+    expect(screen.getByText(copy.composer.draftEndpointHint)).toBeInTheDocument();
+    expect(screen.getByText("Bodega Alpha")).toBeInTheDocument();
+  });
+
   it("hides add waypoint in read-only", () => {
     const rows = buildRouteMasterRows({
       waypoints: [],

@@ -194,13 +194,16 @@ export const routeCopy = {
     composerFooterHint: "sin guardar hasta tener origen y destino",
     mapEmptyNote: "Elige origen y destino para trazar la ruta.",
     pendingOriginSaved:
-      "Origen listo. Elige el destino para guardar la ruta.",
+      "Origen en borrador. Elige el destino para guardar la ruta.",
     pendingDestinationSaved:
-      "Destino listo. Elige el origen para guardar la ruta.",
+      "Destino en borrador. Elige el origen para guardar la ruta.",
     pendingOriginIncomplete:
-      "Origen capturado. Completa el domicilio para poder guardar la ruta.",
+      "Origen en borrador. Completa el domicilio para poder guardar la ruta.",
     pendingDestinationIncomplete:
-      "Destino capturado. Completa el domicilio para poder guardar la ruta.",
+      "Destino en borrador. Completa el domicilio para poder guardar la ruta.",
+    /** Slot con extremo put-ready bufferizado (aún sin PUT; hace falta el par). */
+    draftEndpointHint: "Borrador — aún no está en la ruta guardada.",
+    draftEndpointBadge: "Borrador",
     needCompleteAddressToSave:
       "Completa el domicilio de origen y destino para guardar la ruta.",
     needBothEnds:

@@ -4,6 +4,7 @@
  */
 import { StopType, type CurrencyType, type StopTypeValue } from "./enums";
 import type { CreateStopInput } from "./inputs";
+import { isUnifiedAddressId } from "./stopAddress";
 
 /** Parada clonable ⊆ CreateStopInput (CONTRACT-FREEZE-F0 §1.1). */
 export interface CorridorStopSnapshot {
@@ -116,7 +117,9 @@ export function mapSnapshotToCreateStops(
       city,
     };
 
-    if (stop.sourceAddressId) input.sourceAddressId = stop.sourceAddressId;
+    if (isUnifiedAddressId(stop.sourceAddressId)) {
+      input.sourceAddressId = stop.sourceAddressId!.trim();
+    }
     if (stop.state) input.state = stop.state;
     if (stop.postalCode) input.postalCode = stop.postalCode;
     if (stop.locationName) input.locationName = stop.locationName;

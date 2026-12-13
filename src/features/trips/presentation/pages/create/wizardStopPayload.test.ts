@@ -185,4 +185,62 @@ describe("mapWizardStopsToCreateInput", () => {
     expect(out![0].addressId).toBeUndefined();
     expect(out![0].satStateCode).toBe("JAL");
   });
+
+  it("omits draft-endpoint sourceAddressId (composer buffer Solo ciudad)", () => {
+    const out = mapWizardStopsToCreateInput([
+      baseStop({
+        sequenceOrder: 0,
+        sourceAddressId: "draft-endpoint",
+        clientAddressId: "",
+        satStateCode: "CHH",
+        satMunicipalityCode: "037",
+        postalCode: "32310",
+        street: "Av. Tecnológico",
+        exteriorNumber: "100",
+        cityName: "Juárez",
+        locationName: "FC Juárez",
+      }),
+    ]);
+    expect(out![0].sourceAddressId).toBeUndefined();
+    expect(out![0].clientAddressId).toBeUndefined();
+  });
+
+  it("omits Mapbox-like sourceAddressId and prefers clientAddressId UUID", () => {
+    const createdId = "6cc9d220-c5a4-4671-9f52-68f0af3b32a8";
+    const out = mapWizardStopsToCreateInput([
+      baseStop({
+        sequenceOrder: 1,
+        stopType: ["destination", "delivery"],
+        sourceAddressId: "mapbox.place.ChIJ.abc123",
+        clientAddressId: createdId,
+        satStateCode: "CHH",
+        satMunicipalityCode: "037",
+        postalCode: "32310",
+        street: "Av. Tecnológico",
+        exteriorNumber: "100",
+        cityName: "Juárez",
+        locationName: "FC Juárez",
+      }),
+    ]);
+    expect(out![0].sourceAddressId).toBe(createdId);
+    expect(out![0].clientAddressId).toBe(createdId);
+  });
+
+  it("omits non-UUID sourceAddressId when clientAddressId is also non-UUID", () => {
+    const out = mapWizardStopsToCreateInput([
+      baseStop({
+        sequenceOrder: 0,
+        sourceAddressId: "temp-local-1",
+        clientAddressId: "not-a-uuid",
+        satStateCode: "JAL",
+        satMunicipalityCode: "039",
+        postalCode: "44100",
+        street: "Calle",
+        exteriorNumber: "1",
+        cityName: "GDL",
+      }),
+    ]);
+    expect(out![0].sourceAddressId).toBeUndefined();
+    expect(out![0].clientAddressId).toBeUndefined();
+  });
 });

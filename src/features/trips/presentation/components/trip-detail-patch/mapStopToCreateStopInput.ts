@@ -1,4 +1,8 @@
-import type { CreateStopInput, Trip } from "@features/trips/domain";
+import {
+  isUnifiedAddressId,
+  type CreateStopInput,
+  type Trip,
+} from "@features/trips/domain";
 import { localInputToUtcIso } from "@shared/utils/dateUtils";
 
 import type { TripStopOperationalValues } from "./tripStopOperationalFields";
@@ -191,8 +195,14 @@ export function mapStopToCreateStopInput(
     distanceConfidence: source.distanceConfidence ?? undefined,
     distanceComputedAt: source.distanceComputedAt?.toISOString() ?? undefined,
     clientId: source.clientId ?? undefined,
-    clientAddressId: source.clientAddressId ?? undefined,
-    sourceAddressId: source.sourceAddressId ?? undefined,
+    clientAddressId: isUnifiedAddressId(source.clientAddressId)
+      ? source.clientAddressId!.trim()
+      : undefined,
+    sourceAddressId: isUnifiedAddressId(source.sourceAddressId)
+      ? source.sourceAddressId!.trim()
+      : isUnifiedAddressId(source.clientAddressId)
+        ? source.clientAddressId!.trim()
+        : undefined,
   };
 }
 

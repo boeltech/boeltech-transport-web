@@ -132,6 +132,12 @@ import {
   stopDialogToClientAddressFormData,
   stopDialogToClientAddressUpdateDto,
 } from "./stopClientAddressWriteBack";
+import {
+  resolveUnifiedCatalogId,
+  submitStopThenCreateCatalog,
+  withUnifiedCatalogIds,
+} from "./stopFormPersistCatalog";
+import { isUnifiedAddressId } from "@features/trips/domain";
 import { validateClientAddressFormComplete } from "@features/clients/presentation/validation/clientAddressSchema";
 import {
   fiscalMissingLabelToFieldName,
@@ -332,6 +338,8 @@ export function StopFormSheet({
   const wasDialogOpenRef = useRef(false);
   const lastSyncedCatalogIdRef = useRef<string | null>(null);
   const saveToClientDefaultAppliedRef = useRef(false);
+  /** Idempotencia: UUID creado en esta apertura del sheet tras PUT OK. */
+  const sessionCreatedCatalogIdRef = useRef<string | null>(null);
 
   const form = useForm<StopDialogFormValues>({
     defaultValues: getEmptyStopDialogValues(),
@@ -376,15 +384,21 @@ export function StopFormSheet({
     createClientId,
   );
   const hasCatalogAddressLink = Boolean(
-    catalogAddressId ||
-      selectedPrefillItem?.id ||
+    resolveUnifiedCatalogId(
+      sessionCreatedCatalogIdRef.current,
+      catalogAddressId,
       prefillCatalogRef?.catalogAddressId,
+      selectedPrefillItem?.ownerType === "client"
+        ? selectedPrefillItem.id
+        : null,
+      clientAddressId,
+    ),
   );
   const sourceIsMapOrCreate =
     !hasCatalogAddressLink &&
     (selectedPrefillItem == null ||
       selectedPrefillItem.ownerType == null ||
-      !selectedPrefillItem.id);
+      !isUnifiedAddressId(selectedPrefillItem.id));
   const showSaveToClientCheckbox =
     mode === "create" && !hasCatalogAddressLink && Boolean(createClientId);
 
@@ -422,6 +436,7 @@ export function StopFormSheet({
       wasDialogOpenRef.current = false;
       lastSyncedCatalogIdRef.current = null;
       saveToClientDefaultAppliedRef.current = false;
+      sessionCreatedCatalogIdRef.current = null;
       setSaveNewAddressToClient(false);
       return;
     }
@@ -774,41 +789,70 @@ export function StopFormSheet({
       return;
     }
 
-    // Q15 / D61 — create write-back (mismo gate clients.update).
-    if (
+    // Opción A: PUT/buffer primero; catálogo solo si persist OK + checkbox.
+    const existingCatalogId =
+      resolveUnifiedCatalogId(
+        sessionCreatedCatalogIdRef.current,
+        merged.sourceAddressId,
+        merged.clientAddressId,
+        catalogAddressId,
+        prefillCatalogRef?.catalogAddressId,
+      ) ?? null;
+    const wantsCreateAfterPersist =
       saveNewAddressToClient &&
       canCreateClientAddress &&
-      !hasCatalogAddressLink &&
-      createClientId
-    ) {
-      setIsPersistingClientAddress(true);
-      try {
-        const created = await createClientAddressMutation.mutateAsync({
-          clientId: createClientId,
-          data: stopDialogToClientAddressCreateDto(values),
-        });
-        await completeStopSubmit({
-          ...merged,
-          clientId: createClientId,
-          clientAddressId: created.id,
-          addressId: created.id,
-        });
-      } catch {
+      !existingCatalogId &&
+      Boolean(createClientId);
+
+    clearOverlayError();
+    setIsPersistingClientAddress(wantsCreateAfterPersist);
+    try {
+      const result = await submitStopThenCreateCatalog({
+        payload: merged,
+        sessionCreatedId: sessionCreatedCatalogIdRef.current,
+        wantsCreate: wantsCreateAfterPersist,
+        createClientId,
+        onSubmit: async (payload) => {
+          await onSubmit(payload);
+        },
+        createCatalog: async () => {
+          const created = await createClientAddressMutation.mutateAsync({
+            clientId: createClientId,
+            data: stopDialogToClientAddressCreateDto(values),
+          });
+          return { id: created.id };
+        },
+      });
+
+      if (result.sessionCreatedId) {
+        sessionCreatedCatalogIdRef.current = result.sessionCreatedId;
+        if (result.created) {
+          const linked = withUnifiedCatalogIds(
+            merged,
+            result.sessionCreatedId,
+            createClientId,
+          );
+          setValue("clientAddressId", linked.clientAddressId ?? "");
+          setValue("sourceAddressId", linked.sourceAddressId ?? "");
+          setValue("addressId", linked.addressId ?? "");
+        }
+      }
+      if (result.createError) {
         toast({
           title: stopForm.saveToClient.createFailedTitle,
           description: stopForm.saveToClient.createFailedBody,
           variant: "destructive",
         });
-      } finally {
-        setIsPersistingClientAddress(false);
       }
-      return;
-    }
-
-    try {
-      await completeStopSubmit(merged);
-    } catch {
-      // Feedback: Alert inline + toast breve (useOverlayMutationFeedback).
+      closeDialog();
+    } catch (error) {
+      if (isStopFormFieldValidationError(error)) {
+        applyStopFieldErrors(error.fieldErrors);
+        return;
+      }
+      showOverlayError(getErrorMessage(error));
+    } finally {
+      setIsPersistingClientAddress(false);
     }
   });
 

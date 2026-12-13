@@ -320,6 +320,7 @@ describe("upsertComposerStop", () => {
 
 describe("replaceStopsFromCorridor", () => {
   it("clones corridor snapshot as replace payload", () => {
+    const corridorSourceId = "11111111-1111-4111-8111-111111111111";
     const corridor: ClientCorridor = {
       corridorKey: "cdmx-mty",
       originCity: "CDMX",
@@ -334,7 +335,7 @@ describe("replaceStopsFromCorridor", () => {
         {
           sequenceOrder: 3,
           stopType: [StopType.ORIGIN],
-          sourceAddressId: "addr-1",
+          sourceAddressId: corridorSourceId,
           city: "CDMX",
           locationName: "CEDIS Norte",
         },
@@ -350,8 +351,33 @@ describe("replaceStopsFromCorridor", () => {
     const stops = replaceStopsFromCorridor(corridor);
     expect(stops).toHaveLength(2);
     expect(stops[0]?.sequenceOrder).toBe(1);
-    expect(stops[0]?.sourceAddressId).toBe("addr-1");
+    expect(stops[0]?.sourceAddressId).toBe(corridorSourceId);
     expect(stops[1]?.sequenceOrder).toBe(2);
+  });
+
+  it("omits non-UUID sourceAddressId from corridor snapshot (Opción A)", () => {
+    const corridor: ClientCorridor = {
+      corridorKey: "cdmx-mty",
+      originCity: "CDMX",
+      originState: "CMX",
+      destinationCity: "MTY",
+      destinationState: "NLE",
+      stopCount: 1,
+      tripCount: 1,
+      lastUsedAt: "2026-08-10T18:00:00.000Z",
+      sampleTripId: "trip-sample",
+      stopsSnapshot: [
+        {
+          sequenceOrder: 1,
+          stopType: [StopType.ORIGIN],
+          sourceAddressId: "addr-1",
+          city: "CDMX",
+          locationName: "CEDIS Norte",
+        },
+      ],
+    };
+    const stops = replaceStopsFromCorridor(corridor);
+    expect(stops[0]?.sourceAddressId).toBeUndefined();
   });
 
   it("fills haversine segment km when snapshot has coordinates", () => {
@@ -628,6 +654,45 @@ describe("mergeSubmittedStopWithEndpointDraft", () => {
     expect(next[1]?.locationName).toBe("Domicilio fiscal");
     expect(next[1]?.stopType).toContain(StopType.DESTINATION);
     expect(next[1]?.sourceAddressId).toBe(destItem.id);
+  });
+
+  it("omits draft-endpoint / Mapbox-like sourceAddressId from PUT payload (Opción A)", () => {
+    const originDraft: AddressSearchListItem = {
+      ...pickerItem,
+      id: "draft-endpoint",
+      locationName: "FC Juárez origen",
+      postalCode: "32310",
+      satStateCode: "CHH",
+      satMunicipalityCode: "037",
+      street: "Av. Tecnológico",
+      exteriorNumber: "1",
+      latitude: 31.69,
+      longitude: -106.42,
+    };
+    const next = buildReplaceStopsPayload({
+      existingStops: [],
+      submitted: {
+        stopCategory: "destination",
+        stopType: [StopType.DESTINATION, StopType.DELIVERY],
+        locationName: "FC Juárez destino",
+        cityName: "Juárez",
+        satCountryCode: "MEX",
+        satStateCode: "CHH",
+        satMunicipalityCode: "037",
+        postalCode: "32310",
+        street: "Av. Tecnológico",
+        exteriorNumber: "200",
+        latitude: 31.7,
+        longitude: -106.43,
+        sourceAddressId: "mapbox.place.ChIJ.abc123",
+        clientAddressId: "",
+      },
+      endpointDraft: { origin: originDraft },
+    });
+    expect(next).toHaveLength(2);
+    expect(canPersistComposerStops(next)).toBe(true);
+    expect(next[0]?.sourceAddressId).toBeUndefined();
+    expect(next[1]?.sourceAddressId).toBeUndefined();
   });
 });
 
