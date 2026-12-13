@@ -1,15 +1,14 @@
 /**
  * Barra de lote Operate: sticky al pie del viewport.
- * Superficie = tinte original `primary/5` **opaco** (color-mix sobre card, P7).
- * Misma pieza para Envíos, Facturas a crédito y Cobros sin factura.
+ * Superficie = `bg-primary-50` (mismo token que el bucket activo de
+ * WorkbenchPageShell). `--primary-50` es oklch opaco en claro y oscuro.
  */
 
 import type { ReactNode } from "react";
 import { cn } from "@shared/lib/utils/cn";
 
-/** Equivalente sólido de `bg-primary/5` sobre `--card` (claro y oscuro). */
-export const listingSelectionBarSurfaceClass =
-  "bg-[color-mix(in_oklch,var(--primary)_5%,var(--card))]";
+/** Misma clase de fondo que el bucket `isActive` del workbench. */
+export const listingSelectionBarSurfaceClass = "bg-primary-50";
 
 export type ListingSelectionBarProps = {
   children: ReactNode;

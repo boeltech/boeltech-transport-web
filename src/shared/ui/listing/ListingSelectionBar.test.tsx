@@ -7,7 +7,7 @@ import {
 } from "./ListingSelectionBar";
 
 describe("ListingSelectionBar", () => {
-  it("sticks to the viewport bottom with an opaque primary-on-card tint", () => {
+  it("uses the opaque workbench selected-bucket surface", () => {
     const { container } = render(
       <ListingSelectionBar>
         <button type="button">Enviar 1 documento</button>
@@ -15,13 +15,12 @@ describe("ListingSelectionBar", () => {
     );
 
     const bar = container.firstElementChild as HTMLElement;
+    expect(listingSelectionBarSurfaceClass).toBe("bg-primary-50");
     expect(bar.className).toMatch(/\bsticky\b/);
     expect(bar.className).toMatch(/bottom-4/);
-    expect(bar.className).toContain(listingSelectionBarSurfaceClass);
-    expect(bar.className).toMatch(/color-mix/);
-    expect(bar.className).toMatch(/var\(--primary\)/);
-    expect(bar.className).toMatch(/var\(--card\)/);
+    expect(bar.className).toContain("bg-primary-50");
     expect(bar.className).not.toMatch(/bg-primary\/5/);
+    expect(bar.className).not.toMatch(/color-mix/);
     expect(bar.className).not.toMatch(/\bbg-card\b/);
     expect(bar.className).not.toMatch(/backdrop-blur/);
     expect(
