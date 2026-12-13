@@ -333,7 +333,7 @@ describe("SettlementsAdvancesPage F4", () => {
     expect(tab).toHaveAttribute("aria-selected", "true");
   });
 
-  it("F7: alert supera pago usa fechas de periodo (no número de semana)", () => {
+  it("F7: alert supera pago usa nextDeductionPeriod (no número de semana)", () => {
     workbenchQuery.data.backlog = [
       {
         employeeId: "emp-1",
@@ -361,6 +361,10 @@ describe("SettlementsAdvancesPage F4", () => {
           balanceRemaining: 9500,
           availableBalance: 9500,
           status: "disbursed",
+          nextDeductionPeriod: {
+            start: "2026-11-30",
+            end: "2026-12-06",
+          },
         }),
       ],
       pagination: { page: 1, limit: 25, total: 1, totalPages: 1 },
@@ -379,5 +383,56 @@ describe("SettlementsAdvancesPage F4", () => {
     expect(alertText).toMatch(/semana 30 nov – 6 dic/);
     expect(alertText).not.toMatch(/Corte semana\s+\d+/);
     expect(alertText).not.toMatch(/semana\s+\d{1,2}\s*(?:·|$)/);
+  });
+
+  it("TB7-P3-2: alert supera pago sin nextDeductionPeriod no inventa semana", () => {
+    workbenchQuery.data.backlog = [
+      {
+        employeeId: "emp-1",
+        employeeFullName: "Carlos Reyes",
+        branchId: null,
+        branchName: null,
+        periodStart: "2026-11-30",
+        periodEnd: "2026-12-06",
+        pendingTripsCount: 1,
+        oldestTripAgeDays: 2,
+        estimatedNetAmount: 5000,
+        rowType: "trips_pending",
+        warnings: [],
+        periodOverlap: null,
+      },
+    ];
+    advancesQuery.data = {
+      data: [
+        makeAdvance({
+          id: "adv-carlos",
+          folio: "ANT-9",
+          employeeId: "emp-1",
+          employeeFullName: "Carlos Reyes",
+          amount: 9500,
+          balanceRemaining: 9500,
+          availableBalance: 9500,
+          status: "disbursed",
+          nextDeductionPeriod: null,
+        }),
+      ],
+      pagination: { page: 1, limit: 25, total: 1, totalPages: 1 },
+    };
+    countByStatus.disbursed = 1;
+
+    renderWithTheme(<SettlementsAdvancesPage />, {
+      route: ["/finance/operator-payments/advances?stage=open"],
+    });
+
+    expect(screen.getByTestId("advance-exceeds-alert")).toBeInTheDocument();
+    const alertText = screen.getByTestId("advance-exceeds-alert").textContent ?? "";
+    expect(alertText).toContain(
+      advancesCopy.exceedsPaymentAlert.descriptionWithoutPeriod(
+        "$5,000.00",
+        "-$4,500.00",
+      ),
+    );
+    expect(alertText).not.toMatch(/semana 30 nov/);
+    expect(alertText).not.toMatch(/nov/);
   });
 });

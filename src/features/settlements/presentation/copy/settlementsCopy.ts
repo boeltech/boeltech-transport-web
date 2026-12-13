@@ -270,6 +270,9 @@ export const settlementsCopy = {
         netAfter: string,
       ) =>
         `Su pago estimado de la semana ${periodSpan} es ${capacity}; si se descuenta todo, recibe ${netAfter}.`,
+      /** TB7-P3-2: `next_deduction_period` null — no inventar semana. */
+      descriptionWithoutPeriod: (capacity: string, netAfter: string) =>
+        `Su pago estimado es ${capacity}; si se descuenta todo, recibe ${netAfter}.`,
       action: "Repartir",
     },
     exceedsBadge: "supera su pago",

@@ -33,10 +33,8 @@ import {
   type AdvancePipelineStage,
 } from "../utils/advancePipelineStage";
 import {
-  fallbackAdvanceDeductionPeriod,
   formatAdvancePeriodSpan,
-  resolveAdvanceDeductionPeriod,
-  type AdvanceDeductionPeriod,
+  periodFromNextDeduction,
 } from "../utils/advanceDeductionPeriod";
 import { advanceVisibleBalance } from "../utils/advanceOpenAmounts";
 
@@ -146,11 +144,9 @@ export function SettlementsAdvancesPage() {
     advancesList,
   );
 
-  const fallbackPeriod = useMemo(() => fallbackAdvanceDeductionPeriod(), []);
-
   /**
    * Pago estimado por operador desde backlog del workbench (Ant-Abiertos).
-   * Honest fallback hasta que advances exponga capacidad / `next_deduction_period`.
+   * El corte de «Se descuenta en» sale de `nextDeductionPeriod` del GET advances.
    */
   const capacityByEmployee = useMemo(() => {
     const map = new Map<string, number>();
@@ -161,17 +157,6 @@ export function SettlementsAdvancesPage() {
     }
     return map;
   }, [workbenchData?.backlog]);
-
-  const deductionPeriodByEmployee = useMemo(() => {
-    const map = new Map<string, AdvanceDeductionPeriod>();
-    for (const row of workbenchData?.backlog ?? []) {
-      map.set(
-        row.employeeId,
-        resolveAdvanceDeductionPeriod(row.employeeId, [row], fallbackPeriod),
-      );
-    }
-    return map;
-  }, [fallbackPeriod, workbenchData?.backlog]);
 
   const exceedsAdvances = useMemo(() => {
     return advancesList.filter((a) => {
@@ -301,11 +286,7 @@ export function SettlementsAdvancesPage() {
 
   const exceedsAlertPeriod =
     exceedsAdvances[0] != null
-      ? resolveAdvanceDeductionPeriod(
-          exceedsAdvances[0].employeeId,
-          workbenchData?.backlog,
-          fallbackPeriod,
-        )
+      ? periodFromNextDeduction(exceedsAdvances[0].nextDeductionPeriod)
       : null;
 
   return (
@@ -338,7 +319,7 @@ export function SettlementsAdvancesPage() {
         }
         afterAwareness={
           <div className="grid gap-3 md:grid-cols-2">
-            {exceedsAdvances[0] && exceedsAlertPeriod ? (
+            {exceedsAdvances[0] ? (
               <Alert variant="warning" data-testid="advance-exceeds-alert">
                 <AlertTitle>
                   {advancesCopy.exceedsPaymentAlert.title(
@@ -354,13 +335,21 @@ export function SettlementsAdvancesPage() {
                         capacityByEmployee.get(exceedsAdvances[0]!.employeeId) ??
                         0;
                       const netAfter = capacity - bal;
-                      return advancesCopy.exceedsPaymentAlert.description(
-                        formatAdvancePeriodSpan(
-                          exceedsAlertPeriod.periodStart,
-                          exceedsAlertPeriod.periodEnd,
-                        ),
-                        formatMxCurrency(capacity),
-                        formatMxCurrency(netAfter),
+                      const capacityLabel = formatMxCurrency(capacity);
+                      const netLabel = formatMxCurrency(netAfter);
+                      if (exceedsAlertPeriod) {
+                        return advancesCopy.exceedsPaymentAlert.description(
+                          formatAdvancePeriodSpan(
+                            exceedsAlertPeriod.periodStart,
+                            exceedsAlertPeriod.periodEnd,
+                          ),
+                          capacityLabel,
+                          netLabel,
+                        );
+                      }
+                      return advancesCopy.exceedsPaymentAlert.descriptionWithoutPeriod(
+                        capacityLabel,
+                        netLabel,
                       );
                     })()}
                   </span>
@@ -473,8 +462,6 @@ export function SettlementsAdvancesPage() {
                   : undefined
               }
               estimatedByEmployee={capacityByEmployee}
-              deductionPeriodByEmployee={deductionPeriodByEmployee}
-              fallbackDeductionPeriod={fallbackPeriod}
             />
           );
 

@@ -39,6 +39,7 @@ import {
 } from "../utils/advanceOpenAmounts";
 import {
   formatAdvanceDeductionCutLabel,
+  periodFromNextDeduction,
   type AdvanceDeductionPeriod,
 } from "../utils/advanceDeductionPeriod";
 
@@ -54,9 +55,6 @@ interface DriverAdvancesTableProps {
   estimatedByEmployee?: ReadonlyMap<string, number>;
   /** Default `pipeline`. Abiertos usa columnas Ant-Abiertos. */
   variant?: DriverAdvancesTableVariant;
-  /** Periodo de descuento por operador (fallback compartido si falta). */
-  deductionPeriodByEmployee?: ReadonlyMap<string, AdvanceDeductionPeriod>;
-  fallbackDeductionPeriod?: AdvanceDeductionPeriod | null;
 }
 
 function canOfferRepartir(adv: DriverAdvance): boolean {
@@ -119,14 +117,8 @@ function moneyCell(amount: number, emphasize = false): EntityListStackedValue {
 
 function resolveDeductionPeriodFor(
   adv: DriverAdvance,
-  deductionPeriodByEmployee: DriverAdvancesTableProps["deductionPeriodByEmployee"],
-  fallbackDeductionPeriod: DriverAdvancesTableProps["fallbackDeductionPeriod"],
 ): AdvanceDeductionPeriod | null {
-  return (
-    deductionPeriodByEmployee?.get(adv.employeeId) ??
-    fallbackDeductionPeriod ??
-    null
-  );
+  return periodFromNextDeduction(adv.nextDeductionPeriod);
 }
 
 function deductsInLabel(
@@ -170,20 +162,10 @@ function deductsInLabel(
 function buildOpenColumns(
   props: Pick<
     DriverAdvancesTableProps,
-    | "onRepartir"
-    | "estimatedByEmployee"
-    | "advances"
-    | "deductionPeriodByEmployee"
-    | "fallbackDeductionPeriod"
+    "onRepartir" | "estimatedByEmployee" | "advances"
   >,
 ): EntityListColumnDef<DriverAdvance>[] {
-  const {
-    onRepartir,
-    estimatedByEmployee,
-    advances,
-    deductionPeriodByEmployee,
-    fallbackDeductionPeriod,
-  } = props;
+  const { onRepartir, estimatedByEmployee, advances } = props;
   const widenActions = advances.some((adv) =>
     showRepartirInlineFor(adv, onRepartir, estimatedByEmployee),
   );
@@ -245,11 +227,7 @@ function buildOpenColumns(
       accessor: (adv) =>
         deductsInLabel(
           adv,
-          resolveDeductionPeriodFor(
-            adv,
-            deductionPeriodByEmployee,
-            fallbackDeductionPeriod,
-          ),
+          resolveDeductionPeriodFor(adv),
           advanceExceedsPayment(adv, estimatedByEmployee),
         ),
     },
@@ -451,8 +429,6 @@ export function DriverAdvancesTable({
   onRepartir,
   estimatedByEmployee,
   variant = "pipeline",
-  deductionPeriodByEmployee,
-  fallbackDeductionPeriod = null,
 }: DriverAdvancesTableProps) {
   const columns =
     variant === "open"
@@ -460,8 +436,6 @@ export function DriverAdvancesTable({
           onRepartir,
           estimatedByEmployee,
           advances,
-          deductionPeriodByEmployee,
-          fallbackDeductionPeriod,
         })
       : buildPipelineColumns({ onRepartir, estimatedByEmployee, advances });
 

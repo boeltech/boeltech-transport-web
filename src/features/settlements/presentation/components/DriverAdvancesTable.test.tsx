@@ -304,14 +304,14 @@ describe("DriverAdvancesTable variant open (TEC-B F7 · Ant-Abiertos)", () => {
             availableBalance: 9500,
             tripCode: "TLX-2398",
             category: "travel_advance",
+            nextDeductionPeriod: {
+              start: "2026-11-30",
+              end: "2026-12-06",
+            },
           }),
         ]}
         isLoading={false}
         variant="open"
-        fallbackDeductionPeriod={{
-          periodStart: "2026-11-30",
-          periodEnd: "2026-12-06",
-        }}
       />,
     );
 
@@ -377,6 +377,10 @@ describe("DriverAdvancesTable variant open (TEC-B F7 · Ant-Abiertos)", () => {
             balanceRemaining: 9500,
             availableBalance: 9500,
             periodDeductionCap: null,
+            nextDeductionPeriod: {
+              start: "2026-11-30",
+              end: "2026-12-06",
+            },
           }),
         ]}
         isLoading={false}
@@ -388,10 +392,6 @@ describe("DriverAdvancesTable variant open (TEC-B F7 · Ant-Abiertos)", () => {
             ["emp-1", 2000],
           ])
         }
-        fallbackDeductionPeriod={{
-          periodStart: "2026-11-30",
-          periodEnd: "2026-12-06",
-        }}
       />,
     );
 
@@ -400,6 +400,29 @@ describe("DriverAdvancesTable variant open (TEC-B F7 · Ant-Abiertos)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(advancesCopy.exceedsBadge)).toBeInTheDocument();
     expect(screen.getByTestId("advance-repartir-adv-exceeds")).toBeInTheDocument();
+  });
+
+  it("TB7-P3-2: nextDeductionPeriod null → Se descuenta en vacío (no inventa fecha)", () => {
+    renderWithTheme(
+      <DriverAdvancesTable
+        advances={[
+          makeAdvance({
+            amount: 2000,
+            balanceRemaining: 2000,
+            availableBalance: 2000,
+            nextDeductionPeriod: null,
+            periodDeductionCap: null,
+          }),
+        ]}
+        isLoading={false}
+        variant="open"
+      />,
+    );
+
+    const row = screen.getByRole("row", { name: /Pedro Infante/i });
+    expect(within(row).getByText("—")).toBeInTheDocument();
+    expect(within(row).queryByText(/Corte /)).not.toBeInTheDocument();
+    expect(within(row).queryByText(/nov/)).not.toBeInTheDocument();
   });
 });
 

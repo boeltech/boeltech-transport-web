@@ -206,6 +206,38 @@ describe("Settlements Infrastructure Mappers", () => {
     expect(mapAdvance({ ...base, authorized_payment_method: null }).authorizedPaymentMethod).toBeUndefined();
   });
 
+  it("TB7-P3-2: mapea next_deduction_period o lo deja null; omite si el API no lo envía", () => {
+    const base: ApiDriverAdvanceRaw = {
+      id: "adv-ndp",
+      tenant_id: "tenant-1",
+      folio: "ANT-202612-0001",
+      employee_id: "emp-1",
+      trip_id: null,
+      amount: 800,
+      balance_remaining: 800,
+      currency: "MXN",
+      category: "travel_advance",
+      status: "disbursed",
+      disbursed_at: "2026-12-02T12:00:00Z",
+      payment_method: "cash",
+      bank_reference: null,
+      notes: null,
+      created_at: "2026-12-02T10:00:00Z",
+      updated_at: "2026-12-02T12:00:00Z",
+    };
+
+    expect(mapAdvance(base).nextDeductionPeriod).toBeUndefined();
+    expect(
+      mapAdvance({ ...base, next_deduction_period: null }).nextDeductionPeriod,
+    ).toBeNull();
+    expect(
+      mapAdvance({
+        ...base,
+        next_deduction_period: { start: "2026-11-30", end: "2026-12-06" },
+      }).nextDeductionPeriod,
+    ).toEqual({ start: "2026-11-30", end: "2026-12-06" });
+  });
+
   it("mapea liquidación con partidas desglosadas y trazabilidad de envío", () => {
     const raw: ApiDriverSettlementRaw = {
       id: "st-1",

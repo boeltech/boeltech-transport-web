@@ -133,6 +133,7 @@ export interface ApiDriverAdvanceRaw {
   approval_revision?: string | null;
   approval?: ApiApprovalBlockRaw | null;
   period_deduction_cap?: number | null;
+  next_deduction_period?: { start: string; end: string } | null;
   created_at: string;
   updated_at: string;
 }
@@ -549,9 +550,22 @@ export function mapAdvance(raw: ApiDriverAdvanceRaw): DriverAdvance {
         : raw.period_deduction_cap === null
           ? null
           : Number(raw.period_deduction_cap),
+    ...(raw.next_deduction_period !== undefined
+      ? { nextDeductionPeriod: mapNextDeductionPeriod(raw.next_deduction_period) }
+      : {}),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
   };
+}
+
+function mapNextDeductionPeriod(
+  raw: { start?: string | null; end?: string | null } | null,
+): DriverAdvance["nextDeductionPeriod"] {
+  if (raw === null) return null;
+  const start = raw.start?.trim() ?? "";
+  const end = raw.end?.trim() ?? "";
+  if (!start || !end) return null;
+  return { start, end };
 }
 
 const optionalNumber = (value: unknown): number | undefined =>

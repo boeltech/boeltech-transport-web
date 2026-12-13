@@ -115,8 +115,19 @@ export interface DriverAdvance {
    * `null` = sin plan (se descuenta todo lo que quepa en el pago).
    */
   readonly periodDeductionCap?: number | null;
+  /**
+   * TB7-P3-2 · GET advances: próximo corte donde el pay-run descontaría (`start`/`end`).
+   * `null` si no está abierto, saldo ≤ 0, contratista o sin línea payable.
+   */
+  readonly nextDeductionPeriod?: AdvanceNextDeductionPeriod | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+/** TB7-P3-2 · `next_deduction_period` del API. */
+export interface AdvanceNextDeductionPeriod {
+  readonly start: string;
+  readonly end: string;
 }
 
 /** PUT /settlements/advances/:id/period-deduction-plan — P10 / TEC §C.9 */
