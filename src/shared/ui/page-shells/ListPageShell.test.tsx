@@ -70,4 +70,23 @@ describe("ListPageShell", () => {
     expect(card!.textContent).toMatch(/Mostrando/);
     expect(screen.getByText(/Página 1 de 2/)).toBeInTheDocument();
   });
+
+  it("selectionBar se pinta fuera de la card de resultados", () => {
+    const { container } = render(
+      <ListPageShell
+        title="Vehículos"
+        entityLabelPlural="vehículos"
+        isLoading={false}
+        items={[{ id: "1" }]}
+        emptyState={emptyState}
+        renderTable={() => <div data-testid="table-slot">tabla</div>}
+        selectionBar={<div data-testid="selection-bar">lote</div>}
+      />,
+    );
+
+    const card = container.querySelector(".rounded-xl.border.bg-card");
+    const bar = screen.getByTestId("selection-bar");
+    expect(card!.contains(screen.getByTestId("table-slot"))).toBe(true);
+    expect(card!.contains(bar)).toBe(false);
+  });
 });

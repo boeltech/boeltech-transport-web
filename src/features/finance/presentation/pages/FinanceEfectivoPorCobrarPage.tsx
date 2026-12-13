@@ -8,9 +8,8 @@ import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertCircle, ArrowUpRight, HandCoins, Search, Send } from "lucide-react";
 import { WorkbenchPageShell } from "@shared/ui/page-shells";
-import { type ActiveFilterChip } from "@shared/ui/listing";
+import { type ActiveFilterChip, ListingSelectionBar } from "@shared/ui/listing";
 import { Button } from "@shared/ui/button";
-import { Card, CardContent } from "@shared/ui/card";
 import { DetailAlertCard } from "@shared/ui/data-display";
 import { EmptyState } from "@shared/ui/feedback-states";
 import {
@@ -779,17 +778,15 @@ export function FinanceEfectivoPorCobrarPage() {
               }
             />
             {showRegisterBar ? (
-              <Card className="sticky bottom-4 border-primary/30 bg-primary/5 shadow-md">
-                <CardContent className="p-4">
-                  <SinFacturaRegisterBar
-                    count={selectedTrips.length}
-                    clientName={selectedClientName}
-                    total={formatMxCurrency(selectedTotal)}
-                    onClear={handleClearSelection}
-                    onRegister={openRegisterForm}
-                  />
-                </CardContent>
-              </Card>
+              <ListingSelectionBar>
+                <SinFacturaRegisterBar
+                  count={selectedTrips.length}
+                  clientName={selectedClientName}
+                  total={formatMxCurrency(selectedTotal)}
+                  onClear={handleClearSelection}
+                  onRegister={openRegisterForm}
+                />
+              </ListingSelectionBar>
             ) : null}
             <p className="text-xs text-muted-foreground">
               Un cobro es de un solo cliente: al marcar una fila, los demás clientes se atenúan.

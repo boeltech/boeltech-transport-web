@@ -8,8 +8,8 @@ import { useSearchParams } from "react-router-dom";
 import { AlertCircle, Mail, Send } from "lucide-react";
 import { usePermissions } from "@shared/permissions";
 import { Button } from "@shared/ui/button";
-import { Card, CardContent } from "@shared/ui/card";
 import { DetailAlertCard } from "@shared/ui/data-display";
+import { ListingSelectionBar } from "@shared/ui/listing";
 import { Label } from "@shared/ui/label";
 import { ListPageShell } from "@shared/ui/page-shells/ListPageShell";
 import {
@@ -381,28 +381,26 @@ export function FinanceDispatchSentPanel({
         }
         onPageChange={handlePageChange}
         entityLabelPlural={copy.entityLabelPlural}
+        selectionBar={
+          showResendBar ? (
+            <ListingSelectionBar>
+              <SentResendBar
+                count={selectedDocuments.length}
+                onResend={handleResendClick}
+              />
+            </ListingSelectionBar>
+          ) : null
+        }
         renderTable={() => (
-          <div className="space-y-4">
-            <FinanceDispatchSentTable
-              documents={documents}
-              selected={selected}
-              selectable={canResend}
-              isLoading={isLoading}
-              onToggle={toggleDocument}
-              onTogglePage={togglePage}
-              onResend={canResend ? handleRowResend : undefined}
-            />
-            {showResendBar ? (
-              <Card className="sticky bottom-4 border-primary/30 bg-primary/5 shadow-md">
-                <CardContent className="p-4">
-                  <SentResendBar
-                    count={selectedDocuments.length}
-                    onResend={handleResendClick}
-                  />
-                </CardContent>
-              </Card>
-            ) : null}
-          </div>
+          <FinanceDispatchSentTable
+            documents={documents}
+            selected={selected}
+            selectable={canResend}
+            isLoading={isLoading}
+            onToggle={toggleDocument}
+            onTogglePage={togglePage}
+            onResend={canResend ? handleRowResend : undefined}
+          />
         )}
         emptyState={{
           icon: <Mail className="h-10 w-10 text-muted-foreground" />,

@@ -323,6 +323,12 @@ describe("FinanceCobrosPage", () => {
       name: /Registrar cobro/,
     });
     expect(registerButtons.length).toBeGreaterThanOrEqual(1);
+    const stickyRegister = registerButtons.find((btn) => btn.closest(".sticky"));
+    expect(stickyRegister).toBeTruthy();
+    expect(stickyRegister!.closest(".sticky")!.className).toMatch(/\bbg-card\b/);
+    expect(stickyRegister!.closest(".sticky")!.className).not.toMatch(
+      /bg-primary\/5/,
+    );
 
     const otherRfc = screen.getAllByRole("checkbox", {
       name: /No seleccionable: factura A-11/,

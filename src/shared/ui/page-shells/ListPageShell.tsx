@@ -123,6 +123,11 @@ export interface ListPageShellProps<TItem> {
   entityLabelPlural: string;
 
   // ── Render slots ──────────────────────────────────────────────────────────
+  /**
+   * Barra de lote sticky, **fuera** de `ListingResultsFrame` (`overflow-hidden`
+   * anula `position: sticky`). p. ej. `ListingSelectionBar`.
+   */
+  selectionBar?: ReactNode;
   /** Render del modo tabla. Recibe los items para que el callsite los pase a su Table. */
   renderTable: () => ReactNode;
   /** Render del modo cards (requerido si toolbar.viewMode existe). */
@@ -222,6 +227,7 @@ function ListPageShellInner<TItem>({
   onPageChange,
   entityLabelPlural,
   renderTable,
+  selectionBar,
   renderCards,
   renderCardSkeleton,
   cardSkeletonCount = 6,
@@ -327,13 +333,16 @@ function ListPageShellInner<TItem>({
        * Content + pie (table = ListingResultsFrame T1/T8; cards = grid + pie)
        * ================================================================== */}
       {viewMode === "table" ? (
-        <ListingResultsFrame
-          entityLabelPlural={entityLabelPlural}
-          pagination={pagination}
-          onPageChange={onPageChange}
-        >
-          {isLoading || hasItems ? renderTable() : <EmptyState {...emptyState} />}
-        </ListingResultsFrame>
+        <>
+          <ListingResultsFrame
+            entityLabelPlural={entityLabelPlural}
+            pagination={pagination}
+            onPageChange={onPageChange}
+          >
+            {isLoading || hasItems ? renderTable() : <EmptyState {...emptyState} />}
+          </ListingResultsFrame>
+          {selectionBar}
+        </>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

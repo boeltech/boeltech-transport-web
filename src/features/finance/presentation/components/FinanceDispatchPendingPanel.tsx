@@ -7,8 +7,8 @@ import { useSearchParams } from "react-router-dom";
 import { AlertCircle, Mail, Send } from "lucide-react";
 import { usePermissions } from "@shared/permissions";
 import { Button } from "@shared/ui/button";
-import { Card, CardContent } from "@shared/ui/card";
 import { DetailAlertCard } from "@shared/ui/data-display";
+import { ListingSelectionBar } from "@shared/ui/listing";
 import { ListPageShell } from "@shared/ui/page-shells/ListPageShell";
 import { useFinanceListingFilters } from "@features/finance/application";
 import {
@@ -352,21 +352,20 @@ export function FinanceDispatchPendingPanel({
       }
       onPageChange={handlePageChange}
       entityLabelPlural={copy.entityLabelPlural}
+      selectionBar={
+        showSendBar ? (
+          <ListingSelectionBar>
+            <PendingSendBar
+              count={selectedDocuments.length}
+              hasAutoSelected={hasAutoSelected}
+              onSend={handleSendClick}
+              onClear={handleClearSelection}
+            />
+          </ListingSelectionBar>
+        ) : null
+      }
       renderTable={() => (
         <div className="space-y-4">
-          {/* EN1 / C1: lote above the table (not sticky). Group CTA stays on the header row. */}
-          {showSendBar ? (
-            <Card className="border-primary/30 bg-primary/5 shadow-md">
-              <CardContent className="p-4">
-                <PendingSendBar
-                  count={selectedDocuments.length}
-                  hasAutoSelected={hasAutoSelected}
-                  onSend={handleSendClick}
-                  onClear={handleClearSelection}
-                />
-              </CardContent>
-            </Card>
-          ) : null}
           <FinanceDispatchPendingTable
             documents={documents}
             selected={selected}

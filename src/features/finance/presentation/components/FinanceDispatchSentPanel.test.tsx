@@ -148,7 +148,10 @@ describe("FinanceDispatchSentPanel", () => {
       name: "Reenviar 2 documentos",
     });
     expect(resendButton).toBeInTheDocument();
-    expect(resendButton.closest(".sticky")).toBeTruthy();
+    const resendBar = resendButton.closest(".sticky");
+    expect(resendBar).toBeTruthy();
+    expect(resendBar!.className).toMatch(/\bbg-card\b/);
+    expect(resendBar!.className).not.toMatch(/bg-primary\/5/);
 
     await user.click(resendButton);
     expect(requestResend).toHaveBeenCalledTimes(1);

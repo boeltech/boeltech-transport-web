@@ -2,14 +2,16 @@ import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertCircle, ArrowUpRight, FileClock, Send } from "lucide-react";
 import { WorkbenchPageShell } from "@shared/ui/page-shells";
-import { type ActiveFilterChip } from "@shared/ui/listing";
+import {
+  type ActiveFilterChip,
+  ListingResultsSummary,
+  ListingSelectionBar,
+} from "@shared/ui/listing";
 import { Button } from "@shared/ui/button";
-import { Card, CardContent } from "@shared/ui/card";
 import { DetailAlertCard } from "@shared/ui/data-display";
 import { EmptyState } from "@shared/ui/feedback-states";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
-import { ListingResultsSummary } from "@shared/ui/listing";
 import { usePermissions } from "@shared/permissions";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import {
@@ -636,17 +638,15 @@ function FinanceCobrosWorkbench({
                 }
               />
               {showRegisterBar ? (
-                <Card className="sticky bottom-4 border-primary/30 bg-primary/5 shadow-md">
-                  <CardContent className="p-4">
-                    <CobrosRegisterBar
-                      count={selectedInvoices.length}
-                      clientName={selectedClientName}
-                      total={formattedSelectedTotal}
-                      onClear={handleClearSelection}
-                      onRegister={openRegisterForm}
-                    />
-                  </CardContent>
-                </Card>
+                <ListingSelectionBar>
+                  <CobrosRegisterBar
+                    count={selectedInvoices.length}
+                    clientName={selectedClientName}
+                    total={formattedSelectedTotal}
+                    onClear={handleClearSelection}
+                    onRegister={openRegisterForm}
+                  />
+                </ListingSelectionBar>
               ) : null}
               <p className="text-xs text-muted-foreground">
                 {copy.footerNote}
