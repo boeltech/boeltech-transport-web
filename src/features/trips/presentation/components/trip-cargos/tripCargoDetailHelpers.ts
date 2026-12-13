@@ -353,7 +353,8 @@ export function getStopDisplayOrder(
   );
   const index = sorted.findIndex((s) => s.id === stop.id);
   if (index >= 0) return index + 1;
-  return stop.sequenceOrder + 1;
+  // L-5: sequence_order ya es 1-based (legacy 0 → 1).
+  return stop.sequenceOrder < 1 ? stop.sequenceOrder + 1 : stop.sequenceOrder;
 }
 
 export function getStopLabelForCargo(

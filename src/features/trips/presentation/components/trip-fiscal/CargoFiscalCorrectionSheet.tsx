@@ -46,6 +46,7 @@ import { formatDateTime } from "@shared/utils/dateUtils";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
 import { tripCargoToFormValues } from "../trip-cargos/tripCargoFormBridge";
 import { resolveStopForMovement } from "../../utils/stopCargoCorrelation";
+import { toFiscalStopDisplayOrder } from "./tripFiscalHelpers";
 import {
   CargoMovementSheetProductSection,
   CargoMovementSheetQuantityWeightSection,
@@ -157,7 +158,8 @@ function stopPlaceLabel(stop: TripStop): string {
     [stop.city, stop.state].filter(Boolean).join(", ") ||
     stop.address ||
     "Sin lugar";
-  return `${stop.sequenceOrder + 1} · ${place}`;
+  // L-5: sequence_order ya es 1-based; no sumar +1.
+  return `${toFiscalStopDisplayOrder(stop.sequenceOrder)} · ${place}`;
 }
 
 function stopActualTime(stop: TripStop, kind: "pickup" | "delivery"): string | null {
@@ -200,10 +202,12 @@ export interface CargoFiscalCorrectionSheetProps {
   /** Tras alta apply-now: mantener sheet abierto con formulario vacío. */
   onSavedAndAddAnother?: () => void;
   canExecute?: boolean;
-  /** K-6: refresca viaje antes de leer expected_updated_at. */
-  onReloadCurrent?: () => void | Promise<void>;
+  /** K-6: refresca viaje; puede devolver el nuevo expected_updated_at. */
+  onReloadCurrent?: () => void | Promise<string | void>;
   /** K-9: valores ya corregidos (defer) para precargar al editar de nuevo. */
   deferredBaselineValues?: import("../../pages/create/components/validation").TripCargoFormValues | null;
+  /** L-1: motivo de la corrección previa (defer) al editar de nuevo. */
+  deferredReason?: string | null;
 }
 
 type SheetBodyProps = Omit<CargoFiscalCorrectionSheetProps, "open">;
@@ -227,6 +231,7 @@ function CargoFiscalCorrectionSheetBody({
   canExecute: canExecuteOverride,
   onReloadCurrent,
   deferredBaselineValues = null,
+  deferredReason = null,
 }: SheetBodyProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -236,11 +241,16 @@ function CargoFiscalCorrectionSheetBody({
   const isCreate = intent === "create";
   const sheetCopy = isCreate ? copy.addCargo : copy.correctCargo;
 
-  const baseline = useMemo(
+  /** Formulario: precarga lo corregido (K-9). Diff de patch: siempre vs original (L-1). */
+  const formBaseline = useMemo(
     () =>
       deferredBaselineValues ??
       (cargo ? tripCargoToFormValues(cargo) : buildEmptyCargoForm()),
     [cargo, deferredBaselineValues],
+  );
+  const originalBaseline = useMemo(
+    () => (cargo ? tripCargoToFormValues(cargo) : formBaseline),
+    [cargo, formBaseline],
   );
 
   const pickupStops = useMemo(() => stops.filter(isPickupStop), [stops]);
@@ -257,7 +267,7 @@ function CargoFiscalCorrectionSheetBody({
   );
   const [pickupError, setPickupError] = useState<string | null>(null);
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(deferredReason?.trim() ?? "");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [expectedAt, setExpectedAt] = useState(expectedUpdatedAt);
   const [concurrentMode, setConcurrentMode] = useState(false);
@@ -272,16 +282,16 @@ function CargoFiscalCorrectionSheetBody({
       toast,
     });
 
-  // K-6: al refrescar el viaje, actualizar versión; conservar capturado.
+  // K-6: versión viva del viaje (sin depender de concurrentMode).
   useEffect(() => {
-    if (!concurrentMode) return;
+    if (!expectedUpdatedAt) return;
     setExpectedAt(expectedUpdatedAt);
-  }, [concurrentMode, expectedUpdatedAt]);
+  }, [expectedUpdatedAt]);
 
   const form = useForm<TripCargoFormValues>({
     // Zod input ≠ output: cast del resolver (misma pauta que CargoMovementSheet).
     resolver: zodResolver(tripCargoSchema) as Resolver<TripCargoFormValues>,
-    defaultValues: baseline,
+    defaultValues: formBaseline,
     mode: "onSubmit",
   });
 
@@ -289,8 +299,9 @@ function CargoFiscalCorrectionSheetBody({
     control,
     setValue,
     getValues,
+    reset,
     trigger,
-    formState: { errors, isSubmitted },
+    formState: { errors, isSubmitted, dirtyFields },
   } = form;
 
   const weightInKgWatch = useWatch({ control, name: "weightInKg" });
@@ -490,8 +501,9 @@ function CargoFiscalCorrectionSheetBody({
   const handleReloadCurrent = async () => {
     setReloading(true);
     try {
+      let nextExpected: string | void | undefined;
       if (onReloadCurrent) {
-        await onReloadCurrent();
+        nextExpected = await onReloadCurrent();
       } else {
         await queryClient.refetchQueries({
           queryKey: tripQueryKeys.detail(tripId),
@@ -499,6 +511,35 @@ function CargoFiscalCorrectionSheetBody({
         await queryClient.refetchQueries({
           queryKey: tripQueryKeys.cargos(tripId),
         });
+        const trip = queryClient.getQueryData<{ updatedAt?: Date | string }>(
+          tripQueryKeys.detail(tripId),
+        );
+        if (trip?.updatedAt) {
+          nextExpected =
+            typeof trip.updatedAt === "string"
+              ? trip.updatedAt
+              : trip.updatedAt.toISOString();
+        }
+      }
+      if (typeof nextExpected === "string" && nextExpected.trim()) {
+        setExpectedAt(nextExpected);
+      }
+      // K-6b: refrescar campos no tocados desde la carga viva; conservar dirty.
+      if (!isCreate && cargo?.id) {
+        const cachedCargos = queryClient.getQueryData<TripCargo[]>(
+          tripQueryKeys.cargos(tripId),
+        );
+        const freshCargo =
+          cachedCargos?.find((item) => item.id === cargo.id) ?? cargo;
+        const serverValues = tripCargoToFormValues(freshCargo);
+        const current = getValues();
+        const merged = { ...serverValues } as TripCargoFormValues;
+        for (const key of Object.keys(dirtyFields) as (keyof TripCargoFormValues)[]) {
+          if (dirtyFields[key]) {
+            (merged as Record<string, unknown>)[key as string] = current[key];
+          }
+        }
+        reset(merged, { keepDirty: true, keepTouched: true });
       }
       setConcurrentMode(false);
       clearOverlayError();
@@ -521,9 +562,10 @@ function CargoFiscalCorrectionSheetBody({
       };
     }
     if (!cargo?.id) return null;
+    // L-1: diff vs carga original del viaje (no vs lo ya corregido en defer).
     const patchCargo = formValuesToSubstitutionCargoPatch(
       values,
-      baseline,
+      originalBaseline,
       cargo.id,
     );
     if (!patchCargo) return null;
@@ -579,7 +621,7 @@ function CargoFiscalCorrectionSheetBody({
       return;
     }
 
-    const patch = formValuesToPatchCargoFiscalPayload(values, baseline, {
+    const patch = formValuesToPatchCargoFiscalPayload(values, originalBaseline, {
       reason: reason.trim(),
       expectedUpdatedAt: expectedAt,
     });
@@ -596,17 +638,19 @@ function CargoFiscalCorrectionSheetBody({
     const deliveryMv = cargo?.movements?.find(
       (m) => m.movementType === "delivery",
     );
-    // K-12: resolver por stopId o stopIndex (no solo id exacto).
-    const pickup = pickupMv
+    // K-12: resolver por stopId o stopIndex; fallback a única recogida/entrega.
+    let pickup = pickupMv
       ? resolveStopForMovement(pickupMv, stops) ??
         stops.find((s) => s.id === pickupMv.stopId) ??
         null
       : null;
-    const delivery = deliveryMv
+    let delivery = deliveryMv
       ? resolveStopForMovement(deliveryMv, stops) ??
         stops.find((s) => s.id === deliveryMv.stopId) ??
         null
       : null;
+    if (!pickup && singlePickup) pickup = singlePickup;
+    if (!delivery && singleDelivery) delivery = singleDelivery;
     if (pickup && delivery) {
       return copy.correctCargo.whereArrow(
         stopPlaceLabel(pickup),
@@ -614,7 +658,7 @@ function CargoFiscalCorrectionSheetBody({
       );
     }
     return copy.correctCargo.whereReadonly;
-  }, [isCreate, cargo, stops]);
+  }, [isCreate, cargo, stops, singlePickup, singleDelivery]);
 
   if (!canExecute) {
     return (

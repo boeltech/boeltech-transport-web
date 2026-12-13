@@ -428,6 +428,7 @@ export function SubstitutionTripCargosBlock({
           stops={trip.stops ?? []}
           cargo={editingCargo}
           deferredBaselineValues={deferredBaseline}
+          deferredReason={editingEntry?.reason ?? null}
           otherCargosWeightKg={correctableCargos
             .filter((c) => c.id !== editingCargoId)
             .reduce((sum, c) => sum + (c.weightInKg ?? 0), 0)}
