@@ -2,13 +2,14 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import type { Trip } from "@features/trips/domain";
-import { resolveOperationalCashSummary } from "@features/trips/domain";
+import { TripStatus, resolveOperationalCashSummary } from "@features/trips/domain";
 import { Badge } from "@shared/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 import { cn } from "@shared/lib/utils/cn";
 
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
 import { tripDetailCopy } from "../../copy";
+import { billingCopy } from "../../copy/tripDetail/billingCopy";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
 import { formatMxCurrency } from "../trip-financial";
 import {
@@ -20,6 +21,7 @@ import { tripInvoiceNavState } from "../../utils/tripWayfinding";
 
 const copy = tripDetailCopy.operation;
 const cashCopy = cfdiEmissionIntentCopy.cash;
+const sinCfdiCopy = billingCopy.sinCfdi;
 
 export interface TripResumenBillingRailProps {
   trip: Trip;
@@ -57,6 +59,7 @@ export function TripResumenBillingRail({
   const isSinCfdi = trip.cfdiEmissionIntent === "sin_cfdi_efectivo";
 
   if (isSinCfdi) {
+    const isCancelled = trip.status === TripStatus.CANCELLED;
     const summary = resolveOperationalCashSummary(
       {
         operationalCash: trip.operationalCash,
@@ -71,14 +74,20 @@ export function TripResumenBillingRail({
     const pending = summary.pendingAmount;
     const pct =
       rate > 0 ? Math.min(100, Math.round((collected / rate) * 100)) : 0;
-    const statusLabel = operationalCashStatusLabel(summary.status);
+    // L-3: cancelled Sin factura → paridad con panel Cobro («No aplica»).
+    const statusLabel = isCancelled
+      ? sinCfdiCopy.cancelledBadge
+      : operationalCashStatusLabel(summary.status);
+    const statusVariant = isCancelled
+      ? ("neutral" as const)
+      : operationalCashStatusBadgeVariant(summary.status);
 
     return (
       <Card data-testid="trip-resumen-billing-rail">
         <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-3">
           <CardTitle className="text-base">{cashCopy.sectionTitle}</CardTitle>
           <Badge
-            variant={operationalCashStatusBadgeVariant(summary.status)}
+            variant={statusVariant}
             tone="soft"
             className="text-xs font-medium"
             data-testid="trip-resumen-cobro-status-badge"
@@ -93,21 +102,31 @@ export function TripResumenBillingRail({
             value={formatMxCurrency(collected)}
           />
           <Kv
-            label={cashCopy.scorecardPendingLabel}
-            value={formatMxCurrency(pending)}
+            label={
+              isCancelled
+                ? sinCfdiCopy.cancelledPorCobrarLabel
+                : cashCopy.scorecardPendingLabel
+            }
+            value={
+              isCancelled
+                ? sinCfdiCopy.cancelledPorCobrarValue
+                : formatMxCurrency(pending)
+            }
           />
-          <div
-            className="h-1.5 overflow-hidden rounded-full bg-muted"
-            aria-hidden
-          >
+          {!isCancelled ? (
             <div
-              className={cn(
-                "h-full rounded-full",
-                summary.status === "collected" ? "bg-success" : "bg-warning",
-              )}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
+              className="h-1.5 overflow-hidden rounded-full bg-muted"
+              aria-hidden
+            >
+              <div
+                className={cn(
+                  "h-full rounded-full",
+                  summary.status === "collected" ? "bg-success" : "bg-warning",
+                )}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          ) : null}
           <button
             type="button"
             className="text-xs font-medium text-primary hover:underline"
