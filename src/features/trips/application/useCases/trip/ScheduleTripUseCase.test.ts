@@ -132,6 +132,38 @@ describe("ScheduleTripUseCase route validation", () => {
     });
   });
 
+  it("programa draft con media ruta (1 stop + cities) — ADR-0078 D6", async () => {
+    const halfRouteDraft = draftTrip({
+      mileage: { start: 12_000, end: null },
+      costs: {
+        baseRate: 35_000,
+        fuelCost: 0,
+        tollCost: 0,
+        otherCosts: 0,
+        totalCost: 35_000,
+      },
+      stops: [
+        { stopType: ["destination", "delivery"] },
+      ] as Trip["stops"],
+    });
+    const scheduled = {
+      ...halfRouteDraft,
+      status: TripStatus.SCHEDULED,
+    };
+    const repository = {
+      findById: vi.fn().mockResolvedValue({ data: halfRouteDraft }),
+      updateStatus: vi.fn().mockResolvedValue({ data: scheduled }),
+    } as unknown as ITripRepository;
+    const useCase = new ScheduleTripUseCase(repository);
+
+    const result = await useCase.execute("trip-1");
+
+    expect(result.success).toBe(true);
+    expect(repository.updateStatus).toHaveBeenCalledWith("trip-1", {
+      status: TripStatus.SCHEDULED,
+    });
+  });
+
   it("propaga warnings soft de updateStatus (0071 E2)", async () => {
     const scheduled = draftTrip({
       status: TripStatus.SCHEDULED,

@@ -114,4 +114,73 @@ describe("CreateTripUseCase route validation", () => {
     expect(result.error.code).toBe("MISSING_DESTINATION_STOP");
     expect(repository.create).not.toHaveBeenCalled();
   });
+
+  it("permite reserve con 1 stop put-ready (mixto Solo ciudad)", async () => {
+    const createResult = {
+      trip: { id: "trip-mix" },
+      summary: {
+        tripId: "trip-mix",
+        tripCode: "V-MIX",
+        stopsCreated: 1,
+        cargosCreated: 0,
+        expensesCreated: 0,
+        finalStatus: "draft",
+      },
+    };
+    const repository = {
+      create: vi.fn().mockResolvedValue(createResult),
+    } as unknown as ITripRepository;
+    const useCase = new CreateTripUseCase(repository);
+
+    const input: CreateTripInput = {
+      ...validCreateInput(),
+      options: { createIntent: "reserve" },
+      stops: [
+        {
+          sequenceOrder: 1,
+          stopType: ["destination", "delivery"],
+          address: "Av. Juárez 100",
+          city: "Ciudad Juárez",
+          postalCode: "32000",
+          satStateCode: "CHH",
+          satMunicipalityCode: "037",
+          latitude: 31.69,
+          longitude: -106.42,
+        },
+      ],
+    };
+
+    const result = await useCase.execute(input);
+
+    expect(result.success).toBe(true);
+    expect(repository.create).toHaveBeenCalledWith(input);
+  });
+
+  it("sigue rechazando create_intent=full con 1 stop", async () => {
+    const repository = {
+      create: vi.fn(),
+    } as unknown as ITripRepository;
+    const useCase = new CreateTripUseCase(repository);
+
+    const result = await useCase.execute({
+      ...validCreateInput(),
+      options: { createIntent: "full" },
+      stops: [
+        {
+          sequenceOrder: 1,
+          stopType: ["destination", "delivery"],
+          address: "Av. Juárez 100",
+          city: "Ciudad Juárez",
+          postalCode: "32000",
+          satStateCode: "CHH",
+          satMunicipalityCode: "037",
+        },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.error.code).toBe("MISSING_ORIGIN_STOP");
+    expect(repository.create).not.toHaveBeenCalled();
+  });
 });

@@ -37,15 +37,36 @@ export function validateTripEndpointSummary(
   return null;
 }
 
+export type ValidateStopsPairOptions = {
+  /**
+   * Reserve mixto / Confirmar (ADR-0078 D6): permite exactamente un extremo
+   * canónico (`origin` XOR `destination`). Sin roles canónicos sigue fallando.
+   */
+  allowIncomplete?: boolean;
+};
+
 /** Exige paradas canónicas `origin` y `destination` cuando hay ruta detallada. */
 export function validateStopsIncludeOriginAndDestination(
   stops: readonly StopTypeCarrier[] | undefined,
+  options?: ValidateStopsPairOptions,
 ): TripRouteValidationError | null {
   if (!stops?.length) return null;
 
   const hasOrigin = stops.some((stop) =>
     stopIncludesType(stop.stopType, StopType.ORIGIN),
   );
+  const hasDestination = stops.some((stop) =>
+    stopIncludesType(stop.stopType, StopType.DESTINATION),
+  );
+
+  if (options?.allowIncomplete) {
+    if (hasOrigin || hasDestination) return null;
+    return {
+      code: "MISSING_ORIGIN_STOP",
+      message: "La ruta debe incluir una parada de origen",
+    };
+  }
+
   if (!hasOrigin) {
     return {
       code: "MISSING_ORIGIN_STOP",
@@ -53,9 +74,6 @@ export function validateStopsIncludeOriginAndDestination(
     };
   }
 
-  const hasDestination = stops.some((stop) =>
-    stopIncludesType(stop.stopType, StopType.DESTINATION),
-  );
   if (!hasDestination) {
     return {
       code: "MISSING_DESTINATION_STOP",
@@ -83,7 +101,10 @@ export function validateCreateStopHasResolvableLocation(
 }
 
 export function validateCreateTripRoute(
-  input: Pick<CreateTripInput, "originCity" | "destinationCity" | "stops">,
+  input: Pick<
+    CreateTripInput,
+    "originCity" | "destinationCity" | "stops" | "options"
+  >,
 ): TripRouteValidationError | null {
   const summaryError = validateTripEndpointSummary(
     input.originCity,
@@ -91,7 +112,10 @@ export function validateCreateTripRoute(
   );
   if (summaryError) return summaryError;
 
-  const stopsError = validateStopsIncludeOriginAndDestination(input.stops);
+  const allowIncomplete = input.options?.createIntent === "reserve";
+  const stopsError = validateStopsIncludeOriginAndDestination(input.stops, {
+    allowIncomplete,
+  });
   if (stopsError) return stopsError;
 
   return null;
@@ -111,7 +135,10 @@ export function validateTripRouteForScheduling(
     };
   }
 
-  return validateStopsIncludeOriginAndDestination(trip.stops);
+  // ADR-0078 D6: Confirmar no exige par CP31; media ruta (1 stop) permitida.
+  return validateStopsIncludeOriginAndDestination(trip.stops, {
+    allowIncomplete: true,
+  });
 }
 
 export function validateTripStopHasResolvableLocation(

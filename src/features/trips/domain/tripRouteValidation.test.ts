@@ -31,6 +31,31 @@ describe("tripRouteValidation", () => {
       validateStopsIncludeOriginAndDestination([{ stopType: ["pickup"] }])
         ?.code,
     ).toBe("MISSING_ORIGIN_STOP");
+    expect(
+      validateStopsIncludeOriginAndDestination([
+        { stopType: ["origin"] },
+      ])?.code,
+    ).toBe("MISSING_DESTINATION_STOP");
+  });
+
+  it("allowIncomplete acepta origin XOR destination y rechaza solo pickup", () => {
+    expect(
+      validateStopsIncludeOriginAndDestination(
+        [{ stopType: ["origin", "pickup"] }],
+        { allowIncomplete: true },
+      ),
+    ).toBeNull();
+    expect(
+      validateStopsIncludeOriginAndDestination(
+        [{ stopType: ["destination", "delivery"] }],
+        { allowIncomplete: true },
+      ),
+    ).toBeNull();
+    expect(
+      validateStopsIncludeOriginAndDestination([{ stopType: ["pickup"] }], {
+        allowIncomplete: true,
+      })?.code,
+    ).toBe("MISSING_ORIGIN_STOP");
   });
 
   it("acepta parada con address_id unificado sin texto de calle", () => {
@@ -57,7 +82,7 @@ describe("tripRouteValidation", () => {
       validateCreateTripRoute(
         input as unknown as Pick<
           CreateTripInput,
-          "originCity" | "destinationCity" | "stops"
+          "originCity" | "destinationCity" | "stops" | "options"
         >,
       ),
     ).toBeNull();
@@ -69,6 +94,57 @@ describe("tripRouteValidation", () => {
         { stopType: ["origin"] },
         { stopType: ["destination"] },
       ],
+    } as Pick<Trip, "originCity" | "destinationCity" | "stops">;
+
+    expect(validateTripRouteForScheduling(trip)).toBeNull();
+  });
+
+  it("reserve create permite 1 stop; full y create sin options no", () => {
+    const halfRoute = {
+      originCity: "Guadalajara",
+      destinationCity: "Ciudad Juárez",
+      stops: [
+        {
+          stopType: ["destination", "delivery"] as const,
+        },
+      ],
+    };
+
+    expect(
+      validateCreateTripRoute({
+        ...halfRoute,
+        options: { createIntent: "reserve" },
+      } as Pick<
+        CreateTripInput,
+        "originCity" | "destinationCity" | "stops" | "options"
+      >),
+    ).toBeNull();
+
+    expect(
+      validateCreateTripRoute({
+        ...halfRoute,
+        options: { createIntent: "full" },
+      } as Pick<
+        CreateTripInput,
+        "originCity" | "destinationCity" | "stops" | "options"
+      >)?.code,
+    ).toBe("MISSING_ORIGIN_STOP");
+
+    expect(
+      validateCreateTripRoute(
+        halfRoute as unknown as Pick<
+          CreateTripInput,
+          "originCity" | "destinationCity" | "stops" | "options"
+        >,
+      )?.code,
+    ).toBe("MISSING_ORIGIN_STOP");
+  });
+
+  it("schedule permite media ruta (1 stop) con cities", () => {
+    const trip = {
+      originCity: "Guadalajara",
+      destinationCity: "Ciudad Juárez",
+      stops: [{ stopType: ["destination"] }],
     } as Pick<Trip, "originCity" | "destinationCity" | "stops">;
 
     expect(validateTripRouteForScheduling(trip)).toBeNull();
