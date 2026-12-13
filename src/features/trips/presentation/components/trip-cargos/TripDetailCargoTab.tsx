@@ -212,7 +212,6 @@ export function TripDetailCargoTab({
   const [fiscalSheetOpen, setFiscalSheetOpen] = useState(false);
   const [fiscalIntent, setFiscalIntent] = useState<"create" | "edit">("create");
   const [fiscalCargoId, setFiscalCargoId] = useState<string | null>(null);
-  const [fiscalExpectedAt, setFiscalExpectedAt] = useState("");
 
   const isCompleted = tripStatus === TripStatus.COMPLETED;
   const canExecuteFiscalEdit = hasPermission("trips_fiscal_edit", "execute");
@@ -397,16 +396,17 @@ export function TripDetailCargoTab({
     setEditPickupStopId(null);
   };
 
-  const toExpectedUpdatedAtIso = (): string => {
+  // K-6: versión viva del viaje (no congelar al abrir el sheet).
+  // El sheet recarga detail/cargos y lee updatedAt del cache al «Ver datos actuales».
+  const liveExpectedUpdatedAt = (() => {
     if (!tripUpdatedAt) return new Date().toISOString();
     if (typeof tripUpdatedAt === "string") return tripUpdatedAt;
     return tripUpdatedAt.toISOString();
-  };
+  })();
 
   const openFiscalCreate = () => {
     setFiscalIntent("create");
     setFiscalCargoId(null);
-    setFiscalExpectedAt(toExpectedUpdatedAtIso());
     setFiscalSheetOpen(true);
   };
 
@@ -421,7 +421,6 @@ export function TripDetailCargoTab({
     }
     setFiscalIntent("edit");
     setFiscalCargoId(cargoId);
-    setFiscalExpectedAt(toExpectedUpdatedAtIso());
     setFiscalSheetOpen(true);
   };
 
@@ -532,7 +531,7 @@ export function TripDetailCargoTab({
       intent={fiscalIntent}
       tripId={tripId}
       tripCode={tripCode || tripId}
-      expectedUpdatedAt={fiscalExpectedAt}
+      expectedUpdatedAt={liveExpectedUpdatedAt}
       stops={orderedStops}
       cargo={fiscalCargo}
       otherCargosWeightKg={fiscalOtherWeightKg}

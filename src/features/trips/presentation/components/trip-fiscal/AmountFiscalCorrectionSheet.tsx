@@ -78,8 +78,8 @@ export interface AmountFiscalCorrectionSheetProps {
     draftFolio: string | null;
   }) => void;
   canExecute?: boolean;
-  /** K-6: refresca viaje (padre) antes de leer expected_updated_at. */
-  onReloadCurrent?: () => void | Promise<void>;
+  /** K-6: refresca viaje; puede devolver el nuevo expected_updated_at. */
+  onReloadCurrent?: () => void | Promise<string | void>;
 }
 
 type SheetBodyProps = Omit<AmountFiscalCorrectionSheetProps, "open">;
@@ -120,12 +120,14 @@ function AmountFiscalCorrectionSheetBody({
       toast,
     });
 
-  // K-6: al refrescar el viaje, actualizar «Antes» y versión; conservar capturado.
+  // K-6: versión viva + «Antes» sin depender de concurrentMode; conservar capturado.
   useEffect(() => {
-    if (!concurrentMode) return;
-    setExpectedAt(expectedUpdatedAt);
+    if (expectedUpdatedAt) setExpectedAt(expectedUpdatedAt);
+  }, [expectedUpdatedAt]);
+
+  useEffect(() => {
     setBeforeRate(currentBaseRate);
-  }, [concurrentMode, expectedUpdatedAt, currentBaseRate]);
+  }, [currentBaseRate]);
 
   const mutation = usePatchAmountFiscal(tripId, {
     onSuccess: (result) => {
@@ -215,14 +217,27 @@ function AmountFiscalCorrectionSheetBody({
   const handleReload = async () => {
     setReloading(true);
     try {
+      let nextExpected: string | void | undefined;
       if (onReloadCurrent) {
-        await onReloadCurrent();
+        nextExpected = await onReloadCurrent();
       } else {
         await queryClient.refetchQueries({
           queryKey: tripQueryKeys.detail(tripId),
         });
+        const trip = queryClient.getQueryData<{ updatedAt?: Date | string }>(
+          tripQueryKeys.detail(tripId),
+        );
+        if (trip?.updatedAt) {
+          nextExpected =
+            typeof trip.updatedAt === "string"
+              ? trip.updatedAt
+              : trip.updatedAt.toISOString();
+        }
       }
-      // Props se sincronizan vía useEffect; no tocar baseRateInput ni reason.
+      if (typeof nextExpected === "string" && nextExpected.trim()) {
+        setExpectedAt(nextExpected);
+      }
+      // Props currentBaseRate se sincronizan vía useEffect; no tocar baseRateInput ni reason.
       setConcurrentMode(false);
       clearOverlayError();
     } catch (error) {
