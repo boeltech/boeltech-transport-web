@@ -43,7 +43,8 @@ describe("routeCopy — léxico operativo (Capa 1 D3)", () => {
   });
 
   it("distingue toast listo vs borrador incompleto en el composer", () => {
-    expect(routeCopy.composer.pendingOriginSaved).toMatch(/Origen listo/);
+    // 820ea60d: origen en borrador (ruta aún no guardada) hasta elegir destino.
+    expect(routeCopy.composer.pendingOriginSaved).toMatch(/Origen en borrador/);
     expect(routeCopy.composer.pendingOriginIncomplete).toMatch(
       /Completa el domicilio/,
     );

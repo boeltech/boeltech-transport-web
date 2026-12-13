@@ -7,10 +7,14 @@ import {
   type ApiRouteEstimateResponse,
 } from "./canvas-mappers";
 
+/** UUID v4 — `mapSnapshotToCreateStops` omite sourceAddressId no unificado (820ea60d). */
+const ADDR_1 = "11111111-1111-4111-8111-111111111111";
+const ADDR_2 = "22222222-2222-4222-8222-222222222222";
+
 const rawStop = {
   sequence_order: 3,
   stop_type: ["origin"],
-  source_address_id: "addr-1",
+  source_address_id: ADDR_1,
   address: null,
   city: "CDMX",
   state: "CMX",
@@ -53,7 +57,7 @@ const rawCorridor: ApiCorridorResponse = {
       city: "MTY",
       state: "NLE",
       location_name: "Patio Norte",
-      source_address_id: "addr-2",
+      source_address_id: ADDR_2,
     },
   ],
 };
@@ -73,7 +77,7 @@ describe("mapApiCorridor", () => {
     const first = corridor.stopsSnapshot[0];
     expect(first?.sequenceOrder).toBe(3);
     expect(first?.stopType).toEqual(["origin"]);
-    expect(first?.sourceAddressId).toBe("addr-1");
+    expect(first?.sourceAddressId).toBe(ADDR_1);
     expect(first?.city).toBe("CDMX");
     expect(first?.locationName).toBe("CEDIS Norte");
     expect(first?.satCountryCode).toBe("MEX");
@@ -119,7 +123,7 @@ describe("mapSnapshotToCreateStops", () => {
     expect(stops[0]?.sequenceOrder).toBe(1);
     expect(stops[1]?.sequenceOrder).toBe(2);
     expect(stops[0]?.address).toBe("CEDIS Norte");
-    expect(stops[0]?.sourceAddressId).toBe("addr-1");
+    expect(stops[0]?.sourceAddressId).toBe(ADDR_1);
     expect(stops[0]?.city).toBe("CDMX");
     expect(stops[0]).not.toHaveProperty("estimatedArrival");
     expect(stops[0]).not.toHaveProperty("notes");
