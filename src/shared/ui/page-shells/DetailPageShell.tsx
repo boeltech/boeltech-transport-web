@@ -277,13 +277,16 @@ export const DetailPageShell = memo(function DetailPageShell({
           value={tabs.value}
           onValueChange={tabs.onValueChange}
         >
-          <TabsList>
-            {tabs.items.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value}>
-                <TabLabel item={tab} />
-              </TabsTrigger>
-            ))}
-          </TabsList>
+          {/* K-20: tabs scrollables a 390px (evita overflow horizontal del detalle). */}
+          <div className="-mx-1 max-w-full overflow-x-auto px-1">
+            <TabsList className="w-max max-w-none">
+              {tabs.items.map((tab) => (
+                <TabsTrigger key={tab.value} value={tab.value}>
+                  <TabLabel item={tab} />
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
           {tabs.items.map((tab) => (
             <TabsContent
               key={tab.value}

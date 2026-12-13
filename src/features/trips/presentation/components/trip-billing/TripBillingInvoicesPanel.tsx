@@ -707,15 +707,17 @@ export function TripBillingInvoicesPanel({
           {legRows.length === 0 && !isLoading ? (
             <p className="text-sm text-muted-foreground">{copy.emptyTable}</p>
           ) : (
-            <EntityListTable
-              columns={columns}
-              rows={legRows}
-              getRowId={(row) => row.id}
-              density="compact"
-              framed={false}
-              isLoading={isLoading && legRows.length === 0}
-              summaryRow={summaryRow}
-            />
+            <div className="max-w-full overflow-x-auto">
+              <EntityListTable
+                columns={columns}
+                rows={legRows}
+                getRowId={(row) => row.id}
+                density="compact"
+                framed={false}
+                isLoading={isLoading && legRows.length === 0}
+                summaryRow={summaryRow}
+              />
+            </div>
           )}
           {showAccessoryEmptyDocs ? (
             <p className="text-xs text-muted-foreground">
@@ -758,13 +760,15 @@ export function TripBillingInvoicesPanel({
                 {copy.emptyAccessories}
               </p>
             ) : (
-              <EntityListTable
-                columns={accessoryColumns}
-                rows={accessoryTableRows}
-                getRowId={(row) => row.id}
-                density="compact"
-                framed={false}
-              />
+              <div className="max-w-full overflow-x-auto">
+                <EntityListTable
+                  columns={accessoryColumns}
+                  rows={accessoryTableRows}
+                  getRowId={(row) => row.id}
+                  density="compact"
+                  framed={false}
+                />
+              </div>
             )}
           </CardContent>
         </Card>
@@ -790,11 +794,18 @@ export function TripBillingInvoicesPanel({
           }
           open={amountSheetOpen}
           onOpenChange={setAmountSheetOpen}
-          onReloadCurrent={() =>
-            queryClient.refetchQueries({
+          onReloadCurrent={async () => {
+            await queryClient.refetchQueries({
               queryKey: tripQueryKeys.detail(trip.id),
-            })
-          }
+            });
+            const fresh = queryClient.getQueryData<{
+              updatedAt?: Date | string;
+            }>(tripQueryKeys.detail(trip.id));
+            if (!fresh?.updatedAt) return;
+            return typeof fresh.updatedAt === "string"
+              ? fresh.updatedAt
+              : fresh.updatedAt.toISOString();
+          }}
         />
       ) : null}
     </div>
