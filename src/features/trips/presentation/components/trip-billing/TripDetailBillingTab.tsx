@@ -89,6 +89,29 @@ export function TripDetailBillingTab({
     [linkedInvoices, needsLinkedCobro],
   );
 
+  // K-7: rol + cobros — no ofrecer Sustituir si la factura ya tiene pagos.
+  const effectiveCanSubstitute = useMemo(() => {
+    if (!canSubstituteInvoice) return false;
+    const governing = linkedInvoices
+      .filter(
+        (inv) =>
+          inv.billingScope !== "accessory" && inv.status !== "cancelled",
+      )
+      .sort((a, b) => {
+        const rank = (status: string) =>
+          status === "stamping"
+            ? 0
+            : status === "stamped" || status === "cancellation_pending"
+              ? 1
+              : 2;
+        const diff = rank(a.status) - rank(b.status);
+        if (diff !== 0) return diff;
+        return b.createdAt.localeCompare(a.createdAt);
+      })[0];
+    if (!governing) return true;
+    return (governing.totalPaid ?? 0) <= 0;
+  }, [canSubstituteInvoice, linkedInvoices]);
+
   const cobroActiveFolio =
     substitution?.hasPartialSubstitution && substitution.substituteFolio
       ? substitution.substituteFolio
@@ -180,7 +203,7 @@ export function TripDetailBillingTab({
         <TripBillingPendientesPanel
           trip={trip}
           fiscalAttention={trip.fiscalAttention ?? null}
-          canSubstitute={canSubstituteInvoice}
+          canSubstitute={effectiveCanSubstitute}
           substitution={substitution}
         />
 
@@ -213,7 +236,8 @@ export function TripDetailBillingTab({
           trip={trip}
           canSubstituteInvoice={
             // D27: no empujar Sustituir/flota cuando el pendiente es cancelar original.
-            canSubstituteInvoice &&
+            // K-7: tampoco si hay cobros.
+            effectiveCanSubstitute &&
             !substitution?.hasPartialSubstitution
           }
         />

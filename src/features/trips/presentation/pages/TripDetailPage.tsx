@@ -310,6 +310,16 @@ export function TripDetailPage() {
   const freightHasPartialSubstitution = Boolean(
     principalInvoiceForPartial?.activeReplacement,
   );
+  /** K-7: no ofrecer Sustituir en avisos si la factura tiene cobros / can_substitute=false. */
+  const invoiceAllowsSubstitute = (() => {
+    const inv = principalInvoiceForPartial;
+    if (!inv) return true;
+    if (inv.canSubstituteInvoice === false) return false;
+    if (inv.canSubstituteInvoice === true) return true;
+    return (inv.totalPaid ?? 0) <= 0;
+  })();
+  const canOfferFiscalSubstitute =
+    canSubstituteFiscal && invoiceAllowsSubstitute;
 
   const tripQueryState = resolveDetailQueryErrorState({
     missingId: !tripId,
@@ -860,6 +870,7 @@ export function TripDetailPage() {
           ? shell.alert.postCancelFiscalAttentionNoInvoiceBody
           : shell.alert.fiscalAttentionNoInvoiceBody;
         let cta: ReactElement | null = null;
+        // Rol sin Sustituir (contador/despachador) — distinto de cobros (K-7).
         const escalateMidTrip =
           !isPostCancel && !canSubstituteFiscal && isDispatcher;
         const askManagerSat =
@@ -947,6 +958,11 @@ export function TripDetailPage() {
                 ? shell.alert.postCancelFiscalAttentionNoInvoiceBody
                 : shell.alert.fiscalAttentionNoInvoiceBody;
           if (fiscalCta.invoiceId) {
+            // K-7: con cobros → Abrir factura (no Sustituir), paridad con tarjetas.
+            const substituteLabel = isPostCancel
+              ? shell.alert.postCancelFiscalAttentionCta
+              : shell.alert.fiscalAttentionCta;
+            const openLabel = shell.alert.fiscalAttentionOpenInvoiceCta;
             cta = (
               <Button variant="outline" size="sm" asChild>
                 <Link
@@ -957,9 +973,7 @@ export function TripDetailPage() {
                     tripDetailFromHref,
                   )}
                 >
-                  {isPostCancel
-                    ? shell.alert.postCancelFiscalAttentionCta
-                    : shell.alert.fiscalAttentionCta}
+                  {canOfferFiscalSubstitute ? substituteLabel : openLabel}
                 </Link>
               </Button>
             );
@@ -1219,6 +1233,7 @@ export function TripDetailPage() {
     isLeanTripPortal,
     canUpdateTrip,
     canSubstituteFiscal,
+    canOfferFiscalSubstitute,
     isDispatcher,
     isManager,
     freightHasPartialSubstitution,
