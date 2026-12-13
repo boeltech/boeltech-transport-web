@@ -507,11 +507,38 @@ describe("isComposerPickPutReady", () => {
     ).toBe(false);
   });
 
-  it("rejects when SAT ambiguities remain", () => {
+  it("accepts soft neighborhood/locality ambiguities (Opción A)", () => {
     expect(
       isComposerPickPutReady({
         ...pickerItem,
         satAmbiguities: ["neighborhood"],
+      }),
+    ).toBe(true);
+    expect(
+      isComposerPickPutReady({
+        ...pickerItem,
+        satAmbiguities: ["locality", "neighborhood"],
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects hard SAT ambiguities (state|postalCode|municipality)", () => {
+    expect(
+      isComposerPickPutReady({
+        ...pickerItem,
+        satAmbiguities: ["municipality"],
+      }),
+    ).toBe(false);
+    expect(
+      isComposerPickPutReady({
+        ...pickerItem,
+        satAmbiguities: ["neighborhood", "state"],
+      }),
+    ).toBe(false);
+    expect(
+      isComposerPickPutReady({
+        ...pickerItem,
+        satAmbiguities: ["postalCode"],
       }),
     ).toBe(false);
   });

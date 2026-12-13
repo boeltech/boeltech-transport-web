@@ -7,6 +7,7 @@ import {
   type TripStop,
 } from "@features/trips/domain";
 import type { AddressSearchListItem } from "@shared/ui/address-picker/types";
+import { hasTripStopHardAmbiguity } from "@shared/ui/location";
 import { utcIsoToLocalInput } from "@shared/utils/dateUtils";
 import { estimateRoadDistanceKm } from "@shared/utils/geoUtils";
 
@@ -474,6 +475,7 @@ export function stopFormDataToComposerEndpointPick(
 /**
  * Mínimo para PUT de esqueleto desde el composer (ADR-0078 / ADR-0092 tripStop).
  * Create-new Nombre+CP sin pin/SAT no pasa; catálogo geolocalizado típico sí.
+ * Soft ambiguities (neighborhood|locality) do not block; hard ones do.
  */
 export function isComposerPickPutReady(item: ComposerEndpointPick): boolean {
   const lat = item.latitude;
@@ -497,7 +499,7 @@ export function isComposerPickPutReady(item: ComposerEndpointPick): boolean {
   if (street.length < 1 && label.length < 5) {
     return false;
   }
-  if ((item.satAmbiguities?.length ?? 0) > 0) {
+  if (hasTripStopHardAmbiguity(item.satAmbiguities)) {
     return false;
   }
   return true;

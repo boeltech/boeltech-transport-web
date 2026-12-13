@@ -508,11 +508,65 @@ describe("LocationSheet H3", () => {
     ).toBeInTheDocument();
   });
 
-  it("disables Usar for tripStop when satAmbiguities remain open", async () => {
+  it("enables Usar for tripStop with soft neighborhood ambiguity (create-new multi-colonia)", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    vi.mocked(resolveMapboxToSat).mockResolvedValue({
+      resolved: { satStateCode: "31" },
+      confidence: "medium",
+      ambiguities: ["neighborhood"],
+      mapboxLabel: "",
+    });
+
+    render(
+      <LocationSheet
+        open
+        onOpenChange={vi.fn()}
+        context="tripStop"
+        value={{
+          locationName: "Nombre Bodega",
+          postalCode: "97390",
+          street: "Calle 20",
+          satStateCode: "31",
+          latitude: 20.97,
+          longitude: -89.62,
+          satAmbiguities: ["neighborhood"],
+        }}
+        onSave={onSave}
+        showMap
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(LOCATION_FIELD_COPY.ambiguityHint),
+      ).toBeInTheDocument();
+    });
+
+    const save = screen.getByRole("button", {
+      name: LOCATION_FIELD_COPY.save,
+    });
+    await waitFor(() => {
+      expect(save).not.toBeDisabled();
+    });
+    expect(
+      screen.queryByText(LOCATION_FIELD_COPY.tripStopUseHint),
+    ).not.toBeInTheDocument();
+
+    await user.click(save);
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        satAmbiguities: ["neighborhood"],
+        satStateCode: "31",
+      }),
+    );
+  });
+
+  it("disables Usar for tripStop when hard municipality ambiguity remains", async () => {
     vi.mocked(resolveMapboxToSat).mockResolvedValue({
       resolved: { satStateCode: "22" },
       confidence: "medium",
-      ambiguities: ["neighborhood"],
+      ambiguities: ["municipality"],
       mapboxLabel: "",
     });
 
@@ -528,7 +582,7 @@ describe("LocationSheet H3", () => {
           satStateCode: "22",
           latitude: 20.59,
           longitude: -100.39,
-          satAmbiguities: ["neighborhood"],
+          satAmbiguities: ["municipality"],
         }}
         onSave={vi.fn()}
         showMap
@@ -540,6 +594,62 @@ describe("LocationSheet H3", () => {
         screen.getByRole("button", { name: LOCATION_FIELD_COPY.save }),
       ).toBeDisabled();
     });
+    expect(
+      screen.getByText(LOCATION_FIELD_COPY.tripStopUseHint),
+    ).toBeInTheDocument();
+  });
+
+  it("clears stale satAmbiguities when resolve returns empty list", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    vi.mocked(resolveMapboxToSat).mockResolvedValue({
+      resolved: {
+        satStateCode: "22",
+        satMunicipalityCode: "014",
+        neighborhoodName: "Centro",
+      },
+      confidence: "high",
+      ambiguities: [],
+      mapboxLabel: "",
+    });
+
+    render(
+      <LocationSheet
+        open
+        onOpenChange={vi.fn()}
+        context="tripStop"
+        value={{
+          locationName: "Altea Bodega",
+          postalCode: "76127",
+          street: "Calle Uno",
+          satStateCode: "22",
+          latitude: 20.59,
+          longitude: -100.39,
+          satAmbiguities: ["neighborhood", "municipality"],
+        }}
+        onSave={onSave}
+        showMap
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText(LOCATION_FIELD_COPY.ambiguityHint),
+      ).not.toBeInTheDocument();
+    });
+
+    const save = screen.getByRole("button", {
+      name: LOCATION_FIELD_COPY.save,
+    });
+    await waitFor(() => {
+      expect(save).not.toBeDisabled();
+    });
+    await user.click(save);
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        satAmbiguities: undefined,
+      }),
+    );
   });
 
   it("enables Usar for tripStop when put-ready (coords, CP, estado SAT, sin ambigüedades)", async () => {

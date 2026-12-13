@@ -49,6 +49,8 @@ export type { LocationSatAddressFields } from "./locationValueToSatAddressFields
 
 export { LOCATION_FIELD_COPY } from "./locationFieldCopy";
 
+export { hasTripStopHardAmbiguity } from "./tripStopAmbiguities";
+
 export {
   cityLabelFromMapboxCandidate,
   cityOnlyLocationValueFromMapbox,

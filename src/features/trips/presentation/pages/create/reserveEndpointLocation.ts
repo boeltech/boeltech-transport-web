@@ -4,6 +4,7 @@
 import type { CreateStopInput } from "@features/trips/domain";
 import type { LocationValue } from "@shared/ui/location";
 import {
+  hasTripStopHardAmbiguity,
   locationValueToAddressSearchListItem,
   synthesizeSearchItemFromLocationValue,
 } from "@shared/ui/location";
@@ -104,8 +105,8 @@ export function placeIncompleteForReserveMessage(
   const pick = locationValueToEndpointPick(value);
   if (isComposerPickPutReady(pick)) return null;
 
-  if ((value.satAmbiguities?.length ?? 0) > 0) {
-    return "Hay más de una colonia o municipio posibles. Completa el domicilio en Confirmar para guardarlo como parada.";
+  if (hasTripStopHardAmbiguity(value.satAmbiguities)) {
+    return "Hay ambigüedad en estado, código postal o municipio. Completa el domicilio en Confirmar para guardarlo como parada.";
   }
   if (!value.satStateCode?.trim()) {
     return "Falta el estado SAT para guardar como parada. Completa Confirmar o elige solo una ciudad.";

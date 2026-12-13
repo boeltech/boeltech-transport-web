@@ -62,9 +62,9 @@ export const LOCATION_FIELD_COPY = {
   resolvingSat: "Buscando colonia y municipio…",
   resolvedNeighborhood: "Colonia",
   ambiguityHint:
-    "Hay más de una colonia o municipio posibles. Tras Usar, elige la correcta en «Completar domicilio».",
+    "Hay más de una colonia o localidad posibles. Tras Usar, elige la correcta en «Completar domicilio».",
   tripStopUseHint:
-    "Para guardarla como parada: nombre o calle, código postal, estado SAT y punto en el mapa, sin ambigüedades de colonia o municipio.",
+    "Para guardarla como parada: nombre o calle, código postal, estado SAT y punto en el mapa. La colonia se puede afinar después en Completar domicilio.",
   duplicateWarningTitle: "Parece que esta ubicación ya existe",
   duplicateWarningBody:
     "Puedes continuar o elegir la que ya está registrada. No bloquea el guardado.",

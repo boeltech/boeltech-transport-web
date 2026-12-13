@@ -34,6 +34,7 @@ import type {
   LocationContext,
   LocationValue,
 } from "./LocationField.types";
+import { hasTripStopHardAmbiguity } from "./tripStopAmbiguities";
 
 /** D3: evita parpadeo del resolve SAT al tipar en el sheet. */
 const SAT_RESOLVE_DEBOUNCE_MS = 350;
@@ -278,11 +279,8 @@ export function LocationSheet({
         setSatMunicipalityCode(nextMunicipality);
         setNeighborhoodName(nextNeighborhoodName);
         setSatNeighborhoodCode(nextNeighborhoodCode);
-        const mergedAmbiguities: AmbiguityField[] =
-          result.ambiguities.length > 0
-            ? result.ambiguities
-            : (value?.satAmbiguities ?? []);
-        setSatAmbiguities([...mergedAmbiguities]);
+        // Resolve is source of truth: empty [] clears prior draft ambiguities.
+        setSatAmbiguities([...result.ambiguities]);
       } catch {
         if (!cancelled) {
           setSatAmbiguities(["postalCode"]);
@@ -302,7 +300,6 @@ export function LocationSheet({
     debouncedLocationName,
     debouncedLatitude,
     debouncedLongitude,
-    value?.satAmbiguities,
   ]);
 
   useEffect(() => {
@@ -375,7 +372,10 @@ export function LocationSheet({
     longitude != null &&
     Number.isFinite(latitude) &&
     Number.isFinite(longitude);
-  /** Alineado a `isComposerPickPutReady` (F8b O1) — no relajar el umbral DOM. */
+  /**
+   * Alineado a `isComposerPickPutReady` (Opción A): soft
+   * neighborhood|locality no bloquean; hard state|postalCode|municipality sí.
+   */
   const tripStopLabelOrStreet =
     street.trim().length >= 1 || locationName.trim().length >= 5;
   const canSaveByRequirements =
@@ -385,7 +385,7 @@ export function LocationSheet({
             /^\d{5}$/.test(postalCode.trim()) &&
             hasTripStopCoords &&
             Boolean(satStateCode?.trim()) &&
-            satAmbiguities.length === 0,
+            !hasTripStopHardAmbiguity(satAmbiguities),
         )
       : Boolean(locationName.trim());
   const saveDisabled = disabled || isResolving || !canSaveByRequirements;
