@@ -150,7 +150,7 @@ describe("FinanceDispatchSentPanel", () => {
     expect(resendButton).toBeInTheDocument();
     const resendBar = resendButton.closest(".sticky");
     expect(resendBar).toBeTruthy();
-    expect(resendBar!.className).toMatch(/\bbg-card\b/);
+    expect(resendBar!.className).toMatch(/color-mix/);
     expect(resendBar!.className).not.toMatch(/bg-primary\/5/);
 
     await user.click(resendButton);

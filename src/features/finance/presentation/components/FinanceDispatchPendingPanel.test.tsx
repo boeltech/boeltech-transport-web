@@ -156,7 +156,7 @@ describe("FinanceDispatchPendingPanel", () => {
     expect(sendButton).toBeInTheDocument();
     const sendBar = sendButton.closest(".sticky");
     expect(sendBar).toBeTruthy();
-    expect(sendBar!.className).toMatch(/\bbg-card\b/);
+    expect(sendBar!.className).toMatch(/color-mix/);
     expect(sendBar!.className).not.toMatch(/bg-primary\/5/);
 
     await user.click(sendButton);
@@ -289,7 +289,7 @@ describe("FinanceDispatchPendingPanel", () => {
     const sendOne = screen.getByRole("button", { name: "Enviar 1 documento" });
     expect(sendOne).toBeInTheDocument();
     expect(sendOne.closest(".sticky")).toBeTruthy();
-    expect(sendOne.closest(".sticky")!.className).toMatch(/\bbg-card\b/);
+    expect(sendOne.closest(".sticky")!.className).toMatch(/color-mix/);
     expect(
       screen.getAllByText(dispatchRunsCopy.workbench.pending.selectedHint)
         .length,

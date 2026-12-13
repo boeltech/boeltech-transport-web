@@ -5,7 +5,10 @@ export { ActiveFilterChips } from "./ActiveFilterChips";
 export type { ActiveFilterChip } from "./ActiveFilterChips";
 export { ListingResultsSummary } from "./ListingResultsSummary";
 export { ListingPagination } from "./ListingPagination";
-export { ListingSelectionBar } from "./ListingSelectionBar";
+export {
+  ListingSelectionBar,
+  listingSelectionBarSurfaceClass,
+} from "./ListingSelectionBar";
 export type { ListingSelectionBarProps } from "./ListingSelectionBar";
 export { ListingResultsFrame } from "./ListingResultsFrame";
 export type {

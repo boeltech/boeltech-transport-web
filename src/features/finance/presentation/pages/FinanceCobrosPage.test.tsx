@@ -325,7 +325,7 @@ describe("FinanceCobrosPage", () => {
     expect(registerButtons.length).toBeGreaterThanOrEqual(1);
     const stickyRegister = registerButtons.find((btn) => btn.closest(".sticky"));
     expect(stickyRegister).toBeTruthy();
-    expect(stickyRegister!.closest(".sticky")!.className).toMatch(/\bbg-card\b/);
+    expect(stickyRegister!.closest(".sticky")!.className).toMatch(/color-mix/);
     expect(stickyRegister!.closest(".sticky")!.className).not.toMatch(
       /bg-primary\/5/,
     );
