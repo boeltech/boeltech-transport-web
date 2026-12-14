@@ -2,7 +2,7 @@
  * API detalle unificado del cobro (F3 · F0b aliases).
  */
 
-import { apiClient } from "@shared/api";
+import { apiClient, resolveDownloadFileName } from "@shared/api";
 import type {
   PaymentCollectionDetail,
   ReceiptCollectionDetail,
@@ -210,29 +210,40 @@ export const collectionDetailApi = {
 
   downloadRepXml: async (
     paymentId: string,
-    filename: string,
+    filename = "rep.xml",
   ): Promise<void> => {
     const axios = apiClient.getAxiosInstance();
     const response = await axios.get<Blob>(`/payments/${paymentId}/xml`, {
       responseType: "blob",
     });
+    const resolved = resolveDownloadFileName(
+      response.headers as Record<string, unknown>,
+      filename,
+    );
     const url = window.URL.createObjectURL(
       new Blob([response.data], { type: "application/xml;charset=utf-8" }),
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = filename;
+    link.download = resolved;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     window.URL.revokeObjectURL(url);
   },
 
-  openRepPdf: async (paymentId: string, filename: string): Promise<void> => {
+  openRepPdf: async (
+    paymentId: string,
+    filename = "rep.pdf",
+  ): Promise<void> => {
     const axios = apiClient.getAxiosInstance();
     const response = await axios.get<Blob>(`/payments/${paymentId}/pdf`, {
       responseType: "blob",
     });
+    const resolved = resolveDownloadFileName(
+      response.headers as Record<string, unknown>,
+      filename,
+    );
     const url = window.URL.createObjectURL(
       new Blob([response.data], { type: "application/pdf" }),
     );
@@ -240,7 +251,7 @@ export const collectionDetailApi = {
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.download = filename;
+    link.download = resolved;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

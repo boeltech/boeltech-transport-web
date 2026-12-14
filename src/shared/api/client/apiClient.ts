@@ -6,6 +6,7 @@ import {
 } from "../interceptors/interceptors";
 import { config } from "@shared/config/index";
 import { deepToSnake } from "../utils/case-transformer";
+import { resolveDownloadFileName } from "../utils/contentDisposition";
 import { setupErrorInterceptor } from "../interceptors/error-handler";
 import { usesAuthCookies } from "@features/auth/infrastructure/sessionMode";
 
@@ -335,14 +336,15 @@ class ApiClient {
   }
 
   /**
-   * Descarga un archivo
+   * Descarga un archivo.
+   * Prefiere `Content-Disposition` del response; `filename` solo es fallback.
    *
    * @example
    * await apiClient.downloadFile('/api/reports/monthly', 'reporte-enero.pdf');
    */
   public async downloadFile(
     url: string,
-    filename: string,
+    filename?: string,
     config?: AxiosRequestConfig,
   ): Promise<void> {
     const response = await this.axiosInstance.get(url, {
@@ -350,12 +352,17 @@ class ApiClient {
       responseType: "blob",
     });
 
+    const resolvedName = resolveDownloadFileName(
+      response.headers as Record<string, unknown>,
+      filename ?? "download",
+    );
+
     // Crear URL del blob y descargar
     const blob = new Blob([response.data]);
     const downloadUrl = window.URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = downloadUrl;
-    link.download = filename;
+    link.download = resolvedName;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

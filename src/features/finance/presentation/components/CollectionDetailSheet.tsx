@@ -507,7 +507,6 @@ function PaymentBody({
       comprobante.repStatus === "restamp_pending");
   const blockingId = comprobante.blockingPaymentId;
   const showFiles = stamped && Boolean(comprobante.repUuid);
-  const serieFolio = comprobante.repSerieFolio ?? "REP";
   const primaryCta: "send" | "retry" | "blocking" | "close" = blockingId
     ? "blocking"
     : canRetry
@@ -613,12 +612,7 @@ function PaymentBody({
                 size="sm"
                 variant="outline"
                 disabled={openPdf.isPending}
-                onClick={() =>
-                  openPdf.mutate({
-                    paymentId,
-                    filename: `rep-${serieFolio}.pdf`,
-                  })
-                }
+                onClick={() => openPdf.mutate({ paymentId })}
               >
                 {copy.comprobante.pdf}
               </Button>
@@ -627,12 +621,7 @@ function PaymentBody({
                 size="sm"
                 variant="outline"
                 disabled={downloadXml.isPending}
-                onClick={() =>
-                  downloadXml.mutate({
-                    paymentId,
-                    filename: `rep-${serieFolio}.xml`,
-                  })
-                }
+                onClick={() => downloadXml.mutate({ paymentId })}
               >
                 {copy.comprobante.xml}
               </Button>

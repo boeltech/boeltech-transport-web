@@ -55,6 +55,12 @@ export {
 } from "./utils/case-transformer";
 export type { DeepCamelCase } from "./utils/case-transformer";
 
+// Content-Disposition (basename de descarga; API = SoT)
+export {
+  parseContentDispositionFileName,
+  resolveDownloadFileName,
+} from "./utils/contentDisposition";
+
 // Mappers de respuesta
 export {
   mapSingleResponse,

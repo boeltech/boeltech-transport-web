@@ -83,7 +83,7 @@ export function useOpenPaymentRepPdf(
     UseMutationOptions<
       unknown,
       Error,
-      { paymentId: string; filename: string }
+      { paymentId: string; filename?: string }
     >,
     "mutationFn"
   >,
@@ -94,7 +94,7 @@ export function useOpenPaymentRepPdf(
       filename,
     }: {
       paymentId: string;
-      filename: string;
+      filename?: string;
     }) => collectionDetailApi.openRepPdf(paymentId, filename),
     ...options,
   });
@@ -105,7 +105,7 @@ export function useDownloadPaymentRepXml(
     UseMutationOptions<
       unknown,
       Error,
-      { paymentId: string; filename: string }
+      { paymentId: string; filename?: string }
     >,
     "mutationFn"
   >,
@@ -116,7 +116,7 @@ export function useDownloadPaymentRepXml(
       filename,
     }: {
       paymentId: string;
-      filename: string;
+      filename?: string;
     }) => collectionDetailApi.downloadRepXml(paymentId, filename),
     ...options,
   });

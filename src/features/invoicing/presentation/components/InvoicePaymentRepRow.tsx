@@ -26,7 +26,8 @@ const sendCopy = invoicingCopy.send.repDialog;
 interface InvoicePaymentRepRowProps {
   payment: Payment;
   invoiceId: string;
-  invoiceSerieFolio: string;
+  /** @deprecated Ignorado — basename viene del Content-Disposition del API. */
+  invoiceSerieFolio?: string;
   canExportFiles: boolean;
   /** invoices.execute — API POST …/retry-rep */
   canRetryRep: boolean;
@@ -35,22 +36,6 @@ interface InvoicePaymentRepRowProps {
   onRetry: (paymentId: string) => void;
   retryingPaymentId: string | null;
   onRepSent?: () => void;
-}
-
-function buildRepXmlFilename(
-  serieFolio: string,
-  numParcialidad: number | null,
-): string {
-  const suffix = numParcialidad != null ? `-p${numParcialidad}` : "";
-  return `rep-${serieFolio}${suffix}.xml`;
-}
-
-function buildRepPdfFilename(
-  serieFolio: string,
-  numParcialidad: number | null,
-): string {
-  const suffix = numParcialidad != null ? `-p${numParcialidad}` : "";
-  return `rep-${serieFolio}${suffix}.pdf`;
 }
 
 function formatInstallmentLine(payment: Payment): string | null {
@@ -88,7 +73,6 @@ function formatInstallmentLine(payment: Payment): string | null {
 export function InvoicePaymentRepRow({
   payment,
   invoiceId,
-  invoiceSerieFolio,
   canExportFiles,
   canRetryRep,
   canSendRep = false,
@@ -149,10 +133,6 @@ export function InvoicePaymentRepRow({
     downloadRepXmlMutate({
       invoiceId,
       paymentId: payment.id,
-      filename: buildRepXmlFilename(
-        invoiceSerieFolio,
-        payment.repNumParcialidad,
-      ),
     });
   };
 
@@ -243,10 +223,6 @@ export function InvoicePaymentRepRow({
                     openRepPdf({
                       invoiceId,
                       paymentId: payment.id,
-                      filename: buildRepPdfFilename(
-                        invoiceSerieFolio,
-                        payment.repNumParcialidad,
-                      ),
                     })
                   }
                   title={copy.header.repPdfTitle}

@@ -76,24 +76,12 @@ describe("mapInvoiceBulkDownloadPreview", () => {
   });
 });
 
-describe("parseContentDispositionFileName", () => {
-  it("lee filename* UTF-8", () => {
-    expect(
-      parseContentDispositionFileName(
-        "attachment; filename*=UTF-8''CFDI_ABC_2026-09.zip",
-      ),
-    ).toBe("CFDI_ABC_2026-09.zip");
-  });
-
-  it("lee filename entre comillas", () => {
+describe("parseContentDispositionFileName (reexport)", () => {
+  it("sigue exportando el parser compartido", () => {
     expect(
       parseContentDispositionFileName(
         'attachment; filename="CFDI_ABC_2026-09.zip"',
       ),
     ).toBe("CFDI_ABC_2026-09.zip");
-  });
-
-  it("null si falta header", () => {
-    expect(parseContentDispositionFileName(undefined)).toBeNull();
   });
 });

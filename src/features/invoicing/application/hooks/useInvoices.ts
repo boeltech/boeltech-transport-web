@@ -717,7 +717,7 @@ export function useDownloadInvoiceXml(
 export function downloadRepXml(
   invoiceId: string,
   paymentId: string,
-  filename: string,
+  filename?: string,
 ): void {
   void invoicingApi.downloadRepXmlById(invoiceId, paymentId, filename);
 }
@@ -727,7 +727,7 @@ export function useDownloadRepXml(
     UseMutationOptions<
       void,
       Error,
-      { invoiceId: string; paymentId: string; filename: string }
+      { invoiceId: string; paymentId: string; filename?: string }
     >,
     "mutationFn"
   >,
@@ -744,7 +744,7 @@ export function useOpenRepPdf(
     UseMutationOptions<
       void,
       Error,
-      { invoiceId: string; paymentId: string; filename: string }
+      { invoiceId: string; paymentId: string; filename?: string }
     >,
     "mutationFn"
   >,

@@ -6,7 +6,7 @@
  * Retorna siempre entidades del dominio.
  */
 
-import { apiClient } from "@shared/api";
+import { apiClient, resolveDownloadFileName } from "@shared/api";
 import type { ApiPagination } from "@shared/api";
 import type {
   Invoice,
@@ -391,19 +391,23 @@ export const invoicingApi = {
   downloadRepXmlById: async (
     invoiceId: string,
     paymentId: string,
-    filename: string,
+    filename = "rep.xml",
   ): Promise<void> => {
     const axios = apiClient.getAxiosInstance();
     const response = await axios.get<Blob>(
       `${INVOICES}/${invoiceId}/payments/${paymentId}/xml`,
       { responseType: "blob" },
     );
+    const resolved = resolveDownloadFileName(
+      response.headers as Record<string, unknown>,
+      filename,
+    );
     const url = window.URL.createObjectURL(
       new Blob([response.data], { type: "application/xml;charset=utf-8" }),
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = filename;
+    link.download = resolved;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -413,12 +417,16 @@ export const invoicingApi = {
   openRepPdf: async (
     invoiceId: string,
     paymentId: string,
-    filename: string,
+    filename = "rep.pdf",
   ): Promise<void> => {
     const axios = apiClient.getAxiosInstance();
     const response = await axios.get<Blob>(
       `${INVOICES}/${invoiceId}/payments/${paymentId}/pdf`,
       { responseType: "blob" },
+    );
+    const resolved = resolveDownloadFileName(
+      response.headers as Record<string, unknown>,
+      filename,
     );
     const url = window.URL.createObjectURL(
       new Blob([response.data], { type: "application/pdf" }),
@@ -427,7 +435,7 @@ export const invoicingApi = {
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.download = filename;
+    link.download = resolved;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -441,11 +449,13 @@ export const invoicingApi = {
   /**
    * Abre el PDF de la factura en una nueva pestaña.
    * Usa GET /invoices/:id/pdf (genera on-demand si no existe).
+   * Basename: Content-Disposition del API; fallback genérico `cfdi.pdf` si falta header.
+   * `serieFolio` se ignora para el nombre (compat de firma con callers).
    * Añade `?refresh=1` para forzar regeneración (p. ej. tras cambios en la plantilla o en Carta Porte).
    */
   openPdf: async (
     id: string,
-    serieFolio: string,
+    _serieFolio?: string,
     options?: { refresh?: boolean },
   ): Promise<void> => {
     const axios = apiClient.getAxiosInstance();
@@ -453,6 +463,10 @@ export const invoicingApi = {
     const response = await axios.get<Blob>(`${INVOICES}/${id}/pdf${qs}`, {
       responseType: "blob",
     });
+    const resolved = resolveDownloadFileName(
+      response.headers as Record<string, unknown>,
+      "cfdi.pdf",
+    );
     const url = window.URL.createObjectURL(
       new Blob([response.data], { type: "application/pdf" }),
     );
@@ -460,24 +474,31 @@ export const invoicingApi = {
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.download = `${serieFolio}.pdf`;
+    link.download = resolved;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     window.URL.revokeObjectURL(url);
   },
 
-  downloadXmlById: async (id: string, serieFolio: string): Promise<void> => {
+  downloadXmlById: async (
+    id: string,
+    _serieFolio?: string,
+  ): Promise<void> => {
     const axios = apiClient.getAxiosInstance();
     const response = await axios.get<Blob>(`${INVOICES}/${id}/xml`, {
       responseType: "blob",
     });
+    const resolved = resolveDownloadFileName(
+      response.headers as Record<string, unknown>,
+      "cfdi.xml",
+    );
     const url = window.URL.createObjectURL(
       new Blob([response.data], { type: "application/xml;charset=utf-8" }),
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = `cfdi-${serieFolio}.xml`;
+    link.download = resolved;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

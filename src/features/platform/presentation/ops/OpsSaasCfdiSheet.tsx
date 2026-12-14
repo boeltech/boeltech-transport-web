@@ -162,9 +162,8 @@ export function OpsSaasCfdiSheet({
     if (!primary) return;
     setBusy(true);
     try {
-      const base = formatSaasCfdiSeriesFolio(primary.series, primary.folio) ?? primary.id;
-      if (primary.hasPdf) await platformSaasCfdiApi.downloadPdf(primary.id, `${base}.pdf`);
-      if (primary.hasXml) await platformSaasCfdiApi.downloadXml(primary.id, `${base}.xml`);
+      if (primary.hasPdf) await platformSaasCfdiApi.downloadPdf(primary.id);
+      if (primary.hasXml) await platformSaasCfdiApi.downloadXml(primary.id);
     } catch (error) {
       const mapped = mapBackendError(error);
       toast({ title: "No se pudo descargar", description: mapped.message, variant: "error" });

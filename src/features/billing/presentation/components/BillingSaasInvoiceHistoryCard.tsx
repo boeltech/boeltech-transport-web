@@ -112,22 +112,10 @@ function InvoiceDownloadActions({ invoice }: { invoice: BillingSaasInvoice }) {
     }
     setBusy(kind);
     try {
-      const seriesFolio =
-        cfdi.series && cfdi.folio != null
-          ? `${cfdi.series}-${cfdi.folio}`
-          : invoice.folio || invoice.periodKey;
       if (kind === "pdf") {
-        await billingApi.downloadSaasCfdiPdf(
-          invoice.id,
-          cfdiId,
-          `${seriesFolio}.pdf`,
-        );
+        await billingApi.downloadSaasCfdiPdf(invoice.id, cfdiId);
       } else {
-        await billingApi.downloadSaasCfdiXml(
-          invoice.id,
-          cfdiId,
-          `${seriesFolio}.xml`,
-        );
+        await billingApi.downloadSaasCfdiXml(invoice.id, cfdiId);
       }
       toastSuccess(copy.downloadStarted);
     } catch (error) {

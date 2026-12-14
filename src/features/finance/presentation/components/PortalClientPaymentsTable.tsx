@@ -25,12 +25,7 @@ export function formatPortalPaymentFormLabel(paymentForm: string): string {
   return portalCopy.paymentFormLabels[code] ?? code;
 }
 
-function repFilename(row: ClientInvoicePaymentListItem, ext: "pdf" | "xml") {
-  const folio = row.invoiceFolioLabel || row.invoiceId;
-  return `rep-${folio}-${row.paymentDate}.${ext}`;
-}
-
-/** CP4 W4: el comprobante de pago se ofrece como PDF · XML, sin UUID ni estado técnico. */
+/** CP4 W4: el comprobante de pago se ofrece como PDF · XML; basename = CD del API. */
 function PortalPaymentRepDownloads({
   row,
 }: {
@@ -64,7 +59,6 @@ function PortalPaymentRepDownloads({
           openPdf({
             invoiceId: row.invoiceId,
             paymentId: row.id,
-            filename: repFilename(row, "pdf"),
           })
         }
       >
@@ -82,7 +76,6 @@ function PortalPaymentRepDownloads({
           downloadXml({
             invoiceId: row.invoiceId,
             paymentId: row.id,
-            filename: repFilename(row, "xml"),
           })
         }
       >
