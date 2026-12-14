@@ -88,7 +88,7 @@ export const tripFiscalCopy = {
     propagateLabel: "También actualizar el RFC en la dirección guardada del cliente",
     propagateHint: "Evita repetir este error en futuros viajes",
     cancel: "Cancelar",
-    submitStamp: "Validar y retimbrar",
+    submitStamp: "Validar y volver a timbrar",
     submitSave: "Guardar cambios",
     noPermission: "No tienes permiso para corregir datos fiscales de paradas.",
     successTitle: "Datos fiscales actualizados",
@@ -103,7 +103,7 @@ export const tripFiscalCopy = {
       "No se pudo timbrar: el SAT rechazó el RFC de remitente o destinatario de una ubicación del viaje. El sistema no pudo señalar cuál. Revisa Origen y Destino (y escalas si hay): el RFC debe ser el del dueño real del punto, con homoclave correcta y vigente. No uses el RFC del cliente facturado salvo que sea el mismo.",
     /** Heurística Ops (v1); no es regla de negocio. */
     fallbackTip:
-      "Si no sabes cuál falló, empieza por Destino; corrige uno, retimbra y, si falla otra vez, prueba la otra.",
+      "Si no sabes cuál falló, empieza por Destino; corrige uno, vuelve a timbrar y, si falla otra vez, prueba la otra.",
     fixAction: "Revisar RFC",
     empty: "No hay paradas disponibles en este contexto. Cierra y vuelve a abrir el detalle del viaje o de la factura.",
   },

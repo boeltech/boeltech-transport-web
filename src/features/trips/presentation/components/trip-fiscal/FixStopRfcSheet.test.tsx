@@ -109,7 +109,7 @@ describe("FixStopRfcSheet", () => {
       );
 
       const submitButton = screen.getByRole("button", {
-        name: "Validar y retimbrar",
+        name: "Validar y volver a timbrar",
       });
       expect(submitButton).toBeEnabled();
 

@@ -104,6 +104,7 @@ import {
 } from "@features/trips/presentation/components/trip-fiscal";
 import { TripFleetSnapshotRefreshSheet } from "@features/trips/presentation/components/trip-fleet-snapshot";
 import { useFleetCatalogLabels } from "@features/trips/presentation/components/trip-fleet-snapshot/useFleetCatalogLabels";
+import { tripFiscalCopy } from "@features/trips/presentation/copy/tripFiscalCopy";
 import { useVehicle } from "@features/vehicles";
 import {
   buildCartaPorteFixTripHref,
@@ -358,6 +359,7 @@ export function CreateInvoicePage() {
       if (!stopId) return;
       openFiscalFixSheet(stopId, {
         correctionKind: resolveCartaPorteFixCorrectionKind(firstIssue?.code),
+        submitLabel: tripFiscalCopy.fixSheet.submitSave,
       });
       return;
     }

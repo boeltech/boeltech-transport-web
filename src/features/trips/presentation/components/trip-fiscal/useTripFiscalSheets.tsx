@@ -377,6 +377,7 @@ export function useTripFiscalSheets(options: UseTripFiscalSheetsOptions = {}) {
               label: stampCopy.fixAction,
               onClick: () =>
                 openFixSheet(parsed.stopId!, {
+                  submitLabel: tripFiscalCopy.fixSheet.submitStamp,
                   pendingInvoiceId,
                 }),
             },
@@ -390,7 +391,10 @@ export function useTripFiscalSheets(options: UseTripFiscalSheetsOptions = {}) {
           parsed.candidateStops.length === 1
         ) {
           const only = parsed.candidateStops[0]!;
-          openFixSheet(only.stopId, { pendingInvoiceId });
+          openFixSheet(only.stopId, {
+            submitLabel: tripFiscalCopy.fixSheet.submitStamp,
+            pendingInvoiceId,
+          });
           return;
         }
 
@@ -651,6 +655,7 @@ export function useTripFiscalSheets(options: UseTripFiscalSheetsOptions = {}) {
         candidates={pickerCandidates ?? undefined}
         onSelectStop={(stopId) =>
           openFixSheet(stopId, {
+            submitLabel: tripFiscalCopy.fixSheet.submitStamp,
             pendingInvoiceId: pendingStampInvoiceId,
           })
         }

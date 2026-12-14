@@ -395,7 +395,7 @@ describe("smoke fiscal-edit workflow", () => {
     await user.click(propagateCheckbox);
 
     await user.click(
-      screen.getByRole("button", { name: "Validar y retimbrar" }),
+      screen.getByRole("button", { name: "Validar y volver a timbrar" }),
     );
 
     await waitFor(() => {
