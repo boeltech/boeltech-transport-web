@@ -209,6 +209,8 @@ export function CreateInvoicePage() {
   const [apiErrorMessages, setApiErrorMessages] = useState<string[]>([]);
   const hydratedPrefillKeyRef = useRef<string | null>(null);
   const hydratedEditKeyRef = useRef<string | null>(null);
+  /** F0 PAC: one-shot auto-open sheet receptor desde CTA rechazo (detalle). */
+  const openedReceiverFromStampRef = useRef(false);
   const [cargoFiscalOpen, setCargoFiscalOpen] = useState(false);
   const [cargoFiscalIntent, setCargoFiscalIntent] = useState<"create" | "edit">(
     "create",
@@ -774,6 +776,42 @@ export function CreateInvoicePage() {
     receiverClientType,
     isResolvingReceiverClientType,
   ]);
+
+  // F0 deseable (PRD D5): CTA «Corregir receptor» desde detalle → edit con sheet + focus RFC.
+  useEffect(() => {
+    if (!isEditMode || !editableInvoice) return;
+    if (openedReceiverFromStampRef.current) return;
+    if (
+      hydratedEditKeyRef.current !==
+      invoiceEditHydrationKey(editableInvoice.id)
+    ) {
+      return;
+    }
+
+    const navState = location.state as
+      | {
+          openReceiverFiscal?: boolean;
+          focusReceiverField?: keyof InvoiceReceiverFormValues;
+          from?: string;
+        }
+      | null
+      | undefined;
+    if (!navState?.openReceiverFiscal) return;
+
+    openedReceiverFromStampRef.current = true;
+    const focusField = navState.focusReceiverField ?? "receiver_rfc";
+    openReceiverSheet({ focusField });
+    navigate(location.pathname, {
+      replace: true,
+      state: navState.from ? { from: navState.from } : undefined,
+    });
+  }, [
+    isEditMode,
+    editableInvoice,
+    location.pathname,
+    location.state,
+    navigate,
+  ]); // openReceiverSheet / form values estables en este mount
 
   // Moneda fija temporal: el sistema solo soporta MXN.
   useEffect(() => {
@@ -1499,7 +1537,13 @@ export function CreateInvoicePage() {
         ) : null}
 
         {isEditMode && editableInvoice?.lastStampError ? (
-          <InvoiceStampErrorPanel error={editableInvoice.lastStampError} />
+          <InvoiceStampErrorPanel
+            error={editableInvoice.lastStampError}
+            onCorrectDraft={() => openReceiverSheet()}
+            onCorrectReceptor={() =>
+              openReceiverSheet({ focusField: "receiver_rfc" })
+            }
+          />
         ) : null}
 
         <InvoiceCreateContextCards

@@ -186,6 +186,39 @@ describe("ApiError.fromAxiosError", () => {
     expect(error.message).toBe(hint);
   });
 
+  it("traduce PAC_VALIDATION_ERROR CFDI40143 con copy PRD D1 (RFC receptor / CSF)", () => {
+    const hint =
+      "El RFC del receptor no está en la lista de RFC inscritos no cancelados del SAT. Verifícalo en la constancia de situación fiscal del cliente, corrige los datos fiscales del receptor y vuelve a timbrar.";
+    const error = ApiError.fromAxiosError(
+      buildAxiosError({
+        error: "El PAC rechazó el CFDI por validación fiscal/XSD.",
+        code: "PAC_VALIDATION_ERROR",
+        details: { pac_rule: "CFDI40143", pac_code: "CFDI40143" },
+      }),
+    );
+
+    expect(error.message).toBe(hint);
+    expect(error.message).toContain("RFC del receptor");
+    expect(error.message).toContain("constancia de situación fiscal");
+    expect(error.message).not.toContain("validación fiscal/XSD");
+    expect(error.message).not.toContain("parada");
+    expect(error.message).not.toContain("l_RFC");
+  });
+
+  it("CFDI40143 con hint de la API igual al copy no lo duplica", () => {
+    const hint =
+      "El RFC del receptor no está en la lista de RFC inscritos no cancelados del SAT. Verifícalo en la constancia de situación fiscal del cliente, corrige los datos fiscales del receptor y vuelve a timbrar.";
+    const error = ApiError.fromAxiosError(
+      buildAxiosError({
+        error: "El PAC rechazó el CFDI por validación fiscal/XSD.",
+        code: "PAC_VALIDATION_ERROR",
+        details: { pac_rule: "CFDI40143", hint },
+      }),
+    );
+
+    expect(error.message).toBe(hint);
+  });
+
   it("traduce 502 con CFDI40161 crudo de ProFact antes que la regla de RegimenFiscalR", () => {
     const error = ApiError.fromAxiosError(
       buildAxiosError(

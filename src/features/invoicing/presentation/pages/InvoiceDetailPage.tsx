@@ -830,7 +830,12 @@ export function InvoiceDetailPage() {
                       navigate(`/invoices/${invoice.id}/edit`)
                     }
                     onCorrectReceptor={() =>
-                      navigate(`/invoices/${invoice.id}/edit`)
+                      navigate(`/invoices/${invoice.id}/edit`, {
+                        state: {
+                          openReceiverFiscal: true,
+                          focusReceiverField: "receiver_rfc",
+                        },
+                      })
                     }
                   />
                 ) : null}

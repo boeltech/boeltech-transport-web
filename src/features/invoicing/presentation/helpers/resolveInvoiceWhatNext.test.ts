@@ -193,6 +193,8 @@ describe("resolveInvoiceWhatNext", () => {
     expect(next.kind).toBe("stamp_error");
     expect(next.tone).toBe("critical");
     expect(next.action).toBe("edit_draft");
+    // Preferir hint operativo sobre message genérico/corto.
+    expect(next.body).toContain("Corrige el CP");
   });
 
   it("uses consult_pac while stamping (X8)", () => {

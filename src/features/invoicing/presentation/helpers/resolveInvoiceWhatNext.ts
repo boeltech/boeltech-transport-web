@@ -223,7 +223,8 @@ export function resolveInvoiceWhatNext(
       kind: "stamp_error",
       tone: "critical",
       title: copy.stampErrorTitle,
-      body: copy.stampErrorBody(code, err.message ?? err.hint ?? ""),
+      // Preferir hint operativo (p. ej. CFDI40143) sobre message client-safe genérico.
+      body: copy.stampErrorBody(code, err.hint ?? err.message ?? ""),
       action: input.canEditDraft ? "edit_draft" : "none",
       ctaLabel: input.canEditDraft ? copy.stampErrorCta : null,
     };
