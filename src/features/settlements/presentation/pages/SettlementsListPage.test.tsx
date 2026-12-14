@@ -195,6 +195,11 @@ vi.mock("../../application/hooks", () => ({
     isLoading: false,
     isError: false,
   }),
+  usePayRun: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+  }),
   useSettlements: (params?: Record<string, unknown>) => {
     useSettlementsCalls.push(params);
     return settlementsList;
