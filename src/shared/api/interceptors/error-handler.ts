@@ -257,6 +257,11 @@ const BUSINESS_ERROR_MESSAGES: Record<string, string> = {
   DRIVER_NOT_AVAILABLE:
     "El conductor no está disponible para iniciar o reservar el viaje.",
   TRIP_NOT_SCHEDULED: "Solo se puede iniciar un viaje en estado Programado.",
+  TRIP_NOT_DELETABLE: "Solo se pueden eliminar viajes en Reserva",
+  TRIP_HAS_INVOICES:
+    "No se puede eliminar: el viaje tiene facturas vinculadas. Cancela o anula la factura, o deja el viaje.",
+  TRIP_DELETE_BLOCKED_BY_REFERENCE:
+    "No se puede eliminar: hay registros vinculados que lo impiden.",
   V1_CARGO_PLACEHOLDER_CLIENT_MISSING:
     "No se pudo completar la mercancía del viaje. Intenta de nuevo o contacta a soporte.",
   TRIP_ROUTE_TYPE_LOCKED_BY_SETTLEMENT:
