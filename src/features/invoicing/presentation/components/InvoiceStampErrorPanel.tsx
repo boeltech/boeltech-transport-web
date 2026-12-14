@@ -50,13 +50,23 @@ function fieldRefActions(
   }
   if (fieldRef?.kind === "receptor") {
     return (
-      <Button size="sm" variant="outline" onClick={onCorrectReceptor}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={onCorrectReceptor}
+      >
         {copy.actionCorrectReceptor}
       </Button>
     );
   }
   return (
-    <Button size="sm" variant="outline" onClick={onCorrectDraft}>
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      onClick={onCorrectDraft}
+    >
       {copy.actionCorrectGeneric}
     </Button>
   );

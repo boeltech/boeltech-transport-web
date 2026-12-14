@@ -1247,6 +1247,7 @@ export function CreateInvoicePage() {
                 {copy.edit.loadErrorRetry}
               </Button>
               <Button
+                type="button"
                 variant="outline"
                 onClick={() => navigate("/finance/invoices")}
               >
@@ -1272,7 +1273,11 @@ export function CreateInvoicePage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">{copy.edit.notEditableBody}</p>
-            <Button variant="outline" onClick={() => navigate("/finance/invoices")}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate("/finance/invoices")}
+            >
               {copy.edit.backToFinance}
             </Button>
           </CardContent>
@@ -1297,6 +1302,7 @@ export function CreateInvoicePage() {
             <div className="flex flex-wrap gap-3">
               {canInvoiceFromTrip ? (
                 <Button
+                  type="button"
                   onClick={() =>
                     navigate(FINANCE_INVOICE_FROM_TRIP_CTA.invoiceablePath)
                   }
@@ -1304,7 +1310,11 @@ export function CreateInvoicePage() {
                   {FINANCE_INVOICE_FROM_TRIP_CTA.label}
                 </Button>
               ) : null}
-              <Button variant="outline" onClick={() => navigate("/finance/invoices")}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigate("/finance/invoices")}
+              >
                 {copy.empty.backToFinance}
               </Button>
             </div>
@@ -1341,6 +1351,7 @@ export function CreateInvoicePage() {
               {splitShareCopy.missingLegIdBody}
             </p>
             <Button
+              type="button"
               onClick={() =>
                 navigate(`/trips/${tripId}`, {
                   state: { from: tripReturnFrom },
@@ -1373,6 +1384,7 @@ export function CreateInvoicePage() {
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
+                type="button"
                 onClick={() =>
                   navigate(`/invoices/${alreadyInvoicedSplitLeg.invoiceId}`)
                 }
@@ -1380,6 +1392,7 @@ export function CreateInvoicePage() {
                 {splitShareCopy.viewExistingInvoice}
               </Button>
               <Button
+                type="button"
                 variant="outline"
                 onClick={() =>
                   navigate(`/trips/${tripId}`, {
@@ -1441,6 +1454,7 @@ export function CreateInvoicePage() {
             <p className="text-sm text-muted-foreground">{blockedBody}</p>
             <div className="flex flex-wrap gap-3">
               <Button
+                type="button"
                 onClick={() =>
                   isBlockedByActiveSplitWrongScope && tripId
                     ? navigate(`/trips/${tripId}`, {
@@ -1455,6 +1469,7 @@ export function CreateInvoicePage() {
               </Button>
               {tripId && /ruta|paradas|coordenadas|distancias|carta\s+porte/i.test(blockedReason) ? (
                 <Button
+                  type="button"
                   variant="outline"
                   onClick={() =>
                     navigate(`/trips/${tripId}?tab=route`, {
@@ -1467,6 +1482,7 @@ export function CreateInvoicePage() {
               ) : null}
               {tripId && /carga|mercanc/i.test(blockedReason) ? (
                 <Button
+                  type="button"
                   variant="outline"
                   onClick={() =>
                     navigate(`/trips/${tripId}?tab=cargo`, {
@@ -1479,6 +1495,7 @@ export function CreateInvoicePage() {
               ) : null}
               {linkedInvoiceId && !isBlockedByActiveSplitWrongScope ? (
                 <Button
+                  type="button"
                   variant="outline"
                   onClick={() => navigate(`/invoices/${linkedInvoiceId}`)}
                 >
@@ -1486,6 +1503,7 @@ export function CreateInvoicePage() {
                 </Button>
               ) : !isBlockedByActiveSplitWrongScope ? (
                 <Button
+                  type="button"
                   variant="outline"
                   onClick={() => navigate("/finance/invoices")}
                 >

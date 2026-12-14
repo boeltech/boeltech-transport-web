@@ -1,3 +1,4 @@
+import type { FormEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -30,6 +31,66 @@ function supportBody(): HTMLElement {
   if (!body) throw new Error("support body missing");
   return body;
 }
+
+describe("InvoiceStampErrorPanel (T1/T2 no-submit CTAs)", () => {
+  it("Corregir receptor: type=button y click no dispara submit del form", async () => {
+    const user = userEvent.setup();
+    const onCorrectReceptor = vi.fn();
+    const onFormSubmit = vi.fn((event: FormEvent) => {
+      event.preventDefault();
+    });
+
+    render(
+      <form onSubmit={onFormSubmit}>
+        <InvoiceStampErrorPanel
+          error={stampError()}
+          onCorrectDraft={vi.fn()}
+          onCorrectReceptor={onCorrectReceptor}
+        />
+        <button type="submit">Timbrar factura</button>
+      </form>,
+    );
+
+    const correctBtn = screen.getByRole("button", {
+      name: copy.actionCorrectReceptor,
+    });
+    expect(correctBtn).toHaveAttribute("type", "button");
+
+    await user.click(correctBtn);
+
+    expect(onCorrectReceptor).toHaveBeenCalledTimes(1);
+    expect(onFormSubmit).not.toHaveBeenCalled();
+  });
+
+  it("CTA genérica (sin field_ref): type=button y click no dispara submit", async () => {
+    const user = userEvent.setup();
+    const onCorrectDraft = vi.fn();
+    const onFormSubmit = vi.fn((event: FormEvent) => {
+      event.preventDefault();
+    });
+
+    render(
+      <form onSubmit={onFormSubmit}>
+        <InvoiceStampErrorPanel
+          error={stampError({ fieldRef: null, hint: null })}
+          onCorrectDraft={onCorrectDraft}
+          onCorrectReceptor={vi.fn()}
+        />
+        <button type="submit">Timbrar factura</button>
+      </form>,
+    );
+
+    const draftBtn = screen.getByRole("button", {
+      name: copy.actionCorrectGeneric,
+    });
+    expect(draftBtn).toHaveAttribute("type", "button");
+
+    await user.click(draftBtn);
+
+    expect(onCorrectDraft).toHaveBeenCalledTimes(1);
+    expect(onFormSubmit).not.toHaveBeenCalled();
+  });
+});
 
 describe("InvoiceStampErrorPanel (F1 sat_message_safe)", () => {
   it("muestra PAC · código + sat_message_safe en Texto original del PAC", async () => {

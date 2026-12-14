@@ -90,9 +90,16 @@ export interface ButtonProps
 /**
  * Componente Button
  *
+ * Default `type="button"` (no submit implícito dentro de `<form>`).
+ * Los envíos de formulario deben pasar `type="submit"` explícito.
+ *
  * @example
- * // Botón básico
+ * // Botón básico (type=button)
  * <Button>Click me</Button>
+ *
+ * @example
+ * // Submit de formulario
+ * <Button type="submit">Guardar</Button>
  *
  * @example
  * // Con variantes
@@ -123,6 +130,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       leftIcon,
       rightIcon,
       disabled,
+      // Default seguro: no-submit. Formularios que envían deben pasar type="submit".
+      type = "button",
       children,
       ...props
     },
@@ -144,6 +153,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     // Renderizado normal del botón
     return (
       <button
+        type={type}
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         disabled={disabled || isLoading}
