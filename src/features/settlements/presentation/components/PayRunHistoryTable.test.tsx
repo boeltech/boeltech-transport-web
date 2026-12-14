@@ -3,10 +3,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PayRunHistoryRow } from "../../domain/payRun";
 import { payRunCopy } from "../copy/payRunCopy";
-import {
-  downloadPayRunHistoryExport,
-  PayRunHistoryTable,
-} from "./PayRunHistoryTable";
+import { downloadPayRunHistoryExport } from "./downloadPayRunHistoryExport";
+import { PayRunHistoryTable } from "./PayRunHistoryTable";
 
 const { exportPayRun, exportPayRunReceipts } = vi.hoisted(() => ({
   exportPayRun: vi.fn(),

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { StopType, TripStatus, type Trip } from "@features/trips/domain";
+import {
+  StopType,
+  TripStatus,
+  type Trip,
+  type TripStop,
+} from "@features/trips/domain";
 import { tripInvoicingFixture } from "@features/trips/test/tripInvoicingFixture";
 
 import { validateUpdateTripApiPayload } from "../../pages/create/validateTripApiPayload";
@@ -243,7 +248,7 @@ describe("resolveStopAddressForApi", () => {
   it("keeps existing address if length >= 5", () => {
     const result = resolveStopAddressForApi({
       address: "Av. Central 1234",
-    } as any);
+    } as TripStop);
     expect(result).toBe("Av. Central 1234");
   });
 
@@ -251,7 +256,7 @@ describe("resolveStopAddressForApi", () => {
     const result = resolveStopAddressForApi({
       address: "",
       locationName: "MUNDO DULCE",
-    } as any);
+    } as TripStop);
     expect(result).toBe("MUNDO DULCE");
   });
 
@@ -259,7 +264,7 @@ describe("resolveStopAddressForApi", () => {
     const result = resolveStopAddressForApi({
       address: "",
       locationName: "GDL",
-    } as any);
+    } as TripStop);
     expect(result).toBe("Ubicación GDL");
     expect(result.length).toBeGreaterThanOrEqual(5);
   });
@@ -269,7 +274,7 @@ describe("resolveStopAddressForApi", () => {
       address: "",
       street: "Blvd. Miguel Aleman",
       exteriorNumber: "100",
-    } as any);
+    } as TripStop);
     expect(result).toBe("Blvd. Miguel Aleman #100");
     expect(result.length).toBeGreaterThanOrEqual(5);
   });
@@ -279,12 +284,12 @@ describe("resolveStopAddressForApi", () => {
       address: "",
       satEstadoCode: "MEX",
       satMunicipioCode: "106",
-    } as any);
+    } as TripStop);
     expect(result).toBe("Ubicación MEX-106");
   });
 
   it("returns fallback guaranteed >= 5 chars if no fields present", () => {
-    const result = resolveStopAddressForApi({} as any);
+    const result = resolveStopAddressForApi({} as TripStop);
     expect(result).toBe("Ubicación de parada");
     expect(result.length).toBeGreaterThanOrEqual(5);
   });

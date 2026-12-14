@@ -6,11 +6,11 @@ import type {
   StampingReadiness,
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
+import { InvoiceCreateReadinessChecklist } from "./InvoiceCreateReadinessChecklist";
 import {
   buildCartaPorteChecklistItem,
   buildStampingChecklistItems,
-  InvoiceCreateReadinessChecklist,
-} from "./InvoiceCreateReadinessChecklist";
+} from "./invoiceCreateReadinessChecklistBuilders";
 
 const copy = invoicingCopy.checklist;
 

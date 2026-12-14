@@ -26,10 +26,8 @@ import {
   SUBSTITUTION_COLLAPSIBLE_CONTENT_CLASS,
   SUBSTITUTION_COLLAPSIBLE_TRIGGER_CLASS,
 } from "./substitutionSheetLayout";
-import {
-  mergeSubstitutionCargoEntry,
-  SubstitutionTripCargosBlock,
-} from "./SubstitutionTripCargosBlock";
+import { SubstitutionTripCargosBlock } from "./SubstitutionTripCargosBlock";
+import { mergeSubstitutionCargoEntry } from "./mergeSubstitutionCargoEntry";
 
 const copy = invoicingCopy.detail.substitute.trips;
 const cargosCopy = invoicingCopy.detail.substitute.cargos;

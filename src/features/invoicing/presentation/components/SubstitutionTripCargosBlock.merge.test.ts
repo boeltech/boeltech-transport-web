@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { TripCargoFormValues } from "@features/trips/presentation/pages/create/components/validation";
 import { formValuesToSubstitutionCargoPatch } from "@features/trips/presentation/components/trip-fiscal/cargoFiscalFormBridge";
 
-import { mergeSubstitutionCargoEntry } from "./SubstitutionTripCargosBlock";
+import { mergeSubstitutionCargoEntry } from "./mergeSubstitutionCargoEntry";
 import type { TripCorrectionFormEntry } from "../validation/substitutionCorrectionsSchema";
 
 function baseValues(

@@ -3,7 +3,8 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
 import type { PlatformToday, PlatformTodayItem } from "../../domain/today";
-import { PlatformHoyPage, itemKey, todayActionHref } from "./PlatformHoyPage";
+import { PlatformHoyPage } from "./PlatformHoyPage";
+import { itemKey, todayActionHref } from "./platformHoyItem";
 import { opsTodayCopy, todayItemReason } from "./opsTodayCopy";
 
 const mockUsePlatformToday = vi.fn();
