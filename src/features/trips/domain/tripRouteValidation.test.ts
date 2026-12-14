@@ -100,12 +100,18 @@ describe("tripRouteValidation", () => {
   });
 
   it("reserve create permite 1 stop; full y create sin options no", () => {
-    const halfRoute = {
+    const halfRoute: Pick<
+      CreateTripInput,
+      "originCity" | "destinationCity" | "stops"
+    > = {
       originCity: "Guadalajara",
       destinationCity: "Ciudad Juárez",
       stops: [
         {
-          stopType: ["destination", "delivery"] as const,
+          sequenceOrder: 1,
+          stopType: ["destination", "delivery"],
+          address: "Calle Destino 100",
+          city: "Ciudad Juárez",
         },
       ],
     };
@@ -114,30 +120,19 @@ describe("tripRouteValidation", () => {
       validateCreateTripRoute({
         ...halfRoute,
         options: { createIntent: "reserve" },
-      } as Pick<
-        CreateTripInput,
-        "originCity" | "destinationCity" | "stops" | "options"
-      >),
+      }),
     ).toBeNull();
 
     expect(
       validateCreateTripRoute({
         ...halfRoute,
         options: { createIntent: "full" },
-      } as Pick<
-        CreateTripInput,
-        "originCity" | "destinationCity" | "stops" | "options"
-      >)?.code,
+      })?.code,
     ).toBe("MISSING_ORIGIN_STOP");
 
-    expect(
-      validateCreateTripRoute(
-        halfRoute as unknown as Pick<
-          CreateTripInput,
-          "originCity" | "destinationCity" | "stops" | "options"
-        >,
-      )?.code,
-    ).toBe("MISSING_ORIGIN_STOP");
+    expect(validateCreateTripRoute(halfRoute)?.code).toBe(
+      "MISSING_ORIGIN_STOP",
+    );
   });
 
   it("schedule permite media ruta (1 stop) con cities", () => {

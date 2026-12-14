@@ -101,8 +101,8 @@ describe("ClientAddressDetailView static map theme", () => {
   it("keeps placeholder without pin (no Static img)", () => {
     const withoutPin: ClientAddress = {
       ...addressWithPin,
-      latitude: null,
-      longitude: null,
+      latitude: undefined,
+      longitude: undefined,
     };
     const { container } = render(
       <ClientAddressDetailView address={withoutPin} readOnly />,
