@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Versioned pre-push hook: runs local gate before push (lint + typecheck + typecheck:test).
+# Install with: npm run hooks:install
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo "[pre-push] Running npm run verify:push …"
+if ! npm run verify:push; then
+  echo "[pre-push] verify:push failed — push aborted." >&2
+  echo "[pre-push] Fix lint/types, or run verify:push manually. Use --no-verify only if intentional." >&2
+  exit 1
+fi
+
+echo "[pre-push] OK"
+exit 0

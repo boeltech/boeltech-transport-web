@@ -8,7 +8,7 @@ Guía mínima para agentes en este repo. **Documentación detallada:** `D:\cowor
 npm run dev        # Vite HMR
 npm run build      # tsc -b && vite build
 npm run lint
-npm run lint:layers # ADR-0102 capas entre features (corre en CI; llega en la fase F2)
+npm run lint:layers # ADR-0102 capas entre features (corre en CI)
 npm run test       # Vitest: proyectos node + dom + flows (max 2 workers en local)
 npm run test:serial # 1 worker, pool forks (aísla archivos) — máquinas 8 GB; equivale a VITEST_SERIAL=1
 npm run test:watch # cerrar al terminar (proceso persistente)
@@ -16,7 +16,10 @@ npm run test:node  # proyecto node: src/**/*.test.ts (sin DOM)
 npm run test:dom   # proyecto dom: src/**/*.test.tsx (jsdom + src/test/setup.dom.ts)
 npm run test:flows # proyecto flows: todos los smokes src/smoke/**
 npm run test:flows -- <slug>  # un smoke: filtra por nombre de archivo (src/smoke/<slug>.smoke.test.tsx)
+npm run typecheck             # tsc app (tsconfig.app.json --noEmit)
 npm run typecheck:test        # tsc de los tests (tsconfig.test.json; lista de excluidos solo se achica)
+npm run verify:push           # lint + typecheck + typecheck:test (gate local antes de push)
+npm run hooks:install         # instala pre-push versionado (+ entrypoint Cursor best-effort)
 ```
 
 **Niveles de prueba (ADR-0103):** T0 `npx vitest related --run --project node --project dom <archivos>` · T1 `npx vitest run --project node --project dom src/features/<feature>` · T2 `test:node` + `test:dom` + `typecheck:test` (CI) · T4 `test:flows -- <slug>` solo del área tocada. No correr `npm run test` completo en local salvo pre-release. Con 8 GB: `npm run test:serial` o `VITEST_SERIAL=1` (`$env:VITEST_SERIAL = "1"` en PowerShell); `--no-file-parallelism` solo deja `vmForks` en serie y comparte `document` entre archivos. Helpers: `src/test/README.md`.
@@ -180,11 +183,13 @@ Patrón homologado: `FieldInlineError` (`text-xs`), `error` + ARIA en controles,
 
 Conventional Commits · ramas `feature/...`, `bugfix/...`.
 
+**Antes de push:** `npm run verify:push` (lint + typecheck app + typecheck:test). Tras `npm run hooks:install`, el hook `pre-push` lo corre solo; si Cursor gestiona `core.hooksPath`, el instalador crea un entrypoint best-effort en esa carpeta (copia del `.dispatcher`) para encadenar a `.git/hooks/pre-push` — si Cursor regenera agent-hooks, volver a `hooks:install`. Sin el instalador, o si el entrypoint falta, hay que llamar `verify:push` a mano. No cambia `core.hooksPath` ni scripts `@cursor-managed`. `--no-verify` sigue pudiendo saltarse el hook.
+
 **Worktrees:** por defecto se construye en el repo principal. Worktree (`../_wt-web-<slug>`, rama desde `main` local) solo si hay otro pedido en curso en este repo o WIP sin commitear que se cruza con el pedido. Al crearlo, el orquestador lo agrega **antes de construir** a `../boeltech-transport.code-workspace` (`folders`), sin pedir permiso, y lo quita al cerrar. Detalle: `software-factory/factory/GROK_CURSOR_ADDENDUM.md` §Worktrees.
 
 ## Despliegue
 
-- **Push a `main` no despliega**: solo corre `CI` (build, tokens, contraste, `npm run test` con flows).
+- **Push a `main` no despliega**: solo corre `CI` (jobs paralelos: static, build, node, dom×2, flows).
 - **Staging = tag** `staging-AAAA-MM-DD.N` sobre un commit de `main` (`deploy-staging.yml`). El workflow verifica que el commit esté en `main` y espera a que su corrida de `CI` esté en verde; el tag debe apuntar al último commit de un push. Lo crea y empuja el CEO tras el gate de despliegue de `/qa` (HB-G8). Si el cambio depende de la API, etiquetar primero la API.
 - **Producción:** `deploy-prod.yml` manual (`workflow_dispatch`), frase literal del CEO (HB-G4).
 - **Mínimo de pruebas por pedido:** el constructor corre una vez, al cerrar el pedido, según el tipo de cambio (nada en copy/estilos; `vitest related` en lógica normal; feature si es código compartido; smoke del área solo si cambia el flujo). Typecheck = `npx tsc -p tsconfig.app.json --noEmit` (`tsc --noEmit` en raíz no revisa nada; `tsc -b` es del build/CI). Ajustes tras entrega: solo `vitest related` de lo tocado. El orquestador no vuelve a correr pruebas: revisa el diff contra el reporte. `/qa` de desarrollo solo si hay riesgo crítico y sin re-corridas. `npm run test` completo lo corre CI y se exige en el gate de despliegue. Detalle: `software-factory/factory/agents/frontend-senior.md` §Mínimo necesario.
