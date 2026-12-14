@@ -79,6 +79,8 @@ export interface ApiTripLastStampError {
   message: string;
   pac_code: string | null;
   hint: string | null;
+  /** ADR-0113 F1 — MensajeIncidencia sanitizado (opcional). */
+  sat_message_safe?: string | null;
   at: string;
   by: string | null;
   by_name: string | null;

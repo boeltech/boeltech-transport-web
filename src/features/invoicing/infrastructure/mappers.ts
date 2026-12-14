@@ -419,16 +419,24 @@ export function mapLastStampError(raw: unknown): InvoiceLastStampError | null {
       ? null
       : String(item.pac_code ?? item.pacCode);
   const hint = item.hint == null ? null : String(item.hint);
+  const satMessageSafeRaw = item.sat_message_safe ?? item.satMessageSafe;
+  const satMessageSafe =
+    satMessageSafeRaw == null || String(satMessageSafeRaw).trim() === ""
+      ? null
+      : String(satMessageSafeRaw).trim();
   const at =
     item.at == null && item.error_at == null
       ? null
       : String(item.at ?? item.error_at);
-  if (!message && !code && !pacCode && !hint && !at) return null;
+  if (!message && !code && !pacCode && !hint && !satMessageSafe && !at) {
+    return null;
+  }
   return {
     code,
     message,
     pacCode,
     hint,
+    satMessageSafe,
     at,
     by: item.by == null ? null : String(item.by),
     byName:

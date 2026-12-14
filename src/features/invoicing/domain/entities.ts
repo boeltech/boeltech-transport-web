@@ -43,12 +43,14 @@ export type InvoiceStampFieldRef =
   | { readonly kind: "stop"; readonly stopId: string | null }
   | { readonly kind: "issuer" };
 
-/** F0 — último rechazo de timbrado (`last_stamp_error`). */
+/** F0/F1 — último rechazo de timbrado (`last_stamp_error`). */
 export interface InvoiceLastStampError {
   readonly code: string | null;
   readonly message: string | null;
   readonly pacCode: string | null;
   readonly hint: string | null;
+  /** ADR-0113 F1 — MensajeIncidencia sanitizado (`sat_message_safe`); nunca SOAP. */
+  readonly satMessageSafe?: string | null;
   readonly at: string | null;
   readonly by?: string | null;
   readonly byName?: string | null;

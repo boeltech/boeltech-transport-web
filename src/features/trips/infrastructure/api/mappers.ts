@@ -196,11 +196,17 @@ function mapApiTripLastStampError(
   api: ApiTripLastStampError | null | undefined,
 ): TripLastStampError | null {
   if (!api) return null;
+  const satRaw = api.sat_message_safe;
+  const satMessageSafe =
+    satRaw == null || String(satRaw).trim() === ""
+      ? null
+      : String(satRaw).trim();
   return {
     code: api.code,
     message: api.message,
     pacCode: api.pac_code ?? null,
     hint: api.hint ?? null,
+    satMessageSafe,
     at: api.at,
     by: api.by ?? null,
     byName: api.by_name ?? null,

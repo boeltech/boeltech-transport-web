@@ -209,6 +209,8 @@ export interface TripLastStampError {
   readonly message: string;
   readonly pacCode: string | null;
   readonly hint: string | null;
+  /** ADR-0113 F1 — MensajeIncidencia sanitizado (`sat_message_safe`). */
+  readonly satMessageSafe?: string | null;
   readonly at: string;
   readonly by: string | null;
   readonly byName: string | null;

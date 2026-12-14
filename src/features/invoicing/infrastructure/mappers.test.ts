@@ -7,6 +7,7 @@ import {
   mapInvoice,
   mapInvoiceListItem,
   mapInvoiceSendRecipients,
+  mapLastStampError,
   mapSendInvoiceBatchResult,
   mapSendBatchPollResult,
   mapSatStatusResult,
@@ -1020,5 +1021,52 @@ describe("mapCartaPorteReadiness (A1-F1)", () => {
         issues: [],
       }),
     ).toMatchObject({ applies: false, ready: true, issues: [] });
+  });
+});
+
+describe("mapLastStampError (F1 sat_message_safe)", () => {
+  it("maps sat_message_safe → satMessageSafe (snake_case API)", () => {
+    const mapped = mapLastStampError({
+      code: "PAC_VALIDATION_ERROR",
+      message: "El PAC rechazó el CFDI por validación fiscal/XSD.",
+      pac_code: "CFDI40143",
+      hint: "El RFC del receptor no está en la lista…",
+      sat_message_safe: "RFC del receptor no encontrado en el listado del SAT",
+      at: "2026-12-14T18:00:00.000Z",
+      field_ref: { kind: "receptor" },
+    });
+
+    expect(mapped).toMatchObject({
+      code: "PAC_VALIDATION_ERROR",
+      pacCode: "CFDI40143",
+      satMessageSafe: "RFC del receptor no encontrado en el listado del SAT",
+      fieldRef: { kind: "receptor" },
+    });
+  });
+
+  it("unknown code: sat_message_safe without inventing field_ref", () => {
+    const mapped = mapLastStampError({
+      code: "PAC_VALIDATION_ERROR",
+      message: "El PAC rechazó el CFDI por validación fiscal/XSD.",
+      pac_code: "CFDI99999",
+      hint: null,
+      sat_message_safe: "Incidencia desconocida del PAC",
+      at: "2026-12-14T18:00:00.000Z",
+    });
+
+    expect(mapped?.satMessageSafe).toBe("Incidencia desconocida del PAC");
+    expect(mapped?.fieldRef ?? null).toBeNull();
+    expect(mapped?.hint).toBeNull();
+  });
+
+  it("trims empty sat_message_safe to null", () => {
+    const mapped = mapLastStampError({
+      code: "PAC_VALIDATION_ERROR",
+      message: "genérico",
+      pac_code: "CFDI40143",
+      sat_message_safe: "   ",
+      at: "2026-12-14T18:00:00.000Z",
+    });
+    expect(mapped?.satMessageSafe).toBeNull();
   });
 });

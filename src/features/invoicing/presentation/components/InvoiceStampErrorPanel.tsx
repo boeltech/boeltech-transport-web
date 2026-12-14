@@ -150,7 +150,7 @@ export function InvoiceStampErrorPanel({
 
           {fieldRefActions(error, invoice, onCorrectDraft, onCorrectReceptor)}
 
-          {error.pacCode || error.message ? (
+          {error.pacCode || error.message || error.satMessageSafe ? (
             <details className="rounded-md border border-border p-3 text-xs text-muted-foreground">
               <summary className="cursor-pointer font-medium text-foreground">
                 {copy.pacOriginalTitle}
@@ -158,7 +158,8 @@ export function InvoiceStampErrorPanel({
               <p className="mt-2 whitespace-pre-wrap">
                 {[
                   error.pacCode ? `PAC · ${error.pacCode}` : null,
-                  error.message,
+                  // F1: MensajeIncidencia sanitizado cuando existe; si no, message client-safe (F0).
+                  error.satMessageSafe?.trim() || error.message || null,
                 ]
                   .filter(Boolean)
                   .join("\n")}
