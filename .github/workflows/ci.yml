@@ -5,12 +5,65 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   packages: read
 
 jobs:
-  build-and-test:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          registry-url: https://npm.pkg.github.com
+          scope: "@boeltech"
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Typecheck app lives in `npm run build` (tsc -b); not duplicated here.
+      - name: Typecheck tests
+        id: typecheck_test
+        continue-on-error: true
+        run: npm run typecheck:test
+
+      # Fail on ESLint errors; warnings capped via package.json lint script
+      # (--max-warnings; historical debt = warn in eslint.config.js). Do not raise
+      # the cap without re-measure; cleanup pedido may restore error severity.
+      - name: Lint
+        id: lint
+        continue-on-error: true
+        run: npm run lint
+
+      - name: Design token guardrail
+        id: tokens
+        continue-on-error: true
+        run: npm run lint:design-tokens
+
+      - name: WCAG contrast audit (dark)
+        id: contrast
+        continue-on-error: true
+        run: npm run audit:contrast
+
+      - name: Fail if any static check failed
+        if: >-
+          steps.typecheck_test.outcome == 'failure' ||
+          steps.lint.outcome == 'failure' ||
+          steps.tokens.outcome == 'failure' ||
+          steps.contrast.outcome == 'failure'
+        run: exit 1
+
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,26 +83,86 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Typecheck tests
-        run: npm run typecheck:test
-
-      # Fail on ESLint errors; warnings capped at baseline (CEO 2026-10-16 opción 1 / F4b).
-      # Historical debt rules downgraded to warn in eslint.config.js; max-warnings=163
-      # (= 114 former errors + 49 prior warnings). Do not raise without re-measure;
-      # cleanup pedido may restore error severity and lower the cap.
-      - name: Lint
-        run: npm run lint
-
-      - name: Design token guardrail
-        run: npm run lint:design-tokens
-
-      - name: WCAG contrast audit (dark)
-        run: npm run audit:contrast
-
-      - name: Unit tests
-        run: npm run test
-
       # Sentry source maps — enabled with deploy-staging.yml / deploy-prod.yml
       # env:
       #   SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          registry-url: https://npm.pkg.github.com
+          scope: "@boeltech"
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Unit tests (node)
+        run: npm run test:node
+
+  dom-1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          registry-url: https://npm.pkg.github.com
+          scope: "@boeltech"
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Unit tests (dom shard 1/2)
+        run: npx vitest run --project dom --shard=1/2
+
+  dom-2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          registry-url: https://npm.pkg.github.com
+          scope: "@boeltech"
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Unit tests (dom shard 2/2)
+        run: npx vitest run --project dom --shard=2/2
+
+  flows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          registry-url: https://npm.pkg.github.com
+          scope: "@boeltech"
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Flow smokes
+        run: npm run test:flows
