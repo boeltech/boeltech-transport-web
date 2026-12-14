@@ -32,6 +32,7 @@ import {
   type ApiTemplateChangeInPeriodRaw,
   type ApiTemplateVersionSupersededRaw,
 } from "@features/settlements/infrastructure/mappers";
+import { settlementCreatePath } from "@features/settlements/application/settlementsRoutes";
 import { compensationApi } from "@features/compensation/infrastructure/compensationApi";
 import { ApprovalRowCompensation } from "@features/approvals/presentation/components/ApprovalRowCompensation";
 import { ApprovalRowAdvance } from "@features/approvals/presentation/components/ApprovalRowAdvance";
@@ -53,6 +54,9 @@ const {
   mockUpdateAgreement,
   mockDeleteAgreement,
   mockGetWorkbench,
+  mockListPayRuns,
+  mockListPayRunHistory,
+  mockGetPayRun,
   mockFetchEmployees,
   mockFetchEmployee,
   mockDownloadCsv,
@@ -84,6 +88,9 @@ const {
   mockUpdateAgreement: vi.fn(),
   mockDeleteAgreement: vi.fn(),
   mockGetWorkbench: vi.fn(),
+  mockListPayRuns: vi.fn(),
+  mockListPayRunHistory: vi.fn(),
+  mockGetPayRun: vi.fn(),
   mockFetchEmployees: vi.fn(),
   mockFetchEmployee: vi.fn(),
   mockDownloadCsv: vi.fn(),
@@ -111,6 +118,9 @@ vi.mock("@features/settlements/infrastructure/settlementsApi", () => ({
     deleteAgreement: (...args: unknown[]) => mockDeleteAgreement(...args),
     getWorkbench: (...args: unknown[]) => mockGetWorkbench(...args),
     getSettings: vi.fn().mockResolvedValue({ voboThresholdMxn: 0 }),
+    listPayRuns: (...args: unknown[]) => mockListPayRuns(...args),
+    listPayRunHistory: (...args: unknown[]) => mockListPayRunHistory(...args),
+    getPayRun: (...args: unknown[]) => mockGetPayRun(...args),
     updateSettlement: (...args: unknown[]) => mockUpdateSettlement(...args),
     submitSettlement: (...args: unknown[]) => mockSubmitSettlement(...args),
     updateAdvance: (...args: unknown[]) => mockUpdateAdvance(...args),
@@ -400,6 +410,33 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
         open_advances: 1,
       },
       backlog: [],
+    });
+    // TEC-B F3: Armar corte exige corrida; sin mock el CTA queda disabled.
+    mockListPayRuns.mockResolvedValue([
+      {
+        salaryPeriod: "weekly",
+        payDate: "2026-08-31",
+        payDateSource: "configured",
+        currentPeriod: {
+          periodStart: "2026-08-25",
+          periodEnd: "2026-08-31",
+        },
+        daysToPay: 0,
+        operatorsCount: 1,
+        attentionCount: 0,
+        estimatedTotal: 3500,
+        state: "to_review",
+        nextPayDate: "2026-09-07",
+      },
+    ]);
+    mockListPayRunHistory.mockResolvedValue([]);
+    mockGetPayRun.mockResolvedValue({
+      salaryPeriod: "weekly",
+      payDate: "2026-08-31",
+      periodStart: "2026-08-25",
+      periodEnd: "2026-08-31",
+      operators: [],
+      state: "to_review",
     });
   });
 
@@ -873,7 +910,6 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
   });
 
   it("11. D-1 C1: cambio de esquema en el período — insignia en Por pagar → alta con el aviso", async () => {
-    const user = userEvent.setup();
     const listAssignmentsSpy = vi
       .spyOn(compensationApi, "listAssignments")
       .mockResolvedValue({ data: [], pagination: { total: 0, page: 1, limit: 100, totalPages: 0 } });
@@ -950,26 +986,40 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
       }),
     );
 
-    render(
+    const createPath = settlementCreatePath({
+      employeeId: "emp-smoke-1",
+      periodStart: "2026-08-01",
+      periodEnd: "2026-08-31",
+    });
+    const tree = (entry: string) => (
       <QueryClientProvider client={createTestQueryClient()}>
         <TooltipProvider delayDuration={0}>
-          <MemoryRouter initialEntries={["/finance/operator-payments"]}>
+          <MemoryRouter initialEntries={[entry]}>
             <Routes>
               <Route path="/finance/operator-payments" element={<SettlementsListPage />} />
               <Route path="/finance/operator-payments/new" element={<SettlementCreatePage />} />
             </Routes>
           </MemoryRouter>
         </TooltipProvider>
-      </QueryClientProvider>,
+      </QueryClientProvider>
     );
+
+    const { unmount } = render(tree("/finance/operator-payments"));
 
     const badge = await screen.findByTestId("backlog-template-change-badge");
     expect(badge).toHaveTextContent(settlementsCopy.workbench.warnings.template_change_in_period);
     expect(screen.queryByText("template_change_in_period")).not.toBeInTheDocument();
+    // Hub: Armar corte (no «Armar pago»); habilitado con mock de pay-run.
+    expect(
+      screen.getByRole("button", { name: settlementsCopy.hub.createCut }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: settlementsCopy.workbench.actions.settlePeriod }),
+    ).not.toBeInTheDocument();
 
-    await user.click(
-      screen.getByRole("button", { name: settlementsCopy.workbench.actions.settlePeriod }),
-    );
+    // Tabla Por pagar ya no tiene CTA por fila; la alta con query es el deep-link de aviso.
+    unmount();
+    render(tree(createPath));
 
     const alert = await screen.findByTestId("settlement-template-change-alert");
     expect(alert).toHaveTextContent("Este período tiene dos tarifas");
@@ -1060,18 +1110,25 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
       }),
     );
 
-    render(
+    const createPath = settlementCreatePath({
+      employeeId: "emp-smoke-1",
+      periodStart: "2026-08-01",
+      periodEnd: "2026-08-31",
+    });
+    const tree = (entry: string) => (
       <QueryClientProvider client={createTestQueryClient()}>
         <TooltipProvider delayDuration={0}>
-          <MemoryRouter initialEntries={["/finance/operator-payments"]}>
+          <MemoryRouter initialEntries={[entry]}>
             <Routes>
               <Route path="/finance/operator-payments" element={<SettlementsListPage />} />
               <Route path="/finance/operator-payments/new" element={<SettlementCreatePage />} />
             </Routes>
           </MemoryRouter>
         </TooltipProvider>
-      </QueryClientProvider>,
+      </QueryClientProvider>
     );
+
+    const { unmount } = render(tree("/finance/operator-payments"));
 
     const badge = await screen.findByTestId("backlog-template-superseded-badge");
     expect(badge).toHaveTextContent(
@@ -1083,9 +1140,15 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
     expect((await screen.findAllByText(expectedBody)).length).toBeGreaterThanOrEqual(1);
     await user.unhover(badge);
 
-    await user.click(
-      screen.getByRole("button", { name: settlementsCopy.workbench.actions.settlePeriod }),
-    );
+    expect(
+      screen.getByRole("button", { name: settlementsCopy.hub.createCut }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: settlementsCopy.workbench.actions.settlePeriod }),
+    ).not.toBeInTheDocument();
+
+    unmount();
+    render(tree(createPath));
 
     const alert = await screen.findByTestId("settlement-template-superseded-alert");
     expect(alert).toHaveTextContent(settlementsCopy.workbench.templateSuperseded.title);
@@ -1735,8 +1798,15 @@ describe("Smoke ADR-0099 F7: liquidaciones y anticipos (ST-1…ST-6)", () => {
   it("ST-5c: anticipo entregado solo ofrece «Agregar nota…»", async () => {
     const user = userEvent.setup();
     renderAdvancesPage();
+    await selectAdvancesBucket(settlementsCopy.advancesList.pipeline.open);
 
-    const menu = await openAdvanceMenu(user, "ANT-DELIV-001");
+    // Abiertos (variant open) ya no pinta folio; la fila se identifica por operador.
+    const row = (await screen.findByText("Roberto González")).closest("tr");
+    expect(row).not.toBeNull();
+    await user.click(
+      within(row as HTMLElement).getByRole("button", { name: /abrir menú de acciones/i }),
+    );
+    const menu = await screen.findByRole("menu");
     expect(within(menu).getByText(advanceFlow.menu.addNote)).toBeInTheDocument();
     expect(within(menu).queryByText(advanceFlow.menu.edit)).not.toBeInTheDocument();
     expect(within(menu).queryByText(advanceFlow.menu.cancel)).not.toBeInTheDocument();

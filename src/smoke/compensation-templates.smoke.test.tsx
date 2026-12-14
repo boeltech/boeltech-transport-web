@@ -634,8 +634,13 @@ describe("Smoke ADR-0089: Compensation templates", () => {
       expect(screen.getAllByText("Operador foráneo").length).toBeGreaterThan(0);
     });
 
-    expect(screen.getByRole("columnheader", { name: /^Operadores$/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", {
+        name: compensationCopy.templates.columns.operators,
+      }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Uso" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /^Operadores$/i })).not.toBeInTheDocument();
     expect(screen.getByTestId("template-operators-count-trigger")).toHaveTextContent(/^1$/);
     const summary = screen.getByTestId("template-summary");
     expect(within(summary).getByText("Foráneo $3.00/km")).toBeInTheDocument();
@@ -1054,7 +1059,9 @@ describe("Smoke ADR-0089: Compensation templates", () => {
       const warning = await screen.findByTestId("template-family-superseded-operators");
       expect(warning).toHaveTextContent("2 operadores siguen con una versión reemplazada");
       const listParams = mockListTemplates.mock.calls[0]?.[0] as Record<string, unknown>;
-      expect(listParams).toMatchObject({ groupBy: "family", scope: "current" });
+      // TB5-P3-1: «Vigentes» = scope current en lista plana (sin group_by=family).
+      expect(listParams).toMatchObject({ scope: "current" });
+      expect(listParams).not.toHaveProperty("groupBy");
       expect(listParams).not.toHaveProperty("isActive");
       expect(listParams).not.toHaveProperty("status");
 

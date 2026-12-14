@@ -537,11 +537,12 @@ describe("finance-dispatch-workbench smoke (F5)", () => {
         name: new RegExp(copy.buckets.period),
       }),
     );
-    expect(
-      screen.getByRole("button", {
-        name: copy.armPeriodCta,
-      }),
-    ).toBeInTheDocument();
+    // Header + empty/toolbar pueden repetir el mismo CTA; basta con que exista al menos uno.
+    const armPeriodCtas = screen.getAllByRole("button", {
+      name: copy.armPeriodCta,
+    });
+    expect(armPeriodCtas.length).toBeGreaterThanOrEqual(1);
+    expect(armPeriodCtas[0]).toBeEnabled();
     expect(
       screen.queryByRole("tab", { name: /Historial/i }),
     ).not.toBeInTheDocument();
