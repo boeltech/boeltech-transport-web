@@ -908,6 +908,7 @@ export const invoicingCopy = {
       receiptError: "No hay acuse disponible",
       receiptErrorNotReady:
         "El acuse aún no está listo; intenta en unos minutos",
+      receiptErrorMalformed: "El PAC devolvió un acuse inválido",
       receiptErrorPacUnavailable: "No se pudo contactar al PAC",
       satSyncedCancelled: "El SAT ya la marca cancelada; se actualizó el estado.",
       satStillPending: "Sigue pendiente ante el SAT.",

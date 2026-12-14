@@ -382,7 +382,9 @@ export function InvoiceDetailPage() {
             ? copy.expediente.receiptErrorPacUnavailable
             : code === "RECEIPT_NOT_READY"
               ? copy.expediente.receiptErrorNotReady
-              : copy.expediente.receiptError;
+              : code === "RECEIPT_MALFORMED"
+                ? copy.expediente.receiptErrorMalformed
+                : copy.expediente.receiptError;
         toast({
           variant: "destructive",
           title,

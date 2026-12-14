@@ -86,7 +86,9 @@ export function InvoiceExpedienteTab({
             ? expedienteCopy.receiptErrorPacUnavailable
             : code === "RECEIPT_NOT_READY"
               ? expedienteCopy.receiptErrorNotReady
-              : expedienteCopy.receiptError;
+              : code === "RECEIPT_MALFORMED"
+                ? expedienteCopy.receiptErrorMalformed
+                : expedienteCopy.receiptError;
         toast({
           variant: "destructive",
           title,
