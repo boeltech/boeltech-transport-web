@@ -903,7 +903,12 @@ export const invoicingCopy = {
       receiptDownload: "Descargar",
       receiptDownloading: "Descargando…",
       receiptNa: "No aplica",
+      receiptDownloadAria: (serieFolio: string) =>
+        `Descargar acuse de cancelación de ${serieFolio}`,
       receiptError: "No hay acuse disponible",
+      receiptErrorNotReady:
+        "El acuse aún no está listo; intenta en unos minutos",
+      receiptErrorPacUnavailable: "No se pudo contactar al PAC",
       satSyncedCancelled: "El SAT ya la marca cancelada; se actualizó el estado.",
       satStillPending: "Sigue pendiente ante el SAT.",
       /** Pedido 2026-12-09 — toast de `sat-status` por `outcome` / `sat_state`. */

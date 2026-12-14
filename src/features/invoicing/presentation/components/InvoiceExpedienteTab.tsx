@@ -47,6 +47,8 @@ export function InvoiceExpedienteTab({
   const showCancellation =
     invoice.status === "cancelled" ||
     invoice.status === "cancellation_pending";
+  /** PRD D1: acuse descargable solo con cancelación efectiva ante el SAT. */
+  const canDownloadReceipt = invoice.status === "cancelled";
   const serieFolio = `${invoice.serie}-${invoice.folio}`;
   const hasStampedXml = invoice.hasStampedXml ?? Boolean(invoice.xmlContent);
 
@@ -75,9 +77,19 @@ export function InvoiceExpedienteTab({
         toast({ title: expedienteCopy.receiptDownload });
       },
       onError: (err) => {
+        const code =
+          err && typeof err === "object" && "code" in err
+            ? String((err as { code?: string }).code ?? "")
+            : "";
+        const title =
+          code === "PAC_UNAVAILABLE"
+            ? expedienteCopy.receiptErrorPacUnavailable
+            : code === "RECEIPT_NOT_READY"
+              ? expedienteCopy.receiptErrorNotReady
+              : expedienteCopy.receiptError;
         toast({
           variant: "destructive",
-          title: expedienteCopy.receiptError,
+          title,
           description: getErrorMessage(err),
         });
       },
@@ -275,12 +287,14 @@ export function InvoiceExpedienteTab({
           })}
           <div className="flex items-center justify-between gap-3">
             <span>{expedienteCopy.receiptLabel}</span>
-            {showCancellation && !isClientPortal ? (
+            {canDownloadReceipt && !isClientPortal ? (
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
                 disabled={downloading}
+                aria-label={expedienteCopy.receiptDownloadAria(serieFolio)}
+                aria-busy={downloading}
                 onClick={() => downloadReceipt(invoice.id)}
               >
                 {downloading

@@ -373,9 +373,19 @@ export function InvoiceDetailPage() {
         toast({ title: copy.expediente.receiptDownload });
       },
       onError: (err) => {
+        const code =
+          err && typeof err === "object" && "code" in err
+            ? String((err as { code?: string }).code ?? "")
+            : "";
+        const title =
+          code === "PAC_UNAVAILABLE"
+            ? copy.expediente.receiptErrorPacUnavailable
+            : code === "RECEIPT_NOT_READY"
+              ? copy.expediente.receiptErrorNotReady
+              : copy.expediente.receiptError;
         toast({
           variant: "destructive",
-          title: copy.expediente.receiptError,
+          title,
           description: getErrorMessage(err),
         });
       },
