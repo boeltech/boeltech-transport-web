@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   formatDateTime,
   formatDateTimeFromLocalInput,
+  formatTime24h,
   getExpiryDateString,
   getTodayString,
   isExpired,
@@ -114,5 +115,28 @@ describe("getTodayString / getExpiryDateString (día civil CDMX)", () => {
 
   it("getExpiryDateString(string) keeps calendar arithmetic on YYYY-MM-DD", () => {
     expect(getExpiryDateString("2026-10-11", 180)).toBe("2027-04-09");
+  });
+});
+
+describe("formatTime24h", () => {
+  it("formats HH:mm:ss in America/Mexico_City", () => {
+    // 18:00:05Z → 12:00:05 CST (UTC-6 winter)
+    expect(formatTime24h("2025-03-10T18:00:05.000Z")).toBe("12:00:05");
+  });
+
+  it("distinguishes two instants on the same civil day", () => {
+    expect(formatTime24h("2026-12-14T16:10:00.000Z")).toBe("10:10:00");
+    expect(formatTime24h("2026-12-14T22:45:33.000Z")).toBe("16:45:33");
+  });
+
+  it("appends short zone name when withZone is true", () => {
+    const labeled = formatTime24h("2025-03-10T18:00:05.000Z", { withZone: true });
+    expect(labeled).toMatch(/^12:00:05\s+\S+/);
+  });
+
+  it("returns em dash for empty or invalid", () => {
+    expect(formatTime24h(null)).toBe("—");
+    expect(formatTime24h("")).toBe("—");
+    expect(formatTime24h("not-a-date")).toBe("—");
   });
 });

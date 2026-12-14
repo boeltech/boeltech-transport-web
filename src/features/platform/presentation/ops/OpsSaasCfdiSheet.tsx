@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
 import { mapBackendError } from "@shared/utils/errorMapper";
+import { formatTime24h } from "@shared/utils/dateUtils";
 import {
   formatSaasCfdiSeriesFolio,
   isPacFechaOutOfRangeMessage,
@@ -352,8 +353,14 @@ export function OpsSaasCfdiSheet({
                   <p className="ops-label m-0 mb-1">Historial</p>
                   {primary.attempts.map((a) => (
                     <div key={a.id} className="flex gap-2.5 py-0.5 text-[12.5px]">
-                      <span className="ops-font-mono shrink-0 ops-text-muted w-[92px]">
-                        {formatCollectionsDate(a.attemptedAt)}
+                      <span
+                        className="ops-font-mono shrink-0 ops-text-muted flex w-[7.25rem] flex-col leading-tight"
+                        data-testid={`ops-saas-cfdi-attempt-at-${a.id}`}
+                      >
+                        <span>{formatCollectionsDate(a.attemptedAt)}</span>
+                        <span className="text-[11px]">
+                          {formatTime24h(a.attemptedAt, { withZone: true })}
+                        </span>
                       </span>
                       <span>
                         {a.outcome}

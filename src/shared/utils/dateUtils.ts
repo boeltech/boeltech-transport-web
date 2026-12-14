@@ -134,6 +134,40 @@ export function formatTime(isoString: string | null | undefined): string {
   });
 }
 
+/**
+ * Hora 24 h con segundos en `America/Mexico_City` (p. ej. historial de intentos).
+ * Partes armadas a mano para salida estable entre ICU Node/navegador.
+ * Ejemplo: `"2025-03-10T18:00:05.000Z"` → `"12:00:05"`; con zona → `"12:00:05 CST"`.
+ */
+export function formatTime24h(
+  isoString: string | null | undefined,
+  options?: { withZone?: boolean },
+): string {
+  if (!isoString) return "—";
+  const normalized = toUtcIsoInstantForParse(isoString);
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return "—";
+
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: MEXICO_TIMEZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+    ...(options?.withZone ? { timeZoneName: "short" as const } : {}),
+  }).formatToParts(d);
+
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  const hour = get("hour").padStart(2, "0");
+  const minute = get("minute").padStart(2, "0");
+  const second = get("second").padStart(2, "0");
+  const time = `${hour}:${minute}:${second}`;
+  if (!options?.withZone) return time;
+  const zone = get("timeZoneName").trim();
+  return zone ? `${time} ${zone}` : time;
+}
+
 const DATETIME_LOCAL_INPUT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 /**
