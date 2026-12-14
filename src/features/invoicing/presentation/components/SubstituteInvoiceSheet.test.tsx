@@ -138,6 +138,7 @@ function buildInvoice(): Invoice {
     cancellationCode: null,
     replacementCfdiUuid: null,
     notes: null,
+    customerNotes: null,
     trips: [
       {
         tripId: TRIP_ID,

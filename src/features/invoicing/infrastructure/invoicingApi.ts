@@ -16,6 +16,7 @@ import type {
   PaginatedDispatchDocuments,
   CreateInvoicePayload,
   UpdateInvoicePayload,
+  UpdateInternalNotesPayload,
   CancelInvoicePayload,
   CreatePaymentPayload,
   SubstituteStampedInvoicePayload,
@@ -51,6 +52,7 @@ import {
   mapCancellationReceipt,
   toApiCreateInvoice,
   toApiUpdateInvoice,
+  toApiUpdateInternalNotes,
   toApiCancelInvoice,
   toApiCreatePayment,
   toApiSubstituteStampedInvoice,
@@ -209,6 +211,18 @@ export const invoicingApi = {
     const response = await apiClient.put<{ data: unknown }>(
       `${INVOICES}/${id}`,
       toApiUpdateInvoice(payload),
+    );
+    return mapInvoice(response.data as Record<string, unknown>);
+  },
+
+  /** Post-timbre: solo nota interna (O8). */
+  updateInternalNotes: async (
+    id: string,
+    payload: UpdateInternalNotesPayload,
+  ): Promise<Invoice> => {
+    const response = await apiClient.patch<{ data: unknown; message?: string }>(
+      `${INVOICES}/${id}/internal-notes`,
+      toApiUpdateInternalNotes(payload),
     );
     return mapInvoice(response.data as Record<string, unknown>);
   },

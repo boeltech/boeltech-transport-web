@@ -19,6 +19,7 @@ export type {
   SubstituteStampedInvoiceCorrections,
   SubstituteStampedInvoicePayload,
   SubstituteStampedInvoiceResult,
+  UpdateInternalNotesPayload,
   InvoiceSendRecipient,
   InvoiceSendRecipients,
   SendInvoicePayload,

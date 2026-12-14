@@ -232,7 +232,7 @@ export const invoicingCopy = {
     comprobante: "Comprobante fiscal",
     concepts: "Conceptos de cobro",
     amounts: "Importes",
-    notes: "Notas internas",
+    notes: "Notas de la factura",
   },
   createContext: {
     // Línea de contexto del alta: a quién · qué viaje · cuánto.
@@ -377,9 +377,19 @@ export const invoicingCopy = {
     iva: "IVA",
     retainedTax: "IVA retenido",
     retainedTaxApply: "Aplica retención IVA 4% (persona moral)",
-    notesField: "Referencia u observaciones",
-    notesDescription: "Solo para tu equipo. No aparecen en la factura.",
-    notesPlaceholder: "Referencias internas u observaciones…",
+    notesField: "Nota interna",
+    notesDescription:
+      "Solo tu equipo. No sale en el PDF, el correo ni el portal del cliente.",
+    notesPlaceholder:
+      "Referencia de cobranza, folio interno, seguimiento…",
+    customerNotesField: "Nota para el cliente",
+    customerNotesDescription:
+      "Aparece en el PDF y la puede ver el cliente. No forma parte del XML timbrado.",
+    customerNotesPlaceholder:
+      "Condiciones acordadas, orden de compra, indicaciones al receptor…",
+    notesSectionDescription:
+      "Opcional. No sustituyen la descripción del concepto.",
+    notesCounter: (current: number, max = 500) => `${current}/${max}`,
     cancel: "Cancelar",
     saving: "Guardando…",
   },
@@ -517,9 +527,33 @@ export const invoicingCopy = {
         count === 1
           ? "Cobros de esta factura · 1"
           : `Cobros de esta factura · ${count}`,
-      notes: "Notas internas",
+      notes: "Notas de la factura",
+      internalNotes: "Nota interna",
+      customerNotes: "Nota para el cliente",
+      portalNotes: "Nota",
       cancellation: "Cancelada ante el SAT",
       cancellationPending: "Esperando al receptor",
+    },
+    notes: {
+      customerReadonlyHint:
+        "Solo lectura · incluida en el PDF",
+      customerLockedBody:
+        "Esta nota quedó en el PDF al timbrar. Para cambiarla hace falta una factura nueva o sustitución.",
+      internalEmpty: "Sin nota interna todavía.",
+      editInternal: "Editar nota interna",
+      addInternal: "Agregar nota interna",
+      sheetTitle: "Nota interna",
+      sheetDescription:
+        "Solo tu equipo. No sale en el PDF, el correo ni el portal del cliente.",
+      sheetPlaceholder:
+        "Referencia de cobranza, folio interno, seguimiento…",
+      sheetSave: "Guardar",
+      sheetSaving: "Guardando…",
+      sheetCancel: "Cancelar",
+      sheetCounter: (current: number, max = 500) => `${current}/${max}`,
+      sheetSuccess: "Nota interna actualizada",
+      sheetError: "No se pudo guardar la nota interna",
+      validationSummary: "Revisa la nota interna",
     },
     label: {
       issueDate: "Fecha de emisión",
@@ -1273,10 +1307,17 @@ export const invoicingCopy = {
         "El SAT lo usa al cancelar la factura original. Debe relacionarse con la corrección que estás haciendo.",
       cancellationReasonPlaceholder:
         "Ej. Corrección del RFC del receptor",
-      notesLabel: "Notas internas",
+      notesLabel: "Nota interna",
       notesDescription:
-        "Opcional. Solo para tu equipo; no aparecen en la factura.",
-      notesPlaceholder: "Contexto para auditoría o seguimiento interno",
+        "Solo tu equipo. No sale en el PDF, el correo ni el portal del cliente.",
+      notesPlaceholder:
+        "Referencia de cobranza, folio interno, seguimiento…",
+      customerNotesLabel: "Nota para el cliente",
+      customerNotesDescription:
+        "Aparece en el PDF y la puede ver el cliente. No forma parte del XML timbrado.",
+      customerNotesPlaceholder:
+        "Condiciones acordadas, orden de compra, indicaciones al receptor…",
+      notesCounter: (current: number, max = 500) => `${current}/${max}`,
       validationSummary: "Revisa los datos antes de confirmar",
       close: "Volver",
       confirm: "Sustituir factura",
@@ -1579,7 +1620,7 @@ export const invoicingCopy = {
         descriptionRequired: "Indica la descripción que aparecerá en el CFDI.",
         descriptionPipe: "La descripción no puede contener el carácter |.",
         descriptionHint:
-          "Así aparece en el PDF y el XML. Puedes editarla; no se vuelve a generar sola.",
+          "Describe el servicio. No uses este campo para notas al cliente.",
         quantityPositive: "La cantidad debe ser mayor a cero.",
         unitPriceMin: "El precio unitario no puede ser negativo.",
         unitPriceRequired: "Indica el precio unitario del concepto.",

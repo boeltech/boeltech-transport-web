@@ -75,9 +75,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 import { FormSectionCard } from "@shared/ui/form-section-card";
 import {
   FormValidationSummary,
-  RHFTextField,
   UnsavedChangesDialog,
 } from "@shared/ui/form";
+import { InvoiceNotesFormFields } from "../components/InvoiceNotesFormFields";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useToast, useUnsavedChangesGuard } from "@shared/hooks";
@@ -589,7 +589,7 @@ export function CreateInvoicePage() {
       return;
     }
 
-    const focusableField = (["discount", "notes"] as const).find(
+    const focusableField = (["discount", "notes", "customer_notes"] as const).find(
       (name) => errors[name],
     );
     if (focusableField) {
@@ -703,6 +703,7 @@ export function CreateInvoicePage() {
         retained_tax: prefill.retainedTax ?? 0,
         total: prefill.total ?? 0,
         notes: "",
+        customer_notes: "",
         stamp: false,
         propagate_receiver_to_client: false,
       });
@@ -766,6 +767,7 @@ export function CreateInvoicePage() {
       retained_tax: editableInvoice.retainedTax ?? 0,
       total: editableInvoice.total ?? 0,
       notes: editableInvoice.notes ?? "",
+      customer_notes: editableInvoice.customerNotes ?? "",
       stamp: false,
       propagate_receiver_to_client: false,
     });
@@ -987,6 +989,7 @@ export function CreateInvoicePage() {
           total: payload.total,
           concepts: payload.concepts?.map(mapFormConceptToPayload),
           notes: payload.notes || null,
+          customerNotes: payload.customer_notes || null,
           propagateReceiverToClient: payload.propagate_receiver_to_client === true,
         },
       });
@@ -1051,6 +1054,7 @@ export function CreateInvoicePage() {
       total: payload.total,
       concepts: payload.concepts?.map(mapFormConceptToPayload),
       notes: payload.notes || undefined,
+      customerNotes: payload.customer_notes || undefined,
       stamp: wantStamp,
       propagateReceiverToClient: payload.propagate_receiver_to_client === true,
     });
@@ -1641,16 +1645,11 @@ export function CreateInvoicePage() {
 
             <FormSectionCard
               title={copy.section.notes}
-              description={copy.label.notesDescription}
+              description={copy.label.notesSectionDescription}
               icon={<StickyNote className="h-4 w-4" />}
               contentClassName="pt-0"
             >
-              <RHFTextField
-                control={control}
-                name="notes"
-                label={copy.label.notesField}
-                placeholder={copy.label.notesPlaceholder}
-              />
+              <InvoiceNotesFormFields control={control} idPrefix="create-invoice" />
             </FormSectionCard>
           </div>
 

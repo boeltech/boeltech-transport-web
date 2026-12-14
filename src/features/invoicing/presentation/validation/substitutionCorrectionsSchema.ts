@@ -56,6 +56,7 @@ export type { TripCorrectionFormEntry };
 export type SubstituteInvoiceSheetValues = {
   cancellationReason: string;
   notes?: string;
+  customer_notes?: string;
   receiver_rfc: string;
   receiver_name: string;
   receiver_tax_regime: string;
@@ -84,6 +85,7 @@ const substituteInvoiceSheetUxSchema = z.object({
     .min(1, "Describe el motivo (se envía al SAT como parte de la cancelación 01)")
     .max(500),
   notes: z.string().max(500).optional(),
+  customer_notes: z.string().max(500).optional(),
   concepts: z.array(invoiceConceptFormSchema).default([]),
   trip_corrections: z.array(tripCorrectionFormEntrySchema).default([]),
   propagate_receiver_to_client: z.boolean().default(false),
@@ -198,6 +200,7 @@ export function defaultSubstituteInvoiceSheetValues(
   return {
     cancellationReason: "",
     notes: "",
+    customer_notes: "",
     receiver_rfc: invoice.receiverRfc ?? "",
     receiver_name: invoice.receiverName ?? "",
     receiver_tax_regime: invoice.receiverTaxRegime ?? "",

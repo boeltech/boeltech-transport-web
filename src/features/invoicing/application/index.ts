@@ -12,6 +12,7 @@ export {
   useInvoicePrefill,
   useCreateInvoice,
   useUpdateInvoice,
+  useUpdateInternalNotes,
   useDeleteInvoice,
   useStampInvoice,
   useCancelInvoice,

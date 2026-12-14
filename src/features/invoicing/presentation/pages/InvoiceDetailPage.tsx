@@ -74,6 +74,7 @@ import {
 import { buildRegisterCollectionPath } from "@features/finance/application";
 import { toInvoiceLike } from "@features/invoicing/domain";
 import { InvoiceCobrosSection } from "../components/InvoiceCobrosSection";
+import { InvoiceInternalNotesSheet } from "../components/InvoiceInternalNotesSheet";
 
 const copy = invoicingCopy.detail;
 /** Sin max-w propio: mismo techo que el listado (`LayoutShell` max-w-7xl). */
@@ -135,6 +136,7 @@ export function InvoiceDetailPage() {
   const [openResumeCancelRequestKey, setOpenResumeCancelRequestKey] =
     useState(0);
   const [openPaymentRequestKey, setOpenPaymentRequestKey] = useState(0);
+  const [internalNotesOpen, setInternalNotesOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(TAB.summary);
   const deepLinkHandledRef = useRef(false);
 
@@ -702,6 +704,7 @@ export function InvoiceDetailPage() {
         : undefined;
 
   return (
+    <>
     <DetailPageShell
       isLoading={false}
       className={DETAIL_SHELL_CLASS}
@@ -858,22 +861,99 @@ export function InvoiceDetailPage() {
 
                 <InvoiceDetailPaymentTermsCard invoice={invoice} />
 
-                {invoice.notes ? (
-                  <Card>
-                    <CardHeader className="pb-3">
-                      <CardTitle className="flex items-center gap-2 text-base">
-                        <FileText
-                          className="h-4 w-4 text-muted-foreground"
-                          aria-hidden
-                        />
-                        {copy.section.notes}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <p className="text-sm">{invoice.notes}</p>
-                    </CardContent>
-                  </Card>
-                ) : null}
+                {isClientPortal ? (
+                  invoice.customerNotes ? (
+                    <Card>
+                      <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                          <FileText
+                            className="h-4 w-4 text-muted-foreground"
+                            aria-hidden
+                          />
+                          {copy.section.portalNotes}
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm whitespace-pre-wrap">
+                          {invoice.customerNotes}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  ) : null
+                ) : (
+                  <>
+                    {invoice.customerNotes ? (
+                      <Card>
+                        <CardHeader className="pb-3">
+                          <CardTitle className="flex items-center gap-2 text-base">
+                            <FileText
+                              className="h-4 w-4 text-muted-foreground"
+                              aria-hidden
+                            />
+                            {copy.section.customerNotes}
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-2">
+                          <p className="text-sm whitespace-pre-wrap">
+                            {invoice.customerNotes}
+                          </p>
+                          {invoice.status !== "draft" ? (
+                            <p className="text-xs text-muted-foreground">
+                              {copy.notes.customerReadonlyHint}
+                            </p>
+                          ) : null}
+                          {invoice.status !== "draft" ? (
+                            <p className="text-xs text-muted-foreground">
+                              {copy.notes.customerLockedBody}
+                            </p>
+                          ) : null}
+                        </CardContent>
+                      </Card>
+                    ) : null}
+
+                    {invoice.notes ||
+                    (canEditInvoice &&
+                      (invoice.status === "stamped" ||
+                        invoice.status === "cancellation_pending")) ? (
+                      <Card>
+                        <CardHeader className="pb-3">
+                          <CardTitle className="flex items-center gap-2 text-base">
+                            <FileText
+                              className="h-4 w-4 text-muted-foreground"
+                              aria-hidden
+                            />
+                            {copy.section.internalNotes}
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                          {invoice.notes ? (
+                            <p className="text-sm whitespace-pre-wrap">
+                              {invoice.notes}
+                            </p>
+                          ) : (
+                            <p className="text-sm text-muted-foreground">
+                              {copy.notes.internalEmpty}
+                            </p>
+                          )}
+                          {canEditInvoice &&
+                          (invoice.status === "stamped" ||
+                            invoice.status === "cancellation_pending") ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setInternalNotesOpen(true)}
+                            >
+                              {invoice.notes
+                                ? copy.notes.editInternal
+                                : copy.notes.addInternal}
+                            </Button>
+                          ) : null}
+                        </CardContent>
+                      </Card>
+                    ) : null}
+                  </>
+                )}
 
                 {showSubstitutionCancelPendingSubstitute &&
                 invoice.parentInvoiceId ? (
@@ -969,6 +1049,19 @@ export function InvoiceDetailPage() {
             }
       }
     />
+    {!isClientPortal &&
+    invoice &&
+    internalNotesOpen &&
+    (invoice.status === "stamped" ||
+      invoice.status === "cancellation_pending") ? (
+      <InvoiceInternalNotesSheet
+        open={internalNotesOpen}
+        onOpenChange={setInternalNotesOpen}
+        invoiceId={invoice.id}
+        initialNotes={invoice.notes}
+      />
+    ) : null}
+    </>
   );
 }
 

@@ -13,9 +13,140 @@ import {
   mapSatStatusResult,
   mapCartaPorteReadiness,
   toApiCreateInvoice,
+  toApiUpdateInvoice,
   toApiSendInvoice,
   toApiSendInvoiceBatch,
 } from "./mappers";
+
+describe("invoicing mappers customer_notes (O7)", () => {
+  it("mapInvoice maps customer_notes to customerNotes", () => {
+    const invoice = mapInvoice({
+      id: "inv-notes-1",
+      tenant_id: "t-1",
+      serie: "A",
+      folio: 1,
+      status: "stamped",
+      issuer_rfc: "AAA010101AAA",
+      issuer_name: "Emisor",
+      issuer_tax_regime: "601",
+      issue_location: "64000",
+      receiver_rfc: "BBB010101BBB",
+      receiver_name: "Receptor",
+      cfdi_usage: "G03",
+      receiver_tax_regime: "601",
+      receiver_postal_code: "64000",
+      payment_form: "99",
+      payment_method: "PPD",
+      currency: "MXN",
+      exchange_rate: 1,
+      subtotal: 500,
+      discount: 0,
+      total_tax: 80,
+      retained_tax: 0,
+      total: 580,
+      balance_due: 580,
+      total_paid: 0,
+      notes: "Interna",
+      customer_notes: "Para el cliente",
+      cfdi_uuid: "c9b54a4b-c44f-4fd6-afeb-a6889f4ad073",
+      stamped_at: "2026-07-01T10:00:00.000Z",
+      cancelled_at: null,
+      cancellation_reason: null,
+      created_at: "2026-07-01T10:00:00.000Z",
+      updated_at: "2026-07-01T10:00:00.000Z",
+      concepts: [],
+      trips: [],
+      payments: [],
+      sat_cancellation_status: "none",
+      sat_cancellation_message: null,
+      pac_provider: null,
+      xml_content: null,
+      qr_code: null,
+      pdf_url: null,
+    });
+
+    expect(invoice.notes).toBe("Interna");
+    expect(invoice.customerNotes).toBe("Para el cliente");
+  });
+
+  it("mapInvoice defaults missing customer_notes to null", () => {
+    const invoice = mapInvoice({
+      id: "inv-notes-2",
+      tenant_id: "t-1",
+      serie: "A",
+      folio: 2,
+      status: "draft",
+      issuer_rfc: "AAA010101AAA",
+      issuer_name: "Emisor",
+      issuer_tax_regime: "601",
+      issue_location: "64000",
+      receiver_rfc: "BBB010101BBB",
+      receiver_name: "Receptor",
+      cfdi_usage: "G03",
+      receiver_tax_regime: "601",
+      receiver_postal_code: "64000",
+      payment_form: "99",
+      payment_method: "PPD",
+      currency: "MXN",
+      exchange_rate: 1,
+      subtotal: 100,
+      discount: 0,
+      total_tax: 16,
+      retained_tax: 0,
+      total: 116,
+      balance_due: 116,
+      total_paid: 0,
+      notes: null,
+      cfdi_uuid: null,
+      stamped_at: null,
+      cancelled_at: null,
+      cancellation_reason: null,
+      created_at: "2026-07-01T10:00:00.000Z",
+      updated_at: "2026-07-01T10:00:00.000Z",
+      concepts: [],
+      trips: [],
+      payments: [],
+      sat_cancellation_status: "none",
+      sat_cancellation_message: null,
+      pac_provider: null,
+      xml_content: null,
+      qr_code: null,
+      pdf_url: null,
+    });
+
+    expect(invoice.customerNotes).toBeNull();
+  });
+
+  it("toApiCreateInvoice sends customer_notes", () => {
+    const api = toApiCreateInvoice({
+      tripIds: ["11111111-1111-1111-1111-111111111111"],
+      receiverRfc: "BBB010101BBB",
+      receiverName: "Receptor",
+      cfdiUsage: "G03",
+      receiverTaxRegime: "601",
+      receiverPostalCode: "64000",
+      paymentForm: "99",
+      paymentMethod: "PPD",
+      currency: "MXN",
+      subtotal: 100,
+      totalTax: 16,
+      total: 116,
+      notes: "Interna",
+      customerNotes: "Cliente",
+    });
+    expect(api.notes).toBe("Interna");
+    expect(api.customer_notes).toBe("Cliente");
+  });
+
+  it("toApiUpdateInvoice sends customer_notes", () => {
+    const api = toApiUpdateInvoice({
+      notes: null,
+      customerNotes: "Actualizada",
+    });
+    expect(api.notes).toBeNull();
+    expect(api.customer_notes).toBe("Actualizada");
+  });
+});
 
 describe("invoicing mappers billing_scope (ADR-0068)", () => {
   it("mapInvoice maps trips[].billing_scope", () => {

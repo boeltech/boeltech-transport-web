@@ -101,6 +101,7 @@ function buildInvoice(overrides: Partial<Invoice> = {}): Invoice {
     cancellationCode: null,
     replacementCfdiUuid: null,
     notes: null,
+    customerNotes: null,
     trips: [],
     concepts: [],
     payments: [],

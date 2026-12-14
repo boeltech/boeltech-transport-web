@@ -7,10 +7,12 @@ describe("toApiSubstituteStampedInvoice", () => {
       toApiSubstituteStampedInvoice({
         cancellationReason: "RFC incorrecto",
         notes: "Nota",
+        customerNotes: "Nota cliente",
       }),
     ).toEqual({
       cancellation_reason: "RFC incorrecto",
       notes: "Nota",
+      customer_notes: "Nota cliente",
     });
   });
 

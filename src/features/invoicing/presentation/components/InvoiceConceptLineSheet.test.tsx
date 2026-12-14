@@ -198,7 +198,7 @@ describe("InvoiceConceptLineSheet", () => {
     expect(applied.object_imp).toBe("02");
   });
 
-  it("muestra hint de que la descripción sale en PDF y XML", async () => {
+  it("muestra hint de no usar descripción para notas al cliente", async () => {
     renderSheet({
       mode: "edit",
       initialValues: validServiceLine,

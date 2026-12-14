@@ -23,6 +23,7 @@ import type {
   InvoiceBillingScope,
   CreateInvoicePayload,
   UpdateInvoicePayload,
+  UpdateInternalNotesPayload,
   CancelInvoicePayload,
   CreatePaymentPayload,
   SubstituteStampedInvoiceCorrections,
@@ -346,6 +347,36 @@ export function useUpdateInvoice(
         // No trips on response: best-effort list refresh (avoids blind ["trips"]).
         queryClient.invalidateQueries({ queryKey: tripQueryKeys.lists() });
       }
+      options?.onSuccess?.(data, variables, context, mutation);
+    },
+  });
+}
+
+export function useUpdateInternalNotes(
+  options?: Omit<
+    UseMutationOptions<
+      Invoice,
+      Error,
+      { id: string; payload: UpdateInternalNotesPayload }
+    >,
+    "mutationFn"
+  >,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: UpdateInternalNotesPayload;
+    }) => invoicingApi.updateInternalNotes(id, payload),
+    ...options,
+    onSuccess: async (data, variables, context, mutation) => {
+      queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
+      queryClient.invalidateQueries({
+        queryKey: invoiceQueryKeys.detail(data.id),
+      });
       options?.onSuccess?.(data, variables, context, mutation);
     },
   });

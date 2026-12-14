@@ -263,8 +263,10 @@ export interface Invoice {
   readonly cancellationReason: string | null;
   readonly cancellationCode: string | null;
   readonly replacementCfdiUuid: string | null;
-  // Notas
+  // Notas (O8 interna · O7 cliente)
   readonly notes: string | null;
+  /** Nota para el cliente (O7): PDF/portal; nunca XML. */
+  readonly customerNotes: string | null;
   // Viajes vinculados
   readonly trips: InvoiceTripRef[];
   /** Partidas CFDI (ADR-0061). */
@@ -529,6 +531,8 @@ export interface CreateInvoicePayload {
   retainedTax?: number;
   total: number;
   notes?: string;
+  /** Nota para el cliente (O7). */
+  customerNotes?: string;
   /** F0 D.10 / X4=A — create+stamp atómico. Omit/`false` = borrador. */
   stamp?: boolean;
   /** F0 D.6 / X18 — actualizar ficha del cliente con el receptor. */
@@ -552,6 +556,8 @@ export interface UpdateInvoicePayload {
   retainedTax?: number;
   total?: number;
   notes?: string | null;
+  /** Nota para el cliente (O7); null limpia. */
+  customerNotes?: string | null;
   /** F0 D.6 / X18 — actualizar ficha del cliente con el receptor. */
   propagateReceiverToClient?: boolean;
 }
@@ -606,7 +612,14 @@ export interface SubstituteStampedInvoiceCorrections {
 export interface SubstituteStampedInvoicePayload {
   readonly cancellationReason: string;
   readonly notes?: string;
+  /** Nota para el cliente (O7) de la factura de reemplazo. */
+  readonly customerNotes?: string;
   readonly corrections?: SubstituteStampedInvoiceCorrections;
+}
+
+/** Body PATCH `/invoices/:id/internal-notes` (post-timbre, solo O8). */
+export interface UpdateInternalNotesPayload {
+  readonly notes: string | null;
 }
 
 export interface SubstituteStampedInvoiceResult {

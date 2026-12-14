@@ -17,6 +17,7 @@ import {
   RHFTextareaField,
 } from "@shared/ui/form";
 import { HintIcon } from "@shared/ui/hint-icon";
+import { InvoiceNotesFormFields } from "./InvoiceNotesFormFields";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import {
   useSubstituteStampedInvoice,
@@ -352,6 +353,7 @@ function SubstituteInvoiceSheetForm({
       mutate({
         cancellationReason: values.cancellationReason.trim(),
         notes: values.notes?.trim() || undefined,
+        customerNotes: values.customer_notes?.trim() || undefined,
         corrections,
       });
     },
@@ -532,13 +534,11 @@ function SubstituteInvoiceSheetForm({
             />
           </section>
 
-          <RHFTextareaField
+          <InvoiceNotesFormFields
             control={control}
-            name="notes"
-            label={copy.notesLabel}
-            description={copy.notesDescription}
-            placeholder={copy.notesPlaceholder}
-            rows={2}
+            idPrefix="substitute-invoice"
+            notesRows={2}
+            customerNotesRows={2}
           />
 
           <ul className="space-y-2 text-sm text-muted-foreground">

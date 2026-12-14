@@ -20,6 +20,8 @@ export { ResumeSubstitutionCancelDialog } from "./ResumeSubstitutionCancelDialog
 export { SubstituteInvoiceSheet } from "./SubstituteInvoiceSheet";
 export { InvoiceFormPageShell } from "./InvoiceFormPageShell";
 export { InvoiceReceiverEditSheet } from "./InvoiceReceiverEditSheet";
+export { InvoiceNotesFormFields } from "./InvoiceNotesFormFields";
+export { InvoiceInternalNotesSheet } from "./InvoiceInternalNotesSheet";
 export { InvoicesSummaryCards } from "./InvoicesSummaryCards";
 export { CopyableUuidSubtitle } from "./CopyableUuidSubtitle";
 export { InvoiceDetailHeaderSubtitle } from "./InvoiceDetailHeaderSubtitle";

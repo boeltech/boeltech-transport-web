@@ -166,6 +166,7 @@ interface ApiInvoice {
   cancellation_code: string | null;
   replacement_cfdi_uuid: string | null;
   notes: string | null;
+  customer_notes?: string | null;
   trips: ApiTripRef[];
   concepts?: ApiInvoiceConcept[];
   payments: ApiPayment[];
@@ -629,6 +630,7 @@ export function mapInvoice(raw: unknown): Invoice {
     cancellationCode: invoice.cancellation_code,
     replacementCfdiUuid: invoice.replacement_cfdi_uuid,
     notes: invoice.notes,
+    customerNotes: invoice.customer_notes ?? null,
     trips: (invoice.trips ?? []).map(mapTripRef),
     concepts: (invoice.concepts ?? []).map(mapInvoiceConcept),
     payments: (invoice.payments ?? []).map(mapPayment),
@@ -823,6 +825,7 @@ export function toApiCreateInvoice(payload: CreateInvoicePayload) {
     retained_tax: payload.retainedTax ?? 0,
     total: payload.total,
     notes: payload.notes,
+    customer_notes: payload.customerNotes,
     ...(payload.stamp === true ? { stamp: true } : {}),
     ...(payload.propagateReceiverToClient === true
       ? { propagate_receiver_to_client: true }
@@ -848,6 +851,7 @@ export function toApiUpdateInvoice(payload: UpdateInvoicePayload) {
     retained_tax: payload.retainedTax,
     total: payload.total,
     notes: payload.notes,
+    customer_notes: payload.customerNotes,
     ...(payload.propagateReceiverToClient === true
       ? { propagate_receiver_to_client: true }
       : {}),
@@ -957,6 +961,7 @@ export function toApiSubstituteStampedInvoice(
   const body: Record<string, unknown> = {
     cancellation_reason: payload.cancellationReason,
     notes: payload.notes,
+    customer_notes: payload.customerNotes,
   };
   if (payload.corrections) {
     const mapped = toApiSubstitutionCorrections(payload.corrections);
@@ -965,6 +970,14 @@ export function toApiSubstituteStampedInvoice(
     }
   }
   return body;
+}
+
+export function toApiUpdateInternalNotes(payload: {
+  notes: string | null;
+}) {
+  return {
+    notes: payload.notes,
+  };
 }
 
 export function toApiCreatePayment(payload: CreatePaymentPayload) {

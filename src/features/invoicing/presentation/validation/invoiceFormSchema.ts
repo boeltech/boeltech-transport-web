@@ -412,6 +412,7 @@ export function defaultInvoiceFormValues(): InvoiceFormValues {
     retained_tax: 0,
     total: 0,
     notes: "",
+    customer_notes: "",
     apply_retained_tax: false,
     retention_required: false,
     billing_scope: "primary_transport",
