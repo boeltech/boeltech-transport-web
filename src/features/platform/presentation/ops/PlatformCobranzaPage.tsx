@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
 import { isStripePublishableConfigured } from "@features/billing";
 import { isPlatformOwner } from "../../domain/entities";
@@ -35,6 +35,7 @@ import {
   opsCollectionsCopy as copy,
   type CollectionsTone,
 } from "./opsCollectionsCopy";
+import { useOpsUrlFilterParams } from "./hooks/useOpsUrlFilterParams";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { saasCfdiColumnCell } from "@shared/saas-cfdi";
@@ -45,6 +46,8 @@ import { OpsChargeSaasInvoiceStripeSheet } from "./OpsChargeSaasInvoiceStripeShe
 import { OpsSaasCfdiSheet } from "./OpsSaasCfdiSheet";
 import { OpsVoidSaasInvoiceSheet } from "./OpsVoidSaasInvoiceSheet";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
+import { OpsFilterChip } from "./patterns/OpsFilterChip";
+import { OpsListFilterBar } from "./patterns/OpsListFilterBar";
 import { OpsTableSkeleton } from "./patterns/OpsTableSkeleton";
 import { OpsAlert } from "./ui/OpsAlert";
 import { OpsBadge } from "./ui/OpsBadge";
@@ -532,7 +535,7 @@ export function PlatformCobranzaPage() {
     [productList],
   );
 
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { searchParams, setSearchParams, setParam } = useOpsUrlFilterParams();
   const view = resolveCollectionsView(searchParams);
   const accountId = searchParams.get("account_id") || undefined;
   const tenantId = searchParams.get("tenant_id") || undefined;
@@ -629,15 +632,6 @@ export function PlatformCobranzaPage() {
       return p;
     });
   };
-  const setParam = (key: string, value: string) => {
-    setSearchParams((prev) => {
-      const p = new URLSearchParams(prev);
-      if (value) p.set(key, value);
-      else p.delete(key);
-      if (key !== "page") p.delete("page");
-      return p;
-    });
-  };
   const setAccountFilter = (nextAccountId: string) => {
     setSearchParams((prev) => {
       const p = new URLSearchParams(prev);
@@ -652,7 +646,7 @@ export function PlatformCobranzaPage() {
   const applyFolioQ = (raw: string) => {
     const next = normalizeFolioQ(raw);
     setFolioDraft(next);
-    setParam("q", next);
+    setParam("q", next || null);
   };
   const clearFilters = () => {
     setSearchParams((prev) => {
@@ -670,6 +664,12 @@ export function PlatformCobranzaPage() {
 
   const rows = useMemo(() => list.data?.data ?? [], [list.data]);
   const pagination = list.data?.pagination;
+  const paginationTotal = pagination?.total ?? 0;
+  const paginationFrom =
+    !pagination || paginationTotal === 0 ? 0 : (pagination.page - 1) * PAGE_SIZE + 1;
+  const paginationTo = !pagination
+    ? 0
+    : Math.min(pagination.page * PAGE_SIZE, paginationTotal);
   const now = new Date();
   const countFor = (v: PlatformArView, c: PlatformArCounts | undefined): number | undefined => {
     if (!c) return undefined;
@@ -839,22 +839,30 @@ export function PlatformCobranzaPage() {
       <AgingSection aging={aging.data} isError={aging.isError} />
 
       <div className="ops-collections-tabs">
-        <div role="tablist" aria-label={copy.views.aria} className="flex flex-wrap">
+        <div
+          role="tablist"
+          aria-label={copy.views.aria}
+          className="flex flex-wrap gap-1.5"
+          data-testid="ops-collections-views"
+        >
           {PLATFORM_AR_VIEWS.map((v) => {
             const n = countFor(v, counts.data);
             return (
-              <button
+              <OpsButton
                 key={v}
                 type="button"
                 role="tab"
-                className="ops-tab inline-flex items-center gap-1.5"
-                data-active={view === v}
                 aria-selected={view === v}
+                variant={view === v ? "solid" : "outline"}
+                size="sm"
+                data-view={v}
                 onClick={() => setView(v)}
               >
                 {copy.views.labels[v]}
-                {n != null ? <span className="ops-font-mono ops-type-caption ops-text-muted">{n}</span> : null}
-              </button>
+                {n != null ? (
+                  <span className="ops-font-mono tabular-nums ml-1.5 opacity-85">{n}</span>
+                ) : null}
+              </OpsButton>
             );
           })}
         </div>
@@ -867,187 +875,178 @@ export function PlatformCobranzaPage() {
         </span>
       </div>
 
-      <div
-        className="ops-panel space-y-3 p-3"
+      <OpsListFilterBar
         role="search"
         aria-label={copy.filters.toolbarAria}
         data-testid="ops-collections-filters"
-      >
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <div className="space-y-1.5">
-            <OpsLabel htmlFor="ops-collections-account-search">{copy.filters.accountSearch}</OpsLabel>
-            <OpsInput
-              id="ops-collections-account-search"
-              placeholder={copy.filters.accountSearchPlaceholder}
-              value={accountSearch}
-              onChange={(e) => setAccountSearch(e.target.value)}
-              autoComplete="off"
-            />
-            <OpsSelect
-              value={accountId ?? ACCOUNT_NONE}
-              onValueChange={(v) => setAccountFilter(v === ACCOUNT_NONE ? "" : v)}
-            >
-              <OpsSelectTrigger id="ops-collections-account" aria-label={copy.filters.account}>
-                <OpsSelectValue
-                  placeholder={
-                    accountResults.isLoading
-                      ? copy.filters.accountLoading
-                      : accountItems.length || accountId
-                        ? copy.filters.accountPlaceholder
-                        : copy.filters.accountEmpty
-                  }
+        chips={
+          hasActiveFilters ? (
+            <>
+              {accountId && accountChipName ? (
+                <OpsFilterChip
+                  label={copy.filters.accountChip(accountChipName)}
+                  clearAriaLabel={copy.filters.clearAccount}
+                  onClear={() => setAccountFilter("")}
                 />
-              </OpsSelectTrigger>
-              <OpsSelectContent>
-                <OpsSelectItem value={ACCOUNT_NONE}>{copy.filters.accountPlaceholder}</OpsSelectItem>
-                {accountId && !accountItems.some((a) => a.id === accountId) && accountChipName ? (
-                  <OpsSelectItem value={accountId}>
-                    {copy.filters.accountOption(accountChipName, selectedAccount?.rfc ?? null)}
-                  </OpsSelectItem>
-                ) : null}
-                {accountItems.map((a) => (
-                  <OpsSelectItem key={a.id} value={a.id}>
-                    {copy.filters.accountOption(a.displayName, a.rfc)}
-                  </OpsSelectItem>
-                ))}
-              </OpsSelectContent>
-            </OpsSelect>
-          </div>
-          {accountId && accountSubs.length > 1 ? (
-            <div className="space-y-1.5">
-              <OpsLabel htmlFor="ops-collections-subscription">{copy.filters.subscription}</OpsLabel>
-              <OpsSelect
-                value={tenantId ?? SUB_NONE}
-                onValueChange={(v) => setParam("tenant_id", v === SUB_NONE ? "" : v)}
-              >
-                <OpsSelectTrigger id="ops-collections-subscription" aria-label={copy.filters.subscription}>
-                  <OpsSelectValue placeholder={copy.filters.subscriptionPlaceholder} />
-                </OpsSelectTrigger>
-                <OpsSelectContent>
-                  <OpsSelectItem value={SUB_NONE}>{copy.filters.subscriptionPlaceholder}</OpsSelectItem>
-                  {accountSubs.map((sub) => (
-                    <OpsSelectItem key={sub.id} value={sub.id}>
-                      {copy.filters.subscriptionOption(products.name(sub.productCode), sub.subdomain)}
-                    </OpsSelectItem>
-                  ))}
-                </OpsSelectContent>
-              </OpsSelect>
-            </div>
-          ) : null}
-          <div className="space-y-1.5">
-            <OpsLabel htmlFor="ops-collections-period">{copy.filters.period}</OpsLabel>
-            <OpsSelect
-              value={periodFilter ?? PERIOD_NONE}
-              onValueChange={(v) => setParam("period_key", v === PERIOD_NONE ? "" : v)}
-            >
-              <OpsSelectTrigger id="ops-collections-period" aria-label={copy.filters.period}>
-                <OpsSelectValue placeholder={copy.filters.periodAll} />
-              </OpsSelectTrigger>
-              <OpsSelectContent>
-                <OpsSelectItem value={PERIOD_NONE}>{copy.filters.periodAll}</OpsSelectItem>
-                {months.map((key) => (
-                  <OpsSelectItem key={key} value={key}>
-                    {formatPeriodLong(key)}
-                  </OpsSelectItem>
-                ))}
-              </OpsSelectContent>
-            </OpsSelect>
-          </div>
-          <div className="space-y-1.5">
-            <OpsLabel htmlFor="ops-collections-folio">{copy.filters.folio}</OpsLabel>
-            <div className="flex gap-1.5">
-              <OpsInput
-                id="ops-collections-folio"
-                mono
-                placeholder={copy.filters.folioPlaceholder}
-                value={folioDraft}
-                maxLength={FOLIO_Q_MAX}
-                onChange={(e) => setFolioDraft(e.target.value.toUpperCase())}
-                onBlur={() => applyFolioQ(folioDraft)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    applyFolioQ(folioDraft);
+              ) : null}
+              {tenantId ? (
+                <OpsFilterChip
+                  label={
+                    subscriptionChipLabel
+                      ? copy.filters.subscriptionChip(subscriptionChipLabel)
+                      : copy.filters.tenantLegacy
                   }
-                }}
-                aria-label={copy.filters.folio}
-              />
-              <OpsButton
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => applyFolioQ(folioDraft)}
-              >
-                {copy.filters.applyFolio}
-              </OpsButton>
-            </div>
-          </div>
-        </div>
-        {hasActiveFilters ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {accountId && accountChipName ? (
-              <OpsBadge tone="muted">
-                {copy.filters.accountChip(accountChipName)}
-                <button
-                  type="button"
-                  className="ml-1 opacity-70 hover:opacity-100"
-                  aria-label={copy.filters.clearAccount}
-                  onClick={() => setAccountFilter("")}
-                >
-                  ×
-                </button>
-              </OpsBadge>
-            ) : null}
-            {tenantId ? (
-              <OpsBadge tone="muted">
-                {subscriptionChipLabel
-                  ? copy.filters.subscriptionChip(subscriptionChipLabel)
-                  : copy.filters.tenantLegacy}
-                <button
-                  type="button"
-                  className="ml-1 opacity-70 hover:opacity-100"
-                  aria-label={copy.filters.clearSubscription}
-                  onClick={() => setParam("tenant_id", "")}
-                >
-                  ×
-                </button>
-              </OpsBadge>
-            ) : null}
-            {periodFilter ? (
-              <OpsBadge tone="muted">
-                {copy.filters.periodChip(periodFilter)}
-                <button
-                  type="button"
-                  className="ml-1 opacity-70 hover:opacity-100"
-                  aria-label={copy.filters.clearPeriod}
-                  onClick={() => setParam("period_key", "")}
-                >
-                  ×
-                </button>
-              </OpsBadge>
-            ) : null}
-            {folioQ ? (
-              <OpsBadge tone="muted">
-                {copy.filters.folioChip(folioQ)}
-                <button
-                  type="button"
-                  className="ml-1 opacity-70 hover:opacity-100"
-                  aria-label={copy.filters.clearFolio}
-                  onClick={() => {
+                  clearAriaLabel={copy.filters.clearSubscription}
+                  onClear={() => setParam("tenant_id", null)}
+                />
+              ) : null}
+              {periodFilter ? (
+                <OpsFilterChip
+                  label={copy.filters.periodChip(periodFilter)}
+                  clearAriaLabel={copy.filters.clearPeriod}
+                  onClear={() => setParam("period_key", null)}
+                />
+              ) : null}
+              {folioQ ? (
+                <OpsFilterChip
+                  label={copy.filters.folioChip(folioQ)}
+                  clearAriaLabel={copy.filters.clearFolio}
+                  onClear={() => {
                     setFolioDraft("");
-                    setParam("q", "");
+                    setParam("q", null);
                   }}
-                >
-                  ×
-                </button>
-              </OpsBadge>
-            ) : null}
-            <OpsButton type="button" variant="ghost" size="sm" onClick={clearFilters}>
-              {copy.filters.clearAll}
-            </OpsButton>
+                />
+              ) : null}
+              <OpsButton type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                {copy.filters.clearAll}
+              </OpsButton>
+            </>
+          ) : null
+        }
+      >
+        <div className="min-w-[12rem] flex-1 space-y-1">
+          <OpsLabel id="ops-collections-account-label" htmlFor="ops-collections-account-search">
+            {copy.filters.accountSearch}
+          </OpsLabel>
+          <OpsInput
+            id="ops-collections-account-search"
+            placeholder={copy.filters.accountSearchPlaceholder}
+            value={accountSearch}
+            onChange={(e) => setAccountSearch(e.target.value)}
+            autoComplete="off"
+          />
+          <OpsSelect
+            value={accountId ?? ACCOUNT_NONE}
+            onValueChange={(v) => setAccountFilter(v === ACCOUNT_NONE ? "" : v)}
+          >
+            <OpsSelectTrigger
+              id="ops-collections-account"
+              aria-labelledby="ops-collections-account-label"
+            >
+              <OpsSelectValue
+                placeholder={
+                  accountResults.isLoading
+                    ? copy.filters.accountLoading
+                    : accountItems.length || accountId
+                      ? copy.filters.accountPlaceholder
+                      : copy.filters.accountEmpty
+                }
+              />
+            </OpsSelectTrigger>
+            <OpsSelectContent>
+              <OpsSelectItem value={ACCOUNT_NONE}>{copy.filters.accountPlaceholder}</OpsSelectItem>
+              {accountId && !accountItems.some((a) => a.id === accountId) && accountChipName ? (
+                <OpsSelectItem value={accountId}>
+                  {copy.filters.accountOption(accountChipName, selectedAccount?.rfc ?? null)}
+                </OpsSelectItem>
+              ) : null}
+              {accountItems.map((a) => (
+                <OpsSelectItem key={a.id} value={a.id}>
+                  {copy.filters.accountOption(a.displayName, a.rfc)}
+                </OpsSelectItem>
+              ))}
+            </OpsSelectContent>
+          </OpsSelect>
+        </div>
+        {accountId && accountSubs.length > 1 ? (
+          <div className="w-[12.5rem] space-y-1">
+            <OpsLabel id="ops-collections-subscription-label" htmlFor="ops-collections-subscription">
+              {copy.filters.subscription}
+            </OpsLabel>
+            <OpsSelect
+              value={tenantId ?? SUB_NONE}
+              onValueChange={(v) => setParam("tenant_id", v === SUB_NONE ? null : v)}
+            >
+              <OpsSelectTrigger
+                id="ops-collections-subscription"
+                aria-labelledby="ops-collections-subscription-label"
+              >
+                <OpsSelectValue placeholder={copy.filters.subscriptionPlaceholder} />
+              </OpsSelectTrigger>
+              <OpsSelectContent>
+                <OpsSelectItem value={SUB_NONE}>{copy.filters.subscriptionPlaceholder}</OpsSelectItem>
+                {accountSubs.map((sub) => (
+                  <OpsSelectItem key={sub.id} value={sub.id}>
+                    {copy.filters.subscriptionOption(products.name(sub.productCode), sub.subdomain)}
+                  </OpsSelectItem>
+                ))}
+              </OpsSelectContent>
+            </OpsSelect>
           </div>
         ) : null}
-      </div>
+        <div className="w-[11rem] space-y-1">
+          <OpsLabel id="ops-collections-period-label" htmlFor="ops-collections-period">
+            {copy.filters.period}
+          </OpsLabel>
+          <OpsSelect
+            value={periodFilter ?? PERIOD_NONE}
+            onValueChange={(v) => setParam("period_key", v === PERIOD_NONE ? null : v)}
+          >
+            <OpsSelectTrigger
+              id="ops-collections-period"
+              aria-labelledby="ops-collections-period-label"
+            >
+              <OpsSelectValue placeholder={copy.filters.periodAll} />
+            </OpsSelectTrigger>
+            <OpsSelectContent>
+              <OpsSelectItem value={PERIOD_NONE}>{copy.filters.periodAll}</OpsSelectItem>
+              {months.map((key) => (
+                <OpsSelectItem key={key} value={key}>
+                  {formatPeriodLong(key)}
+                </OpsSelectItem>
+              ))}
+            </OpsSelectContent>
+          </OpsSelect>
+        </div>
+        <div className="min-w-[12rem] space-y-1">
+          <OpsLabel htmlFor="ops-collections-folio">{copy.filters.folio}</OpsLabel>
+          <div className="flex gap-1.5">
+            <OpsInput
+              id="ops-collections-folio"
+              mono
+              placeholder={copy.filters.folioPlaceholder}
+              value={folioDraft}
+              maxLength={FOLIO_Q_MAX}
+              onChange={(e) => setFolioDraft(e.target.value.toUpperCase())}
+              onBlur={() => applyFolioQ(folioDraft)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  applyFolioQ(folioDraft);
+                }
+              }}
+            />
+            <OpsButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => applyFolioQ(folioDraft)}
+            >
+              {copy.filters.applyFolio}
+            </OpsButton>
+          </div>
+        </div>
+      </OpsListFilterBar>
 
       {scopedExceptions.length > 0 ? (
         <section className="ops-panel" aria-labelledby="ops-close-exceptions" data-testid="ops-collections-close-exceptions">
@@ -1161,14 +1160,19 @@ export function PlatformCobranzaPage() {
 
       {pagination && pagination.totalPages > 1 ? (
         <div className="flex items-center justify-between gap-2 ops-type-caption ops-text-muted">
-          <span>{copy.pagination(pagination.page, pagination.totalPages)}</span>
-          <div className="flex gap-1">
-            <OpsButton size="sm" variant="ghost" disabled={pagination.page <= 1} onClick={() => setParam("page", String(pagination.page - 1))}>
+          <span>{copy.paginationRange(paginationFrom, paginationTo, paginationTotal)}</span>
+          <div className="flex gap-1.5">
+            <OpsButton
+              size="sm"
+              variant="outline"
+              disabled={pagination.page <= 1}
+              onClick={() => setParam("page", String(pagination.page - 1))}
+            >
               {copy.prev}
             </OpsButton>
             <OpsButton
               size="sm"
-              variant="ghost"
+              variant="outline"
               disabled={pagination.page >= pagination.totalPages}
               onClick={() => setParam("page", String(pagination.page + 1))}
             >

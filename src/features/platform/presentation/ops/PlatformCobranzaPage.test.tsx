@@ -422,7 +422,9 @@ describe("PlatformCobranzaPage (consola F2)", () => {
         q: "SAAS-2609",
       }),
     );
-    expect(screen.getByTestId("ops-collections-filters")).toBeInTheDocument();
+    const filters = screen.getByTestId("ops-collections-filters");
+    expect(filters).toBeInTheDocument();
+    expect(filters).not.toHaveClass("ops-panel");
     expect(screen.getByText(opsCollectionsCopy.emptyFiltered.title)).toBeInTheDocument();
     expect(screen.getByText(opsCollectionsCopy.filters.folioChip("SAAS-2609"))).toBeInTheDocument();
     unmount();
@@ -430,6 +432,7 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     setData(ROWS);
     renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
     expect(screen.getByRole("columnheader", { name: opsCollectionsCopy.columns.folio })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { selected: true })).toHaveAttribute("data-view", "to_collect");
   });
 });
 

@@ -365,6 +365,9 @@ export const opsCollectionsCopy = {
   },
   loading: "Cargando cobros…",
   pagination: (page: number, total: number) => `Página ${page} de ${total}`,
+  /** Rango estilo Cuentas: `from–to de total`. */
+  paginationRange: (from: number, to: number, total: number) =>
+    `${from}–${to} de ${total} ${plural(total, "cobro", "cobros")}`,
   prev: "Anterior",
   next: "Siguiente",
   filters: {
