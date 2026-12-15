@@ -70,13 +70,17 @@ export function InvoiceInternalNotesSheet({
   useEffect(() => {
     if (!open) return;
     reset({ notes: initialNotes ?? "" });
-    setShowSummary(false);
   }, [open, initialNotes, reset]);
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) setShowSummary(false);
+    onOpenChange(next);
+  };
 
   const mutation = useUpdateInternalNotes({
     onSuccess: () => {
       toast({ title: copy.sheetSuccess });
-      onOpenChange(false);
+      handleOpenChange(false);
     },
     onError: (error) => {
       toast({
@@ -99,7 +103,7 @@ export function InvoiceInternalNotesSheet({
   const summaryMessages = collectFieldErrorMessages(formState.errors);
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent className={SUBSTITUTION_SHEET_CONTENT_CLASS} side="right">
         <SheetHeader className={SUBSTITUTION_SHEET_HEADER_CLASS}>
           <SheetTitle>{copy.sheetTitle}</SheetTitle>
@@ -160,7 +164,7 @@ export function InvoiceInternalNotesSheet({
               type="button"
               variant="outline"
               className={SUBSTITUTION_SHEET_PRIMARY_BUTTON_CLASS}
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
               disabled={mutation.isPending}
             >
               {copy.sheetCancel}

@@ -529,15 +529,18 @@ export function CreateInvoicePage() {
   const [receiverSheetValues, setReceiverSheetValues] =
     useState<InvoiceReceiverFormValues>(() => pickReceiverValues(defaultInvoiceFormValues()));
 
-  const openReceiverSheet = (options?: {
-    focusField?: keyof InvoiceReceiverFormValues;
-    validateOnOpen?: boolean;
-  }) => {
-    setReceiverSheetValues(pickReceiverValues(form.getValues()));
-    setReceiverSheetFocus(options?.focusField);
-    setReceiverSheetValidate(options?.validateOnOpen ?? false);
-    setReceiverSheetOpen(true);
-  };
+  const openReceiverSheet = useCallback(
+    (options?: {
+      focusField?: keyof InvoiceReceiverFormValues;
+      validateOnOpen?: boolean;
+    }) => {
+      setReceiverSheetValues(pickReceiverValues(form.getValues()));
+      setReceiverSheetFocus(options?.focusField);
+      setReceiverSheetValidate(options?.validateOnOpen ?? false);
+      setReceiverSheetOpen(true);
+    },
+    [form],
+  );
 
   const issueLocationForReceiver = isEditMode
     ? (editableInvoice?.issueLocation ?? null)
@@ -802,10 +805,15 @@ export function CreateInvoicePage() {
 
     openedReceiverFromStampRef.current = true;
     const focusField = navState.focusReceiverField ?? "receiver_rfc";
-    openReceiverSheet({ focusField });
-    navigate(location.pathname, {
-      replace: true,
-      state: navState.from ? { from: navState.from } : undefined,
+    const from = navState.from;
+    const pathname = location.pathname;
+    // Diferir setState del sheet (evita react-hooks/set-state-in-effect).
+    queueMicrotask(() => {
+      openReceiverSheet({ focusField });
+      navigate(pathname, {
+        replace: true,
+        state: from ? { from } : undefined,
+      });
     });
   }, [
     isEditMode,
@@ -813,7 +821,8 @@ export function CreateInvoicePage() {
     location.pathname,
     location.state,
     navigate,
-  ]); // openReceiverSheet / form values estables en este mount
+    openReceiverSheet,
+  ]);
 
   // Moneda fija temporal: el sistema solo soporta MXN.
   useEffect(() => {
