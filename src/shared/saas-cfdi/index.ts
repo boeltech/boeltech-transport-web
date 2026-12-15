@@ -13,6 +13,7 @@ export {
 } from "./types";
 export {
   formatSaasCfdiSeriesFolio,
+  isSaasCfdiStampedStatusView,
   saasCfdiColumnCell,
   saasCfdiStatusLabel,
   saasCfdiStatusNote,

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { History } from "lucide-react";
 import {
   formatSaasCfdiSeriesFolio,
+  isSaasCfdiStampedStatusView,
   saasCfdiColumnCell,
   saasCfdiStatusTone,
 } from "@shared/saas-cfdi";
@@ -83,10 +84,14 @@ function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
     );
   }
   const cell = saasCfdiColumnCell(invoice.cfdi ?? null, "tenant");
+  const statusView = invoice.cfdi?.statusView;
   const seriesFolio = formatSaasCfdiSeriesFolio(
     invoice.cfdi?.series,
     invoice.cfdi?.folio,
   );
+  // Q1=A / PRD D1: Serie·Folio solo en familia stamped (defense aunque API filtre).
+  const showSeriesFolio =
+    Boolean(statusView && isSaasCfdiStampedStatusView(statusView) && seriesFolio);
   const uuid = invoice.cfdi?.uuid?.trim() || null;
 
   const copyUuid = async () => {
@@ -104,7 +109,7 @@ function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
       <Badge tone="soft" variant={invoiceStatusBadgeVariant(cell.tone)}>
         {cell.label}
       </Badge>
-      {seriesFolio ? (
+      {showSeriesFolio ? (
         <p className="text-xs text-muted-foreground">
           <span className="font-medium text-foreground/80">{copy.seriesFolioLabel}: </span>
           <span className="font-mono">{seriesFolio}</span>
@@ -143,11 +148,18 @@ function InvoiceDownloadActions({ invoice }: { invoice: BillingSaasInvoice }) {
   const canXml = Boolean(cfdi.hasXml && cfdiId);
   if (!cfdi.hasPdf && !cfdi.hasXml) return null;
 
+  // PRD D2: has_* sin id → mensaje terciario; nunca botón disabled que parezca texto.
+  if (!cfdiId) {
+    return (
+      <p className="text-right text-xs text-muted-foreground">
+        {copy.downloadAvailableSoon}
+      </p>
+    );
+  }
+
+  if (!canPdf && !canXml) return null;
+
   const download = async (kind: "pdf" | "xml") => {
-    if (!cfdiId) {
-      toastError(copy.downloadUnavailable);
-      return;
-    }
     setBusy(kind);
     try {
       if (kind === "pdf") {
@@ -165,23 +177,23 @@ function InvoiceDownloadActions({ invoice }: { invoice: BillingSaasInvoice }) {
 
   return (
     <div className="flex flex-wrap justify-end gap-1">
-      {cfdi.hasPdf ? (
+      {canPdf ? (
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          disabled={!canPdf || busy !== null}
+          disabled={busy !== null}
           onClick={() => void download("pdf")}
         >
           {busy === "pdf" ? copy.downloading : copy.downloadPdf}
         </Button>
       ) : null}
-      {cfdi.hasXml ? (
+      {canXml ? (
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          disabled={!canXml || busy !== null}
+          disabled={busy !== null}
           onClick={() => void download("xml")}
         >
           {busy === "xml" ? copy.downloading : copy.downloadXml}

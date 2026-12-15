@@ -518,6 +518,8 @@ export const billingCopy = {
     downloading: "…",
     downloadStarted: "Descarga iniciada",
     downloadError: "No se pudo descargar el comprobante",
+    /** PRD D2: has_* sin cfdi.id — mensaje, nunca CTA disabled que parezca texto. */
+    downloadAvailableSoon: "Descarga disponible pronto",
     downloadUnavailable:
       "La descarga aún no está disponible para este comprobante.",
   },

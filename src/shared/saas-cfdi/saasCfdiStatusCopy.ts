@@ -85,6 +85,26 @@ export function formatSaasCfdiSeriesFolio(
   return `${series} ${folio}`;
 }
 
+/**
+ * Familia timbrada (Q1=A / PRD D.1): Serie·Folio visible al tenant solo aquí.
+ * Defensa UI aunque el API ya filtre pre-timbre.
+ */
+export function isSaasCfdiStampedStatusView(
+  statusView: SaasCfdiStatusView,
+): boolean {
+  switch (statusView) {
+    case "invoiced_cash":
+    case "credit_open":
+    case "invoiced_credit":
+    case "with_credit_note":
+    case "cancelled":
+    case "cancelling":
+      return true;
+    default:
+      return false;
+  }
+}
+
 const NOTE_MISSING: Record<string, string> = {
   missing_fiscal_receiver: "faltan datos fiscales",
   legal_name: "falta razón social",
@@ -147,7 +167,18 @@ export function saasCfdiStatusNote(
       if (seriesFolio) return seriesFolio;
       return since ? `emitida ${since}` : "";
     case "credit_open":
+      // PRD D5 / D3: tenant note ≠ eco Serie·Folio; cargo cobrado ≠ REP.
+      if (audience === "tenant") {
+        return "Cargo pagado · complemento de pago pendiente";
+      }
+      if (seriesFolio && since) return `${seriesFolio} · emitida ${since}`;
+      if (seriesFolio) return seriesFolio;
+      return since ? `emitida ${since}` : "";
     case "with_credit_note":
+      // PRD D3: tenant sin eco de Serie·Folio.
+      if (audience === "tenant") {
+        return since ? `emitida ${since}` : "";
+      }
       if (seriesFolio && since) return `${seriesFolio} · emitida ${since}`;
       if (seriesFolio) return seriesFolio;
       return since ? `emitida ${since}` : "";

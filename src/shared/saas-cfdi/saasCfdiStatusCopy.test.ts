@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatSaasCfdiSeriesFolio,
+  isSaasCfdiStampedStatusView,
   saasCfdiColumnCell,
   saasCfdiStatusLabel,
   saasCfdiStatusNote,
@@ -64,6 +65,36 @@ describe("saasCfdiStatusCopy FS8", () => {
     ).toMatch(/falta régimen fiscal · desde/);
   });
 
+  it("tenant credit_open note is D5 without seriesFolio echo (PRD D3/D5)", () => {
+    const note = saasCfdiStatusNote(
+      base({
+        statusView: "credit_open",
+        note: { code: "x", since: "2026-10-02T12:00:00.000Z" },
+      }),
+      "tenant",
+    );
+    expect(note).toBe("Cargo pagado · complemento de pago pendiente");
+    expect(note).not.toMatch(/TLX/);
+  });
+
+  it("tenant with_credit_note note omits seriesFolio echo (PRD D3)", () => {
+    const withSince = saasCfdiStatusNote(
+      base({
+        statusView: "with_credit_note",
+        note: { code: "x", since: "2026-10-02T12:00:00.000Z" },
+      }),
+      "tenant",
+    );
+    expect(withSince).toMatch(/emitida/);
+    expect(withSince).not.toMatch(/TLX/);
+
+    const bare = saasCfdiStatusNote(
+      base({ statusView: "with_credit_note", note: null }),
+      "tenant",
+    );
+    expect(bare).toBe("");
+  });
+
   it("keeps tenant in_review note free of SAT keys", () => {
     const note = saasCfdiStatusNote(
       base({
@@ -82,5 +113,13 @@ describe("saasCfdiStatusCopy FS8", () => {
     expect(saasCfdiStatusTone("in_review")).toBe("danger");
     expect(saasCfdiStatusTone("invoiced_cash")).toBe("ok");
     expect(saasCfdiColumnCell(null).label).toBe("Sin factura");
+  });
+
+  it("marks stamped family for Q1=A Serie·Folio gate", () => {
+    expect(isSaasCfdiStampedStatusView("credit_open")).toBe(true);
+    expect(isSaasCfdiStampedStatusView("invoiced_cash")).toBe(true);
+    expect(isSaasCfdiStampedStatusView("in_review")).toBe(false);
+    expect(isSaasCfdiStampedStatusView("emitting")).toBe(false);
+    expect(isSaasCfdiStampedStatusView("waiting_receiver")).toBe(false);
   });
 });

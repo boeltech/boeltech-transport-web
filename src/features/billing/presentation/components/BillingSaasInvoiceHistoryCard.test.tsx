@@ -189,6 +189,7 @@ describe("BillingSaasInvoiceHistoryCard", () => {
               hasXml: true,
               repCount: 0,
               creditNote: false,
+              id: "cfdi-1",
               uuid: "11111111-2222-3333-4444-555555555555",
             },
           },
@@ -203,5 +204,137 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     expect(screen.getByRole("button", { name: billingCopy.saasInvoiceHistory.copyUuid })).toHaveTextContent(
       "11111111-2222-3333-4444-555555555555",
     );
+  });
+
+  it("F2: CTAs PDF/XML solo con has_* && id; sin botones disabled falsos", () => {
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            id: "inv-ready",
+            cfdi: {
+              statusView: "credit_open",
+              series: "TLX",
+              folio: 1,
+              hasPdf: true,
+              hasXml: true,
+              repCount: 0,
+              creditNote: false,
+              id: "cfdi-ready",
+              uuid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: billingCopy.saasInvoiceHistory.downloadPdf }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: billingCopy.saasInvoiceHistory.downloadXml }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByText(billingCopy.saasInvoiceHistory.downloadAvailableSoon),
+    ).not.toBeInTheDocument();
+  });
+
+  it("F2: has_* sin id → «Descarga disponible pronto» (PRD D2)", () => {
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            id: "inv-hole",
+            cfdi: {
+              statusView: "credit_open",
+              series: "TLX",
+              folio: 1,
+              hasPdf: true,
+              hasXml: true,
+              repCount: 0,
+              creditNote: false,
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByText(billingCopy.saasInvoiceHistory.downloadAvailableSoon),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: billingCopy.saasInvoiceHistory.downloadPdf }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: billingCopy.saasInvoiceHistory.downloadXml }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("F2: credit_open note D5 sin eco Serie·Folio; UUID copiable", () => {
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            id: "inv-credit",
+            folio: "SAAS-2609-0003",
+            cfdi: {
+              statusView: "credit_open",
+              series: "TLX",
+              folio: 1,
+              hasPdf: true,
+              hasXml: true,
+              repCount: 0,
+              creditNote: false,
+              id: "cfdi-credit",
+              uuid: "11111111-2222-3333-4444-555555555555",
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Factura a crédito")).toBeInTheDocument();
+    expect(
+      screen.getByText("Cargo pagado · complemento de pago pendiente"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("TLX 1")).toBeInTheDocument();
+    // Una sola aparición del folio CFDI (línea etiquetada; note sin eco).
+    expect(screen.getAllByText("TLX 1")).toHaveLength(1);
+    expect(
+      screen.getByRole("button", { name: billingCopy.saasInvoiceHistory.copyUuid }),
+    ).toHaveTextContent("11111111-2222-3333-4444-555555555555");
+    expect(screen.getByText("SAAS-2609-0003")).toBeInTheDocument();
+  });
+
+  it("F2 Q1=A defense: in_review no pinta Serie·Folio aunque el wire lo filtre mal", () => {
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            id: "inv-review",
+            cfdi: {
+              statusView: "in_review",
+              series: "TLX",
+              folio: 9,
+              hasPdf: false,
+              hasXml: false,
+              repCount: 0,
+              creditNote: false,
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("En revisión")).toBeInTheDocument();
+    expect(screen.queryByText(/Serie y folio/)).not.toBeInTheDocument();
+    expect(screen.queryByText("TLX 9")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: billingCopy.saasInvoiceHistory.downloadPdf }),
+    ).not.toBeInTheDocument();
   });
 });
