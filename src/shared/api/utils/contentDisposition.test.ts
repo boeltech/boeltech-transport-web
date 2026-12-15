@@ -46,6 +46,27 @@ describe("resolveDownloadFileName", () => {
     ).toBe("cfdi-A-78.pdf");
   });
 
+  it("stem SaaS SoT cfdi-{Serie}-{Folio} desde CD", () => {
+    expect(
+      resolveDownloadFileName(
+        {
+          "content-disposition":
+            'attachment; filename="cfdi-TLX-1.pdf"',
+        },
+        "cfdi.pdf",
+      ),
+    ).toBe("cfdi-TLX-1.pdf");
+    expect(
+      resolveDownloadFileName(
+        {
+          "content-disposition":
+            'attachment; filename="cfdi-TLX-12.xml"',
+        },
+        "cfdi.xml",
+      ),
+    ).toBe("cfdi-TLX-12.xml");
+  });
+
   it("usa fallback si falta el header", () => {
     expect(resolveDownloadFileName({}, "cfdi.pdf")).toBe("cfdi.pdf");
     expect(resolveDownloadFileName(undefined, "rep.xml")).toBe("rep.xml");

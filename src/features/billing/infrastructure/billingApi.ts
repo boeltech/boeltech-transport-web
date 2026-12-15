@@ -192,6 +192,10 @@ export const billingApi = {
     return mapBillingFiscalReceiver(response.data.fiscal_receiver);
   },
 
+  /**
+   * Descarga XML SaaS. Basename = Content-Disposition del API
+   * (`cfdi-{Serie}-{Folio}.xml`); `filename` solo si falta el header.
+   */
   downloadSaasCfdiXml: async (
     invoiceId: string,
     cfdiId: string,
@@ -203,6 +207,10 @@ export const billingApi = {
     );
   },
 
+  /**
+   * Descarga PDF SaaS. Basename = Content-Disposition del API
+   * (`cfdi-{Serie}-{Folio}.pdf`); `filename` solo si falta el header.
+   */
   downloadSaasCfdiPdf: async (
     invoiceId: string,
     cfdiId: string,
