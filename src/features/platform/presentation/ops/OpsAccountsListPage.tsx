@@ -520,16 +520,26 @@ export function OpsAccountsListPage() {
                     )}
                   </OpsTableCell>
                   <OpsTableCell className="text-right">
-                    {account.suggestedAction.code === "open_account" ? null : (
+                    <div className="inline-flex flex-wrap items-center justify-end gap-1">
+                      {account.suggestedAction.code === "open_account" ? null : (
+                        <OpsButton variant="ghost" size="sm" asChild>
+                          <Link
+                            to={accountActionHref(account)}
+                            data-action={account.suggestedAction.code}
+                          >
+                            {copy.actions[account.suggestedAction.code]}
+                          </Link>
+                        </OpsButton>
+                      )}
                       <OpsButton variant="ghost" size="sm" asChild>
                         <Link
-                          to={accountActionHref(account)}
-                          data-action={account.suggestedAction.code}
+                          to={`/platform/accounts/${account.id}?tab=resumen#facturas-saas`}
+                          data-action="saas-invoices"
                         >
-                          {copy.actions[account.suggestedAction.code]}
+                          {copy.saasInvoices}
                         </Link>
                       </OpsButton>
-                    )}
+                    </div>
                   </OpsTableCell>
                 </OpsTableRow>
               );

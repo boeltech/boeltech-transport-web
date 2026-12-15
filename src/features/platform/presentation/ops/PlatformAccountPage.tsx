@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useTabParam } from "@shared/hooks";
 import { formatDate, formatDateTime } from "@shared/utils/dateUtils";
 import { isPlatformOwner } from "../../domain/entities";
@@ -23,6 +23,7 @@ import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { healthScoreTone, lifecycleStageSealTone } from "./opsStatusTones";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { useOpsTopbarTrail } from "./OpsTopbarTrail";
+import { OpsAccountSaasInvoicesPanel } from "./OpsAccountSaasInvoicesPanel";
 import { OpsFiscalReceiverSheet } from "./OpsFiscalReceiverSheet";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsSubscriptionCard } from "./OpsSubscriptionCard";
@@ -53,6 +54,7 @@ function daysUntil(iso: string, now: number): number {
  */
 export function PlatformAccountPage() {
   const { accountId = "" } = useParams();
+  const location = useLocation();
   const copy = opsFichasCopy.account;
   const { user } = usePlatformAuth();
   const canMutate = isPlatformOwner(user?.platformRole);
@@ -66,6 +68,15 @@ export function PlatformAccountPage() {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [fiscalOpen, setFiscalOpen] = useState(false);
   const [nowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (location.hash !== "#facturas-saas") return;
+    setActiveTab("resumen");
+    const t = window.setTimeout(() => {
+      document.getElementById("facturas-saas")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [location.hash, accountId, setActiveTab, account?.id]);
 
   const moduleName = useMemo(() => {
     const map = new Map(modules.map((m) => [m.code, m.name]));
@@ -242,6 +253,7 @@ export function PlatformAccountPage() {
             )}
           </div>
         </OpsPanel>
+        <OpsAccountSaasInvoicesPanel accountId={account.id} />
         <div className="grid gap-3 md:grid-cols-2">
           <OpsPanel aria-labelledby="ops-account-actions-title" data-testid="ops-account-required-actions">
             <div className="border-b ops-border px-3.5 py-3">

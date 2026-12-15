@@ -104,6 +104,8 @@ export const opsAccountsCopy = {
     view_health: "Ver salud",
     open_account: "Abrir",
   } satisfies Record<PlatformAccountSuggestedActionCode, string>,
+  /** Descubribilidad Facturas SaaS (pedido consola-facturas-saas). */
+  saasInvoices: "Facturas SaaS",
   empty: "No hay cuentas.",
   emptyFiltered: "Ninguna cuenta coincide con la vista o el filtro.",
   emptyFilteredHint: "Prueba otra vista o limpia los filtros.",

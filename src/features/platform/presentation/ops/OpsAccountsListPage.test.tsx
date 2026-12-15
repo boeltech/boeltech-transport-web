@@ -216,8 +216,16 @@ describe("OpsAccountsListPage (PLT-0001 F2)", () => {
     expect(within(mora).getByText(opsAccountsCopy.balanceOverdue(12))).toBeInTheDocument();
     expect(within(mora).getByRole("link", { name: opsAccountsCopy.actions.view_collections }))
       .toHaveAttribute("href", "/platform/billing/ar?status=open&tenant_id=t-9");
-    // Fila sin pendientes: sin acción (artboard).
+    expect(within(mora).getByRole("link", { name: opsAccountsCopy.saasInvoices })).toHaveAttribute(
+      "href",
+      "/platform/accounts/acc-mora?tab=resumen#facturas-saas",
+    );
+    // Fila sin pendientes: sin acción sugerida (artboard); sí hay Facturas SaaS.
     expect(within(fletes).queryByRole("link", { name: opsAccountsCopy.actions.open_account })).toBeNull();
+    expect(within(fletes).getByRole("link", { name: opsAccountsCopy.saasInvoices })).toHaveAttribute(
+      "href",
+      "/platform/accounts/acc-fletes?tab=resumen#facturas-saas",
+    );
     expect(screen.getByTestId("ops-accounts-footer")).toHaveTextContent(
       opsAccountsCopy.footer(1, 2, 2),
     );

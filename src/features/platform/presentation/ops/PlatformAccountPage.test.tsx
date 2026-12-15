@@ -39,6 +39,13 @@ vi.mock("./OpsTenantSaasArPanel", () => ({
 vi.mock("./OpsTenantActivityPanel", () => ({
   OpsTenantActivityPanel: ({ tenantId }: { tenantId: string }) => <div data-testid={`audit-${tenantId}`} />,
 }));
+vi.mock("./OpsAccountSaasInvoicesPanel", () => ({
+  OpsAccountSaasInvoicesPanel: ({ accountId }: { accountId: string }) => (
+    <div data-testid="ops-account-saas-invoices" id="facturas-saas">
+      panel-{accountId}
+    </div>
+  ),
+}));
 
 const inDays = (d: number) => new Date(Date.now() + d * 86_400_000 - 3_600_000).toISOString();
 
@@ -198,6 +205,12 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
       "href",
       `/platform/accounts/${DETAIL.id}/subscriptions/t-2`,
     );
+  });
+
+  it("resumen muestra sección Facturas SaaS", async () => {
+    renderPage();
+    await screen.findByRole("heading", { level: 1, name: "Fletes Rápidos del Norte" });
+    expect(screen.getByTestId("ops-account-saas-invoices")).toHaveTextContent(`panel-${DETAIL.id}`);
   });
 
   it("tabs: cobranza y auditoría por suscripción; contactos de solo lectura", async () => {
