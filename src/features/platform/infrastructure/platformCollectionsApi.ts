@@ -188,6 +188,7 @@ export const platformCollectionsApi = {
     if (params.periodKey) query.period_key = params.periodKey;
     if (params.tenantId) query.tenant_id = params.tenantId;
     if (params.accountId) query.account_id = params.accountId;
+    if (params.q) query.q = params.q;
     if (params.product) query.product = params.product;
     const response = await apiClient.get<{
       data: ApiPlatformCollectionRow[];

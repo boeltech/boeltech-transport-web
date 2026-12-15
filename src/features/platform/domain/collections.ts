@@ -143,6 +143,11 @@ export interface PlatformCollectionsListParams {
   tenantId?: string;
   /** F3: cobros de una cuenta (hoja Registrar pago). */
   accountId?: string;
+  /**
+   * Prefijo de folio de cobro (`saas_invoices.folio`). Mayúsculas; máx. 32.
+   * No busca Serie·Folio CFDI ni UUID.
+   */
+  q?: string;
   product?: string | null;
 }
 

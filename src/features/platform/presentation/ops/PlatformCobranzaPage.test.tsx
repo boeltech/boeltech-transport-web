@@ -29,6 +29,11 @@ vi.mock("../../application/hooks/usePlatformCollections", () => ({
   usePlatformArCloseSummary: (...a: unknown[]) => mocks.close(...a),
 }));
 
+vi.mock("../../application/hooks/usePlatformAccounts", () => ({
+  usePlatformAccounts: () => ({ data: { data: [] }, isLoading: false }),
+  usePlatformAccount: () => ({ data: undefined }),
+}));
+
 vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
   useIssueSaasInvoiceDraft: () => ({ mutateAsync: mocks.issueDraft, isPending: false }),
 }));
@@ -403,6 +408,28 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     mocks.list.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch: vi.fn() });
     renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
     expect(screen.getByText(opsCollectionsCopy.error.title)).toBeInTheDocument();
+  });
+
+  it("S1/S2: toolbar pasa accountId, periodKey y q; empty filtrado distinto", () => {
+    setData([]);
+    const { unmount } = renderWithTheme(<PlatformCobranzaPage />, {
+      route: ["/platform/billing/ar?account_id=acc-1&period_key=2026-10&q=saas-2609"],
+    });
+    expect(mocks.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        accountId: "acc-1",
+        periodKey: "2026-10",
+        q: "SAAS-2609",
+      }),
+    );
+    expect(screen.getByTestId("ops-collections-filters")).toBeInTheDocument();
+    expect(screen.getByText(opsCollectionsCopy.emptyFiltered.title)).toBeInTheDocument();
+    expect(screen.getByText(opsCollectionsCopy.filters.folioChip("SAAS-2609"))).toBeInTheDocument();
+    unmount();
+
+    setData(ROWS);
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    expect(screen.getByRole("columnheader", { name: opsCollectionsCopy.columns.folio })).toBeInTheDocument();
   });
 });
 

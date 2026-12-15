@@ -18,6 +18,7 @@ import {
   usePlatformArCounts,
   usePlatformCollectionsList,
 } from "../../application/hooks/usePlatformCollections";
+import { usePlatformAccount, usePlatformAccounts } from "../../application/hooks/usePlatformAccounts";
 import { useIssueSaasInvoiceDraft } from "../../application/hooks/usePlatformSaasAr";
 import { platformCollectionsApi } from "../../infrastructure/platformCollectionsApi";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
@@ -49,10 +50,27 @@ import { OpsAlert } from "./ui/OpsAlert";
 import { OpsBadge } from "./ui/OpsBadge";
 import { OpsButton } from "./ui/OpsButton";
 import { OpsCheckbox } from "./ui/OpsCheckbox";
+import { OpsInput } from "./ui/OpsInput";
+import { OpsLabel } from "./ui/OpsLabel";
 import { OpsProductChip } from "./ui/OpsProductChip";
+import {
+  OpsSelect,
+  OpsSelectContent,
+  OpsSelectItem,
+  OpsSelectTrigger,
+  OpsSelectValue,
+} from "./ui/OpsSelect";
 import { OpsTableStatus, type OpsTableStatusTone } from "./ui/OpsTable";
 
 const PAGE_SIZE = 25;
+const FOLIO_Q_MAX = 32;
+const ACCOUNT_NONE = "__all_accounts__";
+const SUB_NONE = "__all_subs__";
+const PERIOD_NONE = "__all_periods__";
+
+function normalizeFolioQ(raw: string): string {
+  return raw.trim().toUpperCase().slice(0, FOLIO_Q_MAX);
+}
 /** BOM para que Excel abra el CSV en UTF-8. */
 const UTF8_BOM = String.fromCharCode(0xfeff);
 const MONTHS_BACK = 12;
@@ -516,13 +534,25 @@ export function PlatformCobranzaPage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const view = resolveCollectionsView(searchParams);
+  const accountId = searchParams.get("account_id") || undefined;
   const tenantId = searchParams.get("tenant_id") || undefined;
   const periodParam = searchParams.get("period_key") || "";
   const periodFilter = isValidBillingPeriodKey(periodParam) ? periodParam : undefined;
+  const folioQ = normalizeFolioQ(searchParams.get("q") || "") || undefined;
   const page = Math.max(1, Number(searchParams.get("page") || 1));
   const months = useMemo(() => closedMonths(new Date()), []);
   const [closeKey, setCloseKey] = useState<string>(months[0]!);
-  const [grouped, setGrouped] = useState(false);
+  const [grouped, setGrouped] = useState(() => Boolean(accountId));
+  const [accountSearch, setAccountSearch] = useState("");
+  const [folioDraft, setFolioDraft] = useState(folioQ ?? "");
+
+  useEffect(() => {
+    setFolioDraft(folioQ ?? "");
+  }, [folioQ]);
+
+  useEffect(() => {
+    if (accountId) setGrouped(true);
+  }, [accountId]);
 
   const list = usePlatformCollectionsList({
     view,
@@ -530,11 +560,40 @@ export function PlatformCobranzaPage() {
     pageSize: PAGE_SIZE,
     periodKey: periodFilter,
     tenantId,
+    accountId,
+    q: folioQ,
     product: scope,
   });
   const counts = usePlatformArCounts({ periodKey: periodFilter, tenantId, product: scope });
   const aging = usePlatformArAging(scope, tenantId ?? null);
   const close = usePlatformArCloseSummary(closeKey, scope);
+  const accountDetail = usePlatformAccount(accountId ?? "", scope ?? undefined);
+  const accountResults = usePlatformAccounts({
+    search: accountSearch.trim() || undefined,
+    sort: "name",
+    limit: 25,
+  });
+  const accountItems = accountResults.data?.data ?? [];
+  const selectedAccount =
+    accountDetail.data ??
+    accountItems.find((a) => a.id === accountId) ??
+    null;
+  const accountChipName =
+    selectedAccount?.displayName ??
+    list.data?.data.find((r) => r.account?.id === accountId)?.account?.name ??
+    (accountId ? accountId.slice(0, 8) : null);
+  const accountSubs = selectedAccount?.subscriptions ?? [];
+  const subscriptionChipLabel = (() => {
+    if (!tenantId) return null;
+    const sub = accountSubs.find((s) => s.id === tenantId);
+    if (sub) {
+      return copy.filters.subscriptionOption(products.name(sub.productCode), sub.subdomain);
+    }
+    const row = list.data?.data.find((r) => r.tenantId === tenantId);
+    if (row) return copy.filters.subscriptionOption(products.name(row.productCode), row.subdomain);
+    return tenantId.slice(0, 8);
+  })();
+  const hasActiveFilters = Boolean(accountId || tenantId || periodFilter || folioQ);
 
   // F3: «Registrar pago» abre la hoja por cuenta (RP1) con el cobro de la fila preseleccionado; un cobro
   // sin cuenta (no debería existir tras PLT-0001) cae a la hoja por cobro.
@@ -578,6 +637,35 @@ export function PlatformCobranzaPage() {
       if (key !== "page") p.delete("page");
       return p;
     });
+  };
+  const setAccountFilter = (nextAccountId: string) => {
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      if (nextAccountId) p.set("account_id", nextAccountId);
+      else p.delete("account_id");
+      p.delete("tenant_id");
+      p.delete("page");
+      return p;
+    });
+    setAccountSearch("");
+  };
+  const applyFolioQ = (raw: string) => {
+    const next = normalizeFolioQ(raw);
+    setFolioDraft(next);
+    setParam("q", next);
+  };
+  const clearFilters = () => {
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      p.delete("account_id");
+      p.delete("tenant_id");
+      p.delete("period_key");
+      p.delete("q");
+      p.delete("page");
+      return p;
+    });
+    setAccountSearch("");
+    setFolioDraft("");
   };
 
   const rows = useMemo(() => list.data?.data ?? [], [list.data]);
@@ -779,26 +867,187 @@ export function PlatformCobranzaPage() {
         </span>
       </div>
 
-      {tenantId || periodFilter ? (
-        <div className="flex flex-wrap gap-1.5">
-          {tenantId ? (
-            <OpsBadge tone="muted">
-              {copy.filters.tenant}
-              <button type="button" className="ml-1 opacity-70 hover:opacity-100" aria-label={copy.filters.clearTenant} onClick={() => setParam("tenant_id", "")}>
-                ×
-              </button>
-            </OpsBadge>
+      <div
+        className="ops-panel space-y-3 p-3"
+        role="search"
+        aria-label={copy.filters.toolbarAria}
+        data-testid="ops-collections-filters"
+      >
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="space-y-1.5">
+            <OpsLabel htmlFor="ops-collections-account-search">{copy.filters.accountSearch}</OpsLabel>
+            <OpsInput
+              id="ops-collections-account-search"
+              placeholder={copy.filters.accountSearchPlaceholder}
+              value={accountSearch}
+              onChange={(e) => setAccountSearch(e.target.value)}
+              autoComplete="off"
+            />
+            <OpsSelect
+              value={accountId ?? ACCOUNT_NONE}
+              onValueChange={(v) => setAccountFilter(v === ACCOUNT_NONE ? "" : v)}
+            >
+              <OpsSelectTrigger id="ops-collections-account" aria-label={copy.filters.account}>
+                <OpsSelectValue
+                  placeholder={
+                    accountResults.isLoading
+                      ? copy.filters.accountLoading
+                      : accountItems.length || accountId
+                        ? copy.filters.accountPlaceholder
+                        : copy.filters.accountEmpty
+                  }
+                />
+              </OpsSelectTrigger>
+              <OpsSelectContent>
+                <OpsSelectItem value={ACCOUNT_NONE}>{copy.filters.accountPlaceholder}</OpsSelectItem>
+                {accountId && !accountItems.some((a) => a.id === accountId) && accountChipName ? (
+                  <OpsSelectItem value={accountId}>
+                    {copy.filters.accountOption(accountChipName, selectedAccount?.rfc ?? null)}
+                  </OpsSelectItem>
+                ) : null}
+                {accountItems.map((a) => (
+                  <OpsSelectItem key={a.id} value={a.id}>
+                    {copy.filters.accountOption(a.displayName, a.rfc)}
+                  </OpsSelectItem>
+                ))}
+              </OpsSelectContent>
+            </OpsSelect>
+          </div>
+          {accountId && accountSubs.length > 1 ? (
+            <div className="space-y-1.5">
+              <OpsLabel htmlFor="ops-collections-subscription">{copy.filters.subscription}</OpsLabel>
+              <OpsSelect
+                value={tenantId ?? SUB_NONE}
+                onValueChange={(v) => setParam("tenant_id", v === SUB_NONE ? "" : v)}
+              >
+                <OpsSelectTrigger id="ops-collections-subscription" aria-label={copy.filters.subscription}>
+                  <OpsSelectValue placeholder={copy.filters.subscriptionPlaceholder} />
+                </OpsSelectTrigger>
+                <OpsSelectContent>
+                  <OpsSelectItem value={SUB_NONE}>{copy.filters.subscriptionPlaceholder}</OpsSelectItem>
+                  {accountSubs.map((sub) => (
+                    <OpsSelectItem key={sub.id} value={sub.id}>
+                      {copy.filters.subscriptionOption(products.name(sub.productCode), sub.subdomain)}
+                    </OpsSelectItem>
+                  ))}
+                </OpsSelectContent>
+              </OpsSelect>
+            </div>
           ) : null}
-          {periodFilter ? (
-            <OpsBadge tone="muted">
-              {copy.filters.period(periodFilter)}
-              <button type="button" className="ml-1 opacity-70 hover:opacity-100" aria-label={copy.filters.clearPeriod} onClick={() => setParam("period_key", "")}>
-                ×
-              </button>
-            </OpsBadge>
-          ) : null}
+          <div className="space-y-1.5">
+            <OpsLabel htmlFor="ops-collections-period">{copy.filters.period}</OpsLabel>
+            <OpsSelect
+              value={periodFilter ?? PERIOD_NONE}
+              onValueChange={(v) => setParam("period_key", v === PERIOD_NONE ? "" : v)}
+            >
+              <OpsSelectTrigger id="ops-collections-period" aria-label={copy.filters.period}>
+                <OpsSelectValue placeholder={copy.filters.periodAll} />
+              </OpsSelectTrigger>
+              <OpsSelectContent>
+                <OpsSelectItem value={PERIOD_NONE}>{copy.filters.periodAll}</OpsSelectItem>
+                {months.map((key) => (
+                  <OpsSelectItem key={key} value={key}>
+                    {formatPeriodLong(key)}
+                  </OpsSelectItem>
+                ))}
+              </OpsSelectContent>
+            </OpsSelect>
+          </div>
+          <div className="space-y-1.5">
+            <OpsLabel htmlFor="ops-collections-folio">{copy.filters.folio}</OpsLabel>
+            <div className="flex gap-1.5">
+              <OpsInput
+                id="ops-collections-folio"
+                mono
+                placeholder={copy.filters.folioPlaceholder}
+                value={folioDraft}
+                maxLength={FOLIO_Q_MAX}
+                onChange={(e) => setFolioDraft(e.target.value.toUpperCase())}
+                onBlur={() => applyFolioQ(folioDraft)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    applyFolioQ(folioDraft);
+                  }
+                }}
+                aria-label={copy.filters.folio}
+              />
+              <OpsButton
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => applyFolioQ(folioDraft)}
+              >
+                {copy.filters.applyFolio}
+              </OpsButton>
+            </div>
+          </div>
         </div>
-      ) : null}
+        {hasActiveFilters ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {accountId && accountChipName ? (
+              <OpsBadge tone="muted">
+                {copy.filters.accountChip(accountChipName)}
+                <button
+                  type="button"
+                  className="ml-1 opacity-70 hover:opacity-100"
+                  aria-label={copy.filters.clearAccount}
+                  onClick={() => setAccountFilter("")}
+                >
+                  ×
+                </button>
+              </OpsBadge>
+            ) : null}
+            {tenantId ? (
+              <OpsBadge tone="muted">
+                {subscriptionChipLabel
+                  ? copy.filters.subscriptionChip(subscriptionChipLabel)
+                  : copy.filters.tenantLegacy}
+                <button
+                  type="button"
+                  className="ml-1 opacity-70 hover:opacity-100"
+                  aria-label={copy.filters.clearSubscription}
+                  onClick={() => setParam("tenant_id", "")}
+                >
+                  ×
+                </button>
+              </OpsBadge>
+            ) : null}
+            {periodFilter ? (
+              <OpsBadge tone="muted">
+                {copy.filters.periodChip(periodFilter)}
+                <button
+                  type="button"
+                  className="ml-1 opacity-70 hover:opacity-100"
+                  aria-label={copy.filters.clearPeriod}
+                  onClick={() => setParam("period_key", "")}
+                >
+                  ×
+                </button>
+              </OpsBadge>
+            ) : null}
+            {folioQ ? (
+              <OpsBadge tone="muted">
+                {copy.filters.folioChip(folioQ)}
+                <button
+                  type="button"
+                  className="ml-1 opacity-70 hover:opacity-100"
+                  aria-label={copy.filters.clearFolio}
+                  onClick={() => {
+                    setFolioDraft("");
+                    setParam("q", "");
+                  }}
+                >
+                  ×
+                </button>
+              </OpsBadge>
+            ) : null}
+            <OpsButton type="button" variant="ghost" size="sm" onClick={clearFilters}>
+              {copy.filters.clearAll}
+            </OpsButton>
+          </div>
+        ) : null}
+      </div>
 
       {scopedExceptions.length > 0 ? (
         <section className="ops-panel" aria-labelledby="ops-close-exceptions" data-testid="ops-collections-close-exceptions">
@@ -857,8 +1106,17 @@ export function PlatformCobranzaPage() {
           <div className="ops-panel">
             <OpsEmptyState
               className="ops-collections-empty-body"
-              title={copy.empty[view].title}
-              description={copy.empty[view].description}
+              title={hasActiveFilters ? copy.emptyFiltered.title : copy.empty[view].title}
+              description={
+                hasActiveFilters ? copy.emptyFiltered.description : copy.empty[view].description
+              }
+              action={
+                hasActiveFilters ? (
+                  <OpsButton variant="outline" size="sm" onClick={clearFilters}>
+                    {copy.emptyFiltered.clear}
+                  </OpsButton>
+                ) : undefined
+              }
             />
           </div>
         )
