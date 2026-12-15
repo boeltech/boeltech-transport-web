@@ -390,8 +390,9 @@ describe("platform-ar-workflow smoke", () => {
 
     renderAr();
 
+    // URL arranca con tenant_id → empty filtrado (S1+S2), no empty.to_collect.
     expect(
-      await screen.findByText(opsCollectionsCopy.empty.to_collect.title),
+      await screen.findByText(opsCollectionsCopy.emptyFiltered.title),
     ).toBeInTheDocument();
     expect(
       await screen.findByRole("heading", { name: /^Cierre de / }),
