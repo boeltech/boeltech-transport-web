@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { History } from "lucide-react";
 import {
+  formatSaasCfdiSeriesFolio,
   saasCfdiColumnCell,
   saasCfdiStatusTone,
 } from "@shared/saas-cfdi";
@@ -71,6 +72,7 @@ function invoiceStatusBadgeVariant(
 
 function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
   const copy = billingCopy.saasInvoiceHistory;
+  const { success: toastSuccess } = useToast();
   if (invoice.status === "void") {
     return (
       <div className="space-y-0.5">
@@ -81,11 +83,47 @@ function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
     );
   }
   const cell = saasCfdiColumnCell(invoice.cfdi ?? null, "tenant");
+  const seriesFolio = formatSaasCfdiSeriesFolio(
+    invoice.cfdi?.series,
+    invoice.cfdi?.folio,
+  );
+  const uuid = invoice.cfdi?.uuid?.trim() || null;
+
+  const copyUuid = async () => {
+    if (!uuid || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(uuid);
+      toastSuccess(copy.uuidCopied);
+    } catch {
+      /* ignore */
+    }
+  };
+
   return (
     <div className="space-y-0.5">
       <Badge tone="soft" variant={invoiceStatusBadgeVariant(cell.tone)}>
         {cell.label}
       </Badge>
+      {seriesFolio ? (
+        <p className="text-xs text-muted-foreground">
+          <span className="font-medium text-foreground/80">{copy.seriesFolioLabel}: </span>
+          <span className="font-mono">{seriesFolio}</span>
+        </p>
+      ) : null}
+      {uuid ? (
+        <p className="text-xs text-muted-foreground">
+          <span className="font-medium text-foreground/80">{copy.uuidLabel}: </span>
+          <button
+            type="button"
+            className="font-mono underline-offset-2 hover:underline"
+            onClick={() => void copyUuid()}
+            aria-label={copy.copyUuid}
+            title={copy.copyUuid}
+          >
+            {uuid}
+          </button>
+        </p>
+      ) : null}
       {cell.note ? (
         <p className="text-xs text-muted-foreground">{cell.note}</p>
       ) : null}
@@ -204,6 +242,9 @@ export function BillingSaasInvoiceHistoryCard({
                         <span>{formatBillingPeriodKey(invoice.periodKey)}</span>
                         {invoice.folio ? (
                           <p className="font-mono text-xs text-muted-foreground">
+                            <span className="font-sans font-medium text-foreground/80">
+                              {copy.chargeFolioLabel}:{" "}
+                            </span>
                             {invoice.folio}
                           </p>
                         ) : null}

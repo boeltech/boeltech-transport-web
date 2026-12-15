@@ -177,7 +177,9 @@ export function OpsSaasCfdiSheet({
       <OpsSheet open={open} onOpenChange={onOpenChange}>
         <OpsSheetContent className="ops-sheet-wide" data-testid="ops-saas-cfdi-sheet">
           <OpsSheetHeader>
-            <OpsSheetTitle>Factura del cobro {folio ?? ""}</OpsSheetTitle>
+            <OpsSheetTitle>
+              Factura del cobro{folio ? ` · Folio de cobro ${folio}` : ""}
+            </OpsSheetTitle>
             <OpsSheetDescription>
               Estado, comprobante, receptor y acciones de la factura SaaS.
             </OpsSheetDescription>
@@ -291,6 +293,16 @@ export function OpsSaasCfdiSheet({
               <div>
                 <p className="ops-label m-0 mb-1">Comprobante</p>
                 <dl className="m-0 grid grid-cols-[130px_minmax(0,1fr)] gap-x-3 text-[13px]">
+                  {folio ? (
+                    <>
+                      <dt className="border-b border-[var(--ops-border-subtle)] py-1.5 font-medium">
+                        Folio de cobro
+                      </dt>
+                      <dd className="m-0 border-b border-[var(--ops-border-subtle)] py-1.5 ops-font-mono text-[12px]">
+                        {folio}
+                      </dd>
+                    </>
+                  ) : null}
                   <dt className="border-b border-[var(--ops-border-subtle)] py-1.5 font-medium">Serie y folio</dt>
                   <dd className="m-0 border-b border-[var(--ops-border-subtle)] py-1.5">
                     {formatSaasCfdiSeriesFolio(primary.series, primary.folio) ?? "—"}

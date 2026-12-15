@@ -51,6 +51,11 @@ export interface SaasCfdiTenantAddon {
    * el wire lo envía (forward-compat / parche TEC).
    */
   id?: string | null;
+  /**
+   * UUID fiscal. Opcional / forward-compat: el historial tenant puede omitirlo
+   * hasta que el API lo publique en el aditivo.
+   */
+  uuid?: string | null;
 }
 
 export interface ApiSaasCfdiArAddon {
@@ -72,6 +77,7 @@ export interface ApiSaasCfdiTenantAddon {
   credit_note: boolean;
   id?: string | null;
   cfdi_id?: string | null;
+  uuid?: string | null;
 }
 
 export function parseSaasCfdiStatusView(raw: string | null | undefined): SaasCfdiStatusView {
@@ -106,5 +112,6 @@ export function mapSaasCfdiTenantAddon(
     repCount: raw.rep_count ?? 0,
     creditNote: Boolean(raw.credit_note),
     id: raw.id ?? raw.cfdi_id ?? null,
+    uuid: raw.uuid ?? null,
   };
 }

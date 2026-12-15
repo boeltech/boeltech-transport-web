@@ -173,4 +173,35 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     expect(screen.queryByText(/CFDI/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Pagar ahora/)).not.toBeInTheDocument();
   });
+
+  it("S4: etiquetas Folio de cobro · Serie y folio · UUID", () => {
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            folio: "SAAS-2607-0001",
+            cfdi: {
+              statusView: "invoiced_cash",
+              series: "TLX",
+              folio: 12,
+              hasPdf: true,
+              hasXml: true,
+              repCount: 0,
+              creditNote: false,
+              uuid: "11111111-2222-3333-4444-555555555555",
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText(billingCopy.saasInvoiceHistory.chargeFolioLabel, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("SAAS-2607-0001")).toBeInTheDocument();
+    expect(screen.getByText(/Serie y folio/)).toBeInTheDocument();
+    expect(screen.getByText("TLX 12")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: billingCopy.saasInvoiceHistory.copyUuid })).toHaveTextContent(
+      "11111111-2222-3333-4444-555555555555",
+    );
+  });
 });

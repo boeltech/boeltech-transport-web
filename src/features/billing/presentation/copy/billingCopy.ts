@@ -504,6 +504,12 @@ export const billingCopy = {
       other: "Otro",
     } as Record<string, string>,
     methodUnknown: "—",
+    /** Identificadores C-B (no unificar cobro ↔ CFDI). */
+    chargeFolioLabel: "Folio de cobro",
+    seriesFolioLabel: "Serie y folio",
+    uuidLabel: "UUID",
+    copyUuid: "Copiar UUID",
+    uuidCopied: "UUID copiado",
     emptyTitle: "Aún no hay cargos cobrados",
     empty: "El estimado de este mes está arriba.",
     footer: "Cargos de tu suscripción Tlamx con su factura cuando exista.",
