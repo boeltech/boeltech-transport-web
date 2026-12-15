@@ -150,7 +150,7 @@ const MORA: PlatformAccountListItem = {
   suggestedAction: { code: "view_collections", subscriptionId: "t-9" },
 };
 
-function renderPage() {
+function renderPage(route = "/platform/tenants") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return renderWithTheme(
     <QueryClientProvider client={client}>
@@ -162,7 +162,7 @@ function renderPage() {
         </OpsThemeProvider>
       </div>
     </QueryClientProvider>,
-    { route: ["/platform/tenants"] },
+    { route: [route] },
   );
 }
 
@@ -284,5 +284,82 @@ describe("OpsAccountsListPage (PLT-0001 F2)", () => {
     expect(
       accountActionHref({ ...MORA, suggestedAction: { code: "review_activation", subscriptionId: "t-9" } }),
     ).toBe("/platform/accounts/acc-mora/subscriptions/t-9?tab=activacion");
+  });
+
+  it("deep-link ?module= filtra addon y muestra chip", async () => {
+    renderPage("/platform/tenants?module=gps_tracking");
+    await waitFor(() =>
+      expect(platformAccountsApi.listAccounts).toHaveBeenLastCalledWith(
+        expect.objectContaining({ addon: "gps_tracking" }),
+      ),
+    );
+    expect(screen.getByTestId("ops-tenants-module-filter")).toBeInTheDocument();
+    expect(screen.getByText(opsAccountsCopy.filters.addonChip("Seguimiento GPS"))).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: opsAccountsCopy.filters.clearAll })).toBeInTheDocument();
+  });
+
+  it("search/stage/access/page en URL se pasan al API; chips visibles", async () => {
+    renderPage("/platform/tenants?search=Fletes&stage=trialing&access=active&page=2&view=all");
+    await waitFor(() =>
+      expect(platformAccountsApi.listAccounts).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          search: "Fletes",
+          stage: "trialing",
+          accessStatus: "active",
+          page: 2,
+          limit: 20,
+        }),
+      ),
+    );
+    expect(screen.getByText(opsAccountsCopy.filters.searchChip("Fletes"))).toBeInTheDocument();
+    expect(
+      screen.getByText(opsAccountsCopy.filters.stageChip(getLifecycleStageLabel("trialing"))),
+    ).toBeInTheDocument();
+  });
+
+  it("chip clear de search con page=2 resetea page y conserva module", async () => {
+    const user = userEvent.setup();
+    renderPage("/platform/tenants?search=Fletes&module=gps_tracking&page=2");
+    await waitFor(() =>
+      expect(platformAccountsApi.listAccounts).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: "Fletes", addon: "gps_tracking", page: 2 }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: opsAccountsCopy.filters.clearSearch }));
+    await waitFor(() =>
+      expect(platformAccountsApi.listAccounts).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          search: undefined,
+          addon: "gps_tracking",
+          page: 1,
+        }),
+      ),
+    );
+  });
+
+  it("Limpiar filtros quita toolbar y conserva view", async () => {
+    const user = userEvent.setup();
+    vi.mocked(platformAccountsApi.listAccounts).mockResolvedValue({
+      data: [],
+      pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+    });
+    renderPage("/platform/tenants?view=trialing&search=x&module=gps_tracking");
+    const empty = await screen.findByTestId("ops-empty-state");
+    expect(within(empty).getByText(opsAccountsCopy.emptyFiltered)).toBeInTheDocument();
+    await user.click(within(empty).getByRole("button", { name: opsAccountsCopy.emptyFilteredClear }));
+    await waitFor(() =>
+      expect(platformAccountsApi.listAccounts).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          view: "trialing",
+          search: undefined,
+          addon: undefined,
+          page: 1,
+        }),
+      ),
+    );
+    expect(within(screen.getByTestId("ops-accounts-views")).getByRole("tab", { name: /En prueba/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 });

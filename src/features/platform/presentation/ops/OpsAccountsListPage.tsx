@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { formatDate } from "@shared/utils/dateUtils";
 import {
   PLATFORM_TENANT_STATUS_LABELS,
@@ -23,6 +23,7 @@ import { getLifecycleStageLabel } from "../config/platformLifecycleConfig";
 import { getAuditActionLabel } from "../utils/platformAuditFormatters";
 import { formatBillingPriceCents } from "../utils/platformBillingFormatters";
 import { TENANTS_MODULE_FILTER_PARAM } from "./formatActiveModulesCell";
+import { useOpsUrlFilterParams } from "./hooks/useOpsUrlFilterParams";
 import { opsAccountsCopy as copy } from "./opsAccountsCopy";
 import { opsCopy } from "./opsCopy";
 import { lifecycleStageSealTone } from "./opsStatusTones";
@@ -53,10 +54,16 @@ import {
   OpsTableStatus,
 } from "./ui/OpsTable";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
+import { OpsFilterChip } from "./patterns/OpsFilterChip";
+import { OpsListFilterBar } from "./patterns/OpsListFilterBar";
 import { OpsTableSkeleton } from "./patterns/OpsTableSkeleton";
 
 const ALL = "__all__";
 const VIEW_PARAM = "view";
+const SEARCH_PARAM = "search";
+const STAGE_PARAM = "stage";
+const ACCESS_PARAM = "access";
+const PAGE_PARAM = "page";
 const PAGE_SIZE = 20;
 
 /** Etapas filtrables (ADR-0097; `prospect` no se deriva). */
@@ -123,7 +130,7 @@ function trialDaysLeft(iso: string | null, now = Date.now()): number | null {
  */
 export function OpsAccountsListPage() {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { searchParams, setSearchParams, setParam } = useOpsUrlFilterParams({ replace: true });
   const { user } = usePlatformAuth();
   const canMutate = isPlatformOwner(user?.platformRole);
   const scopeCtx = useOpsProductScope();
@@ -134,17 +141,19 @@ export function OpsAccountsListPage() {
   const productMonogram = (code: string) =>
     products.find((p) => p.code === code)?.monogram ?? code.slice(0, 2);
 
-  const [search, setSearch] = useState("");
-  const [stage, setStage] = useState<string>(ALL);
-  const [access, setAccess] = useState<string>(ALL);
-  const [page, setPage] = useState(1);
   // Referencia fija por montaje para «vence en N días» (sin Date.now() en render).
   const [nowMs] = useState(() => Date.now());
 
   const viewParam = searchParams.get(VIEW_PARAM);
   const view: PlatformAccountView = isView(viewParam) ? viewParam : "all";
+  const search = searchParams.get(SEARCH_PARAM) ?? "";
+  const stageFromUrl = searchParams.get(STAGE_PARAM)?.trim() || "";
+  const stage = stageFromUrl || ALL;
+  const accessFromUrl = searchParams.get(ACCESS_PARAM)?.trim() || "";
+  const access = accessFromUrl || ALL;
   const addonFromUrl = searchParams.get(TENANTS_MODULE_FILTER_PARAM)?.trim() || "";
   const addon = addonFromUrl || ALL;
+  const page = Math.max(1, Number(searchParams.get(PAGE_PARAM) || 1));
 
   const baseFilters = {
     product: scopeProduct?.code,
@@ -171,18 +180,25 @@ export function OpsAccountsListPage() {
 
   const accounts = data?.data ?? [];
   const pagination = data?.pagination;
-  const hasFilter =
-    Boolean(
-      baseFilters.search || baseFilters.stage || baseFilters.accessStatus || baseFilters.addon,
-    ) || view !== "all";
+  const hasToolbarFilters = Boolean(
+    baseFilters.search || baseFilters.stage || baseFilters.accessStatus || baseFilters.addon,
+  );
+  const hasFilter = hasToolbarFilters || view !== "all";
   const isEmptyList = pagination ? pagination.total === 0 : accounts.length === 0;
 
-  const setParam = (key: string, value: string | null) => {
-    setPage(1);
-    const next = new URLSearchParams(searchParams);
-    if (value == null) next.delete(key);
-    else next.set(key, value);
-    setSearchParams(next, { replace: true });
+  const clearToolbarFilters = () => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete(SEARCH_PARAM);
+        next.delete(STAGE_PARAM);
+        next.delete(ACCESS_PARAM);
+        next.delete(TENANTS_MODULE_FILTER_PARAM);
+        next.delete(PAGE_PARAM);
+        return next;
+      },
+      { replace: true },
+    );
   };
 
   const accessOptions = Object.values(PlatformTenantStatus).map((value) => ({
@@ -193,6 +209,14 @@ export function OpsAccountsListPage() {
   const total = pagination?.total ?? accounts.length;
   const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = Math.min(page * PAGE_SIZE, total);
+  const stageChipLabel =
+    stage !== ALL ? getLifecycleStageLabel(stage as PlatformLifecycleStageType) : null;
+  const accessChipLabel =
+    access !== ALL
+      ? (PLATFORM_TENANT_STATUS_LABELS[access as PlatformTenantStatusType] ?? access)
+      : null;
+  const addonChipLabel =
+    addon !== ALL ? (modules.find((m) => m.code === addon)?.name ?? addon) : null;
 
   return (
     <div data-testid="platform-ops-tenants" className="space-y-3">
@@ -240,7 +264,48 @@ export function OpsAccountsListPage() {
         ))}
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
+      <OpsListFilterBar
+        role="search"
+        aria-label={copy.filters.toolbarAria}
+        data-testid="ops-accounts-filters"
+        chips={
+          hasToolbarFilters ? (
+            <>
+              {search.trim() ? (
+                <OpsFilterChip
+                  label={copy.filters.searchChip(search.trim())}
+                  clearAriaLabel={copy.filters.clearSearch}
+                  onClear={() => setParam(SEARCH_PARAM, null)}
+                />
+              ) : null}
+              {stageChipLabel ? (
+                <OpsFilterChip
+                  label={copy.filters.stageChip(stageChipLabel)}
+                  clearAriaLabel={copy.filters.clearStage}
+                  onClear={() => setParam(STAGE_PARAM, null)}
+                />
+              ) : null}
+              {accessChipLabel ? (
+                <OpsFilterChip
+                  label={copy.filters.accessChip(accessChipLabel)}
+                  clearAriaLabel={copy.filters.clearAccess}
+                  onClear={() => setParam(ACCESS_PARAM, null)}
+                />
+              ) : null}
+              {addonChipLabel ? (
+                <OpsFilterChip
+                  label={copy.filters.addonChip(addonChipLabel)}
+                  clearAriaLabel={copy.filters.clearAddon}
+                  onClear={() => setParam(TENANTS_MODULE_FILTER_PARAM, null)}
+                />
+              ) : null}
+              <OpsButton type="button" variant="ghost" size="sm" onClick={clearToolbarFilters}>
+                {copy.filters.clearAll}
+              </OpsButton>
+            </>
+          ) : null
+        }
+      >
         <div className="min-w-[12rem] flex-1 space-y-1">
           <label className="ops-label" htmlFor="ops-accounts-search">
             Buscar
@@ -249,10 +314,7 @@ export function OpsAccountsListPage() {
             id="ops-accounts-search"
             value={search}
             placeholder={copy.searchPlaceholder}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setParam(SEARCH_PARAM, e.target.value || null)}
           />
         </div>
         <div className="w-[11rem] space-y-1">
@@ -261,10 +323,7 @@ export function OpsAccountsListPage() {
           </label>
           <OpsSelect
             value={stage}
-            onValueChange={(v) => {
-              setStage(v);
-              setPage(1);
-            }}
+            onValueChange={(v) => setParam(STAGE_PARAM, v === ALL ? null : v)}
           >
             <OpsSelectTrigger
               aria-labelledby="ops-accounts-stage-label"
@@ -288,10 +347,7 @@ export function OpsAccountsListPage() {
           </label>
           <OpsSelect
             value={access}
-            onValueChange={(v) => {
-              setAccess(v);
-              setPage(1);
-            }}
+            onValueChange={(v) => setParam(ACCESS_PARAM, v === ALL ? null : v)}
           >
             <OpsSelectTrigger aria-labelledby="ops-accounts-access-label">
               <OpsSelectValue />
@@ -336,7 +392,7 @@ export function OpsAccountsListPage() {
         <OpsButton variant="ghost" size="sm" onClick={() => void refetch()}>
           {copy.refresh}
         </OpsButton>
-      </div>
+      </OpsListFilterBar>
 
       {isError ? (
         <OpsEmptyState
@@ -356,6 +412,13 @@ export function OpsAccountsListPage() {
         <OpsEmptyState
           title={hasFilter ? copy.emptyFiltered : copy.empty}
           description={hasFilter ? copy.emptyFilteredHint : "Crea una cuenta para empezar."}
+          action={
+            hasToolbarFilters ? (
+              <OpsButton variant="outline" size="sm" onClick={clearToolbarFilters}>
+                {copy.emptyFilteredClear}
+              </OpsButton>
+            ) : undefined
+          }
         />
       ) : null}
 
@@ -559,7 +622,7 @@ export function OpsAccountsListPage() {
               variant="outline"
               size="sm"
               disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              onClick={() => setParam(PAGE_PARAM, String(Math.max(1, page - 1)))}
             >
               {opsCopy.tenants.prev}
             </OpsButton>
@@ -567,7 +630,7 @@ export function OpsAccountsListPage() {
               variant="outline"
               size="sm"
               disabled={!pagination || page >= pagination.totalPages}
-              onClick={() => setPage((p) => p + 1)}
+              onClick={() => setParam(PAGE_PARAM, String(page + 1))}
             >
               {opsCopy.tenants.next}
             </OpsButton>
