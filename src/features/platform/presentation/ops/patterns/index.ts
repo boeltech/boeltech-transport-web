@@ -72,3 +72,9 @@ export type { OpsSecretListProps } from "./OpsSecretList";
 
 export { OpsTableSkeleton } from "./OpsTableSkeleton";
 export type { OpsTableSkeletonProps } from "./OpsTableSkeleton";
+
+export { OpsListFilterBar } from "./OpsListFilterBar";
+export type { OpsListFilterBarProps } from "./OpsListFilterBar";
+
+export { OpsFilterChip } from "./OpsFilterChip";
+export type { OpsFilterChipProps } from "./OpsFilterChip";
