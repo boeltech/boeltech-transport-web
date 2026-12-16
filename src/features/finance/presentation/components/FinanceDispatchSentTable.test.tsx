@@ -79,6 +79,30 @@ describe("FinanceDispatchSentTable", () => {
     ).toBeInTheDocument();
   });
 
+  it("R-1: el folio baja de renglón y trae el texto completo en el título (sin recortes silenciosos)", () => {
+    renderTable({
+      documents: [
+        buildDocument({
+          id: "pay-1",
+          documentKind: "rep",
+          folioLabel: "REP-12",
+          repSerieFolio: "REP-12",
+          relatedInvoices: [
+            { id: "inv-13", folioLabel: "A-13" },
+            { id: "inv-11", folioLabel: "A-11" },
+            { id: "inv-9", folioLabel: "A-9" },
+          ],
+        }),
+      ],
+    });
+
+    const label = screen.getByText("REP-12", { exact: false }).closest("[title]");
+    expect(label).not.toBeNull();
+    expect(label).toHaveAttribute("title", expect.stringContaining("A-13, A-11"));
+    expect(label).toHaveClass("whitespace-normal");
+    expect(screen.getByRole("link", { name: "A-13" })).toBeInTheDocument();
+  });
+
   it("shows partial bounce result", () => {
     renderTable({
       documents: [

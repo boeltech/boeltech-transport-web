@@ -112,10 +112,13 @@ function buildColumns(opts: {
       id: "document",
       header: copy.columns.document,
       kind: "text",
-      // R-1: no cortar «REP-23 · Comprobante…»
-      className: "font-medium min-w-[12rem] max-w-[16rem]",
+      // R-1: el texto baja de renglón (`kind: "text"` trunca en una línea y recortaba folios sin «…»).
+      className: "font-medium min-w-[14rem] max-w-[20rem]",
       accessor: (doc) => (
-        <span className="inline-flex flex-wrap items-baseline gap-0.5 break-words">
+        <span
+          className="inline-flex flex-wrap items-baseline gap-0.5 whitespace-normal break-words"
+          title={formatDispatchDocumentLabel(doc)}
+        >
           <DispatchDocumentCell doc={doc} />
           <DocumentKindChip doc={doc} />
         </span>
