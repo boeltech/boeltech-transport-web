@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
@@ -241,16 +241,22 @@ function CargoFiscalCorrectionSheetBody({
   const isCreate = intent === "create";
   const sheetCopy = isCreate ? copy.addCargo : copy.correctCargo;
 
+  // M-1: carga de referencia y versión esperada se fijan al abrir. Solo cambian con
+  // «Ver datos actuales» o tras un guardado propio; los props vivos no las pisan.
+  const [referenceCargo, setReferenceCargo] = useState(cargo);
+
   /** Formulario: precarga lo corregido (K-9). Diff de patch: siempre vs original (L-1). */
   const formBaseline = useMemo(
     () =>
       deferredBaselineValues ??
-      (cargo ? tripCargoToFormValues(cargo) : buildEmptyCargoForm()),
-    [cargo, deferredBaselineValues],
+      (referenceCargo
+        ? tripCargoToFormValues(referenceCargo)
+        : buildEmptyCargoForm()),
+    [referenceCargo, deferredBaselineValues],
   );
   const originalBaseline = useMemo(
-    () => (cargo ? tripCargoToFormValues(cargo) : formBaseline),
-    [cargo, formBaseline],
+    () => (referenceCargo ? tripCargoToFormValues(referenceCargo) : formBaseline),
+    [referenceCargo, formBaseline],
   );
 
   const pickupStops = useMemo(() => stops.filter(isPickupStop), [stops]);
@@ -282,11 +288,11 @@ function CargoFiscalCorrectionSheetBody({
       toast,
     });
 
-  // K-6: versión viva del viaje (sin depender de concurrentMode).
+  // K-6/M-1: los props vivos solo se leen al pedir «Ver datos actuales»; nunca se aplican solos.
+  const liveRef = useRef({ expectedUpdatedAt, cargo });
   useEffect(() => {
-    if (!expectedUpdatedAt) return;
-    setExpectedAt(expectedUpdatedAt);
-  }, [expectedUpdatedAt]);
+    liveRef.current = { expectedUpdatedAt, cargo };
+  });
 
   const form = useForm<TripCargoFormValues>({
     // Zod input ≠ output: cast del resolver (misma pauta que CargoMovementSheet).
@@ -498,39 +504,49 @@ function CargoFiscalCorrectionSheetBody({
     };
   };
 
+  /** Pide datos frescos y devuelve la versión viva del viaje (caché; si no, el prop vivo). */
+  const fetchLiveVersion = async (): Promise<string> => {
+    let next: string | void | undefined;
+    if (onReloadCurrent) {
+      next = await onReloadCurrent();
+    } else {
+      await queryClient.refetchQueries({
+        queryKey: tripQueryKeys.detail(tripId),
+      });
+      await queryClient.refetchQueries({
+        queryKey: tripQueryKeys.cargos(tripId),
+      });
+      const trip = queryClient.getQueryData<{ updatedAt?: Date | string }>(
+        tripQueryKeys.detail(tripId),
+      );
+      if (trip?.updatedAt) {
+        next =
+          typeof trip.updatedAt === "string"
+            ? trip.updatedAt
+            : trip.updatedAt.toISOString();
+      }
+    }
+    return typeof next === "string" && next.trim()
+      ? next
+      : liveRef.current.expectedUpdatedAt;
+  };
+
   const handleReloadCurrent = async () => {
     setReloading(true);
     try {
-      let nextExpected: string | void | undefined;
-      if (onReloadCurrent) {
-        nextExpected = await onReloadCurrent();
-      } else {
-        await queryClient.refetchQueries({
-          queryKey: tripQueryKeys.detail(tripId),
-        });
-        await queryClient.refetchQueries({
-          queryKey: tripQueryKeys.cargos(tripId),
-        });
-        const trip = queryClient.getQueryData<{ updatedAt?: Date | string }>(
-          tripQueryKeys.detail(tripId),
-        );
-        if (trip?.updatedAt) {
-          nextExpected =
-            typeof trip.updatedAt === "string"
-              ? trip.updatedAt
-              : trip.updatedAt.toISOString();
-        }
-      }
-      if (typeof nextExpected === "string" && nextExpected.trim()) {
-        setExpectedAt(nextExpected);
-      }
+      const nextExpected = await fetchLiveVersion();
+      if (nextExpected) setExpectedAt(nextExpected);
       // K-6b: refrescar campos no tocados desde la carga viva; conservar dirty.
       if (!isCreate && cargo?.id) {
         const cachedCargos = queryClient.getQueryData<TripCargo[]>(
           tripQueryKeys.cargos(tripId),
         );
         const freshCargo =
-          cachedCargos?.find((item) => item.id === cargo.id) ?? cargo;
+          cachedCargos?.find((item) => item.id === cargo.id) ??
+          liveRef.current.cargo ??
+          cargo;
+        // M-1: la carga de referencia pasa a ser la recargada; el diff se calcula contra ella.
+        setReferenceCargo(freshCargo);
         const serverValues = tripCargoToFormValues(freshCargo);
         const current = getValues();
         const merged = { ...serverValues } as TripCargoFormValues;
@@ -612,6 +628,13 @@ function CargoFiscalCorrectionSheetBody({
       });
       await createMutation.mutateAsync(payload);
       if (andAnother) {
+        // M-1: tras un guardado propio la versión esperada avanza; si falla la lectura,
+        // queda la anterior y el siguiente guardado pedirá «Ver datos actuales».
+        try {
+          setExpectedAt(await fetchLiveVersion());
+        } catch {
+          /* se conserva la versión previa */
+        }
         form.reset(buildEmptyCargoForm());
         setReason("");
         onSavedAndAddAnother?.();

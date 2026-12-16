@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Minus } from "lucide-react";
@@ -120,14 +120,12 @@ function AmountFiscalCorrectionSheetBody({
       toast,
     });
 
-  // K-6: versión viva + «Antes» sin depender de concurrentMode; conservar capturado.
+  // M-1: versión esperada y «Antes» se fijan al abrir; los props vivos solo se leen
+  // al pedir «Ver datos actuales» y nunca se aplican solos.
+  const liveRef = useRef({ expectedUpdatedAt, currentBaseRate });
   useEffect(() => {
-    if (expectedUpdatedAt) setExpectedAt(expectedUpdatedAt);
-  }, [expectedUpdatedAt]);
-
-  useEffect(() => {
-    setBeforeRate(currentBaseRate);
-  }, [currentBaseRate]);
+    liveRef.current = { expectedUpdatedAt, currentBaseRate };
+  });
 
   const mutation = usePatchAmountFiscal(tripId, {
     onSuccess: (result) => {
@@ -234,10 +232,18 @@ function AmountFiscalCorrectionSheetBody({
               : trip.updatedAt.toISOString();
         }
       }
-      if (typeof nextExpected === "string" && nextExpected.trim()) {
-        setExpectedAt(nextExpected);
-      }
-      // Props currentBaseRate se sincronizan vía useEffect; no tocar baseRateInput ni reason.
+      setExpectedAt(
+        typeof nextExpected === "string" && nextExpected.trim()
+          ? nextExpected
+          : liveRef.current.expectedUpdatedAt,
+      );
+      // «Antes» pasa al flete recargado (caché; si no, prop vivo). No tocar baseRateInput ni reason.
+      const freshTrip = queryClient.getQueryData<{
+        costs?: { baseRate?: number | null } | null;
+      }>(tripQueryKeys.detail(tripId));
+      setBeforeRate(
+        freshTrip?.costs?.baseRate ?? liveRef.current.currentBaseRate,
+      );
       setConcurrentMode(false);
       clearOverlayError();
     } catch (error) {

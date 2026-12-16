@@ -1,11 +1,12 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   CargoStatus,
   StopStatus,
   StopType,
+  tripQueryKeys,
   type TripCargo,
   type TripStop,
 } from "@features/trips/domain";
@@ -69,15 +70,33 @@ vi.mock("../../pages/create/components/cargo-movement", () => ({
   CargoMovementSheetQuantityWeightSection: ({
     setValue,
   }: {
-    setValue: (name: string, value: unknown) => void;
+    setValue: (
+      name: string,
+      value: unknown,
+      options?: { shouldDirty?: boolean },
+    ) => void;
   }) => (
-    <button
-      type="button"
-      data-testid="mock-bump-weight"
-      onClick={() => setValue("weightInKg", 13000)}
-    >
-      bump-weight
-    </button>
+    <>
+      <button
+        type="button"
+        data-testid="mock-bump-weight"
+        onClick={() => setValue("weightInKg", 13000, { shouldDirty: true })}
+      >
+        bump-weight
+      </button>
+      <button
+        type="button"
+        data-testid="mock-fill-create"
+        onClick={() => {
+          setValue("description", "Bebidas", { shouldDirty: true });
+          setValue("satProductCode", "50202306", { shouldDirty: true });
+          setValue("units", 5, { shouldDirty: true });
+          setValue("weightInKg", 900, { shouldDirty: true });
+        }}
+      >
+        fill-create
+      </button>
+    </>
   ),
   CargoProductRequirementsSection: () => (
     <div data-testid="mock-requirements-section" />
@@ -358,5 +377,165 @@ describe("CargoFiscalCorrectionSheet", () => {
     expect(
       screen.getByRole("button", { name: copy.concurrent.reload }),
     ).toBeInTheDocument();
+  });
+
+  describe("M-1: versión y carga de referencia fijadas al abrir", () => {
+    const V0 = "2026-01-01T00:00:00.000Z";
+    const V1 = "2026-01-01T00:10:00.000Z";
+    const reloadedCargo = { ...sampleCargo, units: 30 } as unknown as TripCargo;
+
+    function newClient() {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      // El viaje y sus cargas ya están en caché (los pidió la pantalla); el refetch devuelve lo nuevo.
+      queryClient.setQueryDefaults(tripQueryKeys.detail("trip-1"), {
+        queryFn: async () => ({ updatedAt: V1 }),
+      });
+      queryClient.setQueryDefaults(tripQueryKeys.cargos("trip-1"), {
+        queryFn: async () => [reloadedCargo],
+      });
+      queryClient.setQueryData(tripQueryKeys.detail("trip-1"), {
+        updatedAt: V0,
+      });
+      queryClient.setQueryData(tripQueryKeys.cargos("trip-1"), [sampleCargo]);
+      return queryClient;
+    }
+
+    function sheetUi(
+      queryClient: QueryClient,
+      props: Partial<
+        React.ComponentProps<typeof CargoFiscalCorrectionSheet>
+      > = {},
+    ) {
+      return (
+        <QueryClientProvider client={queryClient}>
+          <CargoFiscalCorrectionSheet
+            mode="apply-now"
+            intent="edit"
+            tripId="trip-1"
+            tripCode="TLX-2398"
+            expectedUpdatedAt={V0}
+            stops={[pickupA, deliveryA]}
+            cargo={sampleCargo}
+            open
+            onOpenChange={vi.fn()}
+            {...props}
+          />
+        </QueryClientProvider>
+      );
+    }
+
+    it("props recargados con el panel abierto: manda la versión de apertura y solo lo tocado", async () => {
+      const user = userEvent.setup({ delay: null });
+      const queryClient = newClient();
+      const { rerender } = render(sheetUi(queryClient));
+
+      rerender(
+        sheetUi(queryClient, { expectedUpdatedAt: V1, cargo: reloadedCargo }),
+      );
+
+      await user.click(screen.getByTestId("mock-bump-weight"));
+      await user.type(
+        screen.getByLabelText(copy.reason.label),
+        "Peso mal capturado en patio",
+      );
+      await user.click(
+        screen.getByRole("button", { name: copy.correctCargo.submit }),
+      );
+
+      await waitFor(() => expect(patchMutateAsync).toHaveBeenCalledTimes(1));
+      const payload = patchMutateAsync.mock.calls[0]?.[0] as Record<
+        string,
+        unknown
+      >;
+      expect(payload.expectedUpdatedAt).toBe(V0);
+      expect(payload.weightInKg).toBe(13000);
+      expect(payload).not.toHaveProperty("units");
+      expect(payload).not.toHaveProperty("description");
+    });
+
+    it("«Ver datos actuales» actualiza versión y carga de referencia; no reenvía lo que cambió otra persona", async () => {
+      const user = userEvent.setup({ delay: null });
+      const queryClient = newClient();
+      const { rerender } = render(sheetUi(queryClient));
+
+      await user.click(screen.getByTestId("mock-bump-weight"));
+      await user.type(
+        screen.getByLabelText(copy.reason.label),
+        "Peso mal capturado en patio",
+      );
+      act(() => {
+        patchOnError?.(
+          new ApiError("Viaje cambió", 409, "TRIP_CHANGED_CONCURRENTLY"),
+        );
+      });
+      rerender(
+        sheetUi(queryClient, { expectedUpdatedAt: V1, cargo: reloadedCargo }),
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: copy.concurrent.reload }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: copy.concurrent.reload }),
+        ).not.toBeInTheDocument(),
+      );
+
+      expect(screen.getByLabelText(copy.reason.label)).toHaveValue(
+        "Peso mal capturado en patio",
+      );
+      await user.click(
+        screen.getByRole("button", { name: copy.correctCargo.submit }),
+      );
+
+      await waitFor(() => expect(patchMutateAsync).toHaveBeenCalledTimes(1));
+      const payload = patchMutateAsync.mock.calls[0]?.[0] as Record<
+        string,
+        unknown
+      >;
+      expect(payload.expectedUpdatedAt).toBe(V1);
+      expect(payload.weightInKg).toBe(13000);
+      expect(payload).not.toHaveProperty("units");
+    });
+
+    it("«Guardar y agregar otra»: tras el guardado propio el siguiente manda la versión nueva", async () => {
+      const user = userEvent.setup({ delay: null });
+      const onSavedAndAddAnother = vi.fn();
+      render(
+        sheetUi(newClient(), {
+          intent: "create",
+          cargo: null,
+          onSavedAndAddAnother,
+        }),
+      );
+
+      await user.click(screen.getByTestId("mock-fill-create"));
+      await user.type(
+        screen.getByLabelText(copy.reason.label),
+        "Carga agregada después del cierre",
+      );
+      await user.click(
+        screen.getByRole("button", { name: copy.addCargo.submitAndAnother }),
+      );
+      await waitFor(() => expect(onSavedAndAddAnother).toHaveBeenCalledTimes(1));
+      expect(createMutateAsync.mock.calls[0]?.[0]).toMatchObject({
+        expectedUpdatedAt: V0,
+      });
+
+      await user.click(screen.getByTestId("mock-fill-create"));
+      await user.type(
+        screen.getByLabelText(copy.reason.label),
+        "Otra carga agregada después",
+      );
+      await user.click(
+        screen.getByRole("button", { name: copy.addCargo.submit }),
+      );
+      await waitFor(() => expect(createMutateAsync).toHaveBeenCalledTimes(2));
+      expect(createMutateAsync.mock.calls[1]?.[0]).toMatchObject({
+        expectedUpdatedAt: V1,
+      });
+    });
   });
 });

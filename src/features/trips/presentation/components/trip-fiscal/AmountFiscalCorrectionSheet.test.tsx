@@ -1,10 +1,28 @@
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Invoice, InvoiceConcept } from "@features/invoicing/domain";
+import { tripQueryKeys } from "@features/trips/domain";
+import { ApiError } from "@shared/api/interceptors/error-handler";
 import { AmountFiscalCorrectionSheet } from "./AmountFiscalCorrectionSheet";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
+
+const patchMutate = vi.fn();
+let patchOptions:
+  | { onError?: (error: unknown) => void; onSuccess?: (result: unknown) => void }
+  | undefined;
+
+const overlayState = vi.hoisted(() => ({
+  submissionError: null as string | null,
+  showOverlayError: vi.fn((msg: string) => {
+    overlayState.submissionError = msg;
+  }),
+  clearOverlayError: vi.fn(() => {
+    overlayState.submissionError = null;
+  }),
+}));
 
 vi.mock("@shared/permissions", () => ({
   usePermissions: () => ({
@@ -15,17 +33,22 @@ vi.mock("@shared/permissions", () => ({
 vi.mock("@shared/hooks", () => ({
   useToast: () => ({ toast: vi.fn() }),
   useOverlayMutationFeedback: () => ({
-    submissionError: null,
-    showOverlayError: vi.fn(),
-    clearOverlayError: vi.fn(),
+    get submissionError() {
+      return overlayState.submissionError;
+    },
+    showOverlayError: overlayState.showOverlayError,
+    clearOverlayError: overlayState.clearOverlayError,
   }),
 }));
 
 vi.mock("@features/trips/application", () => ({
-  usePatchAmountFiscal: () => ({
-    mutate: vi.fn(),
-    isPending: false,
-  }),
+  usePatchAmountFiscal: (_tripId: string, options?: typeof patchOptions) => {
+    patchOptions = options;
+    return {
+      mutate: patchMutate,
+      isPending: false,
+    };
+  },
 }));
 
 const copy = tripFiscalCopy.postClose.correctAmount;
@@ -80,6 +103,14 @@ function renderSheet(props: Partial<React.ComponentProps<typeof AmountFiscalCorr
 }
 
 describe("AmountFiscalCorrectionSheet", () => {
+  beforeEach(() => {
+    patchMutate.mockReset();
+    patchOptions = undefined;
+    overlayState.submissionError = null;
+    overlayState.showOverlayError.mockClear();
+    overlayState.clearOverlayError.mockClear();
+  });
+
   it("muestra antes y tabla con borrador de una línea flete", () => {
     renderSheet({
       draftInvoice: draft([
@@ -136,5 +167,149 @@ describe("AmountFiscalCorrectionSheet", () => {
     expect(
       screen.queryByRole("button", { name: copy.submit }),
     ).not.toBeInTheDocument();
+  });
+
+  describe("M-1: versión y «Antes» fijados al abrir", () => {
+    const V0 = "2026-01-01T00:00:00.000Z";
+    const V1 = "2026-01-01T00:10:00.000Z";
+    const REASON = "Tarifa mal capturada en el cierre";
+
+    function newClient() {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      queryClient.setQueryDefaults(tripQueryKeys.detail("trip-1"), {
+        queryFn: async () => ({ updatedAt: V1, costs: { baseRate: 33000 } }),
+      });
+      queryClient.setQueryData(tripQueryKeys.detail("trip-1"), {
+        updatedAt: V0,
+        costs: { baseRate: 28500 },
+      });
+      return queryClient;
+    }
+
+    function sheetUi(
+      queryClient: QueryClient,
+      props: Partial<
+        React.ComponentProps<typeof AmountFiscalCorrectionSheet>
+      > = {},
+    ) {
+      return (
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>
+            <AmountFiscalCorrectionSheet
+              tripId="trip-1"
+              tripCode="TLX-2398"
+              currentBaseRate={28500}
+              expectedUpdatedAt={V0}
+              draftInvoice={null}
+              open
+              onOpenChange={vi.fn()}
+              {...props}
+            />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+    }
+
+    async function fillRateAndReason(
+      user: ReturnType<typeof userEvent.setup>,
+      rate: string,
+    ) {
+      const input = screen.getByLabelText(copy.fieldLabel);
+      await user.clear(input);
+      await user.type(input, rate);
+      await user.type(screen.getByLabelText(/Motivo/i), REASON);
+    }
+
+    it("props recargados con el panel abierto: manda la versión de apertura y «Antes» no cambia solo", async () => {
+      const user = userEvent.setup({ delay: null });
+      const queryClient = newClient();
+      const { rerender } = render(sheetUi(queryClient));
+
+      rerender(
+        sheetUi(queryClient, { expectedUpdatedAt: V1, currentBaseRate: 33000 }),
+      );
+
+      expect(screen.getByText(copy.beforeHint("$28,500.00"))).toBeInTheDocument();
+      await fillRateAndReason(user, "32000");
+      await user.click(screen.getByRole("button", { name: copy.submit }));
+
+      expect(patchMutate).toHaveBeenCalledTimes(1);
+      expect(patchMutate.mock.calls[0]?.[0]).toEqual({
+        baseRate: 32000,
+        reason: REASON,
+        expectedUpdatedAt: V0,
+      });
+    });
+
+    it("«Ver datos actuales» actualiza versión y «Antes» y conserva lo capturado", async () => {
+      const user = userEvent.setup({ delay: null });
+      const queryClient = newClient();
+      const { rerender } = render(sheetUi(queryClient));
+
+      await fillRateAndReason(user, "32000");
+      act(() => {
+        patchOptions?.onError?.(
+          new ApiError("Viaje cambió", 409, "TRIP_CHANGED_CONCURRENTLY"),
+        );
+      });
+      rerender(
+        sheetUi(queryClient, { expectedUpdatedAt: V1, currentBaseRate: 33000 }),
+      );
+      expect(screen.getByText(copy.beforeHint("$28,500.00"))).toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole("button", {
+          name: tripFiscalCopy.postClose.concurrent.reload,
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByText(copy.beforeHint("$33,000.00")),
+        ).toBeInTheDocument(),
+      );
+      expect(screen.getByLabelText(copy.fieldLabel)).toHaveValue("32000");
+
+      await user.click(screen.getByRole("button", { name: copy.submit }));
+      expect(patchMutate).toHaveBeenCalledTimes(1);
+      expect(patchMutate.mock.calls[0]?.[0]).toMatchObject({
+        baseRate: 32000,
+        expectedUpdatedAt: V1,
+      });
+    });
+
+    it("tras un guardado propio el panel se cierra y al reabrir toma la versión viva", async () => {
+      const user = userEvent.setup({ delay: null });
+      const queryClient = newClient();
+      const onOpenChange = vi.fn();
+      const { rerender } = render(sheetUi(queryClient, { onOpenChange }));
+
+      await fillRateAndReason(user, "32000");
+      await user.click(screen.getByRole("button", { name: copy.submit }));
+      act(() => {
+        patchOptions?.onSuccess?.({ draft: null });
+      });
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+
+      rerender(sheetUi(queryClient, { open: false, onOpenChange }));
+      rerender(
+        sheetUi(queryClient, {
+          open: true,
+          expectedUpdatedAt: V1,
+          currentBaseRate: 32000,
+          onOpenChange,
+        }),
+      );
+
+      expect(screen.getByText(copy.beforeHint("$32,000.00"))).toBeInTheDocument();
+      await fillRateAndReason(user, "31000");
+      await user.click(screen.getByRole("button", { name: copy.submit }));
+      expect(patchMutate).toHaveBeenCalledTimes(2);
+      expect(patchMutate.mock.calls[1]?.[0]).toMatchObject({
+        baseRate: 31000,
+        expectedUpdatedAt: V1,
+      });
+    });
   });
 });
