@@ -1170,6 +1170,34 @@ describe("TripDetailCargoTab", () => {
     expect(screen.getByTestId("cargo-fiscal-sheet")).toHaveTextContent("edit");
   });
 
+  it.each(["returned", "cancelled"] as const)(
+    "M-5: completado con carga %s: no ofrece Corregir carga (la API responde CARGO_NOT_CORRECTABLE)",
+    (status) => {
+      render(
+        <MemoryRouter>
+          <TripDetailCargoTab
+            tripId="trip-1"
+            tripStatus={TripStatus.COMPLETED}
+            tripUpdatedAt="2026-01-01T00:00:00.000Z"
+            cargos={[{ ...sampleCargo, status }]}
+            orderedStops={[pickupStop]}
+            pickupStops={[pickupStop]}
+            isLoading={false}
+            isError={false}
+            canEditStructural={false}
+            onRetry={() => undefined}
+          />
+        </MemoryRouter>,
+      );
+
+      expect(
+        screen.queryByRole("button", {
+          name: tripFiscalCopy.postClose.correctCargo.title,
+        }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("C2 completed sin trips_fiscal_edit: no muestra acciones post-cierre", () => {
     mockHasPermission.mockImplementation(
       (module: string, action: string) =>

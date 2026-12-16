@@ -79,6 +79,8 @@ export type TripDetailCargoMasterDetailProps = {
   appendMarksFiscalAttention?: boolean;
   /** Post-cierre: «Corregir carga»; default «Editar carga». */
   editCargoLabel?: string;
+  /** M-5: oculta el botón de editar/corregir en cargas que no lo admiten (p. ej. devueltas o canceladas post-cierre). */
+  canEditCargo?: (cargo: TripCargo) => boolean;
   onAddCargo: () => void;
   onEditCargo: (cargoId: string) => void;
   onRemoveCargo: (cargoId: string) => void;
@@ -500,6 +502,7 @@ export function TripDetailCargoMasterDetail({
   showAppendOnlyBanner = false,
   appendMarksFiscalAttention = false,
   editCargoLabel = copy.action.editCargo,
+  canEditCargo,
   onAddCargo,
   onEditCargo,
   onRemoveCargo,
@@ -609,7 +612,9 @@ export function TripDetailCargoMasterDetail({
         cargo={selectedCargo}
         orderedStops={orderedStops}
         tripStatus={tripStatus}
-        canEditStructural={canEditStructural}
+        canEditStructural={
+          canEditStructural && (canEditCargo?.(selectedCargo) ?? true)
+        }
         canDeleteCargo={canDeleteCargo}
         editCargoLabel={editCargoLabel}
         onEdit={() => {
@@ -873,7 +878,9 @@ export function TripDetailCargoMasterDetail({
                 cargo={selectedCargo}
                 orderedStops={orderedStops}
                 tripStatus={tripStatus}
-                canEditStructural={canEditStructural}
+                canEditStructural={
+                  canEditStructural && (canEditCargo?.(selectedCargo) ?? true)
+                }
                 canDeleteCargo={canDeleteCargo}
                 editCargoLabel={editCargoLabel}
                 onEdit={() => {

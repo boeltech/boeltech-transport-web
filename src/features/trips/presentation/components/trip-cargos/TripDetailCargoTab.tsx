@@ -912,6 +912,13 @@ export function TripDetailCargoTab({
               ? tripFiscalCopy.postClose.correctCargo.title
               : undefined
           }
+          canEditCargo={
+            canPostCloseApply
+              ? (cargo) =>
+                  cargo.status !== CargoStatus.CANCELLED &&
+                  cargo.status !== CargoStatus.RETURNED
+              : undefined
+          }
           onAddCargo={() => openAddCargo()}
           onEditCargo={openEditCargo}
           onRemoveCargo={handleRemoveCargo}
