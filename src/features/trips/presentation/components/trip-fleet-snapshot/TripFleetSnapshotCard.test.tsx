@@ -200,6 +200,32 @@ describe("TripFleetSnapshotCard", () => {
     );
   });
 
+  it("M-2: factura desactualizada con cobros: explica el motivo y abre la factura, sin pedir que la sustituyan", async () => {
+    mockGet.mockResolvedValue(
+      fleetSnapshotViewFixture({
+        cpInvoice: { id: "inv-1", serie: "A", folio: 15, stampedAt: "2026-10-02T10:00:00.000Z" },
+        cpInvoiceOutdated: true,
+      }),
+    );
+    renderWithProviders(
+      <TripFleetSnapshotCard
+        trip={fleetSnapshotTripFixture()}
+        canSubstituteInvoice={false}
+        substituteBlockedByPayments
+      />,
+    );
+
+    expect(
+      await screen.findByText(copy.outdated.blockedByPayments, { exact: false }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(copy.outdated.askManager, { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: copy.outdated.cta })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: copy.outdated.openInvoice })).toHaveAttribute(
+      "href",
+      "/invoices/inv-1",
+    );
+  });
+
   it("factura vigente: sin aviso de sustitución", async () => {
     mockGet.mockResolvedValue(
       fleetSnapshotViewFixture({

@@ -76,6 +76,9 @@ export const shellCopy = {
     /** Gerente: verbo = trámite (D16 / RP-4). */
     fiscalAttentionManagerBody:
       "Hubo cambios después de facturar. Sustituye o cancela la factura.",
+    /** M-2 · con cobros no se pide sustituir; mismo trato que Q-5 (invoicingCopy). */
+    fiscalAttentionBlockedBody:
+      "Hubo cambios después de facturar. No se puede sustituir con cobros: la factura ya tiene cobros o complementos de pago. Ábrela para revisarlos.",
     fiscalAttentionCta: "Sustituir factura",
     /** Contador u otro rol sin escritura SAT: abrir + pide gerente (D9). */
     fiscalAttentionOpenInvoiceCta: "Abrir factura",

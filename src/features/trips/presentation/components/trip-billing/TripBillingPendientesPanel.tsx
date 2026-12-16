@@ -19,6 +19,8 @@ export interface TripBillingPendientesPanelProps {
   trip: Trip;
   fiscalAttention: TripFiscalAttentionDetail | null;
   canSubstitute: boolean;
+  /** M-2: la factura vigente tiene cobros; el texto explica en vez de pedir sustituir. */
+  substituteBlockedByPayments?: boolean;
   /** D27: sustituta vigente + original sin cancelar. */
   substitution?: TripBillingSubstitutionState | null;
 }
@@ -27,6 +29,7 @@ export function TripBillingPendientesPanel({
   trip,
   fiscalAttention,
   canSubstitute,
+  substituteBlockedByPayments = false,
   substitution = null,
 }: TripBillingPendientesPanelProps) {
   const partial = Boolean(substitution?.hasPartialSubstitution);
@@ -96,7 +99,9 @@ export function TripBillingPendientesPanel({
   const whatChanged = fiscalAttentionMutationTitle(detail.mutationKind);
   const actionBody = trip.invoicing.hasActiveSplit
     ? copy.actionBodySplit
-    : copy.actionBody;
+    : substituteBlockedByPayments
+      ? copy.actionBodyBlockedByPayments
+      : copy.actionBody;
   const cta = resolveFiscalAttentionCta({
     requiresFiscalAttention: true,
     hasActiveSplit: trip.invoicing.hasActiveSplit,

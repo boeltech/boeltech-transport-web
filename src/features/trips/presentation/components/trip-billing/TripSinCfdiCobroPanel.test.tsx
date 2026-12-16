@@ -133,6 +133,34 @@ describe("TripSinCfdiCobroPanel", () => {
     expect(screen.getByText(billingCopy.sinCfdi.banner)).toBeInTheDocument();
   });
 
+  it("M-4: Reserva (draft) no manda a un «Registrar cobro» que no existe en el encabezado", () => {
+    renderPanel(baseTrip({ status: TripStatus.DRAFT }));
+    expect(screen.getByTestId("trip-cobro-register-hint")).toHaveTextContent(
+      billingCopy.sinCfdi.registerHintDraft,
+    );
+    expect(
+      screen.queryByText(
+        new RegExp(
+          `Usa «${cfdiEmissionIntentCopy.cash.ctaRegister}» en el encabezado`,
+        ),
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("M-4: programado conserva el hint hacia «Registrar cobro» del encabezado", () => {
+    renderPanel(baseTrip({ status: TripStatus.SCHEDULED }));
+    expect(screen.getByTestId("trip-cobro-register-hint")).toHaveTextContent(
+      `Usa «${cfdiEmissionIntentCopy.cash.ctaRegister}» en el encabezado`,
+    );
+  });
+
+  it("K-20: la columna principal permite encogerse (min-w-0)", () => {
+    renderPanel(baseTrip());
+    expect(screen.getByTestId("trip-billing-sin-cfdi-main")).toHaveClass(
+      "min-w-0",
+    );
+  });
+
   it("UX-C0 D3: cancelled → Por cobrar No aplica, badge ≠ Pendiente, sin hint Registrar", () => {
     renderPanel(
       baseTrip({

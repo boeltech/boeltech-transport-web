@@ -132,6 +132,9 @@ export const billingCopy = {
     },
     actionBody:
       "Hay factura vigente. Sustituye la factura para que coincida con el viaje.",
+    /** M-2 · mismo trato que Q-5 (invoicingCopy `fiscalAttentionBlockedBody`). */
+    actionBodyBlockedByPayments:
+      "Hay factura vigente con cobros. No se puede sustituir con cobros: ya tiene cobros o complementos de pago. Ábrela para revisarlos.",
     actionBodySplit:
       "Hay factura vigente. Sustituye cada porción ya facturada para alinear la factura con la ruta.",
   },
@@ -194,6 +197,9 @@ export const billingCopy = {
     /** UX-C0 / PRD D3 — terminal cancelado: sin alta de cobro. */
     cancelledBanner:
       "Viaje cancelado. No se registra cobro de flete. Los abonos previos son historial de caja; puedes anularlos para corregir.",
+    /** M-4 / L-4 — Reserva (draft): el API aún no acepta cobros; sin CTA en el encabezado. */
+    registerHintDraft:
+      "Aún no se registra cobro: el viaje está en Reserva. Podrás registrarlo cuando esté programado.",
     panelTitle: "Cobro sin factura",
     panelDescription:
       "Cada cobro que tocó este viaje, con lo que abonó. Para corregir un monto, anula el cobro desde su detalle y registra uno nuevo.",

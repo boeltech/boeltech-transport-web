@@ -42,6 +42,8 @@ export interface TripFleetSnapshotCardProps {
   isClientPortalView?: boolean;
   /** Misma regla que `canShowFiscalSubstituteCta` (administrador o gerente). */
   canSubstituteInvoice: boolean;
+  /** M-2: la factura tiene cobros; se explica y se lleva a la factura en vez de «pide que la sustituya». */
+  substituteBlockedByPayments?: boolean;
 }
 
 interface FleetRow {
@@ -272,11 +274,13 @@ function OutdatedInvoiceNotice({
   view,
   tripId,
   canSubstituteInvoice,
+  substituteBlockedByPayments,
   canReadInvoices,
 }: {
   view: TripFleetSnapshotView;
   tripId: string;
   canSubstituteInvoice: boolean;
+  substituteBlockedByPayments: boolean;
   canReadInvoices: boolean;
 }) {
   const invoice = view.cpInvoice;
@@ -295,7 +299,9 @@ function OutdatedInvoiceNotice({
         </Button>
       ) : (
         <p className="mt-1">
-          {copy.outdated.askManager}{" "}
+          {substituteBlockedByPayments
+            ? copy.outdated.blockedByPayments
+            : copy.outdated.askManager}{" "}
           {canReadInvoices ? (
             <Link
               to={invoiceHref}
@@ -378,6 +384,7 @@ export function TripFleetSnapshotCard({
   trip,
   isClientPortalView = false,
   canSubstituteInvoice,
+  substituteBlockedByPayments = false,
 }: TripFleetSnapshotCardProps) {
   const { hasPermission } = usePermissions();
   const canRead = hasPermission("trips_fleet_snapshot", "read");
@@ -465,6 +472,7 @@ export function TripFleetSnapshotCard({
         view={view}
         tripId={trip.id}
         canSubstituteInvoice={canSubstituteInvoice}
+        substituteBlockedByPayments={substituteBlockedByPayments}
         canReadInvoices={canReadInvoices}
       />
 

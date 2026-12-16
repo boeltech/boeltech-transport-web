@@ -92,6 +92,12 @@ function formatMoneyCell(
   return formatted;
 }
 
+/** `EntityListTable` trunca en una línea; aquí el texto baja de renglón para que la tabla quepa. */
+function wrappable(text: string | null | undefined): ReactNode {
+  if (!text) return undefined;
+  return <span className="block whitespace-normal break-words">{text}</span>;
+}
+
 function rowAction(
   row: TripBillingInvoiceRow,
   trip: Pick<Trip, "id" | "tripCode">,
@@ -367,9 +373,10 @@ export function TripBillingInvoicesPanel({
         id: "document",
         header: copy.columns.document,
         kind: "stacked",
+        // M-6: el texto puede partirse en renglones; si no, la tabla mide 972 px en 762.
         accessor: (row) => ({
-          primary: row.title,
-          secondary: row.subtitle,
+          primary: wrappable(row.title),
+          secondary: wrappable(row.subtitle),
         }),
       },
       {
@@ -394,13 +401,15 @@ export function TripBillingInvoicesPanel({
               ) : null}
             </span>
           ),
-          secondary: row.folio
-            ? row.stampedAt
-              ? `${row.folio} · ${formatDateTime(row.stampedAt)}`
-              : row.folio
-            : row.status == null
-              ? copy.pendingInvoice
-              : undefined,
+          secondary: wrappable(
+            row.folio
+              ? row.stampedAt
+                ? `${row.folio} · ${formatDateTime(row.stampedAt)}`
+                : row.folio
+              : row.status == null
+                ? copy.pendingInvoice
+                : undefined,
+          ),
         }),
       },
       {

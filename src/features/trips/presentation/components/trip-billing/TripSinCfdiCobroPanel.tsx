@@ -38,6 +38,7 @@ import {
   operationalCashStatusBadgeVariant,
   operationalCashStatusLabel,
 } from "../../utils/operationalCashUi";
+import { canShowSinCfdiRegisterCashCta } from "../../utils/tripSinCfdiCashGating";
 import { TripLiquidacionControl } from "../TripLiquidacionControl";
 import { buildOperationalCashBalanceRows } from "./buildOperationalCashBalanceRows";
 
@@ -77,6 +78,10 @@ export function TripSinCfdiCobroPanel({
     !isCancelled &&
     canCreate &&
     canRegisterOperationalCashAbono(cashSummary);
+  const registerCtaInHeader = canShowSinCfdiRegisterCashCta({
+    cfdiEmissionIntent: trip.cfdiEmissionIntent,
+    status: trip.status,
+  });
 
   const {
     data: receipts = [],
@@ -245,7 +250,7 @@ export function TripSinCfdiCobroPanel({
       className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]"
       data-testid="trip-billing-sin-cfdi-cobro"
     >
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4" data-testid="trip-billing-sin-cfdi-main">
         <DetailAlertCard
           severity="info"
           title={cfdiEmissionIntentCopy.options.sin_cfdi_efectivo}
@@ -357,9 +362,13 @@ export function TripSinCfdiCobroPanel({
             </div>
 
             {canRegister ? (
-              <p className="text-xs text-muted-foreground">
-                Usa «{cashCopy.ctaRegister}» en el encabezado para registrar un
-                cobro.
+              <p
+                className="text-xs text-muted-foreground"
+                data-testid="trip-cobro-register-hint"
+              >
+                {registerCtaInHeader
+                  ? `Usa «${cashCopy.ctaRegister}» en el encabezado para registrar un cobro.`
+                  : copy.registerHintDraft}
               </p>
             ) : null}
           </CardContent>

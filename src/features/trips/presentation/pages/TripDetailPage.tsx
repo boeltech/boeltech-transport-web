@@ -949,11 +949,13 @@ export function TripDetailPage() {
             fiscalCta.bodyKey === "withInvoice"
               ? isPostCancel
                 ? shell.alert.postCancelFiscalAttentionBody
-                : isManager
-                  ? shell.alert.fiscalAttentionManagerBody
-                  : fleetMutation
-                    ? shell.alert.fiscalAttentionBodyFleet
-                    : shell.alert.fiscalAttentionBody
+                : !canOfferFiscalSubstitute
+                  ? shell.alert.fiscalAttentionBlockedBody
+                  : isManager
+                    ? shell.alert.fiscalAttentionManagerBody
+                    : fleetMutation
+                      ? shell.alert.fiscalAttentionBodyFleet
+                      : shell.alert.fiscalAttentionBody
               : isPostCancel
                 ? shell.alert.postCancelFiscalAttentionNoInvoiceBody
                 : shell.alert.fiscalAttentionNoInvoiceBody;

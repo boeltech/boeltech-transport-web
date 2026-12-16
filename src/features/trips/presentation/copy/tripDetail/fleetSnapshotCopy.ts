@@ -87,6 +87,9 @@ export const fleetSnapshotCopy = {
       body: "Los datos para Carta Porte se refrescaron después de timbrarla. Sustitúyela para que el SAT reciba los datos correctos.",
       cta: "Sustituir factura",
       askManager: "Pide a un gerente o administrador que la sustituya.",
+      /** M-2 · mismo trato que Q-5 (invoicingCopy `fiscalAttentionBlockedBody`). */
+      blockedByPayments:
+        "No se puede sustituir con cobros: ya tiene cobros o complementos de pago.",
       openInvoice: "Abrir factura",
     },
     blocked: {

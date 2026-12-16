@@ -89,9 +89,8 @@ export function TripDetailBillingTab({
     [linkedInvoices, needsLinkedCobro],
   );
 
-  // K-7: rol + cobros — no ofrecer Sustituir si la factura ya tiene pagos.
-  const effectiveCanSubstitute = useMemo(() => {
-    if (!canSubstituteInvoice) return false;
+  // K-7 / M-2: cobros — no ofrecer Sustituir ni copy de «pide sustituir» si la factura ya tiene pagos.
+  const governingHasPayments = useMemo(() => {
     const governing = linkedInvoices
       .filter(
         (inv) =>
@@ -108,9 +107,10 @@ export function TripDetailBillingTab({
         if (diff !== 0) return diff;
         return b.createdAt.localeCompare(a.createdAt);
       })[0];
-    if (!governing) return true;
-    return (governing.totalPaid ?? 0) <= 0;
-  }, [canSubstituteInvoice, linkedInvoices]);
+    return governing ? (governing.totalPaid ?? 0) > 0 : false;
+  }, [linkedInvoices]);
+
+  const effectiveCanSubstitute = canSubstituteInvoice && !governingHasPayments;
 
   const cobroActiveFolio =
     substitution?.hasPartialSubstitution && substitution.substituteFolio
@@ -146,7 +146,7 @@ export function TripDetailBillingTab({
       className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]"
       data-testid="trip-billing-tab"
     >
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4" data-testid="trip-billing-main">
         {lastStampError ? (
           <DetailAlertCard
             severity="warning"
@@ -204,6 +204,7 @@ export function TripDetailBillingTab({
           trip={trip}
           fiscalAttention={trip.fiscalAttention ?? null}
           canSubstitute={effectiveCanSubstitute}
+          substituteBlockedByPayments={governingHasPayments}
           substitution={substitution}
         />
 
@@ -240,6 +241,7 @@ export function TripDetailBillingTab({
             effectiveCanSubstitute &&
             !substitution?.hasPartialSubstitution
           }
+          substituteBlockedByPayments={governingHasPayments}
         />
       </div>
 

@@ -870,4 +870,74 @@ describe("TripDetailBillingTab (F5)", () => {
     expect(rail).toHaveTextContent(/\$31,920\.00/);
     expect(rail).not.toHaveTextContent(/\$28,500\.00/);
   });
+
+  it("K-20: la columna principal permite encogerse (min-w-0) para que la tabla haga su propio scroll", () => {
+    renderTab(baseTrip());
+    expect(screen.getByTestId("trip-billing-main")).toHaveClass("min-w-0");
+  });
+
+  it("M-2: con cobros, Pendientes explica y lleva a la factura (sin «Sustituye la factura…»)", () => {
+    useTripLinkedInvoicesMock.mockReturnValue({
+      data: [
+        {
+          id: "inv-1",
+          serie: "F",
+          folio: 1,
+          status: "stamped",
+          billingScope: "primary_transport",
+          splitLegId: null,
+          attachCartaPorte: true,
+          sharePercent: null,
+          total: 18500,
+          totalPaid: 5000,
+          balanceDue: 13500,
+          stampedAt: "2026-11-12T14:00:00Z",
+          parentInvoiceId: null,
+          createdAt: "2026-11-12T13:00:00Z",
+        },
+      ],
+      isLoading: false,
+    });
+    renderTab(
+      baseTrip({
+        requiresFiscalAttention: true,
+        fiscalAttention: {
+          mutationKind: "cargo",
+          flaggedAt: "2026-11-12T10:00:00Z",
+          flaggedBy: "u2",
+          flaggedByName: "Luis",
+          reason: "cargo",
+          invoiceStatus: "stamped",
+        },
+      }),
+    );
+    const pendientes = screen.getByTestId("trip-billing-pendientes");
+    expect(pendientes).toHaveTextContent(
+      billingCopy.pendientes.actionBodyBlockedByPayments,
+    );
+    expect(pendientes).not.toHaveTextContent(billingCopy.pendientes.actionBody);
+    expect(pendientes).toHaveTextContent(billingCopy.pendientes.openInvoiceCta);
+    expect(pendientes).not.toHaveTextContent(
+      billingCopy.pendientes.substituteCta,
+    );
+  });
+
+  it("M-2: sin cobros, Pendientes conserva «Sustituye la factura…» y «Sustituir factura»", () => {
+    renderTab(
+      baseTrip({
+        requiresFiscalAttention: true,
+        fiscalAttention: {
+          mutationKind: "cargo",
+          flaggedAt: "2026-11-12T10:00:00Z",
+          flaggedBy: "u2",
+          flaggedByName: "Luis",
+          reason: "cargo",
+          invoiceStatus: "stamped",
+        },
+      }),
+    );
+    const pendientes = screen.getByTestId("trip-billing-pendientes");
+    expect(pendientes).toHaveTextContent(billingCopy.pendientes.actionBody);
+    expect(pendientes).toHaveTextContent(billingCopy.pendientes.substituteCta);
+  });
 });

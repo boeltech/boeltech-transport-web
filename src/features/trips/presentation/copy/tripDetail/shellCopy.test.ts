@@ -156,6 +156,16 @@ describe("shellCopy — léxico operativo (Capa 1 D8)", () => {
     );
   });
 
+  it("M-2: con cobros el aviso explica en vez de pedir sustituir", () => {
+    expect(shellCopy.alert.fiscalAttentionBlockedBody).toMatch(/cobros/i);
+    expect(shellCopy.alert.fiscalAttentionBlockedBody).toMatch(
+      /no se puede sustituir/i,
+    );
+    expect(shellCopy.alert.fiscalAttentionBlockedBody).not.toMatch(
+      /antes de cobrar|sustituye|pide a un gerente/i,
+    );
+  });
+
   it("banner genérico sin consejo de flota; flota solo en BodyFleet (D4 / RP-4)", () => {
     expect(shellCopy.alert.fiscalAttentionBody).toMatch(/sustituye/i);
     expect(shellCopy.alert.fiscalAttentionBody).not.toMatch(/Resumen/i);
