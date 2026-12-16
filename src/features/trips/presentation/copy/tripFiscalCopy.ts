@@ -389,6 +389,11 @@ export const tripFiscalCopy = {
         "No se corrige: el viaje ya terminó.",
       whereArrow: (pickup: string, delivery: string) =>
         `${pickup} → ${delivery}. No se corrige: el viaje ya terminó.`,
+      /** M-3: a la carga le falta un movimiento; se nombra la parada que sí se conoce. */
+      wherePickupOnly: (pickup: string) =>
+        `Recogida: ${pickup}. No se corrige: el viaje ya terminó.`,
+      whereDeliveryOnly: (delivery: string) =>
+        `Entrega: ${delivery}. No se corrige: el viaje ya terminó.`,
     },
     correctAmount: {
       title: "Corregir flete",

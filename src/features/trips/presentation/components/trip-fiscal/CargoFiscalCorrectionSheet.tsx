@@ -46,6 +46,7 @@ import { formatDateTime } from "@shared/utils/dateUtils";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
 import { tripCargoToFormValues } from "../trip-cargos/tripCargoFormBridge";
 import { resolveStopForMovement } from "../../utils/stopCargoCorrelation";
+import { resolveCargoWhereLabel } from "./resolveCargoWhereLabel";
 import { toFiscalStopDisplayOrder } from "./tripFiscalHelpers";
 import {
   CargoMovementSheetProductSection,
@@ -674,13 +675,10 @@ function CargoFiscalCorrectionSheetBody({
       : null;
     if (!pickup && singlePickup) pickup = singlePickup;
     if (!delivery && singleDelivery) delivery = singleDelivery;
-    if (pickup && delivery) {
-      return copy.correctCargo.whereArrow(
-        stopPlaceLabel(pickup),
-        stopPlaceLabel(delivery),
-      );
-    }
-    return copy.correctCargo.whereReadonly;
+    return resolveCargoWhereLabel(
+      pickup ? stopPlaceLabel(pickup) : null,
+      delivery ? stopPlaceLabel(delivery) : null,
+    );
   }, [isCreate, cargo, stops, singlePickup, singleDelivery]);
 
   if (!canExecute) {
