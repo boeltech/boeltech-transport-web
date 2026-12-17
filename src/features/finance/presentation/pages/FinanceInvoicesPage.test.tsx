@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { FinanceInvoiceListItem } from "@features/finance/domain";
+import type { ConsultPacResult } from "@features/invoicing/domain";
+import { ApiError } from "@shared/api/interceptors/error-handler";
 
 import { financeCopy } from "../copy";
 import { CLIENT_PORTAL_INVOICES_ORIENTATION_STORAGE_KEY } from "../components/ClientPortalInvoicesOrientationAlert";
@@ -14,6 +16,13 @@ import {
   formatMonthLongLabel,
   monthBounds,
 } from "../utils/invoiceListPeriod";
+
+type MutationOptions<TData> = {
+  onSuccess?: (data: TData, variables: string) => void;
+  onError?: (error: unknown, variables: string) => void;
+};
+let consultPacOptions: MutationOptions<ConsultPacResult> = {};
+let stampOptions: MutationOptions<unknown> = {};
 
 // Radix Select en jsdom (mismo patrón que finance/settlements tests).
 Element.prototype.hasPointerCapture ??= () => false;
@@ -29,7 +38,13 @@ const {
   mockUseFinanceInvoicesList,
   mockUseClientInvoicePayments,
   mockNavigate,
+  toastMock,
+  consultPacMutate,
+  stampMutate,
 } = vi.hoisted(() => ({
+  toastMock: vi.fn(),
+  consultPacMutate: vi.fn(),
+  stampMutate: vi.fn(),
   mockUseAuth: vi.fn(),
   mockHasPermission: vi.fn((_resource: string, _action: string) => false),
   mockCanShowInvoiceFromTripCta: vi.fn((..._args: unknown[]) => false),
@@ -67,7 +82,7 @@ vi.mock("@shared/hooks", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@shared/hooks")>();
   return {
     ...mod,
-    useToast: () => ({ toast: vi.fn() }),
+    useToast: () => ({ toast: toastMock }),
     useQueryErrorToast: () => undefined,
   };
 });
@@ -93,7 +108,14 @@ vi.mock("@features/invoicing/application", async (importOriginal) => {
     await importOriginal<typeof import("@features/invoicing/application")>();
   return {
     ...actual,
-    useConsultPac: () => ({ mutate: vi.fn(), isPending: false }),
+    useConsultPac: (options?: MutationOptions<ConsultPacResult>) => {
+      consultPacOptions = options ?? {};
+      return { mutate: consultPacMutate, isPending: false };
+    },
+    useStampInvoice: (options?: MutationOptions<unknown>) => {
+      stampOptions = options ?? {};
+      return { mutate: stampMutate, isPending: false };
+    },
   };
 });
 
@@ -596,6 +618,184 @@ describe("FinanceInvoicesPage — Workbench F1", () => {
     expect(screen.getByTestId("loc-echo")).toHaveTextContent("/invoices/inv-42");
     expect(screen.getByTestId("loc-echo")).toHaveTextContent(
       JSON.stringify({ from: "/finance/invoices?bucket=vigentes" }),
+    );
+  });
+});
+
+describe("FinanceInvoicesPage — M2-0 timbrado colgado en Requieren atención", () => {
+  const attention = financeCopy.invoices.attention;
+
+  function hangingResult(
+    overrides: Partial<ConsultPacResult> = {},
+  ): ConsultPacResult {
+    return {
+      invoice: { id: "inv-42" } as ConsultPacResult["invoice"],
+      recovered: false,
+      pacMessage: null,
+      outcome: "unresponsive",
+      canRetryStamp: true,
+      retryAfterSeconds: 120,
+      ...overrides,
+    };
+  }
+
+  beforeEach(() => {
+    toastMock.mockReset();
+    consultPacMutate.mockReset();
+    stampMutate.mockReset();
+    consultPacOptions = {};
+    stampOptions = {};
+    mockNavigate.mockReset();
+    mockHasPermission.mockImplementation(
+      (resource: string, action: string) =>
+        (resource === "finance" && action === "read") ||
+        (resource === "invoices" && action === "execute"),
+    );
+    mockCanShowInvoiceFromTripCta.mockReturnValue(true);
+    mockIsFinanceAnalyticsEnabled.mockReturnValue(true);
+    mockUseFinanceSummary.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseClientInvoicePayments.mockReturnValue(emptyPaymentsResult());
+    mockUseFinanceInvoicesList.mockReturnValue({
+      ...emptyListResult(),
+      data: {
+        data: [
+          buildInvoice({
+            status: "stamping",
+            attentionReason: "stamp_no_response",
+          }),
+        ],
+        pagination: { page: 1, totalPages: 1, total: 1, limit: 10 },
+      },
+    });
+  });
+
+  it("consultar → sin respuesta: aviso con minutos, ofrece Reintentar timbrado y lo ejecuta", async () => {
+    const user = userEvent.setup();
+    renderPage("admin", "/finance/invoices?bucket=requires_attention");
+
+    expect(
+      screen.queryByRole("button", { name: attention.retryStamp }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: attention.consultPac }));
+    expect(consultPacMutate).toHaveBeenCalledWith("inv-42");
+
+    act(() => {
+      consultPacOptions.onSuccess?.(hangingResult(), "inv-42");
+    });
+    expect(toastMock).toHaveBeenCalledWith({
+      variant: "warning",
+      title: "El PAC todavía no confirma esta factura.",
+      description: "Vuelve a consultar en 2 minutos.",
+    });
+
+    await user.click(screen.getByRole("button", { name: attention.retryStamp }));
+    expect(stampMutate).toHaveBeenCalledWith("inv-42");
+  });
+
+  it("sin invoices.execute no ofrece Reintentar timbrado aunque la consulta lo permita", () => {
+    mockHasPermission.mockImplementation(
+      (resource: string, action: string) =>
+        resource === "finance" && action === "read",
+    );
+    renderPage("admin", "/finance/invoices?bucket=requires_attention");
+
+    act(() => {
+      consultPacOptions.onSuccess?.(hangingResult(), "inv-42");
+    });
+
+    expect(
+      screen.queryByRole("button", { name: attention.retryStamp }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("consultar → released_to_draft: avisa y no ofrece Reintentar timbrado", async () => {
+    const user = userEvent.setup();
+    renderPage("admin", "/finance/invoices?bucket=requires_attention");
+    await user.click(screen.getByRole("button", { name: attention.consultPac }));
+
+    act(() => {
+      consultPacOptions.onSuccess?.(
+        hangingResult({ outcome: "released_to_draft", canRetryStamp: false }),
+        "inv-42",
+      );
+    });
+
+    expect(toastMock).toHaveBeenCalledWith({
+      variant: "info",
+      title: "El PAC confirmó que no se timbró. La factura volvió a borrador.",
+      description: undefined,
+    });
+    expect(
+      screen.queryByRole("button", { name: attention.retryStamp }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("consultar con API anterior a M2-0 sin timbre: conserva el aviso previo y no ofrece reintento", async () => {
+    const user = userEvent.setup();
+    renderPage("admin", "/finance/invoices?bucket=requires_attention");
+    await user.click(screen.getByRole("button", { name: attention.consultPac }));
+
+    act(() => {
+      consultPacOptions.onSuccess?.(
+        hangingResult({ outcome: null, canRetryStamp: false }),
+        "inv-42",
+      );
+    });
+
+    expect(toastMock).toHaveBeenCalledWith({
+      title: attention.toasts.consultPacOk,
+      variant: "success",
+    });
+    expect(
+      screen.queryByRole("button", { name: attention.retryStamp }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("409 INVOICE_STAMP_UNCONFIRMED al reintentar: aviso sin código ni error genérico", async () => {
+    const user = userEvent.setup();
+    renderPage("admin", "/finance/invoices?bucket=requires_attention");
+    await user.click(screen.getByRole("button", { name: attention.consultPac }));
+    act(() => {
+      consultPacOptions.onSuccess?.(hangingResult(), "inv-42");
+    });
+    toastMock.mockClear();
+
+    act(() => {
+      stampOptions.onError?.(
+        new ApiError("sin confirmar", 409, "INVOICE_STAMP_UNCONFIRMED", {
+          retry_after_seconds: 300,
+        }),
+        "inv-42",
+      );
+    });
+
+    expect(toastMock).toHaveBeenCalledTimes(1);
+    expect(toastMock).toHaveBeenCalledWith({
+      variant: "warning",
+      title: "El PAC todavía no confirma esta factura.",
+      description: "Vuelve a consultar en 5 minutos.",
+    });
+  });
+
+  it("otro error al reintentar sí es un error genérico", async () => {
+    const user = userEvent.setup();
+    renderPage("admin", "/finance/invoices?bucket=requires_attention");
+    await user.click(screen.getByRole("button", { name: attention.consultPac }));
+    act(() => {
+      consultPacOptions.onSuccess?.(hangingResult(), "inv-42");
+    });
+    toastMock.mockClear();
+
+    act(() => {
+      stampOptions.onError?.(new ApiError("Falla del PAC", 502, "PAC_ERROR"), "inv-42");
+    });
+
+    expect(toastMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: attention.toasts.retryStampError,
+        variant: "destructive",
+      }),
     );
   });
 });

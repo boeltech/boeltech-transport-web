@@ -58,6 +58,7 @@ export type {
   InvoiceStampAttemptOutcome,
   InvoiceTimelineEvent,
   InvoiceTimelineEventType,
+  ConsultPacOutcome,
   ConsultPacResult,
   SatStatusResult,
   SatCancellationSatState,
@@ -101,6 +102,16 @@ export {
   parseInvoiceBillingScope,
 } from "./entities";
 export { toInvoiceLike, toInvoiceLikeFromListItem } from "./invoiceLike";
+export {
+  INVOICE_STAMP_UNCONFIRMED_CODE,
+  canOfferRetryStamp,
+  parseStampUnconfirmed,
+  resolveConsultPacFeedback,
+  secondsToRetryMinutes,
+  type ConsultPacFeedback,
+  type ConsultPacFeedbackKind,
+  type StampUnconfirmedInfo,
+} from "./consultPacDecision";
 export {
   resolveGenericReceiverAdjustment,
   type GenericReceiverAdjustment,

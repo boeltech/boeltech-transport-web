@@ -206,6 +206,60 @@ describe("resolveInvoiceWhatNext", () => {
     expect(next.kind).toBe("consult_pac");
     expect(next.action).toBe("consult_pac");
     expect(next.ctaLabel).toMatch(/PAC/i);
+    expect(next.note ?? null).toBeNull();
+  });
+
+  it("M2-0: tras una consulta sin respuesta recuerda el plazo y nunca ofrece «Timbrar»", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({ status: "stamping" }),
+      consultPac: {
+        kind: "unresponsive",
+        retryAfterMinutes: 3,
+        showSupportHint: false,
+      },
+    });
+    expect(next.kind).toBe("consult_pac");
+    expect(next.action).toBe("consult_pac");
+    expect(next.action).not.toBe("stamp");
+    expect(next.note).toContain("El PAC todavía no confirma esta factura.");
+    expect(next.note).toContain("Vuelve a consultar en 3 minutos.");
+  });
+
+  it("M2-0: unresponsive sin plazo ni reintento remite a soporte (sin frase de minutos)", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({ status: "stamping" }),
+      consultPac: {
+        kind: "unresponsive",
+        retryAfterMinutes: null,
+        showSupportHint: true,
+      },
+    });
+    expect(next.note).not.toContain("Vuelve a consultar");
+    expect(next.note).toMatch(/soporte o a administración/);
+  });
+
+  it("M2-0: otros desenlaces no dejan nota en una factura que sigue colgada", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({ status: "stamping" }),
+      consultPac: {
+        kind: "stamped",
+        retryAfterMinutes: null,
+        showSupportHint: false,
+      },
+    });
+    expect(next.note ?? null).toBeNull();
+  });
+
+  it("M2-0: sin permiso de ejecutar no hay acción en una factura colgada", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      canExecute: false,
+      invoice: baseInvoice({ status: "stamping" }),
+    });
+    expect(next.action).toBe("none");
   });
 
   it("keeps consult SAT for pending_receiver even with a reclaim flag", () => {

@@ -36,6 +36,7 @@ import {
   type StampingReadiness,
   type PueCollectionPhase,
   type InvoiceLastStampError,
+  type ConsultPacOutcome,
   type ConsultPacResult,
   type SatStatusResult,
   type SatCancellationSatState,
@@ -654,15 +655,36 @@ export function mapInvoice(raw: unknown): Invoice {
   };
 }
 
+function parseExplicitConsultPacOutcome(
+  value: unknown,
+): ConsultPacOutcome | null {
+  return value === "stamped" ||
+    value === "released_to_draft" ||
+    value === "unresponsive"
+    ? value
+    : null;
+}
+
 export function mapConsultPacResult(raw: unknown): ConsultPacResult {
   const data = raw as Record<string, unknown>;
+  const recovered = Boolean(data.recovered);
+  const explicitOutcome = parseExplicitConsultPacOutcome(data.outcome);
+  const retryAfter = Number(data.retry_after_seconds);
   return {
     invoice: mapInvoice(data.invoice),
-    recovered: Boolean(data.recovered),
+    recovered,
     pacMessage:
       data.pac_message == null || data.pac_message === ""
         ? null
         : String(data.pac_message),
+    outcome: explicitOutcome ?? (recovered ? "stamped" : null),
+    canRetryStamp: explicitOutcome !== null && data.can_retry_stamp === true,
+    retryAfterSeconds:
+      data.retry_after_seconds != null &&
+      Number.isFinite(retryAfter) &&
+      retryAfter > 0
+        ? retryAfter
+        : null,
   };
 }
 

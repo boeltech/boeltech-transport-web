@@ -65,7 +65,12 @@ import {
   useOpenInvoicePdf,
   useDownloadInvoiceXml,
 } from "@features/invoicing/application";
-import { parseInvoiceBillingScope, toInvoiceLike } from "@features/invoicing/domain";
+import {
+  canOfferRetryStamp,
+  parseInvoiceBillingScope,
+  toInvoiceLike,
+  type ConsultPacResult,
+} from "@features/invoicing/domain";
 import { useTrip } from "@features/trips/application";
 import {
   describeStampApiError,
@@ -157,6 +162,11 @@ interface InvoiceActionsProps {
   omitSubstituteFromHeader?: boolean;
   /** C2 — foco al abrir Sustituir desde el viaje (cargas / flete). */
   substituteFocus?: "cargo" | "amount" | null;
+  /**
+   * M2-0 — última consulta al PAC de esta factura; solo con `can_retry_stamp`
+   * y `invoices.execute` se ofrece «Reintentar timbrado».
+   */
+  consultPacResult?: ConsultPacResult | null;
 }
 
 export function InvoiceActions({
@@ -179,6 +189,7 @@ export function InvoiceActions({
   openSubstitutePueToPpdRequestKey = 0,
   omitSubstituteFromHeader = false,
   substituteFocus = null,
+  consultPacResult = null,
 }: InvoiceActionsProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -254,6 +265,13 @@ export function InvoiceActions({
 
   const isDraft = invoiceStatus === "draft";
   const isStamped = invoiceStatus === "stamped";
+  const showRetryStamp =
+    variant === "buttons" &&
+    canOfferRetryStamp({
+      result: consultPacResult,
+      invoice: { id: invoiceId, status: invoiceStatus },
+      canExecute,
+    });
   // Q-13: Cancelada también ofrece Descargar (XML/PDF del CFDI cancelado).
   const isStampedLike =
     invoiceStatus === "stamped" ||
@@ -774,6 +792,7 @@ export function InvoiceActions({
 
   const hasToolbar =
     primaryIsStamp ||
+    showRetryStamp ||
     elevateCancelPrimary ||
     elevateResumeCancelPrimary ||
     canShowSendByEmail ||
@@ -811,6 +830,22 @@ export function InvoiceActions({
               <Stamp className="mr-2 h-4 w-4" />
             )}
             {fiscal.isStamping ? actionsCopy.stamping : actionsCopy.stamp}
+          </Button>
+        ) : null}
+
+        {showRetryStamp ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => fiscal.retryStamp(invoiceId)}
+            disabled={isLoading}
+          >
+            {fiscal.isStamping ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Stamp className="mr-2 h-4 w-4" />
+            )}
+            {fiscal.isStamping ? actionsCopy.stamping : actionsCopy.retryStamp}
           </Button>
         ) : null}
 

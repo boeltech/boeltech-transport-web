@@ -902,6 +902,7 @@ export const financeCopy = {
       pueSinCobro: "PUE sin cobro",
       fiscalAttention: "Atención fiscal",
       consultPac: "Consultar en el PAC",
+      retryStamp: "Reintentar timbrado",
       correct: "Corregir",
       resumeCancel: "Reintentar cancelación",
       resumeCancelOwned: "Lo hace un gerente o administrador",
@@ -913,6 +914,8 @@ export const financeCopy = {
       toasts: {
         consultPacOk: "Consulta al PAC lista",
         consultPacError: "No se pudo consultar en el PAC",
+        retryStampOk: "Factura timbrada",
+        retryStampError: "No se pudo reintentar el timbrado",
         resumeCancelOk: "Reintento de cancelación enviado",
         resumeCancelError: "No se pudo reintentar la cancelación",
       },

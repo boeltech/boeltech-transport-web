@@ -98,11 +98,21 @@ export interface InvoiceTimelineEvent {
   readonly detail?: Record<string, unknown> | null;
 }
 
+/** M2-0 — desenlace de consultar al PAC un timbrado colgado. */
+export type ConsultPacOutcome = "stamped" | "released_to_draft" | "unresponsive";
+
 /** F0 D.2 X8 — POST /invoices/:id/consult-pac. */
 export interface ConsultPacResult {
   readonly invoice: Invoice;
   readonly recovered: boolean;
   readonly pacMessage: string | null;
+  /**
+   * `null` con una API anterior a M2-0 (sin `outcome`): solo se sabe `recovered`.
+   */
+  readonly outcome: ConsultPacOutcome | null;
+  /** Solo es `true` con `outcome` explícito; una API anterior nunca ofrece reintentar. */
+  readonly canRetryStamp: boolean;
+  readonly retryAfterSeconds: number | null;
 }
 
 /** F0 D.2 X7 — POST /invoices/:id/sat-status. */

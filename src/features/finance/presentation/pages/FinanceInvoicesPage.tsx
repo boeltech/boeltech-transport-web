@@ -30,15 +30,23 @@ import type {
   FinanceInvoiceListItem,
   FinanceInvoicePaymentMethodFilter,
 } from "@features/finance/domain";
-import type { InvoiceBillingScope } from "@features/invoicing/domain";
+import {
+  canOfferRetryStamp,
+  parseStampUnconfirmed,
+  resolveConsultPacFeedback,
+  type ConsultPacResult,
+  type InvoiceBillingScope,
+} from "@features/invoicing/domain";
 import {
   canShowInvoiceFromTripCta,
+  describeConsultPacFeedback,
+  describeStampUnconfirmed,
   invoiceBulkDownloadCopy,
   InvoiceBulkDownloadSheet,
   invoicingCopy,
   type DispatchDocumentItem,
 } from "@features/invoicing";
-import { useConsultPac } from "@features/invoicing/application";
+import { useConsultPac, useStampInvoice } from "@features/invoicing/application";
 import { invoicingApi } from "@features/invoicing/infrastructure";
 import { useInvoiceableWorkbenchSummary } from "@features/trips/application";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -472,12 +480,25 @@ export function FinanceInvoicesPage() {
 
   const queryClient = useQueryClient();
 
+  const [consultResultsById, setConsultResultsById] = useState<
+    Record<string, ConsultPacResult>
+  >({});
+
   const { mutate: consultPacMutate } = useConsultPac({
-    onSuccess: () => {
-      toast({
-        title: copy.attention.toasts.consultPacOk,
-        variant: "success",
-      });
+    onSuccess: (result, invoiceId) => {
+      setConsultResultsById((prev) => ({ ...prev, [invoiceId]: result }));
+      const message = describeConsultPacFeedback(
+        resolveConsultPacFeedback(result),
+      );
+      toast(
+        message
+          ? {
+              variant: message.variant,
+              title: message.title,
+              description: message.description,
+            }
+          : { title: copy.attention.toasts.consultPacOk, variant: "success" },
+      );
       void countsQ.refetch();
       void refetch();
       setRowActionBusyId(null);
@@ -488,6 +509,40 @@ export function FinanceInvoicesPage() {
         description: getErrorMessage(err),
         variant: "destructive",
       });
+      setRowActionBusyId(null);
+    },
+  });
+
+  const { mutate: retryStampMutate } = useStampInvoice({
+    onSuccess: (_invoice, invoiceId) => {
+      setConsultResultsById((prev) => {
+        const { [invoiceId]: _removed, ...rest } = prev;
+        return rest;
+      });
+      toast({
+        title: copy.attention.toasts.retryStampOk,
+        variant: "success",
+      });
+      void countsQ.refetch();
+      void refetch();
+      setRowActionBusyId(null);
+    },
+    onError: (err) => {
+      const unconfirmed = parseStampUnconfirmed(err);
+      if (unconfirmed) {
+        const message = describeStampUnconfirmed(unconfirmed);
+        toast({
+          variant: message.variant,
+          title: message.title,
+          description: message.description,
+        });
+      } else {
+        toast({
+          title: copy.attention.toasts.retryStampError,
+          description: getErrorMessage(err),
+          variant: "destructive",
+        });
+      }
       setRowActionBusyId(null);
     },
   });
@@ -889,6 +944,15 @@ export function FinanceInvoicesPage() {
     [canExecuteInvoice, consultPacMutate, handleView],
   );
 
+  const handleRetryStamp = useCallback(
+    (id: string) => {
+      if (!canExecuteInvoice) return;
+      setRowActionBusyId(id);
+      retryStampMutate(id);
+    },
+    [canExecuteInvoice, retryStampMutate],
+  );
+
   const handleResumeCancel = useCallback(
     (id: string) => {
       if (!canAdminManagerFiscal) return;
@@ -979,6 +1043,12 @@ export function FinanceInvoicesPage() {
           onViewPayments={handleViewPayments}
           canResumeCancel={canAdminManagerFiscal}
           busy={rowActionBusyId === invoice.id}
+          offerRetryStamp={canOfferRetryStamp({
+            result: consultResultsById[invoice.id],
+            invoice,
+            canExecute: canExecuteInvoice,
+          })}
+          onRetryStamp={handleRetryStamp}
         />
       );
     },
@@ -987,6 +1057,9 @@ export function FinanceInvoicesPage() {
       cobroUi,
       handleCorrect,
       handleConsultPac,
+      handleRetryStamp,
+      consultResultsById,
+      canExecuteInvoice,
       handleResumeCancel,
       handleSubstitutePpd,
       handleSubstitute,

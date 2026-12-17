@@ -1,16 +1,25 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   InvoiceStatusLabels,
+  type ConsultPacResult,
   type Invoice,
   type StampingReadiness,
 } from "@features/invoicing/domain";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import { InvoiceDetailPage } from "./InvoiceDetailPage";
+
+type ConsultPacOptions = {
+  onSuccess?: (result: ConsultPacResult, invoiceId: string) => void;
+};
+const consultPacMutateMock = vi.fn();
+const toastMock = vi.fn();
+let consultPacOptions: ConsultPacOptions = {};
+let consultPacData: ConsultPacResult | undefined;
 
 const useInvoiceMock = vi.fn();
 const useInvoiceSendRecipientsMock = vi.fn();
@@ -48,7 +57,14 @@ vi.mock("@features/invoicing/application", () => ({
     mutate: retryRepMock,
     isPending: false,
   }),
-  useConsultPac: () => ({ mutate: vi.fn(), isPending: false }),
+  useConsultPac: (options?: ConsultPacOptions) => {
+    consultPacOptions = options ?? {};
+    return {
+      mutate: consultPacMutateMock,
+      isPending: false,
+      data: consultPacData,
+    };
+  },
   useConsultSatStatus: () => ({ mutate: vi.fn(), isPending: false }),
   useDownloadCancellationReceipt: () => ({
     mutate: vi.fn(),
@@ -75,7 +91,7 @@ vi.mock("@shared/hooks", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shared/hooks")>();
   return {
     ...actual,
-    useToast: () => ({ toast: vi.fn() }),
+    useToast: () => ({ toast: toastMock }),
   };
 });
 
@@ -99,9 +115,11 @@ vi.mock("../components/InvoiceActions", () => ({
     openCancelRequestKey?: number;
     openResumeCancelRequestKey?: number;
     omitSubstituteFromHeader?: boolean;
+    consultPacResult?: { outcome: string | null } | null;
   }) => (
     <div
       data-testid="invoice-actions"
+      data-consult-outcome={props.consultPacResult?.outcome ?? ""}
       data-open-send={String(props.openSendRequestKey ?? 0)}
       data-open-payment={String(props.openPaymentRequestKey ?? 0)}
       data-open-substitute={String(props.openSubstituteRequestKey ?? 0)}
@@ -253,6 +271,8 @@ describe("InvoiceDetailPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    consultPacOptions = {};
+    consultPacData = undefined;
     mockUseRole.mockReturnValue("accountant");
     // F6 / X19: montos con finance.read (contador lo tiene en RBAC).
     mockHasPermission.mockImplementation(
@@ -1904,6 +1924,138 @@ describe("InvoiceDetailPage", () => {
       ).toBeInTheDocument();
       expect(
         screen.queryByText(invoicingCopy.detail.whatNext.noRecipientsTitle),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe("M2-0 salida del timbrado colgado", () => {
+    const cp = invoicingCopy.detail.whatNext;
+
+    function consultResult(
+      overrides: Partial<ConsultPacResult> = {},
+    ): ConsultPacResult {
+      return {
+        invoice: buildInvoice({
+          status: "stamping",
+          cfdiUuid: null,
+          stampedAt: null,
+        }),
+        recovered: false,
+        pacMessage: null,
+        outcome: "unresponsive",
+        canRetryStamp: false,
+        retryAfterSeconds: null,
+        ...overrides,
+      };
+    }
+
+    function renderStamping() {
+      mockUseRole.mockReturnValue("admin");
+      mockHasPermission.mockImplementation(
+        (resource?: string, action?: string) =>
+          resource === "invoices" && action === "execute",
+      );
+      useInvoiceMock.mockReturnValue({
+        data: buildInvoice({ status: "stamping", cfdiUuid: null, stampedAt: null }),
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: refetchMock,
+      });
+      return renderPage();
+    }
+
+    function emit(result: ConsultPacResult) {
+      act(() => {
+        consultPacOptions.onSuccess?.(result, "inv-1");
+      });
+    }
+
+    it("«Consultar en el PAC» dispara la consulta de esa factura", async () => {
+      const user = userEvent.setup();
+      renderStamping();
+
+      await user.click(screen.getByRole("button", { name: cp.consultPacCta }));
+
+      expect(consultPacMutateMock).toHaveBeenCalledWith("inv-1");
+    });
+
+    it("stamped: aviso de timbre recuperado", () => {
+      renderStamping();
+      emit(consultResult({ outcome: "stamped", recovered: true }));
+
+      expect(toastMock).toHaveBeenCalledWith({
+        variant: "success",
+        title: "La factura ya estaba timbrada. Se recuperó el timbre.",
+        description: undefined,
+      });
+    });
+
+    it("released_to_draft: avisa que volvió a borrador (no lo trata como timbrada)", () => {
+      renderStamping();
+      emit(consultResult({ outcome: "released_to_draft" }));
+
+      expect(toastMock).toHaveBeenCalledTimes(1);
+      expect(toastMock).toHaveBeenCalledWith({
+        variant: "info",
+        title:
+          "El PAC confirmó que no se timbró. La factura volvió a borrador.",
+        description: undefined,
+      });
+    });
+
+    it("unresponsive con plazo: avisa y pide volver a consultar en minutos redondeados hacia arriba", () => {
+      renderStamping();
+      emit(consultResult({ retryAfterSeconds: 61 }));
+
+      expect(toastMock).toHaveBeenCalledWith({
+        variant: "warning",
+        title: "El PAC todavía no confirma esta factura.",
+        description: "Vuelve a consultar en 2 minutos.",
+      });
+    });
+
+    it("unresponsive sin plazo ni reintento: remite a soporte, sin frase de minutos", () => {
+      renderStamping();
+      emit(consultResult());
+
+      const toast = toastMock.mock.calls[0][0] as { description?: string };
+      expect(toast.description).not.toMatch(/Vuelve a consultar/);
+      expect(toast.description).toMatch(/soporte o a administración/);
+    });
+
+    it("API anterior a M2-0 sin timbre recuperado: conserva el aviso previo", () => {
+      renderStamping();
+      emit(
+        consultResult({ outcome: null, pacMessage: "Sin respuesta del PAC" }),
+      );
+
+      expect(toastMock).toHaveBeenCalledWith({
+        title: cp.consultPacCta,
+        description: "Sin respuesta del PAC",
+      });
+    });
+
+    it("tras unresponsive deja el plazo en «Qué sigue» y pasa el resultado a las acciones", () => {
+      consultPacData = consultResult({ retryAfterSeconds: 120 });
+      renderStamping();
+
+      expect(
+        screen.getByText(/Vuelve a consultar en 2 minutos\./),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("invoice-actions")).toHaveAttribute(
+        "data-consult-outcome",
+        "unresponsive",
+      );
+    });
+
+    it("no muestra el estado interno ni «Timbrar» en una factura colgada", () => {
+      consultPacData = consultResult({ canRetryStamp: true });
+      renderStamping();
+
+      expect(screen.queryByText(/stamping/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /^Timbrar$/ }),
       ).not.toBeInTheDocument();
     });
   });

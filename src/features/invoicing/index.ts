@@ -107,5 +107,10 @@ export {
   type FinanceHubTripInvoiceSource,
 } from "./presentation/financeInvoiceFromTripCta";
 
+export {
+  describeConsultPacFeedback,
+  describeStampUnconfirmed,
+} from "./presentation/helpers/describeConsultPacFeedback";
+
 export { InvoiceBulkDownloadSheet } from "./presentation/components/InvoiceBulkDownloadSheet";
 export { invoiceBulkDownloadCopy } from "./presentation/copy/invoiceBulkDownloadCopy";

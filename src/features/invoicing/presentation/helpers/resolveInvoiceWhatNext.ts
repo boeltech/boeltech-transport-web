@@ -11,11 +11,13 @@
 import { formatDate, formatDayMonth } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type {
+  ConsultPacFeedback,
   Invoice,
   PueCollectionPhase,
   StampingReadiness,
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
+import { describeConsultPacFeedback } from "./describeConsultPacFeedback";
 import { isStampsBagLow } from "../../domain/stampingReadiness";
 import {
   canOfferResendFromPending,
@@ -117,6 +119,8 @@ export interface ResolveInvoiceWhatNextInput {
   readonly sendRecipients?: InvoiceWhatNextSendRecipients | null;
   /** D3 — `clients.update` (admin/gerente). */
   readonly canEditClient?: boolean;
+  /** M2-0 — resultado de la última consulta al PAC de esta factura (solo la vigente). */
+  readonly consultPac?: ConsultPacFeedback | null;
 }
 
 function deadlineLabel(deadlineYmd: string): string {
@@ -230,8 +234,13 @@ export function resolveInvoiceWhatNext(
     };
   }
 
-  // 1b — PAC sin respuesta
+  // 1b — PAC sin respuesta. «Reintentar timbrado» vive en `InvoiceActions`;
+  // aquí solo se recuerda lo que respondió la última consulta.
   if (invoice.status === "stamping") {
+    const lastConsult =
+      input.consultPac?.kind === "unresponsive"
+        ? describeConsultPacFeedback(input.consultPac)
+        : null;
     return {
       kind: "consult_pac",
       tone: "warning",
@@ -239,6 +248,11 @@ export function resolveInvoiceWhatNext(
       body: copy.consultPacBody,
       action: input.canExecute ? "consult_pac" : "none",
       ctaLabel: input.canExecute ? copy.consultPacCta : null,
+      note: lastConsult
+        ? [lastConsult.title, lastConsult.description]
+            .filter(Boolean)
+            .join(" ")
+        : null,
     };
   }
 

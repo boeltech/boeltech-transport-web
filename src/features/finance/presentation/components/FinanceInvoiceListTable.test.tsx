@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import type { FinanceInvoiceListItem } from "@features/finance/domain";
 import { financeCopy } from "../copy";
@@ -300,5 +301,88 @@ describe("FinanceInvoiceListTable", () => {
     expect(
       resolvePortalDueYmd({ dueDate: null, pueCollection: { phase: "in_term" } }),
     ).toBeNull();
+  });
+});
+
+describe("AttentionRowActions — M2-0 Reintentar timbrado", () => {
+  const retryLabel = financeCopy.invoices.attention.retryStamp;
+  const consultLabel = financeCopy.invoices.attention.consultPac;
+
+  const hanging = () =>
+    buildInvoice({
+      id: "inv-1",
+      status: "stamping",
+      attentionReason: "stamp_no_response",
+    });
+
+  function renderActions(
+    props: Partial<ComponentProps<typeof AttentionRowActions>> = {},
+  ) {
+    const handlers = {
+      onCorrect: vi.fn(),
+      onConsultPac: vi.fn(),
+      onResumeCancel: vi.fn(),
+      onSubstitutePpd: vi.fn(),
+      onSubstitute: vi.fn(),
+      onRetryStamp: vi.fn(),
+    };
+    render(
+      <AttentionRowActions
+        invoice={hanging()}
+        canResumeCancel
+        {...handlers}
+        {...props}
+      />,
+    );
+    return handlers;
+  }
+
+  it("sin consulta previa solo ofrece consultar", () => {
+    renderActions();
+
+    expect(screen.getByRole("button", { name: consultLabel })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: retryLabel }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("cuando la página lo habilita, ofrece el reintento junto a consultar y lo ejecuta", async () => {
+    const user = userEvent.setup();
+    const handlers = renderActions({ offerRetryStamp: true });
+
+    expect(screen.getByRole("button", { name: consultLabel })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: retryLabel }));
+
+    expect(handlers.onRetryStamp).toHaveBeenCalledWith("inv-1");
+    expect(handlers.onConsultPac).not.toHaveBeenCalled();
+  });
+
+  it("si la página no lo habilita (sin permiso, sin can_retry_stamp u otro outcome) no hay reintento", () => {
+    renderActions({ offerRetryStamp: false });
+
+    expect(
+      screen.queryByRole("button", { name: retryLabel }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("se deshabilita mientras la fila está ocupada", () => {
+    renderActions({ offerRetryStamp: true, busy: true });
+
+    expect(screen.getByRole("button", { name: retryLabel })).toBeDisabled();
+  });
+
+  it("el reintento solo aparece en filas de timbrado sin respuesta", () => {
+    renderActions({
+      offerRetryStamp: true,
+      invoice: buildInvoice({
+        id: "inv-1",
+        status: "stamped",
+        attentionReason: "stamp_failed",
+      }),
+    });
+
+    expect(
+      screen.queryByRole("button", { name: retryLabel }),
+    ).not.toBeInTheDocument();
   });
 });

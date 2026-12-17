@@ -727,6 +727,17 @@ export const invoicingCopy = {
       consultPacBody:
         "Sin respuesta del PAC. Consulta antes de volver a timbrar: si ya se timbró, se recupera su folio fiscal.",
       consultPacCta: "Consultar en el PAC",
+      /** M2-0 — desenlace de «Consultar en el PAC» (`outcome`). */
+      consultPacResult: {
+        stamped: "La factura ya estaba timbrada. Se recuperó el timbre.",
+        releasedToDraft:
+          "El PAC confirmó que no se timbró. La factura volvió a borrador.",
+        unresponsive: "El PAC todavía no confirma esta factura.",
+        retryAfter: (minutes: number) =>
+          `Vuelve a consultar en ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.`,
+        supportHint:
+          "Si sigue sin confirmarse, pide a soporte o a administración que la revise.",
+      },
       stampTitle: "Qué sigue · Timbrar",
       stampBody: (total: string) =>
         `Pasó «Antes de timbrar». Total ${total}.`,
@@ -1388,6 +1399,7 @@ export const invoicingCopy = {
     actions: {
       stamp: "Timbrar",
       stamping: "Timbrando...",
+      retryStamp: "Reintentar timbrado",
       editDraft: "Editar",
       deleteDraft: "Eliminar borrador",
       registerPayment: "Registrar cobro",

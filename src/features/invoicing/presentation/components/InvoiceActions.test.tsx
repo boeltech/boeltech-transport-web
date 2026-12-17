@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@shared/ui/tooltip";
-import type { Invoice } from "@features/invoicing/domain";
+import type { ConsultPacResult, Invoice } from "@features/invoicing/domain";
 import { tripInvoicingFixture } from "@features/trips/test/tripInvoicingFixture";
 import { InvoiceActions } from "./InvoiceActions";
 import { invoicingCopy } from "../copy/invoicingCopy";
@@ -13,6 +13,7 @@ const mockHasPermission = vi.fn();
 const mockUseRole = vi.fn(() => "accountant");
 const fiscalSheetsMock = {
   requestStamp: vi.fn(),
+  retryStamp: vi.fn(),
   isStamping: false,
   isStampBusy: false,
   sheets: null as null,
@@ -229,6 +230,7 @@ function renderActions(
   options?: {
     openResumeCancelRequestKey?: number;
     omitSubstituteFromHeader?: boolean;
+    consultPacResult?: ConsultPacResult | null;
   },
 ) {
   const queryClient = new QueryClient({
@@ -248,6 +250,7 @@ function renderActions(
             fullInvoice={invoice}
             openResumeCancelRequestKey={options?.openResumeCancelRequestKey}
             omitSubstituteFromHeader={options?.omitSubstituteFromHeader}
+            consultPacResult={options?.consultPacResult}
           />
         </MemoryRouter>
       </TooltipProvider>
@@ -1870,6 +1873,136 @@ describe("InvoiceActions RBAC execute/delete", () => {
     renderActions(buildInvoice({ status: "draft", cfdiUuid: null }));
 
     expect(screen.getByRole("button", { name: /Timbrar/i })).toBeDisabled();
+  });
+});
+
+describe("InvoiceActions M2-0 Reintentar timbrado", () => {
+  const retryLabel = actionsCopy.retryStamp;
+
+  function consultResult(
+    overrides: Partial<ConsultPacResult> = {},
+  ): ConsultPacResult {
+    return {
+      invoice: buildInvoice({ status: "stamping", stampedAt: null }),
+      recovered: false,
+      pacMessage: null,
+      outcome: "unresponsive",
+      canRetryStamp: true,
+      retryAfterSeconds: null,
+      ...overrides,
+    };
+  }
+
+  function renderStamping(options?: {
+    consultPacResult?: ConsultPacResult | null;
+    invoice?: Partial<Invoice>;
+  }) {
+    return renderActions(
+      buildInvoice({ status: "stamping", stampedAt: null, ...options?.invoice }),
+      { consultPacResult: options?.consultPacResult },
+    );
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fiscalSheetsMock.isStamping = false;
+    fiscalSheetsMock.isStampBusy = false;
+    mockUseRole.mockReturnValue("admin");
+    mockHasPermission.mockImplementation(
+      (_module: string, action: string) =>
+        action === "execute" || action === "create" || action === "read",
+    );
+  });
+
+  it("unresponsive + can_retry_stamp + invoices.execute: ofrece el reintento y llama al mismo timbrado", async () => {
+    const user = userEvent.setup();
+    renderStamping({ consultPacResult: consultResult() });
+
+    await user.click(screen.getByRole("button", { name: retryLabel }));
+
+    expect(fiscalSheetsMock.retryStamp).toHaveBeenCalledWith("inv-1");
+    expect(fiscalSheetsMock.requestStamp).not.toHaveBeenCalled();
+  });
+
+  it("sin invoices.execute no se ofrece", () => {
+    mockHasPermission.mockImplementation(
+      (_module: string, action: string) =>
+        action === "create" || action === "read",
+    );
+    renderStamping({ consultPacResult: consultResult() });
+
+    expect(
+      screen.queryByRole("button", { name: retryLabel }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sin can_retry_stamp no se ofrece", () => {
+    renderStamping({
+      consultPacResult: consultResult({ canRetryStamp: false }),
+    });
+
+    expect(
+      screen.queryByRole("button", { name: retryLabel }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(["stamped", "released_to_draft", null] as const)(
+    "con outcome %s no se ofrece",
+    (outcome) => {
+      renderStamping({ consultPacResult: consultResult({ outcome }) });
+
+      expect(
+        screen.queryByRole("button", { name: retryLabel }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("sin consulta previa no se ofrece", () => {
+    renderStamping({ consultPacResult: null });
+
+    expect(
+      screen.queryByRole("button", { name: retryLabel }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("no hay «Timbrar» normal en una factura colgada, aunque se ofrezca el reintento", () => {
+    renderStamping({ consultPacResult: consultResult() });
+
+    expect(
+      screen.queryByRole("button", { name: actionsCopy.stamp }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("una consulta de otra factura no habilita el reintento", () => {
+    renderStamping({
+      consultPacResult: consultResult({
+        invoice: buildInvoice({ id: "otra", status: "stamping" }),
+      }),
+    });
+
+    expect(
+      screen.queryByRole("button", { name: retryLabel }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("se bloquea mientras el timbrado está en curso", () => {
+    fiscalSheetsMock.isStampBusy = true;
+    renderStamping({ consultPacResult: consultResult() });
+
+    expect(
+      screen.getByRole("button", { name: retryLabel }),
+    ).toBeDisabled();
+  });
+
+  it("no se ofrece si la factura ya no está colgada", () => {
+    renderStamping({
+      consultPacResult: consultResult(),
+      invoice: { status: "draft" },
+    });
+
+    expect(
+      screen.queryByRole("button", { name: retryLabel }),
+    ).not.toBeInTheDocument();
   });
 });
 

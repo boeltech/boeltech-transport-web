@@ -600,10 +600,18 @@ export function AttentionRowActions({
   onViewPayments,
   canResumeCancel,
   busy = false,
+  offerRetryStamp = false,
+  onRetryStamp,
 }: {
   invoice: FinanceInvoiceListItem;
   onCorrect: (id: string) => void;
   onConsultPac: (id: string) => void;
+  /**
+   * M2-0 — la página ya decidió (consulta del PAC + `invoices.execute`) que esta
+   * fila puede «Reintentar timbrado».
+   */
+  offerRetryStamp?: boolean;
+  onRetryStamp?: (id: string) => void;
   onResumeCancel: (id: string) => void;
   onSubstitutePpd: (id: string) => void;
   onSubstitute: (id: string) => void;
@@ -628,14 +636,26 @@ export function AttentionRowActions({
   }
   if (reason === "stamp_no_response") {
     return (
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={busy}
-        onClick={() => onConsultPac(invoice.id)}
-      >
-        {copy.attention.consultPac}
-      </Button>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => onConsultPac(invoice.id)}
+        >
+          {copy.attention.consultPac}
+        </Button>
+        {offerRetryStamp && onRetryStamp ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => onRetryStamp(invoice.id)}
+          >
+            {copy.attention.retryStamp}
+          </Button>
+        ) : null}
+      </div>
     );
   }
   if (reason === "substitution_cancel_pending") {

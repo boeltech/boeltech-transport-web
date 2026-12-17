@@ -32,6 +32,7 @@ import { StampingReadinessAlert } from "@features/finance/presentation/component
 import {
   getInvoiceDisplayAmounts,
   parseInvoiceBillingScope,
+  resolveConsultPacFeedback,
   type Invoice,
 } from "@features/invoicing/domain";
 import { useTrip } from "@features/trips/application";
@@ -61,6 +62,7 @@ import {
   type InvoiceWhatNextAction,
   type InvoiceWhatNextSendRecipients,
 } from "../helpers/resolveInvoiceWhatNext";
+import { describeConsultPacFeedback } from "../helpers/describeConsultPacFeedback";
 import { satStatusToastDescription } from "../helpers/satStatusToast";
 import {
   portalPaymentStatusBadgeVariant,
@@ -334,12 +336,25 @@ export function InvoiceDetailPage() {
     linkedTripIdForFiscal,
   ]);
 
-  const { mutate: consultPac, isPending: consultingPac } = useConsultPac({
+  const {
+    mutate: consultPac,
+    isPending: consultingPac,
+    data: consultPacResult,
+  } = useConsultPac({
     onSuccess: (result) => {
+      const message = describeConsultPacFeedback(
+        resolveConsultPacFeedback(result),
+      );
+      if (message) {
+        toast({
+          variant: message.variant,
+          title: message.title,
+          description: message.description,
+        });
+        return;
+      }
       toast({
-        title: result.recovered
-          ? "Timbre recuperado"
-          : copy.whatNext.consultPacCta,
+        title: copy.whatNext.consultPacCta,
         description: result.pacMessage ?? undefined,
       });
     },
@@ -537,6 +552,10 @@ export function InvoiceDetailPage() {
         canResolveStampingBlock: role === ROLES.ADMIN,
         sendRecipients: sendRecipientsForWhatNext,
         canEditClient,
+        consultPac:
+          consultPacResult?.invoice.id === invoice.id
+            ? resolveConsultPacFeedback(consultPacResult)
+            : null,
       });
 
   /** D3 — al abrir la ficha, regreso a esta factura por las migas. */
@@ -800,6 +819,7 @@ export function InvoiceDetailPage() {
             substitutePueToPpd={Boolean(whatNext?.substitutePueToPpd)}
             substituteFocus={substituteFocus}
             omitSubstituteFromHeader={whatNext?.action === "substitute"}
+            consultPacResult={consultPacResult}
           />
         ),
       }}

@@ -18,9 +18,11 @@ import {
   useUpdateInvoice,
 } from "@features/invoicing/application";
 import {
+  parseStampUnconfirmed,
   resolveGenericReceiverAdjustment,
   type InvoiceTripRef,
 } from "@features/invoicing/domain";
+import { describeStampUnconfirmed } from "@features/invoicing/presentation/helpers/describeConsultPacFeedback";
 import { createGetTripByIdUseCase } from "@features/trips/application";
 import {
   tripQueryKeys,
@@ -338,6 +340,18 @@ export function useTripFiscalSheets(options: UseTripFiscalSheetsOptions = {}) {
 
   const handleStampError = useCallback(
     (error: unknown, invoiceId?: string) => {
+      const unconfirmed = parseStampUnconfirmed(error);
+      if (unconfirmed) {
+        const feedback = describeStampUnconfirmed(unconfirmed);
+        setStampPageError(null);
+        toast({
+          variant: feedback.variant,
+          title: feedback.title,
+          description: feedback.description,
+        });
+        return;
+      }
+
       if (
         invoiceId &&
         isApiError(error) &&
@@ -543,6 +557,26 @@ export function useTripFiscalSheets(options: UseTripFiscalSheetsOptions = {}) {
     ],
   );
 
+  /**
+   * M2-0 «Reintentar timbrado»: la factura sigue colgada y la API reenvía el
+   * mismo XML guardado; no se vuelve a armar nada, así que no hay revisión previa.
+   */
+  const retryStamp = useCallback(
+    (invoiceId: string) => {
+      if (
+        shouldBlockConcurrentStampRequest({
+          preparing: preparingStampRef.current,
+          stamping: isStamping,
+        })
+      ) {
+        return;
+      }
+      setStampPageError(null);
+      stamp(invoiceId);
+    },
+    [isStamping, stamp],
+  );
+
   const closeGenericReceiverDialog = useCallback(() => {
     setGenericReceiverDialog(null);
     setGenericReceiverError(null);
@@ -702,6 +736,7 @@ export function useTripFiscalSheets(options: UseTripFiscalSheetsOptions = {}) {
     isStamping,
     isStampBusy,
     requestStamp,
+    retryStamp,
     openFixSheet,
     handleStampError,
     shouldShowFiscalWarningChipForStop: (stop: TripStop) =>

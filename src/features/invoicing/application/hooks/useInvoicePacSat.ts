@@ -15,6 +15,8 @@ import {
   type CancellationReceipt,
 } from "@features/invoicing/domain";
 import { financeQueryKeys } from "@features/finance/domain";
+import { tripQueryKeys } from "@features/trips/application/tripsQueryKeys";
+import { invalidateInvoiceTripSurface } from "./useInvoices";
 
 async function invalidateInvoiceDetail(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -41,6 +43,19 @@ export function useConsultPac(
         data.invoice,
       );
       await invalidateInvoiceDetail(queryClient, variables);
+      queryClient.invalidateQueries({
+        queryKey: invoiceQueryKeys.dispatchDocuments(),
+      });
+      // Recuperar el timbre o volver a borrador cambia la factura del viaje:
+      // sin viajes ligados conocidos se invalida todo `trips`.
+      const tripIds = [
+        ...new Set(data.invoice.trips.map((trip) => trip.tripId).filter(Boolean)),
+      ];
+      if (tripIds.length > 0) {
+        await invalidateInvoiceTripSurface(queryClient, tripIds);
+      } else {
+        queryClient.invalidateQueries({ queryKey: tripQueryKeys.all });
+      }
       options?.onSuccess?.(data, variables, context, mutation);
     },
   });
