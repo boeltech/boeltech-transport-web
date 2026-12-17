@@ -26,6 +26,7 @@ import { InvoiceBillingScopeBanner } from "../components/InvoiceBillingScopeBann
 import { InvoiceCreateReadinessChecklist } from "../components/InvoiceCreateReadinessChecklist";
 import { StampingReadinessAlert } from "@features/finance/presentation/components/StampingReadinessAlert";
 import { InvoiceCreateStampRail } from "../components/InvoiceCreateStampRail";
+import { InvoiceFormActionBar } from "../components/InvoiceFormActionBar";
 import { InvoiceStampErrorPanel } from "../components/InvoiceStampErrorPanel";
 import {
   canShowInvoiceFromTripCta,
@@ -79,7 +80,6 @@ import {
 } from "@shared/ui/form";
 import { InvoiceNotesFormFields } from "../components/InvoiceNotesFormFields";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
-import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useToast, useUnsavedChangesGuard } from "@shared/hooks";
 import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
 import {
@@ -949,26 +949,23 @@ export function CreateInvoicePage() {
     navigate(shellBackHref);
   };
 
+  const notifyStampBlocked = () => {
+    toast({
+      variant: "destructive",
+      title: copy.createReadiness.blockedTitle,
+      description: stampingBlocked
+        ? copy.createReadiness.blockedBody
+        : copy.checklist.cartaPorteStampDisabled,
+    });
+  };
+
   const onSubmit = (values: InvoiceFormValues) => {
     setApiErrorMessages([]);
     const intent = submitIntentRef.current;
     const wantStamp = intent === "stamp";
 
-    if (wantStamp && stampingBlocked) {
-      toast({
-        variant: "destructive",
-        title: copy.createReadiness.blockedTitle,
-        description: copy.createReadiness.blockedBody,
-      });
-      return;
-    }
-
-    if (wantStamp && cartaPorteBlocksStamp) {
-      toast({
-        variant: "destructive",
-        title: copy.createReadiness.blockedTitle,
-        description: copy.checklist.cartaPorteStampDisabled,
-      });
+    if (wantStamp && (stampingBlocked || cartaPorteBlocksStamp)) {
+      notifyStampBlocked();
       return;
     }
 
@@ -1775,87 +1772,30 @@ export function CreateInvoicePage() {
             />
           ) : null}
 
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-3">
-            {isEditMode ? (
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                {canDeleteDraft && editableInvoice ? (
-                  <button
-                    type="button"
-                    className="text-sm text-destructive underline-offset-4 hover:underline disabled:opacity-50"
-                    disabled={isBusy}
-                    onClick={() => setDeleteDialogOpen(true)}
-                  >
-                    {copy.edit.deleteDraft}
-                  </button>
-                ) : null}
-                {draftSavedLabel ? (
-                  <span className="text-xs text-muted-foreground">
-                    {draftSavedLabel}
-                  </span>
-                ) : null}
-              </div>
-            ) : (
-              <div className="min-w-0 space-y-0.5">
-                <p className="text-sm text-muted-foreground">
-                  {copy.amountsPanel.totalLabel}{" "}
-                  <span className="font-semibold tabular-nums text-foreground">
-                    {formatMxCurrency(total)}
-                  </span>
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {copy.create.submitHint(prefill?.serie ?? "")}
-                </p>
-              </div>
-            )}
-
-            <div className="flex flex-col gap-2 sm:ml-auto sm:flex-row sm:flex-wrap sm:items-center">
-              {isEditMode && formIsDirty ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={isBusy}
-                  onClick={handleDiscardChanges}
-                >
-                  {copy.edit.discardChanges}
-                </Button>
-              ) : !isEditMode ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={isBusy}
-                  onClick={handleCancelNavigate}
-                >
-                  {copy.label.cancel}
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isBusy}
-                onClick={() => requestSubmitWithIntent("draft")}
-              >
-                {draftButtonLabel}
-              </Button>
-              {canExecuteStamp ? (
-                <div className="flex flex-col items-stretch gap-1 sm:items-end">
-                  <Button
-                    type="button"
-                    disabled={
-                      isBusy || stampingBlocked || cartaPorteBlocksStamp
-                    }
-                    onClick={() => requestSubmitWithIntent("stamp")}
-                  >
-                    {stampButtonLabel}
-                  </Button>
-                  {cartaPorteBlocksStamp ? (
-                    <p className="text-xs text-muted-foreground">
-                      {copy.checklist.cartaPorteStampDisabled}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          </div>
+          <InvoiceFormActionBar
+            isEditMode={isEditMode}
+            total={total}
+            submitHint={copy.create.submitHint(prefill?.serie ?? "")}
+            isBusy={isBusy}
+            draftLabel={draftButtonLabel}
+            stampLabel={stampButtonLabel}
+            canExecuteStamp={canExecuteStamp}
+            stampingBlocked={stampingBlocked}
+            stampBlockedReason={
+              cartaPorteBlocksStamp
+                ? copy.checklist.cartaPorteStampDisabled
+                : null
+            }
+            formIsDirty={formIsDirty}
+            canDeleteDraft={Boolean(canDeleteDraft && editableInvoice)}
+            draftSavedLabel={draftSavedLabel}
+            onDeleteDraft={() => setDeleteDialogOpen(true)}
+            onDiscardChanges={handleDiscardChanges}
+            onCancel={handleCancelNavigate}
+            onDraft={() => requestSubmitWithIntent("draft")}
+            onStamp={() => requestSubmitWithIntent("stamp")}
+            onStampBlocked={notifyStampBlocked}
+          />
         </div>
       </form>
 
