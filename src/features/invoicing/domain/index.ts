@@ -113,6 +113,10 @@ export {
   type StampUnconfirmedInfo,
 } from "./consultPacDecision";
 export {
+  isSatRejectionStampError,
+  isStampTransportOrConnectionError,
+} from "./isStampTransportError";
+export {
   resolveGenericReceiverAdjustment,
   type GenericReceiverAdjustment,
   type GenericReceiverFieldChange,

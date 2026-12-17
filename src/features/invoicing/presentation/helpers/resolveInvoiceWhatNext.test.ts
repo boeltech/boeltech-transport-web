@@ -198,6 +198,30 @@ describe("resolveInvoiceWhatNext", () => {
     expect(next.body).toContain("Corrige el CP");
   });
 
+  it("M2-0 O-2: PAC_TRANSPORT_ERROR en borrador no es rechazo SAT → Timbrar", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({
+        status: "draft",
+        stampedAt: null,
+        cfdiUuid: null,
+        hasStampedXml: false,
+        lastStampError: {
+          code: "PAC_TRANSPORT_ERROR",
+          message: "No se pudo conectar con el PAC",
+          pacCode: null,
+          hint: null,
+          at: "2026-12-17T12:00:00.000Z",
+        },
+      }),
+    });
+    expect(next.kind).toBe("stamp");
+    expect(next.action).toBe("stamp");
+    expect(next.ctaLabel).toBe(invoicingCopy.detail.whatNext.stampCta);
+    expect(next.title).not.toMatch(/Corregir y timbrar/i);
+    expect(next.body).not.toMatch(/rechazo/i);
+  });
+
   it("uses consult_pac while stamping (X8)", () => {
     const next = resolveInvoiceWhatNext({
       ...staff,

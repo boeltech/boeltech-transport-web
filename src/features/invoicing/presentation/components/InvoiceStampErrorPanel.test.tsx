@@ -32,6 +32,23 @@ function supportBody(): HTMLElement {
   return body;
 }
 
+describe("InvoiceStampErrorPanel (M2-0 O-2 transport)", () => {
+  it("no renderiza panel SAT con PAC_TRANSPORT_ERROR", () => {
+    const { container } = render(
+      <InvoiceStampErrorPanel
+        error={stampError({
+          code: "PAC_TRANSPORT_ERROR",
+          message: "No se pudo conectar con el PAC",
+          hint: null,
+          pacCode: null,
+        })}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByText(copy.panelTitle)).not.toBeInTheDocument();
+  });
+});
+
 describe("InvoiceStampErrorPanel (T1/T2 no-submit CTAs)", () => {
   it("Corregir receptor: type=button y click no dispara submit del form", async () => {
     const user = userEvent.setup();

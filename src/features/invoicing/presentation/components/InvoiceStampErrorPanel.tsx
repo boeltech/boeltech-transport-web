@@ -4,10 +4,11 @@ import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 import { formatDateTime } from "@shared/utils/dateUtils";
-import type {
-  Invoice,
-  InvoiceLastStampError,
-  InvoiceStampAttempt,
+import {
+  isStampTransportOrConnectionError,
+  type Invoice,
+  type InvoiceLastStampError,
+  type InvoiceStampAttempt,
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
 
@@ -82,6 +83,11 @@ export function InvoiceStampErrorPanel({
   onCorrectReceptor,
   hideBanner = false,
 }: InvoiceStampErrorPanelProps) {
+  // M2-0 O-2: no pintar rechazo SAT por fallo de transporte/conexión.
+  if (isStampTransportOrConnectionError(error)) {
+    return null;
+  }
+
   const code = error.code ?? error.pacCode;
   const attempts = invoice?.stampAttempts ?? [];
   const totalAttempts = Math.max(attempts.length, 1);

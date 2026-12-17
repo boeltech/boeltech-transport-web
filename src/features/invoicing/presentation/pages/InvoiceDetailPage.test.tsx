@@ -1190,6 +1190,53 @@ describe("InvoiceDetailPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("M2-0 O-2: borrador con PAC_TRANSPORT_ERROR no muestra rechazo SAT; sí Timbrar", () => {
+    mockHasPermission.mockImplementation(
+      (resource?: string, action?: string) =>
+        (resource === "invoices" && action === "execute") ||
+        (resource === "finance" && action === "read"),
+    );
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        status: "draft",
+        stampedAt: null,
+        cfdiUuid: null,
+        hasStampedXml: false,
+        lastStampError: {
+          code: "PAC_TRANSPORT_ERROR",
+          message: "No se pudo conectar con el PAC",
+          pacCode: null,
+          hint: null,
+          at: "2026-12-17T12:00:00.000Z",
+        },
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+
+    renderPage();
+
+    expect(
+      screen.queryByText(invoicingCopy.detail.stampError.panelTitle),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(invoicingCopy.detail.stampError.notStampedChip),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(invoicingCopy.detail.whatNext.stampErrorCta),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(invoicingCopy.detail.whatNext.stampTitle),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: invoicingCopy.detail.whatNext.stampCta,
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("R5: Historial muestra timeline con fuente", async () => {
     const user = userEvent.setup();
     useInvoiceMock.mockReturnValue({

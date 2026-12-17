@@ -18,6 +18,7 @@ import type {
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import { describeConsultPacFeedback } from "./describeConsultPacFeedback";
+import { isSatRejectionStampError } from "../../domain/isStampTransportError";
 import { isStampsBagLow } from "../../domain/stampingReadiness";
 import {
   canOfferResendFromPending,
@@ -215,11 +216,11 @@ export function resolveInvoiceWhatNext(
   const isClientFacingBlocked =
     !input.canAdminManagerFiscal && !input.canExecute;
 
-  // 1a — rechazo de timbrado
+  // 1a — rechazo de timbrado (SAT/PAC de validación).
+  // M2-0 O-2: errores de transporte/conexión no son rechazo; caen a «Timbrar».
   if (
     invoice.status === "draft" &&
-    invoice.lastStampError &&
-    (invoice.lastStampError.message || invoice.lastStampError.code)
+    isSatRejectionStampError(invoice.lastStampError)
   ) {
     const err = invoice.lastStampError;
     const code = err.code ?? err.pacCode ?? "";

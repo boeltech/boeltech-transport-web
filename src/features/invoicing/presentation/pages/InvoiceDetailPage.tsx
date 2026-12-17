@@ -31,6 +31,7 @@ import {
 import { StampingReadinessAlert } from "@features/finance/presentation/components/StampingReadinessAlert";
 import {
   getInvoiceDisplayAmounts,
+  isSatRejectionStampError,
   parseInvoiceBillingScope,
   resolveConsultPacFeedback,
   type Invoice,
@@ -748,10 +749,10 @@ export function InvoiceDetailPage() {
             ) : (
               <InvoiceStatusBadge status={invoice.status} showIcon size="sm" />
             )}
-            {/* Q-12: chip «No se timbró» cuando hay rechazo SAT en borrador. */}
+            {/* Q-12: chip «No se timbró» solo con rechazo SAT (no transporte/conexión). */}
             {!isClientPortal &&
             invoice.status === "draft" &&
-            invoice.lastStampError ? (
+            isSatRejectionStampError(invoice.lastStampError) ? (
               <Badge
                 variant="destructive"
                 tone="soft"
@@ -843,7 +844,8 @@ export function InvoiceDetailPage() {
             label: copy.tabs.summary,
             content: (
               <section className="space-y-4" aria-label={copy.section.billed}>
-                {invoice.lastStampError && invoice.status === "draft" ? (
+                {invoice.status === "draft" &&
+                isSatRejectionStampError(invoice.lastStampError) ? (
                   <InvoiceStampErrorPanel
                     error={invoice.lastStampError}
                     invoice={invoice}
