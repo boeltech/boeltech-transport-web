@@ -11,6 +11,7 @@ import {
   useTripChange,
 } from "@features/trips/application";
 import {
+  TripStatus,
   isTripChangeBlockedError,
   isTripChangeEngineOn,
   shouldFlagFiscalAttentionAfterTripMutation,
@@ -303,7 +304,23 @@ export function TripDetailRouteTab({
     replaceStops.isPending,
     replanStops.isPending,
   ]);
-  const showMidTripReplan = canReplanPendingStops && !canEditStructural;
+  const routeReplanControl = resolveTripChangeControl(
+    engineOn ? trip.changePolicy : null,
+    "route_replan",
+  );
+  const routeReplanBlockedVisible =
+    engineOn &&
+    routeReplanControl.visible &&
+    routeReplanControl.outcome === "blocked";
+  /**
+   * En Ruta el pending-only no puede caer cuando el replan queda blocked
+   * (timbrando): `canReplanPendingStops` pasa a false y, si se suelta el
+   * modo, las paradas ya operadas muestran «Editar parada».
+   */
+  const showMidTripReplan =
+    !canEditStructural &&
+    (canReplanPendingStops ||
+      (tripStatus === TripStatus.IN_PROGRESS && routeReplanBlockedVisible));
   const canMutateRoute = canEditStructural || showMidTripReplan;
   /** D-5: blocked visible (p.ej. INVOICE_STAMPING) — chrome sí, mutación no. */
   const applicableRouteControl = resolveTripChangeControl(

@@ -2235,6 +2235,127 @@ describe("TripDetailRouteTab", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("M17: En Ruta + parada operada + INVOICE_STAMPING conserva pending-only y no muestra Editar parada en la operada", async () => {
+    const user = userEvent.setup();
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    const stampingTrip = {
+      ...trip,
+      status: TripStatus.IN_PROGRESS,
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "stamping",
+          stampingState: "in_progress",
+        },
+        types: {
+          route_replace: {
+            ...blocked,
+            reasonCode: "TRIP_STATUS_NOT_ALLOWED",
+          },
+          route_replan: blocked,
+          schedule: blocked,
+          fleet: blocked,
+          rate: blocked,
+          cargo: blocked,
+          route_type: blocked,
+        },
+      },
+    } as Trip;
+
+    const origin = tripStop({
+      id: "stop-origin",
+      status: "completed",
+      actualDeparture: new Date("2026-05-01T10:00:00.000Z"),
+    });
+    const dest = tripStop({
+      id: "stop-2",
+      sequenceOrder: 2,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+    });
+
+    renderTab(
+      <TripDetailRouteTab
+        trip={stampingTrip}
+        tripStatus={TripStatus.IN_PROGRESS}
+        orderedStops={[origin, dest]}
+        progress={0}
+        canEditStructural={false}
+        canReplanPendingStops={false}
+      />,
+    );
+
+    expect(
+      screen.getByTestId("trip-change-stamping-banner"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(copy.label.lockedOperated)).toBeInTheDocument();
+
+    const originMarker = screen.getByRole("button", {
+      name: /Origen\. Bodega Alpha/,
+    });
+    expect(originMarker).toHaveAccessibleName(/Bloqueada/);
+    await user.click(originMarker);
+
+    const editStops = screen.getAllByRole("button", {
+      name: copy.action.editStop,
+    });
+    expect(editStops).toHaveLength(1);
+    expect(editStops[0]).toBeDisabled();
+    await user.click(editStops[0]!);
+    expect(screen.queryByTestId("stop-form-sheet")).not.toBeInTheDocument();
+
+    const addWaypoint = screen.getByRole("button", {
+      name: copy.action.addWaypoint,
+    });
+    expect(addWaypoint).toBeDisabled();
+    await user.click(addWaypoint);
+    expect(screen.queryByTestId("stop-form-sheet")).not.toBeInTheDocument();
+    expect(mocks.replaceMutateAsync).not.toHaveBeenCalled();
+    expect(mocks.replanMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("M17: En Ruta sin motor conserva pending-only y el lock de la parada operada", () => {
+    const origin = tripStop({
+      id: "stop-origin",
+      status: "completed",
+      actualDeparture: new Date("2026-05-01T10:00:00.000Z"),
+    });
+    const dest = tripStop({
+      id: "stop-2",
+      sequenceOrder: 2,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+    });
+
+    renderTab(
+      <TripDetailRouteTab
+        trip={{ ...trip, status: TripStatus.IN_PROGRESS }}
+        tripStatus={TripStatus.IN_PROGRESS}
+        orderedStops={[origin, dest]}
+        progress={0}
+        canEditStructural={false}
+        canReplanPendingStops
+      />,
+    );
+
+    expect(screen.getByText(copy.label.lockedOperated)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Origen\. Bodega Alpha/ }),
+    ).toHaveAccessibleName(/Bloqueada/);
+    const editStops = screen.getAllByRole("button", {
+      name: copy.action.editStop,
+    });
+    expect(editStops).toHaveLength(1);
+    expect(editStops[0]).toBeEnabled();
+  });
+
   it("F-3: Completado + CORRECTION_TYPE_RESERVED deja las acciones de ruta deshabilitadas y muestra la frase", () => {
     const reserved = {
       mode: "operational",

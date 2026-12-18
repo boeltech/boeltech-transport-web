@@ -137,7 +137,7 @@ describe("TripDetailCargoMasterDetail — delete RBAC (F3)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("E-2: cargoActionsBlockedVisible muestra Agregar/Editar/Quitar deshabilitados", () => {
+  it("E-2 solo alta: cargoActionsBlockedVisible deja Agregar deshabilitado y no pinta Editar ni Quitar", () => {
     render(
       <TripDetailCargoMasterDetail
         cargos={[cargo]}
@@ -146,6 +146,33 @@ describe("TripDetailCargoMasterDetail — delete RBAC (F3)", () => {
         canDeleteCargo={false}
         canAppendCargo={false}
         cargoActionsBlockedVisible
+        onAddCargo={vi.fn()}
+        onEditCargo={vi.fn()}
+        onRemoveCargo={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: copy.action.addCargo }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: copy.action.editCargo }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: copy.action.removeCargo }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("E-2 superficie estructural: Agregar/Editar/Quitar deshabilitados", () => {
+    render(
+      <TripDetailCargoMasterDetail
+        cargos={[cargo]}
+        orderedStops={orderedStops}
+        canEditStructural={false}
+        canDeleteCargo
+        canAppendCargo={false}
+        cargoActionsBlockedVisible
+        cargoStructuralActionsBlockedVisible
         onAddCargo={vi.fn()}
         onEditCargo={vi.fn()}
         onRemoveCargo={vi.fn()}

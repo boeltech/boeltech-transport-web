@@ -11,6 +11,7 @@ import {
 } from "@features/trips/domain";
 import { tripDetailCopy } from "../../copy";
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
+import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
 import type { TripCargoFormValues } from "../../pages/create/components/validation";
 import { TripDetailCargoTab } from "./TripDetailCargoTab";
@@ -1330,6 +1331,113 @@ describe("TripDetailCargoTab", () => {
     expect(
       screen.getByRole("button", { name: copy.action.removeCargo }),
     ).toBeDisabled();
+  });
+
+  it("M17: En Ruta + INVOICE_STAMPING deja Agregar carga deshabilitado y no inventa Corregir carga ni Quitar", async () => {
+    const user = userEvent.setup();
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.IN_PROGRESS}
+          trip={
+            {
+              id: "trip-1",
+              changePolicy: {
+                invoice: {
+                  id: "inv-1",
+                  folio: "A-1",
+                  state: "stamping",
+                  stampingState: "in_progress",
+                },
+                types: {
+                  cargo: blocked,
+                  fleet: blocked,
+                  schedule: blocked,
+                  route_type: blocked,
+                  rate: blocked,
+                  route_replace: {
+                    ...blocked,
+                    reasonCode: "TRIP_STATUS_NOT_ALLOWED",
+                  },
+                  route_replan: blocked,
+                },
+              },
+              updatedAt: new Date("2026-05-28T07:00:00.000Z"),
+            } as Trip
+          }
+          cargos={[sampleCargo]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          canAppendCargo={false}
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByTestId("trip-change-stamping-banner"),
+    ).toBeInTheDocument();
+    const add = screen.getByRole("button", { name: copy.action.addCargo });
+    expect(add).toBeDisabled();
+    await user.click(add);
+    expect(screen.queryByTestId("cargo-movement-sheet")).not.toBeInTheDocument();
+    expect(mutateAddAsync).not.toHaveBeenCalled();
+    expect(mutateUpdateAsync).not.toHaveBeenCalled();
+    expect(mutateDelete).not.toHaveBeenCalled();
+
+    expect(
+      screen.queryByRole("button", { name: tripChangeCopy.control.correctCargo }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: tripChangeCopy.control.removeCargo }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: copy.action.editCargo }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("M17: En Ruta sin motor sigue en solo alta, sin Corregir carga ni Quitar", () => {
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.IN_PROGRESS}
+          cargos={[sampleCargo]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          canAppendCargo
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    const addButtons = screen.getAllByRole("button", {
+      name: copy.action.addCargo,
+    });
+    expect(addButtons.length).toBeGreaterThan(0);
+    for (const add of addButtons) {
+      expect(add).toBeEnabled();
+    }
+    expect(
+      screen.queryByRole("button", { name: tripChangeCopy.control.correctCargo }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: tripChangeCopy.control.removeCargo }),
+    ).not.toBeInTheDocument();
   });
 
   it("E-2 mutación: sin motor y canAppendCargo false oculta Agregar carga", () => {

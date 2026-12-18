@@ -18,6 +18,7 @@ import {
   CargoStatus,
   StopType,
   TripStatus,
+  canEditTrip,
   isTripChangeBlockedError,
   isTripChangeEngineOn,
   type CfdiEmissionIntent,
@@ -233,8 +234,8 @@ export function TripDetailCargoTab({
       expectedUpdatedAtRef.current = trip.updatedAt.toISOString();
     }
   }, [trip?.updatedAt, changeFlow.dialog.open, deleteCargo.isPending]);
-  const canDeleteCargo =
-    canEditStructural && hasPermission("trips", "delete");
+  const canDeleteCargoByPermission = hasPermission("trips", "delete");
+  const canDeleteCargo = canEditStructural && canDeleteCargoByPermission;
   const isInProgress = tripStatus === TripStatus.IN_PROGRESS;
   const resolveCanDeleteCargoItem = (cargo: TripCargo) =>
     canDeleteTripCargo(tripStatus, {
@@ -320,6 +321,10 @@ export function TripDetailCargoTab({
     "cargo",
     canMutateCargo,
   );
+  /** Superficie estructural (Reserva/Programado o corrección post-cierre), no el alta En Ruta. */
+  const cargoStructuralSurface = canEditTrip(tripStatus) || canPostCloseApply;
+  const cargoStructuralActionsBlockedVisible =
+    cargoChrome.blockedVisible && cargoStructuralSurface;
 
   useEffect(() => {
     onEditingChange?.(sheetOpen || fiscalSheetOpen);
@@ -1055,7 +1060,13 @@ export function TripDetailCargoTab({
           orderedStops={orderedStops}
           tripStatus={tripStatus}
           canEditStructural={canEditStructural || canPostCloseApply}
-          canDeleteCargo={isCompleted ? false : canDeleteCargo}
+          canDeleteCargo={
+            isCompleted
+              ? false
+              : canDeleteCargo ||
+                (cargoStructuralActionsBlockedVisible &&
+                  canDeleteCargoByPermission)
+          }
           canDeleteCargoItem={resolveCanDeleteCargoItem}
           deleteBlockedReason={tripChangeCopy.blocked.cargoPickedUp}
           removeCargoLabel={removeLabel}
@@ -1064,6 +1075,9 @@ export function TripDetailCargoTab({
             canEditStructural || canAppendCargo || canPostCloseApply
           }
           cargoActionsBlockedVisible={cargoChrome.blockedVisible}
+          cargoStructuralActionsBlockedVisible={
+            cargoStructuralActionsBlockedVisible
+          }
           showAppendOnlyBanner={
             !isCompleted && canAppendCargo && !canEditStructural
           }

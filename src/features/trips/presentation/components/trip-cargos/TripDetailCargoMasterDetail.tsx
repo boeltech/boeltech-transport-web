@@ -88,10 +88,15 @@ export type TripDetailCargoMasterDetailProps = {
   /** ADR-0093 — CTA agregar carga mid-trip. */
   canAppendCargo?: boolean;
   /**
-   * E-2 — cargo blocked visible (timbrando): Agregar / Editar / Quitar
-   * se pintan deshabilitados; el clic no muta.
+   * E-2 — cargo blocked visible (timbrando): Agregar se conserva
+   * deshabilitado; el clic no muta. No enciende Editar ni Quitar.
    */
   cargoActionsBlockedVisible?: boolean;
+  /**
+   * E-2 — Editar / Quitar pertenecen a la superficie estructural.
+   * El bloqueo los conserva deshabilitados. En En Ruta (solo alta) queda false.
+   */
+  cargoStructuralActionsBlockedVisible?: boolean;
   /** Mid-trip: solo append (sin editar/eliminar estructurales). */
   showAppendOnlyBanner?: boolean;
   /** Q6: append con CFDI de flete vigente → aviso Atención fiscal. */
@@ -324,7 +329,7 @@ function CargoReadPanel({
   const notesText =
     cargo.specialInstructions?.trim() || cargo.notes?.trim() || null;
   const showEdit = canEditStructural || showBlockedActions;
-  const showDelete = canDeleteCargo || showBlockedActions;
+  const showDelete = canDeleteCargo;
   const showActions = showEdit || showDelete;
 
   return (
@@ -547,6 +552,7 @@ export function TripDetailCargoMasterDetail({
   confirmRemoveExternally = false,
   canAppendCargo = false,
   cargoActionsBlockedVisible = false,
+  cargoStructuralActionsBlockedVisible = false,
   showAppendOnlyBanner = false,
   appendMarksFiscalAttention = false,
   editCargoLabel = copy.action.editCargo,
@@ -684,7 +690,7 @@ export function TripDetailCargoMasterDetail({
         removeCargoLabel={removeCargoLabel}
         editCargoLabel={editCargoLabel}
         actionsDisabled={cargoActionsBlockedVisible}
-        showBlockedActions={cargoActionsBlockedVisible}
+        showBlockedActions={cargoStructuralActionsBlockedVisible}
         onEdit={() => {
           if (cargoActionsBlockedVisible) return;
           setSelectedId((prev) => prev ?? resolvedViewId);
@@ -960,7 +966,7 @@ export function TripDetailCargoMasterDetail({
                 removeCargoLabel={removeCargoLabel}
                 editCargoLabel={editCargoLabel}
                 actionsDisabled={cargoActionsBlockedVisible}
-                showBlockedActions={cargoActionsBlockedVisible}
+                showBlockedActions={cargoStructuralActionsBlockedVisible}
                 onEdit={() => {
                   if (cargoActionsBlockedVisible) return;
                   onEditCargo(selectedCargo.id);
