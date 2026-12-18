@@ -1,7 +1,8 @@
-import type {
-  TripChangeOutcome,
-  TripChangePolicy,
-  TripChangePolicyTypeKey,
+import {
+  isTripChangeEngineOn,
+  type TripChangeOutcome,
+  type TripChangePolicy,
+  type TripChangePolicyTypeKey,
 } from "@features/trips/domain";
 import { tripChangeCopy } from "../copy/tripChangeCopy";
 
@@ -107,5 +108,36 @@ export function resolveTripChangeControl(
     reasonCode: view.reasonCode,
     action: view.action,
     blockedMessage: blockedMessageFor(type, view.reasonCode),
+  };
+}
+
+export type TripChangeControlChrome = {
+  /** El control se pinta (puede mutar o blocked visible). */
+  show: boolean;
+  /** No puede mutar. */
+  disabled: boolean;
+  /** Motor on + visible + outcome blocked (p. ej. INVOICE_STAMPING). */
+  blockedVisible: boolean;
+};
+
+/**
+ * Chrome de un control: `show = canMutar || blockedVisible`.
+ * `canMutate` sigue siendo «puede mutar»; no se pone true en blocked.
+ * FORBIDDEN permanece oculto (`resolveTripChangeControl.visible === false`).
+ */
+export function resolveTripChangeControlChrome(
+  changePolicy: TripChangePolicy | null | undefined,
+  type: TripChangePolicyTypeKey,
+  canMutate: boolean,
+): TripChangeControlChrome {
+  const control = resolveTripChangeControl(changePolicy, type);
+  const blockedVisible =
+    isTripChangeEngineOn(changePolicy) &&
+    control.visible &&
+    control.outcome === "blocked";
+  return {
+    show: canMutate || blockedVisible,
+    disabled: !canMutate,
+    blockedVisible,
   };
 }

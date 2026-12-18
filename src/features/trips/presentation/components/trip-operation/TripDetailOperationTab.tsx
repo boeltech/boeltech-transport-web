@@ -4,6 +4,8 @@ import { ArrowRight, ExternalLink, Truck } from "lucide-react";
 
 import type { Trip, TripStatusHistory } from "@features/trips/domain";
 import { TripStatus } from "@features/trips/domain";
+import { TripChangeControlBanner } from "../trip-change";
+import { resolveTripChangeControlChrome } from "../../pages/resolveTripChangeControl";
 import { useTripExpenses } from "@features/trips/application";
 import { useDrivers } from "@features/drivers/application";
 import { useBranch } from "@features/branches/application";
@@ -106,11 +108,13 @@ function ClientContractCard({
   trip,
   showClientLink,
   canEditRouteType,
+  allowRouteTypeBlockedChrome,
   originBranchName,
 }: {
   trip: Trip;
   showClientLink: boolean;
   canEditRouteType: boolean;
+  allowRouteTypeBlockedChrome: boolean;
   originBranchName: string | null;
 }) {
   const { id: tripId, client } = trip;
@@ -154,6 +158,7 @@ function ClientContractCard({
           trip={trip}
           readOnly={!canEditRouteType}
           presentation="row"
+          allowBlockedChrome={allowRouteTypeBlockedChrome}
         />
         <KvRow label={copy.label.originBranch}>
           {originBranchName ?? copy.state.noOriginBranch}
@@ -199,8 +204,32 @@ export function TripDetailOperationTab({
       : canEditStructural;
   const canEditSchedule =
     scheduleAllowed && !isCancelled && !isClientPortalView;
-  const canShowReassign =
+  const canMutateFleet =
     canReassignFleet && !isCancelled && !isClientPortalView;
+  const surfaceHidesChangeChrome = isCancelled || isClientPortalView;
+  const fleetChrome = surfaceHidesChangeChrome
+    ? {
+        show: canMutateFleet,
+        disabled: !canMutateFleet,
+        blockedVisible: false,
+      }
+    : resolveTripChangeControlChrome(
+        trip.changePolicy,
+        "fleet",
+        canMutateFleet,
+      );
+  const scheduleChrome = surfaceHidesChangeChrome
+    ? {
+        show: canEditSchedule && showMileage,
+        disabled: !(canEditSchedule && showMileage),
+        blockedVisible: false,
+      }
+    : resolveTripChangeControlChrome(
+        trip.changePolicy,
+        "schedule",
+        canEditSchedule && showMileage,
+      );
+  const canShowReassign = fleetChrome.show;
 
   const handleFleetAssignmentSheetOpenChange = (open: boolean) => {
     setIsFleetAssignmentSheetOpen(open);
@@ -255,6 +284,7 @@ export function TripDetailOperationTab({
 
   const mainColumn = (
     <div className="space-y-6 min-w-0">
+      {!isClientPortalView ? <TripChangeControlBanner trip={trip} /> : null}
       {!isClientPortalView ? (
         <Card data-testid="trip-operation-fleet-card">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
@@ -271,7 +301,11 @@ export function TripDetailOperationTab({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => setIsFleetAssignmentSheetOpen(true)}
+                disabled={fleetChrome.disabled}
+                onClick={() => {
+                  if (fleetChrome.disabled) return;
+                  setIsFleetAssignmentSheetOpen(true);
+                }}
                 className="shrink-0 gap-1.5"
               >
                 <Truck className="h-3.5 w-3.5" />
@@ -413,6 +447,7 @@ export function TripDetailOperationTab({
       <TripResumenScheduleCard
         trip={trip}
         canEdit={canEditSchedule && showMileage}
+        editBlockedVisible={scheduleChrome.blockedVisible}
       />
 
       <ClientContractCard
@@ -421,6 +456,7 @@ export function TripDetailOperationTab({
         canEditRouteType={
           canEditRouteType && !isClientPortalView && !isCancelled
         }
+        allowRouteTypeBlockedChrome={!isClientPortalView && !isCancelled}
         originBranchName={originBranchName}
       />
 
@@ -477,7 +513,7 @@ export function TripDetailOperationTab({
       {mainColumn}
       {railColumn}
 
-      {!isClientPortalView && canShowReassign && isFleetSheetOpen ? (
+      {!isClientPortalView && canMutateFleet && isFleetSheetOpen ? (
         <TripFleetAssignmentSheet
           trip={trip}
           open={isFleetSheetOpen}

@@ -53,16 +53,20 @@ const COLUMNS: EntityListColumnDef<ScheduleComparisonRow>[] = [
 export interface TripResumenScheduleCardProps {
   trip: Trip;
   canEdit: boolean;
+  /** E-2: blocked visible — botón visible deshabilitado; no entra a edición. */
+  editBlockedVisible?: boolean;
 }
 
 export function TripResumenScheduleCard({
   trip,
   canEdit,
+  editBlockedVisible = false,
 }: TripResumenScheduleCardProps) {
   const [editing, setEditing] = useState(false);
   const rows = buildScheduleComparisonRows(trip);
   const footer = buildScheduleFooterText(trip);
   const showEditor = canEdit && editing;
+  const showEditChrome = (canEdit || editBlockedVisible) && !editing;
 
   return (
     <Card data-testid="trip-operation-schedule-card">
@@ -71,13 +75,17 @@ export function TripResumenScheduleCard({
           <CardTitle className="text-base">{copy.section.schedule}</CardTitle>
           <CardDescription>{copy.hint.schedule}</CardDescription>
         </div>
-        {canEdit && !editing ? (
+        {showEditChrome ? (
           <Button
             type="button"
             size="sm"
             variant="outline"
             className="shrink-0"
-            onClick={() => setEditing(true)}
+            disabled={!canEdit}
+            onClick={() => {
+              if (!canEdit) return;
+              setEditing(true);
+            }}
           >
             {copy.action.editSchedule}
           </Button>

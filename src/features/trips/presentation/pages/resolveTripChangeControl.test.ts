@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { TripChangePolicy } from "@features/trips/domain";
-import { resolveTripChangeControl } from "./resolveTripChangeControl";
+import {
+  resolveTripChangeControl,
+  resolveTripChangeControlChrome,
+} from "./resolveTripChangeControl";
 
 function policyFor(
   outcome: "allowed" | "defer" | "blocked",
@@ -59,3 +62,42 @@ describe("resolveTripChangeControl", () => {
     expect(control.outcome).toBe("allowed");
   });
 });
+
+describe("resolveTripChangeControlChrome", () => {
+  it("motor off: show ≡ canMutate", () => {
+    expect(resolveTripChangeControlChrome(null, "fleet", true)).toEqual({
+      show: true,
+      disabled: false,
+      blockedVisible: false,
+    });
+    expect(resolveTripChangeControlChrome(null, "fleet", false)).toEqual({
+      show: false,
+      disabled: true,
+      blockedVisible: false,
+    });
+  });
+
+  it("blocked visible: show aunque canMutate sea false", () => {
+    const chrome = resolveTripChangeControlChrome(
+      policyFor("blocked", "INVOICE_STAMPING"),
+      "fleet",
+      false,
+    );
+    expect(chrome).toEqual({
+      show: true,
+      disabled: true,
+      blockedVisible: true,
+    });
+  });
+
+  it("FORBIDDEN: no show", () => {
+    const chrome = resolveTripChangeControlChrome(
+      policyFor("blocked", "FORBIDDEN"),
+      "fleet",
+      false,
+    );
+    expect(chrome.show).toBe(false);
+    expect(chrome.blockedVisible).toBe(false);
+  });
+});
+

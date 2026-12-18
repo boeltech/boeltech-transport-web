@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 
 import {
   TripStatus,
+  type Trip,
   type TripCargo,
   type TripStop,
 } from "@features/trips/domain";
@@ -133,7 +134,14 @@ vi.mock("@features/trips/application", () => ({
 
 vi.mock("../trip-change", () => ({
   TripChangeConfirmDialog: () => null,
-  TripChangeControlBanner: () => null,
+  TripChangeControlBanner: ({
+    trip: bannerTrip,
+  }: {
+    trip?: { changePolicy?: { invoice?: { state?: string } } | null };
+  }) =>
+    bannerTrip?.changePolicy?.invoice?.state === "stamping" ? (
+      <div data-testid="trip-change-stamping-banner">Factura en proceso</div>
+    ) : null,
 }));
 
 vi.mock("../trip-fiscal/CargoFiscalCorrectionSheet", () => ({
@@ -1254,6 +1262,96 @@ describe("TripDetailCargoTab", () => {
       screen.queryByRole("button", {
         name: tripFiscalCopy.postClose.emptyCompleted.cta,
       }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("E-2: INVOICE_STAMPING deja Agregar/Editar/Quitar visibles deshabilitados + banner", async () => {
+    const user = userEvent.setup();
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.SCHEDULED}
+          trip={
+            {
+              id: "trip-1",
+              changePolicy: {
+                invoice: {
+                  id: "inv-1",
+                  folio: "A-1",
+                  state: "stamping",
+                  stampingState: "in_progress",
+                },
+                types: {
+                  cargo: blocked,
+                  fleet: blocked,
+                  schedule: blocked,
+                  route_type: blocked,
+                  rate: blocked,
+                  route_replace: blocked,
+                  route_replan: blocked,
+                },
+              },
+              updatedAt: new Date("2026-05-28T07:00:00.000Z"),
+            } as Trip
+          }
+          cargos={[sampleCargo]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          canAppendCargo={false}
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByTestId("trip-change-stamping-banner"),
+    ).toBeInTheDocument();
+    const add = screen.getByRole("button", { name: copy.action.addCargo });
+    expect(add).toBeDisabled();
+    await user.click(add);
+    expect(screen.queryByTestId("cargo-movement-sheet")).not.toBeInTheDocument();
+
+    const edit = screen.getByRole("button", { name: copy.action.editCargo });
+    expect(edit).toBeDisabled();
+    await user.click(edit);
+    expect(screen.queryByTestId("cargo-movement-sheet")).not.toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", { name: copy.action.removeCargo }),
+    ).toBeDisabled();
+  });
+
+  it("E-2 mutación: sin motor y canAppendCargo false oculta Agregar carga", () => {
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.IN_PROGRESS}
+          cargos={[sampleCargo]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          canAppendCargo={false}
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: copy.action.addCargo }),
     ).not.toBeInTheDocument();
   });
 });

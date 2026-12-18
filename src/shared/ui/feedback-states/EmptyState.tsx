@@ -24,6 +24,8 @@ export interface EmptyStateCta {
   onClick: () => void;
   /** Variante visual del botón. Por defecto "default". */
   variant?: "default" | "outline" | "secondary" | "ghost";
+  /** CTA visible pero no interactivo (p. ej. timbrando). */
+  disabled?: boolean;
 }
 
 export interface EmptyStateProps {
@@ -84,6 +86,7 @@ export function EmptyState({
               variant={cta.variant ?? "default"}
               onClick={cta.onClick}
               leftIcon={cta.icon}
+              disabled={cta.disabled}
             >
               {cta.label}
             </Button>

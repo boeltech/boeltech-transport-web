@@ -87,6 +87,11 @@ export type TripDetailCargoMasterDetailProps = {
   confirmRemoveExternally?: boolean;
   /** ADR-0093 — CTA agregar carga mid-trip. */
   canAppendCargo?: boolean;
+  /**
+   * E-2 — cargo blocked visible (timbrando): Agregar / Editar / Quitar
+   * se pintan deshabilitados; el clic no muta.
+   */
+  cargoActionsBlockedVisible?: boolean;
   /** Mid-trip: solo append (sin editar/eliminar estructurales). */
   showAppendOnlyBanner?: boolean;
   /** Q6: append con CFDI de flete vigente → aviso Atención fiscal. */
@@ -272,6 +277,8 @@ function CargoReadPanel({
   deleteBlockedReason,
   removeCargoLabel,
   editCargoLabel,
+  actionsDisabled = false,
+  showBlockedActions = false,
   onEdit,
   onRequestRemove,
 }: {
@@ -284,6 +291,8 @@ function CargoReadPanel({
   deleteBlockedReason?: string;
   removeCargoLabel: string;
   editCargoLabel: string;
+  actionsDisabled?: boolean;
+  showBlockedActions?: boolean;
   onEdit: () => void;
   onRequestRemove: () => void;
 }) {
@@ -314,7 +323,9 @@ function CargoReadPanel({
 
   const notesText =
     cargo.specialInstructions?.trim() || cargo.notes?.trim() || null;
-  const showActions = canEditStructural || canDeleteCargo;
+  const showEdit = canEditStructural || showBlockedActions;
+  const showDelete = canDeleteCargo || showBlockedActions;
+  const showActions = showEdit || showDelete;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -483,14 +494,14 @@ function CargoReadPanel({
 
       {showActions ? (
         <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border/60 pt-3">
-          {canDeleteCargo ? (
+          {showDelete ? (
             <Button
               type="button"
               size="sm"
               variant="ghost"
               className="text-muted-foreground hover:text-destructive"
               onClick={onRequestRemove}
-              disabled={!deleteAllowed}
+              disabled={actionsDisabled || !deleteAllowed}
               title={
                 !deleteAllowed
                   ? (deleteBlockedReason ?? undefined)
@@ -506,12 +517,13 @@ function CargoReadPanel({
               {removeCargoLabel}
             </Button>
           ) : null}
-          {canEditStructural ? (
+          {showEdit ? (
             <Button
               type="button"
               size="sm"
               variant="outline"
               onClick={onEdit}
+              disabled={actionsDisabled}
             >
               <Edit2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
               {editCargoLabel}
@@ -534,6 +546,7 @@ export function TripDetailCargoMasterDetail({
   removeCargoLabel = copy.action.removeCargo,
   confirmRemoveExternally = false,
   canAppendCargo = false,
+  cargoActionsBlockedVisible = false,
   showAppendOnlyBanner = false,
   appendMarksFiscalAttention = false,
   editCargoLabel = copy.action.editCargo,
@@ -670,11 +683,17 @@ export function TripDetailCargoMasterDetail({
         deleteBlockedReason={deleteBlockedReason}
         removeCargoLabel={removeCargoLabel}
         editCargoLabel={editCargoLabel}
+        actionsDisabled={cargoActionsBlockedVisible}
+        showBlockedActions={cargoActionsBlockedVisible}
         onEdit={() => {
+          if (cargoActionsBlockedVisible) return;
           setSelectedId((prev) => prev ?? resolvedViewId);
           onEditCargo(selectedCargo.id);
         }}
-        onRequestRemove={() => requestRemove(selectedCargo.id)}
+        onRequestRemove={() => {
+          if (cargoActionsBlockedVisible) return;
+          requestRemove(selectedCargo.id);
+        }}
       />
     ) : (
       <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
@@ -861,13 +880,14 @@ export function TripDetailCargoMasterDetail({
                 </p>
               ) : null}
             </div>
-            {canAppendCargo ? (
+            {canAppendCargo || cargoActionsBlockedVisible ? (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 className="shrink-0"
                 onClick={onAddCargo}
+                disabled={cargoActionsBlockedVisible || !canAppendCargo}
               >
                 <Plus className="mr-2 h-4 w-4" aria-hidden />
                 {copy.action.addCargo}
@@ -939,11 +959,17 @@ export function TripDetailCargoMasterDetail({
                 deleteBlockedReason={deleteBlockedReason}
                 removeCargoLabel={removeCargoLabel}
                 editCargoLabel={editCargoLabel}
+                actionsDisabled={cargoActionsBlockedVisible}
+                showBlockedActions={cargoActionsBlockedVisible}
                 onEdit={() => {
+                  if (cargoActionsBlockedVisible) return;
                   onEditCargo(selectedCargo.id);
                   setMobileSheetOpen(false);
                 }}
-                onRequestRemove={() => requestRemove(selectedCargo.id)}
+                onRequestRemove={() => {
+                  if (cargoActionsBlockedVisible) return;
+                  requestRemove(selectedCargo.id);
+                }}
               />
             ) : null}
           </div>

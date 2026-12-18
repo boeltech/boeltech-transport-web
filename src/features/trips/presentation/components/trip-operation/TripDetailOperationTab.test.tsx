@@ -125,7 +125,14 @@ vi.mock("@shared/hooks", () => ({
 
 vi.mock("../trip-change", () => ({
   TripChangeConfirmDialog: () => null,
-  TripChangeControlBanner: () => null,
+  TripChangeControlBanner: ({
+    trip: bannerTrip,
+  }: {
+    trip?: { changePolicy?: { invoice?: { state?: string } } | null };
+  }) =>
+    bannerTrip?.changePolicy?.invoice?.state === "stamping" ? (
+      <div data-testid="trip-change-stamping-banner">Factura en proceso</div>
+    ) : null,
 }));
 
 vi.mock("@features/vehicles/application", () => ({
@@ -208,11 +215,13 @@ function renderTab(
     canEditStructural = false,
     canEditSchedule,
     canReassignFleet = false,
+    canEditRouteType = false,
     initialEntries = ["/trips/trip-1"],
   }: {
     canEditStructural?: boolean;
     canEditSchedule?: boolean;
     canReassignFleet?: boolean;
+    canEditRouteType?: boolean;
     initialEntries?: string[];
   } = {},
 ) {
@@ -228,6 +237,7 @@ function renderTab(
           canEditStructural={canEditStructural}
           canEditSchedule={canEditSchedule}
           canReassignFleet={canReassignFleet}
+          canEditRouteType={canEditRouteType}
         />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -648,5 +658,104 @@ describe("TripDetailOperationTab — Resumen 2 col + riel (F2 / D6)", () => {
 
     expect(screen.queryByText(copy.action.liquidateEmployee)).not.toBeInTheDocument();
     expect(screen.queryByText(copy.action.viewTripSettlements)).not.toBeInTheDocument();
+  });
+
+  it("E-2: INVOICE_STAMPING deja flota, horario y clase de ruta visibles deshabilitados + banner", async () => {
+    const user = userEvent.setup();
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    renderTab(
+      makeTrip({
+        status: TripStatus.SCHEDULED,
+        changePolicy: {
+          invoice: {
+            id: "inv-1",
+            folio: "A-1",
+            state: "stamping",
+            stampingState: "in_progress",
+          },
+          types: {
+            fleet: blocked,
+            schedule: blocked,
+            route_type: blocked,
+            cargo: blocked,
+            rate: blocked,
+            route_replace: blocked,
+            route_replan: blocked,
+          },
+        },
+      }),
+      {
+        canEditStructural: false,
+        canEditSchedule: false,
+        canReassignFleet: false,
+        canEditRouteType: false,
+      },
+    );
+
+    expect(
+      screen.getByTestId("trip-change-stamping-banner"),
+    ).toBeInTheDocument();
+
+    const reassign = screen.getByRole("button", {
+      name: copy.action.reassignFleet,
+    });
+    expect(reassign).toBeDisabled();
+    await user.click(reassign);
+    expect(
+      screen.queryByText(copy.fleetAssignment.sheetDescription),
+    ).not.toBeInTheDocument();
+
+    const editSchedule = screen.getByRole("button", {
+      name: copy.action.editSchedule,
+    });
+    expect(editSchedule).toBeDisabled();
+    await user.click(editSchedule);
+    expect(
+      screen.queryByRole("button", { name: copy.action.cancelSchedule }),
+    ).not.toBeInTheDocument();
+
+    const changeRouteType = screen.getByRole("button", {
+      name: copy.action.changeRouteType,
+    });
+    expect(changeRouteType).toBeDisabled();
+  });
+
+  it("E-2 FORBIDDEN: flota no se muestra", () => {
+    renderTab(
+      makeTrip({
+        status: TripStatus.SCHEDULED,
+        changePolicy: {
+          invoice: {
+            id: null,
+            folio: null,
+            state: "none",
+            stampingState: null,
+          },
+          types: {
+            fleet: {
+              mode: "operational",
+              outcome: "blocked",
+              requiresReason: false,
+              reasonCode: "FORBIDDEN",
+              action: null,
+            },
+          },
+        },
+      }),
+      { canEditStructural: false, canReassignFleet: false },
+    );
+
+    expect(
+      screen.queryByRole("button", { name: copy.action.reassignFleet }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: copy.action.assignFleet }),
+    ).not.toBeInTheDocument();
   });
 });

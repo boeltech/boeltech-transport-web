@@ -48,6 +48,7 @@ import {
 
 import { tripDetailCopy } from "../../copy";
 import { tripChangeCopy } from "../../copy/tripChangeCopy";
+import { resolveTripChangeControlChrome } from "../../pages/resolveTripChangeControl";
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
 import {
   attachStopIdsToCreateCargoMovements,
@@ -311,6 +312,13 @@ export function TripDetailCargoTab({
 
   const canPostCloseApply = postCloseUi?.kind === "apply_now";
   const postCloseDefer = postCloseUi?.kind === "defer" ? postCloseUi : null;
+  const canMutateCargo =
+    canEditStructural || canAppendCargo || canPostCloseApply;
+  const cargoChrome = resolveTripChangeControlChrome(
+    trip?.changePolicy,
+    "cargo",
+    canMutateCargo,
+  );
 
   useEffect(() => {
     onEditingChange?.(sheetOpen || fiscalSheetOpen);
@@ -471,6 +479,9 @@ export function TripDetailCargoTab({
       openFiscalCreate();
       return;
     }
+    if (!(canAppendCargo || canEditStructural)) {
+      return;
+    }
     setEditingCargoId(null);
     setEditPickupStopId(null);
     setCreatePickupStopId(
@@ -482,6 +493,9 @@ export function TripDetailCargoTab({
   const openEditCargo = (cargoId: string) => {
     if (canPostCloseApply) {
       openFiscalEdit(cargoId);
+      return;
+    }
+    if (!(canAppendCargo || canEditStructural)) {
       return;
     }
     setCreatePickupStopId(null);
@@ -628,6 +642,9 @@ export function TripDetailCargoTab({
   };
 
   const handleRemoveCargo = (cargoId: string) => {
+    if (cargoChrome.disabled) {
+      return;
+    }
     if (!engineOn || !trip) {
       void finishRemoveCargo(cargoId);
       return;
@@ -936,8 +953,6 @@ export function TripDetailCargoTab({
 
   if (cargos.length === 0) {
     const hasPickup = pickupStops.length > 0;
-    const canMutateCargo =
-      canEditStructural || canAppendCargo || canPostCloseApply;
     const isSinCfdiEmpty =
       hasPickup && cfdiEmissionIntent === "sin_cfdi_efectivo";
     const usePostCloseEmpty = isCompleted && canPostCloseApply;
@@ -968,13 +983,17 @@ export function TripDetailCargoTab({
               description={emptyDescription}
               size="md"
               cta={
-                canMutateCargo && (hasPickup || usePostCloseEmpty)
+                cargoChrome.show && (hasPickup || usePostCloseEmpty)
                   ? {
                       label: usePostCloseEmpty
                         ? tripFiscalCopy.postClose.emptyCompleted.cta
                         : copy.action.addCargo,
                       icon: <Plus />,
-                      onClick: () => openAddCargo(),
+                      disabled: cargoChrome.disabled,
+                      onClick: () => {
+                        if (cargoChrome.disabled) return;
+                        openAddCargo();
+                      },
                     }
                   : canMutateCargo && !hasPickup
                     ? {
@@ -1038,6 +1057,7 @@ export function TripDetailCargoTab({
           canAppendCargo={
             canEditStructural || canAppendCargo || canPostCloseApply
           }
+          cargoActionsBlockedVisible={cargoChrome.blockedVisible}
           showAppendOnlyBanner={
             !isCompleted && canAppendCargo && !canEditStructural
           }

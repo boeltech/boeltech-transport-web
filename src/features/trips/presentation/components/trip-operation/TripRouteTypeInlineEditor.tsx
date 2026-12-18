@@ -21,6 +21,7 @@ import {
 
 import { operationCopy } from "../../copy";
 import { showTripDetailErrorToast } from "../../helpers/toastTripDetailError";
+import { resolveTripChangeControlChrome } from "../../pages/resolveTripChangeControl";
 
 const copy = operationCopy;
 
@@ -35,6 +36,11 @@ export interface TripRouteTypeInlineEditorProps {
   readOnly: boolean;
   /** RP-8: fila clave/valor con «Cambiar» (selector no vive abierto). */
   presentation?: "row" | "form";
+  /**
+   * Superficies de solo lectura (portal / cancelado) siguen ocultando «Cambiar»
+   * aunque `route_type` esté blocked visible.
+   */
+  allowBlockedChrome?: boolean;
 }
 
 function resolveRouteType(trip: Trip): TripRouteTypeValue {
@@ -187,11 +193,46 @@ function TripRouteTypeInlineEditorEditable({
   );
 }
 
+function TripRouteTypeInlineEditorBlocked({ trip }: { trip: Trip }) {
+  return (
+    <div
+      className="flex flex-col gap-1 py-1.5 sm:flex-row sm:items-baseline sm:gap-6"
+      data-testid="trip-route-type-row"
+    >
+      <span className="w-40 shrink-0 text-sm text-muted-foreground">
+        {copy.label.routeType}
+      </span>
+      <span className="text-sm">
+        {TRIP_ROUTE_TYPE_LABELS[resolveRouteType(trip)]}
+        {" · "}
+        <button
+          type="button"
+          className="font-medium text-primary hover:underline disabled:pointer-events-none disabled:opacity-50"
+          disabled
+        >
+          {copy.action.changeRouteType}
+        </button>
+      </span>
+    </div>
+  );
+}
+
 export function TripRouteTypeInlineEditor({
   trip,
   readOnly,
   presentation = "row",
+  allowBlockedChrome = true,
 }: TripRouteTypeInlineEditorProps) {
+  const chrome = resolveTripChangeControlChrome(
+    trip.changePolicy,
+    "route_type",
+    !readOnly,
+  );
+
+  if (readOnly && chrome.blockedVisible && allowBlockedChrome) {
+    return <TripRouteTypeInlineEditorBlocked trip={trip} />;
+  }
+
   if (readOnly) {
     return (
       <div className="flex flex-col gap-1 py-1.5 sm:flex-row sm:items-baseline sm:gap-6">

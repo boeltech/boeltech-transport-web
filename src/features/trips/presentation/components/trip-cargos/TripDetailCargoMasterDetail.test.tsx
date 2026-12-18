@@ -136,6 +136,32 @@ describe("TripDetailCargoMasterDetail — delete RBAC (F3)", () => {
       screen.queryByRole("button", { name: copy.action.removeCargo }),
     ).not.toBeInTheDocument();
   });
+
+  it("E-2: cargoActionsBlockedVisible muestra Agregar/Editar/Quitar deshabilitados", () => {
+    render(
+      <TripDetailCargoMasterDetail
+        cargos={[cargo]}
+        orderedStops={orderedStops}
+        canEditStructural={false}
+        canDeleteCargo={false}
+        canAppendCargo={false}
+        cargoActionsBlockedVisible
+        onAddCargo={vi.fn()}
+        onEditCargo={vi.fn()}
+        onRemoveCargo={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: copy.action.addCargo }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: copy.action.editCargo }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: copy.action.removeCargo }),
+    ).toBeDisabled();
+  });
 });
 
 describe("TripDetailCargoMasterDetail — Falta entrega alert (F4/F5)", () => {

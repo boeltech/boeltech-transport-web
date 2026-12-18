@@ -1,5 +1,6 @@
 import {
   canEditTrip,
+  isTripChangeEngineOn,
   type CreateStopInput,
   type Trip,
   type ITripRepository,
@@ -44,8 +45,11 @@ export class UpdateTripUseCase implements IUpdateTripUseCase {
         };
       }
 
-      // Verificar que se puede editar
-      if (!canEditTrip(currentTrip.data.status)) {
+      // Motor on: la api decide (política, motivo, 409). Motor off: corte local.
+      if (
+        !isTripChangeEngineOn(currentTrip.data.changePolicy) &&
+        !canEditTrip(currentTrip.data.status)
+      ) {
         return {
           success: false,
           error: {
