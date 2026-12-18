@@ -51,7 +51,10 @@ import {
   TripStatus,
 } from "@features/trips";
 import { useTripChange } from "@features/trips/application";
-import { isTripChangeEngineOn } from "@features/trips/domain";
+import {
+  isTripChangeBlockedError,
+  isTripChangeEngineOn,
+} from "@features/trips/domain";
 import {
   TripChangeConfirmDialog,
   TripChangeControlBanner,
@@ -429,6 +432,9 @@ export function TripFormPage() {
           title: tripChangeCopy.dialog.concurrentConflict,
           variant: "error",
         });
+        return;
+      }
+      if (isTripChangeBlockedError(error) || code === "TRIP_CHANGE_BLOCKED") {
         return;
       }
       toast({

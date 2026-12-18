@@ -65,7 +65,8 @@ export function TripResumenScheduleCard({
   const [editing, setEditing] = useState(false);
   const rows = buildScheduleComparisonRows(trip);
   const footer = buildScheduleFooterText(trip);
-  const showEditor = canEdit && editing;
+  /** F-2: si el editor ya estaba abierto, no se desmonta al pasar a blocked. E-2: sin abrir, el botón sigue deshabilitado. */
+  const showEditor = editing && (canEdit || editBlockedVisible);
   const showEditChrome = (canEdit || editBlockedVisible) && !editing;
 
   return (

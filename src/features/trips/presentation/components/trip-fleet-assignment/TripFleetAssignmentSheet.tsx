@@ -76,6 +76,7 @@ import {
 } from "@features/trips/application";
 import {
   TripStatus,
+  isTripChangeBlockedError,
   isTripChangeEngineOn,
   type Trip,
   type TripChangeMutationMeta,
@@ -792,6 +793,9 @@ export function TripFleetAssignmentSheet({
       if (conflicts !== null) {
         // Sheet abierto: Alert inline, sin toast gemelo.
         setFleetConflicts(conflicts);
+        return;
+      }
+      if (isTripChangeBlockedError(err)) {
         return;
       }
       setFleetConflicts(null);

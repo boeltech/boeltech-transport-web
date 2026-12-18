@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
@@ -123,6 +124,87 @@ describe("TripBaseRateCard — D-5 stamping", () => {
     expect(
       screen.getByTestId("trip-change-stamping-banner"),
     ).toBeInTheDocument();
+  });
+
+  it("F-2: si la tarifa ya estaba en edición, no se desmonta al pasar a blocked visible", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const allowedTrip = makeTrip({
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "stamped",
+          stampingState: null,
+        },
+        types: {
+          rate: {
+            mode: "operational",
+            outcome: "allowed",
+            requiresReason: false,
+            reasonCode: null,
+            action: null,
+          },
+        },
+      },
+    });
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <TripBaseRateCard
+            tripId="trip-1"
+            baseRate={1500}
+            cfdiDocumentIntent="ingreso"
+            clientId="cli-1"
+            expenseLines={[]}
+            readOnly={false}
+            trip={allowedTrip}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: copy.action.edit }));
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <TripBaseRateCard
+            tripId="trip-1"
+            baseRate={1500}
+            cfdiDocumentIntent="ingreso"
+            clientId="cli-1"
+            expenseLines={[]}
+            readOnly
+            trip={makeTrip({
+              changePolicy: {
+                invoice: {
+                  id: "inv-1",
+                  folio: "A-1",
+                  state: "stamping",
+                  stampingState: "in_progress",
+                },
+                types: {
+                  rate: blocked,
+                },
+              },
+            })}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
   });
 
   it("mutación: readOnly sin motor oculta Editar y banner", () => {

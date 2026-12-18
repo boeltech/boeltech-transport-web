@@ -1,3 +1,4 @@
+import { isTripChangeBlockedError } from "@features/trips/domain";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { buildOverlayErrorToastDescription } from "@shared/utils/overlayErrorFeedback";
 
@@ -20,6 +21,9 @@ export function showTripDetailErrorToast(
     variant?: "error" | "destructive";
   },
 ): void {
+  if (isTripChangeBlockedError(error)) {
+    return;
+  }
   const message = getErrorMessage(error);
   options?.setInlineError?.(message);
   const hasInlineOverlay = Boolean(options?.setInlineError);

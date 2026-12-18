@@ -18,6 +18,7 @@ import {
   CargoStatus,
   StopType,
   TripStatus,
+  isTripChangeBlockedError,
   isTripChangeEngineOn,
   type CfdiEmissionIntent,
   type Trip,
@@ -628,6 +629,11 @@ export function TripDetailCargoTab({
       }
       onCargosChanged?.();
     } catch (error) {
+      // Con motor, confirm pasa meta. Relanzar el 409 para que useTripChange
+      // avise, recargue y no trate el diálogo como guardado. Concurrente igual.
+      if (meta != null && isTripChangeBlockedError(error)) {
+        throw error;
+      }
       const cargoError = error as CargoError;
       const resolved = resolveCargoRemoveErrorToast({
         code: cargoError.code,

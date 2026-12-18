@@ -11,6 +11,7 @@ import {
   useTripChange,
 } from "@features/trips/application";
 import {
+  isTripChangeBlockedError,
   isTripChangeEngineOn,
   shouldFlagFiscalAttentionAfterTripMutation,
   type ClientCorridor,
@@ -518,11 +519,13 @@ export function TripDetailRouteTab({
       return true;
     } catch (error) {
       lastRouteMutationErrorRef.current = error;
-      toast({
-        title: copy.toast.stopSaveError,
-        description: getErrorMessage(error),
-        variant: "error",
-      });
+      if (!isTripChangeBlockedError(error)) {
+        toast({
+          title: copy.toast.stopSaveError,
+          description: getErrorMessage(error),
+          variant: "error",
+        });
+      }
       return false;
     }
   };
@@ -544,11 +547,13 @@ export function TripDetailRouteTab({
       return true;
     } catch (error) {
       lastRouteMutationErrorRef.current = error;
-      toast({
-        title: copy.toast.stopSaveError,
-        description: getErrorMessage(error),
-        variant: "error",
-      });
+      if (!isTripChangeBlockedError(error)) {
+        toast({
+          title: copy.toast.stopSaveError,
+          description: getErrorMessage(error),
+          variant: "error",
+        });
+      }
       return false;
     }
   };

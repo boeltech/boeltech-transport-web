@@ -2,7 +2,10 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import {
+  isTripChangeBlockedError,
   isTripChangeEngineOn,
+  resolveTripChangeBlockedToastMessage,
+  tripQueryKeys,
   type Trip,
   type TripChangeEffect,
   type TripChangeMutationMeta,
@@ -10,6 +13,7 @@ import {
   type TripChangePreview,
 } from "@features/trips/domain";
 import { tripsApi } from "@features/trips/infrastructure/api/tripsApi";
+import { useToast } from "@shared/hooks";
 
 import {
   invalidateAfterTripChange,
@@ -90,12 +94,56 @@ function invoiceNeedsConfirm(
   return !effectIsNone(preview.effects);
 }
 
+function readBlockedErrorDetails(error: unknown): {
+  reasonCode?: string;
+  stampingState?: string;
+} {
+  if (error == null || typeof error !== "object" || !("details" in error)) {
+    return {};
+  }
+  const details = (error as { details?: unknown }).details;
+  if (details == null || typeof details !== "object" || Array.isArray(details)) {
+    return {};
+  }
+  const record = details as Record<string, unknown>;
+  const reasonCode =
+    typeof record.reason_code === "string"
+      ? record.reason_code
+      : typeof record.reasonCode === "string"
+        ? record.reasonCode
+        : undefined;
+  const stampingState =
+    typeof record.stamping_state === "string"
+      ? record.stamping_state
+      : typeof record.stampingState === "string"
+        ? record.stampingState
+        : undefined;
+  return { reasonCode, stampingState };
+}
+
+function blockedPreviewFromPolicy(
+  trip: Trip,
+  changeType: string,
+): TripChangePreview {
+  const policyType = trip.changePolicy?.types?.[changeType];
+  return {
+    outcome: "blocked",
+    requiresReason: policyType?.requiresReason ?? false,
+    reasonCode: policyType?.reasonCode ?? undefined,
+    action: policyType?.action ?? undefined,
+    effects: [],
+    stampingState: policyType?.stampingState,
+  };
+}
+
 /**
  * Orquestación M2-3: con motor apagado ejecuta directo (sin preview ni motivo).
  * Con motor encendido: preview → diálogo si aplica → meta en la mutación.
+ * F-2: si política o preview dicen blocked, avisa y recarga; no manda el PUT.
  */
 export function useTripChange(trip: Trip | null | undefined) {
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   const engineOn = isTripChangeEngineOn(trip?.changePolicy);
   const [dialog, setDialog] =
     useState<TripChangeConfirmDialogState>(EMPTY_DIALOG);
@@ -114,6 +162,27 @@ export function useTripChange(trip: Trip | null | undefined) {
     }));
   }, []);
 
+  const refetchTripDetail = useCallback(async () => {
+    if (!trip) return;
+    await queryClient.invalidateQueries({
+      queryKey: tripQueryKeys.detail(trip.id),
+    });
+  }, [queryClient, trip]);
+
+  const announceBlocked = useCallback(
+    (input: {
+      reasonCode?: string | null;
+      stampingState?: string | null;
+      changeType: string;
+    }) => {
+      toast({
+        title: resolveTripChangeBlockedToastMessage(input),
+        variant: "warning",
+      });
+    },
+    [toast],
+  );
+
   const run = useCallback(
     async (request: TripChangeConfirmRequest): Promise<boolean> => {
       if (!trip) return false;
@@ -125,14 +194,23 @@ export function useTripChange(trip: Trip | null | undefined) {
 
       const policyType = trip.changePolicy?.types?.[request.changeType];
       if (policyType?.outcome === "blocked") {
-        request.onBlocked?.({
+        const blockedPreview: TripChangePreview = {
           outcome: "blocked",
           requiresReason: policyType.requiresReason,
           reasonCode: policyType.reasonCode ?? undefined,
           action: policyType.action ?? undefined,
           effects: [],
           stampingState: policyType.stampingState,
+        };
+        announceBlocked({
+          reasonCode: policyType.reasonCode,
+          stampingState:
+            policyType.stampingState ??
+            trip.changePolicy?.invoice.stampingState,
+          changeType: request.changeType,
         });
+        await refetchTripDetail();
+        request.onBlocked?.(blockedPreview);
         return false;
       }
 
@@ -151,6 +229,13 @@ export function useTripChange(trip: Trip | null | undefined) {
       }
 
       if (preview?.outcome === "blocked") {
+        announceBlocked({
+          reasonCode: preview.reasonCode,
+          stampingState:
+            preview.stampingState ?? trip.changePolicy?.invoice.stampingState,
+          changeType: request.changeType,
+        });
+        await refetchTripDetail();
         request.onBlocked?.(preview);
         return false;
       }
@@ -205,7 +290,7 @@ export function useTripChange(trip: Trip | null | undefined) {
       });
       return false;
     },
-    [engineOn, trip],
+    [announceBlocked, engineOn, refetchTripDetail, trip],
   );
 
   const confirm = useCallback(async (): Promise<boolean> => {
@@ -233,10 +318,50 @@ export function useTripChange(trip: Trip | null | undefined) {
       closeDialog();
       return true;
     } catch (error) {
+      if (isTripChangeBlockedError(error)) {
+        closeDialog();
+        await refetchTripDetail();
+        const cached = queryClient.getQueryData<Trip>(
+          tripQueryKeys.detail(trip.id),
+        );
+        const details = readBlockedErrorDetails(error);
+        const cachedPreview = blockedPreviewFromPolicy(
+          cached ?? trip,
+          pending.changeType,
+        );
+        announceBlocked({
+          reasonCode:
+            details.reasonCode ??
+            cachedPreview.reasonCode ??
+            dialog.preview?.reasonCode,
+          stampingState:
+            details.stampingState ??
+            cachedPreview.stampingState ??
+            cached?.changePolicy?.invoice.stampingState ??
+            dialog.preview?.stampingState ??
+            trip.changePolicy?.invoice.stampingState,
+          changeType: pending.changeType,
+        });
+        pending.onBlocked?.(
+          dialog.preview?.outcome === "blocked"
+            ? dialog.preview
+            : cachedPreview,
+        );
+        return false;
+      }
       setDialog((prev) => ({ ...prev, confirming: false }));
       throw error;
     }
-  }, [closeDialog, dialog.reason, dialog.requiresReason, trip]);
+  }, [
+    announceBlocked,
+    closeDialog,
+    dialog.preview,
+    dialog.reason,
+    dialog.requiresReason,
+    queryClient,
+    refetchTripDetail,
+    trip,
+  ]);
 
   const invalidate = useCallback(
     async (opts?: {

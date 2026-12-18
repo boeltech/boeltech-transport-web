@@ -107,6 +107,35 @@ describe("TripResumenScheduleCard", () => {
     ).toBeInTheDocument();
   });
 
+  it("F-2: si el editor ya estaba abierto, no se desmonta al pasar a blocked visible", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <TripResumenScheduleCard trip={makeTrip()} canEdit />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: operationCopy.action.editSchedule }),
+    );
+    expect(
+      screen.getByRole("button", { name: operationCopy.action.cancelSchedule }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <TripResumenScheduleCard
+        trip={makeTrip()}
+        canEdit={false}
+        editBlockedVisible
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: operationCopy.action.cancelSchedule }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(operationCopy.label.scheduledArrival),
+    ).toBeInTheDocument();
+  });
+
   it("E-2: bloqueado visible deja Editar programación deshabilitado y no entra a edición", async () => {
     const user = userEvent.setup();
     render(

@@ -204,6 +204,13 @@ export type {
   TripChangeStampingState,
 } from "./tripChangePolicy.types";
 export { isTripChangeEngineOn } from "./tripChangePolicy.types";
+export {
+  TRIP_CHANGE_BLOCKED_CODE,
+  tripChangeBlockedCopy,
+  resolveTripChangeBlockedToastMessage,
+  isTripChangeBlockedError,
+} from "./tripChangeBlockedCopy";
+export type { TripChangeBlockedToastInput } from "./tripChangeBlockedCopy";
 
 // ============================================================================
 // INPUTS (for create/update operations)

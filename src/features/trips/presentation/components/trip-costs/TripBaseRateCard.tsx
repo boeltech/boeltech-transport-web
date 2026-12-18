@@ -5,6 +5,7 @@ import {
   useTripChange,
 } from "@features/trips/application";
 import {
+  isTripChangeBlockedError,
   isTripChangeEngineOn,
   type Trip,
 } from "@features/trips/domain";
@@ -88,6 +89,9 @@ function TripBaseRateCardEditor({
           title: tripChangeCopy.dialog.concurrentConflict,
           variant: "error",
         });
+        return;
+      }
+      if (isTripChangeBlockedError(error) || code === "TRIP_CHANGE_BLOCKED") {
         return;
       }
       toast({
@@ -273,7 +277,8 @@ export function TripBaseRateCard({
     rateControl.outcome === "blocked";
   const showEditChrome = !readOnly || rateBlockedVisible;
   const editDisabled = readOnly || rateBlockedVisible;
-  const showEditor = !editDisabled && editing;
+  /** F-2: si el editor ya estaba abierto, no se desmonta al pasar a blocked visible. */
+  const showEditor = editing && (!editDisabled || rateBlockedVisible);
 
   return (
     <Card>

@@ -3,6 +3,8 @@
  * Textos M2-3 — diálogo «Al confirmar», avisos de timbrado/colgado y bloqueos.
  */
 
+import { tripChangeBlockedCopy } from "@features/trips/domain";
+
 export const tripChangeCopy = {
   dialog: {
     title: {
@@ -50,8 +52,7 @@ export const tripChangeCopy = {
     },
   },
   stamping: {
-    inProgress:
-      "La factura se está timbrando. Espera unos segundos y vuelve a guardar.",
+    inProgress: tripChangeBlockedCopy.inProgress,
     retry: "Reintentar",
     unresponsiveConsult: (folio: string) =>
       `El PAC no ha respondido por la factura ${folio}. Consulta si ya se timbró para poder cambiar el viaje.`,
@@ -59,18 +60,15 @@ export const tripChangeCopy = {
     unresponsiveAskBilling: (folio: string) =>
       `El PAC no ha respondido por la factura ${folio}. Pide a facturación que la consulte.`,
     viewInvoice: "Ver factura",
-    unresponsiveOps:
-      "Hay una factura sin confirmar. Pide a facturación que la consulte.",
+    unresponsiveOps: tripChangeBlockedCopy.unresponsiveOps,
   },
   blocked: {
-    completedRoute:
-      "La ruta de un viaje completado no se puede cambiar desde aquí.",
-    completedSchedule:
-      "La ruta de un viaje completado no se puede cambiar desde aquí.",
+    completedRoute: tripChangeBlockedCopy.completedRoute,
+    completedSchedule: tripChangeBlockedCopy.completedRoute,
     cargoPickedUp:
       "Ya se recogió. Puedes corregir sus datos, pero no quitarla.",
     stopInOperation: "Bloqueada · en operación · Gestionar en Seguimiento",
-    generic: "Este cambio no está disponible ahora.",
+    generic: tripChangeBlockedCopy.generic,
     forbidden: null,
   },
   control: {
