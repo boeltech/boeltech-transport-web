@@ -77,6 +77,11 @@ describe("FinanceDispatchSentTable", () => {
     expect(
       screen.getByRole("button", { name: copy.actions.resend }),
     ).toBeInTheDocument();
+
+    const documentCell = screen
+      .getByRole("link", { name: "A-10" })
+      .closest("td");
+    expect(documentCell?.className).toContain("py-2");
   });
 
   it("R-1: el folio baja de renglón y trae el texto completo en el título (sin recortes silenciosos)", () => {

@@ -67,6 +67,7 @@ describe("Table density opt-in", () => {
     expect(cell.className).toContain("h-11");
     expect(cell.className).toContain("text-sm");
     expect(cell.className).toContain("px-3");
+    expect(cell.className).toContain("py-2");
     expect(cell.className).toContain("first:pl-4");
 
     expect(row?.className).toContain("hover:bg-muted");
@@ -84,6 +85,7 @@ describe("Table density opt-in", () => {
     expect(head.className).toContain("bg-muted");
     expect(cell.className).toContain("h-9");
     expect(cell.className).toContain("text-sm");
+    expect(cell.className).toContain("py-2");
     expect(cell.className).not.toContain("h-11");
   });
 

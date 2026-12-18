@@ -218,12 +218,14 @@ describe("EntityListTable", () => {
     expect(head.className).toContain("h-9");
     expect(head.className).toContain("bg-muted");
     expect(cell.className).toContain("h-11");
+    expect(cell.className).toContain("py-2");
   });
 
   it('density="compact" usa celdas h-9', () => {
     renderTable({ rows: [rows[0]], density: "compact" });
     const cell = screen.getByRole("cell", { name: "Unidad 12" });
     expect(cell.className).toContain("h-9");
+    expect(cell.className).toContain("py-2");
     expect(cell.className).not.toContain("h-11");
   });
 

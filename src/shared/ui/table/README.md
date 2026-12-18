@@ -73,8 +73,8 @@ Skill: `.agents/skills/design-system/SKILL.md` §Tablas Operate.
 
 ### Densidad (T2)
 
-- `list` (default): fila `h-11` (44 px).
-- `compact`: fila `h-9` (36 px) — detalle / Sheet / Dialog.
+- `list` (default): fila `h-11` (44 px). Celdas `py-2` para que el texto envuelto no quede pegado al borde.
+- `compact`: fila `h-9` (36 px) — detalle / Sheet / Dialog. Celdas `py-2` igual que lista.
 - Encabezado siempre `h-9` muted cuando hay density.
 
 ### Filas de grupo

@@ -268,6 +268,11 @@ describe("TripDetailBillingTab (F5)", () => {
     expect(
       screen.queryByTestId("trip-billing-tab-placeholder"),
     ).not.toBeInTheDocument();
+
+    const invoicesCard = screen.getByTestId("trip-billing-invoices");
+    const compactCell = invoicesCard.querySelector("td");
+    expect(compactCell?.className).toContain("h-9");
+    expect(compactCell?.className).toContain("py-2");
   });
 
   it("Sin factura → panel Cobro (Q11)", () => {
