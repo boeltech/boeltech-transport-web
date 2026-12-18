@@ -105,11 +105,20 @@ export function useUpdateTrip(
     mutationFn: async ({ id, data }) => {
       const result = await updateTripUseCase.execute(id, data);
       if (!result.success) {
-        throw Object.assign(new Error(result.error.message), {
+        const error = Object.assign(new Error(result.error.message), {
           code: result.error.code,
           details: result.error.details,
           originalMessage: result.error.originalMessage,
         });
+        // QueryProvider reintenta mutaciones sin status HTTP. Copiar solo un
+        // estado real (>= 400); 0 es sin respuesta y debe conservar el reintento.
+        if (
+          typeof result.error.statusCode === "number" &&
+          result.error.statusCode >= 400
+        ) {
+          Object.assign(error, { status: result.error.statusCode });
+        }
+        throw error;
       }
       return result.data;
     },
