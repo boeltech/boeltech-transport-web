@@ -206,11 +206,6 @@ function TripScheduleInlineEditorEditable({ trip }: { trip: Trip }) {
     }
   };
 
-  const handleCancel = () => {
-    setDraft(persisted);
-    clearErrors();
-  };
-
   return (
     <div className="space-y-4">
       <TripChangeControlBanner trip={trip} />
@@ -269,15 +264,6 @@ function TripScheduleInlineEditorEditable({ trip }: { trip: Trip }) {
             {isPending
               ? operationCopy.action.savingSchedule
               : operationCopy.action.saveSchedule}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleCancel}
-            disabled={isPending}
-          >
-            {operationCopy.action.cancelSchedule}
           </Button>
         </div>
       ) : null}
