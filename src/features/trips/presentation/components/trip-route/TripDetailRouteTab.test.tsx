@@ -80,6 +80,43 @@ vi.mock("@features/trips/application", () => ({
     data: mocks.corridors,
     isLoading: false,
   }),
+  useTripChange: () => ({
+    engineOn: false,
+    dialog: {
+      open: false,
+      kind: "schedule",
+      diffs: [],
+      preview: null,
+      previewFailed: false,
+      requiresReason: false,
+      reason: "",
+      confirming: false,
+      reasonError: null,
+    },
+    run: async (request: {
+      execute: (meta: Record<string, unknown>) => Promise<unknown>;
+    }) => {
+      await request.execute({});
+      return true;
+    },
+    confirm: vi.fn(),
+    cancel: vi.fn(),
+    setReason: vi.fn(),
+    invalidate: vi.fn(),
+    snapshot: vi.fn(),
+  }),
+}));
+
+vi.mock("../trip-change", () => ({
+  TripChangeConfirmDialog: () => null,
+  TripChangeControlBanner: ({
+    trip: bannerTrip,
+  }: {
+    trip?: { changePolicy?: { invoice?: { state?: string } } | null };
+  }) =>
+    bannerTrip?.changePolicy?.invoice?.state === "stamping" ? (
+      <div data-testid="trip-change-stamping-banner">Factura en proceso</div>
+    ) : null,
 }));
 
 vi.mock("../trip-fiscal", () => ({
@@ -311,6 +348,7 @@ const trip = {
   originState: null,
   destinationCity: "Monterrey",
   destinationState: null,
+  updatedAt: new Date("2026-08-14T09:00:00.000Z"),
 } as Trip;
 
 function tripStop(overrides: Partial<TripStop> = {}): TripStop {
@@ -2122,5 +2160,73 @@ describe("TripDetailRouteTab", () => {
         "Bambú Guadalajara",
       );
     });
+  });
+
+  it("D-5: INVOICE_STAMPING muestra acciones de ruta deshabilitadas + banner (no las oculta)", () => {
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    const stampingTrip = {
+      ...trip,
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "stamping",
+          stampingState: "in_progress",
+        },
+        types: {
+          route_replace: blocked,
+          route_replan: blocked,
+          schedule: blocked,
+          fleet: blocked,
+          rate: blocked,
+          cargo: blocked,
+          route_type: blocked,
+        },
+      },
+    } as Trip;
+
+    const origin = tripStop();
+    const dest = tripStop({
+      id: "stop-2",
+      sequenceOrder: 2,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+    });
+
+    renderTab(
+      <TripDetailRouteTab
+        trip={stampingTrip}
+        tripStatus={TripStatus.SCHEDULED}
+        orderedStops={[origin, dest]}
+        progress={0}
+        canEditStructural={false}
+        canReplanPendingStops={false}
+      />,
+    );
+
+    expect(
+      screen.getByTestId("trip-change-stamping-banner"),
+    ).toBeInTheDocument();
+    const addWaypoint = screen.getByRole("button", {
+      name: copy.action.addWaypoint,
+    });
+    expect(addWaypoint).toBeDisabled();
+    const editStops = screen.getAllByRole("button", {
+      name: copy.action.editStop,
+    });
+    expect(editStops.length).toBeGreaterThan(0);
+    for (const btn of editStops) {
+      expect(btn).toBeDisabled();
+    }
+    const changeDest = screen.getByRole("button", {
+      name: copy.action.changeDestination,
+    });
+    expect(changeDest).toBeDisabled();
   });
 });

@@ -1,5 +1,74 @@
 import { describe, expect, it } from "vitest";
+import type { TripChangePolicy } from "@features/trips/domain";
 import { getTripDetailAccess } from "./tripDetailAccess";
+
+function policyWithTypes(
+  types: TripChangePolicy["types"],
+  invoice: Partial<TripChangePolicy["invoice"]> = {},
+): TripChangePolicy {
+  return {
+    invoice: {
+      id: "inv-1",
+      folio: "F-1",
+      state: "none",
+      stampingState: null,
+      ...invoice,
+    },
+    types,
+  };
+}
+
+const allAllowedTypes = {
+  fleet: {
+    mode: "operational",
+    outcome: "allowed" as const,
+    requiresReason: true,
+    reasonCode: null,
+    action: null,
+  },
+  route_replan: {
+    mode: "operational",
+    outcome: "allowed" as const,
+    requiresReason: true,
+    reasonCode: null,
+    action: null,
+  },
+  route_replace: {
+    mode: "operational",
+    outcome: "allowed" as const,
+    requiresReason: false,
+    reasonCode: null,
+    action: null,
+  },
+  schedule: {
+    mode: "operational",
+    outcome: "allowed" as const,
+    requiresReason: true,
+    reasonCode: null,
+    action: null,
+  },
+  rate: {
+    mode: "operational",
+    outcome: "allowed" as const,
+    requiresReason: true,
+    reasonCode: null,
+    action: null,
+  },
+  cargo: {
+    mode: "operational",
+    outcome: "allowed" as const,
+    requiresReason: true,
+    reasonCode: null,
+    action: null,
+  },
+  route_type: {
+    mode: "operational",
+    outcome: "allowed" as const,
+    requiresReason: false,
+    reasonCode: null,
+    action: null,
+  },
+};
 
 describe("getTripDetailAccess", () => {
   const openPerms = {
@@ -43,70 +112,91 @@ describe("getTripDetailAccess", () => {
   it("con changePolicy: fleet allowed activa canReassignFleet", () => {
     const access = getTripDetailAccess("in_progress", {
       ...openPerms,
-      changePolicy: {
-        invoice: {
-          id: "inv-1",
-          folio: "F-1",
-          state: "none",
-          stampingState: null,
+      changePolicy: policyWithTypes({
+        ...allAllowedTypes,
+        route_replace: {
+          mode: "operational",
+          outcome: "blocked",
+          requiresReason: false,
+          reasonCode: "TRIP_STATUS_NOT_ALLOWED",
+          action: null,
         },
-        types: {
-          fleet: {
-            mode: "operational",
-            outcome: "allowed",
-            requiresReason: true,
-            reasonCode: null,
-            action: null,
-          },
-          route_replan: {
-            mode: "operational",
-            outcome: "allowed",
-            requiresReason: true,
-            reasonCode: null,
-            action: null,
-          },
-          route_replace: {
-            mode: "operational",
-            outcome: "blocked",
-            requiresReason: false,
-            reasonCode: "TRIP_STATUS_NOT_ALLOWED",
-            action: null,
-          },
-          schedule: {
-            mode: "operational",
-            outcome: "allowed",
-            requiresReason: true,
-            reasonCode: null,
-            action: null,
-          },
-          rate: {
-            mode: "operational",
-            outcome: "allowed",
-            requiresReason: true,
-            reasonCode: null,
-            action: null,
-          },
-          cargo: {
-            mode: "operational",
-            outcome: "allowed",
-            requiresReason: true,
-            reasonCode: null,
-            action: null,
-          },
-          route_type: {
-            mode: "operational",
-            outcome: "allowed",
-            requiresReason: false,
-            reasonCode: null,
-            action: null,
-          },
-        },
-      },
+      }),
     });
     expect(access.canReassignFleet).toBe(true);
     expect(access.controls.fleet.outcome).toBe("allowed");
     expect(access.controls.fleet.requiresReason).toBe(true);
     expect(access.canEditStructural).toBe(false);
+  });
+
+  it("D-4: En Ruta + schedule allowed → canEditSchedule aunque route_replace blocked", () => {
+    const access = getTripDetailAccess("in_progress", {
+      ...openPerms,
+      changePolicy: policyWithTypes({
+        ...allAllowedTypes,
+        route_replace: {
+          mode: "operational",
+          outcome: "blocked",
+          requiresReason: false,
+          reasonCode: "TRIP_STATUS_NOT_ALLOWED",
+          action: null,
+        },
+        schedule: {
+          mode: "operational",
+          outcome: "allowed",
+          requiresReason: true,
+          reasonCode: null,
+          action: null,
+        },
+      }),
+    });
+    expect(access.canEditStructural).toBe(false);
+    expect(access.canEditSchedule).toBe(true);
+    expect(access.controls.schedule.outcome).toBe("allowed");
+  });
+
+  it("D-5: INVOICE_STAMPING → canEdit* false pero controls route/rate visibles deshabilitados", () => {
+    const blockedStamping = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    const access = getTripDetailAccess("scheduled", {
+      ...openPerms,
+      changePolicy: policyWithTypes(
+        {
+          ...allAllowedTypes,
+          route_replace: blockedStamping,
+          route_replan: blockedStamping,
+          rate: blockedStamping,
+          schedule: blockedStamping,
+          fleet: blockedStamping,
+          cargo: blockedStamping,
+          route_type: blockedStamping,
+        },
+        { state: "stamping", stampingState: "in_progress" },
+      ),
+    });
+    expect(access.canEditStructural).toBe(false);
+    expect(access.canEditBaseRate).toBe(false);
+    expect(access.canEditSchedule).toBe(false);
+    expect(access.controls.routeReplace.visible).toBe(true);
+    expect(access.controls.routeReplace.enabled).toBe(false);
+    expect(access.controls.routeReplace.outcome).toBe("blocked");
+    expect(access.controls.rate.visible).toBe(true);
+    expect(access.controls.rate.enabled).toBe(false);
+    expect(access.controls.rate.outcome).toBe("blocked");
+  });
+
+  it("sin motor: canEditSchedule ≡ canEditStructural", () => {
+    const draft = getTripDetailAccess("draft", openPerms);
+    expect(draft.canEditSchedule).toBe(draft.canEditStructural);
+    expect(draft.canEditSchedule).toBe(true);
+    const inProgress = getTripDetailAccess("in_progress", openPerms);
+    expect(inProgress.canEditSchedule).toBe(inProgress.canEditStructural);
+    expect(inProgress.canEditSchedule).toBe(false);
   });
 
   it("keeps draft structural + mid-trip replan/append/fleet/base rate", () => {

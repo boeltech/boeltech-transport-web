@@ -1,0 +1,137 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+
+import { TripStatus, type Trip } from "@features/trips/domain";
+import { tripDetailCopy } from "../../copy";
+import { TripBaseRateCard } from "./TripBaseRateCard";
+
+const copy = tripDetailCopy.costs;
+
+vi.mock("@features/trips/application", () => ({
+  usePatchTripBaseRate: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useTripChange: () => ({
+    engineOn: false,
+    dialog: {
+      open: false,
+      kind: "rate",
+      diffs: [],
+      preview: null,
+      previewFailed: false,
+      requiresReason: false,
+      reason: "",
+      confirming: false,
+      reasonError: null,
+    },
+    run: async (request: {
+      execute: (meta: Record<string, unknown>) => Promise<unknown>;
+    }) => {
+      await request.execute({});
+      return true;
+    },
+    confirm: vi.fn(),
+    cancel: vi.fn(),
+    setReason: vi.fn(),
+    invalidate: vi.fn(),
+    snapshot: vi.fn(),
+  }),
+}));
+
+vi.mock("../trip-change", () => ({
+  TripChangeConfirmDialog: () => null,
+  TripChangeControlBanner: ({
+    trip,
+  }: {
+    trip?: { changePolicy?: { invoice?: { state?: string } } | null };
+  }) =>
+    trip?.changePolicy?.invoice?.state === "stamping" ? (
+      <div data-testid="trip-change-stamping-banner">Factura en proceso</div>
+    ) : null,
+}));
+
+function makeTrip(overrides: Partial<Trip> = {}): Trip {
+  return {
+    id: "trip-1",
+    status: TripStatus.SCHEDULED,
+    updatedAt: new Date("2026-05-13T00:00:00.000Z"),
+    ...overrides,
+  } as Trip;
+}
+
+function renderCard(props: {
+  readOnly: boolean;
+  trip?: Trip | null;
+}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <TripBaseRateCard
+          tripId="trip-1"
+          baseRate={1500}
+          cfdiDocumentIntent="ingreso"
+          clientId="cli-1"
+          expenseLines={[]}
+          readOnly={props.readOnly}
+          trip={props.trip}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("TripBaseRateCard — D-5 stamping", () => {
+  it("con rate blocked (INVOICE_STAMPING): Editar visible deshabilitado + banner", () => {
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    renderCard({
+      readOnly: true,
+      trip: makeTrip({
+        changePolicy: {
+          invoice: {
+            id: "inv-1",
+            folio: "A-1",
+            state: "stamping",
+            stampingState: "in_progress",
+          },
+          types: {
+            rate: blocked,
+            route_replace: blocked,
+            route_replan: blocked,
+            schedule: blocked,
+            fleet: blocked,
+            cargo: blocked,
+            route_type: blocked,
+          },
+        },
+      }),
+    });
+
+    const edit = screen.getByRole("button", { name: copy.action.edit });
+    expect(edit).toBeDisabled();
+    expect(
+      screen.getByTestId("trip-change-stamping-banner"),
+    ).toBeInTheDocument();
+  });
+
+  it("mutación: readOnly sin motor oculta Editar y banner", () => {
+    renderCard({ readOnly: true, trip: makeTrip() });
+    expect(
+      screen.queryByRole("button", { name: copy.action.edit }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("trip-change-stamping-banner"),
+    ).not.toBeInTheDocument();
+  });
+});

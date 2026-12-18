@@ -90,6 +90,12 @@ export interface TripDetailAccess {
 
   canEditStructural: boolean;
 
+  /**
+   * Programación (salida/llegada). Con motor: `controls.schedule` allowed/defer.
+   * Sin motor: equivale a {@link canEditStructural}.
+   */
+  canEditSchedule: boolean;
+
   /** ADR-0093 PD1 — independiente de structural. */
 
   canEditBaseRate: boolean;
@@ -253,6 +259,8 @@ export function getTripDetailAccess(
 
     canEditStructural: false,
 
+    canEditSchedule: false,
+
     canEditBaseRate: false,
 
     canEditRouteType: false,
@@ -345,6 +353,8 @@ export function getTripDetailAccess(
   const engineOn = changePolicy != null;
 
   let canEditStructural = perms.canUpdateTrip && canEditTrip(status);
+  /** Sin motor: programación ≡ structural (legacy). */
+  let canEditSchedule = canEditStructural;
   let canEditBaseRate = perms.canUpdateTrip && canMutateTripBaseRate(status);
   /** Hasta paid_lock (gate en API); UI muestra editor y maneja 409. */
   let canEditRouteType = perms.canUpdateTrip;
@@ -356,12 +366,16 @@ export function getTripDetailAccess(
   let canReassignFleet = perms.canUpdateTrip && canReassignTripFleet(status);
 
   if (engineOn && perms.canUpdateTrip) {
-    // Con motor: los booleanos reflejan «activo» (allowed). defer sigue visible
-    // vía controls.*.outcome; blocked visible deshabilitado.
+    // Con motor: los booleanos reflejan «activo» (allowed/defer). blocked
+    // permanece visible vía controls.*.visible/enabled; no redefinir canEdit*=true.
     canEditStructural =
       controls.routeReplace.visible &&
       (controls.routeReplace.outcome === "allowed" ||
         controls.routeReplace.outcome === "defer");
+    canEditSchedule =
+      controls.schedule.visible &&
+      (controls.schedule.outcome === "allowed" ||
+        controls.schedule.outcome === "defer");
     canEditBaseRate =
       controls.rate.visible &&
       (controls.rate.outcome === "allowed" || controls.rate.outcome === "defer");
@@ -476,6 +490,8 @@ export function getTripDetailAccess(
   return {
 
     canEditStructural,
+
+    canEditSchedule,
 
     canEditBaseRate,
 

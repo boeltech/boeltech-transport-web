@@ -1372,6 +1372,7 @@ export function TripDetailPage() {
   const pendingExpenses = expensesSummary?.pendingCount ?? 0;
   const {
     canEditStructural,
+    canEditSchedule,
     canEditBaseRate,
     canEditRouteType,
     canAppendCargo,
@@ -1973,6 +1974,7 @@ export function TripDetailPage() {
               <TripDetailOperationTab
                 trip={trip}
                 canEditStructural={canEditStructural}
+                canEditSchedule={canEditSchedule}
                 canEditRouteType={canEditRouteType}
                 canReassignFleet={canReassignFleet}
                 showClientLink={!isLeanTripPortal}

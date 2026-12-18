@@ -56,6 +56,11 @@ export interface TripDetailOperationTabProps {
   /** Viaje completo (programación sincroniza `scheduledArrival` con parada destino). */
   trip: Trip;
   canEditStructural: boolean;
+  /**
+   * Programación (M2 D-4). Con motor: `controls.schedule`; sin motor ≡ structural.
+   * Default: `canEditStructural` para callers legacy.
+   */
+  canEditSchedule?: boolean;
   /** Editable hasta liquidación pagada (CEO-1 / F0 patch route_type). */
   canEditRouteType?: boolean;
   /** ADR-0093 — reasignar flota mid-trip (independiente de structural). */
@@ -164,6 +169,7 @@ function ClientContractCard({
 export function TripDetailOperationTab({
   trip,
   canEditStructural,
+  canEditSchedule: canEditScheduleProp,
   canEditRouteType = false,
   canReassignFleet = false,
   showClientLink = true,
@@ -187,8 +193,12 @@ export function TripDetailOperationTab({
   const isCancelled = trip.status === TripStatus.CANCELLED;
   const showSettlementActions =
     isCompleted && !isClientPortalView && !isCancelled;
+  const scheduleAllowed =
+    canEditScheduleProp !== undefined
+      ? canEditScheduleProp
+      : canEditStructural;
   const canEditSchedule =
-    canEditStructural && !isCancelled && !isClientPortalView;
+    scheduleAllowed && !isCancelled && !isClientPortalView;
   const canShowReassign =
     canReassignFleet && !isCancelled && !isClientPortalView;
 

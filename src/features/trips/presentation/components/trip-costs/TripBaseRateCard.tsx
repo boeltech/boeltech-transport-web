@@ -20,6 +20,7 @@ import {
   validateCostsStep,
   wizardHasContractingClient,
 } from "../../pages/create/components/validation";
+import { resolveTripChangeControl } from "../../pages/resolveTripChangeControl";
 import { formatMxCurrency, type TripWizardExpenseLine } from "../trip-financial";
 import { tripDetailCopy } from "../../copy";
 import { tripChangeCopy } from "../../copy/tripChangeCopy";
@@ -260,7 +261,19 @@ export function TripBaseRateCard({
   trip,
 }: TripBaseRateCardProps) {
   const [editing, setEditing] = useState(false);
-  const showEditor = !readOnly && editing;
+  const engineOn = isTripChangeEngineOn(trip?.changePolicy);
+  const rateControl = resolveTripChangeControl(
+    engineOn ? trip?.changePolicy : null,
+    "rate",
+  );
+  /** D-5: blocked visible (timbrando) — «Editar» + banner, sin abrir editor. */
+  const rateBlockedVisible =
+    engineOn &&
+    rateControl.visible &&
+    rateControl.outcome === "blocked";
+  const showEditChrome = !readOnly || rateBlockedVisible;
+  const editDisabled = readOnly || rateBlockedVisible;
+  const showEditor = !editDisabled && editing;
 
   return (
     <Card>
@@ -273,11 +286,12 @@ export function TripBaseRateCard({
             </Badge>
           ) : null}
         </CardTitle>
-        {!readOnly && !editing ? (
+        {showEditChrome && !editing ? (
           <Button
             type="button"
             variant="ghost"
             size="sm"
+            disabled={editDisabled}
             onClick={() => setEditing(true)}
           >
             {copy.action.edit}
@@ -298,7 +312,7 @@ export function TripBaseRateCard({
           />
         ) : (
           <div className="space-y-2">
-            {!readOnly ? <TripChangeControlBanner trip={trip} /> : null}
+            {showEditChrome ? <TripChangeControlBanner trip={trip} /> : null}
             <InfoRow
               variant="inline"
               label={copy.label.baseRate}

@@ -25,6 +25,7 @@ import {
   TripChangeConfirmDialog,
   TripChangeControlBanner,
 } from "../trip-change";
+import { resolveTripChangeControl } from "../../pages/resolveTripChangeControl";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import type { AddressSearchListItem } from "@shared/ui/address-picker/types";
@@ -302,6 +303,16 @@ export function TripDetailRouteTab({
   ]);
   const showMidTripReplan = canReplanPendingStops && !canEditStructural;
   const canMutateRoute = canEditStructural || showMidTripReplan;
+  /** D-5: blocked visible (p.ej. INVOICE_STAMPING) — chrome sí, mutación no. */
+  const applicableRouteControl = resolveTripChangeControl(
+    engineOn ? trip.changePolicy : null,
+    showMidTripReplan ? "route_replan" : "route_replace",
+  );
+  const routeBlockedVisible =
+    engineOn &&
+    applicableRouteControl.visible &&
+    applicableRouteControl.outcome === "blocked";
+  const showRouteActions = canMutateRoute || routeBlockedVisible;
   const corridorsQuery = useClientCorridors(
     canEditStructural && orderedStops.length === 0
       ? (trip.clientId ?? undefined)
@@ -326,6 +337,7 @@ export function TripDetailRouteTab({
   // F0: espejo Destino→scheduledArrival lo hace la API en replace/replan/append.
   const isRouteMutationPending =
     replaceStops.isPending || replanStops.isPending;
+  const routeActionsDisabled = isRouteMutationPending || routeBlockedVisible;
 
   const needsFiscalConfirm = shouldFlagFiscalAttentionAfterTripMutation({
     invoiceStatus: trip.invoicing?.invoiceStatus ?? null,
@@ -1256,7 +1268,7 @@ export function TripDetailRouteTab({
       />
     ) : null;
 
-  if (orderedStops.length === 0 && !canMutateRoute) {
+  if (orderedStops.length === 0 && !showRouteActions) {
     return (
       <div className="space-y-4">
         <div className="rounded-xl border border-dashed bg-card">
@@ -1309,7 +1321,8 @@ export function TripDetailRouteTab({
   const showComposerCapture =
     selectedRow != null &&
     (!selectedRow.stop || changingDestination) &&
-    canMutateRoute;
+    showRouteActions &&
+    !routeBlockedVisible;
 
   const detailPanel = (() => {
     // F9c — Confirmar / Completar domicilio vive en Sheet overlay (stopConfirmPanel).
@@ -1495,13 +1508,13 @@ export function TripDetailRouteTab({
                 ? copy.alert.missingDistanceBody(missingDistanceCount)
                 : copy.alert.missingDistanceNeedsCoordsBody}
             </span>
-            {fillableDistanceCount > 0 && canMutateRoute ? (
+            {fillableDistanceCount > 0 && showRouteActions ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 className="shrink-0 border-warning/40 bg-background"
-                disabled={isRouteMutationPending}
+                disabled={routeActionsDisabled}
                 onClick={handleCalculateDistances}
               >
                 {copy.action.calculateDistances}
@@ -1546,21 +1559,22 @@ export function TripDetailRouteTab({
           showVisitState={showVisitState}
           showMidTripReplan={showMidTripReplan}
           disabled={isRouteMutationPending}
-          readOnly={!canMutateRoute}
+          forceDisableActions={routeBlockedVisible}
+          readOnly={!showRouteActions}
           canAddWaypoint={canAddWaypoint}
           addWaypointDisabledReason={copy.composer.needBothEnds}
           editingChip={hasLocalDraft}
           footerText={routeFooterText}
-          onEditStop={canMutateRoute ? openStopForm : undefined}
-          onCompleteAddress={canMutateRoute ? openStopForm : undefined}
+          onEditStop={showRouteActions ? openStopForm : undefined}
+          onCompleteAddress={showRouteActions ? openStopForm : undefined}
           onChangeDestination={
-            canMutateRoute ? handleChangeDestination : undefined
+            showRouteActions ? handleChangeDestination : undefined
           }
           onRemoveWaypoint={
-            canMutateRoute ? handleRequestRemoveWaypoint : undefined
+            showRouteActions ? handleRequestRemoveWaypoint : undefined
           }
           onRemoveDraftWaypoint={
-            canMutateRoute ? handleRemoveDraftWaypoint : undefined
+            showRouteActions ? handleRemoveDraftWaypoint : undefined
           }
           onReorderUp={
             canReplanPendingStops
@@ -1638,21 +1652,21 @@ export function TripDetailRouteTab({
           onSelect={handleSelectRow}
           onAddWaypoint={handleAddWaypoint}
           tripTimes={tripTimes}
-          disabled={isRouteMutationPending}
-          readOnly={!canMutateRoute}
+          disabled={routeActionsDisabled}
+          readOnly={!showRouteActions}
           canAddWaypoint={canAddWaypoint}
           addWaypointDisabledReason={copy.composer.needBothEnds}
           mode={showMidTripReplan ? "pending-only" : "full"}
           showVisitState={showVisitState}
           layout="panel"
           footerText={emptyComposerFooter}
-          onChoosePlace={canMutateRoute ? openChoosePlace : undefined}
+          onChoosePlace={showRouteActions ? openChoosePlace : undefined}
           corridor={
             showCorridorPicker ? (
               <CorridorPicker
                 corridors={matchingCorridors}
                 isLoading={corridorsQuery.isLoading}
-                disabled={replaceStops.isPending}
+                disabled={replaceStops.isPending || routeBlockedVisible}
                 onSelect={handleCorridorSelect}
               />
             ) : null

@@ -49,6 +49,31 @@ vi.mock("@features/trips/application", async (importOriginal) => {
       isPending: false,
     }),
     invalidateTripAssignmentResources: vi.fn(),
+    useTripChange: () => ({
+      engineOn: false,
+      dialog: {
+        open: false,
+        kind: "schedule",
+        diffs: [],
+        preview: null,
+        previewFailed: false,
+        requiresReason: false,
+        reason: "",
+        confirming: false,
+        reasonError: null,
+      },
+      run: async (request: {
+        execute: (meta: Record<string, unknown>) => Promise<unknown>;
+      }) => {
+        await request.execute({});
+        return true;
+      },
+      confirm: vi.fn(),
+      cancel: vi.fn(),
+      setReason: vi.fn(),
+      invalidate: vi.fn(),
+      snapshot: vi.fn(),
+    }),
   };
 });
 
@@ -98,6 +123,11 @@ vi.mock("@shared/hooks", () => ({
   useToast: () => ({ toast: vi.fn() }),
 }));
 
+vi.mock("../trip-change", () => ({
+  TripChangeConfirmDialog: () => null,
+  TripChangeControlBanner: () => null,
+}));
+
 vi.mock("@features/vehicles/application", () => ({
   useAssignableVehicles: () => ({ data: [], isLoading: false }),
 }));
@@ -125,6 +155,7 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
     scheduledArrival: new Date("2026-05-28T18:00:00.000Z"),
     actualDeparture: null,
     actualArrival: null,
+    updatedAt: new Date("2026-05-28T07:00:00.000Z"),
     mileage: { start: 100_000, end: null },
     clientId: CLIENT_ID,
     client: { id: CLIENT_ID, legalName: "Transportes Alfa" },
@@ -175,10 +206,12 @@ function renderTab(
   trip: Trip = makeTrip(),
   {
     canEditStructural = false,
+    canEditSchedule,
     canReassignFleet = false,
     initialEntries = ["/trips/trip-1"],
   }: {
     canEditStructural?: boolean;
+    canEditSchedule?: boolean;
     canReassignFleet?: boolean;
     initialEntries?: string[];
   } = {},
@@ -193,6 +226,7 @@ function renderTab(
         <TripDetailOperationTab
           trip={trip}
           canEditStructural={canEditStructural}
+          canEditSchedule={canEditSchedule}
           canReassignFleet={canReassignFleet}
         />
       </MemoryRouter>
@@ -495,6 +529,35 @@ describe("TripDetailOperationTab — Resumen 2 col + riel (F2 / D6)", () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByText(copy.fleetAssignment.sheetDescription),
+    ).not.toBeInTheDocument();
+  });
+
+  it("D-4: En Ruta + canEditSchedule muestra Editar programación aunque canEditStructural sea false", async () => {
+    const user = userEvent.setup();
+    renderTab(
+      makeTrip({ status: TripStatus.IN_PROGRESS }),
+      { canEditStructural: false, canEditSchedule: true },
+    );
+
+    const editSchedule = screen.getByRole("button", {
+      name: copy.action.editSchedule,
+    });
+    expect(editSchedule).toBeInTheDocument();
+    await user.click(editSchedule);
+    expect(
+      screen.getByRole("button", { name: copy.action.cancelSchedule }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(copy.label.scheduledArrival)).toBeInTheDocument();
+  });
+
+  it("D-4 mutación: sin canEditSchedule no muestra Editar programación en En Ruta", () => {
+    renderTab(
+      makeTrip({ status: TripStatus.IN_PROGRESS }),
+      { canEditStructural: false },
+    );
+
+    expect(
+      screen.queryByRole("button", { name: copy.action.editSchedule }),
     ).not.toBeInTheDocument();
   });
 

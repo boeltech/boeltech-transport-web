@@ -74,6 +74,31 @@ vi.mock("@features/trips/application", async (importOriginal) => {
       isPending: false,
     }),
     invalidateTripAssignmentResources: vi.fn(),
+    useTripChange: () => ({
+      engineOn: false,
+      dialog: {
+        open: false,
+        kind: "schedule",
+        diffs: [],
+        preview: null,
+        previewFailed: false,
+        requiresReason: false,
+        reason: "",
+        confirming: false,
+        reasonError: null,
+      },
+      run: async (request: {
+        execute: (meta: Record<string, unknown>) => Promise<unknown>;
+      }) => {
+        await request.execute({});
+        return true;
+      },
+      confirm: vi.fn(),
+      cancel: vi.fn(),
+      setReason: vi.fn(),
+      invalidate: vi.fn(),
+      snapshot: vi.fn(),
+    }),
   };
 });
 
@@ -247,6 +272,7 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
     scheduledArrival: new Date("2026-08-30T18:00:00.000Z"),
     actualDeparture: null,
     actualArrival: null,
+    updatedAt: new Date("2026-08-30T07:00:00.000Z"),
     mileage: { start: 1000, end: null },
     clientId: "cli-1",
     cfdiDocumentIntent: "ingreso",

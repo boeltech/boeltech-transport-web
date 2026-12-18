@@ -93,6 +93,11 @@ export type TripRouteTimelineProps = {
   showVisitState?: boolean;
   showMidTripReplan?: boolean;
   disabled?: boolean;
+  /**
+   * D-5: chrome visible pero no interactivo (p.ej. INVOICE_STAMPING).
+   * No confundir con `disabled` (mutación en vuelo): editar sigue abriendo el sheet.
+   */
+  forceDisableActions?: boolean;
   readOnly?: boolean;
   canAddWaypoint?: boolean;
   addWaypointDisabledReason?: string | null;
@@ -120,6 +125,7 @@ export function TripRouteTimeline({
   showVisitState = false,
   showMidTripReplan = false,
   disabled = false,
+  forceDisableActions = false,
   readOnly = false,
   canAddWaypoint = true,
   addWaypointDisabledReason = null,
@@ -135,7 +141,8 @@ export function TripRouteTimeline({
   canReorderStop,
 }: TripRouteTimelineProps) {
   const hint = showMidTripReplan ? copy.hint.stopsMidTrip : copy.hint.stops;
-  const addDisabled = disabled || !canAddWaypoint || readOnly;
+  const addDisabled =
+    disabled || forceDisableActions || !canAddWaypoint || readOnly;
 
   return (
     <Card
@@ -199,7 +206,8 @@ export function TripRouteTimeline({
               legKm={legKm}
               tripTimes={tripTimes}
               showVisitState={showVisitState}
-              disabled={disabled}
+              disabled={disabled || forceDisableActions}
+              forceDisableActions={forceDisableActions}
               readOnly={readOnly}
               onSelect={onSelect}
               onEditStop={onEditStop}
@@ -233,6 +241,7 @@ type TripRouteTimelineStopProps = {
   tripTimes?: TripScheduleTimes;
   showVisitState: boolean;
   disabled: boolean;
+  forceDisableActions: boolean;
   readOnly: boolean;
   onSelect: (id: string) => void;
   onEditStop?: (stop: TripStop) => void;
@@ -254,6 +263,7 @@ function TripRouteTimelineStop({
   tripTimes,
   showVisitState,
   disabled,
+  forceDisableActions,
   readOnly,
   onSelect,
   onEditStop,
@@ -301,6 +311,7 @@ function TripRouteTimelineStop({
     typeof onChangeDestination === "function";
   const showReorder =
     canMutate &&
+    !forceDisableActions &&
     category === "waypoint" &&
     reorder != null &&
     (reorder.up || reorder.down);
@@ -453,6 +464,7 @@ function TripRouteTimelineStop({
                     type="button"
                     size="sm"
                     variant="outline"
+                    disabled={forceDisableActions}
                     onClick={() => onCompleteAddress(stop)}
                   >
                     {needsAddress
@@ -465,6 +477,7 @@ function TripRouteTimelineStop({
                   type="button"
                   size="sm"
                   variant="outline"
+                  disabled={forceDisableActions}
                   onClick={() => onEditStop(stop)}
                 >
                   {copy.action.editStop}
@@ -476,6 +489,7 @@ function TripRouteTimelineStop({
                   type="button"
                   size="sm"
                   variant="ghost"
+                  disabled={forceDisableActions}
                   onClick={() => onChangeDestination?.(stop)}
                 >
                   {copy.action.changeDestination}
