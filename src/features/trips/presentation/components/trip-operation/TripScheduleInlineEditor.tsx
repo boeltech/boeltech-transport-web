@@ -23,8 +23,6 @@ import {
   formatDateTimeFromLocalInput,
   utcIsoToLocalInput,
 } from "@shared/utils/dateUtils";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
-
 import { operationCopy } from "../../copy";
 import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import { showTripDetailErrorToast } from "../../helpers/toastTripDetailError";
@@ -287,13 +285,8 @@ function TripScheduleInlineEditorEditable({ trip }: { trip: Trip }) {
         onReasonChange={changeFlow.setReason}
         onCancel={changeFlow.cancel}
         onConfirm={() => {
-          void changeFlow.confirm().catch((error) => {
-            toast({
-              title: operationCopy.toast.scheduleUpdateError,
-              description: getErrorMessage(error),
-              variant: "error",
-            });
-          });
+          // El aviso de error ya lo muestra onError de useUpdateTrip / useReplaceTripStops.
+          void changeFlow.confirm().catch(() => undefined);
         }}
       />
     </div>
