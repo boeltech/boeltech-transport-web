@@ -25,8 +25,14 @@ import {
   type TripStatusType,
 
 } from "@features/trips";
+import type { TripChangePolicy } from "@features/trips/domain";
 
 import { ROLES, type UserRole } from "@shared/constants/roles";
+
+import {
+  resolveTripChangeControl,
+  type TripChangeControlState,
+} from "./resolveTripChangeControl";
 
 
 
@@ -69,6 +75,12 @@ export interface TripDetailAccessPermissions {
    */
 
   role?: UserRole | string | null;
+
+  /**
+   * M2 — política del motor. Si viene, los controles operativos salen de
+   * `types[tipo].outcome`. Ausente = reglas actuales (motor apagado).
+   */
+  changePolicy?: TripChangePolicy | null;
 
 }
 
@@ -155,6 +167,20 @@ export interface TripDetailAccess {
 
   expenseWindowClosesAt: Date | null;
 
+  /**
+   * Controles del motor (M2). Con motor apagado, `outcome: "legacy"` y los
+   * booleanos de arriba mandan.
+   */
+  controls: {
+    routeReplace: TripChangeControlState;
+    routeReplan: TripChangeControlState;
+    schedule: TripChangeControlState;
+    fleet: TripChangeControlState;
+    rate: TripChangeControlState;
+    cargo: TripChangeControlState;
+    routeType: TripChangeControlState;
+  };
+
 }
 
 
@@ -213,6 +239,16 @@ export function getTripDetailAccess(
 
 ): TripDetailAccess {
 
+  const emptyControls = {
+    routeReplace: resolveTripChangeControl(null, "route_replace"),
+    routeReplan: resolveTripChangeControl(null, "route_replan"),
+    schedule: resolveTripChangeControl(null, "schedule"),
+    fleet: resolveTripChangeControl(null, "fleet"),
+    rate: resolveTripChangeControl(null, "rate"),
+    cargo: resolveTripChangeControl(null, "cargo"),
+    routeType: resolveTripChangeControl(null, "route_type"),
+  };
+
   const empty: TripDetailAccess = {
 
     canEditStructural: false,
@@ -246,6 +282,8 @@ export function getTripDetailAccess(
     expenseWindowClosed: false,
 
     expenseWindowClosesAt: null,
+
+    controls: emptyControls,
 
   };
 
@@ -293,24 +331,58 @@ export function getTripDetailAccess(
 
 
 
-  const canEditStructural = perms.canUpdateTrip && canEditTrip(status);
+  const changePolicy = perms.changePolicy;
+  const controls = {
+    routeReplace: resolveTripChangeControl(changePolicy, "route_replace"),
+    routeReplan: resolveTripChangeControl(changePolicy, "route_replan"),
+    schedule: resolveTripChangeControl(changePolicy, "schedule"),
+    fleet: resolveTripChangeControl(changePolicy, "fleet"),
+    rate: resolveTripChangeControl(changePolicy, "rate"),
+    cargo: resolveTripChangeControl(changePolicy, "cargo"),
+    routeType: resolveTripChangeControl(changePolicy, "route_type"),
+  };
 
-  const canEditBaseRate = perms.canUpdateTrip && canMutateTripBaseRate(status);
+  const engineOn = changePolicy != null;
 
+  let canEditStructural = perms.canUpdateTrip && canEditTrip(status);
+  let canEditBaseRate = perms.canUpdateTrip && canMutateTripBaseRate(status);
   /** Hasta paid_lock (gate en API); UI muestra editor y maneja 409. */
-  const canEditRouteType = perms.canUpdateTrip;
-
-  const canAppendCargo = perms.canUpdateTrip && canAppendTripCargo(status);
-
-  const canReplanPendingStops =
-
+  let canEditRouteType = perms.canUpdateTrip;
+  let canAppendCargo = perms.canUpdateTrip && canAppendTripCargo(status);
+  let canReplanPendingStops =
     perms.canUpdateTrip && canReplanPendingTripStops(status);
-
   /** @deprecated Compat — no gate de Tab Ruta mid-trip. */
+  let canAppendStops = perms.canUpdateTrip && canAppendTripStops(status);
+  let canReassignFleet = perms.canUpdateTrip && canReassignTripFleet(status);
 
-  const canAppendStops = perms.canUpdateTrip && canAppendTripStops(status);
-
-  const canReassignFleet = perms.canUpdateTrip && canReassignTripFleet(status);
+  if (engineOn && perms.canUpdateTrip) {
+    // Con motor: los booleanos reflejan «activo» (allowed). defer sigue visible
+    // vía controls.*.outcome; blocked visible deshabilitado.
+    canEditStructural =
+      controls.routeReplace.visible &&
+      (controls.routeReplace.outcome === "allowed" ||
+        controls.routeReplace.outcome === "defer");
+    canEditBaseRate =
+      controls.rate.visible &&
+      (controls.rate.outcome === "allowed" || controls.rate.outcome === "defer");
+    canEditRouteType =
+      controls.routeType.visible &&
+      (controls.routeType.outcome === "allowed" ||
+        controls.routeType.outcome === "defer");
+    canAppendCargo =
+      controls.cargo.visible &&
+      (controls.cargo.outcome === "allowed" ||
+        controls.cargo.outcome === "defer");
+    canReplanPendingStops =
+      controls.routeReplan.visible &&
+      (controls.routeReplan.outcome === "allowed" ||
+        controls.routeReplan.outcome === "defer");
+    canAppendStops = canReplanPendingStops;
+    canReassignFleet =
+      controls.fleet.visible &&
+      (controls.fleet.outcome === "allowed" ||
+        controls.fleet.outcome === "defer");
+  }
 
 
 
@@ -434,6 +506,8 @@ export function getTripDetailAccess(
     expenseWindowClosed,
 
     expenseWindowClosesAt: windowClosesAt,
+
+    controls,
 
   };
 

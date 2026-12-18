@@ -41,6 +41,11 @@ import type {
   CurrencyType,
   TripRouteTypeValue,
   PaymentSource,
+  TripChangeOutcome,
+  TripChangePolicy,
+  TripChangePolicyTypeView,
+  TripChangePreview,
+  TripChangeStampingState,
 } from "@features/trips/domain";
 import type {
   ApiTripResponse,
@@ -731,6 +736,83 @@ export function mapSettlementException(
   };
 }
 
+function mapStampingState(
+  value: string | null | undefined,
+): TripChangeStampingState | null {
+  if (value === "in_progress" || value === "unresponsive") return value;
+  return null;
+}
+
+function mapChangeOutcome(value: string): TripChangeOutcome {
+  if (value === "defer" || value === "blocked" || value === "allowed") {
+    return value;
+  }
+  return "blocked";
+}
+
+function mapChangePolicyTypeView(raw: {
+  mode: string;
+  outcome: string;
+  requires_reason: boolean;
+  reason_code: string | null;
+  action: string | null;
+  stamping_state?: "in_progress" | "unresponsive" | null;
+}): TripChangePolicyTypeView {
+  return {
+    mode: raw.mode,
+    outcome: mapChangeOutcome(raw.outcome),
+    requiresReason: Boolean(raw.requires_reason),
+    reasonCode: raw.reason_code ?? null,
+    action: raw.action ?? null,
+    ...(raw.stamping_state !== undefined
+      ? { stampingState: mapStampingState(raw.stamping_state) }
+      : {}),
+  };
+}
+
+export function mapApiTripChangePolicy(
+  raw: ApiTripResponse["change_policy"],
+): TripChangePolicy | undefined {
+  if (raw == null) return undefined;
+  const types: TripChangePolicy["types"] = {};
+  for (const [key, view] of Object.entries(raw.types ?? {})) {
+    if (view) types[key] = mapChangePolicyTypeView(view);
+  }
+  return {
+    invoice: {
+      id: raw.invoice?.id ?? null,
+      folio: raw.invoice?.folio ?? null,
+      state: raw.invoice?.state ?? "none",
+      stampingState: mapStampingState(raw.invoice?.stamping_state),
+    },
+    types,
+  };
+}
+
+export function mapApiTripChangePreview(raw: {
+  outcome: string;
+  requires_reason: boolean;
+  reason_code?: string;
+  action?: string;
+  effects?: Array<{ kind: string; target?: string; guidance?: string }>;
+  stamping_state?: "in_progress" | "unresponsive" | null;
+}): TripChangePreview {
+  return {
+    outcome: mapChangeOutcome(raw.outcome),
+    requiresReason: Boolean(raw.requires_reason),
+    ...(raw.reason_code !== undefined ? { reasonCode: raw.reason_code } : {}),
+    ...(raw.action !== undefined ? { action: raw.action } : {}),
+    effects: (raw.effects ?? []).map((effect) => ({
+      kind: effect.kind,
+      ...(effect.target !== undefined ? { target: effect.target } : {}),
+      ...(effect.guidance !== undefined ? { guidance: effect.guidance } : {}),
+    })),
+    ...(raw.stamping_state !== undefined
+      ? { stampingState: mapStampingState(raw.stamping_state) }
+      : {}),
+  };
+}
+
 export function mapApiTrip(api: ApiTripResponse): Trip {
   return {
     id: api.id,
@@ -826,6 +908,9 @@ export function mapApiTrip(api: ApiTripResponse): Trip {
     operationalCash: mapApiOperationalCashSummary(api.operational_cash),
     ...(api.settlement_exception !== undefined
       ? { settlementException: mapSettlementException(api.settlement_exception) }
+      : {}),
+    ...(api.change_policy !== undefined
+      ? { changePolicy: mapApiTripChangePolicy(api.change_policy) ?? null }
       : {}),
 
     // Auditoría

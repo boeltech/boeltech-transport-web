@@ -14,6 +14,23 @@ vi.mock("@features/trips/infrastructure/api/tripsApi", () => ({
   },
 }));
 
+vi.mock("@features/dashboard/application/invalidateDashboardLiveQueries", () => ({
+  invalidateDashboardLiveQueries: vi.fn(),
+}));
+
+vi.mock("@features/finance/application/invalidateFinanceAnalysisQueries", () => ({
+  invalidateFinanceAnalysisQueries: vi.fn(),
+  scheduleFinanceAnalysisRefresh: vi.fn(),
+}));
+
+vi.mock("@features/invoicing/application", () => ({
+  invalidateCartaPorteReadinessQueries: vi.fn(),
+}));
+
+vi.mock("./invalidateTripAssignmentResources", () => ({
+  invalidateTripAssignmentResources: vi.fn().mockResolvedValue(undefined),
+}));
+
 const TRIP_ID = "trip-1";
 
 describe("useReplaceTripStops cache", () => {

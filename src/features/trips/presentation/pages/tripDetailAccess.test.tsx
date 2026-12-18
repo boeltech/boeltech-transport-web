@@ -37,6 +37,76 @@ describe("getTripDetailAccess", () => {
     expect(access.canAppendStops).toBe(true);
     expect(access.canReassignFleet).toBe(true);
     expect(access.canManageExpenses).toBe(true);
+    expect(access.controls.fleet.outcome).toBe("legacy");
+  });
+
+  it("con changePolicy: fleet allowed activa canReassignFleet", () => {
+    const access = getTripDetailAccess("in_progress", {
+      ...openPerms,
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "F-1",
+          state: "none",
+          stampingState: null,
+        },
+        types: {
+          fleet: {
+            mode: "operational",
+            outcome: "allowed",
+            requiresReason: true,
+            reasonCode: null,
+            action: null,
+          },
+          route_replan: {
+            mode: "operational",
+            outcome: "allowed",
+            requiresReason: true,
+            reasonCode: null,
+            action: null,
+          },
+          route_replace: {
+            mode: "operational",
+            outcome: "blocked",
+            requiresReason: false,
+            reasonCode: "TRIP_STATUS_NOT_ALLOWED",
+            action: null,
+          },
+          schedule: {
+            mode: "operational",
+            outcome: "allowed",
+            requiresReason: true,
+            reasonCode: null,
+            action: null,
+          },
+          rate: {
+            mode: "operational",
+            outcome: "allowed",
+            requiresReason: true,
+            reasonCode: null,
+            action: null,
+          },
+          cargo: {
+            mode: "operational",
+            outcome: "allowed",
+            requiresReason: true,
+            reasonCode: null,
+            action: null,
+          },
+          route_type: {
+            mode: "operational",
+            outcome: "allowed",
+            requiresReason: false,
+            reasonCode: null,
+            action: null,
+          },
+        },
+      },
+    });
+    expect(access.canReassignFleet).toBe(true);
+    expect(access.controls.fleet.outcome).toBe("allowed");
+    expect(access.controls.fleet.requiresReason).toBe(true);
+    expect(access.canEditStructural).toBe(false);
   });
 
   it("keeps draft structural + mid-trip replan/append/fleet/base rate", () => {

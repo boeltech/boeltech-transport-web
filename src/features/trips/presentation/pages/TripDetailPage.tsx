@@ -68,6 +68,7 @@ import {
   calculateTripDuration,
   formatDuration,
 } from "@features/trips";
+import { useTripChangePolicyPolling } from "@features/trips/application";
 import { useInvoice } from "@features/invoicing/application";
 import { canRegularizeSinCfdiTrip } from "@boeltech/cfdi-domain";
 
@@ -279,6 +280,8 @@ export function TripDetailPage() {
     error: tripError,
     refetch: refetchTrip,
   } = useTrip(tripId);
+
+  useTripChangePolicyPolling(trip);
 
   const needsFiscalAttentionSplitLegs =
     !isLeanTripPortal &&
@@ -1390,6 +1393,7 @@ export function TripDetailPage() {
     canDeleteExpense,
     closedAt: trip.actualArrival,
     role,
+    changePolicy: trip.changePolicy,
   });
 
   const goToNextStepTab = (tab: "route" | "cargo" | "tracking") => {

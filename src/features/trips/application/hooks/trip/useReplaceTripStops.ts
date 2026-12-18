@@ -7,12 +7,30 @@ import {
   tripQueryKeys,
   type CreateStopInput,
   type Trip,
+  type TripChangeMutationMeta,
 } from "@features/trips/domain";
 import { tripsApi } from "@features/trips/infrastructure/api/tripsApi";
 
+import {
+  invalidateAfterTripChange,
+  tripChangeSnapshotFromTrip,
+} from "./invalidateAfterTripChange";
+
+export type ReplaceTripStopsVariables =
+  | CreateStopInput[]
+  | { stops: CreateStopInput[]; meta?: TripChangeMutationMeta };
+
+function normalizeReplaceVariables(variables: ReplaceTripStopsVariables): {
+  stops: CreateStopInput[];
+  meta?: TripChangeMutationMeta;
+} {
+  if (Array.isArray(variables)) return { stops: variables };
+  return variables;
+}
+
 export function useReplaceTripStops(
   tripId: string,
-  options?: UseMutationOptions<Trip, Error, CreateStopInput[]>,
+  options?: UseMutationOptions<Trip, Error, ReplaceTripStopsVariables>,
 ) {
   const queryClient = useQueryClient();
   const {
@@ -25,9 +43,14 @@ export function useReplaceTripStops(
   return useMutation({
     ...rest,
     retry: 0,
-    mutationFn: (stops: CreateStopInput[]) =>
-      tripsApi.replaceStops(tripId, stops),
-    onSuccess: async (trip, stops, onMutateResult, context) => {
+    mutationFn: (variables: ReplaceTripStopsVariables) => {
+      const { stops, meta } = normalizeReplaceVariables(variables);
+      return tripsApi.replaceStops(tripId, stops, meta);
+    },
+    onSuccess: async (trip, variables, onMutateResult, context) => {
+      const before = tripChangeSnapshotFromTrip(
+        queryClient.getQueryData<Trip>(tripQueryKeys.detail(tripId)),
+      );
       queryClient.setQueryData<Trip>(tripQueryKeys.detail(tripId), (previous) => {
         if (!previous) return trip;
         return {
@@ -36,19 +59,11 @@ export function useReplaceTripStops(
           stops: trip.stops ?? previous.stops,
         };
       });
-      await queryClient.invalidateQueries({
-        queryKey: tripQueryKeys.detail(tripId),
+      await invalidateAfterTripChange(queryClient, tripId, {
+        before,
+        after: tripChangeSnapshotFromTrip(trip),
       });
-      await queryClient.invalidateQueries({
-        queryKey: tripQueryKeys.cargos(tripId),
-      });
-      await queryClient.invalidateQueries({
-        queryKey: tripQueryKeys.timeline(tripId),
-      });
-      await queryClient.invalidateQueries({
-        queryKey: tripQueryKeys.lists(),
-      });
-      await userOnSuccess?.(trip, stops, onMutateResult, context);
+      await userOnSuccess?.(trip, variables, onMutateResult, context);
     },
     onError: (error, variables, onMutateResult, context) => {
       userOnError?.(error, variables, onMutateResult, context);

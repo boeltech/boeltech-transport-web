@@ -563,6 +563,30 @@ export interface ApiTripResponse {
   created_by_name?: string | null;
   updated_by_name?: string | null;
 
+  /**
+   * M2 C.6 — política del motor. Solo con motor on + roles edit/corregir.
+   * Su presencia indica a la web que el motor está encendido.
+   */
+  change_policy?: {
+    invoice: {
+      id: string | null;
+      folio: string | null;
+      state: string;
+      stamping_state: "in_progress" | "unresponsive" | null;
+    };
+    types: Record<
+      string,
+      {
+        mode: string;
+        outcome: string;
+        requires_reason: boolean;
+        reason_code: string | null;
+        action: string | null;
+        stamping_state?: "in_progress" | "unresponsive" | null;
+      }
+    >;
+  };
+
   // Relaciones (opcionales)
   vehicle?: ApiVehicleRefResponse;
   driver?: ApiDriverRefResponse;

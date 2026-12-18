@@ -7,25 +7,25 @@ import {
   tripQueryKeys,
   type CreateStopInput,
   type Trip,
+  type TripChangeMutationMeta,
 } from "@features/trips/domain";
 import { tripsApi } from "@features/trips/infrastructure/api/tripsApi";
 
-async function invalidateTripAfterStopsMutation(
-  queryClient: ReturnType<typeof useQueryClient>,
-  tripId: string,
-) {
-  await queryClient.invalidateQueries({
-    queryKey: tripQueryKeys.detail(tripId),
-  });
-  await queryClient.invalidateQueries({
-    queryKey: tripQueryKeys.cargos(tripId),
-  });
-  await queryClient.invalidateQueries({
-    queryKey: tripQueryKeys.timeline(tripId),
-  });
-  await queryClient.invalidateQueries({
-    queryKey: tripQueryKeys.lists(),
-  });
+import {
+  invalidateAfterTripChange,
+  tripChangeSnapshotFromTrip,
+} from "./invalidateAfterTripChange";
+
+export type AppendTripStopsVariables =
+  | CreateStopInput[]
+  | { stops: CreateStopInput[]; meta?: TripChangeMutationMeta };
+
+function normalizeAppendVariables(variables: AppendTripStopsVariables): {
+  stops: CreateStopInput[];
+  meta?: TripChangeMutationMeta;
+} {
+  if (Array.isArray(variables)) return { stops: variables };
+  return variables;
 }
 
 /**
@@ -35,7 +35,7 @@ async function invalidateTripAfterStopsMutation(
  */
 export function useAppendTripStops(
   tripId: string,
-  options?: UseMutationOptions<Trip, Error, CreateStopInput[]>,
+  options?: UseMutationOptions<Trip, Error, AppendTripStopsVariables>,
 ) {
   const queryClient = useQueryClient();
   const {
@@ -48,9 +48,14 @@ export function useAppendTripStops(
   return useMutation({
     ...rest,
     retry: 0,
-    mutationFn: (stops: CreateStopInput[]) =>
-      tripsApi.appendStops(tripId, stops),
-    onSuccess: async (trip, stops, onMutateResult, context) => {
+    mutationFn: (variables: AppendTripStopsVariables) => {
+      const { stops, meta } = normalizeAppendVariables(variables);
+      return tripsApi.appendStops(tripId, stops, meta);
+    },
+    onSuccess: async (trip, variables, onMutateResult, context) => {
+      const before = tripChangeSnapshotFromTrip(
+        queryClient.getQueryData<Trip>(tripQueryKeys.detail(tripId)),
+      );
       queryClient.setQueryData<Trip>(tripQueryKeys.detail(tripId), (previous) => {
         if (!previous) return trip;
         return {
@@ -61,8 +66,11 @@ export function useAppendTripStops(
             trip.requiresFiscalAttention ?? previous.requiresFiscalAttention,
         };
       });
-      await invalidateTripAfterStopsMutation(queryClient, tripId);
-      await userOnSuccess?.(trip, stops, onMutateResult, context);
+      await invalidateAfterTripChange(queryClient, tripId, {
+        before,
+        after: tripChangeSnapshotFromTrip(trip),
+      });
+      await userOnSuccess?.(trip, variables, onMutateResult, context);
     },
     onError: (error, variables, onMutateResult, context) => {
       userOnError?.(error, variables, onMutateResult, context);

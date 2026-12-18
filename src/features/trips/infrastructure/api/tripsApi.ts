@@ -11,6 +11,9 @@ import type {
   RouteEstimate,
   RouteEstimateParams,
   Trip,
+  TripChangeMutationMeta,
+  TripChangePreview,
+  TripChangePolicyTypeKey,
 } from "@features/trips/domain";
 import type {
   ApiCreateTripWarning,
@@ -26,8 +29,23 @@ import {
 import {
   mapApiOperationalCashReceipt,
   mapApiTrip,
+  mapApiTripChangePreview,
   mapSettlementException,
 } from "./mappers";
+
+function withChangeMeta<T extends Record<string, unknown>>(
+  body: T,
+  meta?: TripChangeMutationMeta,
+): T & Record<string, unknown> {
+  if (!meta) return body;
+  return {
+    ...body,
+    ...(meta.reason !== undefined ? { reason: meta.reason } : {}),
+    ...(meta.expectedUpdatedAt !== undefined
+      ? { expectedUpdatedAt: meta.expectedUpdatedAt }
+      : {}),
+  };
+}
 
 const CORRIDORS_ENDPOINT = "/trips/corridors";
 const ROUTE_ESTIMATE_ENDPOINT = "/trips/route-estimate";
@@ -81,11 +99,12 @@ export const tripsApi = {
   async replaceStops(
     tripId: string,
     stops: CreateStopInput[],
+    meta?: TripChangeMutationMeta,
   ): Promise<Trip> {
     const raw = await apiClient.put<{
       data: { trip: ApiTripResponse };
       message?: string;
-    }>(`/trips/${tripId}/stops`, { stops });
+    }>(`/trips/${tripId}/stops`, withChangeMeta({ stops }, meta));
     return mapApiTrip(raw.data.trip);
   },
 
@@ -95,11 +114,12 @@ export const tripsApi = {
   async appendStops(
     tripId: string,
     stops: CreateStopInput[],
+    meta?: TripChangeMutationMeta,
   ): Promise<Trip> {
     const raw = await apiClient.post<{
       data: { trip: ApiTripResponse };
       message?: string;
-    }>(`/trips/${tripId}/stops:append`, { stops });
+    }>(`/trips/${tripId}/stops:append`, withChangeMeta({ stops }, meta));
     return mapApiTrip(raw.data.trip);
   },
 
@@ -107,11 +127,15 @@ export const tripsApi = {
   async replanStops(
     tripId: string,
     pendingStops: Array<CreateStopInput & { id?: string }>,
+    meta?: TripChangeMutationMeta,
   ): Promise<Trip> {
     const raw = await apiClient.put<{
       data: { trip: ApiTripResponse };
       message?: string;
-    }>(`/trips/${tripId}/stops:replan`, { pendingStops });
+    }>(
+      `/trips/${tripId}/stops:replan`,
+      withChangeMeta({ pendingStops }, meta),
+    );
     return mapApiTrip(raw.data.trip);
   },
 
@@ -132,6 +156,7 @@ export const tripsApi = {
       /** Política B — odómetro unidad entrante → `start_mileage` (deepToSnake). */
       startMileage?: number;
     },
+    meta?: TripChangeMutationMeta,
   ): Promise<{
     trip: Trip;
     warnings?: Array<{
@@ -148,7 +173,7 @@ export const tripsApi = {
       data: { trip: ApiTripResponse };
       message?: string;
       warnings?: ApiCreateTripWarning[];
-    }>(`/trips/${tripId}/fleet`, data);
+    }>(`/trips/${tripId}/fleet`, withChangeMeta(data, meta));
 
     const warnings = raw.warnings?.map((warning) => ({
       code: warning.code,
@@ -167,12 +192,50 @@ export const tripsApi = {
   },
 
   /** ADR-0093 — mutar tarifa base. */
-  async patchBaseRate(tripId: string, baseRate: number): Promise<Trip> {
+  async patchBaseRate(
+    tripId: string,
+    baseRate: number,
+    meta?: TripChangeMutationMeta,
+  ): Promise<Trip> {
     const raw = await apiClient.patch<{
       data: { trip: ApiTripResponse };
       message?: string;
-    }>(`/trips/${tripId}/base-rate`, { baseRate });
+    }>(`/trips/${tripId}/base-rate`, withChangeMeta({ baseRate }, meta));
     return mapApiTrip(raw.data.trip);
+  },
+
+  /**
+   * M2 — vista previa del cambio (`POST …/changes:preview`).
+   * Solo con motor encendido; con motor apagado la API responde 404.
+   */
+  async previewTripChange(
+    tripId: string,
+    input: {
+      type: TripChangePolicyTypeKey | string;
+      op?: "append" | "correct" | "delete";
+      reason?: string;
+      cargoId?: string;
+    },
+  ): Promise<TripChangePreview> {
+    const raw = await apiClient.post<{
+      data: {
+        outcome: string;
+        requires_reason: boolean;
+        reason_code?: string;
+        action?: string;
+        effects?: Array<{ kind: string; target?: string; guidance?: string }>;
+        stamping_state?: "in_progress" | "unresponsive" | null;
+      };
+      message?: string;
+    }>(`/trips/${tripId}/changes:preview`, {
+      change: {
+        type: input.type,
+        ...(input.op !== undefined ? { op: input.op } : {}),
+        ...(input.reason !== undefined ? { reason: input.reason } : {}),
+      },
+      ...(input.cargoId !== undefined ? { cargoId: input.cargoId } : {}),
+    });
+    return mapApiTripChangePreview(raw.data);
   },
 
   /**

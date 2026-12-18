@@ -9,36 +9,34 @@ import {
   type ReplanPendingStopInput,
   type TrackingTimeline,
   type Trip,
+  type TripChangeMutationMeta,
 } from "@features/trips/domain";
 
 import { tripsApi } from "@features/trips/infrastructure/api/tripsApi";
 
+import {
+  invalidateAfterTripChange,
+  tripChangeSnapshotFromTrip,
+} from "./invalidateAfterTripChange";
+
 export type { ReplanPendingStopInput };
 
-async function invalidateTripAfterStopsMutation(
-  queryClient: ReturnType<typeof useQueryClient>,
-  tripId: string,
-) {
-  await Promise.all([
-    queryClient.invalidateQueries({
-      queryKey: tripQueryKeys.detail(tripId),
-    }),
-    queryClient.invalidateQueries({
-      queryKey: tripQueryKeys.cargos(tripId),
-    }),
-    queryClient.invalidateQueries({
-      queryKey: tripQueryKeys.timeline(tripId),
-    }),
-    queryClient.invalidateQueries({
-      queryKey: tripQueryKeys.lists(),
-    }),
-  ]);
+export type ReplanTripStopsVariables =
+  | ReplanPendingStopInput[]
+  | { pendingStops: ReplanPendingStopInput[]; meta?: TripChangeMutationMeta };
+
+function normalizeReplanVariables(variables: ReplanTripStopsVariables): {
+  pendingStops: ReplanPendingStopInput[];
+  meta?: TripChangeMutationMeta;
+} {
+  if (Array.isArray(variables)) return { pendingStops: variables };
+  return variables;
 }
 
 /** ADR-0093 E1 — PUT …/stops:replan (pending insert/modify/delete/reorder). */
 export function useReplanTripStops(
   tripId: string,
-  options?: UseMutationOptions<Trip, Error, ReplanPendingStopInput[]>,
+  options?: UseMutationOptions<Trip, Error, ReplanTripStopsVariables>,
 ) {
   const queryClient = useQueryClient();
   const {
@@ -51,9 +49,14 @@ export function useReplanTripStops(
   return useMutation({
     ...rest,
     retry: 0,
-    mutationFn: (pendingStops: ReplanPendingStopInput[]) =>
-      tripsApi.replanStops(tripId, pendingStops),
+    mutationFn: (variables: ReplanTripStopsVariables) => {
+      const { pendingStops, meta } = normalizeReplanVariables(variables);
+      return tripsApi.replanStops(tripId, pendingStops, meta);
+    },
     onSuccess: async (data, variables, context, mutation) => {
+      const before = tripChangeSnapshotFromTrip(
+        queryClient.getQueryData<Trip>(tripQueryKeys.detail(tripId)),
+      );
       queryClient.setQueryData<Trip>(tripQueryKeys.detail(tripId), (previous) => {
         if (!previous) return data;
         return {
@@ -74,7 +77,10 @@ export function useReplanTripStops(
           },
         );
       }
-      await invalidateTripAfterStopsMutation(queryClient, tripId);
+      await invalidateAfterTripChange(queryClient, tripId, {
+        before,
+        after: tripChangeSnapshotFromTrip(data),
+      });
       await userOnSuccess?.(data, variables, context, mutation);
     },
     onError: (error, variables, context, mutation) => {

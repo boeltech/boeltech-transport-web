@@ -78,6 +78,23 @@ export {
 export { useUpdateTrip } from "./trip/useUpdateTrip";
 export { useUpdateTripStatus } from "./trip/useUpdateTripStatus";
 export { invalidateTripAssignmentResources } from "./trip/invalidateTripAssignmentResources";
+export {
+  invalidateAfterTripChange,
+  tripChangeSnapshotFromTrip,
+} from "./trip/invalidateAfterTripChange";
+export type {
+  InvalidateAfterTripChangeOpts,
+  InvalidateAfterTripChangeSnapshot,
+} from "./trip/invalidateAfterTripChange";
+export { useTripChange } from "./trip/useTripChange";
+export type {
+  TripChangeConfirmKind,
+  TripChangeConfirmRequest,
+  TripChangeConfirmDialogState,
+  TripChangeDiffLine,
+  UseTripChangeResult,
+} from "./trip/useTripChange";
+export { useTripChangePolicyPolling } from "./trip/useTripChangePolicyPolling";
 export { usePatchStopFiscal } from "./usePatchStopFiscal";
 export { usePatchTripFiscal } from "./usePatchTripFiscal";
 export { useCreateCargoFiscal } from "./useCreateCargoFiscal";

@@ -24,6 +24,7 @@ import type {
   TripOperationalOutcomeType,
   TripRouteTypeValue,
 } from "./enums";
+import type { TripChangePolicy } from "./tripChangePolicy.types";
 
 // ============================================================================
 // VALUE OBJECTS
@@ -772,6 +773,12 @@ export interface Trip {
    * `null` si el viaje no tiene solicitud.
    */
   readonly settlementException?: TripSettlementException | null;
+
+  /**
+   * M2 C.6 — política del motor. Solo con motor encendido y roles que editan/corrigen.
+   * Ausente = motor apagado: la web guarda como hoy (sin preview ni motivo).
+   */
+  readonly changePolicy?: TripChangePolicy | null;
 
   // Auditoría
   readonly createdAt: Date;

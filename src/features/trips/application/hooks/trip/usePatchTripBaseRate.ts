@@ -4,16 +4,31 @@ import {
   type UseMutationOptions,
 } from "@tanstack/react-query";
 import {
-  invalidateFinanceAnalysisQueries,
-  scheduleFinanceAnalysisRefresh,
-} from "@features/finance/application/invalidateFinanceAnalysisQueries";
-import { clientQueryKeys } from "@features/clients/domain";
-import { tripQueryKeys, type Trip } from "@features/trips/domain";
+  tripQueryKeys,
+  type Trip,
+  type TripChangeMutationMeta,
+} from "@features/trips/domain";
 import { tripsApi } from "@features/trips/infrastructure/api/tripsApi";
+
+import {
+  invalidateAfterTripChange,
+  tripChangeSnapshotFromTrip,
+} from "./invalidateAfterTripChange";
+
+export type PatchTripBaseRateVariables =
+  | number
+  | { baseRate: number; meta?: TripChangeMutationMeta };
+
+function normalizeBaseRateVariables(
+  variables: PatchTripBaseRateVariables,
+): { baseRate: number; meta?: TripChangeMutationMeta } {
+  if (typeof variables === "number") return { baseRate: variables };
+  return variables;
+}
 
 export function usePatchTripBaseRate(
   tripId: string,
-  options?: UseMutationOptions<Trip, Error, number>,
+  options?: UseMutationOptions<Trip, Error, PatchTripBaseRateVariables>,
 ) {
   const queryClient = useQueryClient();
   const {
@@ -26,8 +41,14 @@ export function usePatchTripBaseRate(
   return useMutation({
     ...rest,
     retry: 0,
-    mutationFn: (baseRate: number) => tripsApi.patchBaseRate(tripId, baseRate),
-    onSuccess: async (trip, baseRate, onMutateResult, context) => {
+    mutationFn: (variables: PatchTripBaseRateVariables) => {
+      const { baseRate, meta } = normalizeBaseRateVariables(variables);
+      return tripsApi.patchBaseRate(tripId, baseRate, meta);
+    },
+    onSuccess: async (trip, variables, onMutateResult, context) => {
+      const before = tripChangeSnapshotFromTrip(
+        queryClient.getQueryData<Trip>(tripQueryKeys.detail(tripId)),
+      );
       queryClient.setQueryData<Trip>(tripQueryKeys.detail(tripId), (previous) => {
         if (!previous) return trip;
         return {
@@ -38,28 +59,12 @@ export function usePatchTripBaseRate(
             trip.requiresFiscalAttention ?? previous.requiresFiscalAttention,
         };
       });
-      await queryClient.invalidateQueries({
-        queryKey: tripQueryKeys.detail(tripId),
+      await invalidateAfterTripChange(queryClient, tripId, {
+        before,
+        after: tripChangeSnapshotFromTrip(trip),
+        rateChanged: true,
       });
-      await queryClient.invalidateQueries({
-        queryKey: tripQueryKeys.lists(),
-      });
-      await queryClient.invalidateQueries({
-        queryKey: [...tripQueryKeys.all, "invoiceable-summary"],
-        refetchType: "active",
-      });
-      // H-U04-Q02: ficha cliente (historial / summary) tras cambio de monto.
-      const clientId = trip.clientId ?? trip.client?.id;
-      if (clientId) {
-        await queryClient.invalidateQueries({
-          queryKey: clientQueryKeys.detail(clientId),
-          refetchType: "active",
-        });
-      }
-      // Q03: tarifa base → Análisis inmediato + reinvalidación MV ~70 s.
-      invalidateFinanceAnalysisQueries(queryClient);
-      scheduleFinanceAnalysisRefresh(queryClient);
-      await userOnSuccess?.(trip, baseRate, onMutateResult, context);
+      await userOnSuccess?.(trip, variables, onMutateResult, context);
     },
     onError: (error, variables, onMutateResult, context) => {
       userOnError?.(error, variables, onMutateResult, context);

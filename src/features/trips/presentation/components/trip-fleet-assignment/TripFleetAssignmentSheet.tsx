@@ -71,12 +71,17 @@ import {
   useActiveAssignmentTripsForBusy,
   useDraftHoldAssignmentTripsForSoft,
   useReassignTripFleet,
+  useTripChange,
   invalidateTripAssignmentResources,
 } from "@features/trips/application";
 import {
   TripStatus,
+  isTripChangeEngineOn,
   type Trip,
+  type TripChangeMutationMeta,
 } from "@features/trips/domain";
+import { TripChangeConfirmDialog } from "../trip-change";
+import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 
 import {
   applyBusyResourcesToVehicles,
@@ -795,10 +800,21 @@ export function TripFleetAssignmentSheet({
     },
   });
 
+  const engineOn = isTripChangeEngineOn(trip.changePolicy);
+  const changeFlow = useTripChange(trip);
+  const expectedUpdatedAtRef = useRef(trip.updatedAt.toISOString());
+  useEffect(() => {
+    if (changeFlow.dialog.open || reassignFleetMutation.isPending) return;
+    expectedUpdatedAtRef.current = trip.updatedAt.toISOString();
+  }, [trip.updatedAt, changeFlow.dialog.open, reassignFleetMutation.isPending]);
+
   const isStamped =
     trip.invoicing?.invoiceStatus === "stamped" ||
     trip.invoicing?.invoiceStatus === "cancellation_pending";
-  const isFormBusy = isSubmitting || reassignFleetMutation.isPending;
+  const isFormBusy =
+    isSubmitting ||
+    reassignFleetMutation.isPending ||
+    changeFlow.dialog.confirming;
   const isSaveDisabled = isFormBusy || awaitingVehicleConfigSync;
   const summaryMessages = collectFieldErrorMessages(errors);
   const requiresStaffRemovalConfirm =
@@ -851,7 +867,10 @@ export function TripFleetAssignmentSheet({
     executeUpdate(payload);
   };
 
-  const executeUpdate = (values: TripFleetAssignmentFormValues) => {
+  const executeUpdate = (
+    values: TripFleetAssignmentFormValues,
+    meta?: TripChangeMutationMeta,
+  ) => {
     setFleetConflicts(null);
     const internalStaff = getValues("internalStaff") ?? values.internalStaff ?? [];
     const isVehicleChange =
@@ -866,6 +885,7 @@ export function TripFleetAssignmentSheet({
       ...(isVehicleChange && values.startMileage != null
         ? { startMileage: values.startMileage }
         : {}),
+      ...(meta ? { meta } : {}),
     });
   };
 
@@ -903,6 +923,41 @@ export function TripFleetAssignmentSheet({
       return;
     }
 
+    if (engineOn) {
+      void changeFlow.run({
+        kind: "fleet",
+        changeType: "fleet",
+        expectedUpdatedAt: expectedUpdatedAtRef.current,
+        diffs: [
+          {
+            label: "Unidad / operador",
+            before: trip.vehicle?.unitNumber ?? trip.vehicleId,
+            after: submitted.vehicleId,
+          },
+        ],
+        execute: async (meta) => {
+          setFleetConflicts(null);
+          const internalStaff =
+            getValues("internalStaff") ?? submitted.internalStaff ?? [];
+          const vehicleChange =
+            Boolean(submitted.vehicleId) &&
+            submitted.vehicleId !== originalVehicleId;
+          await reassignFleetMutation.mutateAsync({
+            vehicleId: submitted.vehicleId,
+            driverId: submitted.driverId,
+            trailers: submitted.trailers,
+            internalStaff,
+            allowExpiredDocs: submitted.allowExpiredDocs,
+            ...(vehicleChange && submitted.startMileage != null
+              ? { startMileage: submitted.startMileage }
+              : {}),
+            meta,
+          });
+        },
+      });
+      return;
+    }
+
     if (isStamped && isFleetAssignmentCpRelevantChange(trip, submitted)) {
       setPendingSubmitValues(submitted);
       setConfirmFiscalDialogOpen(true);
@@ -927,7 +982,9 @@ export function TripFleetAssignmentSheet({
   };
 
   const hasNestedConfirmDialog =
-    removeStaffDialog !== null || confirmFiscalDialogOpen;
+    removeStaffDialog !== null ||
+    confirmFiscalDialogOpen ||
+    changeFlow.dialog.open;
 
   const handleSheetOpenChange = (nextOpen: boolean) => {
     // Sheet is non-modal: clicks on AlertDialog count as "outside" and would
@@ -1814,34 +1871,52 @@ export function TripFleetAssignmentSheet({
         </SheetContent>
       </Sheet>
 
-      {/* CONFIRMATION MODAL FOR STAMPED INVOICE */}
-      <AlertDialog
-        open={confirmFiscalDialogOpen}
-        onOpenChange={handleFiscalDialogOpenChange}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {copy.alerts.fiscalConfirmDialogTitle}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {copy.alerts.fiscalConfirmDialogBody(trip.tripCode)}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isFormBusy}>
-              {copy.alerts.fiscalConfirmDialogCancel}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleConfirmFiscalUpdate}
-              disabled={isFormBusy}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {copy.alerts.fiscalConfirmDialogConfirm}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* CONFIRMATION MODAL FOR STAMPED INVOICE (motor apagado) */}
+      {!engineOn ? (
+        <AlertDialog
+          open={confirmFiscalDialogOpen}
+          onOpenChange={handleFiscalDialogOpenChange}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {copy.alerts.fiscalConfirmDialogTitle}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {copy.alerts.fiscalConfirmDialogBody(trip.tripCode)}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isFormBusy}>
+                {copy.alerts.fiscalConfirmDialogCancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleConfirmFiscalUpdate}
+                disabled={isFormBusy}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              >
+                {copy.alerts.fiscalConfirmDialogConfirm}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
+
+      <TripChangeConfirmDialog
+        trip={trip}
+        state={changeFlow.dialog}
+        onReasonChange={changeFlow.setReason}
+        onCancel={changeFlow.cancel}
+        onConfirm={() => {
+          void changeFlow.confirm().catch((error) => {
+            toast({
+              title: copy.toasts.error,
+              description: getErrorMessage(error),
+              variant: "error",
+            });
+          });
+        }}
+      />
 
       <AlertDialog
         open={removeStaffDialog !== null}

@@ -191,6 +191,20 @@ export type {
   TrackingTimelineProgress,
 } from "./trackingEvent";
 
+export type {
+  TripChangeEffect,
+  TripChangeEffectKind,
+  TripChangeMutationMeta,
+  TripChangeOutcome,
+  TripChangePolicy,
+  TripChangePolicyInvoice,
+  TripChangePolicyTypeKey,
+  TripChangePolicyTypeView,
+  TripChangePreview,
+  TripChangeStampingState,
+} from "./tripChangePolicy.types";
+export { isTripChangeEngineOn } from "./tripChangePolicy.types";
+
 // ============================================================================
 // INPUTS (for create/update operations)
 // ============================================================================

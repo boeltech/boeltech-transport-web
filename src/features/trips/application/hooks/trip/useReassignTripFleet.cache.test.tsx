@@ -8,7 +8,6 @@ import { tripQueryKeys } from "@features/trips/domain";
 import { useReassignTripFleet } from "./useReassignTripFleet";
 
 const patchFleet = vi.fn();
-const invalidateTripAssignmentResources = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("@features/trips/infrastructure/api/tripsApi", () => ({
   tripsApi: {
@@ -16,9 +15,21 @@ vi.mock("@features/trips/infrastructure/api/tripsApi", () => ({
   },
 }));
 
+vi.mock("@features/dashboard/application/invalidateDashboardLiveQueries", () => ({
+  invalidateDashboardLiveQueries: vi.fn(),
+}));
+
+vi.mock("@features/finance/application/invalidateFinanceAnalysisQueries", () => ({
+  invalidateFinanceAnalysisQueries: vi.fn(),
+  scheduleFinanceAnalysisRefresh: vi.fn(),
+}));
+
+vi.mock("@features/invoicing/application", () => ({
+  invalidateCartaPorteReadinessQueries: vi.fn(),
+}));
+
 vi.mock("./invalidateTripAssignmentResources", () => ({
-  invalidateTripAssignmentResources: (...args: unknown[]) =>
-    invalidateTripAssignmentResources(...args),
+  invalidateTripAssignmentResources: vi.fn().mockResolvedValue(undefined),
 }));
 
 describe("useReassignTripFleet cache callbacks", () => {

@@ -8,16 +8,20 @@ import {
   useClientCorridors,
   useReplaceTripStops,
   useReplanTripStops,
+  useTripChange,
 } from "@features/trips/application";
 import {
+  isTripChangeEngineOn,
   shouldFlagFiscalAttentionAfterTripMutation,
   type ClientCorridor,
   type CreateStopInput,
   type Trip,
   type TripCargo,
+  type TripChangeMutationMeta,
   type TripStatusType,
   type TripStop,
 } from "@features/trips/domain";
+import { TripChangeConfirmDialog } from "../trip-change";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import type { AddressSearchListItem } from "@shared/ui/address-picker/types";
@@ -277,6 +281,22 @@ export function TripDetailRouteTab({
   const { toast } = useToast();
   const replaceStops = useReplaceTripStops(trip.id);
   const replanStops = useReplanTripStops(trip.id);
+  const changeFlow = useTripChange(trip);
+  const engineOn = isTripChangeEngineOn(trip.changePolicy);
+  /** Valor al abrir el tab — no la última recarga (M-1 / C2). */
+  const expectedUpdatedAtRef = useRef(trip.updatedAt.toISOString());
+  useEffect(() => {
+    // Solo refresca la versión si no hay mutación ni diálogo abiertos.
+    if (changeFlow.dialog.open || replaceStops.isPending || replanStops.isPending) {
+      return;
+    }
+    expectedUpdatedAtRef.current = trip.updatedAt.toISOString();
+  }, [
+    trip.updatedAt,
+    changeFlow.dialog.open,
+    replaceStops.isPending,
+    replanStops.isPending,
+  ]);
   const showMidTripReplan = canReplanPendingStops && !canEditStructural;
   const canMutateRoute = canEditStructural || showMidTripReplan;
   const corridorsQuery = useClientCorridors(
@@ -464,13 +484,19 @@ export function TripDetailRouteTab({
     setChangingDestination(false);
   };
 
-  const runReplace = async (stops: CreateStopInput[]) => {
+  const runReplace = async (
+    stops: CreateStopInput[],
+    meta?: TripChangeMutationMeta,
+  ) => {
     if (replaceStops.isPending) return false;
     lastRouteMutationErrorRef.current = null;
     try {
       // Q17 — distancias vía finalizeReplaceStopsPayload (misma que «Calcular distancias»).
       // Si no se pueden rellenar, la ruta igual queda; el aviso «Faltan distancias» + CTA.
-      await replaceStops.mutateAsync(finalizeReplaceStopsPayload(stops));
+      const payload = finalizeReplaceStopsPayload(stops);
+      await replaceStops.mutateAsync(
+        meta ? { stops: payload, meta } : payload,
+      );
       toast({ title: copy.toast.stopsSaved, variant: "success" });
       setEndpointDraft({});
       setCaptureError(null);
@@ -489,11 +515,14 @@ export function TripDetailRouteTab({
   const runReplan = async (
     pendingStops: ReplanPendingStopInput[],
     toastTitle: string = copy.toast.stopsSaved,
+    meta?: TripChangeMutationMeta,
   ) => {
     if (replanStops.isPending) return false;
     lastRouteMutationErrorRef.current = null;
     try {
-      await replanStops.mutateAsync(pendingStops);
+      await replanStops.mutateAsync(
+        meta ? { pendingStops, meta } : pendingStops,
+      );
       toast({ title: toastTitle, variant: "success" });
       setEndpointDraft({});
       setCaptureError(null);
@@ -517,10 +546,39 @@ export function TripDetailRouteTab({
   };
 
   const persistRouteChange = async (
-    execute: () => Promise<boolean>,
+    execute: (meta?: TripChangeMutationMeta) => Promise<boolean>,
+    options?: {
+      changeType?: "route_replace" | "route_replan";
+      diffs?: Array<{ label: string; before: string; after: string }>;
+    },
   ): Promise<boolean> => {
+    if (engineOn) {
+      const changeType =
+        options?.changeType ??
+        (showMidTripReplan ? "route_replan" : "route_replace");
+      const opened = await changeFlow.run({
+        kind: "route",
+        changeType,
+        expectedUpdatedAt: expectedUpdatedAtRef.current,
+        diffs: options?.diffs ?? [
+          {
+            label: "Ruta",
+            before: `${orderedStops.length} paradas`,
+            after: "Ruta actualizada",
+          },
+        ],
+        execute: async (meta) => {
+          const ok = await execute(meta);
+          if (!ok) throwLastRouteMutationError();
+        },
+      });
+      return opened;
+    }
     if (showMidTripReplan && needsFiscalConfirm) {
-      pendingPersistRef.current = { execute, syncKey: stopsSyncKey };
+      pendingPersistRef.current = {
+        execute: () => execute(),
+        syncKey: stopsSyncKey,
+      };
       setFiscalConfirmOpen(true);
       return false;
     }
@@ -537,9 +595,13 @@ export function TripDetailRouteTab({
         existing: orderedStops,
         editingStopId: options?.editingStopId,
       });
-      return persistRouteChange(() => runReplan(pending));
+      return persistRouteChange((meta) => runReplan(pending, copy.toast.stopsSaved, meta), {
+        changeType: "route_replan",
+      });
     }
-    return runReplace(stops);
+    return persistRouteChange((meta) => runReplace(stops, meta), {
+      changeType: "route_replace",
+    });
   };
 
   const handleSaveLocalDraft = () => {
@@ -760,10 +822,14 @@ export function TripDetailRouteTab({
     const stopId = removeDialog.stopId;
     setRemoveDialog(null);
 
-    const execute = async () => {
+    const execute = async (meta?: TripChangeMutationMeta) => {
       if (showMidTripReplan) {
         const pending = buildReplanAfterRemoveWaypoint(orderedStops, stopId);
-        const ok = await runReplan(pending, copy.toast.waypointRemoved);
+        const ok = await runReplan(
+          pending,
+          copy.toast.waypointRemoved,
+          meta,
+        );
         if (ok) {
           setSelectedId((prev) => (prev === stopId ? null : prev));
           setCompleteTarget(null);
@@ -773,7 +839,7 @@ export function TripDetailRouteTab({
       }
       try {
         const stops = removeWaypointFromReplaceStopsPayload(orderedStops, stopId);
-        await replaceStops.mutateAsync(stops);
+        await replaceStops.mutateAsync(meta ? { stops, meta } : stops);
         toast({ title: copy.toast.waypointRemoved, variant: "success" });
         setSelectedId((prev) => (prev === stopId ? null : prev));
         setCompleteTarget(null);
@@ -789,7 +855,9 @@ export function TripDetailRouteTab({
       }
     };
 
-    await persistRouteChange(execute);
+    await persistRouteChange(execute, {
+      changeType: showMidTripReplan ? "route_replan" : "route_replace",
+    });
   };
 
   const handleReorderWaypoint = (
@@ -803,7 +871,10 @@ export function TripDetailRouteTab({
       direction,
     );
     if (!pending) return;
-    void persistRouteChange(() => runReplan(pending));
+    void persistRouteChange(
+      (meta) => runReplan(pending, copy.toast.stopsSaved, meta),
+      { changeType: "route_replan" },
+    );
   };
 
   const openStopForm = (stop: TripStop) => {
@@ -941,33 +1012,31 @@ export function TripDetailRouteTab({
         existing: orderedStops,
         editingStopId,
       });
-      if (needsFiscalConfirm) {
-        pendingPersistRef.current = {
-          execute: async () => {
-            const ok = await runReplan(pending);
-            if (ok) {
-              finishOk();
-            }
-            return ok;
-          },
-          syncKey: stopsSyncKey,
-        };
-        setFiscalConfirmOpen(true);
-        return;
-      }
-      const ok = await runReplan(pending);
-      if (!ok) {
+      const ok = await persistRouteChange(
+        async (meta) => {
+          const saved = await runReplan(pending, copy.toast.stopsSaved, meta);
+          if (saved) finishOk();
+          return saved;
+        },
+        { changeType: "route_replan" },
+      );
+      if (!ok && !engineOn && !fiscalConfirmOpen) {
         throwLastRouteMutationError();
       }
-      finishOk();
       return;
     }
 
-    const ok = await runReplace(stops);
-    if (!ok) {
+    const ok = await persistRouteChange(
+      async (meta) => {
+        const saved = await runReplace(stops, meta);
+        if (saved) finishOk();
+        return saved;
+      },
+      { changeType: "route_replace" },
+    );
+    if (!ok && !engineOn) {
       throwLastRouteMutationError();
     }
-    finishOk();
   };
 
   // F9f — create (p. ej. Cambiar destino) siembra con prefill del pick, no el stop persistido.
@@ -1674,56 +1743,76 @@ export function TripDetailRouteTab({
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog
-        open={fiscalConfirmOpen}
-        onOpenChange={(open) => {
-          if (!open) {
-            setFiscalConfirmOpen(false);
-            pendingPersistRef.current = null;
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{copy.confirm.replanFiscalTitle}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {copy.confirm.replanFiscalBody}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={isRouteMutationPending}
-              onClick={() => {
-                pendingPersistRef.current = null;
-              }}
-            >
-              {copy.action.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={isRouteMutationPending}
-              onClick={(event) => {
-                event.preventDefault();
-                const entry = pendingPersistRef.current;
-                pendingPersistRef.current = null;
-                setFiscalConfirmOpen(false);
-                if (!entry) return;
-                if (entry.syncKey !== stopsSyncKey) {
-                  toast({
-                    title: copy.alert.routeChangedExternally,
-                    variant: "warning",
+      {!engineOn ? (
+        <AlertDialog
+          open={fiscalConfirmOpen}
+          onOpenChange={(open) => {
+            if (!open) {
+              setFiscalConfirmOpen(false);
+              pendingPersistRef.current = null;
+            }
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{copy.confirm.replanFiscalTitle}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {copy.confirm.replanFiscalBody}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel
+                disabled={isRouteMutationPending}
+                onClick={() => {
+                  pendingPersistRef.current = null;
+                }}
+              >
+                {copy.action.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={isRouteMutationPending}
+                onClick={(event) => {
+                  event.preventDefault();
+                  const entry = pendingPersistRef.current;
+                  pendingPersistRef.current = null;
+                  setFiscalConfirmOpen(false);
+                  if (!entry) return;
+                  if (entry.syncKey !== stopsSyncKey) {
+                    toast({
+                      title: copy.alert.routeChangedExternally,
+                      variant: "warning",
+                    });
+                    return;
+                  }
+                  void entry.execute().then((ok) => {
+                    if (ok) setCompleteTarget(null);
                   });
-                  return;
-                }
-                void entry.execute().then((ok) => {
-                  if (ok) setCompleteTarget(null);
-                });
-              }}
-            >
-              {copy.action.confirmFiscalReplan}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+                }}
+              >
+                {copy.action.confirmFiscalReplan}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
+
+      <TripChangeConfirmDialog
+        trip={trip}
+        state={changeFlow.dialog}
+        onReasonChange={changeFlow.setReason}
+        onCancel={changeFlow.cancel}
+        onConfirm={() => {
+          void changeFlow.confirm().catch((error) => {
+            toast({
+              title: copy.toast.stopSaveError,
+              description: getErrorMessage(error),
+              variant: "error",
+            });
+          });
+        }}
+        stopCount={orderedStops.length}
+        totalDistKm={trip.totalDistRec}
+      />
     </div>
   );
 }

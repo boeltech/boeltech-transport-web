@@ -615,9 +615,16 @@ export interface UpdateTripInput {
   cfdiEmissionIntent?: "emitir_cfdi" | "sin_cfdi_efectivo";
   /**
    * Motivo 10–500 al cambiar la Factura del viaje (bitácora).
+   * Con motor encendido (M2): también motivo obligatorio En Ruta (5–500).
    * El API lo lee del body crudo; no forma parte del schema Zod del PUT.
    */
   reason?: string;
+
+  /**
+   * M2 — guarda optimista (`expected_updated_at`). ISO con zona.
+   * Solo con motor encendido; valor al abrir el formulario (no la última recarga).
+   */
+  expectedUpdatedAt?: string;
 
   /**
    * ADR-0086 — clase de ruta. Editable hasta liquidación pagada (`paid_lock`).
