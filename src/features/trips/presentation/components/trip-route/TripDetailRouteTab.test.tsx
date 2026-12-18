@@ -2228,5 +2228,190 @@ describe("TripDetailRouteTab", () => {
       name: copy.action.changeDestination,
     });
     expect(changeDest).toBeDisabled();
+    expect(
+      screen.queryByText(
+        "La ruta de un viaje completado no se puede cambiar desde aquí.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("F-3: Completado + CORRECTION_TYPE_RESERVED deja las acciones de ruta deshabilitadas y muestra la frase", () => {
+    const reserved = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "CORRECTION_TYPE_RESERVED",
+      action: null,
+    };
+    const completedTrip = {
+      ...trip,
+      status: TripStatus.COMPLETED,
+      changePolicy: {
+        invoice: {
+          id: null,
+          folio: null,
+          state: "stamped",
+          stampingState: null,
+        },
+        types: {
+          route_replace: reserved,
+          route_replan: reserved,
+          schedule: reserved,
+          fleet: {
+            mode: "operational",
+            outcome: "allowed",
+            requiresReason: false,
+            reasonCode: null,
+            action: null,
+          },
+          rate: {
+            mode: "operational",
+            outcome: "allowed",
+            requiresReason: false,
+            reasonCode: null,
+            action: null,
+          },
+          cargo: {
+            mode: "operational",
+            outcome: "allowed",
+            requiresReason: false,
+            reasonCode: null,
+            action: null,
+          },
+          route_type: {
+            mode: "operational",
+            outcome: "allowed",
+            requiresReason: false,
+            reasonCode: null,
+            action: null,
+          },
+        },
+      },
+    } as Trip;
+
+    const origin = tripStop();
+    const dest = tripStop({
+      id: "stop-2",
+      sequenceOrder: 2,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+    });
+
+    renderTab(
+      <TripDetailRouteTab
+        trip={completedTrip}
+        tripStatus={TripStatus.COMPLETED}
+        orderedStops={[origin, dest]}
+        progress={0}
+        canEditStructural={false}
+        canReplanPendingStops={false}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        "La ruta de un viaje completado no se puede cambiar desde aquí.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("trip-change-stamping-banner"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: copy.action.addWaypoint }),
+    ).toBeDisabled();
+    const editStops = screen.getAllByRole("button", {
+      name: copy.action.editStop,
+    });
+    expect(editStops.length).toBeGreaterThan(0);
+    for (const btn of editStops) {
+      expect(btn).toBeDisabled();
+    }
+    expect(
+      screen.getByRole("button", { name: copy.action.changeDestination }),
+    ).toBeDisabled();
+    expect(mocks.replaceMutateAsync).not.toHaveBeenCalled();
+    expect(mocks.replanMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("F-3: Completado sin changePolicy no muestra la frase de ruta", () => {
+    const origin = tripStop();
+    const dest = tripStop({
+      id: "stop-2",
+      sequenceOrder: 2,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+    });
+
+    renderTab(
+      <TripDetailRouteTab
+        trip={{ ...trip, status: TripStatus.COMPLETED }}
+        tripStatus={TripStatus.COMPLETED}
+        orderedStops={[origin, dest]}
+        progress={0}
+        canEditStructural={false}
+        canReplanPendingStops={false}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: copy.action.addWaypoint }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "La ruta de un viaje completado no se puede cambiar desde aquí.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("F-3: FORBIDDEN en ruta oculta las acciones y la frase", () => {
+    const forbidden = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "FORBIDDEN",
+      action: null,
+    };
+    const origin = tripStop();
+    const dest = tripStop({
+      id: "stop-2",
+      sequenceOrder: 2,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+    });
+
+    renderTab(
+      <TripDetailRouteTab
+        trip={{
+          ...trip,
+          status: TripStatus.COMPLETED,
+          changePolicy: {
+            invoice: {
+              id: null,
+              folio: null,
+              state: "none",
+              stampingState: null,
+            },
+            types: {
+              route_replace: forbidden,
+              route_replan: forbidden,
+            },
+          },
+        }}
+        tripStatus={TripStatus.COMPLETED}
+        orderedStops={[origin, dest]}
+        progress={0}
+        canEditStructural={false}
+        canReplanPendingStops={false}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: copy.action.addWaypoint }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "La ruta de un viaje completado no se puede cambiar desde aquí.",
+      ),
+    ).not.toBeInTheDocument();
   });
 });

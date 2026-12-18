@@ -157,5 +157,56 @@ describe("TripResumenScheduleCard", () => {
     expect(
       screen.queryByText(operationCopy.label.scheduledArrival),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "La ruta de un viaje completado no se puede cambiar desde aquí.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("F-3: Completado muestra la frase junto a Editar programación deshabilitado y no abre el editor", async () => {
+    const user = userEvent.setup();
+    const completedReason =
+      "La ruta de un viaje completado no se puede cambiar desde aquí.";
+    render(
+      <TripResumenScheduleCard
+        trip={makeTrip({ status: TripStatus.COMPLETED })}
+        canEdit={false}
+        editBlockedVisible
+        editBlockedReason={completedReason}
+      />,
+    );
+
+    const editSchedule = screen.getByRole("button", {
+      name: operationCopy.action.editSchedule,
+    });
+    expect(editSchedule).toBeDisabled();
+    expect(screen.getByText(completedReason)).toBeInTheDocument();
+    expect(editSchedule).toHaveAttribute(
+      "aria-describedby",
+      "trip-schedule-completed-blocked-reason",
+    );
+    await user.click(editSchedule);
+    expect(
+      screen.queryByRole("button", { name: operationCopy.action.cancelSchedule }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("F-3: motor off no muestra la frase de Completado", () => {
+    render(
+      <TripResumenScheduleCard
+        trip={makeTrip({ status: TripStatus.COMPLETED })}
+        canEdit={false}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: operationCopy.action.editSchedule }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "La ruta de un viaje completado no se puede cambiar desde aquí.",
+      ),
+    ).not.toBeInTheDocument();
   });
 });

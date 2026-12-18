@@ -724,6 +724,142 @@ describe("TripDetailOperationTab — Resumen 2 col + riel (F2 / D6)", () => {
       name: copy.action.changeRouteType,
     });
     expect(changeRouteType).toBeDisabled();
+    expect(
+      screen.queryByText(
+        "La ruta de un viaje completado no se puede cambiar desde aquí.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("F-3: Completado + CORRECTION_TYPE_RESERVED deja Editar programación deshabilitado y muestra la frase", async () => {
+    const user = userEvent.setup();
+    const reserved = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "CORRECTION_TYPE_RESERVED",
+      action: null,
+    };
+    renderTab(
+      makeTrip({
+        status: TripStatus.COMPLETED,
+        changePolicy: {
+          invoice: {
+            id: null,
+            folio: null,
+            state: "stamped",
+            stampingState: null,
+          },
+          types: {
+            schedule: reserved,
+            route_replace: reserved,
+            route_replan: reserved,
+            fleet: {
+              mode: "operational",
+              outcome: "allowed",
+              requiresReason: false,
+              reasonCode: null,
+              action: null,
+            },
+            rate: {
+              mode: "operational",
+              outcome: "allowed",
+              requiresReason: false,
+              reasonCode: null,
+              action: null,
+            },
+            cargo: {
+              mode: "operational",
+              outcome: "allowed",
+              requiresReason: false,
+              reasonCode: null,
+              action: null,
+            },
+            route_type: {
+              mode: "operational",
+              outcome: "allowed",
+              requiresReason: false,
+              reasonCode: null,
+              action: null,
+            },
+          },
+        },
+      }),
+      {
+        canEditStructural: false,
+        canEditSchedule: false,
+        canReassignFleet: true,
+        canEditRouteType: true,
+      },
+    );
+
+    const editSchedule = screen.getByRole("button", {
+      name: copy.action.editSchedule,
+    });
+    expect(editSchedule).toBeDisabled();
+    expect(
+      screen.getByText(
+        "La ruta de un viaje completado no se puede cambiar desde aquí.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("trip-change-stamping-banner"),
+    ).not.toBeInTheDocument();
+    await user.click(editSchedule);
+    expect(
+      screen.queryByRole("button", { name: copy.action.cancelSchedule }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("F-3: Completado sin changePolicy no muestra la frase de ruta", () => {
+    renderTab(makeTrip({ status: TripStatus.COMPLETED }), {
+      canEditStructural: false,
+      canEditSchedule: false,
+    });
+
+    expect(
+      screen.queryByRole("button", { name: copy.action.editSchedule }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "La ruta de un viaje completado no se puede cambiar desde aquí.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("F-3: FORBIDDEN en horario oculta Editar programación y la frase", () => {
+    renderTab(
+      makeTrip({
+        status: TripStatus.COMPLETED,
+        changePolicy: {
+          invoice: {
+            id: null,
+            folio: null,
+            state: "none",
+            stampingState: null,
+          },
+          types: {
+            schedule: {
+              mode: "operational",
+              outcome: "blocked",
+              requiresReason: false,
+              reasonCode: "FORBIDDEN",
+              action: null,
+            },
+          },
+        },
+      }),
+      { canEditStructural: false, canEditSchedule: false },
+    );
+
+    expect(
+      screen.queryByRole("button", { name: copy.action.editSchedule }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "La ruta de un viaje completado no se puede cambiar desde aquí.",
+      ),
+    ).not.toBeInTheDocument();
   });
 
   it("E-2 FORBIDDEN: flota no se muestra", () => {

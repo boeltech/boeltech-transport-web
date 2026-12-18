@@ -5,7 +5,10 @@ import { ArrowRight, ExternalLink, Truck } from "lucide-react";
 import type { Trip, TripStatusHistory } from "@features/trips/domain";
 import { TripStatus } from "@features/trips/domain";
 import { TripChangeControlBanner } from "../trip-change";
-import { resolveTripChangeControlChrome } from "../../pages/resolveTripChangeControl";
+import {
+  resolveTripChangeControl,
+  resolveTripChangeControlChrome,
+} from "../../pages/resolveTripChangeControl";
 import { useTripExpenses } from "@features/trips/application";
 import { useDrivers } from "@features/drivers/application";
 import { useBranch } from "@features/branches/application";
@@ -27,6 +30,7 @@ import { TripResumenScheduleCard } from "./TripResumenScheduleCard";
 import { TripFleetAssignmentSheet } from "../trip-fleet-assignment";
 import { TripOrderCard } from "../trip-order";
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
+import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import { tripDetailCopy } from "../../copy";
 import {
   clearAssignFleetSearchParams,
@@ -229,6 +233,14 @@ export function TripDetailOperationTab({
         "schedule",
         canEditSchedule && showMileage,
       );
+  const scheduleControl = surfaceHidesChangeChrome
+    ? null
+    : resolveTripChangeControl(trip.changePolicy, "schedule");
+  const scheduleCompletedBlockedReason =
+    scheduleChrome.blockedVisible &&
+    scheduleControl?.blockedMessage === tripChangeCopy.blocked.completedRoute
+      ? scheduleControl.blockedMessage
+      : null;
   const canShowReassign = fleetChrome.show;
 
   const handleFleetAssignmentSheetOpenChange = (open: boolean) => {
@@ -448,6 +460,7 @@ export function TripDetailOperationTab({
         trip={trip}
         canEdit={canEditSchedule && showMileage}
         editBlockedVisible={scheduleChrome.blockedVisible}
+        editBlockedReason={scheduleCompletedBlockedReason}
       />
 
       <ClientContractCard

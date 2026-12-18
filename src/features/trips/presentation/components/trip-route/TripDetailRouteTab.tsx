@@ -114,6 +114,7 @@ import {
 } from "./buildReplaceStopsPayload";
 import { resolveReturnStopLabelMap } from "../trip-tracking/planReturnHelpers";
 import { tripDetailCopy } from "../../copy";
+import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import { trackingCopy } from "../../copy/tripDetail/trackingCopy";
 
 const copy = tripDetailCopy.route;
@@ -313,6 +314,12 @@ export function TripDetailRouteTab({
     engineOn &&
     applicableRouteControl.visible &&
     applicableRouteControl.outcome === "blocked";
+  const completedRouteBlockedReason =
+    routeBlockedVisible &&
+    applicableRouteControl.blockedMessage ===
+      tripChangeCopy.blocked.completedRoute
+      ? applicableRouteControl.blockedMessage
+      : null;
   const showRouteActions = canMutateRoute || routeBlockedVisible;
   const corridorsQuery = useClientCorridors(
     canEditStructural && orderedStops.length === 0
@@ -1695,6 +1702,14 @@ export function TripDetailRouteTab({
   return (
     <div className="space-y-6">
       <TripChangeControlBanner trip={trip} />
+      {completedRouteBlockedReason ? (
+        <p
+          id="trip-route-completed-blocked-reason"
+          className="text-sm text-muted-foreground"
+        >
+          {completedRouteBlockedReason}
+        </p>
+      ) : null}
       {routeAlerts}
       {artboardLayout}
       {emptyComposerLayout}

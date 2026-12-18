@@ -21,11 +21,19 @@ export type TripChangeControlState = {
 
 const FORBIDDEN = "FORBIDDEN";
 
+function isCompletedRouteOrScheduleType(type: TripChangePolicyTypeKey): boolean {
+  return type === "route_replace" || type === "route_replan" || type === "schedule";
+}
+
 function blockedMessageFor(
   type: TripChangePolicyTypeKey,
   reasonCode: string | null,
 ): string {
-  if (reasonCode === "TRIP_STATUS_NOT_ALLOWED" && (type === "route_replace" || type === "route_replan" || type === "schedule")) {
+  if (
+    isCompletedRouteOrScheduleType(type) &&
+    (reasonCode === "CORRECTION_TYPE_RESERVED" ||
+      reasonCode === "TRIP_STATUS_NOT_ALLOWED")
+  ) {
     return tripChangeCopy.blocked.completedRoute;
   }
   return tripChangeCopy.blocked.generic;

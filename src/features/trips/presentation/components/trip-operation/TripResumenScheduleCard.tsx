@@ -50,17 +50,22 @@ const COLUMNS: EntityListColumnDef<ScheduleComparisonRow>[] = [
   },
 ];
 
+const SCHEDULE_BLOCKED_REASON_ID = "trip-schedule-completed-blocked-reason";
+
 export interface TripResumenScheduleCardProps {
   trip: Trip;
   canEdit: boolean;
   /** E-2: blocked visible — botón visible deshabilitado; no entra a edición. */
   editBlockedVisible?: boolean;
+  /** F-3: frase de Completado junto al botón deshabilitado. */
+  editBlockedReason?: string | null;
 }
 
 export function TripResumenScheduleCard({
   trip,
   canEdit,
   editBlockedVisible = false,
+  editBlockedReason = null,
 }: TripResumenScheduleCardProps) {
   const [editing, setEditing] = useState(false);
   const rows = buildScheduleComparisonRows(trip);
@@ -68,28 +73,45 @@ export function TripResumenScheduleCard({
   /** F-2: si el editor ya estaba abierto, no se desmonta al pasar a blocked. E-2: sin abrir, el botón sigue deshabilitado. */
   const showEditor = editing && (canEdit || editBlockedVisible);
   const showEditChrome = (canEdit || editBlockedVisible) && !editing;
+  const showCompletedBlockedReason =
+    showEditChrome && Boolean(editBlockedReason) && !canEdit;
 
   return (
     <Card data-testid="trip-operation-schedule-card">
-      <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 pb-3">
-        <div className="space-y-1">
-          <CardTitle className="text-base">{copy.section.schedule}</CardTitle>
-          <CardDescription>{copy.hint.schedule}</CardDescription>
+      <CardHeader className="space-y-2 pb-3">
+        <div className="flex flex-row items-start justify-between gap-3">
+          <div className="space-y-1">
+            <CardTitle className="text-base">{copy.section.schedule}</CardTitle>
+            <CardDescription>{copy.hint.schedule}</CardDescription>
+          </div>
+          {showEditChrome ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="shrink-0"
+              disabled={!canEdit}
+              aria-describedby={
+                showCompletedBlockedReason
+                  ? SCHEDULE_BLOCKED_REASON_ID
+                  : undefined
+              }
+              onClick={() => {
+                if (!canEdit) return;
+                setEditing(true);
+              }}
+            >
+              {copy.action.editSchedule}
+            </Button>
+          ) : null}
         </div>
-        {showEditChrome ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="shrink-0"
-            disabled={!canEdit}
-            onClick={() => {
-              if (!canEdit) return;
-              setEditing(true);
-            }}
+        {showCompletedBlockedReason ? (
+          <p
+            id={SCHEDULE_BLOCKED_REASON_ID}
+            className="text-sm text-muted-foreground"
           >
-            {copy.action.editSchedule}
-          </Button>
+            {editBlockedReason}
+          </p>
         ) : null}
       </CardHeader>
       <CardContent className="space-y-3 pt-0">
