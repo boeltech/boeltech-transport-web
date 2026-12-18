@@ -18,8 +18,11 @@ import {
   getFieldErrorAriaProps,
 } from "@shared/ui/form";
 import { InfoRow } from "@shared/ui/data-display";
-import { formatDateTime } from "@shared/utils/dateUtils";
-import { utcIsoToLocalInput } from "@shared/utils/dateUtils";
+import {
+  formatDateTime,
+  formatDateTimeFromLocalInput,
+  utcIsoToLocalInput,
+} from "@shared/utils/dateUtils";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 
 import { operationCopy } from "../../copy";
@@ -146,15 +149,25 @@ function TripScheduleInlineEditorEditable({ trip }: { trip: Trip }) {
     const diffs = [
       {
         label: operationCopy.label.scheduledDeparture,
-        before: persisted.scheduledDeparture || "—",
-        after: draft.scheduledDeparture || "—",
+        before: persisted.scheduledDeparture,
+        after: draft.scheduledDeparture,
       },
       {
         label: operationCopy.label.scheduledArrival,
-        before: persisted.scheduledArrival || "—",
-        after: draft.scheduledArrival || "—",
+        before: persisted.scheduledArrival,
+        after: draft.scheduledArrival,
       },
-    ].filter((line) => line.before !== line.after);
+    ]
+      .filter((line) => line.before !== line.after)
+      .map((line) => ({
+        label: line.label,
+        before: line.before.trim()
+          ? formatDateTimeFromLocalInput(line.before)
+          : "—",
+        after: line.after.trim()
+          ? formatDateTimeFromLocalInput(line.after)
+          : "—",
+      }));
 
     try {
       await changeFlow.run({
