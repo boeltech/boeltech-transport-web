@@ -379,6 +379,61 @@ describe("CargoFiscalCorrectionSheet", () => {
     ).toBeInTheDocument();
   });
 
+  it("N-2: el aviso concurrente con «Ver datos actuales» no vive en el cuerpo con scroll", async () => {
+    const user = userEvent.setup({ delay: null });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { rerender } = renderSheet({
+      intent: "edit",
+      cargo: sampleCargo,
+      stops: [pickupA, deliveryA],
+    });
+
+    await user.type(
+      screen.getByLabelText(copy.reason.label),
+      "Peso mal capturado en patio",
+    );
+
+    expect(patchOnError).toBeTypeOf("function");
+    act(() => {
+      patchOnError?.(
+        new ApiError("Viaje cambió", 409, "TRIP_CHANGED_CONCURRENTLY"),
+      );
+    });
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <CargoFiscalCorrectionSheet
+          mode="apply-now"
+          intent="edit"
+          tripId="trip-1"
+          tripCode="TLX-2398"
+          expectedUpdatedAt="2026-01-01T00:00:00.000Z"
+          stops={[pickupA, deliveryA]}
+          cargo={sampleCargo}
+          open
+          onOpenChange={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    const scrollBody = screen.getByTestId("cargo-fiscal-correction-body");
+    expect(scrollBody.className).toMatch(/overflow-y-auto/);
+
+    const reload = screen.getByRole("button", { name: copy.concurrent.reload });
+    const notice = screen.getByTestId("cargo-fiscal-concurrent-notice");
+    expect(notice).toContainElement(
+      screen.getByText(copy.concurrent.title),
+    );
+    expect(notice).toContainElement(reload);
+    expect(scrollBody.contains(notice)).toBe(false);
+    expect(scrollBody.contains(reload)).toBe(false);
+    expect(
+      screen.getByRole("button", { name: copy.correctCargo.submit }),
+    ).toBeVisible();
+  });
+
   describe("M-1: versión y carga de referencia fijadas al abrir", () => {
     const V0 = "2026-01-01T00:00:00.000Z";
     const V1 = "2026-01-01T00:10:00.000Z";

@@ -711,29 +711,42 @@ function CargoFiscalCorrectionSheetBody({
         <SheetDescription>{sheetCopy.description}</SheetDescription>
       </SheetHeader>
 
-      <div className={FISCAL_CORRECTION_SHEET_BODY_CLASS}>
-        {submissionError ? (
+      {/* N-2: el aviso concurrente no va en el cuerpo con scroll; si la persona
+          está al final del formulario, «Ver datos actuales» seguiría fuera de vista. */}
+      {concurrentMode && submissionError ? (
+        <div
+          className="shrink-0 border-b px-6 py-3"
+          data-testid="cargo-fiscal-concurrent-notice"
+        >
           <Alert variant="destructive">
-            <AlertTitle>
-              {concurrentMode
-                ? copy.concurrent.title
-                : copy.correctCargoErrorTitle}
-            </AlertTitle>
+            <AlertTitle>{copy.concurrent.title}</AlertTitle>
             <AlertDescription className="select-text whitespace-pre-wrap break-words">
               {submissionError}
             </AlertDescription>
-            {concurrentMode ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="mt-3"
-                disabled={reloading}
-                onClick={() => void handleReloadCurrent()}
-              >
-                {copy.concurrent.reload}
-              </Button>
-            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-3"
+              disabled={reloading}
+              onClick={() => void handleReloadCurrent()}
+            >
+              {copy.concurrent.reload}
+            </Button>
+          </Alert>
+        </div>
+      ) : null}
+
+      <div
+        className={FISCAL_CORRECTION_SHEET_BODY_CLASS}
+        data-testid="cargo-fiscal-correction-body"
+      >
+        {submissionError && !concurrentMode ? (
+          <Alert variant="destructive">
+            <AlertTitle>{copy.correctCargoErrorTitle}</AlertTitle>
+            <AlertDescription className="select-text whitespace-pre-wrap break-words">
+              {submissionError}
+            </AlertDescription>
           </Alert>
         ) : null}
 
