@@ -40,6 +40,11 @@ export type TripChangeConfirmRequest = {
   diffs: TripChangeDiffLine[];
   execute: (meta: TripChangeMutationMeta) => Promise<unknown>;
   onBlocked?: (preview: TripChangePreview) => void;
+  /**
+   * Fuerza el diálogo aunque la vista previa no pida motivo ni haya efectos
+   * (p. ej. «Quitar carga»: una sola confirmación, §D.5).
+   */
+  forceDialog?: boolean;
 };
 
 export type TripChangeConfirmDialogState = {
@@ -158,8 +163,9 @@ export function useTripChange(trip: Trip | null | undefined) {
       const isDraftOrScheduled =
         trip.status === "draft" || trip.status === "scheduled";
 
-      // Reserva/Programado sin factura → guarda directo.
+      // Reserva/Programado sin factura → guarda directo (salvo forceDialog, p. ej. quitar carga).
       if (
+        request.forceDialog !== true &&
         !previewFailed &&
         !requiresReason &&
         isDraftOrScheduled &&
@@ -172,6 +178,7 @@ export function useTripChange(trip: Trip | null | undefined) {
       }
 
       const shouldOpen =
+        request.forceDialog === true ||
         requiresReason ||
         previewFailed ||
         invoiceNeedsConfirm(trip, preview);

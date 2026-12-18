@@ -217,12 +217,28 @@ export function useUpdateCargo(
   });
 }
 
+export type DeleteCargoVariables =
+  | string
+  | {
+      cargoId: string;
+      meta?: { reason?: string; expectedUpdatedAt?: string };
+    };
+
+function normalizeDeleteCargoVariables(variables: DeleteCargoVariables): {
+  cargoId: string;
+  meta?: { reason?: string; expectedUpdatedAt?: string };
+} {
+  if (typeof variables === "string") return { cargoId: variables };
+  return variables;
+}
+
 /**
- * Hook para eliminar una carga
+ * Hook para eliminar una carga.
+ * Acepta `cargoId` (legacy) o `{ cargoId, meta }` (motor M2).
  */
 export function useDeleteCargo(
   tripId: string,
-  options?: UseMutationOptions<void, CargoError, string>,
+  options?: UseMutationOptions<void, CargoError, DeleteCargoVariables>,
 ) {
   const queryClient = useQueryClient();
   const deleteCargoUseCase = createDeleteCargoUseCase(cargoRepository);
@@ -231,8 +247,9 @@ export function useDeleteCargo(
 
   return useMutation({
     ...rest,
-    mutationFn: async (cargoId: string) => {
-      const result = await deleteCargoUseCase.execute(tripId, cargoId);
+    mutationFn: async (variables: DeleteCargoVariables) => {
+      const { cargoId, meta } = normalizeDeleteCargoVariables(variables);
+      const result = await deleteCargoUseCase.execute(tripId, cargoId, meta);
 
       if (!result.success) {
         throw new CargoError(

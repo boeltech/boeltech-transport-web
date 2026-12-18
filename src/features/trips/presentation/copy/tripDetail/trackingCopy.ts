@@ -634,6 +634,11 @@ export const trackingCopy = {
     missingDestination: "Elige a dónde regresa la carga.",
     missingPickup: "No se encontró el lugar de recogida de esta carga.",
     saveError: "No se pudo guardar el retorno. Intenta de nuevo.",
+    /** M2 — motivo en la hoja (sin segundo diálogo). */
+    reasonRequired: "Indica el motivo del cambio (mínimo 5 caracteres).",
+    /** M2 — replan ok, patch de tarifa falló. */
+    rateFailedRouteSaved:
+      "El retorno ya quedó en la ruta. No se pudo actualizar la tarifa; ajústala en Costos.",
   },
   error: {
     startRequiresScheduled: "Requiere estado Programado.",

@@ -111,12 +111,28 @@ export class CargoRepository implements ICargoRepository {
   }
 
   /**
-   * Elimina una carga
+   * Elimina una carga.
+   * Meta M2 (`reason` / `expectedUpdatedAt`) en body (C.6), nunca en la URL.
    */
-  async delete(tripId: string, cargoId: string): Promise<MappedActionResult> {
-    await apiClient.delete(
-      `${TRIPS_ENDPOINT}/${tripId}/cargos/${cargoId}`,
-    );
+  async delete(
+    tripId: string,
+    cargoId: string,
+    meta?: { reason?: string; expectedUpdatedAt?: string },
+  ): Promise<MappedActionResult> {
+    // apiClient.delete no aplica deepToSnake al `data` — body en snake_case.
+    const body =
+      meta && (meta.reason !== undefined || meta.expectedUpdatedAt !== undefined)
+        ? {
+            ...(meta.reason !== undefined ? { reason: meta.reason } : {}),
+            ...(meta.expectedUpdatedAt !== undefined
+              ? { expected_updated_at: meta.expectedUpdatedAt }
+              : {}),
+          }
+        : undefined;
+
+    await apiClient.delete(`${TRIPS_ENDPOINT}/${tripId}/cargos/${cargoId}`, {
+      ...(body ? { data: body } : {}),
+    });
 
     return { message: "Carga eliminada exitosamente" };
   }

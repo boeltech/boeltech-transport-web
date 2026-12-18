@@ -77,6 +77,8 @@ export {
   invalidateAfterTripChange,
   tripChangeSnapshotFromTrip,
   useTripChange,
+  TripChangeDialogPendingError,
+  isTripChangeDialogPendingError,
   useTripChangePolicyPolling,
   usePatchStopFiscal,
   usePatchTripFiscal,

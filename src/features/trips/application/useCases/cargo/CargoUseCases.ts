@@ -207,7 +207,11 @@ export class UpdateCargoUseCase implements IUpdateCargoUseCase {
 // ============================================================================
 
 export interface IDeleteCargoUseCase {
-  execute(tripId: string, cargoId: string): Promise<UseCaseResult<void>>;
+  execute(
+    tripId: string,
+    cargoId: string,
+    meta?: { reason?: string; expectedUpdatedAt?: string },
+  ): Promise<UseCaseResult<void>>;
 }
 
 export class DeleteCargoUseCase implements IDeleteCargoUseCase {
@@ -217,9 +221,13 @@ export class DeleteCargoUseCase implements IDeleteCargoUseCase {
     this.repository = repository;
   }
 
-  async execute(tripId: string, cargoId: string): Promise<UseCaseResult<void>> {
+  async execute(
+    tripId: string,
+    cargoId: string,
+    meta?: { reason?: string; expectedUpdatedAt?: string },
+  ): Promise<UseCaseResult<void>> {
     try {
-      await this.repository.delete(tripId, cargoId);
+      await this.repository.delete(tripId, cargoId, meta);
 
       return { success: true, data: undefined };
     } catch (error) {

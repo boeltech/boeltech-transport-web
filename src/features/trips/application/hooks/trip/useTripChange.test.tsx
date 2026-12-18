@@ -132,4 +132,32 @@ describe("useTripChange", () => {
     expect(result.current.dialog.requiresReason).toBe(true);
     expect(execute).not.toHaveBeenCalled();
   });
+
+  it("forceDialog abre confirmación aunque Reserva sin factura no lo pediría", async () => {
+    previewTripChange.mockResolvedValue({
+      outcome: "allowed",
+      requiresReason: false,
+      effects: [{ kind: "none" }],
+    });
+    const execute = vi.fn();
+    const trip = baseTrip({ changePolicy: policy("none") });
+    const { result } = renderHook(() => useTripChange(trip));
+
+    await act(async () => {
+      const ok = await result.current.run({
+        kind: "cargo",
+        changeType: "cargo",
+        op: "delete",
+        cargoId: "cargo-1",
+        forceDialog: true,
+        expectedUpdatedAt: "2026-03-01T12:00:00.000Z",
+        diffs: [{ label: "Carga", before: "Caja", after: "—" }],
+        execute,
+      });
+      expect(ok).toBe(false);
+    });
+
+    expect(result.current.dialog.open).toBe(true);
+    expect(execute).not.toHaveBeenCalled();
+  });
 });

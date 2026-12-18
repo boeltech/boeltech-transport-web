@@ -13,7 +13,13 @@ import {
   useRegisterTrackingEvent,
   useReplanTripStops,
 } from "@features/trips/application";
-import type { CreateStopInput, Trip, TripCargo, TripStop } from "@features/trips/domain";
+import {
+  isTripChangeEngineOn,
+  type CreateStopInput,
+  type Trip,
+  type TripCargo,
+  type TripStop,
+} from "@features/trips/domain";
 import { Alert } from "@shared/ui/alert";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
@@ -35,9 +41,15 @@ import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useToast } from "@shared/hooks";
 
 import { trackingCopy } from "../../copy";
+import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
 import { stopFormDataToCreateInput } from "../trip-route/buildReplaceStopsPayload";
 import { TripStopSearchConfirmSheet } from "../trip-route/TripStopSearchConfirmSheet";
+import { TripChangeControlBanner } from "../trip-change";
+import {
+  FiscalCorrectionReasonField,
+  isFiscalCorrectionReasonValid,
+} from "../trip-fiscal/sections/FiscalCorrectionReasonField";
 import type { StopFormData } from "../../pages/create/components/stopDialogAddressMapper";
 import {
   buildPlanReturnPendingStops,
@@ -153,6 +165,14 @@ function PlanReturnSheetBody({
   const [destinationError, setDestinationError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
+  const engineOn = isTripChangeEngineOn(trip.changePolicy);
+  const requiresReason =
+    engineOn &&
+    (trip.changePolicy?.types?.route_replan?.requiresReason === true ||
+      trip.status === "in_progress");
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const expectedUpdatedAtRef = useRef(trip.updatedAt.toISOString());
 
   const impact = useMemo(() => {
     if (!destination) return null;
@@ -199,6 +219,11 @@ function PlanReturnSheetBody({
     replan.isPending || patchRate.isPending || registerEvent.isPending;
 
   useEffect(() => {
+    if (isPending) return;
+    expectedUpdatedAtRef.current = trip.updatedAt.toISOString();
+  }, [trip.updatedAt, isPending]);
+
+  useEffect(() => {
     if (!destination || !impact) return;
     returnPreviewRef.current?.scrollIntoView({
       block: "nearest",
@@ -235,6 +260,11 @@ function PlanReturnSheetBody({
       return;
     }
     setSubmitError(null);
+    setReasonError(null);
+    if (requiresReason && !isFiscalCorrectionReasonValid(reason)) {
+      setReasonError(copy.reasonRequired);
+      return;
+    }
     const uiTiming: PlanReturnTiming = hasPendingDeliveries
       ? timing
       : "at_end";
@@ -254,6 +284,16 @@ function PlanReturnSheetBody({
     const deltaLabel =
       deltaKm != null && deltaKm > 0 ? String(deltaKm) : "0";
 
+    const changeMeta =
+      engineOn
+        ? {
+            expectedUpdatedAt: expectedUpdatedAtRef.current,
+            ...(requiresReason || reason.trim().length > 0
+              ? { reason: reason.trim() }
+              : {}),
+          }
+        : undefined;
+
     try {
       const pending = buildPlanReturnPendingStops({
         orderedStops,
@@ -261,11 +301,24 @@ function PlanReturnSheetBody({
         timing: uiTiming,
         hasPendingDeliveries,
       });
-      const updatedTrip = await replan.mutateAsync(pending);
+      const updatedTrip = await replan.mutateAsync(
+        changeMeta ? { pendingStops: pending, meta: changeMeta } : pending,
+      );
       if (canAdjustRate && adjustRate) {
         const parsed = Number(rateDraft.replace(/,/g, ""));
         if (Number.isFinite(parsed) && parsed >= 0) {
-          await patchRate.mutateAsync(parsed);
+          try {
+            await patchRate.mutateAsync(
+              changeMeta
+                ? { baseRate: parsed, meta: changeMeta }
+                : parsed,
+            );
+          } catch {
+            toast({
+              title: copy.rateFailedRouteSaved,
+              variant: "warning",
+            });
+          }
         }
       }
 
@@ -340,6 +393,7 @@ function PlanReturnSheetBody({
   return (
     <>
       <div className={TRACKING_SHEET_BODY_CLASS}>
+        <TripChangeControlBanner trip={trip} />
         <div className="space-y-1">
           <p className="text-sm font-medium text-foreground">
             {copy.cargoLine(targetCargo.description, cantidad, peso)}
@@ -673,6 +727,21 @@ function PlanReturnSheetBody({
           <Alert variant="info" className="text-sm">
             {copy.fiscalStamped(folio)}
           </Alert>
+        ) : null}
+
+        {requiresReason ? (
+          <FiscalCorrectionReasonField
+            id="plan-return-change-reason"
+            value={reason}
+            onChange={(value) => {
+              setReason(value);
+              setReasonError(null);
+            }}
+            error={reasonError}
+            disabled={isPending}
+            label={tripChangeCopy.dialog.reasonLabel}
+            placeholder={tripChangeCopy.dialog.reasonPlaceholder}
+          />
         ) : null}
 
         {submitError ? (

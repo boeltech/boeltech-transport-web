@@ -1,12 +1,20 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { usePatchTripBaseRate } from "@features/trips/application";
+import {
+  usePatchTripBaseRate,
+  useTripChange,
+} from "@features/trips/application";
+import {
+  isTripChangeEngineOn,
+  type Trip,
+} from "@features/trips/domain";
 import { useToast } from "@shared/hooks";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 import { InfoRow } from "@shared/ui/data-display";
 import { FormFieldShell, MoneyInput, getFieldErrorAriaProps } from "@shared/ui/form";
+import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 
 import {
   validateCostsStep,
@@ -14,6 +22,11 @@ import {
 } from "../../pages/create/components/validation";
 import { formatMxCurrency, type TripWizardExpenseLine } from "../trip-financial";
 import { tripDetailCopy } from "../../copy";
+import { tripChangeCopy } from "../../copy/tripChangeCopy";
+import {
+  TripChangeConfirmDialog,
+  TripChangeControlBanner,
+} from "../trip-change";
 
 const copy = tripDetailCopy.costs;
 
@@ -26,6 +39,8 @@ export interface TripBaseRateCardProps {
   readOnly: boolean;
   /** PD-D: Facturado vs Tarifa registrada en completed. */
   incomeSourceLabel?: string | null;
+  /** M2-3b — motor de edición (preview/motivo/banner). */
+  trip?: Trip | null;
 }
 
 function TripBaseRateCardEditor({
@@ -34,6 +49,7 @@ function TripBaseRateCardEditor({
   cfdiDocumentIntent,
   clientId,
   expenseLines,
+  trip,
   onCancel,
 }: Omit<TripBaseRateCardProps, "readOnly" | "incomeSourceLabel"> & {
   onCancel: () => void;
@@ -43,6 +59,18 @@ function TripBaseRateCardEditor({
     baseRate > 0 ? baseRate : undefined,
   );
   const [fieldError, setFieldError] = useState<string | null>(null);
+  const changeFlow = useTripChange(trip);
+  const engineOn = isTripChangeEngineOn(trip?.changePolicy);
+  const expectedUpdatedAtRef = useRef(
+    trip?.updatedAt?.toISOString() ?? new Date().toISOString(),
+  );
+
+  useEffect(() => {
+    if (changeFlow.dialog.open) return;
+    if (trip?.updatedAt) {
+      expectedUpdatedAtRef.current = trip.updatedAt.toISOString();
+    }
+  }, [trip?.updatedAt, changeFlow.dialog.open]);
 
   const patchBaseRate = usePatchTripBaseRate(tripId, {
     onSuccess: () => {
@@ -50,6 +78,17 @@ function TripBaseRateCardEditor({
       onCancel();
     },
     onError: (error) => {
+      const code =
+        error && typeof error === "object" && "code" in error
+          ? String((error as { code?: string }).code)
+          : null;
+      if (code === "TRIP_CHANGED_CONCURRENTLY") {
+        toast({
+          title: tripChangeCopy.dialog.concurrentConflict,
+          variant: "error",
+        });
+        return;
+      }
       toast({
         title: copy.toast.baseRateSaveError,
         description: error.message,
@@ -65,6 +104,8 @@ function TripBaseRateCardEditor({
   const isDirty =
     (draft ?? undefined) !== persistedValue &&
     !(draft === undefined && persistedValue === undefined);
+
+  const isPending = patchBaseRate.isPending || changeFlow.dialog.confirming;
 
   const handleSave = async () => {
     setFieldError(null);
@@ -89,10 +130,35 @@ function TripBaseRateCardEditor({
       });
     }
 
+    const nextRate = draft ?? 0;
+    const diffs = [
+      {
+        label: copy.label.baseRate,
+        before: formatMxCurrency(baseRate),
+        after: formatMxCurrency(nextRate),
+      },
+    ];
+
     try {
-      await patchBaseRate.mutateAsync(draft ?? 0);
+      if (!trip || !engineOn) {
+        await patchBaseRate.mutateAsync(nextRate);
+        return;
+      }
+
+      await changeFlow.run({
+        kind: "rate",
+        changeType: "rate",
+        expectedUpdatedAt: expectedUpdatedAtRef.current,
+        diffs,
+        execute: async (meta) => {
+          await patchBaseRate.mutateAsync({
+            baseRate: nextRate,
+            meta,
+          });
+        },
+      });
     } catch {
-      // Toast en onError del mutation
+      // Toast en onError del mutation / concurrent
     }
   };
 
@@ -104,6 +170,7 @@ function TripBaseRateCardEditor({
 
   return (
     <div className="space-y-4">
+      <TripChangeControlBanner trip={trip} />
       <FormFieldShell
         fieldId="trip-detail-base-rate"
         className="max-w-sm"
@@ -122,7 +189,7 @@ function TripBaseRateCardEditor({
           id="trip-detail-base-rate"
           value={draft}
           onValueChange={setDraft}
-          disabled={patchBaseRate.isPending}
+          disabled={isPending}
           error={Boolean(fieldError)}
           {...getFieldErrorAriaProps(
             "trip-detail-base-rate",
@@ -135,20 +202,38 @@ function TripBaseRateCardEditor({
           type="button"
           size="sm"
           onClick={() => void handleSave()}
-          disabled={patchBaseRate.isPending || !isDirty}
+          disabled={isPending || !isDirty}
         >
-          {patchBaseRate.isPending ? copy.action.savingBaseRate : copy.action.saveBaseRate}
+          {isPending ? copy.action.savingBaseRate : copy.action.saveBaseRate}
         </Button>
         <Button
           type="button"
           size="sm"
           variant="outline"
           onClick={handleCancel}
-          disabled={patchBaseRate.isPending}
+          disabled={isPending}
         >
           {copy.action.cancel}
         </Button>
       </div>
+
+      {trip ? (
+        <TripChangeConfirmDialog
+          trip={trip}
+          state={changeFlow.dialog}
+          onReasonChange={changeFlow.setReason}
+          onCancel={changeFlow.cancel}
+          onConfirm={() => {
+            void changeFlow.confirm().catch((error) => {
+              toast({
+                title: copy.toast.baseRateSaveError,
+                description: getErrorMessage(error),
+                variant: "error",
+              });
+            });
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -172,6 +257,7 @@ export function TripBaseRateCard({
   expenseLines,
   readOnly,
   incomeSourceLabel,
+  trip,
 }: TripBaseRateCardProps) {
   const [editing, setEditing] = useState(false);
   const showEditor = !readOnly && editing;
@@ -207,10 +293,12 @@ export function TripBaseRateCard({
             cfdiDocumentIntent={cfdiDocumentIntent}
             clientId={clientId}
             expenseLines={expenseLines}
+            trip={trip}
             onCancel={() => setEditing(false)}
           />
         ) : (
           <div className="space-y-2">
+            {!readOnly ? <TripChangeControlBanner trip={trip} /> : null}
             <InfoRow
               variant="inline"
               label={copy.label.baseRate}

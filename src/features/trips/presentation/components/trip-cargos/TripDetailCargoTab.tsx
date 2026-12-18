@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, Package, Plus, RefreshCw } from "lucide-react";
+import { canDeleteTripCargo } from "@boeltech/cfdi-domain";
 
 import {
   CargoError,
+  TripChangeDialogPendingError,
   useAddCargo,
   useAddCargoMovement,
   useDeleteCargo,
   useReassignCargoMovementStop,
+  useTripChange,
   useTripLinkedInvoices,
   useUpdateCargo,
 } from "@features/trips/application";
@@ -15,7 +18,9 @@ import {
   CargoStatus,
   StopType,
   TripStatus,
+  isTripChangeEngineOn,
   type CfdiEmissionIntent,
+  type Trip,
   type TripCargo,
   type TripOperationalOutcomeType,
   type TripStatusType,
@@ -31,12 +36,18 @@ import { Button } from "@shared/ui/button";
 import { Card, CardContent } from "@shared/ui/card";
 import { EmptyState } from "@shared/ui/feedback-states";
 import { Skeleton } from "@shared/ui/skeleton";
+import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { CargoFiscalCorrectionSheet } from "../trip-fiscal/CargoFiscalCorrectionSheet";
 import { resolvePostCloseCorrection } from "../trip-fiscal/resolvePostCloseCorrection";
 import { canShowFiscalSubstituteCta } from "../../helpers/resolveFiscalAttentionCta";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
+import {
+  TripChangeConfirmDialog,
+  TripChangeControlBanner,
+} from "../trip-change";
 
 import { tripDetailCopy } from "../../copy";
+import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
 import {
   attachStopIdsToCreateCargoMovements,
@@ -105,6 +116,8 @@ function CargoLoadError({ onRetry }: { onRetry: () => void }) {
 export interface TripDetailCargoTabProps {
   tripId: string;
   tripStatus: TripStatusType;
+  /** M2-3b — motor de edición (preview/motivo/banner). */
+  trip?: Trip | null;
   tripCode?: string;
   tripUpdatedAt?: string | Date | null;
   operationalOutcome?: TripOperationalOutcomeType;
@@ -173,6 +186,7 @@ function toDeliverySheetStops(
 export function TripDetailCargoTab({
   tripId,
   tripStatus,
+  trip = null,
   tripCode = "",
   tripUpdatedAt = null,
   operationalOutcome = "standard",
@@ -201,8 +215,36 @@ export function TripDetailCargoTab({
   const deleteCargo = useDeleteCargo(tripId);
   const addCargoMovement = useAddCargoMovement(tripId);
   const reassignMovementStop = useReassignCargoMovementStop(tripId);
+  const changeFlow = useTripChange(trip);
+  const engineOn = isTripChangeEngineOn(trip?.changePolicy);
+  const expectedUpdatedAtRef = useRef(
+    trip?.updatedAt?.toISOString() ??
+      (tripUpdatedAt instanceof Date
+        ? tripUpdatedAt.toISOString()
+        : tripUpdatedAt
+          ? String(tripUpdatedAt)
+          : new Date().toISOString()),
+  );
+  useEffect(() => {
+    if (changeFlow.dialog.open || deleteCargo.isPending) return;
+    if (trip?.updatedAt) {
+      expectedUpdatedAtRef.current = trip.updatedAt.toISOString();
+    }
+  }, [trip?.updatedAt, changeFlow.dialog.open, deleteCargo.isPending]);
   const canDeleteCargo =
     canEditStructural && hasPermission("trips", "delete");
+  const isInProgress = tripStatus === TripStatus.IN_PROGRESS;
+  const resolveCanDeleteCargoItem = (cargo: TripCargo) =>
+    canDeleteTripCargo(tripStatus, {
+      status: cargo.status,
+      pickedUpAt: cargo.pickedUpAt,
+    });
+  const inProgressEditLabel = isInProgress
+    ? tripChangeCopy.control.correctCargo
+    : undefined;
+  const removeLabel = isInProgress
+    ? tripChangeCopy.control.removeCargo
+    : copy.action.removeCargo;
   const { data: vehicle, isLoading: isLoadingVehicle } = useVehicle(
     vehicleId ?? "",
     { enabled: Boolean(vehicleId) },
@@ -558,25 +600,56 @@ export function TripDetailCargoTab({
     setCreatePickupStopId(matched.id);
   };
 
+  const finishRemoveCargo = async (
+    cargoId: string,
+    meta?: { reason?: string; expectedUpdatedAt?: string },
+  ) => {
+    try {
+      await deleteCargo.mutateAsync(
+        meta ? { cargoId, meta } : cargoId,
+      );
+      toast({ title: copy.toast.cargoRemoved, variant: "success" });
+      if (editingCargoId === cargoId) {
+        closeSheet();
+      }
+      onCargosChanged?.();
+    } catch (error) {
+      const cargoError = error as CargoError;
+      const resolved = resolveCargoRemoveErrorToast({
+        code: cargoError.code,
+        message: cargoError.message,
+      });
+      toast({
+        title: resolved.title,
+        description: resolved.description,
+        variant: "destructive",
+      });
+    }
+  };
+
   const handleRemoveCargo = (cargoId: string) => {
-    deleteCargo.mutate(cargoId, {
-      onSuccess: () => {
-        toast({ title: copy.toast.cargoRemoved, variant: "success" });
-        if (editingCargoId === cargoId) {
-          closeSheet();
-        }
-        onCargosChanged?.();
-      },
-      onError: (error: CargoError) => {
-        const resolved = resolveCargoRemoveErrorToast({
-          code: error.code,
-          message: error.message,
-        });
-        toast({
-          title: resolved.title,
-          description: resolved.description,
-          variant: "destructive",
-        });
+    if (!engineOn || !trip) {
+      void finishRemoveCargo(cargoId);
+      return;
+    }
+
+    const cargo = cargos.find((item) => item.id === cargoId);
+    void changeFlow.run({
+      kind: "cargo",
+      changeType: "cargo",
+      op: "delete",
+      cargoId,
+      forceDialog: true,
+      expectedUpdatedAt: expectedUpdatedAtRef.current,
+      diffs: [
+        {
+          label: "Carga",
+          before: cargo?.description ?? cargoId,
+          after: "—",
+        },
+      ],
+      execute: async (meta) => {
+        await finishRemoveCargo(cargoId, meta);
       },
     });
   };
@@ -584,7 +657,10 @@ export function TripDetailCargoTab({
   // Sheet cierra / keepOpen; editingIndex no aplica en detalle (estado vía editingCargoId).
   const handleCargoSubmit = async (values: TripCargoFormValues) => {
     if (editingCargoId) {
-      try {
+      const persistCargoEdit = async (meta?: {
+        reason?: string;
+        expectedUpdatedAt?: string;
+      }) => {
         const originalPickup = resolvePickupStopForCargo(editingCargo);
         const nextPickup =
           editPickupStop ??
@@ -707,11 +783,46 @@ export function TripDetailCargoTab({
 
         await updateCargo.mutateAsync({
           cargoId: editingCargoId,
-          data: formValuesToUpdateCargoInput(values),
+          data: {
+            ...formValuesToUpdateCargoInput(values),
+            ...(meta?.reason !== undefined ? { reason: meta.reason } : {}),
+            ...(meta?.expectedUpdatedAt !== undefined
+              ? { expectedUpdatedAt: meta.expectedUpdatedAt }
+              : {}),
+          },
         });
         toast({ title: copy.toast.cargoUpdated, variant: "success" });
         onCargosChanged?.();
+      };
+
+      try {
+        if (engineOn && trip) {
+          const executed = await changeFlow.run({
+            kind: "cargo",
+            changeType: "cargo",
+            op: "correct",
+            cargoId: editingCargoId,
+            expectedUpdatedAt: expectedUpdatedAtRef.current,
+            diffs: [
+              {
+                label: "Carga",
+                before: editingCargo?.description ?? editingCargoId,
+                after: values.description?.trim() || editingCargo?.description || "—",
+              },
+            ],
+            execute: async (meta) => {
+              await persistCargoEdit(meta);
+            },
+          });
+          if (!executed) {
+            throw new TripChangeDialogPendingError();
+          }
+          return;
+        }
+
+        await persistCargoEdit();
       } catch (error) {
+        if (error instanceof TripChangeDialogPendingError) throw error;
         throw new Error(
           resolveCargoMutationErrorMessage(error, copy.toast.cargoUpdateError),
         );
@@ -847,6 +958,7 @@ export function TripDetailCargoTab({
     return (
       <>
         <div className="space-y-4">
+          <TripChangeControlBanner trip={trip} />
           {summaryStrip}
           {postCloseBanner}
           <div className="rounded-xl border border-dashed bg-card">
@@ -881,6 +993,28 @@ export function TripDetailCargoTab({
         </div>
         {fiscalSheet}
         {cargoSheet}
+        {trip ? (
+          <TripChangeConfirmDialog
+            trip={trip}
+            state={changeFlow.dialog}
+            onReasonChange={changeFlow.setReason}
+            onCancel={changeFlow.cancel}
+            onConfirm={() => {
+              void changeFlow
+                .confirm()
+                .then((ok) => {
+                  if (ok) closeSheet();
+                })
+                .catch((error) => {
+                  toast({
+                    title: copy.toast.cargoUpdateError,
+                    description: getErrorMessage(error),
+                    variant: "error",
+                  });
+                });
+            }}
+          />
+        ) : null}
       </>
     );
   }
@@ -888,6 +1022,7 @@ export function TripDetailCargoTab({
   return (
     <>
       <div className="space-y-4">
+        <TripChangeControlBanner trip={trip} />
         {summaryStrip}
         {postCloseBanner}
         <TripDetailCargoMasterDetail
@@ -896,6 +1031,10 @@ export function TripDetailCargoTab({
           tripStatus={tripStatus}
           canEditStructural={canEditStructural || canPostCloseApply}
           canDeleteCargo={isCompleted ? false : canDeleteCargo}
+          canDeleteCargoItem={resolveCanDeleteCargoItem}
+          deleteBlockedReason={tripChangeCopy.blocked.cargoPickedUp}
+          removeCargoLabel={removeLabel}
+          confirmRemoveExternally={engineOn}
           canAppendCargo={
             canEditStructural || canAppendCargo || canPostCloseApply
           }
@@ -910,7 +1049,7 @@ export function TripDetailCargoTab({
           editCargoLabel={
             canPostCloseApply
               ? tripFiscalCopy.postClose.correctCargo.title
-              : undefined
+              : (inProgressEditLabel ?? undefined)
           }
           canEditCargo={
             canPostCloseApply
@@ -923,11 +1062,33 @@ export function TripDetailCargoTab({
           onEditCargo={openEditCargo}
           onRemoveCargo={handleRemoveCargo}
           onGoToRoute={() => navigate(`/trips/${tripId}?tab=route`)}
-          isRemoving={deleteCargo.isPending}
+          isRemoving={deleteCargo.isPending || changeFlow.dialog.confirming}
         />
       </div>
       {fiscalSheet}
       {cargoSheet}
+      {trip ? (
+        <TripChangeConfirmDialog
+          trip={trip}
+          state={changeFlow.dialog}
+          onReasonChange={changeFlow.setReason}
+          onCancel={changeFlow.cancel}
+          onConfirm={() => {
+            void changeFlow
+              .confirm()
+              .then((ok) => {
+                if (ok) closeSheet();
+              })
+              .catch((error) => {
+                toast({
+                  title: copy.toast.cargoUpdateError,
+                  description: getErrorMessage(error),
+                  variant: "error",
+                });
+              });
+          }}
+        />
+      ) : null}
     </>
   );
 }

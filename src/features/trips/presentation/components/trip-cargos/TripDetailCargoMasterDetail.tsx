@@ -71,6 +71,20 @@ export type TripDetailCargoMasterDetailProps = {
    * `canEditStructural` / `trips.update` — Opción A PRD.
    */
   canDeleteCargo?: boolean;
+  /**
+   * M2 — predicado por carga (`canDeleteTripCargo`). Si false con permiso,
+   * «Quitar» queda visible deshabilitado con `deleteBlockedReason`.
+   */
+  canDeleteCargoItem?: (cargo: TripCargo) => boolean;
+  /** Motivo al bloquear quitar (p. ej. ya recogida). */
+  deleteBlockedReason?: string;
+  /** Etiqueta del CTA quitar; default copy.action.removeCargo. */
+  removeCargoLabel?: string;
+  /**
+   * M2 — la confirmación la hace el padre (TripChangeConfirmDialog).
+   * Evita dos diálogos encadenados.
+   */
+  confirmRemoveExternally?: boolean;
   /** ADR-0093 — CTA agregar carga mid-trip. */
   canAppendCargo?: boolean;
   /** Mid-trip: solo append (sin editar/eliminar estructurales). */
@@ -254,6 +268,9 @@ function CargoReadPanel({
   orderedStops,
   canEditStructural,
   canDeleteCargo,
+  deleteAllowed = true,
+  deleteBlockedReason,
+  removeCargoLabel,
   editCargoLabel,
   onEdit,
   onRequestRemove,
@@ -263,6 +280,9 @@ function CargoReadPanel({
   tripStatus?: TripStatusType;
   canEditStructural: boolean;
   canDeleteCargo: boolean;
+  deleteAllowed?: boolean;
+  deleteBlockedReason?: string;
+  removeCargoLabel: string;
   editCargoLabel: string;
   onEdit: () => void;
   onRequestRemove: () => void;
@@ -470,9 +490,20 @@ function CargoReadPanel({
               variant="ghost"
               className="text-muted-foreground hover:text-destructive"
               onClick={onRequestRemove}
+              disabled={!deleteAllowed}
+              title={
+                !deleteAllowed
+                  ? (deleteBlockedReason ?? undefined)
+                  : undefined
+              }
+              aria-label={
+                !deleteAllowed && deleteBlockedReason
+                  ? deleteBlockedReason
+                  : removeCargoLabel
+              }
             >
               <Trash2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-              {copy.action.removeCargo}
+              {removeCargoLabel}
             </Button>
           ) : null}
           {canEditStructural ? (
@@ -498,6 +529,10 @@ export function TripDetailCargoMasterDetail({
   tripStatus,
   canEditStructural,
   canDeleteCargo = false,
+  canDeleteCargoItem,
+  deleteBlockedReason,
+  removeCargoLabel = copy.action.removeCargo,
+  confirmRemoveExternally = false,
   canAppendCargo = false,
   showAppendOnlyBanner = false,
   appendMarksFiscalAttention = false,
@@ -600,6 +635,21 @@ export function TripDetailCargoMasterDetail({
       ? (cargos.find((c) => c.id === pendingRemoveId) ?? null)
       : null;
 
+  const requestRemove = (cargoId: string) => {
+    if (confirmRemoveExternally) {
+      onRemoveCargo(cargoId);
+      if (selectedId === cargoId) setSelectedId(null);
+      setMobileSheetOpen(false);
+      return;
+    }
+    setPendingRemoveId(cargoId);
+  };
+
+  const selectedDeleteAllowed =
+    selectedCargo == null
+      ? true
+      : (canDeleteCargoItem?.(selectedCargo) ?? true);
+
   const listSubtitle = showAppendOnlyBanner
     ? copy.hint.appendOnlyBanner
     : tripStatus === "completed"
@@ -616,12 +666,15 @@ export function TripDetailCargoMasterDetail({
           canEditStructural && (canEditCargo?.(selectedCargo) ?? true)
         }
         canDeleteCargo={canDeleteCargo}
+        deleteAllowed={selectedDeleteAllowed}
+        deleteBlockedReason={deleteBlockedReason}
+        removeCargoLabel={removeCargoLabel}
         editCargoLabel={editCargoLabel}
         onEdit={() => {
           setSelectedId((prev) => prev ?? resolvedViewId);
           onEditCargo(selectedCargo.id);
         }}
-        onRequestRemove={() => setPendingRemoveId(selectedCargo.id)}
+        onRequestRemove={() => requestRemove(selectedCargo.id)}
       />
     ) : (
       <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
@@ -882,12 +935,15 @@ export function TripDetailCargoMasterDetail({
                   canEditStructural && (canEditCargo?.(selectedCargo) ?? true)
                 }
                 canDeleteCargo={canDeleteCargo}
+                deleteAllowed={selectedDeleteAllowed}
+                deleteBlockedReason={deleteBlockedReason}
+                removeCargoLabel={removeCargoLabel}
                 editCargoLabel={editCargoLabel}
                 onEdit={() => {
                   onEditCargo(selectedCargo.id);
                   setMobileSheetOpen(false);
                 }}
-                onRequestRemove={() => setPendingRemoveId(selectedCargo.id)}
+                onRequestRemove={() => requestRemove(selectedCargo.id)}
               />
             ) : null}
           </div>
@@ -895,7 +951,7 @@ export function TripDetailCargoMasterDetail({
       </Sheet>
 
       <AlertDialog
-        open={pendingRemoveId != null}
+        open={!confirmRemoveExternally && pendingRemoveId != null}
         onOpenChange={(open) => {
           if (!open) setPendingRemoveId(null);
         }}

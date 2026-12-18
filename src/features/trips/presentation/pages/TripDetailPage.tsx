@@ -2066,6 +2066,7 @@ export function TripDetailPage() {
               <Suspense fallback={<TripDetailTabFallback />}>
                 <TripDetailCargoTabLazy
                   tripId={trip.id}
+                  trip={trip}
                   tripStatus={resolvedDisplayStatus}
                   tripCode={trip.tripCode}
                   tripUpdatedAt={trip.updatedAt}
@@ -2106,6 +2107,7 @@ export function TripDetailPage() {
                     <Suspense fallback={<TripDetailTabFallback />}>
                       <TripDetailCostsTabLazy
                         tripId={trip.id}
+                        trip={trip}
                         tripStatus={resolvedDisplayStatus}
                         baseRate={trip.costs.baseRate}
                         facturadoVigente={trip.facturadoVigente}

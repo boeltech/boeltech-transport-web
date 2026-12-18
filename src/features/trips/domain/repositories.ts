@@ -181,9 +181,14 @@ export interface ICargoRepository {
   ): Promise<MappedSingleResult<TripCargo>>;
 
   /**
-   * Elimina una carga
+   * Elimina una carga.
+   * Meta M2 (`reason` / `expectedUpdatedAt`) va en el body del DELETE.
    */
-  delete(tripId: string, cargoId: string): Promise<MappedActionResult>;
+  delete(
+    tripId: string,
+    cargoId: string,
+    meta?: { reason?: string; expectedUpdatedAt?: string },
+  ): Promise<MappedActionResult>;
 
   /**
    * Agrega un movimiento a una carga

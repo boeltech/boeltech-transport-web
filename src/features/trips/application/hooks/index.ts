@@ -94,6 +94,10 @@ export type {
   TripChangeDiffLine,
   UseTripChangeResult,
 } from "./trip/useTripChange";
+export {
+  TripChangeDialogPendingError,
+  isTripChangeDialogPendingError,
+} from "./trip/TripChangeDialogPendingError";
 export { useTripChangePolicyPolling } from "./trip/useTripChangePolicyPolling";
 export { usePatchStopFiscal } from "./usePatchStopFiscal";
 export { usePatchTripFiscal } from "./usePatchTripFiscal";

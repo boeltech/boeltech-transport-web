@@ -93,6 +93,29 @@ describe("TripDetailCargoMasterDetail — delete RBAC (F3)", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("disables Quitar when canDeleteCargoItem is false (ya recogida)", () => {
+    render(
+      <TripDetailCargoMasterDetail
+        cargos={[cargo]}
+        orderedStops={orderedStops}
+        canEditStructural
+        canDeleteCargo
+        canDeleteCargoItem={() => false}
+        deleteBlockedReason="Ya se recogió. Puedes corregir sus datos, pero no quitarla."
+        removeCargoLabel="Quitar"
+        onAddCargo={vi.fn()}
+        onEditCargo={vi.fn()}
+        onRemoveCargo={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: "Ya se recogió. Puedes corregir sus datos, pero no quitarla.",
+      }),
+    ).toBeDisabled();
+  });
+
   it("hides Edit and Eliminar when structural edit is off", () => {
     render(
       <TripDetailCargoMasterDetail

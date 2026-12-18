@@ -227,6 +227,11 @@ export interface UpdateCargoInput {
   // Comercio exterior
   fraccionArancelaria?: string | null;
   uuidComercioExterior?: string | null;
+
+  /** M2 — motivo del motor de edición (En Ruta). */
+  reason?: string;
+  /** M2 — guarda optimista (`expected_updated_at`). */
+  expectedUpdatedAt?: string;
 }
 
 // ============================================================================

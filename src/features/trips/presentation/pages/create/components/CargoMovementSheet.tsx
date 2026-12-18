@@ -943,6 +943,15 @@ function CargoMovementSheetSession({
           onOpenChange(false);
         }
       } catch (error) {
+        // Motor M2: el diálogo «Al confirmar» quedó abierto; conservar captura.
+        if (
+          typeof error === "object" &&
+          error != null &&
+          "code" in error &&
+          (error as { code?: string }).code === "TRIP_CHANGE_DIALOG_PENDING"
+        ) {
+          return;
+        }
         const message =
           error instanceof Error && error.message.trim()
             ? error.message

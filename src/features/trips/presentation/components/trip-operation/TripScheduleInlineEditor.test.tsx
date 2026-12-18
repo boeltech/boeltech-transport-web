@@ -19,6 +19,36 @@ vi.mock("@features/trips/application", () => ({
     mutateAsync: vi.fn().mockResolvedValue({}),
     isPending: false,
   }),
+  useTripChange: () => ({
+    engineOn: false,
+    dialog: {
+      open: false,
+      kind: "schedule",
+      diffs: [],
+      preview: null,
+      previewFailed: false,
+      requiresReason: false,
+      reason: "",
+      confirming: false,
+      reasonError: null,
+    },
+    run: async (request: {
+      execute: (meta: Record<string, unknown>) => Promise<unknown>;
+    }) => {
+      await request.execute({});
+      return true;
+    },
+    confirm: vi.fn(),
+    cancel: vi.fn(),
+    setReason: vi.fn(),
+    invalidate: vi.fn(),
+    snapshot: vi.fn(),
+  }),
+}));
+
+vi.mock("../trip-change", () => ({
+  TripChangeConfirmDialog: () => null,
+  TripChangeControlBanner: () => null,
 }));
 
 vi.mock("@shared/hooks", () => ({

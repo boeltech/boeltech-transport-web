@@ -50,6 +50,14 @@ import {
   TripCreationError,
   TripStatus,
 } from "@features/trips";
+import { useTripChange } from "@features/trips/application";
+import { isTripChangeEngineOn } from "@features/trips/domain";
+import {
+  TripChangeConfirmDialog,
+  TripChangeControlBanner,
+} from "../../components/trip-change";
+import { tripChangeCopy } from "../../copy/tripChangeCopy";
+import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { useAssignableVehicles } from "@features/vehicles/application";
 import { useDrivers } from "@features/drivers/application";
 import { useActiveClients } from "@features/clients/application";
@@ -383,12 +391,15 @@ export function TripFormPage() {
   // ============================================
   const hydratedTripIdRef = useRef<string | null>(null);
 
+  const expectedUpdatedAtRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!isEditMode || !existingTrip) return;
     if (!shouldHydrateTripWizard(hydratedTripIdRef.current, existingTrip.id)) {
       return;
     }
     hydratedTripIdRef.current = existingTrip.id;
+    expectedUpdatedAtRef.current = existingTrip.updatedAt.toISOString();
     form.reset(mapTripToWizardFormValues(existingTrip));
   }, [existingTrip, isEditMode, form]);
 
@@ -400,6 +411,8 @@ export function TripFormPage() {
    * useCreateTrip: Usa endpoint transaccional POST /api/v1/trips/with-details
    */
   const createMutation = useCreateTrip();
+  const changeFlow = useTripChange(isEditMode ? existingTrip : null);
+  const engineOn = isTripChangeEngineOn(existingTrip?.changePolicy);
 
   const updateMutation = useUpdateTrip({
     onSuccess: () => {
@@ -407,6 +420,17 @@ export function TripFormPage() {
       navigate(`/trips/${id}`);
     },
     onError: (error) => {
+      const code =
+        error && typeof error === "object" && "code" in error
+          ? String((error as { code?: string }).code)
+          : null;
+      if (code === "TRIP_CHANGED_CONCURRENTLY") {
+        toast({
+          title: tripChangeCopy.dialog.concurrentConflict,
+          variant: "error",
+        });
+        return;
+      }
       toast({
         title: shell.toast.updateError,
         description: error.message,
@@ -898,6 +922,83 @@ export function TripFormPage() {
         return;
       }
 
+      const diffs = [
+        {
+          label: "Cliente",
+          before: existingTrip?.clientId ?? "—",
+          after: preparedData.clientId ?? "—",
+        },
+        {
+          label: "Unidad",
+          before: existingTrip?.vehicleId ?? "—",
+          after: preparedData.vehicleId ?? "—",
+        },
+        {
+          label: "Operador",
+          before: existingTrip?.driverId ?? "—",
+          after: preparedData.driverId ?? "—",
+        },
+        {
+          label: "Tarifa",
+          before: String(existingTrip?.costs.baseRate ?? "—"),
+          after:
+            preparedData.baseRate !== undefined
+              ? String(preparedData.baseRate)
+              : String(existingTrip?.costs.baseRate ?? "—"),
+        },
+        {
+          label: "Paradas",
+          before: String(existingTrip?.stops?.length ?? 0),
+          after: String(preparedData.stops?.length ?? existingTrip?.stops?.length ?? 0),
+        },
+      ].filter((line) => line.before !== line.after);
+
+      const changeType =
+        preparedData.stops !== undefined
+          ? "route_replace"
+          : preparedData.baseRate !== undefined
+            ? "rate"
+            : preparedData.vehicleId !== undefined ||
+                preparedData.driverId !== undefined
+              ? "fleet"
+              : "schedule";
+
+      const kind =
+        changeType === "rate"
+          ? "rate"
+          : changeType === "fleet"
+            ? "fleet"
+            : changeType === "schedule"
+              ? "schedule"
+              : "route";
+
+      if (engineOn && existingTrip) {
+        await changeFlow.run({
+          kind,
+          changeType,
+          expectedUpdatedAt:
+            expectedUpdatedAtRef.current ??
+            existingTrip.updatedAt.toISOString(),
+          diffs:
+            diffs.length > 0
+              ? diffs
+              : [{ label: "Viaje", before: "—", after: "actualizado" }],
+          execute: async (meta) => {
+            await updateMutation.mutateAsync({
+              id,
+              data: {
+                ...preparedData,
+                ...(meta.reason !== undefined ? { reason: meta.reason } : {}),
+                ...(meta.expectedUpdatedAt !== undefined
+                  ? { expectedUpdatedAt: meta.expectedUpdatedAt }
+                  : {}),
+              },
+            });
+          },
+        });
+        return;
+      }
+
       updateMutation.mutate({ id, data: preparedData });
       return;
     }
@@ -975,6 +1076,9 @@ export function TripFormPage() {
   }, [
     createMutation,
     updateMutation,
+    changeFlow,
+    engineOn,
+    existingTrip,
     isEditMode,
     isReserveIntent,
     id,
@@ -1208,12 +1312,13 @@ export function TripFormPage() {
       >
         {shell.page.retiredBannerBody}
       </AlertWithIcon>
+      {isEditMode ? <TripChangeControlBanner trip={existingTrip} /> : null}
       <WizardPageShell
         steps={shellSteps}
         formRef={formRef}
         header={shellHeader}
         renderStep={renderStep}
-        isSubmitting={isSubmitting}
+        isSubmitting={isSubmitting || changeFlow.dialog.confirming}
         submitLabel={
           isEditMode
             ? shell.submit.save
@@ -1240,6 +1345,23 @@ export function TripFormPage() {
         }
         initialStep={wizardInitialStep}
       />
+      {isEditMode && existingTrip ? (
+        <TripChangeConfirmDialog
+          trip={existingTrip}
+          state={changeFlow.dialog}
+          onReasonChange={changeFlow.setReason}
+          onCancel={changeFlow.cancel}
+          onConfirm={() => {
+            void changeFlow.confirm().catch((error) => {
+              toast({
+                title: shell.toast.updateError,
+                description: getErrorMessage(error),
+                variant: "error",
+              });
+            });
+          }}
+        />
+      ) : null}
     </>
   );
 }

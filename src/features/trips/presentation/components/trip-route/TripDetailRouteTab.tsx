@@ -21,7 +21,10 @@ import {
   type TripStatusType,
   type TripStop,
 } from "@features/trips/domain";
-import { TripChangeConfirmDialog } from "../trip-change";
+import {
+  TripChangeConfirmDialog,
+  TripChangeControlBanner,
+} from "../trip-change";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import type { AddressSearchListItem } from "@shared/ui/address-picker/types";
@@ -1672,6 +1675,7 @@ export function TripDetailRouteTab({
 
   return (
     <div className="space-y-6">
+      <TripChangeControlBanner trip={trip} />
       {routeAlerts}
       {artboardLayout}
       {emptyComposerLayout}

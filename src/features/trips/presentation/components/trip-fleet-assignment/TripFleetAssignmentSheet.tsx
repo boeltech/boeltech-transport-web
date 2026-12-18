@@ -80,7 +80,10 @@ import {
   type Trip,
   type TripChangeMutationMeta,
 } from "@features/trips/domain";
-import { TripChangeConfirmDialog } from "../trip-change";
+import {
+  TripChangeConfirmDialog,
+  TripChangeControlBanner,
+} from "../trip-change";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 
 import {
@@ -1026,6 +1029,7 @@ export function TripFleetAssignmentSheet({
             )}
           >
             <div className={FLEET_ASSIGNMENT_SHEET_BODY_CLASS}>
+              <TripChangeControlBanner trip={trip} />
               {isStamped ? (
                 <DetailAlertCard
                   severity="critical"

@@ -26,7 +26,10 @@ import { operationCopy } from "../../copy";
 import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import { showTripDetailErrorToast } from "../../helpers/toastTripDetailError";
 import { tripScheduleDateTimeFieldProps } from "../../scheduleDateTimeField";
-import { TripChangeConfirmDialog } from "../trip-change";
+import {
+  TripChangeConfirmDialog,
+  TripChangeControlBanner,
+} from "../trip-change";
 
 import {
   buildScheduleDestinationEtaReplaceStops,
@@ -210,6 +213,7 @@ function TripScheduleInlineEditorEditable({ trip }: { trip: Trip }) {
 
   return (
     <div className="space-y-4">
+      <TripChangeControlBanner trip={trip} />
       <FormFieldShell
         fieldId="trip-schedule-departure"
         label={operationCopy.label.scheduledDeparture}

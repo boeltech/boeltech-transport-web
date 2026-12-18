@@ -42,6 +42,7 @@ import {
   type CfdiEmissionIntent,
   type ExpensesSummary,
   type OperationalCashSummary,
+  type Trip,
   type TripExpense,
   type TripInvoiceStatus,
   type TripOperationalOutcomeType,
@@ -102,6 +103,8 @@ const copy = tripDetailCopy.costs;
 export interface TripDetailCostsTabProps {
   tripId: string;
   tripStatus: string;
+  /** M2-3b — motor de edición (tarifa). */
+  trip?: Trip | null;
   baseRate: number;
   /** Subtotal CFDI ingreso stamped vigentes; distinta de tarifa base. */
   facturadoVigente?: number | null;
@@ -314,6 +317,7 @@ function resolveCostsStatusBanner(input: {
 export function TripDetailCostsTab({
   tripId,
   tripStatus,
+  trip = null,
   baseRate,
   facturadoVigente: _facturadoVigente = null,
   cobradoViaje: _cobradoViaje = null,
@@ -959,6 +963,7 @@ export function TripDetailCostsTab({
         <div className="space-y-6 xl:sticky xl:top-24">
           <TripBaseRateCard
             tripId={tripId}
+            trip={trip}
             baseRate={baseRate}
             cfdiDocumentIntent={cfdiDocumentIntent}
             clientId={clientId}
