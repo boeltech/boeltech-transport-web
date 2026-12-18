@@ -51,6 +51,11 @@ export function buildTripChangeInvoiceCopy(input: {
     return { phrase: copy.previewFailed, effects: [] };
   }
 
+  // N4 / decisión 20: clase de ruta no marca Atención fiscal ni reescribe CP.
+  if (kind === "route_type") {
+    return { phrase: "", effects: [] };
+  }
+
   if (invoiceState === "stamping" && stampingState === "unresponsive") {
     return {
       phrase: copy.phrase.unresponsive(folio),

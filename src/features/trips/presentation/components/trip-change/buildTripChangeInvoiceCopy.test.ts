@@ -82,4 +82,30 @@ describe("buildTripChangeInvoiceCopy", () => {
     });
     expect(result.phrase).toContain("No pudimos calcular");
   });
+
+  it("route_type + stamped: no dice Atención fiscal", () => {
+    const result = buildTripChangeInvoiceCopy({
+      trip: trip({
+        changePolicy: {
+          invoice: {
+            id: "inv-1",
+            folio: "F-9",
+            state: "stamped",
+            stampingState: null,
+          },
+          types: {},
+        },
+      }),
+      kind: "route_type",
+      preview: {
+        outcome: "allowed",
+        requiresReason: true,
+        effects: [{ kind: "none" }],
+      },
+      previewFailed: false,
+    });
+    expect(result.phrase).not.toContain("Atención fiscal");
+    expect(result.effects.join(" ")).not.toContain("Atención fiscal");
+    expect(result.effects.join(" ")).not.toContain("Carta Porte");
+  });
 });

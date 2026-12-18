@@ -11,6 +11,7 @@ export const tripChangeCopy = {
       schedule: "¿Confirmar cambio de horario?",
       rate: "¿Confirmar cambio de tarifa?",
       cargo: "¿Confirmar cambio de carga?",
+      route_type: "¿Confirmar cambio de clase de ruta?",
     },
     changesHeading: "Cambios",
     invoiceEffectsHeading: "En la factura",

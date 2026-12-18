@@ -22,7 +22,8 @@ export type TripChangeConfirmKind =
   | "fleet"
   | "schedule"
   | "rate"
-  | "cargo";
+  | "cargo"
+  | "route_type";
 
 export type TripChangeDiffLine = {
   label: string;

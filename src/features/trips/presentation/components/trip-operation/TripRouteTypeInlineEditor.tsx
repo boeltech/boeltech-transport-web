@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { useUpdateTrip } from "@features/trips/application";
+import { useTripChange, useUpdateTrip } from "@features/trips/application";
 import {
+  isTripChangeEngineOn,
   TRIP_ROUTE_TYPE_LABELS,
   TripRouteType,
   type Trip,
@@ -20,8 +21,13 @@ import {
 } from "@shared/ui/select";
 
 import { operationCopy } from "../../copy";
+import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import { showTripDetailErrorToast } from "../../helpers/toastTripDetailError";
 import { resolveTripChangeControlChrome } from "../../pages/resolveTripChangeControl";
+import {
+  TripChangeConfirmDialog,
+  TripChangeControlBanner,
+} from "../trip-change";
 
 const copy = operationCopy;
 
@@ -59,6 +65,9 @@ function TripRouteTypeInlineEditorEditable({
   const { toast } = useToast();
   const [draft, setDraft] = useState<TripRouteTypeValue>(persisted);
   const [editing, setEditing] = useState(false);
+  const engineOn = isTripChangeEngineOn(trip.changePolicy);
+  const changeFlow = useTripChange(trip);
+  const expectedUpdatedAtRef = useRef(trip.updatedAt.toISOString());
 
   const updateTrip = useUpdateTrip({
     onSuccess: () => {
@@ -77,6 +86,13 @@ function TripRouteTypeInlineEditorEditable({
         });
         return;
       }
+      if (isApiError(error) && error.code === "TRIP_CHANGED_CONCURRENTLY") {
+        toast({
+          title: tripChangeCopy.dialog.concurrentConflict,
+          variant: "error",
+        });
+        return;
+      }
       showTripDetailErrorToast(
         toast,
         error,
@@ -86,18 +102,41 @@ function TripRouteTypeInlineEditorEditable({
   });
 
   const isDirty = draft !== persisted;
-  const isPending = updateTrip.isPending;
+  const isPending = updateTrip.isPending || changeFlow.dialog.confirming;
 
   useEffect(() => {
-    if (isDirty) return;
+    if (isDirty || changeFlow.dialog.open) return;
     setDraft(resolveRouteType(trip));
-  }, [trip.routeType, isDirty, trip]);
+    expectedUpdatedAtRef.current = trip.updatedAt.toISOString();
+  }, [trip.routeType, trip.updatedAt, isDirty, trip, changeFlow.dialog.open]);
 
   const handleSave = async () => {
+    const diffs = [
+      {
+        label: copy.label.routeType,
+        before: TRIP_ROUTE_TYPE_LABELS[persisted],
+        after: TRIP_ROUTE_TYPE_LABELS[draft],
+      },
+    ];
+
     try {
-      await updateTrip.mutateAsync({
-        id: tripId,
-        data: { routeType: draft },
+      await changeFlow.run({
+        kind: "route_type",
+        changeType: "route_type",
+        expectedUpdatedAt: expectedUpdatedAtRef.current,
+        diffs,
+        execute: async (meta) => {
+          await updateTrip.mutateAsync({
+            id: tripId,
+            data: {
+              routeType: draft,
+              ...(meta.reason !== undefined ? { reason: meta.reason } : {}),
+              ...(meta.expectedUpdatedAt !== undefined
+                ? { expectedUpdatedAt: meta.expectedUpdatedAt }
+                : {}),
+            },
+          });
+        },
       });
     } catch {
       // Toast en onError
@@ -105,11 +144,24 @@ function TripRouteTypeInlineEditorEditable({
   };
 
   const handleCancel = () => {
+    changeFlow.cancel();
     setDraft(persisted);
     setEditing(false);
   };
 
   const label = TRIP_ROUTE_TYPE_LABELS[persisted];
+
+  const confirmDialog = (
+    <TripChangeConfirmDialog
+      trip={trip}
+      state={changeFlow.dialog}
+      onReasonChange={changeFlow.setReason}
+      onCancel={changeFlow.cancel}
+      onConfirm={() => {
+        void changeFlow.confirm().catch(() => undefined);
+      }}
+    />
+  );
 
   if (presentation === "row" && !editing) {
     return (
@@ -126,7 +178,10 @@ function TripRouteTypeInlineEditorEditable({
           <button
             type="button"
             className="font-medium text-primary hover:underline"
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              expectedUpdatedAtRef.current = trip.updatedAt.toISOString();
+              setEditing(true);
+            }}
           >
             {copy.action.changeRouteType}
           </button>
@@ -137,6 +192,7 @@ function TripRouteTypeInlineEditorEditable({
 
   return (
     <div className="space-y-3">
+      {engineOn ? <TripChangeControlBanner trip={trip} /> : null}
       <FormFieldShell
         fieldId="trip-detail-route-type"
         label={copy.label.routeType}
@@ -189,6 +245,7 @@ function TripRouteTypeInlineEditorEditable({
           {copy.action.cancel}
         </Button>
       </div>
+      {confirmDialog}
     </div>
   );
 }
