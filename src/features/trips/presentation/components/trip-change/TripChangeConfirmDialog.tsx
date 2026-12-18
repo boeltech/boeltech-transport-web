@@ -58,10 +58,17 @@ export function TripChangeConfirmDialog({
   useEffect(() => {
     if (!state.open) return;
     const frame = requestAnimationFrame(() => {
+      if (state.requiresReason) {
+        const reasonField = document.getElementById(reasonId);
+        if (reasonField instanceof HTMLElement) {
+          reasonField.focus();
+          return;
+        }
+      }
       confirmRef.current?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [state.open]);
+  }, [reasonId, state.open, state.requiresReason]);
 
   return (
     <AlertDialog
