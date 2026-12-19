@@ -159,6 +159,11 @@ export interface CreateCargoInput {
   // Comercio exterior (opcional)
   fraccionArancelaria?: string; // 10 dígitos
   uuidComercioExterior?: string;
+
+  /** M2 — motivo del motor de edición (En Ruta). */
+  reason?: string;
+  /** M2 — guarda optimista (`expected_updated_at`). */
+  expectedUpdatedAt?: string;
 }
 
 /**

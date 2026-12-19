@@ -228,6 +228,7 @@ export function TripDetailCargoTab({
           ? String(tripUpdatedAt)
           : new Date().toISOString()),
   );
+  const pendingCargoConfirmIsAddRef = useRef(false);
   useEffect(() => {
     if (changeFlow.dialog.open || deleteCargo.isPending) return;
     if (trip?.updatedAt) {
@@ -661,6 +662,7 @@ export function TripDetailCargoTab({
       return;
     }
 
+    pendingCargoConfirmIsAddRef.current = false;
     const cargo = cargos.find((item) => item.id === cargoId);
     void changeFlow.run({
       kind: "cargo",
@@ -825,6 +827,7 @@ export function TripDetailCargoTab({
 
       try {
         if (engineOn && trip) {
+          pendingCargoConfirmIsAddRef.current = false;
           const executed = await changeFlow.run({
             kind: "cargo",
             changeType: "cargo",
@@ -872,15 +875,66 @@ export function TripDetailCargoTab({
       throw new Error(copy.toast.cargoStopUnresolved);
     }
 
-    try {
-      await addCargo.mutateAsync(withStopIds.cargo);
+    const persistCargoAdd = async (meta?: {
+      reason?: string;
+      expectedUpdatedAt?: string;
+    }) => {
+      await addCargo.mutateAsync({
+        ...withStopIds.cargo,
+        ...(meta?.reason !== undefined ? { reason: meta.reason } : {}),
+        ...(meta?.expectedUpdatedAt !== undefined
+          ? { expectedUpdatedAt: meta.expectedUpdatedAt }
+          : {}),
+      });
       toast({ title: copy.toast.cargoAdded, variant: "success" });
       onCargosChanged?.();
+    };
+
+    try {
+      if (engineOn && trip) {
+        pendingCargoConfirmIsAddRef.current = true;
+        const executed = await changeFlow.run({
+          kind: "cargo",
+          changeType: "cargo",
+          op: "append",
+          expectedUpdatedAt: expectedUpdatedAtRef.current,
+          diffs: [
+            {
+              label: "Carga",
+              before: "—",
+              after:
+                values.description?.trim() ||
+                withStopIds.cargo.description ||
+                "—",
+            },
+          ],
+          execute: async (meta) => {
+            await persistCargoAdd(meta);
+          },
+        });
+        if (!executed) {
+          throw new TripChangeDialogPendingError();
+        }
+        return;
+      }
+
+      await persistCargoAdd();
     } catch (error) {
+      if (error instanceof TripChangeDialogPendingError) throw error;
       throw new Error(
         resolveCargoMutationErrorMessage(error, copy.toast.cargoAddError),
       );
     }
+  };
+
+  const toastCargoConfirmError = (error: unknown) => {
+    toast({
+      title: pendingCargoConfirmIsAddRef.current
+        ? copy.toast.cargoAddError
+        : copy.toast.cargoUpdateError,
+      description: getErrorMessage(error),
+      variant: "error",
+    });
   };
 
   const cargoSheet =
@@ -1036,11 +1090,7 @@ export function TripDetailCargoTab({
                   if (ok) closeSheet();
                 })
                 .catch((error) => {
-                  toast({
-                    title: copy.toast.cargoUpdateError,
-                    description: getErrorMessage(error),
-                    variant: "error",
-                  });
+                  toastCargoConfirmError(error);
                 });
             }}
           />
@@ -1120,11 +1170,7 @@ export function TripDetailCargoTab({
                 if (ok) closeSheet();
               })
               .catch((error) => {
-                toast({
-                  title: copy.toast.cargoUpdateError,
-                  description: getErrorMessage(error),
-                  variant: "error",
-                });
+                toastCargoConfirmError(error);
               });
           }}
         />
