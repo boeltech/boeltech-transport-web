@@ -11,6 +11,7 @@ import { invoicingApi } from "@features/invoicing/infrastructure";
 import {
   invoiceQueryKeys,
   type ConsultPacResult,
+  type Invoice,
   type SatStatusResult,
   type CancellationReceipt,
 } from "@features/invoicing/domain";
@@ -25,6 +26,33 @@ async function invalidateInvoiceDetail(
   queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(id) });
   queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
   queryClient.invalidateQueries({ queryKey: financeQueryKeys.all });
+}
+
+/**
+ * m25 — la consulta pudo persistir el timbre y aun así fallar (p. ej. cancelar
+ * la original). Relee la factura consultada, la original y el viaje.
+ */
+async function invalidateConsultPacAfterPossiblePersist(
+  queryClient: ReturnType<typeof useQueryClient>,
+  invoiceId: string,
+): Promise<void> {
+  const cached = queryClient.getQueryData<Invoice>(
+    invoiceQueryKeys.detail(invoiceId),
+  );
+  await invalidateInvoiceDetail(queryClient, invoiceId);
+  if (cached?.parentInvoiceId) {
+    await invalidateInvoiceDetail(queryClient, cached.parentInvoiceId);
+  }
+  const tripIds = [
+    ...new Set(
+      (cached?.trips ?? []).map((trip) => trip.tripId).filter(Boolean),
+    ),
+  ];
+  if (tripIds.length > 0) {
+    await invalidateInvoiceTripSurface(queryClient, tripIds);
+  } else {
+    queryClient.invalidateQueries({ queryKey: tripQueryKeys.all });
+  }
 }
 
 export function useConsultPac(
@@ -43,6 +71,12 @@ export function useConsultPac(
         data.invoice,
       );
       await invalidateInvoiceDetail(queryClient, variables);
+      if (data.invoice.parentInvoiceId) {
+        await invalidateInvoiceDetail(
+          queryClient,
+          data.invoice.parentInvoiceId,
+        );
+      }
       queryClient.invalidateQueries({
         queryKey: invoiceQueryKeys.dispatchDocuments(),
       });
@@ -57,6 +91,10 @@ export function useConsultPac(
         queryClient.invalidateQueries({ queryKey: tripQueryKeys.all });
       }
       options?.onSuccess?.(data, variables, context, mutation);
+    },
+    onError: async (error, variables, context, mutation) => {
+      await invalidateConsultPacAfterPossiblePersist(queryClient, variables);
+      options?.onError?.(error, variables, context, mutation);
     },
   });
 }

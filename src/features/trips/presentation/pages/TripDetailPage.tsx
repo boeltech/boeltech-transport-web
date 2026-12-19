@@ -2172,7 +2172,7 @@ export function TripDetailPage() {
                     <Suspense fallback={<TripDetailTabFallback />}>
                       <TripDetailBillingTabLazy
                         trip={trip}
-                        canSubstituteInvoice={canSubstituteFiscal}
+                        canSubstituteInvoice={canOfferFiscalSubstitute}
                         revenueSplit={revenueSplitForInvoiceScopes ?? null}
                         onOpenRevenueSplit={() =>
                           setRevenueSplitSheetOpen(true)

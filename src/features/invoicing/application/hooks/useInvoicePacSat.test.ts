@@ -6,7 +6,9 @@ import { useConsultPac } from "./useInvoicePacSat";
 
 const invalidateQueries = vi.fn().mockResolvedValue(undefined);
 const setQueryData = vi.fn();
+const getQueryData = vi.fn();
 const onSuccessSpy = vi.fn();
+const onErrorSpy = vi.fn();
 const useMutationMock = vi.fn((config: unknown) => config);
 
 vi.mock("@tanstack/react-query", () => ({
@@ -17,7 +19,7 @@ vi.mock("@tanstack/react-query", () => ({
     setQueryData,
     removeQueries: vi.fn(),
     refetchQueries: vi.fn().mockResolvedValue(undefined),
-    getQueryData: vi.fn(),
+    getQueryData,
     getQueriesData: () => [],
   }),
 }));
@@ -32,6 +34,12 @@ vi.mock("@features/invoicing/infrastructure", () => ({
 type ConsultConfig = {
   onSuccess: (
     data: ConsultPacResult,
+    variables: string,
+    context: unknown,
+    mutation: unknown,
+  ) => Promise<void>;
+  onError: (
+    error: Error,
     variables: string,
     context: unknown,
     mutation: unknown,
@@ -59,7 +67,9 @@ describe("useConsultPac — invalidación (M2-0)", () => {
   beforeEach(() => {
     invalidateQueries.mockClear();
     setQueryData.mockClear();
+    getQueryData.mockReset();
     onSuccessSpy.mockClear();
+    onErrorSpy.mockClear();
     useMutationMock.mockClear();
   });
 
@@ -90,5 +100,24 @@ describe("useConsultPac — invalidación (M2-0)", () => {
     await config.onSuccess(result([]), "inv-1", {}, {});
 
     expect(invalidatedKeys()).toContain(JSON.stringify(tripQueryKeys.all));
+  });
+
+  it("m25: si la consulta falla, invalida la sustituta, la original y el viaje", async () => {
+    getQueryData.mockReturnValue({
+      id: "inv-sub",
+      parentInvoiceId: "inv-orig",
+      trips: [{ tripId: "trip-1" }],
+    });
+    const config = useConsultPac({
+      onError: onErrorSpy,
+    }) as unknown as ConsultConfig;
+
+    await config.onError(new Error("cancel failed"), "inv-sub", {}, {});
+
+    const keys = invalidatedKeys();
+    expect(keys).toContain(JSON.stringify(invoiceQueryKeys.detail("inv-sub")));
+    expect(keys).toContain(JSON.stringify(invoiceQueryKeys.detail("inv-orig")));
+    expect(keys).toContain(JSON.stringify(tripQueryKeys.detail("trip-1")));
+    expect(onErrorSpy).toHaveBeenCalledTimes(1);
   });
 });

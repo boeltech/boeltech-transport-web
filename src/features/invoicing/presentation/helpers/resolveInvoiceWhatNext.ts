@@ -300,19 +300,28 @@ export function resolveInvoiceWhatNext(
     };
   }
 
-  // 1d — T-4: original vigente con sustituta aún no timbrada → consultar la hija
+  // 1d — T-4 / m25: original vigente con sustituta aún no timbrada.
+  // draft = el PAC confirmó que no se timbró → abrir para timbrar o descartar.
+  // stamping (u otro no timbrado) → consultar en el PAC.
   if (
     invoice.status === "stamped" &&
     invoice.activeReplacement != null &&
     invoice.activeReplacement.status !== "stamped"
   ) {
+    const replacementIsDraft = invoice.activeReplacement.status === "draft";
     return {
       kind: "consult_replacement",
       tone: "warning",
-      title: copy.stampUnconfirmedTitle,
-      body: copy.stampUnconfirmedBody,
+      title: replacementIsDraft
+        ? copy.stampReplacementDraftTitle
+        : copy.stampUnconfirmedTitle,
+      body: replacementIsDraft
+        ? copy.stampReplacementDraftBody
+        : copy.stampUnconfirmedBody,
       action: "open_replacement",
-      ctaLabel: copy.stampUnconfirmedCta,
+      ctaLabel: replacementIsDraft
+        ? copy.stampReplacementDraftCta
+        : copy.stampUnconfirmedCta,
     };
   }
 

@@ -759,6 +759,11 @@ export const invoicingCopy = {
       stampUnconfirmedBody:
         "La factura sustituta quedó sin confirmar. Ábrela y usa Consultar en el PAC. No sustituyas otra vez.",
       stampUnconfirmedCta: "Ver factura sustituta",
+      /** m25 — PAC confirmó que no se timbró: la sustituta volvió a borrador. */
+      stampReplacementDraftTitle: "Qué sigue · Timbrar o descartar la sustituta",
+      stampReplacementDraftBody:
+        "La factura sustituta está en borrador. Ábrela para timbrarla o descartarla. No sustituyas otra vez.",
+      stampReplacementDraftCta: "Ver factura sustituta",
       consultSatTitle: "Qué sigue · Consultar en el SAT",
       consultSatBody: (code: string | null, _updatedAt: string | null) =>
         code

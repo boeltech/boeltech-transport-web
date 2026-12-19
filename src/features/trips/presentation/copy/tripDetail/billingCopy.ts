@@ -145,6 +145,12 @@ export const billingCopy = {
       who ? `${when} · ${who}` : when,
     fixStopCta: "Corregir esta parada",
   },
+  /** m25: stamping = no se sabe; no afirmar «No se timbró». */
+  stampUnconfirmed: {
+    title: "Timbrado sin confirmar",
+    body: "Todavía no se sabe si esta factura se timbró. Ábrela y consulta en el PAC antes de sustituir o volver a timbrar.",
+    consultCta: "Consultar en el PAC",
+  },
   traslado: {
     title: "Solo traslado",
     body: "Este viaje es solo traslado: no se emiten documentos de ingreso ni Carta Porte desde tlamx.",

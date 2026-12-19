@@ -345,6 +345,73 @@ describe("TripDetailBillingTab (F5)", () => {
     expect(screen.getByText("RFC inválido en parada")).toBeInTheDocument();
   });
 
+  it("m25: stamping no pinta «Error al timbrar» / «No se timbró»; ofrece consultar", () => {
+    renderTab(
+      baseTrip({
+        invoicing: tripInvoicingFixture({
+          invoiceId: "inv-1",
+          invoiceFolio: "F-1",
+          invoiceStatus: "stamping",
+          lastStampError: {
+            code: "PAC_TRANSPORT_ERROR",
+            message: "El PAC no confirmó el timbrado",
+            pacCode: null,
+            hint: null,
+            at: "2026-11-11T16:00:00Z",
+            by: "u1",
+            byName: "Ana",
+            stopId: null,
+          },
+        }),
+      }),
+    );
+    expect(
+      screen.queryByText(billingCopy.stampError.title),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.stampError.chip),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(billingCopy.stampUnconfirmed.title),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: billingCopy.stampUnconfirmed.consultCta,
+      }),
+    ).toHaveAttribute("href", "/invoices/inv-1");
+  });
+
+  it("m25: sin canSubstituteInvoice no ofrece Sustituir factura", () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <TripDetailBillingTab
+            trip={baseTrip({
+              requiresFiscalAttention: true,
+              fiscalAttention: {
+                mutationKind: "cargo",
+                flaggedAt: "2026-11-12T10:00:00Z",
+                flaggedBy: "u2",
+                flaggedByName: "Luis",
+                reason: "cargo",
+                invoiceStatus: "stamping",
+              },
+            })}
+            canSubstituteInvoice={false}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const pendientes = screen.getByTestId("trip-billing-pendientes");
+    expect(pendientes).toHaveTextContent(billingCopy.pendientes.openInvoiceCta);
+    expect(pendientes).not.toHaveTextContent(
+      billingCopy.pendientes.substituteCta,
+    );
+  });
+
   it("consume fiscal_attention por mutation_kind (no reason técnico)", () => {
     renderTab(
       baseTrip({

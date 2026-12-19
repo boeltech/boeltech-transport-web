@@ -941,6 +941,29 @@ describe("resolveInvoiceWhatNext · sin destinatarios (pedido enviar-cliente-sin
     expect(next.action).not.toBe("resume_cancel");
   });
 
+  it("m25: sustituta en borrador pide abrirla para timbrar o descartar", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      invoice: baseInvoice({
+        status: "stamped",
+        canSubstituteInvoice: false,
+        activeReplacement: {
+          id: "rep-draft",
+          serie: "A",
+          folio: 80,
+          cfdiUuid: null,
+          status: "draft",
+        },
+      }),
+    });
+    expect(next.kind).toBe("consult_replacement");
+    expect(next.action).toBe("open_replacement");
+    expect(next.title).toBe(wn.stampReplacementDraftTitle);
+    expect(next.body).toBe(wn.stampReplacementDraftBody);
+    expect(next.ctaLabel).toBe(wn.stampReplacementDraftCta);
+    expect(next.body).not.toMatch(/Consultar en el PAC/);
+  });
+
   it("D9 factura global con destinatarios → «Enviar al cliente» normal", () => {
     const next = resolveInvoiceWhatNext({
       ...staff,

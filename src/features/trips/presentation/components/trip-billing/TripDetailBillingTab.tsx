@@ -56,7 +56,14 @@ export function TripDetailBillingTab({
   const isSinCfdi = trip.cfdiEmissionIntent === "sin_cfdi_efectivo";
   const isTraslado = trip.cfdiDocumentIntent === "traslado";
   const needsLinkedCobro = !isSinCfdi && !isTraslado;
-  const lastStampError = trip.invoicing.lastStampError ?? null;
+  const invoiceStatus = trip.invoicing.invoiceStatus;
+  const stampUnconfirmed = invoiceStatus === "stamping";
+  const lastStampError = stampUnconfirmed
+    ? null
+    : (trip.invoicing.lastStampError ?? null);
+  const stampUnconfirmedInvoiceId = stampUnconfirmed
+    ? trip.invoicing.invoiceId
+    : null;
   const folio = trip.invoicing.invoiceFolio;
 
   const { data: linkedInvoices = [], isLoading: cobroLoading } =
@@ -147,6 +154,30 @@ export function TripDetailBillingTab({
       data-testid="trip-billing-tab"
     >
       <div className="min-w-0 space-y-4" data-testid="trip-billing-main">
+        {stampUnconfirmed ? (
+          <DetailAlertCard
+            severity="warning"
+            icon={<AlertTriangle className="h-4 w-4" />}
+            title={copy.stampUnconfirmed.title}
+            action={
+              stampUnconfirmedInvoiceId ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link
+                    to={`/invoices/${stampUnconfirmedInvoiceId}`}
+                    state={tripInvoiceNavState(trip.id, trip.tripCode)}
+                  >
+                    {copy.stampUnconfirmed.consultCta}
+                  </Link>
+                </Button>
+              ) : null
+            }
+          >
+            <p className="text-sm text-muted-foreground">
+              {copy.stampUnconfirmed.body}
+            </p>
+          </DetailAlertCard>
+        ) : null}
+
         {lastStampError ? (
           <DetailAlertCard
             severity="warning"
