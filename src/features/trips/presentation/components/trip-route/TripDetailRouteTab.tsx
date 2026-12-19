@@ -5,6 +5,7 @@ import { AlertCircle, Navigation } from "lucide-react";
 import { Badge } from "@shared/ui/badge";
 
 import {
+  TripChangeDialogPendingError,
   useClientCorridors,
   useReplaceTripStops,
   useReplanTripStops,
@@ -1092,6 +1093,10 @@ export function TripDetailRouteTab({
         },
         { changeType: "route_replan" },
       );
+      if (!ok && engineOn) {
+        // Diálogo «Al confirmar» o preview blocked: StopFormSheet no debe cerrar.
+        throw new TripChangeDialogPendingError();
+      }
       if (!ok && !engineOn && !fiscalConfirmOpen) {
         throwLastRouteMutationError();
       }
@@ -1106,6 +1111,9 @@ export function TripDetailRouteTab({
       },
       { changeType: "route_replace" },
     );
+    if (!ok && engineOn) {
+      throw new TripChangeDialogPendingError();
+    }
     if (!ok && !engineOn) {
       throwLastRouteMutationError();
     }

@@ -1,6 +1,6 @@
 import { type ReactElement, useState } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -35,6 +35,10 @@ const mocks = vi.hoisted(() => ({
   nextEstimatedArrival: undefined as string | undefined,
   /** Callback vivo del mock; el diente G-3 lo invoca como Radix al recargar. */
   stopSheetOnOpenChange: undefined as ((open: boolean) => void) | undefined,
+  /** J-3: `run` abre el diálogo «Al confirmar» y no ejecuta el guardado. */
+  tripChangeHoldDialog: false,
+  /** J-3: preview/política blocked; `run` devuelve false sin guardar. */
+  tripChangeBlocked: false,
   defaultPickerItem: {
     id: "11111111-1111-4111-8111-111111111111",
     ownerType: "client" as const,
@@ -63,54 +67,102 @@ vi.mock("@shared/hooks", () => ({
   useToast: () => ({ toast: mocks.toast }),
 }));
 
-vi.mock("@features/trips/application", () => ({
-  useReplaceTripStops: () => ({
-    mutateAsync: (...args: unknown[]) => {
-      mocks.replaceMutateAsync(...args);
-      return mocks.mutateAsync(...args);
+vi.mock("@features/trips/application", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@features/trips/application")>();
+  const React = await import("react");
+  return {
+    ...actual,
+    useReplaceTripStops: () => ({
+      mutateAsync: (...args: unknown[]) => {
+        mocks.replaceMutateAsync(...args);
+        return mocks.mutateAsync(...args);
+      },
+      isPending: mocks.isPending,
+    }),
+    useReplanTripStops: () => ({
+      mutateAsync: (...args: unknown[]) => {
+        mocks.replanMutateAsync(...args);
+        return mocks.mutateAsync(...args);
+      },
+      isPending: mocks.isPending,
+    }),
+    useClientCorridors: () => ({
+      data: mocks.corridors,
+      isLoading: false,
+    }),
+    useTripChange: () => {
+      const [dialogOpen, setDialogOpen] = React.useState(false);
+      const pendingExecuteRef = React.useRef<
+        ((meta: Record<string, unknown>) => Promise<unknown>) | null
+      >(null);
+      return {
+        engineOn: false,
+        dialog: {
+          open: dialogOpen,
+          kind: "route",
+          diffs: [],
+          preview: null,
+          previewFailed: false,
+          requiresReason: true,
+          reason: "",
+          confirming: false,
+          reasonError: null,
+        },
+        run: async (request: {
+          execute: (meta: Record<string, unknown>) => Promise<unknown>;
+        }) => {
+          if (mocks.tripChangeHoldDialog) {
+            pendingExecuteRef.current = request.execute;
+            setDialogOpen(true);
+            return false;
+          }
+          if (mocks.tripChangeBlocked) {
+            return false;
+          }
+          await request.execute({});
+          return true;
+        },
+        confirm: async () => {
+          const execute = pendingExecuteRef.current;
+          pendingExecuteRef.current = null;
+          if (!execute) return false;
+          await execute({});
+          setDialogOpen(false);
+          return true;
+        },
+        cancel: () => {
+          pendingExecuteRef.current = null;
+          setDialogOpen(false);
+        },
+        setReason: vi.fn(),
+        invalidate: vi.fn(),
+        snapshot: vi.fn(),
+      };
     },
-    isPending: mocks.isPending,
-  }),
-  useReplanTripStops: () => ({
-    mutateAsync: (...args: unknown[]) => {
-      mocks.replanMutateAsync(...args);
-      return mocks.mutateAsync(...args);
-    },
-    isPending: mocks.isPending,
-  }),
-  useClientCorridors: () => ({
-    data: mocks.corridors,
-    isLoading: false,
-  }),
-  useTripChange: () => ({
-    engineOn: false,
-    dialog: {
-      open: false,
-      kind: "schedule",
-      diffs: [],
-      preview: null,
-      previewFailed: false,
-      requiresReason: false,
-      reason: "",
-      confirming: false,
-      reasonError: null,
-    },
-    run: async (request: {
-      execute: (meta: Record<string, unknown>) => Promise<unknown>;
-    }) => {
-      await request.execute({});
-      return true;
-    },
-    confirm: vi.fn(),
-    cancel: vi.fn(),
-    setReason: vi.fn(),
-    invalidate: vi.fn(),
-    snapshot: vi.fn(),
-  }),
-}));
+  };
+});
 
 vi.mock("../trip-change", () => ({
-  TripChangeConfirmDialog: () => null,
+  TripChangeConfirmDialog: ({
+    state,
+    onConfirm,
+    onCancel,
+  }: {
+    state?: { open?: boolean };
+    onConfirm?: () => void;
+    onCancel?: () => void;
+  }) =>
+    state?.open ? (
+      <div data-testid="trip-change-confirm-dialog">
+        <button type="button" onClick={() => onCancel?.()}>
+          cancel-change-dialog
+        </button>
+        <button type="button" onClick={() => onConfirm?.()}>
+          confirm-change-dialog
+        </button>
+      </div>
+    ) : null,
   TripChangeControlBanner: ({
     trip: bannerTrip,
   }: {
@@ -285,19 +337,24 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
                     }
                   : {}),
               }),
-            ).catch((error: unknown) => {
-              const fieldErrors =
-                error &&
-                typeof error === "object" &&
-                "fieldErrors" in error &&
-                error.fieldErrors &&
-                typeof error.fieldErrors === "object"
-                  ? (error.fieldErrors as Record<string, string>)
-                  : null;
-              if (fieldErrors?.estimatedArrival) {
-                setFieldError(fieldErrors.estimatedArrival);
-              }
-            });
+            )
+              .then(() => {
+                // Espejo de StopFormSheet: cierra solo si onSubmit resolvió.
+                onOpenChange?.(false);
+              })
+              .catch((error: unknown) => {
+                const fieldErrors =
+                  error &&
+                  typeof error === "object" &&
+                  "fieldErrors" in error &&
+                  error.fieldErrors &&
+                  typeof error.fieldErrors === "object"
+                    ? (error.fieldErrors as Record<string, string>)
+                    : null;
+                if (fieldErrors?.estimatedArrival) {
+                  setFieldError(fieldErrors.estimatedArrival);
+                }
+              });
           }}
         >
           submit-stop
@@ -439,6 +496,8 @@ describe("TripDetailRouteTab", () => {
     mocks.nextLocationValues = [];
     mocks.nextEstimatedArrival = undefined;
     mocks.stopSheetOnOpenChange = undefined;
+    mocks.tripChangeHoldDialog = false;
+    mocks.tripChangeBlocked = false;
   });
 
   it("shows the composer on empty route instead of Agregar parada opening a create sheet", () => {
@@ -2798,5 +2857,304 @@ describe("TripDetailRouteTab", () => {
     for (const btn of editStops) {
       expect(btn).toBeDisabled();
     }
+  });
+
+  describe("J-3 — la hoja de parada cierra solo si el guardado termina bien", () => {
+    const allowed = {
+      mode: "operational",
+      outcome: "allowed" as const,
+      requiresReason: true,
+      reasonCode: null,
+      action: null,
+    };
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+
+    function engineTrip(outcome: "allowed" | "blocked"): Trip {
+      const type = outcome === "allowed" ? allowed : blocked;
+      return {
+        ...trip,
+        status: TripStatus.SCHEDULED,
+        changePolicy: {
+          invoice: {
+            id: "inv-1",
+            folio: "A-1",
+            state: outcome === "blocked" ? "stamping" : "none",
+            stampingState: outcome === "blocked" ? "in_progress" : null,
+          },
+          types: {
+            route_replace: type,
+            route_replan: type,
+            schedule: type,
+            fleet: type,
+            rate: type,
+            cargo: type,
+            route_type: type,
+          },
+        },
+      } as Trip;
+    }
+
+    async function openEditAndType(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(
+        screen.getAllByRole("button", { name: copy.action.editStop })[0]!,
+      );
+      expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+      await user.type(screen.getByTestId("stop-sheet-draft"), "captura-j3");
+      expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-j3");
+    }
+
+    it("J-3: Usar con motor on y diálogo pendiente no cierra la hoja ni pierde lo capturado", async () => {
+      const user = userEvent.setup();
+      mocks.tripChangeHoldDialog = true;
+      const origin = tripStop();
+      const dest = tripStop({
+        id: "stop-2",
+        sequenceOrder: 2,
+        stopType: [StopType.DESTINATION, StopType.DELIVERY],
+        locationName: "CEDIS Sur",
+      });
+
+      renderTab(
+        <TripDetailRouteTab
+          trip={engineTrip("allowed")}
+          tripStatus={TripStatus.SCHEDULED}
+          orderedStops={[origin, dest]}
+          progress={0}
+          canEditStructural
+        />,
+      );
+
+      await openEditAndType(user);
+      await user.click(screen.getByRole("button", { name: "submit-stop" }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("trip-change-confirm-dialog"),
+        ).toBeInTheDocument();
+      });
+      // Diente: si handleSheetSubmit retorna sin lanzar, el mock cierra como StopFormSheet.
+      expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+      expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-j3");
+      expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("J-3: cancelar el diálogo de motivo deja la hoja y la captura", async () => {
+      const user = userEvent.setup();
+      mocks.tripChangeHoldDialog = true;
+      const origin = tripStop();
+      const dest = tripStop({
+        id: "stop-2",
+        sequenceOrder: 2,
+        stopType: [StopType.DESTINATION, StopType.DELIVERY],
+        locationName: "CEDIS Sur",
+      });
+
+      renderTab(
+        <TripDetailRouteTab
+          trip={engineTrip("allowed")}
+          tripStatus={TripStatus.SCHEDULED}
+          orderedStops={[origin, dest]}
+          progress={0}
+          canEditStructural
+        />,
+      );
+
+      await openEditAndType(user);
+      await user.click(screen.getByRole("button", { name: "submit-stop" }));
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("trip-change-confirm-dialog"),
+        ).toBeInTheDocument();
+      });
+
+      await user.click(
+        screen.getByRole("button", { name: "cancel-change-dialog" }),
+      );
+      expect(
+        screen.queryByTestId("trip-change-confirm-dialog"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+      expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-j3");
+    });
+
+    it("J-3: tras confirm ok la hoja sí cierra", async () => {
+      const user = userEvent.setup();
+      mocks.tripChangeHoldDialog = true;
+      const origin = tripStop();
+      const dest = tripStop({
+        id: "stop-2",
+        sequenceOrder: 2,
+        stopType: [StopType.DESTINATION, StopType.DELIVERY],
+        locationName: "CEDIS Sur",
+      });
+
+      renderTab(
+        <TripDetailRouteTab
+          trip={engineTrip("allowed")}
+          tripStatus={TripStatus.SCHEDULED}
+          orderedStops={[origin, dest]}
+          progress={0}
+          canEditStructural
+        />,
+      );
+
+      await openEditAndType(user);
+      await user.click(screen.getByRole("button", { name: "submit-stop" }));
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("trip-change-confirm-dialog"),
+        ).toBeInTheDocument();
+      });
+      expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole("button", { name: "confirm-change-dialog" }),
+      );
+      await waitFor(() => {
+        expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+      });
+      expect(screen.queryByTestId("stop-form-sheet")).not.toBeInTheDocument();
+    });
+
+    it("J-3: Usar con preview blocked INVOICE_STAMPING no deja la hoja cerrada", async () => {
+      const user = userEvent.setup();
+      const origin = tripStop();
+      const dest = tripStop({
+        id: "stop-2",
+        sequenceOrder: 2,
+        stopType: [StopType.DESTINATION, StopType.DELIVERY],
+        locationName: "CEDIS Sur",
+      });
+      const allowedTrip = engineTrip("allowed");
+      const stampingTrip = engineTrip("blocked");
+
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const ui = (nextTrip: Trip, canEdit: boolean) => (
+        <MemoryRouter>
+          <QueryClientProvider client={queryClient}>
+            <TooltipProvider delayDuration={0}>
+              <TripDetailRouteTab
+                trip={nextTrip}
+                tripStatus={TripStatus.SCHEDULED}
+                orderedStops={[origin, dest]}
+                progress={0}
+                canEditStructural={canEdit}
+              />
+            </TooltipProvider>
+          </QueryClientProvider>
+        </MemoryRouter>
+      );
+
+      const { rerender } = render(ui(allowedTrip, true));
+      await openEditAndType(user);
+      rerender(ui(stampingTrip, false));
+      expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+
+      mocks.tripChangeBlocked = true;
+      await user.click(screen.getByRole("button", { name: "submit-stop" }));
+      await waitFor(() => {
+        expect(mocks.mutateAsync).not.toHaveBeenCalled();
+      });
+      expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+      expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-j3");
+
+      rerender(ui(allowedTrip, true));
+      expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+      expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-j3");
+    });
+
+    it("J-3: Cancelar explícito sigue cerrando la hoja", async () => {
+      const user = userEvent.setup();
+      const origin = tripStop();
+      const dest = tripStop({
+        id: "stop-2",
+        sequenceOrder: 2,
+        stopType: [StopType.DESTINATION, StopType.DELIVERY],
+        locationName: "CEDIS Sur",
+      });
+
+      renderTab(
+        <TripDetailRouteTab
+          trip={engineTrip("allowed")}
+          tripStatus={TripStatus.SCHEDULED}
+          orderedStops={[origin, dest]}
+          progress={0}
+          canEditStructural
+        />,
+      );
+
+      await openEditAndType(user);
+      await user.click(screen.getByRole("button", { name: "dismiss-sheet" }));
+      expect(screen.queryByTestId("stop-form-sheet")).not.toBeInTheDocument();
+    });
+
+    it("J-3: motor off, guardado exitoso cierra la hoja", async () => {
+      const user = userEvent.setup();
+      const dest = tripStop({
+        id: "stop-2",
+        sequenceOrder: 2,
+        stopType: [StopType.DESTINATION, StopType.DELIVERY],
+        locationName: "CEDIS Sur",
+      });
+
+      renderTab(
+        <TripDetailRouteTab
+          trip={trip}
+          tripStatus={TripStatus.DRAFT}
+          orderedStops={[tripStop(), dest]}
+          progress={0}
+          canEditStructural
+        />,
+      );
+
+      await user.click(
+        screen.getAllByRole("button", { name: copy.action.editStop })[0]!,
+      );
+      await user.click(screen.getByRole("button", { name: "submit-stop" }));
+      await waitFor(() => {
+        expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+      });
+      expect(screen.queryByTestId("stop-form-sheet")).not.toBeInTheDocument();
+    });
+
+    it("J-3: motor off, fallo de guardado deja la hoja abierta", async () => {
+      const user = userEvent.setup();
+      mocks.mutateAsync.mockRejectedValueOnce(new Error("fallo de ruta"));
+      const dest = tripStop({
+        id: "stop-2",
+        sequenceOrder: 2,
+        stopType: [StopType.DESTINATION, StopType.DELIVERY],
+        locationName: "CEDIS Sur",
+      });
+
+      renderTab(
+        <TripDetailRouteTab
+          trip={trip}
+          tripStatus={TripStatus.DRAFT}
+          orderedStops={[tripStop(), dest]}
+          progress={0}
+          canEditStructural
+        />,
+      );
+
+      await user.click(
+        screen.getAllByRole("button", { name: copy.action.editStop })[0]!,
+      );
+      await user.type(screen.getByTestId("stop-sheet-draft"), "captura-j3");
+      await user.click(screen.getByRole("button", { name: "submit-stop" }));
+      await waitFor(() => {
+        expect(mocks.mutateAsync).toHaveBeenCalled();
+      });
+      expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+      expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-j3");
+    });
   });
 });

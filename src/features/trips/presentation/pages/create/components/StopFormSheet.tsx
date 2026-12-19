@@ -162,6 +162,15 @@ import {
 import { PartnerSnapshotPicker } from "@features/partners";
 // Separator removed — escala mixta usa bloques separados en el desplegable
 
+function isTripChangeDialogPendingError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error != null &&
+    "code" in error &&
+    (error as { code?: string }).code === "TRIP_CHANGE_DIALOG_PENDING"
+  );
+}
+
 export type {
   StopCategory,
   StopFormData,
@@ -719,6 +728,10 @@ export function StopFormSheet({
           applyStopFieldErrors(error.fieldErrors);
           return;
         }
+        // Motor: el diálogo «Al confirmar» quedó abierto; conservar captura.
+        if (isTripChangeDialogPendingError(error)) {
+          return;
+        }
         showOverlayError(getErrorMessage(error));
         throw error;
       }
@@ -848,6 +861,9 @@ export function StopFormSheet({
     } catch (error) {
       if (isStopFormFieldValidationError(error)) {
         applyStopFieldErrors(error.fieldErrors);
+        return;
+      }
+      if (isTripChangeDialogPendingError(error)) {
         return;
       }
       showOverlayError(getErrorMessage(error));
