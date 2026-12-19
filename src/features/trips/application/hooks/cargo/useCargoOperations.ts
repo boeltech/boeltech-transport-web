@@ -43,6 +43,8 @@ import {
 export class CargoError extends Error {
   code: string;
   originalMessage?: string;
+  /** HTTP status. QueryProvider skips retry when this is set. Assigned only for >= 400. */
+  declare status?: number;
 
   constructor(code: string, message: string, originalMessage?: string) {
     super(message);
@@ -50,6 +52,26 @@ export class CargoError extends Error {
     this.code = code;
     this.originalMessage = originalMessage;
   }
+}
+
+type CargoMappedFailure = {
+  code: string;
+  message: string;
+  originalMessage?: string;
+  statusCode?: number;
+};
+
+function cargoMutationError(
+  error: CargoMappedFailure,
+  message: string = error.message,
+): CargoError {
+  const cargoError = new CargoError(error.code, message, error.originalMessage);
+  // QueryProvider reintenta mutaciones sin status HTTP. Copiar solo un
+  // estado real (>= 400); 0 es sin respuesta y debe conservar el reintento.
+  if (typeof error.statusCode === "number" && error.statusCode >= 400) {
+    cargoError.status = error.statusCode;
+  }
+  return cargoError;
 }
 
 function splitMutationOptions<TData, TError, TVariables, TContext = unknown>(
@@ -145,11 +167,7 @@ export function useAddCargo(
       const result = await addCargoUseCase.execute(tripId, input);
 
       if (!result.success) {
-        throw new CargoError(
-          result.error.code,
-          result.error.message,
-          result.error.originalMessage,
-        );
+        throw cargoMutationError(result.error);
       }
 
       return result.data;
@@ -195,11 +213,7 @@ export function useUpdateCargo(
       const result = await updateCargoUseCase.execute(tripId, cargoId, data);
 
       if (!result.success) {
-        throw new CargoError(
-          result.error.code,
-          result.error.message,
-          result.error.originalMessage,
-        );
+        throw cargoMutationError(result.error);
       }
 
       return result.data;
@@ -252,11 +266,7 @@ export function useDeleteCargo(
       const result = await deleteCargoUseCase.execute(tripId, cargoId, meta);
 
       if (!result.success) {
-        throw new CargoError(
-          result.error.code,
-          result.error.message,
-          result.error.originalMessage,
-        );
+        throw cargoMutationError(result.error);
       }
     },
     onSuccess: async (data, variables, onMutateResult, context) => {
@@ -302,11 +312,7 @@ export function useAddCargoMovement(
       const result = await addMovementUseCase.execute(tripId, cargoId, data);
 
       if (!result.success) {
-        throw new CargoError(
-          result.error.code,
-          result.error.message,
-          result.error.originalMessage,
-        );
+        throw cargoMutationError(result.error);
       }
 
       return result.data;
@@ -364,11 +370,7 @@ export function useReassignCargoMovementStop(
       );
 
       if (!result.success) {
-        throw new CargoError(
-          result.error.code,
-          result.error.message,
-          result.error.originalMessage,
-        );
+        throw cargoMutationError(result.error);
       }
 
       return result.data;
@@ -422,11 +424,7 @@ export function useCompleteTripCargoMovement(
       );
 
       if (!result.success) {
-        throw new CargoError(
-          result.error.code,
-          result.error.message,
-          result.error.originalMessage,
-        );
+        throw cargoMutationError(result.error);
       }
 
       return result.data;
@@ -482,11 +480,7 @@ export function useCompleteCargoMovement(
       );
 
       if (!result.success) {
-        throw new CargoError(
-          result.error.code,
-          result.error.message,
-          result.error.originalMessage,
-        );
+        throw cargoMutationError(result.error);
       }
 
       return result.data;
@@ -533,10 +527,9 @@ export function useAddMultipleCargos(
         const result = await addCargoUseCase.execute(tripId, cargo);
 
         if (!result.success) {
-          throw new CargoError(
-            result.error.code,
+          throw cargoMutationError(
+            result.error,
             `Error agregando carga "${cargo.description}": ${result.error.message}`,
-            result.error.originalMessage,
           );
         }
 
