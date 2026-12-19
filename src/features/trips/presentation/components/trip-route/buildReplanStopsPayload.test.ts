@@ -8,6 +8,8 @@ import {
 } from "@features/trips/domain";
 import { estimateRoadDistanceKm } from "@shared/utils/geoUtils";
 
+import { mapStopToReplaceStopInput } from "../trip-detail-patch/mapStopToCreateStopInput";
+import { finalizeReplaceStopsPayload } from "./buildReplaceStopsPayload";
 import {
   buildReplanAfterRemoveWaypoint,
   buildReplanAfterReorderWaypoint,
@@ -89,6 +91,12 @@ function makeStop(overrides: Partial<TripStop> = {}): TripStop {
     updatedAt: new Date("2026-05-13T00:00:00.000Z"),
     ...overrides,
   };
+}
+
+function nextFromExisting(stops: readonly TripStop[]): CreateStopInput[] {
+  return finalizeReplaceStopsPayload(
+    stops.map((stop) => mapStopToReplaceStopInput(stop)),
+  );
 }
 
 function makeInput(
@@ -383,6 +391,196 @@ describe("toReplanPendingStops", () => {
       false,
     );
   });
+
+  it("H-1: editing a pending waypoint omits completed waypoints and keeps pending ids", () => {
+    const origin = makeStop({
+      id: "stop-origin",
+      sequenceOrder: 1,
+      status: StopStatus.COMPLETED,
+      actualDeparture: "2026-05-01T10:00:00.000Z",
+    });
+    const completedA = makeStop({
+      id: "stop-wp-a",
+      sequenceOrder: 2,
+      stopType: [StopType.WAYPOINT, StopType.PICKUP],
+      locationName: "Escala A",
+      city: "Apodaca",
+      status: StopStatus.COMPLETED,
+    });
+    const completedB = makeStop({
+      id: "stop-wp-b",
+      sequenceOrder: 3,
+      stopType: [StopType.WAYPOINT, StopType.DELIVERY],
+      locationName: "Escala B",
+      city: "Santa Catarina",
+      status: StopStatus.COMPLETED,
+    });
+    const pendingWp = makeStop({
+      id: "stop-wp-pending",
+      sequenceOrder: 4,
+      stopType: [StopType.WAYPOINT, StopType.PICKUP],
+      locationName: "Escala C",
+      city: "Guadalupe",
+      contactName: "Contacto nuevo",
+    });
+    const dest = makeStop({
+      id: "stop-dest",
+      sequenceOrder: 5,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "Destino",
+      city: "CDMX",
+    });
+    const existing = [origin, completedA, completedB, pendingWp, dest];
+    const next = nextFromExisting(existing).map((stop) =>
+      stop.locationName === "Escala C"
+        ? { ...stop, contactName: "Contacto nuevo" }
+        : stop,
+    );
+
+    const result = toReplanPendingStops({
+      next,
+      existing,
+      editingStopId: "stop-wp-pending",
+    });
+
+    expect(result).toHaveLength(2);
+    expect(result.map((stop) => stop.id)).toEqual([
+      "stop-wp-pending",
+      "stop-dest",
+    ]);
+    expect(result[0]?.contactName).toBe("Contacto nuevo");
+    expect(result.some((stop) => stop.id == null)).toBe(false);
+  });
+
+  it("H-1: adding a waypoint keeps the insert and omits completed stops", () => {
+    const origin = makeStop({
+      id: "stop-origin",
+      status: StopStatus.COMPLETED,
+      actualDeparture: "2026-05-01T10:00:00.000Z",
+    });
+    const completedWp = makeStop({
+      id: "stop-wp-done",
+      sequenceOrder: 2,
+      stopType: [StopType.WAYPOINT, StopType.PICKUP],
+      locationName: "Escala hecha",
+      city: "Apodaca",
+      status: StopStatus.COMPLETED,
+    });
+    const dest = makeStop({
+      id: "stop-dest",
+      sequenceOrder: 3,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "Destino",
+      city: "CDMX",
+    });
+    const existing = [origin, completedWp, dest];
+    const next = finalizeReplaceStopsPayload([
+      ...existing.map((stop) => mapStopToReplaceStopInput(stop)),
+      makeInput({
+        sequenceOrder: 4,
+        stopType: [StopType.WAYPOINT, StopType.PICKUP],
+        locationName: "Escala nueva",
+        city: "Leon",
+        address: "Plaza 1",
+      }),
+    ]);
+
+    const result = toReplanPendingStops({ next, existing });
+
+    expect(result.map((stop) => stop.id)).toEqual([undefined, "stop-dest"]);
+    expect(result[0]?.locationName).toBe("Escala nueva");
+    expect(result.some((stop) => stop.locationName === "Escala hecha")).toBe(
+      false,
+    );
+    expect(result.some((stop) => stop.id === "stop-origin")).toBe(false);
+  });
+
+  it("H-1: a new waypoint at a previously visited address still inserts", () => {
+    const origin = makeStop({
+      id: "stop-origin",
+      status: StopStatus.COMPLETED,
+      actualDeparture: "2026-05-01T10:00:00.000Z",
+    });
+    const completedWp = makeStop({
+      id: "stop-wp-done",
+      sequenceOrder: 2,
+      stopType: [StopType.WAYPOINT, StopType.PICKUP],
+      locationName: "Escala hecha",
+      city: "Apodaca",
+      status: StopStatus.COMPLETED,
+    });
+    const dest = makeStop({
+      id: "stop-dest",
+      sequenceOrder: 3,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "Destino",
+      city: "CDMX",
+    });
+    const existing = [origin, completedWp, dest];
+    const next = finalizeReplaceStopsPayload([
+      ...existing.map((stop) => mapStopToReplaceStopInput(stop)),
+      makeInput({
+        sequenceOrder: 4,
+        stopType: [StopType.WAYPOINT, StopType.PICKUP],
+        locationName: "Escala hecha",
+        city: "Apodaca",
+        address: "Calle 1",
+      }),
+    ]);
+
+    const result = toReplanPendingStops({ next, existing });
+
+    expect(result).toHaveLength(2);
+    expect(result[0]?.id).toBeUndefined();
+    expect(result[0]?.locationName).toBe("Escala hecha");
+    expect(result[0]?.city).toBe("Apodaca");
+    expect(result[1]?.id).toBe("stop-dest");
+  });
+
+  it("omits in-progress and skipped waypoints and a completed destination", () => {
+    const origin = makeStop({
+      id: "stop-origin",
+      status: StopStatus.COMPLETED,
+      actualDeparture: "2026-05-01T10:00:00.000Z",
+    });
+    const inProgress = makeStop({
+      id: "stop-wp-progress",
+      sequenceOrder: 2,
+      stopType: [StopType.WAYPOINT, StopType.PICKUP],
+      locationName: "Escala en curso",
+      city: "Apodaca",
+      status: StopStatus.IN_PROGRESS,
+    });
+    const skipped = makeStop({
+      id: "stop-wp-skipped",
+      sequenceOrder: 3,
+      stopType: [StopType.WAYPOINT, StopType.DELIVERY],
+      locationName: "Escala saltada",
+      city: "Santa Catarina",
+      status: StopStatus.SKIPPED,
+    });
+    const dest = makeStop({
+      id: "stop-dest",
+      sequenceOrder: 4,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "Destino",
+      city: "CDMX",
+      status: StopStatus.COMPLETED,
+    });
+    const pendingWp = makeStop({
+      id: "stop-wp-pending",
+      sequenceOrder: 5,
+      stopType: [StopType.WAYPOINT, StopType.PICKUP],
+      locationName: "Escala pending",
+      city: "Guadalupe",
+    });
+    const existing = [origin, inProgress, skipped, dest, pendingWp];
+    const next = nextFromExisting(existing);
+
+    const result = toReplanPendingStops({ next, existing });
+
+    expect(result.map((stop) => stop.id)).toEqual(["stop-wp-pending"]);
+  });
 });
 
 describe("buildReplanAfterRemoveWaypoint", () => {
@@ -441,6 +639,44 @@ describe("buildReplanAfterRemoveWaypoint", () => {
 
     expect(result.every((stop) => stop.id !== "stop-origin")).toBe(true);
     expect(result).toHaveLength(1);
+  });
+
+  it("does not resend a completed waypoint when removing a pending waypoint", () => {
+    const origin = makeStop({
+      id: "stop-origin",
+      status: StopStatus.COMPLETED,
+      actualDeparture: "2026-05-01T10:00:00.000Z",
+    });
+    const completedWp = makeStop({
+      id: "stop-wp-done",
+      sequenceOrder: 2,
+      stopType: [StopType.WAYPOINT, StopType.PICKUP],
+      locationName: "Escala hecha",
+      city: "Apodaca",
+      status: StopStatus.COMPLETED,
+    });
+    const pendingWp = makeStop({
+      id: "stop-wp-pending",
+      sequenceOrder: 3,
+      stopType: [StopType.WAYPOINT, StopType.DELIVERY],
+      locationName: "Escala pending",
+      city: "Guadalupe",
+    });
+    const dest = makeStop({
+      id: "stop-dest",
+      sequenceOrder: 4,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "Destino",
+      city: "CDMX",
+    });
+
+    const result = buildReplanAfterRemoveWaypoint(
+      [origin, completedWp, pendingWp, dest],
+      "stop-wp-pending",
+    );
+
+    expect(result.map((stop) => stop.id)).toEqual(["stop-dest"]);
+    expect(result.some((stop) => stop.id === "stop-wp-done")).toBe(false);
   });
 
   it("recalculates destination distance against origin after removing waypoint", () => {

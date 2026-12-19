@@ -59,10 +59,6 @@ export function toReplanPendingStops(params: {
 
   const takeMatch = (candidate: TripStop | undefined): TripStop | undefined => {
     if (!candidate || assigned.has(candidate.id)) return undefined;
-    if (isTripStopImmutableMidTrip(candidate)) {
-      assigned.add(candidate.id);
-      return undefined;
-    }
     assigned.add(candidate.id);
     return candidate;
   };
@@ -87,50 +83,39 @@ export function toReplanPendingStops(params: {
       }
     }
 
-    if (!matched && category === "origin") {
-      matched = takeMatch(
-        existing.find((stop) => getRouteStopCategory(stop) === "origin"),
+    if (!matched) {
+      const atPosition = existingInRouteOrder[index];
+      if (atPosition && getRouteStopCategory(atPosition) === category) {
+        matched = takeMatch(atPosition);
+      }
+    }
+
+    if (!matched && (category === "origin" || category === "destination")) {
+      const sameCategory = existing.filter(
+        (stop) => getRouteStopCategory(stop) === category,
       );
-    } else if (!matched && category === "destination") {
-      matched = takeMatch(
-        existing.find((stop) => getRouteStopCategory(stop) === "destination"),
-      );
-    } else if (!matched) {
-      const addressId = input.addressId?.trim() || null;
+      if (sameCategory.length === 1) {
+        matched = takeMatch(sameCategory[0]);
+      }
+    } else if (!matched && category === "waypoint") {
       matched = takeMatch(
         existing.find((stop) => {
           if (getRouteStopCategory(stop) !== "waypoint") return false;
           if (assigned.has(stop.id)) return false;
-          if (isTripStopImmutableMidTrip(stop)) return false;
-          if (addressId) {
-            return (
-              stop.addressId === addressId || stop.sourceAddressId === addressId
-            );
-          }
-          return (
-            (stop.locationName ?? "").trim() ===
-              (input.locationName ?? "").trim() &&
-            (stop.city ?? "").trim() === (input.city ?? "").trim() &&
-            (input.locationName ?? "").trim().length > 0
-          );
+          return waypointMatchesReplanInput(stop, input);
         }),
       );
     }
 
     if (matched) {
-      out.push({ ...input, id: matched.id });
-    } else {
-      // Insert sin id. No incluir representación de un inmutable (origen locked, etc.).
-      const existingSame = existing.find(
-        (stop) => getRouteStopCategory(stop) === category,
-      );
-      if (
-        (category === "origin" || category === "destination") &&
-        existingSame &&
-        isTripStopImmutableMidTrip(existingSame)
-      ) {
+      // Enlace inmutable: se consume la fila operada y no viaja, ni con id ni sin él.
+      if (isTripStopImmutableMidTrip(matched)) {
         continue;
       }
+      out.push({ ...input, id: matched.id });
+    } else {
+      // Insert sin id. Un domicilio ya visitado no omite el alta: la fila operada
+      // de `next` ya se enlazó y omitió; esta visita es otra parada.
       out.push({ ...input });
     }
   }
@@ -160,6 +145,30 @@ function categoryFromCreateStop(
   if (types.includes("origin")) return "origin";
   if (types.includes("destination")) return "destination";
   return "waypoint";
+}
+
+/**
+ * Match de escala: catálogo (`addressId` / `sourceAddressId`) o nombre + ciudad.
+ * Incluye inmutables para reconocer la fila operada que `buildReplaceStopsPayload` mete en `next`.
+ */
+function waypointMatchesReplanInput(
+  stop: TripStop,
+  input: CreateStopInput,
+): boolean {
+  const catalogIds = [input.addressId, input.sourceAddressId]
+    .map((value) => value?.trim() || null)
+    .filter((value): value is string => Boolean(value));
+  if (catalogIds.length > 0) {
+    return catalogIds.some(
+      (catalogId) =>
+        stop.addressId === catalogId || stop.sourceAddressId === catalogId,
+    );
+  }
+  return (
+    (stop.locationName ?? "").trim() === (input.locationName ?? "").trim() &&
+    (stop.city ?? "").trim() === (input.city ?? "").trim() &&
+    (input.locationName ?? "").trim().length > 0
+  );
 }
 
 /** Payload replan tras eliminar una escala pending. */

@@ -332,6 +332,70 @@ describe("smoke ADR-0093 trip mid-trip flexibility", () => {
     expect(pending[0]?.street).toBe("Calle Nueva 99");
   });
 
+  it("replan-edit omite la escala completada y no la reenvía sin id", async () => {
+    const { mapStopToReplaceStopInput } = await import(
+      "@features/trips/presentation/components/trip-detail-patch/mapStopToCreateStopInput"
+    );
+    const { finalizeReplaceStopsPayload } = await import(
+      "@features/trips/presentation/components/trip-route/buildReplaceStopsPayload"
+    );
+    const { toReplanPendingStops } = await import(
+      "@features/trips/presentation/components/trip-route/buildReplanStopsPayload"
+    );
+
+    const origin = makeStop();
+    const completedWp = makeStop({
+      id: "stop-wp-done",
+      sequenceOrder: 2,
+      stopType: ["waypoint", "pickup"],
+      locationName: "Escala hecha",
+      city: "Apodaca",
+      status: StopStatus.COMPLETED,
+      actualDeparture: new Date("2026-05-01T12:00:00.000Z"),
+    });
+    const pendingWp = makeStop({
+      id: "stop-wp-pending",
+      sequenceOrder: 3,
+      stopType: ["waypoint", "delivery"],
+      locationName: "Escala pending",
+      city: "Guadalupe",
+      status: StopStatus.PENDING,
+      actualDeparture: null,
+    });
+    const dest = makeStop({
+      id: "stop-3",
+      sequenceOrder: 4,
+      stopType: ["destination", "delivery"],
+      locationName: "Destino MX",
+      city: "CDMX",
+      status: StopStatus.PENDING,
+      actualDeparture: null,
+    });
+    const existing = [origin, completedWp, pendingWp, dest];
+    const next = finalizeReplaceStopsPayload(
+      existing.map((stop) => mapStopToReplaceStopInput(stop)),
+    ).map((stop) =>
+      stop.locationName === "Escala pending"
+        ? { ...stop, contactName: "Contacto nuevo" }
+        : stop,
+    );
+
+    const pending = toReplanPendingStops({
+      next,
+      existing,
+      editingStopId: pendingWp.id,
+    });
+
+    expect(pending.map((stop) => stop.id)).toEqual([
+      "stop-wp-pending",
+      "stop-3",
+    ]);
+    expect(pending.some((stop) => stop.id == null)).toBe(false);
+    expect(pending.some((stop) => stop.locationName === "Escala hecha")).toBe(
+      false,
+    );
+  });
+
   it("soft-warn fiscal: copy de cierre listo para toast post-API", () => {
     expect(tripDetailCopy.tracking.sheet.quickCloseFiscalAttention.length).toBeGreaterThan(
       10,
