@@ -1440,7 +1440,7 @@ describe("CargoMovementSheet", () => {
     expect(document.getElementById("cargo-weight-kg")).toBeEnabled();
     expect(document.getElementById("cargo-notes")).toBeDisabled();
     expect(document.getElementById("cargo-special-instructions")).toBeDisabled();
-    expect(document.getElementById("cargo-declared-value")).toBeDisabled();
+    expect(document.getElementById("cargo-declared-value")).toBeEnabled();
 
     await user.click(screen.getByRole("button", { name: sheet.action.save }));
 
@@ -1450,5 +1450,63 @@ describe("CargoMovementSheet", () => {
     expect(
       screen.queryByText(sheet.validation.deliveryAssignmentRequired),
     ).not.toBeInTheDocument();
+  });
+
+  it("m31: En Ruta, marcar seguro y capturar valor declarado permite guardar", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <CargoMovementSheet
+        open
+        onOpenChange={vi.fn()}
+        pickupStop={pickupStop}
+        availableDeliveryStops={deliveryStops}
+        initialValues={{
+          ...validCargo,
+          isInsured: false,
+          declaredValue: undefined,
+          notes: "Fragil",
+          specialInstructions: "No apilar",
+        }}
+        editingIndex={0}
+        inProgressFiscalCorrection
+        vehicleCapacityKg={null}
+        baselineWeightKg={0}
+        stopCargoCount={1}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const insuranceTrigger = screen
+      .getByText(sheet.section.insurance)
+      .closest("button");
+    expect(insuranceTrigger).toBeTruthy();
+    await user.click(insuranceTrigger!);
+    await user.click(
+      screen.getByRole("checkbox", { name: sheet.label.isInsured }),
+    );
+
+    const declared = document.getElementById("cargo-declared-value");
+    expect(declared).toBeInstanceOf(HTMLInputElement);
+    expect(declared).toBeEnabled();
+    await user.clear(declared!);
+    await user.type(declared!, "2500");
+    await user.type(document.getElementById("cargo-asegura")!, "Qualitas");
+    await user.type(document.getElementById("cargo-poliza")!, "POL-88");
+
+    expect(document.getElementById("cargo-notes")).toBeDisabled();
+    expect(document.getElementById("cargo-special-instructions")).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: sheet.action.save }));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+    const submitted = onSubmit.mock.calls[0]?.[0] as TripCargoFormValues;
+    expect(submitted.isInsured).toBe(true);
+    expect(submitted.declaredValue).toBe(2500);
+    expect(submitted.aseguraCarga).toBe("Qualitas");
+    expect(submitted.polizaCarga).toBe("POL-88");
   });
 });

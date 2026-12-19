@@ -1463,7 +1463,6 @@ function CargoMovementSheetSession({
                   fieldId="cargo-declared-value"
                   label={sheet.label.declaredValue}
                   required
-                  disabled={inProgressFiscalCorrection}
                   placeholder={sheet.placeholder.declaredValue}
                 />
                 <div className="grid gap-3 sm:grid-cols-2">

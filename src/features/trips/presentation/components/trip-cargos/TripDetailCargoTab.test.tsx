@@ -1973,6 +1973,7 @@ describe("TripDetailCargoTab", () => {
       "sector_requirements",
       "asegura_carga",
       "poliza_carga",
+      "declared_value",
       "sector_cofepris",
       "nombre_ingrediente_activo",
       "nom_quimico",
@@ -2002,7 +2003,7 @@ describe("TripDetailCargoTab", () => {
     for (const key of Object.keys(snake)) {
       expect(allowedKeys.has(key)).toBe(true);
     }
-    expect(snake).not.toHaveProperty("declared_value");
+    expect(snake).toHaveProperty("declared_value");
     expect(snake).not.toHaveProperty("currency");
     expect(snake).not.toHaveProperty("notes");
     expect(snake).not.toHaveProperty("special_instructions");

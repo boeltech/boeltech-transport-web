@@ -138,15 +138,15 @@ export function formValuesToUpdateCargoInput(
 }
 
 /**
- * PUT de corrección En Ruta con el motor: omite claves no fiscales que la API
- * rechaza (`declaredValue`, `currency`, `notes`, `specialInstructions`).
+ * PUT de corrección En Ruta con el motor: omite claves que la API aún
+ * rechaza (`currency`, `notes`, `specialInstructions`). Sí manda
+ * `declaredValue` (obligatorio si la carga está asegurada).
  * Reserva/Programado sigue usando `formValuesToUpdateCargoInput`.
  */
 export function formValuesToInProgressCargoCorrectInput(
   values: TripCargoFormValues,
 ): UpdateCargoInput {
   const {
-    declaredValue: _declaredValue,
     currency: _currency,
     notes: _notes,
     specialInstructions: _specialInstructions,

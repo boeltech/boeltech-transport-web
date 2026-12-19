@@ -135,14 +135,36 @@ describe("tripCargoFormBridge", () => {
     expect(update).toHaveProperty("specialInstructions");
   });
 
-  it("J-2: omits non-fiscal keys when correcting cargo on an in-progress trip", () => {
+  it("J-2: omits currency/notes/instructions when correcting cargo on an in-progress trip", () => {
     const form = tripCargoToFormValues(baseCargo());
     const update = formValuesToInProgressCargoCorrectInput(form);
 
     expect(update.description).toBe("Cajas de refacciones");
     expect(update.satProductCode).toBe("50192100");
     expect(update.weightInKg).toBe(120);
-    expect(update).not.toHaveProperty("declaredValue");
+    expect(update.declaredValue).toBe(5000);
+    expect(update).not.toHaveProperty("currency");
+    expect(update).not.toHaveProperty("notes");
+    expect(update).not.toHaveProperty("specialInstructions");
+  });
+
+  it("m31: sends declaredValue when marking uninsured cargo as insured En Ruta", () => {
+    const form = tripCargoToFormValues(
+      baseCargo({
+        declaredValue: null,
+        aseguraCarga: null,
+        polizaCarga: null,
+      }),
+    );
+    form.isInsured = true;
+    form.declaredValue = 2500;
+    form.aseguraCarga = "Qualitas";
+    form.polizaCarga = "POL-88";
+    const update = formValuesToInProgressCargoCorrectInput(form);
+
+    expect(update.declaredValue).toBe(2500);
+    expect(update.aseguraCarga).toBe("Qualitas");
+    expect(update.polizaCarga).toBe("POL-88");
     expect(update).not.toHaveProperty("currency");
     expect(update).not.toHaveProperty("notes");
     expect(update).not.toHaveProperty("specialInstructions");
