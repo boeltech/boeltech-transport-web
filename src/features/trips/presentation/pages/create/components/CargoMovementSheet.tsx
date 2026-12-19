@@ -142,6 +142,11 @@ export interface CargoMovementSheetProps {
    */
   allowAddDelivery?: boolean;
   /**
+   * J-2: corrección En Ruta con motor. Entregas y campos no fiscales en
+   * solo lectura; no exige asignación de entrega. Default off (wizard / alta).
+   */
+  inProgressFiscalCorrection?: boolean;
+  /**
    * Título del toast/alert cuando `onSubmit` rechaza (API).
    * Por defecto usa el copy del sheet de wizard.
    */
@@ -305,6 +310,7 @@ function CargoMovementSheetSession({
   stopCargoCount,
   deliveriesReadOnly = false,
   allowAddDelivery: allowAddDeliveryProp,
+  inProgressFiscalCorrection = false,
   submitErrorTitle,
   tripPhase = "draft_or_scheduled",
   vehicleUnitNumber = null,
@@ -316,8 +322,10 @@ function CargoMovementSheetSession({
 }: Omit<CargoMovementSheetProps, "open"> & {
   onSubmittingChange: (submitting: boolean) => void;
 }) {
-  const allowAddDelivery =
-    allowAddDeliveryProp ?? !deliveriesReadOnly;
+  const deliveriesLocked = deliveriesReadOnly || inProgressFiscalCorrection;
+  const allowAddDelivery = inProgressFiscalCorrection
+    ? false
+    : (allowAddDeliveryProp ?? !deliveriesReadOnly);
   /** F5d-c: ≥2 descargas disponibles → delivery obligatorio (F5a 1 unload intacto). */
   const requiresDeliveryAssignment = availableDeliveryStops.length >= 2;
   /** C7.1: una sola descarga → fila solo lectura (sin editores ni Agregar). */
@@ -417,7 +425,7 @@ function CargoMovementSheetSession({
 
   // Al cambiar pickup en alta, descarta entregas que ya no son posteriores.
   useEffect(() => {
-    if (deliveriesReadOnly) return;
+    if (deliveriesLocked) return;
     setDeliveryAssignments((prev) =>
       prev.map((assignment) =>
         assignment.stopIndex >= 0 && assignment.stopIndex <= pickupStopIndex
@@ -425,7 +433,7 @@ function CargoMovementSheetSession({
           : assignment,
       ),
     );
-  }, [deliveriesReadOnly, pickupStopIndex]);
+  }, [deliveriesLocked, pickupStopIndex]);
 
   // ============================================================================
   // Watchers
@@ -735,6 +743,7 @@ function CargoMovementSheetSession({
   }, [deliveryCoverage.status]);
 
   const resolveOverAllocationMessage = useCallback((): string | null => {
+    if (inProgressFiscalCorrection) return null;
     if (deliveryCoverage.status !== "over") return null;
     const messages: string[] = [];
     if (
@@ -760,7 +769,7 @@ function CargoMovementSheetSession({
       );
     }
     return messages[0] ?? sheet.alert.overAllocatedTitle;
-  }, [deliveryCoverage]);
+  }, [deliveryCoverage, inProgressFiscalCorrection]);
 
   const handleHazmatChange = useCallback(
     (checked: boolean) => {
@@ -789,14 +798,14 @@ function CargoMovementSheetSession({
 
   const hasIncompleteDeliveries = useCallback(
     () =>
-      !deliveriesReadOnly &&
+      !deliveriesLocked &&
       deliveryAssignments.some((assignment) => assignment.stopIndex < 0),
-    [deliveriesReadOnly, deliveryAssignments],
+    [deliveriesLocked, deliveryAssignments],
   );
 
   /** Hard F5d-c: unload≥2 y 0 deliveries válidos (predicados del paquete). */
   const hasMissingRequiredDelivery = useCallback(() => {
-    if (deliveriesReadOnly || !requiresDeliveryAssignment) return false;
+    if (deliveriesLocked || !requiresDeliveryAssignment) return false;
     const draftMovements = [
       { stopIndex: pickupStopIndex, movementType: "pickup" as const },
       ...deliveryAssignments
@@ -813,7 +822,7 @@ function CargoMovementSheetSession({
   }, [
     availableDeliveryStops.length,
     deliveryAssignments,
-    deliveriesReadOnly,
+    deliveriesLocked,
     pickupStopIndex,
     requiresDeliveryAssignment,
   ]);
@@ -1091,7 +1100,9 @@ function CargoMovementSheetSession({
 
   const pickupStopCount = availablePickupStops?.length ?? (pickupStop ? 1 : 0);
   const canChoosePickup =
-    Boolean(onPickupStopChange) && pickupStopCount > 1;
+    !inProgressFiscalCorrection &&
+    Boolean(onPickupStopChange) &&
+    pickupStopCount > 1;
 
   const firstDeliveryStop =
     explicitDeliveries.length > 0
@@ -1145,7 +1156,7 @@ function CargoMovementSheetSession({
 
   const whereDefaultOpen =
     missingPickupMovement ||
-    deliveriesReadOnly ||
+    deliveriesLocked ||
     !allowAddDelivery ||
     requiresDeliveryAssignment ||
     canChoosePickup ||
@@ -1333,7 +1344,7 @@ function CargoMovementSheetSession({
                   pickupRowLabel={pickupRowLabel}
                   availableDeliveryStops={availableDeliveryStops}
                   deliveryAssignments={deliveryAssignments}
-                  deliveriesReadOnly={deliveriesReadOnly}
+                  deliveriesReadOnly={deliveriesLocked}
                   allowAddDelivery={allowAddDelivery}
                   singleUnloadReadOnly={singleUnloadReadOnly}
                   requiresDeliveryAssignment={requiresDeliveryAssignment}
@@ -1452,6 +1463,7 @@ function CargoMovementSheetSession({
                   fieldId="cargo-declared-value"
                   label={sheet.label.declaredValue}
                   required
+                  disabled={inProgressFiscalCorrection}
                   placeholder={sheet.placeholder.declaredValue}
                 />
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -1500,6 +1512,7 @@ function CargoMovementSheetSession({
               name="notes"
               fieldId="cargo-notes"
               label={sheet.label.notes}
+              disabled={inProgressFiscalCorrection}
               placeholder={sheet.placeholder.notes}
             />
             <RHFTextareaField
@@ -1507,6 +1520,7 @@ function CargoMovementSheetSession({
               name="specialInstructions"
               fieldId="cargo-special-instructions"
               label={sheet.label.specialInstructions}
+              disabled={inProgressFiscalCorrection}
               placeholder={sheet.placeholder.specialInstructions}
             />
           </CargoOptionalSection>

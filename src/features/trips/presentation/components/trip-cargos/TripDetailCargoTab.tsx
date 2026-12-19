@@ -64,6 +64,7 @@ import {
   shouldWarnFiscalAttentionOnCargoAppend,
 } from "./tripCargoDetailHelpers";
 import {
+  formValuesToInProgressCargoCorrectInput,
   formValuesToUpdateCargoInput,
   tripCargoToFormValues,
 } from "./tripCargoFormBridge";
@@ -716,130 +717,135 @@ export function TripDetailCargoTab({
         reason?: string;
         expectedUpdatedAt?: string;
       }) => {
-        const originalPickup = resolvePickupStopForCargo(editingCargo);
-        const nextPickup =
-          editPickupStop ??
-          (pickupSheetStop
-            ? orderedStops[pickupSheetStop.index] ?? null
-            : null);
-        const existingPickupMovement = editingCargo?.movements?.find(
-          (movement) => movement.movementType === "pickup",
-        );
-        const pickupChanged =
-          nextPickup != null &&
-          originalPickup != null &&
-          nextPickup.id !== originalPickup.id;
-
-        // T-SC2 / C6: sin movimiento de recogida → POST pickup (endpoint existente).
-        if (!existingPickupMovement && nextPickup) {
-          const nextIndex = orderedStops.findIndex(
-            (stop) => stop.id === nextPickup.id,
+        const restrictInProgressCorrection = engineOn && isInProgress;
+        if (!restrictInProgressCorrection) {
+          const originalPickup = resolvePickupStopForCargo(editingCargo);
+          const nextPickup =
+            editPickupStop ??
+            (pickupSheetStop
+              ? orderedStops[pickupSheetStop.index] ?? null
+              : null);
+          const existingPickupMovement = editingCargo?.movements?.find(
+            (movement) => movement.movementType === "pickup",
           );
-          if (nextIndex < 0) {
-            throw new Error(copy.toast.cargoStopUnresolved);
-          }
-          await addCargoMovement.mutateAsync({
-            cargoId: editingCargoId,
-            data: {
-              stopId: nextPickup.id,
-              stopIndex: nextIndex,
-              movementType: "pickup",
-            },
-          });
-        } else if (pickupChanged) {
-          if (!existingPickupMovement?.id) {
-            throw new Error(copy.toast.cargoPickupMovementMissing);
-          }
-          const nextIndex = orderedStops.findIndex(
-            (stop) => stop.id === nextPickup.id,
-          );
-          if (nextIndex < 0) {
-            throw new Error(copy.toast.cargoStopUnresolved);
-          }
-          await reassignMovementStop.mutateAsync({
-            cargoId: editingCargoId,
-            movementId: existingPickupMovement.id,
-            data: { stopId: nextPickup.id, stopIndex: nextIndex },
-          });
-        }
+          const pickupChanged =
+            nextPickup != null &&
+            originalPickup != null &&
+            nextPickup.id !== originalPickup.id;
 
-        const originalDeliveries =
-          editingCargo?.movements?.filter(
-            (movement) => movement.movementType === "delivery",
-          ) ?? [];
-        // D-F7-8: 1 delivery vacío hereda totales antes de PATCH/POST.
-        const nextDeliveries = applySingleDeliveryQtyInherit({
-          cargoWeightKg: values.weightInKg ?? values.weight,
-          cargoUnits: values.units,
-          deliveries: (values.movements ?? []).filter(
-            (movement) => movement.movementType === "delivery",
-          ),
-        });
-
-        // Existentes: PATCH parada y/o qty (F1 body weight/units).
-        for (let i = 0; i < originalDeliveries.length; i += 1) {
-          const deliveryMovement = originalDeliveries[i];
-          if (!deliveryMovement?.id || deliveryMovement.completedAt) continue;
-          const nextDelivery = nextDeliveries[i];
-          if (!nextDelivery || nextDelivery.stopIndex < 0) continue;
-
-          const stopChanged =
-            nextDelivery.stopIndex !== deliveryMovement.stopIndex;
-          const nextWeight = normalizeMovementQty(nextDelivery.weight);
-          const nextUnits = normalizeMovementQty(nextDelivery.units);
-          const weightChanged =
-            nextWeight !== normalizeMovementQty(deliveryMovement.weight);
-          const unitsChanged =
-            nextUnits !== normalizeMovementQty(deliveryMovement.units);
-
-          if (!stopChanged && !weightChanged && !unitsChanged) continue;
-
-          const data: UpdateCargoMovementStopInput = {};
-          if (stopChanged) {
-            const nextStop = orderedStops[nextDelivery.stopIndex];
-            if (!nextStop?.id) {
+          // T-SC2 / C6: sin movimiento de recogida → POST pickup (endpoint existente).
+          if (!existingPickupMovement && nextPickup) {
+            const nextIndex = orderedStops.findIndex(
+              (stop) => stop.id === nextPickup.id,
+            );
+            if (nextIndex < 0) {
               throw new Error(copy.toast.cargoStopUnresolved);
             }
-            data.stopId = nextStop.id;
-            data.stopIndex = nextDelivery.stopIndex;
+            await addCargoMovement.mutateAsync({
+              cargoId: editingCargoId,
+              data: {
+                stopId: nextPickup.id,
+                stopIndex: nextIndex,
+                movementType: "pickup",
+              },
+            });
+          } else if (pickupChanged) {
+            if (!existingPickupMovement?.id) {
+              throw new Error(copy.toast.cargoPickupMovementMissing);
+            }
+            const nextIndex = orderedStops.findIndex(
+              (stop) => stop.id === nextPickup.id,
+            );
+            if (nextIndex < 0) {
+              throw new Error(copy.toast.cargoStopUnresolved);
+            }
+            await reassignMovementStop.mutateAsync({
+              cargoId: editingCargoId,
+              movementId: existingPickupMovement.id,
+              data: { stopId: nextPickup.id, stopIndex: nextIndex },
+            });
           }
-          if (weightChanged) data.weight = nextWeight;
-          if (unitsChanged) data.units = nextUnits;
 
-          await reassignMovementStop.mutateAsync({
-            cargoId: editingCargoId,
-            movementId: deliveryMovement.id,
-            data,
+          const originalDeliveries =
+            editingCargo?.movements?.filter(
+              (movement) => movement.movementType === "delivery",
+            ) ?? [];
+          // D-F7-8: 1 delivery vacío hereda totales antes de PATCH/POST.
+          const nextDeliveries = applySingleDeliveryQtyInherit({
+            cargoWeightKg: values.weightInKg ?? values.weight,
+            cargoUnits: values.units,
+            deliveries: (values.movements ?? []).filter(
+              (movement) => movement.movementType === "delivery",
+            ),
           });
-        }
 
-        // Altas de entrega en edición → POST …/movements (F3).
-        for (let i = originalDeliveries.length; i < nextDeliveries.length; i += 1) {
-          const delivery = nextDeliveries[i];
-          if (!delivery || delivery.stopIndex < 0) {
-            throw new Error(copy.toast.cargoStopUnresolved);
+          // Existentes: PATCH parada y/o qty (F1 body weight/units).
+          for (let i = 0; i < originalDeliveries.length; i += 1) {
+            const deliveryMovement = originalDeliveries[i];
+            if (!deliveryMovement?.id || deliveryMovement.completedAt) continue;
+            const nextDelivery = nextDeliveries[i];
+            if (!nextDelivery || nextDelivery.stopIndex < 0) continue;
+
+            const stopChanged =
+              nextDelivery.stopIndex !== deliveryMovement.stopIndex;
+            const nextWeight = normalizeMovementQty(nextDelivery.weight);
+            const nextUnits = normalizeMovementQty(nextDelivery.units);
+            const weightChanged =
+              nextWeight !== normalizeMovementQty(deliveryMovement.weight);
+            const unitsChanged =
+              nextUnits !== normalizeMovementQty(deliveryMovement.units);
+
+            if (!stopChanged && !weightChanged && !unitsChanged) continue;
+
+            const data: UpdateCargoMovementStopInput = {};
+            if (stopChanged) {
+              const nextStop = orderedStops[nextDelivery.stopIndex];
+              if (!nextStop?.id) {
+                throw new Error(copy.toast.cargoStopUnresolved);
+              }
+              data.stopId = nextStop.id;
+              data.stopIndex = nextDelivery.stopIndex;
+            }
+            if (weightChanged) data.weight = nextWeight;
+            if (unitsChanged) data.units = nextUnits;
+
+            await reassignMovementStop.mutateAsync({
+              cargoId: editingCargoId,
+              movementId: deliveryMovement.id,
+              data,
+            });
           }
-          const stop = orderedStops[delivery.stopIndex];
-          if (!stop?.id) {
-            throw new Error(copy.toast.cargoStopUnresolved);
+
+          // Altas de entrega en edición → POST …/movements (F3).
+          for (let i = originalDeliveries.length; i < nextDeliveries.length; i += 1) {
+            const delivery = nextDeliveries[i];
+            if (!delivery || delivery.stopIndex < 0) {
+              throw new Error(copy.toast.cargoStopUnresolved);
+            }
+            const stop = orderedStops[delivery.stopIndex];
+            if (!stop?.id) {
+              throw new Error(copy.toast.cargoStopUnresolved);
+            }
+            await addCargoMovement.mutateAsync({
+              cargoId: editingCargoId,
+              data: {
+                stopId: stop.id,
+                stopIndex: delivery.stopIndex,
+                movementType: "delivery",
+                weight: delivery.weight,
+                units: delivery.units,
+                notes: delivery.notes,
+              },
+            });
           }
-          await addCargoMovement.mutateAsync({
-            cargoId: editingCargoId,
-            data: {
-              stopId: stop.id,
-              stopIndex: delivery.stopIndex,
-              movementType: "delivery",
-              weight: delivery.weight,
-              units: delivery.units,
-              notes: delivery.notes,
-            },
-          });
         }
 
         await updateCargo.mutateAsync({
           cargoId: editingCargoId,
           data: {
-            ...formValuesToUpdateCargoInput(values),
+            ...(restrictInProgressCorrection
+              ? formValuesToInProgressCargoCorrectInput(values)
+              : formValuesToUpdateCargoInput(values)),
             ...(meta?.reason !== undefined ? { reason: meta.reason } : {}),
             ...(meta?.expectedUpdatedAt !== undefined
               ? { expectedUpdatedAt: meta.expectedUpdatedAt }
@@ -1003,10 +1009,15 @@ export function TripDetailCargoTab({
             ),
           )
         }
+        inProgressFiscalCorrection={
+          editingCargoId != null && engineOn && isInProgress
+        }
         allowAddDelivery={
-          editingCargoId == null
-            ? true
-            : canShowAddDeliveryInCargoEdit(orderedStops)
+          editingCargoId != null && engineOn && isInProgress
+            ? false
+            : editingCargoId == null
+              ? true
+              : canShowAddDeliveryInCargoEdit(orderedStops)
         }
         vehicleCapacityKg={vehicleCapacityKg}
         baselineWeightKg={baselineWeightKg}

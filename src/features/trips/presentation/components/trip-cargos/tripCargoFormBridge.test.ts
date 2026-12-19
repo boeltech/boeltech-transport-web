@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TripCargo } from "@features/trips/domain";
 import {
+  formValuesToInProgressCargoCorrectInput,
   formValuesToUpdateCargoInput,
   tripCargoToFormValues,
 } from "./tripCargoFormBridge";
@@ -122,5 +123,28 @@ describe("tripCargoFormBridge", () => {
   it("maps legacy EUR currency to MXN for the sheet (paquete MXN|USD)", () => {
     const form = tripCargoToFormValues(baseCargo({ currency: "EUR" }));
     expect(form.currency).toBe("MXN");
+  });
+
+  it("keeps the full update payload for Reserva/Programado", () => {
+    const form = tripCargoToFormValues(baseCargo());
+    const update = formValuesToUpdateCargoInput(form);
+
+    expect(update.declaredValue).toBe(5000);
+    expect(update.currency).toBe("MXN");
+    expect(update.notes).toBe("Fragil");
+    expect(update).toHaveProperty("specialInstructions");
+  });
+
+  it("J-2: omits non-fiscal keys when correcting cargo on an in-progress trip", () => {
+    const form = tripCargoToFormValues(baseCargo());
+    const update = formValuesToInProgressCargoCorrectInput(form);
+
+    expect(update.description).toBe("Cajas de refacciones");
+    expect(update.satProductCode).toBe("50192100");
+    expect(update.weightInKg).toBe(120);
+    expect(update).not.toHaveProperty("declaredValue");
+    expect(update).not.toHaveProperty("currency");
+    expect(update).not.toHaveProperty("notes");
+    expect(update).not.toHaveProperty("specialInstructions");
   });
 });

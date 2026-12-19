@@ -10,6 +10,7 @@ import {
   type TripCargo,
   type TripStop,
 } from "@features/trips/domain";
+import { deepToSnake } from "@shared/api";
 import { tripDetailCopy } from "../../copy";
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
 import { tripChangeCopy } from "../../copy/tripChangeCopy";
@@ -164,6 +165,7 @@ vi.mock("../../pages/create/components/CargoMovementSheet", () => ({
     editingIndex,
     deliveriesReadOnly,
     allowAddDelivery,
+    inProgressFiscalCorrection,
     availablePickupStops,
     onPickupStopChange,
     vehicleCapacityKg,
@@ -174,6 +176,7 @@ vi.mock("../../pages/create/components/CargoMovementSheet", () => ({
     editingIndex: number | null;
     deliveriesReadOnly?: boolean;
     allowAddDelivery?: boolean;
+    inProgressFiscalCorrection?: boolean;
     availablePickupStops?: Array<{ index: number; locationName?: string }>;
     onPickupStopChange?: (stop: {
       index: number;
@@ -203,6 +206,9 @@ vi.mock("../../pages/create/components/CargoMovementSheet", () => ({
         </span>
         <span data-testid="sheet-allow-add-delivery">
           {allowAddDelivery ? "allow" : "deny"}
+        </span>
+        <span data-testid="sheet-in-progress-fiscal">
+          {inProgressFiscalCorrection ? "on" : "off"}
         </span>
         <span data-testid="sheet-pickup-options">
           {availablePickupStops?.length ?? 0}
@@ -734,6 +740,16 @@ describe("TripDetailCargoTab", () => {
       data: { stopId: "st-wp", stopIndex: 1 },
     });
     expect(mutateUpdateAsync).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("sheet-in-progress-fiscal")).toHaveTextContent(
+      "off",
+    );
+    const draftUpdate = mutateUpdateAsync.mock.calls[0]?.[0] as {
+      data: Record<string, unknown>;
+    };
+    expect(draftUpdate.data).toHaveProperty("currency");
+    expect(draftUpdate.data).toHaveProperty("declaredValue");
+    expect(draftUpdate.data).toHaveProperty("notes");
+    expect(draftUpdate.data).toHaveProperty("specialInstructions");
   });
 
   it("shows meta without captured weight when cargos have zero kg", () => {
@@ -1409,6 +1425,9 @@ describe("TripDetailCargoTab", () => {
     await user.click(correct);
     expect(screen.getByTestId("cargo-movement-sheet")).toBeInTheDocument();
     expect(screen.getByTestId("sheet-mode")).toHaveTextContent("edit");
+    expect(screen.getByTestId("sheet-in-progress-fiscal")).toHaveTextContent(
+      "on",
+    );
   });
 
   it("G-2: En Ruta + motor, carga recogida corrige y deja Quitar deshabilitado", () => {
@@ -1822,5 +1841,173 @@ describe("TripDetailCargoTab", () => {
 
     rerender(ui(allowedTrip, true));
     expect(screen.getByTestId("sheet-draft")).toHaveValue("captura-alta");
+  });
+
+  it("J-2: En Ruta + motor, corregir manda solo campos fiscales y no muta movimientos", async () => {
+    const user = userEvent.setup();
+    const allowed = {
+      mode: "operational",
+      outcome: "allowed" as const,
+      requiresReason: true,
+      reasonCode: null,
+      action: null,
+    };
+    const destination = {
+      id: "st-dest",
+      stopType: ["destination", "delivery"],
+      address: "CEDIS",
+      city: "Monterrey",
+      state: "NL",
+      locationName: "Destino",
+      sequenceOrder: 1,
+    } as TripStop;
+    const secondUnload = {
+      id: "st-unload-2",
+      stopType: ["waypoint", "delivery"],
+      address: "CEDIS 2",
+      city: "Saltillo",
+      state: "COA",
+      locationName: "Descarga 2",
+      sequenceOrder: 2,
+    } as TripStop;
+    const cargoWithPickupOnly: TripCargo = {
+      ...sampleCargo,
+      notes: "Fragil",
+      specialInstructions: "No apilar",
+      currency: "MXN",
+      movements: [
+        {
+          id: "mov-pickup-1",
+          stopId: "st-1",
+          stopIndex: 0,
+          movementType: "pickup",
+          weight: 200,
+          units: 4,
+          completedAt: null,
+          notes: null,
+        },
+      ],
+    };
+
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.IN_PROGRESS}
+          trip={
+            {
+              id: "trip-1",
+              changePolicy: {
+                invoice: {
+                  id: "inv-1",
+                  folio: "A-1",
+                  state: "none",
+                  stampingState: null,
+                },
+                types: {
+                  cargo: allowed,
+                  fleet: allowed,
+                  schedule: allowed,
+                  route_type: allowed,
+                  rate: allowed,
+                  route_replace: {
+                    ...allowed,
+                    outcome: "blocked",
+                    requiresReason: false,
+                    reasonCode: "TRIP_STATUS_NOT_ALLOWED",
+                  },
+                  route_replan: allowed,
+                },
+              },
+              updatedAt: new Date("2026-05-28T07:00:00.000Z"),
+            } as Trip
+          }
+          cargos={[cargoWithPickupOnly]}
+          orderedStops={[pickupStop, destination, secondUnload]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          canAppendCargo
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: tripChangeCopy.control.correctCargo,
+      }),
+    );
+    expect(screen.getByTestId("sheet-in-progress-fiscal")).toHaveTextContent(
+      "on",
+    );
+    await user.click(screen.getByTestId("sheet-submit-edit"));
+
+    await waitFor(() => {
+      expect(mutateUpdateAsync).toHaveBeenCalledTimes(1);
+    });
+    expect(mutateAddMovementAsync).not.toHaveBeenCalled();
+    expect(mutateReassignAsync).not.toHaveBeenCalled();
+
+    const updateArg = mutateUpdateAsync.mock.calls[0]?.[0] as {
+      cargoId: string;
+      data: Record<string, unknown>;
+    };
+    expect(updateArg.cargoId).toBe("cargo-1");
+    const snake = deepToSnake(updateArg.data) as Record<string, unknown>;
+    const allowedKeys = new Set([
+      "description",
+      "sat_product_code",
+      "sat_unit_code",
+      "units",
+      "weight",
+      "weight_in_kg",
+      "sat_product_description",
+      "sat_unit_name",
+      "hazardous_material",
+      "hazardous_material_code",
+      "packaging_type",
+      "packaging_description",
+      "requires_hazmat",
+      "sector_requirements",
+      "asegura_carga",
+      "poliza_carga",
+      "sector_cofepris",
+      "nombre_ingrediente_activo",
+      "nom_quimico",
+      "denominacion_generica_prod",
+      "denominacion_distintiva_prod",
+      "fabricante",
+      "fecha_caducidad",
+      "lote_medicamento",
+      "forma_farmaceutica",
+      "condiciones_esp_transp",
+      "registro_sanitario_folio_autorizacion",
+      "permiso_importacion",
+      "folio_impo_vucem",
+      "num_cas",
+      "razon_social_emp_imp",
+      "num_reg_san_plag_cofepris",
+      "datos_fabricante",
+      "datos_formulador",
+      "datos_maquilador",
+      "uso_autorizado",
+      "fraccion_arancelaria",
+      "uuid_comercio_exterior",
+      "dimensions",
+      "reason",
+      "expected_updated_at",
+    ]);
+    for (const key of Object.keys(snake)) {
+      expect(allowedKeys.has(key)).toBe(true);
+    }
+    expect(snake).not.toHaveProperty("declared_value");
+    expect(snake).not.toHaveProperty("currency");
+    expect(snake).not.toHaveProperty("notes");
+    expect(snake).not.toHaveProperty("special_instructions");
+    expect(snake).not.toHaveProperty("rate");
+    expect(snake).not.toHaveProperty("status");
+    expect(snake).not.toHaveProperty("client_id");
   });
 });

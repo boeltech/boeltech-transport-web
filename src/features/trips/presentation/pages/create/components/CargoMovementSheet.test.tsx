@@ -1385,4 +1385,70 @@ describe("CargoMovementSheet", () => {
     expect(hazmat).not.toBeChecked();
     expect(fetchRegulatoryFlagsForSatProductCp).toHaveBeenCalledWith("50202200");
   });
+
+  it("J-2: corrección En Ruta no exige entrega con ≥2 descargas y deja fiscales editables", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const multiUnloadStops: CargoSheetDeliveryStop[] = [
+      deliveryStops[0]!,
+      {
+        index: 2,
+        address: "Cliente 2",
+        city: "Guadalupe",
+        locationName: "Descarga 2",
+      },
+    ];
+
+    render(
+      <CargoMovementSheet
+        open
+        onOpenChange={vi.fn()}
+        pickupStop={pickupStop}
+        availableDeliveryStops={multiUnloadStops}
+        initialValues={{
+          ...validCargo,
+          isInsured: true,
+          declaredValue: 1500,
+          aseguraCarga: "AXA",
+          polizaCarga: "POL-1",
+          notes: "Fragil",
+          specialInstructions: "No apilar",
+          movements: [{ stopIndex: 0, movementType: "pickup" }],
+        }}
+        editingIndex={0}
+        inProgressFiscalCorrection
+        vehicleCapacityKg={null}
+        baselineWeightKg={0}
+        stopCargoCount={1}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    expect(
+      screen.queryByText(sheet.validation.deliveryAssignmentRequired),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: sheet.action.addDelivery }),
+    ).not.toBeInTheDocument();
+
+    const description = document.getElementById("cargo-description");
+    expect(description).toBeInstanceOf(HTMLInputElement);
+    expect(description).toBeEnabled();
+    await user.clear(description!);
+    await user.type(description!, "Harina corregida");
+
+    expect(document.getElementById("cargo-weight-kg")).toBeEnabled();
+    expect(document.getElementById("cargo-notes")).toBeDisabled();
+    expect(document.getElementById("cargo-special-instructions")).toBeDisabled();
+    expect(document.getElementById("cargo-declared-value")).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: sheet.action.save }));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      screen.queryByText(sheet.validation.deliveryAssignmentRequired),
+    ).not.toBeInTheDocument();
+  });
 });
