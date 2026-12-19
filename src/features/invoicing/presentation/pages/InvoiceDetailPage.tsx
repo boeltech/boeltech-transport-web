@@ -255,11 +255,20 @@ export function InvoiceDetailPage() {
     },
   );
 
+  const replacementIsStamped =
+    invoice?.activeReplacement?.status === "stamped";
+
   const showSubstitutionCancelPendingOriginal =
     !isClientPortal &&
     (invoice?.status === "stamped" ||
       invoice?.status === "cancellation_pending") &&
-    invoice.activeReplacement != null;
+    replacementIsStamped;
+
+  const showUnconfirmedReplacement =
+    !isClientPortal &&
+    invoice?.status === "stamped" &&
+    invoice.activeReplacement != null &&
+    invoice.activeReplacement.status !== "stamped";
 
   const showSubstitutionCancelPendingSubstitute =
     !isClientPortal &&
@@ -318,7 +327,8 @@ export function InvoiceDetailPage() {
     Boolean(linkedTripForFiscal?.requiresFiscalAttention) &&
     linkedTripForFiscal?.operationalOutcome !== "false_trip" &&
     !linkedTripCancelled &&
-    !showSubstitutionCancelPending;
+    !showSubstitutionCancelPending &&
+    !showUnconfirmedReplacement;
 
   const fiscalAttentionTripIds = useMemo(() => {
     if (
@@ -585,6 +595,11 @@ export function InvoiceDetailPage() {
         break;
       case "resume_cancel":
         setOpenResumeCancelRequestKey((k) => k + 1);
+        break;
+      case "open_replacement":
+        if (invoice.activeReplacement?.id) {
+          navigate(`/invoices/${invoice.activeReplacement.id}`);
+        }
         break;
       case "cancel":
         setOpenCancelRequestKey((k) => k + 1);

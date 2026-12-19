@@ -576,6 +576,35 @@ describe("invoicing mappers can_cancel_invoice", () => {
       serie: "A",
       folio: 55,
       cfdiUuid: "c9b54a4b-c44f-4fd6-afeb-a6889f4ad073",
+      status: "stamping",
+    });
+    const stampedChild = mapInvoice({
+      ...baseRaw,
+      active_replacement: {
+        id: "inv-child",
+        serie: "A",
+        folio: 55,
+        cfdi_uuid: "c9b54a4b-c44f-4fd6-afeb-a6889f4ad073",
+        status: "stamped",
+      },
+    });
+    expect(stampedChild.activeReplacement?.status).toBe("stamped");
+    const stampingChild = mapInvoice({
+      ...baseRaw,
+      active_replacement: {
+        id: "inv-child",
+        serie: "A",
+        folio: 55,
+        cfdi_uuid: null,
+        status: "stamping",
+      },
+    });
+    expect(stampingChild.activeReplacement).toEqual({
+      id: "inv-child",
+      serie: "A",
+      folio: 55,
+      cfdiUuid: null,
+      status: "stamping",
     });
     expect(
       mapInvoice({ ...baseRaw, active_replacement: null }).activeReplacement,

@@ -145,12 +145,14 @@ export interface CancellationReceipt {
 // ENTITIES
 // ============================================================================
 
-/** GET invoice: hijo activo de sustitución (cancel original pendiente). */
+/** GET invoice: hijo activo de sustitución (cancel original pendiente o timbre sin confirmar). */
 export interface ActiveReplacementSummary {
   readonly id: string;
   readonly serie: string;
   readonly folio: number;
   readonly cfdiUuid: string | null;
+  /** T-4 — estado del hijo. Reintento de cancelación solo si es `stamped`. */
+  readonly status: InvoiceStatus;
 }
 
 /** A1-F3 / C.2 — grupo CfdiRelacionados del XML timbrado. */

@@ -186,6 +186,7 @@ interface ApiInvoice {
     serie: string;
     folio: number;
     cfdi_uuid: string | null;
+    status?: Invoice["status"];
   } | null;
   pue_collection?: unknown;
   last_stamp_error?: unknown;
@@ -550,6 +551,8 @@ export function mapInvoice(raw: unknown): Invoice {
           serie: invoice.active_replacement.serie,
           folio: invoice.active_replacement.folio,
           cfdiUuid: invoice.active_replacement.cfdi_uuid,
+          // Sin `status` no se asume timbrada: un hijo en `stamping` no es cancelación fallida.
+          status: (invoice.active_replacement.status ?? "stamping") as Invoice["status"],
         }
       : null,
     issuerRfc: invoice.issuer_rfc,

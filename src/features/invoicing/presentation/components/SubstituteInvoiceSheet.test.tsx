@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Invoice } from "@features/invoicing/domain";
 import { tripQueryKeys, type Trip, type TripStop } from "@features/trips/domain";
@@ -192,13 +193,36 @@ function renderSheet() {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <SubstituteInvoiceSheet
-          invoice={buildInvoice()}
-          open
-          onOpenChange={vi.fn()}
-        />
-      </TooltipProvider>
+      <MemoryRouter>
+        <TooltipProvider>
+          <SubstituteInvoiceSheet
+            invoice={buildInvoice()}
+            open
+            onOpenChange={vi.fn()}
+          />
+        </TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+function renderSheetWithInvoice(invoice: Invoice) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  queryClient.setQueryData(tripQueryKeys.detail(TRIP_ID), buildTripWithStop());
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <TooltipProvider>
+          <SubstituteInvoiceSheet
+            invoice={invoice}
+            open
+            onOpenChange={vi.fn()}
+          />
+        </TooltipProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -310,6 +334,68 @@ describe("SubstituteInvoiceSheet", () => {
     expect(
       screen.getByRole("button", { name: /Timbrar y cancelar A-15/i }),
     ).toBeDisabled();
+  });
+
+  it("T-4: SUBSTITUTION_STAMP_UNCONFIRMED no muestra solo el error genérico y lleva a la sustituta", () => {
+    const substituteCopy = invoicingCopy.detail.substitute;
+    renderSheet();
+
+    act(() => {
+      substituteOpts?.onError?.(
+        new ApiError("unconfirmed", 409, "SUBSTITUTION_STAMP_UNCONFIRMED", {
+          replacement_invoice_id: "inv-80",
+          original_invoice_id: "inv-1",
+          replacement_status: "stamping",
+        }),
+      );
+    });
+
+    expect(
+      screen.getByText(substituteCopy.stampUnconfirmedTitle),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(substituteCopy.stampUnconfirmedBody),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(substituteCopy.errorTitle),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: substituteCopy.stampUnconfirmedCta }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: substituteCopy.resumeCancel }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Timbrar y cancelar A-15/i }),
+    ).toBeDisabled();
+  });
+
+  it("T-4: activeReplacement en stamping no abre reintento de cancelación", () => {
+    const substituteCopy = invoicingCopy.detail.substitute;
+    renderSheetWithInvoice({
+      ...buildInvoice(),
+      canSubstituteInvoice: false,
+      activeReplacement: {
+        id: "inv-80",
+        serie: "A",
+        folio: 80,
+        cfdiUuid: null,
+        status: "stamping",
+      },
+    });
+
+    expect(
+      screen.getByText(substituteCopy.stampUnconfirmedBody),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(substituteCopy.cancelFailedTitle),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: substituteCopy.resumeCancel }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: substituteCopy.stampUnconfirmedCta }),
+    ).toBeInTheDocument();
   });
 
   it("renders operative header, intro and confirm without SAT codes in subtitle", () => {

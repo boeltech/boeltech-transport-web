@@ -323,6 +323,8 @@ export function InvoiceActions({
     (parentInvoiceForPartial?.status === "stamped" ||
       parentInvoiceForPartial?.status === "cancellation_pending");
   const hasActiveReplacement = Boolean(fullInvoice?.activeReplacement);
+  const replacementIsStamped =
+    fullInvoice?.activeReplacement?.status === "stamped";
   /**
    * Viaje en falso + CFDI de flete CP: camino es Cancelar (ADR-0079), no Sustituir 04.
    * CFDI mismo scope `false_trip`: no ocultar por outcome — respeta canSubstituteInvoice.
@@ -423,7 +425,8 @@ export function InvoiceActions({
     (canShowCancel || showBlockedCancel);
 
   /**
-   * F3: resume-substitution-cancel solo paso 2 (stamped + activeReplacement).
+   * F3: resume-substitution-cancel solo paso 2 (stamped + hijo timbrado).
+   * T-4: hijo en `stamping` no es cancelación fallida.
    * cancellation_pending → Consultar en el SAT desde Qué sigue (sat-status),
    * salvo rechazo del receptor con reenvío permitido (mismo folio).
    */
@@ -431,7 +434,7 @@ export function InvoiceActions({
     (isStamped || pendingResendFromWeb) &&
     canExecute &&
     canAdminManagerFiscal &&
-    hasActiveReplacement &&
+    replacementIsStamped &&
     Boolean(fullInvoice);
 
   /** Eleva CTA de reclaim cuando hay sustitución parcial (A-73). */

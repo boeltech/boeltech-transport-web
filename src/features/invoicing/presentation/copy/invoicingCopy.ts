@@ -754,6 +754,11 @@ export const invoicingCopy = {
       resumeCancelBodySubstitute:
         "Esta factura ya es la sustituta. Abre el original y reintenta solo la cancelación.",
       resumeCancelCta: "Reintentar cancelación",
+      /** T-4 — original vigente con sustituta aún sin timbre confirmado. */
+      stampUnconfirmedTitle: "Qué sigue · Consultar la factura sustituta",
+      stampUnconfirmedBody:
+        "La factura sustituta quedó sin confirmar. Ábrela y usa Consultar en el PAC. No sustituyas otra vez.",
+      stampUnconfirmedCta: "Ver factura sustituta",
       consultSatTitle: "Qué sigue · Consultar en el SAT",
       consultSatBody: (code: string | null, _updatedAt: string | null) =>
         code
@@ -1341,6 +1346,17 @@ export const invoicingCopy = {
         `Factura ${serie}-${folio} emitida. La original quedó cancelada; la atención fiscal del viaje se limpia al actualizar.`,
       errorTitle: "Error en sustitución",
       errorSeeInline: "Revisa el mensaje detallado en el formulario.",
+      /** T-4 — 409 SUBSTITUTION_STAMP_UNCONFIRMED [asunción TEC]. */
+      stampUnconfirmedTitle: "Sustituta sin confirmar",
+      stampUnconfirmedBody:
+        "La factura sustituta quedó sin confirmar. Ábrela y usa Consultar en el PAC. No sustituyas otra vez.",
+      stampUnconfirmedCta: "Ver factura sustituta",
+      alreadyHasReplacementTitle: "Ya hay una factura sustituta",
+      alreadyHasReplacementBody:
+        "Esta factura ya tiene una sustituta. Ábrela para continuar. No sustituyas otra vez.",
+      substitutionInProgressTitle: "Sustitución en curso",
+      substitutionInProgressBody:
+        "Ya hay una sustitución en curso para esta factura. Espera o completa el flujo pendiente. No sustituyas otra vez.",
       cancelFailedTitle: "Sustituta timbrada; original sin cancelar",
       cancelFailedDescription: (uuid: string | null) =>
         uuid

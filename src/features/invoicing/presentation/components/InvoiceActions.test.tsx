@@ -547,6 +547,7 @@ describe("InvoiceActions RBAC execute/delete", () => {
           serie: "A",
           folio: 55,
           cfdiUuid: null,
+          status: "stamped",
         },
         trips: [
           {
@@ -599,6 +600,7 @@ describe("InvoiceActions RBAC execute/delete", () => {
           serie: "A",
           folio: 58,
           cfdiUuid: "6a0f148d-750b-516d-b7dc-d9b8c923a2b9",
+          status: "stamped",
         },
       }),
     );
@@ -626,6 +628,7 @@ describe("InvoiceActions RBAC execute/delete", () => {
       serie: "A",
       folio: 9173,
       cfdiUuid: "6a0f148d-750b-516d-b7dc-d9b8c923a2b9",
+      status: "stamped" as const,
     };
 
     beforeEach(() => {
@@ -768,6 +771,7 @@ describe("InvoiceActions RBAC execute/delete", () => {
       serie: "A",
       folio: 59,
       cfdiUuid: null,
+      status: "stamped" as const,
     };
 
     const { unmount } = renderActions(
@@ -831,6 +835,7 @@ describe("InvoiceActions RBAC execute/delete", () => {
         serie: "A",
         folio: 59,
         cfdiUuid: null,
+        status: "stamped",
       },
     });
 
@@ -853,6 +858,38 @@ describe("InvoiceActions RBAC execute/delete", () => {
         name: "Reintentar cancelación del original",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("T-4: hijo en stamping no ofrece Reintentar cancelación ni Sustituir", () => {
+    mockHasPermission.mockImplementation(
+      (_module: string, action: string) =>
+        action === "execute" || action === "read",
+    );
+    mockUseRole.mockReturnValue("manager");
+    mockUseTrip.mockReturnValue({ data: undefined });
+
+    renderActions(
+      buildInvoice({
+        status: "stamped",
+        canSubstituteInvoice: false,
+        activeReplacement: {
+          id: "inv-80",
+          serie: "A",
+          folio: 80,
+          cfdiUuid: null,
+          status: "stamping",
+        },
+      }),
+    );
+
+    expect(
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.hint.substitutionCancelPendingCta,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: actionsCopy.substitute }),
+    ).not.toBeInTheDocument();
   });
 
   it("elevates Cancelar (not Sustituir) when linked trip is cancelled + fiscal attention", async () => {

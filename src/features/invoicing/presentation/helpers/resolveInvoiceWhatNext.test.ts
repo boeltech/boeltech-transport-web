@@ -128,6 +128,7 @@ describe("resolveInvoiceWhatNext", () => {
           serie: "A",
           folio: 79,
           cfdiUuid: "uuid-79",
+          status: "stamped",
         },
         trips: [
           {
@@ -383,6 +384,7 @@ describe("resolveInvoiceWhatNext", () => {
       serie: "A",
       folio: 9173,
       cfdiUuid: "6a0f148d-750b-516d-b7dc-d9b8c923a2b9",
+      status: "stamped" as const,
     };
 
     it("in_process → Esperando al receptor con fecha CDMX y solo Consultar", () => {
@@ -914,6 +916,29 @@ describe("resolveInvoiceWhatNext · sin destinatarios (pedido enviar-cliente-sin
     });
     expect(next.kind).toBe("none");
     expect(next.note).toBe(wn.globalNoSendNote);
+  });
+
+  it("T-4: hijo en stamping no abre reintento de cancelación", () => {
+    const next = resolveInvoiceWhatNext({
+      ...staff,
+      showSubstitutionCancelPendingOriginal: true,
+      invoice: baseInvoice({
+        status: "stamped",
+        canSubstituteInvoice: false,
+        activeReplacement: {
+          id: "rep-stamping",
+          serie: "A",
+          folio: 80,
+          cfdiUuid: null,
+          status: "stamping",
+        },
+      }),
+    });
+    expect(next.kind).toBe("consult_replacement");
+    expect(next.action).toBe("open_replacement");
+    expect(next.ctaLabel).toBe(wn.stampUnconfirmedCta);
+    expect(next.body).toBe(wn.stampUnconfirmedBody);
+    expect(next.action).not.toBe("resume_cancel");
   });
 
   it("D9 factura global con destinatarios → «Enviar al cliente» normal", () => {

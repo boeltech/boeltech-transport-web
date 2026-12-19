@@ -33,6 +33,7 @@ export type InvoiceWhatNextKind =
   | "stamp"
   | "stamp_blocked"
   | "resume_substitution_cancel"
+  | "consult_replacement"
   | "consult_sat"
   | "cancel_operation"
   | "pue_overdue_substitute"
@@ -51,6 +52,7 @@ export type InvoiceWhatNextAction =
   | "edit_draft"
   | "consult_pac"
   | "resume_cancel"
+  | "open_replacement"
   | "consult_sat"
   | "cancel"
   | "substitute"
@@ -295,6 +297,22 @@ export function resolveInvoiceWhatNext(
       action: input.canExecute ? "stamp" : "none",
       ctaLabel: input.canExecute ? copy.stampCta : null,
       stampWarning: Boolean(stampWarning),
+    };
+  }
+
+  // 1d — T-4: original vigente con sustituta aún no timbrada → consultar la hija
+  if (
+    invoice.status === "stamped" &&
+    invoice.activeReplacement != null &&
+    invoice.activeReplacement.status !== "stamped"
+  ) {
+    return {
+      kind: "consult_replacement",
+      tone: "warning",
+      title: copy.stampUnconfirmedTitle,
+      body: copy.stampUnconfirmedBody,
+      action: "open_replacement",
+      ctaLabel: copy.stampUnconfirmedCta,
     };
   }
 

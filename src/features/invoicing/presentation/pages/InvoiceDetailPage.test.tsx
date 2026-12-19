@@ -644,6 +644,7 @@ describe("InvoiceDetailPage", () => {
           serie: "A",
           folio: 55,
           cfdiUuid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+          status: "stamped",
         },
         trips: [
           {
@@ -689,6 +690,53 @@ describe("InvoiceDetailPage", () => {
     expect(actions).toHaveAttribute("data-open-resume-cancel", "1");
   });
 
+  it("T-4: hijo en stamping ofrece Ver factura sustituta y no Reintentar cancelación", () => {
+    mockUseRole.mockReturnValue("manager");
+    mockHasPermission.mockImplementation(
+      (_module?: string, action?: string) =>
+        action === "execute" || action === "read",
+    );
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        status: "stamped",
+        canSubstituteInvoice: false,
+        activeReplacement: {
+          id: "inv-80",
+          serie: "A",
+          folio: 80,
+          cfdiUuid: null,
+          status: "stamping",
+        },
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+
+    renderPage();
+
+    expect(
+      screen.getByText(invoicingCopy.detail.whatNext.stampUnconfirmedTitle),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(invoicingCopy.detail.whatNext.stampUnconfirmedBody),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: invoicingCopy.detail.whatNext.stampUnconfirmedCta,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: invoicingCopy.detail.whatNext.resumeCancelCta,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(invoicingCopy.detail.whatNext.resumeCancelTitle),
+    ).not.toBeInTheDocument();
+  });
+
   it("A-73 pending_receiver: Actualizar estado CTA syncs when original awaits receptor", async () => {
     mockUseRole.mockReturnValue("manager");
     mockHasPermission.mockImplementation(
@@ -713,6 +761,7 @@ describe("InvoiceDetailPage", () => {
           serie: "A",
           folio: 58,
           cfdiUuid: "6a0f148d-750b-516d-b7dc-d9b8c923a2b9",
+          status: "stamped",
         },
         trips: [
           {
@@ -767,6 +816,7 @@ describe("InvoiceDetailPage", () => {
           serie: "A",
           folio: 59,
           cfdiUuid: null,
+          status: "stamped",
         },
       }),
       isLoading: false,
@@ -811,6 +861,7 @@ describe("InvoiceDetailPage", () => {
           serie: "A",
           folio: 59,
           cfdiUuid: null,
+          status: "stamped",
         },
       }),
       isLoading: false,
@@ -857,6 +908,7 @@ describe("InvoiceDetailPage", () => {
               serie: "A",
               folio: 55,
               cfdiUuid: null,
+              status: "stamped",
             },
           }),
           isLoading: false,
@@ -923,6 +975,7 @@ describe("InvoiceDetailPage", () => {
           serie: "A",
           folio: 55,
           cfdiUuid: null,
+          status: "stamped",
         },
       }),
       isLoading: false,

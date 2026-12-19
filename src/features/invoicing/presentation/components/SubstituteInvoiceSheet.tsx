@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -122,6 +123,7 @@ function SubstituteInvoiceSheetForm({
   focusSection = null,
 }: FormProps) {
   const { toast } = useToast();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { clientType: receiverClientType, isResolving: isResolvingReceiverClientType } =
     useInvoiceReceiverClientType(invoice);
@@ -130,6 +132,9 @@ function SubstituteInvoiceSheetForm({
   const [isSubmittingTrips, setIsSubmittingTrips] = useState(false);
   const [cancelFailedRecovery, setCancelFailedRecovery] = useState<{
     uuid: string | null;
+  } | null>(null);
+  const [stampUnconfirmed, setStampUnconfirmed] = useState<{
+    replacementInvoiceId: string | null;
   } | null>(null);
   const [errorAlertTitle, setErrorAlertTitle] = useState<string>(copy.errorTitle);
   const { submissionError, showOverlayError, clearOverlayError } =
@@ -214,18 +219,33 @@ function SubstituteInvoiceSheetForm({
     invoice.concepts?.[0]?.ivaRate ??
     0.16;
 
-  /** Si el GET ya trae hijo activo, el form monta en recuperación (banner persistente). */
+  /**
+   * GET con hijo timbrado → recuperación de cancelación (banner persistente).
+   * Hijo no timbrado (p. ej. `stamping`) no se trata como cancelación fallida.
+   */
   useEffect(() => {
-    if (invoice.activeReplacement == null || cancelFailedRecovery != null) {
+    if (invoice.activeReplacement == null) {
       return;
     }
-    setCancelFailedRecovery({
-      uuid: invoice.activeReplacement.cfdiUuid,
+    if (invoice.activeReplacement.status === "stamped") {
+      if (cancelFailedRecovery != null) return;
+      setStampUnconfirmed(null);
+      setCancelFailedRecovery({
+        uuid: invoice.activeReplacement.cfdiUuid,
+      });
+      setErrorAlertTitle(copy.cancelFailedTitle);
+      showOverlayError(
+        copy.cancelFailedDescription(invoice.activeReplacement.cfdiUuid),
+      );
+      return;
+    }
+    if (stampUnconfirmed != null) return;
+    setCancelFailedRecovery(null);
+    setStampUnconfirmed({
+      replacementInvoiceId: invoice.activeReplacement.id,
     });
-    setErrorAlertTitle(copy.cancelFailedTitle);
-    showOverlayError(
-      copy.cancelFailedDescription(invoice.activeReplacement.cfdiUuid),
-    );
+    setErrorAlertTitle(copy.stampUnconfirmedTitle);
+    showOverlayError(copy.stampUnconfirmedBody);
     // Solo al montar / cambiar el summary del GET; no re-disparar por recovery local.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recovery gate intencional
   }, [invoice.activeReplacement, showOverlayError]);
@@ -233,6 +253,7 @@ function SubstituteInvoiceSheetForm({
   const { mutate, isPending } = useSubstituteStampedInvoice(invoice.id, {
     onSuccess: (data) => {
       setCancelFailedRecovery(null);
+      setStampUnconfirmed(null);
       toast({
         title: copy.successTitle,
         description: copy.successDescription(
@@ -254,6 +275,7 @@ function SubstituteInvoiceSheetForm({
           typeof err.details?.replacement_cfdi_uuid === "string"
             ? err.details.replacement_cfdi_uuid
             : null;
+        setStampUnconfirmed(null);
         setCancelFailedRecovery({ uuid });
         setErrorAlertTitle(copy.cancelFailedTitle);
         showOverlayError(
@@ -265,7 +287,62 @@ function SubstituteInvoiceSheetForm({
         void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
         return;
       }
+      if (isApiError(err) && err.code === "SUBSTITUTION_STAMP_UNCONFIRMED") {
+        const replacementInvoiceId =
+          typeof err.details?.replacement_invoice_id === "string"
+            ? err.details.replacement_invoice_id
+            : null;
+        setCancelFailedRecovery(null);
+        setStampUnconfirmed({ replacementInvoiceId });
+        setErrorAlertTitle(copy.stampUnconfirmedTitle);
+        showOverlayError(copy.stampUnconfirmedBody);
+        void queryClient.invalidateQueries({
+          queryKey: invoiceQueryKeys.detail(invoice.id),
+        });
+        void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
+        return;
+      }
+      if (isApiError(err) && err.code === "SUBSTITUTION_ALREADY_HAS_REPLACEMENT") {
+        const replacementStatus =
+          typeof err.details?.replacement_status === "string"
+            ? err.details.replacement_status
+            : null;
+        const replacementInvoiceId =
+          typeof err.details?.replacement_invoice_id === "string"
+            ? err.details.replacement_invoice_id
+            : null;
+        if (replacementStatus === "stamped") {
+          const uuid =
+            typeof err.details?.replacement_cfdi_uuid === "string"
+              ? err.details.replacement_cfdi_uuid
+              : null;
+          setStampUnconfirmed(null);
+          setCancelFailedRecovery({ uuid });
+          setErrorAlertTitle(copy.cancelFailedTitle);
+          showOverlayError(copy.cancelFailedDescription(uuid));
+        } else {
+          setCancelFailedRecovery(null);
+          setStampUnconfirmed({ replacementInvoiceId });
+          setErrorAlertTitle(copy.alreadyHasReplacementTitle);
+          showOverlayError(copy.alreadyHasReplacementBody);
+        }
+        void queryClient.invalidateQueries({
+          queryKey: invoiceQueryKeys.detail(invoice.id),
+        });
+        return;
+      }
+      if (isApiError(err) && err.code === "SUBSTITUTION_IN_PROGRESS") {
+        setCancelFailedRecovery(null);
+        setStampUnconfirmed({ replacementInvoiceId: null });
+        setErrorAlertTitle(copy.substitutionInProgressTitle);
+        showOverlayError(copy.substitutionInProgressBody);
+        void queryClient.invalidateQueries({
+          queryKey: invoiceQueryKeys.detail(invoice.id),
+        });
+        return;
+      }
       setCancelFailedRecovery(null);
+      setStampUnconfirmed(null);
       setErrorAlertTitle(copy.errorTitle);
       showOverlayError(getErrorMessage(err));
     },
@@ -275,6 +352,7 @@ function SubstituteInvoiceSheetForm({
     useResumeSubstitutionCancel(invoice.id, {
       onSuccess: () => {
         setCancelFailedRecovery(null);
+        setStampUnconfirmed(null);
         setErrorAlertTitle(copy.errorTitle);
         toast({
           title: copy.resumeCancelSuccessTitle,
@@ -301,6 +379,7 @@ function SubstituteInvoiceSheetForm({
       setPreflightMessages([]);
       clearOverlayError();
       setCancelFailedRecovery(null);
+      setStampUnconfirmed(null);
       setErrorAlertTitle(copy.errorTitle);
 
       let stopsById = buildStopsByIdFromCache(queryClient, linkedTripIds);
@@ -367,6 +446,7 @@ function SubstituteInvoiceSheetForm({
     isSubmittingTrips ||
     isResumingCancel ||
     cancelFailedRecovery != null ||
+    stampUnconfirmed != null ||
     (linkedTripIds.length > 0 && isTripsLoading);
 
   const validationMessages = collectFieldErrorMessages(form.formState.errors);
@@ -402,7 +482,9 @@ function SubstituteInvoiceSheetForm({
       >
         <div className={SUBSTITUTION_SHEET_BODY_CLASS}>
           {submissionError ? (
-            <Alert variant="destructive">
+            <Alert
+              variant={stampUnconfirmed ? "warning" : "destructive"}
+            >
               <AlertTitle>{errorAlertTitle}</AlertTitle>
               <AlertDescription className="select-text whitespace-pre-wrap break-words">
                 {submissionError}
@@ -427,6 +509,23 @@ function SubstituteInvoiceSheetForm({
                     {isResumingCancel
                       ? copy.resumeCancelProcessing
                       : copy.resumeCancel}
+                  </Button>
+                </div>
+              ) : null}
+              {stampUnconfirmed?.replacementInvoiceId ? (
+                <div className="mt-3">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      onOpenChange(false);
+                      navigate(
+                        `/invoices/${stampUnconfirmed.replacementInvoiceId}`,
+                      );
+                    }}
+                  >
+                    {copy.stampUnconfirmedCta}
                   </Button>
                 </div>
               ) : null}
