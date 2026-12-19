@@ -344,6 +344,8 @@ export function TripDetailRouteTab({
       : undefined,
   );
   const [completeTarget, setCompleteTarget] = useState<CompleteTarget | null>(null);
+  /** Gesto de cierre del usuario en el turno actual (Cancelar / X / Escape). Radix al recargar no lo marca. */
+  const stopSheetUserDismissGestureRef = useRef(false);
   const [endpointDraft, setEndpointDraft] = useState<ComposerEndpointDraft>({});
   const [waypointDraftIds, setWaypointDraftIds] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -491,6 +493,32 @@ export function TripDetailRouteTab({
     onEditingChange?.(isEditingLocally);
     return () => onEditingChange?.(false);
   }, [isEditingLocally, onEditingChange]);
+
+  useEffect(() => {
+    if (completeTarget == null) {
+      stopSheetUserDismissGestureRef.current = false;
+      return;
+    }
+    let clearGestureTimer: number | undefined;
+    const markUserDismissGesture = () => {
+      stopSheetUserDismissGestureRef.current = true;
+      window.clearTimeout(clearGestureTimer);
+      // El clic de Cancelar llega en el mismo turno; un pointerdown de teclear no.
+      clearGestureTimer = window.setTimeout(() => {
+        stopSheetUserDismissGestureRef.current = false;
+      }, 0);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") markUserDismissGesture();
+    };
+    document.addEventListener("pointerdown", markUserDismissGesture, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.clearTimeout(clearGestureTimer);
+      document.removeEventListener("pointerdown", markUserDismissGesture, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [completeTarget]);
 
   const hasOriginEnd = Boolean(origin || endpointDraft.origin);
   const hasDestinationEnd = Boolean(destination || endpointDraft.destination);
@@ -1248,6 +1276,14 @@ export function TripDetailRouteTab({
         open
         onOpenChange={(open) => {
           if (!open) {
+            const userDismissed = stopSheetUserDismissGestureRef.current;
+            stopSheetUserDismissGestureRef.current = false;
+            // G-3: Radix puede disparar onOpenChange(false) al recargar el
+            // timbrado. Conservar la hoja si el bloqueo es visible y el
+            // usuario no canceló. Cancelar / X / Escape sí cierran.
+            if (routeBlockedVisible && !userDismissed) {
+              return;
+            }
             const wasCreateDest =
               completeTarget?.kind === "create" &&
               completeTarget.category === "destination";

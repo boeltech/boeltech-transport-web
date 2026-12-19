@@ -1,6 +1,6 @@
 import { type ReactElement, useState } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -33,6 +33,8 @@ const mocks = vi.hoisted(() => ({
   nextLocationValues: [] as import("@shared/ui/location").LocationValue[],
   /** Override ETA on next sheet submit (F9e). */
   nextEstimatedArrival: undefined as string | undefined,
+  /** Callback vivo del mock; el diente G-3 lo invoca como Radix al recargar. */
+  stopSheetOnOpenChange: undefined as ((open: boolean) => void) | undefined,
   defaultPickerItem: {
     id: "11111111-1111-4111-8111-111111111111",
     ownerType: "client" as const,
@@ -168,6 +170,7 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
   }) => {
     const [fieldError, setFieldError] = useState<string | null>(null);
     const [draft, setDraft] = useState("");
+    mocks.stopSheetOnOpenChange = onOpenChange;
     if (!open) return null;
     return (
       <div
@@ -435,6 +438,7 @@ describe("TripDetailRouteTab", () => {
     mocks.nextPickerItems = [];
     mocks.nextLocationValues = [];
     mocks.nextEstimatedArrival = undefined;
+    mocks.stopSheetOnOpenChange = undefined;
   });
 
   it("shows the composer on empty route instead of Agregar parada opening a create sheet", () => {
@@ -2634,12 +2638,111 @@ describe("TripDetailRouteTab", () => {
     expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-parada");
 
     rerender(ui(stampingTrip, false));
+    // Camino Ronda 6: Radix Sheet dispara onOpenChange(false) al recargar el
+    // viaje. No es el clic de Cancelar (`dismiss-sheet`).
+    act(() => {
+      mocks.stopSheetOnOpenChange?.(false);
+    });
     expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
     expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-parada");
 
     rerender(ui(allowedTrip, true));
     expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
     expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-parada");
+  });
+
+  it("G-3: parada abierta + timbrado, Cancelar explícito sí cierra la hoja", async () => {
+    const user = userEvent.setup();
+    const allowed = {
+      mode: "operational",
+      outcome: "allowed" as const,
+      requiresReason: true,
+      reasonCode: null,
+      action: null,
+    };
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    const origin = tripStop();
+    const dest = tripStop({
+      id: "stop-2",
+      sequenceOrder: 2,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+    });
+    const allowedTrip = {
+      ...trip,
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "none",
+          stampingState: null,
+        },
+        types: {
+          route_replace: allowed,
+          route_replan: allowed,
+          schedule: allowed,
+          fleet: allowed,
+          rate: allowed,
+          cargo: allowed,
+          route_type: allowed,
+        },
+      },
+    } as Trip;
+    const stampingTrip = {
+      ...allowedTrip,
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "stamping",
+          stampingState: "in_progress",
+        },
+        types: {
+          route_replace: blocked,
+          route_replan: blocked,
+          schedule: blocked,
+          fleet: blocked,
+          rate: blocked,
+          cargo: blocked,
+          route_type: blocked,
+        },
+      },
+    } as Trip;
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const ui = (nextTrip: Trip, canEdit: boolean) => (
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <TooltipProvider delayDuration={0}>
+            <TripDetailRouteTab
+              trip={nextTrip}
+              tripStatus={TripStatus.SCHEDULED}
+              orderedStops={[origin, dest]}
+              progress={0}
+              canEditStructural={canEdit}
+            />
+          </TooltipProvider>
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    const { rerender } = render(ui(allowedTrip, true));
+    await user.click(
+      screen.getAllByRole("button", { name: copy.action.editStop })[0]!,
+    );
+    expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+
+    rerender(ui(stampingTrip, false));
+    await user.click(screen.getByRole("button", { name: "dismiss-sheet" }));
+    expect(screen.queryByTestId("stop-form-sheet")).not.toBeInTheDocument();
   });
 
   it("G-3: parada sin hoja abierta no aparece al timbrar", () => {
