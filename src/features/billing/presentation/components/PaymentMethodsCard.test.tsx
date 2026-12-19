@@ -171,6 +171,63 @@ describe("PaymentMethodsCard", () => {
     ).toBeInTheDocument();
   });
 
+  it("W-13: fuera de lista el contador no lee el texto de cambiar tarjeta", async () => {
+    mockHasPermission.mockImplementation(
+      (resource: string, action: string) =>
+        resource === "billing" && action === "read",
+    );
+
+    wrap(
+      <PaymentMethodsCard
+        hideCard
+        hideActions
+        description={billingCopy.paymentMethods.descriptionTransfer}
+      />,
+    );
+
+    expect(
+      screen.getByText(billingCopy.paymentMethods.descriptionTransfer),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.paymentMethods.readOnlyHint),
+    ).not.toBeInTheDocument();
+  });
+
+  it("P2-8: fuera de lista sin tarjeta ni acciones no deja hueco de contenido", () => {
+    wrap(
+      <PaymentMethodsCard
+        hideCard
+        hideActions
+        description={billingCopy.paymentMethods.descriptionTransfer}
+      />,
+    );
+
+    expect(
+      screen.getByText(billingCopy.paymentMethods.descriptionTransfer),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/visa/i)).not.toBeInTheDocument();
+  });
+
+  it("P2-5: la nota de rechazo conserva la vigencia", async () => {
+    wrap(
+      <PaymentMethodsCard
+        cardNote={billingCopy.paymentMethods.rejectedOn("1 dic")}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/visa •••• 4242/i)).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText("Vence 12/30 · rechazada el 1 dic"),
+    ).toBeInTheDocument();
+  });
+
   it("opens Sheet and starts SetupIntent when Agregar tarjeta is clicked", async () => {
     const user = userEvent.setup();
     mockCreateSetupIntent.mockResolvedValue({

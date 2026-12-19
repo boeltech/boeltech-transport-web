@@ -4,7 +4,7 @@ import { formatDate } from "@shared/utils/dateUtils";
 import type { BillingSaasInvoice } from "../../domain/entities";
 import { billingCopy } from "../copy/billingCopy";
 import {
-  formatBillingPeriodKey,
+  formatBillingPeriodKeyLong,
   formatBillingPriceCents,
 } from "../utils/billingFormatters";
 import { BillingSaasInvoiceHistoryCard } from "./BillingSaasInvoiceHistoryCard";
@@ -46,7 +46,7 @@ describe("BillingSaasInvoiceHistoryCard", () => {
       screen.getByText(billingCopy.saasInvoiceHistory.title),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(formatBillingPeriodKey("2026-07")),
+      screen.getByText(formatBillingPeriodKeyLong("2026-07")),
     ).toBeInTheDocument();
     expect(screen.getByText("Sin factura")).toBeInTheDocument();
     expect(
@@ -156,9 +156,9 @@ describe("BillingSaasInvoiceHistoryCard", () => {
       />,
     );
 
-    expect(screen.getAllByText(formatBillingPeriodKey("2026-07"))).toHaveLength(
-      1,
-    );
+    expect(
+      screen.getAllByText(formatBillingPeriodKeyLong("2026-07")),
+    ).toHaveLength(1);
     expect(
       screen.queryByText(billingCopy.arrears.pendingPayment),
     ).not.toBeInTheDocument();
@@ -174,7 +174,7 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     expect(screen.queryByText(/Pagar ahora/)).not.toBeInTheDocument();
   });
 
-  it("S4: etiquetas Folio de cobro · Serie y folio · UUID", () => {
+  it("S4: folio solo, Serie y folio · UUID", () => {
     render(
       <BillingSaasInvoiceHistoryCard
         invoices={[
@@ -197,7 +197,11 @@ describe("BillingSaasInvoiceHistoryCard", () => {
       />,
     );
 
-    expect(screen.getByText(billingCopy.saasInvoiceHistory.chargeFolioLabel, { exact: false })).toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.saasInvoiceHistory.chargeFolioLabel, {
+        exact: false,
+      }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("SAAS-2607-0001")).toBeInTheDocument();
     expect(screen.getByText(/Serie y folio/)).toBeInTheDocument();
     expect(screen.getByText("TLX 12")).toBeInTheDocument();
@@ -336,5 +340,144 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     expect(
       screen.queryByRole("button", { name: billingCopy.saasInvoiceHistory.downloadPdf }),
     ).not.toBeInTheDocument();
+  });
+
+  it("W-11: devolución open dice en trámite; done dice Devuelto", () => {
+    const amount = formatBillingPriceCents(259028);
+    const dateLabel = formatDate("2026-12-03T18:00:00.000Z");
+    const { rerender } = render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            reversals: [
+              {
+                kind: "refund",
+                amountCents: 259028,
+                at: "2026-12-03T18:00:00.000Z",
+                closedAt: null,
+                status: "open",
+                duplicate: false,
+                coveredByCreditNote: true,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByText(billingCopy.saasInvoiceHistory.refundOpen(amount, dateLabel)),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Devuelto:/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(formatBillingPeriodKeyLong("2026-07")),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("billing-history-reversal")).toBeInTheDocument();
+
+    rerender(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            reversals: [
+              {
+                kind: "refund",
+                amountCents: 259028,
+                at: "2026-12-03T18:00:00.000Z",
+                closedAt: "2026-12-04T18:00:00.000Z",
+                status: "done",
+                duplicate: false,
+                coveredByCreditNote: false,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByText(billingCopy.saasInvoiceHistory.refunded(amount, dateLabel)),
+    ).toBeInTheDocument();
+  });
+
+  it("W-11: cobro repetido open y D27 solo oculta el cierre", () => {
+    const amount = formatBillingPriceCents(259028);
+    const dateLabel = formatDate("2026-12-03T18:00:00.000Z");
+    const { rerender } = render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            reversals: [
+              {
+                kind: "refund",
+                amountCents: 259028,
+                at: "2026-12-03T18:00:00.000Z",
+                closedAt: null,
+                status: "open",
+                duplicate: true,
+                coveredByCreditNote: false,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByText(
+        billingCopy.saasInvoiceHistory.duplicateRefundOpen(amount, dateLabel),
+      ),
+    ).toBeInTheDocument();
+
+    rerender(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            reversals: [
+              {
+                kind: "refund",
+                amountCents: 259028,
+                at: "2026-12-03T18:00:00.000Z",
+                closedAt: "2026-12-04T18:00:00.000Z",
+                status: "done",
+                duplicate: false,
+                coveredByCreditNote: true,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(screen.queryByText(/Devuelto:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/en trámite/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("billing-history-reversal"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("P2-6: Con nota de crédito usa tono info", () => {
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            cfdi: {
+              statusView: "with_credit_note",
+              series: "TLX",
+              folio: 9,
+              hasPdf: true,
+              hasXml: true,
+              repCount: 0,
+              creditNote: true,
+              id: "cfdi-note",
+            },
+          },
+        ]}
+      />,
+    );
+
+    const badge = screen.getByText("Con nota de crédito");
+    expect(badge.className).toMatch(/info/);
+    expect(badge.className).not.toMatch(/success/);
   });
 });

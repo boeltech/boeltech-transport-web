@@ -41,6 +41,7 @@ export const NotificationRow = memo(function NotificationRow({
     config?.icon ??
     getNotificationFallbackIconForSeverity(notification.severity);
   const isUnread = notification.readAt == null;
+  const chargeAttention = notification.type === "saas_charge_attention";
 
   return (
     <button
@@ -56,7 +57,11 @@ export const NotificationRow = memo(function NotificationRow({
       <div
         className={cn(
           "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
-          isUnread ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+          chargeAttention
+            ? "bg-warning-soft text-warning-soft-foreground"
+            : isUnread
+              ? "bg-primary/10 text-primary"
+              : "bg-muted text-muted-foreground",
         )}
       >
         {createElement(Icon, { className: "h-4 w-4" })}

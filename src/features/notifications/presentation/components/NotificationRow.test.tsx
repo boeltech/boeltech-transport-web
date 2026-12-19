@@ -109,6 +109,25 @@ describe("NotificationRow F2/F3", () => {
     expect(onClick).toHaveBeenCalledWith(notification);
   });
 
+  it("P2-12: el cobro SaaS usa tono de advertencia, no teal", () => {
+    render(
+      <NotificationRow
+        notification={createNotification({
+          type: "saas_charge_attention",
+          source: "saas_billing",
+          title: "No se pudo cobrar la tarjeta",
+        })}
+      />,
+    );
+
+    const iconWrap = screen
+      .getByRole("button", { name: /No se pudo cobrar la tarjeta/i })
+      .querySelector("div");
+    expect(iconWrap?.className).toMatch(/bg-warning-soft/);
+    expect(iconWrap?.className).toMatch(/text-warning-soft-foreground/);
+    expect(iconWrap?.className).not.toMatch(/text-primary/);
+  });
+
   it("expone affordance Abrir (chevron) para deep-link (D7)", () => {
     render(<NotificationRow notification={createNotification()} />);
 

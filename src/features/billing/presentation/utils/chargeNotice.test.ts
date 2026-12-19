@@ -196,6 +196,51 @@ describe("resolveChargeNotice", () => {
     );
   });
 
+  it("W-03: fuera de lista con confirming muestra S4 y no pide transferir", () => {
+    const result = resolveChargeNotice({
+      arrears: arrears(
+        [
+          invoice({
+            collection: { ...COLLECTION_NONE, state: "confirming" },
+          }),
+        ],
+        { enabled: false, hasSavedCard: true },
+      ),
+      canUpdate: true,
+    });
+    expect(result.banner?.title).toBe(billingCopy.arrears.notice.s4Title);
+    expect(result.rows[0]?.action).toBe("confirming");
+    expect(result.transferFooter).toBe(false);
+    expect(result.howYouPay.description).toBe(
+      billingCopy.paymentMethods.descriptionConfirming,
+    );
+    expect(result.grace).toBe("short");
+  });
+
+  it("W-01: la espera local no pisa retry cuando ya se quitó la marca", () => {
+    const waiting = resolveChargeNotice({
+      arrears: arrears([
+        invoice({
+          collection: { ...COLLECTION_NONE, state: "retry" },
+        }),
+      ]),
+      canUpdate: true,
+      overlay: { waitInvoiceIds: ["inv-1"] },
+    });
+    expect(waiting.banner?.title).toBe(billingCopy.arrears.notice.s4Title);
+
+    const settled = resolveChargeNotice({
+      arrears: arrears([
+        invoice({
+          collection: { ...COLLECTION_NONE, state: "retry" },
+        }),
+      ]),
+      canUpdate: true,
+    });
+    expect(settled.banner?.title).toBe(billingCopy.arrears.notice.s1Title);
+    expect(settled.rows[0]?.action).toBe("pay");
+  });
+
   it("4b y 4c tras payment-sync; banco abierto quita gracia", () => {
     const abandon = resolveChargeNotice({
       arrears: arrears([
@@ -231,10 +276,79 @@ describe("resolveChargeNotice", () => {
         }),
       ]),
       canUpdate: true,
-      overlay: { bankOpen: true },
+      overlay: { bankOpen: true, bankInvoiceId: "inv-1" },
     });
     expect(bank.banner?.title).toBe(billingCopy.arrears.notice.bankTitle);
+    expect(bank.banner?.icon).toBe("card");
     expect(bank.grace).toBe("none");
     expect(bank.rows[0]?.action).toBe("opening_bank");
+  });
+
+  it("W-06: con dos cargos el banco solo marca el que se paga", () => {
+    const result = resolveChargeNotice({
+      arrears: arrears([
+        invoice({
+          id: "oct",
+          periodKey: "2026-10",
+          collection: { ...COLLECTION_NONE, state: "authentication" },
+        }),
+        invoice({
+          id: "nov",
+          periodKey: "2026-11",
+          collection: { ...COLLECTION_NONE, state: "authentication" },
+        }),
+      ]),
+      canUpdate: true,
+      overlay: { bankOpen: true, bankInvoiceId: "nov" },
+    });
+    expect(result.banner?.invoiceId).toBe("nov");
+    expect(result.banner?.title).toMatch(/^Noviembre 2026:/);
+    expect(result.rows.find((row) => row.invoiceId === "nov")?.action).toBe(
+      "opening_bank",
+    );
+    expect(result.rows.find((row) => row.invoiceId === "oct")?.action).toBe(
+      "confirm",
+    );
+  });
+
+  it("W-12: sin card_rail oculta tarjeta y acciones", () => {
+    const result = resolveChargeNotice({
+      arrears: arrears([invoice({})], null),
+      canUpdate: true,
+    });
+    expect(result.howYouPay.hideCard).toBe(true);
+    expect(result.howYouPay.hideActions).toBe(true);
+    expect(result.rows[0]?.action).toBe("none");
+    expect(result.transferFooter).toBe(false);
+  });
+
+  it("W-14: la nota de rechazo solo sale si la tarjeta visible coincide", () => {
+    const retry = invoice({
+      collection: {
+        ...COLLECTION_NONE,
+        state: "retry",
+        attemptedAt: "2026-12-01T18:00:00.000Z",
+        card: {
+          brand: "visa",
+          last4: "4242",
+          expMonth: 12,
+          expYear: 2030,
+          expired: false,
+        },
+      },
+    });
+    const same = resolveChargeNotice({
+      arrears: arrears([retry]),
+      canUpdate: true,
+      currentCard: { brand: "visa", last4: "4242" },
+    });
+    expect(same.howYouPay.cardNote).toMatch(/rechazada el/);
+
+    const changed = resolveChargeNotice({
+      arrears: arrears([retry]),
+      canUpdate: true,
+      currentCard: { brand: "visa", last4: "4444" },
+    });
+    expect(changed.howYouPay.cardNote).toBeNull();
   });
 });

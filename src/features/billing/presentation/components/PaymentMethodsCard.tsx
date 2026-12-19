@@ -331,7 +331,12 @@ export function PaymentMethodsCard({
   const handleSetDefault = async (pm: BillingPaymentMethod) => {
     try {
       await setDefault.mutateAsync(pm.id);
-      toastSuccess(copy.defaultSuccess);
+      if (onCardSaved) {
+        setManageOpen(false);
+        await onCardSaved();
+      } else {
+        toastSuccess(copy.defaultSuccess);
+      }
     } catch (error) {
       if (isSaasStripeNotConfiguredError(error)) {
         markGatewayDown();
@@ -367,6 +372,24 @@ export function PaymentMethodsCard({
       : null;
   const surfaceCard =
     methods.find((pm) => pm.isDefault) ?? methods[0] ?? null;
+  const showCardSection =
+    !hideCard &&
+    (gatewayUnavailable ||
+      methodsQuery.isLoading ||
+      Boolean(listError) ||
+      methods.length === 0 ||
+      Boolean(surfaceCard));
+  const showManage = showSurfaceManage && !gatewayUnavailable;
+  const showReadOnly = !canUpdate && !hideCard;
+  const showBody = showCardSection || showManage || showReadOnly;
+  const expiredNote = Boolean(cardNote?.startsWith("Venció"));
+  const expiry = surfaceCard ? formatExpiry(surfaceCard) : null;
+  const expiryLine =
+    expiry && cardNote && !expiredNote
+      ? `${expiry} · ${cardNote}`
+      : expiredNote
+        ? cardNote
+        : (cardNote ?? expiry);
 
   const closeManage = (open: boolean) => {
     setManageOpen(open);
@@ -387,7 +410,8 @@ export function PaymentMethodsCard({
           </CardTitle>
           <CardDescription>{description ?? copy.description}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        {showBody ? (
+          <CardContent className="space-y-4">
           {hideCard ? null : gatewayUnavailable ? (
             <AlertWithIcon variant="destructive">
               {copy.gatewayUnavailable}
@@ -410,36 +434,42 @@ export function PaymentMethodsCard({
                       <Badge variant="secondary">{copy.defaultBadge}</Badge>
                     ) : null}
                   </div>
-                  {cardNote ? (
-                    <p className="text-xs text-muted-foreground">{cardNote}</p>
-                  ) : formatExpiry(surfaceCard) ? (
-                    <p className="whitespace-nowrap text-xs text-muted-foreground">
-                      {formatExpiry(surfaceCard)}
+                  {expiryLine ? (
+                    <p
+                      className={
+                        expiredNote
+                          ? "whitespace-nowrap text-xs font-semibold text-warning-soft-foreground"
+                          : "whitespace-nowrap text-xs text-muted-foreground"
+                      }
+                    >
+                      {expiryLine}
                     </p>
                   ) : null}
                 </div>
               </div>
-              {saveHint ? (
+              {saveHint && canUpdate ? (
                 <p className="text-sm text-muted-foreground">{saveHint}</p>
               ) : null}
             </>
           ) : null}
 
-          {showSurfaceManage && !gatewayUnavailable ? (
+          {showManage ? (
             <Button
               type="button"
               size="sm"
               variant="outline"
+              className="min-h-11 sm:min-h-8"
               onClick={() => setManageOpen(true)}
             >
               {copy.manageCards}
             </Button>
           ) : null}
 
-          {!canUpdate ? (
+          {showReadOnly ? (
             <p className="text-xs text-muted-foreground">{copy.readOnlyHint}</p>
           ) : null}
-        </CardContent>
+          </CardContent>
+        ) : null}
       </Card>
 
       {hideCard ? null : (
@@ -510,6 +540,7 @@ export function PaymentMethodsCard({
                   onSuccess={() => {
                     setSetupClientSecret(null);
                     setSetupIntentId(null);
+                    setManageOpen(false);
                     void onCardSaved?.();
                   }}
                   onGatewayUnavailable={markGatewayDown}

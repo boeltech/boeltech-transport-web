@@ -20,7 +20,10 @@ export function getStripePromise(): Promise<Stripe | null> {
     return Promise.resolve(null);
   }
   if (!stripePromise) {
-    stripePromise = loadStripe(config.stripe.publishableKey);
+    stripePromise = loadStripe(config.stripe.publishableKey).catch(() => {
+      stripePromise = null;
+      return null;
+    });
   }
   return stripePromise;
 }

@@ -24,6 +24,8 @@ const SENSITIVE_QUERY_PARAMS = new Set([
   "access_token",
   "refresh_token",
   "password",
+  "payment_intent_client_secret",
+  "setup_intent_client_secret",
 ]);
 
 function scrubObject(obj: Record<string, unknown>): Record<string, unknown> {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Download } from "lucide-react";
 import { useToast } from "@shared/hooks";
+import { isApiError } from "@shared/api/interceptors/error-handler";
 import {
   isSaasStripeNotConfiguredError,
   isStripePublishableConfigured,
@@ -14,6 +15,7 @@ import {
   usePlatformTenantPaymentMethods,
   usePlatformTenantSaasInvoices,
 } from "../../application/hooks/usePlatformSaasAr";
+import { useSendSaasChargeNotice } from "../../application/hooks/usePlatformCollections";
 import { platformApi } from "../../infrastructure/platformApi";
 import { platformCopy } from "../copy/platformCopy";
 import { formatBillingPeriodKey } from "../utils/platformBillingFormatters";
@@ -47,10 +49,12 @@ import { OpsButton } from "./ui/OpsButton";
 import { OpsInput } from "./ui/OpsInput";
 import { OpsAlert } from "./ui/OpsAlert";
 import {
+  chargeNoticeSentToast,
   collectionCell,
   formatCollectionsCents,
   formatCollectionsNoticeAt,
   formatCollectionsNoticeDay,
+  noticeWaitActive,
   opsCollectionsCopy,
 } from "./opsCollectionsCopy";
 import { failureReasonLabel, isReservedCardFailure } from "./opsTodayCopy";
@@ -76,7 +80,18 @@ function invoiceHidesStripeCharge(invoice: PlatformSaasInvoice): boolean {
   return (
     state === "authentication" ||
     state === "confirming" ||
+    state === "new_card" ||
     invoice.collection?.cardRailEnabled === false
+  );
+}
+
+function invoiceHasCollectionNotes(invoice: PlatformSaasInvoice): boolean {
+  const collection = invoice.collection;
+  const reversals = invoice.reversals ?? [];
+  const state = collection?.state;
+  const showStateNote = Boolean(state && state !== "none");
+  return (
+    showStateNote || reversals.length > 0 || Boolean(collection?.lastNoticeAt)
   );
 }
 
@@ -85,7 +100,7 @@ function InvoiceCollectionNotes({ invoice }: { invoice: PlatformSaasInvoice }) {
   const reversals = invoice.reversals ?? [];
   const state = collection?.state;
   const showStateNote = Boolean(state && state !== "none");
-  if (!showStateNote && reversals.length === 0 && !collection?.lastNoticeAt) return null;
+  if (!invoiceHasCollectionNotes(invoice)) return null;
   const how =
     invoice.status === "open" && collection && showStateNote
       ? collectionCell({
@@ -119,7 +134,19 @@ function InvoiceCollectionNotes({ invoice }: { invoice: PlatformSaasInvoice }) {
           {reversal.kind === "refund" ? "Devolución" : "Contracargo"} · {formatCollectionsCents(reversal.amountCents)} ·{" "}
           {formatCollectionsNoticeDay(reversal.at)}
           {reversal.reason ? ` · ${failureReasonLabel(reversal.reason, reversal.reason)}` : ""}
-          {` · ${reversal.status === "open" ? "abierto" : reversal.status === "won" ? "ganado" : reversal.status === "lost" ? "perdido" : "hecho"}`}
+          {` · ${
+            reversal.kind === "refund"
+              ? reversal.status === "open"
+                ? "en trámite"
+                : "hecho"
+              : reversal.status === "open"
+                ? "abierto"
+                : reversal.status === "won"
+                  ? "ganado"
+                  : reversal.status === "lost"
+                    ? "perdido"
+                    : "hecho"
+          }`}
           {reversal.evidenceDueAt ? ` · evidencia antes del ${formatCollectionsNoticeDay(reversal.evidenceDueAt)}` : ""}
         </p>
       ))}
@@ -213,6 +240,8 @@ export function OpsTenantSaasArPanel({
     null,
   );
   const [issuingDraftId, setIssuingDraftId] = useState<string | null>(null);
+  const [noticingId, setNoticingId] = useState<string | null>(null);
+  const sendNotice = useSendSaasChargeNotice();
 
   const issueDraftMutation = useIssueSaasInvoiceDraft({
     onSuccess: () => {
@@ -253,6 +282,46 @@ export function OpsTenantSaasArPanel({
       tenantId: invoice.tenantId,
       invoiceId: invoice.id,
     });
+  };
+
+  const handleRequestNewCard = async (invoice: PlatformSaasInvoice) => {
+    setNoticingId(invoice.id);
+    try {
+      const result = await sendNotice.mutateAsync({
+        tenantId: invoice.tenantId,
+        invoiceId: invoice.id,
+      });
+      toast({
+        title: chargeNoticeSentToast(result),
+        variant: "success",
+      });
+    } catch (error) {
+      const code = isApiError(error) ? error.code : undefined;
+      if (code === "SAAS_CHARGE_NOTICE_NOT_NEEDED") {
+        toast({ title: opsCollectionsCopy.notice.notNeeded, variant: "error" });
+      } else if (code === "SAAS_CHARGE_NOTICE_NO_RECIPIENTS") {
+        toast({ title: opsCollectionsCopy.notice.noRecipients, variant: "error" });
+      } else if (code === "SAAS_CHARGE_NOTICE_RATE_LIMIT") {
+        toast({
+          title:
+            isApiError(error) &&
+            (typeof error.details?.next_allowed_at === "string" ||
+              typeof error.details?.manual_notice_next_allowed_at === "string")
+              ? opsCollectionsCopy.notice.wait(
+                  String(
+                    error.details.next_allowed_at ??
+                      error.details.manual_notice_next_allowed_at,
+                  ),
+                )
+              : opsCollectionsCopy.notice.failed,
+          variant: "error",
+        });
+      } else {
+        toast({ title: opsCollectionsCopy.notice.failed, variant: "error" });
+      }
+    } finally {
+      setNoticingId(null);
+    }
   };
 
   const handleExportClose = async () => {
@@ -426,6 +495,19 @@ export function OpsTenantSaasArPanel({
                   hasDefaultPaymentMethod &&
                   invoice.status === "open" &&
                   !invoiceHidesStripeCharge(invoice);
+                const showRequestNewCard =
+                  canMutate &&
+                  invoice.status === "open" &&
+                  invoice.collection?.state === "new_card";
+                const noticeWaiting = noticeWaitActive(
+                  invoice.collection?.manualNoticeNextAllowedAt,
+                );
+                const requestNewCardLabel =
+                  noticeWaiting && invoice.collection?.manualNoticeNextAllowedAt
+                    ? opsCollectionsCopy.notice.wait(
+                        invoice.collection.manualNoticeNextAllowedAt,
+                      )
+                    : opsCollectionsCopy.notice.request_new_card;
                 return (
                   <OpsMoneyTableRow
                     key={invoice.id}
@@ -464,8 +546,11 @@ export function OpsTenantSaasArPanel({
                         </span>
                       )}
                     </OpsMoneyTableCell>
-                    <OpsMoneyTableCell>
-                      {lastPaymentMethodLabel(invoice)}
+                    <OpsMoneyTableCell className="py-2">
+                      {lastPaymentMethodLabel(invoice) === "—" &&
+                      invoiceHasCollectionNotes(invoice)
+                        ? null
+                        : lastPaymentMethodLabel(invoice)}
                       <InvoiceCollectionNotes invoice={invoice} />
                     </OpsMoneyTableCell>
                     {canMutate ? (
@@ -482,7 +567,15 @@ export function OpsTenantSaasArPanel({
                         ) : invoice.status === "open" ? (
                           <OpsArRowActions
                             canChargeStripe={showCharge}
+                            canRequestNewCard={showRequestNewCard}
+                            requestNewCardLabel={requestNewCardLabel}
+                            requestNewCardDisabled={
+                              noticeWaiting || noticingId === invoice.id
+                            }
                             onCharge={() => setChargeInvoice(invoice)}
+                            onRequestNewCard={() =>
+                              void handleRequestNewCard(invoice)
+                            }
                             onMarkPaid={() => setPayInvoice(invoice)}
                             onVoid={() => setVoidInvoice(invoice)}
                           />

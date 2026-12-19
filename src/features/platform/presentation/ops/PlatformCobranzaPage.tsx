@@ -856,13 +856,13 @@ export function PlatformCobranzaPage() {
             </span>
           ) : null}
         </td>
-        <td>
+        <td className="ops-collections-how">
           <span className="ops-type-caption ops-text">{how.method}</span>
           <span className="block ops-type-caption" style={{ color: TONE_COLOR[how.tone] }}>
             {how.note}
           </span>
         </td>
-        <td>
+        <td className="ops-collections-invoice">
           <button
             type="button"
             className="inline-flex items-center gap-1.5 ops-type-caption text-left hover:underline"
@@ -875,7 +875,7 @@ export function PlatformCobranzaPage() {
               className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
               style={{ background: TONE_COLOR[invoice.tone] }}
             />
-            {invoice.label}
+            <span className="whitespace-nowrap">{invoice.label}</span>
           </button>
           {invoice.note ? (
             <span className="block ops-type-caption ops-text-muted">{invoice.note}</span>
@@ -1243,8 +1243,8 @@ export function PlatformCobranzaPage() {
                   <th className="text-left">{copy.columns.folio}</th>
                   <th className="text-right">{copy.columns.amount}</th>
                   <th className="text-left">{copy.columns.due}</th>
-                  <th className="text-left">{copy.columns.how}</th>
-                  <th className="text-left">{copy.columns.invoice}</th>
+                  <th className="text-left ops-collections-how">{copy.columns.how}</th>
+                  <th className="text-left ops-collections-invoice">{copy.columns.invoice}</th>
                   <th style={{ width: 210 }}>
                     <span className="sr-only">{copy.columns.action}</span>
                   </th>

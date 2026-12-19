@@ -50,7 +50,7 @@ describe("BillingArrearsCard", () => {
     expect(
       screen.getByText(formatBillingPeriodKeyLong("2026-07")),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Vence el/)).toBeInTheDocument();
+    expect(screen.getByText("Vence el")).toBeInTheDocument();
     expect(screen.getByText(/Por pagar/)).toBeInTheDocument();
     expect(screen.queryByText(/Al corriente/)).not.toBeInTheDocument();
   });
@@ -67,7 +67,7 @@ describe("BillingArrearsCard", () => {
       />,
     );
 
-    expect(screen.getByText(/Venció el/)).toBeInTheDocument();
+    expect(screen.getByText("Venció el")).toBeInTheDocument();
     expect(screen.getByText(/3 días de atraso/)).toBeInTheDocument();
     expect(screen.queryByText(/Por pagar/)).not.toBeInTheDocument();
   });
@@ -224,5 +224,55 @@ describe("BillingArrearsCard", () => {
       screen.getByRole("button", { name: billingCopy.arrears.changeCard }),
     );
     expect(onChangeCard).toHaveBeenCalled();
+  });
+
+  it("P1-2: el riel ámbar marca el único cargo", () => {
+    const { container } = render(
+      <BillingArrearsCard
+        canUpdate
+        onConfirmInvoice={vi.fn()}
+        data={{
+          ...ARREARS,
+          invoices: [
+            {
+              ...ARREARS.invoices[0],
+              collection: { ...COLLECTION_NONE, state: "authentication" },
+            },
+          ],
+        }}
+      />,
+    );
+
+    const rail = container.querySelector('[data-rail="true"]');
+    expect(rail).not.toBeNull();
+    expect(rail?.className).toMatch(/inset_3px_0_0_var\(--warning\)/);
+  });
+
+  it("P1-3 y P1-4: el aviso distingue título y Confirmando pago no se parte", () => {
+    render(
+      <BillingArrearsCard
+        canUpdate
+        data={{
+          ...ARREARS,
+          invoices: [
+            {
+              ...ARREARS.invoices[0],
+              collection: { ...COLLECTION_NONE, state: "confirming" },
+            },
+          ],
+        }}
+      />,
+    );
+
+    const title = screen.getByText(billingCopy.arrears.notice.s4Title);
+    expect(title.className).toMatch(/font-semibold/);
+    expect(title.className).toMatch(/leading-5/);
+    const confirming = screen.getByText(billingCopy.arrears.confirmingPay);
+    expect(confirming.className).toMatch(/whitespace-nowrap/);
+    expect(confirming.className).toMatch(/font-semibold/);
+    expect(confirming.className).toMatch(/text-foreground/);
+    expect(screen.getByTestId("billing-charge-notice").className).not.toMatch(
+      /min-h-\[66px\]/,
+    );
   });
 });

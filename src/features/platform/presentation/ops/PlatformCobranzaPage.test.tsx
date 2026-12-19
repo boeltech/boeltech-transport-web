@@ -574,6 +574,45 @@ describe("opsCollectionsCopy", () => {
         }),
       ).note,
     ).toBe("devuelto $2,590.28 · 3 dic");
+    expect(
+      collectionCell(
+        row({
+          status: "paid",
+          paidAt: "2026-12-03T18:00:00.000Z",
+          lastPayment: { paidAt: "2026-12-03T18:00:00.000Z", method: "stripe" },
+          reversals: [
+            {
+              kind: "refund",
+              amountCents: 259028,
+              at: "2026-12-03T18:00:00.000Z",
+              closedAt: null,
+              status: "open",
+              duplicate: false,
+              reason: null,
+              evidenceDueAt: null,
+            },
+          ],
+        }),
+      ).note,
+    ).toBe("devolución en trámite $2,590.28 · 3 dic");
+    expect(
+      collectionCell(
+        row({
+          collection: {
+            mode: "manual",
+            hasPaymentMethod: false,
+            manualMethod: null,
+            lastAttempt: null,
+            state: "confirming",
+            cardRailEnabled: false,
+          },
+        }),
+      ),
+    ).toEqual({
+      method: "Automático · Stripe",
+      note: "sin respuesta de Stripe · consultando",
+      tone: "muted",
+    });
   });
 
   it("F-14: motivo exacto de SUB_NOT_ELIGIBLE según el estado de la suscripción", () => {

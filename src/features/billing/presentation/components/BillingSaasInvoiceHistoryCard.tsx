@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { History } from "lucide-react";
 import {
   formatSaasCfdiSeriesFolio,
@@ -26,12 +26,14 @@ import {
   TableHeader,
   TableRow,
 } from "@shared/ui/table";
+import { cn } from "@shared/lib/utils/cn";
 import { formatDate } from "@shared/utils/dateUtils";
 import type { BillingSaasInvoice } from "../../domain/entities";
 import { billingApi } from "../../infrastructure/billingApi";
+import { useBillingPlanNarrow } from "../hooks/useBillingPlanNarrow";
 import { billingCopy } from "../copy/billingCopy";
 import {
-  formatBillingPeriodKey,
+  formatBillingPeriodKeyLong,
   formatBillingPriceCents,
 } from "../utils/billingFormatters";
 
@@ -40,6 +42,10 @@ interface BillingSaasInvoiceHistoryCardProps {
   isLoading?: boolean;
   isError?: boolean;
 }
+
+const HEAD_CLASS =
+  "h-9 whitespace-nowrap bg-muted px-2 text-xs first:pl-2";
+const CELL_CLASS = "px-2 py-2.5 text-[13px] align-top first:pl-2";
 
 function paymentMethodLabel(invoice: BillingSaasInvoice): string {
   const copy = billingCopy.saasInvoiceHistory;
@@ -50,33 +56,127 @@ function paymentMethodLabel(invoice: BillingSaasInvoice): string {
   return copy.methods[method] ?? copy.methodUnknown;
 }
 
-function reversalLines(invoice: BillingSaasInvoice): string[] {
+interface ReversalLine {
+  text: string;
+  amount: string | null;
+  date: string | null;
+}
+
+function reversalLines(invoice: BillingSaasInvoice): ReversalLine[] {
   const copy = billingCopy.saasInvoiceHistory;
-  const lines: string[] = [];
+  const lines: ReversalLine[] = [];
   for (const reversal of invoice.reversals ?? []) {
     const amount = formatBillingPriceCents(reversal.amountCents);
     if (reversal.kind === "refund") {
-      if (reversal.coveredByCreditNote) continue;
+      if (reversal.status !== "open" && reversal.status !== "done") continue;
+      if (reversal.status === "done" && reversal.coveredByCreditNote) continue;
       const dateLabel = formatDate(reversal.at);
-      lines.push(
-        reversal.duplicate
+      if (reversal.status === "open") {
+        lines.push({
+          text: reversal.duplicate
+            ? copy.duplicateRefundOpen(amount, dateLabel)
+            : copy.refundOpen(amount, dateLabel),
+          amount,
+          date: dateLabel,
+        });
+        continue;
+      }
+      lines.push({
+        text: reversal.duplicate
           ? copy.duplicateRefunded(amount, dateLabel)
           : copy.refunded(amount, dateLabel),
-      );
+        amount,
+        date: dateLabel,
+      });
       continue;
     }
     if (reversal.status === "open") {
-      lines.push(copy.disputeOpen(formatDate(reversal.at)));
+      const dateLabel = formatDate(reversal.at);
+      lines.push({
+        text: copy.disputeOpen(dateLabel),
+        amount: null,
+        date: dateLabel,
+      });
       continue;
     }
     const closed = formatDate(reversal.closedAt ?? reversal.at);
     if (reversal.status === "won") {
-      lines.push(copy.disputeWon(closed));
+      lines.push({
+        text: copy.disputeWon(closed),
+        amount: null,
+        date: closed,
+      });
     } else if (reversal.status === "lost") {
-      lines.push(copy.disputeLost(amount, closed));
+      lines.push({
+        text: copy.disputeLost(amount, closed),
+        amount,
+        date: closed,
+      });
     }
   }
   return lines;
+}
+
+function ReversalText({
+  line,
+  nowrap,
+}: {
+  line: ReversalLine;
+  nowrap: boolean;
+}) {
+  if (nowrap) {
+    return (
+      <p className="whitespace-nowrap text-xs leading-4 text-muted-foreground">
+        {line.text}
+      </p>
+    );
+  }
+
+  const tokens = [line.amount, line.date].filter(
+    (token): token is string => Boolean(token),
+  );
+  if (tokens.length === 0) {
+    return (
+      <p className="text-xs leading-4 text-muted-foreground">{line.text}</p>
+    );
+  }
+
+  const parts: { value: string; nowrap: boolean }[] = [];
+  let rest = line.text;
+  while (rest.length > 0) {
+    let nextIndex = -1;
+    let nextToken = "";
+    for (const token of tokens) {
+      const index = rest.indexOf(token);
+      if (index >= 0 && (nextIndex < 0 || index < nextIndex)) {
+        nextIndex = index;
+        nextToken = token;
+      }
+    }
+    if (nextIndex < 0) {
+      parts.push({ value: rest, nowrap: false });
+      break;
+    }
+    if (nextIndex > 0) {
+      parts.push({ value: rest.slice(0, nextIndex), nowrap: false });
+    }
+    parts.push({ value: nextToken, nowrap: true });
+    rest = rest.slice(nextIndex + nextToken.length);
+  }
+
+  return (
+    <p className="text-xs leading-4 text-muted-foreground">
+      {parts.map((part, index) =>
+        part.nowrap ? (
+          <span key={`${part.value}-${index}`} className="whitespace-nowrap">
+            {part.value}
+          </span>
+        ) : (
+          <span key={`${part.value}-${index}`}>{part.value}</span>
+        ),
+      )}
+    </p>
+  );
 }
 
 function collectedAtLabel(invoice: BillingSaasInvoice): string {
@@ -85,7 +185,9 @@ function collectedAtLabel(invoice: BillingSaasInvoice): string {
 
 function invoiceStatusBadgeVariant(
   tone: ReturnType<typeof saasCfdiStatusTone>,
+  statusView?: string,
 ): "success" | "warning" | "destructive" | "neutral" | "info" {
+  if (statusView === "with_credit_note") return "info";
   switch (tone) {
     case "ok":
       return "success";
@@ -104,7 +206,7 @@ function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
   if (invoice.status === "void") {
     return (
       <div className="space-y-0.5">
-        <Badge tone="soft" variant="neutral">
+        <Badge tone="soft" variant="neutral" className="whitespace-nowrap">
           {copy.status.void}
         </Badge>
       </div>
@@ -133,7 +235,11 @@ function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
 
   return (
     <div className="space-y-0.5">
-      <Badge tone="soft" variant={invoiceStatusBadgeVariant(cell.tone)}>
+      <Badge
+        tone="soft"
+        variant={invoiceStatusBadgeVariant(cell.tone, statusView)}
+        className="whitespace-nowrap"
+      >
         {cell.label}
       </Badge>
       {showSeriesFolio ? (
@@ -203,12 +309,13 @@ function InvoiceDownloadActions({ invoice }: { invoice: BillingSaasInvoice }) {
   };
 
   return (
-    <div className="flex flex-wrap justify-end gap-1">
+    <div className="flex flex-nowrap justify-end gap-1">
       {canPdf ? (
         <Button
           type="button"
           size="sm"
           variant="ghost"
+          className="min-h-11 px-2 sm:min-h-8"
           disabled={busy !== null}
           onClick={() => void download("pdf")}
         >
@@ -220,6 +327,7 @@ function InvoiceDownloadActions({ invoice }: { invoice: BillingSaasInvoice }) {
           type="button"
           size="sm"
           variant="ghost"
+          className="min-h-11 px-2 sm:min-h-8"
           disabled={busy !== null}
           onClick={() => void download("xml")}
         >
@@ -230,26 +338,53 @@ function InvoiceDownloadActions({ invoice }: { invoice: BillingSaasInvoice }) {
   );
 }
 
+function HistoryPeriod({ invoice }: { invoice: BillingSaasInvoice }) {
+  return (
+    <div className="space-y-0.5">
+      <span className="whitespace-nowrap">
+        {formatBillingPeriodKeyLong(invoice.periodKey)}
+      </span>
+      {invoice.folio ? (
+        <p className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+          {invoice.folio}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function HistoryPayment({ invoice }: { invoice: BillingSaasInvoice }) {
+  return (
+    <div className="space-y-0.5">
+      <span className="whitespace-nowrap">{paymentMethodLabel(invoice)}</span>
+      <p className="whitespace-nowrap text-xs text-muted-foreground">
+        {collectedAtLabel(invoice)}
+      </p>
+    </div>
+  );
+}
+
 export function BillingSaasInvoiceHistoryCard({
   invoices,
   isLoading = false,
   isError = false,
 }: BillingSaasInvoiceHistoryCardProps) {
   const copy = billingCopy.saasInvoiceHistory;
+  const { ref: layoutRef, narrow } = useBillingPlanNarrow();
   const rows = invoices.filter(
     (invoice) => invoice.status === "paid" || invoice.status === "void",
   );
 
   return (
     <Card data-testid="billing-saas-invoice-history">
-      <CardHeader>
+      <CardHeader className="p-5">
         <CardTitle className="flex items-center gap-2 text-base">
           <History className="h-4 w-4" />
           {copy.title}
         </CardTitle>
         <CardDescription>{copy.description}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 p-5 pt-0">
         {isLoading ? (
           <p className="text-sm text-muted-foreground">{copy.loading}</p>
         ) : isError ? (
@@ -262,64 +397,123 @@ export function BillingSaasInvoiceHistoryCard({
             size="sm"
           />
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{copy.columns.period}</TableHead>
-                  <TableHead className="text-right">{copy.columns.amount}</TableHead>
-                  <TableHead>{copy.columns.payment}</TableHead>
-                  <TableHead>{copy.columns.invoice}</TableHead>
-                  <TableHead className="w-[150px]" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((invoice) => (
-                  <TableRow key={invoice.id}>
-                    <TableCell>
-                      <div className="space-y-0.5">
-                        <span>{formatBillingPeriodKey(invoice.periodKey)}</span>
-                        {invoice.folio ? (
-                          <p className="font-mono text-xs text-muted-foreground">
-                            <span className="font-sans font-medium text-foreground/80">
-                              {copy.chargeFolioLabel}:{" "}
-                            </span>
-                            {invoice.folio}
-                          </p>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatBillingPriceCents(invoice.totalCents)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="space-y-0.5">
-                        <span className="whitespace-nowrap">
-                          {paymentMethodLabel(invoice)}
-                        </span>
-                        <p className="whitespace-nowrap text-xs text-muted-foreground">
-                          {collectedAtLabel(invoice)}
-                        </p>
-                        {reversalLines(invoice).map((line) => (
-                          <p
-                            key={line}
-                            className="text-xs text-muted-foreground"
+          <div ref={layoutRef} className="@container">
+            {narrow ? null : (
+            <div>
+              <Table density="compact" className="table-fixed">
+                <colgroup>
+                  <col className="w-[124px]" />
+                  <col className="w-[94px]" />
+                  <col className="w-[114px]" />
+                  <col className="w-[146px]" />
+                  <col className="w-[140px]" />
+                </colgroup>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className={HEAD_CLASS}>
+                      {copy.columns.period}
+                    </TableHead>
+                    <TableHead className={cn(HEAD_CLASS, "text-right")}>
+                      {copy.columns.amount}
+                    </TableHead>
+                    <TableHead className={HEAD_CLASS}>
+                      {copy.columns.payment}
+                    </TableHead>
+                    <TableHead className={HEAD_CLASS}>
+                      {copy.columns.invoice}
+                    </TableHead>
+                    <TableHead className={cn(HEAD_CLASS, "w-[140px]")} />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((invoice) => {
+                    const lines = reversalLines(invoice);
+                    return (
+                      <Fragment key={invoice.id}>
+                        <TableRow
+                          className={cn(lines.length > 0 && "border-b-0")}
+                        >
+                          <TableCell className={CELL_CLASS}>
+                            <HistoryPeriod invoice={invoice} />
+                          </TableCell>
+                          <TableCell
+                            className={cn(
+                              CELL_CLASS,
+                              "whitespace-nowrap text-right tabular-nums",
+                            )}
                           >
-                            {line}
-                          </p>
+                            {formatBillingPriceCents(invoice.totalCents)}
+                          </TableCell>
+                          <TableCell className={CELL_CLASS}>
+                            <HistoryPayment invoice={invoice} />
+                          </TableCell>
+                          <TableCell className={CELL_CLASS}>
+                            <InvoiceFacturaCell invoice={invoice} />
+                          </TableCell>
+                          <TableCell className={cn(CELL_CLASS, "text-right")}>
+                            <InvoiceDownloadActions invoice={invoice} />
+                          </TableCell>
+                        </TableRow>
+                        {lines.length > 0 ? (
+                          <TableRow data-testid="billing-history-reversal">
+                            <TableCell className={CELL_CLASS} />
+                            <TableCell className={CELL_CLASS} />
+                            <TableCell
+                              colSpan={3}
+                              className="px-2 pt-1 pb-3 text-xs leading-4 text-muted-foreground"
+                            >
+                              {lines.map((line) => (
+                                <ReversalText
+                                  key={line.text}
+                                  line={line}
+                                  nowrap
+                                />
+                              ))}
+                            </TableCell>
+                          </TableRow>
+                        ) : null}
+                      </Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+            )}
+
+            {narrow ? (
+            <div className="space-y-3">
+              {rows.map((invoice) => {
+                const lines = reversalLines(invoice);
+                return (
+                  <div
+                    key={invoice.id}
+                    className="space-y-2 rounded-md border border-border px-3 py-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <HistoryPeriod invoice={invoice} />
+                      <p className="whitespace-nowrap text-[13px] tabular-nums">
+                        {formatBillingPriceCents(invoice.totalCents)}
+                      </p>
+                    </div>
+                    <HistoryPayment invoice={invoice} />
+                    <InvoiceFacturaCell invoice={invoice} />
+                    {lines.length > 0 ? (
+                      <div data-testid="billing-history-reversal">
+                        {lines.map((line) => (
+                          <ReversalText
+                            key={line.text}
+                            line={line}
+                            nowrap={false}
+                          />
                         ))}
                       </div>
-                    </TableCell>
-                    <TableCell>
-                      <InvoiceFacturaCell invoice={invoice} />
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <InvoiceDownloadActions invoice={invoice} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                    ) : null}
+                    <InvoiceDownloadActions invoice={invoice} />
+                  </div>
+                );
+              })}
+            </div>
+            ) : null}
           </div>
         )}
         <p className="text-xs text-muted-foreground">{copy.footer}</p>

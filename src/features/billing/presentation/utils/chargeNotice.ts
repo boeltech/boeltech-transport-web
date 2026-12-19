@@ -38,9 +38,13 @@ export type ChargeGraceMode = "full" | "short" | "none";
 
 export interface ChargeNoticeOverlay {
   bankOpen?: boolean;
+  /** Cargo cuyo banco está abierto. Solo esa fila es `bank`. */
+  bankInvoiceId?: string | null;
   /** 4b / 4c locales tras payment-sync si el cargo sigue en authentication. */
   localAuth?: { invoiceId: string; kind: "abandon" | "auth_failed" } | null;
-  /** Red caída: tratar el cargo en curso como S4. */
+  /** Espera local (red, 409, 5xx, cobro tras guardar tarjeta, banco aprobado): S4. */
+  waitInvoiceIds?: readonly string[] | null;
+  /** Compat: un solo cargo en espera. */
   networkWaitInvoiceId?: string | null;
 }
 
@@ -48,13 +52,15 @@ export interface ChargeNoticeInput {
   arrears: BillingArrears;
   canUpdate: boolean;
   overlay?: ChargeNoticeOverlay;
+  /** Tarjeta visible en «Cómo pagas». La nota de rechazo solo aplica si coincide. */
+  currentCard?: { brand?: string | null; last4?: string | null } | null;
 }
 
 export interface ChargeNoticeBanner {
   kind: ChargeNoticeKind;
   title: string;
   body: string;
-  icon: "alert" | "clock";
+  icon: "alert" | "clock" | "card";
   invoiceId: string | null;
 }
 
@@ -96,11 +102,17 @@ const NOTICE_PRIORITY: Record<string, number> = {
   s4: 6,
 };
 
+function waitIdsOf(overlay?: ChargeNoticeOverlay): readonly string[] {
+  if (overlay?.waitInvoiceIds?.length) return overlay.waitInvoiceIds;
+  if (overlay?.networkWaitInvoiceId) return [overlay.networkWaitInvoiceId];
+  return [];
+}
+
 function collectionOf(
   invoice: BillingArrearsInvoice,
   overlay?: ChargeNoticeOverlay,
 ): BillingCollection | null {
-  if (overlay?.networkWaitInvoiceId === invoice.id) {
+  if (waitIdsOf(overlay).includes(invoice.id)) {
     return {
       state: "confirming",
       attemptedAt: invoice.collection?.attemptedAt ?? null,
@@ -131,10 +143,14 @@ function invoiceKind(
   outOfCardRail: boolean,
   overlay?: ChargeNoticeOverlay,
 ): ChargeNoticeKind {
-  if (outOfCardRail) return "s5";
-  if (overlay?.bankOpen) return "bank";
   const collection = collectionOf(invoice, overlay);
   const state = collection?.state ?? "none";
+  /** F5: confirming va antes que la lista. Fuera de lista con cobro vivo no pide transferir. */
+  if (state === "confirming") {
+    return collection?.delayed ? "s4b" : "s4";
+  }
+  if (outOfCardRail) return "s5";
+  if (overlay?.bankOpen && overlay.bankInvoiceId === invoice.id) return "bank";
   if (state === "authentication") {
     if (overlay?.localAuth?.invoiceId === invoice.id) {
       return overlay.localAuth.kind;
@@ -145,9 +161,6 @@ function invoiceKind(
   if (state === "new_card") return "s2";
   if (state === "retry") {
     return collection?.attemptsExhausted ? "s1b" : "s1";
-  }
-  if (state === "confirming") {
-    return collection?.delayed ? "s4b" : "s4";
   }
   return "none";
 }
@@ -203,7 +216,7 @@ function bannerCopy(
 
   let title = "";
   let body = "";
-  let icon: "alert" | "clock" = "alert";
+  let icon: "alert" | "clock" | "card" = "alert";
 
   switch (kind) {
     case "s1":
@@ -240,6 +253,7 @@ function bannerCopy(
     case "bank":
       title = copy.bankTitle;
       body = copy.bankBody;
+      icon = "card";
       break;
     case "abandon":
       title = copy.abandonTitle;
@@ -275,9 +289,9 @@ function rowAction(
   hasSavedCard: boolean,
   cardRailEnabled: boolean,
 ): ChargeRowAction {
+  if (kind === "s4" || kind === "s4b") return "confirming";
   if (!canUpdate || !cardRailEnabled) return "none";
   if (kind === "bank") return "opening_bank";
-  if (kind === "s4" || kind === "s4b") return "confirming";
   if (kind === "s2") return "change_card";
   if (kind === "s3" || kind === "abandon" || kind === "auth_failed") {
     return "confirm";
@@ -307,13 +321,28 @@ function actionLabel(action: ChargeRowAction): string | null {
   }
 }
 
+function cardsMatch(
+  current: ChargeNoticeInput["currentCard"],
+  attempted: BillingCollectionCard | null | undefined,
+): boolean {
+  if (!current) return true;
+  const currentLast4 = current.last4?.trim() ?? "";
+  const attemptedLast4 = attempted?.last4?.trim() ?? "";
+  if (!currentLast4 || !attemptedLast4) return false;
+  const currentBrand = (current.brand ?? "").trim().toLowerCase();
+  const attemptedBrand = (attempted?.brand ?? "").trim().toLowerCase();
+  return currentBrand === attemptedBrand && currentLast4 === attemptedLast4;
+}
+
 function howYouPayFor(
   kind: ChargeNoticeKind,
   cardRail: BillingArrears["cardRail"],
   invoice: BillingArrearsInvoice | null,
+  currentCard?: ChargeNoticeInput["currentCard"],
 ): ChargeHowYouPay {
   const pm = billingCopy.paymentMethods;
-  if (cardRail && !cardRail.enabled) {
+  const wait = isWaitKind(kind);
+  if (!wait && cardRail && !cardRail.enabled) {
     return {
       description: cardRail.hasSavedCard
         ? pm.descriptionTransferSaved
@@ -324,8 +353,16 @@ function howYouPayFor(
       saveHint: null,
     };
   }
-
-  const wait = isWaitKind(kind);
+  /** W-12: sin riel conocido no hay tarjeta ni acciones. No es S5. */
+  if (!wait && !cardRail?.enabled) {
+    return {
+      description: pm.description,
+      hideCard: true,
+      hideActions: true,
+      cardNote: null,
+      saveHint: null,
+    };
+  }
   const collection = invoice?.collection;
   let cardNote: string | null = null;
   if (kind === "s2" && collection?.card?.expired) {
@@ -334,7 +371,8 @@ function howYouPayFor(
     cardNote = pm.expiredOn(`${month}/${year}`);
   } else if (
     (kind === "s1" || kind === "s1b" || kind === "s2") &&
-    collection?.attemptedAt
+    collection?.attemptedAt &&
+    cardsMatch(currentCard, collection.card)
   ) {
     cardNote = pm.rejectedOn(formatDayMonth(collection.attemptedAt));
   }
@@ -383,7 +421,7 @@ export function resolveChargeNotice(
   const rows: ChargeRowView[] = invoices.map((invoice) => {
     const kind = invoiceKind(invoice, outOfCardRail, overlay);
     const action = rowAction(
-      overlay?.bankOpen ? "bank" : kind,
+      kind,
       input.canUpdate,
       Boolean(cardRail?.hasSavedCard),
       cardActionsOn,
@@ -399,21 +437,21 @@ export function resolveChargeNotice(
         kind !== "none" &&
         kind !== "s5" &&
         kind !== "s5b",
-      omitDueStatus: isWaitKind(kind) || overlay?.bankOpen === true,
+      omitDueStatus: isWaitKind(kind),
       actionLabel: actionLabel(action),
     };
   });
 
   let grace: ChargeGraceMode = "full";
-  if (overlay?.bankOpen) grace = "none";
+  if (primaryKind === "bank") grace = "none";
   else if (waitVisible) grace = "short";
 
   return {
     banner,
     rows,
     grace,
-    howYouPay: howYouPayFor(primaryKind, cardRail, primary),
-    transferFooter: outOfCardRail,
+    howYouPay: howYouPayFor(primaryKind, cardRail, primary, input.currentCard),
+    transferFooter: outOfCardRail && !waitVisible,
     primaryInvoiceId: primary?.id ?? null,
   };
 }

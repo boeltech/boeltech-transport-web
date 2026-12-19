@@ -475,6 +475,8 @@ export const billingCopy = {
     paySuccess: "Cargo de suscripción registrado",
     payRequiresAction: "Confirma la autenticación de tu tarjeta para completar el cargo.",
     payFailed: "No se pudo completar el cargo de suscripción.",
+    payCardRailOff:
+      "El pago con tarjeta no está disponible para esta cuenta. Paga por transferencia.",
     payNeedsCard:
       "Guarda un método de pago abajo para pagar el cargo de suscripción desde aquí.",
     autoChargeFailed: "No se pudo cobrar la tarjeta",
@@ -562,8 +564,12 @@ export const billingCopy = {
     cardLast4: (last4: string) => `Tarjeta •• ${last4}`,
     refunded: (amount: string, dateLabel: string) =>
       `Devuelto: ${amount} · ${dateLabel}`,
+    refundOpen: (amount: string, dateLabel: string) =>
+      `Devolución en trámite: ${amount} · ${dateLabel}`,
     duplicateRefunded: (amount: string, dateLabel: string) =>
       `Cobro repetido devuelto: ${amount} · ${dateLabel}`,
+    duplicateRefundOpen: (amount: string, dateLabel: string) =>
+      `Cobro repetido en trámite: ${amount} · ${dateLabel}`,
     disputeOpen: (dateLabel: string) =>
       `En aclaración con tu banco desde el ${dateLabel}`,
     disputeWon: (dateLabel: string) => `Aclaración cerrada · ${dateLabel}`,
@@ -625,6 +631,7 @@ export const billingCopy = {
     saving: "Guardando…",
     cancel: "Cancelar",
     setupSuccess: "Método de pago guardado para la suscripción",
+    cardSaved: "Tarjeta guardada",
     setupError: "No se pudo guardar la tarjeta. Revisa los datos e inténtalo de nuevo.",
     elementsHint:
       "Los datos de la tarjeta los procesa Stripe; no se almacenan en Boeltech.",

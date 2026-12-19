@@ -20,6 +20,7 @@ import { usePlatformAccount } from "../../application/hooks/usePlatformAccounts"
 import {
   formatCollectionsCents,
   formatPeriodLong,
+  opsCollectionsCopy,
   opsRegisterPaymentCopy as copy,
 } from "./opsCollectionsCopy";
 import {
@@ -125,6 +126,9 @@ function RegisterPaymentSheetSession({
 
   const selected = selectedOverride ?? defaultPaymentSelection(rows, invoiceIds, tenantId);
   const selectedRows = rows.filter((r) => selected.has(r.id));
+  const confirmingSelected = selectedRows.some(
+    (row) => row.collection?.state === "confirming",
+  );
   const totalCents = selectedRows.reduce((s, r) => s + dueOf(r), 0);
   const creditCount = selectedRows.filter(
     (r) => r.cfdi?.statusView === "credit_open" || r.cfdi?.statusView === "invoiced_credit",
@@ -272,6 +276,14 @@ function RegisterPaymentSheetSession({
   } else {
     body = (
       <form id={formId} onSubmit={onSubmit} noValidate className="ops-pay-form" data-testid="ops-register-payment-form">
+        {confirmingSelected ? (
+          <OpsAlert
+            tone="warn"
+            title={opsCollectionsCopy.notice.confirmingRegister}
+            data-testid="ops-pay-confirming"
+          />
+        ) : null}
+
         <fieldset className="ops-pay-fieldset">
           <legend className="ops-label ops-pay-legend">{copy.invoicesLegend}</legend>
           {rows.map((r) => {

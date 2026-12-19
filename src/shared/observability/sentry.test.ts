@@ -50,6 +50,24 @@ describe("scrubSentryEvent (web)", () => {
     expect(JSON.stringify(scrubbed)).not.toContain("secret-activate-token");
   });
 
+  it("filters Stripe client secrets on request.url", () => {
+    const event = {
+      request: {
+        url: "/settings/subscription?payment_intent=pi_1&payment_intent_client_secret=pi_secret&setup_intent_client_secret=seti_secret",
+      },
+    } as unknown as ErrorEvent;
+
+    const scrubbed = scrubSentryEvent(event);
+    expect(scrubbed?.request?.url).toContain(
+      "payment_intent_client_secret=%5BFiltered%5D",
+    );
+    expect(scrubbed?.request?.url).toContain(
+      "setup_intent_client_secret=%5BFiltered%5D",
+    );
+    expect(JSON.stringify(scrubbed)).not.toContain("pi_secret");
+    expect(JSON.stringify(scrubbed)).not.toContain("seti_secret");
+  });
+
   it("filters token field in request data and breadcrumb url query", () => {
     const event = {
       request: {

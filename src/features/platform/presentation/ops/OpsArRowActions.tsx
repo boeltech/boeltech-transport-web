@@ -4,9 +4,13 @@ import { OpsButton } from "./ui/OpsButton";
 interface OpsArRowActionsProps {
   isDraft?: boolean;
   canChargeStripe?: boolean;
+  canRequestNewCard?: boolean;
+  requestNewCardLabel?: string;
+  requestNewCardDisabled?: boolean;
   onIssueDraft?: () => void;
   issueDraftPending?: boolean;
   onCharge?: () => void;
+  onRequestNewCard?: () => void;
   onMarkPaid?: () => void;
   onVoid?: () => void;
 }
@@ -15,9 +19,13 @@ interface OpsArRowActionsProps {
 export function OpsArRowActions({
   isDraft = false,
   canChargeStripe = false,
+  canRequestNewCard = false,
+  requestNewCardLabel,
+  requestNewCardDisabled = false,
   onIssueDraft,
   issueDraftPending = false,
   onCharge,
+  onRequestNewCard,
   onMarkPaid,
   onVoid,
 }: OpsArRowActionsProps) {
@@ -42,6 +50,16 @@ export function OpsArRowActions({
       {canChargeStripe && onCharge ? (
         <OpsButton size="sm" variant="ghost" onClick={onCharge}>
           {copy.chargeStripe}
+        </OpsButton>
+      ) : null}
+      {canRequestNewCard && onRequestNewCard ? (
+        <OpsButton
+          size="sm"
+          variant="outline"
+          disabled={requestNewCardDisabled}
+          onClick={onRequestNewCard}
+        >
+          {requestNewCardLabel}
         </OpsButton>
       ) : null}
       {onMarkPaid ? (

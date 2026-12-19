@@ -11,7 +11,10 @@ import {
   parseAmountToCents,
   todayMexicoCity,
 } from "./registerPaymentForm";
-import { opsRegisterPaymentCopy as copy } from "./opsCollectionsCopy";
+import {
+  opsCollectionsCopy,
+  opsRegisterPaymentCopy as copy,
+} from "./opsCollectionsCopy";
 
 const mocks = vi.hoisted(() => ({
   invoices: vi.fn(),
@@ -231,6 +234,24 @@ describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
     renderSheet({ invoiceIds: ["inv-a"] });
     expect(screen.queryByTestId("ops-pay-reactivate")).toBeNull();
     expect(screen.getByTestId("ops-pay-consequence")).toHaveTextContent("se suspendió por otro motivo");
+  });
+
+  it("D4: con un cobro confirming seleccionado advierte el cobro sin confirmar", () => {
+    setData([
+      inv({
+        collection: {
+          mode: "auto_stripe",
+          hasPaymentMethod: true,
+          manualMethod: null,
+          lastAttempt: null,
+          state: "confirming",
+        },
+      }),
+    ]);
+    renderSheet({ invoiceIds: ["inv-a"] });
+    expect(screen.getByTestId("ops-pay-confirming")).toHaveTextContent(
+      opsCollectionsCopy.notice.confirmingRegister,
+    );
   });
 
   it("RP3: con acceso activo no hay casilla", () => {

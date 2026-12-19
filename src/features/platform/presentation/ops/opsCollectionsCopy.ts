@@ -146,7 +146,11 @@ function latestReversal(reversals: PlatformCollectionReversal[] | undefined): Pl
 export function reversalPaidNote(reversal: PlatformCollectionReversal): string {
   const day = formatCollectionsNoticeDay(reversal.at);
   if (reversal.kind === "refund") {
-    return `devuelto ${formatCollectionsCents(reversal.amountCents)} · ${day}`;
+    const amount = formatCollectionsCents(reversal.amountCents);
+    if (reversal.status === "open") {
+      return `devolución en trámite ${amount} · ${day}`;
+    }
+    return `devuelto ${amount} · ${day}`;
   }
   const status =
     reversal.status === "open" ? "abierto" : reversal.status === "won" ? "ganado" : reversal.status === "lost" ? "perdido" : reversal.status;
@@ -190,6 +194,12 @@ export function collectionCell(
   const c = row.collection;
   const a = c.lastAttempt;
   if (c.state) {
+    if (c.state === "confirming") {
+      const note = c.delayed && c.waitingSince
+        ? `sin respuesta desde el ${formatCollectionsNoticeDay(c.waitingSince)} · revisar`
+        : "sin respuesta de Stripe · consultando";
+      return { method: "Automático · Stripe", note, tone: c.delayed ? "warn" : "muted" };
+    }
     if (c.cardRailEnabled === false || c.mode === "manual") {
       const method = c.manualMethod ? `Manual · ${MANUAL_METHOD_SHORT[c.manualMethod]}` : "Manual · transferencia";
       return { method, note: withNoticeNotes("sin tarjeta guardada", row), tone: "muted" };
@@ -216,12 +226,6 @@ export function collectionCell(
           note: withNoticeNotes("requiere confirmación del cliente", row),
           tone: "warn",
         };
-      case "confirming": {
-        const note = c.delayed && c.waitingSince
-          ? `sin respuesta desde el ${formatCollectionsNoticeDay(c.waitingSince)} · revisar`
-          : "sin respuesta de Stripe · consultando";
-        return { method: "Automático · Stripe", note, tone: c.delayed ? "warn" : "muted" };
-      }
       default:
         break;
     }

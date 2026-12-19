@@ -218,6 +218,7 @@ describe("BillingSubscriptionPage layout (F1–F3)", () => {
       oldestDueDate: null,
       maxDaysOverdue: 0,
       invoices: [],
+      cardRail: { enabled: true, hasSavedCard: true },
     });
     mockListPaymentMethods.mockResolvedValue([DEFAULT_PM]);
     mockGetFiscalReceiver.mockResolvedValue({
@@ -407,6 +408,7 @@ describe("BillingSubscriptionPage · H-U09-N02 wayfinding", () => {
       oldestDueDate: null,
       maxDaysOverdue: 0,
       invoices: [],
+      cardRail: { enabled: true, hasSavedCard: true },
     });
     mockListPaymentMethods.mockResolvedValue([DEFAULT_PM]);
     mockGetFiscalReceiver.mockResolvedValue({

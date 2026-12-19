@@ -1,5 +1,5 @@
 import { useRef, useState, type Ref } from "react";
-import { Clock, AlertTriangle } from "lucide-react";
+import { Clock, AlertTriangle, CreditCard } from "lucide-react";
 import {
   formatSaasCfdiSeriesFolio,
   isSaasCfdiStampedStatusView,
@@ -33,6 +33,7 @@ import {
   formatBillingPeriodKeyLong,
   formatBillingPriceCents,
 } from "../utils/billingFormatters";
+import { useBillingPlanNarrow } from "../hooks/useBillingPlanNarrow";
 import {
   resolveChargeNotice,
   type ChargeNoticeOverlay,
@@ -51,6 +52,11 @@ interface BillingArrearsCardProps {
   onConfirmInvoice?: (invoiceId: string) => void | Promise<void>;
   onChangeCard?: () => void;
 }
+
+const HEAD_CLASS =
+  "h-9 whitespace-nowrap bg-muted px-2 text-xs first:pl-2";
+const CELL_CLASS = "px-2 py-2.5 text-[13px] align-top first:pl-2";
+const RAIL_CLASS = "shadow-[inset_3px_0_0_var(--warning)]";
 
 function PendingInvoiceDocs({
   invoiceId,
@@ -86,12 +92,13 @@ function PendingInvoiceDocs({
   };
 
   return (
-    <span className="mt-1 flex flex-wrap gap-1">
+    <span className="mt-1 flex flex-nowrap gap-1">
       {canPdf ? (
         <Button
           type="button"
           size="sm"
           variant="ghost"
+          className="min-h-11 px-2 sm:min-h-8"
           disabled={busy !== null}
           onClick={() => void download("pdf")}
         >
@@ -103,6 +110,7 @@ function PendingInvoiceDocs({
           type="button"
           size="sm"
           variant="ghost"
+          className="min-h-11 px-2 sm:min-h-8"
           disabled={busy !== null}
           onClick={() => void download("xml")}
         >
@@ -116,12 +124,14 @@ function PendingInvoiceDocs({
 function RowAction({
   row,
   disabled,
+  stacked = false,
   onPay,
   onConfirm,
   onChangeCard,
 }: {
   row: ChargeRowView;
   disabled: boolean;
+  stacked?: boolean;
   onPay?: () => void;
   onConfirm?: () => void;
   onChangeCard?: () => void;
@@ -130,10 +140,12 @@ function RowAction({
 
   if (row.action === "confirming") {
     return (
-      <p className="flex items-center justify-end gap-1.5 text-sm text-muted-foreground">
-        <Clock className="h-4 w-4" aria-hidden />
-        {row.actionLabel}
-      </p>
+      <div className={cn("flex", stacked ? "justify-start" : "justify-end")}>
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold leading-4 text-foreground">
+          <Clock className="h-3.5 w-3.5" aria-hidden />
+          {row.actionLabel}
+        </span>
+      </div>
     );
   }
 
@@ -149,16 +161,112 @@ function RowAction({
     <Button
       type="button"
       size="sm"
-      variant={row.primary && !opening ? "default" : "outline"}
+      variant={
+        opening ? "secondary" : row.primary ? "default" : "outline"
+      }
       disabled={disabled || opening}
       className={cn(
-        "min-h-11 w-full sm:min-h-8 sm:w-auto",
-        opening && "shadow-none",
+        stacked
+          ? "min-h-11 w-full"
+          : "min-h-11 w-full sm:min-h-8 sm:w-auto",
+        opening &&
+          "text-muted-foreground shadow-none disabled:opacity-100",
       )}
       onClick={handleClick}
     >
       {row.actionLabel}
     </Button>
+  );
+}
+
+function invoiceFacts({
+  invoice,
+  row,
+}: {
+  invoice: BillingArrears["invoices"][number];
+  row: ChargeRowView | undefined;
+}) {
+  const copy = billingCopy.arrears;
+  const dateLabel = invoice.dueDate ? formatDate(invoice.dueDate) : null;
+  const isOverdue = invoice.daysOverdue > 0;
+  const duePrefix = dateLabel
+    ? isOverdue
+      ? copy.overdueOn(dateLabel).replace(` ${dateLabel}`, "")
+      : copy.dueOn(dateLabel).replace(` ${dateLabel}`, "")
+    : null;
+  const statusLine = row?.omitDueStatus
+    ? null
+    : isOverdue
+      ? copy.daysOverdue(invoice.daysOverdue)
+      : copy.pendingPayment;
+  const cfdi = invoice.cfdi ?? null;
+  const statusView = cfdi?.statusView;
+  const facturaLabel = cfdi
+    ? saasCfdiStatusLabel(statusView ?? "no_invoice", "tenant")
+    : null;
+  const seriesFolio = formatSaasCfdiSeriesFolio(cfdi?.series, cfdi?.folio);
+  const showSeries = Boolean(
+    statusView && isSaasCfdiStampedStatusView(statusView) && seriesFolio,
+  );
+
+  return {
+    dateLabel,
+    duePrefix,
+    statusLine,
+    facturaLabel,
+    seriesFolio,
+    showSeries,
+    cfdi,
+  };
+}
+
+function DueBlock({
+  duePrefix,
+  dateLabel,
+  statusLine,
+}: {
+  duePrefix: string | null;
+  dateLabel: string | null;
+  statusLine: string | null;
+}) {
+  if (duePrefix && dateLabel) {
+    return (
+      <div className="space-y-0.5">
+        <span className="block">{duePrefix}</span>
+        <span className="block whitespace-nowrap">{dateLabel}</span>
+        {statusLine ? (
+          <p className="text-xs text-muted-foreground">{statusLine}</p>
+        ) : null}
+      </div>
+    );
+  }
+  return statusLine;
+}
+
+function FacturaBlock({
+  invoiceId,
+  facturaLabel,
+  seriesFolio,
+  showSeries,
+  cfdi,
+}: {
+  invoiceId: string;
+  facturaLabel: string | null;
+  seriesFolio: string | null;
+  showSeries: boolean;
+  cfdi: BillingArrears["invoices"][number]["cfdi"];
+}) {
+  if (!facturaLabel) return "—";
+  return (
+    <div className="space-y-0.5">
+      <Badge tone="soft" variant="info" className="whitespace-nowrap">
+        {facturaLabel}
+      </Badge>
+      {showSeries ? (
+        <p className="font-mono text-xs text-muted-foreground">{seriesFolio}</p>
+      ) : null}
+      <PendingInvoiceDocs invoiceId={invoiceId} cfdi={cfdi} />
+    </div>
   );
 }
 
@@ -175,6 +283,7 @@ export function BillingArrearsCard({
   onChangeCard,
 }: BillingArrearsCardProps) {
   const copy = billingCopy.arrears;
+  const { ref: layoutRef, narrow } = useBillingPlanNarrow();
   const [localPayingId, setLocalPayingId] = useState<string | null>(null);
   const localNoticeRef = useRef<HTMLDivElement>(null);
   const activePayingId = payingInvoiceId ?? localPayingId;
@@ -208,11 +317,15 @@ export function BillingArrearsCard({
           : null;
 
   const NoticeIcon =
-    resolved.banner?.icon === "clock" ? Clock : AlertTriangle;
+    resolved.banner?.icon === "clock"
+      ? Clock
+      : resolved.banner?.icon === "card"
+        ? CreditCard
+        : AlertTriangle;
 
   return (
     <Card data-testid="billing-arrears-card">
-      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0 p-5">
         <div className="min-w-0 space-y-1">
           <CardTitle className="text-base">{copy.title}</CardTitle>
           <p className="text-sm text-muted-foreground">
@@ -226,7 +339,7 @@ export function BillingArrearsCard({
           </p>
         </div>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-3 p-5 pt-0">
         {isLoading ? (
           <p className="text-sm text-muted-foreground">{copy.loading}</p>
         ) : (
@@ -238,154 +351,187 @@ export function BillingArrearsCard({
                 role="status"
                 tabIndex={-1}
                 className={cn(
-                  "min-h-[66px] [&>svg]:mt-0.5 [&>svg]:self-start [&>svg]:text-warning-soft-foreground",
+                  "[&>svg]:mt-0.5 [&>svg]:self-start [&>svg]:text-warning-soft-foreground",
                 )}
                 data-testid="billing-charge-notice"
               >
                 <NoticeIcon className="h-4 w-4" aria-hidden />
-                <div className="min-w-0 space-y-1">
-                  <AlertTitle className="mb-0 text-sm leading-none">
+                <div className="min-w-0">
+                  <AlertTitle className="mb-0 text-sm font-semibold leading-5 tracking-normal text-foreground">
                     {resolved.banner.title}
                   </AlertTitle>
-                  <AlertDescription className="text-[13px] leading-normal">
+                  <AlertDescription className="text-[13px] leading-5">
                     {resolved.banner.body}
                   </AlertDescription>
                 </div>
               </Alert>
             ) : null}
 
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="whitespace-nowrap">
-                      {copy.columns.period}
-                    </TableHead>
-                    <TableHead className="whitespace-nowrap text-right">
-                      {copy.columns.amount}
-                    </TableHead>
-                    <TableHead className="whitespace-nowrap">
-                      {copy.columns.dueDate}
-                    </TableHead>
-                    <TableHead>{copy.columns.invoice}</TableHead>
-                    <TableHead className="w-[160px]">
-                      <span className="sr-only">{copy.columns.action}</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.invoices.map((invoice) => {
-                    const row = resolved.rows.find(
-                      (item) => item.invoiceId === invoice.id,
-                    );
-                    const dateLabel = invoice.dueDate
-                      ? formatDate(invoice.dueDate)
-                      : null;
-                    const isOverdue = invoice.daysOverdue > 0;
-                    const dueLine = dateLabel
-                      ? isOverdue
-                        ? copy.overdueOn(dateLabel)
-                        : copy.dueOn(dateLabel)
-                      : null;
-                    const statusLine = row?.omitDueStatus
-                      ? null
-                      : isOverdue
-                        ? copy.daysOverdue(invoice.daysOverdue)
-                        : copy.pendingPayment;
-                    const cfdi = invoice.cfdi ?? null;
-                    const statusView = cfdi?.statusView;
-                    const facturaLabel = cfdi
-                      ? saasCfdiStatusLabel(statusView ?? "no_invoice", "tenant")
-                      : null;
-                    const seriesFolio = formatSaasCfdiSeriesFolio(
-                      cfdi?.series,
-                      cfdi?.folio,
-                    );
-                    const showSeries =
-                      Boolean(
-                        statusView &&
-                          isSaasCfdiStampedStatusView(statusView) &&
-                          seriesFolio,
+            <div ref={layoutRef} className="@container">
+              {narrow ? null : (
+              <div>
+                <Table density="compact" className="table-fixed">
+                  <colgroup>
+                    <col className="w-[128px]" />
+                    <col className="w-[94px]" />
+                    <col className="w-[100px]" />
+                    <col className="w-[136px]" />
+                    <col className="w-[160px]" />
+                  </colgroup>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className={HEAD_CLASS}>
+                        {copy.columns.period}
+                      </TableHead>
+                      <TableHead className={cn(HEAD_CLASS, "text-right")}>
+                        {copy.columns.amount}
+                      </TableHead>
+                      <TableHead className={HEAD_CLASS}>
+                        {copy.columns.dueDate}
+                      </TableHead>
+                      <TableHead className={HEAD_CLASS}>
+                        {copy.columns.invoice}
+                      </TableHead>
+                      <TableHead className={cn(HEAD_CLASS, "w-[160px]")}>
+                        <span className="sr-only">{copy.columns.action}</span>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.invoices.map((invoice) => {
+                      const row = resolved.rows.find(
+                        (item) => item.invoiceId === invoice.id,
                       );
+                      const facts = invoiceFacts({ invoice, row });
 
-                    return (
-                      <TableRow
-                        key={invoice.id}
-                        className={cn(
-                          "align-top",
-                          row?.showRail &&
-                            "border-l-[3px] border-l-warning",
-                        )}
-                      >
-                        <TableCell className="whitespace-nowrap">
-                          <div className="space-y-0.5">
-                            <span>
-                              {formatBillingPeriodKeyLong(invoice.periodKey)}
-                            </span>
-                            {invoice.folio ? (
-                              <p className="font-mono text-xs text-muted-foreground">
-                                {invoice.folio}
-                              </p>
-                            ) : null}
-                          </div>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-right tabular-nums">
-                          {formatBillingPriceCents(invoice.amountDueCents)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          {dueLine ? (
+                      return (
+                        <TableRow key={invoice.id} className="align-top">
+                          <TableCell
+                            data-rail={row?.showRail ? "true" : undefined}
+                            className={cn(
+                              CELL_CLASS,
+                              "whitespace-nowrap",
+                              row?.showRail && RAIL_CLASS,
+                            )}
+                          >
                             <div className="space-y-0.5">
-                              <span>{dueLine}</span>
-                              {statusLine ? (
-                                <p className="text-xs text-muted-foreground">
-                                  {statusLine}
-                                </p>
-                              ) : null}
-                            </div>
-                          ) : (
-                            statusLine
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {facturaLabel ? (
-                            <div className="space-y-0.5">
-                              <Badge tone="soft" variant="info">
-                                {facturaLabel}
-                              </Badge>
-                              {showSeries ? (
+                              <span>
+                                {formatBillingPeriodKeyLong(invoice.periodKey)}
+                              </span>
+                              {invoice.folio ? (
                                 <p className="font-mono text-xs text-muted-foreground">
-                                  {seriesFolio}
+                                  {invoice.folio}
                                 </p>
                               ) : null}
-                              <PendingInvoiceDocs
-                                invoiceId={invoice.id}
-                                cfdi={cfdi}
-                              />
                             </div>
-                          ) : (
-                            "—"
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {row ? (
-                            <RowAction
-                              row={row}
-                              disabled={busy}
-                              onPay={() =>
-                                void run(invoice.id, onPayInvoice)
-                              }
-                              onConfirm={() =>
-                                void run(invoice.id, onConfirmInvoice)
-                              }
-                              onChangeCard={onChangeCard}
+                          </TableCell>
+                          <TableCell
+                            className={cn(
+                              CELL_CLASS,
+                              "whitespace-nowrap text-right tabular-nums",
+                            )}
+                          >
+                            {formatBillingPriceCents(invoice.amountDueCents)}
+                          </TableCell>
+                          <TableCell className={CELL_CLASS}>
+                            <DueBlock
+                              duePrefix={facts.duePrefix}
+                              dateLabel={facts.dateLabel}
+                              statusLine={facts.statusLine}
                             />
+                          </TableCell>
+                          <TableCell className={CELL_CLASS}>
+                            <FacturaBlock
+                              invoiceId={invoice.id}
+                              facturaLabel={facts.facturaLabel}
+                              seriesFolio={facts.seriesFolio}
+                              showSeries={facts.showSeries}
+                              cfdi={facts.cfdi}
+                            />
+                          </TableCell>
+                          <TableCell className={cn(CELL_CLASS, "text-right")}>
+                            {row ? (
+                              <RowAction
+                                row={row}
+                                disabled={busy}
+                                onPay={() =>
+                                  void run(invoice.id, onPayInvoice)
+                                }
+                                onConfirm={() =>
+                                  void run(invoice.id, onConfirmInvoice)
+                                }
+                                onChangeCard={onChangeCard}
+                              />
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+              )}
+
+              {narrow ? (
+              <div className="space-y-3">
+                {data.invoices.map((invoice) => {
+                  const row = resolved.rows.find(
+                    (item) => item.invoiceId === invoice.id,
+                  );
+                  const facts = invoiceFacts({ invoice, row });
+                  return (
+                    <div
+                      key={invoice.id}
+                      data-rail={row?.showRail ? "true" : undefined}
+                      className={cn(
+                        "space-y-2 rounded-md border border-border px-3 py-3",
+                        row?.showRail && RAIL_CLASS,
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="whitespace-nowrap text-[13px]">
+                            {formatBillingPeriodKeyLong(invoice.periodKey)}
+                          </p>
+                          {invoice.folio ? (
+                            <p className="font-mono text-xs text-muted-foreground">
+                              {invoice.folio}
+                            </p>
                           ) : null}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                        </div>
+                        <p className="whitespace-nowrap text-[13px] tabular-nums">
+                          {formatBillingPriceCents(invoice.amountDueCents)}
+                        </p>
+                      </div>
+                      <DueBlock
+                        duePrefix={facts.duePrefix}
+                        dateLabel={facts.dateLabel}
+                        statusLine={facts.statusLine}
+                      />
+                      <FacturaBlock
+                        invoiceId={invoice.id}
+                        facturaLabel={facts.facturaLabel}
+                        seriesFolio={facts.seriesFolio}
+                        showSeries={facts.showSeries}
+                        cfdi={facts.cfdi}
+                      />
+                      {row ? (
+                        <RowAction
+                          row={row}
+                          disabled={busy}
+                          stacked
+                          onPay={() => void run(invoice.id, onPayInvoice)}
+                          onConfirm={() =>
+                            void run(invoice.id, onConfirmInvoice)
+                          }
+                          onChangeCard={onChangeCard}
+                        />
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+              ) : null}
             </div>
 
             {resolved.transferFooter ? (
@@ -401,7 +547,9 @@ export function BillingArrearsCard({
             ) : null}
 
             {graceText ? (
-              <p className="text-sm text-muted-foreground">{graceText}</p>
+              <p className="whitespace-nowrap text-xs text-muted-foreground">
+                {graceText}
+              </p>
             ) : null}
           </>
         )}

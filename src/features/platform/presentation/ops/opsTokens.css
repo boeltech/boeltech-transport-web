@@ -568,6 +568,8 @@
   height: var(--ops-row-h);
   font-size: var(--ops-type-body-size);
   border-bottom: 1px solid var(--ops-border-subtle);
+  padding-top: 8px;
+  padding-bottom: 8px;
 }
 .platform-ops .ops-money-toolbar {
   display: flex;
@@ -2523,6 +2525,16 @@
 .platform-ops .ops-collections-table {
   min-width: 960px;
   border-collapse: collapse;
+}
+.platform-ops .ops-collections-table tbody td {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.platform-ops .ops-collections-how {
+  min-width: 12rem;
+}
+.platform-ops .ops-collections-invoice .whitespace-nowrap {
+  white-space: nowrap;
 }
 .platform-ops .ops-collections-actions {
   text-align: right;
