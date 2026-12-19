@@ -119,9 +119,6 @@ describe("PaymentMethodsCard", () => {
     expect(
       screen.getByText(billingCopy.paymentMethods.description),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(billingCopy.paymentMethods.autoChargeHint),
-    ).toBeInTheDocument();
     expect(billingCopy.paymentMethods.description).not.toMatch(/CFDI|flete/i);
     expect(billingCopy.paymentMethods.autoChargeHint).not.toMatch(/CFDI|flete/i);
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();

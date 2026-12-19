@@ -40,6 +40,20 @@ vi.mock("@features/billing/infrastructure/billingApi", () => ({
     getEntitlements: (...args: unknown[]) => mockGetEntitlements(...args),
     getArrears: (...args: unknown[]) => mockGetArrears(...args),
     listSaasInvoices: vi.fn().mockResolvedValue([]),
+    getFiscalReceiver: vi.fn().mockResolvedValue({
+      legalName: "Demo",
+      rfc: "TBA0903128K1",
+      postalCode: "37000",
+      taxRegime: "601",
+      cfdiUse: "G03",
+      billingEmail: "facturas@test.com",
+      complete: true,
+      missing: [],
+      errors: [],
+      updatedAt: null,
+    }),
+    listPaymentMethods: vi.fn().mockResolvedValue([]),
+    syncSaasInvoicePayment: vi.fn(),
   },
 }));
 

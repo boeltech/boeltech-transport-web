@@ -93,3 +93,23 @@ export const usePaySaasInvoice = () => {
     },
   });
 };
+
+export const useSyncSaasInvoicePayment = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (invoiceId: string) =>
+      billingApi.syncSaasInvoicePayment(invoiceId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: billingQueryKeys.arrears() }),
+        queryClient.invalidateQueries({
+          queryKey: billingQueryKeys.saasInvoices(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: billingQueryKeys.subscription(),
+        }),
+        queryClient.invalidateQueries({ queryKey: billingQueryKeys.access() }),
+      ]);
+    },
+  });
+};

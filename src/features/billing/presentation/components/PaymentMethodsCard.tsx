@@ -55,6 +55,16 @@ interface PaymentMethodsCardProps {
   /** When API returns SAAS_STRIPE_NOT_CONFIGURED, parent can hide pay CTAs. */
   onGatewayUnavailable?: () => void;
   enabled?: boolean;
+  description?: string;
+  hideCard?: boolean;
+  hideActions?: boolean;
+  cardNote?: string | null;
+  saveHint?: string | null;
+  manageOpen?: boolean;
+  onManageOpenChange?: (open: boolean) => void;
+  onCardSaved?: () => void | Promise<void>;
+  /** S5 se muestra aunque falte la llave pública. */
+  allowWithoutStripe?: boolean;
 }
 
 function formatCardLabel(pm: BillingPaymentMethod): string {
@@ -76,12 +86,14 @@ function SetupCardForm({
   onCancel,
   onSuccess,
   onGatewayUnavailable,
+  skipSuccessToast = false,
 }: {
   clientSecret: string;
   setupIntentId: string;
   onCancel: () => void;
   onSuccess: () => void;
   onGatewayUnavailable?: () => void;
+  skipSuccessToast?: boolean;
 }) {
   const copy = billingCopy.paymentMethods;
   const stripe = useStripe();
@@ -106,7 +118,7 @@ function SetupCardForm({
       });
 
       if (result.error) {
-        setFormError(result.error.message ?? copy.setupError);
+        setFormError(copy.setupError);
         return;
       }
 
@@ -118,7 +130,9 @@ function SetupCardForm({
       }
 
       await confirmMutation.mutateAsync(intentId);
-      toastSuccess(copy.setupSuccess);
+      if (!skipSuccessToast) {
+        toastSuccess(copy.setupSuccess);
+      }
       onSuccess();
     } catch (error) {
       if (isSaasStripeNotConfiguredError(error)) {
@@ -232,6 +246,15 @@ function PaymentMethodRow({
 export function PaymentMethodsCard({
   onGatewayUnavailable,
   enabled = true,
+  description,
+  hideCard = false,
+  hideActions = false,
+  cardNote = null,
+  saveHint = null,
+  manageOpen: manageOpenProp,
+  onManageOpenChange,
+  onCardSaved,
+  allowWithoutStripe = false,
 }: PaymentMethodsCardProps) {
   const copy = billingCopy.paymentMethods;
   const { hasPermission } = usePermissions();
@@ -239,12 +262,19 @@ export function PaymentMethodsCard({
   const stripeReady = isStripePublishableConfigured();
   const { success: toastSuccess, error: toastError } = useToast();
 
-  const methodsQuery = usePaymentMethods({ enabled: enabled && stripeReady });
+  const methodsQuery = usePaymentMethods({
+    enabled: enabled && stripeReady && !hideCard,
+  });
   const createSetup = useCreateSetupIntent();
   const setDefault = useSetDefaultPaymentMethod();
   const deletePm = useDeletePaymentMethod();
 
-  const [manageOpen, setManageOpen] = useState(false);
+  const [manageOpenUncontrolled, setManageOpenUncontrolled] = useState(false);
+  const manageOpen = manageOpenProp ?? manageOpenUncontrolled;
+  const setManageOpen = (open: boolean) => {
+    onManageOpenChange?.(open);
+    if (manageOpenProp === undefined) setManageOpenUncontrolled(open);
+  };
   const [setupClientSecret, setSetupClientSecret] = useState<string | null>(
     null,
   );
@@ -270,7 +300,7 @@ export function PaymentMethodsCard({
     }
   }, [listGatewayDown, onGatewayUnavailable]);
 
-  if (!stripeReady) {
+  if (!stripeReady && !allowWithoutStripe) {
     return null;
   }
 
@@ -328,6 +358,7 @@ export function PaymentMethodsCard({
 
   const methods = methodsQuery.data ?? [];
   const showMutations = canUpdate && !gatewayUnavailable;
+  const showSurfaceManage = showMutations && !hideActions;
   const listError =
     methodsQuery.isError &&
     !listGatewayDown &&
@@ -354,10 +385,10 @@ export function PaymentMethodsCard({
             <CreditCard className="h-4 w-4" />
             {copy.title}
           </CardTitle>
-          <CardDescription>{copy.description}</CardDescription>
+          <CardDescription>{description ?? copy.description}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {gatewayUnavailable ? (
+          {hideCard ? null : gatewayUnavailable ? (
             <AlertWithIcon variant="destructive">
               {copy.gatewayUnavailable}
             </AlertWithIcon>
@@ -369,30 +400,32 @@ export function PaymentMethodsCard({
             <p className="text-sm text-muted-foreground">{copy.empty}</p>
           ) : surfaceCard ? (
             <>
-              <p className="text-sm text-muted-foreground">
-                {copy.autoChargeHint}
-              </p>
               <div className="flex flex-col gap-2 rounded-lg border border-border px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium">
+                    <p className="whitespace-nowrap font-medium">
                       {formatCardLabel(surfaceCard)}
                     </p>
                     {surfaceCard.isDefault ? (
                       <Badge variant="secondary">{copy.defaultBadge}</Badge>
                     ) : null}
                   </div>
-                  {formatExpiry(surfaceCard) ? (
-                    <p className="text-xs text-muted-foreground">
+                  {cardNote ? (
+                    <p className="text-xs text-muted-foreground">{cardNote}</p>
+                  ) : formatExpiry(surfaceCard) ? (
+                    <p className="whitespace-nowrap text-xs text-muted-foreground">
                       {formatExpiry(surfaceCard)}
                     </p>
                   ) : null}
                 </div>
               </div>
+              {saveHint ? (
+                <p className="text-sm text-muted-foreground">{saveHint}</p>
+              ) : null}
             </>
           ) : null}
 
-          {showMutations && !gatewayUnavailable ? (
+          {showSurfaceManage && !gatewayUnavailable ? (
             <Button
               type="button"
               size="sm"
@@ -409,6 +442,7 @@ export function PaymentMethodsCard({
         </CardContent>
       </Card>
 
+      {hideCard ? null : (
       <Sheet open={manageOpen} onOpenChange={closeManage}>
         <SheetContent
           side="right"
@@ -472,9 +506,11 @@ export function PaymentMethodsCard({
                     setSetupClientSecret(null);
                     setSetupIntentId(null);
                   }}
+                  skipSuccessToast={Boolean(onCardSaved)}
                   onSuccess={() => {
                     setSetupClientSecret(null);
                     setSetupIntentId(null);
+                    void onCardSaved?.();
                   }}
                   onGatewayUnavailable={markGatewayDown}
                 />
@@ -483,6 +519,7 @@ export function PaymentMethodsCard({
           </div>
         </SheetContent>
       </Sheet>
+      )}
 
       <AlertDialog
         open={deleteTarget != null}

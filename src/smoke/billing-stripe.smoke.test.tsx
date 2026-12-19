@@ -58,7 +58,24 @@ vi.mock("@features/billing/infrastructure/billingApi", () => ({
     setDefaultPaymentMethod: vi.fn(),
     deletePaymentMethod: vi.fn(),
     paySaasInvoice: (...args: unknown[]) => mockPaySaasInvoice(...args),
+    syncSaasInvoicePayment: vi.fn().mockResolvedValue({
+      saasInvoiceId: "inv-july",
+      invoiceStatus: "open",
+      collection: null,
+    }),
     listSaasInvoices: vi.fn().mockResolvedValue([]),
+    getFiscalReceiver: vi.fn().mockResolvedValue({
+      legalName: "Demo",
+      rfc: "TBA0903128K1",
+      postalCode: "37000",
+      taxRegime: "601",
+      cfdiUse: "G03",
+      billingEmail: "facturas@test.com",
+      complete: true,
+      missing: [],
+      errors: [],
+      updatedAt: null,
+    }),
   },
 }));
 
@@ -250,6 +267,7 @@ const JULY_OPEN_ARREARS: BillingArrears = {
   totalOpenCents: 215424,
   oldestDueDate: "2026-08-15T05:59:59.999Z",
   maxDaysOverdue: 0,
+  cardRail: { enabled: true, hasSavedCard: true },
   invoices: [
     {
       id: "inv-july",
@@ -260,6 +278,17 @@ const JULY_OPEN_ARREARS: BillingArrears = {
       dueDate: "2026-08-15T05:59:59.999Z",
       daysOverdue: 0,
       issuedAt: "2026-08-01T16:00:00.000Z",
+      collection: {
+        state: "none",
+        attemptedAt: null,
+        nextAttemptAt: null,
+        attemptsExhausted: false,
+        card: null,
+        waitingSince: null,
+        delayed: false,
+        authenticationFailed: false,
+        chargesOnCardUpdate: false,
+      },
     },
   ],
 };

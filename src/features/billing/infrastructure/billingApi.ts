@@ -16,6 +16,7 @@ import type {
   BillingSubscription,
   BillingUsage,
   SaasInvoicePayResult,
+  SaasPaymentSyncResult,
 } from "../domain/entities";
 import {
   mapBillingAccess,
@@ -27,6 +28,7 @@ import {
   mapBillingSubscription,
   mapBillingUsage,
   mapSaasInvoicePayResult,
+  mapSaasPaymentSyncResult,
   type ApiBillingAccess,
   type ApiBillingArrears,
   type ApiBillingEntitlements,
@@ -36,6 +38,7 @@ import {
   type ApiBillingSubscription,
   type ApiBillingUsage,
   type ApiSaasInvoicePayResult,
+  type ApiSaasPaymentSyncResult,
 } from "./mappers";
 
 const BASE = "/billing";
@@ -152,6 +155,15 @@ export const billingApi = {
       ApiSingleResponse<ApiSaasInvoicePayResult>
     >(`${BASE}/saas-invoices/${invoiceId}/pay`);
     return mapSaasInvoicePayResult(response.data);
+  },
+
+  syncSaasInvoicePayment: async (
+    invoiceId: string,
+  ): Promise<SaasPaymentSyncResult> => {
+    const response = await apiClient.post<
+      ApiSingleResponse<ApiSaasPaymentSyncResult>
+    >(`${BASE}/saas-invoices/${invoiceId}/payment-sync`);
+    return mapSaasPaymentSyncResult(response.data);
   },
 
   listSaasInvoices: async (

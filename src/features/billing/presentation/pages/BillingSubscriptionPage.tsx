@@ -1,9 +1,9 @@
-import { useCallback, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@features/auth";
 import { useBranches } from "@features/branches";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
 import { isSubscriptionPaywallExemptRole } from "@shared/constants/roles";
 import { useToast } from "@shared/hooks";
 import { usePermissions } from "@shared/permissions";
@@ -31,6 +31,7 @@ import {
 import {
   usePaySaasInvoice,
   usePaymentMethods,
+  useSyncSaasInvoicePayment,
 } from "../../application/hooks/usePaymentMethods";
 import {
   isSaasStripeNotConfiguredError,
@@ -52,12 +53,30 @@ import {
   PaymentMethodsCard,
 } from "../components";
 import { billingCopy } from "../copy/billingCopy";
-import { confirmCardPaymentIfRequired } from "../utils/confirmCardPayment";
+import { confirmCardPayment } from "../utils/confirmCardPayment";
+import {
+  isConfirmingCollection,
+  resolveChargeNotice,
+  type ChargeNoticeOverlay,
+} from "../utils/chargeNotice";
 import { resolveTenantGraceDeadline } from "../utils/billingGrace";
 import { resolveBillingNotice } from "../utils/billingNotice";
 import { computeStampUsagePercent } from "../utils/stampUsageThresholds";
 import { resolveAutoChargeChargedLabel } from "../utils/autoChargeChargedLabel";
-import { formatBillingPeriodKey } from "../utils/billingFormatters";
+import {
+  formatBillingPeriodKey,
+  formatBillingPeriodKeyLong,
+} from "../utils/billingFormatters";
+
+const STRIPE_RETURN_PARAMS = [
+  "payment_intent",
+  "payment_intent_client_secret",
+  "redirect_status",
+  "setup_intent",
+  "setup_intent_client_secret",
+] as const;
+
+const PAYMENT_SYNC_STORAGE_KEY = "billing.paymentSyncInvoiceId";
 
 function BillingSubscriptionReturnLink() {
   const copy = billingCopy;
@@ -84,6 +103,11 @@ function BillingSubscriptionReturnLink() {
   );
 }
 
+function isNetworkFailure(error: unknown): boolean {
+  if (!isApiError(error)) return false;
+  return error.isTimeout || error.status === 0;
+}
+
 export function BillingSubscriptionPage() {
   const copy = billingCopy;
   const { user } = useAuth();
@@ -92,10 +116,25 @@ export function BillingSubscriptionPage() {
   const canReadBilling = hasPermission("billing", "read");
   const canUpdateBilling = hasPermission("billing", "update");
   const canReadBranches = hasPermission("branches", "read");
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const [stripeGatewayDown, setStripeGatewayDown] = useState(false);
   const [fiscalSheetOpen, setFiscalSheetOpen] = useState(false);
+  const [manageCardsOpen, setManageCardsOpen] = useState(false);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [localAuth, setLocalAuth] = useState<ChargeNoticeOverlay["localAuth"]>(
+    null,
+  );
+  const [networkWaitInvoiceId, setNetworkWaitInvoiceId] = useState<
+    string | null
+  >(null);
+  const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(null);
   const stripeConfigured = isStripePublishableConfigured() && !stripeGatewayDown;
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const openedSyncDone = useRef(false);
+  const pollStartedAt = useRef<number | null>(null);
+  const toastedPaidIds = useRef(new Set<string>());
 
   const access = useBillingAccess();
   const subscription = useBillingSubscription({ enabled: canReadBilling });
@@ -108,6 +147,7 @@ export function BillingSubscriptionPage() {
     enabled: canReadBilling && stripeConfigured,
   });
   const payInvoice = usePaySaasInvoice();
+  const syncPayment = useSyncSaasInvoicePayment();
   const { data: branchesResult } = useBranches(
     {
       page: 1,
@@ -117,65 +157,265 @@ export function BillingSubscriptionPage() {
     { enabled: canReadBranches && canReadBilling },
   );
 
-  const hasDefaultPaymentMethod = (paymentMethods.data ?? []).some(
-    (pm) => pm.isDefault,
+  const arrearsData = arrears.data;
+  const overlay: ChargeNoticeOverlay = useMemo(
+    () => ({
+      bankOpen,
+      localAuth,
+      networkWaitInvoiceId,
+    }),
+    [bankOpen, localAuth, networkWaitInvoiceId],
   );
-  const defaultPm = (paymentMethods.data ?? []).find((pm) => pm.isDefault);
+  const chargeView = arrearsData
+    ? resolveChargeNotice({
+        arrears: arrearsData,
+        canUpdate: canUpdateBilling,
+        overlay,
+      })
+    : null;
 
-  const handlePayInvoice = useCallback(
+  const confirmingOpen = (arrearsData?.invoices ?? []).some((invoice) =>
+    isConfirmingCollection(invoice.collection),
+  );
+
+  const applySyncOutcome = useCallback(
+    async (invoiceId: string, periodKey: string | undefined) => {
+      const [arrearsResult, invoicesResult] = await Promise.all([
+        arrears.refetch(),
+        saasInvoices.refetch(),
+      ]);
+      const paid = (invoicesResult.data ?? []).find(
+        (invoice) => invoice.id === invoiceId && invoice.status === "paid",
+      );
+      if (paid && !toastedPaidIds.current.has(invoiceId)) {
+        toastedPaidIds.current.add(invoiceId);
+        toastSuccess(
+          copy.arrears.payReceived(
+            formatBillingPeriodKeyLong(paid.periodKey),
+          ),
+        );
+        setLocalAuth(null);
+        setNetworkWaitInvoiceId(null);
+        return;
+      }
+      const open = (arrearsResult.data?.invoices ?? []).find(
+        (invoice) => invoice.id === invoiceId,
+      );
+      if (open?.collection?.state === "authentication") {
+        setLocalAuth({
+          invoiceId,
+          kind: open.collection.authenticationFailed
+            ? "auth_failed"
+            : "abandon",
+        });
+      } else {
+        setLocalAuth(null);
+      }
+      if (open?.collection?.state === "confirming") {
+        pollStartedAt.current = Date.now();
+      }
+      void periodKey;
+    },
+    [arrears, copy.arrears, saasInvoices, toastSuccess],
+  );
+
+  const runPaymentSync = useCallback(
     async (invoiceId: string) => {
+      const sync = await syncPayment.mutateAsync(invoiceId);
+      const periodKey = arrearsData?.invoices.find((i) => i.id === invoiceId)
+        ?.periodKey;
+      await applySyncOutcome(invoiceId, periodKey);
+      return sync;
+    },
+    [applySyncOutcome, arrearsData?.invoices, syncPayment],
+  );
+
+  const handlePayOrConfirm = useCallback(
+    async (invoiceId: string) => {
+      setPayingInvoiceId(invoiceId);
+      setLocalAuth(null);
       try {
         const result = await payInvoice.mutateAsync(invoiceId);
-
         if (result.status === "requires_action") {
           const secret = result.clientSecret?.trim();
-          if (!secret) {
-            toastError(copy.arrears.payFailed);
-            return;
+          if (secret) {
+            try {
+              sessionStorage.setItem(PAYMENT_SYNC_STORAGE_KEY, invoiceId);
+            } catch {
+              /* ignore */
+            }
+            setBankOpen(true);
+            await confirmCardPayment(secret, {
+              paymentMethodId: result.paymentMethodId,
+              returnUrl: `${window.location.origin}/settings/subscription`,
+            });
+            setBankOpen(false);
           }
-          toastSuccess(copy.arrears.payRequiresAction);
-          const confirmed = await confirmCardPaymentIfRequired(secret);
-          if (!confirmed.ok) {
-            toastError(confirmed.message);
-            return;
-          }
-          await Promise.all([arrears.refetch(), saasInvoices.refetch()]);
-          toastSuccess(copy.arrears.paySuccess);
-          return;
         }
-
-        if (result.status === "paid") {
-          toastSuccess(copy.arrears.paySuccess);
-          return;
-        }
-
-        if (result.status === "failed") {
-          toastError(copy.arrears.payFailed);
-          return;
-        }
-
-        toastSuccess(copy.arrears.paySuccess);
+        await runPaymentSync(invoiceId);
+        noticeRef.current?.focus();
       } catch (error) {
+        setBankOpen(false);
         if (isSaasStripeNotConfiguredError(error)) {
           setStripeGatewayDown(true);
           toastError(copy.paymentMethods.gatewayUnavailable);
           return;
         }
-        toastError(getErrorMessage(error));
+        if (isApiError(error) && error.code === "SAAS_CHARGE_IN_FLIGHT") {
+          setNetworkWaitInvoiceId(invoiceId);
+          await arrears.refetch();
+          pollStartedAt.current = Date.now();
+          return;
+        }
+        if (isNetworkFailure(error)) {
+          setNetworkWaitInvoiceId(invoiceId);
+          pollStartedAt.current = Date.now();
+          return;
+        }
+        if (isApiError(error) && error.code === "SAAS_PAYMENT_FAILED") {
+          await arrears.refetch();
+          return;
+        }
+        toastError(getErrorMessage(error) || copy.arrears.payFailed);
+      } finally {
+        setPayingInvoiceId(null);
       }
     },
     [
       arrears,
-      saasInvoices,
       copy.arrears.payFailed,
-      copy.arrears.payRequiresAction,
-      copy.arrears.paySuccess,
       copy.paymentMethods.gatewayUnavailable,
       payInvoice,
+      runPaymentSync,
       toastError,
-      toastSuccess,
     ],
   );
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const hasStripeReturn = STRIPE_RETURN_PARAMS.some((key) => params.has(key));
+    if (!hasStripeReturn || !canUpdateBilling) return;
+    let invoiceId: string | null = null;
+    try {
+      invoiceId = sessionStorage.getItem(PAYMENT_SYNC_STORAGE_KEY);
+    } catch {
+      invoiceId = null;
+    }
+    STRIPE_RETURN_PARAMS.forEach((key) => params.delete(key));
+    const nextSearch = params.toString();
+    navigate(
+      {
+        pathname: location.pathname,
+        search: nextSearch ? `?${nextSearch}` : "",
+      },
+      { replace: true },
+    );
+    const target =
+      invoiceId ??
+      arrearsData?.invoices.find((invoice) =>
+        isConfirmingCollection(invoice.collection) ||
+        invoice.collection?.state === "authentication",
+      )?.id;
+    if (target) {
+      void runPaymentSync(target).then(() => {
+        noticeRef.current?.focus();
+      });
+    }
+  }, [
+    arrearsData?.invoices,
+    canUpdateBilling,
+    location.pathname,
+    location.search,
+    navigate,
+    runPaymentSync,
+  ]);
+
+  useEffect(() => {
+    if (!canUpdateBilling || openedSyncDone.current) return;
+    if (!arrearsData) return;
+    const confirming = arrearsData.invoices.find((invoice) =>
+      isConfirmingCollection(invoice.collection),
+    );
+    if (!confirming) return;
+    openedSyncDone.current = true;
+    void runPaymentSync(confirming.id);
+  }, [arrearsData, canUpdateBilling, runPaymentSync]);
+
+  useEffect(() => {
+    if (!confirmingOpen && !networkWaitInvoiceId) return;
+    if (pollStartedAt.current == null) pollStartedAt.current = Date.now();
+
+    let timeoutId = 0;
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
+      void arrears.refetch();
+      void saasInvoices.refetch();
+    };
+    const schedule = () => {
+      const elapsed = Date.now() - (pollStartedAt.current ?? Date.now());
+      const wait = elapsed < 60_000 ? 3_000 : 30_000;
+      timeoutId = window.setTimeout(() => {
+        tick();
+        schedule();
+      }, wait);
+    };
+    schedule();
+    const onVis = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.clearTimeout(timeoutId);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [arrears, confirmingOpen, networkWaitInvoiceId, saasInvoices]);
+
+  useEffect(() => {
+    const waitingIds = new Set<string>();
+    if (networkWaitInvoiceId) waitingIds.add(networkWaitInvoiceId);
+    for (const invoice of arrearsData?.invoices ?? []) {
+      if (isConfirmingCollection(invoice.collection)) {
+        waitingIds.add(invoice.id);
+      }
+    }
+    if (waitingIds.size === 0) return;
+    const paid = (saasInvoices.data ?? []).find(
+      (invoice) => waitingIds.has(invoice.id) && invoice.status === "paid",
+    );
+    if (paid && !toastedPaidIds.current.has(paid.id)) {
+      toastedPaidIds.current.add(paid.id);
+      toastSuccess(
+        copy.arrears.payReceived(formatBillingPeriodKeyLong(paid.periodKey)),
+      );
+      setNetworkWaitInvoiceId(null);
+      setLocalAuth(null);
+    }
+  }, [
+    arrearsData?.invoices,
+    copy.arrears,
+    networkWaitInvoiceId,
+    saasInvoices.data,
+    toastSuccess,
+  ]);
+
+  const handleCardSaved = useCallback(async () => {
+    const result = await arrears.refetch();
+    const charging = result.data?.invoices.find(
+      (invoice) =>
+        invoice.collection?.chargesOnCardUpdate ||
+        isConfirmingCollection(invoice.collection),
+    );
+    if (charging) {
+      toastSuccess(
+        copy.paymentMethods.setupChargeStarted(
+          formatBillingPeriodKeyLong(charging.periodKey),
+        ),
+      );
+      pollStartedAt.current = Date.now();
+      return;
+    }
+    toastSuccess(copy.paymentMethods.setupSuccess);
+  }, [arrears, copy.paymentMethods, toastSuccess]);
 
   if (isSubscriptionPaywallExemptRole(user?.role)) {
     return <Navigate to="/dashboard" replace />;
@@ -242,7 +482,6 @@ export function BillingSubscriptionPage() {
   const sub = subscription.data;
   const use = usage.data;
   const ent = entitlements.data;
-  const arrearsData = arrears.data;
 
   const usagePercent = use
     ? computeStampUsagePercent(use.stampsUsed, use.includedStamps)
@@ -283,15 +522,12 @@ export function BillingSubscriptionPage() {
 
   const periodKey = use?.periodKey ?? ent?.commercialSummary.periodKey ?? null;
 
-  const canPayWithStripe = canUpdateBilling && stripeConfigured;
-
   const periodUntilLabel = sub?.currentPeriodEnd
     ? copy.planStatusStrip.periodUntil(formatDate(sub.currentPeriodEnd))
     : null;
 
   const fiscalIncomplete =
     Boolean(fiscalReceiver.data) && fiscalReceiver.data?.complete === false;
-  // F8b · P4 — sin faltantes pero con `errors[]` (p. ej. razón social con «SA»): «Revisa».
   const fiscalNotice =
     fiscalIncomplete &&
     (fiscalReceiver.data?.missing?.length ?? 0) === 0 &&
@@ -299,11 +535,15 @@ export function BillingSubscriptionPage() {
       ? copy.reviewFiscal
       : copy.missingFiscal;
 
+  const defaultPm = (paymentMethods.data ?? []).find((pm) => pm.isDefault);
+  const cardRail = arrearsData?.cardRail ?? null;
+  const cardRailEnabled = Boolean(cardRail?.enabled);
+  const outOfCardRail = Boolean(cardRail && !cardRail.enabled);
   const nextChargeLabel =
     sub?.currentPeriodEnd && !hasOpenArrears
       ? copy.planSummary.nextCharge(
           formatDate(sub.currentPeriodEnd),
-          defaultPm
+          !outOfCardRail && defaultPm
             ? copy.paymentMethods.cardLabel(
                 (defaultPm.brand ?? copy.paymentMethods.brandFallback).trim(),
                 defaultPm.last4?.trim() || "••••",
@@ -312,6 +552,8 @@ export function BillingSubscriptionPage() {
           fiscalReceiver.data?.billingEmail?.trim() || null,
         )
       : null;
+
+  const showPaymentMethods = stripeConfigured || (hasOpenArrears && outOfCardRail);
 
   return (
     <SettingsPageShell
@@ -370,15 +612,22 @@ export function BillingSubscriptionPage() {
                     data={arrearsData}
                     isLoading={arrears.isLoading}
                     graceDeadlineLabel={graceDeadlineLabel}
-                    canPayWithStripe={canPayWithStripe}
-                    hasDefaultPaymentMethod={hasDefaultPaymentMethod}
-                    payingInvoiceId={
-                      payInvoice.isPending
-                        ? (payInvoice.variables ?? null)
-                        : null
+                    canUpdate={
+                      canUpdateBilling && stripeConfigured && cardRailEnabled
                     }
+                    overlay={overlay}
+                    payingInvoiceId={payingInvoiceId}
+                    noticeRef={noticeRef}
                     onPayInvoice={
-                      canPayWithStripe ? handlePayInvoice : undefined
+                      canUpdateBilling ? handlePayOrConfirm : undefined
+                    }
+                    onConfirmInvoice={
+                      canUpdateBilling ? handlePayOrConfirm : undefined
+                    }
+                    onChangeCard={
+                      canUpdateBilling
+                        ? () => setManageCardsOpen(true)
+                        : undefined
                     }
                   />
                 ) : null}
@@ -447,10 +696,19 @@ export function BillingSubscriptionPage() {
               </div>
 
               <aside className="min-w-0 space-y-4 xl:sticky xl:top-4 xl:self-start">
-                {stripeConfigured ? (
+                {showPaymentMethods ? (
                   <PaymentMethodsCard
                     enabled={canReadBilling}
                     onGatewayUnavailable={() => setStripeGatewayDown(true)}
+                    description={chargeView?.howYouPay.description}
+                    hideCard={chargeView?.howYouPay.hideCard}
+                    hideActions={chargeView?.howYouPay.hideActions}
+                    cardNote={chargeView?.howYouPay.cardNote}
+                    saveHint={chargeView?.howYouPay.saveHint}
+                    manageOpen={manageCardsOpen}
+                    onManageOpenChange={setManageCardsOpen}
+                    onCardSaved={handleCardSaved}
+                    allowWithoutStripe={hasOpenArrears && outOfCardRail}
                   />
                 ) : null}
 

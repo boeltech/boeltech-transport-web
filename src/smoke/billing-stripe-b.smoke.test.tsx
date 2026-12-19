@@ -60,7 +60,24 @@ vi.mock("@features/billing/infrastructure/billingApi", () => ({
     setDefaultPaymentMethod: vi.fn(),
     deletePaymentMethod: vi.fn(),
     paySaasInvoice: vi.fn(),
+    syncSaasInvoicePayment: vi.fn().mockResolvedValue({
+      saasInvoiceId: "inv-july",
+      invoiceStatus: "open",
+      collection: null,
+    }),
     listSaasInvoices: vi.fn().mockResolvedValue([]),
+    getFiscalReceiver: vi.fn().mockResolvedValue({
+      legalName: "Demo",
+      rfc: "TBA0903128K1",
+      postalCode: "37000",
+      taxRegime: "601",
+      cfdiUse: "G03",
+      billingEmail: "facturas@test.com",
+      complete: true,
+      missing: [],
+      errors: [],
+      updatedAt: null,
+    }),
   },
 }));
 
@@ -206,6 +223,7 @@ const FAILED_ARREARS: BillingArrears = {
   totalOpenCents: 215424,
   oldestDueDate: "2026-08-15T05:59:59.999Z",
   maxDaysOverdue: 0,
+  cardRail: { enabled: true, hasSavedCard: true },
   invoices: [
     {
       id: "inv-july",
@@ -221,6 +239,23 @@ const FAILED_ARREARS: BillingArrears = {
         skipReason: null,
         failureCode: "card_declined",
         createdAt: "2026-08-02T12:00:00.000Z",
+      },
+      collection: {
+        state: "retry",
+        attemptedAt: "2026-08-02T12:00:00.000Z",
+        nextAttemptAt: "2026-08-04T12:00:00.000Z",
+        attemptsExhausted: false,
+        card: {
+          brand: "visa",
+          last4: "4242",
+          expMonth: 12,
+          expYear: 2030,
+          expired: false,
+        },
+        waitingSince: null,
+        delayed: false,
+        authenticationFailed: false,
+        chargesOnCardUpdate: false,
       },
     },
   ],
@@ -361,17 +396,17 @@ describe("billing-stripe-b smoke (Stripe-B F3)", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(billingCopy.arrears.autoChargeFailed),
+        screen.getByText(billingCopy.arrears.notice.s1Title),
       ).toBeInTheDocument();
     });
     expect(
-      screen.getByText(billingCopy.arrears.autoChargeFailedHint),
+      screen.getByText(/Usa Pagar ahora o transfiere/),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: billingCopy.arrears.payNow }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(billingCopy.paymentMethods.autoChargeHint),
+      screen.getByText(billingCopy.paymentMethods.description),
     ).toBeInTheDocument();
     expect(billingCopy.arrears.autoChargeFailed).not.toMatch(/CFDI|flete/i);
     expect(

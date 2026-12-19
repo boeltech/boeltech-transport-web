@@ -45,6 +45,8 @@ vi.mock("../../infrastructure/billingApi", () => ({
     putFiscalReceiver: vi.fn(),
     listPaymentMethods: (...args: unknown[]) =>
       mockListPaymentMethods(...args),
+    paySaasInvoice: vi.fn(),
+    syncSaasInvoicePayment: vi.fn(),
   },
 }));
 
