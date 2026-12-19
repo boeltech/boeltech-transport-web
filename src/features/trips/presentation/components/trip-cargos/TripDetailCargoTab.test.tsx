@@ -166,6 +166,7 @@ vi.mock("../../pages/create/components/CargoMovementSheet", () => ({
     deliveriesReadOnly,
     allowAddDelivery,
     inProgressFiscalCorrection,
+    inProgressCorrectionAllowed,
     availablePickupStops,
     onPickupStopChange,
     vehicleCapacityKg,
@@ -177,6 +178,7 @@ vi.mock("../../pages/create/components/CargoMovementSheet", () => ({
     deliveriesReadOnly?: boolean;
     allowAddDelivery?: boolean;
     inProgressFiscalCorrection?: boolean;
+    inProgressCorrectionAllowed?: boolean;
     availablePickupStops?: Array<{ index: number; locationName?: string }>;
     onPickupStopChange?: (stop: {
       index: number;
@@ -209,6 +211,9 @@ vi.mock("../../pages/create/components/CargoMovementSheet", () => ({
         </span>
         <span data-testid="sheet-in-progress-fiscal">
           {inProgressFiscalCorrection ? "on" : "off"}
+        </span>
+        <span data-testid="sheet-in-progress-correction-allowed">
+          {inProgressCorrectionAllowed ? "on" : "off"}
         </span>
         <span data-testid="sheet-pickup-options">
           {availablePickupStops?.length ?? 0}
@@ -838,6 +843,9 @@ describe("TripDetailCargoTab", () => {
     expect(screen.getByTestId("sheet-vehicle-capacity")).toHaveTextContent(
       "20000",
     );
+    expect(
+      screen.getByTestId("sheet-in-progress-correction-allowed"),
+    ).toHaveTextContent("off");
   });
 
   it("does not warn about missing delivery when cargo is already delivered", () => {
@@ -1428,6 +1436,78 @@ describe("TripDetailCargoTab", () => {
     expect(screen.getByTestId("sheet-in-progress-fiscal")).toHaveTextContent(
       "on",
     );
+    expect(
+      screen.getByTestId("sheet-in-progress-correction-allowed"),
+    ).toHaveTextContent("on");
+  });
+
+  it("m27: En Ruta + motor, alta enciende la regla de corrección en la hoja", async () => {
+    const user = userEvent.setup();
+    const allowed = {
+      mode: "operational",
+      outcome: "allowed" as const,
+      requiresReason: true,
+      reasonCode: null,
+      action: null,
+    };
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.IN_PROGRESS}
+          trip={
+            {
+              id: "trip-1",
+              changePolicy: {
+                invoice: {
+                  id: "inv-1",
+                  folio: "A-1",
+                  state: "none",
+                  stampingState: null,
+                },
+                types: {
+                  cargo: allowed,
+                  fleet: allowed,
+                  schedule: allowed,
+                  route_type: allowed,
+                  rate: allowed,
+                  route_replace: {
+                    ...allowed,
+                    outcome: "blocked",
+                    requiresReason: false,
+                    reasonCode: "TRIP_STATUS_NOT_ALLOWED",
+                  },
+                  route_replan: allowed,
+                },
+              },
+              updatedAt: new Date("2026-05-28T07:00:00.000Z"),
+            } as Trip
+          }
+          cargos={[sampleCargo]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          canAppendCargo
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByText(copy.hint.appendOnlyBanner),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getAllByRole("button", { name: copy.action.addCargo })[0]!,
+    );
+    expect(screen.getByTestId("sheet-mode")).toHaveTextContent("create");
+    expect(screen.getByTestId("sheet-in-progress-fiscal")).toHaveTextContent(
+      "off",
+    );
+    expect(
+      screen.getByTestId("sheet-in-progress-correction-allowed"),
+    ).toHaveTextContent("on");
   });
 
   it("G-2: En Ruta + motor, carga recogida corrige y deja Quitar deshabilitado", () => {

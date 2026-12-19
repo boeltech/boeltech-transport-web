@@ -1049,6 +1049,7 @@ export function TripDetailCargoTab({
         inProgressFiscalCorrection={
           editingCargoId != null && engineOn && isInProgress
         }
+        inProgressCorrectionAllowed={canCorrectInProgressCargo}
         allowAddDelivery={
           editingCargoId != null && engineOn && isInProgress
             ? false

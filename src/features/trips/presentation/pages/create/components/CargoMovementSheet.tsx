@@ -147,6 +147,11 @@ export interface CargoMovementSheetProps {
    */
   inProgressFiscalCorrection?: boolean;
   /**
+   * m27: En Ruta ya se puede corregir. Cambia el texto de fase; no bloquea
+   * campos. El alta lo enciende aunque `inProgressFiscalCorrection` siga off.
+   */
+  inProgressCorrectionAllowed?: boolean;
+  /**
    * Título del toast/alert cuando `onSubmit` rechaza (API).
    * Por defecto usa el copy del sheet de wizard.
    */
@@ -311,6 +316,7 @@ function CargoMovementSheetSession({
   deliveriesReadOnly = false,
   allowAddDelivery: allowAddDeliveryProp,
   inProgressFiscalCorrection = false,
+  inProgressCorrectionAllowed = false,
   submitErrorTitle,
   tripPhase = "draft_or_scheduled",
   vehicleUnitNumber = null,
@@ -1091,9 +1097,13 @@ function CargoMovementSheetSession({
         ? sheet.context.seCargaEn(pickupN, pickupLugar)
         : null;
 
+  const inProgressCanCorrect =
+    inProgressFiscalCorrection || inProgressCorrectionAllowed;
   const phaseRuleText =
     tripPhase === "in_progress"
-      ? sheet.phaseRule.inProgress
+      ? inProgressCanCorrect
+        ? sheet.phaseRule.inProgressCorrection
+        : sheet.phaseRule.inProgress
       : editingIndex !== null
         ? sheet.phaseRule.draftOrScheduled.edit
         : sheet.phaseRule.draftOrScheduled.create;

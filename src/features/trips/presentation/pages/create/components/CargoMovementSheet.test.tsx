@@ -1509,4 +1509,105 @@ describe("CargoMovementSheet", () => {
     expect(submitted.aseguraCarga).toBe("Qualitas");
     expect(submitted.polizaCarga).toBe("POL-88");
   });
+
+  it("m27: alta En Ruta sin corrección sigue el texto de solo alta", () => {
+    render(
+      <CargoMovementSheet
+        open
+        onOpenChange={vi.fn()}
+        pickupStop={pickupStop}
+        availableDeliveryStops={deliveryStops}
+        initialValues={null}
+        editingIndex={null}
+        tripPhase="in_progress"
+        vehicleCapacityKg={null}
+        baselineWeightKg={0}
+        stopCargoCount={0}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(sheet.phaseRule.inProgress)).toBeInTheDocument();
+    expect(
+      screen.queryByText(sheet.phaseRule.inProgressCorrection),
+    ).not.toBeInTheDocument();
+  });
+
+  it("m27: alta En Ruta con corrección permitida no dice solo alta", () => {
+    render(
+      <CargoMovementSheet
+        open
+        onOpenChange={vi.fn()}
+        pickupStop={pickupStop}
+        availableDeliveryStops={deliveryStops}
+        initialValues={null}
+        editingIndex={null}
+        tripPhase="in_progress"
+        inProgressCorrectionAllowed
+        vehicleCapacityKg={null}
+        baselineWeightKg={0}
+        stopCargoCount={0}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(sheet.phaseRule.inProgressCorrection),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(sheet.phaseRule.inProgress),
+    ).not.toBeInTheDocument();
+  });
+
+  it("m27: corrección En Ruta no muestra el texto de solo alta", () => {
+    render(
+      <CargoMovementSheet
+        open
+        onOpenChange={vi.fn()}
+        pickupStop={pickupStop}
+        availableDeliveryStops={deliveryStops}
+        initialValues={validCargo}
+        editingIndex={0}
+        tripPhase="in_progress"
+        inProgressFiscalCorrection
+        vehicleCapacityKg={null}
+        baselineWeightKg={0}
+        stopCargoCount={1}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(sheet.phaseRule.inProgressCorrection),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(sheet.phaseRule.inProgress),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/solo puedes agregar cargas/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("m27: edición En Ruta sin corrección permitida conserva el texto de solo alta", () => {
+    render(
+      <CargoMovementSheet
+        open
+        onOpenChange={vi.fn()}
+        pickupStop={pickupStop}
+        availableDeliveryStops={deliveryStops}
+        initialValues={validCargo}
+        editingIndex={0}
+        tripPhase="in_progress"
+        vehicleCapacityKg={null}
+        baselineWeightKg={0}
+        stopCargoCount={1}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(sheet.phaseRule.inProgress)).toBeInTheDocument();
+    expect(
+      screen.queryByText(sheet.phaseRule.inProgressCorrection),
+    ).not.toBeInTheDocument();
+  });
 });

@@ -174,6 +174,8 @@ export const cargoCopy = {
       },
       inProgress:
         "En ruta solo puedes agregar cargas. Para corregir o eliminar, el viaje debe estar en reserva o programado.",
+      inProgressCorrection:
+        "En ruta puedes agregar, corregir o quitar cargas. Recogida y entrega se registran en Seguimiento.",
     },
     context: {
       /** @deprecated Preferir `seCargaEn`. */
