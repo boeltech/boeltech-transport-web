@@ -354,6 +354,16 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
                 if (fieldErrors?.estimatedArrival) {
                   setFieldError(fieldErrors.estimatedArrival);
                 }
+                // Espejo de StopFormSheet: onSubmit que lanza se ve como fallo de guardado.
+                if (
+                  error instanceof Error &&
+                  error.message === copy.toast.stopSaveError
+                ) {
+                  mocks.toast({
+                    title: copy.toast.stopSaveError,
+                    variant: "error",
+                  });
+                }
               });
           }}
         >
@@ -1878,6 +1888,82 @@ describe("TripDetailRouteTab", () => {
     );
 
     expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("m28: engine off, stamped in-progress stop edit confirms fiscal dialog with one success toast", async () => {
+    const user = userEvent.setup();
+    const stampedTrip = {
+      ...trip,
+      status: TripStatus.IN_PROGRESS,
+      invoicing: {
+        invoiceId: "inv-1",
+        invoiceStatus: "stamped",
+        cartaPorteAttached: true,
+      },
+    } as Trip;
+    const origin = tripStop({
+      id: "stop-origin",
+      status: "completed",
+      actualDeparture: new Date("2026-05-01T10:00:00.000Z"),
+    });
+    const waypoint = tripStop({
+      id: "stop-wp",
+      sequenceOrder: 2,
+      stopType: [StopType.WAYPOINT, StopType.PICKUP],
+      locationName: "Escala Norte",
+    });
+    const dest = tripStop({
+      id: "stop-dest",
+      sequenceOrder: 3,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+    });
+
+    renderTab(
+      <TripDetailRouteTab
+        trip={stampedTrip}
+        tripStatus={TripStatus.IN_PROGRESS}
+        orderedStops={[origin, waypoint, dest]}
+        progress={0}
+        canEditStructural={false}
+        canReplanPendingStops
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Escala Norte/i }));
+    await user.click(
+      screen.getAllByRole("button", { name: copy.action.editStop })[0]!,
+    );
+    await user.click(screen.getByRole("button", { name: "submit-stop" }));
+
+    expect(
+      await screen.findByText(copy.confirm.replanFiscalTitle),
+    ).toBeInTheDocument();
+    expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: copy.toast.stopSaveError }),
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: copy.action.confirmFiscalReplan }),
+    );
+
+    await waitFor(() => {
+      expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: copy.toast.stopsSaved }),
+    );
+    const successToasts = mocks.toast.mock.calls.filter(
+      (call) =>
+        (call[0] as { title?: string } | undefined)?.title ===
+        copy.toast.stopsSaved,
+    );
+    expect(successToasts).toHaveLength(1);
+    expect(mocks.toast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: copy.toast.stopSaveError }),
+    );
+    expect(screen.queryByText(copy.toast.stopSaveError)).not.toBeInTheDocument();
   });
 
   it("shows Calcular distancias in mid-trip replan when fillable distances are missing", async () => {

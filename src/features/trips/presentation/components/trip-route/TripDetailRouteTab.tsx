@@ -355,6 +355,8 @@ export function TripDetailRouteTab({
     null,
   );
   const [fiscalConfirmOpen, setFiscalConfirmOpen] = useState(false);
+  /** Síncrono: React aún no pinta `fiscalConfirmOpen` en el mismo tick que abre el diálogo. */
+  const fiscalConfirmOpenRef = useRef(false);
   const [changingDestination, setChangingDestination] = useState(false);
   const pendingPersistRef = useRef<{
     execute: () => Promise<boolean>;
@@ -618,6 +620,16 @@ export function TripDetailRouteTab({
     throw new Error(copy.toast.stopSaveError);
   };
 
+  const openFiscalConfirm = () => {
+    fiscalConfirmOpenRef.current = true;
+    setFiscalConfirmOpen(true);
+  };
+
+  const closeFiscalConfirm = () => {
+    fiscalConfirmOpenRef.current = false;
+    setFiscalConfirmOpen(false);
+  };
+
   const persistRouteChange = async (
     execute: (meta?: TripChangeMutationMeta) => Promise<boolean>,
     options?: {
@@ -652,7 +664,7 @@ export function TripDetailRouteTab({
         execute: () => execute(),
         syncKey: stopsSyncKey,
       };
-      setFiscalConfirmOpen(true);
+      openFiscalConfirm();
       return false;
     }
     return execute();
@@ -1097,7 +1109,7 @@ export function TripDetailRouteTab({
         // Diálogo «Al confirmar» o preview blocked: StopFormSheet no debe cerrar.
         throw new TripChangeDialogPendingError();
       }
-      if (!ok && !engineOn && !fiscalConfirmOpen) {
+      if (!ok && !engineOn && !fiscalConfirmOpenRef.current) {
         throwLastRouteMutationError();
       }
       return;
@@ -1847,7 +1859,7 @@ export function TripDetailRouteTab({
           open={fiscalConfirmOpen}
           onOpenChange={(open) => {
             if (!open) {
-              setFiscalConfirmOpen(false);
+              closeFiscalConfirm();
               pendingPersistRef.current = null;
             }
           }}
@@ -1874,7 +1886,7 @@ export function TripDetailRouteTab({
                   event.preventDefault();
                   const entry = pendingPersistRef.current;
                   pendingPersistRef.current = null;
-                  setFiscalConfirmOpen(false);
+                  closeFiscalConfirm();
                   if (!entry) return;
                   if (entry.syncKey !== stopsSyncKey) {
                     toast({
