@@ -101,6 +101,7 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
     stops,
     cfdiDocumentIntent: "ingreso",
     requiresFiscalAttention: true,
+    updatedAt: new Date("2026-05-01T09:00:00.000Z"),
     invoicing: tripInvoicingFixture({
       invoiceId: "inv-1",
       invoiceStatus: "stamped",

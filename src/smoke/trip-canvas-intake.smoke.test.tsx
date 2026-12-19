@@ -104,6 +104,32 @@ vi.mock("@features/trips/application", () => ({
     mutateAsync: vi.fn(),
     isPending: false,
   }),
+  useTripChange: () => ({
+    engineOn: false,
+    dialog: {
+      open: false,
+      kind: "route",
+      diffs: [],
+      preview: null,
+      previewFailed: false,
+      requiresReason: false,
+      reason: "",
+      confirming: false,
+      reasonError: null,
+    },
+    run: async (request: {
+      execute: (meta: Record<string, unknown>) => Promise<unknown>;
+    }) => {
+      await request.execute({});
+      return true;
+    },
+    confirm: vi.fn(),
+    cancel: vi.fn(),
+    setReason: vi.fn(),
+    invalidate: vi.fn(),
+    snapshot: vi.fn(),
+  }),
+  TripChangeDialogPendingError: class TripChangeDialogPendingError extends Error {},
   useTripWorkbenchSummary: () => ({
     summary: {
       draft: 0,
@@ -257,6 +283,7 @@ const draftTrip = {
   vehicleId: "veh-1",
   driverId: "drv-1",
   costs: { baseRate: 1500 },
+  updatedAt: new Date("2026-08-14T09:00:00.000Z"),
 } as Trip;
 
 function TestProviders({
