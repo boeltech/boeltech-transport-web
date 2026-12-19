@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { wizardCopy } from "../../../copy";
 import { StopFormSheet } from "./StopFormSheet";
+import type { StopFormData } from "./stopDialogAddressMapper";
 
 vi.mock("@shared/permissions", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shared/permissions")>();
@@ -68,8 +69,8 @@ vi.mock("../validation/tripStopAddressValidation", async (importOriginal) => {
   };
 });
 
-const ORIGIN_READY = {
-  stopCategory: "origin" as const,
+const ORIGIN_READY: StopFormData = {
+  stopCategory: "origin",
   stopType: ["origin", "pickup"],
   locationName: "Bodega Alpha",
   street: "Av Cliente",
