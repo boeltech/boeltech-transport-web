@@ -136,6 +136,7 @@ function SubstituteInvoiceSheetForm({
   const [stampUnconfirmed, setStampUnconfirmed] = useState<{
     replacementInvoiceId: string | null;
   } | null>(null);
+  const [canResumeSubstitution, setCanResumeSubstitution] = useState(false);
   const [errorAlertTitle, setErrorAlertTitle] = useState<string>(copy.errorTitle);
   const { submissionError, showOverlayError, clearOverlayError } =
     useOverlayMutationFeedback({
@@ -229,6 +230,7 @@ function SubstituteInvoiceSheetForm({
     }
     if (invoice.activeReplacement.status === "stamped") {
       if (cancelFailedRecovery != null) return;
+      setCanResumeSubstitution(false);
       setStampUnconfirmed(null);
       setCancelFailedRecovery({
         uuid: invoice.activeReplacement.cfdiUuid,
@@ -241,6 +243,7 @@ function SubstituteInvoiceSheetForm({
     }
     if (stampUnconfirmed != null) return;
     setCancelFailedRecovery(null);
+    setCanResumeSubstitution(false);
     setStampUnconfirmed({
       replacementInvoiceId: invoice.activeReplacement.id,
     });
@@ -254,6 +257,7 @@ function SubstituteInvoiceSheetForm({
     onSuccess: (data) => {
       setCancelFailedRecovery(null);
       setStampUnconfirmed(null);
+      setCanResumeSubstitution(false);
       toast({
         title: copy.successTitle,
         description: copy.successDescription(
@@ -276,6 +280,7 @@ function SubstituteInvoiceSheetForm({
             ? err.details.replacement_cfdi_uuid
             : null;
         setStampUnconfirmed(null);
+        setCanResumeSubstitution(false);
         setCancelFailedRecovery({ uuid });
         setErrorAlertTitle(copy.cancelFailedTitle);
         showOverlayError(
@@ -293,6 +298,7 @@ function SubstituteInvoiceSheetForm({
             ? err.details.replacement_invoice_id
             : null;
         setCancelFailedRecovery(null);
+        setCanResumeSubstitution(false);
         setStampUnconfirmed({ replacementInvoiceId });
         setErrorAlertTitle(copy.stampUnconfirmedTitle);
         showOverlayError(copy.stampUnconfirmedBody);
@@ -317,11 +323,13 @@ function SubstituteInvoiceSheetForm({
               ? err.details.replacement_cfdi_uuid
               : null;
           setStampUnconfirmed(null);
+          setCanResumeSubstitution(false);
           setCancelFailedRecovery({ uuid });
           setErrorAlertTitle(copy.cancelFailedTitle);
           showOverlayError(copy.cancelFailedDescription(uuid));
         } else {
           setCancelFailedRecovery(null);
+          setCanResumeSubstitution(false);
           setStampUnconfirmed({ replacementInvoiceId });
           setErrorAlertTitle(copy.alreadyHasReplacementTitle);
           showOverlayError(copy.alreadyHasReplacementBody);
@@ -332,10 +340,21 @@ function SubstituteInvoiceSheetForm({
         return;
       }
       if (isApiError(err) && err.code === "SUBSTITUTION_IN_PROGRESS") {
+        const replacementInvoiceId =
+          typeof err.details?.replacement_invoice_id === "string"
+            ? err.details.replacement_invoice_id
+            : null;
         setCancelFailedRecovery(null);
-        setStampUnconfirmed({ replacementInvoiceId: null });
         setErrorAlertTitle(copy.substitutionInProgressTitle);
-        showOverlayError(copy.substitutionInProgressBody);
+        if (replacementInvoiceId) {
+          setCanResumeSubstitution(false);
+          setStampUnconfirmed({ replacementInvoiceId });
+          showOverlayError(copy.alreadyHasReplacementBody);
+        } else {
+          setStampUnconfirmed(null);
+          setCanResumeSubstitution(true);
+          showOverlayError(copy.substitutionInProgressBody);
+        }
         void queryClient.invalidateQueries({
           queryKey: invoiceQueryKeys.detail(invoice.id),
         });
@@ -343,6 +362,7 @@ function SubstituteInvoiceSheetForm({
       }
       setCancelFailedRecovery(null);
       setStampUnconfirmed(null);
+      setCanResumeSubstitution(false);
       setErrorAlertTitle(copy.errorTitle);
       showOverlayError(getErrorMessage(err));
     },
@@ -353,6 +373,7 @@ function SubstituteInvoiceSheetForm({
       onSuccess: () => {
         setCancelFailedRecovery(null);
         setStampUnconfirmed(null);
+        setCanResumeSubstitution(false);
         setErrorAlertTitle(copy.errorTitle);
         toast({
           title: copy.resumeCancelSuccessTitle,
@@ -380,6 +401,7 @@ function SubstituteInvoiceSheetForm({
       clearOverlayError();
       setCancelFailedRecovery(null);
       setStampUnconfirmed(null);
+      setCanResumeSubstitution(false);
       setErrorAlertTitle(copy.errorTitle);
 
       let stopsById = buildStopsByIdFromCache(queryClient, linkedTripIds);
@@ -447,6 +469,7 @@ function SubstituteInvoiceSheetForm({
     isResumingCancel ||
     cancelFailedRecovery != null ||
     stampUnconfirmed != null ||
+    canResumeSubstitution ||
     (linkedTripIds.length > 0 && isTripsLoading);
 
   const validationMessages = collectFieldErrorMessages(form.formState.errors);
@@ -483,7 +506,11 @@ function SubstituteInvoiceSheetForm({
         <div className={SUBSTITUTION_SHEET_BODY_CLASS}>
           {submissionError ? (
             <Alert
-              variant={stampUnconfirmed ? "warning" : "destructive"}
+              variant={
+                stampUnconfirmed || canResumeSubstitution
+                  ? "warning"
+                  : "destructive"
+              }
             >
               <AlertTitle>{errorAlertTitle}</AlertTitle>
               <AlertDescription className="select-text whitespace-pre-wrap break-words">
@@ -526,6 +553,23 @@ function SubstituteInvoiceSheetForm({
                     }}
                   >
                     {copy.stampUnconfirmedCta}
+                  </Button>
+                </div>
+              ) : null}
+              {canResumeSubstitution ? (
+                <div className="mt-3">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={isPending || isSubmittingTrips}
+                    onClick={() => {
+                      void handleFormSubmit();
+                    }}
+                  >
+                    {isPending || isSubmittingTrips
+                      ? copy.processing
+                      : copy.substitutionInProgressResume}
                   </Button>
                 </div>
               ) : null}

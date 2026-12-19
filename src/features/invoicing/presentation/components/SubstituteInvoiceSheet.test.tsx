@@ -398,6 +398,84 @@ describe("SubstituteInvoiceSheet", () => {
     ).toBeInTheDocument();
   });
 
+  it("m23: SUBSTITUTION_IN_PROGRESS sin id ofrece reanudar y no muestra la sustituta", () => {
+    const substituteCopy = invoicingCopy.detail.substitute;
+    renderSheet();
+
+    act(() => {
+      substituteOpts?.onError?.(
+        new ApiError("in progress", 409, "SUBSTITUTION_IN_PROGRESS"),
+      );
+    });
+
+    expect(
+      screen.getByText(substituteCopy.substitutionInProgressTitle),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(substituteCopy.substitutionInProgressBody),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: substituteCopy.substitutionInProgressResume,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: substituteCopy.stampUnconfirmedCta }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Timbrar y cancelar A-15/i }),
+    ).toBeDisabled();
+  });
+
+  it(
+    "m23: reanudar vuelve a llamar a sustituir",
+    async () => {
+      const user = userEvent.setup({ delay: null });
+      const substituteCopy = invoicingCopy.detail.substitute;
+      renderSheet();
+
+      await user.type(
+        screen.getByLabelText(/Motivo de la corrección/i),
+        "Corrección del RFC del receptor",
+      );
+      await user.click(
+        screen.getByRole("button", { name: /Timbrar y cancelar A-15/i }),
+      );
+
+      await vi.waitFor(
+        () => {
+          expect(mutateMock).toHaveBeenCalledTimes(1);
+        },
+        { timeout: UI_TIMEOUT_MS },
+      );
+
+      act(() => {
+        substituteOpts?.onError?.(
+          new ApiError("in progress", 409, "SUBSTITUTION_IN_PROGRESS"),
+        );
+      });
+
+      await user.click(
+        screen.getByRole("button", {
+          name: substituteCopy.substitutionInProgressResume,
+        }),
+      );
+
+      await vi.waitFor(
+        () => {
+          expect(mutateMock).toHaveBeenCalledTimes(2);
+        },
+        { timeout: UI_TIMEOUT_MS },
+      );
+      expect(
+        screen.queryByRole("button", {
+          name: substituteCopy.stampUnconfirmedCta,
+        }),
+      ).not.toBeInTheDocument();
+    },
+    15_000,
+  );
+
   it("renders operative header, intro and confirm without SAT codes in subtitle", () => {
     renderSheet();
 

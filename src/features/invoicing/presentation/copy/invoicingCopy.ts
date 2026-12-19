@@ -1356,7 +1356,8 @@ export const invoicingCopy = {
         "Esta factura ya tiene una sustituta. Ábrela para continuar. No sustituyas otra vez.",
       substitutionInProgressTitle: "Sustitución en curso",
       substitutionInProgressBody:
-        "Ya hay una sustitución en curso para esta factura. Espera o completa el flujo pendiente. No sustituyas otra vez.",
+        "La sustitución de esta factura quedó pendiente y todavía no hay factura sustituta. Reanúdala para continuar.",
+      substitutionInProgressResume: "Reanudar sustitución",
       cancelFailedTitle: "Sustituta timbrada; original sin cancelar",
       cancelFailedDescription: (uuid: string | null) =>
         uuid
