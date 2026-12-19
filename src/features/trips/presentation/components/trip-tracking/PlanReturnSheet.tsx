@@ -310,7 +310,13 @@ function PlanReturnSheetBody({
           try {
             await patchRate.mutateAsync(
               changeMeta
-                ? { baseRate: parsed, meta: changeMeta }
+                ? {
+                    baseRate: parsed,
+                    meta: {
+                      ...changeMeta,
+                      expectedUpdatedAt: updatedTrip.updatedAt.toISOString(),
+                    },
+                  }
                 : parsed,
             );
           } catch {
