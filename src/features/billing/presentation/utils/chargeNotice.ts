@@ -1,0 +1,425 @@
+/**
+ * Elige aviso, botón de fila y textos de «Tu plan» según el estado de cobro.
+ * Función pura: no lee el navegador ni llama a la API.
+ */
+import { formatDayMonth } from "@shared/utils/dateUtils";
+import type {
+  BillingArrears,
+  BillingArrearsInvoice,
+  BillingCollection,
+  BillingCollectionCard,
+} from "../../domain/entities";
+import { billingCopy } from "../copy/billingCopy";
+import { formatBillingPeriodKeyLong } from "./billingFormatters";
+
+export type ChargeNoticeKind =
+  | "none"
+  | "s1"
+  | "s1b"
+  | "s2"
+  | "s3"
+  | "s4"
+  | "s4b"
+  | "bank"
+  | "abandon"
+  | "auth_failed"
+  | "s5"
+  | "s5b";
+
+export type ChargeRowAction =
+  | "pay"
+  | "confirm"
+  | "change_card"
+  | "confirming"
+  | "opening_bank"
+  | "none";
+
+export type ChargeGraceMode = "full" | "short" | "none";
+
+export interface ChargeNoticeOverlay {
+  bankOpen?: boolean;
+  /** 4b / 4c locales tras payment-sync si el cargo sigue en authentication. */
+  localAuth?: { invoiceId: string; kind: "abandon" | "auth_failed" } | null;
+  /** Red caída: tratar el cargo en curso como S4. */
+  networkWaitInvoiceId?: string | null;
+}
+
+export interface ChargeNoticeInput {
+  arrears: BillingArrears;
+  canUpdate: boolean;
+  overlay?: ChargeNoticeOverlay;
+}
+
+export interface ChargeNoticeBanner {
+  kind: ChargeNoticeKind;
+  title: string;
+  body: string;
+  icon: "alert" | "clock";
+  invoiceId: string | null;
+}
+
+export interface ChargeRowView {
+  invoiceId: string;
+  action: ChargeRowAction;
+  primary: boolean;
+  showRail: boolean;
+  omitDueStatus: boolean;
+  actionLabel: string | null;
+}
+
+export interface ChargeHowYouPay {
+  description: string;
+  hideCard: boolean;
+  hideActions: boolean;
+  cardNote: string | null;
+  saveHint: string | null;
+}
+
+export interface ChargeNoticeResult {
+  banner: ChargeNoticeBanner | null;
+  rows: ChargeRowView[];
+  grace: ChargeGraceMode;
+  howYouPay: ChargeHowYouPay;
+  transferFooter: boolean;
+  primaryInvoiceId: string | null;
+}
+
+const NOTICE_PRIORITY: Record<string, number> = {
+  bank: 0,
+  abandon: 1,
+  auth_failed: 1,
+  s3: 2,
+  s2: 3,
+  s1b: 4,
+  s1: 5,
+  s4b: 6,
+  s4: 6,
+};
+
+function collectionOf(
+  invoice: BillingArrearsInvoice,
+  overlay?: ChargeNoticeOverlay,
+): BillingCollection | null {
+  if (overlay?.networkWaitInvoiceId === invoice.id) {
+    return {
+      state: "confirming",
+      attemptedAt: invoice.collection?.attemptedAt ?? null,
+      nextAttemptAt: null,
+      attemptsExhausted: false,
+      card: invoice.collection?.card ?? null,
+      waitingSince: invoice.collection?.waitingSince ?? null,
+      delayed: false,
+      authenticationFailed: false,
+      chargesOnCardUpdate: false,
+    };
+  }
+  return invoice.collection ?? null;
+}
+
+function cardLabel(card: BillingCollectionCard | null | undefined): string {
+  const brand = (card?.brand ?? billingCopy.paymentMethods.brandFallback).trim();
+  const pretty =
+    brand.length > 0
+      ? brand.charAt(0).toUpperCase() + brand.slice(1).toLowerCase()
+      : billingCopy.paymentMethods.brandFallback;
+  const last4 = card?.last4?.trim() || "••••";
+  return billingCopy.paymentMethods.cardLabel(pretty, last4);
+}
+
+function invoiceKind(
+  invoice: BillingArrearsInvoice,
+  outOfCardRail: boolean,
+  overlay?: ChargeNoticeOverlay,
+): ChargeNoticeKind {
+  if (outOfCardRail) return "s5";
+  if (overlay?.bankOpen) return "bank";
+  const collection = collectionOf(invoice, overlay);
+  const state = collection?.state ?? "none";
+  if (state === "authentication") {
+    if (overlay?.localAuth?.invoiceId === invoice.id) {
+      return overlay.localAuth.kind;
+    }
+    if (collection?.authenticationFailed) return "auth_failed";
+    return "s3";
+  }
+  if (state === "new_card") return "s2";
+  if (state === "retry") {
+    return collection?.attemptsExhausted ? "s1b" : "s1";
+  }
+  if (state === "confirming") {
+    return collection?.delayed ? "s4b" : "s4";
+  }
+  return "none";
+}
+
+function isWaitKind(kind: ChargeNoticeKind): boolean {
+  return kind === "s4" || kind === "s4b" || kind === "bank";
+}
+
+function isActionKind(kind: ChargeNoticeKind): boolean {
+  return (
+    kind === "s1" ||
+    kind === "s1b" ||
+    kind === "s2" ||
+    kind === "s3" ||
+    kind === "abandon" ||
+    kind === "auth_failed" ||
+    kind === "none"
+  );
+}
+
+function pickPrimaryInvoice(
+  invoices: BillingArrearsInvoice[],
+  outOfCardRail: boolean,
+  overlay?: ChargeNoticeOverlay,
+): BillingArrearsInvoice | null {
+  if (invoices.length === 0) return null;
+  let best: BillingArrearsInvoice | null = null;
+  let bestRank = Number.POSITIVE_INFINITY;
+  for (const invoice of invoices) {
+    const kind = invoiceKind(invoice, outOfCardRail, overlay);
+    const rank = NOTICE_PRIORITY[kind] ?? 50;
+    if (rank < bestRank) {
+      best = invoice;
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
+function bannerCopy(
+  kind: ChargeNoticeKind,
+  invoice: BillingArrearsInvoice,
+  canUpdate: boolean,
+  multi: boolean,
+): ChargeNoticeBanner | null {
+  const copy = billingCopy.arrears.notice;
+  const collection = invoice.collection;
+  const next = collection?.nextAttemptAt
+    ? formatDayMonth(collection.nextAttemptAt)
+    : "";
+  const card = cardLabel(collection?.card);
+  const expired = Boolean(collection?.card?.expired);
+
+  let title = "";
+  let body = "";
+  let icon: "alert" | "clock" = "alert";
+
+  switch (kind) {
+    case "s1":
+      title = copy.s1Title;
+      body = canUpdate ? copy.s1Body(next) : copy.s1BodyRead(next);
+      break;
+    case "s1b":
+      title = copy.s1Title;
+      body = canUpdate ? copy.s1bBody : copy.s1bBodyRead;
+      break;
+    case "s2":
+      if (canUpdate) {
+        title = copy.s2Title;
+        body = expired ? copy.s2ExpiredBody(card) : copy.s2Body(card);
+      } else {
+        title = copy.s2TitleRead;
+        body = copy.s2BodyRead;
+      }
+      break;
+    case "s3":
+      title = canUpdate ? copy.s3Title : copy.s3TitleRead;
+      body = canUpdate ? copy.s3Body : copy.s3BodyRead;
+      break;
+    case "s4":
+      title = copy.s4Title;
+      body = copy.s4Body;
+      icon = "clock";
+      break;
+    case "s4b":
+      title = copy.s4bTitle;
+      body = copy.s4bBody;
+      icon = "clock";
+      break;
+    case "bank":
+      title = copy.bankTitle;
+      body = copy.bankBody;
+      break;
+    case "abandon":
+      title = copy.abandonTitle;
+      body = copy.abandonBody;
+      break;
+    case "auth_failed":
+      title = canUpdate ? copy.authFailedTitle : copy.s3TitleRead;
+      body = canUpdate ? copy.authFailedBody : copy.s3BodyRead;
+      break;
+    default:
+      return null;
+  }
+
+  if (multi) {
+    title = copy.monthPrefix(
+      formatBillingPeriodKeyLong(invoice.periodKey),
+      title,
+    );
+  }
+
+  return {
+    kind,
+    title,
+    body,
+    icon,
+    invoiceId: invoice.id,
+  };
+}
+
+function rowAction(
+  kind: ChargeNoticeKind,
+  canUpdate: boolean,
+  hasSavedCard: boolean,
+  cardRailEnabled: boolean,
+): ChargeRowAction {
+  if (!canUpdate || !cardRailEnabled) return "none";
+  if (kind === "bank") return "opening_bank";
+  if (kind === "s4" || kind === "s4b") return "confirming";
+  if (kind === "s2") return "change_card";
+  if (kind === "s3" || kind === "abandon" || kind === "auth_failed") {
+    return "confirm";
+  }
+  if (kind === "s5" || kind === "s5b") return "none";
+  if ((kind === "none" || kind === "s1" || kind === "s1b") && hasSavedCard) {
+    return "pay";
+  }
+  return "none";
+}
+
+function actionLabel(action: ChargeRowAction): string | null {
+  const copy = billingCopy.arrears;
+  switch (action) {
+    case "pay":
+      return copy.payNow;
+    case "confirm":
+      return copy.confirmPay;
+    case "change_card":
+      return copy.changeCard;
+    case "confirming":
+      return copy.confirmingPay;
+    case "opening_bank":
+      return copy.openingBank;
+    default:
+      return null;
+  }
+}
+
+function howYouPayFor(
+  kind: ChargeNoticeKind,
+  cardRail: BillingArrears["cardRail"],
+  invoice: BillingArrearsInvoice | null,
+): ChargeHowYouPay {
+  const pm = billingCopy.paymentMethods;
+  if (cardRail && !cardRail.enabled) {
+    return {
+      description: cardRail.hasSavedCard
+        ? pm.descriptionTransferSaved
+        : pm.descriptionTransfer,
+      hideCard: true,
+      hideActions: true,
+      cardNote: null,
+      saveHint: null,
+    };
+  }
+
+  const wait = isWaitKind(kind);
+  const collection = invoice?.collection;
+  let cardNote: string | null = null;
+  if (kind === "s2" && collection?.card?.expired) {
+    const month = String(collection.card.expMonth ?? "").padStart(2, "0");
+    const year = String(collection.card.expYear ?? "").slice(-2);
+    cardNote = pm.expiredOn(`${month}/${year}`);
+  } else if (
+    (kind === "s1" || kind === "s1b" || kind === "s2") &&
+    collection?.attemptedAt
+  ) {
+    cardNote = pm.rejectedOn(formatDayMonth(collection.attemptedAt));
+  }
+
+  let saveHint: string | null = null;
+  if (kind === "s2") {
+    saveHint = collection?.chargesOnCardUpdate
+      ? pm.chargeOnSave
+      : pm.chargeOnSavePayNow;
+  }
+
+  return {
+    description: wait ? pm.descriptionConfirming : pm.description,
+    hideCard: false,
+    hideActions: wait || kind === "s2",
+    cardNote,
+    saveHint,
+  };
+}
+
+export function resolveChargeNotice(
+  input: ChargeNoticeInput,
+): ChargeNoticeResult {
+  const invoices = input.arrears.invoices;
+  const cardRail = input.arrears.cardRail ?? null;
+  /** S5 solo si el API manda el riel apagado. Ausente = sin botones de tarjeta. */
+  const outOfCardRail = Boolean(cardRail && !cardRail.enabled);
+  const cardActionsOn = Boolean(cardRail?.enabled);
+  const overlay = input.overlay;
+  const primary = pickPrimaryInvoice(invoices, outOfCardRail, overlay);
+  const primaryKind = primary
+    ? invoiceKind(primary, outOfCardRail, overlay)
+    : cardRail && !cardRail.enabled
+      ? cardRail.hasSavedCard
+        ? "s5b"
+        : "s5"
+      : "none";
+
+  const multi = invoices.length > 1;
+  const banner =
+    primary && primaryKind !== "none" && primaryKind !== "s5" && primaryKind !== "s5b"
+      ? bannerCopy(primaryKind, primary, input.canUpdate, multi)
+      : null;
+
+  const waitVisible = isWaitKind(primaryKind);
+  const rows: ChargeRowView[] = invoices.map((invoice) => {
+    const kind = invoiceKind(invoice, outOfCardRail, overlay);
+    const action = rowAction(
+      overlay?.bankOpen ? "bank" : kind,
+      input.canUpdate,
+      Boolean(cardRail?.hasSavedCard),
+      cardActionsOn,
+    );
+    const primaryRow = primary?.id === invoice.id;
+    return {
+      invoiceId: invoice.id,
+      action,
+      primary: Boolean(primaryRow && action !== "none" && action !== "confirming"),
+      showRail:
+        primaryRow &&
+        (isActionKind(kind) || kind === "bank") &&
+        kind !== "none" &&
+        kind !== "s5" &&
+        kind !== "s5b",
+      omitDueStatus: isWaitKind(kind) || overlay?.bankOpen === true,
+      actionLabel: actionLabel(action),
+    };
+  });
+
+  let grace: ChargeGraceMode = "full";
+  if (overlay?.bankOpen) grace = "none";
+  else if (waitVisible) grace = "short";
+
+  return {
+    banner,
+    rows,
+    grace,
+    howYouPay: howYouPayFor(primaryKind, cardRail, primary),
+    transferFooter: outOfCardRail,
+    primaryInvoiceId: primary?.id ?? null,
+  };
+}
+
+export function isConfirmingCollection(
+  collection: BillingCollection | null | undefined,
+): boolean {
+  return collection?.state === "confirming";
+}

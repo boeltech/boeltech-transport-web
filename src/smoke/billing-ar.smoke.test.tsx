@@ -33,6 +33,20 @@ vi.mock("@features/billing/infrastructure/billingApi", () => ({
     getEntitlements: (...args: unknown[]) => mockGetEntitlements(...args),
     getArrears: (...args: unknown[]) => mockGetArrears(...args),
     listSaasInvoices: (...args: unknown[]) => mockListSaasInvoices(...args),
+    getFiscalReceiver: vi.fn().mockResolvedValue({
+      legalName: "Demo",
+      rfc: "TBA0903128K1",
+      postalCode: "37000",
+      taxRegime: "601",
+      cfdiUse: "G03",
+      billingEmail: "facturas@test.com",
+      complete: true,
+      missing: [],
+      errors: [],
+      updatedAt: null,
+    }),
+    listPaymentMethods: vi.fn().mockResolvedValue([]),
+    syncSaasInvoicePayment: vi.fn(),
   },
 }));
 
@@ -227,7 +241,7 @@ describe("billing AR smoke (ADR-0072 WS-D)", () => {
       0,
     );
     expect(screen.getAllByText(/\$2,154\.24/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/jul 2026/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/julio 2026/i).length).toBeGreaterThanOrEqual(1);
     // Resumen above-the-fold (D1); «Cargos y facturas» siempre visible (FS5).
     expect(
       screen.getByText(billingCopy.planSummary.estimatedLabel),

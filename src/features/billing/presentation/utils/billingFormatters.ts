@@ -30,6 +30,19 @@ export function formatBillingPeriodKey(periodKey: string): string {
   }).format(date);
 }
 
+/** «Noviembre 2026» para avisos de varios cargos y el toast de pago. */
+export function formatBillingPeriodKeyLong(periodKey: string): string {
+  const [year, month] = periodKey.split("-");
+  if (!year || !month) return periodKey;
+
+  const date = new Date(Number(year), Number(month) - 1, 1);
+  const monthLabel = new Intl.DateTimeFormat("es-MX", {
+    month: "long",
+  }).format(date);
+  const pretty = monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1);
+  return `${pretty} ${year}`;
+}
+
 /** Periodo de facturación: solo fechas, la hora no aporta al usuario. */
 export function formatBillingPeriodRange(start: string, end: string): string {
   return billingCopy.plan.periodRange(formatDate(start), formatDate(end));

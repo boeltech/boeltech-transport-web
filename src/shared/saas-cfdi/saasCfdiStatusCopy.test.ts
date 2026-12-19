@@ -93,6 +93,24 @@ describe("saasCfdiStatusCopy FS8", () => {
       "tenant",
     );
     expect(bare).toBe("");
+
+    const withAmount = saasCfdiStatusNote(
+      {
+        statusView: "with_credit_note",
+        series: "TLX",
+        folio: 987,
+        hasPdf: true,
+        hasXml: true,
+        repCount: 0,
+        creditNote: true,
+        creditNoteAmountCents: 259028,
+        creditNoteStampedAt: "2026-11-03T18:00:00.000Z",
+      },
+      "tenant",
+    );
+    expect(withAmount).toMatch(/Devolución de/);
+    expect(withAmount).toMatch(/3 nov/);
+    expect(withAmount).not.toMatch(/TLX/);
   });
 
   it("keeps tenant in_review note free of SAT keys", () => {

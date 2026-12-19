@@ -327,6 +327,54 @@ describe("billing mappers", () => {
     expect(arrears.invoices[0]?.daysOverdue).toBe(0);
     expect(arrears.invoices[0]?.dueDate).toBe("2026-08-15T05:59:59.999Z");
     expect(arrears.invoices[0]?.lastAutoCharge).toBeNull();
+    expect(arrears.cardRail).toBeNull();
+    expect(arrears.invoices[0]?.collection).toBeNull();
+  });
+
+  it("mapBillingArrears maps card_rail and collection (F5)", () => {
+    const arrears = mapBillingArrears({
+      currency: "MXN",
+      open_count: 1,
+      total_open_cents: 215424,
+      oldest_due_date: "2026-08-15T05:59:59.999Z",
+      max_days_overdue: 0,
+      card_rail: { enabled: true, has_saved_card: true },
+      invoices: [
+        {
+          id: "inv-july",
+          period_key: "2026-07",
+          status: "open",
+          total_cents: 215424,
+          amount_due_cents: 215424,
+          due_date: "2026-08-15T05:59:59.999Z",
+          days_overdue: 0,
+          issued_at: "2026-08-01T16:00:00.000Z",
+          folio: "TLX-2607-0001",
+          collection: {
+            state: "authentication",
+            attempted_at: "2026-08-02T12:00:00.000Z",
+            next_attempt_at: null,
+            attempts_exhausted: false,
+            card: {
+              brand: "visa",
+              last4: "4242",
+              exp_month: 12,
+              exp_year: 2030,
+              expired: false,
+            },
+            waiting_since: null,
+            delayed: false,
+            authentication_failed: false,
+            charges_on_card_update: false,
+          },
+        },
+      ],
+    });
+
+    expect(arrears.cardRail).toEqual({ enabled: true, hasSavedCard: true });
+    expect(arrears.invoices[0]?.folio).toBe("TLX-2607-0001");
+    expect(arrears.invoices[0]?.collection?.state).toBe("authentication");
+    expect(arrears.invoices[0]?.collection?.card?.last4).toBe("4242");
   });
 
   it("mapBillingArrears maps last_auto_charge when present", () => {
@@ -414,6 +462,15 @@ describe("billing mappers", () => {
     });
     expect(action.status).toBe("requires_action");
     expect(action.clientSecret).toBe("pi_secret");
+
+    const withPm = mapSaasInvoicePayResult({
+      saas_invoice_id: "inv-3",
+      status: "requires_action",
+      gateway_payment_id: "pi_3",
+      client_secret: "pi_secret_3",
+      payment_method_id: "pm_saved",
+    });
+    expect(withPm.paymentMethodId).toBe("pm_saved");
   });
 
   it("mapBillingSaasInvoice maps paid allowlist and last_payment", () => {
@@ -450,6 +507,7 @@ describe("billing mappers", () => {
       // Sin `folio` ni `cfdi` en el payload → null (FS8 / saas-cfdi).
       folio: null,
       cfdi: null,
+      reversals: [],
     });
     expect(Object.keys(invoice!.lastPayment!)).toEqual(["paidAt", "method"]);
   });
@@ -479,6 +537,60 @@ describe("billing mappers", () => {
       method: "spei",
     });
     expect(Object.keys(mapped!)).toEqual(["paidAt", "method"]);
+  });
+
+  it("mapBillingSaasLastPayment maps card_last4 and invoice reversals", () => {
+    const last = mapBillingSaasLastPayment({
+      paid_at: "2026-08-03T18:00:00.000Z",
+      method: "stripe",
+      card_brand: "visa",
+      card_last4: "4242",
+    });
+    expect(last).toEqual({
+      paidAt: "2026-08-03T18:00:00.000Z",
+      method: "stripe",
+      cardBrand: "visa",
+      cardLast4: "4242",
+    });
+
+    const invoice = mapBillingSaasInvoice({
+      id: "inv-rev",
+      period_key: "2026-11",
+      status: "paid",
+      total_cents: 259028,
+      amount_due_cents: 0,
+      issued_at: "2026-12-01T16:00:00.000Z",
+      due_date: "2026-12-15T05:59:59.999Z",
+      paid_at: "2026-12-01T18:00:00.000Z",
+      last_payment: {
+        paid_at: "2026-12-01T18:00:00.000Z",
+        method: "stripe",
+        card_last4: "4242",
+      },
+      reversals: [
+        {
+          kind: "refund",
+          amount_cents: 259028,
+          at: "2026-12-03T18:00:00.000Z",
+          closed_at: null,
+          status: "done",
+          duplicate: false,
+          covered_by_credit_note: false,
+        },
+      ],
+    });
+    expect(invoice?.lastPayment?.cardLast4).toBe("4242");
+    expect(invoice?.reversals).toEqual([
+      {
+        kind: "refund",
+        amountCents: 259028,
+        at: "2026-12-03T18:00:00.000Z",
+        closedAt: null,
+        status: "done",
+        duplicate: false,
+        coveredByCreditNote: false,
+      },
+    ]);
   });
 
   it("mapBillingSaasInvoiceList drops open rows and maps void", () => {

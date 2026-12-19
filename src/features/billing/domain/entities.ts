@@ -159,6 +159,40 @@ export interface BillingLastAutoCharge {
   createdAt: string;
 }
 
+/** Estado de cobro F5 · GET /billing/arrears `collection.state`. */
+export type BillingCollectionState =
+  | "none"
+  | "retry"
+  | "new_card"
+  | "authentication"
+  | "confirming";
+
+export interface BillingCollectionCard {
+  brand: string | null;
+  last4: string | null;
+  expMonth: number | null;
+  expYear: number | null;
+  expired: boolean;
+}
+
+export interface BillingCollection {
+  state: BillingCollectionState;
+  attemptedAt: string | null;
+  nextAttemptAt: string | null;
+  attemptsExhausted: boolean;
+  card: BillingCollectionCard | null;
+  waitingSince: string | null;
+  delayed: boolean;
+  authenticationFailed: boolean;
+  chargesOnCardUpdate: boolean;
+}
+
+/** Riel de tarjeta de la cuenta. Ausente = ninguna acción de tarjeta. */
+export interface BillingCardRail {
+  enabled: boolean;
+  hasSavedCard: boolean;
+}
+
 /** Cargo SaaS open del ledger AR (GET /billing/arrears). */
 export interface BillingArrearsInvoice {
   id: string;
@@ -170,6 +204,9 @@ export interface BillingArrearsInvoice {
   daysOverdue: number;
   issuedAt: string | null;
   lastAutoCharge?: BillingLastAutoCharge | null;
+  folio?: string | null;
+  cfdi?: import("@shared/saas-cfdi").SaasCfdiTenantAddon | null;
+  collection?: BillingCollection | null;
 }
 
 export interface BillingArrears {
@@ -179,6 +216,8 @@ export interface BillingArrears {
   oldestDueDate: string | null;
   maxDaysOverdue: number;
   invoices: BillingArrearsInvoice[];
+  /** Sin este bloque la UI no ofrece acciones de tarjeta. */
+  cardRail?: BillingCardRail | null;
 }
 
 /** Slim staff access (GET /billing/access) — no prices / arrears. */
@@ -229,6 +268,16 @@ export interface SaasInvoicePayResult {
   gatewayPaymentId: string;
   amountCents?: number;
   clientSecret?: string | null;
+  paymentMethodId?: string | null;
+}
+
+export type SaasPaymentSyncInvoiceStatus = "open" | "paid" | "void";
+
+/** Resultado de POST /billing/saas-invoices/:id/payment-sync */
+export interface SaasPaymentSyncResult {
+  saasInvoiceId: string;
+  invoiceStatus: SaasPaymentSyncInvoiceStatus;
+  collection: BillingCollection | null;
 }
 
 /** Historial tenant GET /billing/saas-invoices — solo paid|void. */
@@ -246,6 +295,21 @@ export type BillingSaasInvoiceOrigin = "manual" | "auto_period_issue";
 export interface BillingSaasLastPayment {
   paidAt: string;
   method: BillingSaasPaymentMethod;
+  cardBrand?: string | null;
+  cardLast4?: string | null;
+}
+
+export type BillingSaasReversalKind = "refund" | "dispute";
+export type BillingSaasReversalStatus = "done" | "open" | "won" | "lost";
+
+export interface BillingSaasReversal {
+  kind: BillingSaasReversalKind;
+  amountCents: number;
+  at: string;
+  closedAt: string | null;
+  status: BillingSaasReversalStatus;
+  duplicate: boolean;
+  coveredByCreditNote: boolean;
 }
 
 /** Cargo SaaS cerrado (allowlist tenant). dueDate se mapea pero no se pinta. */
@@ -263,6 +327,7 @@ export interface BillingSaasInvoice {
   /** F4 FS6: estado visible de la factura. */
   folio?: string | null;
   cfdi?: import("@shared/saas-cfdi").SaasCfdiTenantAddon | null;
+  reversals?: BillingSaasReversal[];
 }
 
 /** Receptor fiscal de la cuenta del tenant (FS3–FS4). */

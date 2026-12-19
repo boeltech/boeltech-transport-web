@@ -177,6 +177,21 @@ export function saasCfdiStatusNote(
     case "with_credit_note":
       // PRD D3: tenant sin eco de Serie·Folio.
       if (audience === "tenant") {
+        const amountCents =
+          "creditNoteAmountCents" in addon
+            ? addon.creditNoteAmountCents
+            : undefined;
+        const stampedAt =
+          "creditNoteStampedAt" in addon ? addon.creditNoteStampedAt : undefined;
+        if (amountCents != null && stampedAt) {
+          const amount = new Intl.NumberFormat("es-MX", {
+            style: "currency",
+            currency: "MXN",
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          }).format(amountCents / 100);
+          return `Devolución de ${amount} · ${formatShortDay(stampedAt)}`;
+        }
         return since ? `emitida ${since}` : "";
       }
       if (seriesFolio && since) return `${seriesFolio} · emitida ${since}`;

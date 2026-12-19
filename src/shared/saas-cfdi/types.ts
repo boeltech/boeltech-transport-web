@@ -46,6 +46,10 @@ export interface SaasCfdiTenantAddon {
   hasXml: boolean;
   repCount: number;
   creditNote: boolean;
+  /** Suma de notas de crédito timbradas; null sin nota. */
+  creditNoteAmountCents?: number | null;
+  /** Timbrado de la nota de crédito más reciente (ISO). */
+  creditNoteStampedAt?: string | null;
   /**
    * Id del CFDI para descargas. F3 no lo publica en el aditivo; se mapea si
    * el wire lo envía (forward-compat / parche TEC).
@@ -75,6 +79,8 @@ export interface ApiSaasCfdiTenantAddon {
   has_xml: boolean;
   rep_count: number;
   credit_note: boolean;
+  credit_note_amount_cents?: number | null;
+  credit_note_stamped_at?: string | null;
   id?: string | null;
   cfdi_id?: string | null;
   uuid?: string | null;
@@ -111,6 +117,8 @@ export function mapSaasCfdiTenantAddon(
     hasXml: Boolean(raw.has_xml),
     repCount: raw.rep_count ?? 0,
     creditNote: Boolean(raw.credit_note),
+    creditNoteAmountCents: raw.credit_note_amount_cents ?? null,
+    creditNoteStampedAt: raw.credit_note_stamped_at ?? null,
     id: raw.id ?? raw.cfdi_id ?? null,
     uuid: raw.uuid ?? null,
   };

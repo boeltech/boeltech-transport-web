@@ -34,7 +34,9 @@ export function BillingFiscalReceiverCard({
     <Card data-testid="billing-fiscal-receiver-card">
       <CardHeader className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <CardTitle className="text-base">{copy.cardTitle}</CardTitle>
+          <CardTitle className="whitespace-nowrap text-base">
+            {copy.cardTitle}
+          </CardTitle>
           {receiver ? (
             <Badge
               tone="soft"

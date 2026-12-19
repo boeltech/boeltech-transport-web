@@ -6,6 +6,10 @@ import type {
   BillingAccess,
   BillingArrears,
   BillingAutoChargeOutcome,
+  BillingCardRail,
+  BillingCollection,
+  BillingCollectionCard,
+  BillingCollectionState,
   BillingLastAutoCharge,
   BillingAvailableModule,
   BillingCapacity,
@@ -19,11 +23,16 @@ import type {
   ProfitabilityLevel,
   SaasInvoicePayResult,
   SaasPayStatus,
+  SaasPaymentSyncInvoiceStatus,
+  SaasPaymentSyncResult,
   BillingSaasInvoice,
   BillingSaasInvoiceOrigin,
   BillingSaasInvoiceStatus,
   BillingSaasLastPayment,
   BillingSaasPaymentMethod,
+  BillingSaasReversal,
+  BillingSaasReversalKind,
+  BillingSaasReversalStatus,
 } from "../domain/entities";
 
 export interface ApiBillingCapacityDimension {
@@ -151,6 +160,31 @@ export interface ApiBillingLastAutoCharge {
   created_at: string;
 }
 
+export interface ApiBillingCollectionCard {
+  brand: string | null;
+  last4: string | null;
+  exp_month: number | null;
+  exp_year: number | null;
+  expired: boolean;
+}
+
+export interface ApiBillingCollection {
+  state: string;
+  attempted_at?: string | null;
+  next_attempt_at?: string | null;
+  attempts_exhausted?: boolean;
+  card?: ApiBillingCollectionCard | null;
+  waiting_since?: string | null;
+  delayed?: boolean;
+  authentication_failed?: boolean;
+  charges_on_card_update?: boolean;
+}
+
+export interface ApiBillingCardRail {
+  enabled: boolean;
+  has_saved_card: boolean;
+}
+
 export interface ApiBillingArrearsInvoice {
   id: string;
   period_key: string;
@@ -161,6 +195,9 @@ export interface ApiBillingArrearsInvoice {
   days_overdue: number;
   issued_at: string | null;
   last_auto_charge?: ApiBillingLastAutoCharge | null;
+  folio?: string | null;
+  cfdi?: ApiSaasCfdiTenantAddon | null;
+  collection?: ApiBillingCollection | null;
 }
 
 export interface ApiBillingArrears {
@@ -170,6 +207,7 @@ export interface ApiBillingArrears {
   oldest_due_date: string | null;
   max_days_overdue: number;
   invoices: ApiBillingArrearsInvoice[];
+  card_rail?: ApiBillingCardRail | null;
 }
 
 export interface ApiBillingAccess {
@@ -388,12 +426,72 @@ export function mapBillingLastAutoCharge(
   };
 }
 
+const COLLECTION_STATES = new Set<BillingCollectionState>([
+  "none",
+  "retry",
+  "new_card",
+  "authentication",
+  "confirming",
+]);
+
+function mapBillingCollectionState(
+  raw: string | undefined,
+): BillingCollectionState | null {
+  if (raw && COLLECTION_STATES.has(raw as BillingCollectionState)) {
+    return raw as BillingCollectionState;
+  }
+  return null;
+}
+
+function mapBillingCollectionCard(
+  raw: ApiBillingCollectionCard | null | undefined,
+): BillingCollectionCard | null {
+  if (!raw) return null;
+  return {
+    brand: raw.brand ?? null,
+    last4: raw.last4 ?? null,
+    expMonth: raw.exp_month ?? null,
+    expYear: raw.exp_year ?? null,
+    expired: Boolean(raw.expired),
+  };
+}
+
+export function mapBillingCollection(
+  raw: ApiBillingCollection | null | undefined,
+): BillingCollection | null {
+  if (!raw) return null;
+  const state = mapBillingCollectionState(raw.state);
+  if (!state) return null;
+  return {
+    state,
+    attemptedAt: raw.attempted_at ?? null,
+    nextAttemptAt: raw.next_attempt_at ?? null,
+    attemptsExhausted: Boolean(raw.attempts_exhausted),
+    card: mapBillingCollectionCard(raw.card),
+    waitingSince: raw.waiting_since ?? null,
+    delayed: Boolean(raw.delayed),
+    authenticationFailed: Boolean(raw.authentication_failed),
+    chargesOnCardUpdate: Boolean(raw.charges_on_card_update),
+  };
+}
+
+export function mapBillingCardRail(
+  raw: ApiBillingCardRail | null | undefined,
+): BillingCardRail | null {
+  if (!raw) return null;
+  return {
+    enabled: Boolean(raw.enabled),
+    hasSavedCard: Boolean(raw.has_saved_card),
+  };
+}
+
 export const mapBillingArrears = (raw: ApiBillingArrears): BillingArrears => ({
   currency: raw.currency,
   openCount: raw.open_count,
   totalOpenCents: raw.total_open_cents,
   oldestDueDate: raw.oldest_due_date,
   maxDaysOverdue: raw.max_days_overdue,
+  cardRail: mapBillingCardRail(raw.card_rail),
   invoices: raw.invoices.map((invoice) => ({
     id: invoice.id,
     periodKey: invoice.period_key,
@@ -404,6 +502,9 @@ export const mapBillingArrears = (raw: ApiBillingArrears): BillingArrears => ({
     daysOverdue: invoice.days_overdue,
     issuedAt: invoice.issued_at,
     lastAutoCharge: mapBillingLastAutoCharge(invoice.last_auto_charge),
+    folio: invoice.folio ?? null,
+    cfdi: mapSaasCfdiTenantAddon(invoice.cfdi),
+    collection: mapBillingCollection(invoice.collection),
   })),
 });
 
@@ -433,6 +534,13 @@ export interface ApiSaasInvoicePayResult {
   gateway_payment_id: string;
   amount_cents?: number;
   client_secret?: string | null;
+  payment_method_id?: string | null;
+}
+
+export interface ApiSaasPaymentSyncResult {
+  saas_invoice_id: string;
+  invoice_status: string;
+  collection?: ApiBillingCollection | null;
 }
 
 /** Function declarations (not const) so ESM live bindings resolve under barrel/HMR load. */
@@ -473,15 +581,45 @@ export function mapSaasInvoicePayResult(
     gatewayPaymentId: raw.gateway_payment_id,
     amountCents: raw.amount_cents,
     clientSecret: raw.client_secret ?? null,
+    paymentMethodId: raw.payment_method_id ?? null,
+  };
+}
+
+function mapPaymentSyncInvoiceStatus(
+  raw: string,
+): SaasPaymentSyncInvoiceStatus {
+  if (raw === "paid" || raw === "void") return raw;
+  return "open";
+}
+
+export function mapSaasPaymentSyncResult(
+  raw: ApiSaasPaymentSyncResult,
+): SaasPaymentSyncResult {
+  return {
+    saasInvoiceId: raw.saas_invoice_id,
+    invoiceStatus: mapPaymentSyncInvoiceStatus(raw.invoice_status),
+    collection: mapBillingCollection(raw.collection),
   };
 }
 
 export interface ApiBillingSaasLastPayment {
   paid_at: string;
   method: string;
+  card_brand?: string | null;
+  card_last4?: string | null;
 }
 
-/** Allowlist GET /billing/saas-invoices — no last4, gateway ids ni notes. */
+export interface ApiBillingSaasReversal {
+  kind: string;
+  amount_cents: number;
+  at: string;
+  closed_at: string | null;
+  status: string;
+  duplicate?: boolean;
+  covered_by_credit_note?: boolean;
+}
+
+/** Allowlist GET /billing/saas-invoices — last4 solo vía `last_payment.card_last4`. */
 export interface ApiBillingSaasInvoice {
   id: string;
   period_key: string;
@@ -495,6 +633,7 @@ export interface ApiBillingSaasInvoice {
   folio?: string | null;
   last_payment?: ApiBillingSaasLastPayment | null;
   cfdi?: ApiSaasCfdiTenantAddon | null;
+  reversals?: ApiBillingSaasReversal[] | null;
 }
 
 const SAAS_PAYMENT_METHODS = new Set<BillingSaasPaymentMethod>([
@@ -519,9 +658,41 @@ export function mapBillingSaasLastPayment(
   if (!raw) return null;
   const method = mapBillingSaasPaymentMethod(raw.method);
   if (!method || !raw.paid_at) return null;
+  const last4 = raw.card_last4?.trim() || null;
   return {
     paidAt: raw.paid_at,
     method,
+    ...(last4
+      ? { cardBrand: raw.card_brand ?? null, cardLast4: last4 }
+      : {}),
+  };
+}
+
+const REVERSAL_KINDS = new Set<BillingSaasReversalKind>(["refund", "dispute"]);
+const REVERSAL_STATUSES = new Set<BillingSaasReversalStatus>([
+  "done",
+  "open",
+  "won",
+  "lost",
+]);
+
+export function mapBillingSaasReversal(
+  raw: ApiBillingSaasReversal | null | undefined,
+): BillingSaasReversal | null {
+  if (!raw) return null;
+  if (!REVERSAL_KINDS.has(raw.kind as BillingSaasReversalKind)) return null;
+  if (!REVERSAL_STATUSES.has(raw.status as BillingSaasReversalStatus)) {
+    return null;
+  }
+  if (!raw.at) return null;
+  return {
+    kind: raw.kind as BillingSaasReversalKind,
+    amountCents: raw.amount_cents,
+    at: raw.at,
+    closedAt: raw.closed_at ?? null,
+    status: raw.status as BillingSaasReversalStatus,
+    duplicate: Boolean(raw.duplicate),
+    coveredByCreditNote: Boolean(raw.covered_by_credit_note),
   };
 }
 
@@ -554,6 +725,9 @@ export function mapBillingSaasInvoice(
     lastPayment: mapBillingSaasLastPayment(raw.last_payment),
     folio: raw.folio ?? null,
     cfdi: mapSaasCfdiTenantAddon(raw.cfdi),
+    reversals: (raw.reversals ?? [])
+      .map(mapBillingSaasReversal)
+      .filter((item): item is BillingSaasReversal => item != null),
   };
 }
 

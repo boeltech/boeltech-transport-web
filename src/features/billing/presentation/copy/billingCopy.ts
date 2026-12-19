@@ -444,14 +444,17 @@ export const billingCopy = {
       deadlineLabel
         ? `Puedes seguir operando y facturando con normalidad. Regulariza el pago antes del ${deadlineLabel}.`
         : "Puedes seguir operando y facturando con normalidad. Contacta a Boeltech para regularizar el pago.",
+    graceOperateShort: "Puedes seguir operando y facturando con normalidad.",
     loading: "Cargando saldo…",
     openCount: (count: number) =>
       count === 1 ? "1 cargo pendiente" : `${count} cargos pendientes`,
     totalLabel: "Total por pagar",
     columns: {
       period: "Mes",
-      amount: "Monto",
+      amount: "Monto (MXN)",
       dueDate: "Vencimiento",
+      invoice: "Factura",
+      action: "Acción",
       daysOverdue: "Atraso",
     },
     /** Estado de un cobro open que aún no vence (nunca «Al corriente»). */
@@ -462,7 +465,13 @@ export const billingCopy = {
     overdueOn: (dateLabel: string) => `Venció el ${dateLabel}`,
     /** CTA cargo SaaS (ADR-0076) — no confundir con pagar factura CFDI del viaje. */
     payNow: "Pagar ahora",
+    confirmPay: "Confirmar pago",
+    changeCard: "Cambiar tarjeta",
+    confirmingPay: "Confirmando pago",
+    openingBank: "Abriendo tu banco…",
     paying: "Procesando cargo…",
+    payReceived: (periodLabel: string) =>
+      `Recibimos tu pago de ${periodLabel}.`,
     paySuccess: "Cargo de suscripción registrado",
     payRequiresAction: "Confirma la autenticación de tu tarjeta para completar el cargo.",
     payFailed: "No se pudo completar el cargo de suscripción.",
@@ -474,6 +483,46 @@ export const billingCopy = {
     autoChargeRequiresAction: "Tu banco pide confirmación",
     autoChargeRequiresActionHint:
       "Pulsa Pagar ahora para confirmar el cargo de suscripción Tlamx.",
+    transferHint:
+      "Paga por transferencia. ¿Necesitas los datos bancarios?",
+    notice: {
+      monthPrefix: (periodLabel: string, title: string) =>
+        `${periodLabel}: ${title}`,
+      s1Title: "No se pudo cobrar la tarjeta.",
+      s1Body: (nextAttemptLabel: string) =>
+        `El cargo sigue pendiente; lo intentamos de nuevo el ${nextAttemptLabel}. Usa Pagar ahora o transfiere.`,
+      s1BodyRead: (nextAttemptLabel: string) =>
+        `El cargo sigue pendiente; lo intentamos de nuevo el ${nextAttemptLabel}.`,
+      s1bBody:
+        "Ya no lo intentaremos en automático. Usa Pagar ahora, cambia la tarjeta o transfiere.",
+      s1bBodyRead: "Pide a un administrador que pague o cambie la tarjeta.",
+      s2Title: "Necesitas otra tarjeta.",
+      s2Body: (cardLabel: string) =>
+        `No pudimos cobrar con tu ${cardLabel}. Cambia la tarjeta o transfiere.`,
+      s2ExpiredBody: (cardLabel: string) =>
+        `Tu ${cardLabel} ya venció. Cambia la tarjeta o transfiere.`,
+      s2TitleRead: "Hace falta otra tarjeta.",
+      s2BodyRead: "Pide a un administrador que la cambie.",
+      s3Title: "Tu banco pide que confirmes el pago.",
+      s3Body:
+        "Todavía no se cobra nada. Confírmalo aquí; tu banco te dirá cómo.",
+      s3TitleRead: "El banco pide confirmar el pago.",
+      s3BodyRead: "Pide a un administrador que lo confirme.",
+      s4Title: "Estamos confirmando tu pago.",
+      s4Body:
+        "No pagues de nuevo ni transfieras por ahora. Puedes salir; el resultado aparecerá aquí.",
+      s4bTitle: "Tu pago está tardando en confirmarse.",
+      s4bBody:
+        "Boeltech ya lo está revisando. No pagues de nuevo ni transfieras por ahora.",
+      bankTitle: "Sigue las instrucciones de tu banco.",
+      bankBody: "No cierres esta página.",
+      abandonTitle: "No terminaste la confirmación.",
+      abandonBody:
+        "No se hizo ningún cobro. Confirma el pago cuando quieras o transfiere.",
+      authFailedTitle: "Tu banco no aprobó la confirmación.",
+      authFailedBody:
+        "No se hizo ningún cobro. Inténtalo otra vez, cambia la tarjeta o transfiere.",
+    },
     /** Orientación de estimado; el disclaimer SaaS≠CFDI vive en payZone (D5). */
     footer: "El estimado del mes en curso aparece en el resumen de arriba.",
     contactCta: "Escribir a Boeltech",
@@ -510,6 +559,16 @@ export const billingCopy = {
     uuidLabel: "UUID",
     copyUuid: "Copiar UUID",
     uuidCopied: "UUID copiado",
+    cardLast4: (last4: string) => `Tarjeta •• ${last4}`,
+    refunded: (amount: string, dateLabel: string) =>
+      `Devuelto: ${amount} · ${dateLabel}`,
+    duplicateRefunded: (amount: string, dateLabel: string) =>
+      `Cobro repetido devuelto: ${amount} · ${dateLabel}`,
+    disputeOpen: (dateLabel: string) =>
+      `En aclaración con tu banco desde el ${dateLabel}`,
+    disputeWon: (dateLabel: string) => `Aclaración cerrada · ${dateLabel}`,
+    disputeLost: (amount: string, dateLabel: string) =>
+      `Tu banco te devolvió ${amount} · ${dateLabel}`,
     emptyTitle: "Aún no hay cargos cobrados",
     empty: "El estimado de este mes está arriba.",
     footer: "Cargos de tu suscripción Tlamx con su factura cuando exista.",
@@ -527,10 +586,23 @@ export const billingCopy = {
     title: "Cómo pagas",
     description:
       "El cargo de cada mes se cobra solo a tu tarjeta. También puedes pagar por transferencia.",
+    descriptionConfirming:
+      "El cargo de cada mes se cobra solo a tu tarjeta.",
+    descriptionTransfer:
+      "Pagas por transferencia. Si necesitas los datos bancarios, escríbenos.",
+    descriptionTransferSaved:
+      "Por ahora no cobramos a tu tarjeta guardada. Paga por transferencia.",
     loading: "Cargando métodos de pago…",
     empty: "Aún no hay una tarjeta guardada para la suscripción.",
     autoChargeHint:
       "Esta tarjeta se usa para el cargo mensual de Tlamx. Puedes seguir pagando por transferencia.",
+    rejectedOn: (dateLabel: string) => `rechazada el ${dateLabel}`,
+    expiredOn: (monthYear: string) => `Venció ${monthYear}`,
+    chargeOnSave:
+      "Al guardar otra tarjeta intentamos cobrar de inmediato.",
+    chargeOnSavePayNow: "Al guardar la tarjeta, usa Pagar ahora.",
+    setupChargeStarted: (periodLabel: string) =>
+      `Tarjeta guardada. Estamos cobrando ${periodLabel}.`,
     brandFallback: "Tarjeta",
     cardLabel: (brand: string, last4: string) => `${brand} •••• ${last4}`,
     expires: (month: string, year: string) => `Vence ${month}/${year}`,
@@ -543,7 +615,7 @@ export const billingCopy = {
       `Se quitará ${label} de los cargos de suscripción. Puedes agregar otra tarjeta después.`,
     deleteSuccess: "Método de pago eliminado",
     /** FS1: CTA única en la card; mutaciones viven en el Sheet. */
-    manageCards: "Administrar tarjetas",
+    manageCards: "Cambiar tarjeta",
     manageTitle: "Tarjetas de la suscripción",
     manageDescription:
       "Agrega, elimina o elige la tarjeta predeterminada para el cargo mensual.",

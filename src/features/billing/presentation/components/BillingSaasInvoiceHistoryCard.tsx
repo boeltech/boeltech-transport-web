@@ -27,10 +27,7 @@ import {
   TableRow,
 } from "@shared/ui/table";
 import { formatDate } from "@shared/utils/dateUtils";
-import type {
-  BillingSaasInvoice,
-  BillingSaasPaymentMethod,
-} from "../../domain/entities";
+import type { BillingSaasInvoice } from "../../domain/entities";
 import { billingApi } from "../../infrastructure/billingApi";
 import { billingCopy } from "../copy/billingCopy";
 import {
@@ -44,12 +41,42 @@ interface BillingSaasInvoiceHistoryCardProps {
   isError?: boolean;
 }
 
-function paymentMethodLabel(
-  method: BillingSaasPaymentMethod | null | undefined,
-): string {
+function paymentMethodLabel(invoice: BillingSaasInvoice): string {
   const copy = billingCopy.saasInvoiceHistory;
+  const last4 = invoice.lastPayment?.cardLast4?.trim();
+  if (last4) return copy.cardLast4(last4);
+  const method = invoice.lastPayment?.method;
   if (!method) return copy.methodUnknown;
   return copy.methods[method] ?? copy.methodUnknown;
+}
+
+function reversalLines(invoice: BillingSaasInvoice): string[] {
+  const copy = billingCopy.saasInvoiceHistory;
+  const lines: string[] = [];
+  for (const reversal of invoice.reversals ?? []) {
+    const amount = formatBillingPriceCents(reversal.amountCents);
+    if (reversal.kind === "refund") {
+      if (reversal.coveredByCreditNote) continue;
+      const dateLabel = formatDate(reversal.at);
+      lines.push(
+        reversal.duplicate
+          ? copy.duplicateRefunded(amount, dateLabel)
+          : copy.refunded(amount, dateLabel),
+      );
+      continue;
+    }
+    if (reversal.status === "open") {
+      lines.push(copy.disputeOpen(formatDate(reversal.at)));
+      continue;
+    }
+    const closed = formatDate(reversal.closedAt ?? reversal.at);
+    if (reversal.status === "won") {
+      lines.push(copy.disputeWon(closed));
+    } else if (reversal.status === "lost") {
+      lines.push(copy.disputeLost(amount, closed));
+    }
+  }
+  return lines;
 }
 
 function collectedAtLabel(invoice: BillingSaasInvoice): string {
@@ -267,12 +294,20 @@ export function BillingSaasInvoiceHistoryCard({
                     </TableCell>
                     <TableCell>
                       <div className="space-y-0.5">
-                        <span>
-                          {paymentMethodLabel(invoice.lastPayment?.method)}
+                        <span className="whitespace-nowrap">
+                          {paymentMethodLabel(invoice)}
                         </span>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="whitespace-nowrap text-xs text-muted-foreground">
                           {collectedAtLabel(invoice)}
                         </p>
+                        {reversalLines(invoice).map((line) => (
+                          <p
+                            key={line}
+                            className="text-xs text-muted-foreground"
+                          >
+                            {line}
+                          </p>
+                        ))}
                       </div>
                     </TableCell>
                     <TableCell>
