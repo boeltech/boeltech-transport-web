@@ -131,6 +131,33 @@ export function failureLabel(code: string | null | undefined): string {
   return FAILURE_LABEL[code] ?? `motivo de Stripe: ${code}`;
 }
 
+/** F8: motivos de consola por `failure_reason_key`. Nunca muestra el código si hay clave. */
+const FAILURE_REASON_LABEL: Record<string, string> = {
+  insufficient_funds: "fondos insuficientes",
+  expired_card: "tarjeta vencida",
+  incorrect_number: "número incorrecto",
+  lost_card: "reportada como perdida",
+  stolen_card: "reportada como robada",
+  fraudulent: "posible fraude",
+  card_not_supported: "tarjeta no admitida",
+  authorization_revoked: "autorización revocada",
+  processing_error: "error del banco",
+  no_reason: "el banco no dio motivo",
+  not_received: "Stripe no recibió el cobro",
+};
+
+export function failureReasonLabel(
+  key: string | null | undefined,
+  code?: string | null,
+): string {
+  if (key && FAILURE_REASON_LABEL[key]) return FAILURE_REASON_LABEL[key];
+  return failureLabel(code);
+}
+
+export function isReservedCardFailure(key: string | null | undefined): boolean {
+  return key === "lost_card" || key === "stolen_card" || key === "fraudulent";
+}
+
 function hoursUntil(iso: string | null | undefined, now: Date): number | null {
   const d = parse(iso);
   if (!d) return null;
@@ -278,7 +305,7 @@ export function todayItemReason(
       if (f.autoChargeOutcome === "requires_action") {
         return `El cobro con tarjeta espera confirmación del cliente${due}`;
       }
-      return `Stripe rechazó el cobro (${failureLabel(f.failureCode)})${due}`;
+      return `Stripe rechazó el cobro (${failureReasonLabel(f.failureReasonKey, f.failureCode)})${due}`;
     }
     case "due_soon": {
       const mode = f.collectionMode === "auto_stripe" ? "cobro automático con Stripe" : "cobro manual";

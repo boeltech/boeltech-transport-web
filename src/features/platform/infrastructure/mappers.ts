@@ -51,6 +51,10 @@ import {
   type ApiBillingSubscription,
   type ApiBillingUsage,
 } from "@features/billing/infrastructure/mappers";
+import {
+  mapPlatformCollectionExtras,
+  mapPlatformCollectionReversals,
+} from "./platformCollectionRead";
 
 /** Re-export SaaS payment mappers so platformApi does not deep-import billing twice. */
 export {
@@ -692,6 +696,8 @@ export interface ApiPlatformSaasInvoice {
   last_payment?: ApiPlatformSaasLastPayment | null;
   created_at: string;
   updated_at: string;
+  collection?: import("./platformCollectionRead").ApiPlatformCollectionExtras;
+  reversals?: import("./platformCollectionRead").ApiPlatformCollectionReversal[];
 }
 
 export interface ApiPlatformSaasLastPayment {
@@ -885,6 +891,18 @@ export const mapPlatformSaasInvoice = (
   lastPayment: mapPlatformSaasLastPayment(raw.last_payment),
   createdAt: raw.created_at,
   updatedAt: raw.updated_at,
+  ...(raw.collection
+    ? {
+        collection: {
+          mode: raw.collection.card_rail_enabled === false ? "manual" : "auto_stripe",
+          hasPaymentMethod: true,
+          manualMethod: null,
+          lastAttempt: null,
+          ...mapPlatformCollectionExtras(raw.collection),
+        },
+      }
+    : {}),
+  ...(raw.reversals ? { reversals: mapPlatformCollectionReversals(raw.reversals) } : {}),
 });
 
 function mapCloseRunSkipReason(

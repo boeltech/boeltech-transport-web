@@ -3,6 +3,7 @@ export const NOTIFICATION_SOURCES = [
   "dashboard",
   "billing_dispatch",
   "invoice_downloads",
+  "saas_billing",
 ] as const;
 export type NotificationSource = (typeof NOTIFICATION_SOURCES)[number];
 
@@ -20,6 +21,7 @@ export const NOTIFICATION_TYPES = [
   "dispatch_pending_stamp",
   "invoice_download_ready",
   "invoice_download_failed",
+  "saas_charge_attention",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

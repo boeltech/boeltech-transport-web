@@ -93,6 +93,46 @@ describe("platformCollectionsApi mappers (consola Cobranza F2)", () => {
     expect(odd.collection.manualMethod).toBeNull();
   });
 
+  it("F8: maps optional collection extras and reversals; missing fields keep the F2 row", () => {
+    const withExtras = mapPlatformCollectionRow({
+      ...BASE,
+      collection: {
+        mode: "auto_stripe",
+        has_payment_method: true,
+        last_attempt: null,
+        card_rail_enabled: true,
+        state: "new_card",
+        failure_reason_key: "stolen_card",
+        notice_action: "request_new_card",
+        last_notice_at: "2026-12-01T16:42:00.000Z",
+        manual_notice_next_allowed_at: "2026-12-02T16:42:00.000Z",
+      },
+      reversals: [
+        {
+          kind: "refund",
+          amount_cents: 259028,
+          at: "2026-12-03T18:00:00.000Z",
+          closed_at: "2026-12-03T18:00:00.000Z",
+          status: "done",
+          duplicate: false,
+          reason: null,
+          evidence_due_at: null,
+        },
+      ],
+    });
+    expect(withExtras.collection).toMatchObject({
+      state: "new_card",
+      failureReasonKey: "stolen_card",
+      noticeAction: "request_new_card",
+      lastNoticeAt: "2026-12-01T16:42:00.000Z",
+      manualNoticeNextAllowedAt: "2026-12-02T16:42:00.000Z",
+    });
+    expect(withExtras.reversals).toEqual([
+      expect.objectContaining({ kind: "refund", amountCents: 259028, status: "done" }),
+    ]);
+    expect(mapPlatformCollectionRow(BASE).collection.state).toBeUndefined();
+  });
+
   it("maps close-summary and counts", () => {
     const s = mapPlatformArCloseSummary({
       period_key: "2026-10",

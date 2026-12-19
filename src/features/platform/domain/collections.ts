@@ -61,12 +61,59 @@ export interface PlatformArLastAttempt {
   at: string;
 }
 
+export type PlatformCollectionState =
+  | "none"
+  | "retry"
+  | "new_card"
+  | "authentication"
+  | "confirming";
+
+export type PlatformNoticeAction =
+  | "request_new_card"
+  | "resend_payment_link"
+  | "notify";
+
+export type PlatformReversalKind = "refund" | "dispute";
+export type PlatformReversalStatus = "done" | "open" | "won" | "lost";
+
+/** F5/F8: reverso de consola (devolución o contracargo). Solo lectura. */
+export interface PlatformCollectionReversal {
+  kind: PlatformReversalKind;
+  amountCents: number;
+  at: string;
+  closedAt: string | null;
+  status: PlatformReversalStatus;
+  duplicate: boolean;
+  reason: string | null;
+  evidenceDueAt: string | null;
+}
+
 export interface PlatformArCollection {
   mode: "auto_stripe" | "manual";
   hasPaymentMethod: boolean;
   /** F-13 (F3): método del último pago manual de la suscripción («Manual · SPEI»). */
   manualMethod: PlatformAccountPaymentMethod | null;
   lastAttempt: PlatformArLastAttempt | null;
+  /** F8: aditivos de F5/F6. Ausentes = la fila se ve como hoy. */
+  cardRailEnabled?: boolean;
+  state?: PlatformCollectionState;
+  failureReasonKey?: string | null;
+  nextAttemptAt?: string | null;
+  attemptsExhausted?: boolean;
+  waitingSince?: string | null;
+  delayed?: boolean;
+  noticeAction?: PlatformNoticeAction | null;
+  lastNoticeAt?: string | null;
+  manualNoticeNextAllowedAt?: string | null;
+}
+
+/** Resultado de POST …/charge-notice. La API validada en F6 no expone la dirección. */
+export interface SendSaasChargeNoticeResult {
+  sentAt: string;
+  billingEmail: string | null;
+  billingEmailPresent: boolean;
+  adminCount: number;
+  nextAllowedAt: string;
 }
 
 /** Fila de Cobranza (C4): cobro + cuenta, producto, concepto, folio y «Cómo se cobra». */
@@ -77,6 +124,8 @@ export interface PlatformCollectionRow extends PlatformSaasArRow {
   concept: { periodKey: string; planCode: string; motrices: number | null; addons: string[] };
   collection: PlatformArCollection;
   nextAction: PlatformArNextAction | null;
+  /** F8: reversos de un cargo pagado. Ausente o vacío = sin nota de devolución. */
+  reversals?: PlatformCollectionReversal[];
   /** F4: estado visible de la factura del cobro (FS8). */
   cfdi: SaasCfdiArAddon | null;
 }

@@ -18,7 +18,9 @@ import {
   type MarkSaasInvoicePaidFormData,
 } from "../validation";
 import { todayMexicoCity } from "./registerPaymentForm";
+import { opsCollectionsCopy } from "./opsCollectionsCopy";
 import {
+  OpsAlert,
   OpsButton,
   OpsFieldError,
   OpsFormErrors,
@@ -128,6 +130,9 @@ export function OpsMarkSaasInvoicePaidSheet({
         </OpsSheetHeader>
 
         <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
+          {invoice?.collection?.state === "confirming" ? (
+            <OpsAlert tone="warn" title={opsCollectionsCopy.notice.confirmingRegister} />
+          ) : null}
           <OpsFormErrors messages={summaryErrors} />
 
           <div className="space-y-1.5">

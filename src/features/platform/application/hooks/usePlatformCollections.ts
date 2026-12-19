@@ -4,6 +4,7 @@ import {
   type PlatformCollectionsListParams,
   type RecordAccountPaymentPayload,
   type RecordAccountPaymentResult,
+  type SendSaasChargeNoticeResult,
 } from "../../domain/collections";
 import { platformQueryKeys } from "../../domain/entities";
 import { platformCollectionsApi } from "../../infrastructure/platformCollectionsApi";
@@ -85,3 +86,37 @@ export const usePlatformArCounts = (filters: {
     staleTime: 15_000,
     placeholderData: (previous) => previous,
   });
+
+/**
+ * F8 · POST …/charge-notice. Al terminar invalida Cobranza, ficha y «Hoy».
+ */
+export const useSendSaasChargeNotice = (
+  options?: Omit<
+    UseMutationOptions<
+      SendSaasChargeNoticeResult,
+      Error,
+      { tenantId: string; invoiceId: string }
+    >,
+    "mutationFn"
+  >,
+) => {
+  const queryClient = useQueryClient();
+  const { onSuccess, onError, ...rest } = options ?? {};
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: platformQueryKeys.ar() });
+    void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
+    void queryClient.invalidateQueries({ queryKey: platformQueryKeys.tenants() });
+  };
+  return useMutation({
+    mutationFn: ({ tenantId, invoiceId }) => platformCollectionsApi.sendChargeNotice(tenantId, invoiceId),
+    onSuccess: (result, variables, ...more) => {
+      refresh();
+      onSuccess?.(result, variables, ...more);
+    },
+    onError: (error, variables, ...more) => {
+      refresh();
+      onError?.(error, variables, ...more);
+    },
+    ...rest,
+  });
+};

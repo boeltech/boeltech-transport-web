@@ -35,6 +35,8 @@ export interface PlatformTodayItemFacts {
   daysOverdue?: number;
   dueDate?: string | null;
   failureCode?: string | null;
+  /** F8: si Hoy lo envía, el motivo usa la clave; si falta, el código como hoy. */
+  failureReasonKey?: string | null;
   autoChargeOutcome?: string;
   collectionMode?: "auto_stripe" | "manual";
   accessSuspendedAt?: string | null;

@@ -749,6 +749,9 @@ export interface PlatformSaasInvoice {
   lastPayment: PlatformSaasLastPayment | null;
   createdAt: string;
   updatedAt: string;
+  /** F8: estado de cobro de consola (F5/F6). Ausente = la ficha se ve como hoy. */
+  collection?: import("./collections").PlatformArCollection;
+  reversals?: import("./collections").PlatformCollectionReversal[];
 }
 
 export interface PlatformSaasArRow extends PlatformSaasInvoice {

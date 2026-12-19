@@ -35,6 +35,7 @@ export const NOTIFICATION_SOURCE_LABELS: Record<NotificationSource, string> = {
   dashboard: "Operación",
   billing_dispatch: "Envío de facturas",
   invoice_downloads: "Descargas CFDI",
+  saas_billing: "Suscripción",
 };
 
 export const NOTIFICATION_SEVERITY_LABELS = {

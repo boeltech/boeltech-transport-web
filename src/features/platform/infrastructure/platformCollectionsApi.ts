@@ -16,8 +16,17 @@ import {
   type PlatformFailureLabelKey,
   type RecordAccountPaymentPayload,
   type RecordAccountPaymentResult,
+  type SendSaasChargeNoticeResult,
 } from "../domain/collections";
 import { mapPlatformSaasArRow, type ApiPlatformSaasArRow } from "./mappers";
+import {
+  mapPlatformCollectionExtras,
+  mapPlatformCollectionReversals,
+  mapSendSaasChargeNoticeResult,
+  type ApiPlatformCollectionExtras,
+  type ApiPlatformCollectionReversal,
+  type ApiSendSaasChargeNotice,
+} from "./platformCollectionRead";
 
 /** Fila de /billing/ar con los aditivos de F2 (handoff-tec §C.5). Todos opcionales para tolerar la API anterior. */
 export interface ApiPlatformCollectionRow extends ApiPlatformSaasArRow {
@@ -36,10 +45,11 @@ export interface ApiPlatformCollectionRow extends ApiPlatformSaasArRow {
       failure_label_key: PlatformFailureLabelKey | null;
       at: string;
     } | null;
-  };
+  } & ApiPlatformCollectionExtras;
   next_action?: PlatformArNextAction | null;
   /** F4 · SDD §7.1. */
   cfdi?: ApiSaasCfdiArAddon | null;
+  reversals?: ApiPlatformCollectionReversal[];
 }
 
 export interface ApiPlatformArCloseSummary {
@@ -112,9 +122,11 @@ export function mapPlatformCollectionRow(raw: ApiPlatformCollectionRow): Platfor
             at: c.last_attempt.at,
           }
         : null,
+      ...mapPlatformCollectionExtras(c),
     },
     nextAction: raw.next_action ?? null,
     cfdi: mapSaasCfdiArAddon(raw.cfdi),
+    reversals: mapPlatformCollectionReversals(raw.reversals),
   };
 }
 
@@ -278,5 +290,18 @@ export const platformCollectionsApi = {
       reactivatedTenantIds: response.data.reactivated_tenant_ids,
       replayed: response.data.replayed,
     };
+  },
+
+  /** F8 · POST /platform/tenants/:id/saas-invoices/:invoiceId/charge-notice (owner). */
+  sendChargeNotice: async (
+    tenantId: string,
+    invoiceId: string,
+  ): Promise<SendSaasChargeNoticeResult> => {
+    const response = await apiClient.post<ApiSingleResponse<ApiSendSaasChargeNotice>>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/saas-invoices/${encodeURIComponent(invoiceId)}/charge-notice`,
+      {},
+      { authScope: "platform" },
+    );
+    return mapSendSaasChargeNoticeResult(response.data);
   },
 };

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   aging: vi.fn(),
   close: vi.fn(),
   issueDraft: vi.fn(),
+  sendNotice: vi.fn(),
   stripe: { configured: true },
   role: { value: "platform_owner" as "platform_owner" | "platform_support" },
 }));
@@ -27,6 +28,13 @@ vi.mock("../../application/hooks/usePlatformCollections", () => ({
   usePlatformArCounts: (...a: unknown[]) => mocks.counts(...a),
   usePlatformArAging: (...a: unknown[]) => mocks.aging(...a),
   usePlatformArCloseSummary: (...a: unknown[]) => mocks.close(...a),
+  useSendSaasChargeNotice: () => ({ mutateAsync: mocks.sendNotice, isPending: false }),
+}));
+
+vi.mock("../../infrastructure/platformAccountsApi", () => ({
+  platformAccountsApi: {
+    getContacts: vi.fn().mockResolvedValue({ contacts: [], access: [] }),
+  },
 }));
 
 vi.mock("../../application/hooks/usePlatformAccounts", () => ({
@@ -136,7 +144,11 @@ const ROWS: PlatformCollectionRow[] = [
       mode: "auto_stripe",
       hasPaymentMethod: true,
       manualMethod: null,
-      lastAttempt: { outcome: "failed", failureCode: "expired_card", failureLabelKey: "expired_card", at: "2026-11-20T12:00:00.000Z" },
+      lastAttempt: { outcome: "failed", failureCode: "stolen_card", failureLabelKey: "stolen_card", at: "2026-11-20T12:00:00.000Z" },
+      cardRailEnabled: true,
+      state: "new_card",
+      failureReasonKey: "stolen_card",
+      noticeAction: "request_new_card",
     },
     nextAction: "open_subscription_billing",
   }),
@@ -293,26 +305,31 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     expect(rows[0]).toHaveTextContent("vencido 34 días");
     expect(rows[0]).toHaveTextContent("sin tarjeta guardada");
     expect(rows[1]).toHaveTextContent("Automático · Stripe");
-    expect(rows[1]).toHaveTextContent("rechazado: tarjeta vencida");
+    expect(rows[1]).toHaveTextContent("rechazado: reportada como robada");
     expect(within(rows[0]!).getByTestId("ops-product-chip")).toHaveTextContent("Tlamx");
     expect(screen.getByTestId("ops-collections-footer")).toHaveTextContent("6 cobros por cobrar · $15,050.00 MXN.");
   });
 
-  it("C5: una acción por caso (1A: tarjeta vencida → ficha) y Anular en «···»", async () => {
+  it("C5: una acción por caso (F8: pedir nueva tarjeta envía) y Anular en «···»", async () => {
     const user = userEvent.setup();
+    mocks.sendNotice.mockResolvedValue({
+      sentAt: "2026-11-20T18:00:00.000Z",
+      billingEmail: null,
+      billingEmailPresent: true,
+      adminCount: 1,
+      nextAllowedAt: "2026-11-21T18:00:00.000Z",
+    });
     renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
-    const [manual, expired, auto] = screen.getAllByTestId("ops-collections-row");
+    const [manual, stolen, auto] = screen.getAllByTestId("ops-collections-row");
 
     // F3 (RP1): la hoja es por cuenta, con el cobro de la fila preseleccionado.
     await user.click(within(manual!).getByRole("button", { name: "Registrar pago" }));
     expect(screen.getByTestId("register-payment-sheet")).toHaveTextContent("acc-1:inv-1");
     expect(screen.queryByTestId("mark-paid-sheet")).toBeNull();
 
-    expect(within(expired!).getByRole("link", { name: "Revisar tarjeta" })).toHaveAttribute(
-      "href",
-      "/platform/accounts/acc-2/subscriptions/t-2?tab=cobranza",
-    );
-    expect(within(expired!).queryByRole("button", { name: /Pedir nueva tarjeta|Reenviar/ })).toBeNull();
+    await user.click(within(stolen!).getByRole("button", { name: "Pedir nueva tarjeta" }));
+    expect(mocks.sendNotice).toHaveBeenCalledWith({ tenantId: "t-2", invoiceId: "inv-2" });
+    expect(within(stolen!).queryByRole("link", { name: "Revisar tarjeta" })).toBeNull();
 
     await user.click(within(auto!).getByRole("button", { name: "Cobrar ahora" }));
     expect(screen.getByTestId("charge-sheet")).toHaveTextContent("inv-3");
@@ -342,9 +359,54 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     const first = screen.getAllByTestId("ops-collections-row")[0]!;
     expect(within(first).queryByRole("button", { name: "Registrar pago" })).toBeNull();
     expect(within(first).getByRole("link", { name: "Ver ficha" })).toBeInTheDocument();
+    const stolen = screen.getAllByTestId("ops-collections-row")[1]!;
+    expect(within(stolen).queryByRole("button", { name: "Pedir nueva tarjeta" })).toBeNull();
+    expect(within(stolen).getByRole("link", { name: "Ver ficha" })).toBeInTheDocument();
     await user.click(within(first).getByRole("button", { name: /Más acciones/ }));
     expect(screen.queryByRole("menuitem", { name: "Anular" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Avisar al cliente" })).toBeNull();
     expect(screen.queryByRole("button", { name: opsCollectionsCopy.issueManual })).toBeNull();
+  });
+
+  it("F8: confirming no ofrece cobro; retry pone Avisar al cliente en «···»", async () => {
+    const user = userEvent.setup();
+    setData([
+      row({
+        id: "inv-c",
+        folio: "SAAS-2610-0099",
+        collection: {
+          mode: "auto_stripe",
+          hasPaymentMethod: true,
+          manualMethod: null,
+          lastAttempt: { outcome: "processing", failureCode: null, failureLabelKey: null, at: "2026-11-20T12:00:00.000Z" },
+          state: "confirming",
+          noticeAction: null,
+        },
+        nextAction: null,
+      }),
+      row({
+        id: "inv-r",
+        folio: "SAAS-2610-0100",
+        collection: {
+          mode: "auto_stripe",
+          hasPaymentMethod: true,
+          manualMethod: null,
+          lastAttempt: { outcome: "failed", failureCode: "insufficient_funds", failureLabelKey: "insufficient_funds", at: "2026-11-20T12:00:00.000Z" },
+          state: "retry",
+          failureReasonKey: "insufficient_funds",
+          nextAttemptAt: "2026-12-04T18:00:00.000Z",
+          noticeAction: "notify",
+        },
+        nextAction: "charge_now",
+      }),
+    ]);
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    const [confirming, retry] = screen.getAllByTestId("ops-collections-row");
+    expect(within(confirming!).getByText("sin respuesta de Stripe · consultando")).toBeInTheDocument();
+    expect(within(confirming!).queryByRole("button", { name: "Cobrar ahora" })).toBeNull();
+    expect(within(retry!).getByRole("button", { name: "Cobrar ahora" })).toBeInTheDocument();
+    await user.click(within(retry!).getByRole("button", { name: /Más acciones/ }));
+    expect(screen.getByRole("menuitem", { name: "Avisar al cliente" })).toBeInTheDocument();
   });
 
   it("C6: Agrupar por cuenta", async () => {
@@ -466,6 +528,9 @@ describe("opsCollectionsCopy", () => {
     expect(
       collectionCell(row({ status: "paid", paidAt: "2026-11-03T18:00:00.000Z", lastPayment: { paidAt: "2026-11-03T18:00:00.000Z", method: "spei" } })),
     ).toEqual({ method: "Manual · SPEI", note: "pagado el 03 nov", tone: "muted" });
+    expect(
+      collectionCell(row({ status: "paid", paidAt: "2026-12-01T18:00:00.000Z", lastPayment: { paidAt: "2026-12-01T18:00:00.000Z", method: "stripe" } })),
+    ).toEqual({ method: "Tarjeta", note: "pagado el 01 dic", tone: "muted" });
     // F-13 (F3): el método habitual de un cobro manual abierto.
     expect(
       collectionCell(row({ collection: { mode: "manual", hasPaymentMethod: false, manualMethod: "spei", lastAttempt: null } })),
@@ -474,6 +539,41 @@ describe("opsCollectionsCopy", () => {
       collectionCell(row({ collection: { mode: "manual", hasPaymentMethod: false, manualMethod: "manual", lastAttempt: null } }))
         .method,
     ).toBe("Manual · transferencia");
+    expect(
+      collectionCell(
+        row({
+          collection: {
+            mode: "auto_stripe",
+            hasPaymentMethod: true,
+            manualMethod: null,
+            lastAttempt: { outcome: "failed", failureCode: "stolen_card", failureLabelKey: "stolen_card", at: "x" },
+            state: "new_card",
+            failureReasonKey: "stolen_card",
+          },
+        }),
+      ),
+    ).toEqual({ method: "Automático · Stripe", note: "rechazado: reportada como robada", tone: "danger" });
+    expect(
+      collectionCell(
+        row({
+          status: "paid",
+          paidAt: "2026-12-03T18:00:00.000Z",
+          lastPayment: { paidAt: "2026-12-03T18:00:00.000Z", method: "stripe" },
+          reversals: [
+            {
+              kind: "refund",
+              amountCents: 259028,
+              at: "2026-12-03T18:00:00.000Z",
+              closedAt: "2026-12-03T18:00:00.000Z",
+              status: "done",
+              duplicate: false,
+              reason: null,
+              evidenceDueAt: null,
+            },
+          ],
+        }),
+      ).note,
+    ).toBe("devuelto $2,590.28 · 3 dic");
   });
 
   it("F-14: motivo exacto de SUB_NOT_ELIGIBLE según el estado de la suscripción", () => {

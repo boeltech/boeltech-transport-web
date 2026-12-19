@@ -1,11 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
-import {
-  confirmCardPaymentIfRequired,
-  isSaasStripeNotConfiguredError,
-} from "@features/billing";
+import { isSaasStripeNotConfiguredError } from "@features/billing";
 import type { PlatformSaasInvoice } from "../../domain/entities";
 import { platformQueryKeys } from "../../domain/entities";
 import {
@@ -44,7 +41,6 @@ export function OpsChargeSaasInvoiceStripeSheet({
   const copy = platformCopy.ar.chargeStripe;
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [authenticating, setAuthenticating] = useState(false);
 
   const tenantId = invoice?.tenantId ?? "";
   const paymentMethods = usePlatformTenantPaymentMethods(tenantId, {
@@ -57,12 +53,6 @@ export function OpsChargeSaasInvoiceStripeSheet({
   }, [paymentMethods.data]);
 
   const chargeMutation = useChargeSaasInvoiceStripe();
-
-  const [authSessionOpen, setAuthSessionOpen] = useState(open);
-  if (open !== authSessionOpen) {
-    setAuthSessionOpen(open);
-    if (!open) setAuthenticating(false);
-  }
 
   useEffect(() => {
     if (!open || !paymentMethods.isError) return;
@@ -84,7 +74,18 @@ export function OpsChargeSaasInvoiceStripeSheet({
     copy.gatewayUnavailable,
   ]);
 
-  const busy = chargeMutation.isPending || authenticating;
+  const refreshChargeViews = (id: string) => {
+    queryClient.invalidateQueries({ queryKey: platformQueryKeys.ar() });
+    queryClient.invalidateQueries({
+      queryKey: platformQueryKeys.tenantSaasInvoices(id),
+    });
+    queryClient.invalidateQueries({
+      queryKey: platformQueryKeys.tenantSubscription(id),
+    });
+    queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
+  };
+
+  const busy = chargeMutation.isPending;
   const canSubmit = Boolean(invoice && defaultPm);
 
   const handleConfirm = async () => {
@@ -96,31 +97,15 @@ export function OpsChargeSaasInvoiceStripeSheet({
       });
 
       if (result.status === "requires_action") {
-        const secret = result.clientSecret?.trim();
-        if (!secret) {
-          toast({ title: copy.failed, variant: "error" });
-          return;
-        }
+        refreshChargeViews(invoice.tenantId);
         toast({ title: copy.requiresAction, variant: "default" });
-        setAuthenticating(true);
-        const confirmed = await confirmCardPaymentIfRequired(secret);
-        setAuthenticating(false);
-        if (!confirmed.ok) {
-          toast({
-            title: copy.failed,
-            description: confirmed.message,
-            variant: "error",
-          });
-          return;
-        }
-        queryClient.invalidateQueries({ queryKey: platformQueryKeys.ar() });
-        queryClient.invalidateQueries({
-          queryKey: platformQueryKeys.tenantSaasInvoices(invoice.tenantId),
-        });
-        queryClient.invalidateQueries({
-          queryKey: platformQueryKeys.tenantSubscription(invoice.tenantId),
-        });
-        toast({ title: copy.success, variant: "success" });
+        onOpenChange(false);
+        return;
+      }
+
+      if (result.status === "processing") {
+        refreshChargeViews(invoice.tenantId);
+        toast({ title: copy.processing, variant: "default" });
         onOpenChange(false);
         return;
       }
@@ -133,7 +118,6 @@ export function OpsChargeSaasInvoiceStripeSheet({
       toast({ title: copy.success, variant: "success" });
       onOpenChange(false);
     } catch (error) {
-      setAuthenticating(false);
       if (isSaasStripeNotConfiguredError(error)) {
         onGatewayUnavailable?.();
         toast({
@@ -215,11 +199,7 @@ export function OpsChargeSaasInvoiceStripeSheet({
             loading={busy}
             onClick={() => void handleConfirm()}
           >
-            {authenticating
-              ? copy.authenticating
-              : chargeMutation.isPending
-                ? copy.submitting
-                : copy.submit}
+            {chargeMutation.isPending ? copy.submitting : copy.submit}
           </OpsButton>
         </OpsSheetFooter>
       </OpsSheetContent>

@@ -21,6 +21,7 @@ describe("notificationsCopy F2", () => {
       dashboard: "Operación",
       billing_dispatch: "Envío de facturas",
       invoice_downloads: "Descargas CFDI",
+      saas_billing: "Suscripción",
     });
   });
 

@@ -1359,7 +1359,8 @@ export const platformCopy = {
       authenticating: "Confirmando autenticación…",
       success: "Cargo de suscripción registrado",
       requiresAction:
-        "Confirma la autenticación de la tarjeta para completar el cargo.",
+        "El banco pide que el cliente confirme el pago. Reenvía el enlace de pago.",
+      processing: "sin respuesta de Stripe · consultando",
       failed: "No se pudo completar el cargo de suscripción.",
       error: "No se pudo cobrar con Stripe",
       gatewayUnavailable:

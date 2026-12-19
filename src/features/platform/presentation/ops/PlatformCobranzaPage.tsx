@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
 import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
+import { isApiError } from "@shared/api/interceptors/error-handler";
 import { isStripePublishableConfigured } from "@features/billing";
 import { isPlatformOwner } from "../../domain/entities";
 import {
@@ -17,7 +18,9 @@ import {
   usePlatformArCloseSummary,
   usePlatformArCounts,
   usePlatformCollectionsList,
+  useSendSaasChargeNotice,
 } from "../../application/hooks/usePlatformCollections";
+import { platformAccountsApi } from "../../infrastructure/platformAccountsApi";
 import { usePlatformAccount, usePlatformAccounts } from "../../application/hooks/usePlatformAccounts";
 import { useIssueSaasInvoiceDraft } from "../../application/hooks/usePlatformSaasAr";
 import { platformCollectionsApi } from "../../infrastructure/platformCollectionsApi";
@@ -25,6 +28,7 @@ import { usePlatformAuth } from "../providers/PlatformAuthProvider";
 import { platformCopy } from "../copy/platformCopy";
 import { getLastClosedMexicoCityPeriodKey, isValidBillingPeriodKey } from "../utils/billingPeriod";
 import {
+  chargeNoticeSentToast,
   collectionCell,
   closeExceptionReason,
   conceptLine,
@@ -32,6 +36,7 @@ import {
   formatCollectionsCents,
   formatCollectionsDate,
   formatPeriodLong,
+  noticeWaitActive,
   opsCollectionsCopy as copy,
   type CollectionsTone,
 } from "./opsCollectionsCopy";
@@ -330,11 +335,17 @@ function AgingSection({ aging, isError }: { aging: PlatformArAging | undefined; 
 function RowMenu({
   row,
   canVoid,
+  canNotify,
+  notifying,
   onVoid,
+  onNotify,
 }: {
   row: PlatformCollectionRow;
   canVoid: boolean;
+  canNotify: boolean;
+  notifying: boolean;
   onVoid: () => void;
+  onNotify: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -376,6 +387,21 @@ function RowMenu({
               {copy.more.account}
             </Link>
           ) : null}
+          {canNotify ? (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={notifying || noticeWaitActive(row.collection.manualNoticeNextAllowedAt)}
+              onClick={() => {
+                setOpen(false);
+                onNotify();
+              }}
+            >
+              {noticeWaitActive(row.collection.manualNoticeNextAllowedAt) && row.collection.manualNoticeNextAllowedAt
+                ? copy.notice.wait(row.collection.manualNoticeNextAllowedAt)
+                : copy.more.notify}
+            </button>
+          ) : null}
           {canVoid && (row.status === "open" || row.status === "draft") ? (
             <button
               type="button"
@@ -400,26 +426,47 @@ function RowAction({
   canMutate,
   canChargeStripe,
   issuing,
+  notifying,
   onRegister,
   onCharge,
   onIssue,
+  onNotice,
 }: {
   row: PlatformCollectionRow;
   canMutate: boolean;
   canChargeStripe: boolean;
   issuing: boolean;
+  notifying: boolean;
   onRegister: () => void;
   onCharge: () => void;
   onIssue: () => void;
+  onNotice: () => void;
 }) {
   const action = row.nextAction;
-  if (!action) return null;
+  const state = row.collection.state;
+  const noticeAction = row.collection.noticeAction;
+  const waiting = noticeWaitActive(row.collection.manualNoticeNextAllowedAt);
   const linkButton = (label: string) => (
     <OpsButton variant="outline" size="sm" asChild>
       <Link to={subscriptionHref(row)}>{label}</Link>
     </OpsButton>
   );
-  if (!canMutate) return linkButton(copy.viewSubscription);
+  if (!canMutate) return action || state ? linkButton(copy.viewSubscription) : null;
+  if (state === "confirming") return null;
+  if (noticeAction === "request_new_card" || noticeAction === "resend_payment_link") {
+    const label =
+      waiting && row.collection.manualNoticeNextAllowedAt
+        ? copy.notice.wait(row.collection.manualNoticeNextAllowedAt)
+        : noticeAction === "request_new_card"
+          ? copy.notice.request_new_card
+          : copy.notice.resend_payment_link;
+    return (
+      <OpsButton variant="outline" size="sm" disabled={waiting || notifying} onClick={onNotice}>
+        {notifying ? copy.notice.sending : label}
+      </OpsButton>
+    );
+  }
+  if (!action) return null;
   switch (action) {
     case "register_payment":
       return (
@@ -604,12 +651,63 @@ export function PlatformCobranzaPage() {
   const [accountPayRow, setAccountPayRow] = useState<PlatformCollectionRow | null>(null);
   const openRegister = (row: PlatformCollectionRow) => (row.account ? setAccountPayRow(row) : setPayRow(row));
   const [chargeRow, setChargeRow] = useState<PlatformCollectionRow | null>(null);
+  const [noticingId, setNoticingId] = useState<string | null>(null);
   const [voidRow, setVoidRow] = useState<PlatformCollectionRow | null>(null);
   const [cfdiRow, setCfdiRow] = useState<PlatformCollectionRow | null>(null);
   // D-10 (F3): la hoja de emisión pide cuenta y suscripción; "" = sin preselección.
   const [issueTenantId, setIssueTenantId] = useState<string | null>(null);
   const [issuingId, setIssuingId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+
+  const sendNotice = useSendSaasChargeNotice();
+
+  const handleSendNotice = async (row: PlatformCollectionRow) => {
+    setNoticingId(row.id);
+    try {
+      const result = await sendNotice.mutateAsync({ tenantId: row.tenantId, invoiceId: row.id });
+      let billingEmail = result.billingEmail;
+      if (!billingEmail && result.billingEmailPresent && row.account?.id) {
+        try {
+          const contacts = await platformAccountsApi.getContacts(row.account.id);
+          billingEmail =
+            contacts.contacts.find((c) => c.kind === "billing" && c.isPrimary)?.email ??
+            contacts.contacts.find((c) => c.kind === "billing")?.email ??
+            null;
+        } catch {
+          billingEmail = null;
+        }
+      }
+      toast({
+        title: chargeNoticeSentToast({ ...result, billingEmail }),
+        variant: "success",
+      });
+    } catch (error) {
+      const code = isApiError(error) ? error.code : undefined;
+      if (code === "SAAS_CHARGE_NOTICE_NOT_NEEDED") {
+        toast({ title: copy.notice.notNeeded, variant: "error" });
+        void list.refetch();
+      } else if (code === "SAAS_CHARGE_NOTICE_NO_RECIPIENTS") {
+        toast({ title: copy.notice.noRecipients, variant: "error" });
+      } else if (code === "SAAS_CHARGE_NOTICE_RATE_LIMIT") {
+        toast({
+          title:
+            isApiError(error) &&
+            (typeof error.details?.next_allowed_at === "string" ||
+              typeof error.details?.manual_notice_next_allowed_at === "string")
+              ? copy.notice.wait(
+                  String(error.details.next_allowed_at ?? error.details.manual_notice_next_allowed_at),
+                )
+              : copy.notice.failed,
+          variant: "error",
+        });
+        void list.refetch();
+      } else {
+        toast({ title: copy.notice.failed, variant: "error" });
+      }
+    } finally {
+      setNoticingId(null);
+    }
+  };
 
   const issueDraft = useIssueSaasInvoiceDraft({
     onSuccess: () => {
@@ -724,7 +822,7 @@ export function PlatformCobranzaPage() {
 
   const renderRow = (row: PlatformCollectionRow) => {
     const tone = rowTone(row);
-    const how = collectionCell(row);
+    const how = collectionCell(row, now);
     const due = dueNote(row, now);
     const invoice = saasCfdiColumnCell(row.cfdi, "console");
     return (
@@ -789,14 +887,23 @@ export function PlatformCobranzaPage() {
             canMutate={canMutate}
             canChargeStripe={canChargeStripe}
             issuing={issuingId === row.id && issueDraft.isPending}
+            notifying={noticingId === row.id}
             onRegister={() => openRegister(row)}
             onCharge={() => setChargeRow(row)}
             onIssue={() => {
               setIssuingId(row.id);
               void issueDraft.mutateAsync({ tenantId: row.tenantId, invoiceId: row.id });
             }}
+            onNotice={() => void handleSendNotice(row)}
           />{" "}
-          <RowMenu row={row} canVoid={canMutate} onVoid={() => setVoidRow(row)} />
+          <RowMenu
+            row={row}
+            canVoid={canMutate}
+            canNotify={canMutate && row.collection.noticeAction === "notify"}
+            notifying={noticingId === row.id}
+            onVoid={() => setVoidRow(row)}
+            onNotify={() => void handleSendNotice(row)}
+          />
         </td>
       </tr>
     );

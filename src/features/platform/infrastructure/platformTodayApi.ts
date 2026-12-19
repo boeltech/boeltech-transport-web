@@ -78,6 +78,7 @@ export function mapPlatformTodayItem(raw: ApiPlatformTodayItem): PlatformTodayIt
   if (num(f.days_overdue) !== undefined) facts.daysOverdue = num(f.days_overdue);
   if (strOrNull(f.due_date) !== undefined) facts.dueDate = strOrNull(f.due_date);
   if (strOrNull(f.failure_code) !== undefined) facts.failureCode = strOrNull(f.failure_code);
+  if (strOrNull(f.failure_reason_key) !== undefined) facts.failureReasonKey = strOrNull(f.failure_reason_key);
   if (str(f.auto_charge_outcome)) facts.autoChargeOutcome = str(f.auto_charge_outcome);
   if (f.collection_mode === "auto_stripe" || f.collection_mode === "manual") facts.collectionMode = f.collection_mode;
   if (strOrNull(f.access_suspended_at) !== undefined) facts.accessSuspendedAt = strOrNull(f.access_suspended_at);

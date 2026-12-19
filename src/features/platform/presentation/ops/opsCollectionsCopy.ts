@@ -9,9 +9,11 @@ import type {
   PlatformAgingBucketId,
   PlatformArNextAction,
   PlatformArView,
+  PlatformCollectionReversal,
   PlatformCollectionRow,
+  SendSaasChargeNoticeResult,
 } from "../../domain/collections";
-import { failureLabel, formatTodayTime } from "./opsTodayCopy";
+import { failureReasonLabel, formatTodayTime } from "./opsTodayCopy";
 
 const TZ = "America/Mexico_City";
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -48,6 +50,20 @@ function formatShortDay(iso: string | null | undefined): string {
   if (!d) return "—";
   const p = dateParts(d);
   return `${p.day} ${p.month}`;
+}
+
+/** «4 dic» — día sin cero, como el copy de F8. */
+export function formatCollectionsNoticeDay(iso: string | null | undefined): string {
+  const d = parse(iso);
+  if (!d) return "—";
+  const p = dateParts(d);
+  return `${Number(p.day)} ${p.month}`;
+}
+
+/** «1 dic 10:42» */
+export function formatCollectionsNoticeAt(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return `${formatCollectionsNoticeDay(iso)} ${formatTodayTime(iso)}`;
 }
 
 /** «2026-10» → «octubre 2026» */
@@ -121,31 +137,106 @@ const SUB_NOT_ELIGIBLE_BY_STATUS: Record<string, string> = {
   canceled: "La suscripción está cancelada",
 };
 
+function latestReversal(reversals: PlatformCollectionReversal[] | undefined): PlatformCollectionReversal | null {
+  if (!reversals?.length) return null;
+  return [...reversals].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
+}
+
+/** Nota de un reverso en «Pagados»: «devuelto $2,590.28 · 3 dic» o «contracargo abierto · 12 dic». */
+export function reversalPaidNote(reversal: PlatformCollectionReversal): string {
+  const day = formatCollectionsNoticeDay(reversal.at);
+  if (reversal.kind === "refund") {
+    return `devuelto ${formatCollectionsCents(reversal.amountCents)} · ${day}`;
+  }
+  const status =
+    reversal.status === "open" ? "abierto" : reversal.status === "won" ? "ganado" : reversal.status === "lost" ? "perdido" : reversal.status;
+  return `contracargo ${status} · ${day}`;
+}
+
+export function noticeWaitActive(nextAllowedAt: string | null | undefined, now: Date = new Date()): boolean {
+  const d = parse(nextAllowedAt);
+  return Boolean(d && d.getTime() > now.getTime());
+}
+
+function withNoticeNotes(note: string, row: PlatformCollectionRow): string {
+  const parts = [note];
+  if (row.collection.lastNoticeAt) {
+    parts.push(`avisado ${formatCollectionsNoticeAt(row.collection.lastNoticeAt)}`);
+  }
+  return parts.join(" · ");
+}
+
+function collectionReason(row: PlatformCollectionRow): string {
+  return failureReasonLabel(row.collection.failureReasonKey, row.collection.lastAttempt?.failureCode);
+}
+
 /** Columna «Cómo se cobra»: modo + nota (motivo del rechazo, confirmación, tarjeta). */
-export function collectionCell(row: PlatformCollectionRow): { method: string; note: string; tone: CollectionsTone } {
+export function collectionCell(
+  row: PlatformCollectionRow,
+  _now: Date = new Date(),
+): { method: string; note: string; tone: CollectionsTone } {
   if (row.status === "paid") {
     const m = row.lastPayment?.method;
+    const latest = latestReversal(row.reversals);
+    const paid = row.paidAt ? `pagado el ${formatShortDay(row.paidAt)}` : "pagado";
     return {
-      method: m === "stripe" ? "Automático · Stripe" : `Manual${m ? ` · ${PAYMENT_METHOD_LABEL[m] ?? m}` : ""}`,
-      note: row.paidAt ? `pagado el ${formatShortDay(row.paidAt)}` : "pagado",
-      tone: "muted",
+      method: m === "stripe" ? "Tarjeta" : `Manual${m ? ` · ${PAYMENT_METHOD_LABEL[m] ?? m}` : ""}`,
+      note: latest ? reversalPaidNote(latest) : paid,
+      tone: latest ? "warn" : "muted",
     };
   }
   if (row.status === "void") return { method: "—", note: "anulado", tone: "muted" };
   if (row.status === "draft") return { method: "—", note: "borrador, sin emitir", tone: "muted" };
   const c = row.collection;
   const a = c.lastAttempt;
+  if (c.state) {
+    if (c.cardRailEnabled === false || c.mode === "manual") {
+      const method = c.manualMethod ? `Manual · ${MANUAL_METHOD_SHORT[c.manualMethod]}` : "Manual · transferencia";
+      return { method, note: withNoticeNotes("sin tarjeta guardada", row), tone: "muted" };
+    }
+    switch (c.state) {
+      case "retry": {
+        const retry = c.attemptsExhausted
+          ? "sin más intentos"
+          : c.nextAttemptAt
+            ? `se reintenta el ${formatCollectionsNoticeDay(c.nextAttemptAt)}`
+            : null;
+        const note = retry ? `rechazado: ${collectionReason(row)} · ${retry}` : `rechazado: ${collectionReason(row)}`;
+        return { method: "Automático · Stripe", note: withNoticeNotes(note, row), tone: "danger" };
+      }
+      case "new_card":
+        return {
+          method: "Automático · Stripe",
+          note: withNoticeNotes(`rechazado: ${collectionReason(row)}`, row),
+          tone: "danger",
+        };
+      case "authentication":
+        return {
+          method: "Automático · Stripe",
+          note: withNoticeNotes("requiere confirmación del cliente", row),
+          tone: "warn",
+        };
+      case "confirming": {
+        const note = c.delayed && c.waitingSince
+          ? `sin respuesta desde el ${formatCollectionsNoticeDay(c.waitingSince)} · revisar`
+          : "sin respuesta de Stripe · consultando";
+        return { method: "Automático · Stripe", note, tone: c.delayed ? "warn" : "muted" };
+      }
+      default:
+        break;
+    }
+  }
   if (c.mode === "manual") {
     // F-13 (F3): «Manual · SPEI» con el método del último pago manual de la suscripción.
     const method = c.manualMethod ? `Manual · ${MANUAL_METHOD_SHORT[c.manualMethod]}` : "Manual";
     if (a?.outcome === "failed") {
-      return { method, note: `rechazado: ${failureLabel(a.failureCode)} · sin tarjeta guardada`, tone: "danger" };
+      return { method, note: `rechazado: ${collectionReason(row)} · sin tarjeta guardada`, tone: "danger" };
     }
     return { method, note: "sin tarjeta guardada", tone: "muted" };
   }
   switch (a?.outcome) {
     case "failed":
-      return { method: "Automático · Stripe", note: `rechazado: ${failureLabel(a.failureCode)}`, tone: "danger" };
+      return { method: "Automático · Stripe", note: `rechazado: ${collectionReason(row)}`, tone: "danger" };
     case "requires_action":
       return { method: "Automático · Stripe", note: "requiere confirmación del cliente", tone: "warn" };
     case "processing":
@@ -153,6 +244,19 @@ export function collectionCell(row: PlatformCollectionRow): { method: string; no
     default:
       return { method: "Automático · Stripe", note: "tarjeta guardada", tone: "muted" };
   }
+}
+
+export function chargeNoticeSentToast(result: SendSaasChargeNoticeResult): string {
+  const admins =
+    result.adminCount <= 0
+      ? null
+      : `${result.adminCount} ${result.adminCount === 1 ? "administrador" : "administradores"}`;
+  if (result.billingEmail && admins) return `Aviso enviado a ${result.billingEmail} y ${admins}`;
+  if (result.billingEmail) return `Aviso enviado a ${result.billingEmail}`;
+  if (result.billingEmailPresent && admins) return `Aviso enviado al correo de cobranza y ${admins}`;
+  if (result.billingEmailPresent) return "Aviso enviado al correo de cobranza";
+  if (admins) return `Aviso enviado a ${admins}`;
+  return "Aviso enviado";
 }
 
 /** Sub-línea de «Vence». */
@@ -313,10 +417,25 @@ export const opsCollectionsCopy = {
     charge_now: "Cobrar ahora",
     issue: "Emitir",
   } satisfies Record<PlatformArNextAction, string>,
-  /** 1A: según el caso, la ficha resuelve «Pedir nueva tarjeta» o «Reenviar enlace». */
+  /** 1A legado: solo si la API todavía no envía `noticeAction`. */
   actionsOpenBilling: {
     requires_action: "Revisar confirmación",
     new_card: "Revisar tarjeta",
+  },
+  notice: {
+    request_new_card: "Pedir nueva tarjeta",
+    resend_payment_link: "Reenviar enlace de pago",
+    notify: "Avisar al cliente",
+    sending: "Enviando…",
+    notNeeded: "Este cobro ya no necesita aviso.",
+    noRecipients: "No hay a quién avisar. Agrega el correo de cobranza en la ficha de la cuenta.",
+    failed: "No se pudo enviar el aviso. Intenta de nuevo.",
+    wait: (iso: string) => `siguiente aviso: ${formatCollectionsNoticeAt(iso)}`,
+    reservedCard: "Al cliente solo le pedimos otra tarjeta.",
+    managedInStripe: "Se gestiona en Stripe.",
+    confirmingRegister: "Hay un cobro con tarjeta sin confirmar. Si también pasa, se devuelve completo.",
+    requiresActionCharge: "El banco pide que el cliente confirme el pago. Reenvía el enlace de pago.",
+    processingCharge: "sin respuesta de Stripe · consultando",
   },
   viewSubscription: "Ver ficha",
   more: {
@@ -324,6 +443,7 @@ export const opsCollectionsCopy = {
     void: "Anular",
     subscription: "Ficha de la suscripción",
     account: "Ficha de la cuenta",
+    notify: "Avisar al cliente",
   },
   group: {
     summary: (n: number, cents: number) => `${n} ${plural(n, "cobro", "cobros")} · ${formatCollectionsCents(cents)}`,

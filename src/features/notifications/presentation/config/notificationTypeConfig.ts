@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Banknote,
   Bell,
+  CreditCard,
   ClipboardCheck,
   Download,
   FileCheck,
@@ -77,6 +78,10 @@ export const NOTIFICATION_TYPE_CONFIG: Record<
   invoice_download_failed: {
     icon: FileX,
     badgeVariant: "destructive",
+  },
+  saas_charge_attention: {
+    icon: CreditCard,
+    badgeVariant: "warning",
   },
 };
 

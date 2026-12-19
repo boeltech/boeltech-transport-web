@@ -46,6 +46,14 @@ import { OpsBadge } from "./ui/OpsBadge";
 import { OpsButton } from "./ui/OpsButton";
 import { OpsInput } from "./ui/OpsInput";
 import { OpsAlert } from "./ui/OpsAlert";
+import {
+  collectionCell,
+  formatCollectionsCents,
+  formatCollectionsNoticeAt,
+  formatCollectionsNoticeDay,
+  opsCollectionsCopy,
+} from "./opsCollectionsCopy";
+import { failureReasonLabel, isReservedCardFailure } from "./opsTodayCopy";
 
 interface OpsTenantSaasArPanelProps {
   tenantId: string;
@@ -61,6 +69,65 @@ function lastPaymentMethodLabel(invoice: PlatformSaasInvoice): string {
   const method = invoice.lastPayment?.method;
   if (!method) return "—";
   return platformCopy.ar.markPaid.methods[method] ?? "—";
+}
+
+function invoiceHidesStripeCharge(invoice: PlatformSaasInvoice): boolean {
+  const state = invoice.collection?.state;
+  return (
+    state === "authentication" ||
+    state === "confirming" ||
+    invoice.collection?.cardRailEnabled === false
+  );
+}
+
+function InvoiceCollectionNotes({ invoice }: { invoice: PlatformSaasInvoice }) {
+  const collection = invoice.collection;
+  const reversals = invoice.reversals ?? [];
+  const state = collection?.state;
+  const showStateNote = Boolean(state && state !== "none");
+  if (!showStateNote && reversals.length === 0 && !collection?.lastNoticeAt) return null;
+  const how =
+    invoice.status === "open" && collection && showStateNote
+      ? collectionCell({
+          ...invoice,
+          folio: null,
+          account: null,
+          productCode: "tlamx",
+          concept: { periodKey: invoice.periodKey, planCode: invoice.planCode, motrices: null, addons: [] },
+          collection,
+          nextAction: null,
+          cfdi: null,
+          tenantName: "",
+          subdomain: "",
+          subscriptionStatus: null,
+        })
+      : null;
+  const noticeAlreadyInNote = Boolean(how?.note?.includes("avisado "));
+  return (
+    <div className="mt-1 space-y-0.5" data-testid="ops-ar-collection-notes">
+      {how?.note ? <p className="m-0 ops-type-caption ops-text-muted">{how.note}</p> : null}
+      {collection?.lastNoticeAt && !noticeAlreadyInNote ? (
+        <p className="m-0 ops-type-caption ops-text-muted">
+          avisado {formatCollectionsNoticeAt(collection.lastNoticeAt)}
+        </p>
+      ) : null}
+      {isReservedCardFailure(collection?.failureReasonKey) ? (
+        <p className="m-0 ops-type-caption ops-text-muted">{opsCollectionsCopy.notice.reservedCard}</p>
+      ) : null}
+      {reversals.map((reversal) => (
+        <p key={`${reversal.kind}-${reversal.at}`} className="m-0 ops-type-caption ops-text-muted">
+          {reversal.kind === "refund" ? "Devolución" : "Contracargo"} · {formatCollectionsCents(reversal.amountCents)} ·{" "}
+          {formatCollectionsNoticeDay(reversal.at)}
+          {reversal.reason ? ` · ${failureReasonLabel(reversal.reason, reversal.reason)}` : ""}
+          {` · ${reversal.status === "open" ? "abierto" : reversal.status === "won" ? "ganado" : reversal.status === "lost" ? "perdido" : "hecho"}`}
+          {reversal.evidenceDueAt ? ` · evidencia antes del ${formatCollectionsNoticeDay(reversal.evidenceDueAt)}` : ""}
+        </p>
+      ))}
+      {reversals.length > 0 ? (
+        <p className="m-0 ops-type-caption ops-text-muted">{opsCollectionsCopy.notice.managedInStripe}</p>
+      ) : null}
+    </div>
+  );
 }
 
 /** Hub Cobranza Money — panel SaaS AR del tenant. */
@@ -357,7 +424,8 @@ export function OpsTenantSaasArPanel({
                 const showCharge =
                   canUseStripe &&
                   hasDefaultPaymentMethod &&
-                  invoice.status === "open";
+                  invoice.status === "open" &&
+                  !invoiceHidesStripeCharge(invoice);
                 return (
                   <OpsMoneyTableRow
                     key={invoice.id}
@@ -398,6 +466,7 @@ export function OpsTenantSaasArPanel({
                     </OpsMoneyTableCell>
                     <OpsMoneyTableCell>
                       {lastPaymentMethodLabel(invoice)}
+                      <InvoiceCollectionNotes invoice={invoice} />
                     </OpsMoneyTableCell>
                     {canMutate ? (
                       <OpsMoneyTableCell>

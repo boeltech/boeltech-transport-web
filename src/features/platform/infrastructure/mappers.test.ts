@@ -897,6 +897,67 @@ describe("platform mappers", () => {
     ).toBeNull();
   });
 
+  it("F8: mapPlatformSaasInvoice maps console collection extras and reversals", () => {
+    const invoice = mapPlatformSaasInvoice({
+      id: "inv-1",
+      tenant_id: "t1",
+      subscription_id: "sub-1",
+      period_key: "2026-07",
+      period_start: "2026-07-01T06:00:00.000Z",
+      period_end: "2026-08-01T06:00:00.000Z",
+      status: "open",
+      currency: "MXN",
+      plan_code: "operacion_crecimiento",
+      stamps_included: 380,
+      stamps_used: 0,
+      stamps_overage: 0,
+      subtotal_cents: 0,
+      tax_cents: 0,
+      total_cents: 0,
+      amount_due_cents: 0,
+      amount_paid_cents: 0,
+      issued_at: "2026-08-01T16:00:00.000Z",
+      due_date: "2026-08-15T16:00:00.000Z",
+      paid_at: null,
+      voided_at: null,
+      void_reason: null,
+      notes: null,
+      days_overdue: 0,
+      created_at: "2026-08-01T16:00:00.000Z",
+      updated_at: "2026-08-20T18:00:00.000Z",
+      collection: {
+        card_rail_enabled: true,
+        state: "new_card",
+        failure_reason_key: "stolen_card",
+        notice_action: "request_new_card",
+        last_notice_at: "2026-12-01T16:42:00.000Z",
+      },
+      reversals: [
+        {
+          kind: "dispute",
+          amount_cents: 1000,
+          at: "2026-12-12T18:00:00.000Z",
+          closed_at: null,
+          status: "open",
+          duplicate: false,
+          reason: "fraudulent",
+          evidence_due_at: "2026-12-20T00:00:00.000Z",
+        },
+      ],
+    });
+    expect(invoice.collection).toMatchObject({
+      state: "new_card",
+      failureReasonKey: "stolen_card",
+      noticeAction: "request_new_card",
+      lastNoticeAt: "2026-12-01T16:42:00.000Z",
+    });
+    expect(invoice.reversals?.[0]).toMatchObject({
+      kind: "dispute",
+      status: "open",
+      reason: "fraudulent",
+    });
+  });
+
   it("mapPlatformCloseRun maps snake_case close-run payload", () => {
     const mapped = mapPlatformCloseRun({
       period_key: "2026-07",
