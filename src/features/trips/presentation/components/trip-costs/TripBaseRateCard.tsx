@@ -15,8 +15,6 @@ import { Button } from "@shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 import { InfoRow } from "@shared/ui/data-display";
 import { FormFieldShell, MoneyInput, getFieldErrorAriaProps } from "@shared/ui/form";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
-
 import {
   validateCostsStep,
   wizardHasContractingClient,
@@ -229,13 +227,8 @@ function TripBaseRateCardEditor({
           onReasonChange={changeFlow.setReason}
           onCancel={changeFlow.cancel}
           onConfirm={() => {
-            void changeFlow.confirm().catch((error) => {
-              toast({
-                title: copy.toast.baseRateSaveError,
-                description: getErrorMessage(error),
-                variant: "error",
-              });
-            });
+            // El aviso de error ya lo muestra onError de usePatchTripBaseRate.
+            void changeFlow.confirm().catch(() => undefined);
           }}
         />
       ) : null}
