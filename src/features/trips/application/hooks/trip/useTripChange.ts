@@ -121,6 +121,28 @@ function readBlockedErrorDetails(error: unknown): {
   return { reasonCode, stampingState };
 }
 
+const TRIP_CHANGED_CONCURRENTLY_CODE = "TRIP_CHANGED_CONCURRENTLY";
+
+function isTripChangedConcurrentlyError(error: unknown): boolean {
+  if (error == null || typeof error !== "object" || !("code" in error)) {
+    return false;
+  }
+  return (
+    String((error as { code?: unknown }).code) === TRIP_CHANGED_CONCURRENTLY_CODE
+  );
+}
+
+function tripUpdatedAtIso(
+  value: Date | string | null | undefined,
+): string | null {
+  if (value == null) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 function blockedPreviewFromPolicy(
   trip: Trip,
   changeType: string,
@@ -168,6 +190,42 @@ export function useTripChange(trip: Trip | null | undefined) {
       queryKey: tripQueryKeys.detail(trip.id),
     });
   }, [queryClient, trip]);
+
+  const refreshConcurrentExpectedUpdatedAt = useCallback(async () => {
+    if (!trip) return null;
+    await queryClient.refetchQueries({
+      queryKey: tripQueryKeys.detail(trip.id),
+    });
+    const cached = queryClient.getQueryData<Trip>(
+      tripQueryKeys.detail(trip.id),
+    );
+    return (
+      tripUpdatedAtIso(cached?.updatedAt) ?? tripUpdatedAtIso(trip.updatedAt)
+    );
+  }, [queryClient, trip]);
+
+  const executeTripChange = useCallback(
+    async (
+      request: TripChangeConfirmRequest,
+      meta: TripChangeMutationMeta,
+    ) => {
+      try {
+        await request.execute(meta);
+      } catch (error) {
+        if (isTripChangedConcurrentlyError(error)) {
+          const next = await refreshConcurrentExpectedUpdatedAt();
+          if (next && pendingRef.current) {
+            pendingRef.current = {
+              ...pendingRef.current,
+              expectedUpdatedAt: next,
+            };
+          }
+        }
+        throw error;
+      }
+    },
+    [refreshConcurrentExpectedUpdatedAt],
+  );
 
   const announceBlocked = useCallback(
     (input: {
@@ -257,7 +315,7 @@ export function useTripChange(trip: Trip | null | undefined) {
         isDraftOrScheduled &&
         invoiceState === "none"
       ) {
-        await request.execute({
+        await executeTripChange(request, {
           expectedUpdatedAt: request.expectedUpdatedAt,
         });
         return true;
@@ -270,7 +328,7 @@ export function useTripChange(trip: Trip | null | undefined) {
         invoiceNeedsConfirm(trip, preview);
 
       if (!shouldOpen) {
-        await request.execute({
+        await executeTripChange(request, {
           expectedUpdatedAt: request.expectedUpdatedAt,
         });
         return true;
@@ -290,7 +348,7 @@ export function useTripChange(trip: Trip | null | undefined) {
       });
       return false;
     },
-    [announceBlocked, engineOn, refetchTripDetail, trip],
+    [announceBlocked, engineOn, executeTripChange, refetchTripDetail, trip],
   );
 
   const confirm = useCallback(async (): Promise<boolean> => {
@@ -314,7 +372,7 @@ export function useTripChange(trip: Trip | null | undefined) {
           ? { reason: reason.trim() }
           : {}),
       };
-      await pending.execute(meta);
+      await executeTripChange(pending, meta);
       closeDialog();
       return true;
     } catch (error) {
@@ -358,6 +416,7 @@ export function useTripChange(trip: Trip | null | undefined) {
     dialog.preview,
     dialog.reason,
     dialog.requiresReason,
+    executeTripChange,
     queryClient,
     refetchTripDetail,
     trip,
@@ -385,6 +444,7 @@ export function useTripChange(trip: Trip | null | undefined) {
       setReason,
       invalidate,
       snapshot: () => tripChangeSnapshotFromTrip(trip),
+      refreshExpectedUpdatedAt: refreshConcurrentExpectedUpdatedAt,
     }),
     [
       closeDialog,
@@ -392,6 +452,7 @@ export function useTripChange(trip: Trip | null | undefined) {
       dialog,
       engineOn,
       invalidate,
+      refreshConcurrentExpectedUpdatedAt,
       run,
       setReason,
       trip,

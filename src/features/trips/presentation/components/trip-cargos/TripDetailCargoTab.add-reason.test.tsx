@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 
 import {
   TripStatus,
+  tripQueryKeys,
   type Trip,
   type TripChangePolicy,
   type TripStop,
@@ -182,7 +183,10 @@ function renderTab(options: {
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const trip = options.trip === undefined ? makeTrip() : options.trip;
-  return render(
+  if (trip) {
+    queryClient.setQueryData(tripQueryKeys.detail("trip-1"), trip);
+  }
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <TripDetailCargoTab
@@ -201,6 +205,7 @@ function renderTab(options: {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...view, queryClient, trip };
 }
 
 async function openAddAndSave(user: ReturnType<typeof userEvent.setup>) {
@@ -492,6 +497,69 @@ describe("TripDetailCargoTab G-1 alta de carga En Ruta", () => {
     expect(mockToast.toast).not.toHaveBeenCalledWith(
       expect.objectContaining({
         title: copy.toast.cargoUpdateError,
+      }),
+    );
+  });
+
+  it("M-26: tras 409 al agregar, lo capturado sigue y el segundo guardado manda el updatedAt releído", async () => {
+    const user = userEvent.setup();
+    const concurrent = Object.assign(new Error("Viaje cambió"), {
+      code: "TRIP_CHANGED_CONCURRENTLY",
+    });
+    mutateAddAsync
+      .mockRejectedValueOnce(concurrent)
+      .mockResolvedValueOnce({});
+    const trip = makeTrip({ changePolicy: cargoEnginePolicy(true) });
+    const { queryClient } = renderTab({ trip });
+    vi.spyOn(queryClient, "refetchQueries").mockImplementation(async () => {
+      queryClient.setQueryData(tripQueryKeys.detail("trip-1"), {
+        ...trip,
+        updatedAt: new Date("2026-05-28T07:05:00.000Z"),
+      });
+    });
+
+    await openAddAndSave(user);
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(
+      within(dialog).getByLabelText(tripChangeCopy.dialog.reasonLabel),
+      "Carga extra en ruta",
+    );
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: tripChangeCopy.dialog.confirm,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mutateAddAsync).toHaveBeenCalledTimes(1);
+    });
+    expect(mutateAddAsync).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        expectedUpdatedAt: "2026-05-28T07:00:00.000Z",
+      }),
+    );
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByTestId("cargo-movement-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("sheet-captured-description")).toHaveTextContent(
+      "Harina y productos de molinos",
+    );
+
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: tripChangeCopy.dialog.confirm,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mutateAddAsync).toHaveBeenCalledTimes(2);
+    });
+    expect(mutateAddAsync).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        description: "Harina y productos de molinos",
+        reason: "Carga extra en ruta",
+        expectedUpdatedAt: "2026-05-28T07:05:00.000Z",
       }),
     );
   });

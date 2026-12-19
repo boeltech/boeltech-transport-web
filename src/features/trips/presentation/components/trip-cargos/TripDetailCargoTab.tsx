@@ -233,12 +233,36 @@ export function TripDetailCargoTab({
           : new Date().toISOString()),
   );
   const pendingCargoConfirmIsAddRef = useRef(false);
+  const concurrentStampHoldRef = useRef<string | null>(null);
   useEffect(() => {
     if (changeFlow.dialog.open || deleteCargo.isPending) return;
-    if (trip?.updatedAt) {
-      expectedUpdatedAtRef.current = trip.updatedAt.toISOString();
+    const held = concurrentStampHoldRef.current;
+    const tripStamp = trip?.updatedAt?.toISOString();
+    if (held && tripStamp !== held) {
+      expectedUpdatedAtRef.current = held;
+      return;
+    }
+    concurrentStampHoldRef.current = null;
+    if (tripStamp) {
+      expectedUpdatedAtRef.current = tripStamp;
     }
   }, [trip?.updatedAt, changeFlow.dialog.open, deleteCargo.isPending]);
+
+  const isConcurrentTripChangeError = (error: unknown): boolean => {
+    if (error == null || typeof error !== "object" || !("code" in error)) {
+      return false;
+    }
+    return (
+      String((error as { code?: unknown }).code) === "TRIP_CHANGED_CONCURRENTLY"
+    );
+  };
+
+  const refreshExpectedUpdatedAtAfterConcurrent = async () => {
+    const next = await changeFlow.refreshExpectedUpdatedAt();
+    if (!next) return;
+    concurrentStampHoldRef.current = next;
+    expectedUpdatedAtRef.current = next;
+  };
   const canDeleteCargoByPermission = hasPermission("trips", "delete");
   const isInProgress = tripStatus === TripStatus.IN_PROGRESS;
   /**
@@ -952,6 +976,9 @@ export function TripDetailCargoTab({
       await persistCargoAdd();
     } catch (error) {
       if (error instanceof TripChangeDialogPendingError) throw error;
+      if (isConcurrentTripChangeError(error)) {
+        await refreshExpectedUpdatedAtAfterConcurrent();
+      }
       throw new Error(
         resolveCargoMutationErrorMessage(error, copy.toast.cargoAddError),
       );
@@ -966,6 +993,16 @@ export function TripDetailCargoTab({
       description: getErrorMessage(error),
       variant: "error",
     });
+  };
+
+  const handleCargoConfirmError = async (error: unknown) => {
+    if (
+      pendingCargoConfirmIsAddRef.current &&
+      isConcurrentTripChangeError(error)
+    ) {
+      await refreshExpectedUpdatedAtAfterConcurrent();
+    }
+    toastCargoConfirmError(error);
   };
 
   const cargoSheet =
@@ -1129,7 +1166,7 @@ export function TripDetailCargoTab({
                   if (ok) closeSheet();
                 })
                 .catch((error) => {
-                  toastCargoConfirmError(error);
+                  void handleCargoConfirmError(error);
                 });
             }}
           />
@@ -1207,7 +1244,7 @@ export function TripDetailCargoTab({
                 if (ok) closeSheet();
               })
               .catch((error) => {
-                toastCargoConfirmError(error);
+                void handleCargoConfirmError(error);
               });
           }}
         />

@@ -414,6 +414,70 @@ describe("useTripChange", () => {
     );
   });
 
+  it("M-26: tras 409 concurrente el segundo confirm manda el updatedAt releído", async () => {
+    previewTripChange.mockResolvedValue({
+      outcome: "allowed",
+      requiresReason: true,
+      effects: [{ kind: "fiscal_attention" }],
+    });
+    const concurrent = Object.assign(new Error("concurrent"), {
+      code: "TRIP_CHANGED_CONCURRENTLY",
+    });
+    const execute = vi
+      .fn()
+      .mockRejectedValueOnce(concurrent)
+      .mockResolvedValueOnce(undefined);
+    const trip = baseTrip({
+      status: "in_progress",
+      changePolicy: policy("stamped", true),
+    });
+    queryClient.setQueryData(tripQueryKeys.detail("trip-1"), trip);
+    vi.spyOn(queryClient, "refetchQueries").mockImplementation(async () => {
+      queryClient.setQueryData(tripQueryKeys.detail("trip-1"), {
+        ...trip,
+        updatedAt: new Date("2026-03-01T12:05:00.000Z"),
+      });
+    });
+    const { result } = renderHook(() => useTripChange(trip), { wrapper });
+
+    await act(async () => {
+      await result.current.run({
+        kind: "cargo",
+        changeType: "cargo",
+        op: "append",
+        expectedUpdatedAt: "2026-03-01T12:00:00.000Z",
+        diffs: [],
+        execute,
+      });
+    });
+    act(() => {
+      result.current.setReason("carga extra en ruta");
+    });
+
+    await act(async () => {
+      await expect(result.current.confirm()).rejects.toBe(concurrent);
+    });
+
+    expect(result.current.dialog.open).toBe(true);
+
+    await act(async () => {
+      await expect(result.current.confirm()).resolves.toBe(true);
+    });
+
+    expect(execute).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        expectedUpdatedAt: "2026-03-01T12:00:00.000Z",
+      }),
+    );
+    expect(execute).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        expectedUpdatedAt: "2026-03-01T12:05:00.000Z",
+      }),
+    );
+  });
+
   it("F-2: route_type sigue allowed durante timbrado y no muestra el aviso", async () => {
     previewTripChange.mockResolvedValue({
       outcome: "allowed",
