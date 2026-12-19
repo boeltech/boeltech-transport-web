@@ -50,7 +50,10 @@ import {
 
 import { tripDetailCopy } from "../../copy";
 import { tripChangeCopy } from "../../copy/tripChangeCopy";
-import { resolveTripChangeControlChrome } from "../../pages/resolveTripChangeControl";
+import {
+  resolveTripChangeControl,
+  resolveTripChangeControlChrome,
+} from "../../pages/resolveTripChangeControl";
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
 import {
   attachStopIdsToCreateCargoMovements,
@@ -236,8 +239,20 @@ export function TripDetailCargoTab({
     }
   }, [trip?.updatedAt, changeFlow.dialog.open, deleteCargo.isPending]);
   const canDeleteCargoByPermission = hasPermission("trips", "delete");
-  const canDeleteCargo = canEditStructural && canDeleteCargoByPermission;
   const isInProgress = tripStatus === TripStatus.IN_PROGRESS;
+  /**
+   * G-2: En Ruta la corrección sale de `types.cargo` (visible / `canAppendCargo`),
+   * no de `canEditStructural` (`route_replace`, bloqueado mid-trip).
+   * FORBIDDEN deja el tipo invisible: la superficie no se enciende.
+   */
+  const cargoTypeControl = resolveTripChangeControl(trip?.changePolicy, "cargo");
+  const inProgressCargoCorrectionSurface =
+    engineOn && isInProgress && cargoTypeControl.visible;
+  const canCorrectInProgressCargo =
+    inProgressCargoCorrectionSurface && canAppendCargo;
+  const canDeleteCargo =
+    canDeleteCargoByPermission &&
+    (canEditStructural || canCorrectInProgressCargo);
   const resolveCanDeleteCargoItem = (cargo: TripCargo) =>
     canDeleteTripCargo(tripStatus, {
       status: cargo.status,
@@ -315,15 +330,22 @@ export function TripDetailCargoTab({
 
   const canPostCloseApply = postCloseUi?.kind === "apply_now";
   const postCloseDefer = postCloseUi?.kind === "defer" ? postCloseUi : null;
-  const canMutateCargo =
-    canEditStructural || canAppendCargo || canPostCloseApply;
+  const canCorrectCargo =
+    canEditStructural || canCorrectInProgressCargo || canPostCloseApply;
+  const canMutateCargo = canCorrectCargo || canAppendCargo;
   const cargoChrome = resolveTripChangeControlChrome(
     trip?.changePolicy,
     "cargo",
     canMutateCargo,
   );
-  /** Superficie estructural (Reserva/Programado o corrección post-cierre), no el alta En Ruta. */
-  const cargoStructuralSurface = canEditTrip(tripStatus) || canPostCloseApply;
+  /**
+   * Superficie de corrección: Reserva/Programado, post-cierre, o En Ruta con
+   * `types.cargo` visible. El timbrado conserva Corregir/Quitar deshabilitados.
+   */
+  const cargoStructuralSurface =
+    canEditTrip(tripStatus) ||
+    canPostCloseApply ||
+    inProgressCargoCorrectionSurface;
   const cargoStructuralActionsBlockedVisible =
     cargoChrome.blockedVisible && cargoStructuralSurface;
 
@@ -486,7 +508,7 @@ export function TripDetailCargoTab({
       openFiscalCreate();
       return;
     }
-    if (!(canAppendCargo || canEditStructural)) {
+    if (!(canAppendCargo || canCorrectCargo)) {
       return;
     }
     setEditingCargoId(null);
@@ -502,7 +524,7 @@ export function TripDetailCargoTab({
       openFiscalEdit(cargoId);
       return;
     }
-    if (!(canAppendCargo || canEditStructural)) {
+    if (!(canAppendCargo || canCorrectCargo)) {
       return;
     }
     setCreatePickupStopId(null);
@@ -938,7 +960,7 @@ export function TripDetailCargoTab({
   };
 
   const cargoSheet =
-    pickupSheetStop && (canAppendCargo || canEditStructural) ? (
+    pickupSheetStop && (canAppendCargo || canCorrectCargo) ? (
       <CargoMovementSheet
         open={sheetOpen}
         onOpenChange={(open) => {
@@ -1109,7 +1131,7 @@ export function TripDetailCargoTab({
           cargos={cargos}
           orderedStops={orderedStops}
           tripStatus={tripStatus}
-          canEditStructural={canEditStructural || canPostCloseApply}
+          canEditStructural={canCorrectCargo}
           canDeleteCargo={
             isCompleted
               ? false
@@ -1121,15 +1143,13 @@ export function TripDetailCargoTab({
           deleteBlockedReason={tripChangeCopy.blocked.cargoPickedUp}
           removeCargoLabel={removeLabel}
           confirmRemoveExternally={engineOn}
-          canAppendCargo={
-            canEditStructural || canAppendCargo || canPostCloseApply
-          }
+          canAppendCargo={canCorrectCargo || canAppendCargo}
           cargoActionsBlockedVisible={cargoChrome.blockedVisible}
           cargoStructuralActionsBlockedVisible={
             cargoStructuralActionsBlockedVisible
           }
           showAppendOnlyBanner={
-            !isCompleted && canAppendCargo && !canEditStructural
+            !isCompleted && canAppendCargo && !canCorrectCargo
           }
           appendMarksFiscalAttention={shouldWarnFiscalAttentionOnCargoAppend({
             cfdiEmissionIntent,

@@ -1333,7 +1333,148 @@ describe("TripDetailCargoTab", () => {
     ).toBeDisabled();
   });
 
-  it("M17: En Ruta + INVOICE_STAMPING deja Agregar carga deshabilitado y no inventa Corregir carga ni Quitar", async () => {
+  it("G-2: En Ruta + motor + cargo allowed muestra Corregir carga y Quitar; sin banner de solo alta", async () => {
+    const user = userEvent.setup();
+    const allowed = {
+      mode: "operational",
+      outcome: "allowed" as const,
+      requiresReason: true,
+      reasonCode: null,
+      action: null,
+    };
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.IN_PROGRESS}
+          trip={
+            {
+              id: "trip-1",
+              changePolicy: {
+                invoice: {
+                  id: "inv-1",
+                  folio: "A-1",
+                  state: "none",
+                  stampingState: null,
+                },
+                types: {
+                  cargo: allowed,
+                  fleet: allowed,
+                  schedule: allowed,
+                  route_type: allowed,
+                  rate: allowed,
+                  route_replace: {
+                    ...allowed,
+                    outcome: "blocked",
+                    requiresReason: false,
+                    reasonCode: "TRIP_STATUS_NOT_ALLOWED",
+                  },
+                  route_replan: allowed,
+                },
+              },
+              updatedAt: new Date("2026-05-28T07:00:00.000Z"),
+            } as Trip
+          }
+          cargos={[sampleCargo]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          canAppendCargo
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByText(copy.hint.appendOnlyBanner),
+    ).not.toBeInTheDocument();
+    const correct = screen.getByRole("button", {
+      name: tripChangeCopy.control.correctCargo,
+    });
+    expect(correct).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: tripChangeCopy.control.removeCargo }),
+    ).toBeEnabled();
+
+    await user.click(correct);
+    expect(screen.getByTestId("cargo-movement-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("sheet-mode")).toHaveTextContent("edit");
+  });
+
+  it("G-2: En Ruta + motor, carga recogida corrige y deja Quitar deshabilitado", () => {
+    const allowed = {
+      mode: "operational",
+      outcome: "allowed" as const,
+      requiresReason: true,
+      reasonCode: null,
+      action: null,
+    };
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.IN_PROGRESS}
+          trip={
+            {
+              id: "trip-1",
+              changePolicy: {
+                invoice: {
+                  id: "inv-1",
+                  folio: "A-1",
+                  state: "none",
+                  stampingState: null,
+                },
+                types: {
+                  cargo: allowed,
+                  fleet: allowed,
+                  schedule: allowed,
+                  route_type: allowed,
+                  rate: allowed,
+                  route_replace: {
+                    ...allowed,
+                    outcome: "blocked",
+                    requiresReason: false,
+                    reasonCode: "TRIP_STATUS_NOT_ALLOWED",
+                  },
+                  route_replan: allowed,
+                },
+              },
+              updatedAt: new Date("2026-05-28T07:00:00.000Z"),
+            } as Trip
+          }
+          cargos={[
+            {
+              ...sampleCargo,
+              status: "in_transit",
+              pickedUpAt: "2026-05-28T08:00:00.000Z",
+            },
+          ]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          canAppendCargo
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: tripChangeCopy.control.correctCargo,
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", {
+        name: tripChangeCopy.blocked.cargoPickedUp,
+      }),
+    ).toBeDisabled();
+  });
+
+  it("M17: En Ruta + INVOICE_STAMPING deja Agregar/Corregir/Quitar visibles y deshabilitados", async () => {
     const user = userEvent.setup();
     const blocked = {
       mode: "operational",
@@ -1396,12 +1537,19 @@ describe("TripDetailCargoTab", () => {
     expect(mutateUpdateAsync).not.toHaveBeenCalled();
     expect(mutateDelete).not.toHaveBeenCalled();
 
-    expect(
-      screen.queryByRole("button", { name: tripChangeCopy.control.correctCargo }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: tripChangeCopy.control.removeCargo }),
-    ).not.toBeInTheDocument();
+    const correct = screen.getByRole("button", {
+      name: tripChangeCopy.control.correctCargo,
+    });
+    expect(correct).toBeDisabled();
+    await user.click(correct);
+    expect(screen.queryByTestId("cargo-movement-sheet")).not.toBeInTheDocument();
+
+    const remove = screen.getByRole("button", {
+      name: tripChangeCopy.control.removeCargo,
+    });
+    expect(remove).toBeDisabled();
+    await user.click(remove);
+    expect(mutateDelete).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("button", { name: copy.action.editCargo }),
     ).not.toBeInTheDocument();

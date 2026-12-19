@@ -163,6 +163,30 @@ describe("TripDetailCargoMasterDetail — delete RBAC (F3)", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("G-2: cuando el tab ya decidió la corrección En Ruta, pinta Corregir carga y Quitar", () => {
+    render(
+      <TripDetailCargoMasterDetail
+        cargos={[cargo]}
+        orderedStops={orderedStops}
+        tripStatus="in_progress"
+        canEditStructural
+        canDeleteCargo
+        canAppendCargo
+        editCargoLabel="Corregir carga"
+        removeCargoLabel="Quitar"
+        onAddCargo={vi.fn()}
+        onEditCargo={vi.fn()}
+        onRemoveCargo={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Corregir carga" }),
+    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Quitar" })).toBeEnabled();
+    expect(screen.queryByText(copy.hint.appendOnlyBanner)).not.toBeInTheDocument();
+  });
+
   it("E-2 superficie estructural: Agregar/Editar/Quitar deshabilitados", () => {
     render(
       <TripDetailCargoMasterDetail
