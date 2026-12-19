@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -185,9 +186,15 @@ vi.mock("../../pages/create/components/CargoMovementSheet", () => ({
       editingIndex: number | null,
       options?: { keepOpen?: boolean },
     ) => void | Promise<void>;
-  }) =>
-    open ? (
+  }) => {
+    const [draft, setDraft] = useState("");
+    return open ? (
       <div data-testid="cargo-movement-sheet">
+        <input
+          data-testid="sheet-draft"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+        />
         <span data-testid="sheet-mode">
           {editingIndex !== null ? "edit" : "create"}
         </span>
@@ -375,7 +382,8 @@ vi.mock("../../pages/create/components/CargoMovementSheet", () => ({
           Submit edit inherit
         </button>
       </div>
-    ) : null,
+    ) : null;
+  },
 }));
 
 const copy = tripDetailCopy.cargo;
@@ -1609,5 +1617,210 @@ describe("TripDetailCargoTab", () => {
     expect(
       screen.queryByRole("button", { name: copy.action.addCargo }),
     ).not.toBeInTheDocument();
+  });
+
+  it("G-3: editar carga abierta conserva lo tecleado al timbrar y al volver a allowed", async () => {
+    const user = userEvent.setup();
+    const allowed = {
+      mode: "operational",
+      outcome: "allowed" as const,
+      requiresReason: true,
+      reasonCode: null,
+      action: null,
+    };
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    const allowedTrip = {
+      id: "trip-1",
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "none",
+          stampingState: null,
+        },
+        types: {
+          cargo: allowed,
+          fleet: allowed,
+          schedule: allowed,
+          route_type: allowed,
+          rate: allowed,
+          route_replace: allowed,
+          route_replan: allowed,
+        },
+      },
+      updatedAt: new Date("2026-05-28T07:00:00.000Z"),
+    } as Trip;
+    const stampingTrip = {
+      ...allowedTrip,
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "stamping",
+          stampingState: "in_progress",
+        },
+        types: {
+          cargo: blocked,
+          fleet: blocked,
+          schedule: blocked,
+          route_type: blocked,
+          rate: blocked,
+          route_replace: blocked,
+          route_replan: blocked,
+        },
+      },
+    } as Trip;
+
+    const ui = (
+      nextTrip: Trip,
+      flags: { canEditStructural: boolean; canAppendCargo: boolean },
+    ) => (
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.SCHEDULED}
+          trip={nextTrip}
+          cargos={[sampleCargo]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={flags.canEditStructural}
+          canAppendCargo={flags.canAppendCargo}
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>
+    );
+
+    const { rerender } = render(
+      ui(allowedTrip, { canEditStructural: true, canAppendCargo: true }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: copy.action.editCargo }),
+    );
+    expect(screen.getByTestId("cargo-movement-sheet")).toBeInTheDocument();
+    await user.type(screen.getByTestId("sheet-draft"), "captura-carga");
+    expect(screen.getByTestId("sheet-draft")).toHaveValue("captura-carga");
+
+    rerender(
+      ui(stampingTrip, { canEditStructural: false, canAppendCargo: false }),
+    );
+    expect(screen.getByTestId("cargo-movement-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("sheet-draft")).toHaveValue("captura-carga");
+    await user.click(screen.getByTestId("sheet-submit-edit"));
+    expect(mutateUpdateAsync).not.toHaveBeenCalled();
+
+    rerender(
+      ui(allowedTrip, { canEditStructural: true, canAppendCargo: true }),
+    );
+    expect(screen.getByTestId("cargo-movement-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("sheet-draft")).toHaveValue("captura-carga");
+    expect(screen.getByTestId("sheet-description")).toHaveTextContent(
+      "Tarimas de acero",
+    );
+  });
+
+  it("G-3: agregar carga abierta conserva lo tecleado al timbrar", async () => {
+    const user = userEvent.setup();
+    const allowed = {
+      mode: "operational",
+      outcome: "allowed" as const,
+      requiresReason: true,
+      reasonCode: null,
+      action: null,
+    };
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    const allowedTrip = {
+      id: "trip-1",
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "none",
+          stampingState: null,
+        },
+        types: {
+          cargo: allowed,
+          fleet: allowed,
+          schedule: allowed,
+          route_type: allowed,
+          rate: allowed,
+          route_replace: {
+            ...allowed,
+            outcome: "blocked",
+            requiresReason: false,
+            reasonCode: "TRIP_STATUS_NOT_ALLOWED",
+          },
+          route_replan: allowed,
+        },
+      },
+      updatedAt: new Date("2026-05-28T07:00:00.000Z"),
+    } as Trip;
+    const stampingTrip = {
+      ...allowedTrip,
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "stamping",
+          stampingState: "in_progress",
+        },
+        types: {
+          cargo: blocked,
+          fleet: blocked,
+          schedule: blocked,
+          route_type: blocked,
+          rate: blocked,
+          route_replace: blocked,
+          route_replan: blocked,
+        },
+      },
+    } as Trip;
+
+    const ui = (nextTrip: Trip, canAppendCargo: boolean) => (
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.IN_PROGRESS}
+          trip={nextTrip}
+          cargos={[sampleCargo]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          canAppendCargo={canAppendCargo}
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>
+    );
+
+    const { rerender } = render(ui(allowedTrip, true));
+    await user.click(
+      screen.getAllByRole("button", { name: copy.action.addCargo })[0]!,
+    );
+    expect(screen.getByTestId("sheet-mode")).toHaveTextContent("create");
+    await user.type(screen.getByTestId("sheet-draft"), "captura-alta");
+
+    rerender(ui(stampingTrip, false));
+    expect(screen.getByTestId("cargo-movement-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("sheet-draft")).toHaveValue("captura-alta");
+    await user.click(screen.getByTestId("sheet-submit-create"));
+    expect(mutateAddAsync).not.toHaveBeenCalled();
+
+    rerender(ui(allowedTrip, true));
+    expect(screen.getByTestId("sheet-draft")).toHaveValue("captura-alta");
   });
 });

@@ -526,7 +526,9 @@ export function TripDetailOperationTab({
       {mainColumn}
       {railColumn}
 
-      {!isClientPortalView && canMutateFleet && isFleetSheetOpen ? (
+      {!isClientPortalView &&
+      isFleetSheetOpen &&
+      (canMutateFleet || fleetChrome.blockedVisible) ? (
         <TripFleetAssignmentSheet
           trip={trip}
           open={isFleetSheetOpen}

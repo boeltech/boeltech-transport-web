@@ -167,6 +167,7 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
     }) => Promise<void>;
   }) => {
     const [fieldError, setFieldError] = useState<string | null>(null);
+    const [draft, setDraft] = useState("");
     if (!open) return null;
     return (
       <div
@@ -178,6 +179,11 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
         data-location-name={initialData?.locationName ?? ""}
         data-previous-stop-label={initialData?.previousStopLabel ?? ""}
       >
+        <input
+          data-testid="stop-sheet-draft"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+        />
         <span data-testid="trip-stop-panel-stepper">Buscar Confirmar</span>
         {contextLine ? (
           <span data-testid="trip-stop-panel-context">{contextLine}</span>
@@ -2534,5 +2540,160 @@ describe("TripDetailRouteTab", () => {
         "La ruta de un viaje completado no se puede cambiar desde aquí.",
       ),
     ).not.toBeInTheDocument();
+  });
+
+  it("G-3: parada abierta conserva lo tecleado al timbrar y al volver a allowed", async () => {
+    const user = userEvent.setup();
+    const allowed = {
+      mode: "operational",
+      outcome: "allowed" as const,
+      requiresReason: true,
+      reasonCode: null,
+      action: null,
+    };
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    const origin = tripStop();
+    const dest = tripStop({
+      id: "stop-2",
+      sequenceOrder: 2,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+    });
+    const allowedTrip = {
+      ...trip,
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "none",
+          stampingState: null,
+        },
+        types: {
+          route_replace: allowed,
+          route_replan: allowed,
+          schedule: allowed,
+          fleet: allowed,
+          rate: allowed,
+          cargo: allowed,
+          route_type: allowed,
+        },
+      },
+    } as Trip;
+    const stampingTrip = {
+      ...allowedTrip,
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "stamping",
+          stampingState: "in_progress",
+        },
+        types: {
+          route_replace: blocked,
+          route_replan: blocked,
+          schedule: blocked,
+          fleet: blocked,
+          rate: blocked,
+          cargo: blocked,
+          route_type: blocked,
+        },
+      },
+    } as Trip;
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const ui = (nextTrip: Trip, canEdit: boolean) => (
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <TooltipProvider delayDuration={0}>
+            <TripDetailRouteTab
+              trip={nextTrip}
+              tripStatus={TripStatus.SCHEDULED}
+              orderedStops={[origin, dest]}
+              progress={0}
+              canEditStructural={canEdit}
+            />
+          </TooltipProvider>
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+
+    const { rerender } = render(ui(allowedTrip, true));
+    await user.click(
+      screen.getAllByRole("button", { name: copy.action.editStop })[0]!,
+    );
+    expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+    await user.type(screen.getByTestId("stop-sheet-draft"), "captura-parada");
+    expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-parada");
+
+    rerender(ui(stampingTrip, false));
+    expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-parada");
+
+    rerender(ui(allowedTrip, true));
+    expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-parada");
+  });
+
+  it("G-3: parada sin hoja abierta no aparece al timbrar", () => {
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    const origin = tripStop();
+    const dest = tripStop({
+      id: "stop-2",
+      sequenceOrder: 2,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+    });
+    renderTab(
+      <TripDetailRouteTab
+        trip={
+          {
+            ...trip,
+            changePolicy: {
+              invoice: {
+                id: "inv-1",
+                folio: "A-1",
+                state: "stamping",
+                stampingState: "in_progress",
+              },
+              types: {
+                route_replace: blocked,
+                route_replan: blocked,
+                schedule: blocked,
+                fleet: blocked,
+                rate: blocked,
+                cargo: blocked,
+                route_type: blocked,
+              },
+            },
+          } as Trip
+        }
+        tripStatus={TripStatus.SCHEDULED}
+        orderedStops={[origin, dest]}
+        progress={0}
+        canEditStructural={false}
+      />,
+    );
+
+    expect(screen.queryByTestId("stop-form-sheet")).not.toBeInTheDocument();
+    const editStops = screen.getAllByRole("button", {
+      name: copy.action.editStop,
+    });
+    for (const btn of editStops) {
+      expect(btn).toBeDisabled();
+    }
   });
 });

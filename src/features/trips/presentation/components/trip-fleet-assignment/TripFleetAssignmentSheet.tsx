@@ -85,6 +85,7 @@ import {
   TripChangeConfirmDialog,
   TripChangeControlBanner,
 } from "../trip-change";
+import { resolveTripChangeControlChrome } from "../../pages/resolveTripChangeControl";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 
 import {
@@ -822,7 +823,13 @@ export function TripFleetAssignmentSheet({
     isSubmitting ||
     reassignFleetMutation.isPending ||
     changeFlow.dialog.confirming;
-  const isSaveDisabled = isFormBusy || awaitingVehicleConfigSync;
+  const fleetBlockedVisible = resolveTripChangeControlChrome(
+    trip.changePolicy,
+    "fleet",
+    true,
+  ).blockedVisible;
+  const isSaveDisabled =
+    isFormBusy || awaitingVehicleConfigSync || fleetBlockedVisible;
   const summaryMessages = collectFieldErrorMessages(errors);
   const requiresStaffRemovalConfirm =
     trip.status === TripStatus.IN_PROGRESS || trip.status === TripStatus.COMPLETED;
@@ -897,6 +904,9 @@ export function TripFleetAssignmentSheet({
   };
 
   const onFormSubmit = (values: TripFleetAssignmentFormValues) => {
+    if (fleetBlockedVisible) {
+      return;
+    }
     // Flush pending Personal de apoyo draft so Guardar includes the selection
     // without requiring an extra click on «Agregar integrante».
     if (draftStaffEmployeeId.trim()) {

@@ -894,4 +894,170 @@ describe("TripDetailOperationTab — Resumen 2 col + riel (F2 / D6)", () => {
       screen.queryByRole("button", { name: copy.action.assignFleet }),
     ).not.toBeInTheDocument();
   });
+
+  it("G-3: flota abierta conserva lo capturado al timbrar y al volver a allowed", async () => {
+    const user = userEvent.setup();
+    const allowed = {
+      mode: "operational",
+      outcome: "allowed" as const,
+      requiresReason: true,
+      reasonCode: null,
+      action: null,
+    };
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    const allowedTrip = makeTrip({
+      status: TripStatus.SCHEDULED,
+      originBranchId: "br-1",
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "none",
+          stampingState: null,
+        },
+        types: {
+          fleet: allowed,
+          schedule: allowed,
+          route_type: allowed,
+          cargo: allowed,
+          rate: allowed,
+          route_replace: allowed,
+          route_replan: allowed,
+        },
+      },
+    });
+    const stampingTrip = makeTrip({
+      status: TripStatus.SCHEDULED,
+      originBranchId: "br-1",
+      changePolicy: {
+        invoice: {
+          id: "inv-1",
+          folio: "A-1",
+          state: "stamping",
+          stampingState: "in_progress",
+        },
+        types: {
+          fleet: blocked,
+          schedule: blocked,
+          route_type: blocked,
+          cargo: blocked,
+          rate: blocked,
+          route_replace: blocked,
+          route_replan: blocked,
+        },
+      },
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const ui = (
+      nextTrip: Trip,
+      flags: { canReassignFleet: boolean; canEditStructural: boolean },
+    ) => (
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/trips/trip-1"]}>
+          <TripDetailOperationTab
+            trip={nextTrip}
+            canEditStructural={flags.canEditStructural}
+            canReassignFleet={flags.canReassignFleet}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const { rerender } = render(
+      ui(allowedTrip, { canReassignFleet: true, canEditStructural: true }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: copy.action.reassignFleet }),
+    );
+    expect(
+      screen.getByText(copy.fleetAssignment.sheetDescription),
+    ).toBeInTheDocument();
+    const showAll = screen.getByRole("checkbox", {
+      name: copy.fleetAssignment.labels.showAllFleet,
+    });
+    await user.click(showAll);
+    expect(showAll).toBeChecked();
+
+    rerender(
+      ui(stampingTrip, { canReassignFleet: false, canEditStructural: false }),
+    );
+    expect(
+      screen.getByText(copy.fleetAssignment.sheetDescription),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", {
+        name: copy.fleetAssignment.labels.showAllFleet,
+      }),
+    ).toBeChecked();
+    await user.click(
+      screen.getByRole("button", { name: copy.fleetAssignment.saveButton }),
+    );
+
+    rerender(
+      ui(allowedTrip, { canReassignFleet: true, canEditStructural: true }),
+    );
+    expect(
+      screen.getByText(copy.fleetAssignment.sheetDescription),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", {
+        name: copy.fleetAssignment.labels.showAllFleet,
+      }),
+    ).toBeChecked();
+  });
+
+  it("G-3: flota sin hoja abierta no aparece al timbrar", async () => {
+    const user = userEvent.setup();
+    const blocked = {
+      mode: "operational",
+      outcome: "blocked" as const,
+      requiresReason: false,
+      reasonCode: "INVOICE_STAMPING",
+      action: null,
+    };
+    renderTab(
+      makeTrip({
+        status: TripStatus.SCHEDULED,
+        changePolicy: {
+          invoice: {
+            id: "inv-1",
+            folio: "A-1",
+            state: "stamping",
+            stampingState: "in_progress",
+          },
+          types: {
+            fleet: blocked,
+            schedule: blocked,
+            route_type: blocked,
+            cargo: blocked,
+            rate: blocked,
+            route_replace: blocked,
+            route_replan: blocked,
+          },
+        },
+      }),
+      {
+        canEditStructural: false,
+        canReassignFleet: false,
+      },
+    );
+
+    const reassign = screen.getByRole("button", {
+      name: copy.action.reassignFleet,
+    });
+    expect(reassign).toBeDisabled();
+    await user.click(reassign);
+    expect(
+      screen.queryByText(copy.fleetAssignment.sheetDescription),
+    ).not.toBeInTheDocument();
+  });
 });

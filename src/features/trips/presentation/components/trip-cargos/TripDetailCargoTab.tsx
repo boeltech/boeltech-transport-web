@@ -708,6 +708,9 @@ export function TripDetailCargoTab({
 
   // Sheet cierra / keepOpen; editingIndex no aplica en detalle (estado vía editingCargoId).
   const handleCargoSubmit = async (values: TripCargoFormValues) => {
+    if (cargoChrome.disabled) {
+      return;
+    }
     if (editingCargoId) {
       const persistCargoEdit = async (meta?: {
         reason?: string;
@@ -960,7 +963,10 @@ export function TripDetailCargoTab({
   };
 
   const cargoSheet =
-    pickupSheetStop && (canAppendCargo || canCorrectCargo) ? (
+    pickupSheetStop &&
+    (canAppendCargo ||
+      canCorrectCargo ||
+      (sheetOpen && cargoChrome.blockedVisible)) ? (
       <CargoMovementSheet
         open={sheetOpen}
         onOpenChange={(open) => {
