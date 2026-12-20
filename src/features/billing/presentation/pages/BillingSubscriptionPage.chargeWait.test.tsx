@@ -400,21 +400,26 @@ describe("BillingSubscriptionPage · C2 espera de cobro", () => {
     ).toBeInTheDocument();
   });
 
-  it("W-02: al cambiar la predeterminada con S2 cobra y no deja Pagar ahora", async () => {
+  it("W-02: al cambiar la predeterminada con S2 la API lee none y no deja Pagar ahora", async () => {
     const user = userEvent.setup();
     mockListPaymentMethods.mockResolvedValue([PM_DEFAULT, PM_OTHER]);
-    mockGetArrears.mockResolvedValue(
-      arrearsOf([
-        invoice({
-          collection: {
-            ...COLLECTION_NONE,
-            state: "new_card",
-            chargesOnCardUpdate: true,
-            attemptedAt: "2026-12-01T18:00:00.000Z",
-          },
-        }),
-      ]),
-    );
+    const s2 = invoice({
+      collection: {
+        ...COLLECTION_NONE,
+        state: "new_card",
+        chargesOnCardUpdate: true,
+        attemptedAt: "2026-12-01T18:00:00.000Z",
+      },
+    });
+    mockGetArrears
+      .mockResolvedValueOnce(arrearsOf([s2]))
+      .mockResolvedValue(
+        arrearsOf([
+          invoice({
+            collection: { ...COLLECTION_NONE, state: "none" },
+          }),
+        ]),
+      );
 
     render(
       <TestProviders>
@@ -441,6 +446,9 @@ describe("BillingSubscriptionPage · C2 espera de cobro", () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: billingCopy.arrears.payNow }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.arrears.transferHint),
     ).not.toBeInTheDocument();
   });
 
@@ -469,9 +477,12 @@ describe("BillingSubscriptionPage · C2 espera de cobro", () => {
     await waitFor(() => {
       expect(mockSetDefaultPaymentMethod).toHaveBeenCalled();
     });
-    expect(
-      screen.queryByText(/Estamos cobrando/i),
-    ).not.toBeInTheDocument();
+    expect(mockToastSuccess).toHaveBeenCalledWith(
+      billingCopy.paymentMethods.cardSaved,
+    );
+    expect(mockToastSuccess).not.toHaveBeenCalledWith(
+      billingCopy.paymentMethods.setupChargeStarted("Noviembre 2026"),
+    );
   });
 
   it("W-04: si Stripe.js no falla y sigue authentication, muestra S4 y no 4b", async () => {
@@ -606,9 +617,21 @@ describe("BillingSubscriptionPage · C2 espera de cobro", () => {
     mockGetArrears.mockResolvedValue(
       arrearsOf([
         invoice({
-          collection: { ...COLLECTION_NONE, state: "authentication" },
+          collection: { ...COLLECTION_NONE, state: "confirming" },
         }),
       ]),
+    );
+    mockSyncSaasInvoicePayment.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          window.setTimeout(() => {
+            resolve({
+              saasInvoiceId: "inv-1",
+              invoiceStatus: "open",
+              collection: { ...COLLECTION_NONE, state: "confirming" },
+            });
+          }, 40);
+        }),
     );
 
     render(
@@ -622,13 +645,16 @@ describe("BillingSubscriptionPage · C2 espera de cobro", () => {
     );
 
     await waitFor(() => {
-      expect(mockSyncSaasInvoicePayment).toHaveBeenCalledTimes(1);
+      expect(mockSyncSaasInvoicePayment).toHaveBeenCalled();
     });
     await waitFor(() => {
       expect(mockGetArrears.mock.calls.length).toBeGreaterThan(1);
     });
+    await new Promise((resolve) => {
+      window.setTimeout(resolve, 3500);
+    });
     expect(mockSyncSaasInvoicePayment).toHaveBeenCalledTimes(1);
-  });
+  }, 10000);
 
   it("W-06: con dos cargos el aviso nombra el que se confirma", async () => {
     let releaseConfirm: ((value: { ok: boolean }) => void) | undefined;
@@ -950,5 +976,569 @@ describe("BillingSubscriptionPage · C2 espera de cobro", () => {
     ).toBeInTheDocument();
     expect(mockSyncSaasInvoicePayment).toHaveBeenCalledTimes(1);
   });
+
+  it("C4-1: tras aprobar, si el cargo pasa a retry sale de S4 sin recargar", async () => {
+    const user = userEvent.setup();
+    mockGetArrears.mockResolvedValue(
+      arrearsOf([
+        invoice({
+          collection: { ...COLLECTION_NONE, state: "authentication" },
+        }),
+      ]),
+    );
+    mockPaySaasInvoice.mockResolvedValue({
+      saasInvoiceId: "inv-1",
+      status: "requires_action",
+      clientSecret: "pi_secret",
+      paymentMethodId: "pm_1",
+    });
+    mockConfirmCardPayment.mockResolvedValue({ ok: true });
+    mockSyncSaasInvoicePayment.mockResolvedValue({
+      saasInvoiceId: "inv-1",
+      invoiceStatus: "open",
+      collection: { ...COLLECTION_NONE, state: "authentication" },
+    });
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: billingCopy.arrears.confirmPay,
+      }),
+    );
+
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s4Title),
+    ).toBeInTheDocument();
+
+    mockGetArrears.mockResolvedValue(
+      arrearsOf([
+        invoice({
+          collection: {
+            ...COLLECTION_NONE,
+            state: "retry",
+            nextAttemptAt: "2026-12-04T18:00:00.000Z",
+          },
+        }),
+      ]),
+    );
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s1Title),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.arrears.notice.s4Title),
+    ).not.toBeInTheDocument();
+  });
+
+  it("C4-1: tras aprobar, si el cargo pasa a new_card sale de S4 sin recargar", async () => {
+    const user = userEvent.setup();
+    mockGetArrears.mockResolvedValue(
+      arrearsOf([
+        invoice({
+          collection: { ...COLLECTION_NONE, state: "authentication" },
+        }),
+      ]),
+    );
+    mockPaySaasInvoice.mockResolvedValue({
+      saasInvoiceId: "inv-1",
+      status: "requires_action",
+      clientSecret: "pi_secret",
+      paymentMethodId: "pm_1",
+    });
+    mockConfirmCardPayment.mockResolvedValue({ ok: true });
+    mockSyncSaasInvoicePayment.mockResolvedValue({
+      saasInvoiceId: "inv-1",
+      invoiceStatus: "open",
+      collection: { ...COLLECTION_NONE, state: "authentication" },
+    });
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: billingCopy.arrears.confirmPay,
+      }),
+    );
+
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s4Title),
+    ).toBeInTheDocument();
+
+    mockGetArrears.mockResolvedValue(
+      arrearsOf([
+        invoice({
+          collection: {
+            ...COLLECTION_NONE,
+            state: "new_card",
+            chargesOnCardUpdate: true,
+          },
+        }),
+      ]),
+    );
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s2Title),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.arrears.notice.s4Title),
+    ).not.toBeInTheDocument();
+  });
+
+  it("C4-2: tras guardar tarjeta la espera de 60 s vence con respuestas idénticas", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({
+      advanceTimers: vi.advanceTimersByTime,
+    });
+    mockListPaymentMethods.mockResolvedValue([PM_DEFAULT, PM_OTHER]);
+    mockGetArrears.mockResolvedValue(
+      arrearsOf([
+        invoice({
+          collection: {
+            ...COLLECTION_NONE,
+            state: "retry",
+            chargesOnCardUpdate: true,
+            attemptedAt: "2026-12-01T18:00:00.000Z",
+            nextAttemptAt: "2026-12-10T18:00:00.000Z",
+          },
+        }),
+      ]),
+    );
+
+    try {
+      render(
+        <TestProviders>
+          <BillingSubscriptionPage />
+        </TestProviders>,
+      );
+
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: billingCopy.arrears.changeCard,
+        }),
+      );
+      await user.click(
+        await screen.findByRole("button", {
+          name: billingCopy.paymentMethods.setDefault,
+        }),
+      );
+
+      expect(
+        await screen.findByText(billingCopy.arrears.notice.s4Title),
+      ).toBeInTheDocument();
+
+      await vi.advanceTimersByTimeAsync(61_000);
+
+      expect(
+        screen.queryByText(billingCopy.arrears.notice.s4Title),
+      ).not.toBeInTheDocument();
+      expect(
+        await screen.findByText(billingCopy.arrears.notice.s1Title),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 15000);
+
+  it("C4-3: al guardar tarjeta desde authentication no reaparecen Pagar ahora ni la transferencia", async () => {
+    const user = userEvent.setup();
+    mockListPaymentMethods.mockResolvedValue([PM_DEFAULT, PM_OTHER]);
+    mockGetArrears
+      .mockResolvedValueOnce(
+        arrearsOf([
+          invoice({
+            collection: {
+              ...COLLECTION_NONE,
+              state: "authentication",
+              chargesOnCardUpdate: true,
+            },
+          }),
+        ]),
+      )
+      .mockResolvedValue(
+        arrearsOf([
+          invoice({
+            collection: { ...COLLECTION_NONE, state: "none" },
+          }),
+        ]),
+      );
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: billingCopy.arrears.changeCard,
+      }),
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: billingCopy.paymentMethods.setDefault,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mockSetDefaultPaymentMethod).toHaveBeenCalledWith("pm_2");
+    });
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s4Title),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: billingCopy.arrears.payNow }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: billingCopy.arrears.confirmPay }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("C4-4: con dos cargos, pagar uno no quita la espera del otro", async () => {
+    const user = userEvent.setup();
+    mockListPaymentMethods.mockResolvedValue([PM_DEFAULT, PM_OTHER]);
+    const oct = invoice({
+      id: "inv-oct",
+      periodKey: "2026-10",
+      collection: {
+        ...COLLECTION_NONE,
+        state: "retry",
+        chargesOnCardUpdate: true,
+        attemptedAt: "2026-11-01T18:00:00.000Z",
+      },
+    });
+    const nov = invoice({
+      id: "inv-nov",
+      periodKey: "2026-11",
+      collection: {
+        ...COLLECTION_NONE,
+        state: "retry",
+        chargesOnCardUpdate: true,
+        attemptedAt: "2026-12-01T18:00:00.000Z",
+      },
+    });
+    mockGetArrears.mockResolvedValue(arrearsOf([oct, nov]));
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: billingCopy.arrears.changeCard,
+      }),
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: billingCopy.paymentMethods.setDefault,
+      }),
+    );
+
+    expect(
+      await screen.findByText(/Estamos confirmando tu pago/),
+    ).toBeInTheDocument();
+
+    mockGetArrears.mockResolvedValue(arrearsOf([nov]));
+    mockListSaasInvoices.mockResolvedValue([
+      {
+        id: "inv-oct",
+        periodKey: "2026-10",
+        status: "paid",
+        totalCents: 259028,
+        amountDueCents: 0,
+        issuedAt: "2026-11-01T16:00:00.000Z",
+        dueDate: "2026-11-15T05:59:59.999Z",
+        paidAt: "2026-12-02T16:00:00.000Z",
+        origin: "auto_period_issue",
+        lastPayment: { method: "stripe", cardLast4: "4242" },
+      },
+    ]);
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    await waitFor(() => {
+      expect(mockToastSuccess).toHaveBeenCalledWith(
+        billingCopy.arrears.payReceived("Octubre 2026"),
+      );
+    });
+    expect(
+      screen.getByText(/Estamos confirmando tu pago/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: billingCopy.arrears.payNow }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(billingCopy.arrears.confirmingPay),
+    ).toBeInTheDocument();
+  });
+
+  it("C4-5: redirección aprobada con API en authentication muestra S4 y no 4b", async () => {
+    sessionStorage.setItem("billing.paymentSyncInvoiceId", "inv-1");
+    mockGetArrears.mockResolvedValue(
+      arrearsOf([
+        invoice({
+          collection: { ...COLLECTION_NONE, state: "authentication" },
+        }),
+      ]),
+    );
+    mockSyncSaasInvoicePayment.mockResolvedValue({
+      saasInvoiceId: "inv-1",
+      invoiceStatus: "open",
+      collection: { ...COLLECTION_NONE, state: "authentication" },
+    });
+
+    render(
+      <TestProviders
+        initialEntries={[
+          "/settings/subscription?payment_intent=pi_1&payment_intent_client_secret=sec&redirect_status=succeeded",
+        ]}
+      >
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s4Title),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.arrears.notice.abandonTitle),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/No se hizo ningún cobro/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("C4-6: la aprobación sobrevive a una recarga si la API sigue en authentication", async () => {
+    const user = userEvent.setup();
+    mockGetArrears.mockResolvedValue(
+      arrearsOf([
+        invoice({
+          collection: { ...COLLECTION_NONE, state: "authentication" },
+        }),
+      ]),
+    );
+    mockPaySaasInvoice.mockResolvedValue({
+      saasInvoiceId: "inv-1",
+      status: "requires_action",
+      clientSecret: "pi_secret",
+      paymentMethodId: "pm_1",
+    });
+    mockConfirmCardPayment.mockResolvedValue({ ok: true });
+    mockSyncSaasInvoicePayment.mockResolvedValue({
+      saasInvoiceId: "inv-1",
+      invoiceStatus: "open",
+      collection: { ...COLLECTION_NONE, state: "authentication" },
+    });
+
+    const first = render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: billingCopy.arrears.confirmPay,
+      }),
+    );
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s4Title),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s4Title),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.arrears.notice.s3Title),
+    ).not.toBeInTheDocument();
+  });
+
+  it("C4-6: redirección aprobada sin red no deja el error sin capturar y muestra S4", async () => {
+    sessionStorage.setItem("billing.paymentSyncInvoiceId", "inv-1");
+    mockGetArrears.mockResolvedValue(
+      arrearsOf([
+        invoice({
+          collection: { ...COLLECTION_NONE, state: "authentication" },
+        }),
+      ]),
+    );
+    mockSyncSaasInvoicePayment.mockRejectedValue(
+      new ApiError("sin red", 0, "NETWORK"),
+    );
+
+    render(
+      <TestProviders
+        initialEntries={[
+          "/settings/subscription?payment_intent=pi_1&payment_intent_client_secret=sec&redirect_status=succeeded",
+        ]}
+      >
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s4Title),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.arrears.notice.s3Title),
+    ).not.toBeInTheDocument();
+  });
+
+  it("C4-7: 409 que termina en none explica el fallo", async () => {
+    const user = userEvent.setup();
+    mockPaySaasInvoice.mockRejectedValue(
+      new ApiError("en curso", 409, "SAAS_CHARGE_IN_FLIGHT"),
+    );
+    mockGetArrears
+      .mockResolvedValueOnce(arrearsOf([invoice()]))
+      .mockResolvedValue(arrearsOf([invoice()]));
+    mockSyncSaasInvoicePayment.mockResolvedValue({
+      saasInvoiceId: "inv-1",
+      invoiceStatus: "open",
+      collection: COLLECTION_NONE,
+    });
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: billingCopy.arrears.payNow }),
+    );
+
+    await waitFor(() => {
+      expect(mockSyncSaasInvoicePayment).toHaveBeenCalledWith("inv-1");
+    });
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith(billingCopy.arrears.payFailed);
+    });
+  });
+
+  it("C4-7: 502 que termina en none explica el fallo", async () => {
+    const user = userEvent.setup();
+    mockPaySaasInvoice.mockRejectedValue(
+      new ApiError("pasarela", 502, "BAD_GATEWAY"),
+    );
+    mockGetArrears
+      .mockResolvedValueOnce(arrearsOf([invoice()]))
+      .mockResolvedValue(arrearsOf([invoice()]));
+    mockSyncSaasInvoicePayment.mockResolvedValue({
+      saasInvoiceId: "inv-1",
+      invoiceStatus: "open",
+      collection: COLLECTION_NONE,
+    });
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: billingCopy.arrears.payNow }),
+    );
+
+    await waitFor(() => {
+      expect(mockToastError).toHaveBeenCalledWith(billingCopy.arrears.payFailed);
+    });
+  });
+
+  it("C4-8: si la espera acaba sin pago el sondeo se detiene", async () => {
+    const user = userEvent.setup();
+    mockPaySaasInvoice.mockRejectedValue(
+      new ApiError("en curso", 409, "SAAS_CHARGE_IN_FLIGHT"),
+    );
+    mockGetArrears
+      .mockResolvedValueOnce(arrearsOf([invoice()]))
+      .mockResolvedValue(
+        arrearsOf([
+          invoice({
+            collection: {
+              ...COLLECTION_NONE,
+              state: "retry",
+              nextAttemptAt: "2026-12-04T18:00:00.000Z",
+            },
+          }),
+        ]),
+      );
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: billingCopy.arrears.payNow }),
+    );
+
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s1Title),
+    ).toBeInTheDocument();
+
+    const callsAfterWait = mockGetArrears.mock.calls.length;
+    await new Promise((resolve) => {
+      window.setTimeout(resolve, 3500);
+    });
+    expect(mockGetArrears.mock.calls.length).toBe(callsAfterWait);
+  }, 10000);
+
+  it("C4-8: payment-sync no se encima con respuesta lenta", async () => {
+    let inflight = 0;
+    let maxInflight = 0;
+    mockPaySaasInvoice.mockRejectedValue(
+      new ApiError("en curso", 409, "SAAS_CHARGE_IN_FLIGHT"),
+    );
+    mockGetArrears.mockResolvedValue(arrearsOf([invoice()]));
+    mockSyncSaasInvoicePayment.mockImplementation(async () => {
+      inflight += 1;
+      maxInflight = Math.max(maxInflight, inflight);
+      await new Promise((resolve) => {
+        window.setTimeout(resolve, 4000);
+      });
+      inflight -= 1;
+      return {
+        saasInvoiceId: "inv-1",
+        invoiceStatus: "open",
+        collection: COLLECTION_NONE,
+      };
+    });
+
+    const user = userEvent.setup();
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: billingCopy.arrears.payNow }),
+    );
+
+    await new Promise((resolve) => {
+      window.setTimeout(resolve, 7500);
+    });
+    expect(maxInflight).toBe(1);
+  }, 12000);
 });
 

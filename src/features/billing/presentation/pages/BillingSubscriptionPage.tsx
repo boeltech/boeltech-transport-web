@@ -77,10 +77,39 @@ const STRIPE_RETURN_PARAMS = [
 ] as const;
 
 const PAYMENT_SYNC_STORAGE_KEY = "billing.paymentSyncInvoiceId";
+const AUTH_OK_STORAGE_KEY = "billing.stripeApprovedInvoiceIds";
 const CARD_UPDATE_WAIT_MS = 60_000;
 const AUTH_OK_RETRY_MS = 3_000;
 
 type WaitMode = "sync" | "attempt" | "auth_ok";
+
+type ChargeWait = {
+  mode: WaitMode;
+  startedAt: number;
+  deadline: number | null;
+  snapshot: { state: string | undefined; attemptedAt: string | null };
+};
+
+function readApprovedIds(): string[] {
+  try {
+    const raw = sessionStorage.getItem(AUTH_OK_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeApprovedIds(ids: Iterable<string>) {
+  try {
+    sessionStorage.setItem(AUTH_OK_STORAGE_KEY, JSON.stringify([...ids]));
+  } catch {
+    /* ignore */
+  }
+}
 
 function BillingSubscriptionReturnLink() {
   const copy = billingCopy;
@@ -154,16 +183,16 @@ export function BillingSubscriptionPage() {
   const toastedPaidIds = useRef(new Set<string>());
   const paidWatchIdsRef = useRef(new Set<string>());
   const sessionAuthAttemptIds = useRef(new Set<string>());
-  const waitModeRef = useRef<WaitMode | null>(null);
-  const waitSnapshotRef = useRef(
-    new Map<string, { state: string | undefined; attemptedAt: string | null }>(),
-  );
-  const waitDeadlineRef = useRef<number | null>(null);
-  const stripeJsOkIds = useRef(new Set<string>());
+  const waitsRef = useRef(new Map<string, ChargeWait>());
+  const stripeJsOkIds = useRef(new Set<string>(readApprovedIds()));
   const authOkRetryDone = useRef(new Set<string>());
   const stripeReturnPending = useRef(false);
   const stripeReturnSyncDone = useRef(false);
+  const stripeReturnApproved = useRef(false);
   const authRetryTimers = useRef<number[]>([]);
+  const pollInFlightRef = useRef(false);
+  const waitDeadlineTimers = useRef(new Map<string, number>());
+  const syncInFlightRef = useRef(new Map<string, Promise<unknown>>());
 
   const access = useBillingAccess();
   const subscription = useBillingSubscription({ enabled: canReadBilling });
@@ -187,6 +216,8 @@ export function BillingSubscriptionPage() {
   );
 
   const arrearsData = arrears.data;
+  const arrearsRef = useRef(arrearsData);
+  arrearsRef.current = arrearsData;
   const overlay: ChargeNoticeOverlay = useMemo(
     () => ({
       bankOpen,
@@ -229,21 +260,77 @@ export function BillingSubscriptionPage() {
     setPaidWatchTick((n) => n + 1);
   }, []);
 
-  const clearWait = useCallback(() => {
-    waitModeRef.current = null;
-    waitDeadlineRef.current = null;
-    waitSnapshotRef.current = new Map();
-    setWaitInvoiceIds([]);
+  const publishWaits = useCallback(() => {
+    setWaitInvoiceIds([...waitsRef.current.keys()]);
   }, []);
 
-  const startWait = useCallback(
-    (ids: string[], mode: WaitMode) => {
-      waitModeRef.current = mode;
-      pollStartedAt.current = Date.now();
-      rememberPaidWatch(ids);
-      setWaitInvoiceIds(ids);
+  const persistStripeOk = useCallback((invoiceId: string) => {
+    stripeJsOkIds.current.add(invoiceId);
+    writeApprovedIds(stripeJsOkIds.current);
+  }, []);
+
+  const forgetStripeOk = useCallback((invoiceId: string) => {
+    if (!stripeJsOkIds.current.delete(invoiceId)) return;
+    writeApprovedIds(stripeJsOkIds.current);
+  }, []);
+
+  const clearWait = useCallback(
+    (invoiceId: string) => {
+      const timer = waitDeadlineTimers.current.get(invoiceId);
+      if (timer != null) {
+        window.clearTimeout(timer);
+        waitDeadlineTimers.current.delete(invoiceId);
+      }
+      if (!waitsRef.current.delete(invoiceId)) return;
+      publishWaits();
     },
-    [rememberPaidWatch],
+    [publishWaits],
+  );
+
+  const startWait = useCallback(
+    (
+      ids: string[],
+      mode: WaitMode,
+      snapshots?: Map<
+        string,
+        { state: string | undefined; attemptedAt: string | null }
+      >,
+    ) => {
+      const now = Date.now();
+      pollStartedAt.current = pollStartedAt.current ?? now;
+      rememberPaidWatch(ids);
+      for (const id of ids) {
+        const previous = waitsRef.current.get(id);
+        const deadline =
+          mode === "attempt" ? now + CARD_UPDATE_WAIT_MS : previous?.deadline ?? null;
+        waitsRef.current.set(id, {
+          mode,
+          startedAt: previous?.startedAt ?? now,
+          deadline,
+          snapshot: snapshots?.get(id) ??
+            previous?.snapshot ?? { state: undefined, attemptedAt: null },
+        });
+        if (mode === "attempt" && deadline != null) {
+          const existingTimer = waitDeadlineTimers.current.get(id);
+          if (existingTimer != null) window.clearTimeout(existingTimer);
+          const timer = window.setTimeout(() => {
+            waitDeadlineTimers.current.delete(id);
+            const wait = waitsRef.current.get(id);
+            if (!wait || wait.mode !== "attempt") return;
+            clearWait(id);
+            const open = (arrearsRef.current?.invoices ?? []).find(
+              (invoice) => invoice.id === id,
+            );
+            if (!open || !isConfirmingCollection(open.collection)) {
+              forgetPaidWatch(id);
+            }
+          }, Math.max(0, deadline - Date.now()));
+          waitDeadlineTimers.current.set(id, timer);
+        }
+      }
+      publishWaits();
+    },
+    [clearWait, forgetPaidWatch, publishWaits, rememberPaidWatch],
   );
 
   const applySyncOutcome = useCallback(
@@ -263,14 +350,15 @@ export function BillingSubscriptionPage() {
           ),
         );
         setLocalAuth(null);
-        stripeJsOkIds.current.delete(invoiceId);
+        forgetStripeOk(invoiceId);
         forgetPaidWatch(invoiceId);
-        clearWait();
-        return;
+        clearWait(invoiceId);
+        return arrearsResult.data;
       }
       const open = (arrearsResult.data?.invoices ?? []).find(
         (invoice) => invoice.id === invoiceId,
       );
+      const waitMode = waitsRef.current.get(invoiceId)?.mode;
       const stripeOk = stripeJsOkIds.current.has(invoiceId);
       if (open?.collection?.state === "authentication") {
         if (stripeOk) {
@@ -290,31 +378,33 @@ export function BillingSubscriptionPage() {
               ? "auth_failed"
               : "abandon",
           });
-          if (waitModeRef.current === "sync") clearWait();
+          if (waitMode === "sync") clearWait(invoiceId);
         } else {
           setLocalAuth(null);
-          if (waitModeRef.current === "sync") clearWait();
+          if (waitMode === "sync") clearWait(invoiceId);
         }
       } else {
         setLocalAuth(null);
-        if (
-          waitModeRef.current === "sync" ||
-          waitModeRef.current === "auth_ok"
-        ) {
-          clearWait();
+        if (waitMode === "sync" || waitMode === "auth_ok") {
+          clearWait(invoiceId);
+          if (open?.collection?.state !== "confirming") {
+            forgetPaidWatch(invoiceId);
+          }
         }
       }
       if (open?.collection?.state === "confirming") {
         pollStartedAt.current = Date.now();
-        if (waitModeRef.current === "sync") clearWait();
+        if (waitMode === "sync") clearWait(invoiceId);
       }
       void periodKey;
+      return arrearsResult.data;
     },
     [
       arrears,
       clearWait,
       copy.arrears,
       forgetPaidWatch,
+      forgetStripeOk,
       saasInvoices,
       startWait,
       toastSuccess,
@@ -327,12 +417,20 @@ export function BillingSubscriptionPage() {
 
   const runPaymentSync = useCallback(
     async (invoiceId: string) => {
+      const existing = syncInFlightRef.current.get(invoiceId);
+      if (existing) return existing;
       openedSyncDone.current = true;
-      const sync = await syncPayment.mutateAsync(invoiceId);
-      const periodKey = arrearsData?.invoices.find((i) => i.id === invoiceId)
-        ?.periodKey;
-      await applySyncOutcome(invoiceId, periodKey);
-      return sync;
+      const pending = (async () => {
+        const sync = await syncPayment.mutateAsync(invoiceId);
+        const periodKey = arrearsData?.invoices.find((i) => i.id === invoiceId)
+          ?.periodKey;
+        await applySyncOutcome(invoiceId, periodKey);
+        return sync;
+      })().finally(() => {
+        syncInFlightRef.current.delete(invoiceId);
+      });
+      syncInFlightRef.current.set(invoiceId, pending);
+      return pending;
     },
     [applySyncOutcome, arrearsData?.invoices, syncPayment],
   );
@@ -370,16 +468,47 @@ export function BillingSubscriptionPage() {
         await runPaymentSync(invoiceId);
       } catch {
         /* La marca local se queda hasta que payment-sync y arrears respondan. */
+        return;
+      }
+      const data = await rereadCharge();
+      if (!data) return;
+      const open = data.invoices.find((invoice) => invoice.id === invoiceId);
+      if (!open) return;
+      const state = open.collection?.state;
+      if (state === "confirming" || state === "authentication") return;
+      const view = resolveChargeNotice({
+        arrears: data,
+        canUpdate: canUpdateBilling,
+        overlay: {
+          ...overlay,
+          waitInvoiceIds: (overlay.waitInvoiceIds ?? []).filter(
+            (id) => id !== invoiceId,
+          ),
+        },
+      });
+      window.requestAnimationFrame(() => {
+        noticeRef.current?.focus();
+      });
+      if (!view.banner) {
+        toastError(copy.arrears.payFailed);
       }
     },
-    [runPaymentSync, startWait],
+    [
+      canUpdateBilling,
+      copy.arrears.payFailed,
+      overlay,
+      rereadCharge,
+      runPaymentSync,
+      startWait,
+      toastError,
+    ],
   );
 
   const handlePayOrConfirm = useCallback(
     async (invoiceId: string) => {
       setPayingInvoiceId(invoiceId);
       setLocalAuth(null);
-      stripeJsOkIds.current.delete(invoiceId);
+      forgetStripeOk(invoiceId);
       authOkRetryDone.current.delete(invoiceId);
       sessionAuthAttemptIds.current.add(invoiceId);
       try {
@@ -399,7 +528,7 @@ export function BillingSubscriptionPage() {
             });
             setBankOpen(false);
             if (confirmed.ok) {
-              stripeJsOkIds.current.add(invoiceId);
+              persistStripeOk(invoiceId);
               rememberPaidWatch([invoiceId]);
             }
           }
@@ -453,7 +582,9 @@ export function BillingSubscriptionPage() {
       copy.arrears.payCardRailOff,
       copy.arrears.payFailed,
       copy.paymentMethods.gatewayUnavailable,
+      forgetStripeOk,
       payInvoice,
+      persistStripeOk,
       rememberPaidWatch,
       rereadCharge,
       runPaymentSync,
@@ -465,9 +596,13 @@ export function BillingSubscriptionPage() {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const hasStripeReturn = STRIPE_RETURN_PARAMS.some((key) => params.has(key));
+    const redirectStatus = params.get("redirect_status");
     if (hasStripeReturn) {
       if (canUpdateBilling) {
         stripeReturnPending.current = true;
+        if (redirectStatus === "succeeded") {
+          stripeReturnApproved.current = true;
+        }
       }
       STRIPE_RETURN_PARAMS.forEach((key) => params.delete(key));
       const nextSearch = params.toString();
@@ -504,17 +639,27 @@ export function BillingSubscriptionPage() {
     openedSyncDone.current = true;
     sessionAuthAttemptIds.current.add(target);
     rememberPaidWatch([target]);
-    void runPaymentSync(target).then(() => {
-      noticeRef.current?.focus();
-    });
+    if (stripeReturnApproved.current) {
+      persistStripeOk(target);
+      startWait([target], "auth_ok");
+    }
+    void runPaymentSync(target)
+      .then(() => {
+        noticeRef.current?.focus();
+      })
+      .catch(() => {
+        startWait([target], stripeReturnApproved.current ? "auth_ok" : "sync");
+      });
   }, [
     arrearsData?.invoices,
     canUpdateBilling,
     location.pathname,
     location.search,
     navigate,
+    persistStripeOk,
     rememberPaidWatch,
     runPaymentSync,
+    startWait,
   ]);
 
   useEffect(() => {
@@ -544,31 +689,41 @@ export function BillingSubscriptionPage() {
     if (pollStartedAt.current == null) pollStartedAt.current = Date.now();
 
     let timeoutId = 0;
-    const tick = () => {
+    const tick = async () => {
       if (document.visibilityState !== "visible") return;
-      const waitingSync =
-        waitModeRef.current === "sync" ? waitInvoiceIds[0] : undefined;
-      if (waitingSync) {
-        void runPaymentSync(waitingSync).catch(() => {
-          void arrears.refetch();
-          void saasInvoices.refetch();
-        });
-        return;
+      if (pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
+      try {
+        const waitingSync = [...waitsRef.current.entries()].find(
+          ([, wait]) => wait.mode === "sync",
+        )?.[0];
+        if (waitingSync) {
+          try {
+            await runPaymentSync(waitingSync);
+          } catch {
+            await arrears.refetch();
+            await saasInvoices.refetch();
+          }
+          return;
+        }
+        await arrears.refetch();
+        await saasInvoices.refetch();
+      } finally {
+        pollInFlightRef.current = false;
       }
-      void arrears.refetch();
-      void saasInvoices.refetch();
     };
     const schedule = () => {
       const elapsed = Date.now() - (pollStartedAt.current ?? Date.now());
       const wait = elapsed < 60_000 ? 3_000 : 30_000;
       timeoutId = window.setTimeout(() => {
-        tick();
-        schedule();
+        void tick().finally(() => {
+          schedule();
+        });
       }, wait);
     };
     schedule();
     const onVis = () => {
-      if (document.visibilityState === "visible") tick();
+      if (document.visibilityState === "visible") void tick();
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {
@@ -595,47 +750,81 @@ export function BillingSubscriptionPage() {
         copy.arrears.payReceived(formatBillingPeriodKeyLong(paid.periodKey)),
       );
       forgetPaidWatch(paid.id);
-      clearWait();
+      forgetStripeOk(paid.id);
+      clearWait(paid.id);
       setLocalAuth(null);
     }
   }, [
     clearWait,
     copy.arrears,
     forgetPaidWatch,
+    forgetStripeOk,
     paidWatchTick,
     saasInvoices.data,
     toastSuccess,
   ]);
 
   useEffect(() => {
-    if (waitModeRef.current !== "attempt") return;
-    if (
-      waitDeadlineRef.current != null &&
-      Date.now() >= waitDeadlineRef.current
-    ) {
-      clearWait();
-      return;
-    }
-    const stillWaiting = waitInvoiceIds.some((id) => {
-      const snap = waitSnapshotRef.current.get(id);
+    for (const [id, wait] of [...waitsRef.current.entries()]) {
       const invoice = (arrearsData?.invoices ?? []).find((item) => item.id === id);
-      if (!invoice) return false;
-      if (isConfirmingCollection(invoice.collection)) return false;
-      const state = invoice.collection?.state;
-      const attemptedAt = invoice.collection?.attemptedAt ?? null;
-      if (attemptedAt && attemptedAt !== (snap?.attemptedAt ?? null)) {
-        return false;
+      if (wait.mode === "attempt") {
+        if (
+          wait.deadline != null &&
+          Date.now() >= wait.deadline
+        ) {
+          clearWait(id);
+          if (!invoice || !isConfirmingCollection(invoice.collection)) {
+            forgetPaidWatch(id);
+          }
+          continue;
+        }
+        if (!invoice) {
+          clearWait(id);
+          continue;
+        }
+        if (isConfirmingCollection(invoice.collection)) {
+          clearWait(id);
+          continue;
+        }
+        const attemptedAt = invoice.collection?.attemptedAt ?? null;
+        if (attemptedAt && attemptedAt !== (wait.snapshot.attemptedAt ?? null)) {
+          clearWait(id);
+          if (!isConfirmingCollection(invoice.collection)) {
+            forgetPaidWatch(id);
+          }
+        }
+        continue;
       }
-      if (state && state !== snap?.state) return false;
-      return true;
-    });
-    if (!stillWaiting) clearWait();
-  }, [arrearsData?.invoices, clearWait, waitInvoiceIds]);
+      if (wait.mode === "auth_ok") {
+        if (!invoice || invoice.collection?.state !== "authentication") {
+          clearWait(id);
+          if (!invoice || invoice.collection?.state !== "confirming") {
+            forgetPaidWatch(id);
+          }
+        }
+      }
+    }
+  }, [arrearsData?.invoices, clearWait, forgetPaidWatch, waitInvoiceIds]);
+
+  useEffect(() => {
+    if (!arrearsData) return;
+    for (const invoice of arrearsData.invoices) {
+      if (
+        invoice.collection?.state === "authentication" &&
+        stripeJsOkIds.current.has(invoice.id) &&
+        !waitsRef.current.has(invoice.id)
+      ) {
+        startWait([invoice.id], "auth_ok");
+      }
+    }
+  }, [arrearsData, startWait]);
 
   useEffect(() => {
     const timers = authRetryTimers;
+    const deadlineTimers = waitDeadlineTimers;
     return () => {
       timers.current.forEach((timer) => window.clearTimeout(timer));
+      deadlineTimers.current.forEach((timer) => window.clearTimeout(timer));
     };
   }, []);
 
@@ -654,7 +843,7 @@ export function BillingSubscriptionPage() {
         formatBillingPeriodKeyLong(charging.periodKey),
       ),
     );
-    waitSnapshotRef.current = new Map(
+    const snapshots = new Map(
       candidates.map((invoice) => [
         invoice.id,
         {
@@ -663,25 +852,29 @@ export function BillingSubscriptionPage() {
         },
       ]),
     );
-    waitDeadlineRef.current = Date.now() + CARD_UPDATE_WAIT_MS;
     startWait(
       candidates.map((invoice) => invoice.id),
       "attempt",
+      snapshots,
     );
     const refreshed = result.data?.invoices ?? [];
-    const alreadyMoved = candidates.every((candidate) => {
+    for (const candidate of candidates) {
       const next = refreshed.find((invoice) => invoice.id === candidate.id);
-      if (!next) return true;
-      if (isConfirmingCollection(next.collection)) return true;
+      if (!next) {
+        clearWait(candidate.id);
+        continue;
+      }
+      if (isConfirmingCollection(next.collection)) {
+        clearWait(candidate.id);
+        continue;
+      }
       if (
         next.collection?.attemptedAt &&
         next.collection.attemptedAt !== candidate.collection?.attemptedAt
       ) {
-        return true;
+        clearWait(candidate.id);
       }
-      return next.collection?.state !== candidate.collection?.state;
-    });
-    if (alreadyMoved) clearWait();
+    }
   }, [
     arrears,
     clearWait,
