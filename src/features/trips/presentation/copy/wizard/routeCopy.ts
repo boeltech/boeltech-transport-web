@@ -251,12 +251,6 @@ export const routeCopy = {
         "Se listan lugares de viaje del cliente (bodega, entrega o recolección), sucursal en origen y directorio. El domicilio fiscal de facturación no aparece aquí.",
       pickerLabel: "Buscar ubicación",
       pickerPlaceholder: "Nombre, calle o código postal…",
-      changeLocation: "Cambiar",
-    },
-    optionalFold: {
-      title: (counterpartyTitle: string) =>
-        `${counterpartyTitle.replace(/^\d+\.\s*/, "")}, contacto y horario`,
-      summaryEmpty: "Opcional ahora · también desde la parada",
     },
   },
 } as const;

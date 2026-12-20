@@ -53,12 +53,7 @@ export type TripStopSearchConfirmStep = "search" | "confirm";
 
 export type TripStopSearchConfirmSheetProps = Omit<
   StopFormSheetProps,
-  | "variant"
-  | "hideChromeHeader"
-  | "selectionConfirm"
-  | "primaryActionLabel"
-  | "consequences"
-  | "onRequestChangeLocation"
+  "variant" | "hideChromeHeader" | "selectionConfirm" | "primaryActionLabel" | "consequences"
 > & {
   /** Paso inicial al abrir. Completar domicilio → confirm; captura vacía → search. */
   initialStep?: TripStopSearchConfirmStep;
@@ -195,7 +190,7 @@ function Stepper({ step }: { step: TripStopSearchConfirmStep }) {
       <li className="flex items-center gap-2">
         <span
           className={cn(
-            "flex h-[18px] w-[18px] items-center justify-center rounded-full text-[11px] font-semibold",
+            "flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold",
             searchDone
               ? "bg-success text-success-foreground"
               : step === "search"
@@ -204,11 +199,11 @@ function Stepper({ step }: { step: TripStopSearchConfirmStep }) {
           )}
           aria-current={step === "search" ? "step" : undefined}
         >
-          {searchDone ? <Check className="h-3 w-3" aria-hidden /> : "1"}
+          {searchDone ? <Check className="h-3.5 w-3.5" aria-hidden /> : "1"}
         </span>
         <span
           className={cn(
-            "text-xs",
+            "text-sm",
             step === "search" ? "font-medium text-foreground" : "text-muted-foreground",
           )}
         >
@@ -219,7 +214,7 @@ function Stepper({ step }: { step: TripStopSearchConfirmStep }) {
       <li className="flex items-center gap-2">
         <span
           className={cn(
-            "flex h-[18px] w-[18px] items-center justify-center rounded-full text-[11px] font-semibold",
+            "flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold",
             step === "confirm"
               ? "bg-primary text-primary-foreground"
               : "bg-muted text-muted-foreground",
@@ -230,7 +225,7 @@ function Stepper({ step }: { step: TripStopSearchConfirmStep }) {
         </span>
         <span
           className={cn(
-            "text-xs",
+            "text-sm",
             step === "confirm" ? "font-medium text-foreground" : "text-muted-foreground",
           )}
         >
@@ -333,6 +328,9 @@ export function TripStopSearchConfirmSheet({
             <li>{km}</li>
             <li>{copy.panel.consequenceCartaPorte}</li>
           </ul>
+          <p className="mt-2 text-muted-foreground">
+            {copy.hint.routeSavedVsCartaPorte}
+          </p>
         </div>
       );
     },
@@ -426,7 +424,20 @@ export function TripStopSearchConfirmSheet({
             </SheetFooter>
           </>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 py-4">
+            <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                {copy.hint.routeSavedVsCartaPorte}
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setStep("search")}
+              >
+                {copy.action.changeLocation}
+              </Button>
+            </div>
             <StopFormSheet
               {...stopFormProps}
               key={`stop-form-session-${formSessionKey}`}
@@ -442,7 +453,6 @@ export function TripStopSearchConfirmSheet({
               primaryActionLabel={primaryActionForCategory(resolvedCategory)}
               consequences={renderConsequences}
               hideChromeHeader
-              onRequestChangeLocation={() => setStep("search")}
             />
           </div>
         )}

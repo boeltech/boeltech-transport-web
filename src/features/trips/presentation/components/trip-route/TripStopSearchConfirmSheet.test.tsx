@@ -20,7 +20,6 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
     hideChromeHeader,
     variant,
     initialData,
-    onRequestChangeLocation,
   }: {
     open: boolean;
     heading?: string;
@@ -35,7 +34,6 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
     selectionConfirm?: string;
     hideChromeHeader?: boolean;
     variant?: string;
-    onRequestChangeLocation?: () => void;
     initialData?: {
       locationName?: string;
       latitude?: number | null;
@@ -60,11 +58,6 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
       >
         <span>{heading}</span>
         <span>{primaryActionLabel}</span>
-        {onRequestChangeLocation ? (
-          <button type="button" onClick={onRequestChangeLocation}>
-            Cambiar
-          </button>
-        ) : null}
         {box}
       </div>
     );
