@@ -397,7 +397,7 @@ describe("TripDetailBillingTab (F5)", () => {
                 flaggedBy: "u2",
                 flaggedByName: "Luis",
                 reason: "cargo",
-                invoiceStatus: "stamping",
+                invoiceStatus: "stamped",
               },
             })}
             canSubstituteInvoice={false}
