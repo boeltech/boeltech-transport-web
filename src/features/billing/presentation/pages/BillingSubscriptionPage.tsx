@@ -193,6 +193,7 @@ export function BillingSubscriptionPage() {
   const pollInFlightRef = useRef(false);
   const waitDeadlineTimers = useRef(new Map<string, number>());
   const syncInFlightRef = useRef(new Map<string, Promise<unknown>>());
+  const pageMountedRef = useRef(true);
 
   const access = useBillingAccess();
   const subscription = useBillingSubscription({ enabled: canReadBilling });
@@ -339,10 +340,12 @@ export function BillingSubscriptionPage() {
 
   const applySyncOutcome = useCallback(
     async (invoiceId: string, periodKey: string | undefined) => {
+      if (!pageMountedRef.current) return;
       const [arrearsResult, invoicesResult] = await Promise.all([
         arrears.refetch(),
         saasInvoices.refetch(),
       ]);
+      if (!pageMountedRef.current) return arrearsResult.data;
       const paid = (invoicesResult.data ?? []).find(
         (invoice) => invoice.id === invoiceId && invoice.status === "paid",
       );
@@ -371,6 +374,7 @@ export function BillingSubscriptionPage() {
           if (!authOkRetryDone.current.has(invoiceId)) {
             authOkRetryDone.current.add(invoiceId);
             const timer = window.setTimeout(() => {
+              if (!pageMountedRef.current) return;
               void runPaymentSyncRef.current?.(invoiceId);
             }, AUTH_OK_RETRY_MS);
             authRetryTimers.current.push(timer);
@@ -423,9 +427,11 @@ export function BillingSubscriptionPage() {
     async (invoiceId: string) => {
       const existing = syncInFlightRef.current.get(invoiceId);
       if (existing) return existing;
+      if (!pageMountedRef.current) return;
       openedSyncDone.current = true;
       const pending = (async () => {
         const sync = await syncPayment.mutateAsync(invoiceId);
+        if (!pageMountedRef.current) return sync;
         const periodKey = arrearsData?.invoices.find((i) => i.id === invoiceId)
           ?.periodKey;
         await applySyncOutcome(invoiceId, periodKey);
@@ -826,11 +832,15 @@ export function BillingSubscriptionPage() {
   }, [arrearsData, startWait]);
 
   useEffect(() => {
+    pageMountedRef.current = true;
     const timers = authRetryTimers;
     const deadlineTimers = waitDeadlineTimers;
     return () => {
+      pageMountedRef.current = false;
       timers.current.forEach((timer) => window.clearTimeout(timer));
+      timers.current = [];
       deadlineTimers.current.forEach((timer) => window.clearTimeout(timer));
+      deadlineTimers.current.clear();
     };
   }, []);
 
