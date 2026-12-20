@@ -218,6 +218,10 @@ export function BillingSubscriptionPage() {
   const arrearsData = arrears.data;
   const arrearsRef = useRef(arrearsData);
   arrearsRef.current = arrearsData;
+  const arrearsPollRefetch = useRef(arrears.refetch);
+  const invoicesPollRefetch = useRef(saasInvoices.refetch);
+  arrearsPollRefetch.current = arrears.refetch;
+  invoicesPollRefetch.current = saasInvoices.refetch;
   const overlay: ChargeNoticeOverlay = useMemo(
     () => ({
       bankOpen,
@@ -688,8 +692,10 @@ export function BillingSubscriptionPage() {
     if (!confirmingOpen && waitInvoiceIds.length === 0 && !watchingPaid) return;
     if (pollStartedAt.current == null) pollStartedAt.current = Date.now();
 
+    let cancelled = false;
     let timeoutId = 0;
     const tick = async () => {
+      if (cancelled) return;
       if (document.visibilityState !== "visible") return;
       if (pollInFlightRef.current) return;
       pollInFlightRef.current = true;
@@ -698,24 +704,30 @@ export function BillingSubscriptionPage() {
           ([, wait]) => wait.mode === "sync",
         )?.[0];
         if (waitingSync) {
+          if (cancelled) return;
           try {
-            await runPaymentSync(waitingSync);
+            await runPaymentSyncRef.current?.(waitingSync);
           } catch {
-            await arrears.refetch();
-            await saasInvoices.refetch();
+            if (cancelled) return;
+            await arrearsPollRefetch.current();
+            await invoicesPollRefetch.current();
           }
           return;
         }
-        await arrears.refetch();
-        await saasInvoices.refetch();
+        if (cancelled) return;
+        await arrearsPollRefetch.current();
+        if (cancelled) return;
+        await invoicesPollRefetch.current();
       } finally {
         pollInFlightRef.current = false;
       }
     };
     const schedule = () => {
+      if (cancelled) return;
       const elapsed = Date.now() - (pollStartedAt.current ?? Date.now());
       const wait = elapsed < 60_000 ? 3_000 : 30_000;
       timeoutId = window.setTimeout(() => {
+        if (cancelled) return;
         void tick().finally(() => {
           schedule();
         });
@@ -723,21 +735,15 @@ export function BillingSubscriptionPage() {
     };
     schedule();
     const onVis = () => {
-      if (document.visibilityState === "visible") void tick();
+      if (!cancelled && document.visibilityState === "visible") void tick();
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {
+      cancelled = true;
       window.clearTimeout(timeoutId);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [
-    arrears,
-    confirmingOpen,
-    paidWatchTick,
-    runPaymentSync,
-    saasInvoices,
-    waitInvoiceIds,
-  ]);
+  }, [confirmingOpen, paidWatchTick, waitInvoiceIds]);
 
   useEffect(() => {
     const paid = (saasInvoices.data ?? []).find(
