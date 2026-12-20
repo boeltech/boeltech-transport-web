@@ -200,6 +200,19 @@ function invoiceStatusBadgeVariant(
   }
 }
 
+function InvoiceNote({ note }: { note: string }) {
+  const splitAt = note.lastIndexOf(" · ");
+  if (splitAt < 0) {
+    return <p className="text-xs text-muted-foreground">{note}</p>;
+  }
+  return (
+    <p className="text-xs text-muted-foreground">
+      <span className="whitespace-nowrap">{note.slice(0, splitAt)}</span>
+      <span className="whitespace-nowrap">{` · ${note.slice(splitAt + 3)}`}</span>
+    </p>
+  );
+}
+
 function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
   const copy = billingCopy.saasInvoiceHistory;
   const { success: toastSuccess } = useToast();
@@ -262,9 +275,7 @@ function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
           </button>
         </p>
       ) : null}
-      {cell.note ? (
-        <p className="text-xs text-muted-foreground">{cell.note}</p>
-      ) : null}
+      {cell.note ? <InvoiceNote note={cell.note} /> : null}
     </div>
   );
 }
@@ -422,8 +433,8 @@ export function BillingSaasInvoiceHistoryCard({
                   <col className="w-[124px]" />
                   <col className="w-[94px]" />
                   <col className="w-[114px]" />
-                  <col className="w-[146px]" />
-                  <col className="w-[140px]" />
+                  <col className="w-[170px]" />
+                  <col className="w-[116px]" />
                 </colgroup>
                 <TableHeader>
                   <TableRow>
@@ -439,7 +450,7 @@ export function BillingSaasInvoiceHistoryCard({
                     <TableHead className={HEAD_CLASS}>
                       {copy.columns.invoice}
                     </TableHead>
-                    <TableHead className={cn(HEAD_CLASS, "w-[140px]")} />
+                    <TableHead className={cn(HEAD_CLASS, "w-[116px]")} />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -498,7 +509,7 @@ export function BillingSaasInvoiceHistoryCard({
             )}
 
             {narrow ? (
-            <div className="min-w-0 space-y-3" data-testid="billing-history-stacked">
+            <div className="min-w-0 space-y-3 text-[13px] leading-5" data-testid="billing-history-stacked">
               {rows.map((invoice) => {
                 const lines = reversalLines(invoice);
                 return (

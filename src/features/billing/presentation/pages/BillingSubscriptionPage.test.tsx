@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -458,5 +458,39 @@ describe("BillingSubscriptionPage · H-U09-N02 wayfinding", () => {
 
     await userEvent.click(back);
     expect(screen.getByTestId("users-location")).toHaveTextContent("/users");
+  });
+
+  it("C6: el aviso fiscal usa el mismo título y cuerpo que el cobro y centra el botón", async () => {
+    mockGetFiscalReceiver.mockResolvedValue({
+      legalName: "TRANSPORTES DEL BAJIO",
+      rfc: "TBA0903128K1",
+      postalCode: null,
+      taxRegime: null,
+      cfdiUse: "G03",
+      billingEmail: "facturas@tbajio.mx",
+      complete: false,
+      missing: ["postal_code", "tax_regime"],
+      errors: [],
+      updatedAt: "2026-08-01T16:00:00.000Z",
+    });
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    const notice = await screen.findByTestId("billing-missing-fiscal");
+    const title = screen.getByText(billingCopy.missingFiscal.title);
+    expect(title.className).toMatch(/font-semibold/);
+    expect(title.className).toMatch(/leading-5/);
+    const body = screen.getByText(billingCopy.missingFiscal.description);
+    expect(body.className).toMatch(/text-\[13px\]/);
+    expect(body.className).toMatch(/leading-5/);
+    const cta = within(notice).getByRole("button", {
+      name: billingCopy.missingFiscal.cta,
+    });
+    expect(cta.className).toMatch(/md:self-center/);
+    expect(notice.querySelector(".md\\:items-center")).not.toBeNull();
   });
 });

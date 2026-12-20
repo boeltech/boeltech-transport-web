@@ -120,9 +120,11 @@ function InvoiceCollectionNotes({ invoice }: { invoice: PlatformSaasInvoice }) {
   const noticeAlreadyInNote = Boolean(how?.note?.includes("avisado "));
   return (
     <div className="mt-1 space-y-0.5" data-testid="ops-ar-collection-notes">
-      {how?.note ? <p className="m-0 ops-type-caption ops-text-muted">{how.note}</p> : null}
+      {how?.note ? (
+        <p className="m-0 ops-type-caption ops-text-muted whitespace-nowrap">{how.note}</p>
+      ) : null}
       {collection?.lastNoticeAt && !noticeAlreadyInNote ? (
-        <p className="m-0 ops-type-caption ops-text-muted">
+        <p className="m-0 ops-type-caption ops-text-muted whitespace-nowrap">
           avisado {formatCollectionsNoticeAt(collection.lastNoticeAt)}
         </p>
       ) : null}
@@ -502,19 +504,16 @@ export function OpsTenantSaasArPanel({
                 const noticeWaiting = noticeWaitActive(
                   invoice.collection?.manualNoticeNextAllowedAt,
                 );
-                const requestNewCardLabel =
-                  noticeWaiting && invoice.collection?.manualNoticeNextAllowedAt
-                    ? opsCollectionsCopy.notice.wait(
-                        invoice.collection.manualNoticeNextAllowedAt,
-                      )
-                    : opsCollectionsCopy.notice.request_new_card;
+                const requestNewCardLabel = opsCollectionsCopy.notice.request_new_card;
                 return (
                   <OpsMoneyTableRow
                     key={invoice.id}
                     data-ops-tick={isOverdue ? "warn" : undefined}
                   >
                     <OpsMoneyTableCell>
-                      {formatBillingPeriodKey(invoice.periodKey)}
+                      <span className="whitespace-nowrap">
+                        {formatBillingPeriodKey(invoice.periodKey)}
+                      </span>
                     </OpsMoneyTableCell>
                     <OpsMoneyTableCell>
                       <OpsArStatusCluster
@@ -539,7 +538,7 @@ export function OpsTenantSaasArPanel({
                       ) : invoice.status === "void" ? (
                         <span>—</span>
                       ) : (
-                        <span>
+                        <span className="whitespace-nowrap">
                           {invoice.dueDate
                             ? formatDate(invoice.dueDate)
                             : "—"}
@@ -565,20 +564,37 @@ export function OpsTenantSaasArPanel({
                             }
                           />
                         ) : invoice.status === "open" ? (
-                          <OpsArRowActions
-                            canChargeStripe={showCharge}
-                            canRequestNewCard={showRequestNewCard}
-                            requestNewCardLabel={requestNewCardLabel}
-                            requestNewCardDisabled={
-                              noticeWaiting || noticingId === invoice.id
-                            }
-                            onCharge={() => setChargeInvoice(invoice)}
-                            onRequestNewCard={() =>
-                              void handleRequestNewCard(invoice)
-                            }
-                            onMarkPaid={() => setPayInvoice(invoice)}
-                            onVoid={() => setVoidInvoice(invoice)}
-                          />
+                          <div className="flex flex-nowrap items-center gap-1">
+                            {showRequestNewCard &&
+                            noticeWaiting &&
+                            invoice.collection?.manualNoticeNextAllowedAt ? (
+                              <span
+                                className="ops-type-caption ops-text-muted inline-block text-right leading-tight"
+                                data-testid="ops-notice-wait"
+                              >
+                                <span className="block whitespace-nowrap">siguiente aviso:</span>
+                                <span className="block whitespace-nowrap">
+                                  {formatCollectionsNoticeAt(
+                                    invoice.collection.manualNoticeNextAllowedAt,
+                                  )}
+                                </span>
+                              </span>
+                            ) : null}
+                            <OpsArRowActions
+                              canChargeStripe={showCharge}
+                              canRequestNewCard={
+                                showRequestNewCard && !noticeWaiting
+                              }
+                              requestNewCardLabel={requestNewCardLabel}
+                              requestNewCardDisabled={noticingId === invoice.id}
+                              onCharge={() => setChargeInvoice(invoice)}
+                              onRequestNewCard={() =>
+                                void handleRequestNewCard(invoice)
+                              }
+                              onMarkPaid={() => setPayInvoice(invoice)}
+                              onVoid={() => setVoidInvoice(invoice)}
+                            />
+                          </div>
                         ) : null}
                       </OpsMoneyTableCell>
                     ) : null}

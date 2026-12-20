@@ -302,7 +302,12 @@ describe("BillingSaasInvoiceHistoryCard", () => {
 
     expect(screen.getByText("Factura a crédito")).toBeInTheDocument();
     expect(
-      screen.getByText("Cargo pagado · complemento de pago pendiente"),
+      screen.getByText((_, node) => {
+        return (
+          node?.tagName === "P" &&
+          node.textContent === "Cargo pagado · complemento de pago pendiente"
+        );
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText("TLX 1")).toBeInTheDocument();
     // Una sola aparición del folio CFDI (línea etiquetada; note sin eco).
@@ -704,5 +709,27 @@ describe("BillingSaasInvoiceHistoryCard · 390", () => {
         name: billingCopy.saasInvoiceHistory.downloadPdf,
       }),
     ).toBeInTheDocument();
+  });
+
+  it("C6: Factura 170 px, Documentos 116 px y la nota parte antes del ·", () => {
+    const { container } = render(
+      <BillingSaasInvoiceHistoryCard invoices={[PAID_WITH_DOCS]} />,
+    );
+    const cols = container.querySelectorAll("colgroup col");
+    expect(cols[3]?.className).toMatch(/w-\[170px\]/);
+    expect(cols[4]?.className).toMatch(/w-\[116px\]/);
+    const note = screen.getByText((_, node) => {
+      return node?.tagName === "P" && node.textContent === "Pagado al emitirse · contado";
+    });
+    const parts = [...note.querySelectorAll(".whitespace-nowrap")].map((el) => el.textContent);
+    expect(parts).toEqual(["Pagado al emitirse", " · contado"]);
+  });
+
+  it("C6: a 390 el historial apilado usa 13 px", () => {
+    mockPlanWidth(350);
+    render(<BillingSaasInvoiceHistoryCard invoices={[PAID_WITH_DOCS]} />);
+    const stacked = screen.getByTestId("billing-history-stacked");
+    expect(stacked.className).toMatch(/text-\[13px\]/);
+    expect(stacked.className).toMatch(/leading-5/);
   });
 });

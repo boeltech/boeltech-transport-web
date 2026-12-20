@@ -2526,6 +2526,11 @@
   min-width: 960px;
   border-collapse: collapse;
 }
+.platform-ops .ops-collections-table thead th,
+.platform-ops .ops-collections-table tbody td {
+  padding-left: 0.45rem;
+  padding-right: 0.45rem;
+}
 .platform-ops .ops-collections-table tbody td {
   padding-top: 8px;
   padding-bottom: 8px;
@@ -2538,7 +2543,26 @@
 }
 .platform-ops .ops-collections-actions {
   text-align: right;
+}
+.platform-ops .ops-collections-actions .ops-btn,
+.platform-ops .ops-collections-actions a {
   white-space: nowrap;
+}
+.platform-ops .ops-collections-menu-col {
+  position: sticky;
+  right: 0;
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  padding-left: 0;
+  padding-right: 4px;
+  text-align: center;
+  background: var(--ops-surface);
+  z-index: 1;
+  box-shadow: -1px 0 0 var(--ops-border);
+}
+.platform-ops .ops-collections-table thead .ops-collections-menu-col {
+  z-index: 2;
 }
 .platform-ops .ops-collections-group td {
   background: var(--ops-bg-elevated);
@@ -2550,10 +2574,8 @@
   display: inline-block;
 }
 .platform-ops .ops-collections-menu-list {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
-  z-index: 20;
+  position: fixed;
+  z-index: 40;
   min-width: 200px;
   display: flex;
   flex-direction: column;

@@ -615,6 +615,51 @@ describe("opsCollectionsCopy", () => {
     });
   });
 
+  it("C6: el ··· vive en su columna y la espera de aviso es texto, no botón apagado", async () => {
+    const user = userEvent.setup();
+    setData([
+      row({
+        id: "inv-wait",
+        folio: "SAAS-2611-0012",
+        collection: {
+          mode: "auto_stripe",
+          hasPaymentMethod: true,
+          manualMethod: null,
+          lastAttempt: {
+            outcome: "failed",
+            failureCode: "stolen_card",
+            failureLabelKey: "stolen_card",
+            at: "2026-11-20T12:00:00.000Z",
+          },
+          cardRailEnabled: true,
+          state: "new_card",
+          failureReasonKey: "stolen_card",
+          noticeAction: "request_new_card",
+          lastNoticeAt: "2026-12-19T12:10:00.000Z",
+          manualNoticeNextAllowedAt: "2026-12-21T18:00:00.000Z",
+        },
+        nextAction: "open_subscription_billing",
+      }),
+    ]);
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    const table = screen.getByTestId("ops-collections-table");
+    expect(table.querySelectorAll("thead th")).toHaveLength(9);
+    const dataRow = screen.getByTestId("ops-collections-row");
+    expect(dataRow.querySelectorAll("td")).toHaveLength(9);
+    expect(dataRow.querySelector(".ops-collections-menu-col")).not.toBeNull();
+    expect(within(dataRow).queryByRole("button", { name: "Pedir nueva tarjeta" })).toBeNull();
+    const wait = within(dataRow).getByTestId("ops-notice-wait");
+    expect(wait.className).toMatch(/ops-type-caption/);
+    expect(wait.className).toMatch(/ops-text-muted/);
+    expect(wait.tagName).toBe("SPAN");
+    expect(wait).toHaveTextContent("siguiente aviso:");
+    await user.click(within(dataRow).getByRole("button", { name: /Más acciones/ }));
+    const menu = screen.getByRole("menu");
+    expect(dataRow.contains(menu)).toBe(false);
+    expect(menu.closest(".ops-table-wrap")).toBeNull();
+    expect(menu).toHaveStyle({ position: "fixed" });
+  });
+
   it("F-14: motivo exacto de SUB_NOT_ELIGIBLE según el estado de la suscripción", () => {
     const reasons = { SUB_NOT_ELIGIBLE: "La suscripción no se cobra (prueba, pausada o cancelada)", NO_CUT: "No hay corte" };
     expect(closeExceptionReason({ reason: "SUB_NOT_ELIGIBLE", subscriptionStatus: "paused" }, reasons)).toBe(

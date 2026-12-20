@@ -407,6 +407,7 @@ export const opsCollectionsCopy = {
     how: "Cómo se cobra",
     invoice: "Factura",
     action: "Acción",
+    more: "Más acciones",
   },
   openInvoice: "Ver factura",
   rowStatus: {

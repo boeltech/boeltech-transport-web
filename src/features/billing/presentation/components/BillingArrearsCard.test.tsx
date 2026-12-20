@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { BillingArrears, BillingCollection } from "../../domain/entities";
 import { billingCopy } from "../copy/billingCopy";
 import { formatBillingPeriodKeyLong } from "../utils/billingFormatters";
+import { formatDate } from "@shared/utils/dateUtils";
 import { BillingArrearsCard } from "./BillingArrearsCard";
 
 const COLLECTION_NONE: BillingCollection = {
@@ -345,5 +346,17 @@ describe("BillingArrearsCard · 390", () => {
       billingCopy.arrears.graceOperate("15 dic 2026"),
     );
     expect(grace.className).toMatch(/whitespace-nowrap/);
+  });
+
+  it("a 390 el bloque apilado usa 13 px y «Vence el …» va en una línea", () => {
+    mockPlanWidth(350);
+    render(<BillingArrearsCard data={ARREARS} canUpdate />);
+    const stacked = screen.getByTestId("billing-arrears-stacked");
+    expect(stacked.className).toMatch(/text-\[13px\]/);
+    expect(stacked.className).toMatch(/leading-5/);
+    const due = formatDate(ARREARS.invoices[0]!.dueDate);
+    const line = screen.getByText(`Vence el ${due}`);
+    expect(line.className).toMatch(/whitespace-nowrap/);
+    expect(screen.queryByText("Vence el")).not.toBeInTheDocument();
   });
 });

@@ -1,11 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./opsTokens.css";
 import { OpsTenantSaasArPanel } from "./OpsTenantSaasArPanel";
 import { platformCopy } from "../copy/platformCopy";
-import { opsCollectionsCopy } from "./opsCollectionsCopy";
+import { formatBillingPeriodKey } from "../utils/platformBillingFormatters";
+import { formatDate } from "@shared/utils/dateUtils";
+import { formatCollectionsNoticeAt, opsCollectionsCopy } from "./opsCollectionsCopy";
 
 const state = vi.hoisted(() => ({
   invoices: [] as unknown[],
@@ -111,6 +113,10 @@ function renderPanel(canMutate: boolean) {
 }
 
 describe("OpsTenantSaasArPanel · C2.8 new_card", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     state.invoices = [invoice()];
     state.sendNotice.mockReset();
@@ -171,5 +177,44 @@ describe("OpsTenantSaasArPanel · C2.8 new_card", () => {
         name: opsCollectionsCopy.notice.request_new_card,
       }),
     ).toBeNull();
+  });
+
+  it("C6: con aviso enviado mes, vencimiento y hora no se parten; la espera es texto", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-02T16:50:00.000Z"));
+    const next = "2026-12-03T16:50:00.000Z";
+    state.invoices = [
+      invoice({
+        lastNoticeAt: "2026-12-02T16:50:00.000Z",
+        collection: {
+          mode: "auto_stripe",
+          hasPaymentMethod: true,
+          manualMethod: null,
+          lastAttempt: null,
+          state: "new_card",
+          cardRailEnabled: true,
+          noticeAction: "request_new_card",
+          lastNoticeAt: "2026-12-02T16:50:00.000Z",
+          manualNoticeNextAllowedAt: next,
+        },
+      }),
+    ];
+    renderPanel(true);
+    const period = screen.getByText(formatBillingPeriodKey("2026-11"));
+    expect(period.className).toMatch(/whitespace-nowrap/);
+    const due = screen.getByText(formatDate("2026-12-15"));
+    expect(due.className).toMatch(/whitespace-nowrap/);
+    expect(
+      screen.queryByRole("button", {
+        name: opsCollectionsCopy.notice.request_new_card,
+      }),
+    ).toBeNull();
+    const wait = screen.getByTestId("ops-notice-wait");
+    expect(wait.className).toMatch(/ops-type-caption/);
+    expect(wait).toHaveTextContent("siguiente aviso:");
+    expect(wait).toHaveTextContent(formatCollectionsNoticeAt(next));
+    expect(
+      screen.getByRole("button", { name: platformCopy.ar.actions.void }),
+    ).toBeInTheDocument();
   });
 });

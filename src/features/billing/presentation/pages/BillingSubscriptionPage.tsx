@@ -7,7 +7,7 @@ import { isApiError } from "@shared/api/interceptors/error-handler";
 import { isSubscriptionPaywallExemptRole } from "@shared/constants/roles";
 import { useToast } from "@shared/hooks";
 import { usePermissions } from "@shared/permissions";
-import { AlertWithIcon } from "@shared/ui/alert";
+import { AlertDescription, AlertTitle, AlertWithIcon } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import { SettingsPageShell } from "@shared/ui/page-shells/SettingsPageShell";
 import { formatDate } from "@shared/utils/dateUtils";
@@ -1054,18 +1054,24 @@ export function BillingSubscriptionPage() {
             {fiscalIncomplete ? (
               <AlertWithIcon
                 variant="warning"
-                title={fiscalNotice.title}
                 className="[&>svg]:mt-0.5 [&>svg]:self-start [&>svg]:text-warning-soft-foreground"
                 data-testid="billing-missing-fiscal"
               >
-                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                  <p>{fiscalNotice.description}</p>
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div className="min-w-0">
+                    <AlertTitle className="mb-0 text-sm font-semibold leading-5 tracking-normal text-foreground">
+                      {fiscalNotice.title}
+                    </AlertTitle>
+                    <AlertDescription className="text-[13px] leading-5">
+                      {fiscalNotice.description}
+                    </AlertDescription>
+                  </div>
                   {canUpdateBilling ? (
                     <Button
                       type="button"
                       size="sm"
                       variant="secondary"
-                      className="min-h-11 shrink-0 sm:min-h-8"
+                      className="min-h-11 shrink-0 sm:min-h-8 md:self-center"
                       onClick={() => setFiscalSheetOpen(true)}
                     >
                       {fiscalNotice.cta}

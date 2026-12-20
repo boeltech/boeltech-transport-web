@@ -224,16 +224,26 @@ function DueBlock({
   duePrefix,
   dateLabel,
   statusLine,
+  stacked = false,
 }: {
   duePrefix: string | null;
   dateLabel: string | null;
   statusLine: string | null;
+  stacked?: boolean;
 }) {
   if (duePrefix && dateLabel) {
     return (
       <div className="space-y-0.5">
-        <span className="block">{duePrefix}</span>
-        <span className="block whitespace-nowrap">{dateLabel}</span>
+        {stacked ? (
+          <span className="block whitespace-nowrap">
+            {duePrefix} {dateLabel}
+          </span>
+        ) : (
+          <>
+            <span className="block">{duePrefix}</span>
+            <span className="block whitespace-nowrap">{dateLabel}</span>
+          </>
+        )}
         {statusLine ? (
           <p className="text-xs text-muted-foreground">{statusLine}</p>
         ) : null}
@@ -513,7 +523,7 @@ export function BillingArrearsCard({
               )}
 
               {narrow ? (
-              <div className="space-y-3">
+              <div className="space-y-3 text-[13px] leading-5" data-testid="billing-arrears-stacked">
                 {data.invoices.map((invoice) => {
                   const row = resolved.rows.find(
                     (item) => item.invoiceId === invoice.id,
@@ -547,6 +557,7 @@ export function BillingArrearsCard({
                         duePrefix={facts.duePrefix}
                         dateLabel={facts.dateLabel}
                         statusLine={facts.statusLine}
+                        stacked
                       />
                       <FacturaBlock
                         invoiceId={invoice.id}

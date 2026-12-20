@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
 import { isApiError } from "@shared/api/interceptors/error-handler";
@@ -35,6 +36,7 @@ import {
   dueNote,
   formatCollectionsCents,
   formatCollectionsDate,
+  formatCollectionsNoticeAt,
   formatPeriodLong,
   noticeWaitActive,
   opsCollectionsCopy as copy,
@@ -69,6 +71,7 @@ import {
   OpsSelectValue,
 } from "./ui/OpsSelect";
 import { OpsTableStatus, type OpsTableStatusTone } from "./ui/OpsTable";
+import { useOpsPortalContainer } from "./ui/opsPortalContext";
 
 const PAGE_SIZE = 25;
 const FOLIO_Q_MAX = 32;
@@ -332,6 +335,15 @@ function AgingSection({ aging, isError }: { aging: PlatformArAging | undefined; 
 
 // ── Acciones por fila (C5) ──────────────────────────────────────────────────
 
+function NoticeWaitCaption({ iso }: { iso: string }) {
+  return (
+    <span className="ops-type-caption ops-text-muted inline-block text-right leading-tight" data-testid="ops-notice-wait">
+      <span className="block whitespace-nowrap">siguiente aviso:</span>
+      <span className="block whitespace-nowrap">{formatCollectionsNoticeAt(iso)}</span>
+    </span>
+  );
+}
+
 function RowMenu({
   row,
   canVoid,
@@ -348,11 +360,41 @@ function RowMenu({
   onNotify: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ top: 0, left: 0 });
+  const portalHost = useOpsPortalContainer() ?? document.body;
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const btn = triggerRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const width = 200;
+      const height = menuRef.current?.offsetHeight ?? 160;
+      let left = rect.right - width;
+      left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+      let top = rect.bottom + 4;
+      if (top + height > window.innerHeight - 8) {
+        top = Math.max(8, rect.top - height - 4);
+      }
+      setPos({ top, left });
+    };
+    place();
+    const onScroll = () => setOpen(false);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
@@ -366,8 +408,9 @@ function RowMenu({
   }, [open]);
   const label = row.folio ?? formatPeriodLong(row.periodKey);
   return (
-    <div className="ops-collections-menu" ref={ref}>
+    <div className="ops-collections-menu">
       <OpsButton
+        ref={triggerRef}
         variant="ghost"
         size="sm"
         aria-label={copy.more.aria(label)}
@@ -377,46 +420,54 @@ function RowMenu({
       >
         ···
       </OpsButton>
-      {open ? (
-        <div role="menu" className="ops-collections-menu-list">
-          <Link role="menuitem" to={subscriptionHref(row)} onClick={() => setOpen(false)}>
-            {copy.more.subscription}
-          </Link>
-          {row.account ? (
-            <Link role="menuitem" to={`/platform/accounts/${row.account.id}`} onClick={() => setOpen(false)}>
-              {copy.more.account}
-            </Link>
-          ) : null}
-          {canNotify ? (
-            <button
-              type="button"
-              role="menuitem"
-              disabled={notifying || noticeWaitActive(row.collection.manualNoticeNextAllowedAt)}
-              onClick={() => {
-                setOpen(false);
-                onNotify();
-              }}
+      {open
+        ? createPortal(
+            <div
+              ref={menuRef}
+              role="menu"
+              className="ops-collections-menu-list"
+              style={{ position: "fixed", top: pos.top, left: pos.left, right: "auto" }}
             >
-              {noticeWaitActive(row.collection.manualNoticeNextAllowedAt) && row.collection.manualNoticeNextAllowedAt
-                ? copy.notice.wait(row.collection.manualNoticeNextAllowedAt)
-                : copy.more.notify}
-            </button>
-          ) : null}
-          {canVoid && (row.status === "open" || row.status === "draft") ? (
-            <button
-              type="button"
-              role="menuitem"
-              data-tone="danger"
-              onClick={() => {
-                setOpen(false);
-                onVoid();
-              }}
-            >
-              {copy.more.void}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+              <Link role="menuitem" to={subscriptionHref(row)} onClick={() => setOpen(false)}>
+                {copy.more.subscription}
+              </Link>
+              {row.account ? (
+                <Link role="menuitem" to={`/platform/accounts/${row.account.id}`} onClick={() => setOpen(false)}>
+                  {copy.more.account}
+                </Link>
+              ) : null}
+              {canNotify ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={notifying || noticeWaitActive(row.collection.manualNoticeNextAllowedAt)}
+                  onClick={() => {
+                    setOpen(false);
+                    onNotify();
+                  }}
+                >
+                  {noticeWaitActive(row.collection.manualNoticeNextAllowedAt) && row.collection.manualNoticeNextAllowedAt
+                    ? copy.notice.wait(row.collection.manualNoticeNextAllowedAt)
+                    : copy.more.notify}
+                </button>
+              ) : null}
+              {canVoid && (row.status === "open" || row.status === "draft") ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-tone="danger"
+                  onClick={() => {
+                    setOpen(false);
+                    onVoid();
+                  }}
+                >
+                  {copy.more.void}
+                </button>
+              ) : null}
+            </div>,
+            portalHost,
+          )
+        : null}
     </div>
   );
 }
@@ -454,12 +505,13 @@ function RowAction({
   if (!canMutate) return action || state ? linkButton(copy.viewSubscription) : null;
   if (state === "confirming") return null;
   if (noticeAction === "request_new_card" || noticeAction === "resend_payment_link") {
+    if (waiting && row.collection.manualNoticeNextAllowedAt && !notifying) {
+      return <NoticeWaitCaption iso={row.collection.manualNoticeNextAllowedAt} />;
+    }
     const label =
-      waiting && row.collection.manualNoticeNextAllowedAt
-        ? copy.notice.wait(row.collection.manualNoticeNextAllowedAt)
-        : noticeAction === "request_new_card"
-          ? copy.notice.request_new_card
-          : copy.notice.resend_payment_link;
+      noticeAction === "request_new_card"
+        ? copy.notice.request_new_card
+        : copy.notice.resend_payment_link;
     return (
       <OpsButton variant="outline" size="sm" disabled={waiting || notifying} onClick={onNotice}>
         {notifying ? copy.notice.sending : label}
@@ -895,7 +947,9 @@ export function PlatformCobranzaPage() {
               void issueDraft.mutateAsync({ tenantId: row.tenantId, invoiceId: row.id });
             }}
             onNotice={() => void handleSendNotice(row)}
-          />{" "}
+          />
+        </td>
+        <td className="ops-collections-menu-col">
           <RowMenu
             row={row}
             canVoid={canMutate}
@@ -1245,8 +1299,11 @@ export function PlatformCobranzaPage() {
                   <th className="text-left">{copy.columns.due}</th>
                   <th className="text-left ops-collections-how">{copy.columns.how}</th>
                   <th className="text-left ops-collections-invoice">{copy.columns.invoice}</th>
-                  <th style={{ width: 210 }}>
+                  <th className="text-right">
                     <span className="sr-only">{copy.columns.action}</span>
+                  </th>
+                  <th className="ops-collections-menu-col">
+                    <span className="sr-only">{copy.columns.more}</span>
                   </th>
                 </tr>
               </thead>
@@ -1361,7 +1418,7 @@ function GroupRows({
     <>
       <tr className="ops-collections-group" data-testid="ops-collections-group">
         <td />
-        <td colSpan={7}>
+        <td colSpan={8}>
           <span className="font-medium ops-text">{name}</span>{" "}
           <span className="ops-font-mono ops-type-caption ops-text-muted">{copy.group.summary(rows.length, total)}</span>
         </td>
