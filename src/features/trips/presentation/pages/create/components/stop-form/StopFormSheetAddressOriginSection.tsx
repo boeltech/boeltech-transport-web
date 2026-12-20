@@ -5,8 +5,10 @@ import type {
   AddressSearchListItem,
   SearchableOwnerType,
 } from "@shared/ui/address-picker/types";
+import { Button } from "@shared/ui/button";
 import { FormSectionCard } from "@shared/ui/form-section-card";
 import {
+  LocationCard,
   LocationField,
   locationValueFromInternal,
   locationValueToAddressSearchListItem,
@@ -31,6 +33,12 @@ export interface StopFormSheetAddressOriginSectionProps {
    * superficie de confirmación (D58/D68).
    */
   selectionConfirm?: "sheet" | "immediate";
+  /** Cuerpo inline del panel detalle: tarjeta `.loc` sin picker anidado. */
+  variant?: "sheet" | "inline";
+  /** Valor de la tarjeta cuando el seed hidrata el form sin selectedPrefill. */
+  confirmedLocation?: LocationValue | null;
+  /** Vuelve a Buscar en el panel único. Solo inline. */
+  onRequestChangeLocation?: () => void;
 }
 
 export function StopFormSheetAddressOriginSection({
@@ -42,6 +50,9 @@ export function StopFormSheetAddressOriginSection({
   clientId,
   disabled = false,
   selectionConfirm = "sheet",
+  variant = "sheet",
+  confirmedLocation = null,
+  onRequestChangeLocation,
 }: StopFormSheetAddressOriginSectionProps) {
   const handleChange = (value: LocationValue | null) => {
     if (!value) {
@@ -55,6 +66,42 @@ export function StopFormSheetAddressOriginSection({
     }
     onLocationDraft(value);
   };
+
+  if (variant === "inline") {
+    const cardValue =
+      confirmedLocation ??
+      (selectedPrefill ? locationValueFromInternal(selectedPrefill) : null);
+
+    return (
+      <div className="flex items-start gap-2" data-testid="stop-form-inline-location">
+        {cardValue ? (
+          <LocationCard
+            className="min-w-0 flex-1"
+            value={cardValue}
+            variant="compact"
+            context="tripStop"
+            disabled={disabled}
+          />
+        ) : (
+          <div className="min-w-0 flex-1 rounded-lg border border-border bg-card p-3 text-sm text-muted-foreground">
+            {copy.pickerPlaceholder}
+          </div>
+        )}
+        {onRequestChangeLocation ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
+            disabled={disabled}
+            onClick={onRequestChangeLocation}
+          >
+            {copy.changeLocation}
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <FormSectionCard

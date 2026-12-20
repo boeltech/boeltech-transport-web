@@ -12,7 +12,8 @@
  *   duplicar reglas SAT aquí.
  *
  * Patrón UI: Sheet lateral derecho con secciones en `FormSectionCard`.
- * Tab Ruta: siempre `variant="sheet"`.
+ * Tab Ruta (detalle): `variant="inline"` dentro de `TripStopSearchConfirmSheet`.
+ * Wizard / RouteStep: `variant="sheet"` (default).
  *
  * Ubicación: src/features/trips/presentation/pages/create/components/StopFormSheet.tsx
  */
@@ -98,6 +99,8 @@ import { useCreateClientAddress } from "@features/clients/application/hooks/useC
 import { useUpdateClientAddress } from "@features/clients/application/hooks/useUpdateClientAddress";
 import type { AddressSearchListItem } from "@shared/ui/address-picker/types";
 import {
+  locationValueFromInternal,
+  locationValueFromSatAddressFields,
   synthesizeSearchItemFromLocationValue,
   type LocationValue,
 } from "@shared/ui/location";
@@ -162,6 +165,52 @@ import {
 import { PartnerSnapshotPicker } from "@features/partners";
 // Separator removed — escala mixta usa bloques separados en el desplegable
 
+function InlineOptionalFold({
+  enabled,
+  open,
+  onOpenChange,
+  title,
+  summary,
+  children,
+}: {
+  enabled: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  summary: string;
+  children: ReactNode;
+}) {
+  if (!enabled) return <>{children}</>;
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange}>
+      <CollapsibleTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 text-left text-sm transition-colors",
+            "hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          )}
+        >
+          <span className="min-w-0 flex-1 space-y-0.5">
+            <span className="block font-semibold text-foreground">{title}</span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {summary}
+            </span>
+          </span>
+          <ChevronDown
+            className={cn(
+              "size-3.5 shrink-0 text-muted-foreground transition-transform",
+              open ? "rotate-180" : null,
+            )}
+            aria-hidden
+          />
+        </button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-4 pt-2">{children}</CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 function isTripChangeDialogPendingError(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -200,8 +249,9 @@ export interface StopFormSheetProps {
   /** Descripción del sheet; si falta, se usa copy del wizard por categoría. */
   description?: string;
   /**
-   * Superficie del formulario. Tab Ruta (detalle) y wizard: `"sheet"`.
-   * `"inline"` queda solo por compatibilidad; no usarlo en tab Ruta.
+   * Superficie del formulario.
+   * Tab Ruta (detalle): `"inline"` dentro del panel Buscar→Confirmar.
+   * Wizard / RouteStep: `"sheet"` (default).
    */
   variant?: "sheet" | "inline";
   /** True mientras el caller persiste (p. ej. replace-stops); deshabilita Guardar. */
@@ -226,6 +276,11 @@ export interface StopFormSheetProps {
       }) => ReactNode);
   /** Si true, el padre ya pintó título/stepper (panel único). */
   hideChromeHeader?: boolean;
+  /**
+   * Cuerpo inline: «Cambiar» de la tarjeta vuelve a Buscar.
+   * Wizard no lo pasa.
+   */
+  onRequestChangeLocation?: () => void;
 }
 
 function stopUbicacionRfcDescription(rfc: string | null | undefined) {
@@ -317,7 +372,9 @@ export function StopFormSheet({
   primaryActionLabel,
   consequences = null,
   hideChromeHeader = false,
+  onRequestChangeLocation,
 }: StopFormSheetProps) {
+  const isInline = variant === "inline";
   const [attemptedSubmitValidation, setAttemptedSubmitValidation] = useState(false);
   const validationAlertRef = useRef<HTMLDivElement | null>(null);
   const [useAddressFiscalData, setUseAddressFiscalData] = useState(true);
@@ -1086,6 +1143,43 @@ export function StopFormSheet({
     latitude: displayStop.latitude,
     longitude: displayStop.longitude,
   });
+  const confirmedLocation = useMemo((): LocationValue | null => {
+    if (selectedPrefillItem) {
+      return locationValueFromInternal(selectedPrefillItem);
+    }
+    return locationValueFromSatAddressFields({
+      locationName: displayStop.locationName,
+      street: displayStop.street,
+      exteriorNumber: displayStop.exteriorNumber,
+      interiorNumber: displayStop.interiorNumber,
+      postalCode: displayStop.postalCode,
+      satCountryCode: displayStop.satCountryCode,
+      satStateCode: displayStop.satStateCode,
+      satMunicipalityCode: displayStop.satMunicipalityCode,
+      satLocalityCode: displayStop.satLocalityCode,
+      localityName: displayStop.localityName,
+      satNeighborhoodCode: displayStop.satNeighborhoodCode,
+      neighborhoodName: displayStop.neighborhoodName,
+      latitude: displayStop.latitude,
+      longitude: displayStop.longitude,
+    });
+  }, [displayStop, selectedPrefillItem]);
+  const optionalFoldSummary = useMemo(() => {
+    const parts = [
+      displayStop.nombreRemitenteDestinatario,
+      displayStop.contactName,
+      displayStop.contactPhone,
+    ]
+      .map((part) => part?.trim())
+      .filter((part): part is string => Boolean(part));
+    return parts.length > 0
+      ? parts.join(" · ")
+      : stopForm.optionalFold.summaryEmpty;
+  }, [
+    displayStop.contactName,
+    displayStop.contactPhone,
+    displayStop.nombreRemitenteDestinatario,
+  ]);
 
   const isBranchOriginPrefill =
     selectedPrefillItem?.ownerType === "branch" &&
@@ -1157,6 +1251,7 @@ export function StopFormSheet({
   }, [fiscalUiContext]);
 
   const [billingOpen, setBillingOpen] = useState(false);
+  const [optionalFoldOpen, setOptionalFoldOpen] = useState(false);
   const billingTriggerClassName = cn(
     "h-auto w-full justify-between px-0 text-sm font-medium",
     expandBillingForErrors && "text-destructive",
@@ -1175,6 +1270,7 @@ export function StopFormSheet({
   useEffect(() => {
     if (open) {
       setBillingOpen(!keepBillingCollapsed);
+      setOptionalFoldOpen(false);
     }
   }, [open, initialData?.id, keepBillingCollapsed]);
 
@@ -1183,6 +1279,12 @@ export function StopFormSheet({
       setBillingOpen(true);
     }
   }, [expandBillingForErrors]);
+
+  useEffect(() => {
+    if (isInline && validationActive) {
+      setOptionalFoldOpen(true);
+    }
+  }, [isInline, validationActive]);
 
   const primaryFiscalCopy = useMemo(
     () => getPrimaryFiscalSectionCopy(fiscalUiContext, cfdiDocumentIntent),
@@ -1317,12 +1419,12 @@ export function StopFormSheet({
           control={control}
           setValue={setValue}
           namePrefix=""
-          layout="compact"
+          layout={isInline ? "two-column" : "compact"}
           showLatLng={false}
           hideInformativeAlerts={hasAddressPrefill}
         />
       }
-      addressInlineExtras={stopGeoInlineExtras}
+      addressInlineExtras={isInline ? undefined : stopGeoInlineExtras}
       postAddressSections={postAddressSections}
     />
   );
@@ -1335,9 +1437,11 @@ export function StopFormSheet({
             onOperationToggle={handleOperationToggle}
           />
 
-          <p className="text-sm font-semibold text-foreground">
-            {stopForm.section.location}
-          </p>
+          {isInline ? null : (
+            <p className="text-sm font-semibold text-foreground">
+              {stopForm.section.location}
+            </p>
+          )}
 
           <StopFormSheetAddressOriginSection
             selectedPrefill={selectedPrefillItem}
@@ -1351,6 +1455,11 @@ export function StopFormSheet({
                 : clientId || null
             }
             selectionConfirm={selectionConfirm}
+            variant={variant}
+            confirmedLocation={isInline ? confirmedLocation : null}
+            onRequestChangeLocation={
+              isInline ? onRequestChangeLocation : undefined
+            }
           />
 
           {isBranchOriginPrefill ? (
@@ -1380,8 +1489,17 @@ export function StopFormSheet({
             </Alert>
           ) : null}
 
+          {isInline ? stopGeoInlineExtras : null}
+
           {entityAddressForm}
 
+          <InlineOptionalFold
+            enabled={isInline}
+            open={optionalFoldOpen}
+            onOpenChange={setOptionalFoldOpen}
+            title={stopForm.optionalFold.title(counterpartySectionTitle)}
+            summary={optionalFoldSummary}
+          >
           <FormSectionCard
             title={counterpartySectionTitle}
             icon={<ScrollText className="h-4 w-4" />}
@@ -1440,6 +1558,7 @@ export function StopFormSheet({
                     });
                   }}
                 />
+                {!isInline ? (
                 <Collapsible open={billingOpen} onOpenChange={setBillingOpen}>
                   <CollapsibleTrigger asChild>
                     <Button
@@ -1504,6 +1623,7 @@ export function StopFormSheet({
                     </div>
                   </CollapsibleContent>
                 </Collapsible>
+                ) : null}
               </div>
             ) : !waypointHasPickup && !waypointHasDelivery ? (
               <p className="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -1588,6 +1708,7 @@ export function StopFormSheet({
                   </div>
                 ) : null}
 
+                {!isInline ? (
                 <Collapsible open={billingOpen} onOpenChange={setBillingOpen}>
                   <CollapsibleTrigger asChild>
                     <Button
@@ -1736,6 +1857,7 @@ export function StopFormSheet({
                     ) : null}
                   </CollapsibleContent>
                 </Collapsible>
+                ) : null}
               </div>
             )}
           </FormSectionCard>
@@ -1814,6 +1936,225 @@ export function StopFormSheet({
                 />
           ) : null}
           </FormSectionCard>
+          </InlineOptionalFold>
+          {isInline && displayStop.stopCategory !== "waypoint" ? (
+            <Collapsible open={billingOpen} onOpenChange={setBillingOpen}>
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={billingTriggerClassName}
+                >
+                  {stopForm.section.billingDetails}
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 transition-transform",
+                      billingOpen && "rotate-180",
+                    )}
+                  />
+                </Button>
+              </CollapsibleTrigger>
+              {billingCollapsedHint}
+              <CollapsibleContent className="space-y-4 pt-2">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Controller
+                    name="rfcRemitenteDestinatario"
+                    control={control}
+                    render={({ field, fieldState }) => {
+                      const fieldId = "stop-rfcRemitenteDestinatario";
+                      const errorMessage = fieldState.error?.message;
+                      return (
+                        <FormFieldShell
+                          fieldId={fieldId}
+                          label={primaryFiscalCopy.rfcLabel}
+                          required={fiscalRequired}
+                          errorMessage={errorMessage}
+                          description={stopUbicacionRfcDescription(field.value)}
+                        >
+                          <Input
+                            id={fieldId}
+                            placeholder={primaryFiscalCopy.rfcPlaceholder}
+                            className="uppercase"
+                            maxLength={13}
+                            disabled={isFiscalDataLocked}
+                            {...field}
+                            value={field.value ?? ""}
+                            onChange={(e) =>
+                              field.onChange(e.target.value.toUpperCase())
+                            }
+                            error={Boolean(fieldState.error)}
+                            {...getFieldErrorAriaProps(fieldId, errorMessage)}
+                          />
+                        </FormFieldShell>
+                      );
+                    }}
+                  />
+                  <RHFTextField
+                    control={control}
+                    name="nombreRemitenteDestinatario"
+                    fieldId="stop-nombreRemitenteDestinatario"
+                    label={stopForm.label.legalName}
+                    required={fiscalRequired}
+                    placeholder={primaryFiscalCopy.nombrePlaceholder}
+                    disabled={isFiscalDataLocked}
+                  />
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          ) : null}
+          {isInline &&
+          displayStop.stopCategory === "waypoint" &&
+          (waypointHasPickup || waypointHasDelivery) ? (
+            <Collapsible open={billingOpen} onOpenChange={setBillingOpen}>
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={billingTriggerClassName}
+                >
+                  {stopForm.section.billingDetails}
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 transition-transform",
+                      billingOpen && "rotate-180",
+                    )}
+                  />
+                </Button>
+              </CollapsibleTrigger>
+              {billingCollapsedHint}
+              <CollapsibleContent className="space-y-4 pt-2">
+                {waypointHasPickup ? (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Controller
+                      name="rfcRemitenteDestinatario"
+                      control={control}
+                      render={({ field, fieldState }) => {
+                        const fieldId = "stop-rfcRemitenteDestinatario";
+                        const errorMessage = fieldState.error?.message;
+                        return (
+                          <FormFieldShell
+                            fieldId={fieldId}
+                            label={primaryFiscalCopy.rfcLabel}
+                            required={fiscalRequired}
+                            errorMessage={errorMessage}
+                            description={stopUbicacionRfcDescription(field.value)}
+                          >
+                            <Input
+                              id={fieldId}
+                              placeholder={primaryFiscalCopy.rfcPlaceholder}
+                              className="uppercase"
+                              maxLength={13}
+                              disabled={isFiscalDataLocked}
+                              {...field}
+                              value={field.value ?? ""}
+                              onChange={(e) =>
+                                field.onChange(e.target.value.toUpperCase())
+                              }
+                              error={Boolean(fieldState.error)}
+                              {...getFieldErrorAriaProps(fieldId, errorMessage)}
+                            />
+                          </FormFieldShell>
+                        );
+                      }}
+                    />
+                    <RHFTextField
+                      control={control}
+                      name="nombreRemitenteDestinatario"
+                      fieldId="stop-nombreRemitenteDestinatario"
+                      label={stopForm.label.legalName}
+                      required={fiscalRequired}
+                      placeholder={primaryFiscalCopy.nombrePlaceholder}
+                      disabled={isFiscalDataLocked}
+                    />
+                  </div>
+                ) : null}
+
+                {waypointHasDelivery ? (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {(() => {
+                      const isDualField = waypointHasPickup;
+                      const rfcName = isDualField
+                        ? ("deliveryRfcRemitenteDestinatario" as const)
+                        : ("rfcRemitenteDestinatario" as const);
+                      const nombreName = isDualField
+                        ? ("deliveryNombreRemitenteDestinatario" as const)
+                        : ("nombreRemitenteDestinatario" as const);
+                      const rfcLabel = isDualField
+                        ? deliveryFiscalCopy.rfcLabel
+                        : primaryFiscalCopy.rfcLabel;
+                      const rfcPlaceholder = isDualField
+                        ? deliveryFiscalCopy.rfcPlaceholder
+                        : primaryFiscalCopy.rfcPlaceholder;
+                      const nombreLabel = isDualField
+                        ? stopForm.label.legalNameDelivery
+                        : stopForm.label.legalName;
+                      const nombrePlaceholder = isDualField
+                        ? deliveryFiscalCopy.nombrePlaceholder
+                        : primaryFiscalCopy.nombrePlaceholder;
+                      const fieldsDisabled = isDualField
+                        ? false
+                        : isFiscalDataLocked;
+                      const rfcFieldId = `stop-${rfcName}`;
+                      const nombreFieldId = `stop-${nombreName}`;
+                      return (
+                        <>
+                          <Controller
+                            name={rfcName}
+                            control={control}
+                            render={({ field, fieldState }) => {
+                              const errorMessage = fieldState.error?.message;
+                              return (
+                                <FormFieldShell
+                                  fieldId={rfcFieldId}
+                                  label={rfcLabel}
+                                  required={fiscalRequired}
+                                  errorMessage={errorMessage}
+                                  description={stopUbicacionRfcDescription(
+                                    field.value,
+                                  )}
+                                >
+                                  <Input
+                                    id={rfcFieldId}
+                                    placeholder={rfcPlaceholder}
+                                    className="uppercase"
+                                    maxLength={13}
+                                    disabled={fieldsDisabled}
+                                    {...field}
+                                    value={field.value ?? ""}
+                                    onChange={(e) =>
+                                      field.onChange(
+                                        e.target.value.toUpperCase(),
+                                      )
+                                    }
+                                    error={Boolean(fieldState.error)}
+                                    {...getFieldErrorAriaProps(
+                                      rfcFieldId,
+                                      errorMessage,
+                                    )}
+                                  />
+                                </FormFieldShell>
+                              );
+                            }}
+                          />
+                          <RHFTextField
+                            control={control}
+                            name={nombreName}
+                            fieldId={nombreFieldId}
+                            label={nombreLabel}
+                            required={fiscalRequired}
+                            placeholder={nombrePlaceholder}
+                            disabled={fieldsDisabled}
+                          />
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : null}
+              </CollapsibleContent>
+            </Collapsible>
+          ) : null}
     </>
   );
 
@@ -1909,10 +2250,10 @@ export function StopFormSheet({
             ) : null}
           </header>
         )}
-        <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto">
+        <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
           {formBody}
         </div>
-        <footer className="mt-4 flex shrink-0 flex-col gap-3 border-t pt-3">
+        <footer className="flex shrink-0 flex-col gap-2 border-t bg-background px-6 py-3 text-xs">
           {formFooter}
         </footer>
       </div>
