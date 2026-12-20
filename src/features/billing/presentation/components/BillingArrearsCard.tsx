@@ -243,6 +243,46 @@ function DueBlock({
   return statusLine;
 }
 
+function GraceLine({
+  text,
+  deadlineLabel,
+  narrow,
+}: {
+  text: string;
+  deadlineLabel: string;
+  narrow: boolean;
+}) {
+  if (!narrow) {
+    return (
+      <p className="whitespace-nowrap text-xs text-muted-foreground">{text}</p>
+    );
+  }
+
+  const sentences = text.split(/(?<=\.)\s+/).filter(Boolean);
+
+  return (
+    <p className="min-w-0 text-xs text-muted-foreground">
+      {sentences.map((sentence) => {
+        if (!deadlineLabel || !sentence.includes(deadlineLabel)) {
+          return (
+            <span key={sentence} className="block">
+              {sentence}
+            </span>
+          );
+        }
+        const at = sentence.indexOf(deadlineLabel);
+        return (
+          <span key={sentence} className="block">
+            {sentence.slice(0, at)}
+            <span className="whitespace-nowrap">{deadlineLabel}</span>
+            {sentence.slice(at + deadlineLabel.length)}
+          </span>
+        );
+      })}
+    </p>
+  );
+}
+
 function FacturaBlock({
   invoiceId,
   facturaLabel,
@@ -547,9 +587,13 @@ export function BillingArrearsCard({
             ) : null}
 
             {graceText ? (
-              <p className="whitespace-nowrap text-xs text-muted-foreground">
-                {graceText}
-              </p>
+              <GraceLine
+                text={graceText}
+                deadlineLabel={
+                  resolved.grace === "short" ? "" : graceDeadlineLabel
+                }
+                narrow={narrow}
+              />
             ) : null}
           </>
         )}

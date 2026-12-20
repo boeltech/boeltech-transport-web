@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BillingArrears, BillingCollection } from "../../domain/entities";
@@ -274,5 +274,76 @@ describe("BillingArrearsCard", () => {
     expect(screen.getByTestId("billing-charge-notice").className).not.toMatch(
       /min-h-\[66px\]/,
     );
+  });
+});
+
+const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+
+function mockPlanWidth(width: number) {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function mockRect(this: HTMLElement) {
+      if (this.classList.contains("@container")) {
+        return {
+          width,
+          height: 40,
+          top: 0,
+          left: 0,
+          bottom: 40,
+          right: width,
+          x: 0,
+          y: 0,
+          toJSON() {
+            return {};
+          },
+        };
+      }
+      return originalGetBoundingClientRect.call(this);
+    },
+  );
+}
+
+describe("BillingArrearsCard · 390", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("parte la gracia entre frases y no dentro de la fecha", () => {
+    mockPlanWidth(350);
+    render(
+      <BillingArrearsCard
+        data={ARREARS}
+        graceDeadlineLabel="15 dic 2026"
+      />,
+    );
+
+    const first = screen.getByText(
+      "Puedes seguir operando y facturando con normalidad.",
+    );
+    const second = screen.getByText(/Regulariza el pago antes del/);
+    expect(first.className).toMatch(/block/);
+    expect(second.className).toMatch(/block/);
+    expect(first.closest("p")?.className).not.toMatch(/whitespace-nowrap/);
+    expect(screen.getByText("15 dic 2026").className).toMatch(
+      /whitespace-nowrap/,
+    );
+    expect(
+      screen.queryByRole("columnheader", {
+        name: billingCopy.arrears.columns.period,
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("en escritorio la gracia sigue en una línea", () => {
+    render(
+      <BillingArrearsCard
+        data={ARREARS}
+        graceDeadlineLabel="15 dic 2026"
+      />,
+    );
+
+    const grace = screen.getByText(
+      billingCopy.arrears.graceOperate("15 dic 2026"),
+    );
+    expect(grace.className).toMatch(/whitespace-nowrap/);
   });
 });

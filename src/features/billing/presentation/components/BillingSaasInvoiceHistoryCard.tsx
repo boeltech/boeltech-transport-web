@@ -258,7 +258,7 @@ function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
             aria-label={copy.copyUuid}
             title={copy.copyUuid}
           >
-            {uuid}
+            <span className="break-all">{uuid}</span>
           </button>
         </p>
       ) : null}
@@ -269,7 +269,13 @@ function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
   );
 }
 
-function InvoiceDownloadActions({ invoice }: { invoice: BillingSaasInvoice }) {
+function InvoiceDownloadActions({
+  invoice,
+  stacked = false,
+}: {
+  invoice: BillingSaasInvoice;
+  stacked?: boolean;
+}) {
   const copy = billingCopy.saasInvoiceHistory;
   const { error: toastError, success: toastSuccess } = useToast();
   const [busy, setBusy] = useState<"pdf" | "xml" | null>(null);
@@ -284,7 +290,12 @@ function InvoiceDownloadActions({ invoice }: { invoice: BillingSaasInvoice }) {
   // PRD D2: has_* sin id → mensaje terciario; nunca botón disabled que parezca texto.
   if (!cfdiId) {
     return (
-      <p className="text-right text-xs text-muted-foreground">
+      <p
+        className={cn(
+          "text-xs text-muted-foreground",
+          stacked ? "text-left" : "text-right",
+        )}
+      >
         {copy.downloadAvailableSoon}
       </p>
     );
@@ -309,7 +320,12 @@ function InvoiceDownloadActions({ invoice }: { invoice: BillingSaasInvoice }) {
   };
 
   return (
-    <div className="flex flex-nowrap justify-end gap-1">
+    <div
+      className={cn(
+        "flex flex-nowrap gap-1",
+        stacked ? "justify-start" : "justify-end",
+      )}
+    >
       {canPdf ? (
         <Button
           type="button"
@@ -385,6 +401,7 @@ export function BillingSaasInvoiceHistoryCard({
         <CardDescription>{copy.description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 p-5 pt-0">
+        <div ref={layoutRef} className="@container min-w-0">
         {isLoading ? (
           <p className="text-sm text-muted-foreground">{copy.loading}</p>
         ) : isError ? (
@@ -397,7 +414,7 @@ export function BillingSaasInvoiceHistoryCard({
             size="sm"
           />
         ) : (
-          <div ref={layoutRef} className="@container">
+          <div>
             {narrow ? null : (
             <div>
               <Table density="compact" className="table-fixed">
@@ -481,13 +498,13 @@ export function BillingSaasInvoiceHistoryCard({
             )}
 
             {narrow ? (
-            <div className="space-y-3">
+            <div className="min-w-0 space-y-3" data-testid="billing-history-stacked">
               {rows.map((invoice) => {
                 const lines = reversalLines(invoice);
                 return (
                   <div
                     key={invoice.id}
-                    className="space-y-2 rounded-md border border-border px-3 py-3"
+                    className="min-w-0 space-y-2 rounded-md border border-border px-3 py-3"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <HistoryPeriod invoice={invoice} />
@@ -496,7 +513,10 @@ export function BillingSaasInvoiceHistoryCard({
                       </p>
                     </div>
                     <HistoryPayment invoice={invoice} />
-                    <InvoiceFacturaCell invoice={invoice} />
+                    <div className="min-w-0 space-y-1">
+                      <InvoiceFacturaCell invoice={invoice} />
+                      <InvoiceDownloadActions invoice={invoice} stacked />
+                    </div>
                     {lines.length > 0 ? (
                       <div data-testid="billing-history-reversal">
                         {lines.map((line) => (
@@ -508,7 +528,6 @@ export function BillingSaasInvoiceHistoryCard({
                         ))}
                       </div>
                     ) : null}
-                    <InvoiceDownloadActions invoice={invoice} />
                   </div>
                 );
               })}
@@ -516,6 +535,7 @@ export function BillingSaasInvoiceHistoryCard({
             ) : null}
           </div>
         )}
+        </div>
         <p className="text-xs text-muted-foreground">{copy.footer}</p>
       </CardContent>
     </Card>

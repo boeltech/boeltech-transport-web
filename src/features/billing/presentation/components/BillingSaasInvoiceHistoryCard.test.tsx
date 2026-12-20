@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { formatDate } from "@shared/utils/dateUtils";
 import type { BillingSaasInvoice } from "../../domain/entities";
@@ -479,5 +479,230 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     const badge = screen.getByText("Con nota de crédito");
     expect(badge.className).toMatch(/info/);
     expect(badge.className).not.toMatch(/success/);
+  });
+});
+
+const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+
+function mockPlanWidth(width: number) {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function mockRect(this: HTMLElement) {
+      if (this.classList.contains("@container")) {
+        return {
+          width,
+          height: 40,
+          top: 0,
+          left: 0,
+          bottom: 40,
+          right: width,
+          x: 0,
+          y: 0,
+          toJSON() {
+            return {};
+          },
+        };
+      }
+      return originalGetBoundingClientRect.call(this);
+    },
+  );
+}
+
+const PAID_WITH_DOCS: BillingSaasInvoice = {
+  ...PAID,
+  folio: "SAAS-2607-0001",
+  lastPayment: {
+    paidAt: "2026-08-03T18:00:00.000Z",
+    method: "stripe",
+    cardLast4: "4242",
+  },
+  cfdi: {
+    statusView: "invoiced_cash",
+    series: "TLX",
+    folio: 12,
+    hasPdf: true,
+    hasXml: true,
+    repCount: 0,
+    creditNote: false,
+    id: "cfdi-1",
+    uuid: "11111111-2222-3333-4444-555555555555",
+  },
+};
+
+describe("BillingSaasInvoiceHistoryCard · 390", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("apila tras la carga cuando el contenedor mide menos de 618 px", () => {
+    mockPlanWidth(350);
+    const { rerender } = render(
+      <BillingSaasInvoiceHistoryCard invoices={[]} isLoading />,
+    );
+    expect(
+      screen.getByText(billingCopy.saasInvoiceHistory.loading),
+    ).toBeInTheDocument();
+
+    rerender(<BillingSaasInvoiceHistoryCard invoices={[PAID_WITH_DOCS]} />);
+
+    expect(
+      screen.queryByRole("columnheader", {
+        name: billingCopy.saasInvoiceHistory.columns.period,
+      }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("billing-history-stacked")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: billingCopy.saasInvoiceHistory.downloadPdf,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: billingCopy.saasInvoiceHistory.downloadXml,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("ordena mes, monto, pago, factura con PDF/XML y reverso; fecha e importe no se parten", () => {
+    mockPlanWidth(350);
+    const amount = formatBillingPriceCents(259028);
+    const dateLabel = formatDate("2026-12-03T18:00:00.000Z");
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID_WITH_DOCS,
+            reversals: [
+              {
+                kind: "refund",
+                amountCents: 259028,
+                at: "2026-12-03T18:00:00.000Z",
+                closedAt: "2026-12-04T18:00:00.000Z",
+                status: "done",
+                duplicate: false,
+                coveredByCreditNote: false,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    const stacked = screen.getByTestId("billing-history-stacked");
+    const text = stacked.textContent ?? "";
+    const monthAt = text.indexOf(formatBillingPeriodKeyLong("2026-07"));
+    const amountAt = text.indexOf(formatBillingPriceCents(PAID.totalCents));
+    const payAt = text.indexOf(billingCopy.saasInvoiceHistory.cardLast4("4242"));
+    const invoiceAt = text.indexOf("Facturado");
+    const pdfAt = text.indexOf(billingCopy.saasInvoiceHistory.downloadPdf);
+    const reversalAt = text.indexOf(
+      billingCopy.saasInvoiceHistory.refunded(amount, dateLabel),
+    );
+    expect(monthAt).toBeGreaterThanOrEqual(0);
+    expect(amountAt).toBeGreaterThan(monthAt);
+    expect(payAt).toBeGreaterThan(amountAt);
+    expect(invoiceAt).toBeGreaterThan(payAt);
+    expect(pdfAt).toBeGreaterThan(invoiceAt);
+    expect(reversalAt).toBeGreaterThan(pdfAt);
+
+    expect(
+      screen.getByText(formatBillingPriceCents(PAID.totalCents)).className,
+    ).toMatch(/whitespace-nowrap/);
+    expect(screen.getByText(formatDate("2026-08-03T18:00:00.000Z")).className).toMatch(
+      /whitespace-nowrap/,
+    );
+    const reversal = screen.getByTestId("billing-history-reversal");
+    expect(reversal).toHaveTextContent(
+      billingCopy.saasInvoiceHistory.refunded(amount, dateLabel),
+    );
+    expect(reversal.querySelector(".whitespace-nowrap")?.textContent).toBe(
+      amount,
+    );
+  });
+
+  it("deja a la vista el reverso de duplicado, disputa y nota de crédito", () => {
+    mockPlanWidth(350);
+    const amount = formatBillingPriceCents(259028);
+    const dateLabel = formatDate("2026-12-03T18:00:00.000Z");
+    const { rerender } = render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID_WITH_DOCS,
+            reversals: [
+              {
+                kind: "refund",
+                amountCents: 259028,
+                at: "2026-12-03T18:00:00.000Z",
+                closedAt: null,
+                status: "open",
+                duplicate: true,
+                coveredByCreditNote: false,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId("billing-history-reversal")).toHaveTextContent(
+      billingCopy.saasInvoiceHistory.duplicateRefundOpen(amount, dateLabel),
+    );
+    expect(screen.queryByRole("columnheader")).not.toBeInTheDocument();
+
+    rerender(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID_WITH_DOCS,
+            reversals: [
+              {
+                kind: "dispute",
+                amountCents: 259028,
+                at: "2026-12-03T18:00:00.000Z",
+                closedAt: null,
+                status: "open",
+                duplicate: false,
+                coveredByCreditNote: false,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId("billing-history-reversal")).toHaveTextContent(
+      billingCopy.saasInvoiceHistory.disputeOpen(dateLabel),
+    );
+
+    rerender(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID_WITH_DOCS,
+            cfdi: {
+              ...PAID_WITH_DOCS.cfdi!,
+              statusView: "with_credit_note",
+              creditNote: true,
+            },
+            reversals: [
+              {
+                kind: "refund",
+                amountCents: 259028,
+                at: "2026-12-03T18:00:00.000Z",
+                closedAt: "2026-12-04T18:00:00.000Z",
+                status: "done",
+                duplicate: false,
+                coveredByCreditNote: true,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Con nota de crédito")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: billingCopy.saasInvoiceHistory.downloadPdf,
+      }),
+    ).toBeInTheDocument();
   });
 });
