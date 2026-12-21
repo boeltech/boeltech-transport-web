@@ -2523,26 +2523,58 @@
   border-bottom: 1px solid var(--ops-border);
 }
 .platform-ops .ops-collections-table {
-  min-width: 960px;
+  /* C7: a 1280 el wrap mide ~1080 px. table-layout fijo evita que el min-content
+     (112 px de más en v4-r4) se meta bajo el «···» sticky y corte acciones. */
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
   border-collapse: collapse;
 }
 .platform-ops .ops-collections-table thead th,
 .platform-ops .ops-collections-table tbody td {
-  padding-left: 0.45rem;
-  padding-right: 0.45rem;
+  padding-left: 0.4rem;
+  padding-right: 0.4rem;
 }
 .platform-ops .ops-collections-table tbody td {
   padding-top: 8px;
   padding-bottom: 8px;
 }
+.platform-ops .ops-collections-table :is(th, td):nth-child(1) {
+  width: 28px;
+}
+.platform-ops .ops-collections-table :is(th, td):nth-child(3) {
+  width: 7.1rem;
+}
+.platform-ops .ops-collections-table :is(th, td):nth-child(4) {
+  width: 6.15rem;
+}
+.platform-ops .ops-collections-table :is(th, td):nth-child(5) {
+  width: 6.6rem;
+}
 .platform-ops .ops-collections-how {
-  min-width: 12rem;
+  width: 9.4rem;
+  min-width: 0;
+}
+.platform-ops .ops-collections-invoice {
+  width: 8.1rem;
+}
+/* El wrap estrecha la columna de cuenta; el concepto sigue entero en dos líneas. */
+.platform-ops .ops-collections-table .ops-table-primary-meta {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
 }
 .platform-ops .ops-collections-invoice .whitespace-nowrap {
   white-space: nowrap;
 }
 .platform-ops .ops-collections-actions {
+  width: 12rem;
   text-align: right;
+  overflow: visible;
+}
+.platform-ops .ops-table-wrap:has(.ops-collections-table) {
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .platform-ops .ops-collections-actions .ops-btn,
 .platform-ops .ops-collections-actions a {
