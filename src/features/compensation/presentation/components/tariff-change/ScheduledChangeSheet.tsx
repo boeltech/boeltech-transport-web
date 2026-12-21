@@ -231,6 +231,10 @@ export function ScheduledChangeSheet({
         side="right"
         className="flex w-full flex-col gap-0 sm:max-w-[520px]"
         data-testid="scheduled-change-sheet"
+        // Stack ficha+cambio programado (Operadores): Sheet no-modal; Radix dispara
+        // onFocusOutside al mover el foco al otro panel y cierra este.
+        // Ver .cursor/rules/sheet-from-menu-focus.mdc
+        onFocusOutside={(e) => e.preventDefault()}
       >
         <SheetHeader className="border-b border-border px-1 pb-4 text-left">
           <SheetTitle>{copy.title(employeeName)}</SheetTitle>

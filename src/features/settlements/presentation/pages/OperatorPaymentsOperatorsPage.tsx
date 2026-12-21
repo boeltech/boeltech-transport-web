@@ -576,6 +576,9 @@ export function OperatorPaymentsOperatorsPage() {
           side="right"
           className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-[760px]"
           data-testid="operators-ficha-sheet"
+          // Stack ficha+tarifa: el Sheet de mutación mueve el foco y Radix dispara
+          // onFocusOutside sobre esta ficha. Ver .cursor/rules/sheet-from-menu-focus.mdc
+          onFocusOutside={(e) => e.preventDefault()}
         >
           <SheetHeader className="sr-only">
             <SheetTitle>

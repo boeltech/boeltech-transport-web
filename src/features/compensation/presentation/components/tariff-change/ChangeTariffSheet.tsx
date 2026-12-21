@@ -1391,6 +1391,9 @@ export function ChangeTariffSheet({
       <SheetContent
         className="flex h-full w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
         data-testid="change-tariff-sheet"
+        // Stack ficha+tarifa (Operadores): Sheet no-modal; Radix dispara onFocusOutside
+        // al mover el foco al otro panel y cierra este. Ver .cursor/rules/sheet-from-menu-focus.mdc
+        onFocusOutside={(e) => e.preventDefault()}
       >
         <SheetHeader className="shrink-0 space-y-1 border-b px-6 py-4 text-left">
           <SheetTitle>{sheetTitle}</SheetTitle>
