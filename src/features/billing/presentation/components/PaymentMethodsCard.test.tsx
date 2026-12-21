@@ -307,6 +307,125 @@ describe("PaymentMethodsCard", () => {
     expect(onGatewayUnavailable).toHaveBeenCalled();
   });
 
+  async function openSheetAndStartSetup() {
+    const user = userEvent.setup();
+    mockCreateSetupIntent.mockResolvedValue({
+      clientSecret: "seti_secret",
+      customerId: "cus_1",
+      setupIntentId: "seti_1",
+    });
+
+    wrap(<PaymentMethodsCard />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", {
+          name: billingCopy.paymentMethods.manageCards,
+        }),
+      ).toBeInTheDocument();
+    });
+
+    await user.click(
+      screen.getByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
+    );
+
+    const sheet = await screen.findByTestId("billing-manage-cards-sheet");
+    await user.click(
+      within(sheet).getByRole("button", {
+        name: billingCopy.paymentMethods.addCard,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mockCreateSetupIntent).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(
+        within(sheet).getByText(billingCopy.paymentMethods.elementsHint),
+      ).toBeInTheDocument();
+    });
+
+    return { user, sheet };
+  }
+
+  it("keeps the Sheet open when focus leaves without a pointer event", async () => {
+    await openSheetAndStartSetup();
+
+    const outside = document.createElement("button");
+    outside.textContent = "fuera-foco";
+    document.body.appendChild(outside);
+    outside.focus();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("billing-manage-cards-sheet")).toBeInTheDocument();
+    });
+
+    outside.remove();
+  });
+
+  it("does not close the Sheet on pointer outside a Stripe test overlay", async () => {
+    const { user } = await openSheetAndStartSetup();
+
+    const stripeUi = document.createElement("iframe");
+    stripeUi.src = "https://js.stripe.com/v3/elements-inner-card";
+    stripeUi.setAttribute("name", "__privateStripeFrame");
+    stripeUi.setAttribute("data-testid", "stripe-overlay-test");
+    document.body.appendChild(stripeUi);
+
+    await user.click(stripeUi);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("billing-manage-cards-sheet")).toBeInTheDocument();
+    });
+
+    stripeUi.remove();
+  });
+
+  it("closes the Sheet with Cerrar and with the backdrop", async () => {
+    const user = userEvent.setup();
+    wrap(<PaymentMethodsCard />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", {
+          name: billingCopy.paymentMethods.manageCards,
+        }),
+      ).toBeInTheDocument();
+    });
+
+    await user.click(
+      screen.getByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
+    );
+    expect(await screen.findByTestId("billing-manage-cards-sheet")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Cerrar" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("billing-manage-cards-sheet"),
+      ).not.toBeInTheDocument();
+    });
+
+    await user.click(
+      screen.getByRole("button", {
+        name: billingCopy.paymentMethods.manageCards,
+      }),
+    );
+    expect(await screen.findByTestId("billing-manage-cards-sheet")).toBeInTheDocument();
+
+    const backdrop = document.querySelector("[data-sheet-backdrop]");
+    expect(backdrop).toBeInstanceOf(HTMLElement);
+    await user.click(backdrop as HTMLElement);
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("billing-manage-cards-sheet"),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it("keeps setup-start failure visible as an alert in the Sheet", async () => {
     const user = userEvent.setup();
     mockCreateSetupIntent.mockRejectedValue(

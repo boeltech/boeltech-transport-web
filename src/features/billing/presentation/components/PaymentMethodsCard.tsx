@@ -50,6 +50,10 @@ import {
   isStripePublishableConfigured,
 } from "../../infrastructure/stripeClient";
 import { billingCopy } from "../copy/billingCopy";
+import {
+  isStripeOverlayTarget,
+  stripeOverlayEventTarget,
+} from "../utils/isStripeOverlayTarget";
 
 interface PaymentMethodsCardProps {
   /** When API returns SAAS_STRIPE_NOT_CONFIGURED, parent can hide pay CTAs. */
@@ -400,6 +404,13 @@ export function PaymentMethodsCard({
     }
   };
 
+  const preventDismissOnStripeUi = (event: Event) => {
+    if (setupClientSecret == null) return;
+    if (isStripeOverlayTarget(stripeOverlayEventTarget(event))) {
+      event.preventDefault();
+    }
+  };
+
   return (
     <>
       <Card>
@@ -478,6 +489,11 @@ export function PaymentMethodsCard({
           side="right"
           className="w-full sm:max-w-md"
           data-testid="billing-manage-cards-sheet"
+          // Sheet no-modal: el iframe de CardElement, Link y el 3DS de
+          // confirmCardSetup mueven el foco fuera del árbol React y Radix cierra.
+          onFocusOutside={(e) => e.preventDefault()}
+          onPointerDownOutside={preventDismissOnStripeUi}
+          onInteractOutside={preventDismissOnStripeUi}
         >
           <SheetHeader>
             <SheetTitle>{copy.manageTitle}</SheetTitle>
