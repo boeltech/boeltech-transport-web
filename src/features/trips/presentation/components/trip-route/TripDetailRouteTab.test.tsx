@@ -919,9 +919,11 @@ describe("TripDetailRouteTab", () => {
     await user.click(screen.getByRole("button", { name: "submit-stop" }));
 
     expect(mocks.mutateAsync).toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith(
+    // D8: el sheet sigue abierto, así que el fallo no dispara toast.
+    expect(mocks.toast).not.toHaveBeenCalledWith(
       expect.objectContaining({ title: copy.toast.stopSaveError }),
     );
+    expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
 
     // Tras fallo, el draft de origen (buffer previo) sigue en el composer.
     expect(screen.getByText("Bodega Alpha")).toBeInTheDocument();
@@ -1612,7 +1614,7 @@ describe("TripDetailRouteTab", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("removes a draft waypoint slot locally without PUT", async () => {
+  it("opens Agregar escala in search without leaving a draft slot", async () => {
     const user = userEvent.setup();
     const dest = tripStop({
       id: "stop-2",
@@ -1632,18 +1634,13 @@ describe("TripDetailRouteTab", () => {
     );
 
     await user.click(screen.getByRole("button", { name: copy.action.addWaypoint }));
-    expect(
-      screen.getByRole("button", { name: copy.action.removeDraftWaypoint }),
-    ).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", { name: copy.action.removeDraftWaypoint }),
-    );
-
-    expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    const sheet = screen.getByTestId("stop-form-sheet");
+    expect(sheet).toHaveAttribute("data-step", "search");
+    expect(sheet).toHaveTextContent(copy.panel.addWaypointTitle);
     expect(
       screen.queryByRole("button", { name: copy.action.removeDraftWaypoint }),
     ).not.toBeInTheDocument();
+    expect(mocks.mutateAsync).not.toHaveBeenCalled();
   });
 
   it("does not show Eliminar escala on origin", async () => {

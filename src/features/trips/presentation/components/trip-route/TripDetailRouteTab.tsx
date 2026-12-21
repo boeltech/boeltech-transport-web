@@ -30,7 +30,11 @@ import {
 } from "../trip-change";
 import { resolveTripChangeControl } from "../../pages/resolveTripChangeControl";
 import { useToast } from "@shared/hooks";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import {
+  getErrorMessage,
+  isApiError,
+  isAxiosError,
+} from "@shared/api/interceptors/error-handler";
 import type { AddressSearchListItem } from "@shared/ui/address-picker/types";
 import {
   AlertDialog,
@@ -90,7 +94,6 @@ import {
   resolveRouteMasterRowId,
   ROUTE_SLOT_DESTINATION_ID,
   ROUTE_SLOT_ORIGIN_ID,
-  ROUTE_SLOT_WAYPOINT_PREFIX,
   stopHasLinkedCargoMovements,
   sumRouteSegmentDistanceKm,
   type RouteStopCategory,
@@ -115,11 +118,23 @@ import {
   upsertComposerStop,
 } from "./buildReplaceStopsPayload";
 import { resolveReturnStopLabelMap } from "../trip-tracking/planReturnHelpers";
-import { tripDetailCopy } from "../../copy";
+import { tripDetailCopy, wizardCopy } from "../../copy";
 import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import { trackingCopy } from "../../copy/tripDetail/trackingCopy";
 
 const copy = tripDetailCopy.route;
+const stopFormFlat = wizardCopy.route.stopForm.flat;
+
+function isTransportSaveError(error: unknown): boolean {
+  if (isApiError(error)) {
+    return error.isServerError() || error.isNetworkError || error.isTimeout;
+  }
+  if (isAxiosError(error)) {
+    const status = error.response?.status;
+    return status == null || status >= 500;
+  }
+  return false;
+}
 
 type RemoveWaypointDialog =
   | { kind: "confirm"; stopId: string }
@@ -345,6 +360,9 @@ export function TripDetailRouteTab({
       : undefined,
   );
   const [completeTarget, setCompleteTarget] = useState<CompleteTarget | null>(null);
+  const completeTargetRef = useRef<CompleteTarget | null>(null);
+  completeTargetRef.current = completeTarget;
+  const [sheetSubmitError, setSheetSubmitError] = useState<string | null>(null);
   /** Gesto de cierre del usuario en el turno actual (Cancelar / X / Escape). Radix al recargar no lo marca. */
   const stopSheetUserDismissGestureRef = useRef(false);
   const [endpointDraft, setEndpointDraft] = useState<ComposerEndpointDraft>({});
@@ -363,6 +381,25 @@ export function TripDetailRouteTab({
     syncKey: string;
   } | null>(null);
   const lastRouteMutationErrorRef = useRef<unknown>(null);
+
+  const surfaceRouteSaveError = (error: unknown) => {
+    if (isTripChangeBlockedError(error)) return;
+    // D8 / m28: con el sheet abierto el Alert vive en el cuerpo; sin toast.
+    // Sheet cerrado (p. ej. diálogo fiscal ya confirmado y hoja cerrada): toast m28.
+    if (completeTargetRef.current != null) {
+      setSheetSubmitError(
+        isTransportSaveError(error)
+          ? stopFormFlat.saveFailedBody
+          : getErrorMessage(error),
+      );
+      return;
+    }
+    toast({
+      title: copy.toast.stopSaveError,
+      description: getErrorMessage(error),
+      variant: "error",
+    });
+  };
 
   // F0: espejo Destino→scheduledArrival lo hace la API en replace/replan/append.
   const isRouteMutationPending =
@@ -574,13 +611,7 @@ export function TripDetailRouteTab({
       return true;
     } catch (error) {
       lastRouteMutationErrorRef.current = error;
-      if (!isTripChangeBlockedError(error)) {
-        toast({
-          title: copy.toast.stopSaveError,
-          description: getErrorMessage(error),
-          variant: "error",
-        });
-      }
+      surfaceRouteSaveError(error);
       return false;
     }
   };
@@ -602,13 +633,7 @@ export function TripDetailRouteTab({
       return true;
     } catch (error) {
       lastRouteMutationErrorRef.current = error;
-      if (!isTripChangeBlockedError(error)) {
-        toast({
-          title: copy.toast.stopSaveError,
-          description: getErrorMessage(error),
-          variant: "error",
-        });
-      }
+      surfaceRouteSaveError(error);
       return false;
     }
   };
@@ -878,13 +903,22 @@ export function TripDetailRouteTab({
       setCaptureError(copy.composer.needBothEnds);
       return;
     }
-    const id = `${ROUTE_SLOT_WAYPOINT_PREFIX}${crypto.randomUUID()}`;
-    // Un solo draft de escala a la vez: evita apilar filas «Sin domicilio»
-    // si el usuario reintenta sin confirmar operación/domicilio.
-    setWaypointDraftIds([id]);
-    setSelectedId(id);
-    setCompleteTarget(null);
+    // F2: Buscar→Confirmar en el sheet. Cancelar no deja fila «Sin domicilio».
     setCaptureError(null);
+    setSheetSubmitError(null);
+    setCompleteTarget({
+      kind: "create",
+      category: "waypoint",
+      initialStep: "search",
+      prefill: {
+        stopCategory: "waypoint",
+        stopType: composerStopTypes("waypoint", {
+          pickup: true,
+          delivery: false,
+        }),
+        locationName: "",
+      },
+    });
   };
 
   const handleRemoveDraftWaypoint = (draftId: string) => {
@@ -931,11 +965,7 @@ export function TripDetailRouteTab({
         setCaptureError(null);
         return true;
       } catch (error) {
-        toast({
-          title: copy.toast.stopSaveError,
-          description: getErrorMessage(error),
-          variant: "error",
-        });
+        surfaceRouteSaveError(error);
         return false;
       }
     };
@@ -965,6 +995,7 @@ export function TripDetailRouteTab({
   const openStopForm = (stop: TripStop) => {
     if (showMidTripReplan && isTripStopImmutableMidTrip(stop)) return;
     setSelectedId((prev) => prev ?? stop.id);
+    setSheetSubmitError(null);
     setCompleteTarget({ kind: "edit", stopId: stop.id });
   };
 
@@ -1013,6 +1044,7 @@ export function TripDetailRouteTab({
 
   const handleSheetSubmit = async (data: StopFormData) => {
     if (isRouteMutationPending) return;
+    setSheetSubmitError(null);
 
     // F9g — Destino + ETA ≤ salida: bloquear antes de replace/replan (API también 400).
     const destinationEta = data.estimatedArrival?.trim() ?? "";
@@ -1179,11 +1211,13 @@ export function TripDetailRouteTab({
         : createCategory === "destination"
           ? copy.panel.chooseDestination
           : createCategory === "waypoint"
-            ? copy.panel.chooseWaypoint
+            ? copy.panel.addWaypointTitle
             : copy.action.completeAddress;
   const completeDescription = editingCompleteStop
     ? copy.hint.sheetDescriptionEdit
-    : copy.panel.chooseDescription;
+    : createCategory === "waypoint"
+      ? copy.panel.addWaypointDescription
+      : copy.panel.chooseDescription;
 
   /** F9c — alta y mid-trip abren el mismo Sheet overlay (no inline). */
   const confirmInitialStep =
@@ -1275,8 +1309,23 @@ export function TripDetailRouteTab({
           waypointCount: waypoints.length + waypointDraftIds.length,
         })
       : null;
-  const panelContextLine =
-    panelPosition != null
+  const waypointInsertAfter =
+    waypoints.length > 0 ? waypoints[waypoints.length - 1] : origin;
+  const waypointAfterPlace = waypointInsertAfter
+    ? stopDisplayLabel(waypointInsertAfter) || copy.composer.originSlot
+    : copy.composer.originSlot;
+  const waypointBeforePlace = destination
+    ? stopDisplayLabel(destination) || copy.composer.destinationSlot
+    : copy.composer.destinationSlot;
+  const addingWaypoint =
+    completeTarget?.kind === "create" && completeTarget.category === "waypoint";
+  const panelContextLine = addingWaypoint
+    ? copy.panel.contextBetween(
+        trip.tripCode,
+        waypointAfterPlace,
+        waypointBeforePlace,
+      )
+    : panelPosition != null
       ? copy.panel.contextLine(
           trip.tripCode,
           panelPosition.index,
@@ -1284,6 +1333,14 @@ export function TripDetailRouteTab({
           panelPosition.role,
         )
       : null;
+  const waypointPositionLabel = addingWaypoint
+    ? copy.panel.positionBetween(
+        waypointInsertAfter
+          ? `${waypointAfterPlace} (${getDisplayOrder(waypointInsertAfter, ordered)})`
+          : waypointAfterPlace,
+        "del destino",
+      )
+    : null;
 
   const stopConfirmPanel =
     completeTarget != null ? (
@@ -1309,6 +1366,7 @@ export function TripDetailRouteTab({
               completeTarget.category === "destination";
             const hadPersistedDest = Boolean(destination);
             setCompleteTarget(null);
+            setSheetSubmitError(null);
             // F9f — dismiss sin Usar no deja draft sticky si ya hay destino en ruta.
             if (wasCreateDest && hadPersistedDest) {
               clearDestinationDraft();
@@ -1350,6 +1408,8 @@ export function TripDetailRouteTab({
         consequenceNeighborLatitude={consequenceNeighborLatitude}
         consequenceNeighborLongitude={consequenceNeighborLongitude}
         contextLine={panelContextLine}
+        waypointPositionLabel={waypointPositionLabel}
+        submitError={sheetSubmitError}
       />
     ) : null;
 
@@ -1914,11 +1974,7 @@ export function TripDetailRouteTab({
         onCancel={changeFlow.cancel}
         onConfirm={() => {
           void changeFlow.confirm().catch((error) => {
-            toast({
-              title: copy.toast.stopSaveError,
-              description: getErrorMessage(error),
-              variant: "error",
-            });
+            surfaceRouteSaveError(error);
           });
         }}
         stopCount={orderedStops.length}

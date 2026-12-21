@@ -136,6 +136,8 @@ export const routeCopy = {
       waypointQuestion: "¿Qué se hace aquí?",
       pickup: "Cargar",
       delivery: "Entregar",
+      pickupHint: "Se sube mercancía",
+      deliveryHint: "Se baja mercancía",
       both: "Ambas",
     },
     operation: {
@@ -213,6 +215,10 @@ export const routeCopy = {
       saveFailedTitle: "No se pudo guardar la parada",
       saveFailedBody:
         "Revisa tu conexión e intenta de nuevo. Lo que capturaste sigue aquí.",
+      retry: "Reintentar",
+      reviewStop: "Revisa la parada",
+      postalRequired: "Escribe el código postal.",
+      mapRequired: "Ubica el punto en el mapa.",
     },
     alert: {
       missingGeolocationTitle: "Falta ubicar esta dirección en el mapa",

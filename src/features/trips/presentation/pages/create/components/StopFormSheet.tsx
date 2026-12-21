@@ -100,7 +100,11 @@ import {
 } from "@shared/ui/alert-dialog";
 import AddressInput from "@shared/ui/address-input/AddressInput";
 import { useToast, useOverlayMutationFeedback } from "@shared/hooks";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import {
+  getErrorMessage,
+  isApiError,
+  isAxiosError,
+} from "@shared/api/interceptors/error-handler";
 import { usePermissions } from "@shared/permissions";
 
 import { isStopFormFieldValidationError } from "./stopFormFieldValidationError";
@@ -253,6 +257,11 @@ export interface StopFormSheetProps {
   anatomy?: "cards" | "flat";
   /** Tab Ruta Confirmar: «Cambiar» de la tarjeta vuelve a Buscar. */
   onChangeLocation?: () => void;
+  /**
+   * Fallo de guardado cuando el sheet sigue abierto (p. ej. diálogo del motor).
+   * El Alert vive en el cuerpo; el padre no dispara toast.
+   */
+  submitError?: string | null;
 }
 
 function stopUbicacionRfcDescription(rfc: string | null | undefined) {
@@ -346,6 +355,7 @@ export function StopFormSheet({
   hideChromeHeader = false,
   anatomy = "cards",
   onChangeLocation,
+  submitError = null,
 }: StopFormSheetProps) {
   const isFlat = anatomy === "flat";
   const [attemptedSubmitValidation, setAttemptedSubmitValidation] = useState(false);
@@ -389,7 +399,10 @@ export function StopFormSheet({
     form;
   const { errors, isSubmitting, isDirty } = useFormState({ control });
   const [flatOpenFold, setFlatOpenFold] = useState<string | null>(null);
+  const [flatSaveFailed, setFlatSaveFailed] = useState(false);
+  const [flatSaveBody, setFlatSaveBody] = useState<string | null>(null);
   const flatBodyRef = useRef<HTMLDivElement | null>(null);
+  const saveErrorAlertRef = useRef<HTMLDivElement | null>(null);
   const fiscalRequired = !keepBillingCollapsed;
   const saveDisabled = isPending || isSubmitting;
 
@@ -721,7 +734,36 @@ export function StopFormSheet({
   const resetDialogUiState = useCallback(() => {
     setAttemptedSubmitValidation(false);
     setInlineSatError(null);
+    setFlatSaveFailed(false);
+    setFlatSaveBody(null);
   }, []);
+
+  const isTransportSaveError = (error: unknown): boolean => {
+    if (isApiError(error)) {
+      return error.isServerError() || error.isNetworkError || error.isTimeout;
+    }
+    if (isAxiosError(error)) {
+      const status = error.response?.status;
+      return status == null || status >= 500;
+    }
+    return false;
+  };
+
+  const reportStopSaveError = useCallback(
+    (error: unknown) => {
+      if (isFlat) {
+        setFlatSaveFailed(true);
+        setFlatSaveBody(
+          isTransportSaveError(error)
+            ? stopForm.flat.saveFailedBody
+            : getErrorMessage(error),
+        );
+        return;
+      }
+      showOverlayError(getErrorMessage(error));
+    },
+    [isFlat, showOverlayError],
+  );
 
   const handleDialogOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -764,7 +806,7 @@ export function StopFormSheet({
         if (isTripChangeDialogPendingError(error)) {
           return;
         }
-        showOverlayError(getErrorMessage(error));
+        reportStopSaveError(error);
         throw error;
       }
     },
@@ -773,7 +815,7 @@ export function StopFormSheet({
       clearOverlayError,
       closeDialog,
       onSubmit,
-      showOverlayError,
+      reportStopSaveError,
     ],
   );
 
@@ -898,7 +940,7 @@ export function StopFormSheet({
       if (isTripChangeDialogPendingError(error)) {
         return;
       }
-      showOverlayError(getErrorMessage(error));
+      reportStopSaveError(error);
     } finally {
       setIsPersistingClientAddress(false);
     }
@@ -1058,9 +1100,22 @@ export function StopFormSheet({
     ),
   });
 
+  const requiredFieldMessage = (label: string) => {
+    if (!isFlat) return stopForm.validation.fieldRequired(label);
+    if (label === LOCATION_CAPTURE_LABELS.postalCode) {
+      return stopForm.flat.postalRequired;
+    }
+    if (label === stopForm.validation.geolocation) {
+      return stopForm.flat.mapRequired;
+    }
+    return stopForm.validation.fieldRequired(label);
+  };
+
   const handlePrimaryFooterAction = useCallback(() => {
     clearErrors(STOP_MANAGED_FIELD_ERRORS as unknown as Parameters<typeof clearErrors>[0]);
     clearOverlayError();
+    setFlatSaveFailed(false);
+    setFlatSaveBody(null);
 
     const missing = getMissingRequiredFields();
     if (missing.length > 0) {
@@ -1068,12 +1123,12 @@ export function StopFormSheet({
       for (const label of missing) {
         const fieldName = missingLabelToFieldName(label);
         if (!fieldName) continue;
-        setError(fieldName, { type: "manual", message: stopForm.validation.fieldRequired(label) });
+        setError(fieldName, { type: "manual", message: requiredFieldMessage(label) });
       }
       if (missing.includes(stopForm.validation.geolocation)) {
         setError("longitude", {
           type: "manual",
-          message: stopForm.validation.fieldRequired(stopForm.validation.geolocation),
+          message: requiredFieldMessage(stopForm.validation.geolocation),
         });
       }
       return;
@@ -1084,6 +1139,7 @@ export function StopFormSheet({
     clearErrors,
     clearOverlayError,
     getMissingRequiredFields,
+    isFlat,
     setError,
     submitDialog,
   ]);
@@ -1105,6 +1161,24 @@ export function StopFormSheet({
     });
     return () => cancelAnimationFrame(id);
   }, [validationActive, inlineSatError, isFlat]);
+
+  const flatSaveAlertVisible =
+    isFlat && (flatSaveFailed || Boolean(submitError?.trim()));
+  const flatSaveAlertBody =
+    flatSaveBody?.trim() ||
+    submitError?.trim() ||
+    stopForm.flat.saveFailedBody;
+
+  useEffect(() => {
+    if (!flatSaveAlertVisible) return;
+    const id = requestAnimationFrame(() => {
+      saveErrorAlertRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [flatSaveAlertVisible]);
 
   useEffect(() => {
     if (!open || !isFlat) return;
@@ -1960,13 +2034,15 @@ export function StopFormSheet({
 
   const formBodyFlat = (
     <div ref={flatBodyRef} className="space-y-4">
-      {submissionError ? (
-        <Alert variant="destructive" className="w-full">
-          <AlertTitle>{stopForm.toast.saveErrorTitle}</AlertTitle>
-          <AlertDescription className="select-text whitespace-pre-wrap break-words">
-            {submissionError}
-          </AlertDescription>
-        </Alert>
+      {flatSaveAlertVisible ? (
+        <div ref={saveErrorAlertRef} className="w-full">
+          <Alert variant="destructive" className="w-full">
+            <AlertTitle>{stopForm.flat.saveFailedTitle}</AlertTitle>
+            <AlertDescription className="select-text whitespace-pre-wrap break-words">
+              {flatSaveAlertBody}
+            </AlertDescription>
+          </Alert>
+        </div>
       ) : null}
       {validationActive || inlineSatError ? (
         <div ref={validationAlertRef} className="w-full">
@@ -1974,12 +2050,18 @@ export function StopFormSheet({
             className="mb-0"
             title={
               validationActive
-                ? stopForm.validation.missingRequiredTitle
+                ? stopForm.flat.reviewStop
                 : stopForm.validation.reviewAddressTitle
             }
             messages={
               validationActive
-                ? missingRequiredFields
+                ? missingRequiredFields.map((label) =>
+                    label === LOCATION_CAPTURE_LABELS.postalCode
+                      ? stopForm.flat.postalRequired
+                      : label === stopForm.validation.geolocation
+                        ? stopForm.flat.mapRequired
+                        : label,
+                  )
                 : inlineSatError
                   ? [inlineSatError]
                   : []
@@ -1988,6 +2070,13 @@ export function StopFormSheet({
         </div>
       ) : null}
 
+      <StopFormSheetCategorySection
+        displayStop={displayStop}
+        getAvailableOperations={getAvailableOperations}
+        onOperationToggle={handleOperationToggle}
+        anatomy="flat"
+      />
+
       {onChangeLocation ? (
         <StopFormPlaceCard
           stop={displayStop}
@@ -1995,13 +2084,6 @@ export function StopFormSheet({
           onChangeLocation={onChangeLocation}
         />
       ) : null}
-
-      <StopFormSheetCategorySection
-        displayStop={displayStop}
-        getAvailableOperations={getAvailableOperations}
-        onOperationToggle={handleOperationToggle}
-        anatomy="flat"
-      />
 
       {isBranchOriginPrefill ? (
         <DetailAlertCard
@@ -2107,7 +2189,7 @@ export function StopFormSheet({
           latitudeError={
             validationActive &&
             (displayStop.latitude == null || displayStop.longitude == null)
-              ? stopForm.validation.fieldRequired(stopForm.validation.geolocation)
+              ? stopForm.flat.mapRequired
               : undefined
           }
           onCoordinatesChange={(coords) => {
@@ -2614,7 +2696,9 @@ export function StopFormSheet({
         disabled={saveDisabled || isPersistingClientAddress}
         onClick={() => handlePrimaryFooterAction()}
       >
-        {primaryActionLabel ?? stopForm.action.save}
+        {flatSaveAlertVisible
+          ? stopForm.flat.retry
+          : (primaryActionLabel ?? stopForm.action.save)}
       </Button>
     </div>
   );

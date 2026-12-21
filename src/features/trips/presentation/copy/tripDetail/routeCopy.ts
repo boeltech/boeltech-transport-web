@@ -110,8 +110,16 @@ export const routeCopy = {
     chooseOrigin: "Elegir origen",
     chooseDestination: "Elegir destino",
     chooseWaypoint: "Elegir escala",
+    addWaypointTitle: "Agregar escala",
+    addWaypointDescription: "Primero qué se hace ahí; después el lugar.",
     chooseDescription:
       "Confirma el punto y el domicilio. Guardar la ruta no es lo mismo que dejarla lista para Carta Porte.",
+    searchPlace: "Buscar lugar",
+    position: "Posición",
+    positionBetween: (afterLabel: string, beforeLabel: string) =>
+      `Después de ${afterLabel} · antes ${beforeLabel}`,
+    contextBetween: (tripCode: string, fromLabel: string, toLabel: string) =>
+      `${tripCode} · entre ${fromLabel} y ${toLabel}`,
     useAsOrigin: "Usar como origen",
     useAsDestination: "Usar como destino",
     useAsWaypoint: "Usar como escala",
@@ -215,6 +223,8 @@ export const routeCopy = {
     waypointOperationQuestion: "¿Qué se hace aquí?",
     waypointOperationPickup: "Cargar",
     waypointOperationDelivery: "Entregar",
+    waypointOperationPickupHint: "Se sube mercancía",
+    waypointOperationDeliveryHint: "Se baja mercancía",
     waypointOperationConfirm: "Agregar escala",
     waypointOperationRequired: "Elige cargar, entregar o ambas.",
   },

@@ -10,6 +10,9 @@ import { Check } from "lucide-react";
 
 import type { LatLng } from "@shared/geolocation/contracts/geoPorts";
 import { Button } from "@shared/ui/button";
+import { Checkbox } from "@shared/ui/checkbox";
+import { FieldInlineError } from "@shared/ui/form";
+import { Label } from "@shared/ui/label";
 import { cn } from "@shared/lib/utils/cn";
 import {
   LocationPicker,
@@ -39,7 +42,10 @@ import {
   locationValueToDialogSlice,
   type StopFormData,
 } from "../../pages/create/components/stopDialogAddressMapper";
-import { composerStopTypes } from "./buildReplaceStopsPayload";
+import {
+  composerStopTypes,
+  type ComposerWaypointOperations,
+} from "./buildReplaceStopsPayload";
 import { ownerTypesForRouteSlot, isAllowedRoutePickerItem } from "./routeAddressPickerOwnerTypes";
 import { type RouteStopCategory } from "./tripRouteDetailHelpers";
 
@@ -78,6 +84,8 @@ export type TripStopSearchConfirmSheetProps = Omit<
    * Si falta, el header solo muestra título + descripción.
    */
   contextLine?: string | null;
+  /** Agregar escala: texto de Posición (inserción actual, sin reordenar). */
+  waypointPositionLabel?: string | null;
 };
 
 function panelTitle(
@@ -191,6 +199,7 @@ function consequenceDistanceCopy(args: {
 function seedFromLocationValue(
   category: RouteStopCategory,
   value: LocationValue,
+  waypointOps?: ComposerWaypointOperations,
 ): StopFormData {
   const item =
     locationValueToAddressSearchListItem(value) ??
@@ -208,7 +217,7 @@ function seedFromLocationValue(
       ...getEmptyStopDialogValues(),
       ...slice,
       stopCategory: category,
-      stopType: composerStopTypes(category),
+      stopType: composerStopTypes(category, waypointOps),
       cityName: satCity,
       locationName:
         value.locationName?.trim() ||
@@ -217,7 +226,7 @@ function seedFromLocationValue(
         "",
     }),
     stopCategory: category,
-    stopType: composerStopTypes(category),
+    stopType: composerStopTypes(category, waypointOps),
   };
 }
 
@@ -300,6 +309,7 @@ export function TripStopSearchConfirmSheet({
   consequenceNeighborLatitude = null,
   consequenceNeighborLongitude = null,
   contextLine = null,
+  waypointPositionLabel = null,
   ...stopFormProps
 }: TripStopSearchConfirmSheetProps) {
   const resolvedCategory: RouteStopCategory =
@@ -312,7 +322,12 @@ export function TripStopSearchConfirmSheet({
   );
   /** Key de sesión del form: solo cambia al abrir (no por locationName/CP). */
   const [formSessionKey, setFormSessionKey] = useState(0);
+  const [waypointPickup, setWaypointPickup] = useState(true);
+  const [waypointDelivery, setWaypointDelivery] = useState(false);
+  const [waypointOpsError, setWaypointOpsError] = useState<string | null>(null);
   const wasOpenRef = useRef(false);
+  const isWaypointSearch =
+    resolvedCategory === "waypoint" && mode === "create";
 
   // F9d O1: seed solo en transición open false→true. No re-sembrar mientras
   // el Sheet está abierto aunque initialData sea un objeto nuevo cada render.
@@ -321,6 +336,13 @@ export function TripStopSearchConfirmSheet({
       setStep(initialStep);
       setConfirmSeed(initialData);
       setFormSessionKey((key) => key + 1);
+      const types = initialData?.stopType ?? [];
+      setWaypointPickup(
+        types.includes("pickup") ||
+          (!types.includes("pickup") && !types.includes("delivery")),
+      );
+      setWaypointDelivery(types.includes("delivery"));
+      setWaypointOpsError(null);
     }
     wasOpenRef.current = open;
   }, [open, initialStep, initialData]);
@@ -411,17 +433,44 @@ export function TripStopSearchConfirmSheet({
     ],
   );
 
+  const waypointOps: ComposerWaypointOperations = {
+    pickup: waypointPickup,
+    delivery: waypointDelivery,
+  };
+
+  const requireWaypointOps = (): boolean => {
+    if (resolvedCategory !== "waypoint") return true;
+    if (waypointPickup || waypointDelivery) {
+      setWaypointOpsError(null);
+      return true;
+    }
+    setWaypointOpsError(copy.composer.waypointOperationRequired);
+    return false;
+  };
+
   const handleSearchSelect = (value: LocationValue) => {
-    setConfirmSeed(seedFromLocationValue(resolvedCategory, value));
+    if (!requireWaypointOps()) return;
+    setConfirmSeed(
+      seedFromLocationValue(
+        resolvedCategory,
+        value,
+        resolvedCategory === "waypoint" ? waypointOps : undefined,
+      ),
+    );
     setStep("confirm");
   };
 
   const handleCreateRequest = () => {
+    if (!requireWaypointOps()) return;
     setConfirmSeed(
-      seedFromLocationValue(resolvedCategory, {
-        locationName: null,
-        geolocationPending: true,
-      }),
+      seedFromLocationValue(
+        resolvedCategory,
+        {
+          locationName: null,
+          geolocationPending: true,
+        },
+        resolvedCategory === "waypoint" ? waypointOps : undefined,
+      ),
     );
     setStep("confirm");
   };
@@ -447,7 +496,7 @@ export function TripStopSearchConfirmSheet({
           ) : null}
           <SheetTitle className="pr-8">{title}</SheetTitle>
           <SheetDescription>{panelDescription}</SheetDescription>
-          {step === "search" ? (
+          {step === "search" && !isWaypointSearch ? (
             <div className="pt-3">
               <Stepper step={step} />
             </div>
@@ -457,6 +506,92 @@ export function TripStopSearchConfirmSheet({
         {step === "search" ? (
           <>
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
+              {isWaypointSearch ? (
+                <>
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium text-foreground">
+                      {copy.composer.waypointOperationQuestion}{" "}
+                      <span className="text-destructive">*</span>
+                    </p>
+                    <div
+                      className="grid grid-cols-2 gap-3"
+                      role="group"
+                      aria-label={copy.composer.waypointOperationQuestion}
+                    >
+                      <label
+                        htmlFor="trip-stop-search-pickup"
+                        className={cn(
+                          "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+                          waypointPickup && "border-primary bg-primary/5",
+                        )}
+                      >
+                        <Checkbox
+                          id="trip-stop-search-pickup"
+                          className="mt-0.5"
+                          checked={waypointPickup}
+                          aria-label={copy.composer.waypointOperationPickup}
+                          onCheckedChange={(checked) => {
+                            setWaypointPickup(checked === true);
+                            setWaypointOpsError(null);
+                          }}
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium leading-none">
+                            {copy.composer.waypointOperationPickup}
+                          </span>
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            {copy.composer.waypointOperationPickupHint}
+                          </span>
+                        </span>
+                      </label>
+                      <label
+                        htmlFor="trip-stop-search-delivery"
+                        className={cn(
+                          "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+                          waypointDelivery && "border-primary bg-primary/5",
+                        )}
+                      >
+                        <Checkbox
+                          id="trip-stop-search-delivery"
+                          className="mt-0.5"
+                          checked={waypointDelivery}
+                          aria-label={copy.composer.waypointOperationDelivery}
+                          onCheckedChange={(checked) => {
+                            setWaypointDelivery(checked === true);
+                            setWaypointOpsError(null);
+                          }}
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium leading-none">
+                            {copy.composer.waypointOperationDelivery}
+                          </span>
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            {copy.composer.waypointOperationDeliveryHint}
+                          </span>
+                        </span>
+                      </label>
+                    </div>
+                    <FieldInlineError
+                      fieldId="trip-stop-search-ops"
+                      message={waypointOpsError ?? undefined}
+                    />
+                  </div>
+                  {waypointPositionLabel?.trim() ? (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="trip-stop-search-position">
+                        {copy.panel.position}
+                      </Label>
+                      <p
+                        id="trip-stop-search-position"
+                        className="rounded-md border border-input bg-background px-3 py-2 text-sm"
+                      >
+                        {waypointPositionLabel.trim()}
+                      </p>
+                    </div>
+                  ) : null}
+                  <Stepper step={step} />
+                </>
+              ) : null}
               {cityHint?.trim() ? (
                 <p className="text-xs text-muted-foreground">
                   {copy.composer.cityHint(cityHint.trim())}
@@ -469,7 +604,8 @@ export function TripStopSearchConfirmSheet({
                 ownerTypes={ownerTypesForRouteSlot(resolvedCategory)}
                 filterItem={isAllowedRoutePickerItem}
                 proximity={proximity}
-                ariaLabel={`${title}: ${copy.composer.pickerLabel}`}
+                label={copy.panel.searchPlace}
+                ariaLabel={`${title}: ${copy.panel.searchPlace}`}
                 onlyGeolocated
               />
               <p className="text-xs text-muted-foreground">

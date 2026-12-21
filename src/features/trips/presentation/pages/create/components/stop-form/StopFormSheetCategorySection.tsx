@@ -49,6 +49,14 @@ export function StopFormSheetCategorySection({
           const isChecked =
             displayStop.stopType?.includes(operation) ?? false;
           const fieldId = `operation-${option.value}`;
+          const hint =
+            anatomy === "flat"
+              ? option.value === "pickup"
+                ? copy.pickupHint
+                : option.value === "delivery"
+                  ? copy.deliveryHint
+                  : null
+              : null;
 
           return (
             <label
@@ -65,10 +73,23 @@ export function StopFormSheetCategorySection({
                 aria-label={option.label}
                 onCheckedChange={() => onOperationToggle(operation)}
               />
-              <span className="flex items-center gap-2 text-sm font-medium leading-none" aria-hidden>
-                <OpIcon className={cn("h-4 w-4", option.color)} aria-hidden />
-                {option.label}
-              </span>
+              {anatomy === "flat" ? (
+                <span className="min-w-0" aria-hidden>
+                  <span className="block text-sm font-medium leading-none">
+                    {option.label}
+                  </span>
+                  {hint ? (
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {hint}
+                    </span>
+                  ) : null}
+                </span>
+              ) : (
+                <span className="flex items-center gap-2 text-sm font-medium leading-none" aria-hidden>
+                  <OpIcon className={cn("h-4 w-4", option.color)} aria-hidden />
+                  {option.label}
+                </span>
+              )}
             </label>
           );
         })}
