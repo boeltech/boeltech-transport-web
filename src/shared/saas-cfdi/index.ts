@@ -1,7 +1,10 @@
 export type {
   ApiSaasCfdiArAddon,
+  ApiSaasCfdiDocument,
   ApiSaasCfdiTenantAddon,
   SaasCfdiArAddon,
+  SaasCfdiDocument,
+  SaasCfdiDocumentKind,
   SaasCfdiNoInvoiceReason,
   SaasCfdiStatusView,
   SaasCfdiTenantAddon,
@@ -10,10 +13,17 @@ export {
   SAAS_CFDI_NO_INVOICE_REASONS,
   SAAS_CFDI_STATUS_VIEWS,
   mapSaasCfdiArAddon,
+  mapSaasCfdiDocument,
+  mapSaasCfdiDocuments,
   mapSaasCfdiTenantAddon,
   parseSaasCfdiNoInvoiceReason,
   parseSaasCfdiStatusView,
 } from "./types";
+export {
+  orderSaasCfdiDocuments,
+  resolveTenantSaasCfdiDocuments,
+  saasCfdiDocumentLabel,
+} from "./saasCfdiDocumentCopy";
 export {
   formatSaasCfdiSeriesFolio,
   isSaasCfdiStampedStatusView,

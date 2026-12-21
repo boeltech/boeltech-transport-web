@@ -5,8 +5,6 @@ import {
   isSaasCfdiStampedStatusView,
   saasCfdiStatusLabel,
 } from "@shared/saas-cfdi";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
-import { useToast } from "@shared/hooks";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
@@ -27,7 +25,6 @@ import {
 import { cn } from "@shared/lib/utils/cn";
 import { formatDate } from "@shared/utils/dateUtils";
 import type { BillingArrears } from "../../domain/entities";
-import { billingApi } from "../../infrastructure/billingApi";
 import { billingCopy } from "../copy/billingCopy";
 import {
   formatBillingPeriodKeyLong,
@@ -39,6 +36,7 @@ import {
   type ChargeNoticeOverlay,
   type ChargeRowView,
 } from "../utils/chargeNotice";
+import { SaasCfdiDocumentDownloads } from "./SaasCfdiDocumentDownloads";
 
 interface BillingArrearsCardProps {
   data: BillingArrears;
@@ -57,69 +55,6 @@ const HEAD_CLASS =
   "h-9 whitespace-nowrap bg-muted px-2 text-xs first:pl-2";
 const CELL_CLASS = "px-2 py-2.5 text-[13px] align-top first:pl-2";
 const RAIL_CLASS = "shadow-[inset_3px_0_0_var(--warning)]";
-
-function PendingInvoiceDocs({
-  invoiceId,
-  cfdi,
-}: {
-  invoiceId: string;
-  cfdi: BillingArrears["invoices"][number]["cfdi"];
-}) {
-  const copy = billingCopy.saasInvoiceHistory;
-  const { error: toastError, success: toastSuccess } = useToast();
-  const [busy, setBusy] = useState<"pdf" | "xml" | null>(null);
-  if (!cfdi) return null;
-  const cfdiId = cfdi.id?.trim() || null;
-  const canPdf = Boolean(cfdi.hasPdf && cfdiId);
-  const canXml = Boolean(cfdi.hasXml && cfdiId);
-  if (!canPdf && !canXml) return null;
-
-  const download = async (kind: "pdf" | "xml") => {
-    if (!cfdiId) return;
-    setBusy(kind);
-    try {
-      if (kind === "pdf") {
-        await billingApi.downloadSaasCfdiPdf(invoiceId, cfdiId);
-      } else {
-        await billingApi.downloadSaasCfdiXml(invoiceId, cfdiId);
-      }
-      toastSuccess(copy.downloadStarted);
-    } catch (error) {
-      toastError(getErrorMessage(error) || copy.downloadError);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <span className="mt-1 flex flex-nowrap gap-1">
-      {canPdf ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="min-h-11 px-2 sm:min-h-8"
-          disabled={busy !== null}
-          onClick={() => void download("pdf")}
-        >
-          {busy === "pdf" ? copy.downloading : copy.downloadPdf}
-        </Button>
-      ) : null}
-      {canXml ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="min-h-11 px-2 sm:min-h-8"
-          disabled={busy !== null}
-          onClick={() => void download("xml")}
-        >
-          {busy === "xml" ? copy.downloading : copy.downloadXml}
-        </Button>
-      ) : null}
-    </span>
-  );
-}
 
 function RowAction({
   row,
@@ -315,7 +250,12 @@ function FacturaBlock({
       {showSeries ? (
         <p className="font-mono text-xs text-muted-foreground">{seriesFolio}</p>
       ) : null}
-      <PendingInvoiceDocs invoiceId={invoiceId} cfdi={cfdi} />
+      <SaasCfdiDocumentDownloads
+        invoiceId={invoiceId}
+        cfdi={cfdi}
+        stacked
+        className="mt-1"
+      />
     </div>
   );
 }
@@ -469,8 +409,11 @@ export function BillingArrearsCard({
                                 {formatBillingPeriodKeyLong(invoice.periodKey)}
                               </span>
                               {invoice.folio ? (
-                                <p className="font-mono text-xs text-muted-foreground">
-                                  {invoice.folio}
+                                <p className="text-xs text-muted-foreground">
+                                  <span className="font-medium text-foreground/80">
+                                    {billingCopy.saasInvoiceHistory.chargeFolioLabel}:{" "}
+                                  </span>
+                                  <span className="font-mono">{invoice.folio}</span>
                                 </p>
                               ) : null}
                             </div>
@@ -544,8 +487,11 @@ export function BillingArrearsCard({
                             {formatBillingPeriodKeyLong(invoice.periodKey)}
                           </p>
                           {invoice.folio ? (
-                            <p className="font-mono text-xs text-muted-foreground">
-                              {invoice.folio}
+                            <p className="text-xs text-muted-foreground">
+                              <span className="font-medium text-foreground/80">
+                                {billingCopy.saasInvoiceHistory.chargeFolioLabel}:{" "}
+                              </span>
+                              <span className="font-mono">{invoice.folio}</span>
                             </p>
                           ) : null}
                         </div>

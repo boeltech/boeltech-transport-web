@@ -1,19 +1,17 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   formatSaasCfdiSeriesFolio,
+  orderSaasCfdiDocuments,
   saasCfdiColumnCell,
   saasCfdiStatusLabel,
 } from "@shared/saas-cfdi";
-import { useToast } from "@shared/hooks";
 import { usePlatformCollectionsList } from "../../application/hooks/usePlatformCollections";
-import type { PlatformCollectionRow } from "../../domain/collections";
-import { platformSaasCfdiApi } from "../../infrastructure/platformSaasCfdiApi";
 import {
   formatCollectionsCents,
   formatPeriodLong,
 } from "./opsCollectionsCopy";
 import { opsFichasCopy } from "./opsFichasCopy";
+import { OpsSaasCfdiDocumentDownloads } from "./OpsSaasCfdiDocumentDownloads";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
 import { OpsButton } from "./ui/OpsButton";
 import { OpsPanel } from "./ui/OpsPanel";
@@ -26,32 +24,17 @@ const TONE_COLOR = {
   ok: "var(--ops-ok)",
 } as const;
 
-const STAMPED = new Set([
-  "invoiced_cash",
-  "invoiced_credit",
-  "credit_open",
-  "with_credit_note",
-  "cancelled",
-  "cancelling",
-]);
-
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-async function resolvePrimaryCfdi(row: PlatformCollectionRow) {
-  const detail = await platformSaasCfdiApi.getInvoiceCfdis(row.tenantId, row.id);
-  return detail.cfdis.find((c) => c.kind === "I") ?? detail.cfdis[0] ?? null;
-}
-
 /**
  * Sección Facturas SaaS en ficha de cuenta (B2): lista reciente + PDF/XML platform + Cobranza.
+ * Descargas desde `cfdi.documents` del aditivo AR (sin fetch por fila). TEC F4 · D-IMPL-2.
  * Sin retry/resend — Cobranza dueña de mutaciones CFDI.
  */
 export function OpsAccountSaasInvoicesPanel({ accountId }: { accountId: string }) {
   const copy = opsFichasCopy.account.saasInvoices;
-  const { toast } = useToast();
-  const [busy, setBusy] = useState<{ id: string; kind: "pdf" | "xml" } | null>(null);
   const list = usePlatformCollectionsList({
     view: "all",
     accountId,
@@ -60,39 +43,6 @@ export function OpsAccountSaasInvoicesPanel({ accountId }: { accountId: string }
   });
   const rows = list.data?.data ?? [];
   const cobranzaHref = `/platform/billing/ar?view=all&account_id=${encodeURIComponent(accountId)}`;
-
-  const download = async (row: PlatformCollectionRow, kind: "pdf" | "xml") => {
-    setBusy({ id: row.id, kind });
-    try {
-      const primary = await resolvePrimaryCfdi(row);
-      if (!primary) {
-        toast({ title: copy.downloadUnavailable, variant: "error" });
-        return;
-      }
-      if (kind === "pdf") {
-        if (!primary.hasPdf) {
-          toast({ title: copy.downloadUnavailable, variant: "error" });
-          return;
-        }
-        await platformSaasCfdiApi.downloadPdf(primary.id);
-      } else {
-        if (!primary.hasXml) {
-          toast({ title: copy.downloadUnavailable, variant: "error" });
-          return;
-        }
-        await platformSaasCfdiApi.downloadXml(primary.id);
-      }
-      toast({ title: copy.downloadStarted, variant: "success" });
-    } catch (error) {
-      toast({
-        title: copy.downloadError,
-        description: error instanceof Error ? error.message : undefined,
-        variant: "error",
-      });
-    } finally {
-      setBusy(null);
-    }
-  };
 
   return (
     <OpsPanel
@@ -153,8 +103,7 @@ export function OpsAccountSaasInvoicesPanel({ accountId }: { accountId: string }
               {rows.map((row) => {
                 const cell = saasCfdiColumnCell(row.cfdi, "console");
                 const seriesFolio = formatSaasCfdiSeriesFolio(row.cfdi?.series, row.cfdi?.folio);
-                const canTryDownload = Boolean(row.cfdi && STAMPED.has(row.cfdi.statusView));
-                const rowBusy = busy?.id === row.id ? busy.kind : null;
+                const documents = orderSaasCfdiDocuments(row.cfdi?.documents ?? []);
                 return (
                   <tr key={row.id} data-testid="ops-account-saas-invoice-row">
                     <td>
@@ -178,27 +127,10 @@ export function OpsAccountSaasInvoicesPanel({ accountId }: { accountId: string }
                     </td>
                     <td className="ops-font-mono">{seriesFolio ?? copy.noSeries}</td>
                     <td className="text-right">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-1">
-                        <OpsButton
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          disabled={!canTryDownload || rowBusy !== null}
-                          title={!canTryDownload ? copy.downloadUnavailable : undefined}
-                          onClick={() => void download(row, "pdf")}
-                        >
-                          {rowBusy === "pdf" ? copy.downloading : copy.downloadPdf}
-                        </OpsButton>
-                        <OpsButton
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          disabled={!canTryDownload || rowBusy !== null}
-                          title={!canTryDownload ? copy.downloadUnavailable : undefined}
-                          onClick={() => void download(row, "xml")}
-                        >
-                          {rowBusy === "xml" ? copy.downloading : copy.downloadXml}
-                        </OpsButton>
+                      <div className="inline-flex flex-col items-end gap-1">
+                        {documents.length > 0 ? (
+                          <OpsSaasCfdiDocumentDownloads documents={documents} />
+                        ) : null}
                         <OpsButton variant="ghost" size="sm" asChild>
                           <Link
                             to={`/platform/billing/ar?view=all&account_id=${encodeURIComponent(accountId)}&tenant_id=${encodeURIComponent(row.tenantId)}`}

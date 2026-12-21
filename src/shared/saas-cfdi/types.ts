@@ -35,6 +35,35 @@ export const SAAS_CFDI_NO_INVOICE_REASONS: readonly SaasCfdiNoInvoiceReason[] = 
   "not_billable",
 ] as const;
 
+/** Kind de comprobante SaaS en `documents[]` (I ingreso · P pago · E egreso). */
+export type SaasCfdiDocumentKind = "I" | "P" | "E";
+
+/**
+ * Documento CFDI timbrado del cargo (aditivo `documents[]`).
+ * Solo filas con uuid + xml; orden canónico I → P → E.
+ */
+export interface SaasCfdiDocument {
+  id: string;
+  kind: SaasCfdiDocumentKind;
+  series: string | null;
+  folio: number | null;
+  uuid: string | null;
+  stampedAt: string | null;
+  hasPdf: boolean;
+  hasXml: boolean;
+}
+
+export interface ApiSaasCfdiDocument {
+  id: string;
+  kind: string;
+  series?: string | null;
+  folio?: number | null;
+  uuid?: string | null;
+  stamped_at?: string | null;
+  has_pdf?: boolean;
+  has_xml?: boolean;
+}
+
 /** Aditivo AR (consola) · GET /platform/billing/ar. */
 export interface SaasCfdiArAddon {
   statusView: SaasCfdiStatusView;
@@ -45,6 +74,8 @@ export interface SaasCfdiArAddon {
   note: { code: string; since: string } | null;
   /** Ausente en API vieja: el copy trata el corte como no aplicable. */
   noInvoiceReason?: SaasCfdiNoInvoiceReason | null;
+  /** Comprobantes timbrados del cargo (I/P/E). Ausente/[] si API vieja. */
+  documents?: SaasCfdiDocument[];
 }
 
 /** Aditivo tenant · GET /billing/saas-invoices. */
@@ -72,6 +103,8 @@ export interface SaasCfdiTenantAddon {
   uuid?: string | null;
   /** Ausente en API vieja: el copy trata el corte como no aplicable. */
   noInvoiceReason?: SaasCfdiNoInvoiceReason | null;
+  /** Comprobantes timbrados del cargo (I/P/E). Ausente/[] si API vieja. */
+  documents?: SaasCfdiDocument[];
 }
 
 export interface ApiSaasCfdiArAddon {
@@ -82,6 +115,7 @@ export interface ApiSaasCfdiArAddon {
   payment_method_sat: string | null;
   note: { code: string; since: string } | null;
   no_invoice_reason?: string | null;
+  documents?: ApiSaasCfdiDocument[] | null;
 }
 
 export interface ApiSaasCfdiTenantAddon {
@@ -98,6 +132,7 @@ export interface ApiSaasCfdiTenantAddon {
   cfdi_id?: string | null;
   uuid?: string | null;
   no_invoice_reason?: string | null;
+  documents?: ApiSaasCfdiDocument[] | null;
 }
 
 export function parseSaasCfdiStatusView(raw: string | null | undefined): SaasCfdiStatusView {
@@ -116,6 +151,41 @@ export function parseSaasCfdiNoInvoiceReason(
   return null;
 }
 
+function parseSaasCfdiDocumentKind(raw: string | null | undefined): SaasCfdiDocumentKind | null {
+  if (raw === "I" || raw === "P" || raw === "E") return raw;
+  return null;
+}
+
+export function mapSaasCfdiDocument(
+  raw: ApiSaasCfdiDocument | null | undefined,
+): SaasCfdiDocument | null {
+  if (!raw?.id) return null;
+  const kind = parseSaasCfdiDocumentKind(raw.kind);
+  if (!kind) return null;
+  return {
+    id: String(raw.id),
+    kind,
+    series: raw.series ?? null,
+    folio: typeof raw.folio === "number" ? raw.folio : null,
+    uuid: raw.uuid ?? null,
+    stampedAt: raw.stamped_at ?? null,
+    hasPdf: Boolean(raw.has_pdf),
+    hasXml: Boolean(raw.has_xml),
+  };
+}
+
+export function mapSaasCfdiDocuments(
+  raw: ApiSaasCfdiDocument[] | null | undefined,
+): SaasCfdiDocument[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const out: SaasCfdiDocument[] = [];
+  for (const item of raw) {
+    const mapped = mapSaasCfdiDocument(item);
+    if (mapped) out.push(mapped);
+  }
+  return out;
+}
+
 export function mapSaasCfdiArAddon(raw: ApiSaasCfdiArAddon | null | undefined): SaasCfdiArAddon | null {
   if (!raw) return null;
   return {
@@ -126,6 +196,7 @@ export function mapSaasCfdiArAddon(raw: ApiSaasCfdiArAddon | null | undefined): 
     paymentMethodSat: raw.payment_method_sat ?? null,
     note: raw.note ?? null,
     noInvoiceReason: parseSaasCfdiNoInvoiceReason(raw.no_invoice_reason),
+    documents: mapSaasCfdiDocuments(raw.documents),
   };
 }
 
@@ -146,5 +217,6 @@ export function mapSaasCfdiTenantAddon(
     id: raw.id ?? raw.cfdi_id ?? null,
     uuid: raw.uuid ?? null,
     noInvoiceReason: parseSaasCfdiNoInvoiceReason(raw.no_invoice_reason),
+    documents: mapSaasCfdiDocuments(raw.documents),
   };
 }

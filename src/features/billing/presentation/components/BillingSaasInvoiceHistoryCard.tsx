@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { History } from "lucide-react";
 import {
   formatSaasCfdiSeriesFolio,
@@ -6,10 +6,8 @@ import {
   saasCfdiColumnCell,
   saasCfdiStatusTone,
 } from "@shared/saas-cfdi";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { useToast } from "@shared/hooks";
 import { Badge } from "@shared/ui/badge";
-import { Button } from "@shared/ui/button";
 import {
   Card,
   CardContent,
@@ -29,13 +27,13 @@ import {
 import { cn } from "@shared/lib/utils/cn";
 import { formatDate } from "@shared/utils/dateUtils";
 import type { BillingSaasInvoice } from "../../domain/entities";
-import { billingApi } from "../../infrastructure/billingApi";
 import { useBillingPlanNarrow } from "../hooks/useBillingPlanNarrow";
 import { billingCopy } from "../copy/billingCopy";
 import {
   formatBillingPeriodKeyLong,
   formatBillingPriceCents,
 } from "../utils/billingFormatters";
+import { SaasCfdiDocumentDownloads } from "./SaasCfdiDocumentDownloads";
 
 interface BillingSaasInvoiceHistoryCardProps {
   invoices: BillingSaasInvoice[];
@@ -287,93 +285,29 @@ function InvoiceDownloadActions({
   invoice: BillingSaasInvoice;
   stacked?: boolean;
 }) {
-  const copy = billingCopy.saasInvoiceHistory;
-  const { error: toastError, success: toastSuccess } = useToast();
-  const [busy, setBusy] = useState<"pdf" | "xml" | null>(null);
-  const cfdi = invoice.cfdi;
-  if (!cfdi || invoice.status === "void") return null;
-
-  const cfdiId = cfdi.id?.trim() || null;
-  const canPdf = Boolean(cfdi.hasPdf && cfdiId);
-  const canXml = Boolean(cfdi.hasXml && cfdiId);
-  if (!cfdi.hasPdf && !cfdi.hasXml) return null;
-
-  // PRD D2: has_* sin id → mensaje terciario; nunca botón disabled que parezca texto.
-  if (!cfdiId) {
-    return (
-      <p
-        className={cn(
-          "text-xs text-muted-foreground",
-          stacked ? "text-left" : "text-right",
-        )}
-      >
-        {copy.downloadAvailableSoon}
-      </p>
-    );
-  }
-
-  if (!canPdf && !canXml) return null;
-
-  const download = async (kind: "pdf" | "xml") => {
-    setBusy(kind);
-    try {
-      if (kind === "pdf") {
-        await billingApi.downloadSaasCfdiPdf(invoice.id, cfdiId);
-      } else {
-        await billingApi.downloadSaasCfdiXml(invoice.id, cfdiId);
-      }
-      toastSuccess(copy.downloadStarted);
-    } catch (error) {
-      toastError(getErrorMessage(error) || copy.downloadError);
-    } finally {
-      setBusy(null);
-    }
-  };
-
+  if (invoice.status === "void") return null;
   return (
-    <div
-      className={cn(
-        "flex flex-nowrap gap-1",
-        stacked ? "justify-start" : "justify-end",
-      )}
-    >
-      {canPdf ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="min-h-11 px-2 sm:min-h-8"
-          disabled={busy !== null}
-          onClick={() => void download("pdf")}
-        >
-          {busy === "pdf" ? copy.downloading : copy.downloadPdf}
-        </Button>
-      ) : null}
-      {canXml ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="min-h-11 px-2 sm:min-h-8"
-          disabled={busy !== null}
-          onClick={() => void download("xml")}
-        >
-          {busy === "xml" ? copy.downloading : copy.downloadXml}
-        </Button>
-      ) : null}
-    </div>
+    <SaasCfdiDocumentDownloads
+      invoiceId={invoice.id}
+      cfdi={invoice.cfdi}
+      stacked={stacked}
+    />
   );
 }
 
 function HistoryPeriod({ invoice }: { invoice: BillingSaasInvoice }) {
+  const copy = billingCopy.saasInvoiceHistory;
   return (
     <div className="space-y-0.5">
       <span className="whitespace-nowrap">
         {formatBillingPeriodKeyLong(invoice.periodKey)}
       </span>
       {invoice.folio ? (
-        <p className="font-mono text-xs whitespace-nowrap text-muted-foreground">
-          {invoice.folio}
+        <p className="text-xs whitespace-nowrap text-muted-foreground">
+          <span className="font-medium text-foreground/80">
+            {copy.chargeFolioLabel}:{" "}
+          </span>
+          <span className="font-mono">{invoice.folio}</span>
         </p>
       ) : null}
     </div>

@@ -9,9 +9,11 @@ import { formatTime24h } from "@shared/utils/dateUtils";
 import {
   formatSaasCfdiSeriesFolio,
   isPacFechaOutOfRangeMessage,
+  saasCfdiDocumentLabel,
   saasCfdiInReviewNextStep,
   saasCfdiStatusLabel,
   saasCfdiStatusTone,
+  type SaasCfdiDocumentKind,
 } from "@shared/saas-cfdi";
 import { isPlatformOwner } from "../../domain/entities";
 import {
@@ -25,6 +27,7 @@ import { platformSaasCfdiApi } from "../../infrastructure/platformSaasCfdiApi";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
 import { formatCollectionsDate } from "./opsCollectionsCopy";
 import { OpsFiscalReceiverSheet } from "./OpsFiscalReceiverSheet";
+import { OpsSaasCfdiDocumentDownloads } from "./OpsSaasCfdiDocumentDownloads";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
 import {
   OpsAlert,
@@ -339,16 +342,46 @@ export function OpsSaasCfdiSheet({
               {related.length > 0 ? (
                 <div>
                   <p className="ops-label m-0 mb-1">Complementos de pago y notas</p>
-                  {related.map((r) => (
-                    <p key={r.id} className="m-0 text-[13px] ops-text-muted">
-                      {r.kind === "P" ? "Complemento de pago" : r.kind === "E" ? "Nota de crédito" : r.kind}
-                      {": "}
-                      {saasCfdiStatusLabel(r.statusView)}
-                      {formatSaasCfdiSeriesFolio(r.series, r.folio)
-                        ? ` · ${formatSaasCfdiSeriesFolio(r.series, r.folio)}`
-                        : ""}
-                    </p>
-                  ))}
+                  <ul className="m-0 list-none space-y-2 p-0">
+                    {related.map((r) => {
+                      const kind =
+                        r.kind === "P" || r.kind === "E" || r.kind === "I"
+                          ? (r.kind as SaasCfdiDocumentKind)
+                          : null;
+                      const kindLabel = kind
+                        ? saasCfdiDocumentLabel(kind)
+                        : r.kind;
+                      const seriesFolio = formatSaasCfdiSeriesFolio(r.series, r.folio);
+                      const stamped = Boolean(r.hasPdf || r.hasXml);
+                      return (
+                        <li
+                          key={r.id}
+                          className="flex flex-wrap items-start justify-between gap-2"
+                        >
+                          <p className="m-0 min-w-0 flex-1 text-[13px] ops-text-muted">
+                            {kindLabel}
+                            {": "}
+                            {saasCfdiStatusLabel(r.statusView)}
+                            {seriesFolio ? ` · ${seriesFolio}` : ""}
+                          </p>
+                          {stamped && kind ? (
+                            <OpsSaasCfdiDocumentDownloads
+                              documents={[
+                                {
+                                  id: r.id,
+                                  kind,
+                                  hasPdf: r.hasPdf,
+                                  hasXml: r.hasXml,
+                                },
+                              ]}
+                              showKindLabel={false}
+                              align="end"
+                            />
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </div>
               ) : primary.statusView === "credit_open" ? (
                 <div>
