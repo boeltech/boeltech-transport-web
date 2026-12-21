@@ -830,6 +830,9 @@ function PlanReturnSheetBody({
         heading={copy.whereOther}
         description={copy.whereOtherHint}
         clientId={trip.clientId}
+        keepBillingCollapsed
+        requireDestinationEstimatedArrival={false}
+        requireOperableDomicileDespiteAddressId
         initialData={{
           stopCategory: "destination",
           stopType: ["destination", "delivery"],

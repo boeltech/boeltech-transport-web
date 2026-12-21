@@ -212,6 +212,16 @@ export interface StopFormSheetProps {
   originBranchId?: string;
   /** Detalle ADR-0078: deja el bloque de empresa colapsado aunque falten datos SAT. */
   keepBillingCollapsed?: boolean;
+  /**
+   * Destino exige hora estimada. Default `true` (tab Ruta / wizard).
+   * Planear retorno pasa `false`: la ETA es opcional y no entra al contador.
+   */
+  requireDestinationEstimatedArrival?: boolean;
+  /**
+   * Contar nombre/país/estado/CP aunque haya `addressId` unificado.
+   * Default `false` (tab Ruta / wizard). Planear retorno lo enciende (D9).
+   */
+  requireOperableDomicileDespiteAddressId?: boolean;
   /** Título del sheet (detalle: Completar domicilio). */
   heading?: string;
   /** Descripción del sheet; si falta, se usa copy del wizard por categoría. */
@@ -345,6 +355,8 @@ export function StopFormSheet({
   tripContractingClientId,
   originBranchId,
   keepBillingCollapsed = false,
+  requireDestinationEstimatedArrival = true,
+  requireOperableDomicileDespiteAddressId = false,
   heading,
   description,
   variant = "sheet",
@@ -1057,7 +1069,11 @@ export function StopFormSheet({
       missing.push(stopForm.validation.waypointOperation);
     }
 
-    if (!stopHasUnifiedAddressId(d)) {
+    // Recorte D9 solo con la prop: el atajo de addressId sigue igual por default.
+    if (
+      !stopHasUnifiedAddressId(d) ||
+      requireOperableDomicileDespiteAddressId
+    ) {
       if (!d.locationName?.trim()) missing.push(stopForm.label.locationName);
       if (!d.satCountryCode?.trim()) missing.push(LOCATION_CAPTURE_LABELS.country);
       if (!d.satStateCode?.trim()) missing.push(LOCATION_CAPTURE_LABELS.state);
@@ -1066,7 +1082,19 @@ export function StopFormSheet({
       }
     }
 
-    if (d.stopCategory === "destination" && !d.estimatedArrival) {
+    if (
+      d.stopCategory === "destination" &&
+      requireOperableDomicileDespiteAddressId &&
+      !d.stopType?.includes("delivery")
+    ) {
+      missing.push(stopForm.operation.delivery);
+    }
+
+    if (
+      requireDestinationEstimatedArrival &&
+      d.stopCategory === "destination" &&
+      !d.estimatedArrival
+    ) {
       missing.push(stopForm.validation.estimatedArrival);
     }
 
@@ -1079,7 +1107,12 @@ export function StopFormSheet({
     }
 
     return missing;
-  }, [displayStop, keepBillingCollapsed]);
+  }, [
+    displayStop,
+    keepBillingCollapsed,
+    requireDestinationEstimatedArrival,
+    requireOperableDomicileDespiteAddressId,
+  ]);
 
   const missingRequiredFields = useMemo(
     () => getMissingRequiredFields(),
@@ -1909,7 +1942,9 @@ export function StopFormSheet({
                       <FormFieldShell
                         fieldId={fieldId}
                         label={label}
-                        required={isDestination}
+                        required={
+                          isDestination && requireDestinationEstimatedArrival
+                        }
                         errorMessage={errorMessage}
                         description={
                           !errorMessage && showWaypointArrivalWarning
@@ -2600,7 +2635,10 @@ export function StopFormSheet({
                                 ? stopForm.label.estimatedArrivalDestination
                                 : stopForm.label.estimatedArrivalWaypoint
                             }
-                            required={isDestination}
+                            required={
+                              isDestination &&
+                              requireDestinationEstimatedArrival
+                            }
                             errorMessage={errorMessage}
                           >
                             <DateTimeField

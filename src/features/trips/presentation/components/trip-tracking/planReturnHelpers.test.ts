@@ -12,6 +12,7 @@ import { formatDayMonth, formatTime } from "@shared/utils/dateUtils";
 
 import {
   buildPlanReturnPendingStops,
+  destinationFromCreateInput,
   destinationFromPickupStop,
   estimatePlanReturnImpact,
   formatPlanReturnPreviewClock,
@@ -531,5 +532,36 @@ describe("planReturnHelpers", () => {
     expect(returnRow?.displayAt?.getTime()).toBe(
       returnRow?.estimatedArrival?.getTime(),
     );
+  });
+
+  it("destinationFromCreateInput conserva la ETA capturada", () => {
+    const captured = "2026-05-29T04:07:00.000Z";
+    const dest = destinationFromCreateInput({
+      sequenceOrder: 4,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      address: "Calle 9",
+      city: "Monterrey",
+      locationName: "CEDIS retorno",
+      estimatedArrival: captured,
+    });
+    expect(dest.createInput.estimatedArrival).toBe(captured);
+  });
+
+  it("destinationFromCreateInput deja la ETA vacía si no viene", () => {
+    const dest = destinationFromCreateInput({
+      sequenceOrder: 4,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      address: "Calle 9",
+      city: "Monterrey",
+      locationName: "CEDIS retorno",
+    });
+    expect(dest.createInput.estimatedArrival).toBeUndefined();
+  });
+
+  it("destinationFromPickupStop sigue sin ETA", () => {
+    const dest = destinationFromPickupStop(
+      makeStop({ estimatedArrival: new Date("2026-01-01T08:00:00Z") }),
+    );
+    expect(dest.createInput.estimatedArrival).toBeUndefined();
   });
 });

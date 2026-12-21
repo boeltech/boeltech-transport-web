@@ -221,7 +221,6 @@ export function destinationFromCreateInput(
       sequenceOrder: 0,
       stopType: [StopType.DESTINATION, StopType.DELIVERY],
       notes: undefined,
-      estimatedArrival: undefined,
       estimatedDeparture: undefined,
       distanceFromPreviousKm: undefined,
       distanceSource: undefined,

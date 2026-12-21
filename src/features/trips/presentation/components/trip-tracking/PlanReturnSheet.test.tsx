@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   patchRateMutateAsync: vi.fn(),
   registerEventMutateAsync: vi.fn(),
   toast: vi.fn(),
+  pickerProps: null as Record<string, unknown> | null,
 }));
 
 vi.mock("@features/auth", () => ({
@@ -60,7 +61,10 @@ vi.mock("../trip-change", () => ({
 }));
 
 vi.mock("../trip-route/TripStopSearchConfirmSheet", () => ({
-  TripStopSearchConfirmSheet: () => null,
+  TripStopSearchConfirmSheet: (props: Record<string, unknown>) => {
+    mocks.pickerProps = props;
+    return null;
+  },
 }));
 
 beforeAll(() => {
@@ -295,6 +299,7 @@ describe("PlanReturnSheet — J-4 tarifa tras replaneo", () => {
     mocks.patchRateMutateAsync.mockReset();
     mocks.registerEventMutateAsync.mockReset();
     mocks.toast.mockReset();
+    mocks.pickerProps = null;
     mocks.patchRateMutateAsync.mockResolvedValue(makeTrip());
     mocks.registerEventMutateAsync.mockResolvedValue({});
   });
@@ -396,3 +401,26 @@ describe("PlanReturnSheet — J-4 tarifa tras replaneo", () => {
     expect(mocks.replanMutateAsync).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("PlanReturnSheet — picker de Otro lugar", () => {
+  beforeEach(() => {
+    mocks.pickerProps = null;
+  });
+
+  it("pasa recorte de Confirmar: billing colapsado, sin ETA obligatoria y domicilio operable", async () => {
+    const user = userEvent.setup();
+    renderSheet(makeTrip({ changePolicy: engineOnPolicy() }));
+
+    await user.click(screen.getByText(copy.whereOther));
+
+    expect(mocks.pickerProps).toEqual(
+      expect.objectContaining({
+        keepBillingCollapsed: true,
+        requireDestinationEstimatedArrival: false,
+        requireOperableDomicileDespiteAddressId: true,
+        category: "destination",
+      }),
+    );
+  });
+});
+
