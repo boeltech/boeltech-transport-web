@@ -31,6 +31,8 @@ export interface StopFormSheetAddressOriginSectionProps {
    * superficie de confirmación (D58/D68).
    */
   selectionConfirm?: "sheet" | "immediate";
+  /** `flat`: sin caja; el tab Ruta usa la tarjeta del lugar. */
+  anatomy?: "cards" | "flat";
 }
 
 export function StopFormSheetAddressOriginSection({
@@ -42,6 +44,7 @@ export function StopFormSheetAddressOriginSection({
   clientId,
   disabled = false,
   selectionConfirm = "sheet",
+  anatomy = "cards",
 }: StopFormSheetAddressOriginSectionProps) {
   const handleChange = (value: LocationValue | null) => {
     if (!value) {
@@ -56,6 +59,25 @@ export function StopFormSheetAddressOriginSection({
     onLocationDraft(value);
   };
 
+  const field = (
+    <LocationField
+      context="tripStop"
+      value={selectedPrefill ? locationValueFromInternal(selectedPrefill) : null}
+      onChange={handleChange}
+      label={copy.pickerLabel}
+      placeholder={copy.pickerPlaceholder}
+      disabled={disabled}
+      clientId={clientId}
+      ownerTypes={defaultOwnerTypes}
+      filterItem={isAllowedRoutePickerItem}
+      selectionConfirm={selectionConfirm}
+    />
+  );
+
+  if (anatomy === "flat") {
+    return field;
+  }
+
   return (
     <FormSectionCard
       title={copy.title}
@@ -63,18 +85,7 @@ export function StopFormSheetAddressOriginSection({
       description={copy.description}
       contentClassName="space-y-3"
     >
-      <LocationField
-        context="tripStop"
-        value={selectedPrefill ? locationValueFromInternal(selectedPrefill) : null}
-        onChange={handleChange}
-        label={copy.pickerLabel}
-        placeholder={copy.pickerPlaceholder}
-        disabled={disabled}
-        clientId={clientId}
-        ownerTypes={defaultOwnerTypes}
-        filterItem={isAllowedRoutePickerItem}
-        selectionConfirm={selectionConfirm}
-      />
+      {field}
     </FormSectionCard>
   );
 }

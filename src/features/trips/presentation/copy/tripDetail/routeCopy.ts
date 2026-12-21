@@ -141,6 +141,8 @@ export const routeCopy = {
       "Se calculará la distancia al tener ambos extremos con mapa.",
     consequenceCartaPorte:
       "Si faltan datos de Carta Porte, la parada queda marcada sin bloquear la reserva.",
+    consequencesTitleSave: "Al guardar",
+    routeUnchanged: "La ruta y la distancia no cambian.",
   },
   confirm: {
     removeWaypointTitle: "¿Eliminar esta escala?",

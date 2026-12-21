@@ -114,6 +114,48 @@ function formatConsequenceKm(km: number): string {
   );
 }
 
+function sameText(a?: string | null, b?: string | null): boolean {
+  return (a ?? "").trim() === (b ?? "").trim();
+}
+
+function sameCoord(
+  a?: number | null,
+  b?: number | null,
+): boolean {
+  if (a == null && b == null) return true;
+  if (a == null || b == null) return false;
+  return a === b;
+}
+
+/** D-EP-7: cambió lugar, nombre o pin → la ruta se invalida. */
+function routeFieldsChanged(
+  seed: StopFormData | undefined,
+  live: {
+    locationName: string;
+    latitude: number | null;
+    longitude: number | null;
+    street?: string | null;
+    postalCode?: string | null;
+    satCountryCode?: string | null;
+    satStateCode?: string | null;
+    satMunicipalityCode?: string | null;
+    exteriorNumber?: string | null;
+  },
+): boolean {
+  if (!seed) return true;
+  return !(
+    sameText(live.locationName, seed.locationName) &&
+    sameCoord(live.latitude, seed.latitude) &&
+    sameCoord(live.longitude, seed.longitude) &&
+    sameText(live.street, seed.street) &&
+    sameText(live.postalCode, seed.postalCode) &&
+    sameText(live.satCountryCode, seed.satCountryCode) &&
+    sameText(live.satStateCode, seed.satStateCode) &&
+    sameText(live.satMunicipalityCode, seed.satMunicipalityCode) &&
+    sameText(live.exteriorNumber, seed.exteriorNumber)
+  );
+}
+
 /** Preview de distancia del candidato (nunca total persistido stale). */
 function consequenceDistanceCopy(args: {
   category: RouteStopCategory;
@@ -292,8 +334,34 @@ export function TripStopSearchConfirmSheet({
       locationName: string;
       latitude: number | null;
       longitude: number | null;
+      street?: string | null;
+      postalCode?: string | null;
+      satCountryCode?: string | null;
+      satStateCode?: string | null;
+      satMunicipalityCode?: string | null;
+      exteriorNumber?: string | null;
+      isDirty?: boolean;
     }): ReactNode => {
       if (step !== "confirm") return null;
+      const onlyContactChanged =
+        mode === "edit" &&
+        Boolean(live.isDirty) &&
+        !routeFieldsChanged(confirmSeed, live);
+      if (onlyContactChanged) {
+        return (
+          <div
+            className="w-full rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground"
+            data-testid="trip-stop-confirm-consequences"
+          >
+            <p className="mb-1.5 font-medium text-foreground">
+              {copy.panel.consequencesTitleSave}
+            </p>
+            <ul className="list-disc space-y-1 pl-4">
+              <li>{copy.panel.routeUnchanged}</li>
+            </ul>
+          </div>
+        );
+      }
       const draftLabel =
         live.locationName?.trim() ||
         confirmSeed?.locationName?.trim() ||
@@ -328,22 +396,18 @@ export function TripStopSearchConfirmSheet({
             <li>{km}</li>
             <li>{copy.panel.consequenceCartaPorte}</li>
           </ul>
-          <p className="mt-2 text-muted-foreground">
-            {copy.hint.routeSavedVsCartaPorte}
-          </p>
         </div>
       );
     },
     [
+      mode,
       step,
       consequenceFromLabel,
       consequenceToLabel,
       consequenceNeighborLatitude,
       consequenceNeighborLongitude,
       resolvedCategory,
-      confirmSeed?.locationName,
-      confirmSeed?.latitude,
-      confirmSeed?.longitude,
+      confirmSeed,
     ],
   );
 
@@ -383,9 +447,11 @@ export function TripStopSearchConfirmSheet({
           ) : null}
           <SheetTitle className="pr-8">{title}</SheetTitle>
           <SheetDescription>{panelDescription}</SheetDescription>
-          <div className="pt-3">
-            <Stepper step={step} />
-          </div>
+          {step === "search" ? (
+            <div className="pt-3">
+              <Stepper step={step} />
+            </div>
+          ) : null}
         </SheetHeader>
 
         {step === "search" ? (
@@ -424,20 +490,7 @@ export function TripStopSearchConfirmSheet({
             </SheetFooter>
           </>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 py-4">
-            <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
-              <p className="text-xs text-muted-foreground">
-                {copy.hint.routeSavedVsCartaPorte}
-              </p>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setStep("search")}
-              >
-                {copy.action.changeLocation}
-              </Button>
-            </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <StopFormSheet
               {...stopFormProps}
               key={`stop-form-session-${formSessionKey}`}
@@ -449,6 +502,8 @@ export function TripStopSearchConfirmSheet({
               heading={title}
               description={panelDescription}
               variant="inline"
+              anatomy="flat"
+              onChangeLocation={() => setStep("search")}
               selectionConfirm="immediate"
               primaryActionLabel={primaryActionForCategory(resolvedCategory)}
               consequences={renderConsequences}

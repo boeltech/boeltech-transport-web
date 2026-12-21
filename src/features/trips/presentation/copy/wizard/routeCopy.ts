@@ -189,6 +189,30 @@ export const routeCopy = {
         "Faltan RFC o razón social de esta parada. Ábrelos para completarlos.",
       counterpartyNeedsOperation:
         "Elige arriba si aquí se carga, se entrega o ambas.",
+      locationNameVisible:
+        "Así se verá en la ruta, en Seguimiento y en la app del conductor.",
+    },
+    flat: {
+      optionalGroup: "Opcional · se pide al timbrar o iniciar",
+      foldWhoReceives: "Quién recibe aquí (Carta Porte)",
+      foldWhoDelivers: "Quién entrega aquí (Carta Porte)",
+      foldWhoBoth: "Quién entrega y quién recibe (Carta Porte)",
+      foldWhoPending: "Quién entrega o recibe (Carta Porte)",
+      foldContact: "Contacto y horario",
+      foldNotes: "Notas e instrucciones",
+      summaryEmpty: "Sin capturar",
+      missingAtStamp: "Falta al timbrar",
+      footerReady: "Lista",
+      footerMissing: (count: number) =>
+        count === 1 ? "Falta 1 dato" : `Faltan ${count} datos`,
+      footerSee: "Ver",
+      fromClient: "Del cliente",
+      arrivalSummary: (when: string) => `llegada ${when}`,
+      partyFoldHint:
+        "Va en la Carta Porte. Opcional al armar la ruta; se pide al timbrar o iniciar.",
+      saveFailedTitle: "No se pudo guardar la parada",
+      saveFailedBody:
+        "Revisa tu conexión e intenta de nuevo. Lo que capturaste sigue aquí.",
     },
     alert: {
       missingGeolocationTitle: "Falta ubicar esta dirección en el mapa",

@@ -23,6 +23,7 @@ export interface StopFormSheetCategorySectionProps {
   displayStop: StopFormData;
   getAvailableOperations: () => StopOperationOption[];
   onOperationToggle: (operation: TripStopFormValues["stopType"][number]) => void;
+  anatomy?: "cards" | "flat";
 }
 
 /**
@@ -33,17 +34,14 @@ export function StopFormSheetCategorySection({
   displayStop,
   getAvailableOperations,
   onOperationToggle,
+  anatomy = "cards",
 }: StopFormSheetCategorySectionProps) {
   if (displayStop.stopCategory !== "waypoint") {
     return null;
   }
 
-  return (
-    <FormSectionCard
-      title={copy.waypointQuestion}
-      icon={<MapPin className="h-4 w-4" />}
-      contentClassName="space-y-4"
-    >
+  const operations = (
+    <>
       <div className="grid grid-cols-2 gap-3" role="group" aria-label={copy.waypointQuestion}>
         {getAvailableOperations().map((option) => {
           const OpIcon = option.icon;
@@ -76,6 +74,25 @@ export function StopFormSheetCategorySection({
         })}
       </div>
       <Label className="sr-only">{copy.waypointQuestion}</Label>
+    </>
+  );
+
+  if (anatomy === "flat") {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm font-medium text-foreground">{copy.waypointQuestion}</p>
+        {operations}
+      </div>
+    );
+  }
+
+  return (
+    <FormSectionCard
+      title={copy.waypointQuestion}
+      icon={<MapPin className="h-4 w-4" />}
+      contentClassName="space-y-4"
+    >
+      {operations}
     </FormSectionCard>
   );
 }

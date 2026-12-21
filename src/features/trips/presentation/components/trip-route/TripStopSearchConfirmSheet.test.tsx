@@ -19,6 +19,8 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
     selectionConfirm,
     hideChromeHeader,
     variant,
+    anatomy,
+    onChangeLocation,
     initialData,
   }: {
     open: boolean;
@@ -34,6 +36,8 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
     selectionConfirm?: string;
     hideChromeHeader?: boolean;
     variant?: string;
+    anatomy?: string;
+    onChangeLocation?: () => void;
     initialData?: {
       locationName?: string;
       latitude?: number | null;
@@ -55,9 +59,15 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
         data-selection-confirm={selectionConfirm}
         data-hide-header={hideChromeHeader ? "true" : "false"}
         data-variant={variant ?? "sheet"}
+        data-anatomy={anatomy ?? "cards"}
       >
         <span>{heading}</span>
         <span>{primaryActionLabel}</span>
+        {onChangeLocation ? (
+          <button type="button" onClick={onChangeLocation}>
+            {copy.action.changeLocation}
+          </button>
+        ) : null}
         {box}
       </div>
     );
@@ -128,9 +138,7 @@ describe("TripStopSearchConfirmSheet F9c", () => {
     expect(screen.getByTestId("trip-stop-panel-context")).toHaveTextContent(
       "TR-001 · parada 2 de 2 · Entrega",
     );
-    expect(screen.getByTestId("trip-stop-panel-stepper")).toHaveTextContent(
-      copy.panel.stepSearch,
-    );
+    expect(screen.queryByTestId("trip-stop-panel-stepper")).not.toBeInTheDocument();
     expect(screen.getByTestId("stop-form-inner")).toHaveAttribute(
       "data-selection-confirm",
       "immediate",

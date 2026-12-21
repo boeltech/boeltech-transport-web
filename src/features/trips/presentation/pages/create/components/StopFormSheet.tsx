@@ -25,7 +25,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { isGenericRfc } from "@boeltech/cfdi-domain";
+import { isGenericRfc, isCartaPorteListBadgeReady } from "@boeltech/cfdi-domain";
 import { useForm, useFormState, useWatch, Controller } from "react-hook-form";
 import {
   Sheet,
@@ -67,7 +67,20 @@ import {
 } from "@shared/ui/form";
 import { FormSectionCard } from "@shared/ui/form-section-card";
 import { DetailAlertCard } from "@shared/ui/data-display/DetailAlertCard";
-import { StopFormSheetCategorySection, StopFormSheetAddressOriginSection } from "./stop-form";
+import {
+  StopFormSheetCategorySection,
+  StopFormSheetAddressOriginSection,
+  StopFormPlaceCard,
+} from "./stop-form";
+import {
+  contactFoldSummary,
+  counterpartyFoldSummary,
+  counterpartyMissingAtStamp,
+  notesFoldSummary,
+} from "./stop-form/stopFormFlatSummaries";
+import { OptionalFolds } from "@shared/ui/optional-folds";
+import { Badge } from "@shared/ui/badge";
+import { LOCATION_FIELD_COPY } from "@shared/ui/location";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import {
   Collapsible,
@@ -223,9 +236,23 @@ export interface StopFormSheetProps {
         locationName: string;
         latitude: number | null;
         longitude: number | null;
+        street?: string | null;
+        postalCode?: string | null;
+        satCountryCode?: string | null;
+        satStateCode?: string | null;
+        satMunicipalityCode?: string | null;
+        exteriorNumber?: string | null;
+        isDirty?: boolean;
       }) => ReactNode);
   /** Si true, el padre ya pintó título/stepper (panel único). */
   hideChromeHeader?: boolean;
+  /**
+   * `cards` (default) = wizard / variant sheet.
+   * `flat` = anatomía de ubicaciones en el tab Ruta.
+   */
+  anatomy?: "cards" | "flat";
+  /** Tab Ruta Confirmar: «Cambiar» de la tarjeta vuelve a Buscar. */
+  onChangeLocation?: () => void;
 }
 
 function stopUbicacionRfcDescription(rfc: string | null | undefined) {
@@ -317,7 +344,10 @@ export function StopFormSheet({
   primaryActionLabel,
   consequences = null,
   hideChromeHeader = false,
+  anatomy = "cards",
+  onChangeLocation,
 }: StopFormSheetProps) {
+  const isFlat = anatomy === "flat";
   const [attemptedSubmitValidation, setAttemptedSubmitValidation] = useState(false);
   const validationAlertRef = useRef<HTMLDivElement | null>(null);
   const [useAddressFiscalData, setUseAddressFiscalData] = useState(true);
@@ -357,7 +387,9 @@ export function StopFormSheet({
 
   const { control, reset, setValue, getValues, handleSubmit, setError, clearErrors, trigger } =
     form;
-  const { errors, isSubmitting } = useFormState({ control });
+  const { errors, isSubmitting, isDirty } = useFormState({ control });
+  const [flatOpenFold, setFlatOpenFold] = useState<string | null>(null);
+  const flatBodyRef = useRef<HTMLDivElement | null>(null);
   const fiscalRequired = !keepBillingCollapsed;
   const saveDisabled = isPending || isSubmitting;
 
@@ -1062,12 +1094,25 @@ export function StopFormSheet({
       requestAnimationFrame(() => {
         validationAlertRef.current?.scrollIntoView({
           behavior: "smooth",
-          block: "nearest",
+          block: isFlat ? "start" : "nearest",
         });
+        if (!isFlat) return;
+        const firstInvalid = flatBodyRef.current?.querySelector<HTMLElement>(
+          "[aria-invalid='true'], [data-invalid='true']",
+        );
+        firstInvalid?.focus({ preventScroll: true });
       });
     });
     return () => cancelAnimationFrame(id);
-  }, [validationActive, inlineSatError]);
+  }, [validationActive, inlineSatError, isFlat]);
+
+  useEffect(() => {
+    if (!open || !isFlat) return;
+    const id = requestAnimationFrame(() => {
+      document.getElementById("stop-locationName")?.focus();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [open, isFlat, initialData?.id]);
 
   const showWaypointArrivalWarning =
     displayStop.stopCategory === "waypoint" && !displayStop.estimatedArrival;
@@ -1333,6 +1378,7 @@ export function StopFormSheet({
             displayStop={displayStop}
             getAvailableOperations={getAvailableOperations}
             onOperationToggle={handleOperationToggle}
+            anatomy={anatomy}
           />
 
           <p className="text-sm font-semibold text-foreground">
@@ -1351,6 +1397,7 @@ export function StopFormSheet({
                 : clientId || null
             }
             selectionConfirm={selectionConfirm}
+            anatomy={anatomy}
           />
 
           {isBranchOriginPrefill ? (
@@ -1817,6 +1864,761 @@ export function StopFormSheet({
     </>
   );
 
+  const cartaPorteReady = isCartaPorteListBadgeReady({
+    sat_country_code: displayStop.satCountryCode,
+    sat_state_code: displayStop.satStateCode,
+    sat_municipality_code: displayStop.satMunicipalityCode,
+    postal_code: displayStop.postalCode,
+  });
+  const fromClientAddress =
+    prefillCatalogRef?.ownerType === "client" ||
+    Boolean(displayStop.clientAddressId);
+  const fiscalMissingAtStamp = counterpartyMissingAtStamp({
+    rfc: displayStop.rfcRemitenteDestinatario,
+    name: displayStop.nombreRemitenteDestinatario,
+    deliveryRfc: displayStop.deliveryRfcRemitenteDestinatario,
+    deliveryName: displayStop.deliveryNombreRemitenteDestinatario,
+    waypointPickup: waypointHasPickup,
+    waypointDelivery: waypointHasDelivery,
+  });
+  const flatFoldTitle =
+    fiscalUiContext === "destination" ||
+    fiscalUiContext === "waypoint_delivery_only"
+      ? stopForm.flat.foldWhoReceives
+      : fiscalUiContext === "waypoint_pickup_and_delivery"
+        ? stopForm.flat.foldWhoBoth
+        : fiscalUiContext === "waypoint_pending_operation"
+          ? stopForm.flat.foldWhoPending
+          : stopForm.flat.foldWhoDelivers;
+
+  const handleFlatSeeMissing = () => {
+    const missing = getMissingRequiredFields();
+    const first = missing[0];
+    if (first === stopForm.validation.estimatedArrival) {
+      setFlatOpenFold("contact");
+      requestAnimationFrame(() => {
+        document
+          .getElementById("stop-estimatedArrival")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      return;
+    }
+    if (fiscalMissingAtStamp && missing.length === 0) {
+      setFlatOpenFold("party");
+      return;
+    }
+    const fieldName = first ? missingLabelToFieldName(first) : null;
+    const fieldId =
+      fieldName === "locationName"
+        ? "stop-locationName"
+        : fieldName === "postalCode"
+          ? "-postal-code"
+          : fieldName === "latitude"
+            ? "geographic-confirmation"
+            : fieldName
+              ? `stop-${fieldName}`
+              : null;
+    const target =
+      fieldId === "-postal-code"
+        ? flatBodyRef.current?.querySelector<HTMLElement>("[id$='-postal-code']")
+        : fieldId
+          ? document.getElementById(fieldId)
+          : null;
+    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (target && "focus" in target) {
+      (target as HTMLElement).focus({ preventScroll: true });
+    }
+  };
+
+  const locationNameField = (
+    <Controller
+      name="locationName"
+      control={control}
+      render={({ field, fieldState }) => {
+        const fieldId = "stop-locationName";
+        const errorMessage = fieldState.error?.message;
+        return (
+          <FormFieldShell
+            fieldId={fieldId}
+            label={stopForm.label.locationName}
+            required
+            errorMessage={errorMessage}
+          >
+            <Input
+              id={fieldId}
+              placeholder={stopForm.placeholder.locationName}
+              error={Boolean(fieldState.error)}
+              {...field}
+              value={field.value ?? ""}
+              {...getFieldErrorAriaProps(fieldId, errorMessage)}
+            />
+          </FormFieldShell>
+        );
+      }}
+    />
+  );
+
+  const formBodyFlat = (
+    <div ref={flatBodyRef} className="space-y-4">
+      {submissionError ? (
+        <Alert variant="destructive" className="w-full">
+          <AlertTitle>{stopForm.toast.saveErrorTitle}</AlertTitle>
+          <AlertDescription className="select-text whitespace-pre-wrap break-words">
+            {submissionError}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {validationActive || inlineSatError ? (
+        <div ref={validationAlertRef} className="w-full">
+          <FormValidationSummary
+            className="mb-0"
+            title={
+              validationActive
+                ? stopForm.validation.missingRequiredTitle
+                : stopForm.validation.reviewAddressTitle
+            }
+            messages={
+              validationActive
+                ? missingRequiredFields
+                : inlineSatError
+                  ? [inlineSatError]
+                  : []
+            }
+          />
+        </div>
+      ) : null}
+
+      {onChangeLocation ? (
+        <StopFormPlaceCard
+          stop={displayStop}
+          fromClient={fromClientAddress}
+          onChangeLocation={onChangeLocation}
+        />
+      ) : null}
+
+      <StopFormSheetCategorySection
+        displayStop={displayStop}
+        getAvailableOperations={getAvailableOperations}
+        onOperationToggle={handleOperationToggle}
+        anatomy="flat"
+      />
+
+      {isBranchOriginPrefill ? (
+        <DetailAlertCard
+          severity="info"
+          icon={<Building2 className="h-4 w-4" />}
+          title={stopForm.alert.branchCrossDockTitle}
+          items={[{ text: stopForm.alert.branchCrossDockBody }]}
+        />
+      ) : null}
+      {showBranchOriginMismatch ? (
+        <DetailAlertCard
+          severity="warning"
+          icon={<AlertCircle className="h-4 w-4" />}
+          title={stopForm.alert.branchOriginMismatchTitle}
+          items={[{ text: stopForm.alert.branchOriginMismatch }]}
+        />
+      ) : null}
+      {showMissingGeolocationNotice ? (
+        <Alert variant="warning">
+          <AlertTitle>{stopForm.alert.missingGeolocationTitle}</AlertTitle>
+          <AlertDescription>
+            {stopForm.alert.missingGeolocationBody}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      <div className="space-y-1.5">
+        {locationNameField}
+        <p className="text-xs text-muted-foreground">
+          {stopForm.hint.locationNameVisible}
+        </p>
+      </div>
+
+      <div className="space-y-3 border-t border-border pt-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-medium text-foreground">
+            {stopForm.section.domicile}
+          </p>
+          <Badge
+            variant={cartaPorteReady ? "success" : "warning"}
+            tone="soft"
+            className="font-normal"
+          >
+            {cartaPorteReady
+              ? LOCATION_FIELD_COPY.cartaPorteReady
+              : LOCATION_FIELD_COPY.cartaPorteNotReady}
+          </Badge>
+        </div>
+        <AddressInput<StopDialogFormValues>
+          variant={addressInputVariant}
+          formContext="tripStop"
+          control={control}
+          setValue={setValue}
+          namePrefix=""
+          layout="two-column"
+          embedded
+          showLatLng={false}
+          hideInformativeAlerts={hasAddressPrefill}
+        />
+      </div>
+
+      <div
+        id="geographic-confirmation"
+        className="space-y-3 border-t border-border pt-4"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-medium text-foreground">
+            <AddressGeocodingSectionTitle required />
+          </p>
+          <Badge
+            variant={
+              displayStop.latitude != null && displayStop.longitude != null
+                ? "success"
+                : "neutral"
+            }
+            tone="soft"
+            className="font-normal"
+          >
+            {displayStop.latitude != null && displayStop.longitude != null
+              ? "En el mapa"
+              : LOCATION_FIELD_COPY.noCoordinates}
+          </Badge>
+        </div>
+        <AddressGeocodingSectionContent
+          required
+          geolocationRequired
+          density="compact"
+          confirmationMode
+          hideStatusBadge
+          hintPlacement="below"
+          address={{
+            locationName: displayStop.locationName,
+            street: displayStop.street,
+            exteriorNumber: displayStop.exteriorNumber,
+            interiorNumber: displayStop.interiorNumber,
+            postalCode: displayStop.postalCode,
+            satMunicipalityCode: displayStop.satMunicipalityCode,
+            satStateCode: displayStop.satStateCode,
+            satCountryCode: displayStop.satCountryCode,
+          }}
+          latitude={displayStop.latitude}
+          longitude={displayStop.longitude}
+          latitudeError={
+            validationActive &&
+            (displayStop.latitude == null || displayStop.longitude == null)
+              ? stopForm.validation.fieldRequired(stopForm.validation.geolocation)
+              : undefined
+          }
+          onCoordinatesChange={(coords) => {
+            void setFormCoordinates(setValue, trigger, coords);
+          }}
+          panelMode={geolocationPanelMode}
+        />
+      </div>
+
+      {showSaveToClientCheckbox ? (
+        <div className="space-y-1">
+          <label
+            htmlFor="stop-save-to-client"
+            className="flex cursor-pointer items-start gap-2 text-sm"
+          >
+            <Checkbox
+              id="stop-save-to-client"
+              className="mt-0.5"
+              checked={saveNewAddressToClient}
+              disabled={!canCreateClientAddress || isPersistingClientAddress}
+              onCheckedChange={(checked) =>
+                setSaveNewAddressToClient(checked === true)
+              }
+            />
+            <span>{stopForm.saveToClient.label}</span>
+          </label>
+          {!canCreateClientAddress ? (
+            <p className="pl-6 text-xs text-muted-foreground">
+              {stopForm.saveToClient.disabledHint}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="border-t border-border pt-4">
+        <OptionalFolds
+          variant="card"
+          groupLabel={stopForm.flat.optionalGroup}
+          openId={flatOpenFold}
+          onOpenChange={setFlatOpenFold}
+          folds={[
+            {
+              id: "party",
+              title: flatFoldTitle,
+              summary: counterpartyFoldSummary({
+                name: displayStop.nombreRemitenteDestinatario,
+                rfc: displayStop.rfcRemitenteDestinatario,
+                deliveryName:
+                  waypointHasPickup && waypointHasDelivery
+                    ? displayStop.deliveryNombreRemitenteDestinatario
+                    : null,
+                deliveryRfc:
+                  waypointHasPickup && waypointHasDelivery
+                    ? displayStop.deliveryRfcRemitenteDestinatario
+                    : null,
+              }),
+              tag: fiscalMissingAtStamp ? (
+                <Badge variant="warning" tone="soft" className="font-normal">
+                  {stopForm.flat.missingAtStamp}
+                </Badge>
+              ) : null,
+              content: (
+                <div className="space-y-4">
+                  <p className="text-xs text-muted-foreground">
+                    {primaryFiscalCopy.sectionHint ||
+                      stopForm.flat.partyFoldHint}
+                  </p>
+                  {(showPublicGeneralWarningPrimary ||
+                    showPublicGeneralWarningDelivery) && (
+                    <p className="flex items-start gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>{publicGeneralRfcNotice()}</span>
+                    </p>
+                  )}
+                  {hasAddressPrefill ? (
+                    <div className="flex items-center justify-between gap-3">
+                      <Label
+                        htmlFor="useAddressFiscalData"
+                        className="cursor-pointer text-sm"
+                      >
+                        {stopForm.label.useAddressFiscalData}
+                      </Label>
+                      <Switch
+                        id="useAddressFiscalData"
+                        checked={useAddressFiscalData}
+                        onCheckedChange={setUseAddressFiscalData}
+                      />
+                    </div>
+                  ) : null}
+                  {displayStop.stopCategory !== "waypoint" ? (
+                    <>
+                      <PartnerSnapshotPicker
+                        disabled={isFiscalDataLocked}
+                        variant={
+                          displayStop.stopCategory === "destination"
+                            ? "destinatario"
+                            : "remitente"
+                        }
+                        triggerLabel={
+                          displayStop.stopCategory === "destination"
+                            ? stopForm.label.searchWhoReceives
+                            : stopForm.label.searchWhoDelivers
+                        }
+                        onPartnerApplied={(p) => {
+                          setValue("remitentePartnerId", p.id, {
+                            shouldDirty: true,
+                            shouldValidate: true,
+                          });
+                          setValue("rfcRemitenteDestinatario", p.taxId, {
+                            shouldDirty: true,
+                            shouldValidate: true,
+                          });
+                          setValue("nombreRemitenteDestinatario", p.legalName, {
+                            shouldDirty: true,
+                            shouldValidate: true,
+                          });
+                        }}
+                      />
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <RHFTextField
+                          control={control}
+                          name="nombreRemitenteDestinatario"
+                          fieldId="stop-nombreRemitenteDestinatario"
+                          label={stopForm.label.legalName}
+                          required={fiscalRequired}
+                          placeholder={primaryFiscalCopy.nombrePlaceholder}
+                          disabled={isFiscalDataLocked}
+                        />
+                        <Controller
+                          name="rfcRemitenteDestinatario"
+                          control={control}
+                          render={({ field, fieldState }) => {
+                            const fieldId = "stop-rfcRemitenteDestinatario";
+                            const errorMessage = fieldState.error?.message;
+                            return (
+                              <FormFieldShell
+                                fieldId={fieldId}
+                                label={primaryFiscalCopy.rfcLabel}
+                                required={fiscalRequired}
+                                errorMessage={errorMessage}
+                                description={stopUbicacionRfcDescription(
+                                  field.value,
+                                )}
+                              >
+                                <Input
+                                  id={fieldId}
+                                  placeholder={primaryFiscalCopy.rfcPlaceholder}
+                                  className="uppercase font-mono"
+                                  maxLength={13}
+                                  disabled={isFiscalDataLocked}
+                                  {...field}
+                                  value={field.value ?? ""}
+                                  onChange={(e) =>
+                                    field.onChange(e.target.value.toUpperCase())
+                                  }
+                                  error={Boolean(fieldState.error)}
+                                  {...getFieldErrorAriaProps(
+                                    fieldId,
+                                    errorMessage,
+                                  )}
+                                />
+                              </FormFieldShell>
+                            );
+                          }}
+                        />
+                      </div>
+                    </>
+                  ) : !waypointHasPickup && !waypointHasDelivery ? (
+                    <p className="text-xs text-muted-foreground">
+                      {stopForm.hint.counterpartyNeedsOperation}
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      {waypointHasPickup ? (
+                        <PartnerSnapshotPicker
+                          disabled={isFiscalDataLocked}
+                          variant="remitente"
+                          triggerLabel={stopForm.label.searchWhoDelivers}
+                          onPartnerApplied={(p) => {
+                            setValue("remitentePartnerId", p.id, {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            });
+                            setValue("rfcRemitenteDestinatario", p.taxId, {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            });
+                            setValue("nombreRemitenteDestinatario", p.legalName, {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            });
+                          }}
+                        />
+                      ) : null}
+                      {waypointHasDelivery ? (
+                        <PartnerSnapshotPicker
+                          disabled={
+                            waypointHasPickup ? false : isFiscalDataLocked
+                          }
+                          variant="destinatario"
+                          triggerLabel={stopForm.label.searchWhoReceives}
+                          onPartnerApplied={(p) => {
+                            if (waypointHasPickup) {
+                              setValue("destinatarioPartnerId", p.id, {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                              });
+                              setValue(
+                                "deliveryRfcRemitenteDestinatario",
+                                p.taxId,
+                                { shouldDirty: true, shouldValidate: true },
+                              );
+                              setValue(
+                                "deliveryNombreRemitenteDestinatario",
+                                p.legalName,
+                                { shouldDirty: true, shouldValidate: true },
+                              );
+                            } else {
+                              setValue("remitentePartnerId", p.id, {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                              });
+                              setValue("rfcRemitenteDestinatario", p.taxId, {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                              });
+                              setValue(
+                                "nombreRemitenteDestinatario",
+                                p.legalName,
+                                { shouldDirty: true, shouldValidate: true },
+                              );
+                            }
+                          }}
+                        />
+                      ) : null}
+                      {waypointHasPickup ? (
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <RHFTextField
+                            control={control}
+                            name="nombreRemitenteDestinatario"
+                            fieldId="stop-nombreRemitenteDestinatario"
+                            label={stopForm.label.legalName}
+                            required={fiscalRequired}
+                            placeholder={primaryFiscalCopy.nombrePlaceholder}
+                            disabled={isFiscalDataLocked}
+                          />
+                          <Controller
+                            name="rfcRemitenteDestinatario"
+                            control={control}
+                            render={({ field, fieldState }) => {
+                              const fieldId = "stop-rfcRemitenteDestinatario";
+                              const errorMessage = fieldState.error?.message;
+                              return (
+                                <FormFieldShell
+                                  fieldId={fieldId}
+                                  label={primaryFiscalCopy.rfcLabel}
+                                  required={fiscalRequired}
+                                  errorMessage={errorMessage}
+                                  description={stopUbicacionRfcDescription(
+                                    field.value,
+                                  )}
+                                >
+                                  <Input
+                                    id={fieldId}
+                                    placeholder={primaryFiscalCopy.rfcPlaceholder}
+                                    className="uppercase font-mono"
+                                    maxLength={13}
+                                    disabled={isFiscalDataLocked}
+                                    {...field}
+                                    value={field.value ?? ""}
+                                    onChange={(e) =>
+                                      field.onChange(e.target.value.toUpperCase())
+                                    }
+                                    error={Boolean(fieldState.error)}
+                                    {...getFieldErrorAriaProps(
+                                      fieldId,
+                                      errorMessage,
+                                    )}
+                                  />
+                                </FormFieldShell>
+                              );
+                            }}
+                          />
+                        </div>
+                      ) : null}
+                      {waypointHasDelivery ? (
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <RHFTextField
+                            control={control}
+                            name={
+                              waypointHasPickup
+                                ? "deliveryNombreRemitenteDestinatario"
+                                : "nombreRemitenteDestinatario"
+                            }
+                            fieldId={
+                              waypointHasPickup
+                                ? "stop-deliveryNombreRemitenteDestinatario"
+                                : "stop-nombreRemitenteDestinatario"
+                            }
+                            label={
+                              waypointHasPickup
+                                ? stopForm.label.legalNameDelivery
+                                : stopForm.label.legalName
+                            }
+                            required={fiscalRequired}
+                            disabled={
+                              waypointHasPickup ? false : isFiscalDataLocked
+                            }
+                          />
+                          <Controller
+                            name={
+                              waypointHasPickup
+                                ? "deliveryRfcRemitenteDestinatario"
+                                : "rfcRemitenteDestinatario"
+                            }
+                            control={control}
+                            render={({ field, fieldState }) => {
+                              const rfcFieldId = waypointHasPickup
+                                ? "stop-deliveryRfcRemitenteDestinatario"
+                                : "stop-rfcRemitenteDestinatario";
+                              const errorMessage = fieldState.error?.message;
+                              return (
+                                <FormFieldShell
+                                  fieldId={rfcFieldId}
+                                  label={
+                                    waypointHasPickup
+                                      ? deliveryFiscalCopy.rfcLabel
+                                      : primaryFiscalCopy.rfcLabel
+                                  }
+                                  required={fiscalRequired}
+                                  errorMessage={errorMessage}
+                                  description={stopUbicacionRfcDescription(
+                                    field.value,
+                                  )}
+                                >
+                                  <Input
+                                    id={rfcFieldId}
+                                    className="uppercase font-mono"
+                                    maxLength={13}
+                                    disabled={
+                                      waypointHasPickup
+                                        ? false
+                                        : isFiscalDataLocked
+                                    }
+                                    {...field}
+                                    value={field.value ?? ""}
+                                    onChange={(e) =>
+                                      field.onChange(e.target.value.toUpperCase())
+                                    }
+                                    error={Boolean(fieldState.error)}
+                                    {...getFieldErrorAriaProps(
+                                      rfcFieldId,
+                                      errorMessage,
+                                    )}
+                                  />
+                                </FormFieldShell>
+                              );
+                            }}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              ),
+            },
+            {
+              id: "contact",
+              title: stopForm.flat.foldContact,
+              summary: contactFoldSummary({
+                contactName: displayStop.contactName,
+                contactPhone: displayStop.contactPhone,
+                estimatedArrival: displayStop.estimatedArrival,
+              }),
+              content: (
+                <div className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <RHFTextField
+                      control={control}
+                      name="contactName"
+                      fieldId="stop-contactName"
+                      label={stopForm.label.contactName}
+                      placeholder={stopForm.placeholder.contactName}
+                    />
+                    <RHFTextField
+                      control={control}
+                      name="contactPhone"
+                      fieldId="stop-contactPhone"
+                      label={stopForm.label.contactPhone}
+                      placeholder={stopForm.placeholder.contactPhone}
+                      className="font-mono tabular-nums"
+                    />
+                  </div>
+                  {displayStop.stopCategory !== "origin" ? (
+                    <Controller
+                      name="estimatedArrival"
+                      control={control}
+                      render={({ field, fieldState }) => {
+                        const fieldId = "stop-estimatedArrival";
+                        const errorMessage = fieldState.error?.message;
+                        const isDestination =
+                          displayStop.stopCategory === "destination";
+                        return (
+                          <FormFieldShell
+                            fieldId={fieldId}
+                            label={
+                              isDestination
+                                ? stopForm.label.estimatedArrivalDestination
+                                : stopForm.label.estimatedArrivalWaypoint
+                            }
+                            required={isDestination}
+                            errorMessage={errorMessage}
+                          >
+                            <DateTimeField
+                              id={fieldId}
+                              value={
+                                field.value ? field.value.slice(0, 16) : ""
+                              }
+                              onChange={(next) =>
+                                field.onChange(next ? `${next}:00` : undefined)
+                              }
+                              onBlur={field.onBlur}
+                              name={field.name}
+                              error={Boolean(fieldState.error)}
+                              defaultTimeOnDateSelect={
+                                TRIP_SCHEDULE_DEFAULT_TIME
+                              }
+                              {...getFieldErrorAriaProps(fieldId, errorMessage)}
+                            />
+                          </FormFieldShell>
+                        );
+                      }}
+                    />
+                  ) : null}
+                </div>
+              ),
+            },
+            {
+              id: "notes",
+              title: stopForm.flat.foldNotes,
+              summary: notesFoldSummary(displayStop.notes),
+              content: (
+                <RHFTextareaField
+                  control={control}
+                  name="notes"
+                  fieldId="stop-notes"
+                  label={stopForm.label.notes}
+                  placeholder={stopForm.placeholder.notes}
+                  rows={3}
+                />
+              ),
+            },
+          ]}
+        />
+      </div>
+
+      {typeof consequences === "function"
+        ? consequences({
+            locationName: displayStop.locationName ?? "",
+            latitude: displayStop.latitude ?? null,
+            longitude: displayStop.longitude ?? null,
+            street: displayStop.street ?? null,
+            postalCode: displayStop.postalCode ?? null,
+            satCountryCode: displayStop.satCountryCode ?? null,
+            satStateCode: displayStop.satStateCode ?? null,
+            satMunicipalityCode: displayStop.satMunicipalityCode ?? null,
+            exteriorNumber: displayStop.exteriorNumber ?? null,
+            isDirty,
+          })
+        : consequences}
+    </div>
+  );
+
+  const formFooterFlat = (
+    <div className="flex w-full flex-row items-center gap-2">
+      <p className="mr-auto text-xs text-muted-foreground">
+        {missingRequiredFields.length === 0 ? (
+          stopForm.flat.footerReady
+        ) : (
+          <>
+            {stopForm.flat.footerMissing(missingRequiredFields.length)}
+            {" · "}
+            <button
+              type="button"
+              className="font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={handleFlatSeeMissing}
+            >
+              {stopForm.flat.footerSee}
+            </button>
+          </>
+        )}
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => closeDialog()}
+      >
+        {stopForm.action.cancel}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        disabled={saveDisabled || isPersistingClientAddress}
+        onClick={() => handlePrimaryFooterAction()}
+      >
+        {primaryActionLabel ?? stopForm.action.save}
+      </Button>
+    </div>
+  );
+
   const formFooter = (
     <>
           {submissionError ? (
@@ -1909,11 +2711,23 @@ export function StopFormSheet({
             ) : null}
           </header>
         )}
-        <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto">
-          {formBody}
+        <div
+          className={
+            isFlat
+              ? "min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-4"
+              : "min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto"
+          }
+        >
+          {isFlat ? formBodyFlat : formBody}
         </div>
-        <footer className="mt-4 flex shrink-0 flex-col gap-3 border-t pt-3">
-          {formFooter}
+        <footer
+          className={
+            isFlat
+              ? "flex shrink-0 flex-row items-center border-t bg-background px-6 py-4"
+              : "mt-4 flex shrink-0 flex-col gap-3 border-t pt-3"
+          }
+        >
+          {isFlat ? formFooterFlat : formFooter}
         </footer>
       </div>
     ) : (
@@ -1926,11 +2740,23 @@ export function StopFormSheet({
             <SheetTitle className="pr-8">{sheetTitle}</SheetTitle>
             <SheetDescription>{sheetDescription}</SheetDescription>
           </SheetHeader>
-          <div className="flex-1 space-y-4 overflow-y-auto px-6 py-6">
-            {formBody}
+          <div
+            className={
+              isFlat
+                ? "flex-1 overflow-y-auto px-6 py-4"
+                : "flex-1 space-y-4 overflow-y-auto px-6 py-6"
+            }
+          >
+            {isFlat ? formBodyFlat : formBody}
           </div>
-          <SheetFooter className="shrink-0 flex-col gap-3 border-t bg-background px-6 py-4 sm:flex-col">
-            {formFooter}
+          <SheetFooter
+            className={
+              isFlat
+                ? "shrink-0 flex-row items-center border-t bg-background px-6 py-4 sm:flex-row sm:space-x-0"
+                : "shrink-0 flex-col gap-3 border-t bg-background px-6 py-4 sm:flex-col"
+            }
+          >
+            {isFlat ? formFooterFlat : formFooter}
           </SheetFooter>
         </SheetContent>
       </Sheet>
