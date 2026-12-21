@@ -217,6 +217,7 @@ export const routeCopy = {
         "Revisa tu conexión e intenta de nuevo. Lo que capturaste sigue aquí.",
       retry: "Reintentar",
       reviewStop: "Revisa la parada",
+      stateMissing: "Estado",
       postalRequired: "Escribe el código postal.",
       mapRequired: "Ubica el punto en el mapa.",
     },

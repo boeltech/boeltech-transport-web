@@ -2095,7 +2095,9 @@ export function StopFormSheet({
                       ? stopForm.flat.postalRequired
                       : label === stopForm.validation.geolocation
                         ? stopForm.flat.mapRequired
-                        : label,
+                        : label === LOCATION_CAPTURE_LABELS.state
+                          ? stopForm.flat.stateMissing
+                          : label,
                   )
                 : inlineSatError
                   ? [inlineSatError]
