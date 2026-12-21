@@ -21,6 +21,7 @@ const base = (over: Partial<SaasCfdiArAddon> = {}): SaasCfdiArAddon => ({
   paymentMethodSat: "PPD",
   note: null,
   noInvoiceReason: null,
+  documents: [],
   ...over,
 });
 

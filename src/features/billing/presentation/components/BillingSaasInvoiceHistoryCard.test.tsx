@@ -198,10 +198,10 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     );
 
     expect(
-      screen.queryByText(billingCopy.saasInvoiceHistory.chargeFolioLabel, {
+      screen.getByText(billingCopy.saasInvoiceHistory.chargeFolioLabel, {
         exact: false,
       }),
-    ).not.toBeInTheDocument();
+    ).toBeInTheDocument();
     expect(screen.getByText("SAAS-2607-0001")).toBeInTheDocument();
     expect(screen.getByText(/Serie y folio/)).toBeInTheDocument();
     expect(screen.getByText("TLX 12")).toBeInTheDocument();
@@ -234,10 +234,14 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     );
 
     expect(
-      screen.getByRole("button", { name: billingCopy.saasInvoiceHistory.downloadPdf }),
+      screen.getByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Ingreso`,
+      }),
     ).toBeEnabled();
     expect(
-      screen.getByRole("button", { name: billingCopy.saasInvoiceHistory.downloadXml }),
+      screen.getByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadXml} · Ingreso`,
+      }),
     ).toBeEnabled();
     expect(
       screen.queryByText(billingCopy.saasInvoiceHistory.downloadAvailableSoon),
@@ -269,10 +273,14 @@ describe("BillingSaasInvoiceHistoryCard", () => {
       screen.getByText(billingCopy.saasInvoiceHistory.downloadAvailableSoon),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: billingCopy.saasInvoiceHistory.downloadPdf }),
+      screen.queryByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Ingreso`,
+      }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: billingCopy.saasInvoiceHistory.downloadXml }),
+      screen.queryByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadXml} · Ingreso`,
+      }),
     ).not.toBeInTheDocument();
   });
 
@@ -343,7 +351,9 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     expect(screen.queryByText(/Serie y folio/)).not.toBeInTheDocument();
     expect(screen.queryByText("TLX 9")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: billingCopy.saasInvoiceHistory.downloadPdf }),
+      screen.queryByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Ingreso`,
+      }),
     ).not.toBeInTheDocument();
   });
 
@@ -485,6 +495,88 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     expect(badge.className).toMatch(/info/);
     expect(badge.className).not.toMatch(/success/);
   });
+
+  it("F4: I+P+E labels and aria-label per comprobante; Folio de cobro", () => {
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            folio: "SAAS-2610-0007",
+            cfdi: {
+              statusView: "with_credit_note",
+              series: "TLX",
+              folio: 7,
+              hasPdf: true,
+              hasXml: true,
+              repCount: 1,
+              creditNote: true,
+              id: "cfdi-i",
+              uuid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+              documents: [
+                {
+                  id: "cfdi-i",
+                  kind: "I",
+                  series: "TLX",
+                  folio: 7,
+                  uuid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                  stampedAt: "2026-10-01T12:00:00.000Z",
+                  hasPdf: true,
+                  hasXml: true,
+                },
+                {
+                  id: "cfdi-p",
+                  kind: "P",
+                  series: "TLX",
+                  folio: 8,
+                  uuid: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff",
+                  stampedAt: "2026-10-05T12:00:00.000Z",
+                  hasPdf: true,
+                  hasXml: true,
+                },
+                {
+                  id: "cfdi-e",
+                  kind: "E",
+                  series: "TLX",
+                  folio: 9,
+                  uuid: "cccccccc-dddd-eeee-ffff-000000000000",
+                  stampedAt: "2026-10-06T12:00:00.000Z",
+                  hasPdf: true,
+                  hasXml: true,
+                },
+              ],
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByText(billingCopy.saasInvoiceHistory.chargeFolioLabel, {
+        exact: false,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("SAAS-2610-0007")).toBeInTheDocument();
+    expect(screen.getByText("Ingreso")).toBeInTheDocument();
+    expect(screen.getByText("Complemento de pago")).toBeInTheDocument();
+    expect(screen.getByText("Nota de crédito")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Ingreso`,
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadXml} · Complemento de pago`,
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Nota de crédito`,
+      }),
+    ).toBeEnabled();
+    expect(screen.getByTestId("saas-cfdi-document-downloads")).toBeInTheDocument();
+  });
 });
 
 const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
@@ -557,12 +649,12 @@ describe("BillingSaasInvoiceHistoryCard · 390", () => {
     expect(screen.getByTestId("billing-history-stacked")).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
-        name: billingCopy.saasInvoiceHistory.downloadPdf,
+        name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Ingreso`,
       }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
-        name: billingCopy.saasInvoiceHistory.downloadXml,
+        name: `${billingCopy.saasInvoiceHistory.downloadXml} · Ingreso`,
       }),
     ).toBeInTheDocument();
   });
@@ -706,7 +798,7 @@ describe("BillingSaasInvoiceHistoryCard · 390", () => {
     expect(screen.queryByRole("columnheader")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", {
-        name: billingCopy.saasInvoiceHistory.downloadPdf,
+        name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Ingreso`,
       }),
     ).toBeInTheDocument();
   });

@@ -276,6 +276,95 @@ describe("BillingArrearsCard", () => {
       /min-h-\[66px\]/,
     );
   });
+
+  it("F4: I+P+E downloads with Folio de cobro and aria-labels", () => {
+    render(
+      <BillingArrearsCard
+        canUpdate
+        data={{
+          ...ARREARS,
+          invoices: [
+            {
+              ...ARREARS.invoices[0],
+              folio: "SAAS-2607-0001",
+              cfdi: {
+                statusView: "credit_open",
+                series: "TLX",
+                folio: 1,
+                hasPdf: true,
+                hasXml: true,
+                repCount: 1,
+                creditNote: false,
+                id: "cfdi-i",
+                documents: [
+                  {
+                    id: "cfdi-i",
+                    kind: "I",
+                    series: "TLX",
+                    folio: 1,
+                    uuid: "u-i",
+                    stampedAt: "2026-08-01T16:00:00.000Z",
+                    hasPdf: true,
+                    hasXml: true,
+                  },
+                  {
+                    id: "cfdi-p",
+                    kind: "P",
+                    series: "TLX",
+                    folio: 2,
+                    uuid: "u-p",
+                    stampedAt: "2026-08-10T16:00:00.000Z",
+                    hasPdf: true,
+                    hasXml: true,
+                  },
+                  {
+                    id: "cfdi-e",
+                    kind: "E",
+                    series: "TLX",
+                    folio: 3,
+                    uuid: "u-e",
+                    stampedAt: "2026-08-12T16:00:00.000Z",
+                    hasPdf: true,
+                    hasXml: false,
+                  },
+                ],
+              },
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByText(billingCopy.saasInvoiceHistory.chargeFolioLabel, {
+        exact: false,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("SAAS-2607-0001")).toBeInTheDocument();
+    expect(screen.getByText("Ingreso")).toBeInTheDocument();
+    expect(screen.getByText("Complemento de pago")).toBeInTheDocument();
+    expect(screen.getByText("Nota de crédito")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Ingreso`,
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadXml} · Complemento de pago`,
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Nota de crédito`,
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadXml} · Nota de crédito`,
+      }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
