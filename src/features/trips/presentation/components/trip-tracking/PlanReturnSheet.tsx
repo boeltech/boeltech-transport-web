@@ -56,6 +56,7 @@ import {
   destinationFromCreateInput,
   destinationFromPickupStop,
   estimatePlanReturnImpact,
+  formatPlanReturnPreviewClock,
   hasMultiUnloadActiveCargoWithoutDelivery,
   listPendingDeliveriesForOtherCargos,
   mapPlanReturnTimingToDomain,
@@ -396,6 +397,24 @@ function PlanReturnSheetBody({
   const peso = cargoWeightLabel(targetCargo);
   const unit = vehicleLabel?.trim() || "la unidad";
 
+  const previewRows = (() => {
+    if (!impact) return [];
+    let previousDisplayAt: Date | null = null;
+    return impact.previewStops.map((stop) => {
+      const clock = stop.displayAt
+        ? formatPlanReturnPreviewClock(stop.displayAt, previousDisplayAt)
+        : null;
+      if (stop.displayAt) previousDisplayAt = stop.displayAt;
+      const timePrefix =
+        stop.displayKind === "actualArrival"
+          ? copy.routePreviewArrived
+          : stop.displayKind === "actualDeparture"
+            ? copy.routePreviewDeparted
+            : null;
+      return { stop, clock, timePrefix };
+    });
+  })();
+
   return (
     <>
       <div className={TRACKING_SHEET_BODY_CLASS}>
@@ -679,9 +698,14 @@ function PlanReturnSheetBody({
             </p>
 
             <div className="space-y-1.5">
-              <p className="text-sm font-semibold">{copy.routePreviewTitle}</p>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-sm font-semibold">{copy.routePreviewTitle}</p>
+                <p className="text-[10px] text-muted-foreground">
+                  {copy.routePreviewEstimatedLabel}
+                </p>
+              </div>
               <ol className="space-y-1">
-                {impact.previewStops.map((stop, index) => (
+                {previewRows.map(({ stop, clock, timePrefix }, index) => (
                   <li
                     key={stop.key}
                     ref={stop.isReturn ? returnPreviewRef : undefined}
@@ -717,9 +741,9 @@ function PlanReturnSheetBody({
                         </p>
                       ) : null}
                     </div>
-                    {stop.estimatedArrival ? (
+                    {clock ? (
                       <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
-                        {formatTime(stop.estimatedArrival.toISOString())}
+                        {timePrefix ? `${timePrefix} ${clock}` : clock}
                       </span>
                     ) : null}
                   </li>

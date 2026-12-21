@@ -616,6 +616,9 @@ export const trackingCopy = {
     impactStopsBefore: (n: number) => `antes ${n}`,
     impactEstimatedHint: "Estimado",
     routePreviewTitle: "Así queda la ruta",
+    routePreviewEstimatedLabel: "Llegada estimada",
+    routePreviewArrived: "Llegó",
+    routePreviewDeparted: "Salió",
     stopReturnLabel: "Retorno",
     stopReceives: (carga: string, cantidad: string) =>
       `Recibe de vuelta ${carga}${cantidad ? ` · ${cantidad}` : ""}`,

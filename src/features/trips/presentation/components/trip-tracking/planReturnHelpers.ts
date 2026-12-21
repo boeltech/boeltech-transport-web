@@ -11,6 +11,7 @@ import {
   type TripCargo,
   type TripStop,
 } from "@features/trips/domain";
+import { formatDayMonth, formatTime } from "@shared/utils/dateUtils";
 import { estimateRoadDistanceKm } from "@shared/utils/geoUtils";
 
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
@@ -64,12 +65,21 @@ export type PendingDeliveryContext = {
   readonly placeLabel: string;
 };
 
+export type PlanReturnPreviewTimeKind =
+  | "estimated"
+  | "actualArrival"
+  | "actualDeparture";
+
 export type PlanReturnRoutePreviewStop = {
   readonly key: string;
   readonly placeLabel: string;
   readonly isReturn: boolean;
   readonly isImmutable: boolean;
+  /** Hora de la cadena 50 km/h (algoritmo intacto). */
   readonly estimatedArrival: Date | null;
+  /** Hora a pintar en la fila: real de ESA parada, o la cadena. */
+  readonly displayAt: Date | null;
+  readonly displayKind: PlanReturnPreviewTimeKind | null;
   readonly statusLabel?: string;
 };
 
@@ -570,6 +580,50 @@ export function buildPlanReturnPendingStops(params: {
   return result;
 }
 
+const MEXICO_CITY_TIMEZONE = "America/Mexico_City";
+
+function resolvePreviewActualTime(
+  stop: TripStop,
+): { at: Date; kind: "actualArrival" | "actualDeparture" } | null {
+  if (stop.actualArrival) {
+    return { at: stop.actualArrival, kind: "actualArrival" };
+  }
+  if (stop.actualDeparture) {
+    return { at: stop.actualDeparture, kind: "actualDeparture" };
+  }
+  return null;
+}
+
+/** Día civil `YYYY-MM-DD` en `America/Mexico_City`. */
+export function mexicoCityCivilDay(at: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: MEXICO_CITY_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(at);
+}
+
+/**
+ * Reloj de fila en «Así queda la ruta».
+ * Mismo día CDMX que la fila anterior visible → solo hora.
+ * Cambia el día → fecha corta + hora. Primera fila con hora → solo reloj.
+ */
+export function formatPlanReturnPreviewClock(
+  at: Date,
+  previousAt: Date | null,
+): string {
+  const iso = at.toISOString();
+  const time = formatTime(iso);
+  if (
+    previousAt &&
+    mexicoCityCivilDay(at) !== mexicoCityCivilDay(previousAt)
+  ) {
+    return `${formatDayMonth(iso)} ${time}`;
+  }
+  return time;
+}
+
 function estimateArrivalChain(
   stops: CreateStopInput[],
   seedArrival: Date | null,
@@ -644,6 +698,11 @@ export function estimatePlanReturnImpact(params: {
           ? null
           : params.orderedStops[index < returnIndex ? index : index - 1];
       const isReturn = index === returnIndex;
+      const isImmutable = existing ? isTripStopImmutableMidTrip(existing) : false;
+      const chainAt = arrivals[index] ?? null;
+      const actual = isImmutable && existing
+        ? resolvePreviewActualTime(existing)
+        : null;
       return {
         key: isReturn ? `return-${index}` : (existing?.id ?? `stop-${index}`),
         placeLabel: isReturn
@@ -652,8 +711,10 @@ export function estimatePlanReturnImpact(params: {
             ? formatRouteStopPlaceLabel(existing)
             : (input.locationName ?? input.city ?? `Parada ${index + 1}`),
         isReturn,
-        isImmutable: existing ? isTripStopImmutableMidTrip(existing) : false,
-        estimatedArrival: arrivals[index] ?? null,
+        isImmutable,
+        estimatedArrival: chainAt,
+        displayAt: actual?.at ?? chainAt,
+        displayKind: actual?.kind ?? (chainAt ? "estimated" : null),
       };
     },
   );

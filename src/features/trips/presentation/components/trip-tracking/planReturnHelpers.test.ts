@@ -8,9 +8,13 @@ import {
   type TripStop,
 } from "@features/trips/domain";
 
+import { formatDayMonth, formatTime } from "@shared/utils/dateUtils";
+
 import {
   buildPlanReturnPendingStops,
   destinationFromPickupStop,
+  estimatePlanReturnImpact,
+  formatPlanReturnPreviewClock,
   hasMultiUnloadActiveCargoWithoutDelivery,
   listPendingDeliveriesForOtherCargos,
   resolveCargoPickupStop,
@@ -439,5 +443,93 @@ describe("planReturnHelpers", () => {
         hasPendingDeliveries: false,
       }),
     ).toBe("as_new_destination");
+  });
+
+  it("R1: misma jornada CDMX pinta solo el reloj", () => {
+    const morning = new Date("2026-12-20T16:00:00.000Z"); // 10:00 CDMX
+    const later = new Date("2026-12-20T17:00:00.000Z"); // 11:00 CDMX
+    expect(formatPlanReturnPreviewClock(later, morning)).toBe(
+      formatTime(later.toISOString()),
+    );
+    expect(formatPlanReturnPreviewClock(later, morning)).not.toContain(
+      formatDayMonth(later.toISOString()),
+    );
+  });
+
+  it("R1: cruce de medianoche CDMX pinta fecha corta + hora", () => {
+    const beforeMidnight = new Date("2026-12-21T03:55:00.000Z"); // 21:55 CDMX 20 dic
+    const afterMidnight = new Date("2026-12-21T16:07:00.000Z"); // 10:07 CDMX 21 dic
+    const clock = formatPlanReturnPreviewClock(afterMidnight, beforeMidnight);
+    expect(clock).toContain(formatDayMonth(afterMidnight.toISOString()));
+    expect(clock).toContain(formatTime(afterMidnight.toISOString()));
+  });
+
+  it("R1: fila inmutable con actual de ESA parada se etiqueta real", () => {
+    const originArrival = new Date("2026-12-20T14:00:00.000Z");
+    const originDeparture = new Date("2026-12-20T15:00:00.000Z");
+    const lastImmutableArrival = new Date("2026-12-20T17:00:00.000Z");
+    const originReal = makeStop({
+      id: "origin",
+      sequenceOrder: 1,
+      status: StopStatus.COMPLETED,
+      actualArrival: originArrival,
+      actualDeparture: originDeparture,
+      locationName: "CEDIS Monterrey",
+    });
+    const lastImmutable = makeStop({
+      id: "saltillo",
+      sequenceOrder: 2,
+      stopType: [StopType.WAYPOINT, StopType.DELIVERY],
+      status: StopStatus.IN_PROGRESS,
+      actualArrival: lastImmutableArrival,
+      locationName: "Bodega Saltillo",
+      city: "Saltillo",
+      latitude: 25.42,
+      longitude: -100.99,
+    });
+    const pending = makeStop({
+      id: "torreon",
+      sequenceOrder: 3,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      status: StopStatus.PENDING,
+      locationName: "CEDIS Torreón",
+      city: "Torreón",
+      latitude: 25.54,
+      longitude: -103.4,
+    });
+    const destination = destinationFromPickupStop(originReal);
+    const impact = estimatePlanReturnImpact({
+      orderedStops: [originReal, lastImmutable, pending],
+      returnDestination: destination,
+      timing: "at_end",
+      hasPendingDeliveries: false,
+      pendingDeliveries: [],
+    });
+
+    const originRow = impact.previewStops[0];
+    expect(originRow?.isImmutable).toBe(true);
+    expect(originRow?.displayKind).toBe("actualArrival");
+    expect(originRow?.displayAt?.getTime()).toBe(originArrival.getTime());
+    expect(originRow?.estimatedArrival?.getTime()).toBe(
+      lastImmutableArrival.getTime(),
+    );
+
+    const lastImmutableRow = impact.previewStops[1];
+    expect(lastImmutableRow?.displayKind).toBe("actualArrival");
+    expect(lastImmutableRow?.displayAt?.getTime()).toBe(
+      lastImmutableArrival.getTime(),
+    );
+
+    const pendingRow = impact.previewStops.find((row) => row.key === "torreon");
+    expect(pendingRow?.displayKind).toBe("estimated");
+    expect(pendingRow?.displayAt?.getTime()).toBe(
+      pendingRow?.estimatedArrival?.getTime(),
+    );
+
+    const returnRow = impact.previewStops.find((row) => row.isReturn);
+    expect(returnRow?.displayKind).toBe("estimated");
+    expect(returnRow?.displayAt?.getTime()).toBe(
+      returnRow?.estimatedArrival?.getTime(),
+    );
   });
 });
