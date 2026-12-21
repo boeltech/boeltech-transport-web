@@ -1133,7 +1133,7 @@ export function StopFormSheet({
     ),
   });
 
-  const requiredFieldMessage = (label: string) => {
+  const requiredFieldMessage = useCallback((label: string) => {
     if (!isFlat) return stopForm.validation.fieldRequired(label);
     if (label === LOCATION_CAPTURE_LABELS.postalCode) {
       return stopForm.flat.postalRequired;
@@ -1142,7 +1142,7 @@ export function StopFormSheet({
       return stopForm.flat.mapRequired;
     }
     return stopForm.validation.fieldRequired(label);
-  };
+  }, [isFlat]);
 
   const handlePrimaryFooterAction = useCallback(() => {
     clearErrors(STOP_MANAGED_FIELD_ERRORS as unknown as Parameters<typeof clearErrors>[0]);
@@ -1172,7 +1172,7 @@ export function StopFormSheet({
     clearErrors,
     clearOverlayError,
     getMissingRequiredFields,
-    isFlat,
+    requiredFieldMessage,
     setError,
     submitDialog,
   ]);
