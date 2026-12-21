@@ -7,7 +7,11 @@ import {
   saasCfdiStatusNote,
   saasCfdiStatusTone,
 } from "./saasCfdiStatusCopy";
-import type { SaasCfdiArAddon } from "./types";
+import {
+  mapSaasCfdiArAddon,
+  mapSaasCfdiTenantAddon,
+  type SaasCfdiArAddon,
+} from "./types";
 
 const base = (over: Partial<SaasCfdiArAddon> = {}): SaasCfdiArAddon => ({
   statusView: "credit_open",
@@ -16,6 +20,7 @@ const base = (over: Partial<SaasCfdiArAddon> = {}): SaasCfdiArAddon => ({
   uuid: "uuid-1",
   paymentMethodSat: "PPD",
   note: null,
+  noInvoiceReason: null,
   ...over,
 });
 
@@ -139,5 +144,89 @@ describe("saasCfdiStatusCopy FS8", () => {
     expect(isSaasCfdiStampedStatusView("in_review")).toBe(false);
     expect(isSaasCfdiStampedStatusView("emitting")).toBe(false);
     expect(isSaasCfdiStampedStatusView("waiting_receiver")).toBe(false);
+  });
+
+  it("shows corte note on no_invoice only when before_start_at", () => {
+    const corte = base({
+      statusView: "no_invoice",
+      series: null,
+      folio: null,
+      uuid: null,
+      noInvoiceReason: "before_start_at",
+    });
+    expect(saasCfdiStatusLabel("no_invoice")).toBe("Sin factura");
+    expect(saasCfdiStatusNote(corte)).toBe("antes del corte de facturación");
+    expect(saasCfdiStatusNote(corte, "tenant")).toBe("Antes de facturar desde tlamx");
+  });
+
+  it("omits corte note when no_invoice is not_billable or reason is absent", () => {
+    const notBillable = base({
+      statusView: "no_invoice",
+      series: null,
+      folio: null,
+      uuid: null,
+      noInvoiceReason: "not_billable",
+    });
+    expect(saasCfdiStatusNote(notBillable)).toBe("");
+    expect(saasCfdiStatusNote(notBillable, "tenant")).toBe("");
+
+    const absent = base({
+      statusView: "no_invoice",
+      series: null,
+      folio: null,
+      uuid: null,
+    });
+    delete absent.noInvoiceReason;
+    expect(saasCfdiStatusNote(absent)).toBe("");
+    expect(saasCfdiStatusNote(absent, "tenant")).toBe("");
+  });
+
+  it("does not use corte note on a stamped credit_open row", () => {
+    const stamped = base({
+      statusView: "credit_open",
+      noInvoiceReason: null,
+      note: { code: "x", since: "2026-10-02T12:00:00.000Z" },
+    });
+    expect(saasCfdiStatusLabel(stamped.statusView)).toBe("Factura a crédito");
+    expect(saasCfdiStatusNote(stamped)).not.toMatch(/corte de facturación/);
+    expect(saasCfdiStatusNote(stamped, "tenant")).not.toMatch(/Antes de facturar/);
+  });
+
+  it("maps no_invoice_reason on AR and tenant addons", () => {
+    expect(
+      mapSaasCfdiArAddon({
+        status_view: "no_invoice",
+        series: null,
+        folio: null,
+        uuid: null,
+        payment_method_sat: null,
+        note: null,
+        no_invoice_reason: "before_start_at",
+      })?.noInvoiceReason,
+    ).toBe("before_start_at");
+
+    expect(
+      mapSaasCfdiTenantAddon({
+        status_view: "no_invoice",
+        series: null,
+        folio: null,
+        has_pdf: false,
+        has_xml: false,
+        rep_count: 0,
+        credit_note: false,
+        no_invoice_reason: "not_billable",
+      })?.noInvoiceReason,
+    ).toBe("not_billable");
+
+    expect(
+      mapSaasCfdiArAddon({
+        status_view: "credit_open",
+        series: "TLX",
+        folio: 1,
+        uuid: "u",
+        payment_method_sat: "PPD",
+        note: null,
+      })?.noInvoiceReason,
+    ).toBeNull();
   });
 });

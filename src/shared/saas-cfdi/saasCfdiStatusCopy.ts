@@ -129,7 +129,9 @@ function noteMissingLabel(code: string): string {
  * Consola: puede mencionar folio / PAC / desde cuándo. Tenant: sin códigos SAT ni UUID.
  */
 export function saasCfdiStatusNote(
-  addon: Pick<SaasCfdiArAddon, "statusView" | "series" | "folio" | "note"> | SaasCfdiTenantAddon,
+  addon:
+    | Pick<SaasCfdiArAddon, "statusView" | "series" | "folio" | "note" | "noInvoiceReason">
+    | SaasCfdiTenantAddon,
   audience: SaasCfdiCopyAudience = "console",
 ): string {
   const seriesFolio = formatSaasCfdiSeriesFolio(addon.series, addon.folio);
@@ -200,10 +202,14 @@ export function saasCfdiStatusNote(
     case "cancelled":
     case "cancelling":
       return seriesFolio ?? "";
-    case "no_invoice":
+    case "no_invoice": {
+      // Corte válido y cobro anterior: lo dice el API en `no_invoice_reason`.
+      // Sin corte, flag off o campo ausente: sublínea vacía.
+      if (addon.noInvoiceReason !== "before_start_at") return "";
       return audience === "tenant"
         ? "Antes de facturar desde tlamx"
         : "antes del corte de facturación";
+    }
     default:
       return "";
   }

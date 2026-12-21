@@ -2,13 +2,16 @@ export type {
   ApiSaasCfdiArAddon,
   ApiSaasCfdiTenantAddon,
   SaasCfdiArAddon,
+  SaasCfdiNoInvoiceReason,
   SaasCfdiStatusView,
   SaasCfdiTenantAddon,
 } from "./types";
 export {
+  SAAS_CFDI_NO_INVOICE_REASONS,
   SAAS_CFDI_STATUS_VIEWS,
   mapSaasCfdiArAddon,
   mapSaasCfdiTenantAddon,
+  parseSaasCfdiNoInvoiceReason,
   parseSaasCfdiStatusView,
 } from "./types";
 export {

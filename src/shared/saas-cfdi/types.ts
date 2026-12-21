@@ -27,6 +27,14 @@ export const SAAS_CFDI_STATUS_VIEWS: readonly SaasCfdiStatusView[] = [
   "no_invoice",
 ] as const;
 
+/** Motivo de `no_invoice` (TEC sin-factura). `null` si la vista no es `no_invoice`. */
+export type SaasCfdiNoInvoiceReason = "before_start_at" | "not_billable";
+
+export const SAAS_CFDI_NO_INVOICE_REASONS: readonly SaasCfdiNoInvoiceReason[] = [
+  "before_start_at",
+  "not_billable",
+] as const;
+
 /** Aditivo AR (consola) · GET /platform/billing/ar. */
 export interface SaasCfdiArAddon {
   statusView: SaasCfdiStatusView;
@@ -35,6 +43,8 @@ export interface SaasCfdiArAddon {
   uuid: string | null;
   paymentMethodSat: string | null;
   note: { code: string; since: string } | null;
+  /** Ausente en API vieja: el copy trata el corte como no aplicable. */
+  noInvoiceReason?: SaasCfdiNoInvoiceReason | null;
 }
 
 /** Aditivo tenant · GET /billing/saas-invoices. */
@@ -60,6 +70,8 @@ export interface SaasCfdiTenantAddon {
    * hasta que el API lo publique en el aditivo.
    */
   uuid?: string | null;
+  /** Ausente en API vieja: el copy trata el corte como no aplicable. */
+  noInvoiceReason?: SaasCfdiNoInvoiceReason | null;
 }
 
 export interface ApiSaasCfdiArAddon {
@@ -69,6 +81,7 @@ export interface ApiSaasCfdiArAddon {
   uuid: string | null;
   payment_method_sat: string | null;
   note: { code: string; since: string } | null;
+  no_invoice_reason?: string | null;
 }
 
 export interface ApiSaasCfdiTenantAddon {
@@ -84,6 +97,7 @@ export interface ApiSaasCfdiTenantAddon {
   id?: string | null;
   cfdi_id?: string | null;
   uuid?: string | null;
+  no_invoice_reason?: string | null;
 }
 
 export function parseSaasCfdiStatusView(raw: string | null | undefined): SaasCfdiStatusView {
@@ -91,6 +105,15 @@ export function parseSaasCfdiStatusView(raw: string | null | undefined): SaasCfd
     return raw as SaasCfdiStatusView;
   }
   return "no_invoice";
+}
+
+export function parseSaasCfdiNoInvoiceReason(
+  raw: string | null | undefined,
+): SaasCfdiNoInvoiceReason | null {
+  if (raw && (SAAS_CFDI_NO_INVOICE_REASONS as readonly string[]).includes(raw)) {
+    return raw as SaasCfdiNoInvoiceReason;
+  }
+  return null;
 }
 
 export function mapSaasCfdiArAddon(raw: ApiSaasCfdiArAddon | null | undefined): SaasCfdiArAddon | null {
@@ -102,6 +125,7 @@ export function mapSaasCfdiArAddon(raw: ApiSaasCfdiArAddon | null | undefined): 
     uuid: raw.uuid ?? null,
     paymentMethodSat: raw.payment_method_sat ?? null,
     note: raw.note ?? null,
+    noInvoiceReason: parseSaasCfdiNoInvoiceReason(raw.no_invoice_reason),
   };
 }
 
@@ -121,5 +145,6 @@ export function mapSaasCfdiTenantAddon(
     creditNoteStampedAt: raw.credit_note_stamped_at ?? null,
     id: raw.id ?? raw.cfdi_id ?? null,
     uuid: raw.uuid ?? null,
+    noInvoiceReason: parseSaasCfdiNoInvoiceReason(raw.no_invoice_reason),
   };
 }
