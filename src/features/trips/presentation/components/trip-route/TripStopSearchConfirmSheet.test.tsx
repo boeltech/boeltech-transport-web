@@ -134,6 +134,9 @@ describe("TripStopSearchConfirmSheet F9c", () => {
     expect(panel).toHaveAttribute("data-variant", "sheet");
     expect(panel.className).toMatch(/sm:max-w-xl/);
     expect(panel.className).toMatch(/md:max-w-2xl/);
+    expect(panel.className).toMatch(/overflow-hidden/);
+    expect(panel.className).toMatch(/h-full/);
+    expect(panel.className).toMatch(/flex-col/);
     expect(panel.closest('[role="dialog"]')).not.toBeNull();
     expect(screen.getByTestId("trip-stop-panel-context")).toHaveTextContent(
       "TR-001 · parada 2 de 2 · Entrega",

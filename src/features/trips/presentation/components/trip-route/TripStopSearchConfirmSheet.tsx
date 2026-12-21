@@ -51,9 +51,9 @@ import { type RouteStopCategory } from "./tripRouteDetailHelpers";
 
 const copy = tripDetailCopy.route;
 
-/** Ancho canónico denso lugar (D-F9d-1 / paridad LocationSheet). */
+/** Ancho canónico denso lugar (D-F9d-1 / paridad LocationSheet). Un scroll de cuerpo. */
 const SHEET_CONTENT_CLASS =
-  "flex w-full flex-col gap-0 p-0 sm:max-w-xl md:max-w-2xl";
+  "flex h-full w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-xl md:max-w-2xl";
 
 export type TripStopSearchConfirmStep = "search" | "confirm";
 
