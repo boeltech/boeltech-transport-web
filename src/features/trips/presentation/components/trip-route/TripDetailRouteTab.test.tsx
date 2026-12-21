@@ -192,12 +192,14 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
     isPending,
     initialStep,
     contextLine,
+    submitError,
   }: {
     open: boolean;
     heading?: string;
     isPending?: boolean;
     initialStep?: "search" | "confirm";
     contextLine?: string | null;
+    submitError?: string | null;
     initialData?: {
       stopCategory?: string;
       stopType?: string[];
@@ -239,9 +241,14 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
         />
-        <span data-testid="trip-stop-panel-stepper">Buscar Confirmar</span>
+        {(initialStep ?? "confirm") === "search" ? (
+          <span data-testid="trip-stop-panel-stepper">Buscar Confirmar</span>
+        ) : null}
         {contextLine ? (
           <span data-testid="trip-stop-panel-context">{contextLine}</span>
+        ) : null}
+        {submitError?.trim() ? (
+          <span data-testid="stop-sheet-submit-error">{submitError.trim()}</span>
         ) : null}
         <span>{heading}</span>
         {initialData?.locationName ? (
@@ -354,16 +361,7 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
                 if (fieldErrors?.estimatedArrival) {
                   setFieldError(fieldErrors.estimatedArrival);
                 }
-                // Espejo de StopFormSheet: onSubmit que lanza se ve como fallo de guardado.
-                if (
-                  error instanceof Error &&
-                  error.message === copy.toast.stopSaveError
-                ) {
-                  mocks.toast({
-                    title: copy.toast.stopSaveError,
-                    variant: "error",
-                  });
-                }
+                // D8: con el sheet abierto el Alert vive en el cuerpo; el mock no dispara toast.
               });
           }}
         >
@@ -924,6 +922,9 @@ describe("TripDetailRouteTab", () => {
       expect.objectContaining({ title: copy.toast.stopSaveError }),
     );
     expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("stop-sheet-submit-error")).toHaveTextContent(
+      "Datos de ubicación de parada inválidos",
+    );
 
     // Tras fallo, el draft de origen (buffer previo) sigue en el composer.
     expect(screen.getByText("Bodega Alpha")).toBeInTheDocument();
@@ -1265,6 +1266,43 @@ describe("TripDetailRouteTab", () => {
     expect(payload[0]?.distanceFromPreviousKm).toBeUndefined();
     expect(payload[1]?.distanceFromPreviousKm).toBeGreaterThan(0);
     expect(payload[1]?.distanceSource).toBe("haversine_fallback");
+  });
+
+  it("m28: failed Calcular distancias without sheet still toasts stopSaveError", async () => {
+    const user = userEvent.setup();
+    mocks.mutateAsync.mockRejectedValueOnce(new Error("fallo de distancias"));
+    const dest = tripStop({
+      id: "stop-2",
+      sequenceOrder: 2,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+      latitude: 25.67,
+      longitude: -100.31,
+      distanceFromPreviousKm: null,
+    });
+
+    renderTab(
+      <TripDetailRouteTab
+        trip={trip}
+        tripStatus={TripStatus.DRAFT}
+        orderedStops={[tripStop(), dest]}
+        progress={0}
+        canEditStructural
+      />,
+    );
+
+    expect(screen.queryByTestId("stop-form-sheet")).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: copy.action.calculateDistances }),
+    );
+
+    await waitFor(() => {
+      expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: copy.toast.stopSaveError }),
+    );
+    expect(screen.queryByTestId("stop-form-sheet")).not.toBeInTheDocument();
   });
 
   it("asks to complete the address when missing distance cannot be calculated", () => {
@@ -1961,6 +1999,74 @@ describe("TripDetailRouteTab", () => {
       expect.objectContaining({ title: copy.toast.stopSaveError }),
     );
     expect(screen.queryByText(copy.toast.stopSaveError)).not.toBeInTheDocument();
+  });
+
+  it("m28: fiscal confirm with failed save toasts because the sheet already closed", async () => {
+    const user = userEvent.setup();
+    mocks.mutateAsync.mockRejectedValueOnce(new Error("fallo fiscal de ruta"));
+    const stampedTrip = {
+      ...trip,
+      status: TripStatus.IN_PROGRESS,
+      invoicing: {
+        invoiceId: "inv-1",
+        invoiceStatus: "stamped",
+        cartaPorteAttached: true,
+      },
+    } as Trip;
+    const origin = tripStop({
+      id: "stop-origin",
+      status: "completed",
+      actualDeparture: new Date("2026-05-01T10:00:00.000Z"),
+    });
+    const waypoint = tripStop({
+      id: "stop-wp",
+      sequenceOrder: 2,
+      stopType: [StopType.WAYPOINT, StopType.PICKUP],
+      locationName: "Escala Norte",
+    });
+    const dest = tripStop({
+      id: "stop-dest",
+      sequenceOrder: 3,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+    });
+
+    renderTab(
+      <TripDetailRouteTab
+        trip={stampedTrip}
+        tripStatus={TripStatus.IN_PROGRESS}
+        orderedStops={[origin, waypoint, dest]}
+        progress={0}
+        canEditStructural={false}
+        canReplanPendingStops
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Escala Norte/i }));
+    await user.click(
+      screen.getAllByRole("button", { name: copy.action.editStop })[0]!,
+    );
+    await user.click(screen.getByRole("button", { name: "submit-stop" }));
+
+    expect(
+      await screen.findByText(copy.confirm.replanFiscalTitle),
+    ).toBeInTheDocument();
+    // El Guardar resolvió al abrir el diálogo: el sheet ya no está montado.
+    expect(screen.queryByTestId("stop-form-sheet")).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: copy.action.confirmFiscalReplan }),
+    );
+
+    await waitFor(() => {
+      expect(mocks.mutateAsync).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: copy.toast.stopSaveError }),
+    );
+    expect(mocks.toast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: copy.toast.stopsSaved }),
+    );
   });
 
   it("shows Calcular distancias in mid-trip replan when fillable distances are missing", async () => {
@@ -3238,6 +3344,12 @@ describe("TripDetailRouteTab", () => {
       });
       expect(screen.getByTestId("stop-form-sheet")).toBeInTheDocument();
       expect(screen.getByTestId("stop-sheet-draft")).toHaveValue("captura-j3");
+      expect(mocks.toast).not.toHaveBeenCalledWith(
+        expect.objectContaining({ title: copy.toast.stopSaveError }),
+      );
+      expect(screen.getByTestId("stop-sheet-submit-error")).toHaveTextContent(
+        "fallo de ruta",
+      );
     });
   });
 });

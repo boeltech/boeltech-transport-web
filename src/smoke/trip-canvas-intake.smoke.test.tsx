@@ -218,29 +218,32 @@ vi.mock("@shared/ui/address-picker", () => ({
 function MockStopConfirmSheet(props: {
   open: boolean;
   keepBillingCollapsed?: boolean;
+  anatomy?: string;
   onSubmit: (data: StopFormData) => void;
 }) {
   mocks.captureKeepBillingCollapsed(props.keepBillingCollapsed);
   if (!props.open) return null;
   return (
-    <button
-      type="button"
-      onClick={() =>
-        props.onSubmit({
-          stopType: ["origin", "pickup"],
-          locationName: "Bodega Norte",
-          cityName: "Monterrey",
-          satStateCode: "NLE",
-          postalCode: "64000",
-          street: "Calle Industria 1200",
-          satCountryCode: "MEX",
-          satMunicipalityCode: "039",
-          sequenceOrder: 1,
-        })
-      }
-    >
-      submit-stop-no-rfc
-    </button>
+    <div data-testid="canvas-stop-sheet" data-anatomy={props.anatomy ?? "flat"}>
+      <button
+        type="button"
+        onClick={() =>
+          props.onSubmit({
+            stopType: ["origin", "pickup"],
+            locationName: "Bodega Norte",
+            cityName: "Monterrey",
+            satStateCode: "NLE",
+            postalCode: "64000",
+            street: "Calle Industria 1200",
+            satCountryCode: "MEX",
+            satMunicipalityCode: "039",
+            sequenceOrder: 1,
+          })
+        }
+      >
+        submit-stop-no-rfc
+      </button>
+    </div>
   );
 }
 
@@ -524,6 +527,7 @@ describe("ADR-0078 trip canvas intake smoke", () => {
       screen.getAllByRole("button", { name: routeCopy.composer.choosePlace })[0]!,
     );
     expect(mocks.captureKeepBillingCollapsed).toHaveBeenCalledWith(true);
+    expect(screen.getByTestId("canvas-stop-sheet")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "submit-stop-no-rfc" }));
 
     expect(mocks.mutateAsyncReplace).not.toHaveBeenCalled();

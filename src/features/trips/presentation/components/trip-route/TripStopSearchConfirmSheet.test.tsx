@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { estimateRoadDistanceKm } from "@shared/utils/geoUtils";
 
@@ -32,6 +32,13 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
           locationName: string;
           latitude: number | null;
           longitude: number | null;
+          street?: string | null;
+          postalCode?: string | null;
+          satCountryCode?: string | null;
+          satStateCode?: string | null;
+          satMunicipalityCode?: string | null;
+          exteriorNumber?: string | null;
+          isDirty?: boolean;
         }) => ReactNode);
     selectionConfirm?: string;
     hideChromeHeader?: boolean;
@@ -42,8 +49,15 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
       locationName?: string;
       latitude?: number | null;
       longitude?: number | null;
+      street?: string | null;
+      postalCode?: string | null;
+      satCountryCode?: string | null;
+      satStateCode?: string | null;
+      satMunicipalityCode?: string | null;
+      exteriorNumber?: string | null;
     };
   }) => {
+    const [contactDirty, setContactDirty] = useState(false);
     if (!open) return null;
     const box =
       typeof consequences === "function"
@@ -51,6 +65,13 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
             locationName: initialData?.locationName ?? "",
             latitude: initialData?.latitude ?? null,
             longitude: initialData?.longitude ?? null,
+            street: initialData?.street ?? null,
+            postalCode: initialData?.postalCode ?? null,
+            satCountryCode: initialData?.satCountryCode ?? null,
+            satStateCode: initialData?.satStateCode ?? null,
+            satMunicipalityCode: initialData?.satMunicipalityCode ?? null,
+            exteriorNumber: initialData?.exteriorNumber ?? null,
+            isDirty: contactDirty,
           })
         : consequences;
     return (
@@ -68,6 +89,9 @@ vi.mock("../../pages/create/components/StopFormSheet", () => ({
             {copy.action.changeLocation}
           </button>
         ) : null}
+        <button type="button" onClick={() => setContactDirty(true)}>
+          sim-contact-dirty
+        </button>
         {box}
       </div>
     );
@@ -106,7 +130,7 @@ vi.mock("@shared/ui/location", async (importOriginal) => {
 });
 
 describe("TripStopSearchConfirmSheet F9c", () => {
-  it("mounts Sheet overlay with ctx, stepper and Usar CTA (no ADR-0092)", () => {
+  it("mounts Sheet overlay with ctx and Usar CTA; no stepper on Confirmar (D3)", () => {
     render(
       <TripStopSearchConfirmSheet
         open
@@ -154,11 +178,74 @@ describe("TripStopSearchConfirmSheet F9c", () => {
       "data-hide-header",
       "true",
     );
+    expect(screen.getByTestId("stop-form-inner")).toHaveAttribute(
+      "data-anatomy",
+      "flat",
+    );
     expect(screen.getByText(copy.panel.useAsDestination)).toBeInTheDocument();
     expect(
       screen.getByTestId("trip-stop-confirm-consequences"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Confirmar ubicación")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(copy.hint.routeSavedVsCartaPorte),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: copy.action.changeLocation }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the Buscar→Confirmar stepper only while searching (D3)", async () => {
+    const user = userEvent.setup();
+    render(
+      <TripStopSearchConfirmSheet
+        open
+        onOpenChange={vi.fn()}
+        onSubmit={vi.fn()}
+        initialStep="search"
+        category="destination"
+      />,
+    );
+
+    expect(screen.getByTestId("trip-stop-panel-stepper")).toBeInTheDocument();
+    expect(screen.queryByTestId("stop-form-inner")).not.toBeInTheDocument();
+
+    await user.click(screen.getByText("pick-map-result"));
+
+    expect(screen.getByTestId("trip-stop-search-confirm-panel")).toHaveAttribute(
+      "data-step",
+      "confirm",
+    );
+    expect(screen.queryByTestId("trip-stop-panel-stepper")).not.toBeInTheDocument();
+    expect(screen.getByTestId("stop-form-inner")).toHaveAttribute(
+      "data-anatomy",
+      "flat",
+    );
+  });
+
+  it("shows stepper on Agregar escala Buscar and hides it on Confirmar", async () => {
+    const user = userEvent.setup();
+    render(
+      <TripStopSearchConfirmSheet
+        open
+        onOpenChange={vi.fn()}
+        onSubmit={vi.fn()}
+        initialStep="search"
+        category="waypoint"
+        mode="create"
+        heading={copy.panel.addWaypointTitle}
+      />,
+    );
+
+    expect(screen.getByTestId("trip-stop-panel-stepper")).toBeInTheDocument();
+    expect(
+      screen.getByText(copy.composer.waypointOperationQuestion),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByText("pick-map-result"));
+
+    expect(screen.queryByTestId("trip-stop-panel-stepper")).not.toBeInTheDocument();
+    expect(screen.getByTestId("stop-form-inner")).toBeInTheDocument();
   });
 
   it("search pick advances to Confirmar in the same Sheet", async () => {
@@ -410,5 +497,94 @@ describe("TripStopSearchConfirmSheet F9i consecuencias reactivas", () => {
     const box = screen.getByTestId("trip-stop-confirm-consequences");
     expect(box).toHaveTextContent("Amazon México → Tecnológico Santa Fe");
     expect(box).not.toHaveTextContent("Bambú");
+  });
+
+  it("edit solo contacto: Al guardar · La ruta y la distancia no cambian (D6)", async () => {
+    const user = userEvent.setup();
+    render(
+      <TripStopSearchConfirmSheet
+        open
+        onOpenChange={vi.fn()}
+        onSubmit={vi.fn()}
+        initialStep="confirm"
+        category="destination"
+        mode="edit"
+        heading="Editar parada 2"
+        consequenceFromLabel="CEDIS Norte"
+        consequenceNeighborLatitude={25.7}
+        consequenceNeighborLongitude={-100.3}
+        initialData={{
+          stopCategory: "destination",
+          stopType: ["destination", "delivery"],
+          locationName: "Soriana Hiper",
+          street: "Av Constitución",
+          exteriorNumber: "100",
+          postalCode: "64000",
+          satCountryCode: "MEX",
+          satStateCode: "NLE",
+          satMunicipalityCode: "039",
+          latitude: 25.54,
+          longitude: -103.42,
+        }}
+      />,
+    );
+
+    const before = screen.getByTestId("trip-stop-confirm-consequences");
+    expect(before).toHaveTextContent(copy.panel.consequencesTitleDestination);
+    expect(before).not.toHaveTextContent(copy.panel.routeUnchanged);
+    expect(
+      screen.queryByText(copy.hint.routeSavedVsCartaPorte),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "sim-contact-dirty" }));
+
+    const after = screen.getByTestId("trip-stop-confirm-consequences");
+    expect(after).toHaveTextContent(copy.panel.consequencesTitleSave);
+    expect(after).toHaveTextContent(copy.panel.routeUnchanged);
+    expect(after).not.toHaveTextContent("Soriana Hiper →");
+  });
+
+  it("edit con lugar nuevo vuelve a las viñetas F9i (D-EP-7)", async () => {
+    const user = userEvent.setup();
+    render(
+      <TripStopSearchConfirmSheet
+        open
+        onOpenChange={vi.fn()}
+        onSubmit={vi.fn()}
+        initialStep="confirm"
+        category="origin"
+        mode="edit"
+        heading="Editar parada 1"
+        consequenceToLabel="Vórtice"
+        consequenceNeighborLatitude={19.43}
+        consequenceNeighborLongitude={-99.13}
+        initialData={{
+          stopCategory: "origin",
+          stopType: ["origin", "pickup"],
+          locationName: "Amazon México",
+          street: "Av Santa Fe",
+          postalCode: "01376",
+          satCountryCode: "MEX",
+          satStateCode: "CMX",
+          satMunicipalityCode: "010",
+          latitude: 19.4,
+          longitude: -99.2,
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "sim-contact-dirty" }));
+    expect(screen.getByTestId("trip-stop-confirm-consequences")).toHaveTextContent(
+      copy.panel.routeUnchanged,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: copy.action.changeLocation }),
+    );
+    await user.click(screen.getByText("pick-map-result"));
+
+    const after = screen.getByTestId("trip-stop-confirm-consequences");
+    expect(after).toHaveTextContent("Tecnológico Santa Fe → Vórtice");
+    expect(after).not.toHaveTextContent(copy.panel.routeUnchanged);
   });
 });
