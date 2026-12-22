@@ -509,6 +509,10 @@ describe("resolveCollectionsView", () => {
 });
 
 describe("opsCollectionsCopy", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("concepto y «Cómo se cobra»", () => {
     expect(conceptLine(row({ concept: { periodKey: "2026-10", planCode: "FLOTA-M", motrices: 1, addons: [] } }))).toBe(
       "Octubre 2026 · FLOTA-M · 1 motriz",
@@ -616,6 +620,10 @@ describe("opsCollectionsCopy", () => {
   });
 
   it("C6: el ··· vive en su columna y la espera de aviso es texto, no botón apagado", async () => {
+    // Espera hasta manualNoticeNextAllowedAt; Date fijo antes de ese instante.
+    // Solo Date: el caso hace click con userEvent, igual que el describe de la página.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-20T12:00:00.000Z"));
     const user = userEvent.setup();
     setData([
       row({
