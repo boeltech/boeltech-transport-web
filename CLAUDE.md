@@ -181,11 +181,13 @@ Patrón homologado: `FieldInlineError` (`text-xs`), `error` + ARIA en controles,
 
 ## Git
 
-Conventional Commits · ramas `feature/...`, `bugfix/...`.
+Conventional Commits.
+
+`main` es la línea desplegable. El trabajo diario va en `develop` o `wip/<pedido>`. Un hotfix sale de `hotfix/<fecha>-<tema>` desde el SHA de prod y puede ir a prod después de CI en verde, sin staging obligatorio. Merge, tag y deploy a prod los hace solo el CEO. Sin PR y sin push automático.
 
 **Antes de push:** `npm run verify:push` (lint + typecheck app + typecheck:test). Tras `npm run hooks:install`, el hook `pre-push` lo corre solo; si Cursor gestiona `core.hooksPath`, el instalador crea un entrypoint best-effort en esa carpeta (copia del `.dispatcher`) para encadenar a `.git/hooks/pre-push` — si Cursor regenera agent-hooks, volver a `hooks:install`. Sin el instalador, o si el entrypoint falta, hay que llamar `verify:push` a mano. No cambia `core.hooksPath` ni scripts `@cursor-managed`. `--no-verify` sigue pudiendo saltarse el hook.
 
-**Worktrees:** por defecto se construye en el repo principal. Worktree (`../_wt-web-<slug>`, rama desde `main` local) solo si hay otro pedido en curso en este repo o WIP sin commitear que se cruza con el pedido. Al crearlo, el orquestador lo agrega **antes de construir** a `../boeltech-transport.code-workspace` (`folders`), sin pedir permiso, y lo quita al cerrar. Detalle: `software-factory/factory/GROK_CURSOR_ADDENDUM.md` §Worktrees.
+**Worktrees:** por defecto se construye en el repo principal, sobre `develop`. Worktree (`../_wt-web-<slug>`, rama `wip/<slug>` desde `develop` local, o `hotfix/<fecha>-<tema>` desde el SHA de prod) si hay otro pedido en curso en este repo, WIP sin commitear que se cruza con el pedido, o un hotfix de prod a la vez que desarrollo pendiente. Al crearlo, el orquestador lo agrega **antes de construir** a `../boeltech-transport.code-workspace` (`folders`), sin pedir permiso, y lo quita al cerrar. Detalle: `software-factory/factory/GROK_CURSOR_ADDENDUM.md` §Ramas y §Worktrees.
 
 ## Despliegue
 
