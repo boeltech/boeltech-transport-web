@@ -30,9 +30,12 @@ import {
   buildVoidSaasInvoicePayload,
   CANCEL_PENDING_THRESHOLD_CENTS,
   isStampedIngresoView,
+  previewReplacementTotals,
   voidChangeBullets,
+  voidFollowsWithReissue,
   voidNeedsReplacement,
   voidOtherAllowsOptionalReplacement,
+  voidReasonCodeLabel,
   voidSatHint,
 } from "./voidSaasInvoiceUi";
 import {
@@ -51,6 +54,13 @@ import {
   OpsTextarea,
 } from "./ui";
 
+export interface OpsVoidSaasInvoiceSuccess {
+  tenantId: string;
+  periodKey: string;
+  stamped: boolean;
+  followThroughReissue: boolean;
+}
+
 export interface OpsVoidSaasInvoiceSheetProps {
   invoice: PlatformSaasInvoice | null;
   open: boolean;
@@ -61,6 +71,8 @@ export interface OpsVoidSaasInvoiceSheetProps {
   cfdiStatusView?: SaasCfdiStatusView | null;
   /** Nombre de cuenta / tenant para el subtítulo. */
   accountLabel?: string | null;
+  /** Tras void exitoso: follow-through a Emitir en rama no timbrada. */
+  onVoided?: (result: OpsVoidSaasInvoiceSuccess) => void;
 }
 
 function defaultReplacement(
@@ -73,7 +85,7 @@ function defaultReplacement(
       ? `${invoice.planCode} · ${formatBillingPeriodKey(invoice.periodKey)}`
       : "",
     quantity: 1,
-    unitPriceCents: invoice?.totalCents ?? 0,
+    unitPriceCents: invoice?.subtotalCents ?? 0,
   };
 }
 
@@ -97,6 +109,7 @@ export function OpsVoidSaasInvoiceSheet({
   folio = null,
   cfdiStatusView = null,
   accountLabel = null,
+  onVoided,
 }: OpsVoidSaasInvoiceSheetProps) {
   const copy = platformCopy.ar.void;
   const { toast } = useToast();
@@ -120,7 +133,13 @@ export function OpsVoidSaasInvoiceSheet({
 
   const voidReasonCode = form.watch("voidReasonCode");
   const replacementDesc = form.watch("replacementItems.0.description");
+  const replacementQty = form.watch("replacementItems.0.quantity");
+  const replacementUnit = form.watch("replacementItems.0.unitPriceCents");
   const wantsReplacement = Boolean(replacementDesc?.trim());
+  const replacementPreview = previewReplacementTotals(
+    Number(replacementQty),
+    Number(replacementUnit),
+  );
   const needsReplacement = voidNeedsReplacement(
     hasStampedIngreso,
     voidReasonCode,
@@ -201,6 +220,15 @@ export function OpsVoidSaasInvoiceSheet({
       });
       toast({ title: copy.success, variant: "success" });
       onOpenChange(false);
+      onVoided?.({
+        tenantId: invoice.tenantId,
+        periodKey: invoice.periodKey,
+        stamped: hasStampedIngreso,
+        followThroughReissue: voidFollowsWithReissue(
+          hasStampedIngreso,
+          values.voidReasonCode,
+        ),
+      });
     } catch (error) {
       const message = resolveVoidErrorMessage(error, copy.hasStampedPayments);
       setApiError(message);
@@ -341,7 +369,7 @@ export function OpsVoidSaasInvoiceSheet({
                 <OpsSelectContent>
                   {VOID_SAAS_INVOICE_REASON_CODES.map((code) => (
                     <OpsSelectItem key={code} value={code}>
-                      {copy.reasonCodes[code]}
+                      {voidReasonCodeLabel(code, hasStampedIngreso, copy)}
                     </OpsSelectItem>
                   ))}
                 </OpsSelectContent>
@@ -458,6 +486,7 @@ export function OpsVoidSaasInvoiceSheet({
                   type="number"
                   min={0}
                   step={1}
+                  data-testid="ops-void-repl-price"
                   {...form.register("replacementItems.0.unitPriceCents", {
                     valueAsNumber: true,
                   })}
@@ -466,12 +495,39 @@ export function OpsVoidSaasInvoiceSheet({
                     replacement?.unitPriceCents?.message,
                   )}
                 />
+                <p className="m-0 ops-type-caption ops-text-muted">
+                  {copy.replacement.unitPriceHint}
+                </p>
                 <OpsFieldError
                   fieldId="ops-void-repl-price"
                   message={replacement?.unitPriceCents?.message}
                 />
               </div>
             </div>
+
+            <dl
+              className="space-y-1"
+              data-testid="ops-void-replacement-preview"
+            >
+              <div className="flex justify-between gap-2 ops-type-caption ops-text-muted">
+                <dt>{copy.replacement.previewSubtotal}</dt>
+                <dd className="tabular-nums">
+                  {formatBillingPriceCents(replacementPreview.subtotalCents)}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2 ops-type-caption ops-text-muted">
+                <dt>{copy.replacement.previewIva}</dt>
+                <dd className="tabular-nums">
+                  {formatBillingPriceCents(replacementPreview.taxCents)}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2 text-base font-semibold">
+                <dt>{copy.replacement.previewTotal}</dt>
+                <dd className="tabular-nums">
+                  {formatBillingPriceCents(replacementPreview.totalCents)}
+                </dd>
+              </div>
+            </dl>
           </div>
         ) : null}
 

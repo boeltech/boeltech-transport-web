@@ -1,3 +1,5 @@
+import type { SaasCfdiArAddon } from "@shared/saas-cfdi";
+
 export const PlatformRole = {
   OWNER: "platform_owner",
   SUPPORT: "platform_support",
@@ -752,6 +754,11 @@ export interface PlatformSaasInvoice {
   /** F8: estado de cobro de consola (F5/F6). Ausente = la ficha se ve como hoy. */
   collection?: import("./collections").PlatformArCollection;
   reversals?: import("./collections").PlatformCollectionReversal[];
+  /**
+   * Aditivo GET lista/detalle tenant (mismo mapper que Cobranza).
+   * Ausente/null = API vieja o sin CFDI; la hoja trata null como no timbrado.
+   */
+  cfdi?: SaasCfdiArAddon | null;
 }
 
 export interface PlatformSaasArRow extends PlatformSaasInvoice {

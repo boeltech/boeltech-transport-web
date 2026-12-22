@@ -32,16 +32,25 @@ export function OpsArRowActions({
   const copy = platformCopy.ar.actions;
 
   if (isDraft) {
-    if (!onIssueDraft) return null;
+    if (!onIssueDraft && !onVoid) return null;
     return (
-      <OpsButton
-        size="sm"
-        variant="primary"
-        disabled={issueDraftPending}
-        onClick={onIssueDraft}
-      >
-        {issueDraftPending ? copy.issueDraftSubmitting : copy.issueDraft}
-      </OpsButton>
+      <div className="flex flex-wrap gap-1">
+        {onIssueDraft ? (
+          <OpsButton
+            size="sm"
+            variant="primary"
+            disabled={issueDraftPending}
+            onClick={onIssueDraft}
+          >
+            {issueDraftPending ? copy.issueDraftSubmitting : copy.issueDraft}
+          </OpsButton>
+        ) : null}
+        {onVoid ? (
+          <OpsButton size="sm" variant="danger" onClick={onVoid}>
+            {copy.void}
+          </OpsButton>
+        ) : null}
+      </div>
     );
   }
 

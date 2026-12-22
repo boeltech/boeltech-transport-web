@@ -23,6 +23,62 @@ export function isStampedIngresoView(
   return statusView != null && STAMPED_INGRESO_VIEWS.has(statusView);
 }
 
+/**
+ * Preview display-only del cobro corregido. Misma tasa comercial 16 % que
+ * usa Emitir; la fuente de verdad sigue siendo el API. No es regla SAT.
+ */
+export function previewReplacementTotals(
+  quantity: number,
+  unitPriceCents: number,
+): { subtotalCents: number; taxCents: number; totalCents: number } {
+  const qty = Number.isFinite(quantity) ? quantity : 0;
+  const unit = Number.isFinite(unitPriceCents) ? unitPriceCents : 0;
+  const subtotalCents = Math.round(qty * unit);
+  const taxCents = Math.round(subtotalCents * 0.16);
+  return {
+    subtotalCents,
+    taxCents,
+    totalCents: subtotalCents + taxCents,
+  };
+}
+
+/** Tras void no timbrado, reemitir el mismo mes salvo si el motivo no deja saldo. */
+export function voidFollowsWithReissue(
+  hasStampedIngreso: boolean,
+  voidReasonCode: string | null | undefined,
+): boolean {
+  if (hasStampedIngreso) return false;
+  if (
+    voidReasonCode === "service_not_provided" ||
+    voidReasonCode === "duplicate"
+  ) {
+    return false;
+  }
+  return Boolean(voidReasonCode);
+}
+
+export function voidReasonCodeLabel(
+  code: VoidSaasInvoiceReasonCode,
+  hasStampedIngreso: boolean,
+  copy: {
+    reasonCodes: Record<VoidSaasInvoiceReasonCode, string>;
+    reasonSubstituteSuffix: string;
+    reasonNoBalanceSuffix: string;
+  },
+): string {
+  const base = copy.reasonCodes[code];
+  if (code === "service_not_provided") {
+    return `${base}${copy.reasonNoBalanceSuffix}`;
+  }
+  if (
+    hasStampedIngreso &&
+    (code === "amount_error" || code === "data_error")
+  ) {
+    return `${base}${copy.reasonSubstituteSuffix}`;
+  }
+  return base;
+}
+
 export function voidNeedsReplacement(
   hasStampedIngreso: boolean,
   voidReasonCode: string | null | undefined,

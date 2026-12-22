@@ -55,6 +55,10 @@ import {
   mapPlatformCollectionExtras,
   mapPlatformCollectionReversals,
 } from "./platformCollectionRead";
+import {
+  mapSaasCfdiArAddon,
+  type ApiSaasCfdiArAddon,
+} from "@shared/saas-cfdi";
 
 /** Re-export SaaS payment mappers so platformApi does not deep-import billing twice. */
 export {
@@ -698,6 +702,7 @@ export interface ApiPlatformSaasInvoice {
   updated_at: string;
   collection?: import("./platformCollectionRead").ApiPlatformCollectionExtras;
   reversals?: import("./platformCollectionRead").ApiPlatformCollectionReversal[];
+  cfdi?: ApiSaasCfdiArAddon | null;
 }
 
 export interface ApiPlatformSaasLastPayment {
@@ -903,6 +908,7 @@ export const mapPlatformSaasInvoice = (
       }
     : {}),
   ...(raw.reversals ? { reversals: mapPlatformCollectionReversals(raw.reversals) } : {}),
+  cfdi: mapSaasCfdiArAddon(raw.cfdi),
 });
 
 function mapCloseRunSkipReason(

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Download } from "lucide-react";
 import { useToast } from "@shared/hooks";
 import { isApiError } from "@shared/api/interceptors/error-handler";
+import { saasCfdiColumnCell } from "@shared/saas-cfdi";
 import {
   isSaasStripeNotConfiguredError,
   isStripePublishableConfigured,
@@ -30,7 +31,10 @@ import { formatDate } from "@shared/utils/dateUtils";
 import { OpsIssueSaasInvoiceSheet } from "./OpsIssueSaasInvoiceSheet";
 import { OpsMarkSaasInvoicePaidSheet } from "./OpsMarkSaasInvoicePaidSheet";
 import { OpsChargeSaasInvoiceStripeSheet } from "./OpsChargeSaasInvoiceStripeSheet";
-import { OpsVoidSaasInvoiceSheet } from "./OpsVoidSaasInvoiceSheet";
+import {
+  OpsVoidSaasInvoiceSheet,
+  type OpsVoidSaasInvoiceSuccess,
+} from "./OpsVoidSaasInvoiceSheet";
 import { resolveAutoChargeChip } from "../utils/autoChargeChip";
 import { OpsArRowActions } from "./OpsArRowActions";
 import {
@@ -232,6 +236,10 @@ export function OpsTenantSaasArPanel({
   const hasDefaultPaymentMethod = Boolean(defaultPm);
 
   const [issueOpen, setIssueOpen] = useState(false);
+  const [issuePeriodOverride, setIssuePeriodOverride] = useState<string | null>(
+    null,
+  );
+  const [issueAfterVoid, setIssueAfterVoid] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [payInvoice, setPayInvoice] = useState<PlatformSaasInvoice | null>(
     null,
@@ -277,6 +285,13 @@ export function OpsTenantSaasArPanel({
       ),
     [invoices],
   );
+
+  const handleVoided = (result: OpsVoidSaasInvoiceSuccess) => {
+    if (!result.followThroughReissue) return;
+    setIssuePeriodOverride(result.periodKey);
+    setIssueAfterVoid(true);
+    setIssueOpen(true);
+  };
 
   const handleIssueDraft = (invoice: PlatformSaasInvoice) => {
     setIssuingDraftId(invoice.id);
@@ -391,7 +406,11 @@ export function OpsTenantSaasArPanel({
               <OpsButton
                 size="sm"
                 variant="primary"
-                onClick={() => setIssueOpen(true)}
+                onClick={() => {
+                  setIssuePeriodOverride(null);
+                  setIssueAfterVoid(false);
+                  setIssueOpen(true);
+                }}
               >
                 {copy.actions.issue}
               </OpsButton>
@@ -477,6 +496,7 @@ export function OpsTenantSaasArPanel({
               <OpsMoneyTableRow>
                 <OpsMoneyTableHead>{copy.columns.period}</OpsMoneyTableHead>
                 <OpsMoneyTableHead>{copy.columns.status}</OpsMoneyTableHead>
+                <OpsMoneyTableHead>{copy.columns.invoice}</OpsMoneyTableHead>
                 <OpsMoneyTableHead amount>{copy.columns.total}</OpsMoneyTableHead>
                 <OpsMoneyTableHead>
                   {copy.columns.dueAndOverdue}
@@ -492,6 +512,7 @@ export function OpsTenantSaasArPanel({
                 const isDueStatus =
                   invoice.status === "open" || invoice.status === "draft";
                 const isOverdue = isDueStatus && invoice.daysOverdue > 0;
+                const invoiceCell = saasCfdiColumnCell(invoice.cfdi, "console");
                 const showCharge =
                   canUseStripe &&
                   hasDefaultPaymentMethod &&
@@ -525,6 +546,16 @@ export function OpsTenantSaasArPanel({
                           runItems: chargeRunItems,
                         })}
                       />
+                    </OpsMoneyTableCell>
+                    <OpsMoneyTableCell>
+                      <span data-testid="ops-ar-invoice-status">
+                        {invoiceCell.label}
+                      </span>
+                      {invoiceCell.note ? (
+                        <span className="block ops-type-caption ops-text-muted">
+                          {invoiceCell.note}
+                        </span>
+                      ) : null}
                     </OpsMoneyTableCell>
                     <OpsMoneyTableCell>
                       <OpsMoneyAmount cents={invoice.totalCents} />
@@ -562,6 +593,7 @@ export function OpsTenantSaasArPanel({
                               issuingDraftId === invoice.id &&
                               issueDraftMutation.isPending
                             }
+                            onVoid={() => setVoidInvoice(invoice)}
                           />
                         ) : invoice.status === "open" ? (
                           <div className="flex flex-nowrap items-center gap-1">
@@ -610,13 +642,21 @@ export function OpsTenantSaasArPanel({
         tenantId={tenantId}
         tenantLabel={tenantLabel}
         open={issueOpen}
-        onOpenChange={setIssueOpen}
+        onOpenChange={(open) => {
+          setIssueOpen(open);
+          if (!open) {
+            setIssuePeriodOverride(null);
+            setIssueAfterVoid(false);
+          }
+        }}
         defaultPeriodKey={
-          isValidBillingPeriodKey(closePeriodKey.trim()) &&
+          issuePeriodOverride ??
+          (isValidBillingPeriodKey(closePeriodKey.trim()) &&
           isClosedBillingPeriodKey(closePeriodKey.trim())
             ? closePeriodKey.trim()
-            : lastClosed
+            : lastClosed)
         }
+        afterVoid={issueAfterVoid}
       />
       <OpsMarkSaasInvoicePaidSheet
         invoice={payInvoice}
@@ -636,10 +676,12 @@ export function OpsTenantSaasArPanel({
       <OpsVoidSaasInvoiceSheet
         invoice={voidInvoice}
         accountLabel={tenantLabel ?? null}
+        cfdiStatusView={voidInvoice?.cfdi?.statusView ?? null}
         open={!!voidInvoice}
         onOpenChange={(open) => {
           if (!open) setVoidInvoice(null);
         }}
+        onVoided={handleVoided}
       />
     </>
   );

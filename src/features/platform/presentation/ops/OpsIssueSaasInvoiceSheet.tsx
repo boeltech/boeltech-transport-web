@@ -51,6 +51,8 @@ interface OpsIssueSaasInvoiceSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultPeriodKey?: string;
+  /** Follow-through post-void no timbrado: aviso de que el job no reemite. */
+  afterVoid?: boolean;
 }
 
 export function OpsIssueSaasInvoiceSheet({
@@ -59,6 +61,7 @@ export function OpsIssueSaasInvoiceSheet({
   open,
   onOpenChange,
   defaultPeriodKey,
+  afterVoid = false,
 }: OpsIssueSaasInvoiceSheetProps) {
   const copy = platformCopy.ar.issue;
   const { toast } = useToast();
@@ -154,6 +157,10 @@ export function OpsIssueSaasInvoiceSheet({
 
         <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
           <OpsFormErrors messages={summaryErrors} />
+
+          {afterVoid ? (
+            <OpsAlert tone="warn" title={copy.afterVoidNotice} />
+          ) : null}
 
           {fixedTenantId == null ? (
             <IssueTargetPicker open={open} tenantId={pickedTenantId} onChange={setPickedTenantId} />
@@ -265,7 +272,11 @@ export function OpsIssueSaasInvoiceSheet({
             </OpsButton>
             <OpsButton
               type="submit"
-              disabled={!periodIsClosed || !tenantId}
+              disabled={
+                !periodIsClosed ||
+                !tenantId ||
+                (afterVoid && (previewLoading || !preview))
+              }
               loading={issueMutation.isPending}
             >
               {issueMutation.isPending

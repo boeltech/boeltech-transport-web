@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   buildVoidSaasInvoicePayload,
   isStampedIngresoView,
+  previewReplacementTotals,
   voidChangeBullets,
+  voidFollowsWithReissue,
   voidNeedsReplacement,
+  voidReasonCodeLabel,
   voidSatHint,
 } from "./voidSaasInvoiceUi";
 
@@ -131,5 +134,45 @@ describe("voidSaasInvoiceUi F11", () => {
       { hasStampedIngreso: true },
     );
     expect(payload.replacement).toBeUndefined();
+  });
+
+  it("previews replacement as subtotal + 16% display-only", () => {
+    expect(previewReplacementTotals(1, 190000)).toEqual({
+      subtotalCents: 190000,
+      taxCents: 30400,
+      totalCents: 220400,
+    });
+    expect(previewReplacementTotals(2, 100000).subtotalCents).toBe(200000);
+  });
+
+  it("follows with reissue only on unstamped amount correction", () => {
+    expect(voidFollowsWithReissue(false, "amount_error")).toBe(true);
+    expect(voidFollowsWithReissue(false, "service_not_provided")).toBe(false);
+    expect(voidFollowsWithReissue(false, "duplicate")).toBe(false);
+    expect(voidFollowsWithReissue(true, "amount_error")).toBe(false);
+  });
+
+  it("promises corrected cobro only on stamped substitute reasons", () => {
+    const copy = {
+      reasonCodes: {
+        amount_error: "Error en el monto",
+        data_error: "Error en los datos",
+        service_not_provided: "El servicio no se dio",
+        duplicate: "Duplicado",
+        other: "Otro",
+      },
+      reasonSubstituteSuffix: " · se emite el cobro corregido",
+      reasonNoBalanceSuffix: " · no deja saldo a pagar",
+    };
+    expect(voidReasonCodeLabel("amount_error", true, copy)).toContain(
+      "se emite el cobro corregido",
+    );
+    expect(voidReasonCodeLabel("amount_error", false, copy)).toBe(
+      "Error en el monto",
+    );
+    expect(voidReasonCodeLabel("duplicate", true, copy)).toBe("Duplicado");
+    expect(voidReasonCodeLabel("service_not_provided", false, copy)).toContain(
+      "no deja saldo a pagar",
+    );
   });
 });

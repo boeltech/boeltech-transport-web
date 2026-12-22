@@ -51,7 +51,10 @@ import { OpsMarkSaasInvoicePaidSheet } from "./OpsMarkSaasInvoicePaidSheet";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsChargeSaasInvoiceStripeSheet } from "./OpsChargeSaasInvoiceStripeSheet";
 import { OpsSaasCfdiSheet } from "./OpsSaasCfdiSheet";
-import { OpsVoidSaasInvoiceSheet } from "./OpsVoidSaasInvoiceSheet";
+import {
+  OpsVoidSaasInvoiceSheet,
+  type OpsVoidSaasInvoiceSuccess,
+} from "./OpsVoidSaasInvoiceSheet";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
 import { OpsFilterChip } from "./patterns/OpsFilterChip";
 import { OpsListFilterBar } from "./patterns/OpsListFilterBar";
@@ -708,6 +711,8 @@ export function PlatformCobranzaPage() {
   const [cfdiRow, setCfdiRow] = useState<PlatformCollectionRow | null>(null);
   // D-10 (F3): la hoja de emisión pide cuenta y suscripción; "" = sin preselección.
   const [issueTenantId, setIssueTenantId] = useState<string | null>(null);
+  const [issuePeriodKey, setIssuePeriodKey] = useState<string | null>(null);
+  const [issueAfterVoid, setIssueAfterVoid] = useState(false);
   const [issuingId, setIssuingId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
@@ -972,7 +977,14 @@ export function PlatformCobranzaPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {canMutate ? (
-            <OpsButton variant="outline" onClick={() => setIssueTenantId(tenantId ?? "")}>
+            <OpsButton
+              variant="outline"
+              onClick={() => {
+                setIssueAfterVoid(false);
+                setIssuePeriodKey(null);
+                setIssueTenantId(tenantId ?? "");
+              }}
+            >
               {copy.issueManual}
             </OpsButton>
           ) : null}
@@ -1231,7 +1243,15 @@ export function PlatformCobranzaPage() {
                   </span>
                 </div>
                 {canMutate ? (
-                  <OpsButton variant="outline" size="sm" onClick={() => setIssueTenantId(e.tenantId)}>
+                  <OpsButton
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setIssueAfterVoid(false);
+                      setIssuePeriodKey(null);
+                      setIssueTenantId(e.tenantId);
+                    }}
+                  >
                     {copy.issueManual}
                   </OpsButton>
                 ) : (
@@ -1351,9 +1371,14 @@ export function PlatformCobranzaPage() {
           tenantId={issueTenantId || null}
           open
           onOpenChange={(o) => {
-            if (!o) setIssueTenantId(null);
+            if (!o) {
+              setIssueTenantId(null);
+              setIssuePeriodKey(null);
+              setIssueAfterVoid(false);
+            }
           }}
-          defaultPeriodKey={closeKey}
+          defaultPeriodKey={issuePeriodKey ?? closeKey}
+          afterVoid={issueAfterVoid}
         />
       ) : null}
       <OpsMarkSaasInvoicePaidSheet
@@ -1388,6 +1413,12 @@ export function PlatformCobranzaPage() {
         open={!!voidRow}
         onOpenChange={(o) => {
           if (!o) setVoidRow(null);
+        }}
+        onVoided={(result: OpsVoidSaasInvoiceSuccess) => {
+          if (!result.followThroughReissue) return;
+          setIssueTenantId(result.tenantId);
+          setIssuePeriodKey(result.periodKey);
+          setIssueAfterVoid(true);
         }}
       />
       <OpsSaasCfdiSheet

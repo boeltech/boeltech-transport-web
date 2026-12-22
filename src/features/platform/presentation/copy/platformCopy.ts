@@ -1136,6 +1136,7 @@ export const platformCopy = {
       daysOverdue: "Atraso",
       dueAndOverdue: "Vence / atraso",
       method: "Método",
+      invoice: "Factura",
       actions: "Acciones",
     },
     status: {
@@ -1399,6 +1400,8 @@ export const platformCopy = {
       successDraft: "Borrador guardado",
       error: "No se pudo emitir el cobro",
       errorDraft: "No se pudo guardar el borrador",
+      afterVoidNotice:
+        "El cobro de este mes está anulado. Revisa el monto del corte antes de emitir. El job automático no reemite un periodo que ya tuvo cobro.",
     },
     markPaid: {
       title: "Registrar pago",
@@ -1448,18 +1451,20 @@ export const platformCopy = {
       ],
       irreversibleTitle: "No se puede deshacer",
       irreversibleText:
-        "Un cobro anulado no vuelve a Pendiente; para cobrar hay que emitir uno nuevo.",
+        "Un cobro anulado no vuelve a Pendiente y no se puede reactivar. Para cobrar hay que emitir uno nuevo.",
       irreversibleOverThreshold:
-        " Por ser más de $1,000, el SAT pide que el cliente acepte la cancelación: la factura sigue vigente hasta que acepte o pasen 72 h.",
+        " Por ser más de $1,000, el SAT pide que el cliente acepte la cancelación: la factura puede seguir vigente o en revisión. El cobro anulado no se reactiva.",
       reason: "Motivo",
       reasonAuditHint: "queda en Auditoría",
       reasonCodes: {
-        amount_error: "Error en el monto · se emite el cobro corregido",
-        data_error: "Error en los datos · se emite el cobro corregido",
+        amount_error: "Error en el monto",
+        data_error: "Error en los datos",
         service_not_provided: "El servicio no se dio",
-        duplicate: "Duplicado · se emite el cobro corregido",
+        duplicate: "Duplicado",
         other: "Otro",
       },
+      reasonSubstituteSuffix: " · se emite el cobro corregido",
+      reasonNoBalanceSuffix: " · no deja saldo a pagar",
       detail: "Detalle",
       detailPlaceholder: "Detalle (obligatorio si eliges Otro)",
       satHint01:
@@ -1488,7 +1493,12 @@ export const platformCopy = {
         },
         description: "Descripción",
         quantity: "Cantidad",
-        unitPriceCents: "Precio unitario (centavos)",
+        unitPriceCents: "Subtotal sin IVA (centavos)",
+        unitPriceHint:
+          "Captura el subtotal sin IVA. La API suma el 16 % al emitir el cobro corregido.",
+        previewSubtotal: "Subtotal",
+        previewIva: "IVA",
+        previewTotal: "Total a cobrar",
         required: "Indica el concepto del cobro corregido",
       },
     },

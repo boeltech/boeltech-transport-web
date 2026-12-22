@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PlatformSaasInvoice } from "../../domain/entities";
 import { OpsVoidSaasInvoiceSheet } from "./OpsVoidSaasInvoiceSheet";
 import "./opsTokens.css";
 
+const mutateAsync = vi.fn();
+
 vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
   useVoidSaasInvoice: () => ({
-    mutateAsync: vi.fn(),
+    mutateAsync,
     isPending: false,
   }),
 }));
@@ -50,6 +53,9 @@ const invoice = {
 describe("OpsVoidSaasInvoiceSheet F11", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    HTMLElement.prototype.hasPointerCapture = () => false;
+    HTMLElement.prototype.setPointerCapture = () => {};
+    HTMLElement.prototype.releasePointerCapture = () => {};
   });
 
   it("renders OpsRiskSheetShell with F11 structure", () => {
@@ -85,5 +91,94 @@ describe("OpsVoidSaasInvoiceSheet F11", () => {
     ).toBeInTheDocument();
     // Replacement aparece tras elegir motivo de error (cubierto en voidSaasInvoiceUi.test).
     expect(screen.queryByTestId("ops-void-replacement")).not.toBeInTheDocument();
+    expect(screen.queryByText(/72 h/)).toBeNull();
+    expect(
+      screen.getByText(/no se puede reactivar/i),
+    ).toBeInTheDocument();
+  });
+
+  it("precarga subtotal sin IVA y muestra preview al corregir monto timbrado", async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <div className="platform-ops">
+          <OpsVoidSaasInvoiceSheet
+            invoice={invoice}
+            folio="TLX-2611-0027"
+            cfdiStatusView="invoiced_credit"
+            open
+            onOpenChange={vi.fn()}
+          />
+        </div>
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByTestId("ops-void-reason-code"));
+    await user.click(
+      await screen.findByRole("option", {
+        name: "Error en el monto · se emite el cobro corregido",
+      }),
+    );
+
+    expect(screen.getByTestId("ops-void-replacement")).toBeInTheDocument();
+    expect(screen.getByTestId("ops-void-repl-price")).toHaveValue(190000);
+    expect(screen.getByTestId("ops-void-repl-price")).not.toHaveValue(221000);
+    expect(screen.getByTestId("ops-void-replacement-preview")).toHaveTextContent(
+      "$1,900.00",
+    );
+    expect(screen.getByTestId("ops-void-replacement-preview")).toHaveTextContent(
+      "$304.00",
+    );
+    expect(screen.getByTestId("ops-void-replacement-preview")).toHaveTextContent(
+      "$2,204.00",
+    );
+  });
+
+  it("no timbrado no pide cobro corregido y avisa follow-through solo si corrige monto", async () => {
+    const user = userEvent.setup();
+    const onVoided = vi.fn();
+    const onOpenChange = vi.fn();
+    mutateAsync.mockResolvedValue({});
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <div className="platform-ops">
+          <OpsVoidSaasInvoiceSheet
+            invoice={invoice}
+            cfdiStatusView={null}
+            open
+            onOpenChange={onOpenChange}
+            onVoided={onVoided}
+          />
+        </div>
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByTestId("ops-void-reason-code"));
+    expect(
+      screen.queryByRole("option", {
+        name: /se emite el cobro corregido/,
+      }),
+    ).toBeNull();
+    await user.click(
+      await screen.findByRole("option", { name: "Error en el monto" }),
+    );
+    expect(screen.queryByTestId("ops-void-replacement")).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("ops-void-confirm"));
+    await user.click(screen.getByRole("button", { name: /Anular/ }));
+
+    expect(mutateAsync).toHaveBeenCalled();
+    expect(onVoided).toHaveBeenCalledWith({
+      tenantId: "t-1",
+      periodKey: "2026-10",
+      stamped: false,
+      followThroughReissue: true,
+    });
   });
 });

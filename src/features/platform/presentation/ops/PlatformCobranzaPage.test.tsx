@@ -70,12 +70,54 @@ vi.mock("./OpsChargeSaasInvoiceStripeSheet", () => ({
     open ? <div data-testid="charge-sheet">{invoice?.id}</div> : null,
 }));
 vi.mock("./OpsVoidSaasInvoiceSheet", () => ({
-  OpsVoidSaasInvoiceSheet: ({ open, invoice }: { open: boolean; invoice: { id: string } | null }) =>
-    open ? <div data-testid="void-dialog">{invoice?.id}</div> : null,
+  OpsVoidSaasInvoiceSheet: ({
+    open,
+    invoice,
+    onVoided,
+  }: {
+    open: boolean;
+    invoice: { id: string; tenantId: string; periodKey: string } | null;
+    onVoided?: (result: {
+      tenantId: string;
+      periodKey: string;
+      stamped: boolean;
+      followThroughReissue: boolean;
+    }) => void;
+  }) =>
+    open ? (
+      <div data-testid="void-dialog">
+        {invoice?.id}
+        <button
+          type="button"
+          onClick={() =>
+            onVoided?.({
+              tenantId: invoice!.tenantId,
+              periodKey: invoice!.periodKey,
+              stamped: false,
+              followThroughReissue: true,
+            })
+          }
+        >
+          confirmar-void
+        </button>
+      </div>
+    ) : null,
 }));
 vi.mock("./OpsIssueSaasInvoiceSheet", () => ({
-  OpsIssueSaasInvoiceSheet: ({ tenantId }: { tenantId: string | null }) => (
-    <div data-testid="issue-sheet">{tenantId ?? "picker"}</div>
+  OpsIssueSaasInvoiceSheet: ({
+    tenantId,
+    defaultPeriodKey,
+    afterVoid,
+  }: {
+    tenantId: string | null;
+    defaultPeriodKey?: string;
+    afterVoid?: boolean;
+  }) => (
+    <div data-testid="issue-sheet">
+      {tenantId ?? "picker"}
+      {defaultPeriodKey ? ` ${defaultPeriodKey}` : ""}
+      {afterVoid ? " after-void" : ""}
+    </div>
   ),
 }));
 
@@ -341,6 +383,18 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     await user.click(within(manual!).getByRole("button", { name: "Más acciones de SAAS-2609-0031" }));
     await user.click(screen.getByRole("menuitem", { name: "Anular" }));
     expect(screen.getByTestId("void-dialog")).toHaveTextContent("inv-1");
+  });
+
+  it("tras void no timbrado abre Emitir con el periodKey del cobro anulado", async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    const manual = screen.getAllByTestId("ops-collections-row")[0]!;
+    await user.click(within(manual).getByRole("button", { name: "Más acciones de SAAS-2609-0031" }));
+    await user.click(screen.getByRole("menuitem", { name: "Anular" }));
+    await user.click(screen.getByRole("button", { name: "confirmar-void" }));
+    expect(screen.getByTestId("issue-sheet")).toHaveTextContent("t-1");
+    expect(screen.getByTestId("issue-sheet")).toHaveTextContent("2026-09");
+    expect(screen.getByTestId("issue-sheet")).toHaveTextContent("after-void");
   });
 
   it("C5: sin Stripe configurado, «Cobrar ahora» cae a Registrar pago", () => {

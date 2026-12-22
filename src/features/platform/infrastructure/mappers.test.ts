@@ -897,6 +897,54 @@ describe("platform mappers", () => {
     ).toBeNull();
   });
 
+  it("mapPlatformSaasInvoice maps cfdi status_view like Cobranza", () => {
+    const raw = {
+      id: "inv-1",
+      tenant_id: "t1",
+      subscription_id: "sub-1",
+      period_key: "2026-07",
+      period_start: "2026-07-01T06:00:00.000Z",
+      period_end: "2026-08-01T06:00:00.000Z",
+      status: "open",
+      currency: "MXN",
+      plan_code: "operacion_crecimiento",
+      stamps_included: 380,
+      stamps_used: 0,
+      stamps_overage: 0,
+      subtotal_cents: 190000,
+      tax_cents: 30400,
+      total_cents: 220400,
+      amount_due_cents: 220400,
+      amount_paid_cents: 0,
+      issued_at: "2026-08-01T16:00:00.000Z",
+      due_date: "2026-08-15T16:00:00.000Z",
+      paid_at: null,
+      voided_at: null,
+      void_reason: null,
+      notes: null,
+      days_overdue: 0,
+      created_at: "2026-08-01T16:00:00.000Z",
+      updated_at: "2026-08-20T18:00:00.000Z",
+    };
+
+    expect(mapPlatformSaasInvoice(raw).cfdi).toBeNull();
+    expect(
+      mapPlatformSaasInvoice({
+        ...raw,
+        cfdi: {
+          status_view: "credit_open",
+          no_invoice_reason: null,
+          series: "TLX",
+          folio: 12,
+          uuid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+          payment_method_sat: "PPD",
+          note: null,
+          documents: [],
+        },
+      }).cfdi?.statusView,
+    ).toBe("credit_open");
+  });
+
   it("F8: mapPlatformSaasInvoice maps console collection extras and reversals", () => {
     const invoice = mapPlatformSaasInvoice({
       id: "inv-1",
