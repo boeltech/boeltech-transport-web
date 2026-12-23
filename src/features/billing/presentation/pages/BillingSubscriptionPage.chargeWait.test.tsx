@@ -30,6 +30,7 @@ const mockSyncSaasInvoicePayment = vi.fn();
 const mockSetDefaultPaymentMethod = vi.fn();
 const mockConfirmCardPayment = vi.fn();
 const mockGetFiscalReceiver = vi.fn();
+const mockGetBankTransfer = vi.fn();
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
 
@@ -52,6 +53,7 @@ vi.mock("../../infrastructure/billingApi", () => ({
     getArrears: (...args: unknown[]) => mockGetArrears(...args),
     listSaasInvoices: (...args: unknown[]) => mockListSaasInvoices(...args),
     getFiscalReceiver: (...args: unknown[]) => mockGetFiscalReceiver(...args),
+    getBankTransfer: (...args: unknown[]) => mockGetBankTransfer(...args),
     putFiscalReceiver: vi.fn(),
     listPaymentMethods: (...args: unknown[]) => mockListPaymentMethods(...args),
     paySaasInvoice: (...args: unknown[]) => mockPaySaasInvoice(...args),
@@ -304,6 +306,12 @@ describe("BillingSubscriptionPage · C2 espera de cobro", () => {
     mockGetEntitlements.mockResolvedValue(ENTITLEMENTS);
     mockListPaymentMethods.mockResolvedValue([PM_DEFAULT]);
     mockListSaasInvoices.mockResolvedValue([]);
+    mockGetBankTransfer.mockResolvedValue({
+      configured: false,
+      bankName: null,
+      beneficiary: null,
+      clabe: null,
+    });
     mockGetFiscalReceiver.mockResolvedValue({
       legalName: "TRANSPORTES DEL BAJIO",
       rfc: "TBA0903128K1",
@@ -361,6 +369,82 @@ describe("BillingSubscriptionPage · C2 espera de cobro", () => {
     expect(
       screen.getByText(billingCopy.arrears.confirmingPay),
     ).toBeInTheDocument();
+  });
+
+  it("S4 oculta los datos bancarios aunque estén configurados", async () => {
+    mockGetBankTransfer.mockResolvedValue({
+      configured: true,
+      bankName: "Banco de prueba",
+      beneficiary: "Beneficiario de prueba",
+      clabe: "000123000456789014",
+    });
+    mockGetArrears.mockResolvedValue(
+      arrearsOf(
+        [
+          invoice({
+            collection: { ...COLLECTION_NONE, state: "confirming" },
+          }),
+        ],
+        { enabled: false, hasSavedCard: true },
+      ),
+    );
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s4Title),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("000 123 00045678901 4")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.paymentMethods.viewTransferData),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.arrears.transferHint),
+    ).not.toBeInTheDocument();
+  });
+
+  it("S4b oculta los datos bancarios aunque estén configurados", async () => {
+    mockGetBankTransfer.mockResolvedValue({
+      configured: true,
+      bankName: "Banco de prueba",
+      beneficiary: "Beneficiario de prueba",
+      clabe: "000123000456789014",
+    });
+    mockGetArrears.mockResolvedValue(
+      arrearsOf(
+        [
+          invoice({
+            collection: {
+              ...COLLECTION_NONE,
+              state: "confirming",
+              delayed: true,
+            },
+          }),
+        ],
+        { enabled: true, hasSavedCard: true },
+      ),
+    );
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    expect(
+      await screen.findByText(billingCopy.arrears.notice.s4bTitle),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("000 123 00045678901 4")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.paymentMethods.viewTransferData),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.arrears.transferHint),
+    ).not.toBeInTheDocument();
   });
 
   it("W-01: tras 409, payment-sync y arrears retry sacan de S4 sin recargar", async () => {

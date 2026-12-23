@@ -32,6 +32,7 @@ const authState = vi.hoisted(() => ({
 }));
 
 const mockGetFiscalReceiver = vi.fn();
+const mockGetBankTransfer = vi.fn();
 
 vi.mock("../../infrastructure/billingApi", () => ({
   billingApi: {
@@ -42,6 +43,7 @@ vi.mock("../../infrastructure/billingApi", () => ({
     getArrears: (...args: unknown[]) => mockGetArrears(...args),
     listSaasInvoices: vi.fn().mockResolvedValue([]),
     getFiscalReceiver: (...args: unknown[]) => mockGetFiscalReceiver(...args),
+    getBankTransfer: (...args: unknown[]) => mockGetBankTransfer(...args),
     putFiscalReceiver: vi.fn(),
     listPaymentMethods: (...args: unknown[]) =>
       mockListPaymentMethods(...args),
@@ -221,6 +223,12 @@ describe("BillingSubscriptionPage layout (F1–F3)", () => {
       cardRail: { enabled: true, hasSavedCard: true },
     });
     mockListPaymentMethods.mockResolvedValue([DEFAULT_PM]);
+    mockGetBankTransfer.mockResolvedValue({
+      configured: false,
+      bankName: null,
+      beneficiary: null,
+      clabe: null,
+    });
     mockGetFiscalReceiver.mockResolvedValue({
       legalName: "TRANSPORTES DEL BAJIO",
       rfc: "TBA0903128K1",
@@ -368,6 +376,7 @@ describe("BillingSubscriptionPage · H-U09-N01 soft-gate sin billing.read", () =
 
     expect(mockGetSubscription).not.toHaveBeenCalled();
     expect(mockGetUsage).not.toHaveBeenCalled();
+    expect(mockGetBankTransfer).not.toHaveBeenCalled();
     expect(mockListPaymentMethods).not.toHaveBeenCalled();
     expect(
       screen.queryByText(billingCopy.sections.paymentMethod.title),
@@ -411,6 +420,12 @@ describe("BillingSubscriptionPage · H-U09-N02 wayfinding", () => {
       cardRail: { enabled: true, hasSavedCard: true },
     });
     mockListPaymentMethods.mockResolvedValue([DEFAULT_PM]);
+    mockGetBankTransfer.mockResolvedValue({
+      configured: false,
+      bankName: null,
+      beneficiary: null,
+      clabe: null,
+    });
     mockGetFiscalReceiver.mockResolvedValue({
       legalName: "TRANSPORTES DEL BAJIO",
       rfc: "TBA0903128K1",
@@ -492,5 +507,300 @@ describe("BillingSubscriptionPage · H-U09-N02 wayfinding", () => {
     });
     expect(cta.className).toMatch(/md:self-center/);
     expect(notice.querySelector(".md\\:items-center")).not.toBeNull();
+  });
+
+  it("transferencia con cargo muestra los datos y el pie enlaza a Cómo pagas", async () => {
+    mockGetArrears.mockResolvedValue({
+      currency: "MXN",
+      openCount: 1,
+      totalOpenCents: 259028,
+      oldestDueDate: "2026-12-15T05:59:59.999Z",
+      maxDaysOverdue: 0,
+      cardRail: { enabled: false, hasSavedCard: false },
+      invoices: [
+        {
+          id: "inv-nov",
+          periodKey: "2026-11",
+          status: "open",
+          totalCents: 259028,
+          amountDueCents: 259028,
+          dueDate: "2026-12-15T05:59:59.999Z",
+          daysOverdue: 0,
+          issuedAt: "2026-12-01T16:00:00.000Z",
+          folio: "TLXC-2611-0012",
+        },
+      ],
+    });
+    mockGetBankTransfer.mockResolvedValue({
+      configured: true,
+      bankName: "Banco de prueba",
+      beneficiary: "Beneficiario de prueba",
+      clabe: "000123000456789014",
+    });
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    expect(
+      await screen.findByText(billingCopy.paymentMethods.descriptionTransferReady),
+    ).toBeInTheDocument();
+    expect(screen.getByText("000 123 00045678901 4")).toBeInTheDocument();
+    expect(screen.getByText("TLXC26110012")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: billingCopy.arrears.transferWithDataLink,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.arrears.transferHint),
+    ).not.toBeInTheDocument();
+
+    const arrearsCard = screen.getByTestId("billing-arrears-card");
+    const howYouPay = document.getElementById(
+      billingCopy.paymentMethods.howYouPayAnchor,
+    );
+    expect(howYouPay).not.toBeNull();
+    expect(
+      arrearsCard.compareDocumentPosition(howYouPay!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("con dos cargos el monto es el total y el concepto es el más antiguo", async () => {
+    mockGetArrears.mockResolvedValue({
+      currency: "MXN",
+      openCount: 2,
+      totalOpenCents: 518056,
+      oldestDueDate: "2026-12-15T05:59:59.999Z",
+      maxDaysOverdue: 0,
+      cardRail: { enabled: false, hasSavedCard: false },
+      invoices: [
+        {
+          id: "inv-dec",
+          periodKey: "2026-12",
+          status: "open",
+          totalCents: 259028,
+          amountDueCents: 259028,
+          dueDate: "2027-01-15T05:59:59.999Z",
+          daysOverdue: 0,
+          issuedAt: "2026-12-20T16:00:00.000Z",
+          folio: "TLXC-2612-0002",
+        },
+        {
+          id: "inv-nov",
+          periodKey: "2026-11",
+          status: "open",
+          totalCents: 259028,
+          amountDueCents: 259028,
+          dueDate: "2026-12-15T05:59:59.999Z",
+          daysOverdue: 0,
+          issuedAt: "2026-12-01T16:00:00.000Z",
+          folio: "TLXC-2611-0012",
+        },
+      ],
+    });
+    mockGetBankTransfer.mockResolvedValue({
+      configured: true,
+      bankName: "Banco de prueba",
+      beneficiary: "Beneficiario de prueba",
+      clabe: "000123000456789014",
+    });
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    expect(await screen.findByText("TLXC26110012")).toBeInTheDocument();
+    expect(screen.getAllByText(/\$5,180\.56/).length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getByText(billingCopy.paymentMethods.oneTransfer(2)),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("TLXC26120002")).not.toBeInTheDocument();
+  });
+
+  it("sin configurar conserva el texto de hoy y no muestra la CLABE", async () => {
+    mockGetArrears.mockResolvedValue({
+      currency: "MXN",
+      openCount: 1,
+      totalOpenCents: 259028,
+      oldestDueDate: "2026-12-15T05:59:59.999Z",
+      maxDaysOverdue: 0,
+      cardRail: { enabled: false, hasSavedCard: false },
+      invoices: [
+        {
+          id: "inv-nov",
+          periodKey: "2026-11",
+          status: "open",
+          totalCents: 259028,
+          amountDueCents: 259028,
+          dueDate: "2026-12-15T05:59:59.999Z",
+          daysOverdue: 0,
+          issuedAt: "2026-12-01T16:00:00.000Z",
+          folio: "TLXC-2611-0012",
+        },
+      ],
+    });
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    expect(
+      await screen.findByText(billingCopy.paymentMethods.descriptionTransfer),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("000 123 00045678901 4")).not.toBeInTheDocument();
+    expect(screen.getByText(billingCopy.arrears.transferHint)).toBeInTheDocument();
+  });
+
+  it("transferencia al corriente muestra Cómo pagas solo con datos configurados", async () => {
+    mockGetArrears.mockResolvedValue({
+      currency: "MXN",
+      openCount: 0,
+      totalOpenCents: 0,
+      oldestDueDate: null,
+      maxDaysOverdue: 0,
+      cardRail: { enabled: false, hasSavedCard: false },
+      invoices: [],
+    });
+    mockGetBankTransfer.mockResolvedValue({
+      configured: true,
+      bankName: "Banco de prueba",
+      beneficiary: "Beneficiario de prueba",
+      clabe: "000123000456789014",
+    });
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    expect(
+      await screen.findByText(billingCopy.paymentMethods.descriptionTransferReady),
+    ).toBeInTheDocument();
+    expect(screen.getByText("000 123 00045678901 4")).toBeInTheDocument();
+    expect(
+      screen.getByText(billingCopy.paymentMethods.whenCharge),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.paymentMethods.exactAmountLabel),
+    ).not.toBeInTheDocument();
+  });
+
+  it("con tarjeta activa los datos quedan detrás de Ver datos para transferir", async () => {
+    mockGetBankTransfer.mockResolvedValue({
+      configured: true,
+      bankName: "Banco de prueba",
+      beneficiary: "Beneficiario de prueba",
+      clabe: "000123000456789014",
+    });
+    const user = userEvent.setup();
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    const toggle = await screen.findByRole("button", {
+      name: billingCopy.paymentMethods.viewTransferData,
+    });
+    expect(screen.queryByText("000 123 00045678901 4")).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(screen.getByText("000 123 00045678901 4")).toBeInTheDocument();
+  });
+
+  it("el contador ve los datos y puede copiarlos", async () => {
+    authState.user = {
+      id: "acc-1",
+      role: "accountant",
+      tenantId: "t1",
+      email: "contador@example.com",
+      fullName: "Contador",
+    };
+    mockGetArrears.mockResolvedValue({
+      currency: "MXN",
+      openCount: 1,
+      totalOpenCents: 259028,
+      oldestDueDate: "2026-12-15T05:59:59.999Z",
+      maxDaysOverdue: 0,
+      cardRail: { enabled: false, hasSavedCard: false },
+      invoices: [
+        {
+          id: "inv-nov",
+          periodKey: "2026-11",
+          status: "open",
+          totalCents: 259028,
+          amountDueCents: 259028,
+          dueDate: "2026-12-15T05:59:59.999Z",
+          daysOverdue: 0,
+          issuedAt: "2026-12-01T16:00:00.000Z",
+          folio: "TLXC-2611-0012",
+        },
+      ],
+    });
+    mockGetBankTransfer.mockResolvedValue({
+      configured: true,
+      bankName: "Banco de prueba",
+      beneficiary: "Beneficiario de prueba",
+      clabe: "000123000456789014",
+    });
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    expect(
+      await screen.findByText("000 123 00045678901 4"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: billingCopy.paymentMethods.copyClabe }),
+    ).toBeInTheDocument();
+  });
+
+  it("si fallan los datos bancarios conserva el texto de hoy", async () => {
+    mockGetArrears.mockResolvedValue({
+      currency: "MXN",
+      openCount: 1,
+      totalOpenCents: 259028,
+      oldestDueDate: "2026-12-15T05:59:59.999Z",
+      maxDaysOverdue: 0,
+      cardRail: { enabled: false, hasSavedCard: false },
+      invoices: [
+        {
+          id: "inv-nov",
+          periodKey: "2026-11",
+          status: "open",
+          totalCents: 259028,
+          amountDueCents: 259028,
+          dueDate: "2026-12-15T05:59:59.999Z",
+          daysOverdue: 0,
+          issuedAt: "2026-12-01T16:00:00.000Z",
+          folio: "TLXC-2611-0012",
+        },
+      ],
+    });
+    mockGetBankTransfer.mockRejectedValue(new Error("red"));
+
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+    expect(
+      await screen.findByText(billingCopy.paymentMethods.descriptionTransfer),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("000 123 00045678901 4")).not.toBeInTheDocument();
+    expect(screen.getByText(billingCopy.arrears.transferHint)).toBeInTheDocument();
   });
 });

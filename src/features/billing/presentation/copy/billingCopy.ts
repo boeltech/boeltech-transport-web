@@ -487,6 +487,9 @@ export const billingCopy = {
       "Pulsa Pagar ahora para confirmar el cargo de suscripción Tlamx.",
     transferHint:
       "Paga por transferencia. ¿Necesitas los datos bancarios?",
+    transferWithDataBefore: "Paga por transferencia con los datos de ",
+    transferWithDataLink: "Cómo pagas",
+    transferWithDataAfter: ". No olvides poner el concepto.",
     notice: {
       monthPrefix: (periodLabel: string, title: string) =>
         `${periodLabel}: ${title}`,
@@ -598,6 +601,28 @@ export const billingCopy = {
       "Pagas por transferencia. Si necesitas los datos bancarios, escríbenos.",
     descriptionTransferSaved:
       "Por ahora no cobramos a tu tarjeta guardada. Paga por transferencia.",
+    descriptionTransferReady: "Pagas por transferencia. Usa estos datos.",
+    bankLabel: "Banco",
+    beneficiaryLabel: "Beneficiario",
+    clabeLabel: "CLABE",
+    exactAmountLabel: "Monto exacto",
+    conceptLabel: "Concepto",
+    copyBeneficiary: "Copiar beneficiario",
+    copyClabe: "Copiar CLABE",
+    copyAmount: "Copiar monto",
+    copyConcept: "Copiar concepto",
+    copied: "Copiado",
+    copyFailed: "No se pudo copiar. Selecciona el texto para copiarlo.",
+    beneficiaryIssuer: "El beneficiario es quien emite tus facturas de tlamx.",
+    whenCharge: "Cuando tengas un cargo, aquí verás el monto y el concepto.",
+    oneTransfer: (count: number) =>
+      `Una sola transferencia por el total cubre tus ${count} cargos.`,
+    alreadyTransferred:
+      "¿Ya transferiste? No pagues de nuevo: el cargo sigue aquí hasta que Boeltech registre tu pago.",
+    sendReceipt: "Enviar comprobante",
+    viewTransferData: "Ver datos para transferir",
+    transferListLabel: "Datos para transferir",
+    howYouPayAnchor: "como-pagas",
     loading: "Cargando métodos de pago…",
     empty: "Aún no hay una tarjeta guardada para la suscripción.",
     autoChargeHint:

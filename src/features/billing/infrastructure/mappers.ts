@@ -33,6 +33,7 @@ import type {
   BillingSaasReversal,
   BillingSaasReversalKind,
   BillingSaasReversalStatus,
+  BillingBankTransfer,
 } from "../domain/entities";
 
 export interface ApiBillingCapacityDimension {
@@ -737,4 +738,31 @@ export function mapBillingSaasInvoiceList(
   return (raw ?? [])
     .map(mapBillingSaasInvoice)
     .filter((invoice): invoice is BillingSaasInvoice => invoice != null);
+}
+
+export interface ApiBillingBankTransfer {
+  configured: boolean;
+  bank_name: string | null;
+  beneficiary: string | null;
+  clabe: string | null;
+}
+
+const UNCONFIGURED_BANK_TRANSFER: BillingBankTransfer = {
+  configured: false,
+  bankName: null,
+  beneficiary: null,
+  clabe: null,
+};
+
+/** Todo o nada: si falta un dato, no se entrega ninguno. */
+export function mapBillingBankTransfer(
+  raw: ApiBillingBankTransfer | null | undefined,
+): BillingBankTransfer {
+  const bankName = raw?.bank_name?.trim() || null;
+  const beneficiary = raw?.beneficiary?.trim() || null;
+  const clabe = raw?.clabe?.replace(/\s/g, "") || null;
+  if (!raw?.configured || !bankName || !beneficiary || !clabe) {
+    return UNCONFIGURED_BANK_TRANSFER;
+  }
+  return { configured: true, bankName, beneficiary, clabe };
 }

@@ -30,6 +30,7 @@ export type {
   BillingSaasPaymentMethod,
   BillingSaasInvoiceOrigin,
   BillingSaasInvoiceListParams,
+  BillingBankTransfer,
   EntitlementState,
 } from "./entities";
 export {

@@ -366,6 +366,17 @@ export interface BillingSaasInvoiceListParams {
   status: string;
 }
 
+/**
+ * Datos para transferir (GET /billing/bank-transfer).
+ * `configured` solo es verdadero con banco, beneficiario y CLABE.
+ */
+export interface BillingBankTransfer {
+  configured: boolean;
+  bankName: string | null;
+  beneficiary: string | null;
+  clabe: string | null;
+}
+
 export const billingQueryKeys = {
   all: ["billing-saas"] as const,
   access: () => [...billingQueryKeys.all, "access"] as const,
@@ -376,4 +387,5 @@ export const billingQueryKeys = {
   paymentMethods: () => [...billingQueryKeys.all, "payment-methods"] as const,
   saasInvoices: () => [...billingQueryKeys.all, "saas-invoices"] as const,
   fiscalReceiver: () => [...billingQueryKeys.all, "fiscal-receiver"] as const,
+  bankTransfer: () => [...billingQueryKeys.all, "bank-transfer"] as const,
 };

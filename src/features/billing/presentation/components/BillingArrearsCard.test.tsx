@@ -449,3 +449,46 @@ describe("BillingArrearsCard · 390", () => {
     expect(screen.queryByText("Vence el")).not.toBeInTheDocument();
   });
 });
+
+describe("BillingArrearsCard · pie de transferencia", () => {
+  const TRANSFER_ARREARS: BillingArrears = {
+    ...ARREARS,
+    cardRail: { enabled: false, hasSavedCard: false },
+  };
+
+  it("con datos enlaza a Cómo pagas", () => {
+    render(
+      <BillingArrearsCard data={TRANSFER_ARREARS} transferDetailsReady />,
+    );
+    expect(
+      screen.getByRole("link", {
+        name: billingCopy.arrears.transferWithDataLink,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(billingCopy.arrears.transferHint),
+    ).not.toBeInTheDocument();
+  });
+
+  it("mientras cargan los datos no muestra el pie de hoy", () => {
+    render(
+      <BillingArrearsCard
+        data={TRANSFER_ARREARS}
+        transferDetailsSettled={false}
+      />,
+    );
+    expect(
+      screen.queryByText(billingCopy.arrears.transferHint),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", {
+        name: billingCopy.arrears.transferWithDataLink,
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sin configurar conserva el pie de hoy", () => {
+    render(<BillingArrearsCard data={TRANSFER_ARREARS} />);
+    expect(screen.getByText(billingCopy.arrears.transferHint)).toBeInTheDocument();
+  });
+});

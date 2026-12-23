@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   CardElement,
   Elements,
   useElements,
   useStripe,
 } from "@stripe/react-stripe-js";
-import { CreditCard, Trash2 } from "lucide-react";
+import { ChevronDown, CreditCard, Trash2 } from "lucide-react";
 import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
 import { useToast } from "@shared/hooks";
 import { usePermissions } from "@shared/permissions";
@@ -69,6 +69,16 @@ interface PaymentMethodsCardProps {
   onCardSaved?: () => void | Promise<void>;
   /** S5 se muestra aunque falte la llave pública. */
   allowWithoutStripe?: boolean;
+  /** Renglones bancarios. Null si no hay datos completos. */
+  transferDetails?: ReactNode;
+  /** Tarjeta activa: los datos quedan cerrados detrás de «Ver datos para transferir». */
+  transferCollapsed?: boolean;
+  transferOpen?: boolean;
+  onTransferOpenChange?: (open: boolean) => void;
+  /** S4, S4b o ventana del banco: ni datos ni enlace. */
+  hideTransfer?: boolean;
+  /** Sin configurar: el enlace de hoy, dentro de la tarjeta. */
+  showTransferContact?: boolean;
 }
 
 function formatCardLabel(pm: BillingPaymentMethod): string {
@@ -259,6 +269,12 @@ export function PaymentMethodsCard({
   onManageOpenChange,
   onCardSaved,
   allowWithoutStripe = false,
+  transferDetails = null,
+  transferCollapsed = false,
+  transferOpen = false,
+  onTransferOpenChange,
+  hideTransfer = false,
+  showTransferContact = false,
 }: PaymentMethodsCardProps) {
   const copy = billingCopy.paymentMethods;
   const { hasPermission } = usePermissions();
@@ -385,7 +401,17 @@ export function PaymentMethodsCard({
       Boolean(surfaceCard));
   const showManage = showSurfaceManage && !gatewayUnavailable;
   const showReadOnly = !canUpdate && !hideCard;
-  const showBody = showCardSection || showManage || showReadOnly;
+  const transferVisible =
+    !hideTransfer && Boolean(transferDetails) && (!transferCollapsed || transferOpen);
+  const showTransferToggle =
+    !hideTransfer && Boolean(transferDetails) && transferCollapsed;
+  const showBody =
+    showCardSection ||
+    showManage ||
+    showReadOnly ||
+    transferVisible ||
+    showTransferToggle ||
+    showTransferContact;
   const expiredNote = Boolean(cardNote?.startsWith("Venció"));
   const expiry = surfaceCard ? formatExpiry(surfaceCard) : null;
   const expiryLine =
@@ -413,13 +439,19 @@ export function PaymentMethodsCard({
 
   return (
     <>
-      <Card>
+      <Card
+        id={copy.howYouPayAnchor}
+        tabIndex={-1}
+        className="scroll-mt-20 outline-none"
+      >
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <CreditCard className="h-4 w-4" />
             {copy.title}
           </CardTitle>
-          <CardDescription>{description ?? copy.description}</CardDescription>
+          {description === "" ? null : (
+            <CardDescription>{description ?? copy.description}</CardDescription>
+          )}
         </CardHeader>
         {showBody ? (
           <CardContent className="space-y-4">
@@ -478,6 +510,34 @@ export function PaymentMethodsCard({
 
           {showReadOnly ? (
             <p className="text-xs text-muted-foreground">{copy.readOnlyHint}</p>
+          ) : null}
+
+          {showTransferToggle ? (
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-foreground sm:min-h-8"
+              aria-expanded={transferOpen}
+              onClick={() => onTransferOpenChange?.(!transferOpen)}
+            >
+              {copy.viewTransferData}
+              <ChevronDown
+                className={transferOpen ? "h-4 w-4 rotate-180" : "h-4 w-4"}
+                aria-hidden
+              />
+            </button>
+          ) : null}
+
+          {transferVisible ? transferDetails : null}
+
+          {showTransferContact ? (
+            <p className="text-[13px] leading-5 text-muted-foreground">
+              <a
+                className="font-medium text-foreground underline underline-offset-4"
+                href={`mailto:${billingCopy.contact.email}`}
+              >
+                {billingCopy.contact.cta}
+              </a>
+            </p>
           ) : null}
           </CardContent>
         ) : null}

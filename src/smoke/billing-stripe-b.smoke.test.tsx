@@ -54,6 +54,12 @@ vi.mock("@features/billing/infrastructure/billingApi", () => ({
     getUsage: (...args: unknown[]) => mockGetUsage(...args),
     getEntitlements: (...args: unknown[]) => mockGetEntitlements(...args),
     getArrears: (...args: unknown[]) => mockGetArrears(...args),
+    getBankTransfer: vi.fn().mockResolvedValue({
+      configured: false,
+      bankName: null,
+      beneficiary: null,
+      clabe: null,
+    }),
     listPaymentMethods: (...args: unknown[]) => mockListPaymentMethods(...args),
     createSetupIntent: vi.fn(),
     confirmSetupIntent: vi.fn(),

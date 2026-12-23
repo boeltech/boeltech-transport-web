@@ -519,7 +519,7 @@ export const opsCollectionsCopy = {
     periodChip: (periodKey: string) => `Mes: ${formatPeriodLong(periodKey)}`,
     clearPeriod: "Quitar mes",
     folio: "Buscar folio",
-    folioPlaceholder: "SAAS-… o TLX-…",
+    folioPlaceholder: "TLXC-… o SAAS-…",
     folioChip: (q: string) => `Folio de cobro: ${q}`,
     clearFolio: "Quitar búsqueda de folio",
     clearAll: "Limpiar filtros",

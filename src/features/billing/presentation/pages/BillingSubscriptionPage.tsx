@@ -20,6 +20,7 @@ import {
 } from "@shared/utils/masterWayfinding";
 import { resolveInternalAppHref } from "@shared/utils/resolveInternalAppHref";
 import {
+  useBankTransfer,
   useBillingAccess,
   useBillingArrears,
   useBillingEntitlements,
@@ -47,6 +48,7 @@ import {
   BillingModulesCard,
   BillingPlanCard,
   BillingPlanSummary,
+  BankTransferDetails,
   BillingSaasInvoiceHistoryCard,
   BillingStampsCard,
   BillingStatusNotice,
@@ -63,6 +65,10 @@ import { resolveTenantGraceDeadline } from "../utils/billingGrace";
 import { resolveBillingNotice } from "../utils/billingNotice";
 import { computeStampUsagePercent } from "../utils/stampUsageThresholds";
 import { resolveAutoChargeChargedLabel } from "../utils/autoChargeChargedLabel";
+import {
+  oldestOpenCharge,
+  resolveTransferConcept,
+} from "../utils/bankTransfer";
 import {
   formatBillingPeriodKey,
   formatBillingPeriodKeyLong,
@@ -169,6 +175,7 @@ export function BillingSubscriptionPage() {
   const [stripeGatewayDown, setStripeGatewayDown] = useState(false);
   const [fiscalSheetOpen, setFiscalSheetOpen] = useState(false);
   const [manageCardsOpen, setManageCardsOpen] = useState(false);
+  const [transferDetailsOpen, setTransferDetailsOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
   const [localAuth, setLocalAuth] = useState<ChargeNoticeOverlay["localAuth"]>(
     null,
@@ -202,6 +209,7 @@ export function BillingSubscriptionPage() {
   const arrears = useBillingArrears({ enabled: canReadBilling });
   const saasInvoices = useBillingSaasInvoices({ enabled: canReadBilling });
   const fiscalReceiver = useBillingFiscalReceiver({ enabled: canReadBilling });
+  const bankTransfer = useBankTransfer({ enabled: canReadBilling });
   const paymentMethods = usePaymentMethods({
     enabled: canReadBilling && stripeConfigured,
   });
@@ -832,6 +840,17 @@ export function BillingSubscriptionPage() {
   }, [arrearsData, startWait]);
 
   useEffect(() => {
+    if (
+      bankOpen ||
+      chargeView?.banner?.kind === "s4" ||
+      chargeView?.banner?.kind === "s4b" ||
+      chargeView?.banner?.kind === "bank"
+    ) {
+      setTransferDetailsOpen(false);
+    }
+  }, [bankOpen, chargeView?.banner?.kind]);
+
+  useEffect(() => {
     pageMountedRef.current = true;
     const timers = authRetryTimers;
     const deadlineTimers = waitDeadlineTimers;
@@ -1035,9 +1054,89 @@ export function BillingSubscriptionPage() {
         )
       : null;
 
+  const bankTransferSettled = bankTransfer.isFetched || bankTransfer.isError;
+  const bankTransferReady = Boolean(
+    bankTransfer.data?.configured &&
+      bankTransfer.data.bankName &&
+      bankTransfer.data.beneficiary &&
+      bankTransfer.data.clabe,
+  );
+  const cardPaymentInFlight = Boolean(
+    bankOpen ||
+      chargeView?.banner?.kind === "s4" ||
+      chargeView?.banner?.kind === "s4b" ||
+      chargeView?.banner?.kind === "bank",
+  );
+  const showBankDetails =
+    bankTransferReady && bankTransferSettled && !cardPaymentInFlight;
   const showPaymentMethods =
     (cardRailEnabled && stripeConfigured) ||
-    (hasOpenArrears && outOfCardRail);
+    (outOfCardRail && (hasOpenArrears || showBankDetails));
+  const oldestCharge = oldestOpenCharge(arrearsData?.invoices ?? []);
+  const transferConcept = hasOpenArrears
+    ? resolveTransferConcept(
+        arrearsData?.invoices ?? [],
+        user?.tenant?.name ?? "",
+      )
+    : null;
+  const transferSavedCard = Boolean(cardRail && !cardRail.enabled && cardRail.hasSavedCard);
+  const howYouPayDescription = (() => {
+    if (cardPaymentInFlight) {
+      return chargeView?.howYouPay.description;
+    }
+    if (outOfCardRail) {
+      if (!bankTransferSettled) return "";
+      if (showBankDetails) {
+        return transferSavedCard
+          ? copy.paymentMethods.descriptionTransferSaved
+          : copy.paymentMethods.descriptionTransferReady;
+      }
+      return transferSavedCard
+        ? copy.paymentMethods.descriptionTransferSaved
+        : copy.paymentMethods.descriptionTransfer;
+    }
+    if (cardRailEnabled && !bankTransferSettled && !chargeView) {
+      return copy.paymentMethods.description;
+    }
+    return chargeView?.howYouPay.description;
+  })();
+  const pinHowYouPayAfterArrears = showPaymentMethods && hasOpenArrears && outOfCardRail;
+
+  const howYouPayCard = showPaymentMethods ? (
+    <PaymentMethodsCard
+      enabled={canReadBilling}
+      onGatewayUnavailable={() => setStripeGatewayDown(true)}
+      description={howYouPayDescription}
+      hideCard={chargeView?.howYouPay.hideCard ?? outOfCardRail}
+      hideActions={chargeView?.howYouPay.hideActions ?? outOfCardRail}
+      cardNote={chargeView?.howYouPay.cardNote}
+      saveHint={chargeView?.howYouPay.saveHint}
+      manageOpen={manageCardsOpen}
+      onManageOpenChange={setManageCardsOpen}
+      onCardSaved={handleCardSaved}
+      allowWithoutStripe={outOfCardRail}
+      hideTransfer={cardPaymentInFlight || !showBankDetails}
+      transferDetails={
+        showBankDetails && bankTransfer.data ? (
+          <BankTransferDetails
+            bankName={bankTransfer.data.bankName ?? ""}
+            beneficiary={bankTransfer.data.beneficiary ?? ""}
+            clabe={bankTransfer.data.clabe ?? ""}
+            amountCents={hasOpenArrears ? arrearsData?.totalOpenCents : null}
+            concept={transferConcept}
+            chargeCount={arrearsData?.openCount ?? 0}
+            receiptFolio={oldestCharge?.folio ?? null}
+          />
+        ) : null
+      }
+      transferCollapsed={cardRailEnabled}
+      transferOpen={transferDetailsOpen}
+      onTransferOpenChange={setTransferDetailsOpen}
+      showTransferContact={
+        outOfCardRail && bankTransferSettled && !showBankDetails && !cardPaymentInFlight
+      }
+    />
+  ) : null;
 
   return (
     <SettingsPageShell
@@ -1097,9 +1196,28 @@ export function BillingSubscriptionPage() {
               </AlertWithIcon>
             ) : null}
 
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem]">
-              <div className="min-w-0 space-y-6">
+            <div
+              className={
+                pinHowYouPayAfterArrears
+                  ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem] xl:items-start"
+                  : "grid gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem]"
+              }
+            >
+              <div
+                className={
+                  pinHowYouPayAfterArrears
+                    ? "contents"
+                    : "min-w-0 space-y-6"
+                }
+              >
                 {hasOpenArrears && arrearsData ? (
+                  <div
+                    className={
+                      pinHowYouPayAfterArrears
+                        ? "min-w-0 xl:col-start-1"
+                        : undefined
+                    }
+                  >
                   <BillingArrearsCard
                     data={arrearsData}
                     isLoading={arrears.isLoading}
@@ -1121,9 +1239,25 @@ export function BillingSubscriptionPage() {
                         ? () => setManageCardsOpen(true)
                         : undefined
                     }
+                    transferDetailsReady={showBankDetails}
+                    transferDetailsSettled={bankTransferSettled}
                   />
+                  </div>
                 ) : null}
 
+                {pinHowYouPayAfterArrears ? (
+                  <div className="min-w-0 xl:col-start-2 xl:row-start-1">
+                    {howYouPayCard}
+                  </div>
+                ) : null}
+
+                <div
+                  className={
+                    pinHowYouPayAfterArrears
+                      ? "min-w-0 space-y-6 xl:col-start-1"
+                      : undefined
+                  }
+                >
                 <BillingPlanSummary
                   subscription={sub}
                   isLoadingSubscription={subscription.isLoading}
@@ -1185,24 +1319,17 @@ export function BillingSubscriptionPage() {
                     </div>
                   </div>
                 </BillingCollapsibleSection>
+                </div>
               </div>
 
-              <aside className="min-w-0 space-y-4 xl:sticky xl:top-4 xl:self-start">
-                {showPaymentMethods ? (
-                  <PaymentMethodsCard
-                    enabled={canReadBilling}
-                    onGatewayUnavailable={() => setStripeGatewayDown(true)}
-                    description={chargeView?.howYouPay.description}
-                    hideCard={chargeView?.howYouPay.hideCard}
-                    hideActions={chargeView?.howYouPay.hideActions}
-                    cardNote={chargeView?.howYouPay.cardNote}
-                    saveHint={chargeView?.howYouPay.saveHint}
-                    manageOpen={manageCardsOpen}
-                    onManageOpenChange={setManageCardsOpen}
-                    onCardSaved={handleCardSaved}
-                    allowWithoutStripe={hasOpenArrears && outOfCardRail}
-                  />
-                ) : null}
+              <aside
+                className={
+                  pinHowYouPayAfterArrears
+                    ? "min-w-0 space-y-4 xl:col-start-2 xl:sticky xl:top-4 xl:self-start"
+                    : "min-w-0 space-y-4 xl:sticky xl:top-4 xl:self-start"
+                }
+              >
+                {pinHowYouPayAfterArrears ? null : howYouPayCard}
 
                 <BillingFiscalReceiverCard
                   receiver={fiscalReceiver.data}

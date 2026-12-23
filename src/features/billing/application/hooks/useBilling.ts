@@ -78,6 +78,20 @@ export const useBillingArrears = (options?: BillingQueryOptions) => {
   });
 };
 
+/**
+ * Datos para transferir. Solo con billing.read.
+ * La caché vive en memoria de React Query; no se escribe en localStorage.
+ */
+export const useBankTransfer = (options?: BillingQueryOptions) => {
+  const enabled = useBillingQueryEnabled() && (options?.enabled ?? true);
+  return useQuery({
+    queryKey: billingQueryKeys.bankTransfer(),
+    queryFn: () => billingApi.getBankTransfer(),
+    staleTime: 60_000,
+    enabled,
+  });
+};
+
 /** Historial paid+void últimos 12 meses. No usa GET /billing/arrears. */
 export const useBillingSaasInvoices = (options?: BillingQueryOptions) => {
   const enabled = useBillingQueryEnabled() && (options?.enabled ?? true);

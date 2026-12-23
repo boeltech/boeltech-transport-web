@@ -11,6 +11,7 @@ import {
   mapBillingSaasInvoice,
   mapBillingSaasInvoiceList,
   mapBillingSaasLastPayment,
+  mapBillingBankTransfer,
 } from "./mappers";
 
 describe("billing mappers", () => {
@@ -631,5 +632,42 @@ describe("billing mappers", () => {
     expect(mapBillingSaasInvoiceList([])).toEqual([]);
     expect(mapBillingSaasInvoiceList(null)).toEqual([]);
     expect(mapBillingSaasInvoiceList(undefined)).toEqual([]);
+  });
+
+  it("mapBillingBankTransfer exige los tres datos", () => {
+    expect(
+      mapBillingBankTransfer({
+        configured: true,
+        bank_name: "Banco de prueba",
+        beneficiary: "Beneficiario de prueba",
+        clabe: "000123000456789014",
+      }),
+    ).toEqual({
+      configured: true,
+      bankName: "Banco de prueba",
+      beneficiary: "Beneficiario de prueba",
+      clabe: "000123000456789014",
+    });
+    expect(
+      mapBillingBankTransfer({
+        configured: true,
+        bank_name: "Banco de prueba",
+        beneficiary: null,
+        clabe: "000123000456789014",
+      }).configured,
+    ).toBe(false);
+    expect(
+      mapBillingBankTransfer({
+        configured: false,
+        bank_name: "Banco de prueba",
+        beneficiary: "Beneficiario de prueba",
+        clabe: "000123000456789014",
+      }),
+    ).toEqual({
+      configured: false,
+      bankName: null,
+      beneficiary: null,
+      clabe: null,
+    });
   });
 });

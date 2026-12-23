@@ -49,6 +49,13 @@ interface BillingArrearsCardProps {
   onPayInvoice?: (invoiceId: string) => void | Promise<void>;
   onConfirmInvoice?: (invoiceId: string) => void | Promise<void>;
   onChangeCard?: () => void;
+  /** Hay datos bancarios completos: el pie enlaza a «Cómo pagas». */
+  transferDetailsReady?: boolean;
+  /**
+   * GET /billing/bank-transfer ya resolvió. Mientras carga no se pinta
+   * el pie de hoy, para no parpadear «escríbenos» y luego el enlace.
+   */
+  transferDetailsSettled?: boolean;
 }
 
 const HEAD_CLASS =
@@ -271,6 +278,8 @@ export function BillingArrearsCard({
   onPayInvoice,
   onConfirmInvoice,
   onChangeCard,
+  transferDetailsReady = false,
+  transferDetailsSettled = true,
 }: BillingArrearsCardProps) {
   const copy = billingCopy.arrears;
   const { ref: layoutRef, narrow } = useBillingPlanNarrow();
@@ -531,7 +540,30 @@ export function BillingArrearsCard({
               ) : null}
             </div>
 
-            {resolved.transferFooter ? (
+            {resolved.transferFooter && transferDetailsReady ? (
+              <p className="text-sm">
+                {copy.transferWithDataBefore}
+                <a
+                  className="font-medium underline underline-offset-4"
+                  href={`#${billingCopy.paymentMethods.howYouPayAnchor}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    const target = document.getElementById(
+                      billingCopy.paymentMethods.howYouPayAnchor,
+                    );
+                    target?.focus();
+                    target?.scrollIntoView({ block: "nearest" });
+                  }}
+                >
+                  {copy.transferWithDataLink}
+                </a>
+                {copy.transferWithDataAfter}
+              </p>
+            ) : null}
+
+            {resolved.transferFooter &&
+            transferDetailsSettled &&
+            !transferDetailsReady ? (
               <p className="text-sm">
                 {copy.transferHint}{" "}
                 <a

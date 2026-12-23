@@ -46,6 +46,12 @@ vi.mock("@features/billing/infrastructure/billingApi", () => ({
       updatedAt: null,
     }),
     listPaymentMethods: vi.fn().mockResolvedValue([]),
+    getBankTransfer: vi.fn().mockResolvedValue({
+      configured: false,
+      bankName: null,
+      beneficiary: null,
+      clabe: null,
+    }),
     syncSaasInvoicePayment: vi.fn(),
   },
 }));
