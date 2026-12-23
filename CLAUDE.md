@@ -224,7 +224,7 @@ Puntero local: `.cursor/prompts/README.md`. No copiar los prompts de vuelta aqu�
 ### Roles invocables (subagentes)
 
 `/experto-transporte` · `/disenador-producto-web` · `/director-visual-web` · `/lider-tecnico` · `/qa` · `/arquitecto-saas` — los
-seis son `readonly` (techo L1: revisan y dictaminan, no implementan). Orden de capas:
+seis, techo L1: escriben su artefacto del pedido y no código. Orden de capas:
 `DOM → PRD → (VIS) → TEC → BLD`. En este repo `/disenador-producto-web` decide flujo, navegación y
 densidad **antes** de tocar UI. Los roles de la app Android no se invocan aquí.
 
