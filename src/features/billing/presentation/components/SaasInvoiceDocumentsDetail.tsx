@@ -1,6 +1,7 @@
 /**
  * Detalle de comprobantes de un cargo SaaS (Tu plan · Cargos y facturas).
- * UUID, copiar y PDF/XML de P y E. La factura no repite PDF/XML aquí (CF5).
+ * UUID, copiar y PDF/XML por comprobante (CF4). En celular la factura no los
+ * repite: ya están en su tarjeta.
  */
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
@@ -129,7 +130,7 @@ function DocumentRow({
   const seriesFolio = formatSaasCfdiSeriesFolio(doc.series, doc.folio);
   const stamped = doc.stampedAt?.trim() ? formatDate(doc.stampedAt) : null;
   const uuid = doc.uuid?.trim() || null;
-  const showDownloads = doc.kind !== "I";
+  const showDownloads = doc.kind !== "I" || !stacked;
   const meta = [seriesFolio, stamped && stamped !== "—" ? stamped : null]
     .filter((part): part is string => Boolean(part))
     .join(" · ");
@@ -139,7 +140,7 @@ function DocumentRow({
       className={cn(
         "border-t border-border first:border-t-0",
         stacked
-          ? "flex flex-col gap-0.5 px-2.5 py-2.5"
+          ? "flex flex-col gap-0.5 py-2.5 pl-1.5 pr-0"
           : "grid min-h-[52px] grid-cols-[148px_minmax(0,1fr)_auto] items-center gap-2 px-3 py-1.5",
       )}
     >
@@ -211,7 +212,7 @@ export function SaasInvoiceDocumentsDetail({
           className={cn(
             "border-t border-border first:border-t-0",
             stacked
-              ? "flex flex-col gap-0.5 px-2.5 py-2.5"
+              ? "flex flex-col gap-0.5 py-2.5 pl-1.5 pr-0"
               : "grid min-h-[52px] grid-cols-[148px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5",
           )}
         >

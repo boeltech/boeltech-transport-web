@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { formatDate } from "@shared/utils/dateUtils";
 import type { BillingSaasInvoice } from "../../domain/entities";
@@ -605,7 +605,7 @@ describe("BillingSaasInvoiceHistoryCard", () => {
       screen.getAllByRole("button", {
         name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Ingreso`,
       }),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
   });
 });
 
@@ -833,15 +833,15 @@ describe("BillingSaasInvoiceHistoryCard · 390", () => {
     ).toBeInTheDocument();
   });
 
-  it("C6: Factura 194 px, acciones 104 px y la nota De contado", () => {
+  it("C6: Factura 191 px, acciones 113 px y la nota De contado", () => {
     const { container } = render(
       <BillingSaasInvoiceHistoryCard invoices={[PAID_WITH_DOCS]} />,
     );
     const cols = container.querySelectorAll("colgroup col");
     expect(cols[1]?.className).toMatch(/w-\[90px\]/);
-    expect(cols[2]?.className).toMatch(/w-\[106px\]/);
-    expect(cols[3]?.className).toMatch(/w-\[194px\]/);
-    expect(cols[4]?.className).toMatch(/w-\[104px\]/);
+    expect(cols[2]?.className).toMatch(/w-\[100px\]/);
+    expect(cols[3]?.className).toMatch(/w-\[191px\]/);
+    expect(cols[4]?.className).toMatch(/w-\[113px\]/);
     expect(screen.getByText("De contado")).toBeInTheDocument();
   });
 
@@ -851,6 +851,29 @@ describe("BillingSaasInvoiceHistoryCard · 390", () => {
     const stacked = screen.getByTestId("billing-history-stacked");
     expect(stacked.className).toMatch(/text-\[13px\]/);
     expect(stacked.className).toMatch(/leading-5/);
+  });
+
+  it.each([
+    { width: 700, forma: "tabla", trae: true },
+    { width: 350, forma: "apilado", trae: false },
+  ])("CF4: en $forma el detalle trae PDF/XML de la factura: $trae", async ({ width, trae }) => {
+    mockPlanWidth(width);
+    const user = userEvent.setup();
+    render(<BillingSaasInvoiceHistoryCard invoices={[PAID_WITH_DOCS]} />);
+    await user.click(
+      screen.getByRole("button", { name: "Ver detalle de julio 2026" }),
+    );
+    const detail = within(
+      screen.getByRole("list", { name: "Comprobantes de Julio 2026" }),
+    );
+    for (const label of ["PDF · Ingreso", "XML · Ingreso"]) {
+      expect(detail.queryAllByRole("button", { name: label })).toHaveLength(
+        trae ? 1 : 0,
+      );
+      expect(screen.getAllByRole("button", { name: label })).toHaveLength(
+        trae ? 2 : 1,
+      );
+    }
   });
 });
 

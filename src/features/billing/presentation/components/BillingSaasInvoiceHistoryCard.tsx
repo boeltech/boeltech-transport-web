@@ -395,8 +395,8 @@ function HistoryRowActions({
   return (
     <div
       className={cn(
-        "flex items-center gap-1",
-        stacked ? "justify-start" : "justify-end",
+        "flex items-center",
+        stacked ? "justify-start gap-1" : "justify-end",
       )}
     >
       <InvoiceDownloadActions invoice={invoice} stacked={stacked} />
@@ -464,9 +464,9 @@ export function BillingSaasInvoiceHistoryCard({
                 <colgroup>
                   <col className="w-[124px]" />
                   <col className="w-[90px]" />
-                  <col className="w-[106px]" />
-                  <col className="w-[194px]" />
-                  <col className="w-[104px]" />
+                  <col className="w-[100px]" />
+                  <col className="w-[191px]" />
+                  <col className="w-[113px]" />
                 </colgroup>
                 <TableHeader>
                   <TableRow>
@@ -482,7 +482,7 @@ export function BillingSaasInvoiceHistoryCard({
                     <TableHead className={HEAD_CLASS}>
                       {copy.columns.invoice}
                     </TableHead>
-                    <TableHead className={cn(HEAD_CLASS, "w-[104px]")} />
+                    <TableHead className={cn(HEAD_CLASS, "w-[113px]")} />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -515,10 +515,10 @@ export function BillingSaasInvoiceHistoryCard({
                           <TableCell className={CELL_CLASS}>
                             <HistoryPayment invoice={invoice} />
                           </TableCell>
-                          <TableCell className={CELL_CLASS}>
+                          <TableCell className={cn(CELL_CLASS, "pr-1")}>
                             <InvoiceFacturaCell invoice={invoice} />
                           </TableCell>
-                          <TableCell className={cn(CELL_CLASS, "text-right")}>
+                          <TableCell className={cn(CELL_CLASS, "px-0 text-right")}>
                             <HistoryRowActions
                               invoice={invoice}
                               documents={documents}
