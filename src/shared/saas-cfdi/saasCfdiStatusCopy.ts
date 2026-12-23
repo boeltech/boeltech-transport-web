@@ -124,6 +124,11 @@ function noteMissingLabel(code: string): string {
   return code.replace(/_/g, " ");
 }
 
+function capitalizeNote(text: string): string {
+  if (!text) return text;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /**
  * Sublínea de la columna Factura (consola) o de «Cargos y facturas» (tenant).
  * Consola: puede mencionar folio / PAC / desde cuándo. Tenant: sin códigos SAT ni UUID.
@@ -141,29 +146,28 @@ export function saasCfdiStatusNote(
   switch (addon.statusView) {
     case "waiting_receiver": {
       const what = note?.code ? noteMissingLabel(note.code) : "faltan datos fiscales";
-      return since ? `${what} · desde ${since}` : what;
+      const tenantWhat = audience === "tenant" ? capitalizeNote(what) : what;
+      return since ? `${tenantWhat} · desde ${since}` : tenantWhat;
     }
     case "in_review": {
       if (audience === "tenant") {
-        return "el PAC no pudo timbrar; lo revisamos";
+        return "Aún no se emite; la revisamos";
       }
       const code = note?.code ? note.code.replace(/_/g, " ") : "respuesta del PAC";
       return since ? `${code} · desde ${since}` : code;
     }
     case "emitting":
-      return audience === "tenant" ? "en proceso" : "en cola de timbrado";
+      return audience === "tenant" ? "En proceso" : "en cola de timbrado";
     case "invoiced_cash":
       if (audience === "tenant") {
-        return "Pagado al emitirse · contado";
+        return "De contado";
       }
       if (seriesFolio && since) return `${seriesFolio} · emitida ${since}`;
       if (seriesFolio) return seriesFolio;
       return since ? `emitida ${since}` : "";
     case "invoiced_credit":
       if (audience === "tenant") {
-        return since
-          ? `A crédito · comprobante de pago ${since}`
-          : "A crédito";
+        return "A crédito";
       }
       if (seriesFolio && since) return `${seriesFolio} · emitida ${since}`;
       if (seriesFolio) return seriesFolio;
@@ -171,7 +175,7 @@ export function saasCfdiStatusNote(
     case "credit_open":
       // PRD D5 / D3: tenant note ≠ eco Serie·Folio; cargo cobrado ≠ REP.
       if (audience === "tenant") {
-        return "Cargo pagado · complemento de pago pendiente";
+        return "Falta complemento de pago";
       }
       if (seriesFolio && since) return `${seriesFolio} · emitida ${since}`;
       if (seriesFolio) return seriesFolio;
@@ -201,6 +205,7 @@ export function saasCfdiStatusNote(
       return since ? `emitida ${since}` : "";
     case "cancelled":
     case "cancelling":
+      if (audience === "tenant") return "";
       return seriesFolio ?? "";
     case "no_invoice": {
       // Corte válido y cobro anterior: lo dice el API en `no_invoice_reason`.

@@ -1,13 +1,15 @@
-import { Fragment } from "react";
-import { History } from "lucide-react";
+import { Fragment, useState } from "react";
+import { ChevronDown, History } from "lucide-react";
 import {
   formatSaasCfdiSeriesFolio,
   isSaasCfdiStampedStatusView,
+  resolveTenantSaasCfdiDocuments,
   saasCfdiColumnCell,
   saasCfdiStatusTone,
+  type SaasCfdiDocument,
 } from "@shared/saas-cfdi";
-import { useToast } from "@shared/hooks";
 import { Badge } from "@shared/ui/badge";
+import { Button } from "@shared/ui/button";
 import {
   Card,
   CardContent,
@@ -34,6 +36,7 @@ import {
   formatBillingPriceCents,
 } from "../utils/billingFormatters";
 import { SaasCfdiDocumentDownloads } from "./SaasCfdiDocumentDownloads";
+import { SaasInvoiceDocumentsDetail } from "./SaasInvoiceDocumentsDetail";
 
 interface BillingSaasInvoiceHistoryCardProps {
   invoices: BillingSaasInvoice[];
@@ -211,9 +214,21 @@ function InvoiceNote({ note }: { note: string }) {
   );
 }
 
+function invoiceDocuments(invoice: BillingSaasInvoice): SaasCfdiDocument[] {
+  if (invoice.status === "void") return [];
+  return resolveTenantSaasCfdiDocuments(invoice.cfdi);
+}
+
+function incomeDocuments(documents: SaasCfdiDocument[]): SaasCfdiDocument[] {
+  return documents.filter((doc) => doc.kind === "I");
+}
+
+function monthAriaLabel(periodKey: string): string {
+  return formatBillingPeriodKeyLong(periodKey).toLocaleLowerCase("es-MX");
+}
+
 function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
   const copy = billingCopy.saasInvoiceHistory;
-  const { success: toastSuccess } = useToast();
   if (invoice.status === "void") {
     return (
       <div className="space-y-0.5">
@@ -232,47 +247,21 @@ function InvoiceFacturaCell({ invoice }: { invoice: BillingSaasInvoice }) {
   // Q1=A / PRD D1: Serie·Folio solo en familia stamped (defense aunque API filtre).
   const showSeriesFolio =
     Boolean(statusView && isSaasCfdiStampedStatusView(statusView) && seriesFolio);
-  const uuid = invoice.cfdi?.uuid?.trim() || null;
-
-  const copyUuid = async () => {
-    if (!uuid || !navigator.clipboard?.writeText) return;
-    try {
-      await navigator.clipboard.writeText(uuid);
-      toastSuccess(copy.uuidCopied);
-    } catch {
-      /* ignore */
-    }
-  };
 
   return (
     <div className="space-y-0.5">
-      <Badge
-        tone="soft"
-        variant={invoiceStatusBadgeVariant(cell.tone, statusView)}
-        className="whitespace-nowrap"
-      >
-        {cell.label}
-      </Badge>
-      {showSeriesFolio ? (
-        <p className="text-xs text-muted-foreground">
-          <span className="font-medium text-foreground/80">{copy.seriesFolioLabel}: </span>
-          <span className="font-mono">{seriesFolio}</span>
-        </p>
-      ) : null}
-      {uuid ? (
-        <p className="text-xs text-muted-foreground">
-          <span className="font-medium text-foreground/80">{copy.uuidLabel}: </span>
-          <button
-            type="button"
-            className="font-mono underline-offset-2 hover:underline"
-            onClick={() => void copyUuid()}
-            aria-label={copy.copyUuid}
-            title={copy.copyUuid}
-          >
-            <span className="break-all">{uuid}</span>
-          </button>
-        </p>
-      ) : null}
+      <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-0.5">
+        <Badge
+          tone="soft"
+          variant={invoiceStatusBadgeVariant(cell.tone, statusView)}
+          className="whitespace-nowrap"
+        >
+          {cell.label}
+        </Badge>
+        {showSeriesFolio ? (
+          <span className="font-mono text-[13px]">{seriesFolio}</span>
+        ) : null}
+      </div>
       {cell.note ? <InvoiceNote note={cell.note} /> : null}
     </div>
   );
@@ -286,28 +275,81 @@ function InvoiceDownloadActions({
   stacked?: boolean;
 }) {
   if (invoice.status === "void") return null;
+  const documents = incomeDocuments(invoiceDocuments(invoice));
   return (
     <SaasCfdiDocumentDownloads
       invoiceId={invoice.id}
       cfdi={invoice.cfdi}
+      documents={documents}
       stacked={stacked}
     />
   );
 }
 
-function HistoryPeriod({ invoice }: { invoice: BillingSaasInvoice }) {
+function DetailToggle({
+  invoice,
+  open,
+  stacked,
+  detailId,
+  onToggle,
+}: {
+  invoice: BillingSaasInvoice;
+  open: boolean;
+  stacked: boolean;
+  detailId: string;
+  onToggle: () => void;
+}) {
   const copy = billingCopy.saasInvoiceHistory;
+  const month = monthAriaLabel(invoice.periodKey);
+  const name = open ? copy.hideDetail(month) : copy.viewDetail(month);
+
+  if (stacked) {
+    return (
+      <button
+        type="button"
+        className="ml-auto inline-flex h-11 items-center gap-1 text-[13px] font-medium"
+        aria-expanded={open}
+        aria-controls={detailId}
+        aria-label={name}
+        onClick={onToggle}
+      >
+        {open ? copy.hideDetailShort : copy.viewDetailShort}
+        <ChevronDown
+          className={cn("h-4 w-4", open && "rotate-180")}
+          aria-hidden
+        />
+      </button>
+    );
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="h-8 w-8 shrink-0 text-muted-foreground"
+      aria-expanded={open}
+      aria-controls={detailId}
+      aria-label={name}
+      onClick={onToggle}
+    >
+      <ChevronDown
+        className={cn("h-4 w-4", open && "rotate-180")}
+        aria-hidden
+      />
+    </Button>
+  );
+}
+
+function HistoryPeriod({ invoice }: { invoice: BillingSaasInvoice }) {
   return (
     <div className="space-y-0.5">
       <span className="whitespace-nowrap">
         {formatBillingPeriodKeyLong(invoice.periodKey)}
       </span>
       {invoice.folio ? (
-        <p className="text-xs whitespace-nowrap text-muted-foreground">
-          <span className="font-medium text-foreground/80">
-            {copy.chargeFolioLabel}:{" "}
-          </span>
-          <span className="font-mono">{invoice.folio}</span>
+        <p className="whitespace-nowrap font-mono text-xs text-muted-foreground">
+          {invoice.folio}
         </p>
       ) : null}
     </div>
@@ -315,12 +357,58 @@ function HistoryPeriod({ invoice }: { invoice: BillingSaasInvoice }) {
 }
 
 function HistoryPayment({ invoice }: { invoice: BillingSaasInvoice }) {
+  const method = paymentMethodLabel(invoice);
+  const dateIso = invoice.lastPayment?.paidAt ?? invoice.paidAt;
+  const missingPayment =
+    method === billingCopy.saasInvoiceHistory.methodUnknown && !dateIso;
+
+  if (missingPayment) {
+    return <span className="whitespace-nowrap">{method}</span>;
+  }
+
   return (
     <div className="space-y-0.5">
-      <span className="whitespace-nowrap">{paymentMethodLabel(invoice)}</span>
+      <span className="whitespace-nowrap">{method}</span>
       <p className="whitespace-nowrap text-xs text-muted-foreground">
         {collectedAtLabel(invoice)}
       </p>
+    </div>
+  );
+}
+
+function HistoryRowActions({
+  invoice,
+  documents,
+  open,
+  stacked,
+  detailId,
+  onToggle,
+}: {
+  invoice: BillingSaasInvoice;
+  documents: SaasCfdiDocument[];
+  open: boolean;
+  stacked: boolean;
+  detailId: string;
+  onToggle: () => void;
+}) {
+  const hasDocuments = documents.length > 0;
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-1",
+        stacked ? "justify-start" : "justify-end",
+      )}
+    >
+      <InvoiceDownloadActions invoice={invoice} stacked={stacked} />
+      {hasDocuments ? (
+        <DetailToggle
+          invoice={invoice}
+          open={open}
+          stacked={stacked}
+          detailId={detailId}
+          onToggle={onToggle}
+        />
+      ) : null}
     </div>
   );
 }
@@ -332,9 +420,19 @@ export function BillingSaasInvoiceHistoryCard({
 }: BillingSaasInvoiceHistoryCardProps) {
   const copy = billingCopy.saasInvoiceHistory;
   const { ref: layoutRef, narrow } = useBillingPlanNarrow();
+  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(() => new Set());
   const rows = invoices.filter(
     (invoice) => invoice.status === "paid" || invoice.status === "void",
   );
+
+  const toggleOpen = (id: string) => {
+    setOpenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   return (
     <Card data-testid="billing-saas-invoice-history">
@@ -365,10 +463,10 @@ export function BillingSaasInvoiceHistoryCard({
               <Table density="compact" className="table-fixed">
                 <colgroup>
                   <col className="w-[124px]" />
-                  <col className="w-[94px]" />
-                  <col className="w-[114px]" />
-                  <col className="w-[170px]" />
-                  <col className="w-[116px]" />
+                  <col className="w-[90px]" />
+                  <col className="w-[106px]" />
+                  <col className="w-[194px]" />
+                  <col className="w-[104px]" />
                 </colgroup>
                 <TableHeader>
                   <TableRow>
@@ -384,16 +482,24 @@ export function BillingSaasInvoiceHistoryCard({
                     <TableHead className={HEAD_CLASS}>
                       {copy.columns.invoice}
                     </TableHead>
-                    <TableHead className={cn(HEAD_CLASS, "w-[116px]")} />
+                    <TableHead className={cn(HEAD_CLASS, "w-[104px]")} />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {rows.map((invoice) => {
                     const lines = reversalLines(invoice);
+                    const documents = invoiceDocuments(invoice);
+                    const open = openIds.has(invoice.id);
+                    const detailId = `billing-history-detail-${invoice.id}`;
+                    const monthLabel = formatBillingPeriodKeyLong(
+                      invoice.periodKey,
+                    );
                     return (
                       <Fragment key={invoice.id}>
                         <TableRow
-                          className={cn(lines.length > 0 && "border-b-0")}
+                          className={cn(
+                            (lines.length > 0 || open) && "border-b-0",
+                          )}
                         >
                           <TableCell className={CELL_CLASS}>
                             <HistoryPeriod invoice={invoice} />
@@ -413,11 +519,21 @@ export function BillingSaasInvoiceHistoryCard({
                             <InvoiceFacturaCell invoice={invoice} />
                           </TableCell>
                           <TableCell className={cn(CELL_CLASS, "text-right")}>
-                            <InvoiceDownloadActions invoice={invoice} />
+                            <HistoryRowActions
+                              invoice={invoice}
+                              documents={documents}
+                              open={open}
+                              stacked={false}
+                              detailId={detailId}
+                              onToggle={() => toggleOpen(invoice.id)}
+                            />
                           </TableCell>
                         </TableRow>
                         {lines.length > 0 ? (
-                          <TableRow data-testid="billing-history-reversal">
+                          <TableRow
+                            data-testid="billing-history-reversal"
+                            className={cn(open && "border-b-0")}
+                          >
                             <TableCell className={CELL_CLASS} />
                             <TableCell className={CELL_CLASS} />
                             <TableCell
@@ -434,6 +550,21 @@ export function BillingSaasInvoiceHistoryCard({
                             </TableCell>
                           </TableRow>
                         ) : null}
+                        {open && documents.length > 0 ? (
+                          <TableRow>
+                            <TableCell colSpan={5} className="px-2 pb-3 pt-0">
+                              <SaasInvoiceDocumentsDetail
+                                id={detailId}
+                                invoiceId={invoice.id}
+                                documents={documents}
+                                pendingComplement={
+                                  invoice.cfdi?.statusView === "credit_open"
+                                }
+                                monthLabel={monthLabel}
+                              />
+                            </TableCell>
+                          </TableRow>
+                        ) : null}
                       </Fragment>
                     );
                   })}
@@ -446,6 +577,10 @@ export function BillingSaasInvoiceHistoryCard({
             <div className="min-w-0 space-y-3 text-[13px] leading-5" data-testid="billing-history-stacked">
               {rows.map((invoice) => {
                 const lines = reversalLines(invoice);
+                const documents = invoiceDocuments(invoice);
+                const open = openIds.has(invoice.id);
+                const detailId = `billing-history-detail-${invoice.id}`;
+                const monthLabel = formatBillingPeriodKeyLong(invoice.periodKey);
                 return (
                   <div
                     key={invoice.id}
@@ -460,7 +595,14 @@ export function BillingSaasInvoiceHistoryCard({
                     <HistoryPayment invoice={invoice} />
                     <div className="min-w-0 space-y-1">
                       <InvoiceFacturaCell invoice={invoice} />
-                      <InvoiceDownloadActions invoice={invoice} stacked />
+                      <HistoryRowActions
+                        invoice={invoice}
+                        documents={documents}
+                        open={open}
+                        stacked
+                        detailId={detailId}
+                        onToggle={() => toggleOpen(invoice.id)}
+                      />
                     </div>
                     {lines.length > 0 ? (
                       <div data-testid="billing-history-reversal">
@@ -473,6 +615,18 @@ export function BillingSaasInvoiceHistoryCard({
                         ))}
                       </div>
                     ) : null}
+                    {open && documents.length > 0 ? (
+                      <SaasInvoiceDocumentsDetail
+                        id={detailId}
+                        invoiceId={invoice.id}
+                        documents={documents}
+                        pendingComplement={
+                          invoice.cfdi?.statusView === "credit_open"
+                        }
+                        monthLabel={monthLabel}
+                        stacked
+                      />
+                    ) : null}
                   </div>
                 );
               })}
@@ -481,7 +635,6 @@ export function BillingSaasInvoiceHistoryCard({
           </div>
         )}
         </div>
-        <p className="text-xs text-muted-foreground">{copy.footer}</p>
       </CardContent>
     </Card>
   );

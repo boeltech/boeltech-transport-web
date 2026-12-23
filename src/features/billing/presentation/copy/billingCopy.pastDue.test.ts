@@ -50,7 +50,7 @@ describe("billingCopy saasInvoiceHistory", () => {
     const copy = billingCopy.saasInvoiceHistory;
     expect(copy.title).toBe("Cargos y facturas");
     expect(copy.description).toMatch(/mes cobrado/i);
-    expect(copy.columns.period).toBe("Mes");
+    expect(copy.columns.period).toBe("Mes y folio");
     expect(copy.columns.status).toBe("Estado");
     expect(copy.columns.amount).toBe("Monto (MXN)");
     expect(copy.columns.payment).toBe("Pago");
@@ -64,15 +64,12 @@ describe("billingCopy saasInvoiceHistory", () => {
     expect(copy.methods.other).toBe("Otro");
     expect(copy.emptyTitle).toBe("Aún no hay cargos cobrados");
     expect(copy.empty).toMatch(/estimado de este mes/i);
-    expect(copy.footer).toMatch(/Tlamx/);
-    expect(copy.footer).not.toMatch(/flete|CFDI/i);
 
     const body = [
       copy.title,
       copy.description,
       copy.emptyTitle,
       copy.empty,
-      copy.footer,
       ...Object.values(copy.columns),
       ...Object.values(copy.status),
     ].join(" ");
@@ -84,7 +81,6 @@ describe("billingCopy saasInvoiceHistory", () => {
     expect(billingCopy.payZone.saasDisclaimer).toBe("");
     expect(billingCopy.paymentMethods.description).not.toMatch(/CFDI|flete/i);
     expect(billingCopy.arrears.footer).not.toMatch(/CFDI|flete/i);
-    expect(billingCopy.saasInvoiceHistory.footer).not.toMatch(/CFDI|flete/i);
   });
 });
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { formatDate } from "@shared/utils/dateUtils";
 import type { BillingSaasInvoice } from "../../domain/entities";
 import { billingCopy } from "../copy/billingCopy";
@@ -8,6 +9,12 @@ import {
   formatBillingPriceCents,
 } from "../utils/billingFormatters";
 import { BillingSaasInvoiceHistoryCard } from "./BillingSaasInvoiceHistoryCard";
+
+const copyToClipboard = vi.fn();
+
+vi.mock("@shared/utils/copyToClipboard", () => ({
+  copyToClipboard: (...args: unknown[]) => copyToClipboard(...args),
+}));
 
 const PAID: BillingSaasInvoice = {
   id: "inv-paid",
@@ -164,17 +171,18 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps Tlamx disclaimer and does not talk CFDI/flete in the table", () => {
+  it("does not talk CFDI/flete in the table and omits the old footer", () => {
     render(<BillingSaasInvoiceHistoryCard invoices={[PAID]} />);
 
     expect(
-      screen.getByText(billingCopy.saasInvoiceHistory.footer),
-    ).toBeInTheDocument();
+      screen.queryByText("Cargos de tu suscripción Tlamx con su factura cuando exista."),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/CFDI/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Pagar ahora/)).not.toBeInTheDocument();
   });
 
-  it("S4: folio solo, Serie y folio · UUID", () => {
+  it("S4: folio de cobro sin etiqueta; UUID solo en el detalle", async () => {
+    const user = userEvent.setup();
     render(
       <BillingSaasInvoiceHistoryCard
         invoices={[
@@ -197,17 +205,20 @@ describe("BillingSaasInvoiceHistoryCard", () => {
       />,
     );
 
-    expect(
-      screen.getByText(billingCopy.saasInvoiceHistory.chargeFolioLabel, {
-        exact: false,
-      }),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Folio de cobro/)).not.toBeInTheDocument();
     expect(screen.getByText("SAAS-2607-0001")).toBeInTheDocument();
-    expect(screen.getByText(/Serie y folio/)).toBeInTheDocument();
+    expect(screen.queryByText(/Serie y folio/)).not.toBeInTheDocument();
     expect(screen.getByText("TLX 12")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: billingCopy.saasInvoiceHistory.copyUuid })).toHaveTextContent(
-      "11111111-2222-3333-4444-555555555555",
+    expect(
+      screen.queryByText("11111111-2222-3333-4444-555555555555"),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Ver detalle de julio 2026" }),
     );
+    expect(
+      screen.getByText("11111111-2222-3333-4444-555555555555"),
+    ).toBeInTheDocument();
   });
 
   it("F2: CTAs PDF/XML solo con has_* && id; sin botones disabled falsos", () => {
@@ -284,7 +295,8 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("F2: credit_open note D5 sin eco Serie·Folio; UUID copiable", () => {
+  it("F2: credit_open note D5 sin eco Serie·Folio; UUID en el detalle", async () => {
+    const user = userEvent.setup();
     render(
       <BillingSaasInvoiceHistoryCard
         invoices={[
@@ -309,21 +321,23 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     );
 
     expect(screen.getByText("Factura a crédito")).toBeInTheDocument();
-    expect(
-      screen.getByText((_, node) => {
-        return (
-          node?.tagName === "P" &&
-          node.textContent === "Cargo pagado · complemento de pago pendiente"
-        );
-      }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Falta complemento de pago")).toBeInTheDocument();
     expect(screen.getByText("TLX 1")).toBeInTheDocument();
-    // Una sola aparición del folio CFDI (línea etiquetada; note sin eco).
     expect(screen.getAllByText("TLX 1")).toHaveLength(1);
     expect(
-      screen.getByRole("button", { name: billingCopy.saasInvoiceHistory.copyUuid }),
-    ).toHaveTextContent("11111111-2222-3333-4444-555555555555");
+      screen.queryByText("11111111-2222-3333-4444-555555555555"),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("SAAS-2609-0003")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Ver detalle de julio 2026" }),
+    );
+    expect(
+      screen.getByText("11111111-2222-3333-4444-555555555555"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(billingCopy.saasInvoiceHistory.complementPending),
+    ).toBeInTheDocument();
   });
 
   it("F2 Q1=A defense: in_review no pinta Serie·Folio aunque el wire lo filtre mal", () => {
@@ -496,7 +510,8 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     expect(badge.className).not.toMatch(/success/);
   });
 
-  it("F4: I+P+E labels and aria-label per comprobante; Folio de cobro", () => {
+  it("F4: renglón solo PDF/XML de la factura; I+P+E en el detalle", async () => {
+    const user = userEvent.setup();
     render(
       <BillingSaasInvoiceHistoryCard
         invoices={[
@@ -551,20 +566,31 @@ describe("BillingSaasInvoiceHistoryCard", () => {
       />,
     );
 
-    expect(
-      screen.getByText(billingCopy.saasInvoiceHistory.chargeFolioLabel, {
-        exact: false,
-      }),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Folio de cobro/)).not.toBeInTheDocument();
     expect(screen.getByText("SAAS-2610-0007")).toBeInTheDocument();
-    expect(screen.getByText("Ingreso")).toBeInTheDocument();
-    expect(screen.getByText("Complemento de pago")).toBeInTheDocument();
-    expect(screen.getByText("Nota de crédito")).toBeInTheDocument();
+    expect(screen.queryByText("Ingreso")).not.toBeInTheDocument();
+    expect(screen.queryByText("Complemento de pago")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nota de crédito")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", {
         name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Ingreso`,
       }),
     ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadXml} · Complemento de pago`,
+      }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Ver detalle de julio 2026" }),
+    );
+    const detail = screen.getByRole("list", {
+      name: "Comprobantes de Julio 2026",
+    });
+    expect(detail).toHaveTextContent("Factura");
+    expect(detail).toHaveTextContent("Complemento de pago");
+    expect(detail).toHaveTextContent("Nota de crédito");
     expect(
       screen.getByRole("button", {
         name: `${billingCopy.saasInvoiceHistory.downloadXml} · Complemento de pago`,
@@ -575,7 +601,11 @@ describe("BillingSaasInvoiceHistoryCard", () => {
         name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Nota de crédito`,
       }),
     ).toBeEnabled();
-    expect(screen.getByTestId("saas-cfdi-document-downloads")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", {
+        name: `${billingCopy.saasInvoiceHistory.downloadPdf} · Ingreso`,
+      }),
+    ).toHaveLength(1);
   });
 });
 
@@ -803,18 +833,16 @@ describe("BillingSaasInvoiceHistoryCard · 390", () => {
     ).toBeInTheDocument();
   });
 
-  it("C6: Factura 170 px, Documentos 116 px y la nota parte antes del ·", () => {
+  it("C6: Factura 194 px, acciones 104 px y la nota De contado", () => {
     const { container } = render(
       <BillingSaasInvoiceHistoryCard invoices={[PAID_WITH_DOCS]} />,
     );
     const cols = container.querySelectorAll("colgroup col");
-    expect(cols[3]?.className).toMatch(/w-\[170px\]/);
-    expect(cols[4]?.className).toMatch(/w-\[116px\]/);
-    const note = screen.getByText((_, node) => {
-      return node?.tagName === "P" && node.textContent === "Pagado al emitirse · contado";
-    });
-    const parts = [...note.querySelectorAll(".whitespace-nowrap")].map((el) => el.textContent);
-    expect(parts).toEqual(["Pagado al emitirse", " · contado"]);
+    expect(cols[1]?.className).toMatch(/w-\[90px\]/);
+    expect(cols[2]?.className).toMatch(/w-\[106px\]/);
+    expect(cols[3]?.className).toMatch(/w-\[194px\]/);
+    expect(cols[4]?.className).toMatch(/w-\[104px\]/);
+    expect(screen.getByText("De contado")).toBeInTheDocument();
   });
 
   it("C6: a 390 el historial apilado usa 13 px", () => {
@@ -823,5 +851,275 @@ describe("BillingSaasInvoiceHistoryCard · 390", () => {
     const stacked = screen.getByTestId("billing-history-stacked");
     expect(stacked.className).toMatch(/text-\[13px\]/);
     expect(stacked.className).toMatch(/leading-5/);
+  });
+});
+
+const CREDIT_OPEN_DOCS: BillingSaasInvoice = {
+  ...PAID,
+  id: "inv-oct",
+  periodKey: "2026-10",
+  folio: "SAAS-2610-0006",
+  cfdi: {
+    statusView: "credit_open",
+    series: "TLX",
+    folio: 2,
+    hasPdf: true,
+    hasXml: true,
+    repCount: 0,
+    creditNote: false,
+    id: "cfdi-oct",
+    uuid: "1EA514B0-A789-5071-8AE6-8260F0312E0E",
+    documents: [
+      {
+        id: "cfdi-oct",
+        kind: "I",
+        series: "TLX",
+        folio: 2,
+        uuid: "1EA514B0-A789-5071-8AE6-8260F0312E0E",
+        stampedAt: "2026-11-01T12:00:00.000Z",
+        hasPdf: true,
+        hasXml: true,
+      },
+    ],
+  },
+};
+
+const CASH_SEPT: BillingSaasInvoice = {
+  ...PAID,
+  id: "inv-sept",
+  periodKey: "2026-09",
+  folio: "SAAS-2609-0001",
+  cfdi: {
+    statusView: "invoiced_cash",
+    series: "TLX",
+    folio: 1,
+    hasPdf: true,
+    hasXml: true,
+    repCount: 0,
+    creditNote: false,
+    id: "cfdi-sept",
+    uuid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  },
+};
+
+describe("BillingSaasInvoiceHistoryCard · detalle CF", () => {
+  afterEach(() => {
+    copyToClipboard.mockReset();
+  });
+
+  it("abre y cierra el detalle", async () => {
+    const user = userEvent.setup();
+    render(<BillingSaasInvoiceHistoryCard invoices={[CASH_SEPT]} />);
+
+    expect(
+      screen.queryByText("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Ver detalle de septiembre 2026" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Ocultar detalle de septiembre 2026" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByText("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Ocultar detalle de septiembre 2026" }),
+    );
+    expect(
+      screen.queryByText("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("deja dos meses abiertos a la vez", async () => {
+    const user = userEvent.setup();
+    render(
+      <BillingSaasInvoiceHistoryCard invoices={[CREDIT_OPEN_DOCS, CASH_SEPT]} />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Ver detalle de octubre 2026" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Ver detalle de septiembre 2026" }),
+    );
+
+    expect(
+      screen.getByText("1EA514B0-A789-5071-8AE6-8260F0312E0E"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+    ).toBeInTheDocument();
+  });
+
+  it("lista tres comprobantes en el detalle", async () => {
+    const user = userEvent.setup();
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            id: "inv-june",
+            periodKey: "2026-06",
+            cfdi: {
+              statusView: "with_credit_note",
+              series: "TLX",
+              folio: 6,
+              hasPdf: true,
+              hasXml: true,
+              repCount: 1,
+              creditNote: true,
+              id: "cfdi-i",
+              documents: [
+                {
+                  id: "cfdi-i",
+                  kind: "I",
+                  series: "TLX",
+                  folio: 6,
+                  uuid: "73BC6148-8927-54A7-BBB5-D2EED4EB811F",
+                  stampedAt: "2026-07-01T12:00:00.000Z",
+                  hasPdf: true,
+                  hasXml: true,
+                },
+                {
+                  id: "cfdi-p",
+                  kind: "P",
+                  series: "TLXP",
+                  folio: 4,
+                  uuid: "5C0D92E7-41BA-4F36-9A12-7E60B3D8C945",
+                  stampedAt: "2026-07-01T12:00:00.000Z",
+                  hasPdf: true,
+                  hasXml: true,
+                },
+                {
+                  id: "cfdi-e",
+                  kind: "E",
+                  series: "TLXNC",
+                  folio: 1,
+                  uuid: "A83F17D2-6E5B-4C90-B7D4-02C9F1A6E358",
+                  stampedAt: "2026-07-09T12:00:00.000Z",
+                  hasPdf: true,
+                  hasXml: true,
+                },
+              ],
+            },
+          },
+        ]}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Ver detalle de junio 2026" }),
+    );
+    const list = screen.getByRole("list", {
+      name: "Comprobantes de Junio 2026",
+    });
+    expect(list).toHaveTextContent("Factura");
+    expect(list).toHaveTextContent("Complemento de pago");
+    expect(list).toHaveTextContent("Nota de crédito");
+    expect(list).toHaveTextContent("73BC6148-8927-54A7-BBB5-D2EED4EB811F");
+    expect(list).toHaveTextContent("5C0D92E7-41BA-4F36-9A12-7E60B3D8C945");
+    expect(list).toHaveTextContent("A83F17D2-6E5B-4C90-B7D4-02C9F1A6E358");
+  });
+
+  it("muestra el complemento pendiente cuando credit_open no trae P", async () => {
+    const user = userEvent.setup();
+    render(<BillingSaasInvoiceHistoryCard invoices={[CREDIT_OPEN_DOCS]} />);
+
+    await user.click(
+      screen.getByRole("button", { name: "Ver detalle de octubre 2026" }),
+    );
+    expect(screen.getByText("Complemento de pago")).toBeInTheDocument();
+    expect(
+      screen.getByText(billingCopy.saasInvoiceHistory.complementPending),
+    ).toBeInTheDocument();
+  });
+
+  it("copia el UUID y avisa si falla", async () => {
+    const user = userEvent.setup();
+    copyToClipboard.mockResolvedValueOnce(true);
+    render(<BillingSaasInvoiceHistoryCard invoices={[CASH_SEPT]} />);
+
+    await user.click(
+      screen.getByRole("button", { name: "Ver detalle de septiembre 2026" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Copiar UUID de TLX 1" }),
+    );
+    expect(copyToClipboard).toHaveBeenCalledWith(
+      "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    );
+    expect(
+      screen.getByRole("button", { name: billingCopy.saasInvoiceHistory.copied }),
+    ).toBeInTheDocument();
+
+    copyToClipboard.mockResolvedValueOnce(false);
+    await user.click(
+      screen.getByRole("button", { name: billingCopy.saasInvoiceHistory.copied }),
+    );
+    expect(
+      screen.getAllByText(billingCopy.saasInvoiceHistory.copyFailed).length,
+    ).toBeGreaterThanOrEqual(1);
+  });
+
+  it("sin comprobante no hay flecha", () => {
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            id: "inv-review",
+            cfdi: {
+              statusView: "in_review",
+              series: "TLX",
+              folio: 9,
+              hasPdf: false,
+              hasXml: false,
+              repCount: 0,
+              creditNote: false,
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /Ver detalle de/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Aún no se emite; la revisamos")).toBeInTheDocument();
+  });
+
+  it("deja la devolución a la vista con el detalle cerrado", () => {
+    const amount = formatBillingPriceCents(259028);
+    const dateLabel = formatDate("2026-12-03T18:00:00.000Z");
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...CASH_SEPT,
+            reversals: [
+              {
+                kind: "refund",
+                amountCents: 259028,
+                at: "2026-12-03T18:00:00.000Z",
+                closedAt: null,
+                status: "open",
+                duplicate: false,
+                coveredByCreditNote: false,
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Ver detalle de septiembre 2026" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("billing-history-reversal")).toHaveTextContent(
+      billingCopy.saasInvoiceHistory.refundOpen(amount, dateLabel),
+    );
   });
 });

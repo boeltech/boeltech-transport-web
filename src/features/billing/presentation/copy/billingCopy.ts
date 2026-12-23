@@ -538,7 +538,7 @@ export const billingCopy = {
     loading: "Cargando cargos…",
     unavailable: "No pudimos mostrar el historial de cargos.",
     columns: {
-      period: "Mes",
+      period: "Mes y folio",
       status: "Estado",
       amount: "Monto (MXN)",
       collected: "Cobrado",
@@ -558,12 +558,25 @@ export const billingCopy = {
       other: "Otro",
     } as Record<string, string>,
     methodUnknown: "—",
-    /** Identificadores C-B (no unificar cobro ↔ CFDI). */
+    /** Identificador de cobro: lo usa Saldo pendiente; el historial ya no lo pinta. */
     chargeFolioLabel: "Folio de cobro",
-    seriesFolioLabel: "Serie y folio",
     uuidLabel: "UUID",
     copyUuid: "Copiar UUID",
-    uuidCopied: "UUID copiado",
+    copyUuidOf: (seriesFolio: string) => `Copiar UUID de ${seriesFolio}`,
+    copied: "Copiado",
+    copyFailed: "No se pudo copiar. Selecciona el texto para copiarlo.",
+    documentNames: {
+      I: "Factura",
+      P: "Complemento de pago",
+      E: "Nota de crédito",
+    },
+    complementPending:
+      "Aún no se emite. Aparecerá aquí con su PDF y XML.",
+    documentsOf: (month: string) => `Comprobantes de ${month}`,
+    viewDetail: (month: string) => `Ver detalle de ${month}`,
+    hideDetail: (month: string) => `Ocultar detalle de ${month}`,
+    viewDetailShort: "Ver detalle",
+    hideDetailShort: "Ocultar detalle",
     cardLast4: (last4: string) => `Tarjeta •• ${last4}`,
     refunded: (amount: string, dateLabel: string) =>
       `Devuelto: ${amount} · ${dateLabel}`,
@@ -580,7 +593,6 @@ export const billingCopy = {
       `Tu banco te devolvió ${amount} · ${dateLabel}`,
     emptyTitle: "Aún no hay cargos cobrados",
     empty: "El estimado de este mes está arriba.",
-    footer: "Cargos de tu suscripción Tlamx con su factura cuando exista.",
     downloadPdf: "PDF",
     downloadXml: "XML",
     downloading: "…",

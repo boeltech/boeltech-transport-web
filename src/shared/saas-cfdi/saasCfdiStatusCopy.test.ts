@@ -42,7 +42,7 @@ describe("saasCfdiStatusCopy FS8", () => {
       "tenant",
     );
     expect(cash.label).toBe("Facturado");
-    expect(cash.note).toBe("Pagado al emitirse · contado");
+    expect(cash.note).toBe("De contado");
 
     const credit = saasCfdiColumnCell(
       base({
@@ -52,7 +52,7 @@ describe("saasCfdiStatusCopy FS8", () => {
       "tenant",
     );
     expect(credit.label).toBe("Facturado");
-    expect(credit.note).toMatch(/A crédito · comprobante de pago/);
+    expect(credit.note).toBe("A crédito");
   });
 
   it("builds console note with series/folio and missing field", () => {
@@ -79,7 +79,7 @@ describe("saasCfdiStatusCopy FS8", () => {
       }),
       "tenant",
     );
-    expect(note).toBe("Cargo pagado · complemento de pago pendiente");
+    expect(note).toBe("Falta complemento de pago");
     expect(note).not.toMatch(/TLX/);
   });
 
@@ -128,7 +128,46 @@ describe("saasCfdiStatusCopy FS8", () => {
       "tenant",
     );
     expect(note).not.toMatch(/SAT|RFC|PAC_CODE/i);
-    expect(note).toMatch(/revisamos/i);
+    expect(note).toBe("Aún no se emite; la revisamos");
+  });
+
+  it("tenant waiting_receiver, emitting and cancelled notes follow CF6", () => {
+    expect(
+      saasCfdiStatusNote(
+        base({
+          statusView: "waiting_receiver",
+          series: null,
+          folio: null,
+          note: { code: "rfc", since: "2026-11-02T12:00:00.000Z" },
+        }),
+        "tenant",
+      ),
+    ).toMatch(/^Falta RFC · desde /);
+    expect(
+      saasCfdiStatusNote(
+        base({
+          statusView: "waiting_receiver",
+          series: null,
+          folio: null,
+          note: { code: "rfc", since: "" },
+        }),
+        "tenant",
+      ),
+    ).toBe("Falta RFC");
+    expect(
+      saasCfdiStatusNote(base({ statusView: "emitting" }), "tenant"),
+    ).toBe("En proceso");
+    expect(
+      saasCfdiStatusNote(
+        base({ statusView: "cancelled", series: "TLX", folio: 4 }),
+        "tenant",
+      ),
+    ).toBe("");
+    expect(
+      saasCfdiStatusNote(
+        base({ statusView: "cancelled", series: "TLX", folio: 4 }),
+      ),
+    ).toBe("TLX 4");
   });
 
   it("formats series folio and tones", () => {
