@@ -2,14 +2,26 @@
  * Next-step Operate para CFDI SaaS «En revisión» (pedido destrabar emisión · PRD D1).
  * A1: CFDI40141 → fix_emitter (régimen emisor), no receptor.
  * P0 PAC 401 Fecha: validation + código 401 / mensaje Fecha fuera de rango → retry (reloj/re-firma), no fix_receiver.
+ * Cancelación sin terminar (la factura ya está timbrada) → retry_cancel, nunca un paso de timbrado.
  * Alineado a canRetry / canRequeueAfterOps del API — no inventa estados.
  */
 export type SaasCfdiInReviewNextStep =
+  | "retry_cancel"
   | "retry"
   | "requeue_ops"
   | "fix_receiver"
   | "fix_emitter"
   | "none";
+
+/** Qué quedó en revisión según el API: el timbrado o la cancelación. */
+export type SaasCfdiReviewKind = "stamp" | "cancel";
+
+/** Respaldo cuando el API aún no manda `review_kind`. */
+const CANCEL_REVIEW_CODES = new Set([
+  "cancel_retry_exhausted",
+  "cancel_rejected_by_receiver",
+  "cancel_pending_timeout",
+]);
 
 /** Códigos SAT/PAC de validación que apuntan al Emisor, no al receptor. */
 const EMITTER_VALIDATION_CODES = new Set(["cfdi40141"]);
@@ -34,7 +46,12 @@ export function saasCfdiInReviewNextStep(
   lastErrorKind: string | null | undefined,
   lastErrorCode?: string | null,
   lastErrorMessage?: string | null,
+  reviewKind?: SaasCfdiReviewKind | null,
 ): SaasCfdiInReviewNextStep {
+  const isCancel = reviewKind
+    ? reviewKind === "cancel"
+    : CANCEL_REVIEW_CODES.has((lastErrorCode ?? "").trim().toLowerCase());
+  if (isCancel) return "retry_cancel";
   const kind = (lastErrorKind ?? "").trim().toLowerCase();
   if (!kind || kind === "transport" || kind === "unknown") return "retry";
   if (kind === "config" || kind === "auth") return "requeue_ops";

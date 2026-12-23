@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationOptions } from "@tanstack/react-query";
+import { isApiError } from "@shared/api/interceptors/error-handler";
 import { platformAccountQueryKeys } from "../../domain/accounts";
 import {
   platformSaasCfdiQueryKeys,
   type PlatformEmitterUpdateInput,
   type PlatformFiscalReceiverInput,
+  type PlatformSaasCfdiCancelRetryResult,
 } from "../../domain/saasCfdi";
 import { platformSaasCfdiApi } from "../../infrastructure/platformSaasCfdiApi";
 
@@ -80,6 +82,34 @@ export const useRetryPlatformSaasCfdi = (
       void queryClient.invalidateQueries({ queryKey: ["platform", "ar"] });
       void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
       onSuccess?.(data, vars, ...more);
+    },
+    ...rest,
+  });
+};
+
+export const useRetryPlatformSaasCfdiCancellation = (
+  options?: Omit<
+    UseMutationOptions<PlatformSaasCfdiCancelRetryResult, Error, string>,
+    "mutationFn"
+  >,
+) => {
+  const queryClient = useQueryClient();
+  const { onSuccess, onError, ...rest } = options ?? {};
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: platformSaasCfdiQueryKeys.all() });
+    void queryClient.invalidateQueries({ queryKey: ["platform", "ar"] });
+    void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
+  };
+  return useMutation({
+    mutationFn: (cfdiId) => platformSaasCfdiApi.retryCancellation(cfdiId),
+    onSuccess: (data, vars, ...more) => {
+      refresh();
+      onSuccess?.(data, vars, ...more);
+    },
+    onError: (error, vars, ...more) => {
+      // La factura ya cambió de estado: lo que muestra la pantalla está vencido.
+      if (isApiError(error) && error.code === "SAAS_CFDI_CANCEL_RETRY_NOT_APPLICABLE") refresh();
+      onError?.(error, vars, ...more);
     },
     ...rest,
   });

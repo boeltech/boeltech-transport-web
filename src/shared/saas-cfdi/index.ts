@@ -37,6 +37,7 @@ export {
   isPacFechaOutOfRangeMessage,
   saasCfdiInReviewNextStep,
   type SaasCfdiInReviewNextStep,
+  type SaasCfdiReviewKind,
 } from "./saasCfdiInReviewNextStep";
 export {
   FISCAL_RECEIVER_FIELD_ORDER,

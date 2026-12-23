@@ -1,7 +1,7 @@
 /**
  * CFDI de cobros SaaS — dominio cliente (F4 · SDD §7.1).
  */
-import type { SaasCfdiStatusView } from "@shared/saas-cfdi";
+import type { SaasCfdiReviewKind, SaasCfdiStatusView } from "@shared/saas-cfdi";
 
 export interface PlatformFiscalReceiver {
   legalName: string | null;
@@ -74,9 +74,26 @@ export interface PlatformSaasCfdiDetail {
   hasPdf: boolean;
   receiverSnapshot: Record<string, unknown> | null;
   lastError: { kind: string; code: string | null; message: string | null } | null;
+  /** `null` si no está en revisión o si el API aún no lo manda. */
+  reviewKind: SaasCfdiReviewKind | null;
   attempts: PlatformSaasCfdiAttempt[];
   createdAt: string;
   updatedAt: string;
+}
+
+export type PlatformSaasCfdiCancellationOutcome =
+  | "already_cancelled"
+  | "cancelled"
+  | "in_process"
+  | "requested"
+  | "request_failed";
+
+export interface PlatformSaasCfdiCancelRetryResult {
+  id: string;
+  status: string;
+  cancellationOutcome: PlatformSaasCfdiCancellationOutcome;
+  /** Texto del API para el aviso. */
+  message: string;
 }
 
 export interface PlatformSaasInvoiceCfdis {

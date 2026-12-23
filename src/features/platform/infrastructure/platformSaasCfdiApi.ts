@@ -9,6 +9,8 @@ import type {
   PlatformEmitterUpdateInput,
   PlatformFiscalReceiver,
   PlatformFiscalReceiverInput,
+  PlatformSaasCfdiCancellationOutcome,
+  PlatformSaasCfdiCancelRetryResult,
   PlatformSaasCfdiDetail,
   PlatformSaasInvoiceCfdis,
 } from "../domain/saasCfdi";
@@ -106,6 +108,8 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
     lastError: last
       ? { kind: last.kind, code: last.code, message: last.message }
       : null,
+    reviewKind:
+      raw.review_kind === "stamp" || raw.review_kind === "cancel" ? raw.review_kind : null,
     attempts: attempts.map((a) => {
       const row = a as Record<string, unknown>;
       return {
@@ -196,6 +200,27 @@ export const platformSaasCfdiApi = {
       {},
       { authScope: "platform" },
     );
+  },
+
+  retryCancellation: async (cfdiId: string): Promise<PlatformSaasCfdiCancelRetryResult> => {
+    const response = await apiClient.post<{
+      data: {
+        id: string;
+        status: string;
+        cancellation_outcome: PlatformSaasCfdiCancellationOutcome;
+      };
+      message: string;
+    }>(
+      `/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/cancel-retry`,
+      {},
+      { authScope: "platform" },
+    );
+    return {
+      id: response.data.id,
+      status: response.data.status,
+      cancellationOutcome: response.data.cancellation_outcome,
+      message: response.message,
+    };
   },
 
   requeueAfterOps: async (cfdiId: string): Promise<void> => {

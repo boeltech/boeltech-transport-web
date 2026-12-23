@@ -21,6 +21,24 @@ describe("saasCfdiInReviewNextStep", () => {
     expect(saasCfdiInReviewNextStep("validation", "CFDI40158")).toBe("fix_receiver");
   });
 
+  it.each([
+    ["transport", "CANCEL_RETRY_EXHAUSTED"],
+    ["validation", "CANCEL_REJECTED_BY_RECEIVER"],
+    ["validation", "CANCEL_PENDING_TIMEOUT"],
+  ])("sin review_kind: %s + %s → retry_cancel", (kind, code) => {
+    expect(saasCfdiInReviewNextStep(kind, code)).toBe("retry_cancel");
+    expect(saasCfdiInReviewNextStep(kind, code, null, null)).toBe("retry_cancel");
+  });
+
+  it("review_kind manda sobre el tipo y el código de error", () => {
+    for (const kind of ["transport", "validation", "config", "auth", "funding", null]) {
+      expect(saasCfdiInReviewNextStep(kind, "401", null, "cancel")).toBe("retry_cancel");
+    }
+    expect(saasCfdiInReviewNextStep("validation", "CFDI40158", null, "stamp")).toBe(
+      "fix_receiver",
+    );
+  });
+
   it("P0: PAC 401 Fecha → retry, not fix_receiver", () => {
     expect(saasCfdiInReviewNextStep("validation", "401")).toBe("retry");
     expect(

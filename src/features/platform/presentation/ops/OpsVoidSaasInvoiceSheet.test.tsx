@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ApiError } from "@shared/api/interceptors/error-handler";
 import type { PlatformSaasInvoice } from "../../domain/entities";
 import { OpsVoidSaasInvoiceSheet } from "./OpsVoidSaasInvoiceSheet";
 import "./opsTokens.css";
@@ -180,5 +181,31 @@ describe("OpsVoidSaasInvoiceSheet F11", () => {
       stamped: false,
       followThroughReissue: true,
     });
+  });
+
+  it.each([
+    ["SAAS_INVOICE_STAMP_UNCONFIRMED", "Todavía no se puede anular este cobro."],
+    ["SAAS_CFDI_CANCEL_UNRESOLVED", "La factura tiene una cancelación sin terminar ante el SAT."],
+  ])("409 %s: muestra el mensaje del api y no cierra", async (code, message) => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    mutateAsync.mockRejectedValue(
+      ApiError.fromAxiosError({
+        response: { status: 409, data: { error: message, code } },
+      } as never),
+    );
+    render(
+      <div className="platform-ops">
+        <OpsVoidSaasInvoiceSheet invoice={invoice} open onOpenChange={onOpenChange} />
+      </div>,
+    );
+
+    await user.click(screen.getByTestId("ops-void-reason-code"));
+    await user.click(await screen.findByRole("option", { name: "Error en el monto" }));
+    await user.click(screen.getByTestId("ops-void-confirm"));
+    await user.click(screen.getByRole("button", { name: /Anular/ }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 });

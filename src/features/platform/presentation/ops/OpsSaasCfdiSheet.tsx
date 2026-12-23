@@ -22,7 +22,9 @@ import {
   useRequeuePlatformSaasCfdiAfterOps,
   useResendPlatformSaasCfdi,
   useRetryPlatformSaasCfdi,
+  useRetryPlatformSaasCfdiCancellation,
 } from "../../application/hooks/usePlatformSaasCfdi";
+import type { PlatformSaasCfdiCancellationOutcome } from "../../domain/saasCfdi";
 import { platformSaasCfdiApi } from "../../infrastructure/platformSaasCfdiApi";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
 import { formatCollectionsDate } from "./opsCollectionsCopy";
@@ -46,6 +48,40 @@ const TONE_COLOR = {
   danger: "var(--ops-danger)",
   ok: "var(--ops-ok)",
 } as const;
+
+const ASK_CLIENT_STEPS = [
+  "Pide al cliente que la acepte en su Buzón Tributario del SAT.",
+  "Vuelve a solicitar la cancelación. Tiene otros 3 días para responder.",
+];
+const RESEND_STEPS = ["Vuelve a solicitar la cancelación."];
+
+/** Lámina G6 «Cancelación no aceptada»: título y pasos por causa. */
+function cancelReviewCopy(code: string | null | undefined): {
+  title: string;
+  nextSteps: string[];
+} {
+  switch ((code ?? "").trim().toUpperCase()) {
+    case "CANCEL_REJECTED_BY_RECEIVER":
+      return { title: "El cliente no aceptó la cancelación", nextSteps: ASK_CLIENT_STEPS };
+    case "CANCEL_PENDING_TIMEOUT":
+      return { title: "El cliente no respondió a tiempo", nextSteps: ASK_CLIENT_STEPS };
+    case "CANCEL_RETRY_EXHAUSTED":
+      return { title: "No se pudo enviar la cancelación", nextSteps: RESEND_STEPS };
+    default:
+      return { title: "La cancelación no se completó", nextSteps: RESEND_STEPS };
+  }
+}
+
+const CANCEL_OUTCOME_VARIANT: Record<
+  PlatformSaasCfdiCancellationOutcome,
+  "success" | "info" | "warning"
+> = {
+  already_cancelled: "success",
+  cancelled: "success",
+  requested: "success",
+  in_process: "info",
+  request_failed: "warning",
+};
 
 export interface OpsSaasCfdiSheetProps {
   tenantId: string | null;
@@ -104,6 +140,23 @@ export function OpsSaasCfdiSheet({
       });
     },
   });
+  const retryCancel = useRetryPlatformSaasCfdiCancellation({
+    onSuccess: (result) => {
+      toast({
+        title: result.message,
+        variant: CANCEL_OUTCOME_VARIANT[result.cancellationOutcome] ?? "info",
+      });
+      void query.refetch();
+    },
+    onError: (error) => {
+      const mapped = mapBackendError(error);
+      toast({
+        title: "No se pudo solicitar la cancelación",
+        description: mapped.message,
+        variant: "error",
+      });
+    },
+  });
   const requeueOps = useRequeuePlatformSaasCfdiAfterOps({
     onSuccess: () => {
       toast({ title: "Timbrado reencolado", variant: "success" });
@@ -144,8 +197,11 @@ export function OpsSaasCfdiSheet({
           primary.lastError?.kind,
           primary.lastError?.code,
           primary.lastError?.message,
+          primary.reviewKind,
         )
       : null;
+  const cancelReview = cancelReviewCopy(primary?.lastError?.code);
+  const canRetryCancel = canMutate && inReviewStep === "retry_cancel";
   const canRetry =
     canMutate &&
     (inReviewStep === "retry" ||
@@ -209,49 +265,73 @@ export function OpsSaasCfdiSheet({
             />
           ) : (
             <div className="space-y-4 px-1">
-              <div
-                className="flex gap-2.5 rounded-[3px] border p-3"
-                style={{
-                  borderColor: tone === "warn" || tone === "danger" ? TONE_COLOR[tone] : "var(--ops-border)",
-                  background: "var(--ops-surface)",
-                }}
-              >
-                <span
-                  className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ background: TONE_COLOR[tone] }}
-                  aria-hidden
-                />
-                <div>
-                  <p className="m-0 font-semibold ops-type-caption">
-                    {saasCfdiStatusLabel(primary.statusView)}
-                  </p>
-                  <p className="m-0 ops-type-caption ops-text-muted">
-                    {primary.statusView === "credit_open"
-                      ? "Al registrarse el pago sale el complemento de pago."
-                      : primary.statusView === "waiting_receiver"
-                        ? "Se timbra sola en cuanto se completen los datos fiscales de la cuenta."
-                        : primary.statusView === "in_review"
-                          ? inReviewStep === "requeue_ops"
-                            ? "El PAC rechazó por configuración o credenciales. Remedia en Emisor/Finkok (runbook) y luego reencola el timbrado."
-                            : inReviewStep === "fix_emitter"
-                              ? "El PAC rechazó datos del emisor Boeltech (p. ej. régimen fiscal). Corrige Emisor fiscal y luego reintenta el timbrado."
-                              : inReviewStep === "fix_receiver"
-                                ? "El PAC rechazó datos del receptor. Corrige «A quién facturamos» o pide el dato al cliente; luego reintenta."
-                                : inReviewStep === "retry"
-                                  ? isFechaRangeRetry
-                                    ? "El PAC rechazó la Fecha de generación (ventana/reloj). Reintenta; si se repite, revisa reloj del host y ambiente PAC — no es el receptor."
-                                    : "Fallo de red o respuesta ambigua del PAC. Puedes reintentar ahora."
-                                  : "El PAC no pudo timbrar. Revisa el código y el runbook; Reintentar no aplica a este error."
-                          : primary.statusView === "emitting"
-                            ? "En cola de timbrado."
-                            : "Comprobante del cobro SaaS."}
-                  </p>
+              {inReviewStep === "retry_cancel" ? (
+                <>
+                  <OpsAlert tone="danger" title={cancelReview.title}>
+                    La factura sigue vigente ante el SAT. No es un error de timbrado: no hay nada que
+                    volver a timbrar.
+                  </OpsAlert>
+                  <div className="flex flex-col gap-1.5">
+                    <p className="ops-label m-0">Qué sigue</p>
+                    <ol className="m-0 list-decimal space-y-1.5 pl-5 text-[13px]">
+                      {cancelReview.nextSteps.map((step) => (
+                        <li key={step}>{step}</li>
+                      ))}
+                    </ol>
+                    <p className="m-0 text-[13px] ops-text-muted">
+                      Antes de pedirla, consultamos su estado en el SAT.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <div
+                  className="flex gap-2.5 rounded-[3px] border p-3"
+                  style={{
+                    borderColor: tone === "warn" || tone === "danger" ? TONE_COLOR[tone] : "var(--ops-border)",
+                    background: "var(--ops-surface)",
+                  }}
+                >
+                  <span
+                    className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ background: TONE_COLOR[tone] }}
+                    aria-hidden
+                  />
+                  <div>
+                    <p className="m-0 font-semibold ops-type-caption">
+                      {saasCfdiStatusLabel(primary.statusView)}
+                    </p>
+                    <p className="m-0 ops-type-caption ops-text-muted">
+                      {primary.statusView === "credit_open"
+                        ? "Al registrarse el pago sale el complemento de pago."
+                        : primary.statusView === "waiting_receiver"
+                          ? "Se timbra sola en cuanto se completen los datos fiscales de la cuenta."
+                          : primary.statusView === "in_review"
+                            ? inReviewStep === "requeue_ops"
+                              ? "El PAC rechazó por configuración o credenciales. Remedia en Emisor/Finkok (runbook) y luego reencola el timbrado."
+                              : inReviewStep === "fix_emitter"
+                                ? "El PAC rechazó datos del emisor Boeltech (p. ej. régimen fiscal). Corrige Emisor fiscal y luego reintenta el timbrado."
+                                : inReviewStep === "fix_receiver"
+                                  ? "El PAC rechazó datos del receptor. Corrige «A quién facturamos» o pide el dato al cliente; luego reintenta."
+                                  : inReviewStep === "retry"
+                                    ? isFechaRangeRetry
+                                      ? "El PAC rechazó la Fecha de generación (ventana/reloj). Reintenta; si se repite, revisa reloj del host y ambiente PAC — no es el receptor."
+                                      : "Fallo de red o respuesta ambigua del PAC. Puedes reintentar ahora."
+                                    : "El PAC no pudo timbrar. Revisa el código y el runbook; Reintentar no aplica a este error."
+                            : primary.statusView === "emitting"
+                              ? "En cola de timbrado."
+                              : "Comprobante del cobro SaaS."}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {primary.lastError ? (
                 <div className="space-y-1">
-                  <p className="ops-label m-0">Qué respondió el PAC</p>
+                  <p className="ops-label m-0">
+                    {inReviewStep === "retry_cancel"
+                      ? "Último resultado de la cancelación"
+                      : "Qué respondió el PAC"}
+                  </p>
                   <div className="ops-font-mono rounded-[3px] border border-[var(--ops-border)] bg-[var(--ops-surface)] p-2.5 text-[12.5px]">
                     {[primary.lastError.code, primary.lastError.message].filter(Boolean).join(" · ")}
                   </div>
@@ -447,6 +527,18 @@ export function OpsSaasCfdiSheet({
             <span className="flex-1" />
             {waiting && accountId && canMutate ? (
               <OpsButton onClick={() => setFiscalOpen(true)}>Completar datos fiscales</OpsButton>
+            ) : canRetryCancel && primary ? (
+              <>
+                <OpsButton variant="ghost" onClick={() => onOpenChange(false)}>
+                  Cerrar
+                </OpsButton>
+                <OpsButton
+                  disabled={retryCancel.isPending}
+                  onClick={() => retryCancel.mutate(primary.id)}
+                >
+                  Volver a solicitar cancelación
+                </OpsButton>
+              </>
             ) : canRequeueOps && primary ? (
               <OpsButton
                 disabled={requeueOps.isPending}
