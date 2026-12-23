@@ -1199,7 +1199,7 @@ export function BillingSubscriptionPage() {
             <div
               className={
                 pinHowYouPayAfterArrears
-                  ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem] xl:items-start"
+                  ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem] xl:grid-rows-[min-content_auto_1fr] xl:items-start"
                   : "grid gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem]"
               }
             >
@@ -1246,7 +1246,7 @@ export function BillingSubscriptionPage() {
                 ) : null}
 
                 {pinHowYouPayAfterArrears ? (
-                  <div className="min-w-0 xl:col-start-2 xl:row-start-1">
+                  <div className="min-w-0 xl:col-start-2 xl:row-start-1 xl:row-span-2">
                     {howYouPayCard}
                   </div>
                 ) : null}
@@ -1254,7 +1254,7 @@ export function BillingSubscriptionPage() {
                 <div
                   className={
                     pinHowYouPayAfterArrears
-                      ? "min-w-0 space-y-6 xl:col-start-1"
+                      ? "min-w-0 space-y-6 xl:col-start-1 xl:row-start-2 xl:row-span-2"
                       : undefined
                   }
                 >
@@ -1325,7 +1325,7 @@ export function BillingSubscriptionPage() {
               <aside
                 className={
                   pinHowYouPayAfterArrears
-                    ? "min-w-0 space-y-4 xl:col-start-2 xl:sticky xl:top-4 xl:self-start"
+                    ? "min-w-0 space-y-4 xl:col-start-2 xl:row-start-3 xl:sticky xl:top-4 xl:self-start"
                     : "min-w-0 space-y-4 xl:sticky xl:top-4 xl:self-start"
                 }
               >
