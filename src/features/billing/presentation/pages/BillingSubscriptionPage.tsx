@@ -1255,7 +1255,7 @@ export function BillingSubscriptionPage() {
                   className={
                     pinHowYouPayAfterArrears
                       ? "min-w-0 space-y-6 xl:col-start-1 xl:row-start-2 xl:row-span-2"
-                      : undefined
+                      : "min-w-0 space-y-6"
                   }
                 >
                 <BillingPlanSummary
