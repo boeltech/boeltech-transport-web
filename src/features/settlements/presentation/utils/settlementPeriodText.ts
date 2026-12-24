@@ -1,0 +1,66 @@
+import type { DriverSettlement } from "../../domain/entities";
+import { settlementsCopy } from "../copy/settlementsCopy";
+import { formatPeriodShort } from "./payRunFormat";
+
+const copy = settlementsCopy.workbench.batchRegister;
+
+type PeriodSource = Pick<DriverSettlement, "settlementKind" | "periodStart" | "periodEnd">;
+
+/** Días calendario entre dos YYYY-MM-DD (b − a). */
+export function daysBetweenYmd(a: string, b: string): number {
+  const ms =
+    Date.parse(`${b.slice(0, 10)}T00:00:00Z`) -
+    Date.parse(`${a.slice(0, 10)}T00:00:00Z`);
+  return Math.round(ms / 86_400_000);
+}
+
+/** El pago no trae su ritmo: se deduce de los días que cubre, contando ambos extremos. */
+function rhythmOf(start: string, end: string): "week" | "fortnight" | "other" {
+  const days = daysBetweenYmd(start, end) + 1;
+  if (days === 7) return "week";
+  if (days >= 13 && days <= 16) return "fortnight";
+  return "other";
+}
+
+/** Periodos distintos y su ritmo común; `null` si a algún pago le falta una fecha. */
+function summarizePeriods(rows: readonly PeriodSource[]) {
+  if (rows.length === 0 || rows.some((row) => !row.periodStart || !row.periodEnd)) return null;
+  const pairs = new Map<string, { start: string; end: string }>();
+  for (const row of rows) {
+    const start = row.periodStart.slice(0, 10);
+    const end = row.periodEnd.slice(0, 10);
+    pairs.set(`${start}|${end}`, { start, end });
+  }
+  const periods = [...pairs.values()];
+  const rhythms = new Set(periods.map(({ start, end }) => rhythmOf(start, end)));
+  return {
+    count: periods.length,
+    rhythm: rhythms.size === 1 ? [...rhythms][0]! : ("other" as const),
+    start: periods.map(({ start }) => start).sort()[0]!,
+    end: periods.map(({ end }) => end).sort().at(-1)!,
+  };
+}
+
+/** De qué periodo es la selección; los pagos de solo reembolsos no tienen uno. */
+export function describeSelectionPeriod(settlements: readonly PeriodSource[]): string | null {
+  const regular = settlements.filter((s) => s.settlementKind !== "reimbursement_only");
+  if (settlements.length > 0 && regular.length === 0) return copy.reimbursementsOnly;
+
+  const summary = summarizePeriods(regular);
+  if (!summary) return null;
+  const range = formatPeriodShort(summary.start, summary.end);
+  const text =
+    summary.count === 1
+      ? copy.onePeriod[summary.rhythm](range)
+      : copy.manyPeriods[summary.rhythm](summary.count, range);
+  return regular.length < settlements.length ? copy.withReimbursements(text) : text;
+}
+
+/** «2 semanas» solo si cada pago es de una semana distinta; si no, «2 pagos». */
+export function describeOperatorPayments(settlements: readonly PeriodSource[]): string {
+  const summary = settlements.some((s) => s.settlementKind === "reimbursement_only")
+    ? null
+    : summarizePeriods(settlements);
+  const rhythm = summary?.count === settlements.length ? summary.rhythm : "other";
+  return copy.operatorPayments[rhythm](settlements.length);
+}

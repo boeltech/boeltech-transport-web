@@ -44,7 +44,9 @@ interface BuilderRulePhraseCardProps {
 
 function Phrase({
   rule,
+  readOnly,
 }: {
+  readOnly: boolean;
   rule: Pick<
     CompensationTemplateFormData["rules"][number],
     "routeType" | "commissionType" | "rateValue" | "minimumGuaranteedAmount"
@@ -57,7 +59,11 @@ function Phrase({
         part.kind === "chip" ? (
           <span
             key={`${part.text}-${index}`}
-            className="mx-0.5 inline-block rounded-md border-b-[1.5px] border-dashed border-primary/50 bg-primary/10 px-1.5 font-mono text-[13px] font-semibold text-primary"
+            className={cn(
+              "font-mono text-[13px] font-semibold",
+              !readOnly &&
+                "mx-0.5 inline-block rounded-md border-b-[1.5px] border-dashed border-primary/50 bg-primary/10 px-1.5 text-primary",
+            )}
           >
             {part.text}
           </span>
@@ -150,7 +156,7 @@ export function BuilderRulePhraseCard({
       <div className="flex items-center gap-2.5">
         <span className="min-w-[7rem] text-xs font-semibold">{classLabel}</span>
         <div className="min-w-0 flex-1">
-          <Phrase rule={watchedRule} />
+          <Phrase rule={watchedRule} readOnly={readOnly} />
           {previousPhrase}
         </div>
         {changeBadge}

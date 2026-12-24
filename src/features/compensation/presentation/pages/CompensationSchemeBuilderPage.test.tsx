@@ -697,6 +697,111 @@ describe("CompensationSchemeBuilderPage — versiones reemplazadas y desactivada
     ).toHaveAttribute("href", "/finance/operator-payments/tariffs/tpl-draft/build");
   });
 
+  describe("bloqueada: se consulta, no se edita", () => {
+    const used: CompensationTemplate = {
+      ...template,
+      version: 2,
+      lockedForEdit: true,
+      lockedReason: "used_in_settlements",
+      settlementsCount: 12,
+      activeAssignmentsCount: 2,
+      deductions: [deduction("other_deduction", "INFONAVIT", 250)],
+    };
+    const draft: CompensationTemplate = {
+      ...template,
+      id: "tpl-draft",
+      status: "draft",
+      isActive: false,
+      version: 3,
+    };
+    const open = (over: Partial<CompensationTemplate> = {}, versions = [used, draft]) => {
+      templatesById({ "tpl-1": { ...used, ...over } });
+      mockUseTemplateVersions.mockReturnValue({ data: versions, isLoading: false, isError: false });
+      return renderPage();
+    };
+
+    it("CA6: una sola acción, en el aviso, y sin pie", () => {
+      const { unmount } = open();
+      expect(screen.getAllByText("Editar el borrador v3")).toHaveLength(1);
+      expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
+      expect(screen.queryByText(builderCopy.lockedBannerAction)).not.toBeInTheDocument();
+      unmount();
+
+      open({}, [used]);
+      expect(screen.getAllByText(builderCopy.lockedBannerAction)).toHaveLength(1);
+      expect(
+        screen.getByText("Para no cambiar pagos ya hechos, los cambios van en una versión nueva."),
+      ).toBeInTheDocument();
+    });
+
+    it("reemplazada con activa y borrador: «Abrir versión» manda", () => {
+      templatesById({ "tpl-v2": superseded });
+      mockUseTemplateVersions.mockReturnValue({
+        data: [activeV1, superseded, draft],
+        isLoading: false,
+        isError: false,
+      });
+      renderPage("/finance/operator-payments/tariffs/tpl-v2/build");
+      expect(screen.getByRole("link", { name: "Abrir versión 1" })).toHaveClass("bg-primary");
+      expect(screen.getByRole("link", { name: "Editar el borrador v3" })).not.toHaveClass("bg-primary");
+    });
+
+    it.each([
+      [2, 12, "Versión 2 · la usan 2 operadores · se usó en 12 pagos"],
+      [0, 1, "Versión 2 · nadie la usa hoy · se usó en 1 pago"],
+      [1, 0, "Versión 2 · la usa 1 operador"],
+      [0, undefined, "Versión 2 · nadie la usa hoy"],
+    ])("CA7: subtítulo con %s operadores y %s pagos", (operators, payments, expected) => {
+      open({ activeAssignmentsCount: operators, settlementsCount: payments });
+      expect(screen.getByText(expected)).toBeInTheDocument();
+    });
+
+    it("sin dato de pagos no inventa «1 pago»", () => {
+      open({ settlementsCount: undefined });
+      expect(screen.getByText("La v2 ya se usó en pagos: no se edita")).toBeInTheDocument();
+    });
+
+    it("CA7: las tres secciones van a contraste pleno, sin campos ni invitación a editar", async () => {
+      const user = userEvent.setup();
+      const { container } = open();
+      const nav = within(screen.getByTestId("builder-formula-nav"));
+      const canvas = (id: string) => within(screen.getByTestId(id));
+      const expectReadOnly = (id: string) => {
+        expect(container.querySelector(".opacity-60")).toBeNull();
+        expect(canvas(id).queryByRole("button")).not.toBeInTheDocument();
+        expect(canvas(id).queryByRole("combobox")).not.toBeInTheDocument();
+        expect(canvas(id).queryByRole("textbox")).not.toBeInTheDocument();
+      };
+
+      expectReadOnly("builder-trip-ladder");
+      expect(canvas("builder-trip-ladder").getByText("Pago completo a cada uno")).toHaveClass("text-sm");
+      expect(screen.getByText("Esta versión no tiene rutas con tarifa fija.")).toBeInTheDocument();
+      expect(screen.getByText("Viajes de muestra")).toBeInTheDocument();
+
+      await user.click(nav.getByRole("button", { name: /Fijos por pago/ }));
+      expectReadOnly("builder-fixed-allowances");
+      expect(canvas("builder-fixed-allowances").getByRole("listitem")).toHaveTextContent(
+        "ComidasSemanal$500.00",
+      );
+
+      await user.click(nav.getByRole("button", { name: /Descuentos/ }));
+      expectReadOnly("builder-deductions");
+      expect(canvas("builder-deductions").getByRole("listitem")).toHaveTextContent("INFONAVIT");
+    });
+
+    it("rutas que no se pueden mostrar: lo dice, y mientras carga calla", () => {
+      const unresolved = /rutas con tarifa fija de esta versión no se pueden mostrar/;
+      const { unmount } = open({ corridorIds: ["c-x"] });
+      expect(screen.getByText(unresolved)).toBeInTheDocument();
+      unmount();
+
+      mockUseCorridorTariffs.mockReturnValue({ data: undefined, isLoading: true });
+      open({ corridorIds: ["c-x"] });
+      expect(screen.queryByText(unresolved)).not.toBeInTheDocument();
+      expect(screen.queryByText(/no tiene rutas con tarifa fija/)).not.toBeInTheDocument();
+    });
+  });
+
   it("criterio 8: 409 superseded — mensaje persistente y la pantalla pasa a bloqueada sin recargar", async () => {
     const user = userEvent.setup();
     const editable: CompensationTemplate = { ...template, id: "tpl-v2", version: 2 };
@@ -859,7 +964,11 @@ describe("CompensationSchemeBuilderPage — comparación contra la versión en u
     expect(amountsOf("Hospedaje")).toEqual(["$400.00", "$400.00"]);
     expect(amountsOf("Alimentos")).toEqual(["$500.00", "—"]);
     expect(amountsOf("INFONAVIT")).toEqual(["−$250.00", "—"]);
-    expect(screen.getByText("$7,610.00")).toHaveClass("line-through");
+    const compare = screen.getByTestId("builder-week-compare").parentElement!;
+    expect(compare.querySelector(".line-through")).toBeNull();
+    expect(screen.getByText("$7,610.00")).toHaveClass("text-muted-foreground");
+    expect(within(compare).getByText("$2,944.00")).toHaveClass("font-medium");
+    expect(within(compare).getAllByText("$300.00")[0]).not.toHaveClass("text-muted-foreground");
     expect(total()).toBe("$6,660.00");
     expect(changes()).toEqual([
       "Foráneo: $3.00 → $3.20 por km.",

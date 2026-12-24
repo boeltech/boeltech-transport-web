@@ -182,6 +182,7 @@ export const payRunCopy = {
     total: "Total",
     operators: (n: number) => (n === 1 ? "1 operador" : `${n} operadores`),
     referenceRequired: "Falta la referencia",
+    cashReferenceRequired: "Falta el folio del recibo",
     futureDate: "La fecha no puede ser futura",
     confirm: (total: string) => `Registrar ${total}`,
     working: "Registrando…",

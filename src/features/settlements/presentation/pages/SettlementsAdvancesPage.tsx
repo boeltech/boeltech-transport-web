@@ -448,13 +448,17 @@ export function SettlementsAdvancesPage() {
               description={
                 filters.hasFilters
                   ? copy.empty.withFiltersDescription
-                  : copy.empty.advances
+                  : canCreate
+                    ? copy.empty.advances
+                    : copy.empty.advancesReadOnly
               }
               cta={
                 canCreate
                   ? {
                       label: advancesCopy.primaryAction,
                       onClick: () => setAdvanceDialogOpen(true),
+                      // La primaria es la del encabezado.
+                      variant: "outline",
                     }
                   : undefined
               }

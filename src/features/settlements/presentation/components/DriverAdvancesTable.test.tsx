@@ -400,6 +400,26 @@ describe("DriverAdvancesTable variant open (TEC-B F7 · Ant-Abiertos)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(advancesCopy.exceedsBadge)).toBeInTheDocument();
     expect(screen.getByTestId("advance-repartir-adv-exceeds")).toBeInTheDocument();
+    expect(screen.getByText(advancesCopy.exceedsBadge)).toHaveClass("bg-warning-soft", "text-xs");
+  });
+
+  it("Abiertos en angosto: ancho mínimo, Operador fijo y «Se descuenta en» sin recorte", () => {
+    renderWithTheme(
+      <DriverAdvancesTable
+        advances={[makeAdvance({ periodDeductionCap: 500 })]}
+        isLoading={false}
+        variant="open"
+      />,
+    );
+    const table = screen.getByRole("table");
+    expect(table.closest(".\\@container")?.className).toContain("[&_table]:min-w-[48rem]");
+    const [operator, , , , deductsIn] = within(table).getAllByRole("columnheader");
+    // Con table-fixed el ancho lo manda el encabezado.
+    expect(operator).toHaveClass("sticky", "left-0", "w-[8.5rem]");
+    expect(deductsIn).toHaveClass("w-[11rem]");
+    const [operatorCell, , , , deductsInCell] = within(table).getAllByRole("cell");
+    expect(operatorCell).toHaveClass("sticky", "left-0");
+    expect(deductsInCell!.querySelector("span")).toHaveClass("whitespace-normal");
   });
 
   it("TB7-P3-2: nextDeductionPeriod null → Se descuenta en vacío (no inventa fecha)", () => {

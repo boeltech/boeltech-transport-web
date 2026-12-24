@@ -4,6 +4,7 @@ import { roundCents } from "../../domain/settlementTotals";
 export interface SettlementOperatorGroupItem {
   readonly id: string;
   readonly settlementNumber: string;
+  readonly settlementKind: DriverSettlement["settlementKind"];
   readonly periodStart: string;
   readonly periodEnd: string;
 }
@@ -28,6 +29,7 @@ export function groupSettlementsByOperator(
     const item: SettlementOperatorGroupItem = {
       id: settlement.id,
       settlementNumber: settlement.settlementNumber,
+      settlementKind: settlement.settlementKind,
       periodStart: settlement.periodStart,
       periodEnd: settlement.periodEnd,
     };

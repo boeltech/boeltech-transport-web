@@ -161,7 +161,7 @@ export function AdvancePeriodDeductionSheet({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="amount-per-period">{copy.amountLabel}</Label>
+            <Label htmlFor="amount-per-period" className="block">{copy.amountLabel}</Label>
             <Input
               id="amount-per-period"
               inputMode="decimal"

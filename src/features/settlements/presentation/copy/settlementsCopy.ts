@@ -468,11 +468,24 @@ export const settlementsCopy = {
         operatorCount === 1
           ? "Registrar pago · 1 operador"
           : `Registrar pago · ${operatorCount} operadores`,
-      /** Subtítulo: N pagos · $total (sin corte si no hay contexto de corrida). */
-      description: (paymentCount: number, total: string) =>
-        `${paymentCount === 1 ? "1 pago" : `${paymentCount} pagos`} · ${total}`,
-      descriptionHint:
-        "Anota la referencia y la fecha real de cada forma de pago. Un operador con varias semanas se registra una vez.",
+      /** Subtítulo: periodo · N pagos · $total (sin periodo si falta alguna fecha). */
+      description: (period: string | null, paymentCount: number, total: string) =>
+        [period, paymentCount === 1 ? "1 pago" : `${paymentCount} pagos`, total]
+          .filter(Boolean)
+          .join(" · "),
+      onePeriod: {
+        week: (range: string) => `Semana ${range}`,
+        fortnight: (range: string) => `Quincena ${range}`,
+        other: (range: string) => `Periodo ${range}`,
+      },
+      manyPeriods: {
+        week: (n: number, range: string) => `${n} semanas, ${range}`,
+        fortnight: (n: number, range: string) => `${n} quincenas, ${range}`,
+        other: (n: number, range: string) => `${n} periodos, ${range}`,
+      },
+      withReimbursements: (period: string) => `${period} y reembolsos`,
+      reimbursementsOnly: "Reembolsos",
+      descriptionHint: "Anota la referencia y la fecha real de cada forma de pago.",
       transfer: "Transferencia",
       cash: "Efectivo",
       transferReference: "Referencia (rastreo SPEI)",
@@ -481,12 +494,20 @@ export const settlementsCopy = {
       cashReferenceHint: "Un folio para este bloque de efectivo",
       disbursedAtLabel: "Fecha de pago",
       operators: (n: number) => (n === 1 ? "1 operador" : `${n} operadores`),
-      weeks: (n: number) => (n === 1 ? "1 semana" : `${n} semanas`),
+      operatorPayments: {
+        week: (n: number) => `${n} semanas`,
+        fortnight: (n: number) => `${n} quincenas`,
+        other: (n: number) => `${n} pagos`,
+      },
+      showAll: (n: number) => `Ver los ${n}`,
+      showAllLabel: (n: number, method: string) => `Ver los ${n} operadores de ${method}`,
+      showFewer: "Ver menos",
+      showFewerLabel: (method: string) => `Ver menos operadores de ${method}`,
       speiMask: (lastFour: string) => `SPEI · ${lastFour}`,
       speiPlain: "SPEI",
       noClabe: "sin CLABE",
       multiWeekHint:
-        "Un operador con varias semanas se paga en una sola transferencia y cubre sus pagos.",
+        "Un operador con varios pagos recibe una sola transferencia por el total.",
       downloadCashReceipts: "Descargar recibos para firma",
       downloadCashReceiptsUnavailable:
         "Los recibos se descargan desde Pagados › Exportar del corte.",
@@ -501,6 +522,7 @@ export const settlementsCopy = {
           ? "1 día antes del día de pago"
           : `${n} días antes del día de pago`,
       referenceRequired: "Falta la referencia",
+      cashReferenceRequired: "Falta el folio del recibo",
       futureDate: "La fecha no puede ser futura",
       disbursedAtRequired: "La fecha de pago es obligatoria",
       /** @deprecated Conservado por tests/copy legado del form de un solo bloque. */
@@ -1059,7 +1081,10 @@ export const settlementsCopy = {
   empty: {
     settlements: "No hay pagos registrados en este período.",
     advances:
-      "Un anticipo es efectivo adelantado al operador; se descuenta en el pago. Usa Registrar anticipo para capturarlo. No lo dupliques como gasto del viaje en Costos.",
+      "Un anticipo es efectivo adelantado al operador; se descuenta en el pago. Usa «Nuevo anticipo» para capturarlo. No lo dupliques como gasto del viaje en Costos.",
+    /** Sin permiso de crear no hay botón que nombrar. */
+    advancesReadOnly:
+      "Un anticipo es efectivo adelantado al operador; se descuenta en el pago. No lo dupliques como gasto del viaje en Costos.",
     agreements:
       "Ningún operador tiene una tarifa asignada. Usa asignación masiva para vincular operadores.",
     trips: "No se encontraron viajes completados pendientes de pago para este operador en las fechas seleccionadas.",

@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@shared/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
+import { cn } from "@shared/lib/utils/cn";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import {
   buildSuggestedSettlementPeriod,
@@ -61,6 +62,8 @@ interface PreviewRow {
   subtracts?: boolean;
   /** Solo se muestra si alguna columna tiene importe. */
   optional?: boolean;
+  /** Resultado de las demás filas. */
+  total?: boolean;
 }
 
 /** Orden del cálculo: las filas visibles suman «Recibe», que siempre es del API. */
@@ -76,7 +79,7 @@ const PREVIEW_ROWS: PreviewRow[] = [
     subtracts: true,
     optional: true,
   },
-  { label: copy.netLabel, value: (s) => s.netAmount },
+  { label: copy.netLabel, value: (s) => s.netAmount, total: true },
 ];
 
 function PreviewRows({
@@ -90,7 +93,7 @@ function PreviewRows({
   activeVersion: number | null;
   candidateVersion: number;
 }) {
-  const rows = PREVIEW_ROWS.map(({ label, value, subtracts, optional }) => {
+  const rows = PREVIEW_ROWS.map(({ label, value, subtracts, optional, total }) => {
     const amount = (preview: SettlementPreview) => {
       const raw = value(preview.summary);
       return subtracts && raw > 0 ? -raw : raw;
@@ -98,6 +101,7 @@ function PreviewRows({
     return {
       label,
       optional,
+      total,
       current: current ? amount(current) : null,
       candidate: amount(candidate),
     };
@@ -124,9 +128,17 @@ function PreviewRows({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.label} className="border-b border-border/60">
+            <tr
+              key={row.label}
+              className={cn("border-b border-border/60", row.total && "font-semibold")}
+            >
               <td className="py-2">{row.label}</td>
-              <td className="py-2 text-right font-mono tabular-nums text-muted-foreground">
+              <td
+                className={cn(
+                  "py-2 text-right font-mono tabular-nums",
+                  !row.total && "text-muted-foreground",
+                )}
+              >
                 {formatWeekAmount(row.current)}
               </td>
               <td className="py-2 text-right font-mono tabular-nums">

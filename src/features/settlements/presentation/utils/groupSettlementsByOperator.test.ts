@@ -74,12 +74,14 @@ describe("groupSettlementsByOperator", () => {
           {
             id: "s1",
             settlementNumber: "PAG-s1",
+            settlementKind: "regular",
             periodStart: "2026-11-02",
             periodEnd: "2026-11-08",
           },
           {
             id: "s2",
             settlementNumber: "PAG-s2",
+            settlementKind: "regular",
             periodStart: "2026-11-09",
             periodEnd: "2026-11-15",
           },
@@ -94,6 +96,7 @@ describe("groupSettlementsByOperator", () => {
           {
             id: "s3",
             settlementNumber: "PAG-s3",
+            settlementKind: "regular",
             periodStart: "2026-11-02",
             periodEnd: "2026-11-08",
           },

@@ -5,6 +5,7 @@ import type { UseCompensationTemplateFormResult } from "../hooks/useCompensation
 import { TEMPLATE_PAYMENT_PERIOD_LABELS } from "../../domain/enums";
 import type { FixedAllowancePeriod } from "../../domain/enums";
 import { compensationCopy } from "../copy/compensationCopy";
+import { BuilderReadOnlyConcepts } from "./BuilderReadOnlyConcepts";
 import { TemplateAllowancesSection } from "./TemplateAllowancesSection";
 
 const copy = compensationCopy.builder;
@@ -14,6 +15,7 @@ type Props = Pick<
   "form" | "allowanceFields" | "appendAllowance" | "removeAllowance"
 > & {
   assignedOperatorPeriods?: FixedAllowancePeriod[];
+  readOnly?: boolean;
 };
 
 export function BuilderFixedAllowancesSection({
@@ -22,6 +24,7 @@ export function BuilderFixedAllowancesSection({
   appendAllowance,
   removeAllowance,
   assignedOperatorPeriods = [],
+  readOnly = false,
 }: Props) {
   const paymentPeriod =
     (useWatch({ control: form.control, name: "paymentPeriod" }) as FixedAllowancePeriod) ??
@@ -56,17 +59,21 @@ export function BuilderFixedAllowancesSection({
           </AlertDescription>
         </Alert>
       ) : null}
-      <TemplateAllowancesSection
-        control={form.control}
-        register={form.register}
-        setValue={form.setValue}
-        allowanceFields={allowanceFields}
-        appendAllowance={appendAllowance}
-        removeAllowance={removeAllowance}
-        stepPrefix=""
-        defaultPeriod={paymentPeriod}
-        mismatchPeriod={dominantOperatorPeriod}
-      />
+      {readOnly ? (
+        <BuilderReadOnlyConcepts concepts={allowances} emptyLabel={copy.noAllowances} />
+      ) : (
+        <TemplateAllowancesSection
+          control={form.control}
+          register={form.register}
+          setValue={form.setValue}
+          allowanceFields={allowanceFields}
+          appendAllowance={appendAllowance}
+          removeAllowance={removeAllowance}
+          stepPrefix=""
+          defaultPeriod={paymentPeriod}
+          mismatchPeriod={dominantOperatorPeriod}
+        />
+      )}
       <p className="text-xs text-muted-foreground">{copy.salaryNoteFooter}</p>
     </div>
   );

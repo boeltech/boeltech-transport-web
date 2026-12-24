@@ -285,9 +285,11 @@ export const compensationCopy = {
     },
     editDraftVersion: (version: number) => `Editar el borrador v${version}`,
     lockedUsedTitle: (version: number, settlements: number) =>
-      settlements === 1
-        ? `La v${version} ya se usó en 1 pago: no se edita`
-        : `La v${version} ya se usó en ${settlements} pagos: no se edita`,
+      settlements === 0
+        ? `La v${version} ya se usó en pagos: no se edita`
+        : settlements === 1
+          ? `La v${version} ya se usó en 1 pago: no se edita`
+          : `La v${version} ya se usó en ${settlements} pagos: no se edita`,
     lockedUsedDescriptionWithDraft: (draftVersion: number) =>
       `Para no cambiar pagos ya hechos, los cambios van en una versión nueva. Ya hay un borrador v${draftVersion}.`,
     lockedUsedDescriptionCreate:
@@ -404,6 +406,9 @@ export const compensationCopy = {
       pays: "Paga",
     },
     tripStep1Empty: "Sin rutas asignadas. Agrega una del tabulador.",
+    tripStep1LockedEmpty: "Esta versión no tiene rutas con tarifa fija.",
+    tripStep1LockedUnresolved:
+      "Las rutas con tarifa fija de esta versión no se pueden mostrar ahora.",
     tripStep1Remove: "Quitar",
     tripStep1SheetTitle: "Agregar ruta",
     tripStep1SheetDescription:
@@ -435,6 +440,7 @@ export const compensationCopy = {
     paysHowSubtitle: "Lo que esta tarifa dice, en palabras.",
     weekExampleTitle: "Semana de ejemplo",
     weekExampleSubtitle: "Viajes de muestra · se recalcula al editar",
+    weekExampleSubtitleLocked: "Viajes de muestra",
     /** Toggle de la semana de ejemplo: lista corta ↔ lista completa (no edita viajes reales). */
     weekShowFewerTrips: "Mostrar menos viajes",
     weekShowMoreTrips: "Mostrar más viajes",

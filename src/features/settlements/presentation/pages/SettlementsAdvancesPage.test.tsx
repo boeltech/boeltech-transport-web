@@ -345,6 +345,20 @@ describe("SettlementsAdvancesPage F4", () => {
     ).toBeInTheDocument();
   });
 
+  it("CA8: vacío nombra «Nuevo anticipo» solo si está el botón, y ese botón no compite", () => {
+    const { unmount } = renderWithTheme(<SettlementsAdvancesPage />);
+    expect(screen.getByText(settlementsCopy.empty.advances)).toBeInTheDocument();
+    const [header, empty] = screen.getAllByRole("button", { name: advancesCopy.primaryAction });
+    expect(header).toHaveClass("bg-primary");
+    expect(empty).not.toHaveClass("bg-primary");
+    unmount();
+
+    mockPermissions.granted = new Set(["settlements.read"]);
+    renderWithTheme(<SettlementsAdvancesPage />);
+    expect(screen.getByText(settlementsCopy.empty.advancesReadOnly)).toBeInTheDocument();
+    expect(screen.queryByText(/Nuevo anticipo/)).not.toBeInTheDocument();
+  });
+
   it("H-02: chip de operador usa nombre resuelto (sin UUID)", () => {
     renderWithTheme(<SettlementsAdvancesPage />, {
       route: ["/finance/operator-payments/advances?employeeId=emp-1"],

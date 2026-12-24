@@ -9,6 +9,7 @@
  * Empty → null (SettlementsAdvancesPage). `framed={false}`.
  */
 
+import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import {
   EntityListTable,
@@ -120,8 +121,14 @@ function deductsInLabel(
   const reserved = advanceReservedAmount(adv);
   if (reserved > 0) {
     return {
-      primary: advancesCopy.reservedAmount(formatMxCurrency(reserved)),
-      secondary: advancesCopy.reservedInPendingPayment,
+      primary: (
+        <span className="whitespace-normal">
+          {advancesCopy.reservedAmount(formatMxCurrency(reserved))}
+        </span>
+      ),
+      secondary: (
+        <span className="whitespace-normal">{advancesCopy.reservedInPendingPayment}</span>
+      ),
     };
   }
 
@@ -146,17 +153,24 @@ function deductsInLabel(
 
   return {
     primary: (
-      <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span className="flex flex-col items-start gap-1 whitespace-normal @min-[60rem]:flex-row @min-[60rem]:flex-wrap @min-[60rem]:items-center @min-[60rem]:gap-1.5">
         <span>{primaryText}</span>
         {exceeds ? (
-          <span className="rounded-sm bg-warning px-1.5 py-0.5 text-[0.65rem] font-medium text-warning-foreground">
+          <Badge variant="warning" tone="soft">
             {advancesCopy.exceedsBadge}
-          </span>
+          </Badge>
         ) : null}
       </span>
     ),
   };
 }
+
+/**
+ * Abiertos se acomoda al ancho de la tabla, no de la ventana: con la barra lateral
+ * abierta el contenido es más angosto. Bajo 60rem, la primera columna queda fija.
+ */
+const PINNED_CELL = "sticky left-0 z-10 @min-[60rem]:static";
+const OPEN_MONEY_CELL = "w-[7rem] text-right @min-[60rem]:w-[8.5rem]";
 
 function buildOpenColumns(
   props: Pick<
@@ -174,15 +188,16 @@ function buildOpenColumns(
       id: "employee",
       header: copy.fields.employee,
       kind: "stacked",
-      className: "w-[22ch] max-w-[22ch]",
+      className: `${PINNED_CELL} bg-card group-hover/row:bg-muted @min-[60rem]:w-[22ch] @min-[60rem]:max-w-[22ch]`,
+      headerClassName: `${PINNED_CELL} w-[8.5rem] @min-[60rem]:w-auto`,
       accessor: (adv): EntityListStackedValue => ({
         primary: (
-          <span className="max-w-[22ch] truncate block font-medium">
+          <span className="block truncate font-medium @min-[60rem]:max-w-[22ch]">
             {adv.employeeFullName ?? "—"}
           </span>
         ),
         secondary: (
-          <span className="max-w-[22ch] truncate">
+          <span className="truncate @min-[60rem]:max-w-[22ch]">
             {advancesCopy.operatorSecondary(
               categoryLabel(adv),
               adv.tripCode,
@@ -196,8 +211,8 @@ function buildOpenColumns(
       header: advancesCopy.deliveredLabel,
       kind: "stacked",
       stackedWeight: "normal",
-      className: "w-[8.5rem] text-right",
-      headerClassName: "w-[8.5rem] text-right",
+      className: OPEN_MONEY_CELL,
+      headerClassName: OPEN_MONEY_CELL,
       accessor: (adv) => moneyCell(advanceDeliveredAmount(adv)),
     },
     {
@@ -205,8 +220,8 @@ function buildOpenColumns(
       header: advancesCopy.deductedLabel,
       kind: "stacked",
       stackedWeight: "normal",
-      className: "w-[8.5rem] text-right",
-      headerClassName: "w-[8.5rem] text-right",
+      className: OPEN_MONEY_CELL,
+      headerClassName: OPEN_MONEY_CELL,
       accessor: (adv) => moneyCell(advanceDeductedAmount(adv)),
     },
     {
@@ -214,15 +229,16 @@ function buildOpenColumns(
       header: advancesCopy.balanceLabel,
       kind: "stacked",
       stackedWeight: "normal",
-      className: "w-[8.5rem] text-right",
-      headerClassName: "w-[8.5rem] text-right",
+      className: OPEN_MONEY_CELL,
+      headerClassName: OPEN_MONEY_CELL,
       accessor: (adv) => moneyCell(advanceBalance(adv), true),
     },
     {
       id: "deductsIn",
       header: advancesCopy.deductsInLabel,
       kind: "stacked",
-      className: "w-[16rem]",
+      className: "whitespace-normal",
+      headerClassName: "w-[11rem] @min-[60rem]:w-auto",
       accessor: (adv) =>
         deductsInLabel(
           adv,
@@ -234,9 +250,9 @@ function buildOpenColumns(
       id: "actions",
       header: copy.fields.action,
       kind: "actions",
-      className: widenActions ? "w-[10rem]" : "w-12",
+      className: widenActions ? "w-[7.5rem] pl-1 @min-[60rem]:w-[10rem]" : "w-12",
       headerClassName: widenActions
-        ? "w-[10rem] text-right"
+        ? "w-[7.5rem] text-right @min-[60rem]:w-[10rem]"
         : "w-12 text-right",
       accessor: (adv) => {
         const offerRepartir = Boolean(onRepartir && canOfferRepartir(adv));
@@ -443,10 +459,15 @@ export function DriverAdvancesTable({
       framed={false}
       density="list"
       aria-label="Listado de anticipos"
-      className="[&_table]:w-full [&_table]:table-fixed"
+      className={
+        variant === "open"
+          ? "@container [&_table]:w-full [&_table]:min-w-[48rem] [&_table]:table-fixed"
+          : "[&_table]:w-full [&_table]:table-fixed"
+      }
       columns={columns}
       rows={advances}
       getRowId={(row) => row.id}
+      getRowClassName={() => "group/row"}
       isLoading={isLoading}
     />
   );

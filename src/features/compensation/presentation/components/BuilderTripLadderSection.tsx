@@ -61,9 +61,9 @@ export function BuilderTripLadderSection({
     copy.midTripPolicyHint;
   const { data: frequentPairs = [] } = useFrequentCityPairs(
     { limit: 5 },
-    { enabled: true },
+    { enabled: !readOnly },
   );
-  const { data: corridorsData } = useCorridorTariffs({
+  const { data: corridorsData, isLoading: corridorsLoading } = useCorridorTariffs({
     isActive: true,
     pageSize: 100,
   });
@@ -104,7 +104,13 @@ export function BuilderTripLadderSection({
     return map;
   }, [watchedRules]);
 
-  const topSuggestion = frequentPairs[0];
+  const topSuggestion = readOnly ? undefined : frequentPairs[0];
+
+  let noCorridorsText: string | null = copy.tripStep1Empty;
+  if (readOnly) {
+    if (corridorIds.length === 0) noCorridorsText = copy.tripStep1LockedEmpty;
+    else noCorridorsText = corridorsLoading ? null : copy.tripStep1LockedUnresolved;
+  }
 
   return (
     <div className="space-y-0" data-testid="builder-trip-ladder">
@@ -139,9 +145,9 @@ export function BuilderTripLadderSection({
           </div>
 
           {assignedCorridors.length === 0 ? (
-            <p className="text-[13px] text-muted-foreground">
-              {copy.tripStep1Empty}
-            </p>
+            noCorridorsText && (
+              <p className="text-[13px] text-muted-foreground">{noCorridorsText}</p>
+            )
           ) : (
             <div
               className="overflow-hidden rounded-md border"
@@ -214,15 +220,13 @@ export function BuilderTripLadderSection({
                   topSuggestion.tripCount,
                 )}
               </span>
-              {!readOnly ? (
-                <button
-                  type="button"
-                  className="shrink-0 font-semibold text-info-soft-foreground underline-offset-2 hover:underline"
-                  onClick={() => setPickerOpen(true)}
-                >
-                  {copy.frequentPairAdd}
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className="shrink-0 font-semibold text-info-soft-foreground underline-offset-2 hover:underline"
+                onClick={() => setPickerOpen(true)}
+              >
+                {copy.frequentPairAdd}
+              </button>
             </div>
           ) : null}
         </div>
@@ -296,17 +300,25 @@ export function BuilderTripLadderSection({
         </div>
         <div className="min-w-0 space-y-2">
           <p className="text-sm font-semibold">{copy.tripStep3Title}</p>
-          <div className="grid gap-3 sm:grid-cols-[280px_1fr] sm:items-center">
-            <RHFSelectField
-              control={form.control}
-              name="midTripPayoutPolicy"
-              label=""
-              options={MID_TRIP_OPTIONS}
-              fieldId="mid-trip-payout-policy"
-              disabled={readOnly}
-            />
-            <p className="text-xs text-muted-foreground">{midTripHint}</p>
-          </div>
+          {readOnly ? (
+            <div className="space-y-0.5">
+              {midTripPayoutPolicy ? (
+                <p className="text-sm">{MID_TRIP_PAYOUT_POLICY_LABELS[midTripPayoutPolicy]}</p>
+              ) : null}
+              <p className="text-xs text-muted-foreground">{midTripHint}</p>
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-[280px_1fr] sm:items-center">
+              <RHFSelectField
+                control={form.control}
+                name="midTripPayoutPolicy"
+                label=""
+                options={MID_TRIP_OPTIONS}
+                fieldId="mid-trip-payout-policy"
+              />
+              <p className="text-xs text-muted-foreground">{midTripHint}</p>
+            </div>
+          )}
         </div>
       </div>
 

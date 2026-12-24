@@ -83,6 +83,14 @@ describe("BuilderTryOperatorSheet", () => {
     expect(screen.getByText("+$334.00 en el periodo.")).toBeInTheDocument();
   });
 
+  it("«Recibe» es el total: pesa más en las dos columnas", () => {
+    renderRows(BASE, CANDIDATE);
+    const total = screen.getByRole("row", { name: /^Recibe/ });
+    expect(total).toHaveClass("font-semibold");
+    expect(within(total).getAllByRole("cell")[1]).not.toHaveClass("text-muted-foreground");
+    expect(screen.getByRole("row", { name: /^Viajes/ })).not.toHaveClass("font-semibold");
+  });
+
   it("la diferencia negativa usa el mismo «−»", () => {
     renderRows(CANDIDATE, BASE);
     expect(screen.getByText("−$334.00 en el periodo.")).toBeInTheDocument();

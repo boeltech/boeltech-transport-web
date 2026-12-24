@@ -34,10 +34,23 @@ import {
   type SettlementOperatorGroup,
 } from "../utils/groupSettlementsByOperator";
 import { formatOperatorSettlementMeta } from "../utils/formatSettlementFolioRange";
+import {
+  daysBetweenYmd,
+  describeOperatorPayments,
+  describeSelectionPeriod,
+} from "../utils/settlementPeriodText";
 
 const copy = settlementsCopy.workbench.batchRegister;
 
 type MethodKey = "bank_transfer" | "cash";
+
+/** Operadores a la vista por bloque; el resto se abre con «Ver los N». */
+const VISIBLE_OPERATORS = 3;
+
+const ALL_COLLAPSED: Record<MethodKey, boolean> = { bank_transfer: false, cash: false };
+
+const referenceFieldId = (method: MethodKey) => `batch-register-ref-${method}`;
+const dateFieldId = (method: MethodKey) => `batch-register-date-${method}`;
 
 interface BlockDraft {
   readonly reference: string;
@@ -95,14 +108,6 @@ export function resolveBatchRegisterActorAlertKind(input: {
   return "separation_ok";
 }
 
-/** Días calendario entre dos YYYY-MM-DD (b − a). */
-export function daysBetweenYmd(a: string, b: string): number {
-  const ms =
-    Date.parse(`${b.slice(0, 10)}T00:00:00Z`) -
-    Date.parse(`${a.slice(0, 10)}T00:00:00Z`);
-  return Math.round(ms / 86_400_000);
-}
-
 interface MethodBlock {
   readonly method: MethodKey;
   readonly operators: readonly SettlementOperatorGroup[];
@@ -155,11 +160,13 @@ export function SettlementBatchRegisterSheet({
     cash: { reference: "", paidOn: today },
   }));
   const [touched, setTouched] = useState(false);
+  const [expanded, setExpanded] = useState(ALL_COLLAPSED);
 
   useEffect(() => {
     if (!open) return;
     setApiError(null);
     setTouched(false);
+    setExpanded(ALL_COLLAPSED);
     setReceiptsBusy(false);
     setDrafts({
       bank_transfer: { reference: "", paidOn: getTodayString() },
@@ -246,7 +253,11 @@ export function SettlementBatchRegisterSheet({
   const errors = (method: MethodKey): { reference?: string; paidOn?: string } => {
     const draft = drafts[method];
     return {
-      reference: draft.reference.trim() ? undefined : copy.referenceRequired,
+      reference: draft.reference.trim()
+        ? undefined
+        : method === "cash"
+          ? copy.cashReferenceRequired
+          : copy.referenceRequired,
       paidOn: !draft.paidOn
         ? copy.disbursedAtRequired
         : draft.paidOn > today
@@ -255,10 +266,13 @@ export function SettlementBatchRegisterSheet({
     };
   };
 
-  const valid = blocks.every((block) => {
-    const e = errors(block.method);
-    return !e.reference && !e.paidOn;
-  });
+  /** En el orden en que se ven: fecha y referencia de cada bloque. */
+  const firstInvalidFieldId = blocks
+    .flatMap(({ method }) => {
+      const e = errors(method);
+      return [e.paidOn && dateFieldId(method), e.reference && referenceFieldId(method)];
+    })
+    .find(Boolean);
 
   const update = (method: MethodKey, patch: Partial<BlockDraft>) =>
     setDrafts((prev) => ({ ...prev, [method]: { ...prev[method], ...patch } }));
@@ -290,7 +304,11 @@ export function SettlementBatchRegisterSheet({
   const onSubmit = async () => {
     setTouched(true);
     setApiError(null);
-    if (!valid || isPending || blocks.length === 0) return;
+    if (isPending || blocks.length === 0) return;
+    if (firstInvalidFieldId) {
+      document.getElementById(firstInvalidFieldId)?.focus();
+      return;
+    }
 
     for (const s of settlements) {
       if (!s.approvalRevision) {
@@ -357,7 +375,7 @@ export function SettlementBatchRegisterSheet({
     const detail = formatOperatorSettlementMeta({
       weekCount: row.settlements.length,
       settlementNumbers: numbers,
-      weeksLabel: copy.weeks,
+      weeksLabel: () => describeOperatorPayments(row.settlements),
     });
     if (method === "cash") {
       return {
@@ -378,15 +396,19 @@ export function SettlementBatchRegisterSheet({
       onOpenChange={(next) => !isPending && onOpenChange(next)}
     >
       <SheetContent
-        className="flex w-full flex-col overflow-y-auto sm:max-w-lg"
+        className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
         data-testid="settlement-batch-register-sheet"
         onFocusOutside={(e) => e.preventDefault()}
       >
-        <SheetHeader className="space-y-1 text-left">
+        <SheetHeader className="space-y-1 border-b border-border py-5 pl-6 pr-12 text-left">
           <SheetTitle>{copy.title(operatorCount)}</SheetTitle>
           <SheetDescription>
             <span className="block">
-              {copy.description(paymentCount, formatMxCurrency(total))}
+              {copy.description(
+                describeSelectionPeriod(settlements),
+                paymentCount,
+                formatMxCurrency(total),
+              )}
             </span>
             <span className="mt-1 block text-muted-foreground">
               {copy.descriptionHint}
@@ -394,14 +416,45 @@ export function SettlementBatchRegisterSheet({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="mt-6 flex-1 space-y-6">
+        <div
+          className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5"
+          data-testid="batch-register-body"
+        >
           {blocks.map((block) => {
             const e = touched ? errors(block.method) : {};
             const Icon = block.method === "bank_transfer" ? Landmark : Banknote;
-            const refId = `batch-register-ref-${block.method}`;
-            const dateId = `batch-register-date-${block.method}`;
+            const refId = referenceFieldId(block.method);
+            const dateId = dateFieldId(block.method);
+            const listId = `batch-register-list-${block.method}`;
+            const hintId = `${refId}-hint`;
             const title =
               block.method === "bank_transfer" ? copy.transfer : copy.cash;
+            const collapsible = block.operators.length > VISIBLE_OPERATORS;
+            const isExpanded = expanded[block.method];
+            const visibleOperators =
+              collapsible && !isExpanded
+                ? block.operators.slice(0, VISIBLE_OPERATORS)
+                : block.operators;
+            const toggle = collapsible ? (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto p-0 text-xs"
+                aria-expanded={isExpanded}
+                aria-controls={listId}
+                aria-label={
+                  isExpanded
+                    ? copy.showFewerLabel(title)
+                    : copy.showAllLabel(block.operators.length, title)
+                }
+                onClick={() =>
+                  setExpanded((prev) => ({ ...prev, [block.method]: !isExpanded }))
+                }
+              >
+                {isExpanded ? copy.showFewer : copy.showAll(block.operators.length)}
+              </Button>
+            ) : null;
             return (
               <section
                 key={block.method}
@@ -426,8 +479,65 @@ export function SettlementBatchRegisterSheet({
                     {formatMxCurrency(block.total)}
                   </span>
                 </header>
-                <ul className="space-y-2 text-sm">
-                  {block.operators.map((row) => {
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor={dateId} className="block">{copy.disbursedAtLabel}</Label>
+                    <Input
+                      id={dateId}
+                      type="date"
+                      max={today}
+                      value={drafts[block.method].paidOn}
+                      onChange={(event) =>
+                        update(block.method, { paidOn: event.target.value })
+                      }
+                      aria-invalid={e.paidOn ? true : undefined}
+                      aria-describedby={e.paidOn ? `${dateId}-error` : undefined}
+                    />
+                    {e.paidOn ? (
+                      <p id={`${dateId}-error`} className="text-xs text-destructive">
+                        {e.paidOn}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor={refId} className="block">
+                      {block.method === "bank_transfer"
+                        ? copy.transferReference
+                        : copy.cashReference}
+                    </Label>
+                    <Input
+                      id={refId}
+                      value={drafts[block.method].reference}
+                      onChange={(event) =>
+                        update(block.method, {
+                          reference: event.target.value,
+                        })
+                      }
+                      aria-invalid={e.reference ? true : undefined}
+                      autoComplete="off"
+                      aria-describedby={
+                        [
+                          e.reference && `${refId}-error`,
+                          block.method === "cash" && hintId,
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || undefined
+                      }
+                    />
+                    {e.reference ? (
+                      <p id={`${refId}-error`} className="text-xs text-destructive">
+                        {e.reference}
+                      </p>
+                    ) : null}
+                    {block.method === "cash" ? (
+                      <p id={hintId} className="text-xs text-muted-foreground">
+                        {copy.cashReferenceHint}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <ul id={listId} className="space-y-2 text-sm">
+                  {visibleOperators.map((row) => {
                     const meta = rowMeta(row, block.method);
                     return (
                       <li
@@ -457,14 +567,24 @@ export function SettlementBatchRegisterSheet({
                     );
                   })}
                 </ul>
-                {block.method === "bank_transfer" &&
-                block.operators.some((o) => o.settlementIds.length > 1) ? (
-                  <p className="text-xs text-muted-foreground">
-                    {copy.multiWeekHint}
-                  </p>
+                {block.method === "bank_transfer" ? (
+                  <div className="space-y-1 empty:hidden">
+                    {block.operators.some((o) => o.settlementIds.length > 1) ? (
+                      <p className="text-xs text-muted-foreground">
+                        {copy.multiWeekHint}
+                      </p>
+                    ) : null}
+                    {toggle}
+                  </div>
                 ) : null}
                 {block.method === "cash" ? (
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                    {toggle}
+                    {toggle ? (
+                      <span aria-hidden className="text-muted-foreground">
+                        ·
+                      </span>
+                    ) : null}
                     <Button
                       type="button"
                       variant="link"
@@ -478,50 +598,6 @@ export function SettlementBatchRegisterSheet({
                     </Button>
                   </div>
                 ) : null}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor={dateId}>{copy.disbursedAtLabel}</Label>
-                    <Input
-                      id={dateId}
-                      type="date"
-                      max={today}
-                      value={drafts[block.method].paidOn}
-                      onChange={(event) =>
-                        update(block.method, { paidOn: event.target.value })
-                      }
-                      aria-invalid={e.paidOn ? true : undefined}
-                    />
-                    {e.paidOn ? (
-                      <p className="text-xs text-destructive">{e.paidOn}</p>
-                    ) : null}
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor={refId}>
-                      {block.method === "bank_transfer"
-                        ? copy.transferReference
-                        : copy.cashReference}
-                    </Label>
-                    <Input
-                      id={refId}
-                      value={drafts[block.method].reference}
-                      onChange={(event) =>
-                        update(block.method, {
-                          reference: event.target.value,
-                        })
-                      }
-                      aria-invalid={e.reference ? true : undefined}
-                      autoComplete="off"
-                      placeholder={
-                        block.method === "cash"
-                          ? copy.cashReferenceHint
-                          : undefined
-                      }
-                    />
-                    {e.reference ? (
-                      <p className="text-xs text-destructive">{e.reference}</p>
-                    ) : null}
-                  </div>
-                </div>
               </section>
             );
           })}
@@ -549,7 +625,7 @@ export function SettlementBatchRegisterSheet({
           ) : null}
         </div>
 
-        <SheetFooter className="mt-6 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <SheetFooter className="flex flex-col gap-3 border-t border-border bg-background px-6 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <span
             className="min-w-0 flex-1 text-xs text-muted-foreground"
             data-testid="batch-register-payday-footnote"

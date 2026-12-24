@@ -73,7 +73,11 @@ export function PayRunRegisterSheet({
   const errors = (method: PayRunPaymentMethod): { reference?: string; paidOn?: string } => {
     const draft = drafts[method];
     return {
-      reference: draft.reference.trim() ? undefined : copy.referenceRequired,
+      reference: draft.reference.trim()
+        ? undefined
+        : method === "cash"
+          ? copy.cashReferenceRequired
+          : copy.referenceRequired,
       paidOn: !draft.paidOn || draft.paidOn > today ? copy.futureDate : undefined,
     };
   };

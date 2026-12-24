@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import { settlementsCopy } from "./settlementsCopy";
 
 describe("settlementsCopy — F1 tres bolsillos", () => {
-  it("empty Anticipos explica job, descuento y CTA Registrar anticipo", () => {
+  it("empty Anticipos explica job, descuento y CTA Nuevo anticipo", () => {
     expect(settlementsCopy.empty.advancesTitle).toMatch(/anticipo/i);
     expect(settlementsCopy.empty.advances).toMatch(/efectivo adelantado/i);
     expect(settlementsCopy.empty.advances).toMatch(/descuenta/i);
-    expect(settlementsCopy.empty.advances).toMatch(/Registrar anticipo/i);
+    expect(settlementsCopy.empty.advances).toContain("Usa «Nuevo anticipo» para capturarlo.");
+    expect(settlementsCopy.empty.advancesReadOnly).not.toContain("Nuevo anticipo");
     expect(settlementsCopy.empty.advances).toMatch(/Costos/i);
     expect(settlementsCopy.empty.advances).not.toMatch(/\bviáticos\b/i);
   });

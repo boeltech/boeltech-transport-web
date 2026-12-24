@@ -316,12 +316,6 @@ export const tariffCopy = {
   },
   builder: {
     usedBy: (n: number) => plural(n, "La usa 1 operador", `La usan ${n} operadores`),
-    lockedUsage: (n: number) =>
-      plural(
-        n,
-        "Se usó en 1 pago. Para cambiarla se crea una versión nueva, que aplica desde que la actives; los pagos hechos no cambian.",
-        `Se usó en ${n} pagos. Para cambiarla se crea una versión nueva, que aplica desde que la actives; los pagos hechos no cambian.`,
-      ),
   },
   /** TEC-A F3 · Operate-Asig-Programado */
   scheduled: {

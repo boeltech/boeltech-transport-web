@@ -148,7 +148,9 @@ export function BuilderPaysHowInspector({
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold leading-6">{copy.weekExampleTitle}</h2>
             <p className="mt-0.5 text-[13px] text-muted-foreground">
-              {copy.weekExampleSubtitle}
+              {template.lockedForEdit
+                ? copy.weekExampleSubtitleLocked
+                : copy.weekExampleSubtitle}
             </p>
           </div>
           <Button
@@ -165,12 +167,12 @@ export function BuilderPaysHowInspector({
             <div data-testid="builder-week-compare">
               <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-                    <th className="py-1.5 font-semibold">Concepto</th>
-                    <th className="py-1.5 pl-3 text-right font-semibold">
+                  <tr className="border-b text-left text-xs text-muted-foreground">
+                    <th className="py-1.5 font-medium">Concepto</th>
+                    <th className="py-1.5 pl-3 text-right font-medium">
                       {copy.weekCompareColumn(week.active.version)}
                     </th>
-                    <th className="py-1.5 pl-3 text-right font-semibold">
+                    <th className="py-1.5 pl-3 text-right font-medium">
                       {copy.weekCompareColumn(week.draft.version)}
                     </th>
                   </tr>
@@ -185,7 +187,6 @@ export function BuilderPaysHowInspector({
                             "pl-3 pt-1.5 text-right font-mono tabular-nums",
                             row.group === "deductions" && "text-destructive",
                             (row.changed || row.activeAmount == null) && "text-muted-foreground",
-                            row.changed && row.activeAmount != null && "line-through",
                           )}
                         >
                           {formatWeekAmount(row.activeAmount)}
@@ -195,6 +196,7 @@ export function BuilderPaysHowInspector({
                             "pl-3 pt-1.5 text-right font-mono tabular-nums",
                             row.group === "deductions" && "text-destructive",
                             row.draftAmount == null && "text-muted-foreground",
+                            row.changed && row.draftAmount != null && "font-medium",
                           )}
                         >
                           {formatWeekAmount(row.draftAmount)}
@@ -216,7 +218,7 @@ export function BuilderPaysHowInspector({
               if (rows.length === 0) return null;
               return (
                 <div key={group} className="mt-3 first:mt-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="text-xs font-medium text-muted-foreground">
                     {title}
                   </p>
                   {rows.map((row) => (
@@ -232,8 +234,9 @@ export function BuilderPaysHowInspector({
               {week.active ? (
                 <span
                   className={cn(
-                    "font-mono text-sm text-muted-foreground",
-                    week.active.formattedTotal !== week.draft.formattedTotal && "line-through",
+                    "font-mono text-sm",
+                    week.active.formattedTotal !== week.draft.formattedTotal &&
+                      "text-muted-foreground",
                   )}
                   data-testid="week-example-active-total"
                 >

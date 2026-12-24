@@ -11,7 +11,6 @@ import { useWatch } from "react-hook-form";
 import { AlertCircle, FileStack, History, Users } from "lucide-react";
 import {
   BuilderPageShell,
-  type BuilderFooterAction,
   type BuilderSection,
 } from "@shared/ui/page-shells/BuilderPageShell";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
@@ -433,86 +432,6 @@ export function CompensationSchemeBuilderPage() {
       "weekly",
   });
 
-  const footerActions: BuilderFooterAction[] = useMemo(() => {
-    const actions: BuilderFooterAction[] = [];
-
-    if (locked) {
-      if (familyDraftVersion) {
-        actions.push({
-          id: "edit-draft",
-          label: copy.editDraftVersion(familyDraftVersion.version),
-          onClick: () => {
-            navigate(compensationTemplateBuildPath(familyDraftVersion.id));
-          },
-        });
-      } else {
-        actions.push({
-          id: "create-version",
-          label: copy.lockedBannerAction,
-          onClick: () => {
-            void handleCreateVersion();
-          },
-          disabled: createVersionMutation.isPending || !canUpdate,
-          loading: createVersionMutation.isPending,
-        });
-      }
-      return actions;
-    }
-
-    const showActivate =
-      canUpdate &&
-      canActivateRole &&
-      (template?.status === "draft" || template?.status === "inactive");
-    const canActivateNow = showActivate && !isDirty && isComplete;
-
-    actions.push({
-      id: "discard",
-      label: copy.discard,
-      variant: "ghost",
-      onClick: handleDiscardClick,
-      disabled: isSaving,
-    });
-
-    actions.push({
-      id: "save",
-      label: copy.save,
-      variant: canActivateNow ? "outline" : "default",
-      onClick: () => {
-        void onSubmit();
-      },
-      disabled: isSaving || !canUpdate,
-      loading: isSaving,
-    });
-
-    if (showActivate) {
-      actions.push({
-        id: "activate",
-        label: copy.activate,
-        variant: canActivateNow ? "default" : "outline",
-        onClick: () => setActivateOpen(true),
-        disabled: !canActivateNow || activateMutation.isPending,
-        loading: activateMutation.isPending,
-      });
-    }
-
-    return actions;
-  }, [
-    activateMutation.isPending,
-    canActivateRole,
-    canUpdate,
-    createVersionMutation.isPending,
-    familyDraftVersion,
-    handleCreateVersion,
-    handleDiscardClick,
-    isComplete,
-    isDirty,
-    isSaving,
-    locked,
-    navigate,
-    onSubmit,
-    template?.status,
-  ]);
-
   // Una sola razón a la vez. Sin permiso no hay botón «Activar», así que va primero.
   const canBeActivated =
     !locked && (template?.status === "draft" || template?.status === "inactive");
@@ -628,13 +547,22 @@ export function CompensationSchemeBuilderPage() {
         : supersededCopy.activeVersionRenamed(activeVersion.name, activeVersion.version);
 
   const activeOperatorsInUse = activeVersion?.activeAssignmentsCount ?? 0;
-  const statusSubtitle =
+  let subtitle: string = copy.pageDescription;
+  if (locked) {
+    // Lo mismo que dice la ficha. Sin pagos se omite: una bloqueada ya no se estrena.
+    subtitle = tariffCopy.detail.headerSubtitle(
+      template.version,
+      template.activeAssignmentsCount,
+      template.settlementsCount || undefined,
+    );
+  } else if (
     template.status === "draft" &&
     template.version > 1 &&
     activeVersion &&
     activeVersion.id !== template.id
-      ? copy.replacesActiveSubtitle(activeVersion.version, activeOperatorsInUse)
-      : undefined;
+  ) {
+    subtitle = copy.replacesActiveSubtitle(activeVersion.version, activeOperatorsInUse);
+  }
 
   const lockedUsageCount = template.settlementsCount ?? 0;
   const showLockedUsedBanner = locked && !lockedBySupersede;
@@ -650,7 +578,7 @@ export function CompensationSchemeBuilderPage() {
       >
         <BuilderPageShell
           title={displayTitle}
-          description={statusSubtitle ?? copy.pageDescription}
+          description={subtitle}
           backHref={backHref}
           backLabel={copy.backLabel}
           navVariant="formula"
@@ -684,7 +612,12 @@ export function CompensationSchemeBuilderPage() {
                         </Button>
                       ) : null}
                       {familyDraftVersion ? (
-                        <Button type="button" size="sm" asChild>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={versionsLoaded && activeVersion ? "outline" : "default"}
+                          asChild
+                        >
                           <Link to={compensationTemplateBuildPath(familyDraftVersion.id)}>
                             {copy.editDraftVersion(familyDraftVersion.version)}
                           </Link>
@@ -717,15 +650,13 @@ export function CompensationSchemeBuilderPage() {
                 <Alert variant="info" data-testid="builder-locked-used-banner">
                   <AlertCircle className="h-4 w-4" />
                   <AlertTitle>
-                    {copy.lockedUsedTitle(template.version, lockedUsageCount || 1)}
+                    {copy.lockedUsedTitle(template.version, lockedUsageCount)}
                   </AlertTitle>
                   <AlertDescription className="space-y-3">
                     <p>
                       {familyDraftVersion
                         ? copy.lockedUsedDescriptionWithDraft(familyDraftVersion.version)
-                        : lockedUsageCount > 0
-                          ? tariffCopy.builder.lockedUsage(lockedUsageCount)
-                          : copy.lockedUsedDescriptionCreate}
+                        : copy.lockedUsedDescriptionCreate}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {familyDraftVersion ? (
@@ -798,55 +729,42 @@ export function CompensationSchemeBuilderPage() {
           collapseInspectorLabel={copy.collapseInspectorLabel}
           statusLabels={copy.statusLabels}
           renderCanvas={(sectionId) => {
-            const section = (() => {
-              switch (sectionId as BuilderSectionId) {
-                case "trips":
-                  return (
-                    <BuilderTripLadderSection
-                      form={form}
-                      ruleFields={ruleFields}
-                      appendRule={appendRule}
-                      removeRule={removeRule}
-                      watchedRules={watchedRules}
-                      readOnly={locked}
-                      versionDiff={versionDiff}
-                    />
-                  );
-                case "allowances":
-                  return (
-                    <BuilderFixedAllowancesSection
-                      form={form}
-                      allowanceFields={allowanceFields}
-                      appendAllowance={appendAllowance}
-                      removeAllowance={removeAllowance}
-                    />
-                  );
-                case "deductions":
-                  return (
-                    <BuilderDeductionsOnlySection
-                      form={form}
-                      deductionFields={deductionFields}
-                      appendDeduction={appendDeduction}
-                      removeDeduction={removeDeduction}
-                    />
-                  );
-                default:
-                  return null;
-              }
-            })();
-
-            if (!section) return null;
-            if (locked) {
-              return (
-                <div
-                  className="pointer-events-none select-none opacity-60"
-                  aria-disabled="true"
-                >
-                  {section}
-                </div>
-              );
+            switch (sectionId as BuilderSectionId) {
+              case "trips":
+                return (
+                  <BuilderTripLadderSection
+                    form={form}
+                    ruleFields={ruleFields}
+                    appendRule={appendRule}
+                    removeRule={removeRule}
+                    watchedRules={watchedRules}
+                    readOnly={locked}
+                    versionDiff={versionDiff}
+                  />
+                );
+              case "allowances":
+                return (
+                  <BuilderFixedAllowancesSection
+                    form={form}
+                    allowanceFields={allowanceFields}
+                    appendAllowance={appendAllowance}
+                    removeAllowance={removeAllowance}
+                    readOnly={locked}
+                  />
+                );
+              case "deductions":
+                return (
+                  <BuilderDeductionsOnlySection
+                    form={form}
+                    deductionFields={deductionFields}
+                    appendDeduction={appendDeduction}
+                    removeDeduction={removeDeduction}
+                    readOnly={locked}
+                  />
+                );
+              default:
+                return null;
             }
-            return section;
           }}
           renderInspector={() => (
             <BuilderPaysHowInspector
@@ -860,7 +778,7 @@ export function CompensationSchemeBuilderPage() {
               onTryOperator={() => setTryOperatorOpen(true)}
             />
           )}
-          footerActions={footerActions.length > 0 && locked ? footerActions : []}
+          footerActions={[]}
         />
       </form>
 
