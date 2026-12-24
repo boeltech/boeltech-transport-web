@@ -64,6 +64,8 @@ export function saasCfdiReviewText(
       return "Falta un dato del cobro que no se corrige desde aquí. Pide a soporte técnico que lo revise.";
     case "fix_receiver_requeue":
       return "Faltan datos fiscales del cliente.";
+    case "fix_receiver_rfc":
+      return "Esta factura sustituye a otra emitida con otro RFC y no se timbró. Si el RFC de la cuenta está mal, corrígelo y se timbra sola. Si el equivocado era el anterior, la original se cancela con motivo 02 y, cuando el SAT la muestre cancelada, se emite una nueva; eso todavía no se hace desde aquí. Atiéndelo con tu contador o en el portal del SAT. Si el cliente cambió de RFC y la factura anterior era correcta, vuelve a poner el RFC anterior hasta que se cancele la original. Mientras tanto, las demás facturas de la cuenta también saldrían con ese RFC.";
     case "fix_receiver":
       return "El SAT rechazó los datos fiscales del cliente. Corrígelos y después reintenta.";
     case "fix_emitter":
@@ -98,6 +100,8 @@ function reviewReason(error: SaasCfdiReviewError): string {
       return "falta un dato del cobro; lo revisa soporte técnico";
     case "fix_receiver_requeue":
       return "faltan datos fiscales del cliente";
+    case "fix_receiver_rfc":
+      return "el RFC de la cuenta no es el de la factura que sustituye";
     case "fix_receiver":
       return "el SAT rechazó los datos fiscales del cliente";
     case "fix_emitter":
@@ -121,13 +125,14 @@ const CANCEL_REASON: Record<string, string> = {
   CANCEL_REJECTED_BY_RECEIVER: "el cliente no aceptó la cancelación",
   CANCEL_PENDING_TIMEOUT: "el cliente no respondió a la cancelación",
   CANCEL_RETRY_EXHAUSTED: "no se pudo enviar la cancelación",
+  CANCEL_NOT_REFLECTED: "el SAT no muestra la solicitud de cancelación",
 };
 
 /** Línea de «Hoy» y de la ficha de la cuenta. */
 export function saasCfdiAttentionText(input: {
   documentKind?: string | null;
   chargeFolio?: string | null;
-  reason: "waiting_receiver" | "in_review" | "pending" | "retrying";
+  reason: "waiting_receiver" | "in_review" | "pending" | "retrying" | "cancel_waiting";
   error?: SaasCfdiReviewError;
 }): string {
   const doc = DOC[parseSaasCfdiDocumentKind(input.documentKind)];
@@ -136,6 +141,9 @@ export function saasCfdiAttentionText(input: {
   if (input.reason === "waiting_receiver") return `${head} espera datos fiscales`;
   if (input.reason === "pending") return `${head} está por emitirse`;
   if (input.reason === "retrying") return `${head} aún no se timbra · se reintenta en automático`;
+  if (input.reason === "cancel_waiting") {
+    return `${head} sigue vigente · la cancelación sigue sin respuesta final del SAT`;
+  }
   const error = input.error ?? {};
   if (isSaasCfdiCancelReview(error.code)) {
     return `${head} sigue vigente · ${CANCEL_REASON[(error.code ?? "").trim().toUpperCase()]}`;

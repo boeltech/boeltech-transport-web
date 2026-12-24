@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mapAccountCfdiSummary, platformSaasCfdiApi } from "./platformSaasCfdiApi";
 
-const { post, get } = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }));
+const { post, get, put } = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn(), put: vi.fn() }));
 
-vi.mock("@shared/api", () => ({ apiClient: { post, get } }));
+vi.mock("@shared/api", () => ({ apiClient: { post, get, put } }));
 
 describe("platformSaasCfdiApi · cancelación", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -77,6 +77,49 @@ describe("platformSaasCfdiApi · cancelación", () => {
       },
     });
     expect(cfdis[1]).toMatchObject({ totalCents: null, charge: null, cancellation: null });
+  });
+
+  it("requires_explicit_acceptance: ausente es false", async () => {
+    get.mockResolvedValue({
+      data: {
+        cfdis: [
+          { id: "a", cancellation: { requires_explicit_acceptance: true } },
+          { id: "b", cancellation: { requires_explicit_acceptance: false } },
+          { id: "c", cancellation: { reason_sat: null } },
+        ],
+      },
+    });
+    const { cfdis } = await platformSaasCfdiApi.getInvoiceCfdis("t-1", "inv-1");
+    expect(cfdis.map((c) => c.cancellation?.requiresExplicitAcceptance)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it.each([
+    [{ substitutes_held: 2, substitutes_resumed: 1 }, 2, 1],
+    [undefined, 0, 0],
+  ])("guardar la ficha: cfdi_effects %j", async (cfdi_effects, held, resumed) => {
+    put.mockResolvedValue({ data: { fiscal_receiver: { rfc: "EKU9003173C9" }, cfdi_effects } });
+    await expect(
+      platformSaasCfdiApi.putFiscalReceiver("a-1", {
+        legalName: "X",
+        rfc: "EKU9003173C9",
+        postalCode: "64000",
+        taxRegime: "601",
+      }),
+    ).resolves.toMatchObject({
+      fiscalReceiver: { rfc: "EKU9003173C9" },
+      substitutesHeld: held,
+      substitutesResumed: resumed,
+    });
+  });
+
+  it("cancel_waiting del resumen: ausente es 0", () => {
+    const summary = { stamped_year: 0, waiting_receiver: 0, in_review: 0 };
+    expect(mapAccountCfdiSummary({ ...summary, cancel_waiting: 2 }).cancelWaiting).toBe(2);
+    expect(mapAccountCfdiSummary(summary).cancelWaiting).toBe(0);
   });
 
   it("la ficha conserva el tipo de comprobante", () => {

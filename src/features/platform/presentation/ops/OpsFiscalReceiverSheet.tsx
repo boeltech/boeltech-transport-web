@@ -69,6 +69,16 @@ const FIELD_LABELS: Record<FiscalReceiverField, string> = {
 /** Q17 — vacío o solo espacios = «Falta.» (mismo texto que el helper del 422/400). */
 const REQUIRED = fiscalRequiredRule(FISCAL_RECEIVER_MISSING_DEFAULT);
 
+/** Al cambiar el RFC, las facturas que sustituyen a otra se detienen o vuelven a salir. */
+const substitutesHeldText = (n: number) =>
+  n === 1
+    ? "Datos guardados. 1 factura sustituta quedó detenida porque cambió el RFC. Ábrela en Cobranza para ver qué hacer."
+    : `Datos guardados. ${n} facturas sustitutas quedaron detenidas porque cambió el RFC. Ábrelas en Cobranza para ver qué hacer.`;
+const substitutesResumedText = (n: number) =>
+  n === 1
+    ? "Datos guardados. 1 factura sustituta vuelve a timbrarse."
+    : `Datos guardados. ${n} facturas sustitutas vuelven a timbrarse.`;
+
 export function OpsFiscalReceiverSheet({
   accountId,
   open,
@@ -113,13 +123,21 @@ export function OpsFiscalReceiverSheet({
   }, [open, receiver, initial, form]);
 
   const mutation = usePutPlatformFiscalReceiver({
-    onSuccess: (data) => {
-      toast({
-        title: data.complete
-          ? "Datos fiscales guardados"
-          : "Datos guardados · aún incompletos",
-        variant: "success",
-      });
+    onSuccess: ({ fiscalReceiver, substitutesHeld, substitutesResumed }) => {
+      if (substitutesResumed > 0) {
+        toast({ title: substitutesResumedText(substitutesResumed), variant: "success" });
+      }
+      if (substitutesHeld > 0) {
+        toast({ title: substitutesHeldText(substitutesHeld), variant: "warning" });
+      }
+      if (substitutesHeld === 0 && substitutesResumed === 0) {
+        toast({
+          title: fiscalReceiver.complete
+            ? "Datos fiscales guardados"
+            : "Datos guardados · aún incompletos",
+          variant: "success",
+        });
+      }
       onOpenChange(false);
     },
     onError: (error) => {

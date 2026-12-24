@@ -411,6 +411,13 @@ function cfdiSubtitleBits(summary: PlatformAccountCfdiSummary): string {
   }
   const pending = summary.repPending + summary.creditNoteRetry;
   if (pending > 0) bits.push(`${pending} por emitir`);
+  if (summary.cancelWaiting > 0) {
+    bits.push(
+      summary.cancelWaiting === 1
+        ? "1 cancelación en proceso"
+        : `${summary.cancelWaiting} cancelaciones en proceso`,
+    );
+  }
   return bits.length ? ` · ${bits.join(" · ")}` : "";
 }
 

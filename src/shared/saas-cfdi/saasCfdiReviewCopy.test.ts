@@ -10,6 +10,11 @@ describe("saasCfdiReviewText", () => {
     ["config", "PLATFORM_CSD_MISSING", "Faltan datos o el certificado del emisor."],
     ["auth", "300", "Faltan datos o el certificado del emisor."],
     ["config", "RECEIVER_INCOMPLETE", "Faltan datos fiscales del cliente."],
+    [
+      "config",
+      "RECEIVER_RFC_CHANGED",
+      "Esta factura sustituye a otra emitida con otro RFC y no se timbró. Si el RFC de la cuenta está mal, corrígelo y se timbra sola. Si el equivocado era el anterior, la original se cancela con motivo 02 y, cuando el SAT la muestre cancelada, se emite una nueva; eso todavía no se hace desde aquí. Atiéndelo con tu contador o en el portal del SAT. Si el cliente cambió de RFC y la factura anterior era correcta, vuelve a poner el RFC anterior hasta que se cancele la original. Mientras tanto, las demás facturas de la cuenta también saldrían con ese RFC.",
+    ],
     ["config", "PAYMENT_FORM_UNKNOWN", SUPPORT],
     ["config", "PRODUCT_SERIES_KEY_MISSING", SUPPORT],
     ["config", "SAAS_CFDI_PLAN_NAME_REQUIRED", SUPPORT],
@@ -108,9 +113,32 @@ describe("saasCfdiAttentionText", () => {
     ["CANCEL_REJECTED_BY_RECEIVER", "el cliente no aceptó la cancelación"],
     ["CANCEL_PENDING_TIMEOUT", "el cliente no respondió a la cancelación"],
     ["CANCEL_RETRY_EXHAUSTED", "no se pudo enviar la cancelación"],
+    ["CANCEL_NOT_REFLECTED", "el SAT no muestra la solicitud de cancelación"],
   ])("%s no habla de timbrado ni de emisor", (code, reason) => {
     expect(
       saasCfdiAttentionText({ reason: "in_review", error: { kind: "transport", code } }),
     ).toBe(`Una factura sigue vigente · ${reason}`);
+  });
+
+  it("sustituta detenida por cambio de RFC", () => {
+    expect(
+      saasCfdiAttentionText({
+        chargeFolio: "C-1",
+        reason: "in_review",
+        error: { kind: "config", code: "RECEIVER_RFC_CHANGED" },
+      }),
+    ).toBe(
+      "La factura de C-1 está en revisión · el RFC de la cuenta no es el de la factura que sustituye",
+    );
+  });
+
+  it("cancelación en proceso con aviso", () => {
+    expect(
+      saasCfdiAttentionText({
+        chargeFolio: "C-1",
+        reason: "cancel_waiting",
+        error: { kind: "unknown", code: "CANCEL_PENDING_NOTICE" },
+      }),
+    ).toBe("La factura de C-1 sigue vigente · la cancelación sigue sin respuesta final del SAT");
   });
 });

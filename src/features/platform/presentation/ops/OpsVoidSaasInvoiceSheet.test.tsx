@@ -197,7 +197,8 @@ describe("OpsVoidSaasInvoiceSheet F11", () => {
     const onOpenChange = vi.fn();
     mutateAsync.mockRejectedValue(
       ApiError.fromAxiosError({
-        response: { status, data: { error: message, code } },
+        // Con `details` pero sin `voided`: no se anuló nada.
+        response: { status, data: { error: message, code, details: { original_cfdi_id: "c-0" } } },
       } as never),
     );
     render(

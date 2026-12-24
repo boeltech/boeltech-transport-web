@@ -360,6 +360,7 @@ export function todayItemReason(
       }
       const waiting = f.reason === "waiting_receiver" || f.cfdiStatus === "blocked_receiver";
       const inReview = f.reason === "in_review" || f.cfdiStatus === "in_review";
+      const cancelWaiting = f.reason === "cancel_waiting" || f.cfdiStatus === "cancel_pending";
       const text = saasCfdiAttentionText({
         // `rep_pending` sin tipo viene de un API que solo mandaba complementos.
         documentKind: f.cfdiKind ?? (f.reason === "rep_pending" ? "P" : null),
@@ -368,9 +369,11 @@ export function todayItemReason(
           ? "waiting_receiver"
           : inReview
             ? "in_review"
-            : f.reason === "credit_note_retry"
-              ? "retrying"
-              : "pending",
+            : cancelWaiting
+              ? "cancel_waiting"
+              : f.reason === "credit_note_retry"
+                ? "retrying"
+                : "pending",
         error: { kind: f.lastErrorKind, code: f.lastErrorCode },
       });
       return waiting ? `${text} · pasaron las 24 h del SAT` : text;

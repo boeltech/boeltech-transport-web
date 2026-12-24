@@ -260,6 +260,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         inReview: 2,
         repPending: 0,
         creditNoteRetry: 0,
+        cancelWaiting: 0,
         items: [
           {
             cfdiId: "cfdi-1",
@@ -322,6 +323,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         inReview: 0,
         repPending: 0,
         creditNoteRetry: 0,
+        cancelWaiting: 0,
         items: [
           {
             cfdiId: "cfdi-w",
@@ -341,5 +343,57 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
     expect(screen.getByText("Faltan datos fiscales: 1 comprobante esperando")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Completar datos fiscales" })).toBeInTheDocument();
     expect(screen.getByText(/1 esperando datos/)).toBeInTheDocument();
+  });
+
+  it("cancel_waiting: dice que sigue vigente, no que está por emitirse", async () => {
+    authState.role = "platform_owner";
+    vi.mocked(platformAccountsApi.getAccount).mockResolvedValue({
+      ...DETAIL,
+      cfdiSummary: {
+        stampedYear: 3,
+        waitingReceiver: 0,
+        inReview: 0,
+        repPending: 0,
+        creditNoteRetry: 0,
+        cancelWaiting: 1,
+        items: [
+          {
+            cfdiId: "cfdi-c",
+            kind: "I",
+            chargeFolio: "SAAS-2612-0002",
+            tenantId: "t-1",
+            saasInvoiceId: "inv-c",
+            reason: "cancel_waiting",
+            lastErrorKind: "unknown",
+            lastErrorCode: "CANCEL_PENDING_NOTICE",
+          },
+        ],
+      },
+      fiscalReceiver: {
+        legalName: "X",
+        rfc: "EKU9003173C9",
+        postalCode: "20928",
+        taxRegime: "601",
+        cfdiUse: "G03",
+        billingEmail: null,
+        complete: true,
+        missing: [],
+        errors: [],
+        updatedAt: null,
+        updatedBy: { kind: null, id: null },
+      },
+    });
+    renderPage();
+    const actions = await screen.findByTestId("ops-account-required-actions");
+    expect(
+      within(actions).getByText(
+        "La factura de SAAS-2612-0002 sigue vigente · la cancelación sigue sin respuesta final del SAT",
+      ),
+    ).toBeInTheDocument();
+    expect(within(actions).getByRole("link", { name: "Ver en Cobranza" })).toHaveAttribute(
+      "href",
+      "/platform/billing/ar?view=cfdi_attention&tenant_id=t-1",
+    );
+    expect(screen.getByText(/3 timbradas este año · 1 cancelación en proceso/)).toBeInTheDocument();
   });
 });

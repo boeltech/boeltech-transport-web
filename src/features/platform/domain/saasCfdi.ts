@@ -17,6 +17,15 @@ export interface PlatformFiscalReceiver {
   updatedBy: { kind: "platform" | "tenant" | null; id: string | null };
 }
 
+/** Resultado de guardar la ficha; los contadores van en 0 con un API anterior. */
+export interface PlatformFiscalReceiverSaveResult {
+  fiscalReceiver: PlatformFiscalReceiver;
+  /** Sustitutas detenidas por el cambio de RFC. */
+  substitutesHeld: number;
+  /** Sustitutas que vuelven a timbrarse. */
+  substitutesResumed: number;
+}
+
 export interface PlatformFiscalReceiverInput {
   legalName: string;
   rfc: string;
@@ -27,12 +36,16 @@ export interface PlatformFiscalReceiverInput {
   billingEmail?: string | null;
 }
 
-/** `rep_pending` y `credit_note_retry`: el complemento o la nota aún no sale. */
+/**
+ * `rep_pending` y `credit_note_retry`: el complemento o la nota aún no sale.
+ * `cancel_waiting`: la cancelación tarda más de lo normal en tener respuesta final del SAT.
+ */
 export type PlatformAccountCfdiAttentionReason =
   | "waiting_receiver"
   | "in_review"
   | "rep_pending"
-  | "credit_note_retry";
+  | "credit_note_retry"
+  | "cancel_waiting";
 
 export interface PlatformAccountCfdiAttentionItem {
   cfdiId: string;
@@ -55,6 +68,8 @@ export interface PlatformAccountCfdiSummary {
   repPending: number;
   /** Notas en reintento; 0 con un API anterior. */
   creditNoteRetry: number;
+  /** Cancelaciones en proceso con aviso; 0 con un API anterior. */
+  cancelWaiting: number;
   items: PlatformAccountCfdiAttentionItem[];
 }
 
@@ -77,6 +92,8 @@ export type PlatformSaasCfdiCancellationResult =
 
 export interface PlatformSaasCfdiCancellation {
   reasonSat: string | null;
+  /** El cliente no aceptó una solicitud anterior: su silencio no cancela. `false` con un API anterior. */
+  requiresExplicitAcceptance: boolean;
   requests: Array<{
     requestedAt: string | null;
     result: PlatformSaasCfdiCancellationResult | null;

@@ -57,8 +57,8 @@ const TONE_COLOR = {
 } as const;
 
 const ASK_CLIENT_STEPS = [
-  "Pide al cliente que la acepte en su Buzón Tributario del SAT.",
-  "Vuelve a solicitar la cancelación. Tiene otros 3 días para responder.",
+  "Acuerda con el cliente la cancelación.",
+  "Vuelve a solicitarla y pídele que la acepte en el Portal del SAT. Si no responde, la factura sigue vigente.",
 ];
 const RESEND_STEPS = ["Vuelve a solicitar la cancelación."];
 
@@ -116,6 +116,56 @@ function isCancelSendFailed(doc: PlatformSaasCfdiDetail): boolean {
   );
 }
 
+const CANCEL_NOTICE_CODE = "CANCEL_PENDING_NOTICE";
+
+/** Por qué la cancelación aún no se manda al SAT: falta una sustituta vigente. */
+const UNSENT_CANCEL_TEXT: Record<string, string> = {
+  SUBSTITUTE_NOT_STAMPED:
+    "La cancelación se pide al SAT cuando se timbre la factura que la sustituye. Mientras tanto, esta factura sigue vigente.",
+  SUBSTITUTE_NOT_VALID:
+    "La factura que la sustituye ya no está vigente, así que la cancelación no se puede pedir con motivo 01. Esta factura sigue vigente. Atiéndelo con tu contador o en el portal del SAT.",
+};
+
+function unsentCancelText(doc: PlatformSaasCfdiDetail): string | null {
+  if (doc.status !== "cancel_requested") return null;
+  return UNSENT_CANCEL_TEXT[doc.lastError?.code ?? ""] ?? null;
+}
+
+/** Códigos que pone el sistema y no el PAC; el resto de la hoja ya los explica. */
+const EXPLAINED_OWN_CODES: readonly string[] = [
+  CANCEL_NOTICE_CODE,
+  ...Object.keys(UNSENT_CANCEL_TEXT),
+  "RECEIVER_RFC_CHANGED",
+  "RECEIVER_INCOMPLETE",
+  "PLATFORM_EMITTER_INCOMPLETE",
+  "PLATFORM_CSD_MISSING",
+  "SAAS_CFDI_STAMP_UNCONFIRMED",
+  "SAAS_CFDI_SIGNED_XML_UNREADABLE",
+];
+
+/**
+ * Otro error del sistema: se muestra, porque soporte lo necesita, pero no como respuesta del PAC.
+ * Los nuestros son palabras con guion bajo (PAYMENT_FORM_UNKNOWN); los del PAC y el SAT llevan
+ * números (701, CFDI40143). El tipo no los distingue: el PAC también manda `config`.
+ */
+const isOwnCode = (code: string | null | undefined) => /^[A-Z]+(_[A-Z]+)+$/.test(code ?? "");
+
+/** Complemento o nota que se descartó antes de timbrarse: nunca existió ante el SAT. */
+function isDiscardedRelated(doc: PlatformSaasCfdiDetail): boolean {
+  return doc.kind !== "I" && doc.status === "cancelled" && !doc.uuid;
+}
+
+/** Cancelación pedida y sin respuesta final del SAT: la factura sigue vigente. */
+function cancelPendingText(doc: PlatformSaasCfdiDetail): string {
+  const text =
+    doc.lastError?.code === CANCEL_NOTICE_CODE
+      ? "La cancelación sigue sin respuesta final del SAT y la factura sigue vigente. Lo seguimos consultando. Los días festivos y las vacaciones del SAT pueden alargar la respuesta. Conviene pedir al cliente que revise su Buzón Tributario y responda la solicitud en el Portal del SAT."
+      : "Pedimos la cancelación y esperamos la respuesta del SAT. La factura sigue vigente hasta que el SAT la cancele; lo consultamos solo.";
+  return doc.cancellation?.requiresExplicitAcceptance
+    ? `${text} El cliente no aceptó una solicitud anterior: si no responde a esta, la factura no se cancela sola. Tiene que aceptarla.`
+    : text;
+}
+
 type SendAction = "retry" | "requeue" | "cancel";
 
 const SEND_LABEL: Record<SendAction, string> = {
@@ -146,7 +196,7 @@ function sendActionFor(
 }
 
 const needsReceiver = (step: SaasCfdiInReviewNextStep | null) =>
-  step === "fix_receiver" || step === "fix_receiver_requeue";
+  step === "fix_receiver" || step === "fix_receiver_requeue" || step === "fix_receiver_rfc";
 
 const needsEmitter = (step: SaasCfdiInReviewNextStep | null, doc: PlatformSaasCfdiDetail) =>
   step === "fix_emitter" ||
@@ -308,15 +358,19 @@ export function OpsSaasCfdiSheet({
   };
   const [busy, setBusy] = useState(false);
 
-  const primary = useMemo(() => {
-    const list = query.data?.cfdis ?? [];
-    return list.find((c) => c.kind === "I") ?? list[0] ?? null;
-  }, [query.data]);
+  const cfdis = useMemo(
+    () => (query.data?.cfdis ?? []).filter((c) => !isDiscardedRelated(c)),
+    [query.data],
+  );
+  const primary = useMemo(
+    () => cfdis.find((c) => c.kind === "I") ?? cfdis[0] ?? null,
+    [cfdis],
+  );
 
   const related = useMemo(() => {
     if (!primary) return [];
-    return (query.data?.cfdis ?? []).filter((c) => c.id !== primary.id);
-  }, [primary, query.data]);
+    return cfdis.filter((c) => c.id !== primary.id);
+  }, [primary, cfdis]);
 
   const retry = useRetryPlatformSaasCfdi({
     onSuccess: () => {
@@ -519,18 +573,24 @@ export function OpsSaasCfdiSheet({
                               )
                             : primary.statusView === "emitting"
                               ? "En cola de timbrado."
-                              : "Comprobante del cobro SaaS."}
+                              : primary.status === "cancel_pending"
+                                ? cancelPendingText(primary)
+                                : (unsentCancelText(primary) ?? "Comprobante del cobro SaaS.")}
                     </p>
                   </div>
                 </div>
               )}
 
-              {primary.lastError && !(isCancelReview && primary.cancellation) ? (
+              {primary.lastError &&
+              !EXPLAINED_OWN_CODES.includes(primary.lastError.code ?? "") &&
+              !(isCancelReview && primary.cancellation) ? (
                 <div className="space-y-1">
                   <p className="ops-label m-0">
                     {isCancelReview || isCancelSendFailed(primary)
                       ? "Último resultado de la cancelación"
-                      : "Qué respondió el PAC"}
+                      : isOwnCode(primary.lastError.code)
+                        ? "Detalle"
+                        : "Qué respondió el PAC"}
                   </p>
                   <div className="ops-font-mono rounded-[3px] border border-[var(--ops-border)] bg-[var(--ops-surface)] p-2.5 text-[12.5px]">
                     {[primary.lastError.code, primary.lastError.message].filter(Boolean).join(" · ")}
@@ -544,6 +604,7 @@ export function OpsSaasCfdiSheet({
                 <OpsSaasCfdiCancellation
                   cancellation={primary.cancellation}
                   sendFailed={isCancelSendFailed(primary)}
+                  unsent={unsentCancelText(primary) !== null}
                 />
               ) : null}
 
@@ -707,6 +768,8 @@ export function OpsSaasCfdiSheet({
                   {SEND_LABEL[primaryAction]}
                 </OpsButton>
               </>
+            ) : inReviewStep === "fix_receiver_rfc" && canFixReceiver ? (
+              <OpsButton onClick={() => setFiscalOpen(true)}>Corregir receptor</OpsButton>
             ) : canDownload ? (
               <OpsButton variant="outline" disabled={busy} onClick={() => void download()}>
                 Descargar PDF y XML

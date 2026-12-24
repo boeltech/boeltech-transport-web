@@ -374,6 +374,20 @@ describe("cfdi_attention", () => {
     expect(todayItemReason("cfdi_attention", cancel, (c) => c)).toBe(
       "La factura de C-1 sigue vigente · el cliente no aceptó la cancelación",
     );
+
+    const waiting = attention({
+      invoiceFolios: ["C-1"],
+      cfdiId: "i-1",
+      cfdiKind: "I",
+      cfdiStatus: "cancel_pending",
+      reason: "cancel_waiting",
+      lastErrorKind: "unknown",
+      lastErrorCode: "CANCEL_PENDING_NOTICE",
+    });
+    expect(todayItemReason("cfdi_attention", waiting, (c) => c)).toBe(
+      "La factura de C-1 sigue vigente · la cancelación sigue sin respuesta final del SAT",
+    );
+    expect(todayActionHref(waiting)).toContain("view=cfdi_attention");
   });
 });
 

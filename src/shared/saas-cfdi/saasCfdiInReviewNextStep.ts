@@ -11,6 +11,8 @@ export type SaasCfdiInReviewNextStep =
   | "requeue_ops"
   | "fix_receiver"
   | "fix_receiver_requeue"
+  /** Sustituta detenida por cambio de RFC: se corrige la ficha y sale sola; no se reintenta. */
+  | "fix_receiver_rfc"
   | "fix_emitter"
   /** El PAC rechazó los datos y el código no dice si son del cliente o del emisor. */
   | "fix_data"
@@ -25,6 +27,7 @@ const CANCEL_REVIEW_CODES = new Set([
   "cancel_retry_exhausted",
   "cancel_rejected_by_receiver",
   "cancel_pending_timeout",
+  "cancel_not_reflected",
 ]);
 
 /** Falta configurar al emisor: el único caso, junto con `auth`, que lleva a Emisor fiscal. */
@@ -95,6 +98,7 @@ export function saasCfdiInReviewNextStep(
   const code = (lastErrorCode ?? "").trim().toLowerCase();
   if (SUPPORT_CODES.has(code)) return "contact_support";
   if (RETRY_CODES.has(code)) return "retry";
+  if (code === "receiver_rfc_changed") return "fix_receiver_rfc";
   if (code === "receiver_incomplete") return "fix_receiver_requeue";
   // La nota no cabe en su factura: no la rechazó el PAC y el API no acepta reintentarla.
   if (code.startsWith("egreso_")) return "none";

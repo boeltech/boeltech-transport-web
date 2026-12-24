@@ -38,10 +38,16 @@ function resultText(
   }
 }
 
-function requestText(request: CancellationRequest, sendFailed: boolean): string {
+function requestText(
+  request: CancellationRequest,
+  sendFailed: boolean,
+  unsent: boolean,
+): string {
   return [
     request.requestedAt ? formatCollectionsNoticeAt(request.requestedAt) : null,
-    resultText(request, sendFailed),
+    unsent && request.result === "pending"
+      ? "sin enviar al SAT"
+      : resultText(request, sendFailed),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -64,12 +70,17 @@ function substituteText(sub: Substitute): string {
 export function OpsSaasCfdiCancellation({
   cancellation,
   sendFailed,
+  unsent,
 }: {
   cancellation: PlatformSaasCfdiCancellation;
   /** El último envío falló; la solicitud sigue pendiente. */
   sendFailed: boolean;
+  /** La última solicitud espera una sustituta vigente y no se ha mandado al SAT. */
+  unsent: boolean;
 }) {
   const { reasonSat, substitute, requests } = cancellation;
+  const textAt = (request: CancellationRequest, i: number) =>
+    requestText(request, sendFailed, unsent && i === requests.length - 1);
   return (
     <div data-testid="ops-saas-cfdi-cancellation">
       <p className="ops-label m-0 mb-1">Cancelación</p>
@@ -94,13 +105,13 @@ export function OpsSaasCfdiCancellation({
             <dt className="font-medium">Solicitudes</dt>
             <dd className="m-0">
               {requests.length === 1 ? (
-                [requests.length, requestText(requests[0]!, sendFailed)].filter(Boolean).join(" · ")
+                [requests.length, textAt(requests[0]!, 0)].filter(Boolean).join(" · ")
               ) : (
                 <>
                   {requests.length}
                   <ul className="m-0 list-none p-0">
                     {requests.map((request, i) => (
-                      <li key={`${request.requestedAt ?? ""}-${i}`}>{requestText(request, sendFailed)}</li>
+                      <li key={`${request.requestedAt ?? ""}-${i}`}>{textAt(request, i)}</li>
                     ))}
                   </ul>
                 </>

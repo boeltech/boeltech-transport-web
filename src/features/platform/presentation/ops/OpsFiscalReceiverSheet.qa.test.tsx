@@ -12,7 +12,7 @@ import { OpsFiscalReceiverSheet } from "./OpsFiscalReceiverSheet";
 
 const mockAccount: { data: unknown } = { data: undefined };
 const mockMutate = vi.fn();
-let mutationOptions: { onError?: (e: unknown) => void } = {};
+let mutationOptions: { onError?: (e: unknown) => void; onSuccess?: (data: unknown) => void } = {};
 
 vi.mock("@shared/hooks", async () =>
   (await import("@/test/mocks/toast")).toastHooksMock());
@@ -150,6 +150,23 @@ describe("QA F8 · OpsFiscalReceiverSheet", () => {
     await userEvent.click(screen.getByRole("button", { name: "Guardar datos fiscales" }));
     await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
     expect(mockMutate.mock.calls[0][0].input).toMatchObject({ taxRegime: "601", cfdiUse: "S01" });
+  });
+
+  it.each([
+    [1, 0, "Datos guardados. 1 factura sustituta quedó detenida porque cambió el RFC. Ábrela en Cobranza para ver qué hacer.", "warning"],
+    [2, 0, "Datos guardados. 2 facturas sustitutas quedaron detenidas porque cambió el RFC. Ábrelas en Cobranza para ver qué hacer.", "warning"],
+    [0, 1, "Datos guardados. 1 factura sustituta vuelve a timbrarse.", "success"],
+    [0, 2, "Datos guardados. 2 facturas sustitutas vuelven a timbrarse.", "success"],
+    [0, 0, "Datos fiscales guardados", "success"],
+  ])("aviso al guardar: %i detenidas, %i reanudadas", (substitutesHeld, substitutesResumed, title, variant) => {
+    renderSheet();
+    mutationOptions.onSuccess?.({
+      fiscalReceiver: { ...RECEIVER, complete: true },
+      substitutesHeld,
+      substitutesResumed,
+    });
+    expect(mockToast.toast).toHaveBeenCalledTimes(1);
+    expect(mockToast.toast).toHaveBeenCalledWith({ title, variant });
   });
 
   it("régimen y uso son selects de catálogo, no texto libre (Q16 corregido en F8b)", () => {

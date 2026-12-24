@@ -10,6 +10,7 @@ import type {
   PlatformEmitterUpdateInput,
   PlatformFiscalReceiver,
   PlatformFiscalReceiverInput,
+  PlatformFiscalReceiverSaveResult,
   PlatformSaasCfdiCancellation,
   PlatformSaasCfdiCancellationOutcome,
   PlatformSaasCfdiCancellationResult,
@@ -60,6 +61,7 @@ export function mapAccountCfdiSummary(raw: {
   in_review: number;
   rep_pending?: number;
   credit_note_retry?: number;
+  cancel_waiting?: number;
   items?: Array<{
     cfdi_id: string;
     charge_folio: string | null;
@@ -77,6 +79,7 @@ export function mapAccountCfdiSummary(raw: {
     inReview: raw.in_review,
     repPending: raw.rep_pending ?? 0,
     creditNoteRetry: raw.credit_note_retry ?? 0,
+    cancelWaiting: raw.cancel_waiting ?? 0,
     items: (raw.items ?? []).map((it) => ({
       cfdiId: it.cfdi_id,
       kind: it.kind ?? null,
@@ -100,6 +103,7 @@ const CANCELLATION_RESULTS: readonly string[] = [
 
 interface ApiSaasCfdiCancellation {
   reason_sat?: string | null;
+  requires_explicit_acceptance?: boolean;
   requests?: Array<{
     requested_at?: string | null;
     result?: string | null;
@@ -121,6 +125,7 @@ function mapCancellation(
   const sub = raw.substitute;
   return {
     reasonSat: raw.reason_sat ?? null,
+    requiresExplicitAcceptance: raw.requires_explicit_acceptance === true,
     requests: (raw.requests ?? []).map((r) => ({
       requestedAt: r.requested_at ?? null,
       result:
@@ -315,9 +320,12 @@ export const platformSaasCfdiApi = {
   putFiscalReceiver: async (
     accountId: string,
     input: PlatformFiscalReceiverInput,
-  ): Promise<PlatformFiscalReceiver> => {
+  ): Promise<PlatformFiscalReceiverSaveResult> => {
     const response = await apiClient.put<
-      ApiSingleResponse<{ fiscal_receiver: ApiFiscalReceiver }>
+      ApiSingleResponse<{
+        fiscal_receiver: ApiFiscalReceiver;
+        cfdi_effects?: { substitutes_held?: number; substitutes_resumed?: number };
+      }>
     >(
       `/platform/accounts/${encodeURIComponent(accountId)}/fiscal-receiver`,
       {
@@ -332,7 +340,12 @@ export const platformSaasCfdiApi = {
       },
       { authScope: "platform" },
     );
-    return mapFiscalReceiver(response.data.fiscal_receiver);
+    const effects = response.data.cfdi_effects;
+    return {
+      fiscalReceiver: mapFiscalReceiver(response.data.fiscal_receiver),
+      substitutesHeld: effects?.substitutes_held ?? 0,
+      substitutesResumed: effects?.substitutes_resumed ?? 0,
+    };
   },
 
   getEmitter: async (): Promise<PlatformEmitterProfile> => {

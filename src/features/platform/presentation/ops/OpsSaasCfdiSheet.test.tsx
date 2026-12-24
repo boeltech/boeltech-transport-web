@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { formatCollectionsDate } from "./opsCollectionsCopy";
 import { formatTime24h } from "@shared/utils/dateUtils";
@@ -66,7 +67,10 @@ vi.mock("../../application/hooks/usePlatformAccounts", () => ({
   }),
 }));
 
-vi.mock("./OpsFiscalReceiverSheet", () => ({ OpsFiscalReceiverSheet: () => null }));
+vi.mock("./OpsFiscalReceiverSheet", () => ({
+  OpsFiscalReceiverSheet: ({ open }: { open: boolean }) =>
+    open ? <div data-testid="ficha-fiscal" /> : null,
+}));
 
 vi.mock("../../infrastructure/platformSaasCfdiApi", () => ({
   platformSaasCfdiApi: {
@@ -335,7 +339,7 @@ describe("OpsSaasCfdiSheet · Cancelación sin terminar", () => {
     expect(screen.getByText(title)).toBeInTheDocument();
     expect(screen.getByText(/sigue vigente ante el SAT/)).toBeInTheDocument();
     expect(screen.getByText(/consultamos su estado en el SAT/)).toBeInTheDocument();
-    expect(screen.queryByText(/Buzón Tributario/) !== null).toBe(asksClient);
+    expect(screen.queryByText("Acuerda con el cliente la cancelación.") !== null).toBe(asksClient);
     expect(screen.queryByText("Qué respondió el PAC")).toBeNull();
     expect(screen.queryByText(/ya está anulado/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Corregir receptor" })).toBeNull();
@@ -399,7 +403,7 @@ describe("OpsSaasCfdiSheet · Cancelación sin terminar", () => {
 });
 
 describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
-  const show = (cfdis: Record<string, unknown>[]) => {
+  const show = (cfdis: Record<string, unknown>[], wrapper?: typeof MemoryRouter) => {
     mocks.invoiceCfdis.mockReturnValue({
       data: { invoiceId: "inv-1", tenantId: "t-1", cfdis },
       isLoading: false,
@@ -417,6 +421,7 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
           onOpenChange={vi.fn()}
         />
       </div>,
+      { wrapper },
     );
   };
   const doc = (over: Record<string, unknown>) => ({
@@ -497,6 +502,26 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
     const box = screen.getByTestId("ops-saas-cfdi-cancellation");
     expect(box.querySelector("dd:last-child")?.textContent).toMatch(text);
     expect(screen.queryByText("Qué respondió el PAC")).toBeNull();
+  });
+
+  it.each([
+    ["CANCEL_REJECTED_BY_RECEIVER", "El cliente no aceptó la cancelación"],
+    ["CANCEL_PENDING_TIMEOUT", "El cliente no respondió a tiempo"],
+  ])("pasos de la lámina G6 (%s): exactos, en orden y sin plazo", (code, title) => {
+    show([
+      doc({
+        uuid: "u-1",
+        reviewKind: "cancel",
+        lastError: { kind: "validation", code, message: "x" },
+      }),
+    ]);
+    expect(screen.getByText(title)).toBeInTheDocument();
+    const steps = screen.getAllByRole("listitem").filter((li) => li.closest("ol"));
+    expect(steps.map((li) => li.textContent)).toEqual([
+      "Acuerda con el cliente la cancelación.",
+      "Vuelve a solicitarla y pídele que la acepte en el Portal del SAT. Si no responde, la factura sigue vigente.",
+    ]);
+    expect(screen.queryByText(/otros 3 días|Buzón Tributario/)).toBeNull();
   });
 
   it("solicitud resuelta sin fecha: ni fecha inventada ni «en espera»", () => {
@@ -630,6 +655,232 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
     show([doc({ lastError: { kind: "config", code: "PAYMENT_FORM_UNKNOWN", message: "x" } })]);
     expect(screen.getByText(/Pide a soporte técnico/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Reintentar|Reencolar/ })).toBeNull();
+  });
+
+  it("detenida por cambio de RFC: solo corregir receptor", async () => {
+    show([doc({ lastError: { kind: "config", code: "RECEIVER_RFC_CHANGED", message: "x" } })]);
+    expect(
+      screen.getByText(/^Esta factura sustituye a otra emitida con otro RFC y no se timbró\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reintentar|Reencolar|solicitar/ })).toBeNull();
+    // La detuvo el sistema: el PAC no respondió nada.
+    expect(screen.queryByText("Qué respondió el PAC")).toBeNull();
+    expect(screen.queryByText(/RECEIVER_RFC_CHANGED/)).toBeNull();
+    expect(screen.queryByTestId("ficha-fiscal")).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Corregir receptor" }));
+    expect(screen.getByTestId("ficha-fiscal")).toBeInTheDocument();
+  });
+
+  const PENDING = { requestedAt: "2026-12-14T16:20:00.000Z", result: "pending", resolvedAt: null };
+  const REJECTED = {
+    requestedAt: "2026-12-01T16:20:00.000Z",
+    result: "rejected",
+    resolvedAt: "2026-12-02T18:00:00.000Z",
+  };
+  const requested = (code: string | null, requests: unknown[]) =>
+    doc({
+      status: "cancel_requested",
+      statusView: "cancelling",
+      uuid: "u-1",
+      reviewKind: null,
+      lastError: code ? { kind: "validation", code, message: "reintento diferido" } : null,
+      cancellation: {
+        reasonSat: "01",
+        requiresExplicitAcceptance: false,
+        requests,
+        substitute: null,
+      },
+    });
+
+  describe.each([
+    [
+      "SUBSTITUTE_NOT_STAMPED",
+      "La cancelación se pide al SAT cuando se timbre la factura que la sustituye. Mientras tanto, esta factura sigue vigente.",
+    ],
+    [
+      "SUBSTITUTE_NOT_VALID",
+      "La factura que la sustituye ya no está vigente, así que la cancelación no se puede pedir con motivo 01. Esta factura sigue vigente. Atiéndelo con tu contador o en el portal del SAT.",
+    ],
+  ])("cancelación sin enviar (%s)", (code, text) => {
+    it("explica la espera, oculta su código y no dice que el SAT la tiene", () => {
+      show([requested(code, [PENDING])]);
+      expect(screen.getByText("Cancelando")).toBeInTheDocument();
+      expect(screen.getByText(text)).toBeInTheDocument();
+      expect(screen.queryByText("Comprobante del cobro SaaS.")).toBeNull();
+      expect(screen.queryByText(/^(Qué respondió el PAC|Detalle)$/)).toBeNull();
+      expect(screen.queryByText(/SUBSTITUTE_NOT|reintento diferido/)).toBeNull();
+      const cancellation = screen.getByTestId("ops-saas-cfdi-cancellation");
+      expect(cancellation).toHaveTextContent(/1 · .+ · sin enviar al SAT/);
+      expect(cancellation).not.toHaveTextContent("en espera de respuesta");
+    });
+
+    it("la solicitud anterior ya rechazada no cambia", () => {
+      show([requested(code, [REJECTED, PENDING])]);
+      const [first, last] = screen
+        .getByTestId("ops-saas-cfdi-cancellation")
+        .querySelectorAll("li");
+      expect(first).toHaveTextContent(/rechazada el 2 dic$/);
+      expect(last).toHaveTextContent(/sin enviar al SAT$/);
+    });
+  });
+
+  it("última solicitud ya resuelta: conserva su resultado aunque falte la sustituta", () => {
+    show([requested("SUBSTITUTE_NOT_VALID", [REJECTED])]);
+    const cancellation = screen.getByTestId("ops-saas-cfdi-cancellation");
+    expect(cancellation).toHaveTextContent(/rechazada el 2 dic/);
+    expect(cancellation).not.toHaveTextContent("sin enviar al SAT");
+  });
+
+  it("solicitud en camino sin error: sigue en espera de respuesta", () => {
+    show([requested(null, [PENDING])]);
+    expect(screen.getByTestId("ops-saas-cfdi-cancellation")).toHaveTextContent(
+      /en espera de respuesta/,
+    );
+  });
+
+  it.each([null, { kind: "transport", code: "CANCEL_RETRY_FAILED", message: "x" }])(
+    "cancelación pedida con otro resultado (%j): conserva su texto",
+    (lastError) => {
+      show([
+        doc({ status: "cancel_requested", statusView: "cancelling", reviewKind: null, lastError }),
+      ]);
+      expect(screen.getByText("Comprobante del cobro SaaS.")).toBeInTheDocument();
+      expect(screen.queryByText(/cuando se timbre la factura que la sustituye/)).toBeNull();
+    },
+  );
+
+  it.each([
+    ["config", "RECEIVER_INCOMPLETE"],
+    ["config", "PLATFORM_EMITTER_INCOMPLETE"],
+    ["config", "PLATFORM_CSD_MISSING"],
+    ["unknown", "SAAS_CFDI_STAMP_UNCONFIRMED"],
+    ["unknown", "SAAS_CFDI_SIGNED_XML_UNREADABLE"],
+  ])("código propio que el recuadro ya explica (%s + %s): sin bloque", (kind, code) => {
+    show([doc({ lastError: { kind, code, message: "x" } })], MemoryRouter);
+    expect(screen.queryByText(/^(Qué respondió el PAC|Detalle)$/)).toBeNull();
+    expect(screen.queryByText(new RegExp(code))).toBeNull();
+  });
+
+  it.each([
+    ["config", "PAYMENT_FORM_UNKNOWN"],
+    ["config", "CODIGO_NUEVO"],
+    ["unknown", "SAAS_CFDI_OTRO"],
+    ["discarded", "VOID_BEFORE_STAMP"],
+  ])("otro error propio (%s + %s): se muestra, pero no como del PAC", (kind, code) => {
+    show([doc({ lastError: { kind, code, message: "x" } })]);
+    expect(screen.queryByText("Qué respondió el PAC")).toBeNull();
+    expect(screen.getByText("Detalle")).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(code))).toBeInTheDocument();
+  });
+
+  it.each([
+    ["validation", "CRP20101"],
+    ["config", "701"],
+    ["unknown", null],
+  ])("respuesta del PAC (%s + %s): se conserva", (kind, code) => {
+    show([doc({ lastError: { kind, code, message: "respuesta del PAC" } })]);
+    expect(screen.getByText("Qué respondió el PAC")).toBeInTheDocument();
+    expect(
+      screen.getByText([code, "respuesta del PAC"].filter(Boolean).join(" · ")),
+    ).toBeInTheDocument();
+  });
+
+  const pue = doc({
+    status: "stamped",
+    statusView: "invoiced_cash",
+    uuid: "u-1",
+    paymentMethodSat: "PUE",
+    paymentFormSat: "03",
+  });
+  const cancelledRelated = (over: Record<string, unknown>) =>
+    doc({ status: "cancelled", statusView: "cancelled", folio: 8, uuid: null, ...over });
+
+  it("PUE con complemento y nota descartados sin timbrar: no los muestra", () => {
+    show([
+      cancelledRelated({
+        id: "pago",
+        kind: "P",
+        lastError: { kind: "discarded", code: "PAID_BEFORE_STAMP", message: "x" },
+      }),
+      cancelledRelated({ id: "nota", kind: "E" }),
+      pue,
+    ]);
+    expect(screen.getByText("PUE")).toBeInTheDocument();
+    expect(screen.queryByText(/[Cc]omplementos? de pago|[Nn]ota de crédito/)).toBeNull();
+    expect(screen.queryByText(/se emite al registrar el pago/)).toBeNull();
+    expect(screen.queryByText(/PAID_BEFORE_STAMP/)).toBeNull();
+  });
+
+  it("complemento y nota cancelados con UUID: se siguen mostrando", () => {
+    show([
+      stampedI,
+      cancelledRelated({ id: "pago", kind: "P", uuid: "u-2" }),
+      cancelledRelated({ id: "nota", kind: "E", uuid: "u-3" }),
+    ]);
+    expect(screen.getByTestId("ops-saas-cfdi-related-pago")).toHaveTextContent(
+      "Complemento de pago: Factura cancelada · SAAS 8",
+    );
+    expect(screen.getByTestId("ops-saas-cfdi-related-nota")).toHaveTextContent(
+      "Nota de crédito: Factura cancelada · SAAS 8",
+    );
+  });
+
+  const IN_PROCESS =
+    "Pedimos la cancelación y esperamos la respuesta del SAT. La factura sigue vigente hasta que el SAT la cancele; lo consultamos solo.";
+  const NOTICE =
+    "La cancelación sigue sin respuesta final del SAT y la factura sigue vigente. Lo seguimos consultando. Los días festivos y las vacaciones del SAT pueden alargar la respuesta. Conviene pedir al cliente que revise su Buzón Tributario y responda la solicitud en el Portal del SAT.";
+  const EXPLICIT =
+    " El cliente no aceptó una solicitud anterior: si no responde a esta, la factura no se cancela sola. Tiene que aceptarla.";
+
+  it.each([
+    ["en proceso", false, false, IN_PROCESS],
+    ["en proceso con aviso", true, false, NOTICE],
+    ["en proceso tras un rechazo", false, true, IN_PROCESS + EXPLICIT],
+    ["con aviso tras un rechazo", true, true, NOTICE + EXPLICIT],
+    ["en proceso, api anterior", false, undefined, IN_PROCESS],
+  ])("cancelación %s", (_, notice, requiresExplicitAcceptance, text) => {
+    show([
+      doc({
+        status: "cancel_pending",
+        statusView: "cancelling",
+        uuid: "u-1",
+        reviewKind: null,
+        totalCents: 11600,
+        lastError: notice
+          ? { kind: "unknown", code: "CANCEL_PENDING_NOTICE", message: "detalle del api" }
+          : null,
+        cancellation: {
+          reasonSat: "03",
+          requiresExplicitAcceptance,
+          requests: [
+            { requestedAt: "2026-12-14T16:20:00.000Z", result: "pending", resolvedAt: null },
+          ],
+          substitute: null,
+        },
+      }),
+    ]);
+    expect(screen.getByText("Cancelando")).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText("Comprobante del cobro SaaS.")).toBeNull();
+    expect(screen.queryByText("Qué respondió el PAC")).toBeNull();
+    expect(screen.queryByText(/CANCEL_PENDING_NOTICE/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /solicitar|Reintentar|Reencolar/ })).toBeNull();
+  });
+
+  it("solicitud que el SAT no muestra: volver a solicitar", async () => {
+    show([
+      doc({
+        uuid: "u-1",
+        reviewKind: "cancel",
+        lastError: { kind: "unknown", code: "CANCEL_NOT_REFLECTED", message: "x" },
+      }),
+    ]);
+    expect(screen.getByText("La cancelación no se completó")).toBeInTheDocument();
+    expect(screen.queryByText(/Acuerda con el cliente/)).toBeNull();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Volver a solicitar cancelación" }));
+    expect(mocks.cancelMutate).toHaveBeenCalledWith("cfdi-1");
   });
 
   it("faltan datos del cliente: corregir receptor y reencolar", () => {

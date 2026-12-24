@@ -25,6 +25,7 @@ describe("saasCfdiInReviewNextStep", () => {
     ["transport", "CANCEL_RETRY_EXHAUSTED"],
     ["validation", "CANCEL_REJECTED_BY_RECEIVER"],
     ["validation", "CANCEL_PENDING_TIMEOUT"],
+    ["unknown", "CANCEL_NOT_REFLECTED"],
   ])("sin review_kind: %s + %s → retry_cancel", (kind, code) => {
     expect(saasCfdiInReviewNextStep(kind, code)).toBe("retry_cancel");
     expect(saasCfdiInReviewNextStep(kind, code, null, null)).toBe("retry_cancel");
@@ -43,6 +44,7 @@ describe("saasCfdiInReviewNextStep", () => {
     ["config", "PLATFORM_EMITTER_INCOMPLETE", "requeue_ops"],
     ["config", "PLATFORM_CSD_MISSING", "requeue_ops"],
     ["config", "RECEIVER_INCOMPLETE", "fix_receiver_requeue"],
+    ["config", "RECEIVER_RFC_CHANGED", "fix_receiver_rfc"],
     ["config", "PAYMENT_FORM_UNKNOWN", "contact_support"],
     ["config", "PRODUCT_SERIES_KEY_MISSING", "contact_support"],
     ["config", "SAAS_CFDI_PLAN_NAME_REQUIRED", "contact_support"],
