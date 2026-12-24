@@ -33,9 +33,13 @@ import { AdvanceStatusBadge } from "./SettlementStatusBadge";
 import { AdvanceActions } from "./AdvanceActions";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import {
+  advanceAvailableAmount,
+  advanceBalance,
   advanceDeductedAmount,
   advanceDeliveredAmount,
-  advanceVisibleBalance,
+  advanceExceedsPayment,
+  advanceReservedAmount,
+  isAdvanceOpen,
 } from "../utils/advanceOpenAmounts";
 import {
   formatAdvanceDeductionCutLabel,
@@ -58,20 +62,7 @@ interface DriverAdvancesTableProps {
 }
 
 function canOfferRepartir(adv: DriverAdvance): boolean {
-  return adv.status === "disbursed" || adv.status === "partially_applied";
-}
-
-function advanceExceedsPayment(
-  adv: DriverAdvance,
-  estimatedByEmployee?: ReadonlyMap<string, number>,
-): boolean {
-  const balance = advanceVisibleBalance(adv);
-  const estimated = estimatedByEmployee?.get(adv.employeeId);
-  return (
-    estimated != null &&
-    balance > estimated &&
-    canOfferRepartir(adv)
-  );
+  return isAdvanceOpen(adv) && advanceAvailableAmount(adv) > 0;
 }
 
 function deliveryMethodLabel(adv: DriverAdvance): string {
@@ -126,7 +117,15 @@ function deductsInLabel(
   period: AdvanceDeductionPeriod | null,
   exceeds: boolean,
 ): EntityListStackedValue {
-  const balance = advanceVisibleBalance(adv);
+  const reserved = advanceReservedAmount(adv);
+  if (reserved > 0) {
+    return {
+      primary: advancesCopy.reservedAmount(formatMxCurrency(reserved)),
+      secondary: advancesCopy.reservedInPendingPayment,
+    };
+  }
+
+  const balance = advanceBalance(adv);
   const hasPlan =
     adv.periodDeductionCap != null && adv.periodDeductionCap > 0;
 
@@ -217,7 +216,7 @@ function buildOpenColumns(
       stackedWeight: "normal",
       className: "w-[8.5rem] text-right",
       headerClassName: "w-[8.5rem] text-right",
-      accessor: (adv) => moneyCell(advanceVisibleBalance(adv), true),
+      accessor: (adv) => moneyCell(advanceBalance(adv), true),
     },
     {
       id: "deductsIn",
@@ -327,7 +326,7 @@ function buildPipelineColumns(
       className: "w-[9rem] text-right",
       headerClassName: "w-[9rem] text-right",
       accessor: (adv): EntityListStackedValue => {
-        const balance = advanceVisibleBalance(adv);
+        const balance = advanceBalance(adv);
         const hasPlan =
           adv.periodDeductionCap != null && adv.periodDeductionCap > 0;
         return {

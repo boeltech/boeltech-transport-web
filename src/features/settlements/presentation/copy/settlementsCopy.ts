@@ -248,7 +248,8 @@ export const settlementsCopy = {
       pendingDisbursement: "Por entregar",
       open: "Abiertos",
       deducted: "Descontados · 30 días",
-      openHint: "Entregados con saldo: se descuentan solos en el siguiente corte.",
+      openHint:
+        "Entregados con saldo: se descuentan solos en el siguiente corte. El monto no incluye lo reservado en pagos pendientes ni lo que un plan deja para después.",
       /** PM-03 / V-M5: count>0 sin suma de bucket en API. */
       amountMissingSum: "Ver tabla",
     },
@@ -276,6 +277,9 @@ export const settlementsCopy = {
       action: "Repartir",
     },
     exceedsBadge: "supera su pago",
+    /** «Se descuenta en» cuando un pago enviado o autorizado ya tomó el anticipo. */
+    reservedAmount: (amount: string) => `Reservado: ${amount}`,
+    reservedInPendingPayment: "En un pago pendiente",
     planPerPeriod: (amount: string, remaining: number) =>
       remaining === 1
         ? `${amount} por corte · falta 1`
@@ -284,7 +288,10 @@ export const settlementsCopy = {
       title: "Repartir anticipo",
       description: (name: string, balance: string) =>
         `Define cuánto descontar por corte del anticipo de ${name} (saldo ${balance}). El resto queda abierto para cortes siguientes.`,
+      descriptionWithReserve: (name: string, available: string) =>
+        `Define cuánto descontar por corte del anticipo de ${name} (sin reservar ${available}). El resto queda abierto para cortes siguientes.`,
       balanceLabel: "Saldo pendiente",
+      balanceLabelWithReserve: "Saldo sin reservar",
       capLabel: "Tope por corte",
       capHint: (cap: string) =>
         `Tope = capacidad estimada del próximo pago (${cap}). Nunca fuerces neto $0 por exceso.`,

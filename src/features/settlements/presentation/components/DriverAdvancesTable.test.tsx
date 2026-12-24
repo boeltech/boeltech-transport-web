@@ -522,3 +522,125 @@ describe("DriverAdvancesTable Entrega column (D1–D5)", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("DriverAdvancesTable · saldo y reservado en Abiertos (QA-1)", () => {
+  const estimated = new Map([["emp-1", 500]]);
+  const nextDeductionPeriod = { start: "2026-11-30", end: "2026-12-06" };
+
+  beforeEach(() => {
+    advanceActionsSpy.mockClear();
+  });
+
+  function renderOpenRow(overrides: Partial<DriverAdvance>) {
+    renderWithTheme(
+      <DriverAdvancesTable
+        advances={[makeAdvance(overrides)]}
+        isLoading={false}
+        variant="open"
+        onRepartir={vi.fn()}
+        estimatedByEmployee={estimated}
+      />,
+    );
+    const row = screen.getByRole("row", { name: /Pedro Infante/i });
+    const cells = within(row).getAllByRole("cell");
+    return {
+      delivered: cells[1]!.textContent,
+      deducted: cells[2]!.textContent,
+      balance: cells[3]!.textContent,
+      deductsIn: cells[4]!,
+      inlineRepartir: within(row).queryByTestId("advance-repartir-adv-1"),
+      menuRepartir: within(row)
+        .getByTestId("advance-actions-adv-1")
+        .getAttribute("data-has-repartir"),
+    };
+  }
+
+  it("CA1: sin reserva → corte, badge y Repartir en línea", () => {
+    const row = renderOpenRow({
+      amount: 1000,
+      balanceRemaining: 1000,
+      reservedAmount: 0,
+      availableBalance: 1000,
+      nextDeductionPeriod,
+    });
+    expect(row.delivered).toBe("$1,000.00");
+    expect(row.deducted).toBe("$0.00");
+    expect(row.balance).toBe("$1,000.00");
+    expect(row.deductsIn).toHaveTextContent("Corte 30 nov – 6 dic");
+    expect(row.deductsIn).toHaveTextContent(advancesCopy.exceedsBadge);
+    expect(row.deductsIn).not.toHaveTextContent(/Reservado/);
+    expect(row.inlineRepartir).toBeInTheDocument();
+    expect(row.menuRepartir).toBe("false");
+  });
+
+  it("CA2: reserva parcial → saldo completo, sin corte ni badge; Repartir en ⋯", () => {
+    const row = renderOpenRow({
+      amount: 1000,
+      balanceRemaining: 1000,
+      reservedAmount: 400,
+      availableBalance: 600,
+      nextDeductionPeriod,
+    });
+    expect(row.delivered).toBe("$1,000.00");
+    expect(row.deducted).toBe("$0.00");
+    expect(row.balance).toBe("$1,000.00");
+    expect(row.deductsIn.textContent).toBe(
+      "Reservado: $400.00En un pago pendiente",
+    );
+    expect(row.inlineRepartir).not.toBeInTheDocument();
+    expect(row.menuRepartir).toBe("true");
+  });
+
+  it("CA3: reserva total → no se ofrece Repartir", () => {
+    const row = renderOpenRow({
+      amount: 3000,
+      balanceRemaining: 3000,
+      reservedAmount: 3000,
+      availableBalance: 0,
+      nextDeductionPeriod: null,
+    });
+    expect(row.delivered).toBe("$3,000.00");
+    expect(row.deducted).toBe("$0.00");
+    expect(row.balance).toBe("$3,000.00");
+    expect(row.deductsIn.textContent).toBe(
+      "Reservado: $3,000.00En un pago pendiente",
+    );
+    expect(row.inlineRepartir).not.toBeInTheDocument();
+    expect(row.menuRepartir).toBe("false");
+  });
+
+  it("CA4: descontado en parte + reserva + plan → no muestra plan ni badge", () => {
+    const row = renderOpenRow({
+      status: "partially_applied",
+      amount: 8000,
+      balanceRemaining: 4000,
+      reservedAmount: 2000,
+      availableBalance: 2000,
+      periodDeductionCap: 2000,
+      nextDeductionPeriod,
+    });
+    expect(row.delivered).toBe("$8,000.00");
+    expect(row.deducted).toBe("$4,000.00");
+    expect(row.balance).toBe("$4,000.00");
+    expect(row.deductsIn.textContent).toBe(
+      "Reservado: $2,000.00En un pago pendiente",
+    );
+    expect(row.inlineRepartir).not.toBeInTheDocument();
+    expect(row.menuRepartir).toBe("true");
+  });
+
+  it("CA7: registrado el pago de CA2 → Descontado 400, Saldo 600, sin Reservado", () => {
+    const row = renderOpenRow({
+      status: "partially_applied",
+      amount: 1000,
+      balanceRemaining: 600,
+      reservedAmount: 0,
+      availableBalance: 600,
+      nextDeductionPeriod,
+    });
+    expect(row.deducted).toBe("$400.00");
+    expect(row.balance).toBe("$600.00");
+    expect(row.deductsIn).toHaveTextContent("Corte 30 nov – 6 dic");
+    expect(row.deductsIn).not.toHaveTextContent(/Reservado/);
+  });
+});

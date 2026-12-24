@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { DriverAdvance } from "../../domain/entities";
 import {
+  advanceAvailableAmount,
+  advanceBalance,
   advanceDeductedAmount,
   advanceDeliveredAmount,
-  advanceVisibleBalance,
+  advanceExceedsPayment,
+  advanceReservedAmount,
 } from "./advanceOpenAmounts";
 
 function makeAdvance(overrides: Partial<DriverAdvance> = {}): DriverAdvance {
@@ -33,16 +36,76 @@ describe("advanceOpenAmounts (TEC-B F7)", () => {
   it("Entregado / Descontado / Saldo", () => {
     const adv = makeAdvance();
     expect(advanceDeliveredAmount(adv)).toBe(8000);
-    expect(advanceVisibleBalance(adv)).toBe(4000);
+    expect(advanceBalance(adv)).toBe(4000);
     expect(advanceDeductedAmount(adv)).toBe(4000);
   });
 
-  it("prefiere availableBalance como saldo visible", () => {
+  it.each([
+    // [caso, amount, balance, reservado, disponible, descontado]
+    ["sin reserva", 1000, 1000, 0, 1000, 0],
+    ["reserva parcial", 1000, 1000, 400, 600, 0],
+    ["reserva total", 3000, 3000, 3000, 0, 0],
+    ["descontado en parte + reserva", 8000, 4000, 2000, 2000, 4000],
+    ["saldo 5,000 con 2,000 reservados", 8000, 5000, 2000, 3000, 3000],
+  ])(
+    "%s: lo reservado no cuenta como descontado",
+    (_caso, amount, balanceRemaining, reservedAmount, available, deducted) => {
+      const adv = makeAdvance({
+        amount,
+        balanceRemaining,
+        reservedAmount,
+        availableBalance: available,
+      });
+      expect(advanceBalance(adv)).toBe(balanceRemaining);
+      expect(advanceDeductedAmount(adv)).toBe(deducted);
+      expect(advanceReservedAmount(adv)).toBe(reservedAmount);
+      expect(advanceAvailableAmount(adv)).toBe(available);
+      expect(advanceDeductedAmount(adv) + advanceBalance(adv)).toBe(amount);
+    },
+  );
+
+  it("WEB-1: reservedAmount ausente se comporta como 0", () => {
     const adv = makeAdvance({
-      balanceRemaining: 5000,
-      availableBalance: 3000,
+      reservedAmount: undefined,
+      availableBalance: undefined,
     });
-    expect(advanceVisibleBalance(adv)).toBe(3000);
-    expect(advanceDeductedAmount(adv)).toBe(5000);
+    expect(advanceReservedAmount(adv)).toBe(0);
+    expect(advanceAvailableAmount(adv)).toBe(4000);
+    expect(advanceExceedsPayment(adv, new Map([["emp-1", 500]]))).toBe(true);
+  });
+
+  it("availableBalance ausente: disponible = saldo − reservado, sin bajar de 0", () => {
+    expect(
+      advanceAvailableAmount(
+        makeAdvance({ reservedAmount: 1500, availableBalance: undefined }),
+      ),
+    ).toBe(2500);
+    expect(
+      advanceAvailableAmount(
+        makeAdvance({ reservedAmount: 5000, availableBalance: undefined }),
+      ),
+    ).toBe(0);
+  });
+
+  it("supera su pago: abierto, sin reserva y saldo mayor al estimado", () => {
+    const estimated = new Map([["emp-1", 500]]);
+    expect(advanceExceedsPayment(makeAdvance(), estimated)).toBe(true);
+    expect(
+      advanceExceedsPayment(makeAdvance(), new Map([["emp-1", 4000]])),
+    ).toBe(false);
+    expect(advanceExceedsPayment(makeAdvance(), new Map())).toBe(false);
+    expect(advanceExceedsPayment(makeAdvance())).toBe(false);
+    expect(
+      advanceExceedsPayment(
+        makeAdvance({ reservedAmount: 1000, availableBalance: 3000 }),
+        estimated,
+      ),
+    ).toBe(false);
+    expect(
+      advanceExceedsPayment(
+        makeAdvance({ status: "pending_disbursement" }),
+        estimated,
+      ),
+    ).toBe(false);
   });
 });

@@ -36,7 +36,10 @@ import {
   formatAdvancePeriodSpan,
   periodFromNextDeduction,
 } from "../utils/advanceDeductionPeriod";
-import { advanceVisibleBalance } from "../utils/advanceOpenAmounts";
+import {
+  advanceBalance,
+  advanceExceedsPayment,
+} from "../utils/advanceOpenAmounts";
 
 const copy = settlementsCopy;
 const advancesCopy = settlementsCopy.advancesList;
@@ -159,13 +162,9 @@ export function SettlementsAdvancesPage() {
   }, [workbenchData?.backlog]);
 
   const exceedsAdvances = useMemo(() => {
-    return advancesList.filter((a) => {
-      if (!OPEN_STATUSES.includes(a.status as AdvanceStatus)) return false;
-      const balance = advanceVisibleBalance(a);
-      const capacity = capacityByEmployee.get(a.employeeId);
-      if (capacity == null) return false;
-      return balance > capacity;
-    });
+    return advancesList.filter((a) =>
+      advanceExceedsPayment(a, capacityByEmployee),
+    );
   }, [advancesList, capacityByEmployee]);
 
   const pipelineBuckets = useMemo(() => {
@@ -330,7 +329,7 @@ export function SettlementsAdvancesPage() {
                 <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <span>
                     {(() => {
-                      const bal = advanceVisibleBalance(exceedsAdvances[0]!);
+                      const bal = advanceBalance(exceedsAdvances[0]!);
                       const capacity =
                         capacityByEmployee.get(exceedsAdvances[0]!.employeeId) ??
                         0;

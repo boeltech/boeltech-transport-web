@@ -435,4 +435,48 @@ describe("SettlementsAdvancesPage F4", () => {
     expect(alertText).not.toMatch(/semana 30 nov/);
     expect(alertText).not.toMatch(/nov/);
   });
+
+  it("CA9: si el anticipo que superaría el pago tiene reserva, no hay aviso", () => {
+    workbenchQuery.data.backlog = [
+      {
+        employeeId: "emp-1",
+        employeeFullName: "Carlos Reyes",
+        branchId: null,
+        branchName: null,
+        periodStart: "2026-11-30",
+        periodEnd: "2026-12-06",
+        pendingTripsCount: 1,
+        oldestTripAgeDays: 2,
+        estimatedNetAmount: 500,
+        rowType: "trips_pending",
+        warnings: [],
+        periodOverlap: null,
+      },
+    ];
+    advancesQuery.data = {
+      data: [
+        makeAdvance({
+          employeeFullName: "Carlos Reyes",
+          reservedAmount: 400,
+          availableBalance: 600,
+        }),
+      ],
+      pagination: { page: 1, limit: 25, total: 1, totalPages: 1 },
+    };
+    countByStatus.disbursed = 1;
+
+    renderWithTheme(<SettlementsAdvancesPage />, {
+      route: ["/finance/operator-payments/advances?stage=open"],
+    });
+
+    expect(screen.getByText("Reservado: $400.00")).toBeInTheDocument();
+    expect(screen.queryByTestId("advance-exceeds-alert")).not.toBeInTheDocument();
+  });
+
+  it("CA10: el texto del riel explica que el monto no incluye lo reservado", () => {
+    renderWithTheme(<SettlementsAdvancesPage />);
+    expect(
+      screen.getByText(/no incluye lo reservado en pagos pendientes/),
+    ).toBeInTheDocument();
+  });
 });
