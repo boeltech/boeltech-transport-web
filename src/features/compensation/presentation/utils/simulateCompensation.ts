@@ -2,7 +2,6 @@ import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { AgreementCommissionType, TripRouteType } from "@features/settlements/domain";
 import type {
   CompensationTemplateRule,
-  RouteCorridorTariff,
   TemplateDeduction,
   TemplateFixedAllowance,
 } from "../../domain/entities";
@@ -246,6 +245,8 @@ export interface SampleWeekTrip {
   /** Si se define, gana sobre la regla por clase (precedencia corredor). */
   corridorFixedAmount?: number;
   corridorName?: string;
+  /** Clase que se nombra en la explicación si el viaje se paga por regla. */
+  rulePrefix?: string;
 }
 
 export interface WeekSimulationLine {
@@ -285,60 +286,11 @@ export const GENERIC_SAMPLE_WEEK_TRIPS: SampleWeekTrip[] = [
   },
 ];
 
-/**
- * Semana de ejemplo sin corredor inventado.
- * Preferir `buildSampleWeekTrips(corridors)` cuando hay tarifa abierta.
- */
-export const DEFAULT_SAMPLE_WEEK_TRIPS: SampleWeekTrip[] = GENERIC_SAMPLE_WEEK_TRIPS;
-
-type SampleCorridorSource = Pick<
-  RouteCorridorTariff,
-  "id" | "name" | "fixedAmount" | "isActive"
->;
-
-/**
- * Arma la semana de ejemplo desde la tarifa:
- * - Si hay rutas fijas activas con monto → una línea con **ruta real + monto real**.
- * - Si no → solo viajes genéricos por clase (sin CDMX→MTY inventado).
- */
-export function buildSampleWeekTrips(
-  corridors: readonly SampleCorridorSource[] = [],
-): SampleWeekTrip[] {
-  const realCorridor = corridors.find(
-    (corridor) => corridor.isActive && corridor.fixedAmount > 0,
-  );
-
-  if (!realCorridor) {
-    return [...GENERIC_SAMPLE_WEEK_TRIPS];
-  }
-
-  return [
-    {
-      id: `sample-corridor-${realCorridor.id}`,
-      label: realCorridor.name,
-      input: {
-        routeType: "long_haul",
-        distanceKm: 920,
-        freightRevenue: 18_000,
-      },
-      corridorFixedAmount: realCorridor.fixedAmount,
-      corridorName: realCorridor.name,
-    },
-    ...GENERIC_SAMPLE_WEEK_TRIPS,
-  ];
-}
-
-function whyForTrip(
+function whyForRule(
+  rule: CompensationTemplateRule,
   result: SimulationResult,
   trip: SampleWeekTrip,
 ): string {
-  if (result.corridorMatchName) {
-    return "Ruta con tarifa fija";
-  }
-  if (!result.matchedRule) {
-    return "Sin regla para esta clase";
-  }
-  const rule = result.matchedRule;
   const commissionType = rule.commissionType as AgreementCommissionType;
   if (result.minimumApplied) {
     if (commissionType === "rate_per_km") {
@@ -357,6 +309,16 @@ function whyForTrip(
     default:
       return "Sin pago por viaje";
   }
+}
+
+function whyForTrip(result: SimulationResult, trip: SampleWeekTrip): string {
+  if (result.corridorMatchName) return "Ruta con tarifa fija";
+  const rule = result.matchedRule;
+  if (!rule) return "Sin regla para esta clase";
+
+  const why = whyForRule(rule, result, trip);
+  if (!trip.rulePrefix || rule.commissionType === "none") return why;
+  return `${trip.rulePrefix}, ${why.charAt(0).toLowerCase()}${why.slice(1)}`;
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   type UseFieldArrayAppend,
   type UseFieldArrayRemove,
 } from "react-hook-form";
+import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { Label } from "@shared/ui/label";
 import {
@@ -18,7 +19,7 @@ import { MoneyInput } from "@shared/ui/form";
 import { cn } from "@shared/lib/utils/cn";
 import type { AgreementCommissionType, TripRouteType } from "@features/settlements";
 import type { CompensationTemplateFormData } from "../validation/compensationSchemas";
-import { buildRulePhraseParts, routeTypeLabel } from "../utils/rulePhrase";
+import { buildRulePhraseParts, buildRulePhrasePlain, routeTypeLabel } from "../utils/rulePhrase";
 import { compensationCopy } from "../copy/compensationCopy";
 import { MinimumGuaranteeChart } from "./MinimumGuaranteeChart";
 
@@ -82,8 +83,17 @@ export function BuilderRulePhraseCard({
   const [open, setOpen] = useState(false);
   const isEmpty = ruleIndex == null || !watchedRule;
   const classLabel = routeTypeLabel(routeType);
-  const showChange =
-    changeAgainstVersion != null && Boolean(previousRulePhrase || changeAgainstVersion);
+  const currentPhrase = watchedRule ? buildRulePhrasePlain(watchedRule) : copy.emptyRuleCopy;
+  const changeBadge =
+    changeAgainstVersion != null ? (
+      <Badge variant="info" tone="soft" className="shrink-0">
+        {copy.changeAgainstVersion(changeAgainstVersion)}
+      </Badge>
+    ) : null;
+  const previousPhrase =
+    changeAgainstVersion != null && previousRulePhrase && previousRulePhrase !== currentPhrase ? (
+      <p className="mt-0.5 text-xs text-muted-foreground line-through">{previousRulePhrase}</p>
+    ) : null;
 
   if (isEmpty) {
     return (
@@ -92,7 +102,11 @@ export function BuilderRulePhraseCard({
         data-testid={`rule-card-empty-${routeType}`}
       >
         <span className="min-w-[7rem] text-xs font-semibold">{classLabel}</span>
-        <span className="flex-1 text-sm text-muted-foreground">{copy.emptyRuleCopy}</span>
+        <div className="min-w-0 flex-1">
+          <span className="text-sm text-muted-foreground">{copy.emptyRuleCopy}</span>
+          {previousPhrase}
+        </div>
+        {changeBadge}
         {!readOnly ? (
           <Button
             type="button"
@@ -137,17 +151,9 @@ export function BuilderRulePhraseCard({
         <span className="min-w-[7rem] text-xs font-semibold">{classLabel}</span>
         <div className="min-w-0 flex-1">
           <Phrase rule={watchedRule} />
-          {showChange && previousRulePhrase ? (
-            <p className="mt-0.5 text-xs text-muted-foreground line-through">
-              {previousRulePhrase}
-            </p>
-          ) : null}
+          {previousPhrase}
         </div>
-        {showChange ? (
-          <span className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning-foreground">
-            {copy.changeAgainstVersion(changeAgainstVersion!)}
-          </span>
-        ) : null}
+        {changeBadge}
         {!readOnly ? (
           open ? (
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>

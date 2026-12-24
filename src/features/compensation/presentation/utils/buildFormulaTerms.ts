@@ -21,7 +21,8 @@ function sumAmounts(
 
 /**
  * Construye los 4 términos de la barra de fórmula a partir del snapshot del form.
- * `sectionChangeCount` (TEC-B F6) marca «N cambios» contra la versión en uso.
+ * `sectionChangeCount` (TEC-B F6) marca «N cambios» contra la versión en uso;
+ * `resultDeltaLabel`, la diferencia de «Recibe el operador».
  */
 export function buildFormulaTerms(
   template: Pick<
@@ -32,9 +33,11 @@ export function buildFormulaTerms(
     | "corridorIds"
     | "salaryOnly"
     | "name"
+    | "paymentPeriod"
   >,
   weekTotalFormatted: string | null,
   sectionChangeCount?: Partial<Record<BuilderSectionId, number>>,
+  resultDeltaLabel?: string,
 ): { terms: BuilderFormulaTerm[]; sections: BuilderSectionId[] } {
   const statuses = getTemplateSectionStatuses(template);
   const corridorCount = template.corridorIds.length;
@@ -43,6 +46,7 @@ export function buildFormulaTerms(
   ).length;
   const allowanceSum = sumAmounts(template.fixedAllowances);
   const deductionSum = sumAmounts(template.deductions ?? []);
+  const perPeriod = formulaCopy.perPeriod[template.paymentPeriod ?? "weekly"];
   const salaryOnly = Boolean(template.salaryOnly);
 
   const tripsValue = salaryOnly
@@ -58,12 +62,12 @@ export function buildFormulaTerms(
   const allowancesValue =
     statuses.allowances === "empty"
       ? formulaCopy.allowancesValueEmpty
-      : formulaCopy.allowancesValue(formatMxCurrency(allowanceSum));
+      : formulaCopy.allowancesValue(formatMxCurrency(allowanceSum), perPeriod);
 
   const deductionsValue =
     statuses.deductions === "empty"
       ? formulaCopy.deductionsValueEmpty
-      : formulaCopy.deductionsValue(formatMxCurrency(deductionSum));
+      : formulaCopy.deductionsValue(formatMxCurrency(deductionSum), perPeriod);
 
   const changeLabel = (section: BuilderSectionId) => {
     const count = sectionChangeCount?.[section];
@@ -104,6 +108,7 @@ export function buildFormulaTerms(
         : formulaCopy.resultSummaryEmpty,
       status: weekTotalFormatted ? "complete" : "empty",
       isResult: true,
+      deltaLabel: resultDeltaLabel,
     },
   ];
 

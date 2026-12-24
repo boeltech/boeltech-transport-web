@@ -63,7 +63,7 @@ ADR-0091 D3/F5 + D3.2 · SDD: `design/sdd/hub-page-shell/`.
 
 Anatomía fija: Header (back + título) → banner? → Section nav + Canvas + Inspector → Footer sticky.
 
-**Variante `navVariant="formula"`** (`ds_evolution` · pedido pagos-operadores-rediseno): la barra de fórmula (términos + operadores + resultado) reemplaza el riel lateral; canvas + inspector en 2 columnas. Props: `formulaTerms`, `formulaAriaLabel`, `onFormulaResultFocus`, `formulaResultActive`, `headerActions`.
+**Variante `navVariant="formula"`** (`ds_evolution` · pedido pagos-operadores-rediseno): la barra de fórmula (términos + operadores + resultado) reemplaza el riel lateral; canvas + inspector en 2 columnas. Props: `formulaTerms`, `formulaAriaLabel`, `onFormulaResultFocus`, `formulaResultActive`, `headerActions`. Cada término admite `changeLabel` («2 cambios») y `deltaLabel` («+$184 contra la v2»): chips `info` soft que también se leen en su `aria-label`.
 
 ```tsx
 import { BuilderPageShell } from "@shared/ui/page-shells";

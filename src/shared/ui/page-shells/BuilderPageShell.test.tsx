@@ -254,4 +254,44 @@ describe("BuilderPageShell", () => {
     const operators = within(nav).getAllByTestId("builder-formula-operator");
     expect(operators.map((node) => node.textContent)).toEqual(["+", "−", "="]);
   });
+
+  it("los chips de cambio usan info-soft y se leen en el nombre del término", () => {
+    renderShell({
+      navVariant: "formula",
+      formulaTerms: [
+        {
+          id: "trips",
+          label: "1 · Por cada viaje",
+          value: "Clases",
+          summary: "2 clases",
+          status: "complete",
+          changeLabel: "2 cambios",
+        },
+        {
+          id: "result",
+          label: "Recibe el operador",
+          value: "$6,660.00",
+          summary: "en la semana de ejemplo",
+          status: "complete",
+          isResult: true,
+          deltaLabel: "−$950 contra la v2",
+        },
+      ],
+    });
+
+    for (const text of ["2 cambios", "−$950 contra la v2"]) {
+      const chip = screen.getByText(text);
+      expect(chip.tagName).toBe("SPAN");
+      expect(chip).toHaveClass("bg-info-soft", "text-info-soft-foreground");
+      expect(chip).not.toHaveClass("text-[10px]");
+    }
+    expect(
+      screen.getByRole("button", { name: "1 · Por cada viaje: Clases (completo), 2 cambios" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Recibe el operador: $6,660.00 (completo), −$950 contra la v2",
+      }),
+    ).toBeInTheDocument();
+  });
 });

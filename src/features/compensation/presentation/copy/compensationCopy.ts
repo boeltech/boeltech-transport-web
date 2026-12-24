@@ -226,6 +226,63 @@ export const compensationCopy = {
     changesAgainstSubtitle: "la que está en uso",
     formulaChangeCount: (count: number) =>
       count === 1 ? "1 cambio" : `${count} cambios`,
+    /** Diferencia de «Recibe el operador» contra la versión en uso. */
+    formulaDelta: (amount: string, version: number) => `${amount} contra la v${version}`,
+    /** Un texto por cambio en «Cambios contra la vN» (PRD F6 §E). */
+    changes: {
+      unitPerKm: "por km",
+      unitFreight: "del flete",
+      unitPerTrip: "por viaje",
+      noAmount: "sin monto",
+      valueChanged: (label: string, before: string, after: string) =>
+        `${label}: ${before} → ${after}.`,
+      ruleAdded: (label: string, pay: string) => `${label}: regla nueva, ${pay}.`,
+      ruleRemoved: (label: string, pay: string) =>
+        `${label}: ya no paga por viaje (pagaba ${pay}).`,
+      minimumSame: (amount: string) => `El mínimo de ${amount} no cambia.`,
+      minimumChanged: (before: string, after: string) =>
+        `mínimo de ${before} → ${after} por viaje.`,
+      minimumNew: (amount: string) => `mínimo nuevo de ${amount} por viaje.`,
+      minimumRemoved: (amount: string) => `se quita el mínimo de ${amount}.`,
+      corridorAdded: (name: string, amount: string) => `Ruta agregada: ${name}, ${amount}.`,
+      corridorRemoved: (name: string, amount: string) => `Ruta quitada: ${name}, ${amount}.`,
+      corridorChanged: (name: string, before: string, after: string) =>
+        `Ruta ${name}: ${before} → ${after}.`,
+      corridorUnknownAdded: "Una ruta con tarifa fija agregada.",
+      corridorUnknownRemoved: "Una ruta con tarifa fija quitada.",
+      midTrip: (before: string, after: string) =>
+        `Si cambia de operador a medio viaje: ${before} → ${after}.`,
+      salaryOnlyOn: "Solo sueldo: ya no paga por viaje.",
+      salaryOnlyOff: "Ya no es solo sueldo.",
+      allowance: {
+        changed: (label: string, before: string, after: string) =>
+          `${label}: ${before} → ${after}.`,
+        added: (label: string, amount: string | null) =>
+          amount
+            ? `${label}: pago fijo nuevo de ${amount}.`
+            : `${label}: pago fijo nuevo, sin monto.`,
+        removed: (label: string, amount: string | null) =>
+          `${label}: ya no se paga (${amount ? `era ${amount}` : "sin monto"}).`,
+      },
+      deduction: {
+        changed: (label: string, before: string, after: string) =>
+          `${label}: descuento de ${before} → ${after}.`,
+        added: (label: string, amount: string | null) =>
+          amount
+            ? `${label}: descuento nuevo de ${amount}.`
+            : `${label}: descuento nuevo, sin monto.`,
+        removed: (label: string, amount: string | null) =>
+          `${label}: ya no se descuenta (${amount ? `era ${amount}` : "sin monto"}).`,
+      },
+      renamed: (before: string, after: string, amounts: [string, string] | null) =>
+        `«${before}» ahora se llama «${after}»${
+          amounts ? `: ${amounts[0]} → ${amounts[1]}` : ""
+        }.`,
+      period: (before: string, after: string) => `periodo ${before} → ${after}.`,
+      paymentPeriod: (before: string, after: string) =>
+        `Ritmo de pago: ${before} → ${after}.`,
+      name: (before: string, after: string) => `Nombre: «${before}» → «${after}».`,
+    },
     editDraftVersion: (version: number) => `Editar el borrador v${version}`,
     lockedUsedTitle: (version: number, settlements: number) =>
       settlements === 1
@@ -237,6 +294,18 @@ export const compensationCopy = {
       "Para no cambiar pagos ya hechos, los cambios van en una versión nueva.",
     backToFicha: "Volver a la ficha",
     weekCompareColumn: (version: number) => `v${version}`,
+    weekCompare: {
+      onlyIn: (version: number) => `Solo en la v${version}`,
+      formerly: (label: string) => `Antes «${label}»`,
+      whyBoth: (
+        activeVersion: number,
+        activeWhy: string,
+        draftVersion: number,
+        draftWhy: string,
+      ) => `v${activeVersion}: ${activeWhy} · v${draftVersion}: ${draftWhy}`,
+      deductionsOverflow: (version: number) =>
+        `Los descuentos de la v${version} no caben completos: el pago queda en $0.00.`,
+    },
     tryOperatorSheet: {
       title: "Probar con un operador real",
       description: (version: number) =>
@@ -253,8 +322,11 @@ export const compensationCopy = {
       netLabel: "Recibe",
       tripsLabel: "Viajes",
       allowancesLabel: "Fijos",
+      reimbursementsLabel: "Reembolsos",
       deductionsLabel: "Descuentos",
+      advancesLabel: "Anticipos",
       salaryLabel: "Sueldo",
+      operatorsNote: "Solo muestra operadores que cobran con esta tarifa.",
       deltaHint: (amount: string) => `${amount} en el periodo.`,
       tryAnother: "Probar con otro",
       done: "Listo",
@@ -270,9 +342,10 @@ export const compensationCopy = {
     discard: "Descartar",
     save: "Guardar",
     activate: "Activar tarifa",
+    activateWaitsForSave: "«Activar» espera a que guardes.",
     /** F5 R3 — Contador guarda; Activar solo Admin/Gerente (Roles.dc.html). */
-    activateDisabledReason:
-      "Activar cambia cuánto se le paga a la gente: lo decide quien autoriza (Administrador o Gerente).",
+    activateNeedsRole: (version: number) =>
+      `Un administrador o gerente activa la v${version} desde la ficha.`,
     notFoundTitle: "Tarifa no encontrada",
     notFoundDescription: "La tarifa no existe o no tienes acceso.",
     loadingLabel: "Cargando tarifa…",
@@ -305,12 +378,13 @@ export const compensationCopy = {
       tripsSalaryOnly: "Solo sueldo (sin pago por viaje)",
       allowancesLabel: "2 · Fijos por pago",
       allowancesValueEmpty: "Sin configurar",
-      allowancesValue: (amount: string) => `${amount} por periodo`,
+      perPeriod: { weekly: "por semana", biweekly: "por quincena", monthly: "por mes" },
+      allowancesValue: (amount: string, period: string) => `${amount} ${period}`,
       allowancesSummary: (count: number) =>
         count === 0 ? "vacío" : count === 1 ? "1 concepto" : `${count} conceptos`,
       deductionsLabel: "3 · Descuentos",
       deductionsValueEmpty: "Sin configurar",
-      deductionsValue: (amount: string) => `${amount} por periodo`,
+      deductionsValue: (amount: string, period: string) => `${amount} ${period}`,
       deductionsSummary: (count: number) =>
         count === 0 ? "opcional" : count === 1 ? "1 concepto" : `${count} conceptos`,
       resultLabel: "Recibe el operador",
@@ -367,6 +441,8 @@ export const compensationCopy = {
     /** @deprecated Usar weekShowFewerTrips / weekShowMoreTrips */
     weekChangeTrips: "Mostrar menos viajes",
     weekTryOperator: "Probar con un operador real",
+    weekTrySaveFirst:
+      "Guarda los cambios para probarlos: el cálculo usa la versión guardada.",
     weekFooter: (n: number) =>
       `Ejemplo con ${n} viajes de muestra. El pago real sale de la liquidación del periodo.`,
     weekGroupTrips: "Viajes",

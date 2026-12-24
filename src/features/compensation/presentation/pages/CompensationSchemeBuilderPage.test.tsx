@@ -8,6 +8,16 @@ import type { CompensationTemplate } from "../../domain/entities";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { UNSAVED_CHANGES_COPY } from "@shared/hooks/useUnsavedChangesGuard";
 import { compensationCopy } from "../copy/compensationCopy";
+import {
+  allowance,
+  corridor,
+  deduction,
+  LODGING,
+  MERIDA_CANCUN,
+  rule,
+  VERSION_2,
+  VERSION_3,
+} from "../utils/tariffVersionFixtures";
 
 const {
   mockUseCompensationTemplate,
@@ -16,7 +26,11 @@ const {
   mockUseCorridorTariffs,
   mockUseBranches,
   mockUseTemplateVersions,
+  mockPreview,
+  mockRole,
 } = vi.hoisted(() => ({
+  mockPreview: vi.fn(),
+  mockRole: vi.fn(() => "admin"),
   mockUseTemplateVersions: vi.fn(),
   mockUseCompensationTemplate: vi.fn(),
   mockMutateAsync: vi.fn(),
@@ -24,6 +38,16 @@ const {
   mockUseCorridorTariffs: vi.fn(),
   mockUseBranches: vi.fn(),
 }));
+
+// La escalera y la hoja de rutas importan el hook por su ruta directa.
+vi.mock("../../application/hooks/useCorridors", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../application/hooks/useCorridors")>();
+  return {
+    ...actual,
+    useCorridorTariffs: (...args: unknown[]) => mockUseCorridorTariffs(...args),
+  };
+});
 
 vi.mock("../../application/hooks", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../application/hooks")>();
@@ -44,7 +68,7 @@ vi.mock("../../application/hooks", async (importOriginal) => {
       isPending: false,
     }),
     usePreviewCompensationTemplateVersion: () => ({
-      mutate: vi.fn(),
+      mutate: mockPreview,
       reset: vi.fn(),
       data: undefined,
       isPending: false,
@@ -84,7 +108,7 @@ vi.mock("@features/branches", () => ({
 vi.mock("@shared/permissions", () => ({
   usePermissions: () => ({
     hasPermission: (...args: unknown[]) => mockHasPermission(...args),
-    role: "admin",
+    role: mockRole(),
   }),
 }));
 
@@ -772,5 +796,289 @@ describe("CompensationSchemeBuilderPage — versiones reemplazadas y desactivada
     renderPage();
 
     expect(screen.queryByTestId("builder-deactivated-operators-banner")).not.toBeInTheDocument();
+  });
+});
+
+describe("CompensationSchemeBuilderPage — comparación contra la versión en uso (F6)", () => {
+  type Overrides = Partial<CompensationTemplate>;
+
+  function serve(draft: CompensationTemplate, active: CompensationTemplate | null = VERSION_2) {
+    mockUseCompensationTemplate.mockReturnValue({ data: draft, isLoading: false, isError: false });
+    mockUseTemplateVersions.mockReturnValue({
+      data: active ? [active, draft] : [draft],
+      isLoading: false,
+      isError: false,
+    });
+  }
+
+  function open(
+    draft: Overrides = {},
+    active: Overrides = {},
+    catalog: CompensationTemplate["corridors"] = [MERIDA_CANCUN],
+  ) {
+    mockUseCorridorTariffs.mockReturnValue({ data: { data: catalog } });
+    serve({ ...VERSION_3, ...draft }, { ...VERSION_2, ...active });
+    return renderPage("/finance/operator-payments/tariffs/tpl-v3/build");
+  }
+
+  const money = (text: string) => Number(text.replace(/[^\d.−-]/g, "").replace("−", "-")) || 0;
+
+  /** [concepto, v2, v3] de cada fila con importes. */
+  function weekRows() {
+    return within(screen.getByTestId("builder-week-compare"))
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell"))
+      .filter((cells) => cells.length === 3)
+      .map((cells) => cells.map((cell) => cell.textContent ?? "") as [string, string, string]);
+  }
+  const amountsOf = (label: string) =>
+    weekRows()
+      .find(([concept]) => concept.startsWith(label))
+      ?.slice(1);
+  const total = () => screen.getByTestId("week-example-total").textContent;
+  const changes = () =>
+    within(screen.getByTestId("builder-changes-against"))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+  const term = (name: RegExp) =>
+    within(screen.getByTestId("builder-formula-nav")).getByRole("button", { name });
+  const tryButton = () => screen.getByRole("button", { name: "Probar con un operador real" });
+
+  beforeEach(() => {
+    mockHasPermission.mockReturnValue(true);
+    mockRole.mockReturnValue("admin");
+    mockPreview.mockReset();
+    mockMutateAsync.mockReset();
+    mockUseBranches.mockReturnValue({ data: { data: [] } });
+  });
+
+  it("Ejemplo 1: cada versión paga con lo suyo", () => {
+    open();
+    expect(amountsOf("Mérida → Cancún")).toEqual(["$2,760.00", "$1,800.00"]);
+    expect(amountsOf("Hospedaje")).toEqual(["$400.00", "$400.00"]);
+    expect(amountsOf("Alimentos")).toEqual(["$500.00", "—"]);
+    expect(amountsOf("INFONAVIT")).toEqual(["−$250.00", "—"]);
+    expect(screen.getByText("$7,610.00")).toHaveClass("line-through");
+    expect(total()).toBe("$6,660.00");
+    expect(changes()).toEqual([
+      "Foráneo: $3.00 → $3.20 por km.",
+      "Ruta agregada: Mérida → Cancún, $1,800.00.",
+      "Alimentos: ya no se paga (era $500.00).",
+      "INFONAVIT: ya no se descuenta (era $250.00).",
+    ]);
+  });
+
+  it("Ejemplo 1: las filas de cada columna suman su total", () => {
+    open();
+    const sum = (column: 1 | 2) => weekRows().reduce((acc, row) => acc + money(row[column]), 0);
+    expect(sum(1)).toBeCloseTo(7_610, 2);
+    expect(sum(2)).toBeCloseTo(6_660, 2);
+  });
+
+  it("Ejemplo 2: una ruta distinta en cada versión", () => {
+    const a = corridor("a", "Mérida", "Cancún", 1_800);
+    const b = corridor("b", "Mérida", "Campeche", 2_500);
+    open({ corridorIds: ["b"], corridors: [b] }, { corridorIds: ["a"], corridors: [a] }, [a, b]);
+    expect(amountsOf("Mérida → Cancún")).toEqual(["$1,800.00", "$2,944.00"]);
+    expect(amountsOf("Mérida → Campeche")).toEqual(["$2,760.00", "$2,500.00"]);
+    expect(screen.getByText("$9,410.00")).toBeInTheDocument();
+    expect(total()).toBe("$10,304.00");
+  });
+
+  it("Ejemplo 3: misma ruta con otro importe", () => {
+    const next = corridor("new", "Mérida", "Cancún", 2_000);
+    open(
+      { corridorIds: ["new"], corridors: [next] },
+      { corridorIds: [MERIDA_CANCUN.id], corridors: [MERIDA_CANCUN] },
+      [MERIDA_CANCUN, next],
+    );
+    expect(amountsOf("Mérida → Cancún")).toEqual(["$1,800.00", "$2,000.00"]);
+    expect(changes()).toContain("Ruta Mérida → Cancún: $1,800.00 → $2,000.00.");
+  });
+
+  it("agregar y quitar una ruta sin guardar actualiza semana, fórmula, lista y marca", async () => {
+    const user = userEvent.setup();
+    open({ corridorIds: [], corridors: [] });
+    expect(total()).toBe("$4,860.00");
+
+    await user.click(screen.getByRole("button", { name: "Agregar ruta" }));
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Listo" }));
+
+    expect(total()).toBe("$6,660.00");
+    expect(term(/^Recibe el operador: \$6,660\.00/)).toHaveTextContent("−$950 contra la v2");
+    expect(changes()).toContain("Ruta agregada: Mérida → Cancún, $1,800.00.");
+    expect(term(/Por cada viaje/)).toHaveTextContent("2 cambios");
+
+    await user.click(screen.getByRole("button", { name: "Quitar" }));
+    expect(total()).toBe("$4,860.00");
+    expect(term(/Por cada viaje/)).toHaveTextContent("1 cambio");
+  });
+
+  it("pide la lista de rutas siempre con los mismos parámetros (una sola llamada en caché)", () => {
+    mockUseCorridorTariffs.mockClear();
+    open();
+    const params = mockUseCorridorTariffs.mock.calls.map(([arg]) => JSON.stringify(arg));
+    expect(new Set(params)).toEqual(new Set([JSON.stringify({ isActive: true, pageSize: 100 })]));
+  });
+
+  it("dos «Bono»: muestra el que cambió", () => {
+    const bonos = (first: number) => [
+      allowance("other", "Bono", first),
+      allowance("other", "Bono", 250),
+    ];
+    open({ ...VERSION_2, id: "tpl-v3", version: 3, status: "draft", fixedAllowances: bonos(100) }, {
+      fixedAllowances: bonos(150),
+    });
+    expect(changes()).toEqual(["Bono: $150.00 → $100.00."]);
+    expect(term(/Fijos por pago/)).toHaveTextContent("1 cambio");
+  });
+
+  it("versiones que pagan igual: sin tarjeta, marcas ni tachados", () => {
+    open(
+      {
+        ...VERSION_2,
+        id: "tpl-v3",
+        version: 3,
+        status: "draft",
+        description: "Otra nota",
+        midTripPayoutPolicy: "pay_full_to_each",
+        rules: [...VERSION_2.rules, rule("transfer", "none", 0)],
+        fixedAllowances: [LODGING, allowance("meals", "Alimentos ", 500)],
+      },
+      { midTripPayoutPolicy: undefined },
+    );
+    expect(screen.queryByTestId("builder-changes-against")).not.toBeInTheDocument();
+    expect(screen.queryByText(/\d cambios?$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/contra la v2/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("builder-week-compare").parentElement?.innerHTML).not.toContain(
+      "line-through",
+    );
+  });
+
+  it("solo la política: su renglón y «1 cambio» en el término 1", () => {
+    open({
+      ...VERSION_2,
+      id: "tpl-v3",
+      version: 3,
+      status: "draft",
+      midTripPayoutPolicy: "equal_parts",
+    });
+    expect(changes()).toEqual([
+      "Si cambia de operador a medio viaje: Pago completo a cada uno → Partes iguales.",
+    ]);
+    expect(term(/Por cada viaje/)).toHaveTextContent("1 cambio");
+  });
+
+  it("solo el nombre: su renglón, sin marca", () => {
+    open({ ...VERSION_2, id: "tpl-v3", version: 3, status: "draft", name: "Foráneo norte" });
+    expect(changes()).toEqual(["Nombre: «Foráneo estándar» → «Foráneo norte»."]);
+    expect(screen.queryByText(/^\d cambios?$/)).not.toBeInTheDocument();
+  });
+
+  it("nunca muestra valores internos en la lista", () => {
+    open();
+    expect(changes().join(" ")).not.toMatch(/long_haul|local\b|transfer\b/);
+  });
+
+  it("descuentos mayores que el pago: $0.00 y la nota de la v3", () => {
+    open({ deductions: [deduction("union_dues", "Cuota", 90_000)] });
+    expect(total()).toBe("$0.00");
+    expect(
+      screen.getByText("Los descuentos de la v3 no caben completos: el pago queda en $0.00."),
+    ).toBeInTheDocument();
+  });
+
+  it("una ruta con destino sucursal no genera viaje de ejemplo", () => {
+    const branch = corridor("br", "Mérida", "suc-1", 1_800, { destinationRefType: "branch" });
+    open({ corridorIds: ["br"], corridors: [branch] }, {}, [branch]);
+    expect(amountsOf("Mérida")).toBeUndefined();
+    expect(total()).toBe("$4,860.00");
+  });
+
+  it("regla quitada: la tarjeta vacía lleva la marca y la frase anterior", () => {
+    open({ rules: [VERSION_3.rules[0]!] });
+    const card = within(screen.getByTestId("rule-card-empty-local"));
+    expect(card.getByText("Cambió contra la v2")).toHaveClass("bg-info-soft");
+    expect(card.getByText("Paga un importe fijo de $300.00 por viaje.")).toHaveClass(
+      "line-through",
+    );
+  });
+
+  it("solo cambia el mínimo de un importe fijo: marca sin repetir la misma frase", () => {
+    open({ rules: [VERSION_3.rules[0]!, rule("local", "fixed_per_trip", 300, 350)] });
+    const card = within(screen.getByTestId("rule-card-local"));
+    expect(card.getByText("Cambió contra la v2")).toBeInTheDocument();
+    expect(screen.getByTestId("rule-card-local").querySelector(".line-through")).toBeNull();
+  });
+
+  it("la fórmula dice el ritmo de la tarifa", () => {
+    open({ paymentPeriod: "biweekly" });
+    expect(term(/Fijos por pago: \$400\.00 por quincena/)).toBeInTheDocument();
+  });
+
+  it("Probar espera a que se guarde y vuelve con la tarifa recargada", async () => {
+    const user = userEvent.setup();
+    const reason = "Guarda los cambios para probarlos: el cálculo usa la versión guardada.";
+    open();
+    expect(tryButton()).toBeEnabled();
+
+    await user.type(screen.getByLabelText("Nombre"), " norte");
+    expect(tryButton()).toBeDisabled();
+    expect(tryButton()).toHaveAccessibleDescription(reason);
+    await user.click(tryButton());
+    expect(screen.queryByTestId("builder-try-operator-sheet")).not.toBeInTheDocument();
+    expect(mockPreview).not.toHaveBeenCalled();
+
+    const saved = { ...VERSION_3, name: "Foráneo estándar norte" };
+    mockMutateAsync.mockImplementation(async () => {
+      serve(saved);
+      return { data: saved };
+    });
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(tryButton()).toBeEnabled());
+    expect(screen.queryByText(reason)).not.toBeInTheDocument();
+    await user.click(tryButton());
+    expect(mockPreview).toHaveBeenCalledTimes(1);
+  });
+
+  describe("razón de «Activar tarifa»", () => {
+    const waits = "«Activar» espera a que guardes.";
+    const incomplete = compensationCopy.builder.reviewNotActivatable;
+    const role = "Un administrador o gerente activa la v3 desde la ficha.";
+    const visibleReasons = () => [waits, incomplete, role].filter((text) => screen.queryByText(text));
+
+    it("guardada y completa: ninguna", () => {
+      open();
+      expect(visibleReasons()).toEqual([]);
+      expect(screen.getByRole("button", { name: "Activar tarifa" })).toBeEnabled();
+    });
+
+    it("incompleta y, al editar, sin guardar: una a la vez", async () => {
+      open({ rules: [], corridorIds: [], corridors: [] });
+      expect(visibleReasons()).toEqual([incomplete]);
+      expect(
+        screen.getByRole("button", { name: "Activar tarifa" }),
+      ).toHaveAccessibleDescription(incomplete);
+
+      await userEvent.type(screen.getByLabelText("Nombre"), "x");
+      expect(visibleReasons()).toEqual([waits]);
+    });
+
+    it("contador con cambios sin guardar: manda la de permiso y no hay botón", async () => {
+      mockRole.mockReturnValue("accountant");
+      open();
+      await userEvent.type(screen.getByLabelText("Nombre"), "x");
+      expect(visibleReasons()).toEqual([role]);
+      expect(screen.queryByRole("button", { name: "Activar tarifa" })).not.toBeInTheDocument();
+    });
+
+    it("una tarifa activa no muestra razón", () => {
+      mockRole.mockReturnValue("accountant");
+      open({ status: "active", isActive: true });
+      expect(screen.queryByTestId("builder-activate-hint")).not.toBeInTheDocument();
+    });
   });
 });

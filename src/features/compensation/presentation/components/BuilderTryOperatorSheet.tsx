@@ -17,7 +17,6 @@ import {
   SelectValue,
 } from "@shared/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
-import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import {
   buildSuggestedSettlementPeriod,
@@ -25,10 +24,12 @@ import {
   type SalaryPeriodKind,
 } from "@features/settlements/application";
 import type { SettlementPreview } from "@features/settlements";
+import { formatPeriodShort } from "@features/settlements/presentation/utils/payRunFormat";
 import type { CompensationTemplate } from "../../domain/entities";
 import type { TemplatePaymentPeriod } from "../../domain/enums";
 import { usePreviewCompensationTemplateVersion } from "../../application/hooks";
 import { compensationCopy } from "../copy/compensationCopy";
+import { formatWeekAmount } from "../utils/weekComparison";
 
 const copy = compensationCopy.builder.tryOperatorSheet;
 
@@ -53,9 +54,30 @@ function toSalaryPeriod(period: TemplatePaymentPeriod | undefined): SalaryPeriod
   return "weekly";
 }
 
-function formatPeriodLabel(start: string, end: string): string {
-  return `${start} – ${end}`;
+interface PreviewRow {
+  label: string;
+  value: (summary: SettlementPreview["summary"]) => number;
+  /** Se resta del pago: se pinta con «−». */
+  subtracts?: boolean;
+  /** Solo se muestra si alguna columna tiene importe. */
+  optional?: boolean;
 }
+
+/** Orden del cálculo: las filas visibles suman «Recibe», que siempre es del API. */
+const PREVIEW_ROWS: PreviewRow[] = [
+  { label: copy.tripsLabel, value: (s) => s.totalCommissions },
+  { label: copy.salaryLabel, value: (s) => s.totalBaseSalary },
+  { label: copy.allowancesLabel, value: (s) => s.totalFixedAllowances ?? 0 },
+  { label: copy.reimbursementsLabel, value: (s) => s.totalReimbursements, optional: true },
+  { label: copy.deductionsLabel, value: (s) => s.totalDeductions ?? 0, subtracts: true },
+  {
+    label: copy.advancesLabel,
+    value: (s) => s.suggestedAdvanceDeduction,
+    subtracts: true,
+    optional: true,
+  },
+  { label: copy.netLabel, value: (s) => s.netAmount },
+];
 
 function PreviewRows({
   current,
@@ -68,33 +90,18 @@ function PreviewRows({
   activeVersion: number | null;
   candidateVersion: number;
 }) {
-  const rows: { label: string; current: number | null; candidate: number }[] = [
-    {
-      label: copy.tripsLabel,
-      current: current?.summary.totalCommissions ?? null,
-      candidate: candidate.summary.totalCommissions,
-    },
-    {
-      label: copy.salaryLabel,
-      current: current?.summary.totalBaseSalary ?? null,
-      candidate: candidate.summary.totalBaseSalary,
-    },
-    {
-      label: copy.allowancesLabel,
-      current: current?.summary.totalFixedAllowances ?? null,
-      candidate: candidate.summary.totalFixedAllowances ?? 0,
-    },
-    {
-      label: copy.deductionsLabel,
-      current: current?.summary.totalDeductions ?? null,
-      candidate: candidate.summary.totalDeductions ?? 0,
-    },
-    {
-      label: copy.netLabel,
-      current: current?.summary.netAmount ?? null,
-      candidate: candidate.summary.netAmount,
-    },
-  ];
+  const rows = PREVIEW_ROWS.map(({ label, value, subtracts, optional }) => {
+    const amount = (preview: SettlementPreview) => {
+      const raw = value(preview.summary);
+      return subtracts && raw > 0 ? -raw : raw;
+    };
+    return {
+      label,
+      optional,
+      current: current ? amount(current) : null,
+      candidate: amount(candidate),
+    };
+  }).filter((row) => !row.optional || Boolean(row.current) || row.candidate !== 0);
 
   const delta =
     current != null ? candidate.summary.netAmount - current.summary.netAmount : null;
@@ -120,14 +127,10 @@ function PreviewRows({
             <tr key={row.label} className="border-b border-border/60">
               <td className="py-2">{row.label}</td>
               <td className="py-2 text-right font-mono tabular-nums text-muted-foreground">
-                {current == null
-                  ? "—"
-                  : row.current == null
-                    ? "—"
-                    : formatMxCurrency(row.current)}
+                {formatWeekAmount(row.current)}
               </td>
               <td className="py-2 text-right font-mono tabular-nums">
-                {formatMxCurrency(row.candidate)}
+                {formatWeekAmount(row.candidate)}
               </td>
             </tr>
           ))}
@@ -140,7 +143,7 @@ function PreviewRows({
       ) : delta != null && delta !== 0 ? (
         <p className="text-xs text-muted-foreground">
           {copy.deltaHint(
-            `${delta > 0 ? "+" : ""}${formatMxCurrency(delta)}`,
+            `${delta > 0 ? "+" : ""}${formatWeekAmount(delta)}`,
           )}
         </p>
       ) : null}
@@ -230,7 +233,7 @@ export function BuilderTryOperatorSheet({
               <div className="space-y-1.5">
                 <Label>{copy.periodLabel}</Label>
                 <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm">
-                  {formatPeriodLabel(period.periodStart, period.periodEnd)}
+                  {formatPeriodShort(period.periodStart, period.periodEnd)}
                 </div>
               </div>
             </div>
@@ -262,6 +265,10 @@ export function BuilderTryOperatorSheet({
               }
               candidateVersion={template.version}
             />
+          ) : null}
+
+          {operators.length > 0 ? (
+            <p className="text-xs text-muted-foreground">{copy.operatorsNote}</p>
           ) : null}
         </div>
 

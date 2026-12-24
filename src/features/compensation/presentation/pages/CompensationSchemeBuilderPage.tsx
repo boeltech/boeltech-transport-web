@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -31,6 +32,7 @@ import {
 import {
   useActivateCompensationTemplate,
   useCompensationTemplate,
+  useCorridorTariffs,
   useCreateCompensationTemplateVersion,
   useTemplateAssignments,
   useTemplateVersions,
@@ -53,12 +55,12 @@ import {
 } from "../utils/getTemplateDisplayStatus";
 import { CompensationTemplateDisplayStatusBadge } from "../config/compensationStatusConfig";
 import { buildFormulaTerms } from "../utils/buildFormulaTerms";
-import { diffTemplateVersions } from "../utils/diffTemplateVersions";
+import { diffTemplateVersions, EMPTY_TEMPLATE_DIFF } from "../utils/diffTemplateVersions";
+import { formatWholeOrCents } from "../utils/describeTemplateChanges";
+import { resolveCorridors } from "../utils/tariffCorridors";
+import { buildComparisonTrips, buildWeekComparison, weekDelta } from "../utils/weekComparison";
 import { getAssignmentDisplayStatus } from "../utils/getAssignmentDisplayStatus";
-import {
-  computeWeekTotalFormatted,
-  BuilderPaysHowInspector,
-} from "../components/BuilderPaysHowInspector";
+import { BuilderPaysHowInspector } from "../components/BuilderPaysHowInspector";
 import { BuilderIdentitySection } from "../components/BuilderIdentitySection";
 import { BuilderTripLadderSection } from "../components/BuilderTripLadderSection";
 import { BuilderFixedAllowancesSection } from "../components/BuilderFixedAllowancesSection";
@@ -84,6 +86,7 @@ export function CompensationSchemeBuilderPage() {
 
   const [activeSectionId, setActiveSectionId] = useState<BuilderSectionId>("trips");
   const [formulaResultActive, setFormulaResultActive] = useState(false);
+  const activateHintId = useId();
   const [activateOpen, setActivateOpen] = useState(false);
   const [tryOperatorOpen, setTryOperatorOpen] = useState(false);
   const [passSheet, setPassSheet] = useState<{
@@ -222,22 +225,11 @@ export function CompensationSchemeBuilderPage() {
     return list;
   }, [tryAssignmentsData?.data, activeVersion?.version]);
 
-  const weekTotalFormatted = useMemo(() => {
-    if (!template) return null;
-    return computeWeekTotalFormatted(
-      template,
-      (watchedValues ?? {}) as Partial<CompensationTemplateFormData>,
-    );
-  }, [template, watchedValues]);
-
   const draftSnapshot = useMemo(() => {
     if (!template) return null;
     return {
+      version: template.version,
       name: (watchedValues.name as string | undefined) ?? template.name,
-      description:
-        (watchedValues.description as string | null | undefined) ??
-        template.description ??
-        null,
       rules:
         (watchedValues.rules as CompensationTemplateFormData["rules"]) ??
         template.rules,
@@ -262,23 +254,73 @@ export function CompensationSchemeBuilderPage() {
     };
   }, [template, watchedValues]);
 
-  const versionDiff = useMemo(() => {
-    if (!draftSnapshot || !activeVersion || activeVersion.id === template?.id) {
-      return diffTemplateVersions(draftSnapshot ?? { rules: [], fixedAllowances: [], deductions: [], corridorIds: [], name: "" }, null);
-    }
-    return diffTemplateVersions(draftSnapshot, activeVersion, {
-      activeVersion: activeVersion.version,
-    });
-  }, [activeVersion, draftSnapshot, template?.id]);
+  /** Versión en uso contra la que se compara; null si es esta misma o no hay. */
+  const comparedVersion =
+    activeVersion && template && activeVersion.id !== template.id ? activeVersion : null;
+
+  // Mismos parámetros que el paso 1 de «Por cada viaje»: comparten caché. Aquí
+  // está el nombre y el importe de una ruta agregada que aún no se guarda.
+  const { data: corridorCatalog } = useCorridorTariffs({ isActive: true, pageSize: 100 });
+  const draftCorridorIds = draftSnapshot?.corridorIds;
+  const draftCorridors = useMemo(
+    () =>
+      resolveCorridors(
+        draftCorridorIds,
+        corridorCatalog?.data,
+        template?.corridors,
+        comparedVersion?.corridors,
+      ),
+    [comparedVersion, corridorCatalog?.data, draftCorridorIds, template?.corridors],
+  );
+  const comparedCorridors = useMemo(
+    () =>
+      comparedVersion
+        ? resolveCorridors(
+            comparedVersion.corridorIds,
+            corridorCatalog?.data,
+            template?.corridors,
+            comparedVersion.corridors,
+          )
+        : null,
+    [comparedVersion, corridorCatalog?.data, template?.corridors],
+  );
+
+  // Fuente única de la semana de ejemplo: inspector, total de la fórmula y diferencia.
+  const weekTrips = useMemo(
+    () => buildComparisonTrips(draftCorridors.corridors, comparedCorridors?.corridors ?? null),
+    [comparedCorridors, draftCorridors],
+  );
+
+  const versionDiff = useMemo(
+    () =>
+      draftSnapshot && comparedVersion && comparedCorridors
+        ? diffTemplateVersions(
+            { template: draftSnapshot, corridors: draftCorridors },
+            { template: comparedVersion, corridors: comparedCorridors },
+            { activeVersion: comparedVersion.version },
+          )
+        : EMPTY_TEMPLATE_DIFF,
+    [comparedCorridors, comparedVersion, draftCorridors, draftSnapshot],
+  );
 
   const formulaTerms = useMemo(() => {
-    if (!template || !draftSnapshot) return [];
+    if (!draftSnapshot) return [];
+    const week = buildWeekComparison(draftSnapshot, comparedVersion, weekTrips);
+    const delta = weekDelta(week);
+    const deltaLabel =
+      week.active && delta !== 0
+        ? copy.formulaDelta(
+            `${delta > 0 ? "+" : "−"}${formatWholeOrCents(Math.abs(delta))}`,
+            week.active.version,
+          )
+        : undefined;
     return buildFormulaTerms(
       draftSnapshot,
-      weekTotalFormatted,
+      week.draft.formattedTotal,
       versionDiff.sectionChangeCount,
+      deltaLabel,
     ).terms;
-  }, [template, draftSnapshot, weekTotalFormatted, versionDiff.sectionChangeCount]);
+  }, [comparedVersion, draftSnapshot, versionDiff.sectionChangeCount, weekTrips]);
 
   const sections: BuilderSection[] = useMemo(() => {
     if (!template || !draftSnapshot) return [];
@@ -471,48 +513,69 @@ export function CompensationSchemeBuilderPage() {
     template?.status,
   ]);
 
+  // Una sola razón a la vez. Sin permiso no hay botón «Activar», así que va primero.
+  const canBeActivated =
+    !locked && (template?.status === "draft" || template?.status === "inactive");
+  let activateHint: string | null = null;
+  if (template && canBeActivated) {
+    if (!canActivateRole) activateHint = copy.activateNeedsRole(template.version);
+    else if (isDirty) activateHint = copy.activateWaitsForSave;
+    else if (!isComplete) activateHint = copy.reviewNotActivatable;
+  }
+
   const headerActions = !locked ? (
-    <div className="flex flex-wrap gap-2">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={handleDiscardClick}
-        disabled={isSaving}
-      >
-        {copy.discard}
-      </Button>
-      <Button
-        type="button"
-        variant={
-          canActivateRole &&
-          (template?.status === "draft" || template?.status === "inactive") &&
-          !isDirty &&
-          isComplete
-            ? "outline"
-            : "default"
-        }
-        size="sm"
-        onClick={() => void onSubmit()}
-        disabled={isSaving || !canUpdate}
-        isLoading={isSaving}
-      >
-        {copy.save}
-      </Button>
-      {canUpdate &&
-      canActivateRole &&
-      (template?.status === "draft" || template?.status === "inactive") ? (
+    <div className="flex flex-col gap-1.5 sm:items-end">
+      <div className="flex flex-wrap gap-2">
         <Button
           type="button"
+          variant="ghost"
           size="sm"
-          variant={!isDirty && isComplete ? "default" : "outline"}
-          onClick={() => setActivateOpen(true)}
-          disabled={isDirty || !isComplete || activateMutation.isPending}
-          isLoading={activateMutation.isPending}
-          title={copy.activateDisabledReason}
+          onClick={handleDiscardClick}
+          disabled={isSaving}
         >
-          {copy.activate}
+          {copy.discard}
         </Button>
+        <Button
+          type="button"
+          variant={
+            canActivateRole &&
+            (template?.status === "draft" || template?.status === "inactive") &&
+            !isDirty &&
+            isComplete
+              ? "outline"
+              : "default"
+          }
+          size="sm"
+          onClick={() => void onSubmit()}
+          disabled={isSaving || !canUpdate}
+          isLoading={isSaving}
+        >
+          {copy.save}
+        </Button>
+        {canUpdate &&
+        canActivateRole &&
+        (template?.status === "draft" || template?.status === "inactive") ? (
+          <Button
+            type="button"
+            size="sm"
+            variant={!isDirty && isComplete ? "default" : "outline"}
+            onClick={() => setActivateOpen(true)}
+            disabled={isDirty || !isComplete || activateMutation.isPending}
+            isLoading={activateMutation.isPending}
+            aria-describedby={activateHint ? activateHintId : undefined}
+          >
+            {copy.activate}
+          </Button>
+        ) : null}
+      </div>
+      {activateHint ? (
+        <p
+          id={activateHintId}
+          className="max-w-xs text-xs text-muted-foreground sm:text-right"
+          data-testid="builder-activate-hint"
+        >
+          {activateHint}
+        </p>
       ) : null}
     </div>
   ) : null;
@@ -537,7 +600,7 @@ export function CompensationSchemeBuilderPage() {
     );
   }
 
-  if (isError || !template || !id) {
+  if (isError || !template || !draftSnapshot || !id) {
     return (
       <NotFoundState
         icon={<FileStack />}
@@ -787,15 +850,14 @@ export function CompensationSchemeBuilderPage() {
           }}
           renderInspector={() => (
             <BuilderPaysHowInspector
-              control={form.control}
               template={template}
-              canTryOperator
-              onTryOperator={() => setTryOperatorOpen(true)}
-              weekTotalFormatted={weekTotalFormatted}
-              activeVersionTemplate={
-                activeVersion && activeVersion.id !== template.id ? activeVersion : null
-              }
+              draft={draftSnapshot}
+              weekTrips={weekTrips}
+              activeVersionTemplate={comparedVersion}
               versionDiff={versionDiff}
+              canTryOperator={!isDirty && !isSaving}
+              tryOperatorHint={isDirty || isSaving ? copy.weekTrySaveFirst : null}
+              onTryOperator={() => setTryOperatorOpen(true)}
             />
           )}
           footerActions={footerActions.length > 0 && locked ? footerActions : []}

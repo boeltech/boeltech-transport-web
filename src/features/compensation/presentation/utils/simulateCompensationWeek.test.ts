@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildSampleWeekTrips,
-  DEFAULT_SAMPLE_WEEK_TRIPS,
+  GENERIC_SAMPLE_WEEK_TRIPS,
   simulateCompensation,
   simulateCompensationWeek,
   type SampleWeekTrip,
@@ -31,39 +30,6 @@ const corridorTrip: SampleWeekTrip = {
   corridorName: "GDL → León",
 };
 
-describe("buildSampleWeekTrips", () => {
-  it("no inventa CDMX→Monterrey cuando la tarifa no tiene rutas fijas", () => {
-    const trips = buildSampleWeekTrips([]);
-    expect(trips.every((trip) => trip.corridorFixedAmount == null)).toBe(true);
-    expect(
-      trips.some((trip) => /CDMX|Monterrey/i.test(trip.label)),
-    ).toBe(false);
-    expect(trips).toEqual(DEFAULT_SAMPLE_WEEK_TRIPS);
-  });
-
-  it("usa una ruta real y su monto cuando la tarifa tiene corredores", () => {
-    const trips = buildSampleWeekTrips([
-      {
-        id: "c-1",
-        name: "GDL → León",
-        fixedAmount: 2_800,
-        isActive: true,
-      },
-      {
-        id: "c-2",
-        name: "Otra",
-        fixedAmount: 1_000,
-        isActive: false,
-      },
-    ]);
-
-    expect(trips[0]?.label).toBe("GDL → León");
-    expect(trips[0]?.corridorFixedAmount).toBe(2_800);
-    expect(trips[0]?.corridorName).toBe("GDL → León");
-    expect(trips.slice(1)).toEqual(DEFAULT_SAMPLE_WEEK_TRIPS);
-  });
-});
-
 describe("simulateCompensationWeek", () => {
   it("suma viajes vía simulateCompensation + fijos − descuentos una vez", () => {
     const week = simulateCompensationWeek(
@@ -77,7 +43,7 @@ describe("simulateCompensationWeek", () => {
           isMandatory: true,
         },
       ],
-      DEFAULT_SAMPLE_WEEK_TRIPS,
+      GENERIC_SAMPLE_WEEK_TRIPS,
       [
         {
           deductionType: "savings_fund",

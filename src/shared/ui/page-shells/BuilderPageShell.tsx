@@ -22,6 +22,7 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, PanelRight, PanelRightClose } from "lucide-react";
+import { badgeVariants } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import {
   Sheet,
@@ -73,6 +74,8 @@ export interface BuilderFormulaTerm {
   isResult?: boolean;
   /** TEC-B F6 · p. ej. «1 cambio» al diff contra la versión en uso. */
   changeLabel?: string;
+  /** Diferencia bajo el resumen, p. ej. «+$184 contra la v2». */
+  deltaLabel?: string;
 }
 
 export type BuilderNavVariant = "rail" | "formula";
@@ -156,6 +159,13 @@ function FormulaStatusDot({ status }: { status: BuilderSectionStatus }) {
   );
 }
 
+/** `<span>` porque va dentro de un `<button>` (`Badge` es un `<div>`). */
+function FormulaChip({ children }: { children: string }) {
+  return (
+    <span className={cn(badgeVariants({ variant: "info", tone: "soft" }))}>{children}</span>
+  );
+}
+
 function FormulaNav({
   terms,
   operators,
@@ -214,7 +224,13 @@ function FormulaNav({
                 onSelect(term.id);
               }}
               aria-current={isActive ? "true" : undefined}
-              aria-label={`${term.label}: ${term.value} (${statusLabels[term.status]})`}
+              aria-label={[
+                `${term.label}: ${term.value} (${statusLabels[term.status]})`,
+                term.changeLabel,
+                term.deltaLabel,
+              ]
+                .filter(Boolean)
+                .join(", ")}
               className={cn(
                 "flex flex-col gap-1 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors",
                 "hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -225,16 +241,12 @@ function FormulaNav({
             >
               <span
                 className={cn(
-                  "flex items-center gap-1.5 text-xs font-semibold text-muted-foreground",
+                  "flex flex-wrap items-center gap-1.5 text-xs font-semibold text-muted-foreground",
                   isActive && "text-primary",
                 )}
               >
                 {term.label}
-                {term.changeLabel ? (
-                  <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning-foreground">
-                    {term.changeLabel}
-                  </span>
-                ) : null}
+                {term.changeLabel ? <FormulaChip>{term.changeLabel}</FormulaChip> : null}
               </span>
               <span
                 className={cn(
@@ -249,6 +261,11 @@ function FormulaNav({
                 {!term.isResult ? <FormulaStatusDot status={term.status} /> : null}
                 {term.summary}
               </span>
+              {term.deltaLabel ? (
+                <span className="flex">
+                  <FormulaChip>{term.deltaLabel}</FormulaChip>
+                </span>
+              ) : null}
             </button>
           </div>
         );
