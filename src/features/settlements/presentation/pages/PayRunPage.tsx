@@ -36,18 +36,21 @@ import {
   payRunPath,
   settlementCreatePath,
 } from "../../application/settlementsRoutes";
-import type { DriverAdvance } from "../../domain/entities";
 import type { PayRunAcknowledgement, PayRunOperator } from "../../domain/payRun";
 import {
   payRunAdvancesToApply,
-  resolvePayRunAdvanceSelections,
+  type PayRunAdvanceDeduction,
+  type PayRunAdvancesSource,
 } from "../../domain/payRunAdvances";
 import {
-  ackCodesToConfirm,
   acknowledgementsFor,
   buildAcknowledgement,
   buildPayRunView,
+  linesToCreate,
+  payRunCutTotals,
   payRunStages,
+  pendingAckCodes,
+  type PayRunOperatorView,
 } from "../../domain/payRunGroups";
 import {
   PayRunCutSummary,
@@ -67,6 +70,7 @@ import {
   isPayRunPeriod,
   payRunTitle,
 } from "../utils/payRunFormat";
+import { advancePeriodLabel } from "../utils/payRunReasons";
 import {
   resolvePayRunPrimaryAction,
   type PayRunPrimaryAction,
@@ -77,7 +81,7 @@ const copy = payRunCopy;
 
 /**
  * Armar corte desde la corrida por ritmo: Revisa / Entran / Quedan fuera.
- * C5 aplica anticipos sugeridos al crear y conserva el panel contextual.
+ * El anticipo que se muestra, se resta y se envía sale de la misma vista (QA-16 / QA-12).
  */
 export default function PayRunPage() {
   const { salaryPeriod } = useParams<{ salaryPeriod: string }>();
@@ -91,7 +95,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   const payDate = searchParams.get("pay_date") ?? undefined;
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
-  const runQuery = usePayRun(salaryPeriod, payDate);
+  const runQuery = usePayRun(salaryPeriod, payDate, { refreshOnOpen: true });
   const settingsQuery = useSettlementSettings();
   const write = usePayRunWrite();
   const approve = useBatchApproveSettlements();
@@ -102,8 +106,9 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   const [cutFilter, setCutFilter] = useState<PayRunCutFilter>("all");
   const [reviewAndPayOpen, setReviewAndPayOpen] = useState(false);
   const [reviewAndPayError, setReviewAndPayError] = useState<string | null>(null);
+  /** Copia fija al abrir «Repartir»: un refresco no debe borrar lo escrito. */
   const [repartirAdvance, setRepartirAdvance] =
-    useState<DriverAdvance | null>(null);
+    useState<PayRunAdvanceDeduction | null>(null);
   const [assignTariffOperator, setAssignTariffOperator] =
     useState<PayRunOperator | null>(null);
   const canConfigure = hasPermission("settlements", "update");
@@ -113,39 +118,45 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   const idempotencyKey = useRef<string>(crypto.randomUUID());
 
   const run = runQuery.data;
-  const view = useMemo(() => (run ? buildPayRunView(run, acknowledged) : null), [run, acknowledged]);
-  const hasSuggestedAdvances =
-    view?.groups.ready.some(
-      (operator) => operator.suggestedAdvanceDeduction > 0,
-    ) ?? false;
+  const hasSuggestedAdvances = run
+    ? [...run.groups.attention, ...run.groups.ready].some(
+        (operator) => operator.suggestedAdvanceDeduction > 0,
+      )
+    : false;
   const advancesQuery = usePayRunOpenAdvances(hasSuggestedAdvances);
-  const advanceSelections = useMemo(
-    () =>
-      resolvePayRunAdvanceSelections(
-        view?.groups.ready ?? [],
-        advancesQuery.data ?? [],
-      ),
-    [advancesQuery.data, view?.groups.ready],
+  // Un refresco con error cuenta como error aunque queden datos anteriores.
+  const advancesSource = useMemo<PayRunAdvancesSource>(() => {
+    if (advancesQuery.isError) {
+      return { status: advancesQuery.isFetching ? "loading" : "error" };
+    }
+    return advancesQuery.data
+      ? { status: "ready", advances: advancesQuery.data }
+      : { status: "loading" };
+  }, [advancesQuery.data, advancesQuery.isError, advancesQuery.isFetching]);
+  const view = useMemo(
+    () => (run ? buildPayRunView(run, acknowledged, advancesSource) : null),
+    [run, acknowledged, advancesSource],
   );
-  const advanceSelectionByEmployee = useMemo(
-    () =>
-      new Map(
-        advanceSelections.map((selection) => [
-          selection.employeeId,
-          selection,
-        ]),
-      ),
-    [advanceSelections],
-  );
+  /** Con anticipos de por medio no se envía mientras algo se carga o se actualiza. */
+  const sendBlocked =
+    hasSuggestedAdvances &&
+    (runQuery.isFetching ||
+      advancesQuery.isFetching ||
+      advancesSource.status === "loading");
+  // La capacidad del anticipo viene de la corrida: se piden juntas.
+  const refreshCut = () => {
+    void runQuery.refetch();
+    if (hasSuggestedAdvances) void advancesQuery.refetch();
+  };
 
-  const openOperator = useMemo<PayRunOperator | null>(() => {
-    if (!run || !openEmployeeId) return null;
+  const openOperator = useMemo<PayRunOperatorView | null>(() => {
+    if (!view || !openEmployeeId) return null;
     return (
-      [...run.groups.attention, ...run.groups.ready, ...run.groups.excluded].find(
+      [...view.groups.attention, ...view.groups.ready, ...view.groups.excluded].find(
         (operator) => operator.employeeId === openEmployeeId,
       ) ?? null
     );
-  }, [run, openEmployeeId]);
+  }, [view, openEmployeeId]);
 
   // P1-4 (V4): el paso sale de lo que hay en «Listos», no solo del estado de la corrida.
   const stages = useMemo(() => (view ? payRunStages(view.groups.ready) : null), [view]);
@@ -162,14 +173,6 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     [stages],
   );
   const toWrite = useMemo(() => stages?.toWrite ?? [], [stages]);
-  const advancesToApply = useMemo(() => {
-    const employeeIds = new Set(toWrite);
-    return payRunAdvancesToApply(
-      advanceSelections.filter((selection) =>
-        employeeIds.has(selection.employeeId),
-      ),
-    );
-  }, [advanceSelections, toWrite]);
   const primary = run && stageCounts ? resolvePayRunPrimaryAction({ actions: run.actions, stages: stageCounts }) : null;
   const registerTotal = useMemo(
     () => Math.round((stages?.toRegister ?? []).reduce((sum, operator) => sum + operator.total, 0) * 100) / 100,
@@ -181,40 +184,35 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       employeeIds.has(operator.employeeId),
     );
   }, [toWrite, view?.groups.ready]);
-  const toWritePaymentCount = useMemo(
-    () =>
-      toWriteOperators.reduce(
-        (total, operator) =>
-          total +
-          operator.lines.filter((line) => line.settlementId === null).length,
-        0,
-      ),
+  const paymentsToCreate = useMemo(
+    () => toWriteOperators.flatMap(linesToCreate),
     [toWriteOperators],
   );
+  const toWritePaymentCount = paymentsToCreate.length;
   const toWriteTotal = useMemo(
     () =>
       Math.round(
-        toWriteOperators.reduce(
-          (total, operator) =>
-            total +
-            operator.lines.reduce(
-              (lineTotal, line) =>
-                lineTotal +
-                (line.settlementId === null ? (line.estimatedNet ?? 0) : 0),
-              0,
-            ),
+        paymentsToCreate.reduce(
+          (total, line) => total + (line.estimatedNet ?? 0),
           0,
         ) * 100,
       ) / 100,
+    [paymentsToCreate],
+  );
+  const toWriteAdvances = useMemo(
+    () => payRunCutTotals(toWriteOperators),
     [toWriteOperators],
   );
 
-  const handleAcknowledge = useCallback((operator: PayRunOperator) => {
-    const codes = ackCodesToConfirm(operator);
-    if (!codes) return;
+  const handleAcknowledge = useCallback((operator: PayRunOperatorView) => {
+    const codes = pendingAckCodes(operator);
+    if (codes.length === 0) return;
     setAcknowledged((prev) => {
       const next = new Map(prev);
-      next.set(operator.employeeId, buildAcknowledgement(operator.employeeId, codes));
+      next.set(operator.employeeId, {
+        ...prev.get(operator.employeeId),
+        ...buildAcknowledgement(operator.employeeId, codes),
+      });
       return next;
     });
   }, []);
@@ -224,7 +222,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     submitForApproval: boolean,
     keepErrorInDialog = false,
   ) => {
-    if (!run || !view || !stages || toWrite.length === 0) return false;
+    if (!run || !view || !stages || toWrite.length === 0 || sendBlocked) return false;
     try {
       const result = await write.mutateAsync({
         mode,
@@ -238,7 +236,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             view.groups.ready,
             acknowledged,
           ),
-          advancesToApply,
+          advancesToApply: payRunAdvancesToApply(view.groups.ready),
         },
       });
       idempotencyKey.current = crypto.randomUUID();
@@ -274,9 +272,9 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     }
   }, [
     acknowledged,
-    advancesToApply,
     run,
     salaryPeriod,
+    sendBlocked,
     stages,
     toWrite,
     toast,
@@ -349,16 +347,13 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           icon={<AlertTriangle aria-hidden className="h-6 w-6" />}
           title={copy.run.error}
           description={getErrorMessage(runQuery.error)}
-          cta={{ label: copy.run.retry, onClick: () => void runQuery.refetch(), variant: "outline" }}
+          cta={{ label: copy.run.retry, onClick: refreshCut, variant: "outline" }}
         />
       </DetailPageShell>
     );
   }
 
-  const busy =
-    write.isPending ||
-    approve.isPending ||
-    (hasSuggestedAdvances && advancesQuery.isLoading);
+  const busy = write.isPending || approve.isPending;
   const primaryLabel =
     primary && view && stages
       ? primaryText(primary, {
@@ -371,14 +366,16 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     primary && primary.kind !== "none" && primaryLabel ? (
       <PrimaryButton
         label={busy ? copy.primary.working : primaryLabel}
-        disabled={!primary.enabled || busy}
+        disabled={
+          !primary.enabled ||
+          busy ||
+          (sendBlocked &&
+            (primary.kind === "submit" || primary.kind === "review_and_pay"))
+        }
         disabledReason={primary.disabledReason}
         onClick={runPrimary}
       />
     ) : null;
-  const openAdvanceSelection = openOperator
-    ? advanceSelectionByEmployee.get(openOperator.employeeId)
-    : undefined;
 
   return (
     <TooltipProvider>
@@ -402,7 +399,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={busy}
+                  disabled={busy || sendBlocked}
                   onClick={() => void saveDrafts()}
                 >
                   {copy.primary.saveDrafts}
@@ -521,15 +518,14 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
                 }
                 onAcknowledge={handleAcknowledge}
                 onChangeAmount={(operator) => {
-                  const selection = advanceSelectionByEmployee.get(
-                    operator.employeeId,
-                  );
-                  if (selection && !selection.canApply) {
-                    setRepartirAdvance(selection.advance);
+                  if (operator.advance.kind === "exceeds" && canConfigure) {
+                    setRepartirAdvance(operator.advance);
                     return;
                   }
                   setOpenEmployeeId(operator.employeeId);
                 }}
+                onRetryAdvances={refreshCut}
+                canSplitAdvance={canConfigure}
                 onAssignTariff={setAssignTariffOperator}
               />
             )}
@@ -556,6 +552,21 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             </DialogHeader>
             <ul className="list-disc space-y-1.5 pl-5 text-sm">
               <li>{copy.reviewAndPayDialog.creates(toWritePaymentCount)}</li>
+              {toWriteAdvances.deductions > 0 ? (
+                <li>
+                  {copy.reviewAndPayDialog.deducts(
+                    formatMxCurrency(toWriteAdvances.deductions),
+                    toWriteAdvances.deductedOperators,
+                  )}
+                </li>
+              ) : null}
+              {toWriteAdvances.zeroPayments > 0 ? (
+                <li>
+                  {copy.reviewAndPayDialog.zeroPayments(
+                    toWriteAdvances.zeroPayments,
+                  )}
+                </li>
+              ) : null}
               <li>{copy.reviewAndPayDialog.authorized}</li>
               <li>{copy.reviewAndPayDialog.later}</li>
             </ul>
@@ -579,7 +590,9 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
               </Button>
               <Button
                 type="button"
-                disabled={write.isPending}
+                disabled={
+                  write.isPending || sendBlocked || toWrite.length === 0
+                }
                 onClick={() => void confirmReviewAndPay()}
               >
                 {write.isPending
@@ -618,23 +631,15 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           operator={openOperator}
           salaryPeriod={salaryPeriod}
           acknowledged={openOperator ? acknowledged.has(openOperator.employeeId) : false}
-          advanceSelection={
-            openAdvanceSelection
-              ? {
-                  advance: openAdvanceSelection.advance,
-                  needsPlan: !openAdvanceSelection.canApply,
-                }
-              : null
-          }
+          canSplitAdvance={canConfigure}
+          onRetryAdvances={refreshCut}
           onOpenChange={(open) => {
             if (!open) setOpenEmployeeId(null);
           }}
           onAcknowledge={(operator) => {
             handleAcknowledge(operator);
           }}
-          onResolved={() => {
-            void runQuery.refetch();
-          }}
+          onResolved={refreshCut}
           onRepartirAdvance={(advance) => {
             setOpenEmployeeId(null);
             setRepartirAdvance(advance);
@@ -652,12 +657,16 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           onCancel={() => setAssignTariffOperator(null)}
           onDone={() => {
             setAssignTariffOperator(null);
-            void runQuery.refetch();
+            refreshCut();
           }}
         />
       ) : null}
       <AdvancePeriodDeductionSheet
-        advance={repartirAdvance}
+        advance={repartirAdvance?.advance ?? null}
+        periodCapacity={repartirAdvance?.capacity}
+        paymentPeriodLabel={
+          repartirAdvance ? advancePeriodLabel(repartirAdvance) : undefined
+        }
         open={Boolean(repartirAdvance)}
         onOpenChange={(open) => {
           if (!open) setRepartirAdvance(null);

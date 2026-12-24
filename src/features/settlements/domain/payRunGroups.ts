@@ -15,6 +15,34 @@ import {
   type PayRunPaymentMethod,
   type PayRunWarningCode,
 } from "./payRun";
+import {
+  decidePayRunAdvance,
+  hasLineWarning,
+  pickAdvanceTargetLine,
+  roundCents,
+  type PayRunAdvanceDecision,
+  type PayRunAdvancesSource,
+} from "./payRunAdvances";
+
+/** Avisos que detienen la fila en el API (`BLOCKING_CODES` de `settlementCutEffects.ts`). */
+const BLOCKING_CODES: ReadonlySet<PayRunWarningCode> = new Set<PayRunWarningCode>([
+  "period_partial_overlap",
+  "trip_in_active_settlement",
+  "missing_ack_no_rule",
+  "missing_ack_zero_km",
+  "missing_ack_zero_freight",
+  "deductions_exceed_capacity",
+  "reimbursement_payee_required",
+]);
+
+/**
+ * Operador tal como se muestra y se envía: montos ya con el anticipo descontado,
+ * su decisión y lo que todavía falta resolver.
+ */
+export interface PayRunOperatorView extends PayRunOperator {
+  readonly advance: PayRunAdvanceDecision;
+  readonly pendingReasons: readonly PayRunWarningCode[];
+}
 
 /** Motivos que impiden pagar al operador (líneas que bloquean y su motivo propio). */
 /**
@@ -53,8 +81,72 @@ export function buildAcknowledgement(
   return ack;
 }
 
+/**
+ * Lo que impide pagar al operador, en todas sus líneas y no solo el aviso principal.
+ * Cada confirmación cubre solo su propio código. `deductions_exceed_capacity` no cuenta:
+ * lo sustituye la decisión del anticipo. Los que no son viajes van primero.
+ */
+function pendingReasonsOf(
+  operator: PayRunOperator,
+  ack: PayRunAcknowledgement | undefined,
+): PayRunWarningCode[] {
+  const codes = new Set<PayRunWarningCode>();
+  if (hasLineWarning(operator, "no_payable_template")) codes.add("no_payable_template");
+  for (const line of operator.lines) {
+    if (line.effect === "excluded") continue;
+    if (line.effect === "blocking" && line.primaryReason) codes.add(line.primaryReason);
+    for (const { code } of line.warnings) if (BLOCKING_CODES.has(code)) codes.add(code);
+  }
+  codes.delete("deductions_exceed_capacity");
+  const pending = [...codes].filter(
+    (code) => !(isPayRunAckCode(code) && ack?.[PAY_RUN_ACK_CODES[code]]),
+  );
+  return [
+    ...pending.filter((code) => !isPayRunAckCode(code)),
+    ...pending.filter(isPayRunAckCode),
+  ];
+}
+
+/** Confirmaciones de viajes que faltan; se mandan juntas con «Confirmar viajes». */
+export function pendingAckCodes(operator: PayRunOperatorView): PayRunAckCode[] {
+  return operator.pendingReasons.filter(isPayRunAckCode);
+}
+
+/** Sin monto: un pago que sí entra no se pudo calcular, o le falta tarifa. */
+export function isUncalculated(operator: PayRunOperatorView): boolean {
+  const noTariff = operator.pendingReasons.includes("no_payable_template");
+  return operator.lines.some(
+    (line) => line.estimatedNet === null && (noTariff || line.effect !== "excluded"),
+  );
+}
+
+/** Descuenta una sola vez, en el pago destino. Si no cabe, ese pago cuenta $0.00. */
+function toOperatorView(
+  operator: PayRunOperator,
+  ack: PayRunAcknowledgement | undefined,
+  source: PayRunAdvancesSource,
+): PayRunOperatorView {
+  const advance = decidePayRunAdvance(operator, source);
+  const pendingReasons = pendingReasonsOf(operator, ack);
+  if (advance.kind !== "fits" && advance.kind !== "exceeds") {
+    return { ...operator, advance, pendingReasons };
+  }
+  const target = pickAdvanceTargetLine(operator.lines);
+  const net =
+    advance.kind === "fits" ? roundCents(advance.capacity - advance.amount) : 0;
+  return {
+    ...operator,
+    advance,
+    pendingReasons,
+    lines: operator.lines.map((line) =>
+      line === target ? { ...line, estimatedNet: net } : line,
+    ),
+    estimatedNet: roundCents(operator.estimatedNet - (advance.capacity - net)),
+  };
+}
+
 export interface PayRunView {
-  readonly groups: Readonly<Record<PayRunGroup, readonly PayRunOperator[]>>;
+  readonly groups: Readonly<Record<PayRunGroup, readonly PayRunOperatorView[]>>;
   /** Total de «Listos» (incluye los confirmados en esta sesión). */
   readonly readyTotal: number;
   readonly readyByMethod: Readonly<Record<"bank_transfer" | "cash", number>>;
@@ -63,35 +155,94 @@ export interface PayRunView {
 }
 
 /**
- * Agrupa la corrida con las confirmaciones hechas en el panel: el operador cuyo
- * único bloqueo eran viajes por confirmar pasa a «Listos».
+ * Agrupa la corrida: entra quien no tiene nada pendiente y cuyo anticipo cabe (o no
+ * tiene). Se evalúa a todos, también a los que el API da por listos. Parte siempre del
+ * detalle original, así que el anticipo se resta una sola vez.
  */
 export function buildPayRunView(
   detail: PayRunDetail,
   acknowledged: ReadonlyMap<string, PayRunAcknowledgement>,
+  source: PayRunAdvancesSource,
 ): PayRunView {
-  const attention: PayRunOperator[] = [];
-  const ready: PayRunOperator[] = [...detail.groups.ready];
-  for (const operator of detail.groups.attention) {
-    if (acknowledged.has(operator.employeeId) && ackCodesToConfirm(operator)) {
-      ready.push({ ...operator, group: "ready" });
-    } else {
-      attention.push(operator);
-    }
-  }
-  const readyByMethod = { bank_transfer: 0, cash: 0 };
-  for (const operator of ready) readyByMethod[operator.paymentMethod] += operator.estimatedNet;
+  const toView = (operator: PayRunOperator) =>
+    toOperatorView(operator, acknowledged.get(operator.employeeId), source);
+  const isReady = ({ advance, group, pendingReasons }: PayRunOperatorView) =>
+    advance.kind === "loading"
+      ? group === "ready"
+      : pendingReasons.length === 0 && (advance.kind === "none" || advance.kind === "fits");
+
+  const fromReady = detail.groups.ready.map(toView);
+  const fromAttention = detail.groups.attention.map(toView);
+  const ready = [...fromReady, ...fromAttention]
+    .filter(isReady)
+    .map((operator) => ({ ...operator, group: "ready" as const }));
+  const attention = [...fromAttention, ...fromReady]
+    .filter((operator) => !isReady(operator))
+    .map((operator) => ({ ...operator, group: "attention" as const }));
+
+  const readyTotals = payRunNetByMethod(ready);
   return {
-    groups: { attention, ready, excluded: detail.groups.excluded },
-    readyTotal: roundCents(readyByMethod.bank_transfer + readyByMethod.cash),
+    groups: { attention, ready, excluded: detail.groups.excluded.map(toView) },
+    readyTotal: readyTotals.total,
     readyByMethod: {
-      bank_transfer: roundCents(readyByMethod.bank_transfer),
-      cash: roundCents(readyByMethod.cash),
+      bank_transfer: readyTotals.bank_transfer,
+      cash: readyTotals.cash,
     },
     uncalculatedCount: attention.filter((operator) =>
       operator.lines.some((line) => line.estimatedNet === null),
     ).length,
   };
+}
+
+function payRunNetByMethod(operators: readonly PayRunOperator[]) {
+  const totals = { bank_transfer: 0, cash: 0 };
+  for (const operator of operators) totals[operator.paymentMethod] += operator.estimatedNet;
+  return {
+    bank_transfer: roundCents(totals.bank_transfer),
+    cash: roundCents(totals.cash),
+    total: roundCents(totals.bank_transfer + totals.cash),
+  };
+}
+
+export interface PayRunCutTotals {
+  /** «A pagar» de las filas; sin los que tienen el anticipo sin cargar. */
+  readonly toPay: Readonly<Record<"bank_transfer" | "cash" | "total", number>>;
+  /** Solo descuentos ya decididos, los que caben. */
+  readonly deductions: number;
+  readonly deductedOperators: number;
+  readonly zeroPayments: number;
+  readonly toSplitCount: number;
+  readonly unavailableCount: number;
+  readonly calculating: boolean;
+}
+
+/** Sumas del resumen y del diálogo, a partir de las mismas filas que se muestran. */
+export function payRunCutTotals(
+  operators: readonly PayRunOperatorView[],
+): PayRunCutTotals {
+  const count = (kind: PayRunAdvanceDecision["kind"]) =>
+    operators.filter((operator) => operator.advance.kind === kind).length;
+  const deducted = operators.flatMap(({ advance }) =>
+    advance.kind === "fits" ? [advance] : [],
+  );
+  return {
+    toPay: payRunNetByMethod(
+      operators.filter((operator) => operator.advance.kind !== "unavailable"),
+    ),
+    deductions: roundCents(deducted.reduce((sum, advance) => sum + advance.amount, 0)),
+    deductedOperators: deducted.length,
+    zeroPayments: deducted.filter((advance) => advance.leavesZero).length,
+    toSplitCount: count("exceeds"),
+    unavailableCount: count("unavailable"),
+    calculating: count("loading") > 0,
+  };
+}
+
+/** Pagos que se crean al enviar: sin folio y no excluidos por el corte. */
+export function linesToCreate(operator: PayRunOperator): PayRunLine[] {
+  return operator.lines.filter(
+    (line) => line.settlementId === null && line.effect !== "excluded",
+  );
 }
 
 /** Confirmaciones que se mandan con «Revisar y pagar» / «Enviar a autorizar». */
@@ -104,10 +255,10 @@ export function acknowledgementsFor(
     .filter((ack): ack is PayRunAcknowledgement => ack !== undefined);
 }
 
-/** Operadores de «Listos» que aún no tienen liquidación en alguna línea. */
+/** Operadores de «Listos» a los que les falta crear algún pago. */
 export function operatorsToWrite(ready: readonly PayRunOperator[]): string[] {
   return ready
-    .filter((operator) => operator.lines.some((line) => line.settlementId === null))
+    .filter((operator) => linesToCreate(operator).length > 0)
     .map((operator) => operator.employeeId);
 }
 
@@ -169,8 +320,4 @@ export function payRunStages(ready: readonly PayRunOperator[]): PayRunStages {
     }
   }
   return { toWrite: operatorsToWrite(ready), toApprove, toRegister, paidCount };
-}
-
-function roundCents(value: number): number {
-  return Math.round(value * 100) / 100;
 }

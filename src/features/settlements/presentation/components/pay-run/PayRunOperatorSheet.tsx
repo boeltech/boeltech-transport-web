@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
@@ -12,9 +12,16 @@ import {
 } from "@shared/ui/sheet";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useTemplateAssignments } from "@features/compensation/application/hooks";
-import type { DriverAdvance } from "../../../domain/entities";
-import type { PayRunOperator, PayRunPeriod } from "../../../domain/payRun";
-import { ackCodesToConfirm, blockingReasons } from "../../../domain/payRunGroups";
+import type { PayRunPeriod } from "../../../domain/payRun";
+import {
+  pickAdvanceTargetLine,
+  type PayRunAdvanceDeduction,
+} from "../../../domain/payRunAdvances";
+import {
+  isUncalculated,
+  pendingAckCodes,
+  type PayRunOperatorView,
+} from "../../../domain/payRunGroups";
 import { settlementDetailPath, settlementsWorkbenchBucketPath } from "../../../application/settlementsRoutes";
 import { payRunCopy } from "../../copy/payRunCopy";
 import {
@@ -24,7 +31,7 @@ import {
 } from "../../utils/payRunFormat";
 import { PayRunChangeTariff } from "./PayRunChangeTariff";
 import { TariffTimelineBar } from "@features/compensation/presentation/components/tariff-change/TariffTimelineBar";
-import { payRunReasonSentences } from "../../utils/payRunReasons";
+import { advancePeriodLabel, payRunReasonSentences } from "../../utils/payRunReasons";
 
 const copy = payRunCopy.panel;
 
@@ -42,20 +49,19 @@ export function PayRunOperatorSheet({
   onOpenChange,
   onAcknowledge,
   onResolved,
-  advanceSelection,
+  canSplitAdvance,
   onRepartirAdvance,
+  onRetryAdvances,
 }: {
-  operator: PayRunOperator | null;
+  operator: PayRunOperatorView | null;
   salaryPeriod: PayRunPeriod;
   acknowledged: boolean;
   onOpenChange: (open: boolean) => void;
-  onAcknowledge: (operator: PayRunOperator) => void;
+  onAcknowledge: (operator: PayRunOperatorView) => void;
   onResolved: () => void;
-  advanceSelection?: {
-    advance: DriverAdvance;
-    needsPlan: boolean;
-  } | null;
-  onRepartirAdvance?: (advance: DriverAdvance) => void;
+  canSplitAdvance: boolean;
+  onRepartirAdvance: (advance: PayRunAdvanceDeduction) => void;
+  onRetryAdvances: () => void;
 }) {
   return (
     <Sheet open={operator !== null} onOpenChange={onOpenChange}>
@@ -68,8 +74,9 @@ export function PayRunOperatorSheet({
             acknowledged={acknowledged}
             onAcknowledge={onAcknowledge}
             onResolved={onResolved}
-            advanceSelection={advanceSelection}
+            canSplitAdvance={canSplitAdvance}
             onRepartirAdvance={onRepartirAdvance}
+            onRetryAdvances={onRetryAdvances}
           />
         ) : null}
       </SheetContent>
@@ -83,19 +90,18 @@ function OperatorPanelBody({
   acknowledged,
   onAcknowledge,
   onResolved,
-  advanceSelection,
+  canSplitAdvance,
   onRepartirAdvance,
+  onRetryAdvances,
 }: {
-  operator: PayRunOperator;
+  operator: PayRunOperatorView;
   salaryPeriod: PayRunPeriod;
   acknowledged: boolean;
-  onAcknowledge: (operator: PayRunOperator) => void;
+  onAcknowledge: (operator: PayRunOperatorView) => void;
   onResolved: () => void;
-  advanceSelection?: {
-    advance: DriverAdvance;
-    needsPlan: boolean;
-  } | null;
-  onRepartirAdvance?: (advance: DriverAdvance) => void;
+  canSplitAdvance: boolean;
+  onRepartirAdvance: (advance: PayRunAdvanceDeduction) => void;
+  onRetryAdvances: () => void;
 }) {
   const [changingTariff, setChangingTariff] = useState(false);
   const lines = operator.lines;
@@ -103,12 +109,32 @@ function OperatorPanelBody({
   const rangeEnd = lines[lines.length - 1]?.periodEnd ?? rangeStart;
   const assignments = useTemplateAssignments({ employeeId: operator.employeeId, pageSize: 50 });
 
-  const reasons = operator.group === "attention" ? blockingReasons(operator) : [];
-  const ackCodes = ackCodesToConfirm(operator);
-  const needsTariff = reasons.some((code) => TARIFF_REASONS.has(code));
+  const { advance, pendingReasons } = operator;
+  const ackPending = pendingAckCodes(operator).length > 0;
+  const needsTariff = pendingReasons.some((code) => TARIFF_REASONS.has(code));
+  const needsOther = pendingReasons.length > pendingAckCodes(operator).length && !needsTariff;
   const problemMessages = payRunReasonSentences(operator);
+  const advanceBlocks = advance.kind === "exceeds" || advance.kind === "unavailable";
+  const deduction =
+    advance.kind === "fits" || advance.kind === "exceeds" ? advance : null;
+  const notDeducted =
+    advance.kind === "none" &&
+    (advance.reason === "target_exists" || advance.reason === "no_capacity");
+  const targetLine = pickAdvanceTargetLine(lines);
   const firstSettlement = lines.find((line) => line.settlementId)?.settlementId ?? null;
-  const uncalculated = lines.some((line) => line.estimatedNet === null);
+  // Sin saber el descuento no hay monto que mostrar (D6).
+  const withoutAmount =
+    advance.kind === "loading"
+      ? payRunCopy.advance.calculating
+      : advance.kind === "unavailable" || isUncalculated(operator)
+        ? payRunCopy.uncalculated
+        : null;
+  const lineWithoutAmount = (line: PayRunOperatorView["lines"][number]) =>
+    line === targetLine && (advance.kind === "loading" || advance.kind === "unavailable")
+      ? withoutAmount
+      : line.estimatedNet === null
+        ? payRunCopy.uncalculated
+        : null;
 
   return (
     <div className="space-y-5">
@@ -123,9 +149,9 @@ function OperatorPanelBody({
         </div>
         <SheetDescription>{payRunCopy.method[operator.paymentMethod]}</SheetDescription>
         <p className="font-mono text-2xl font-semibold tabular-nums">
-          {uncalculated ? (
+          {withoutAmount ? (
             <span className="font-sans text-base font-normal text-muted-foreground">
-              {payRunCopy.uncalculated}
+              {withoutAmount}
             </span>
           ) : (
             formatMxCurrency(operator.estimatedNet)
@@ -133,29 +159,25 @@ function OperatorPanelBody({
         </p>
       </SheetHeader>
 
-      {problemMessages.length > 0 && operator.group === "attention" ? (
+      {operator.group === "attention" && (problemMessages.length > 0 || advanceBlocks) ? (
         <section className="space-y-3" aria-label={copy.problem}>
           <p className="text-sm font-semibold">{copy.problem}</p>
-          <ul className="space-y-1.5">
-            {problemMessages.map((message) => (
-              <li key={message} className="flex gap-2 text-sm">
-                <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-warning" />
-                <span>{message}</span>
-              </li>
-            ))}
-          </ul>
-          {ackCodes ? (
-            acknowledged ? (
-              <p className="text-sm text-success">{copy.confirmed}</p>
-            ) : (
-              <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">{copy.confirmTripsHint}</p>
-                <Button variant="outline" size="sm" onClick={() => onAcknowledge(operator)}>
-                  {copy.confirmTrips}
-                </Button>
-              </div>
-            )
-          ) : needsTariff ? (
+          {problemMessages.length > 0 ? (
+            <ul className="space-y-1.5">
+              {problemMessages.map((message) => (
+                <ProblemItem key={message}>{message}</ProblemItem>
+              ))}
+            </ul>
+          ) : null}
+          {ackPending ? (
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground">{copy.confirmTripsHint}</p>
+              <Button variant="outline" size="sm" onClick={() => onAcknowledge(operator)}>
+                {copy.confirmTrips}
+              </Button>
+            </div>
+          ) : null}
+          {needsTariff ? (
             changingTariff ? (
               <PayRunChangeTariff
                 employeeId={operator.employeeId}
@@ -172,7 +194,8 @@ function OperatorPanelBody({
                 {copy.changeTariff}
               </Button>
             )
-          ) : (
+          ) : null}
+          {needsOther ? (
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="outline" size="sm">
                 <Link
@@ -185,8 +208,52 @@ function OperatorPanelBody({
                 <Link to={`/employees/${operator.employeeId}`}>{copy.seeEmployee}</Link>
               </Button>
             </div>
-          )}
+          ) : null}
+          {advance.kind === "exceeds" ? (
+            <div className="space-y-2">
+              {acknowledged && pendingReasons.length === 0 ? (
+                <p className="text-sm text-success">{copy.confirmedNeedsSplit}</p>
+              ) : null}
+              <ul>
+                <ProblemItem>
+                  {[
+                    copy.advanceExceeds(
+                      formatMxCurrency(advance.amount),
+                      advancePeriodLabel(advance),
+                      formatMxCurrency(advance.capacity),
+                    ),
+                    ...advanceNotes(advance),
+                  ].join(" ")}
+                </ProblemItem>
+              </ul>
+              {canSplitAdvance ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onRepartirAdvance(advance)}
+                >
+                  {payRunCopy.advance.split}
+                </Button>
+              ) : (
+                <p className="text-xs text-muted-foreground">{copy.advanceAskSplit}</p>
+              )}
+            </div>
+          ) : null}
+          {advance.kind === "unavailable" ? (
+            <div className="space-y-2">
+              <ul>
+                <ProblemItem>{copy.advanceUnavailable}</ProblemItem>
+              </ul>
+              <Button type="button" variant="outline" size="sm" onClick={onRetryAdvances}>
+                {payRunCopy.advance.retry}
+              </Button>
+            </div>
+          ) : null}
         </section>
+      ) : null}
+      {operator.group === "ready" && acknowledged ? (
+        <p className="text-sm text-success">{copy.confirmed}</p>
       ) : null}
 
       <Separator />
@@ -200,38 +267,58 @@ function OperatorPanelBody({
                 {formatPeriodShort(line.periodStart, line.periodEnd)}
                 <span className="text-muted-foreground"> · {copy.trips(line.tripIds.length)}</span>
               </span>
-              {line.estimatedNet === null ? (
-                <span className="text-muted-foreground">{payRunCopy.uncalculated}</span>
+              {lineWithoutAmount(line) ? (
+                <span className="text-muted-foreground">{lineWithoutAmount(line)}</span>
               ) : (
-                <span className="font-mono tabular-nums">{formatMxCurrency(line.estimatedNet)}</span>
+                <span className="shrink-0 text-right">
+                  <span className="block font-mono tabular-nums">
+                    {formatMxCurrency(line.estimatedNet ?? 0)}
+                  </span>
+                  {deduction?.kind === "fits" && line === targetLine ? (
+                    <span className="block text-xs text-muted-foreground">
+                      {copy.advanceLine(formatMxCurrency(deduction.amount))}
+                    </span>
+                  ) : null}
+                </span>
               )}
             </li>
           ))}
           <li className="flex items-center justify-between gap-3 py-2 font-semibold">
             <span>{copy.toPay}</span>
-            {uncalculated ? (
-              <span className="font-normal text-muted-foreground">{payRunCopy.uncalculated}</span>
+            {withoutAmount ? (
+              <span className="font-normal text-muted-foreground">{withoutAmount}</span>
             ) : (
               <span className="font-mono tabular-nums">{formatMxCurrency(operator.estimatedNet)}</span>
             )}
           </li>
         </ul>
-        {operator.suggestedAdvanceDeduction > 0 ? (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        {deduction?.kind === "fits" ? (
+          <div className="mt-2 flex items-start justify-between gap-3">
             <p className="text-xs text-muted-foreground">
-              {copy.advance(formatMxCurrency(operator.suggestedAdvanceDeduction))}
+              {[
+                copy.advanceDeducted(
+                  formatMxCurrency(deduction.amount),
+                  deduction.advance.folio,
+                  advancePeriodLabel(deduction),
+                ),
+                ...advanceNotes(deduction),
+              ].join(" ")}
             </p>
-            {advanceSelection?.needsPlan && onRepartirAdvance ? (
+            {canSplitAdvance ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => onRepartirAdvance(advanceSelection.advance)}
+                className="shrink-0"
+                onClick={() => onRepartirAdvance(deduction)}
               >
-                {copy.repartirAdvance}
+                {payRunCopy.advance.split}
               </Button>
             ) : null}
           </div>
+        ) : null}
+        {notDeducted ? (
+          <p className="mt-2 text-xs text-muted-foreground">{copy.advanceNotDeducted}</p>
         ) : null}
       </section>
 
@@ -268,4 +355,24 @@ function OperatorPanelBody({
   );
 }
 
-/** Frases del API (sin códigos), sin repetir entre líneas. */
+function ProblemItem({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex gap-2 text-sm">
+      <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-warning" />
+      <span>{children}</span>
+    </li>
+  );
+}
+
+/** Lo que completa la frase del descuento: pago en cero, tope y otros anticipos. */
+function advanceNotes(advance: PayRunAdvanceDeduction): string[] {
+  return [
+    ...(advance.leavesZero ? [copy.advanceLeavesZero] : []),
+    ...(advance.cappedByPlan
+      ? [copy.advanceCapped(formatMxCurrency(advance.freeBalance))]
+      : []),
+    ...(advance.others.count > 0
+      ? [copy.advanceOthers(advance.others.count, formatMxCurrency(advance.others.total))]
+      : []),
+  ];
+}

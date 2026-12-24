@@ -16,6 +16,7 @@ import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { useToast } from "@shared/hooks";
 import type { DriverAdvance } from "../../domain/entities";
 import { useSetAdvancePeriodDeductionPlan } from "../../application/hooks";
+import { payRunCopy } from "../copy/payRunCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import {
   advanceAvailableAmount,
@@ -30,6 +31,11 @@ interface AdvancePeriodDeductionSheetProps {
   onOpenChange: (open: boolean) => void;
   /** Tope visible = capacidad del próximo pago estimado (si se conoce). */
   periodCapacity?: number | null;
+  /**
+   * Desde la corrida: periodo del pago destino, con `periodCapacity` como su neto. El
+   * monto empieza vacío si no hay plan que quepa y se dice en cuánto queda ese pago.
+   */
+  paymentPeriodLabel?: string;
 }
 
 /**
@@ -42,6 +48,7 @@ export function AdvancePeriodDeductionSheet({
   open,
   onOpenChange,
   periodCapacity = null,
+  paymentPeriodLabel,
 }: AdvancePeriodDeductionSheetProps) {
   const { toast } = useToast();
   const mutation = useSetAdvancePeriodDeductionPlan();
@@ -57,19 +64,24 @@ export function AdvancePeriodDeductionSheet({
 
   useEffect(() => {
     if (!open || !advance) return;
+    const plan = advance.periodDeductionCap ?? 0;
+    const fromRun = paymentPeriodLabel !== undefined;
     const initial =
-      advance.periodDeductionCap != null && advance.periodDeductionCap > 0
-        ? String(advance.periodDeductionCap)
-        : periodCapacity != null && periodCapacity > 0
+      plan > 0 && (!fromRun || plan <= maxAllowed)
+        ? String(plan)
+        : !fromRun && periodCapacity != null && periodCapacity > 0
           ? String(Math.min(balance, periodCapacity))
           : "";
     setAmount(initial);
     setError(null);
-  }, [open, advance, periodCapacity, balance]);
+  }, [open, advance, periodCapacity, balance, maxAllowed, paymentPeriodLabel]);
+
+  const parsed = Number(amount.replace(/,/g, ""));
+  const isValidAmount =
+    Number.isFinite(parsed) && parsed > 0 && parsed <= maxAllowed + 0.001;
 
   const handleSubmit = async () => {
     if (!advance) return;
-    const parsed = Number(amount.replace(/,/g, ""));
     if (!Number.isFinite(parsed) || parsed <= 0) {
       setError(copy.amountRequired);
       return;
@@ -165,6 +177,14 @@ export function AdvancePeriodDeductionSheet({
             />
             {error ? (
               <FieldInlineError fieldId="amount-per-period" message={error} />
+            ) : null}
+            {paymentPeriodLabel !== undefined && periodCapacity != null && isValidAmount ? (
+              <p className="text-sm" aria-live="polite">
+                {payRunCopy.advance.willRemain(
+                  paymentPeriodLabel,
+                  formatMxCurrency(Math.max(0, periodCapacity - parsed)),
+                )}
+              </p>
             ) : null}
           </div>
 

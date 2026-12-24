@@ -64,6 +64,21 @@ export const payRunCopy = {
   },
   uncalculated: "Sin calcular",
   advanceDeducted: (amount: string) => `Anticipo ${amount}`,
+  /** QA-16 / QA-12: el anticipo anunciado es el que se descuenta. */
+  advance: {
+    calculatingNotice: "Calculando anticipo…",
+    calculating: "Calculando…",
+    unavailable: "Anticipo sin cargar",
+    unavailableHint: "no se envía hasta saber cuánto descontar",
+    retry: "Reintentar",
+    split: "Repartir",
+    wouldLeaveZero: (period: string) => `su pago ${period} quedaría en $0.00`,
+    leavesZero: (period: string) => `su pago ${period} queda en $0.00`,
+    inPayments: (payments: string, amount: string) => `${payments} · anticipo ${amount}`,
+    toSplit: (n: number) => `${n} por repartir`,
+    notLoaded: (n: number) => (n === 1 ? "1 anticipo sin cargar" : `${n} anticipos sin cargar`),
+    willRemain: (period: string, amount: string) => `Su pago ${period} quedará en ${amount}.`,
+  },
   primary: {
     reviewAndPay: (n: number) =>
       n === 1 ? "Armar y pagar 1 pago" : `Armar y pagar ${n} pagos`,
@@ -130,6 +145,12 @@ export const payRunCopy = {
   reviewAndPayDialog: {
     title: "Armar y pagar el corte",
     creates: (n: number) => (n === 1 ? "Se crea 1 pago." : `Se crean ${n} pagos.`),
+    deducts: (amount: string, operators: number) =>
+      `Se descuentan ${amount} de anticipos a ${operators === 1 ? "1 operador" : `${operators} operadores`}.`,
+    zeroPayments: (n: number) =>
+      n === 1
+        ? "1 pago queda en $0.00 por el anticipo."
+        : `${n} pagos quedan en $0.00 por el anticipo.`,
     authorized:
       "Quedan autorizados por ti; en cada uno se anota «autoaprobado, un solo responsable».",
     later:
@@ -244,10 +265,21 @@ export const payRunCopy = {
     whyAmount: "Por qué este monto",
     periodsPaid: "Semanas que se le pagan",
     trips: (n: number) => (n === 1 ? "1 viaje" : `${n} viajes`),
-    advance: (amount: string) =>
-      `Se descontarán ${amount} de su anticipo en la liquidación más reciente de este corte.`,
-    repartirAdvance:
-      "Repartir",
+    advanceLine: (amount: string) => `Anticipo −${amount}`,
+    advanceDeducted: (amount: string, folio: string, period: string) =>
+      `Se descontarán ${amount} de su anticipo ${folio} en el pago ${period}.`,
+    advanceExceeds: (amount: string, period: string, capacity: string) =>
+      `Su anticipo de ${amount} supera su pago ${period}, que es de ${capacity}. Elige cuánto descontar.`,
+    advanceLeavesZero: "Ese pago queda en $0.00.",
+    advanceCapped: (balance: string) => `Es el tope por corte; su saldo es de ${balance}.`,
+    advanceOthers: (n: number, total: string) =>
+      n === 1
+        ? `Tiene otro anticipo de ${total} que no se descuenta en este corte; conserva su saldo.`
+        : `Tiene otros ${n} anticipos por ${total} que no se descuentan en este corte; conservan su saldo.`,
+    advanceNotDeducted: "En los pagos que se crean aquí no se descuenta su anticipo abierto.",
+    advanceUnavailable:
+      "No pudimos cargar su anticipo. No se envía hasta saber cuánto descontar.",
+    advanceAskSplit: "Pide a un administrador o contador que reparta el anticipo.",
     toPay: "A pagar",
     tariff: "Tarifa",
     noTariff: "Sin tarifa asignada en estas fechas.",
@@ -259,7 +291,8 @@ export const payRunCopy = {
     problem: "Qué falta",
     confirmTrips: "Confirmar viajes",
     confirmTripsHint: "Confirmas que estos viajes se pagan así. La confirmación se guarda con el pago.",
-    confirmed: "Viajes confirmados: pasa a Listos.",
+    confirmed: "Viajes confirmados: entra al corte.",
+    confirmedNeedsSplit: "Viajes confirmados. Falta repartir el anticipo.",
     changeTariff: "Cambiar de tarifa",
   },
   changeTariff: {

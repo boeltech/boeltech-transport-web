@@ -3,8 +3,27 @@ import type {
   PayRunTemplateSnapshot,
   PayRunWarningCode,
 } from "../../domain/payRun";
-import { blockingReasons, isProblemLine } from "../../domain/payRunGroups";
-import { formatPeriodCount } from "./payRunFormat";
+import type { PayRunAdvanceDeduction } from "../../domain/payRunAdvances";
+import {
+  blockingReasons,
+  isProblemLine,
+  type PayRunOperatorView,
+} from "../../domain/payRunGroups";
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { payRunCopy } from "../copy/payRunCopy";
+import { formatPeriodCount, formatPeriodShort } from "./payRunFormat";
+
+/** La corrida pasa la vista (con lo pendiente y el anticipo); otras superficies, el operador. */
+type ReasonOperator = PayRunOperator &
+  Partial<Pick<PayRunOperatorView, "advance" | "pendingReasons">>;
+
+/** Lo que falta en «Revisa»: avisos sin confirmar y, al final, el anticipo que no cabe. */
+function viewReasons(operator: ReasonOperator): PayRunWarningCode[] | null {
+  if (operator.group !== "attention" || !operator.pendingReasons) return null;
+  return operator.advance?.kind === "exceeds"
+    ? [...operator.pendingReasons, "deductions_exceed_capacity"]
+    : [...operator.pendingReasons];
+}
 
 /**
  * Frases de la corrida por código de aviso (VP-4, R6 de V4). El mensaje del API habla
@@ -35,7 +54,9 @@ function apiMessageFor(operator: PayRunOperator, code: PayRunWarningCode): strin
   return null;
 }
 
-function primaryReasonCode(operator: PayRunOperator): PayRunWarningCode | null {
+function primaryReasonCode(operator: ReasonOperator): PayRunWarningCode | null {
+  const pending = viewReasons(operator);
+  if (pending) return pending[0] ?? null;
   if (operator.primaryReason) return operator.primaryReason;
   for (const line of operator.lines) {
     if (line.primaryReason) return line.primaryReason;
@@ -55,7 +76,10 @@ function tariffInMessage(operator: PayRunOperator, code: PayRunWarningCode): str
 }
 
 /** Códigos que explican por qué el operador no entra, en orden y sin repetir. */
-function reasonCodes(operator: PayRunOperator): PayRunWarningCode[] {
+function reasonCodes(operator: ReasonOperator): PayRunWarningCode[] {
+  if (operator.group === "attention" && operator.pendingReasons) {
+    return [...operator.pendingReasons];
+  }
   const codes = new Set<PayRunWarningCode>(blockingReasons(operator));
   if (operator.primaryReason) codes.add(operator.primaryReason);
   for (const line of operator.lines) {
@@ -65,8 +89,8 @@ function reasonCodes(operator: PayRunOperator): PayRunWarningCode[] {
   return [...codes];
 }
 
-/** Todas las frases de lo que falta (panel «Qué falta»). */
-export function payRunReasonSentences(operator: PayRunOperator): string[] {
+/** Todas las frases de lo que falta (panel «Qué falta»); el anticipo tiene la suya. */
+export function payRunReasonSentences(operator: ReasonOperator): string[] {
   const sentences = new Set<string>();
   for (const code of reasonCodes(operator)) {
     const sentence = REASON_SENTENCES[code] ?? apiMessageFor(operator, code);
@@ -76,12 +100,12 @@ export function payRunReasonSentences(operator: PayRunOperator): string[] {
 }
 
 /** La frase principal (fila del grupo). */
-export function payRunReasonSentence(operator: PayRunOperator): string {
+export function payRunReasonSentence(operator: ReasonOperator): string {
   return payRunReasonSentences(operator)[0] ?? "";
 }
 
 /** Badge corto para la tabla de revisión por excepción. */
-export function payRunReasonLabel(operator: PayRunOperator): string {
+export function payRunReasonLabel(operator: ReasonOperator): string {
   switch (primaryReasonCode(operator)) {
     case "missing_ack_zero_km":
     case "zero_km_trips":
@@ -101,7 +125,7 @@ export function payRunReasonLabel(operator: PayRunOperator): string {
 }
 
 /** Explicación operativa al lado del badge; usa el contrato disponible sin inventar datos. */
-export function payRunReasonExplanation(operator: PayRunOperator): string {
+export function payRunReasonExplanation(operator: ReasonOperator): string {
   const code = primaryReasonCode(operator);
   switch (code) {
     case "missing_ack_zero_km":
@@ -117,23 +141,27 @@ export function payRunReasonExplanation(operator: PayRunOperator): string {
       return `toda la semana va con ${tariff ?? "la tarifa en uso"}`;
     }
     case "open_advance": {
+      // El monto sale de la decisión, nunca de la suma del API (QA-12).
       const amount =
-        operator.suggestedAdvanceDeduction > 0
-          ? new Intl.NumberFormat("es-MX", {
-              style: "currency",
-              currency: "MXN",
-              minimumFractionDigits: 2,
-            }).format(operator.suggestedAdvanceDeduction)
+        operator.advance?.kind === "fits"
+          ? formatMxCurrency(operator.advance.amount)
           : amountInMessage(operator, code);
       return amount ? `se descuentan ${amount}` : "se descuenta el anticipo abierto";
     }
     case "deductions_exceed_capacity":
-      return "quedaría en $0.00";
+      return operator.advance?.kind === "exceeds" && operator.lines.length > 1
+        ? payRunCopy.advance.wouldLeaveZero(advancePeriodLabel(operator.advance))
+        : "quedaría en $0.00";
     case "no_payable_template":
       return "al asignarle tarifa entra a este corte";
     default:
       return payRunReasonSentence(operator);
   }
+}
+
+/** `16 – 30 nov`: el pago donde se descuenta el anticipo. */
+export function advancePeriodLabel(advance: PayRunAdvanceDeduction): string {
+  return formatPeriodShort(advance.target.periodStart, advance.target.periodEnd);
 }
 
 function tripsLabel(count: number): string {

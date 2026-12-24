@@ -97,3 +97,47 @@ describe("AdvancePeriodDeductionSheet · reserva (QA-1)", () => {
     expect(screen.queryByText(/sin reservar/i)).not.toBeInTheDocument();
   });
 });
+
+describe("AdvancePeriodDeductionSheet · desde la corrida (QA-16)", () => {
+  function renderFromRun(overrides: Partial<DriverAdvance>, periodCapacity = 300) {
+    renderWithTheme(
+      <AdvancePeriodDeductionSheet
+        advance={makeAdvance({ availableBalance: 800, ...overrides })}
+        open
+        onOpenChange={vi.fn()}
+        periodCapacity={periodCapacity}
+        paymentPeriodLabel="16 – 30 nov"
+      />,
+    );
+    return screen.getByTestId("advance-repartir-amount");
+  }
+
+  it("empieza vacío y dice en cuánto queda el pago; pasarse del tope no guarda", async () => {
+    const user = userEvent.setup();
+    mutateAsync.mockClear();
+    const input = renderFromRun({});
+    expect(input).toHaveValue("");
+    expect(amountFor(copy.capLabel)).toBe("$300.00");
+    expect(screen.queryByText(/quedará en/)).not.toBeInTheDocument();
+
+    await user.type(input, "100");
+    expect(screen.getByText("Su pago 16 – 30 nov quedará en $200.00.")).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, "300");
+    expect(screen.getByText("Su pago 16 – 30 nov quedará en $0.00.")).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, "301");
+    expect(screen.queryByText(/quedará en/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: copy.confirm }));
+    expect(screen.getByText(copy.amountExceedsCap("$300.00"))).toBeInTheDocument();
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("precarga el plan solo si cabe", () => {
+    expect(renderFromRun({ periodDeductionCap: 100 })).toHaveValue("100");
+  });
+
+  it("un plan que no cabe empieza vacío", () => {
+    expect(renderFromRun({ periodDeductionCap: 400 })).toHaveValue("");
+  });
+});

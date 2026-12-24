@@ -24,7 +24,9 @@ const {
   mockOpenAdvances: {
     data: [] as Array<Record<string, unknown>>,
     isLoading: false,
+    isFetching: false,
     isError: false,
+    refetch: vi.fn(),
   },
 }));
 
@@ -363,7 +365,7 @@ describe("PayRunPage · F3 Armar corte", () => {
               {
                 employeeId: "emp-1",
                 advanceId: "adv-1",
-                amountToDeduct: 1_000,
+                amountToDeduct: 2_000,
               },
             ],
           }),
@@ -433,6 +435,16 @@ describe("PayRunPage · F3 Armar corte", () => {
 
   it("pide confirmación antes de llamar review-and-pay", async () => {
     const user = userEvent.setup();
+    mockOpenAdvances.data = [
+      {
+        id: "adv-1",
+        employeeId: "emp-1",
+        balanceRemaining: 1_000,
+        reservedAmount: 0,
+        availableBalance: 1_000,
+        status: "disbursed",
+      },
+    ];
     mockPayRun.mockReturnValue({
       data: {
         ...readyRun,

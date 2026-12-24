@@ -6,7 +6,15 @@ import { Button } from "@shared/ui/button";
 import { cn } from "@shared/lib/utils/cn";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { PayRunDetail, PayRunOperator, PayRunPeriod } from "../../../domain/payRun";
-import { ackCodesToConfirm, blockingReasons } from "../../../domain/payRunGroups";
+import { pickAdvanceTargetLine } from "../../../domain/payRunAdvances";
+import {
+  ackCodesToConfirm,
+  blockingReasons,
+  isUncalculated,
+  payRunCutTotals,
+  pendingAckCodes,
+  type PayRunOperatorView,
+} from "../../../domain/payRunGroups";
 import { payRunCopy } from "../../copy/payRunCopy";
 import {
   formatArrears,
@@ -18,6 +26,7 @@ import {
 } from "../../utils/payRunFormat";
 import type { PayRunStep } from "../../utils/payRunPrimaryAction";
 import {
+  advancePeriodLabel,
   payRunOperatorSublabel,
   payRunReasonExplanation,
   payRunReasonLabel,
@@ -443,8 +452,8 @@ export function PayRunCutSummary({
   ready,
 }: {
   run: PayRunDetail;
-  attention: readonly PayRunOperator[];
-  ready: readonly PayRunOperator[];
+  attention: readonly PayRunOperatorView[];
+  ready: readonly PayRunOperatorView[];
 }) {
   const candidates = [...attention, ...ready];
   const calculable = candidates.filter((operator) =>
@@ -459,7 +468,7 @@ export function PayRunCutSummary({
   const grossLines = candidates
     .flatMap((operator) => operator.lines)
     .filter(
-      (line): line is PayRunOperator["lines"][number] & {
+      (line): line is PayRunOperatorView["lines"][number] & {
         estimatedGross: number;
       } => line.estimatedGross !== null,
     );
@@ -467,17 +476,22 @@ export function PayRunCutSummary({
     grossLines.length > 0
       ? grossLines.reduce((total, line) => total + line.estimatedGross, 0)
       : null;
-  // TB3R2-P3-4: no inferir descuentos de bruto−total (ignora reembolsos y sale negativo).
-  const advanceDeductions = candidates.reduce(
-    (total, operator) => total + Math.max(0, operator.suggestedAdvanceDeduction),
-    0,
+  const totals = payRunCutTotals(candidates);
+  // Respaldo «bruto − total»: solo si nadie tiene anticipo sugerido (TB3R2-P3-4).
+  const noSuggestedAdvances = candidates.every(
+    (operator) => operator.suggestedAdvanceDeduction <= 0,
   );
-  const deductionsLabel =
-    advanceDeductions > 0
-      ? `-${formatMxCurrency(advanceDeductions)}`
-      : gross !== null && gross - run.estimatedTotal > 0.005
-        ? `-${formatMxCurrency(gross - run.estimatedTotal)}`
-        : "—";
+  const deductions =
+    totals.deductions > 0
+      ? totals.deductions
+      : noSuggestedAdvances && gross !== null
+        ? gross - totals.toPay.total
+        : 0;
+  const deductionsLabel = totals.calculating
+    ? copy.advance.calculating
+    : deductions > 0.005
+      ? `-${formatMxCurrency(deductions)}`
+      : "—";
 
   return (
     <section
@@ -506,14 +520,24 @@ export function PayRunCutSummary({
           >
             {deductionsLabel}
           </strong>
+          {totals.toSplitCount > 0 ? (
+            <span>{copy.advance.toSplit(totals.toSplitCount)}</span>
+          ) : null}
+          {totals.unavailableCount > 0 ? (
+            <span>{copy.advance.notLoaded(totals.unavailableCount)}</span>
+          ) : null}
         </CutSummaryCell>
         <CutSummaryCell label={copy.summary.toPay} emphasize>
           <strong className="font-mono text-lg tabular-nums">
-            {formatMxCurrency(run.estimatedTotal)}
+            {totals.calculating
+              ? copy.advance.calculating
+              : formatMxCurrency(totals.toPay.total)}
           </strong>
-          <span>
-            {`${copy.summary.spei} ${formatMxCurrency(run.totals.bank_transfer.estimatedTotal)} · ${copy.summary.cash} ${formatMxCurrency(run.totals.cash.estimatedTotal)}`}
-          </span>
+          {totals.calculating ? null : (
+            <span>
+              {`${copy.summary.spei} ${formatMxCurrency(totals.toPay.bank_transfer)} · ${copy.summary.cash} ${formatMxCurrency(totals.toPay.cash)}`}
+            </span>
+          )}
         </CutSummaryCell>
       </dl>
     </section>
@@ -635,18 +659,23 @@ export function PayRunCutTable({
   onOpen,
   onAcknowledge,
   onChangeAmount,
+  onRetryAdvances,
+  canSplitAdvance,
   onAssignTariff,
 }: {
-  attention: readonly PayRunOperator[];
-  ready: readonly PayRunOperator[];
-  excluded: readonly PayRunOperator[];
+  attention: readonly PayRunOperatorView[];
+  ready: readonly PayRunOperatorView[];
+  excluded: readonly PayRunOperatorView[];
   salaryPeriod: PayRunPeriod;
   filter: PayRunCutFilter;
   outOfCycleHref: string;
-  onOpen: (operator: PayRunOperator) => void;
-  onAcknowledge: (operator: PayRunOperator) => void;
-  onChangeAmount: (operator: PayRunOperator) => void;
-  onAssignTariff: (operator: PayRunOperator) => void;
+  onOpen: (operator: PayRunOperatorView) => void;
+  onAcknowledge: (operator: PayRunOperatorView) => void;
+  /** «Repartir» (anticipo que no cabe) o «Cambiar monto» (anticipo abierto). */
+  onChangeAmount: (operator: PayRunOperatorView) => void;
+  onRetryAdvances: () => void;
+  canSplitAdvance: boolean;
+  onAssignTariff: (operator: PayRunOperatorView) => void;
 }) {
   const [expandedEmployees, setExpandedEmployees] = useState<Set<string>>(
     () => new Set(),
@@ -716,6 +745,8 @@ export function PayRunCutTable({
                     onOpen={onOpen}
                     onAcknowledge={onAcknowledge}
                     onChangeAmount={onChangeAmount}
+                    onRetryAdvances={onRetryAdvances}
+                    canSplitAdvance={canSplitAdvance}
                     onAssignTariff={onAssignTariff}
                   />
                 ))}
@@ -799,7 +830,7 @@ function GroupHeader({
   );
 }
 
-function OperatorCell({ operator }: { operator: PayRunOperator }) {
+function OperatorCell({ operator }: { operator: PayRunOperatorView }) {
   return (
     <div className="min-w-0">
       <p className="break-words font-medium">{operator.employeeFullName}</p>
@@ -810,27 +841,146 @@ function OperatorCell({ operator }: { operator: PayRunOperator }) {
   );
 }
 
-function AttentionRow({
+/** «A pagar» de la fila: sin monto mientras no se sabe cuánto se descuenta. */
+function CutAmount({ operator }: { operator: PayRunOperatorView }) {
+  if (operator.advance.kind === "loading" || operator.advance.kind === "unavailable") {
+    return (
+      <span className="text-sm text-muted-foreground">
+        {operator.advance.kind === "loading"
+          ? copy.advance.calculating
+          : copy.uncalculated}
+      </span>
+    );
+  }
+  return isUncalculated(operator) ? (
+    <span className="text-sm text-muted-foreground">{copy.uncalculated}</span>
+  ) : (
+    <span className="font-mono text-sm tabular-nums">
+      {formatMxCurrency(operator.estimatedNet)}
+    </span>
+  );
+}
+
+function AttentionOutcome({ operator }: { operator: PayRunOperatorView }) {
+  if (operator.pendingReasons.length === 0) {
+    if (operator.advance.kind === "loading") {
+      return (
+        <span className="text-xs text-muted-foreground">
+          {copy.advance.calculatingNotice}
+        </span>
+      );
+    }
+    if (operator.advance.kind === "unavailable") {
+      return (
+        <OutcomeNotice
+          variant="warning"
+          label={copy.advance.unavailable}
+          detail={copy.advance.unavailableHint}
+        />
+      );
+    }
+  }
+  return (
+    <OutcomeNotice
+      variant={
+        operator.pendingReasons.includes("no_payable_template")
+          ? "destructive"
+          : "warning"
+      }
+      label={payRunReasonLabel(operator)}
+      detail={payRunReasonExplanation(operator)}
+    />
+  );
+}
+
+function OutcomeNotice({
+  variant,
+  label,
+  detail,
+}: {
+  variant: "destructive" | "warning" | "neutral";
+  label: string;
+  detail?: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Badge variant={variant} tone="soft">
+        {label}
+      </Badge>
+      {detail ? (
+        <span className="text-xs text-muted-foreground">{detail}</span>
+      ) : null}
+    </div>
+  );
+}
+
+type AttentionRowProps = {
+  operator: PayRunOperatorView;
+  onOpen: (operator: PayRunOperatorView) => void;
+  onAcknowledge: (operator: PayRunOperatorView) => void;
+  onChangeAmount: (operator: PayRunOperatorView) => void;
+  onRetryAdvances: () => void;
+  canSplitAdvance: boolean;
+  onAssignTariff: (operator: PayRunOperatorView) => void;
+};
+
+/** Una sola acción por fila: primero los avisos y, sin avisos, el anticipo. */
+function attentionAction({
   operator,
   onOpen,
   onAcknowledge,
   onChangeAmount,
+  onRetryAdvances,
+  canSplitAdvance,
   onAssignTariff,
-}: {
-  operator: PayRunOperator;
-  onOpen: (operator: PayRunOperator) => void;
-  onAcknowledge: (operator: PayRunOperator) => void;
-  onChangeAmount: (operator: PayRunOperator) => void;
-  onAssignTariff: (operator: PayRunOperator) => void;
-}) {
-  const reasons = blockingReasons(operator);
-  const ackCodes = ackCodesToConfirm(operator);
-  const noTariff = reasons.includes("no_payable_template");
-  const changeAmount =
-    reasons.includes("open_advance") ||
-    reasons.includes("deductions_exceed_capacity");
-  const zeroKm = reasons.includes("missing_ack_zero_km");
-  const label = payRunReasonLabel(operator);
+}: AttentionRowProps): {
+  label: string;
+  onClick: () => void;
+  outline?: boolean;
+} | null {
+  const { advance, pendingReasons } = operator;
+  const review = { label: copy.table.review, onClick: () => onOpen(operator) };
+
+  if (pendingReasons.includes("no_payable_template")) {
+    return {
+      label: copy.table.assignTariff,
+      onClick: () => onAssignTariff(operator),
+      outline: true,
+    };
+  }
+  if (pendingReasons.includes("open_advance")) {
+    return {
+      label: copy.table.changeAmount,
+      onClick: () => onChangeAmount(operator),
+    };
+  }
+  if (pendingReasons.length > 0) {
+    if (pendingReasons.length > 1 || pendingAckCodes(operator).length === 0) {
+      return review;
+    }
+    return {
+      label: pendingReasons.includes("missing_ack_zero_km")
+        ? copy.table.confirmKm
+        : copy.table.confirm,
+      onClick: () => onAcknowledge(operator),
+    };
+  }
+  if (advance.kind === "loading") return null;
+  if (advance.kind === "unavailable") {
+    return { label: copy.advance.retry, onClick: onRetryAdvances };
+  }
+  if (advance.kind === "exceeds" && canSplitAdvance) {
+    return {
+      label: copy.advance.split,
+      onClick: () => onChangeAmount(operator),
+    };
+  }
+  return review;
+}
+
+function AttentionRow(props: AttentionRowProps) {
+  const { operator } = props;
+  const action = attentionAction(props);
 
   return (
     <tr
@@ -841,61 +991,77 @@ function AttentionRow({
         <OperatorCell operator={operator} />
       </td>
       <td className="px-4 py-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            variant={noTariff ? "destructive" : "warning"}
-            tone="soft"
-          >
-            {label}
-          </Badge>
-          <span className="text-xs text-muted-foreground">
-            {payRunReasonExplanation(operator)}
-          </span>
-        </div>
+        <AttentionOutcome operator={operator} />
       </td>
       <td className="px-4 py-2 text-right">
-        <AmountCell operator={operator} />
+        <CutAmount operator={operator} />
       </td>
       <td className="px-4 py-2 text-right">
-        {noTariff ? (
+        {action ? (
           <Button
             type="button"
-            variant="outline"
+            variant={action.outline ? "outline" : "ghost"}
             size="sm"
-            onClick={() => onAssignTariff(operator)}
+            onClick={action.onClick}
           >
-            {copy.table.assignTariff}
-          </Button>
-        ) : ackCodes ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onAcknowledge(operator)}
-          >
-            {zeroKm ? copy.table.confirmKm : copy.table.confirm}
-          </Button>
-        ) : changeAmount ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onChangeAmount(operator)}
-          >
-            {copy.table.changeAmount}
+            {action.label}
           </Button>
         ) : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onOpen(operator)}
-          >
-            {copy.table.review}
-          </Button>
+          <span className="text-muted-foreground">—</span>
         )}
       </td>
     </tr>
+  );
+}
+
+function ReadyOutcome({
+  operator,
+  salaryPeriod,
+  periodName,
+}: {
+  operator: PayRunOperatorView;
+  salaryPeriod: PayRunPeriod;
+  periodName: string;
+}) {
+  const { advance } = operator;
+  const leavesZero =
+    advance.kind === "fits" && advance.leavesZero
+      ? copy.advance.leavesZero(advancePeriodLabel(advance))
+      : null;
+
+  if (operator.arrearsPeriods > 0) {
+    const payments = copy.table.paymentPerPeriod(operator.lines.length, periodName);
+    const detail =
+      advance.kind === "fits"
+        ? copy.advance.inPayments(payments, formatMxCurrency(advance.amount))
+        : advance.kind === "loading"
+          ? copy.advance.calculatingNotice
+          : payments;
+    return (
+      <OutcomeNotice
+        variant="warning"
+        label={formatArrears(salaryPeriod, operator.arrearsPeriods)}
+        detail={leavesZero ? `${detail} · ${leavesZero}` : detail}
+      />
+    );
+  }
+  if (advance.kind === "fits") {
+    return (
+      <OutcomeNotice
+        variant="neutral"
+        label={copy.advanceDeducted(formatMxCurrency(advance.amount))}
+        detail={leavesZero ?? undefined}
+      />
+    );
+  }
+  return (
+    <span className="text-xs text-muted-foreground">
+      {advance.kind === "loading"
+        ? copy.advance.calculatingNotice
+        : operator.paymentMethod === "cash"
+          ? copy.table.noClabe
+          : copy.table.noWarnings}
+    </span>
   );
 }
 
@@ -906,11 +1072,11 @@ function CutReadyRows({
   onToggle,
   onOpen,
 }: {
-  operator: PayRunOperator;
+  operator: PayRunOperatorView;
   salaryPeriod: PayRunPeriod;
   expanded: boolean;
   onToggle: () => void;
-  onOpen: (operator: PayRunOperator) => void;
+  onOpen: (operator: PayRunOperatorView) => void;
 }) {
   const multi = operator.lines.length > 1;
   const periodName =
@@ -954,35 +1120,14 @@ function CutReadyRows({
           </div>
         </td>
         <td className="px-4 py-2">
-          {operator.arrearsPeriods > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="warning" tone="soft">
-                {formatArrears(salaryPeriod, operator.arrearsPeriods)}
-              </Badge>
-              <span className="text-xs text-muted-foreground">
-                {copy.table.paymentPerPeriod(operator.lines.length, periodName)}
-              </span>
-            </div>
-          ) : operator.suggestedAdvanceDeduction > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="neutral" tone="soft">
-                {copy.advanceDeducted(
-                  formatMxCurrency(operator.suggestedAdvanceDeduction),
-                )}
-              </Badge>
-            </div>
-          ) : operator.paymentMethod === "cash" ? (
-            <span className="text-xs text-muted-foreground">
-              {copy.table.noClabe}
-            </span>
-          ) : (
-            <span className="text-xs text-muted-foreground">
-              {copy.table.noWarnings}
-            </span>
-          )}
+          <ReadyOutcome
+            operator={operator}
+            salaryPeriod={salaryPeriod}
+            periodName={periodName}
+          />
         </td>
-        <td className="px-4 py-2 text-right font-mono tabular-nums">
-          {formatMxCurrency(operator.estimatedNet)}
+        <td className="px-4 py-2 text-right">
+          <CutAmount operator={operator} />
         </td>
         <td className="px-4 py-2 text-right text-muted-foreground">—</td>
       </tr>
@@ -1000,9 +1145,12 @@ function CutReadyRows({
                 {`${copy.panel.trips(line.tripIds.length)} · ${line.isArrears ? "atrasado" : "actual"}`}
               </td>
               <td className="px-4 py-2 text-right font-mono tabular-nums">
-                {line.estimatedNet === null
-                  ? copy.uncalculated
-                  : formatMxCurrency(line.estimatedNet)}
+                {operator.advance.kind === "loading" &&
+                line === pickAdvanceTargetLine(operator.lines)
+                  ? copy.advance.calculating
+                  : line.estimatedNet === null
+                    ? copy.uncalculated
+                    : formatMxCurrency(line.estimatedNet)}
               </td>
               <td className="px-4 py-2 text-right">—</td>
             </tr>
@@ -1017,11 +1165,11 @@ function ExcludedRow({
   outOfCycleHref,
   onAssignTariff,
 }: {
-  operator: PayRunOperator;
+  operator: PayRunOperatorView;
   outOfCycleHref: string;
-  onAssignTariff: (operator: PayRunOperator) => void;
+  onAssignTariff: (operator: PayRunOperatorView) => void;
 }) {
-  const noTariff = blockingReasons(operator).includes("no_payable_template");
+  const noTariff = operator.pendingReasons.includes("no_payable_template");
   return (
     <tr className="h-12 border-t border-border" data-testid="pay-run-excluded-row">
       <td className="px-4 py-2">

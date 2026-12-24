@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { PayRunDetail, PayRunLine, PayRunOperator } from "../../../domain/payRun";
+import type { PayRunDetail, PayRunLine } from "../../../domain/payRun";
 import { EMPTY_PAY_RUN_TEMPLATE } from "../../../domain/payRun";
+import type { PayRunAdvanceDeduction } from "../../../domain/payRunAdvances";
+import type { PayRunOperatorView } from "../../../domain/payRunGroups";
 import type { SettlementCutWarningCode } from "../../../domain/settlementCut";
 import { PayRunCutSummary, PayRunCutTable } from "./PayRunSections";
 
@@ -27,7 +29,7 @@ function line(periodStart: string, periodEnd: string, estimatedNet: number): Pay
   };
 }
 
-const felix: PayRunOperator = {
+const felix: PayRunOperatorView = {
   ...EMPTY_PAY_RUN_TEMPLATE,
   employeeId: "e1",
   employeeFullName: "Félix Andrade",
@@ -45,13 +47,47 @@ const felix: PayRunOperator = {
   suggestedAdvanceDeduction: 0,
   warnings: [],
   primaryReason: null,
+  advance: { kind: "none", reason: "no_advance" },
+  pendingReasons: [],
 };
+
+function deduction(overrides: Partial<PayRunAdvanceDeduction> = {}): PayRunAdvanceDeduction {
+  return {
+    kind: "fits",
+    advance: {
+      id: "adv-1",
+      tenantId: "t",
+      folio: "ADV-014",
+      employeeId: "e1",
+      tripId: null,
+      amount: 800,
+      balanceRemaining: 800,
+      currency: "MXN",
+      category: "loan",
+      status: "disbursed",
+      disbursedAt: null,
+      paymentMethod: "cash",
+      bankReference: null,
+      notes: null,
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    },
+    target: { periodStart: "2026-11-30", periodEnd: "2026-12-06" },
+    capacity: 2800,
+    amount: 800,
+    freeBalance: 800,
+    cappedByPlan: false,
+    leavesZero: false,
+    others: { count: 0, total: 0 },
+    ...overrides,
+  };
+}
 
 function attentionOperator(
   employeeId: string,
   primaryReason: SettlementCutWarningCode,
   suggestedAdvanceDeduction = 0,
-): PayRunOperator {
+): PayRunOperatorView {
   return {
     ...felix,
     employeeId,
@@ -71,6 +107,17 @@ function attentionOperator(
     suggestedAdvanceDeduction,
     warnings: [{ code: primaryReason, message: warningMessage(primaryReason) }],
     primaryReason,
+    pendingReasons: [primaryReason],
+  };
+}
+
+/** Sin viajes pendientes y con un anticipo que no cabe. */
+function exceedsOperator(employeeId: string): PayRunOperatorView {
+  return {
+    ...attentionOperator(employeeId, "deductions_exceed_capacity", 300),
+    pendingReasons: [],
+    advance: deduction({ kind: "exceeds", capacity: 300 }),
+    estimatedNet: 0,
   };
 }
 
@@ -96,6 +143,8 @@ function renderTable(
     onOpen: vi.fn(),
     onAcknowledge: vi.fn(),
     onChangeAmount: vi.fn(),
+    onRetryAdvances: vi.fn(),
+    canSplitAdvance: true,
     onAssignTariff: vi.fn(),
     ...overrides,
   };
@@ -136,8 +185,11 @@ describe("PayRunCutTable · F3 Armar corte", () => {
       attention: [
         attentionOperator("km", "missing_ack_zero_km"),
         attentionOperator("tarifas", "template_change_in_period"),
-        attentionOperator("anticipo", "open_advance", 2000),
-        attentionOperator("descuentos", "deductions_exceed_capacity"),
+        {
+          ...attentionOperator("anticipo", "open_advance", 2300),
+          advance: deduction({ amount: 2000 }),
+        },
+        exceedsOperator("descuentos"),
         attentionOperator("sin-tarifa", "no_payable_template"),
       ],
     });
@@ -163,8 +215,9 @@ describe("PayRunCutTable · F3 Armar corte", () => {
       screen.getByRole("button", { name: "Confirmar km" }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: "Cambiar monto" }),
-    ).toHaveLength(2);
+      screen.getByRole("button", { name: "Cambiar monto" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Repartir" })).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Asignar tarifa" }),
     ).toBeInTheDocument();
@@ -191,6 +244,43 @@ describe("PayRunCutTable · F3 Armar corte", () => {
 
     expect(onAssignTariff).toHaveBeenCalledWith(noTariff);
     expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("con varios pagos dice cuál quedaría en $0.00; sin permiso no ofrece «Repartir»", () => {
+    renderTable({
+      attention: [{ ...exceedsOperator("x"), lines: felix.lines }],
+      canSplitAdvance: false,
+    });
+    expect(
+      screen.getByText("su pago 30 nov – 6 dic quedaría en $0.00"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Repartir" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revisar" })).toBeInTheDocument();
+  });
+
+  it("Entran: anuncia el descuento decidido, también con atrasos y si queda en $0.00", () => {
+    renderTable({
+      ready: [
+        { ...felix, employeeId: "a", advance: deduction() },
+        {
+          ...felix,
+          employeeId: "b",
+          lines: felix.lines.slice(2),
+          arrearsPeriods: 0,
+          suggestedAdvanceDeduction: 1300,
+          estimatedNet: 0,
+          advance: deduction({ leavesZero: true }),
+        },
+      ],
+    });
+    expect(
+      screen.getByText("3 pagos, uno por semana · anticipo $800.00"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Anticipo $800.00")).toBeInTheDocument();
+    expect(
+      screen.getByText("su pago 30 nov – 6 dic queda en $0.00"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/1,300/)).not.toBeInTheDocument();
   });
 });
 
@@ -223,7 +313,7 @@ function cutRun(overrides: Partial<PayRunDetail> = {}): PayRunDetail {
 
 describe("PayRunCutSummary · TB3R2-P3-4", () => {
   it("muestra anticipos sugeridos y no inventa descuento si total > bruto", () => {
-    const ready: PayRunOperator = {
+    const ready: PayRunOperatorView = {
       ...felix,
       lines: [
         {
@@ -246,27 +336,26 @@ describe("PayRunCutSummary · TB3R2-P3-4", () => {
     expect(screen.getByTestId("pay-run-cut-deductions")).toHaveTextContent("—");
   });
 
-  it("usa la suma de anticipos sugeridos cuando hay descuento real", () => {
-    const base = attentionOperator("anticipo", "open_advance", 2000);
-    const withAdvance: PayRunOperator = {
-      ...base,
-      lines: [
-        {
-          ...base.lines[0]!,
-          estimatedGross: 3200,
-          estimatedNet: 1200,
-        },
-      ],
+  it("QA-12: suma los descuentos decididos, no la sugerencia, y dice cuántos faltan", () => {
+    const withAdvance: PayRunOperatorView = {
+      ...felix,
+      lines: [{ ...line("2026-11-30", "2026-12-06", 1200), estimatedGross: 2000 }],
+      estimatedNet: 1200,
+      suggestedAdvanceDeduction: 1300,
+      advance: deduction(),
     };
     render(
       <PayRunCutSummary
-        run={cutRun({ estimatedTotal: 1200, operatorsCount: 1, attentionCount: 1 })}
-        attention={[withAdvance]}
-        ready={[]}
+        run={cutRun({ estimatedTotal: 2300, operatorsCount: 2, attentionCount: 1 })}
+        attention={[exceedsOperator("x")]}
+        ready={[withAdvance]}
       />,
     );
     expect(screen.getByTestId("pay-run-cut-deductions")).toHaveTextContent(
-      "-$2,000.00",
+      "-$800.00",
     );
+    expect(screen.getByText("1 por repartir")).toBeInTheDocument();
+    expect(screen.getByText("$1,200.00")).toBeInTheDocument();
+    expect(screen.getByText("SPEI $0.00 · efectivo $1,200.00")).toBeInTheDocument();
   });
 });
