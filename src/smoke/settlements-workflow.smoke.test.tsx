@@ -1572,9 +1572,14 @@ describe("Smoke ADR-0099 F7: liquidaciones y anticipos (ST-1…ST-6)", () => {
       summary: { pending: 0, draft: 0, approval: 0, payable: 0, closed: 0, open_advances: 3 },
       backlog: [],
     });
-    mockListAdvances.mockResolvedValue({
-      data: [authorizedAdvance, deliveredAdvance, pendingAdvance],
-      pagination: { total: 3, page: 1, limit: 20, totalPages: 1 },
+    mockListAdvances.mockImplementation(async ({ status }: { status?: string }) => {
+      const data = [authorizedAdvance, deliveredAdvance, pendingAdvance].filter(
+        (advance) => !status || status.split(",").includes(advance.status),
+      );
+      return {
+        data,
+        pagination: { total: data.length, page: 1, limit: 20, totalPages: 1 },
+      };
     });
     mockSubmitSettlement.mockResolvedValue({ ...mockSettlementData, status: "pending_approval" });
     mockUpdateSettlement.mockImplementation(

@@ -88,6 +88,24 @@ describe("AdvancePeriodDeductionSheet · reserva (QA-1)", () => {
     expect(amountFor(copy.capLabel)).toBe("$600.00");
   });
 
+  it("sin plan empieza vacío y el texto dice de dónde sale el tope", () => {
+    renderSheet({}, 700);
+
+    expect(screen.getByTestId("advance-repartir-amount")).toHaveValue("");
+    expect(amountFor(copy.capLabel)).toBe("$700.00");
+    expect(
+      screen.getByText(
+        "El tope es lo menor entre el saldo disponible y su próximo pago, estimado en $700.00. Si descuentas todo ese pago, queda en $0.00.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("con plan lo precarga", () => {
+    renderSheet({ periodDeductionCap: 250 }, 700);
+
+    expect(screen.getByTestId("advance-repartir-amount")).toHaveValue("250");
+  });
+
   it("sin reserva conserva los textos de siempre", () => {
     renderSheet({ reservedAmount: undefined });
 

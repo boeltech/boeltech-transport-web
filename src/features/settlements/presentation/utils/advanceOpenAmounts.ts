@@ -34,19 +34,26 @@ export function isAdvanceOpen(advance: DriverAdvance): boolean {
   );
 }
 
+/** Lo que descontaría el siguiente corte: el plan si lo hay, sin pasar de lo disponible. */
+export function advanceNextDeductionAmount(advance: DriverAdvance): number {
+  const available = advanceAvailableAmount(advance);
+  const plan = advance.periodDeductionCap ?? 0;
+  return plan > 0 ? Math.min(available, plan) : available;
+}
+
 /**
- * «Supera su pago»: con una reserva viva el siguiente pago no descuenta el
+ * «Supera su pago»: el descuento del siguiente corte no cabe en el pago. Con una reserva viva el siguiente pago no descuenta el
  * anticipo, así que solo aplica sin reserva.
  */
 export function advanceExceedsPayment(
   advance: DriverAdvance,
-  estimatedByEmployee?: ReadonlyMap<string, number>,
+  paymentByEmployee?: ReadonlyMap<string, number>,
 ): boolean {
-  const estimated = estimatedByEmployee?.get(advance.employeeId);
+  const payment = paymentByEmployee?.get(advance.employeeId);
   return (
-    estimated != null &&
+    payment != null &&
     isAdvanceOpen(advance) &&
     advanceReservedAmount(advance) === 0 &&
-    advanceBalance(advance) > estimated
+    advanceNextDeductionAmount(advance) > payment
   );
 }

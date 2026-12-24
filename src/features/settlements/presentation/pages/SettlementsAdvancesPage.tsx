@@ -37,14 +37,98 @@ import {
   periodFromNextDeduction,
 } from "../utils/advanceDeductionPeriod";
 import {
-  advanceBalance,
+  advanceAvailableAmount,
   advanceExceedsPayment,
+  advanceNextDeductionAmount,
 } from "../utils/advanceOpenAmounts";
 
 const copy = settlementsCopy;
 const advancesCopy = settlementsCopy.advancesList;
 
 const OPEN_STATUSES: AdvanceStatus[] = ["disbursed", "partially_applied"];
+
+function advanceOperatorName(advance: DriverAdvance): string {
+  return advance.employeeFullName ?? advance.folio;
+}
+
+function exceedsDescription(advance: DriverAdvance, payment: number): string {
+  const alertCopy = advancesCopy.exceedsPaymentAlert;
+  const period = periodFromNextDeduction(advance.nextDeductionPeriod);
+  const span = period
+    ? formatAdvancePeriodSpan(period.periodStart, period.periodEnd)
+    : "";
+  const deduction = advanceNextDeductionAmount(advance);
+  const paymentLabel = formatMxCurrency(payment);
+  const shortfall = formatMxCurrency(deduction - payment);
+  return deduction < advanceAvailableAmount(advance)
+    ? alertCopy.descriptionWithPlan(
+        span,
+        paymentLabel,
+        formatMxCurrency(deduction),
+        shortfall,
+      )
+    : alertCopy.description(span, paymentLabel, shortfall);
+}
+
+/** Uno: monto y «Repartir en varios cortes». Dos o más: cuántos y de quiénes, sin botón. */
+function AdvanceExceedsAlert({
+  advances,
+  paymentByEmployee,
+  hasMorePages,
+  onRepartir,
+}: {
+  advances: readonly DriverAdvance[];
+  paymentByEmployee: ReadonlyMap<string, number>;
+  hasMorePages: boolean;
+  onRepartir?: (advance: DriverAdvance) => void;
+}) {
+  const alertCopy = advancesCopy.exceedsPaymentAlert;
+  const [first] = advances;
+  if (!first) return null;
+
+  if (advances.length > 1) {
+    const names = [
+      ...new Map(
+        advances.map((a) => [a.employeeId, advanceOperatorName(a)]),
+      ).values(),
+    ];
+    return (
+      <Alert variant="warning" data-testid="advance-exceeds-alert">
+        <AlertTitle>
+          {alertCopy.multipleTitle(advances.length, hasMorePages)}
+        </AlertTitle>
+        <AlertDescription>
+          {alertCopy.multipleNames(names)}
+          {onRepartir ? ` ${alertCopy.multipleAction}` : null}
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  return (
+    <Alert variant="warning" data-testid="advance-exceeds-alert">
+      <AlertTitle>{alertCopy.title(advanceOperatorName(first))}</AlertTitle>
+      <AlertDescription className="flex flex-col items-start gap-2">
+        <span>
+          {exceedsDescription(
+            first,
+            paymentByEmployee.get(first.employeeId) ?? 0,
+          )}
+        </span>
+        {onRepartir ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onRepartir(first)}
+          >
+            {alertCopy.action}
+          </Button>
+        ) : null}
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 /**
  * Anticipos workbench — pipeline 4 etapas + P10 Repartir (F4) · TEC-B F7 Abiertos.
@@ -93,7 +177,7 @@ export function SettlementsAdvancesPage() {
     employeeId: employeeIdFilter || undefined,
     status:
       activeBucket === "open"
-        ? undefined
+        ? OPEN_STATUSES.join(",")
         : activeBucket === "deducted"
           ? "fully_applied"
           : activeBucket,
@@ -131,16 +215,10 @@ export function SettlementsAdvancesPage() {
   const { data: workbenchData } = useSettlementWorkbench();
 
   const showLoadError = isError && !isLoading;
-  /** Fuente de verdad = API (`search` server-side); bucket open aún acota statuses en cliente. */
-  const advancesList = useMemo(() => {
-    const rows = advancesData?.data ?? [];
-    if (activeBucket === "open") {
-      return rows.filter((a) =>
-        OPEN_STATUSES.includes(a.status as AdvanceStatus),
-      );
-    }
-    return rows;
-  }, [activeBucket, advancesData?.data]);
+  const advancesList = useMemo(
+    () => advancesData?.data ?? [],
+    [advancesData?.data],
+  );
 
   const employeeChipLabel = useEmployeeFilterChipLabel(
     employeeIdFilter,
@@ -148,18 +226,18 @@ export function SettlementsAdvancesPage() {
   );
 
   /**
-   * Pago estimado por operador desde backlog del workbench (Ant-Abiertos).
-   * El corte de «Se descuenta en» sale de `nextDeductionPeriod` del GET advances.
+   * Pago del siguiente corte antes de anticipos, por operador. Sale del mismo renglón que
+   * «Se descuenta en»; el backlog no sirve porque puede hablar de otro pago.
    */
   const capacityByEmployee = useMemo(() => {
     const map = new Map<string, number>();
-    for (const row of workbenchData?.backlog ?? []) {
-      if (row.estimatedNetAmount != null) {
-        map.set(row.employeeId, row.estimatedNetAmount);
+    for (const advance of advancesList) {
+      if (advance.nextPaymentBeforeAdvances != null) {
+        map.set(advance.employeeId, advance.nextPaymentBeforeAdvances);
       }
     }
     return map;
-  }, [workbenchData?.backlog]);
+  }, [advancesList]);
 
   const exceedsAdvances = useMemo(() => {
     return advancesList.filter((a) =>
@@ -240,38 +318,12 @@ export function SettlementsAdvancesPage() {
     toast({ title: copy.toasts.dataRefreshed, variant: "success" });
   }, [refetch, toast]);
 
-  /** D4: pie «Mostrando…» = total API (search/status) o suma open cuando no hay search. */
-  const visibleResultsTotal = useMemo(() => {
-    if (filters.search.trim()) {
-      return advancesData?.pagination.total ?? advancesList.length;
-    }
-    if (activeBucket === "open") {
-      return (
-        (openDisbursed?.pagination.total ?? 0) +
-        (openPartial?.pagination.total ?? 0)
-      );
-    }
-    return advancesData?.pagination.total ?? 0;
-  }, [
-    activeBucket,
-    advancesData?.pagination.total,
-    advancesList.length,
-    filters.search,
-    openDisbursed?.pagination.total,
-    openPartial?.pagination.total,
-  ]);
-
   const pagination =
     !showLoadError && advancesData?.pagination
       ? {
           page: filters.page,
-          totalPages: Math.max(
-            1,
-            Math.ceil(
-              visibleResultsTotal / Math.max(1, advancesData.pagination.limit),
-            ),
-          ),
-          total: visibleResultsTotal,
+          totalPages: Math.max(1, advancesData.pagination.totalPages),
+          total: advancesData.pagination.total,
           limit: advancesData.pagination.limit,
         }
       : undefined;
@@ -283,10 +335,16 @@ export function SettlementsAdvancesPage() {
   const isEmpty =
     !isLoading && !showLoadError && advancesList.length === 0;
 
-  const exceedsAlertPeriod =
-    exceedsAdvances[0] != null
-      ? periodFromNextDeduction(exceedsAdvances[0].nextDeductionPeriod)
-      : null;
+  const isOpenStage = activeBucket === ADVANCE_OPEN_STAGE;
+  const exceedsAlert =
+    exceedsAdvances.length > 0 ? (
+      <AdvanceExceedsAlert
+        advances={exceedsAdvances}
+        paymentByEmployee={capacityByEmployee}
+        hasMorePages={(pagination?.totalPages ?? 1) > 1}
+        onRepartir={canUpdate ? setRepartirAdvance : undefined}
+      />
+    ) : null;
 
   return (
     <>
@@ -317,63 +375,23 @@ export function SettlementsAdvancesPage() {
           </div>
         }
         afterAwareness={
-          <div className="grid gap-3 md:grid-cols-2">
-            {exceedsAdvances[0] ? (
-              <Alert variant="warning" data-testid="advance-exceeds-alert">
+          isOpenStage ? (
+            exceedsAlert
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              <Alert
+                variant="info"
+                data-testid="advance-not-reimbursement-alert"
+              >
                 <AlertTitle>
-                  {advancesCopy.exceedsPaymentAlert.title(
-                    exceedsAdvances[0].employeeFullName ??
-                      exceedsAdvances[0].folio,
-                  )}
+                  {advancesCopy.notReimbursementAlert.title}
                 </AlertTitle>
-                <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <span>
-                    {(() => {
-                      const bal = advanceBalance(exceedsAdvances[0]!);
-                      const capacity =
-                        capacityByEmployee.get(exceedsAdvances[0]!.employeeId) ??
-                        0;
-                      const netAfter = capacity - bal;
-                      const capacityLabel = formatMxCurrency(capacity);
-                      const netLabel = formatMxCurrency(netAfter);
-                      if (exceedsAlertPeriod) {
-                        return advancesCopy.exceedsPaymentAlert.description(
-                          formatAdvancePeriodSpan(
-                            exceedsAlertPeriod.periodStart,
-                            exceedsAlertPeriod.periodEnd,
-                          ),
-                          capacityLabel,
-                          netLabel,
-                        );
-                      }
-                      return advancesCopy.exceedsPaymentAlert.descriptionWithoutPeriod(
-                        capacityLabel,
-                        netLabel,
-                      );
-                    })()}
-                  </span>
-                  {canUpdate ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setRepartirAdvance(exceedsAdvances[0]!)}
-                    >
-                      {advancesCopy.exceedsPaymentAlert.action}
-                    </Button>
-                  ) : null}
+                <AlertDescription>
+                  {advancesCopy.notReimbursementAlert.description}
                 </AlertDescription>
               </Alert>
-            ) : null}
-            <Alert variant="info" data-testid="advance-not-reimbursement-alert">
-              <AlertTitle>
-                {advancesCopy.notReimbursementAlert.title}
-              </AlertTitle>
-              <AlertDescription>
-                {advancesCopy.notReimbursementAlert.description}
-              </AlertDescription>
-            </Alert>
-          </div>
+            </div>
+          )
         }
         toolbar={{
           search: {
@@ -454,9 +472,9 @@ export function SettlementsAdvancesPage() {
             <DriverAdvancesTable
               advances={advancesList}
               isLoading={isLoading}
-              variant={activeBucket === ADVANCE_OPEN_STAGE ? "open" : "pipeline"}
+              variant={isOpenStage ? "open" : "pipeline"}
               onRepartir={
-                canUpdate && activeBucket === ADVANCE_OPEN_STAGE
+                canUpdate && isOpenStage
                   ? (advance) => setRepartirAdvance(advance)
                   : undefined
               }
@@ -471,6 +489,14 @@ export function SettlementsAdvancesPage() {
               onPageChange={filters.setPage}
             >
               {resultsBody}
+              {isOpenStage && !isLoading && !isEmpty ? (
+                <p
+                  className="border-t px-4 py-2.5 text-[13px] text-muted-foreground"
+                  data-testid="advance-not-reimbursement-note"
+                >
+                  {advancesCopy.notReimbursementAlert.description}
+                </p>
+              ) : null}
             </ListingResultsFrame>
           );
         }}

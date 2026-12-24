@@ -29,11 +29,11 @@ interface AdvancePeriodDeductionSheetProps {
   advance: DriverAdvance | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Tope visible = capacidad del próximo pago estimado (si se conoce). */
+  /** Próximo pago antes de anticipos (si se conoce); acota el tope visible. */
   periodCapacity?: number | null;
   /**
-   * Desde la corrida: periodo del pago destino, con `periodCapacity` como su neto. El
-   * monto empieza vacío si no hay plan que quepa y se dice en cuánto queda ese pago.
+   * Desde la corrida: periodo del pago destino, con `periodCapacity` como su neto. Un
+   * plan que no cabe no se precarga y se dice en cuánto queda ese pago.
    */
   paymentPeriodLabel?: string;
 }
@@ -69,12 +69,10 @@ export function AdvancePeriodDeductionSheet({
     const initial =
       plan > 0 && (!fromRun || plan <= maxAllowed)
         ? String(plan)
-        : !fromRun && periodCapacity != null && periodCapacity > 0
-          ? String(Math.min(balance, periodCapacity))
-          : "";
+        : "";
     setAmount(initial);
     setError(null);
-  }, [open, advance, periodCapacity, balance, maxAllowed, paymentPeriodLabel]);
+  }, [open, advance, maxAllowed, paymentPeriodLabel]);
 
   const parsed = Number(amount.replace(/,/g, ""));
   const isValidAmount =

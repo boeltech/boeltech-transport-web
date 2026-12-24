@@ -263,18 +263,32 @@ export const settlementsCopy = {
       title: (name: string) => `El anticipo de ${name} supera su pago`,
       /**
        * `periodSpan` = fechas cortas (`30 nov – 6 dic`).
-       * `netAfter` = estimado − saldo del anticipo (puede ser negativo → se formatea igual).
+       * `shortfall` = monto a descontar − pago.
        */
-      description: (
+      description: (periodSpan: string, payment: string, shortfall: string) =>
+        `Su pago estimado del corte ${periodSpan} es ${payment}; no alcanza para descontarlo todo: faltan ${shortfall}.`,
+      descriptionWithPlan: (
         periodSpan: string,
-        capacity: string,
-        netAfter: string,
+        payment: string,
+        plan: string,
+        shortfall: string,
       ) =>
-        `Su pago estimado de la semana ${periodSpan} es ${capacity}; si se descuenta todo, recibe ${netAfter}.`,
-      /** TB7-P3-2: `next_deduction_period` null — no inventar semana. */
-      descriptionWithoutPeriod: (capacity: string, netAfter: string) =>
-        `Su pago estimado es ${capacity}; si se descuenta todo, recibe ${netAfter}.`,
-      action: "Repartir",
+        `Su pago estimado del corte ${periodSpan} es ${payment}; no alcanza para los ${plan} por corte de su plan: faltan ${shortfall}.`,
+      action: "Repartir en varios cortes",
+      /** Dos o más: `count` = filas marcadas en la página. */
+      multipleTitle: (count: number, hasMorePages: boolean) =>
+        hasMorePages
+          ? `${count} anticipos de esta página superan el pago de su operador`
+          : `${count} anticipos superan el pago de su operador`,
+      /** Hasta tres operadores; `names` ya viene sin repetir. */
+      multipleNames: (names: readonly string[]) => {
+        const shown = names.slice(0, 3);
+        const rest = names.length - shown.length;
+        if (rest > 0) return `${shown.join(", ")} y ${rest} más.`;
+        if (shown.length < 2) return `${shown.join("")}.`;
+        return `${shown.slice(0, -1).join(", ")} y ${shown[shown.length - 1]}.`;
+      },
+      multipleAction: "Repártelos desde su fila.",
     },
     exceedsBadge: "supera su pago",
     /** «Se descuenta en» cuando un pago enviado o autorizado ya tomó el anticipo. */
@@ -294,7 +308,7 @@ export const settlementsCopy = {
       balanceLabelWithReserve: "Saldo sin reservar",
       capLabel: "Tope por corte",
       capHint: (cap: string) =>
-        `Tope = capacidad estimada del próximo pago (${cap}). Nunca fuerces neto $0 por exceso.`,
+        `El tope es lo menor entre el saldo disponible y su próximo pago, estimado en ${cap}. Si descuentas todo ese pago, queda en $0.00.`,
       capHintNoEstimate:
         "Tope = saldo del anticipo. Al armar el pago, el motor respeta también la capacidad del neto.",
       amountLabel: "Monto por corte",

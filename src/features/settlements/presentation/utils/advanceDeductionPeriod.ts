@@ -29,7 +29,7 @@ export function formatAdvanceDeductionCutLabel(
   return `Corte ${formatPeriodShort(periodStart, periodEnd)}`;
 }
 
-/** `30 nov – 6 dic` (para «semana …» del alert). */
+/** `30 nov – 6 dic` (para «del corte …» del aviso). */
 export function formatAdvancePeriodSpan(
   periodStart: string,
   periodEnd: string,

@@ -134,6 +134,7 @@ export interface ApiDriverAdvanceRaw {
   approval?: ApiApprovalBlockRaw | null;
   period_deduction_cap?: number | null;
   next_deduction_period?: { start: string; end: string } | null;
+  next_payment_before_advances?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -552,6 +553,14 @@ export function mapAdvance(raw: ApiDriverAdvanceRaw): DriverAdvance {
           : Number(raw.period_deduction_cap),
     ...(raw.next_deduction_period !== undefined
       ? { nextDeductionPeriod: mapNextDeductionPeriod(raw.next_deduction_period) }
+      : {}),
+    ...(raw.next_payment_before_advances !== undefined
+      ? {
+          nextPaymentBeforeAdvances:
+            raw.next_payment_before_advances === null
+              ? null
+              : Number(raw.next_payment_before_advances),
+        }
       : {}),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,

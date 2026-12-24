@@ -120,6 +120,11 @@ export interface DriverAdvance {
    * `null` si no está abierto, saldo ≤ 0, contratista o sin línea payable.
    */
   readonly nextDeductionPeriod?: AdvanceNextDeductionPeriod | null;
+  /**
+   * Pago estimado del corte en `nextDeductionPeriod` antes de descontar anticipos; es el
+   * tope que valida la corrida. `null` = sin dato; 0 es un monto real.
+   */
+  readonly nextPaymentBeforeAdvances?: number | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }

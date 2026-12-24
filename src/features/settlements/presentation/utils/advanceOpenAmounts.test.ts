@@ -6,6 +6,7 @@ import {
   advanceDeductedAmount,
   advanceDeliveredAmount,
   advanceExceedsPayment,
+  advanceNextDeductionAmount,
   advanceReservedAmount,
 } from "./advanceOpenAmounts";
 
@@ -86,6 +87,31 @@ describe("advanceOpenAmounts (TEC-B F7)", () => {
       ),
     ).toBe(0);
   });
+
+  it.each([
+    // [caso, disponible, plan, pago, a descontar, supera]
+    ["sin plan", 1500, null, 1000, 1500, true],
+    ["plan en 0 = sin plan", 1500, 0, 1000, 1500, true],
+    ["plan que cabe", 1500, 500, 600, 500, false],
+    ["plan que no cabe", 1500, 500, 400, 500, true],
+    ["plan mayor al disponible", 300, 500, 400, 300, false],
+    ["igual al pago", 1000, null, 1000, 1000, false],
+    ["pago en 0", 1500, null, 0, 1500, true],
+  ])(
+    "%s: compara lo que descontaría el siguiente corte",
+    (_caso, available, periodDeductionCap, payment, deduction, exceeds) => {
+      const adv = makeAdvance({
+        amount: available,
+        balanceRemaining: available,
+        availableBalance: available,
+        periodDeductionCap,
+      });
+      expect(advanceNextDeductionAmount(adv)).toBe(deduction);
+      expect(advanceExceedsPayment(adv, new Map([["emp-1", payment]]))).toBe(
+        exceeds,
+      );
+    },
+  );
 
   it("supera su pago: abierto, sin reserva y saldo mayor al estimado", () => {
     const estimated = new Map([["emp-1", 500]]);
