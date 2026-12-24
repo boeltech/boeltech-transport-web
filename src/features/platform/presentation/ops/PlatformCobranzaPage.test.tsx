@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   aging: vi.fn(),
   close: vi.fn(),
   issueDraft: vi.fn(),
+  account: vi.fn(),
+  invoiceCfdis: vi.fn(),
   sendNotice: vi.fn(),
   stripe: { configured: true },
   role: { value: "platform_owner" as "platform_owner" | "platform_support" },
@@ -39,7 +41,13 @@ vi.mock("../../infrastructure/platformAccountsApi", () => ({
 
 vi.mock("../../application/hooks/usePlatformAccounts", () => ({
   usePlatformAccounts: () => ({ data: { data: [] }, isLoading: false }),
-  usePlatformAccount: () => ({ data: undefined }),
+  usePlatformAccount: (id: string) => mocks.account(id) ?? { data: undefined },
+}));
+
+vi.mock("../../application/hooks/usePlatformSaasCfdi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../application/hooks/usePlatformSaasCfdi")>()),
+  usePlatformInvoiceCfdis: (...a: unknown[]) =>
+    mocks.invoiceCfdis(...a) ?? { data: undefined, isLoading: false, isError: false },
 }));
 
 vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
@@ -732,5 +740,88 @@ describe("opsCollectionsCopy", () => {
     );
     expect(closeExceptionReason({ reason: "NO_CUT", subscriptionStatus: "trialing" }, reasons)).toBe("No hay corte");
     expect(closeExceptionReason({ reason: "X" }, reasons)).toBe("X");
+  });
+});
+
+describe("Cobranza · ficha fiscal desde la hoja de la factura", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.role.value = "platform_owner";
+    setData([
+      row({
+        cfdi: {
+          id: "c-1",
+          statusView: "in_review",
+          series: "TLX",
+          folio: 1030,
+          hasPdf: false,
+          hasXml: false,
+          repCount: 0,
+          creditNote: false,
+        } as unknown as PlatformCollectionRow["cfdi"],
+      }),
+    ]);
+    // Misma referencia en cada render, como React Query.
+    const loaded = {
+      data: { fiscalReceiver: { legalName: "Cliente acc-1", errors: [] } },
+      isLoading: false,
+    };
+    mocks.account.mockImplementation((id: string) => (id === "acc-1" ? loaded : undefined));
+  });
+  afterEach(() => {
+    mocks.account.mockReset();
+    mocks.invoiceCfdis.mockReset();
+  });
+
+  it.each([
+    ["Corregir receptor", "in_review", "clic"],
+    ["Corregir receptor", "in_review", "teclado"],
+    ["Completar datos fiscales", "waiting_receiver", "clic"],
+    ["Completar datos fiscales", "waiting_receiver", "teclado"],
+  ])("«%s» (%s, %s) abre la ficha de la cuenta y al cerrarla vuelve a la factura", async (name, statusView, how) => {
+    mocks.invoiceCfdis.mockReturnValue({
+      data: {
+        invoiceId: "inv-1",
+        tenantId: "t-1",
+        cfdis: [
+          {
+            id: "c-1",
+            kind: "I",
+            status: statusView === "in_review" ? "in_review" : "blocked_receiver",
+            statusView,
+            reviewKind: null,
+            lastError:
+              statusView === "in_review"
+                ? { kind: "validation", code: "CFDI40147", message: "x" }
+                : null,
+            attempts: [],
+            cancellation: null,
+            charge: null,
+            totalCents: null,
+            receiverSnapshot: null,
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    const user = userEvent.setup();
+    renderWithTheme(<PlatformCobranzaPage />);
+    await user.click(screen.getAllByRole("button", { name: /En revisión/ })[0]!);
+    const invoice = await screen.findByTestId("ops-saas-cfdi-sheet");
+    const button = within(invoice).getByRole("button", { name });
+    if (how === "clic") await user.click(button);
+    else {
+      button.focus();
+      await user.keyboard("{Enter}");
+    }
+
+    const fiscal = await screen.findByTestId("ops-fiscal-receiver-sheet");
+    expect(within(fiscal).getByLabelText("Razón social")).toHaveValue("Cliente acc-1");
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("ops-fiscal-receiver-sheet")).toBeNull();
+    await vi.waitFor(() => expect(screen.getByTestId("ops-saas-cfdi-sheet")).toHaveFocus());
   });
 });

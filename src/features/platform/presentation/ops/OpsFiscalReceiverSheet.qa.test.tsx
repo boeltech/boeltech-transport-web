@@ -18,7 +18,10 @@ vi.mock("@shared/hooks", async () =>
   (await import("@/test/mocks/toast")).toastHooksMock());
 
 vi.mock("../../application/hooks/usePlatformAccounts", () => ({
-  usePlatformAccount: () => ({ data: mockAccount.data, isLoading: false }),
+  usePlatformAccount: () => ({
+    data: mockAccount.data,
+    isLoading: mockAccount.data === undefined,
+  }),
 }));
 
 vi.mock("../../application/hooks/usePlatformSaasCfdi", () => ({
@@ -131,6 +134,22 @@ describe("QA F8 · OpsFiscalReceiverSheet", () => {
     await userEvent.click(screen.getByRole("button", { name: "Guardar datos fiscales" }));
     await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(2));
     expect(mockMutate.mock.calls[1][0].input.billingEmail).toBe("cobros@ivd.mx");
+  });
+
+  it("la cuenta carga con la ficha abierta: conserva régimen y uso al guardar", async () => {
+    const loaded = {
+      fiscalReceiver: { ...RECEIVER, legalName: "IVD", cfdiUse: "S01", errors: [] },
+    };
+    mockAccount.data = undefined;
+    const { rerender } = renderSheet();
+    mockAccount.data = loaded;
+    rerender(<OpsFiscalReceiverSheet accountId="acc-1" open onOpenChange={vi.fn()} />);
+
+    expect(await screen.findByLabelText("Régimen fiscal")).toHaveTextContent("601");
+    expect(screen.getByLabelText("Uso CFDI")).toHaveTextContent("S01");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar datos fiscales" }));
+    await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
+    expect(mockMutate.mock.calls[0][0].input).toMatchObject({ taxRegime: "601", cfdiUse: "S01" });
   });
 
   it("régimen y uso son selects de catálogo, no texto libre (Q16 corregido en F8b)", () => {

@@ -4,12 +4,15 @@
 import { apiClient, type ApiSingleResponse } from "@shared/api";
 import { parseSaasCfdiStatusView } from "@shared/saas-cfdi";
 import type {
+  PlatformAccountCfdiAttentionReason,
   PlatformAccountCfdiSummary,
   PlatformEmitterProfile,
   PlatformEmitterUpdateInput,
   PlatformFiscalReceiver,
   PlatformFiscalReceiverInput,
+  PlatformSaasCfdiCancellation,
   PlatformSaasCfdiCancellationOutcome,
+  PlatformSaasCfdiCancellationResult,
   PlatformSaasCfdiCancelRetryResult,
   PlatformSaasCfdiDetail,
   PlatformSaasInvoiceCfdis,
@@ -55,12 +58,15 @@ export function mapAccountCfdiSummary(raw: {
   stamped_year: number;
   waiting_receiver: number;
   in_review: number;
+  rep_pending?: number;
+  credit_note_retry?: number;
   items?: Array<{
     cfdi_id: string;
     charge_folio: string | null;
     tenant_id: string;
     saas_invoice_id: string;
-    reason: "waiting_receiver" | "in_review";
+    kind?: string;
+    reason: PlatformAccountCfdiAttentionReason;
     last_error_kind: string | null;
     last_error_code: string | null;
   }>;
@@ -69,8 +75,11 @@ export function mapAccountCfdiSummary(raw: {
     stampedYear: raw.stamped_year,
     waitingReceiver: raw.waiting_receiver,
     inReview: raw.in_review,
+    repPending: raw.rep_pending ?? 0,
+    creditNoteRetry: raw.credit_note_retry ?? 0,
     items: (raw.items ?? []).map((it) => ({
       cfdiId: it.cfdi_id,
+      kind: it.kind ?? null,
       chargeFolio: it.charge_folio,
       tenantId: it.tenant_id,
       saasInvoiceId: it.saas_invoice_id,
@@ -81,11 +90,63 @@ export function mapAccountCfdiSummary(raw: {
   };
 }
 
+const CANCELLATION_RESULTS: readonly string[] = [
+  "pending",
+  "rejected",
+  "timeout",
+  "failed",
+  "cancelled",
+] satisfies PlatformSaasCfdiCancellationResult[];
+
+interface ApiSaasCfdiCancellation {
+  reason_sat?: string | null;
+  requests?: Array<{
+    requested_at?: string | null;
+    result?: string | null;
+    resolved_at?: string | null;
+  }>;
+  substitute?: {
+    id: string;
+    series?: string | null;
+    folio?: number | null;
+    status_view?: string | null;
+    charge_folio?: string | null;
+  } | null;
+}
+
+function mapCancellation(
+  raw: ApiSaasCfdiCancellation | null | undefined,
+): PlatformSaasCfdiCancellation | null {
+  if (!raw) return null;
+  const sub = raw.substitute;
+  return {
+    reasonSat: raw.reason_sat ?? null,
+    requests: (raw.requests ?? []).map((r) => ({
+      requestedAt: r.requested_at ?? null,
+      result:
+        r.result && CANCELLATION_RESULTS.includes(r.result)
+          ? (r.result as PlatformSaasCfdiCancellationResult)
+          : null,
+      resolvedAt: r.resolved_at ?? null,
+    })),
+    substitute: sub
+      ? {
+          id: sub.id,
+          series: sub.series ?? null,
+          folio: sub.folio ?? null,
+          statusView: parseSaasCfdiStatusView(sub.status_view ?? undefined),
+          chargeFolio: sub.charge_folio ?? null,
+        }
+      : null,
+  };
+}
+
 function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
   const last = raw.last_error as
     | { kind: string; code: string | null; message: string | null }
     | null
     | undefined;
+  const charge = raw.charge as { folio?: string | null; status?: string } | null | undefined;
   const attempts = Array.isArray(raw.attempts) ? raw.attempts : [];
   return {
     id: String(raw.id),
@@ -110,6 +171,9 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
       : null,
     reviewKind:
       raw.review_kind === "stamp" || raw.review_kind === "cancel" ? raw.review_kind : null,
+    totalCents: typeof raw.total_cents === "number" ? raw.total_cents : null,
+    charge: charge ? { folio: charge.folio ?? null, status: charge.status ?? "" } : null,
+    cancellation: mapCancellation(raw.cancellation as ApiSaasCfdiCancellation | null | undefined),
     attempts: attempts.map((a) => {
       const row = a as Record<string, unknown>;
       return {

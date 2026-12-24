@@ -16,6 +16,7 @@ import {
   type VoidSaasInvoiceReasonCode,
 } from "../../domain/entities";
 import { useVoidSaasInvoice } from "../../application/hooks/usePlatformSaasAr";
+import { isSaasInvoiceVoidedError } from "../../application/saasInvoiceVoidedError";
 import { platformCopy } from "../copy/platformCopy";
 import {
   formatBillingPeriodKey,
@@ -73,6 +74,8 @@ export interface OpsVoidSaasInvoiceSheetProps {
   accountLabel?: string | null;
   /** Tras void exitoso: follow-through a Emitir en rama no timbrada. */
   onVoided?: (result: OpsVoidSaasInvoiceSuccess) => void;
+  /** Abre la hoja de la factura cuando su cancelación quedó pendiente. */
+  onOpenInvoice?: (invoice: PlatformSaasInvoice) => void;
 }
 
 function defaultReplacement(
@@ -110,6 +113,7 @@ export function OpsVoidSaasInvoiceSheet({
   cfdiStatusView = null,
   accountLabel = null,
   onVoided,
+  onOpenInvoice,
 }: OpsVoidSaasInvoiceSheetProps) {
   const copy = platformCopy.ar.void;
   const { toast } = useToast();
@@ -230,6 +234,20 @@ export function OpsVoidSaasInvoiceSheet({
         ),
       });
     } catch (error) {
+      // Sin `onVoided`: no se ofrece emitir otro cobro; si hacía falta, el api ya lo creó.
+      if (isSaasInvoiceVoidedError(error)) {
+        toast({
+          title: copy.voidedTitle,
+          description: copy.voidedPending,
+          variant: "warning",
+          duration: 12_000,
+          ...(onOpenInvoice
+            ? { action: { label: copy.openInvoice, onClick: () => onOpenInvoice(invoice) } }
+            : {}),
+        });
+        onOpenChange(false);
+        return;
+      }
       const message = resolveVoidErrorMessage(error, copy.hasStampedPayments);
       setApiError(message);
       toast({

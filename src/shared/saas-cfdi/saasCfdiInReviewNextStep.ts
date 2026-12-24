@@ -10,7 +10,11 @@ export type SaasCfdiInReviewNextStep =
   | "retry"
   | "requeue_ops"
   | "fix_receiver"
+  | "fix_receiver_requeue"
   | "fix_emitter"
+  /** El PAC rechazó los datos y el código no dice si son del cliente o del emisor. */
+  | "fix_data"
+  | "contact_support"
   | "none";
 
 /** Qué quedó en revisión según el API: el timbrado o la cancelación. */
@@ -22,6 +26,42 @@ const CANCEL_REVIEW_CODES = new Set([
   "cancel_rejected_by_receiver",
   "cancel_pending_timeout",
 ]);
+
+/** Falta configurar al emisor: el único caso, junto con `auth`, que lleva a Emisor fiscal. */
+const EMITTER_SETUP_CODES = new Set(["platform_emitter_incomplete", "platform_csd_missing"]);
+
+/** Datos del cobro que la consola no puede corregir; reencolar volvería a fallar. */
+const SUPPORT_CODES = new Set([
+  "payment_form_unknown",
+  "product_series_key_missing",
+  "saas_cfdi_plan_name_required",
+  "saas_cfdi_period_key_invalid",
+  "saas_cfdi_concept_xsd",
+  "saas_invoice_not_found",
+]);
+
+/** El timbrado quedó en duda o no se pudo leer: reintentar consulta antes de timbrar. */
+const RETRY_CODES = new Set(["saas_cfdi_stamp_unconfirmed", "saas_cfdi_signed_xml_unreadable"]);
+
+/** Reglas SAT del receptor: CFDI40143 (RFC) a CFDI40162 (uso). */
+function isReceiverValidationCode(code: string): boolean {
+  const n = Number(/^cfdi(\d{5})$/.exec(code)?.[1]);
+  return n >= 40143 && n <= 40162;
+}
+
+export function isSaasCfdiCancelReview(code: string | null | undefined): boolean {
+  return CANCEL_REVIEW_CODES.has((code ?? "").trim().toLowerCase());
+}
+
+export function isSaasCfdiEmitterSetupError(
+  kind: string | null | undefined,
+  code: string | null | undefined,
+): boolean {
+  return (
+    (kind ?? "").trim().toLowerCase() === "auth" ||
+    EMITTER_SETUP_CODES.has((code ?? "").trim().toLowerCase())
+  );
+}
 
 /** Códigos SAT/PAC de validación que apuntan al Emisor, no al receptor. */
 const EMITTER_VALIDATION_CODES = new Set(["cfdi40141"]);
@@ -50,17 +90,22 @@ export function saasCfdiInReviewNextStep(
 ): SaasCfdiInReviewNextStep {
   const isCancel = reviewKind
     ? reviewKind === "cancel"
-    : CANCEL_REVIEW_CODES.has((lastErrorCode ?? "").trim().toLowerCase());
+    : isSaasCfdiCancelReview(lastErrorCode);
   if (isCancel) return "retry_cancel";
+  const code = (lastErrorCode ?? "").trim().toLowerCase();
+  if (SUPPORT_CODES.has(code)) return "contact_support";
+  if (RETRY_CODES.has(code)) return "retry";
+  if (code === "receiver_incomplete") return "fix_receiver_requeue";
+  // La nota no cabe en su factura: no la rechazó el PAC y el API no acepta reintentarla.
+  if (code.startsWith("egreso_")) return "none";
   const kind = (lastErrorKind ?? "").trim().toLowerCase();
   if (!kind || kind === "transport" || kind === "unknown") return "retry";
   if (kind === "config" || kind === "auth") return "requeue_ops";
   if (kind === "validation") {
-    const code = (lastErrorCode ?? "").trim().toLowerCase();
     if (code && EMITTER_VALIDATION_CODES.has(code)) return "fix_emitter";
     if (code && FECHA_RANGE_PAC_CODES.has(code)) return "retry";
     if (isPacFechaOutOfRangeMessage(lastErrorMessage)) return "retry";
-    return "fix_receiver";
+    return !code || isReceiverValidationCode(code) ? "fix_receiver" : "fix_data";
   }
   return "none";
 }

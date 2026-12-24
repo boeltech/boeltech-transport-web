@@ -350,7 +350,7 @@ export const opsCollectionsCopy = {
         const parts: string[] = [];
         if (attention > 0) {
           parts.push(
-            `${attention} ${plural(attention, "espera", "esperan")} datos o están en revisión`,
+            `${attention} ${plural(attention, "factura o nota espera", "facturas o notas esperan")} datos, revisión o reintento`,
           );
         }
         if (repPending > 0) {

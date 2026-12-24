@@ -35,10 +35,16 @@ export {
 } from "./saasCfdiStatusCopy";
 export {
   isPacFechaOutOfRangeMessage,
+  isSaasCfdiEmitterSetupError,
   saasCfdiInReviewNextStep,
   type SaasCfdiInReviewNextStep,
   type SaasCfdiReviewKind,
 } from "./saasCfdiInReviewNextStep";
+export {
+  parseSaasCfdiDocumentKind,
+  saasCfdiAttentionText,
+  saasCfdiReviewText,
+} from "./saasCfdiReviewCopy";
 export {
   FISCAL_RECEIVER_FIELD_ORDER,
   FISCAL_RECEIVER_INVALID_CODE,

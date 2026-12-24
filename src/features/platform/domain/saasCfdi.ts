@@ -27,10 +27,17 @@ export interface PlatformFiscalReceiverInput {
   billingEmail?: string | null;
 }
 
-export type PlatformAccountCfdiAttentionReason = "waiting_receiver" | "in_review";
+/** `rep_pending` y `credit_note_retry`: el complemento o la nota aún no sale. */
+export type PlatformAccountCfdiAttentionReason =
+  | "waiting_receiver"
+  | "in_review"
+  | "rep_pending"
+  | "credit_note_retry";
 
 export interface PlatformAccountCfdiAttentionItem {
   cfdiId: string;
+  /** I, P o E; `null` con un API anterior (solo mandaba facturas). */
+  kind: string | null;
   chargeFolio: string | null;
   tenantId: string;
   saasInvoiceId: string;
@@ -44,6 +51,10 @@ export interface PlatformAccountCfdiSummary {
   stampedYear: number;
   waitingReceiver: number;
   inReview: number;
+  /** Pagos en cola o en reintento; 0 con un API anterior. */
+  repPending: number;
+  /** Notas en reintento; 0 con un API anterior. */
+  creditNoteRetry: number;
   items: PlatformAccountCfdiAttentionItem[];
 }
 
@@ -55,6 +66,29 @@ export interface PlatformSaasCfdiAttempt {
   satCode: string | null;
   pacCode: string | null;
   message: string | null;
+}
+
+export type PlatformSaasCfdiCancellationResult =
+  | "pending"
+  | "rejected"
+  | "timeout"
+  | "failed"
+  | "cancelled";
+
+export interface PlatformSaasCfdiCancellation {
+  reasonSat: string | null;
+  requests: Array<{
+    requestedAt: string | null;
+    result: PlatformSaasCfdiCancellationResult | null;
+    resolvedAt: string | null;
+  }>;
+  substitute: {
+    id: string;
+    series: string | null;
+    folio: number | null;
+    statusView: SaasCfdiStatusView;
+    chargeFolio: string | null;
+  } | null;
 }
 
 export interface PlatformSaasCfdiDetail {
@@ -76,6 +110,12 @@ export interface PlatformSaasCfdiDetail {
   lastError: { kind: string; code: string | null; message: string | null } | null;
   /** `null` si no está en revisión o si el API aún no lo manda. */
   reviewKind: SaasCfdiReviewKind | null;
+  /** `null` con un API anterior. */
+  totalCents: number | null;
+  /** Cobro al que pertenece; `null` con un API anterior. */
+  charge: { folio: string | null; status: string } | null;
+  /** `null` si nunca se pidió cancelar, o con un API anterior. */
+  cancellation: PlatformSaasCfdiCancellation | null;
   attempts: PlatformSaasCfdiAttempt[];
   createdAt: string;
   updatedAt: string;

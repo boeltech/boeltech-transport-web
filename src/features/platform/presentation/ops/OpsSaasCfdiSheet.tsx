@@ -1,19 +1,21 @@
 /**
  * Hoja «Factura del cobro» (F5–F7 · artboard FacturaCobro).
  */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { formatTime24h } from "@shared/utils/dateUtils";
 import {
   formatSaasCfdiSeriesFolio,
-  isPacFechaOutOfRangeMessage,
+  isSaasCfdiEmitterSetupError,
   saasCfdiDocumentLabel,
   saasCfdiInReviewNextStep,
+  saasCfdiReviewText,
+  parseSaasCfdiDocumentKind,
   saasCfdiStatusLabel,
   saasCfdiStatusTone,
-  type SaasCfdiDocumentKind,
+  type SaasCfdiInReviewNextStep,
 } from "@shared/saas-cfdi";
 import { isPlatformOwner } from "../../domain/entities";
 import {
@@ -24,11 +26,16 @@ import {
   useRetryPlatformSaasCfdi,
   useRetryPlatformSaasCfdiCancellation,
 } from "../../application/hooks/usePlatformSaasCfdi";
-import type { PlatformSaasCfdiCancellationOutcome } from "../../domain/saasCfdi";
+import { usePlatformAccount } from "../../application/hooks/usePlatformAccounts";
+import type {
+  PlatformSaasCfdiCancellationOutcome,
+  PlatformSaasCfdiDetail,
+} from "../../domain/saasCfdi";
 import { platformSaasCfdiApi } from "../../infrastructure/platformSaasCfdiApi";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
-import { formatCollectionsDate } from "./opsCollectionsCopy";
+import { formatCollectionsCents, formatCollectionsDate } from "./opsCollectionsCopy";
 import { OpsFiscalReceiverSheet } from "./OpsFiscalReceiverSheet";
+import { OpsSaasCfdiCancellation } from "./OpsSaasCfdiCancellation";
 import { OpsSaasCfdiDocumentDownloads } from "./OpsSaasCfdiDocumentDownloads";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
 import {
@@ -72,6 +79,87 @@ function cancelReviewCopy(code: string | null | undefined): {
   }
 }
 
+const ATTEMPT_LABEL: Record<string, string> = {
+  stamped: "Timbrado",
+  recovered: "Timbre recuperado",
+  rejected: "Rechazado",
+  no_response: "Sin respuesta",
+  cancel_requested: "Cancelación solicitada",
+  cancelled: "Cancelado",
+};
+
+/** `cancel_rejected` cubre el rechazo y el vencimiento; los distingue el código. */
+function attemptLabel({ outcome, pacCode }: PlatformSaasCfdiDetail["attempts"][number]): string {
+  if (outcome === "cancel_rejected") {
+    if (pacCode === "CANCEL_REJECTED_BY_RECEIVER") return "El cliente no aceptó la cancelación";
+    if (pacCode === "CANCEL_PENDING_TIMEOUT") return "El cliente no respondió a la cancelación";
+    return "Cancelación sin completar";
+  }
+  return ATTEMPT_LABEL[outcome] ?? outcome;
+}
+
+function reviewStep(doc: PlatformSaasCfdiDetail): SaasCfdiInReviewNextStep | null {
+  if (doc.status !== "in_review" && doc.statusView !== "in_review") return null;
+  return saasCfdiInReviewNextStep(
+    doc.lastError?.kind,
+    doc.lastError?.code,
+    doc.lastError?.message,
+    doc.reviewKind,
+  );
+}
+
+/** El envío de la cancelación falló y el sistema lo repite solo; son códigos propios, no del PAC. */
+function isCancelSendFailed(doc: PlatformSaasCfdiDetail): boolean {
+  return (
+    doc.status === "cancel_requested" &&
+    ["CANCEL_RETRY_FAILED", "SAAS_CFDI_CANCEL_FAILED"].includes(doc.lastError?.code ?? "")
+  );
+}
+
+type SendAction = "retry" | "requeue" | "cancel";
+
+const SEND_LABEL: Record<SendAction, string> = {
+  retry: "Reintentar ahora",
+  requeue: "Reencolar timbrado",
+  cancel: "Volver a solicitar cancelación",
+};
+
+/** Qué envío ofrece cada paso. Solo la factura (I) puede volver a pedir su cancelación. */
+function sendActionFor(
+  step: SaasCfdiInReviewNextStep | null,
+  kind: string,
+): SendAction | null {
+  switch (step) {
+    case "retry":
+    case "fix_receiver":
+    case "fix_emitter":
+    case "fix_data":
+      return "retry";
+    case "requeue_ops":
+    case "fix_receiver_requeue":
+      return "requeue";
+    case "retry_cancel":
+      return kind === "I" ? "cancel" : null;
+    default:
+      return null;
+  }
+}
+
+const needsReceiver = (step: SaasCfdiInReviewNextStep | null) =>
+  step === "fix_receiver" || step === "fix_receiver_requeue";
+
+const needsEmitter = (step: SaasCfdiInReviewNextStep | null, doc: PlatformSaasCfdiDetail) =>
+  step === "fix_emitter" ||
+  (step === "requeue_ops" && isSaasCfdiEmitterSetupError(doc.lastError?.kind, doc.lastError?.code));
+
+function EmitterLink() {
+  return (
+    <Link to="/platform/billing/emitter" className="ops-type-caption ops-text-accent">
+      Ir a Emisor fiscal
+    </Link>
+  );
+}
+
 const CANCEL_OUTCOME_VARIANT: Record<
   PlatformSaasCfdiCancellationOutcome,
   "success" | "info" | "warning"
@@ -101,6 +189,104 @@ function receiverLine(snapshot: Record<string, unknown> | null): string {
   return [name, rfc, cp ? `CP ${cp}` : null, regime].filter(Boolean).join(" · ");
 }
 
+function relatedReason(doc: PlatformSaasCfdiDetail): string | null {
+  if (reviewStep(doc)) {
+    return saasCfdiReviewText(parseSaasCfdiDocumentKind(doc.kind), doc.lastError, doc.reviewKind);
+  }
+  if (doc.status === "blocked_receiver") return "Faltan datos fiscales del cliente.";
+  if (doc.status === "retry_wait") return "El último intento falló. Se reintenta solo.";
+  return null;
+}
+
+/** Complemento de pago o nota: su estado, su error y sus propias acciones. */
+function RelatedDocument({
+  doc,
+  canMutate,
+  sending,
+  onSend,
+  onResend,
+  onFixReceiver,
+}: {
+  doc: PlatformSaasCfdiDetail;
+  canMutate: boolean;
+  sending: boolean;
+  onSend: (action: SendAction, id: string) => void;
+  onResend: (id: string) => void;
+  onFixReceiver: (() => void) | null;
+}) {
+  const kind = parseSaasCfdiDocumentKind(doc.kind);
+  const kindLabel = saasCfdiDocumentLabel(kind);
+  const seriesFolio = formatSaasCfdiSeriesFolio(doc.series, doc.folio);
+  const step = reviewStep(doc);
+  const reason = relatedReason(doc);
+  const action = canMutate ? sendActionFor(step, doc.kind) : null;
+  const fixReceiver =
+    needsReceiver(step) || doc.status === "blocked_receiver" ? onFixReceiver : null;
+  const canResend = canMutate && doc.status === "stamped";
+  // El folio distingue dos documentos del mismo tipo.
+  const name = (label: string) => [label, kindLabel, seriesFolio].filter(Boolean).join(" · ");
+  return (
+    <li className="space-y-1" data-testid={`ops-saas-cfdi-related-${doc.id}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="m-0 min-w-0 flex-1 text-[13px] ops-text-muted">
+          {kindLabel}
+          {": "}
+          {saasCfdiStatusLabel(doc.statusView)}
+          {seriesFolio ? ` · ${seriesFolio}` : ""}
+        </p>
+        <OpsSaasCfdiDocumentDownloads
+          documents={[{ id: doc.id, kind, hasPdf: doc.hasPdf, hasXml: doc.hasXml }]}
+          showKindLabel={false}
+          align="end"
+        />
+      </div>
+      {reason ? <p className="m-0 text-[13px]">{reason}</p> : null}
+      {reason && doc.lastError ? (
+        <p className="ops-font-mono m-0 break-words text-[12px] ops-text-muted">
+          {[doc.lastError.code, doc.lastError.message].filter(Boolean).join(" · ")}
+        </p>
+      ) : null}
+      {needsEmitter(step, doc) ? <EmitterLink /> : null}
+      {action || fixReceiver || canResend ? (
+        <div className="flex flex-wrap gap-2 pt-1">
+          {action ? (
+            <OpsButton
+              variant="outline"
+              size="sm"
+              disabled={sending}
+              aria-label={name(SEND_LABEL[action])}
+              onClick={() => onSend(action, doc.id)}
+            >
+              {SEND_LABEL[action]}
+            </OpsButton>
+          ) : null}
+          {fixReceiver ? (
+            <OpsButton
+              variant="ghost"
+              size="sm"
+              aria-label={name("Corregir receptor")}
+              onClick={fixReceiver}
+            >
+              Corregir receptor
+            </OpsButton>
+          ) : null}
+          {canResend ? (
+            <OpsButton
+              variant="ghost"
+              size="sm"
+              disabled={sending}
+              aria-label={name("Reenviar por correo")}
+              onClick={() => onResend(doc.id)}
+            >
+              Reenviar por correo
+            </OpsButton>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
 export function OpsSaasCfdiSheet({
   tenantId,
   invoiceId,
@@ -114,6 +300,12 @@ export function OpsSaasCfdiSheet({
   const canMutate = isPlatformOwner(user?.platformRole);
   const query = usePlatformInvoiceCfdis(tenantId, invoiceId, open);
   const [fiscalOpen, setFiscalOpen] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const handleFiscalOpenChange = (next: boolean) => {
+    setFiscalOpen(next);
+    // Al volver, el teclado sigue en la factura y no al inicio de la página.
+    if (!next) setTimeout(() => sheetRef.current?.focus());
+  };
   const [busy, setBusy] = useState(false);
 
   const primary = useMemo(() => {
@@ -191,29 +383,26 @@ export function OpsSaasCfdiSheet({
   });
 
   const tone = primary ? saasCfdiStatusTone(primary.statusView) : "muted";
-  const inReviewStep =
-    primary?.statusView === "in_review"
-      ? saasCfdiInReviewNextStep(
-          primary.lastError?.kind,
-          primary.lastError?.code,
-          primary.lastError?.message,
-          primary.reviewKind,
-        )
-      : null;
+  const inReviewStep = primary ? reviewStep(primary) : null;
+  const isCancelReview = inReviewStep === "retry_cancel";
   const cancelReview = cancelReviewCopy(primary?.lastError?.code);
-  const canRetryCancel = canMutate && inReviewStep === "retry_cancel";
-  const canRetry =
-    canMutate &&
-    (inReviewStep === "retry" ||
-      inReviewStep === "fix_emitter" ||
-      inReviewStep === "fix_receiver");
-  const canRequeueOps = canMutate && inReviewStep === "requeue_ops";
-  const showFixEmitter = canMutate && inReviewStep === "fix_emitter";
-  const showFixReceiver = canMutate && inReviewStep === "fix_receiver";
-  const isFechaRangeRetry =
-    inReviewStep === "retry" &&
-    ((primary?.lastError?.code ?? "").trim() === "401" ||
-      isPacFechaOutOfRangeMessage(primary?.lastError?.message));
+  const primaryAction = canMutate && primary ? sendActionFor(inReviewStep, primary.kind) : null;
+  const canFixReceiver = canMutate && Boolean(accountId);
+  // Un envío a la vez en toda la hoja.
+  const sending =
+    retry.isPending ||
+    retryCancel.isPending ||
+    requeueOps.isPending ||
+    resend.isPending ||
+    request.isPending;
+  const send = (action: SendAction, id: string) => {
+    if (action === "retry") retry.mutate(id);
+    else if (action === "requeue") requeueOps.mutate(id);
+    else retryCancel.mutate(id);
+  };
+  const account = usePlatformAccount(open && isCancelReview && accountId ? accountId : "");
+  const clientEmail = isCancelReview ? account.data?.fiscalReceiver?.billingEmail : null;
+  const seriesFolio = primary ? formatSaasCfdiSeriesFolio(primary.series, primary.folio) : null;
   const canDownload = Boolean(primary && (primary.hasPdf || primary.hasXml));
   const waiting = primary?.statusView === "waiting_receiver";
 
@@ -233,8 +422,19 @@ export function OpsSaasCfdiSheet({
 
   return (
     <>
-      <OpsSheet open={open} onOpenChange={onOpenChange}>
-        <OpsSheetContent className="ops-sheet-wide" data-testid="ops-saas-cfdi-sheet">
+      <OpsSheet
+        open={open}
+        onOpenChange={(next) => {
+          // La ficha fiscal se abre encima y le quita el foco: no es salir de la factura.
+          if (!next && fiscalOpen) return;
+          onOpenChange(next);
+        }}
+      >
+        <OpsSheetContent
+          ref={sheetRef}
+          className="ops-sheet-wide"
+          data-testid="ops-saas-cfdi-sheet"
+        >
           <OpsSheetHeader>
             <OpsSheetTitle>
               Factura del cobro{folio ? ` · Folio de cobro ${folio}` : ""}
@@ -265,11 +465,17 @@ export function OpsSaasCfdiSheet({
             />
           ) : (
             <div className="space-y-4 px-1">
-              {inReviewStep === "retry_cancel" ? (
+              {isCancelReview ? (
                 <>
                   <OpsAlert tone="danger" title={cancelReview.title}>
-                    La factura sigue vigente ante el SAT. No es un error de timbrado: no hay nada que
-                    volver a timbrar.
+                    La factura sigue vigente ante el SAT
+                    {primary.totalCents != null
+                      ? ` por ${formatCollectionsCents(primary.totalCents)}`
+                      : ""}
+                    {primary.charge?.status === "void"
+                      ? ", aunque el cobro ya está anulado"
+                      : ""}
+                    . No es un error de timbrado: no hay nada que volver a timbrar.
                   </OpsAlert>
                   <div className="flex flex-col gap-1.5">
                     <p className="ops-label m-0">Qué sigue</p>
@@ -306,17 +512,11 @@ export function OpsSaasCfdiSheet({
                         : primary.statusView === "waiting_receiver"
                           ? "Se timbra sola en cuanto se completen los datos fiscales de la cuenta."
                           : primary.statusView === "in_review"
-                            ? inReviewStep === "requeue_ops"
-                              ? "El PAC rechazó por configuración o credenciales. Remedia en Emisor/Finkok (runbook) y luego reencola el timbrado."
-                              : inReviewStep === "fix_emitter"
-                                ? "El PAC rechazó datos del emisor Boeltech (p. ej. régimen fiscal). Corrige Emisor fiscal y luego reintenta el timbrado."
-                                : inReviewStep === "fix_receiver"
-                                  ? "El PAC rechazó datos del receptor. Corrige «A quién facturamos» o pide el dato al cliente; luego reintenta."
-                                  : inReviewStep === "retry"
-                                    ? isFechaRangeRetry
-                                      ? "El PAC rechazó la Fecha de generación (ventana/reloj). Reintenta; si se repite, revisa reloj del host y ambiente PAC — no es el receptor."
-                                      : "Fallo de red o respuesta ambigua del PAC. Puedes reintentar ahora."
-                                    : "El PAC no pudo timbrar. Revisa el código y el runbook; Reintentar no aplica a este error."
+                            ? saasCfdiReviewText(
+                                parseSaasCfdiDocumentKind(primary.kind),
+                                primary.lastError,
+                                primary.reviewKind,
+                              )
                             : primary.statusView === "emitting"
                               ? "En cola de timbrado."
                               : "Comprobante del cobro SaaS."}
@@ -325,10 +525,10 @@ export function OpsSaasCfdiSheet({
                 </div>
               )}
 
-              {primary.lastError ? (
+              {primary.lastError && !(isCancelReview && primary.cancellation) ? (
                 <div className="space-y-1">
                   <p className="ops-label m-0">
-                    {inReviewStep === "retry_cancel"
+                    {isCancelReview || isCancelSendFailed(primary)
                       ? "Último resultado de la cancelación"
                       : "Qué respondió el PAC"}
                   </p>
@@ -338,39 +538,13 @@ export function OpsSaasCfdiSheet({
                 </div>
               ) : null}
 
-              {canRequeueOps ? (
-                <OpsAlert tone="warn" title="Remedio fuera de la app">
-                  Alta del RFC emisor en Finkok y alineación RFC↔CSD se hacen por runbook (portal o
-                  reseller). Cuando esté listo, usa «Reencolar timbrado».{" "}
-                  <Link to="/platform/billing/emitter" className="ops-text-accent">
-                    Ir a Emisor fiscal
-                  </Link>
-                </OpsAlert>
-              ) : null}
+              {needsEmitter(inReviewStep, primary) ? <EmitterLink /> : null}
 
-              {showFixEmitter ? (
-                <OpsAlert tone="warn" title="Corrige el emisor">
-                  El rechazo apunta al régimen u otros datos del emisor Boeltech, no al cliente.
-                  Guarda el Emisor fiscal (eso anula el XML firmado en cola) y usa «Reintentar ahora».{" "}
-                  <Link to="/platform/billing/emitter" className="ops-text-accent">
-                    Ir a Emisor fiscal
-                  </Link>
-                </OpsAlert>
-              ) : null}
-
-              {showFixReceiver && accountId ? (
-                <OpsAlert tone="notice" title="Corrige el receptor">
-                  Actualiza «A quién facturamos» en la ficha; al guardar se refresca la copia y se
-                  anula el XML firmado. Luego «Reintentar ahora».
-                </OpsAlert>
-              ) : null}
-
-              {isFechaRangeRetry ? (
-                <OpsAlert tone="notice" title="Fecha fuera de rango">
-                  No es el receptor. «Reintentar ahora» re-firma con Fecha fresca. Si el PAC vuelve a
-                  rechazar, revisa reloj del host (America/Mexico_City) y el ambiente PAC demo — no
-                  corrijas «A quién facturamos» por este código.
-                </OpsAlert>
+              {primary.cancellation ? (
+                <OpsSaasCfdiCancellation
+                  cancellation={primary.cancellation}
+                  sendFailed={isCancelSendFailed(primary)}
+                />
               ) : null}
 
               <div>
@@ -422,45 +596,18 @@ export function OpsSaasCfdiSheet({
               {related.length > 0 ? (
                 <div>
                   <p className="ops-label m-0 mb-1">Complementos de pago y notas</p>
-                  <ul className="m-0 list-none space-y-2 p-0">
-                    {related.map((r) => {
-                      const kind =
-                        r.kind === "P" || r.kind === "E" || r.kind === "I"
-                          ? (r.kind as SaasCfdiDocumentKind)
-                          : null;
-                      const kindLabel = kind
-                        ? saasCfdiDocumentLabel(kind)
-                        : r.kind;
-                      const seriesFolio = formatSaasCfdiSeriesFolio(r.series, r.folio);
-                      const stamped = Boolean(r.hasPdf || r.hasXml);
-                      return (
-                        <li
-                          key={r.id}
-                          className="flex flex-wrap items-start justify-between gap-2"
-                        >
-                          <p className="m-0 min-w-0 flex-1 text-[13px] ops-text-muted">
-                            {kindLabel}
-                            {": "}
-                            {saasCfdiStatusLabel(r.statusView)}
-                            {seriesFolio ? ` · ${seriesFolio}` : ""}
-                          </p>
-                          {stamped && kind ? (
-                            <OpsSaasCfdiDocumentDownloads
-                              documents={[
-                                {
-                                  id: r.id,
-                                  kind,
-                                  hasPdf: r.hasPdf,
-                                  hasXml: r.hasXml,
-                                },
-                              ]}
-                              showKindLabel={false}
-                              align="end"
-                            />
-                          ) : null}
-                        </li>
-                      );
-                    })}
+                  <ul className="m-0 list-none space-y-4 p-0">
+                    {related.map((r) => (
+                      <RelatedDocument
+                        key={r.id}
+                        doc={r}
+                        canMutate={canMutate}
+                        sending={sending}
+                        onSend={send}
+                        onResend={(id) => resend.mutate(id)}
+                        onFixReceiver={canFixReceiver ? () => setFiscalOpen(true) : null}
+                      />
+                    ))}
                   </ul>
                 </div>
               ) : primary.statusView === "credit_open" ? (
@@ -487,7 +634,7 @@ export function OpsSaasCfdiSheet({
                         </span>
                       </span>
                       <span>
-                        {a.outcome}
+                        {attemptLabel(a)}
                         {a.message ? ` · ${a.message}` : ""}
                       </span>
                     </div>
@@ -508,7 +655,7 @@ export function OpsSaasCfdiSheet({
               <OpsButton
                 variant="ghost"
                 size="sm"
-                disabled={request.isPending}
+                disabled={sending}
                 onClick={() => request.mutate(accountId)}
               >
                 Pedir el dato al cliente
@@ -518,7 +665,7 @@ export function OpsSaasCfdiSheet({
               <OpsButton
                 variant="ghost"
                 size="sm"
-                disabled={resend.isPending}
+                disabled={sending}
                 onClick={() => resend.mutate(primary.id)}
               >
                 Reenviar por correo
@@ -527,40 +674,39 @@ export function OpsSaasCfdiSheet({
             <span className="flex-1" />
             {waiting && accountId && canMutate ? (
               <OpsButton onClick={() => setFiscalOpen(true)}>Completar datos fiscales</OpsButton>
-            ) : canRetryCancel && primary ? (
+            ) : isCancelReview && primary ? (
               <>
+                {clientEmail ? (
+                  <OpsButton variant="ghost" asChild>
+                    <a
+                      href={`mailto:${encodeURIComponent(clientEmail)}?subject=${encodeURIComponent(
+                        `Cancelación de la factura${seriesFolio ? ` ${seriesFolio}` : ""}`,
+                      )}`}
+                    >
+                      Escribir al cliente
+                    </a>
+                  </OpsButton>
+                ) : null}
                 <OpsButton variant="ghost" onClick={() => onOpenChange(false)}>
                   Cerrar
                 </OpsButton>
-                <OpsButton
-                  disabled={retryCancel.isPending}
-                  onClick={() => retryCancel.mutate(primary.id)}
-                >
-                  Volver a solicitar cancelación
-                </OpsButton>
-              </>
-            ) : canRequeueOps && primary ? (
-              <OpsButton
-                disabled={requeueOps.isPending}
-                onClick={() => requeueOps.mutate(primary.id)}
-              >
-                Reencolar timbrado
-              </OpsButton>
-            ) : showFixReceiver && accountId ? (
-              <>
-                <OpsButton variant="ghost" size="sm" onClick={() => setFiscalOpen(true)}>
-                  Corregir receptor
-                </OpsButton>
-                {primary ? (
-                  <OpsButton disabled={retry.isPending} onClick={() => retry.mutate(primary.id)}>
-                    Reintentar ahora
+                {primaryAction ? (
+                  <OpsButton disabled={sending} onClick={() => send(primaryAction, primary.id)}>
+                    {SEND_LABEL[primaryAction]}
                   </OpsButton>
                 ) : null}
               </>
-            ) : canRetry && primary ? (
-              <OpsButton disabled={retry.isPending} onClick={() => retry.mutate(primary.id)}>
-                Reintentar ahora
-              </OpsButton>
+            ) : primaryAction && primary ? (
+              <>
+                {needsReceiver(inReviewStep) && canFixReceiver ? (
+                  <OpsButton variant="ghost" size="sm" onClick={() => setFiscalOpen(true)}>
+                    Corregir receptor
+                  </OpsButton>
+                ) : null}
+                <OpsButton disabled={sending} onClick={() => send(primaryAction, primary.id)}>
+                  {SEND_LABEL[primaryAction]}
+                </OpsButton>
+              </>
             ) : canDownload ? (
               <OpsButton variant="outline" disabled={busy} onClick={() => void download()}>
                 Descargar PDF y XML
@@ -578,7 +724,7 @@ export function OpsSaasCfdiSheet({
         <OpsFiscalReceiverSheet
           accountId={accountId}
           open={fiscalOpen}
-          onOpenChange={setFiscalOpen}
+          onOpenChange={handleFiscalOpenChange}
         />
       ) : null}
     </>

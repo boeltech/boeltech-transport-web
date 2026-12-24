@@ -14,6 +14,8 @@ import {
   type PlatformCloseRunQueryParams,
   type VoidPlatformSaasInvoicePayload,
 } from "../../domain/entities";
+import { platformSaasCfdiQueryKeys } from "../../domain/saasCfdi";
+import { isSaasInvoiceVoidedError } from "../saasInvoiceVoidedError";
 import { platformApi } from "../../infrastructure/platformApi";
 
 function invalidateArQueries(
@@ -257,13 +259,21 @@ export const useVoidSaasInvoice = (
   >,
 ) => {
   const queryClient = useQueryClient();
-  const { onSuccess, ...restOptions } = options ?? {};
+  const { onSuccess, onError, ...restOptions } = options ?? {};
   return useMutation({
     mutationFn: ({ tenantId, invoiceId, payload }) =>
       platformApi.voidSaasInvoice(tenantId, invoiceId, payload),
     onSuccess: (result, variables, ...rest) => {
       invalidateArQueries(queryClient, variables.tenantId);
       onSuccess?.(result, variables, ...rest);
+    },
+    onError: (error, variables, ...rest) => {
+      // El cobro sí se anuló; solo falló la cancelación ante el SAT.
+      if (isSaasInvoiceVoidedError(error)) {
+        invalidateArQueries(queryClient, variables.tenantId);
+        queryClient.invalidateQueries({ queryKey: platformSaasCfdiQueryKeys.all() });
+      }
+      onError?.(error, variables, ...rest);
     },
     ...restOptions,
   });

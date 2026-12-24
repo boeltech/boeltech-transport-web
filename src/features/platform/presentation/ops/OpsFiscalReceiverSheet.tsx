@@ -249,6 +249,8 @@ export function OpsFiscalReceiverSheet({
                   <OpsSelect
                     value={field.value ?? ""}
                     onValueChange={(v) => {
+                      // Radix avisa vacío cuando el valor llega antes que sus opciones.
+                      if (!v) return;
                       field.onChange(v);
                       form.clearErrors("taxRegime");
                     }}
@@ -283,6 +285,7 @@ export function OpsFiscalReceiverSheet({
                   <OpsSelect
                     value={field.value || SAAS_DEFAULT_CFDI_USE}
                     onValueChange={(v) => {
+                      if (!v) return;
                       field.onChange(v);
                       form.clearErrors("cfdiUse");
                     }}

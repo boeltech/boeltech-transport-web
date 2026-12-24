@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { platformSaasCfdiApi } from "./platformSaasCfdiApi";
+import { mapAccountCfdiSummary, platformSaasCfdiApi } from "./platformSaasCfdiApi";
 
 const { post, get } = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }));
 
@@ -36,5 +36,73 @@ describe("platformSaasCfdiApi · cancelación", () => {
 
     const { cfdis } = await platformSaasCfdiApi.getInvoiceCfdis("t-1", "inv-1");
     expect(cfdis.map((c) => c.reviewKind)).toEqual(["cancel", "stamp", null]);
+  });
+
+  it("mapea importe, cobro y cancelación; con un api anterior quedan en null", async () => {
+    get.mockResolvedValue({
+      data: {
+        cfdis: [
+          {
+            id: "a",
+            total_cents: 612000,
+            charge: { folio: "C-1", status: "void" },
+            cancellation: {
+              reason_sat: "01",
+              requests: [
+                { requested_at: "2026-11-25T16:20:00Z", result: "rejected", resolved_at: null },
+                { requested_at: null, result: "otro", resolved_at: null },
+              ],
+              substitute: {
+                id: "b",
+                series: "TLX",
+                folio: 1031,
+                status_view: "credit_open",
+                charge_folio: "C-2",
+              },
+            },
+          },
+          { id: "b" },
+        ],
+      },
+    });
+
+    const { cfdis } = await platformSaasCfdiApi.getInvoiceCfdis("t-1", "inv-1");
+    expect(cfdis[0]).toMatchObject({
+      totalCents: 612000,
+      charge: { folio: "C-1", status: "void" },
+      cancellation: {
+        reasonSat: "01",
+        requests: [{ result: "rejected" }, { result: null }],
+        substitute: { folio: 1031, statusView: "credit_open", chargeFolio: "C-2" },
+      },
+    });
+    expect(cfdis[1]).toMatchObject({ totalCents: null, charge: null, cancellation: null });
+  });
+
+  it("la ficha conserva el tipo de comprobante", () => {
+    const item = {
+      cfdi_id: "e",
+      charge_folio: "C-1",
+      tenant_id: "t",
+      saas_invoice_id: "i",
+      reason: "credit_note_retry" as const,
+      last_error_kind: null,
+      last_error_code: null,
+    };
+    expect(
+      mapAccountCfdiSummary({
+        stamped_year: 0,
+        waiting_receiver: 0,
+        in_review: 0,
+        rep_pending: 2,
+        credit_note_retry: 1,
+      }),
+    ).toMatchObject({ repPending: 2, creditNoteRetry: 1 });
+    const summary = { stamped_year: 0, waiting_receiver: 0, in_review: 0 };
+    expect(
+      mapAccountCfdiSummary({ ...summary, items: [{ ...item, kind: "E" }, item] })?.items.map(
+        (i) => i.kind,
+      ),
+    ).toEqual(["E", null]);
   });
 });

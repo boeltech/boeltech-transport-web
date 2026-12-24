@@ -3,6 +3,7 @@
  * H4: cada pendiente en una frase con producto y monto, sin códigos.
  * 1A (CEO 2026-11-30): sin acciones que manden correo al cliente.
  */
+import { saasCfdiAttentionText } from "@shared/saas-cfdi";
 import type {
   PlatformTodayAction,
   PlatformTodayItem,
@@ -354,23 +355,25 @@ export function todayItemReason(
     case "no_plan":
       return "Sin plan asignado";
     case "cfdi_attention": {
-      const folio = f.invoiceFolios?.[0];
-      const head = folio ? `La factura de ${folio}` : "Una factura";
-      if (f.reason === "waiting_receiver" || f.cfdiStatus === "blocked_receiver") {
-        return `${head} espera datos fiscales · pasaron las 24 h del SAT`;
-      }
-      if (f.reason === "in_review" || f.cfdiStatus === "in_review") {
-        return `${head} está en revisión del PAC · revisa emisor o reencola en la factura`;
-      }
-      if (f.reason === "rep_pending") {
-        return folio
-          ? `Complemento de pago de ${folio} por emitir`
-          : "Complemento de pago por emitir";
-      }
       if (f.reason === "csd_expiring" || f.reason === "csd_expired") {
         return "El CSD del emisor vence pronto o ya venció";
       }
-      return `${head} requiere atención`;
+      const waiting = f.reason === "waiting_receiver" || f.cfdiStatus === "blocked_receiver";
+      const inReview = f.reason === "in_review" || f.cfdiStatus === "in_review";
+      const text = saasCfdiAttentionText({
+        // `rep_pending` sin tipo viene de un API que solo mandaba complementos.
+        documentKind: f.cfdiKind ?? (f.reason === "rep_pending" ? "P" : null),
+        chargeFolio: f.invoiceFolios?.[0],
+        reason: waiting
+          ? "waiting_receiver"
+          : inReview
+            ? "in_review"
+            : f.reason === "credit_note_retry"
+              ? "retrying"
+              : "pending",
+        error: { kind: f.lastErrorKind, code: f.lastErrorCode },
+      });
+      return waiting ? `${text} · pasaron las 24 h del SAT` : text;
     }
     default:
       return "";

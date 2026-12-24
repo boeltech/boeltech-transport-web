@@ -12,6 +12,7 @@ import type {
   PlatformAccountListItem,
   PlatformAccountsQueryParams,
 } from "../domain/accounts";
+import type { PlatformAccountCfdiAttentionReason } from "../domain/saasCfdi";
 import {
   mapAccountCfdiSummary,
   mapFiscalReceiver,
@@ -231,12 +232,15 @@ export interface ApiPlatformAccountDetail extends ApiPlatformAccountListItem {
     stamped_year: number;
     waiting_receiver: number;
     in_review: number;
+    rep_pending?: number;
+    credit_note_retry?: number;
     items?: Array<{
       cfdi_id: string;
       charge_folio: string | null;
       tenant_id: string;
       saas_invoice_id: string;
-      reason: "waiting_receiver" | "in_review";
+      kind?: string;
+      reason: PlatformAccountCfdiAttentionReason;
       last_error_kind: string | null;
       last_error_code: string | null;
     }>;

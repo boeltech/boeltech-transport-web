@@ -258,9 +258,12 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         stampedYear: 4,
         waitingReceiver: 0,
         inReview: 2,
+        repPending: 0,
+        creditNoteRetry: 0,
         items: [
           {
             cfdiId: "cfdi-1",
+            kind: "I",
             chargeFolio: "SAAS-2611-0005",
             tenantId: "t-1",
             saasInvoiceId: "inv-1",
@@ -270,6 +273,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
           },
           {
             cfdiId: "cfdi-2",
+            kind: "E",
             chargeFolio: "SAAS-2610-0006",
             tenantId: "t-1",
             saasInvoiceId: "inv-2",
@@ -284,10 +288,11 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
     expect(await screen.findByTestId("ops-cfdi-banner-in-review")).toBeInTheDocument();
     expect(screen.queryByText(/Faltan datos fiscales/i)).toBeNull();
     expect(screen.queryByRole("button", { name: "Completar datos fiscales" })).toBeNull();
-    expect(screen.getByText("2 facturas en revisión del PAC")).toBeInTheDocument();
-    expect(screen.getByText(/4 timbradas este año · 2 en revisión PAC/)).toBeInTheDocument();
+    expect(screen.getByText("2 comprobantes en revisión")).toBeInTheDocument();
+    expect(screen.getByText(/4 timbradas este año · 2 en revisión/)).toBeInTheDocument();
     const actions = screen.getByTestId("ops-account-required-actions");
-    expect(within(actions).getByText(/SAAS-2611-0005.*revisión del PAC/)).toBeInTheDocument();
+    expect(within(actions).getByText(/SAAS-2611-0005 está en revisión · no se pudo timbrar/)).toBeInTheDocument();
+    expect(within(actions).getByText(/La nota de crédito de SAAS-2610-0006/)).toBeInTheDocument();
     expect(within(actions).getAllByRole("link", { name: "Ver en Cobranza" })[0]).toHaveAttribute(
       "href",
       "/platform/billing/ar?view=cfdi_attention&tenant_id=t-1",
@@ -315,9 +320,12 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         stampedYear: 1,
         waitingReceiver: 1,
         inReview: 0,
+        repPending: 0,
+        creditNoteRetry: 0,
         items: [
           {
             cfdiId: "cfdi-w",
+            kind: "I",
             chargeFolio: "SAAS-2612-0001",
             tenantId: "t-1",
             saasInvoiceId: "inv-w",
@@ -330,7 +338,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
     });
     renderPage();
     expect(await screen.findByTestId("ops-cfdi-banner-waiting-receiver")).toBeInTheDocument();
-    expect(screen.getByText("Faltan datos fiscales: 1 factura esperando")).toBeInTheDocument();
+    expect(screen.getByText("Faltan datos fiscales: 1 comprobante esperando")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Completar datos fiscales" })).toBeInTheDocument();
     expect(screen.getByText(/1 esperando datos/)).toBeInTheDocument();
   });

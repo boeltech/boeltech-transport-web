@@ -471,7 +471,13 @@ export function PlatformSubscriptionPage() {
       {activeTab === "activacion" ? (
         <OpsTenantActivationPanel tenantId={tenant.id} activation={tenant.adminActivation} canMutate={canMutate} />
       ) : null}
-      {activeTab === "cobranza" ? <OpsTenantSaasArPanel tenantId={tenant.id} canMutate={canMutate} /> : null}
+      {activeTab === "cobranza" ? (
+        <OpsTenantSaasArPanel
+          tenantId={tenant.id}
+          accountId={account?.id ?? null}
+          canMutate={canMutate}
+        />
+      ) : null}
       {activeTab === "config" ? <OpsTenantFiscalPolicyPanel tenantId={tenant.id} /> : null}
       {activeTab === "auditoria" ? <OpsTenantActivityPanel tenantId={tenant.id} /> : null}
 

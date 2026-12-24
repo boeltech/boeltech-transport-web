@@ -1420,6 +1420,7 @@ export function PlatformCobranzaPage() {
           setIssuePeriodKey(result.periodKey);
           setIssueAfterVoid(true);
         }}
+        onOpenInvoice={() => setCfdiRow(voidRow)}
       />
       <OpsSaasCfdiSheet
         tenantId={cfdiRow?.tenantId ?? null}

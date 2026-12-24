@@ -89,6 +89,7 @@ vi.mock("./OpsVoidSaasInvoiceSheet", () => ({
     invoice,
     cfdiStatusView,
     onVoided,
+    onOpenInvoice,
   }: {
     open: boolean;
     invoice: { id: string; tenantId: string; periodKey: string } | null;
@@ -99,9 +100,13 @@ vi.mock("./OpsVoidSaasInvoiceSheet", () => ({
       stamped: boolean;
       followThroughReissue: boolean;
     }) => void;
+    onOpenInvoice?: (invoice: unknown) => void;
   }) =>
     open ? (
       <div data-testid="void-sheet">
+        <button type="button" onClick={() => onOpenInvoice?.(invoice)}>
+          abrir-factura
+        </button>
         <span data-testid="void-status-view">{cfdiStatusView ?? "null"}</span>
         <button
           type="button"
@@ -118,6 +123,12 @@ vi.mock("./OpsVoidSaasInvoiceSheet", () => ({
         </button>
       </div>
     ) : null,
+}));
+
+vi.mock("./OpsSaasCfdiSheet", () => ({
+  OpsSaasCfdiSheet: ({ invoiceId, accountId }: { invoiceId: string; accountId: string | null }) => (
+    <div data-testid="cfdi-sheet">{`${invoiceId}:${accountId}`}</div>
+  ),
 }));
 
 function invoice(over: Record<string, unknown>) {
@@ -153,7 +164,7 @@ function renderPanel(canMutate: boolean) {
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <div className="platform-ops">
-          <OpsTenantSaasArPanel tenantId="tenant-1" canMutate={canMutate} />
+          <OpsTenantSaasArPanel tenantId="tenant-1" accountId="acc-1" canMutate={canMutate} />
         </div>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -201,6 +212,15 @@ describe("OpsTenantSaasArPanel · BLD-2 ajuste de monto", () => {
     expect(
       screen.queryByRole("button", { name: platformCopy.ar.actions.issueDraft }),
     ).toBeNull();
+  });
+
+  it("«Abrir factura» abre su hoja con la cuenta del receptor", async () => {
+    const user = userEvent.setup();
+    state.invoices = [invoice({ status: "open" })];
+    renderPanel(true);
+    await user.click(screen.getByRole("button", { name: platformCopy.ar.actions.void }));
+    await user.click(screen.getByRole("button", { name: "abrir-factura" }));
+    expect(screen.getByTestId("cfdi-sheet")).toHaveTextContent("inv-1:acc-1");
   });
 
   it("tras void no timbrado abre Emitir con el periodKey anulado", async () => {

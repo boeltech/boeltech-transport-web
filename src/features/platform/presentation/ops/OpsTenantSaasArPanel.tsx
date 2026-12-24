@@ -35,6 +35,7 @@ import {
   OpsVoidSaasInvoiceSheet,
   type OpsVoidSaasInvoiceSuccess,
 } from "./OpsVoidSaasInvoiceSheet";
+import { OpsSaasCfdiSheet } from "./OpsSaasCfdiSheet";
 import { resolveAutoChargeChip } from "../utils/autoChargeChip";
 import { OpsArRowActions } from "./OpsArRowActions";
 import {
@@ -65,6 +66,8 @@ import { failureReasonLabel, isReservedCardFailure } from "./opsTodayCopy";
 
 interface OpsTenantSaasArPanelProps {
   tenantId: string;
+  /** Cuenta del receptor: con ella la hoja de la factura ofrece corregir sus datos. */
+  accountId?: string | null;
   tenantLabel?: string;
   canMutate: boolean;
   canExport?: boolean;
@@ -166,6 +169,7 @@ function InvoiceCollectionNotes({ invoice }: { invoice: PlatformSaasInvoice }) {
 /** Hub Cobranza Money — panel SaaS AR del tenant. */
 export function OpsTenantSaasArPanel({
   tenantId,
+  accountId = null,
   tenantLabel,
   canMutate,
   canExport = true,
@@ -246,6 +250,9 @@ export function OpsTenantSaasArPanel({
   );
   const [chargeInvoice, setChargeInvoice] =
     useState<PlatformSaasInvoice | null>(null);
+  const [cfdiInvoice, setCfdiInvoice] = useState<PlatformSaasInvoice | null>(
+    null,
+  );
   const [voidInvoice, setVoidInvoice] = useState<PlatformSaasInvoice | null>(
     null,
   );
@@ -682,7 +689,20 @@ export function OpsTenantSaasArPanel({
           if (!open) setVoidInvoice(null);
         }}
         onVoided={handleVoided}
+        onOpenInvoice={setCfdiInvoice}
       />
+      {cfdiInvoice ? (
+        <OpsSaasCfdiSheet
+          tenantId={cfdiInvoice.tenantId}
+          invoiceId={cfdiInvoice.id}
+          accountId={accountId}
+          folio={null}
+          open
+          onOpenChange={(open) => {
+            if (!open) setCfdiInvoice(null);
+          }}
+        />
+      ) : null}
     </>
   );
 }

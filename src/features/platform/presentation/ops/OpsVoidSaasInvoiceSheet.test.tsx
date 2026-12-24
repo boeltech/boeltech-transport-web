@@ -8,6 +8,7 @@ import { OpsVoidSaasInvoiceSheet } from "./OpsVoidSaasInvoiceSheet";
 import "./opsTokens.css";
 
 const mutateAsync = vi.fn();
+const toast = vi.hoisted(() => vi.fn());
 
 vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
   useVoidSaasInvoice: () => ({
@@ -17,7 +18,7 @@ vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
 }));
 
 vi.mock("@shared/hooks", () => ({
-  useToast: () => ({ toast: vi.fn() }),
+  useToast: () => ({ toast }),
 }));
 
 const invoice = {
@@ -186,12 +187,17 @@ describe("OpsVoidSaasInvoiceSheet F11", () => {
   it.each([
     ["SAAS_INVOICE_STAMP_UNCONFIRMED", "Todavía no se puede anular este cobro."],
     ["SAAS_CFDI_CANCEL_UNRESOLVED", "La factura tiene una cancelación sin terminar ante el SAT."],
-  ])("409 %s: muestra el mensaje del api y no cierra", async (code, message) => {
+    ["SAAS_INVOICE_SUBSTITUTE_PENDING", "Su factura sustituye a otra que sigue vigente.", 409],
+    ["SAAS_VOID_STAMPED_XML_UNREADABLE", "No se anuló el cobro.", 503],
+    ["SAAS_VOID_RECEIVER_INCOMPLETE", "Faltan datos fiscales del cliente.", 422],
+    ["SAAS_VOID_RECEIVER_UNCHANGED", "Los datos fiscales son iguales a los de la factura.", 422],
+    ["SAAS_VOID_RECEIVER_RFC_CHANGED", "El RFC de la cuenta cambió.", 422],
+  ])("%s: muestra el mensaje del api y no cierra", async (code, message, status = 409) => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
     mutateAsync.mockRejectedValue(
       ApiError.fromAxiosError({
-        response: { status: 409, data: { error: message, code } },
+        response: { status, data: { error: message, code } },
       } as never),
     );
     render(
@@ -207,5 +213,56 @@ describe("OpsVoidSaasInvoiceSheet F11", () => {
 
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [502, "SAAS_CFDI_CANCEL_FAILED"],
+    [422, "PLATFORM_EMITTER_INCOMPLETE"],
+    [500, undefined],
+  ])("voided con %i %s: cierra, avisa y abre la factura", async (status, code) => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const onVoided = vi.fn();
+    const onOpenInvoice = vi.fn();
+    mutateAsync.mockRejectedValue(
+      ApiError.fromAxiosError({
+        response: {
+          status,
+          data: {
+            error: "Falló el PAC",
+            code,
+            details: { voided: true, replacement_invoice_id: null, cfdi_id: "c-1" },
+          },
+        },
+      } as never),
+    );
+    render(
+      <div className="platform-ops">
+        <OpsVoidSaasInvoiceSheet
+          invoice={invoice}
+          open
+          onOpenChange={onOpenChange}
+          onVoided={onVoided}
+          onOpenInvoice={onOpenInvoice}
+        />
+      </div>,
+    );
+
+    await user.click(screen.getByTestId("ops-void-reason-code"));
+    await user.click(await screen.findByRole("option", { name: "Error en el monto" }));
+    await user.click(screen.getByTestId("ops-void-confirm"));
+    await user.click(screen.getByRole("button", { name: /Anular/ }));
+
+    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onVoided).not.toHaveBeenCalled();
+    expect(screen.queryByText("Falló el PAC")).toBeNull();
+    const shown = toast.mock.calls.at(-1)?.[0];
+    expect(shown).toMatchObject({
+      title: "El cobro se anuló",
+      description: "La cancelación ante el SAT quedó pendiente y se reintenta sola.",
+      action: { label: "Abrir factura" },
+    });
+    shown.action.onClick();
+    expect(onOpenInvoice).toHaveBeenCalledWith(invoice);
   });
 });

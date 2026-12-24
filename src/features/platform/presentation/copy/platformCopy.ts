@@ -1478,6 +1478,9 @@ export const platformCopy = {
       submitting: "Anulando…",
       success: "Cobro anulado",
       error: "No se pudo anular el cobro",
+      voidedTitle: "El cobro se anuló",
+      voidedPending: "La cancelación ante el SAT quedó pendiente y se reintenta sola.",
+      openInvoice: "Abrir factura",
       hasStampedPayments:
         "Este cobro ya tiene pagos o complementos timbrados. No se puede anular: registra una devolución y una nota de crédito.",
       replacement: {

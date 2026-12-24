@@ -334,6 +334,49 @@ describe("todayActionHref", () => {
   });
 });
 
+describe("cfdi_attention", () => {
+  const attention = (facts: Record<string, unknown>) =>
+    item({ tenantId: "t-1", amountCents: null, action: "open_collections" as const, facts });
+
+  it("nota por emitir y cancelación: texto propio y destino en el filtro", () => {
+    const nota = attention({
+      invoiceFolios: ["C-1"],
+      cfdiId: "e-1",
+      cfdiKind: "E",
+      cfdiStatus: "retry_wait",
+      reason: "rep_pending",
+    });
+    expect(todayItemReason("cfdi_attention", nota, (c) => c)).toBe(
+      "La nota de crédito de C-1 está por emitirse",
+    );
+    expect(todayActionHref(nota)).toBe("/platform/billing/ar?view=cfdi_attention&tenant_id=t-1");
+
+    const retry = attention({
+      invoiceFolios: ["C-1"],
+      cfdiId: "e-1",
+      cfdiKind: "E",
+      cfdiStatus: "retry_wait",
+      reason: "credit_note_retry",
+    });
+    expect(todayItemReason("cfdi_attention", retry, (c) => c)).toBe(
+      "La nota de crédito de C-1 aún no se timbra · se reintenta en automático",
+    );
+    expect(todayActionHref(retry)).toContain("view=cfdi_attention");
+
+    const cancel = attention({
+      invoiceFolios: ["C-1"],
+      cfdiId: "i-1",
+      cfdiKind: "I",
+      reason: "in_review",
+      lastErrorKind: "validation",
+      lastErrorCode: "CANCEL_REJECTED_BY_RECEIVER",
+    });
+    expect(todayItemReason("cfdi_attention", cancel, (c) => c)).toBe(
+      "La factura de C-1 sigue vigente · el cliente no aceptó la cancelación",
+    );
+  });
+});
+
 describe("itemKey", () => {
   it("cfdi_attention: I+P mismo invoiceIds → keys distintas por cfdiId", () => {
     const shared = {

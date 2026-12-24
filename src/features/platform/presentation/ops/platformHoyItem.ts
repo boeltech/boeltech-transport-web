@@ -13,7 +13,12 @@ export function todayActionHref(item: PlatformTodayItem): string {
     case "open_subscription":
       return sub;
     case "open_collections":
-      if (item.facts.reason === "in_review" || item.facts.cfdiStatus === "in_review") {
+      // Factura, complemento o nota por atender: todos salen en ese filtro.
+      if (
+        item.facts.cfdiId ||
+        item.facts.reason === "in_review" ||
+        item.facts.cfdiStatus === "in_review"
+      ) {
         return `/platform/billing/ar?view=cfdi_attention&tenant_id=${item.tenantId}`;
       }
       return `/platform/billing/ar?view=to_collect&tenant_id=${item.tenantId}`;

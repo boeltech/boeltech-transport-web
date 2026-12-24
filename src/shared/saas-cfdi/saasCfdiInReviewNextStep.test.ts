@@ -39,6 +39,32 @@ describe("saasCfdiInReviewNextStep", () => {
     );
   });
 
+  it.each([
+    ["config", "PLATFORM_EMITTER_INCOMPLETE", "requeue_ops"],
+    ["config", "PLATFORM_CSD_MISSING", "requeue_ops"],
+    ["config", "RECEIVER_INCOMPLETE", "fix_receiver_requeue"],
+    ["config", "PAYMENT_FORM_UNKNOWN", "contact_support"],
+    ["config", "PRODUCT_SERIES_KEY_MISSING", "contact_support"],
+    ["config", "SAAS_CFDI_PLAN_NAME_REQUIRED", "contact_support"],
+    ["config", "SAAS_CFDI_PERIOD_KEY_INVALID", "contact_support"],
+    ["config", "SAAS_CFDI_CONCEPT_XSD", "contact_support"],
+    ["config", "SAAS_INVOICE_NOT_FOUND", "contact_support"],
+    ["unknown", "SAAS_CFDI_STAMP_UNCONFIRMED", "retry"],
+    ["unknown", "SAAS_CFDI_SIGNED_XML_UNREADABLE", "retry"],
+    ["validation", "CFDI40108", "fix_data"],
+    ["validation", "CFDI40142", "fix_data"],
+    ["validation", "CFDI40163", "fix_data"],
+    ["validation", "CRP20101", "fix_data"],
+    ["validation", "303", "fix_data"],
+    ["validation", "306", "fix_data"],
+    ["validation", "308", "fix_data"],
+    ["validation", "705", "fix_data"],
+    ["validation", "EGRESO_AMOUNT_EXCEEDS_REMAINING", "none"],
+    ["validation", "EGRESO_GATE", "none"],
+  ])("%s + %s → %s", (kind, code, step) => {
+    expect(saasCfdiInReviewNextStep(kind, code)).toBe(step);
+  });
+
   it("P0: PAC 401 Fecha → retry, not fix_receiver", () => {
     expect(saasCfdiInReviewNextStep("validation", "401")).toBe("retry");
     expect(

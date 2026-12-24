@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useTabParam } from "@shared/hooks";
+import { saasCfdiAttentionText } from "@shared/saas-cfdi";
 import { formatDate, formatDateTime } from "@shared/utils/dateUtils";
 import { isPlatformOwner } from "../../domain/entities";
 import type { PlatformAccountDetail } from "../../domain/accounts";
@@ -275,7 +276,7 @@ export function PlatformAccountPage() {
                       <OpsButton variant="ghost" size="sm" onClick={() => setFiscalOpen(true)}>
                         Completar datos
                       </OpsButton>
-                    ) : item.reason === "in_review" ? (
+                    ) : item.reason !== "waiting_receiver" ? (
                       <Link
                         to={`/platform/billing/ar?view=cfdi_attention&tenant_id=${item.tenantId}`}
                         className="ops-type-caption ops-text-accent shrink-0"
@@ -348,7 +349,11 @@ export function PlatformAccountPage() {
           {subs.map((s) => (
             <section key={s.id} className="space-y-2">
               <OpsSectionRule label={product(s.productCode).name} meta={s.subdomain} />
-              <OpsTenantSaasArPanel tenantId={s.id} canMutate={canMutate} />
+              <OpsTenantSaasArPanel
+                tenantId={s.id}
+                accountId={account.id}
+                canMutate={canMutate}
+              />
             </section>
           ))}
         </div>
@@ -401,22 +406,26 @@ function cfdiSubtitleBits(summary: PlatformAccountCfdiSummary): string {
   }
   if (summary.inReview > 0) {
     bits.push(
-      `${summary.inReview} en revisión PAC`,
+      `${summary.inReview} en revisión`,
     );
   }
+  const pending = summary.repPending + summary.creditNoteRetry;
+  if (pending > 0) bits.push(`${pending} por emitir`);
   return bits.length ? ` · ${bits.join(" · ")}` : "";
 }
 
 function cfdiAttentionLine(item: PlatformAccountCfdiAttentionItem): string {
-  const head = item.chargeFolio ? `La factura ${item.chargeFolio}` : "Una factura";
-  if (item.reason === "waiting_receiver") {
-    return `${head} espera datos fiscales`;
-  }
-  const err =
-    item.lastErrorCode != null && item.lastErrorCode !== ""
-      ? ` · ${item.lastErrorCode}`
-      : "";
-  return `${head} está en revisión del PAC${err}`;
+  return saasCfdiAttentionText({
+    documentKind: item.kind,
+    chargeFolio: item.chargeFolio,
+    reason:
+      item.reason === "rep_pending"
+        ? "pending"
+        : item.reason === "credit_note_retry"
+          ? "retrying"
+          : item.reason,
+    error: { kind: item.lastErrorKind, code: item.lastErrorCode },
+  });
 }
 
 function CfdiAttentionBanner({
@@ -435,16 +444,16 @@ function CfdiAttentionBanner({
   if (waitingReceiver > 0) {
     const title =
       waitingReceiver === 1
-        ? "Faltan datos fiscales: 1 factura esperando"
-        : `Faltan datos fiscales: ${waitingReceiver} facturas esperando`;
+        ? "Faltan datos fiscales: 1 comprobante esperando"
+        : `Faltan datos fiscales: ${waitingReceiver} comprobantes esperando`;
     return (
       <OpsAlert tone="warn" title={title} data-testid="ops-cfdi-banner-waiting-receiver">
         <span className="flex flex-wrap items-start gap-2">
           <span className="flex-1">
-            Se timbran solas en cuanto completes el receptor. El administrador también puede
+            Se timbran solos en cuanto completes el receptor. El administrador también puede
             hacerlo en Tlamx › Tu plan.
             {inReview > 0
-              ? ` Además hay ${inReview} en revisión del PAC (no se resuelven solo con el receptor).`
+              ? ` Además hay ${inReview} en revisión: se atienden en Cobranza.`
               : ""}
           </span>
           {canMutate ? (
@@ -460,14 +469,13 @@ function CfdiAttentionBanner({
   const tenantId = items.find((i) => i.reason === "in_review")?.tenantId;
   const title =
     inReview === 1
-      ? "1 factura en revisión del PAC"
-      : `${inReview} facturas en revisión del PAC`;
+      ? "1 comprobante en revisión"
+      : `${inReview} comprobantes en revisión`;
   return (
     <OpsAlert tone="warn" title={title} data-testid="ops-cfdi-banner-in-review">
       <span className="flex flex-wrap items-start gap-2">
         <span className="flex-1">
-          El receptor ya no es el bloqueo. Revisa emisor/Finkok o reencola desde Cobranza / la hoja
-          de la factura.
+          Ábrelos en Cobranza para ver qué pasó y qué sigue.
         </span>
         <Link
           to={
