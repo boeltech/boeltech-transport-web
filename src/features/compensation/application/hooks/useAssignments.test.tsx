@@ -7,6 +7,7 @@ import { compensationQueryKeys } from "../../domain";
 import {
   useBatchAssignmentPreview,
   useBatchCreateTemplateAssignments,
+  useFixedAllowanceOverrides,
   useUpsertFixedAllowanceOverride,
 } from "./useAssignments";
 
@@ -19,15 +20,16 @@ const { mockApi } = vi.hoisted(() => ({
   mockApi: {
     batchCreateAssignments: vi.fn(),
     previewBatchAssignments: vi.fn(),
+    listFixedAllowanceOverrides: vi.fn(),
     upsertFixedAllowanceOverride: vi.fn(),
   },
 }));
 
 vi.mock("../../infrastructure/compensationApi", () => ({ compensationApi: mockApi }));
 
-function createWrapper() {
+function createWrapper(queries: { staleTime?: number } = {}) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry: false, ...queries }, mutations: { retry: false } },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -129,6 +131,34 @@ describe("useUpsertFixedAllowanceOverride — Comp→Set (H-U07-Q02)", () => {
           filters.queryKey[1] === "cut-preview",
       ),
     ).toBe(true);
+  });
+});
+
+describe("useFixedAllowanceOverrides — lista vigente al abrir otra versión (QA-29)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("al volver a montarse pide la lista de nuevo, aunque el staleTime global sea de 5 min", async () => {
+    const own = { id: "ovr-1", allowanceId: "all-v2", isSuspended: true };
+    const inherited = { ...own, allowanceId: "all-v3" };
+    mockApi.listFixedAllowanceOverrides
+      .mockResolvedValueOnce([own])
+      .mockResolvedValue([own, inherited]);
+    const { wrapper } = createWrapper({ staleTime: 5 * 60 * 1000 });
+    const params = {
+      employeeId: "emp-1",
+      periodStart: "2026-09-07",
+      periodEnd: "2026-09-13",
+    };
+
+    const first = renderHook(() => useFixedAllowanceOverrides(params), { wrapper });
+    await waitFor(() => expect(first.result.current.data).toEqual([own]));
+    first.unmount();
+
+    const second = renderHook(() => useFixedAllowanceOverrides(params), { wrapper });
+    await waitFor(() => expect(second.result.current.data).toEqual([own, inherited]));
+    expect(mockApi.listFixedAllowanceOverrides).toHaveBeenCalledTimes(2);
   });
 });
 

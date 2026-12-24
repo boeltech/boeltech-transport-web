@@ -205,6 +205,8 @@ export function useFixedAllowanceOverrides(params?: {
         periodEnd: periodEnd!,
       }),
     enabled: enabled && hasScope,
+    // La llave no lleva versión de tarifa: al abrir otra, la lista en caché no trae sus fijos.
+    staleTime: 0,
   });
 }
 
