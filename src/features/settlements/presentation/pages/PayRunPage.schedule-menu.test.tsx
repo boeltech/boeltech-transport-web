@@ -372,6 +372,65 @@ describe("PayRunPage · F3 Armar corte", () => {
     });
   });
 
+  it("QA-10: envía el anticipo libre, no el reservado por otro pago", async () => {
+    const user = userEvent.setup();
+    mockPayRun.mockReturnValue({
+      data: readyRun,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    mockSettings.mockReturnValue({
+      data: { paySchedule: null },
+      isLoading: false,
+      isError: false,
+    });
+    mockOpenAdvances.data = [
+      {
+        id: "adv-reserved",
+        employeeId: "emp-1",
+        balanceRemaining: 3_000,
+        reservedAmount: 500,
+        availableBalance: 2_500,
+        status: "disbursed",
+      },
+      {
+        id: "adv-free",
+        employeeId: "emp-1",
+        balanceRemaining: 1_000,
+        reservedAmount: 0,
+        availableBalance: 1_000,
+        status: "disbursed",
+      },
+    ];
+
+    renderWithProviders(<PayRunPage />, {
+      route: "/finance/operator-payments/runs/weekly?pay_date=2026-12-11",
+      path: PAY_RUN_ROUTE_PATTERN,
+    });
+
+    await user.click(
+      screen.getByRole("button", { name: "Enviar 1 pago a autorización" }),
+    );
+
+    await waitFor(() => {
+      expect(mockWrite).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            advancesToApply: [
+              {
+                employeeId: "emp-1",
+                advanceId: "adv-free",
+                amountToDeduct: 1_000,
+              },
+            ],
+          }),
+        }),
+      );
+    });
+  });
+
   it("pide confirmación antes de llamar review-and-pay", async () => {
     const user = userEvent.setup();
     mockPayRun.mockReturnValue({

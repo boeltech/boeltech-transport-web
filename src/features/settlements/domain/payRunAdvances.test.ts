@@ -95,4 +95,43 @@ describe("payRunAdvances", () => {
 
     expect(selections).toEqual([]);
   });
+
+  it("QA-10: elige el anticipo libre aunque el reservado en parte tenga más saldo", () => {
+    const selections = resolvePayRunAdvanceSelections(
+      [operator("emp-1", 800)],
+      [
+        {
+          ...advance("adv-reserved", "emp-1", 3_000),
+          reservedAmount: 500,
+          availableBalance: 2_500,
+        },
+        { ...advance("adv-free", "emp-1", 800), reservedAmount: 0 },
+      ],
+    );
+
+    expect(payRunAdvancesToApply(selections)).toEqual([
+      { employeeId: "emp-1", advanceId: "adv-free", amountToDeduct: 800 },
+    ]);
+  });
+
+  it("QA-10: sin selección cuando todos los anticipos del operador están reservados", () => {
+    const selections = resolvePayRunAdvanceSelections(
+      [operator("emp-1", 800)],
+      [
+        {
+          ...advance("adv-1", "emp-1", 3_000),
+          reservedAmount: 500,
+          availableBalance: 2_500,
+        },
+        {
+          ...advance("adv-2", "emp-1", 1_000),
+          reservedAmount: 100,
+          availableBalance: 900,
+        },
+      ],
+    );
+
+    expect(selections).toEqual([]);
+    expect(payRunAdvancesToApply(selections)).toEqual([]);
+  });
 });

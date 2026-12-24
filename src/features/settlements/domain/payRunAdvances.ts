@@ -21,8 +21,16 @@ function availableBalance(advance: DriverAdvance): number {
 }
 
 /**
+ * Un anticipo admite una sola liquidación que lo reserve: con reserva viva el
+ * API no deja descontarlo en otra, aunque le quede saldo disponible.
+ */
+function isReserved(advance: DriverAdvance): boolean {
+  return (advance.reservedAmount ?? 0) > 0;
+}
+
+/**
  * C5/D11: una sola deducción por operador. Elige el anticipo abierto con mayor
- * saldo; nunca reparte silenciosamente entre anticipos.
+ * saldo y sin reserva; nunca reparte silenciosamente entre anticipos.
  */
 export function resolvePayRunAdvanceSelections(
   operators: readonly PayRunOperator[],
@@ -33,6 +41,7 @@ export function resolvePayRunAdvanceSelections(
   for (const advance of advances) {
     if (
       !DEDUCTIBLE_ADVANCE_STATUSES.has(advance.status) ||
+      isReserved(advance) ||
       availableBalance(advance) <= 0
     ) {
       continue;
