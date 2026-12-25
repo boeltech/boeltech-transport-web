@@ -4,7 +4,6 @@ import {
   mapPayRunHistoryRow,
   mapPayRunWriteResult,
 } from "./payRunMappers";
-import { mapSettlementSettings } from "./mappers";
 
 describe("payRunMappers (F6)", () => {
   it("corrida: operador con 3 semanas = 3 líneas con monto; acciones y totales por método", () => {
@@ -250,12 +249,6 @@ describe("payRunMappers (F6)", () => {
     expect(result.readyToRegister[0]).toMatchObject({ settlementId: "s-1", netAmount: 6180 });
     expect(result.omitted[0]).toMatchObject({ reasonCode: "no_payable_template", message: "Sin tarifa" });
     expect(result.message).toBe("1 pago listo");
-  });
-
-  it("settings: flag de la corrida; ausente = apagado", () => {
-    const base = { vobo_threshold_mxn: 0, active_approver_count: 1, active_executor_count: 1 };
-    expect(mapSettlementSettings({ ...base, pay_runs_enabled: true }).payRunsEnabled).toBe(true);
-    expect(mapSettlementSettings(base).payRunsEnabled).toBe(false);
   });
 
   it("TB4-P3-2: history mapea period_start/end ancla del corte", () => {

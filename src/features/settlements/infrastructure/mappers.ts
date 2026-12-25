@@ -403,8 +403,6 @@ export interface ApiTenantSettlementSettingsRaw {
   vobo_threshold_mxn: number | null;
   active_approver_count: number;
   active_executor_count: number;
-  /** Addendum ADR-0085 · F6 (API sin el campo = apagado). */
-  pay_runs_enabled?: boolean;
   /** Addendum ADR-0085 · P1 (F1). */
   pay_schedule?: ApiSettlementPayScheduleRaw | null;
 }
@@ -1257,7 +1255,6 @@ export function mapSettlementSettings(
           : Number(raw.vobo_threshold_mxn),
     activeApproverCount: Number(raw.active_approver_count) || 0,
     activeExecutorCount: Number(raw.active_executor_count) || 0,
-    payRunsEnabled: raw.pay_runs_enabled === true,
     paySchedule: raw.pay_schedule ? mapPaySchedule(raw.pay_schedule) : null,
   };
 }

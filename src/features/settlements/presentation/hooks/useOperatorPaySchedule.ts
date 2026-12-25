@@ -9,7 +9,6 @@ import { buildOperatorPaySchedule, type OperatorPaySchedule } from "../utils/ope
 
 /**
  * «Próximo pago» y «Adeuda desde» por operador, de las corridas abiertas (D15).
- * TEC-B F2: ya no se lee `payRunsEnabled`; la columna se muestra con los datos de corrida.
  */
 export function useOperatorPaySchedule(): {
   enabled: boolean;

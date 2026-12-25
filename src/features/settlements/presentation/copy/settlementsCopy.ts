@@ -1401,7 +1401,7 @@ export const settlementsCopy = {
       title: "Armar pago",
       subtitle:
         "Calcula lo ganado por viajes y descuenta anticipos. Es caja operativa a dispersar, no un recibo de nómina.",
-      /** Con la corrida encendida (addendum ADR-0085 F9, PRD D8). */
+      /** Pago fuera del corte (addendum ADR-0085 F9, PRD D8). */
       outOfCycleTitle: "Pago fuera de ciclo",
       outOfCycleSubtitle:
         "Para finiquito, ajuste o reembolso. Los atrasos ya entran al corte.",

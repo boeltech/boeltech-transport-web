@@ -34,7 +34,7 @@ interface OperatorPaymentsTableProps {
   isLoading: boolean;
   selectedEmployeeId: string | null;
   onSelect: (row: OperatorPaymentReadiness) => void;
-  /** Con corridas encendidas: «Próximo pago» (desktop). */
+  /** Con datos de corrida cargados: «Próximo pago» (desktop). */
   paySchedule?: ReadonlyMap<string, OperatorPaySchedule> | null;
   /** Tablet / sin corrida: ocultar columna «Próximo pago». */
   hideNextPay?: boolean;

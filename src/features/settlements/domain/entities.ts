@@ -709,8 +709,6 @@ export interface TenantSettlementSettings {
   readonly activeApproverCount: number;
   /** Usuarios activos con settlements.execute (live; F17a). */
   readonly activeExecutorCount: number;
-  /** Addendum ADR-0085 · F6: corrida del día de pago encendida para el tenant. */
-  readonly payRunsEnabled: boolean;
   /** Addendum ADR-0085 · P1 (F1): día de pago por ritmo. `null` si el API no lo trae. */
   readonly paySchedule: SettlementPaySchedule | null;
 }

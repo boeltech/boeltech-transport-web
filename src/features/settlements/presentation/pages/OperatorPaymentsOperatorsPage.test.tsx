@@ -414,7 +414,7 @@ describe("OperatorPaymentsOperatorsPage F8 (D15)", () => {
     mockPaySchedule.schedule = new Map();
   });
 
-  it("con corridas apagadas no muestra «Próximo pago»", async () => {
+  it("sin datos de corrida no muestra «Próximo pago»", async () => {
     renderWithTheme(<OperatorPaymentsOperatorsPage />);
     await screen.findByTestId("operators-row-emp-m");
     const table = screen.getByTestId("operators-table");
@@ -423,7 +423,7 @@ describe("OperatorPaymentsOperatorsPage F8 (D15)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("con corridas encendidas muestra el próximo pago", async () => {
+  it("con datos de corrida muestra el próximo pago", async () => {
     mockPaySchedule.enabled = true;
     mockPaySchedule.schedule = new Map([["emp-m", { nextPay: "2026-12-11", owedSince: "2026-11-23" }]]);
     renderWithTheme(<OperatorPaymentsOperatorsPage />);
