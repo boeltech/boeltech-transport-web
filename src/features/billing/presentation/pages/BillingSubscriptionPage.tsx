@@ -61,7 +61,7 @@ import {
   resolveChargeNotice,
   type ChargeNoticeOverlay,
 } from "../utils/chargeNotice";
-import { resolveTenantGraceDeadline } from "../utils/billingGrace";
+import { resolveTenantGraceDeadline, resolveTenantGraceStatus } from "../utils/billingGrace";
 import { resolveBillingNotice } from "../utils/billingNotice";
 import { computeStampUsagePercent } from "../utils/stampUsageThresholds";
 import { resolveAutoChargeChargedLabel } from "../utils/autoChargeChargedLabel";
@@ -1013,10 +1013,12 @@ export function BillingSubscriptionPage() {
     hasOpenArrears,
   });
 
-  const graceDeadline = resolveTenantGraceDeadline({
+  const graceDates = {
     oldestDueDate: arrearsData?.oldestDueDate,
     currentPeriodStart: sub?.currentPeriodStart,
-  });
+  };
+  const graceDeadline = resolveTenantGraceDeadline(graceDates);
+  const graceStatus = resolveTenantGraceStatus(graceDates);
   const graceDeadlineLabel = graceDeadline
     ? formatDate(graceDeadline.toISOString())
     : "";
@@ -1161,6 +1163,7 @@ export function BillingSubscriptionPage() {
               stampsRemaining={stampsRemaining}
               trialEndsAtLabel={formatDate(sub?.trialEndsAt)}
               graceDeadlineLabel={graceDeadlineLabel}
+              graceStatus={graceStatus}
               quotaPolicy={use?.quotaPolicy ?? sub?.quotaPolicy ?? ""}
               usersOverQuota={usersOverQuota}
               branchesOverQuota={branchesOverQuota}
@@ -1222,6 +1225,7 @@ export function BillingSubscriptionPage() {
                     data={arrearsData}
                     isLoading={arrears.isLoading}
                     graceDeadlineLabel={graceDeadlineLabel}
+                    graceStatus={graceStatus}
                     canUpdate={
                       canUpdateBilling && stripeConfigured && cardRailEnabled
                     }

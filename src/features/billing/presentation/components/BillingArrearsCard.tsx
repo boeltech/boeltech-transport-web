@@ -31,6 +31,7 @@ import {
   formatBillingPriceCents,
 } from "../utils/billingFormatters";
 import { useBillingPlanNarrow } from "../hooks/useBillingPlanNarrow";
+import type { TenantGraceStatus } from "../utils/billingGrace";
 import {
   resolveChargeNotice,
   type ChargeNoticeOverlay,
@@ -42,6 +43,7 @@ interface BillingArrearsCardProps {
   data: BillingArrears;
   isLoading?: boolean;
   graceDeadlineLabel?: string;
+  graceStatus?: TenantGraceStatus;
   canUpdate?: boolean;
   overlay?: ChargeNoticeOverlay;
   payingInvoiceId?: string | null;
@@ -199,14 +201,19 @@ function GraceLine({
   text,
   deadlineLabel,
   narrow,
+  wrap,
 }: {
   text: string;
   deadlineLabel: string;
   narrow: boolean;
+  /** El texto de pago vencido es más largo que el ancho mínimo de la tabla. */
+  wrap: boolean;
 }) {
   if (!narrow) {
     return (
-      <p className="whitespace-nowrap text-xs text-muted-foreground">{text}</p>
+      <p className={cn("text-xs text-muted-foreground", !wrap && "whitespace-nowrap")}>
+        {text}
+      </p>
     );
   }
 
@@ -271,6 +278,7 @@ export function BillingArrearsCard({
   data,
   isLoading = false,
   graceDeadlineLabel = "",
+  graceStatus = "upcoming",
   canUpdate = false,
   overlay,
   payingInvoiceId = null,
@@ -312,7 +320,7 @@ export function BillingArrearsCard({
       : resolved.grace === "short"
         ? copy.graceOperateShort
         : graceDeadlineLabel
-          ? copy.graceOperate(graceDeadlineLabel)
+          ? copy.graceOperate(graceDeadlineLabel, graceStatus)
           : null;
 
   const NoticeIcon =
@@ -582,6 +590,7 @@ export function BillingArrearsCard({
                   resolved.grace === "short" ? "" : graceDeadlineLabel
                 }
                 narrow={narrow}
+                wrap={graceStatus === "overdue" && resolved.grace !== "short"}
               />
             ) : null}
           </>

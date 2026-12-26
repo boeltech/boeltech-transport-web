@@ -423,6 +423,56 @@ describe("BillingArrearsCard · 390", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("vencida en angosto: parte entre frases y no dentro de la fecha", () => {
+    mockPlanWidth(350);
+    render(
+      <BillingArrearsCard data={ARREARS} graceDeadlineLabel="15 dic 2026" graceStatus="overdue" />,
+    );
+    const second = screen.getByText(/Tu pago venció el/);
+    expect(second).toHaveTextContent(
+      "Tu pago venció el 15 dic 2026; regularízalo lo antes posible.",
+    );
+    expect(second.className).toMatch(/block/);
+    expect(screen.getByText("15 dic 2026").className).toMatch(/whitespace-nowrap/);
+    expect(screen.queryByText(/antes del/)).toBeNull();
+  });
+
+  it("vencida en escritorio: puede ocupar dos líneas", () => {
+    render(
+      <BillingArrearsCard data={ARREARS} graceDeadlineLabel="15 dic 2026" graceStatus="overdue" />,
+    );
+    expect(
+      screen.getByText(
+        "Puedes seguir operando y facturando con normalidad. Tu pago venció el 15 dic 2026; regularízalo lo antes posible.",
+      ).className,
+    ).not.toMatch(/whitespace-nowrap/);
+  });
+
+  it("vencida con un cobro en curso: conserva la variante corta", () => {
+    render(
+      <BillingArrearsCard
+        canUpdate
+        data={{
+          ...ARREARS,
+          invoices: [
+            {
+              ...ARREARS.invoices[0]!,
+              collection: {
+                ...COLLECTION_NONE,
+                state: "confirming",
+                waitingSince: "2026-08-20T16:00:00.000Z",
+              },
+            },
+          ],
+        }}
+        graceDeadlineLabel="15 dic 2026"
+        graceStatus="overdue"
+      />,
+    );
+    expect(screen.getByText(billingCopy.arrears.graceOperateShort)).toBeInTheDocument();
+    expect(screen.queryByText(/Tu pago venció/)).toBeNull();
+  });
+
   it("en escritorio la gracia sigue en una línea", () => {
     render(
       <BillingArrearsCard

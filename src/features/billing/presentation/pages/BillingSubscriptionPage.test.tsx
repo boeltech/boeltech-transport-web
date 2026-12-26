@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -567,6 +567,72 @@ describe("BillingSubscriptionPage · H-U09-N02 wayfinding", () => {
       arrearsCard.compareDocumentPosition(howYouPay!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  describe("fecha límite de pago ya pasada", () => {
+    const OPERATE = "Puedes seguir operando y facturando con normalidad.";
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([
+      // El cobro vence el 14 dic en CDMX.
+      ["2026-12-13T18:00:00.000Z", "Regulariza el pago antes del 14 dic 2026."],
+      ["2026-12-15T05:59:00.000Z", "Regulariza el pago antes del 14 dic 2026."],
+      ["2026-12-15T06:00:00.000Z", "Tu pago venció el 14 dic 2026; regularízalo lo antes posible."],
+    ])("cobro abierto a las %s", async (now, sentence) => {
+      vi.setSystemTime(new Date(now));
+      mockGetArrears.mockResolvedValue({
+        currency: "MXN",
+        openCount: 1,
+        totalOpenCents: 259028,
+        oldestDueDate: "2026-12-15T05:59:59.999Z",
+        maxDaysOverdue: 0,
+        cardRail: { enabled: false, hasSavedCard: false },
+        invoices: [
+          {
+            id: "inv-nov",
+            periodKey: "2026-11",
+            status: "open",
+            totalCents: 259028,
+            amountDueCents: 259028,
+            dueDate: "2026-12-15T05:59:59.999Z",
+            daysOverdue: 0,
+            issuedAt: "2026-12-01T16:00:00.000Z",
+            folio: "TLXC-2611-0012",
+          },
+        ],
+      });
+      render(
+        <TestProviders>
+          <BillingSubscriptionPage />
+        </TestProviders>,
+      );
+      expect(await screen.findByText(`${OPERATE} ${sentence}`)).toBeInTheDocument();
+    });
+
+    it.each([
+      ["2026-12-15T18:00:00.000Z", "Regulariza el pago con Boeltech antes del 15 dic 2026."],
+      ["2026-12-16T18:00:00.000Z", "Regulariza el pago lo antes posible."],
+    ])("sin cobro abierto, con la fecha de referencia, a las %s", async (now, sentence) => {
+      vi.setSystemTime(new Date(now));
+      mockGetSubscription.mockResolvedValue({
+        ...SUB,
+        status: "past_due",
+        currentPeriodStart: "2026-12-01T06:00:00.000Z",
+      });
+      render(
+        <TestProviders>
+          <BillingSubscriptionPage />
+        </TestProviders>,
+      );
+      expect(await screen.findByText(`${OPERATE} ${sentence}`)).toBeInTheDocument();
+      expect(screen.queryByText(/venció/)).toBeNull();
+    });
   });
 
   it("con dos cargos el monto es el total y el concepto es el más antiguo", async () => {

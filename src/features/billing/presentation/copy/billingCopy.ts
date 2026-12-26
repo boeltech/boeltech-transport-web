@@ -1,3 +1,13 @@
+import type { TenantGraceStatus } from "../utils/billingGrace";
+
+/** Fecha límite ya pasada; `null` si aún no pasa o no hay fecha. */
+function gracePassedText(deadlineLabel: string, status: TenantGraceStatus): string | null {
+  if (!deadlineLabel || status === "upcoming") return null;
+  return status === "overdue"
+    ? `Puedes seguir operando y facturando con normalidad. Tu pago venció el ${deadlineLabel}; regularízalo lo antes posible.`
+    : "Puedes seguir operando y facturando con normalidad. Regulariza el pago lo antes posible.";
+}
+
 export const billingCopy = {
   page: {
     sectionTitle: "Tu plan",
@@ -208,10 +218,11 @@ export const billingCopy = {
     },
     pastDue: {
       title: "Pago pendiente",
-      description: (deadlineLabel: string) =>
-        deadlineLabel
+      description: (deadlineLabel: string, status: TenantGraceStatus = "upcoming") =>
+        gracePassedText(deadlineLabel, status) ??
+        (deadlineLabel
           ? `Puedes seguir operando y facturando con normalidad. Regulariza el pago con Boeltech antes del ${deadlineLabel}.`
-          : "Puedes seguir operando y facturando con normalidad. Contacta a Boeltech para regularizar el pago.",
+          : "Puedes seguir operando y facturando con normalidad. Contacta a Boeltech para regularizar el pago."),
       softCapNote:
         "Si agotas los timbres del plan, puedes seguir emitiendo; el excedente se suma al estimado del mes.",
     },
@@ -440,10 +451,11 @@ export const billingCopy = {
     description:
       "Todavía debes cargos de suscripción de meses anteriores. Puedes seguir operando; paga con tu método guardado o escríbenos.",
     /** Orientación de gracia (misma idea que notice past_due; solo en la card). */
-    graceOperate: (deadlineLabel: string) =>
-      deadlineLabel
+    graceOperate: (deadlineLabel: string, status: TenantGraceStatus = "upcoming") =>
+      gracePassedText(deadlineLabel, status) ??
+      (deadlineLabel
         ? `Puedes seguir operando y facturando con normalidad. Regulariza el pago antes del ${deadlineLabel}.`
-        : "Puedes seguir operando y facturando con normalidad. Contacta a Boeltech para regularizar el pago.",
+        : "Puedes seguir operando y facturando con normalidad. Contacta a Boeltech para regularizar el pago."),
     graceOperateShort: "Puedes seguir operando y facturando con normalidad.",
     loading: "Cargando saldo…",
     openCount: (count: number) =>

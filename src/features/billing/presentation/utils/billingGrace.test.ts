@@ -4,6 +4,7 @@ import {
   PAST_DUE_DAYS_UNTIL_PAUSE,
   resolvePastDueGraceDeadline,
   resolveTenantGraceDeadline,
+  resolveTenantGraceStatus,
 } from "./billingGrace";
 
 describe("resolvePastDueGraceDeadline", () => {
@@ -69,5 +70,38 @@ describe("filterClosedBillingPeriods", () => {
 
   it("returns history unchanged without a current key", () => {
     expect(filterClosedBillingPeriods(history, null)).toEqual(history);
+  });
+});
+
+describe("resolveTenantGraceStatus", () => {
+  // 15 dic en CDMX, aunque en UTC ya sea 16.
+  const DUE = "2026-12-16T05:59:59.999Z";
+
+  it.each([
+    ["mañana", "2026-12-14T18:00:00.000Z", "upcoming"],
+    ["hoy", "2026-12-15T18:00:00.000Z", "upcoming"],
+    ["ayer", "2026-12-16T18:00:00.000Z", "overdue"],
+    ["último instante del 15 en CDMX", "2026-12-16T05:59:59.999Z", "upcoming"],
+    ["primer instante del 16 en CDMX", "2026-12-16T06:00:00.000Z", "overdue"],
+  ])("vence %s", (_name, now, expected) => {
+    expect(resolveTenantGraceStatus({ oldestDueDate: DUE }, new Date(now))).toBe(expected);
+  });
+
+  it("inicio de periodo + 14 ya pasado no es un vencimiento", () => {
+    const args = { oldestDueDate: null, currentPeriodStart: "2026-12-01T06:00:00.000Z" };
+    expect(resolveTenantGraceStatus(args, new Date("2026-12-15T18:00:00.000Z"))).toBe("upcoming");
+    expect(resolveTenantGraceStatus(args, new Date("2026-12-16T18:00:00.000Z"))).toBe(
+      "reference_passed",
+    );
+    expect(
+      resolveTenantGraceStatus(
+        { ...args, oldestDueDate: "no-es-fecha" },
+        new Date("2026-12-16T18:00:00.000Z"),
+      ),
+    ).toBe("reference_passed");
+  });
+
+  it("sin fechas conserva el texto de hoy", () => {
+    expect(resolveTenantGraceStatus({}, new Date("2026-12-16T18:00:00.000Z"))).toBe("upcoming");
   });
 });

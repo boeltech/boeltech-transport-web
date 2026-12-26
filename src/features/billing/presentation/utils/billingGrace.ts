@@ -8,6 +8,8 @@
  * Platform UI: checklist de acción pendiente para el owner.
  */
 
+import { toMexicoDayKey } from "@shared/utils/dateUtils";
+
 /** Días desde `current_period_start` hasta la referencia de gracia (7 + 7). */
 export const PAST_DUE_DAYS_UNTIL_PAUSE = 14;
 
@@ -43,6 +45,24 @@ export function resolveTenantGraceDeadline(args: {
     if (!Number.isNaN(fromApi.getTime())) return fromApi;
   }
   return resolvePastDueGraceDeadline(args.currentPeriodStart);
+}
+
+/**
+ * `upcoming`: hoy o después. `overdue`: ya venció el cobro.
+ * `reference_passed`: ya pasó inicio de periodo + 14, que no es un vencimiento real.
+ */
+export type TenantGraceStatus = "upcoming" | "overdue" | "reference_passed";
+
+/** Compara días de calendario en CDMX, los mismos que muestra la pantalla. */
+export function resolveTenantGraceStatus(
+  args: Parameters<typeof resolveTenantGraceDeadline>[0],
+  now: Date = new Date(),
+): TenantGraceStatus {
+  const day = toMexicoDayKey(resolveTenantGraceDeadline(args)?.toISOString());
+  const today = toMexicoDayKey(now.toISOString());
+  if (!day || !today || day >= today) return "upcoming";
+  const fromInvoice = resolveTenantGraceDeadline({ oldestDueDate: args.oldestDueDate });
+  return fromInvoice ? "overdue" : "reference_passed";
 }
 
 /** Filtra el historial para no repetir el mes vigente como «mes anterior». */

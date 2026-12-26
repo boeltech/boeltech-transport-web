@@ -3,6 +3,7 @@ import { AlertWithIcon } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import { billingCopy } from "../copy/billingCopy";
 import { getStampRunOutSentence } from "../utils/billingFormatters";
+import type { TenantGraceStatus } from "../utils/billingGrace";
 import {
   resolveCapacityOverQuotaScope,
   type BillingNoticeId,
@@ -14,6 +15,7 @@ interface BillingStatusNoticeProps {
   stampsRemaining: number;
   trialEndsAtLabel: string;
   graceDeadlineLabel: string;
+  graceStatus?: TenantGraceStatus;
   quotaPolicy: string;
   /** ADR-0095 — flags del snapshot capacity (o meta branches como fallback). */
   usersOverQuota?: boolean;
@@ -43,6 +45,7 @@ export function BillingStatusNotice({
   stampsRemaining,
   trialEndsAtLabel,
   graceDeadlineLabel,
+  graceStatus,
   quotaPolicy,
   usersOverQuota = false,
   branchesOverQuota = false,
@@ -96,7 +99,7 @@ export function BillingStatusNotice({
   if (notice === "past_due") {
     return (
       <AlertWithIcon variant="warning" title={copy.pastDue.title}>
-        <p>{copy.pastDue.description(graceDeadlineLabel)}</p>
+        <p>{copy.pastDue.description(graceDeadlineLabel, graceStatus)}</p>
         <p className="mt-2 text-sm">{copy.pastDue.softCapNote}</p>
         <ContactMailtoLink label={copy.contactCta} />
       </AlertWithIcon>
