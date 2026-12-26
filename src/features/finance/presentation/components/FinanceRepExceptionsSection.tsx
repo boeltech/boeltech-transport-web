@@ -39,7 +39,12 @@ import {
 } from "@shared/ui/table";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
-import { financeCopy } from "../copy";
+import {
+  repCorrectionAwaitsConfirmation,
+  repCorrectionCopy,
+  repCorrectionText,
+} from "@shared/rep-correction";
+import { collectionDetailCopy, financeCopy } from "../copy";
 import { toInvoiceNavTargets } from "../utils/cobrosInvoiceNav";
 import { CobrosInvoiceFolioChips } from "./CobrosInvoiceNav";
 import { CollectionDetailSheet } from "./CollectionDetailSheet";
@@ -91,14 +96,18 @@ function deadlineLabel(item: FinanceRepExceptionItem): string {
 type RowActionKind = "retry" | "config" | "orphan" | "none";
 
 function classifyRowAction(item: FinanceRepExceptionItem): RowActionKind {
+  // La confirmación se da en el detalle, que abre la fila.
+  if (repCorrectionAwaitsConfirmation(item.repCorrection)) return "none";
   if (isRepPacConfigErrorMessage(item.repLastError)) return "config";
-  if (
+  // Con un api anterior no viene el permiso y se deduce del estado.
+  const canRetry =
+    item.canRetryRep ??
     canRetryRepStamp({
       repStatus: item.repStatus,
       repLastError: item.repLastError,
       repCfdiUuid: item.repCfdiUuid,
-    })
-  ) {
+    });
+  if (canRetry) {
     return "retry";
   }
   if (
@@ -110,6 +119,16 @@ function classifyRowAction(item: FinanceRepExceptionItem): RowActionKind {
     return "orphan";
   }
   return "none";
+}
+
+/** Motivo aprobado que sustituye al último error. */
+function reasonOverride(item: FinanceRepExceptionItem): string | null {
+  if (item.repCorrection && repCorrectionAwaitsConfirmation(item.repCorrection)) {
+    return repCorrectionText(item.repCorrection);
+  }
+  return item.repRetryBlockCode === "REP_STAMP_UNCONFIRMED"
+    ? collectionDetailCopy.comprobante.stampUnconfirmed
+    : null;
 }
 
 // --------------------------------------------------------------------------
@@ -162,6 +181,8 @@ function buildColumns(opts: {
       kind: "stacked",
       stackedWeight: "normal",
       accessor: (item): EntityListStackedValue => {
+        const awaitsConfirmation = repCorrectionAwaitsConfirmation(item.repCorrection);
+        const override = reasonOverride(item);
         const reasonText =
           item.repLastError?.trim() ||
           (item.repStatus === "failed" ? copy.statusLabels.failed : "—");
@@ -171,13 +192,17 @@ function buildColumns(opts: {
         return {
           primary: (
             <Badge
-              variant={statusBadgeVariant(item.repStatus)}
+              variant={awaitsConfirmation ? "warning" : statusBadgeVariant(item.repStatus)}
               tone="soft"
             >
-              {copy.statusLabels[item.repStatus]}
+              {awaitsConfirmation
+                ? repCorrectionCopy.awaitingConfirmation
+                : copy.statusLabels[item.repStatus]}
             </Badge>
           ),
-          secondary: (
+          secondary: override ? (
+            <p className="max-w-[16rem] whitespace-normal">{override}</p>
+          ) : (
             <span className="truncate" title={reasonText}>
               {reasonText}
               {manualReview ? (

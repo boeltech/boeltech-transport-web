@@ -331,6 +331,28 @@ describe("mapRepStatusItem / getRepStatusByIds", () => {
 });
 
 describe("mapRepExceptionItem / getRepExceptions", () => {
+  it("lee la corrección y el permiso de reintento; con un api anterior quedan vacíos", () => {
+    const base = { payment_id: "pay-1", rep_status: "pending", allocations: [] };
+    expect(
+      mapRepExceptionItem({
+        ...base,
+        rep_correction: { ...RAW_CORRECTION, state: "in_process", confirmation_required: true },
+        can_retry_rep: false,
+        rep_retry_block_code: "REP_STAMP_UNCONFIRMED",
+        rep_sat_check_available: false,
+      }),
+    ).toMatchObject({
+      repCorrection: { state: "in_process", confirmationRequired: true },
+      canRetryRep: false,
+      repRetryBlockCode: "REP_STAMP_UNCONFIRMED",
+    });
+    expect(mapRepExceptionItem(base)).toMatchObject({
+      repCorrection: null,
+      canRetryRep: null,
+      repRetryBlockCode: null,
+    });
+  });
+
   it("maps snake_case allocations and deadline without using invoice_id as Pagado", () => {
     const item = mapRepExceptionItem({
       payment_id: "pay-1",

@@ -272,6 +272,10 @@ export function mapRepExceptionItem(
     ) as FinanceRepExceptionItem["repStatus"],
     repCfdiUuid: raw.rep_cfdi_uuid == null ? null : String(raw.rep_cfdi_uuid),
     repLastError: raw.rep_last_error == null ? null : String(raw.rep_last_error),
+    repCorrection: mapRepCorrection(raw.rep_correction),
+    canRetryRep: typeof raw.can_retry_rep === "boolean" ? raw.can_retry_rep : null,
+    repRetryBlockCode:
+      raw.rep_retry_block_code == null ? null : String(raw.rep_retry_block_code),
     allocations,
     deadlineDate: String(raw.deadline_date ?? ""),
     deadlineStatus: String(

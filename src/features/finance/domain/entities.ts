@@ -622,6 +622,11 @@ export interface FinanceRepExceptionItem {
   readonly repStatus: FinanceRepExceptionStatus;
   readonly repCfdiUuid: string | null;
   readonly repLastError: string | null;
+  readonly repCorrection?: RepCorrection | null;
+  /** Lo decide el api. `null` con un api anterior. */
+  readonly canRetryRep?: boolean | null;
+  /** Por qué no se puede reintentar un complemento en error. */
+  readonly repRetryBlockCode?: string | null;
   readonly allocations: FinanceRepExceptionAllocation[];
   readonly deadlineDate: string;
   readonly deadlineStatus: FinanceRepDeadlineStatus;

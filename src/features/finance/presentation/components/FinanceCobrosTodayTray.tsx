@@ -22,7 +22,11 @@ import { DetailAlertCard } from "@shared/ui/data-display";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { useToast } from "@shared/hooks";
-import { repCorrectionPendingText } from "@shared/rep-correction";
+import {
+  repCorrectionAwaitsConfirmation,
+  repCorrectionCopy,
+  repCorrectionPendingText,
+} from "@shared/rep-correction";
 import { usePermissions } from "@shared/permissions";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
@@ -170,6 +174,10 @@ export function FinanceCobrosTodayTray({
         continue;
       }
       const live = liveById.get(entry.paymentId);
+      if (repCorrectionAwaitsConfirmation(live?.repCorrection)) {
+        needsAction += 1;
+        continue;
+      }
       const stage = resolveCobrosRepStage({
         repStatus: live?.repStatus ?? entry.repStatus,
         waitReason: live?.waitReason,
@@ -267,8 +275,14 @@ export function FinanceCobrosTodayTray({
             const orphan =
               !withoutInvoice &&
               isRepOrphanParked({ repStatus, repCfdiUuid });
+            // No está en la cola: no avanza hasta que alguien confirme.
+            const awaitsConfirmation =
+              !withoutInvoice &&
+              repCorrectionAwaitsConfirmation(live?.repCorrection);
             const waitHint =
-              !withoutInvoice && (stage === "stamping" || stage === "queued")
+              !withoutInvoice &&
+              !awaitsConfirmation &&
+              (stage === "stamping" || stage === "queued")
                 ? repWaitReasonHint(waitReason, live?.paymentTime)
                 : null;
             const correctionText = withoutInvoice
@@ -296,6 +310,10 @@ export function FinanceCobrosTodayTray({
                       {withoutInvoice ? (
                         <Badge variant="success" tone="soft">
                           {copy.stages.registered}
+                        </Badge>
+                      ) : awaitsConfirmation ? (
+                        <Badge variant="warning" tone="soft">
+                          {repCorrectionCopy.awaitingConfirmation}
                         </Badge>
                       ) : (
                         <Badge

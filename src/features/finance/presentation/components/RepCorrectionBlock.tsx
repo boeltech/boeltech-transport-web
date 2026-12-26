@@ -3,7 +3,7 @@
  * volver a pedir la cancelación y consultar. Qué se puede hacer lo decide el api.
  */
 
-import { useEffect, useRef, type Ref } from "react";
+import type { Ref } from "react";
 import { Loader2 } from "lucide-react";
 import {
   repCorrectionCannotCheckSat,
@@ -26,8 +26,9 @@ export interface RepCorrectionBlockProps {
   canExecute: boolean;
   pendingAction: RepCorrectionAction | null;
   onAction: (action: RepCorrectionAction) => void;
-  /** Para devolver el foco al cerrar la confirmación. */
+  /** Para devolver el foco al cerrar la confirmación o al llegar la respuesta. */
   checkButtonRef?: Ref<HTMLButtonElement>;
+  statusRef?: Ref<HTMLDivElement>;
 }
 
 function ActionButton({
@@ -74,6 +75,7 @@ export function RepCorrectionBlock({
   pendingAction,
   onAction,
   checkButtonRef,
+  statusRef,
 }: RepCorrectionBlockProps) {
   const cannotCheckSat =
     correction != null && repCorrectionCannotCheckSat(correction);
@@ -81,19 +83,6 @@ export function RepCorrectionBlock({
   const canResend = canAct && correction?.canResend === true;
   const canCheck =
     canAct && (correction?.canCheckSat === true || satCheckAvailable);
-
-  // Si la respuesta quita el botón que tenía el foco, el foco pasa al estado nuevo.
-  const statusRef = useRef<HTMLDivElement>(null);
-  const actedRef = useRef(false);
-  useEffect(() => {
-    if (!actedRef.current || document.activeElement !== document.body) return;
-    actedRef.current = false;
-    statusRef.current?.focus();
-  }, [canResend, canCheck]);
-  const act = (action: RepCorrectionAction) => {
-    actedRef.current = true;
-    onAction(action);
-  };
 
   if (!correction && !canCheck) return null;
 
@@ -160,7 +149,7 @@ export function RepCorrectionBlock({
               pendingLabel={copy.resending}
               busy={pendingAction === "resend"}
               locked={pendingAction != null}
-              onClick={() => act("resend")}
+              onClick={() => onAction("resend")}
             />
           ) : null}
           {canCheck ? (
@@ -170,7 +159,7 @@ export function RepCorrectionBlock({
               pendingLabel={copy.checking}
               busy={pendingAction === "check"}
               locked={pendingAction != null}
-              onClick={() => act("check")}
+              onClick={() => onAction("check")}
             />
           ) : null}
         </div>

@@ -416,6 +416,148 @@ describe("smoke: finance-cobros-rep-tracking", () => {
     ).toBeNull();
   });
 
+  it.each(["queued", "retry_scheduled"] as const)(
+    "si falta confirmar la sustitución, la bandeja no dice que espera turno (%s)",
+    (waitReason) => {
+      sessionStorage.setItem(
+        COBROS_TODAY_TRAY_STORAGE_KEY,
+        JSON.stringify([
+          {
+            paymentId: "pay-confirm",
+            receiverRfc: "XAXX010101000",
+            amount: 1160,
+            paymentDate: "2026-10-10",
+            repStatus: "pending",
+            invoices: [{ id: "inv-1", serie: "A", folio: 10, amount: 1160 }],
+            recordedAt: "2026-10-10T12:00:00.000Z",
+          },
+        ]),
+      );
+      repStatusByIds.data = [
+        {
+          paymentId: "pay-confirm",
+          repStatus: "pending",
+          repAttempts: 1,
+          repLastError: null,
+          repCfdiUuid: null,
+          repStampedAt: null,
+          repNextAttemptAt: null,
+          waitReason,
+          repErrorKind: null,
+          repCorrection: {
+            id: "c-1",
+            state: "in_process",
+            originalUuid: "U-1",
+            substituteUuid: null,
+            satMessage: null,
+            lastCheckedAt: null,
+            blocksNext: true,
+            canResend: false,
+            resendBlockCode: null,
+            resendAvailableAt: null,
+            canCheckSat: true,
+            confirmationRequired: true,
+          },
+          invoices: [{ id: "inv-1", serie: "A", folio: 10, amount: 1160 }],
+        },
+      ];
+
+      renderCobros();
+
+      expect(screen.getByText("Espera confirmación")).toBeInTheDocument();
+      expect(
+        screen.getByText("El complemento anterior sigue vigente. Confirma si quieres sustituirlo."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Esperando turno|Timbrando…|Reintento programado/)).toBeNull();
+      expect(
+        screen.getByText("0 listos · 0 en proceso · 1 requieren atención"),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Ver excepciones" })).toBeInTheDocument();
+    },
+  );
+
+  describe("Comprobantes por atender", () => {
+    const UNCONFIRMED =
+      "El PAC no confirmó si timbró este complemento. No se puede reintentar porque podría timbrarse dos veces. Contacta a soporte.";
+    const RETRY = { name: "Reintentar timbrado" };
+    const show = async (over: Partial<FinanceRepExceptionItem>) => {
+      repExceptions.data = {
+        data: [
+          {
+            paymentId: "pay-x",
+            paymentDate: "2026-10-01",
+            amount: 900,
+            amountMxn: 900,
+            paymentForm: "03",
+            receiverRfc: "XAXX010101000",
+            receiverName: "Cliente Demo",
+            repStatus: "failed",
+            repCfdiUuid: null,
+            repLastError: "Error anterior",
+            allocations: [{ ingressInvoiceId: "inv-1", amount: 900, serie: "A", folio: 10 }],
+            deadlineDate: "2026-11-05",
+            deadlineStatus: "ok",
+            daysUntilDeadline: 20,
+            ...over,
+          },
+        ],
+        pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+      };
+      renderCobros();
+      await userEvent.setup().click(screen.getByRole("tab", { name: /REP sin timbrar/i }));
+    };
+
+    it("si falta confirmar la sustitución, lo dice y no ofrece otra acción", async () => {
+      await show({
+        repStatus: "pending",
+        repCfdiUuid: "U-1",
+        canRetryRep: false,
+        repCorrection: {
+          id: "c-1",
+          state: "in_process",
+          originalUuid: "U-1",
+          substituteUuid: null,
+          satMessage: null,
+          lastCheckedAt: null,
+          blocksNext: true,
+          canResend: false,
+          resendBlockCode: null,
+          resendAvailableAt: null,
+          canCheckSat: true,
+          confirmationRequired: true,
+        },
+      });
+      expect(screen.getByText("Espera confirmación")).toBeInTheDocument();
+      expect(
+        screen.getByText("El complemento anterior sigue vigente. Confirma si quieres sustituirlo."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/En cola de timbrado|Error anterior/)).toBeNull();
+      expect(screen.queryByRole("button", RETRY)).toBeNull();
+    });
+
+    it("el PAC no confirmó: sin reintento y con el motivo en vez del error anterior", async () => {
+      await show({
+        repLastError: REP_PAC_TIMEOUT_MANUAL_REVIEW_MESSAGE,
+        canRetryRep: false,
+        repRetryBlockCode: "REP_STAMP_UNCONFIRMED",
+      });
+      expect(screen.getByText(UNCONFIRMED)).toBeInTheDocument();
+      expect(screen.queryByText(/antes de reintentar/)).toBeNull();
+      expect(screen.queryByRole("button", RETRY)).toBeNull();
+    });
+
+    it.each([
+      ["el api lo permite", true, REP_PAC_TIMEOUT_MANUAL_REVIEW_MESSAGE, true],
+      ["el api no lo permite", false, "Error anterior", false],
+      ["api anterior, error reintentable", undefined, "Error anterior", true],
+      ["api anterior, sin respuesta del PAC", null, REP_PAC_TIMEOUT_MANUAL_REVIEW_MESSAGE, false],
+    ])("reintentar: %s", async (_case, canRetryRep, repLastError, visible) => {
+      await show({ canRetryRep, repLastError });
+      expect(screen.queryByRole("button", RETRY) != null).toBe(visible);
+      expect(screen.getByText(repLastError)).toBeInTheDocument();
+    });
+  });
+
   it("does not invite blind retry on manual_review timeout in exceptions", async () => {
     const user = userEvent.setup();
     repExceptions.data = {

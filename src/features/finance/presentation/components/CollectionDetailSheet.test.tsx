@@ -443,6 +443,118 @@ describe("CollectionDetailSheet · corrección del complemento", () => {
       await waitFor(() => expect(screen.getByRole("button", { name: CHECK })).toHaveFocus());
     });
 
+    describe("el foco después de aceptar", () => {
+      const ACCEPT = "Sustituir y cancelar";
+      const started = { state: "pending_stamp", substituteUuid: null, canCheckSat: false };
+      const tree = (client = new QueryClient()) => (
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <CollectionDetailSheet
+              target={{ kind: "payment", paymentId: "pay-1" }}
+              open
+              onOpenChange={() => undefined}
+            />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+      /** Acepta con teclado; `onConfirm` corre dentro del envío, antes de que el diálogo cierre. */
+      const accept = async (onConfirm: (settle: () => void) => void) => {
+        const user = userEvent.setup();
+        const settle: { current?: () => void } = {};
+        checkSatMock.mockImplementation(
+          (vars: { confirm?: true }, opts?: { onSettled?: () => void }) => {
+            if (vars.confirm) {
+              settle.current = opts?.onSettled;
+              onConfirm(() => opts?.onSettled?.());
+            } else opts?.onSettled?.();
+          },
+        );
+        showCorrection(null, { repStatus: "failed", repSatCheckAvailable: true });
+        const view = render(tree());
+        await user.click(screen.getByRole("button", { name: CHECK }));
+        needsConfirm();
+        await screen.findByRole("alertdialog");
+        await user.tab();
+        expect(screen.getByRole("button", { name: ACCEPT })).toHaveFocus();
+        await user.keyboard("{Enter}");
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+        return { user, refresh: () => view.rerender(tree()), settle: () => act(() => settle.current?.()) };
+      };
+
+      it("respuesta lenta: espera en el botón y pasa al estado cuando el botón se va", async () => {
+        const { refresh, settle } = await accept(() => undefined);
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: "Consultando…" })).toHaveFocus(),
+        );
+        showCorrection(started);
+        settle();
+        refresh();
+        await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
+      });
+
+      it("respuesta inmediata: el botón ya no está al cerrar el diálogo", async () => {
+        await accept((settle) => {
+          showCorrection(started);
+          settle();
+        });
+        expect(screen.queryByRole("button", { name: CHECK })).toBeNull();
+        await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
+      });
+
+      it("si la hoja vuelve a cargar, el foco llega al estado al terminar", async () => {
+        const { refresh, settle } = await accept(() => undefined);
+        paymentDetailMock.mockReturnValue({ data: undefined, isLoading: true, isError: false });
+        settle();
+        refresh();
+        expect(document.body).toHaveFocus();
+        showCorrection(started);
+        refresh();
+        await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
+      });
+
+      it("si ya estaba recargando al cerrar el diálogo, también llega", async () => {
+        const { refresh } = await accept((settle) => {
+          paymentDetailMock.mockReturnValue({ data: undefined, isLoading: true, isError: false });
+          settle();
+        });
+        // Deja pasar el cierre del diálogo, que devuelve el foco en otro turno.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        showCorrection(started);
+        refresh();
+        await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
+      });
+
+      it("sin corrección que mostrar, queda en el título del comprobante", async () => {
+        const { refresh, settle } = await accept(() => undefined);
+        showCorrection(null);
+        settle();
+        refresh();
+        await waitFor(() =>
+          expect(screen.getByRole("heading", { name: "Comprobante de pago" })).toHaveFocus(),
+        );
+      });
+
+      it("error del api: el foco sigue en el botón", async () => {
+        const { settle } = await accept(() => undefined);
+        act(() => actionOptions.check?.onError?.(new Error("El SAT no respondió.")));
+        settle();
+        await waitFor(() => expect(screen.getByRole("button", { name: CHECK })).toHaveFocus());
+      });
+
+      it("si la persona ya se movió a otro control, no le quita el foco", async () => {
+        const { refresh, settle } = await accept(() => undefined);
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: "Consultando…" })).toHaveFocus(),
+        );
+        const close = screen.getAllByRole("button", { name: "Cerrar" })[0]!;
+        close.focus();
+        showCorrection(started, { repStatus: "pending" });
+        settle();
+        refresh();
+        expect(close).toHaveFocus();
+      });
+    });
+
     it("la respuesta de otro cobro no abre el diálogo en este", () => {
       showCorrection(null, { repStatus: "failed", repSatCheckAvailable: true });
       renderSheet();

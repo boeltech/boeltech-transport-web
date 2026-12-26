@@ -28,6 +28,8 @@ export const repCorrectionCopy = {
     "Cancelación enviada. Este proveedor no permite consultar al SAT: revisa el estado en el portal del SAT.",
   confirmationRequired:
     "El complemento anterior sigue vigente. Confirma si quieres sustituirlo.",
+  /** Etiqueta en listas: el pago no avanza hasta que una persona confirme. */
+  awaitingConfirmation: "Espera confirmación",
   confirmDialog: {
     title: "El complemento sigue vigente",
     body: "El SAT reporta vigente el complemento anterior. Si continúas, se timbra uno nuevo que lo sustituye y se pide cancelar el anterior. Quizá tu cliente tenga que aceptar la cancelación en el SAT.",
@@ -54,11 +56,18 @@ export function repCorrectionCannotCheckSat(correction: RepCorrection): boolean 
   return correction.state === "unconfirmed" && !correction.canCheckSat;
 }
 
+/** El pago está detenido hasta que una persona acepte sustituir el complemento. */
+export function repCorrectionAwaitsConfirmation(
+  correction: RepCorrection | null | undefined,
+): boolean {
+  return correction?.confirmationRequired === true;
+}
+
 export function repCorrectionText(correction: RepCorrection): string {
   if (repCorrectionCannotCheckSat(correction)) {
     return repCorrectionCopy.sentWithoutSatCheck;
   }
-  if (correction.confirmationRequired) return repCorrectionCopy.confirmationRequired;
+  if (repCorrectionAwaitsConfirmation(correction)) return repCorrectionCopy.confirmationRequired;
   if (correction.substituteUuid == null) {
     if (correction.state === "in_process") {
       return repCorrectionCopy.inProcessWithoutSubstitute;
@@ -81,7 +90,7 @@ export function repCorrectionPendingText(
 /** El complemento anterior sigue vigente y alguien tiene que actuar. */
 export function repCorrectionNeedsAttention(correction: RepCorrection): boolean {
   return (
-    correction.confirmationRequired === true ||
+    repCorrectionAwaitsConfirmation(correction) ||
     correction.state === "rejected" ||
     correction.state === "expired" ||
     correction.state === "review"

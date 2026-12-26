@@ -504,6 +504,19 @@ function PaymentBody({
   // Guarda el cobro consultado: la respuesta puede llegar cuando la hoja ya muestra otro.
   const [confirmPaymentId, setConfirmPaymentId] = useState<string | null>(null);
   const checkButtonRef = useRef<HTMLButtonElement>(null);
+  const correctionStatusRef = useRef<HTMLDivElement>(null);
+  const comprobanteTitleRef = useRef<HTMLHeadingElement>(null);
+  /** Control con el foco al pedir la acción; la respuesta puede quitarlo. */
+  const followedControl = useRef<Element | null>(null);
+  const focusCorrectionStatus = () =>
+    (correctionStatusRef.current ?? comprobanteTitleRef.current)?.focus();
+  // Sin dependencias: el botón puede irse en cualquier repintado, también tras recargar la hoja.
+  useEffect(() => {
+    if (!comprobanteTitleRef.current) return;
+    if (!followedControl.current || followedControl.current.isConnected) return;
+    followedControl.current = null;
+    if (document.activeElement === document.body) focusCorrectionStatus();
+  });
   const checkInSat = useCheckRepInSat({
     onSuccess: (result, variables) => {
       if (result.outcome === "confirmation_required") {
@@ -522,6 +535,7 @@ function PaymentBody({
   const runCorrection = (action: RepCorrectionAction, confirm?: true) => {
     if (correctionLock.current) return;
     correctionLock.current = true;
+    followedControl.current = document.activeElement;
     setCorrectionAction(action);
     const mutation = action === "resend" ? resendCancellation : checkInSat;
     mutation.mutate(
@@ -648,7 +662,13 @@ function PaymentBody({
 
         <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-medium">{copy.comprobante.title}</h3>
+            <h3
+              ref={comprobanteTitleRef}
+              tabIndex={-1}
+              className="rounded-sm text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {copy.comprobante.title}
+            </h3>
             {comprobante.repSerieFolio ? (
               <span className="font-mono text-xs text-muted-foreground">
                 {comprobante.repSerieFolio}
@@ -701,6 +721,7 @@ function PaymentBody({
             pendingAction={correctionAction}
             onAction={(action) => runCorrection(action)}
             checkButtonRef={checkButtonRef}
+            statusRef={correctionStatusRef}
           />
           {showFiles ? (
             <div className="flex flex-wrap gap-2 pt-1">
@@ -777,7 +798,13 @@ function PaymentBody({
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            checkButtonRef.current?.focus();
+            // Si la respuesta llegó antes de cerrar, el botón puede ya no existir.
+            if (checkButtonRef.current) {
+              followedControl.current = checkButtonRef.current;
+              checkButtonRef.current.focus();
+            } else {
+              focusCorrectionStatus();
+            }
           }}
         >
           <AlertDialogHeader>
