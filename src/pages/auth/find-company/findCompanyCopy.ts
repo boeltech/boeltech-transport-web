@@ -1,0 +1,24 @@
+/**
+ * Copy de «No sé cuál es» (`/login/find-company`). Lámina `Web-Acceso-Estados`.
+ */
+export const findCompanyCopy = {
+  title: "Encuentra tu empresa",
+  description: "Te enviamos el identificador al correo con el que entras.",
+  fields: {
+    email: "Correo electrónico",
+    emailPlaceholder: "tu@empresa.com",
+  },
+  submit: "Enviar a mi correo",
+  submitting: "Enviando…",
+  backToLogin: "Volver a iniciar sesión",
+  success: {
+    title: "Revisa tu correo",
+    /** No confirma si la cuenta existe. */
+    body: (email: string) =>
+      `Si ${email} tiene cuenta, te llegará el identificador de tu empresa.`,
+    spam: "Si no aparece, busca en correo no deseado o pregunta al administrador de tu empresa.",
+    resend: "Enviar de nuevo",
+    resending: "Enviando…",
+    resent: "Lo pedimos de nuevo. Puede tardar unos minutos.",
+  },
+} as const;

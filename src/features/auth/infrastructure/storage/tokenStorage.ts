@@ -106,11 +106,14 @@ export const tokenStorage: ITokenStorage = {
     localStorage.setItem(STORAGE_KEYS.SUBDOMAIN, subdomain);
   },
 
+  /**
+   * Termina la sesión y conserva la empresa del dispositivo: el siguiente inicio
+   * de sesión la muestra, con «Cambiar» para entrar a otra.
+   */
   clear: (): void => {
     localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
     localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
     localStorage.removeItem(STORAGE_KEYS.USER);
-    localStorage.removeItem(STORAGE_KEYS.SUBDOMAIN);
   },
 
   /**

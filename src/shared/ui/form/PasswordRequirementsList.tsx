@@ -23,7 +23,7 @@ export function PasswordRequirementsList({
 
   return (
     <ul
-      className={cn("grid gap-1.5 text-sm sm:grid-cols-2", className)}
+      className={cn("grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px]", className)}
       aria-label="Requisitos de la contraseña"
     >
       {LABELS.map(({ key, label }) => {
@@ -32,18 +32,19 @@ export function PasswordRequirementsList({
           <li
             key={key}
             className={cn(
-              "flex items-center gap-2 rounded-md border px-2 py-1.5 transition-colors",
-              met
-                ? "border-success/40 bg-success-soft text-success-soft-foreground"
-                : "border-border bg-muted/30 text-muted-foreground",
+              "flex items-center gap-1.5 transition-colors",
+              met ? "text-foreground" : "text-muted-foreground",
             )}
           >
             {met ? (
               <Check className="h-4 w-4 shrink-0 text-success" aria-hidden />
             ) : (
-              <Circle className="h-4 w-4 shrink-0 opacity-50" aria-hidden />
+              <Circle className="h-4 w-4 shrink-0" aria-hidden />
             )}
-            <span>{label}</span>
+            <span>
+              <span className="sr-only">{met ? "Cumplido: " : "Pendiente: "}</span>
+              {label}
+            </span>
           </li>
         );
       })}

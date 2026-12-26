@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
-import { LogIn, Building2, ShieldCheck } from "lucide-react";
+import {
+  Link,
+  useNavigate,
+  useLocation,
+  useSearchParams,
+} from "react-router-dom";
+import { ShieldCheck } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
@@ -30,9 +35,11 @@ import { loginSchema, type LoginFormData } from "@features/auth";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { resolvePostLoginHref } from "@shared/utils/resolvePostLoginHref";
 import { usePublicSelfServeRegister } from "@shared/commercial/usePublicSelfServeRegister";
+import { AuthFunnelCompanyField } from "../AuthFunnelCompanyField";
 import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
 import { PasswordVisibilityToggle } from "../PasswordVisibilityToggle";
 import { authFunnelCopy } from "../authFunnelCopy";
+import { resolveInitialCompany } from "../rememberedCompany";
 import { loginCopy as copy } from "./loginCopy";
 
 /**
@@ -58,28 +65,36 @@ const LoginPage = () => {
   const [pendingSubdomain, setPendingSubdomain] = useState("");
   const mfaCodeInputRef = useRef<HTMLInputElement>(null);
 
-  const locationState =
-    location.state as { from?: { pathname: string }; sessionExpired?: boolean } | null;
+  const locationState = location.state as {
+    from?: { pathname: string };
+    sessionExpired?: boolean;
+  } | null;
 
   const from = locationState?.from?.pathname || "/dashboard";
   const sessionExpired = locationState?.sessionExpired === true;
   const inviteEmail =
     (location.state as { inviteEmail?: string } | null)?.inviteEmail ?? "";
 
-  const savedSubdomain = tokenStorage.getSubdomain() || "";
-  const subdomainFromQuery = searchParams.get("subdomain")?.trim() || "";
+  const subdomainFromQuery = searchParams.get("subdomain");
+  const initialCompany = resolveInitialCompany(
+    subdomainFromQuery,
+    tokenStorage.getSubdomain(),
+  );
+  const [changingCompany, setChangingCompany] = useState(false);
+  const rememberedCompany = changingCompany ? null : initialCompany.remembered;
 
   const {
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<LoginFormData, unknown, LoginFormData>({
     resolver: zodResolver(loginSchema) as Resolver<LoginFormData>,
     defaultValues: {
       email: "",
       password: "",
-      subdomain: savedSubdomain,
+      subdomain: initialCompany.value,
     },
   });
 
@@ -94,9 +109,10 @@ const LoginPage = () => {
     reset({
       email: inviteEmail,
       password: "",
-      subdomain: subdomainFromQuery || savedSubdomain,
+      subdomain: initialCompany.value,
     });
-  }, [inviteEmail, subdomainFromQuery, savedSubdomain, reset]);
+    setChangingCompany(false);
+  }, [inviteEmail, initialCompany.value, reset]);
 
   // F3: al pasar al paso MFA, anunciar (aria-live) y enfocar el código.
   useEffect(() => {
@@ -110,12 +126,15 @@ const LoginPage = () => {
     errors.password?.message,
   ].filter((m): m is string => Boolean(m));
 
-  const finishLogin = (response: {
-    accessToken?: string;
-    refreshToken?: string;
-    user: Pick<UserJSON, "role" | "onboardingCompletedAt"> &
-      Parameters<typeof tokenStorage.setUser>[0];
-  }, subdomain: string) => {
+  const finishLogin = (
+    response: {
+      accessToken?: string;
+      refreshToken?: string;
+      user: Pick<UserJSON, "role" | "onboardingCompletedAt"> &
+        Parameters<typeof tokenStorage.setUser>[0];
+    },
+    subdomain: string,
+  ) => {
     if (response.accessToken && response.refreshToken) {
       tokenStorage.setToken(response.accessToken);
       tokenStorage.setRefreshToken(response.refreshToken);
@@ -165,7 +184,10 @@ const LoginPage = () => {
       finishLogin(response, subdomain);
     } catch (err: unknown) {
       const mapped = mapBackendError(err);
-      let message = mapped.message;
+      let message =
+        mapped.code === "INVALID_CREDENTIALS"
+          ? copy.invalidCredentials
+          : mapped.message;
       if (!navigator.onLine) {
         message = copy.offline;
       }
@@ -217,7 +239,11 @@ const LoginPage = () => {
       <AuthFunnelFormHeader
         title={mfaChallengeToken ? copy.mfa.title : copy.title}
         description={
-          mfaChallengeToken ? copy.mfa.description : copy.description
+          mfaChallengeToken
+            ? copy.mfa.description
+            : rememberedCompany
+              ? undefined
+              : copy.description
         }
       />
 
@@ -234,7 +260,7 @@ const LoginPage = () => {
       )}
 
       {mfaChallengeToken ? (
-        <form onSubmit={onMfaSubmit} className="space-y-4">
+        <form onSubmit={onMfaSubmit} className="auth-funnel-form">
           <p className="sr-only" aria-live="polite" aria-atomic="true">
             {copy.mfa.stepAnnouncement}
           </p>
@@ -289,39 +315,31 @@ const LoginPage = () => {
       ) : (
         <form
           onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
-          className="auth-funnel-login-form"
+          className="auth-funnel-form"
           data-testid="login-form"
         >
-          <div className="space-y-2">
-            <Label htmlFor="subdomain">{copy.fields.subdomain}</Label>
-            <div className="relative">
-              <Building2 className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
-              <Input
-                id="subdomain"
-                type="text"
-                placeholder={copy.fields.subdomainPlaceholder}
-                autoComplete="organization"
-                className="pl-10"
-                data-testid="login-subdomain"
-                {...register("subdomain")}
-                {...getRegisterFieldErrorProps(
-                  "subdomain",
-                  errors.subdomain?.message,
-                )}
-              />
-            </div>
-            <FieldInlineError
-              fieldId="subdomain"
-              message={errors.subdomain?.message}
-            />
-            {!errors.subdomain && (
-              <p className="text-muted-foreground text-sm">
-                {copy.fields.subdomainHint}
-              </p>
-            )}
-          </div>
+          <AuthFunnelCompanyField
+            remembered={rememberedCompany}
+            onChangeCompany={() => {
+              setValue("subdomain", "");
+              setChangingCompany(true);
+            }}
+            registration={register("subdomain")}
+            errorMessage={errors.subdomain?.message}
+            hint={
+              <>
+                {copy.fields.subdomainHint}{" "}
+                <Link
+                  to="/login/find-company"
+                  className="text-primary font-medium underline-offset-4 hover:underline"
+                >
+                  {copy.fields.findCompany}
+                </Link>
+              </>
+            }
+          />
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label htmlFor="email">{copy.fields.email}</Label>
             <Input
               id="email"
@@ -335,12 +353,17 @@ const LoginPage = () => {
             <FieldInlineError fieldId="email" message={errors.email?.message} />
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <Label htmlFor="password">{copy.fields.password}</Label>
               <Link
-                to="/forgot-password"
-                className="text-primary text-xs hover:underline"
+                to={{
+                  pathname: "/forgot-password",
+                  search: subdomainFromQuery
+                    ? `?subdomain=${encodeURIComponent(subdomainFromQuery)}`
+                    : "",
+                }}
+                className="text-primary -my-3 inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline sm:min-h-0"
               >
                 {copy.fields.forgotPassword}
               </Link>
@@ -351,7 +374,7 @@ const LoginPage = () => {
                 type={showPassword ? "text" : "password"}
                 placeholder={copy.fields.passwordPlaceholder}
                 autoComplete="current-password"
-                className="pr-10"
+                className="pr-11"
                 data-testid="login-password"
                 {...register("password")}
                 {...getRegisterFieldErrorProps(
@@ -372,7 +395,8 @@ const LoginPage = () => {
             />
           </div>
 
-          {showFieldSummary && fieldSummaryMessages.length > 0 ? (
+          {/* Con un solo error basta el mensaje del campo (láminas). */}
+          {showFieldSummary && fieldSummaryMessages.length > 1 ? (
             <FormValidationSummary
               title={copy.validationSummaryTitle}
               messages={fieldSummaryMessages}
@@ -387,36 +411,36 @@ const LoginPage = () => {
 
           <Button
             type="submit"
-            className="auth-funnel-login-submit w-full"
+            className="w-full"
             size="lg"
             disabled={isSubmitting}
             isLoading={isSubmitting}
             data-testid="login-submit"
           >
-            {!isSubmitting && <LogIn className="mr-2 h-4 w-4" />}
             {isSubmitting ? copy.submitting : copy.submit}
           </Button>
         </form>
       )}
 
       {!mfaChallengeToken && (
-        <div className="mt-8 text-center">
+        <p className="text-muted-foreground mt-[18px] text-center text-sm">
+          {copy.registerPrompt}{" "}
           {registrationOpen ? (
-            <p className="text-muted-foreground text-sm">
-              {copy.registerPrompt}{" "}
-              <Link
-                to="/register"
-                className="text-primary font-medium hover:underline"
-              >
-                {copy.registerLink}
-              </Link>
-            </p>
+            <Link
+              to="/register"
+              className="text-primary font-medium underline-offset-4 hover:underline"
+            >
+              {copy.registerLink}
+            </Link>
           ) : (
-            <p className="text-muted-foreground text-sm">
-              {copy.registerClosedHint}
-            </p>
+            <Link
+              to={authFunnelCopy.salesHref}
+              className="text-primary font-medium underline-offset-4 hover:underline"
+            >
+              {copy.contactSales}
+            </Link>
           )}
-        </div>
+        </p>
       )}
     </div>
   );

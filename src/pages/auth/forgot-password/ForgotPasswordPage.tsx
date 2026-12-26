@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Link } from "react-router-dom";
-import { Mail, ArrowLeft, CheckCircle } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
@@ -25,20 +25,47 @@ import {
   type ForgotPasswordFormData,
 } from "@features/auth";
 import { mapBackendError } from "@shared/utils/errorMapper";
+import { AuthFunnelCompanyField } from "../AuthFunnelCompanyField";
 import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
+import { AuthFunnelResendLink } from "../AuthFunnelResendLink";
 import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
 import { authFunnelCopy } from "../authFunnelCopy";
+import { resolveInitialCompany } from "../rememberedCompany";
 import { forgotPasswordCopy as copy } from "./forgotPasswordCopy";
 
+type ForgotPasswordRequest = { email: string; subdomain: string };
+
+function requestResetLink(
+  data: ForgotPasswordRequest,
+  captchaToken: string | null,
+) {
+  return apiClient.post("/auth/forgot-password", {
+    email: data.email,
+    subdomain: data.subdomain,
+    ...(captchaToken ? { captchaToken } : {}),
+  });
+}
+
 const ForgotPasswordPage = () => {
+  const [searchParams] = useSearchParams();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [sentRequest, setSentRequest] = useState<ForgotPasswordRequest | null>(
+    null,
+  );
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const [showFieldSummary, setShowFieldSummary] = useState(false);
 
-  const savedSubdomain = tokenStorage.getSubdomain()?.trim() || "";
+  const [initialCompany] = useState(() =>
+    resolveInitialCompany(
+      searchParams.get("subdomain"),
+      tokenStorage.getSubdomain(),
+    ),
+  );
+  const [rememberedCompany, setRememberedCompany] = useState(
+    initialCompany.remembered,
+  );
 
   const {
     register,
@@ -49,7 +76,7 @@ const ForgotPasswordPage = () => {
     resolver: zodResolver(forgotPasswordSchema),
     defaultValues: {
       email: "",
-      subdomain: "",
+      subdomain: initialCompany.value,
     },
   });
 
@@ -70,13 +97,12 @@ const ForgotPasswordPage = () => {
     setIsSubmitting(true);
 
     try {
-      await apiClient.post("/auth/forgot-password", {
+      const request = {
         email: data.email,
-        subdomain: data.subdomain.toLowerCase(),
-        ...(captchaToken ? { captchaToken } : {}),
-      });
-
-      setSuccess(true);
+        subdomain: data.subdomain.trim().toLowerCase(),
+      };
+      await requestResetLink(request, captchaToken);
+      setSentRequest(request);
     } catch (err: unknown) {
       setError(mapBackendError(err).message);
       turnstileRef.current?.reset();
@@ -85,27 +111,32 @@ const ForgotPasswordPage = () => {
     }
   };
 
-  if (success) {
+  if (sentRequest) {
     return (
       <AuthFunnelStatusBlock
         variant="success"
-        icon={<CheckCircle className="h-8 w-8" aria-hidden />}
+        icon={<Check aria-hidden />}
         title={copy.success.title}
-        description={
-          <>
-            {copy.success.body}
-            {import.meta.env.DEV ? (
-              <span className="mt-2 block text-sm">{copy.success.devHint}</span>
-            ) : null}
-          </>
-        }
+        description={copy.success.body(
+          sentRequest.email,
+          sentRequest.subdomain,
+        )}
       >
-        <Button asChild size="lg" className="w-full">
-          <Link to="/login">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            {copy.backToLogin}
-          </Link>
-        </Button>
+        <div className="auth-funnel-form w-full">
+          <Button asChild size="lg" className="auth-funnel-cta">
+            <Link to="/login">{copy.backToLogin}</Link>
+          </Button>
+          <p className="text-sm">{copy.success.spam}</p>
+          {import.meta.env.DEV ? (
+            <p className="text-muted-foreground text-sm">
+              {copy.success.devHint}
+            </p>
+          ) : null}
+          <AuthFunnelResendLink
+            onSend={(token) => requestResetLink(sentRequest, token)}
+            copy={copy.success}
+          />
+        </div>
       </AuthFunnelStatusBlock>
     );
   }
@@ -122,58 +153,28 @@ const ForgotPasswordPage = () => {
 
       <form
         onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
-        className="space-y-4"
+        className="auth-funnel-form"
       >
-        <div className="space-y-2">
-          <Label htmlFor="subdomain">{copy.fields.subdomain}</Label>
-          <Input
-            id="subdomain"
-            type="text"
-            placeholder={copy.fields.subdomainPlaceholder}
-            autoComplete="organization"
-            {...register("subdomain")}
-            {...getRegisterFieldErrorProps(
-              "subdomain",
-              errors.subdomain?.message,
-            )}
-          />
-          <p className="text-muted-foreground text-sm">
-            {copy.fields.subdomainHint}
-          </p>
-          {savedSubdomain ? (
-            <button
-              type="button"
-              className="text-primary text-xs hover:underline"
-              onClick={() =>
-                setValue("subdomain", savedSubdomain, {
-                  shouldValidate: true,
-                  shouldDirty: true,
-                })
-              }
-            >
-              {copy.fields.useSavedSubdomain(savedSubdomain)}
-            </button>
-          ) : null}
-          <FieldInlineError
-            fieldId="subdomain"
-            message={errors.subdomain?.message}
-          />
-        </div>
+        <AuthFunnelCompanyField
+          remembered={rememberedCompany}
+          onChangeCompany={() => {
+            setValue("subdomain", "");
+            setRememberedCompany(null);
+          }}
+          registration={register("subdomain")}
+          errorMessage={errors.subdomain?.message}
+        />
 
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <Label htmlFor="email">{copy.fields.email}</Label>
-          <div className="relative">
-            <Mail className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              placeholder={copy.fields.emailPlaceholder}
-              className="pl-10"
-              {...register("email")}
-              {...getRegisterFieldErrorProps("email", errors.email?.message)}
-            />
-          </div>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            placeholder={copy.fields.emailPlaceholder}
+            {...register("email")}
+            {...getRegisterFieldErrorProps("email", errors.email?.message)}
+          />
           <FieldInlineError fieldId="email" message={errors.email?.message} />
         </div>
 
@@ -183,7 +184,8 @@ const ForgotPasswordPage = () => {
           className="flex justify-center"
         />
 
-        {showFieldSummary && fieldSummaryMessages.length > 0 ? (
+        {/* Con un solo error basta el mensaje del campo (láminas). */}
+        {showFieldSummary && fieldSummaryMessages.length > 1 ? (
           <FormValidationSummary
             title={copy.validationSummaryTitle}
             messages={fieldSummaryMessages}
@@ -201,12 +203,11 @@ const ForgotPasswordPage = () => {
         </Button>
       </form>
 
-      <div className="mt-8 text-center">
+      <div className="mt-1.5 text-center">
         <Link
           to="/login"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center text-sm transition-colors"
+          className="text-primary inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
         >
-          <ArrowLeft className="mr-1 h-3 w-3" />
           {copy.backToLogin}
         </Link>
       </div>

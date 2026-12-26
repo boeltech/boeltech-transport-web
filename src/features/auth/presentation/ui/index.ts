@@ -8,6 +8,7 @@ export { EmailVerificationBanner } from "./EmailVerificationBanner";
 
 export {
   loginSchema,
+  findCompanySchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   registerSchema,
@@ -15,6 +16,7 @@ export {
   emailChangeRequestSchema,
   changePasswordFormSchema,
   type LoginFormData,
+  type FindCompanyFormData,
   type ForgotPasswordFormData,
   type ResetPasswordFormData,
   type RegisterFormData,

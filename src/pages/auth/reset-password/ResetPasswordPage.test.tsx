@@ -84,4 +84,22 @@ describe("ResetPasswordPage F1", () => {
       screen.getByRole("link", { name: copy.invalid.backToLogin }),
     ).toHaveAttribute("href", "/login");
   });
+
+  it("does not call the link dead when the check itself fails", async () => {
+    const retry = vi.fn();
+    useVerifyResetToken.mockReturnValue({
+      isLoading: false,
+      isMissingToken: false,
+      isError: true,
+      result: undefined,
+      errorMessage: null,
+      retry,
+    });
+    renderPage();
+    expect(
+      screen.getByRole("heading", { name: copy.unavailable.title }),
+    ).toBeInTheDocument();
+    screen.getByRole("button", { name: copy.unavailable.retry }).click();
+    expect(retry).toHaveBeenCalledOnce();
+  });
 });

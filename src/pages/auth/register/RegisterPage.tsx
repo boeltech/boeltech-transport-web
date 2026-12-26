@@ -62,6 +62,7 @@ import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
 import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
 import { PasswordVisibilityToggle } from "../PasswordVisibilityToggle";
 import { useAuthFunnelBrandSlot } from "../AuthFunnelShellContext";
+import { RegisterClosed } from "./RegisterClosed";
 import { RegisterBrandStepper } from "./RegisterBrandStepper";
 import {
   REGISTER_FUNNEL_STEPS,
@@ -320,25 +321,7 @@ const RegisterPage = () => {
   }
 
   if (!registrationOpen) {
-    return (
-      <AuthFunnelStatusBlock
-        variant="info"
-        title={copy.closed.title}
-        description={copy.closed.description}
-      >
-        <div className="flex w-full flex-col gap-2">
-          <Button asChild size="lg" className="w-full">
-            <a href={copy.closed.contactHref}>{copy.closed.contact}</a>
-          </Button>
-          <Button variant="outline" asChild size="lg" className="w-full">
-            <Link to="/login">{copy.closed.login}</Link>
-          </Button>
-          <Button variant="ghost" asChild className="w-full">
-            <Link to="/welcome">{copy.closed.home}</Link>
-          </Button>
-        </div>
-      </AuthFunnelStatusBlock>
-    );
+    return <RegisterClosed />;
   }
 
   return (

@@ -24,8 +24,7 @@ export const registerFunnelCopy = {
     plan: {
       title: "Plan y flota",
       shortLabel: "Plan",
-      description:
-        "Preferencia orientativa según el tamaño de tu operación",
+      description: "Preferencia orientativa según el tamaño de tu operación",
       panelHint: "Cupos y precio por motriz — la preferencia no compra el plan",
     },
     admin: {
@@ -120,14 +119,25 @@ export const registerFunnelCopy = {
   /** Resolviendo kill-switch self-serve (StatusBlock loading). */
   loading: "Cargando…",
 
+  /** Lámina `Web-Acceso-Registro-Cerrado`. Plazo de ventas: LA6. */
   closed: {
-    title: "Registro público cerrado",
-    description:
-      "Por ahora no aceptamos altas por cuenta propia. Si ya tienes invitación, ábrela desde tu correo. Para una cuenta nueva, contacta a Boeltech.",
+    title: "Abrimos tu cuenta contigo",
+    description: "Las cuentas nuevas se dan de alta con el equipo de ventas.",
+    steps: [
+      {
+        title: "Déjanos tus datos",
+        body: "Te contactamos en menos de 1 hora, en horario laboral.",
+      },
+      {
+        title: "Te llega la invitación",
+        body: "Por correo, para crear tu contraseña y entrar.",
+      },
+    ],
     contact: "Contactar ventas",
-    contactHref: "mailto:ventas@boeltech.com",
-    login: "Iniciar sesión",
-    home: "Volver al inicio",
+    existing: {
+      title: "¿Tu empresa ya usa tlamx?",
+      body: "Pide al administrador que te invite. Si ya te invitó, abre el enlace que llegó a tu correo.",
+    },
   },
 
   loginPrompt: "¿Ya tienes cuenta?",

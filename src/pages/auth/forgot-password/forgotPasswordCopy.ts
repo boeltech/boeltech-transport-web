@@ -4,16 +4,10 @@
  */
 export const forgotPasswordCopy = {
   title: "Recuperar contraseña",
-  description:
-    "Te enviaremos un enlace seguro. Sin cargos ni cambios en tu cuenta.",
+  description: "Te enviamos un enlace para crear una nueva. Vence en 1 hora.",
   fields: {
-    subdomain: "Empresa",
-    subdomainPlaceholder: "mi-empresa",
-    subdomainHint:
-      "El mismo identificador «Empresa» que usas al iniciar sesión (no el nombre comercial).",
-    useSavedSubdomain: (subdomain: string) => `Usar empresa: ${subdomain}`,
     email: "Correo electrónico",
-    emailPlaceholder: "admin@tuempresa.com",
+    emailPlaceholder: "tu@empresa.com",
   },
   submit: "Enviar enlace",
   submitting: "Enviando…",
@@ -21,7 +15,13 @@ export const forgotPasswordCopy = {
   backToLogin: "Volver a iniciar sesión",
   success: {
     title: "Revisa tu correo",
-    body: "Si el correo está registrado en tu empresa, recibirás instrucciones para restablecer la contraseña. Revisa también spam o promociones.",
+    /** No confirma si la cuenta existe (LA7). */
+    body: (email: string, company: string) =>
+      `Si ${email} tiene cuenta en ${company}, te llegará el enlace. Vence en 1 hora.`,
+    spam: "Si no aparece, busca en correo no deseado.",
+    resend: "Enviar de nuevo",
+    resending: "Enviando…",
+    resent: "Lo pedimos de nuevo. Usa el enlace más reciente.",
     devHint:
       "En desarrollo: si no llega el correo, revisa la consola del servidor de API (entrega de correo).",
   },

@@ -31,6 +31,7 @@ import type {
 import {
   applyResolvedThemeToDocument,
   cycleThemeMode,
+  isLightFirstPath,
   readStoredThemeMode,
   resolveThemeFromMode,
   THEME_DEFAULT_MODE,
@@ -70,13 +71,21 @@ export function ThemeProvider({
   defaultColorPalette = COLOR_PALETTE_DEFAULT,
   colorPaletteStorageKey = COLOR_PALETTE_STORAGE_KEY,
 }: ThemeProviderProps) {
-  const [mode, setModeState] = useState<ThemeMode>(() => {
-    return readStoredThemeMode(storageKey) ?? defaultMode;
-  });
+  /** Elección guardada de la persona; `null` = todavía no elige. */
+  const [chosenMode, setChosenMode] = useState<ThemeMode | null>(() =>
+    readStoredThemeMode(storageKey),
+  );
+  /** Se calcula desde la ruta para que el acceso no parpadee al cargar. */
+  const [unchosenMode, setUnchosenMode] = useState<ThemeMode | null>(() =>
+    defaultMode === "system" && isLightFirstPath(window.location.pathname)
+      ? "light"
+      : null,
+  );
+  const mode = chosenMode ?? unchosenMode ?? defaultMode;
 
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => {
-    return resolveThemeFromMode(readStoredThemeMode(storageKey) ?? defaultMode);
-  });
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
+    resolveThemeFromMode(mode),
+  );
 
   const [colorPalette, setColorPaletteState] = useState<ColorPaletteId>(() => {
     return (
@@ -112,7 +121,7 @@ export function ThemeProvider({
   const setMode = useCallback(
     (newMode: ThemeMode) => {
       writeStoredThemeMode(newMode, storageKey);
-      setModeState(newMode);
+      setChosenMode(newMode);
     },
     [storageKey],
   );
@@ -147,6 +156,7 @@ export function ThemeProvider({
       setMode,
       toggleTheme,
       cycleMode,
+      setUnchosenMode,
       colorPalette,
       setColorPalette,
       cycleColorPalette,

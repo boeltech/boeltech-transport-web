@@ -23,6 +23,10 @@ export type OperationalPlanCatalogItem = {
   usersBadge: string;
   branchesBadge: string;
   stampsBadge: string;
+  /** $/motriz en centavos; `null` = a la medida. */
+  pricePerMotrizCents: number | null;
+  /** Máximo de motrices de la banda; `null` = sin tope. */
+  bandQMax: number | null;
   /** Historial consultable (F2 landing); opcional en fallback estático. */
   historyLabel?: string;
 };
@@ -42,6 +46,8 @@ export const OPERATIONAL_PLAN_CATALOG: readonly OperationalPlanCatalogItem[] = [
     usersBadge: "5",
     branchesBadge: "1",
     stampsBadge: "30",
+    pricePerMotrizCents: 38_900,
+    bandQMax: 5,
     historyLabel: "12 meses consultable",
   },
   {
@@ -58,6 +64,8 @@ export const OPERATIONAL_PLAN_CATALOG: readonly OperationalPlanCatalogItem[] = [
     usersBadge: "15",
     branchesBadge: "3",
     stampsBadge: "30",
+    pricePerMotrizCents: 31_900,
+    bandQMax: 30,
     historyLabel: "24 meses",
   },
   {
@@ -74,6 +82,8 @@ export const OPERATIONAL_PLAN_CATALOG: readonly OperationalPlanCatalogItem[] = [
     usersBadge: "40",
     branchesBadge: "10",
     stampsBadge: "30",
+    pricePerMotrizCents: 29_900,
+    bandQMax: 100,
     historyLabel: "36 meses",
   },
   {
@@ -90,6 +100,8 @@ export const OPERATIONAL_PLAN_CATALOG: readonly OperationalPlanCatalogItem[] = [
     usersBadge: "SOW",
     branchesBadge: "SOW",
     stampsBadge: "30",
+    pricePerMotrizCents: null,
+    bandQMax: null,
     historyLabel: "SOW",
   },
 ] as const;

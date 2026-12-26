@@ -25,8 +25,8 @@ export function PasswordVisibilityToggle({
       type="button"
       onClick={onToggle}
       className={cn(
-        "text-muted-foreground hover:text-foreground absolute top-1/2 right-3 -translate-y-1/2",
-        "rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center",
+        "rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         className,
       )}
       aria-label={visible ? hideLabel : showLabel}

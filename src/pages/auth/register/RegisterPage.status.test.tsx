@@ -29,6 +29,7 @@ vi.mock("@shared/commercial/useCheckSubdomainAvailability", () => ({
 }));
 
 import RegisterPage from "./RegisterPage";
+import { authFunnelCopy } from "../authFunnelCopy";
 import { registerFunnelCopy as copy } from "./registerFunnelCopy";
 
 function renderPage() {
@@ -55,7 +56,7 @@ describe("RegisterPage F1 status states", () => {
     expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
   });
 
-  it("uses StatusBlock closed with Operate CTA hierarchy", () => {
+  it("closed: explains the two steps and leads to sales or login", () => {
     usePublicSelfServeRegister.mockReturnValue({
       open: false,
       resolved: true,
@@ -66,12 +67,10 @@ describe("RegisterPage F1 status states", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: copy.closed.contact }),
-    ).toHaveAttribute("href", copy.closed.contactHref);
-    expect(
-      screen.getByRole("link", { name: copy.closed.login }),
-    ).toHaveAttribute("href", "/login");
-    expect(
-      screen.getByRole("link", { name: copy.closed.home }),
-    ).toHaveAttribute("href", "/welcome");
+    ).toHaveAttribute("href", authFunnelCopy.salesHref);
+    expect(screen.getByRole("link", { name: copy.loginLink })).toHaveAttribute(
+      "href",
+      "/login",
+    );
   });
 });

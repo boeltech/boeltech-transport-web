@@ -1,106 +1,41 @@
 /**
  * Copy de la landing pública (`/welcome`).
- * Namespace: landing.copy.*
- * Alineado a SoT comercial v5 motriz (bandas Micro/Pequeña/Mediana/Grande).
- * Handoff Capa 1 (D1–D12): embudo outcome → prueba → precio.
- * Pedido 2026-10-26: FAQ/CTA honestos (PD2–PD3), beats dueño (PD4).
- * D5′: sin ICP 1–30 en hero (no excluir flotas grandes).
+ * Láminas `Web-Landing*` (pedido 2026-12-26-landing-acceso-rediseno).
+ * Precios y cupos salen de `usePublicOperationalPlans`, nunca de aquí.
+ * Los fragmentos del producto son datos de ejemplo fijos.
  */
 import { BRAND } from "@shared/ui/brand";
 
 export type LandingFaqItem = {
   question: string;
   answer: string;
-  linkHref?: string;
-  linkLabel?: string;
 };
 
 export const landingCopy = {
   brand: BRAND.productName,
-  brandByline: BRAND.productByline,
-  brandTagline: "Operación y facturación para transporte en México",
   skipLink: "Saltar al contenido",
 
   nav: {
-    /** Ancla #evidencia — label corto «Cómo funciona». */
     product: "Cómo funciona",
     pricing: "Precios",
-    /** Chrome / footer / cierre — mismo wording en welcome (no «Iniciar sesión»). */
+    faq: "Preguntas",
     login: "Ya tengo cuenta",
     register: "Probar gratis",
     contactSales: "Contactar ventas",
-    /** F1 navs: menú secciones bajo breakpoint md */
     menuOpen: "Abrir menú",
     menuClose: "Cerrar menú",
     sectionsLabel: "Secciones",
   },
 
   hero: {
-    /** @deprecated No renderizar: la prueba vive en `trialHint`. */
-    badgeOpen: "Prueba 14 días · sin tarjeta",
-    /** Cuando el registro público está cerrado (bajo el CTA del hero). */
-    badgeClosed: "Te damos de alta con el equipo de ventas.",
     title: "Opera tu flota y factura en México.",
     subtitle:
-      "Viajes, unidades y clientes en un solo lugar. Facturas con tu CSD cuando la operación lo pida.",
-    /** Solo precios/cierre/sticky si self-serve open; el hero usa siempre `ctaPrimaryClosed`. */
-    ctaPrimaryOpen: "Probar gratis",
-    /** Primario del hero (siempre, mientras self-serve esté off). */
-    ctaPrimaryClosed: "Contactar ventas",
-    /** @deprecated Login vive en chrome (`nav.login`); no en el bloque CTA del hero. */
-    ctaLogin: "Ya tengo cuenta",
-    trialHint:
+      "El viaje, la Carta Porte, la factura, el cobro y el pago a tus operadores, en un solo lugar.",
+    ctaSecondary: "Ver cómo funciona",
+    hintClosed: "Te damos de alta con el equipo de ventas.",
+    /** Solo con el registro abierto. */
+    hintOpen:
       "14 días · 15 timbres de prueba · sin tarjeta · empiezas en Operación Micro",
-  },
-
-  stickyCta: {
-    pricingLink: "Ver precios",
-    ariaLabel: "Acciones rápidas",
-  },
-
-  preview: {
-    windowTitle: `${BRAND.productName} · Viaje y facturación`,
-    panelTitle: "Viajes recientes",
-    panelHint: "Hoy",
-    navItems: [
-      "Dashboard",
-      "Viajes",
-      "Flota",
-      "Clientes",
-      "Facturación",
-      "Reportes",
-    ],
-    /** Franja compacta: operación + fiscal (no KPIs genéricos). */
-    statusStrip: [
-      { label: "En ruta", value: "VJ-1042" },
-      { label: "Timbrado", value: "CFDI listo" },
-    ],
-    trips: [
-      {
-        code: "VJ-1042",
-        route: "GDL → MTY",
-        status: "En ruta",
-        fiscal: "Carta Porte",
-      },
-      {
-        code: "VJ-1038",
-        route: "CDMX → QRO",
-        status: "Entregado",
-        fiscal: "Timbrado",
-      },
-      {
-        code: "VJ-1031",
-        route: "TIJ → Hermosillo",
-        status: "Programado",
-        fiscal: "Pendiente",
-      },
-      {
-        code: "VJ-1024",
-        route: "MTY → Saltillo",
-        status: "En ruta",
-        fiscal: "CFDI + REP",
-      },
-    ],
   },
 
   trust: {
@@ -112,222 +47,168 @@ export const landingCopy = {
     ],
   },
 
-  /**
-   * Beats de evidencia (tabs + panel). Orden: Flota → Viajes → Clientes → Facturación.
-   * @deprecated id `#producto` — usar `evidence.id` (`#evidencia`).
-   */
-  product: {
-    id: "producto",
-    /** @deprecated UI usa `evidence.title`. */
-    title: "Cómo funciona en tu patio",
-    /** @deprecated UI usa `evidence.subtitle`. */
-    subtitle:
-      "Las mismas funciones en todos los planes. Lo que cambia con el tamaño de flota son los cupos (motrices, usuarios, sucursales), no lo que puedes hacer.",
-    items: [
-      {
-        title: "Flota",
-        benefitTitle: "Tus unidades bajo control",
-        description:
-          "Unidades listas para asignar: datos de la motriz y estatus en un solo lugar.",
-        bullets: [
-          "Catálogo de vehículos",
-          "Asignación a viajes",
-          "Estatus de la unidad",
-        ],
-        /** Índice en preview.navItems para resaltar el mock (fallback). */
-        previewNavIndex: 2,
-        /** Crop A3 — `public/commercial/product/…` */
-        previewAssetId: "product-preview-fleet" as const,
-      },
-      {
-        title: "Viajes",
-        benefitTitle: "El viaje, de punta a punta",
-        description:
-          "Del alta al seguimiento en patio, sin depender de un GPS aparte.",
-        bullets: [
-          "Alta de viaje",
-          "Paradas y seguimiento",
-          "Gastos y aprobaciones",
-        ],
-        previewNavIndex: 1,
-        previewAssetId: "product-preview-trips" as const,
-      },
-      {
-        title: "Clientes",
-        benefitTitle: "Quién te contrata, claro",
-        description:
-          "Clientes y contactos listos para operar el viaje y preparar el cobro.",
-        bullets: [
-          "Clientes y contactos",
-          "Datos para cotizar y facturar",
-          "Historial de viajes por cliente",
-        ],
-        previewNavIndex: 3,
-        previewAssetId: "product-preview-clients" as const,
-      },
-      {
-        title: "Facturación",
-        benefitTitle: "Del viaje al CFDI",
-        description:
-          "Timbrar y cobrar ligado al viaje, con tu CSD cuando lo cargues.",
-        bullets: [
-          "CFDI, Carta Porte y REP",
-          "Cobros ligados al viaje",
-          "Crédito del cliente a la vista",
-        ],
-        previewNavIndex: 4,
-        previewAssetId: "product-preview-billing" as const,
-      },
-    ],
-  },
-
-  /** Evidencia con tabs; copy de beats = product.items. */
-  evidence: {
+  journey: {
     id: "evidencia",
-    title: "Cómo funciona en tu patio",
+    title: "Un viaje, de la salida al cobro",
     subtitle:
-      "Las mismas funciones en todos los planes. Lo que cambia con el tamaño de flota son los cupos (motrices, usuarios, sucursales), no lo que puedes hacer.",
-    tablistLabel: "Áreas del producto",
-    pauseLabel: "Pausar recorrido",
-    playLabel: "Reanudar recorrido",
-  },
-
-  optionals: {
-    id: "opcionales",
-    title: "Más adelante, sobre el mismo núcleo",
-    subtitle:
-      "El núcleo operativo ya está en tu plan. Combustible, mantenimiento y GPS se contratan aparte cuando estén disponibles.",
-    /** Leyenda única a nivel sección (no por celda). Sentence-case patio. */
-    badge: "En preparación",
-    items: [
+      "Capturas el viaje una vez. La Carta Porte, la factura y el cobro salen de ahí.",
+    steps: [
       {
-        title: "Combustible",
-        description:
-          "Controla costos, rendimientos y anomalías. Aún no se contrata.",
+        title: "Programas el viaje",
+        body: "Unidad, operador, paradas y cargas en el mismo registro.",
       },
       {
-        title: "Mantenimiento",
-        description:
-          "Programa el preventivo y el correctivo de tus unidades. Aún no se contrata.",
+        title: "Sale con Carta Porte",
+        body: "Se timbra con los datos del viaje y con tu CSD.",
       },
       {
-        title: "Seguimiento GPS",
-        description:
-          "Rastreo móvil avanzado, aparte del seguimiento de paradas ya incluido. Aún no se contrata.",
+        title: "Facturas",
+        body: "El CFDI queda ligado al viaje y se lo envías a tu cliente por correo.",
+      },
+      {
+        title: "Cobras",
+        body: "Registras el pago, se emite el REP y baja el saldo del cliente.",
       },
     ],
-    footnote:
-      "Los opcionales se contratan aparte, sobre cualquier plan Operación. Cuando estén disponibles, el detalle de tu cuenta estará en Configuración → Tu plan.",
+    trip: {
+      code: "TRP-261117-0003",
+      status: "En ruta",
+      client: "Abarrotes del Centro, S.A. de C.V.",
+      stops: [
+        { place: "Monterrey", time: "Salió 06:10" },
+        { place: "Saltillo", time: "Llegó 07:35" },
+        { place: "Torreón", time: "Llega 14:30" },
+      ],
+      details: [
+        { label: "Unidad", value: "TR-104 · Kenworth T680" },
+        { label: "Operador", value: "Juan Pérez Ramírez" },
+      ],
+      lines: [
+        {
+          label: "Carta Porte 3.1",
+          hint: "Con los datos del viaje",
+          status: "Timbrada",
+          tone: "ok",
+        },
+        {
+          label: "Factura F-1187",
+          hint: "$31,920.00",
+          status: "Timbrada",
+          tone: "ok",
+        },
+        {
+          label: "Cobro",
+          hint: "Crédito del cliente",
+          status: "Por cobrar",
+          tone: "warn",
+        },
+      ],
+    },
+  },
+
+  weekly: {
+    title: "Lo que revisas cada semana",
+    receivables: {
+      title: "Cartera",
+      body: "Quién te debe, cuánto y desde cuándo.",
+      totalLabel: "Por cobrar",
+      total: "$173,940.00",
+      aging: [
+        { label: "0–30 días", amount: "$148,740.00", share: 100, late: false },
+        { label: "31–60 días", amount: "$22,000.00", share: 15, late: true },
+        { label: "61–90 días", amount: "$3,200.00", share: 3, late: true },
+      ],
+    },
+    payouts: {
+      title: "Pagos a operadores",
+      body: "El corte se arma con los viajes, los anticipos y los descuentos.",
+      totalLabel: "Corte semanal · A pagar",
+      total: "$34,050.00",
+      rows: [
+        { name: "Pedro Ortiz", hint: "5 viajes", amount: "$12,410.00" },
+        { name: "Luis Ñuzco", hint: "5 viajes", amount: "$11,240.00" },
+        { name: "Héctor Vázquez", hint: "8 viajes", amount: "$10,400.00" },
+      ],
+    },
+    fleet: {
+      title: "Flota",
+      body: "Qué unidad está lista y cuál anda en viaje.",
+      totalLabel: "Tractocamiones",
+      total: "3 unidades",
+      rows: [
+        {
+          name: "TR-104",
+          hint: "Kenworth T680",
+          status: "En viaje",
+          tone: "info",
+        },
+        {
+          name: "TR-108",
+          hint: "Freightliner Cascadia",
+          status: "Disponible",
+          tone: "ok",
+        },
+        {
+          name: "TR-112",
+          hint: "International LT",
+          status: "Disponible",
+          tone: "ok",
+        },
+      ],
+    },
   },
 
   pricing: {
     id: "pricing",
-    /** F3 D8: voz patio (capacidad de flota), no catálogo SaaS. */
-    title: "Planes según el tamaño de tu flota",
+    title: "Pagas por motriz, sin cargo fijo",
     subtitle:
-      "Pagas por motriz al mes, sin cargo fijo de cuenta. Mismo núcleo operativo en todos los planes; cambian cupos y precio.",
-    /** Cue Micro/Pequeña (PD5 / D5) sin ocultar Mediana/Grande. */
-    focusCue: "Ideal para flotas Micro y Pequeña (1–30 motrices).",
-    /**
-     * Footnote de sección (D6): anual + opcionales se renderizan juntos.
-     * Sin promesa de descuento anual como SoT.
-     */
-    annualNote: "¿Facturación anual? Consulta con ventas.",
-    optionalsNote:
-      "Opcionales y packs se contratan aparte; no suman capacidad a la banda.",
-    optionalsLink: "Ver opcionales",
-    priceHint:
-      "Precios MXN por motriz · mes · sin IVA · sin cargo fijo de cuenta · prueba 14 días sin tarjeta",
-    priceHintClosed: "MXN · por motriz · mes · sin IVA · alta con ventas",
-    /** @deprecated Eyebrow no-match usa rango de flota (unitsLabel → motrices). */
-    familyLabel: "Operación",
-    cta: "Probar gratis",
-    /** Grande / cotización: no vender «prueba» como si hubiera P de lista. */
-    ctaQuote: "Solicitar cotización",
-    ctaSecondary: "Hablar con ventas",
-    popularBadge: "Más elegido",
-    popularCode: "operacion_pequena",
-    featureLabels: {
-      fleet: "Motrices",
+      "Todos los planes hacen lo mismo. Cambian el precio por motriz y los cupos.",
+    fleetLabel: "¿Cuántas motrices operas?",
+    fleetHint: "No cuentan remolques ni dollies.",
+    decrease: "Quitar una motriz",
+    increase: "Agregar una motriz",
+    perMonth: "al mes",
+    perUnit: "por motriz al mes",
+    custom: "A la medida",
+    matchSuffix: "tu plan",
+    planWord: "plan",
+    noTax: "sin IVA",
+    features: {
       users: "Usuarios",
       branches: "Sucursales",
-      stamps: "Timbres / motriz",
+      stamps: "Timbres por motriz",
       history: "Historial",
-      /** @deprecated Ya no se renderiza en cards de pricing. */
-      l0: "Núcleo incluido",
     },
-    audiences: {
-      operacion_micro: "Viajes y factura sin cargo fijo extra.",
-      operacion_pequena: "Más usuarios, sucursales e historial.",
-      operacion_mediana: "Varias sucursales y más equipo.",
-      operacion_grande: "Precio y cupos a medida.",
-    } as Record<string, string>,
-    /** Selector: solo highlight UI; no muta precios SoT. */
-    fleetSelector: {
-      label: "¿Cuántas motrices operas?",
-      hint: "Motriz = unidad tractora. Es la unidad de cobro del plan.",
-      /**
-       * Cue bajo el selector. `{name}` = shortName del plan match
-       * (Micro / Pequeña / Mediana / Grande).
-       */
-      matchCueTemplate: "Tu plan: {name}",
-      options: [
-        {
-          id: "1-5",
-          label: "1–5",
-          planCode: "operacion_micro",
-        },
-        {
-          id: "6-30",
-          label: "6–30",
-          planCode: "operacion_pequena",
-        },
-        {
-          id: "31-100",
-          label: "31–100",
-          planCode: "operacion_mediana",
-        },
-        {
-          id: "101+",
-          label: "101+",
-          planCode: "operacion_grande",
-        },
-      ],
-      /** Default: banda «Más elegido». */
-      defaultOptionId: "6-30",
-    },
+    annualNote:
+      "Precios en MXN, sin IVA. Para pago anual, consulta con ventas.",
+    optionalsNote:
+      "En preparación: combustible, mantenimiento y GPS. Se contratarán aparte.",
   },
 
   faq: {
     id: "faq",
     title: "Preguntas frecuentes",
-    /** Siempre visibles (PD3). */
     items: [
       {
-        question: "¿Necesito CSD el día 1?",
+        question: "¿Necesito mi CSD para empezar?",
         answer:
-          "No. Opera primero con el núcleo incluido. Factura en México cuando cargues tu sello (CSD).",
+          "No. Puedes operar viajes, flota y clientes desde el alta. Para timbrar facturas y Carta Porte sí necesitas cargarlo.",
       },
       {
         question: "¿Qué es una motriz?",
         answer:
-          "Una motriz es el tractocamión o vehículo motriz que opera viajes. No cuenta remolques ni dollies. El plan se cobra por motriz al mes.",
+          "El tractocamión o vehículo motriz que opera viajes. No cuenta remolques ni dollies.",
       },
       {
         question: "¿Hay cargo fijo de cuenta?",
-        answer: "No. Pagas por motriz; sin cargo fijo de cuenta.",
+        answer: "No. Pagas por motriz al mes.",
       },
       {
         question: "¿Combustible, GPS o mantenimiento están incluidos?",
-        answer:
-          "No. Son opcionales aparte y aún no están en disponibilidad general.",
-        linkHref: "#opcionales",
-        linkLabel: "Ver opcionales",
+        answer: "No. Son opcionales aparte y aún no se contratan.",
       },
     ] satisfies readonly LandingFaqItem[],
-    /**
-     * Solo si `registrationOpen` (PD2/PD3). Insertar tras CSD para conservar orden histórico.
-     */
+    /** Solo con el registro abierto; van después del CSD. */
     trialItems: [
       {
         question: "¿Qué incluye la prueba?",
@@ -342,38 +223,47 @@ export const landingCopy = {
     ] satisfies readonly LandingFaqItem[],
   },
 
-  cta: {
-    title: `Prueba ${BRAND.productName} en tu operación`,
-    subtitle:
-      "Crea tu empresa, opera con el núcleo incluido y factura con reglas fiscales mexicanas. Sin tarjeta para iniciar la prueba.",
-    primary: "Probar gratis",
-    secondary: "Hablar con ventas",
-    trialHint: "14 días · 15 timbres · sin tarjeta",
-    closedTitle: `¿Listo para operar con ${BRAND.productName}?`,
-    closedSubtitle:
-      "El alta de empresa la hace el equipo comercial. Si ya tienes cuenta, inicia sesión.",
-    closedPrimary: "Hablar con ventas",
+  contact: {
+    id: "contacto",
+    title: "Abrimos tu cuenta contigo",
+    lead: "Déjanos tus datos y ventas te busca para el alta.",
+    steps: [
+      {
+        title: "Hablamos de tu operación",
+        body: "Te contactamos en menos de 1 hora, en horario laboral.",
+      },
+      {
+        title: "Te llega la invitación",
+        body: "Por correo, para crear tu contraseña y entrar.",
+      },
+      {
+        title: "Cargas tu CSD",
+        body: "Desde ese momento puedes timbrar.",
+      },
+    ],
+    /** Con el registro abierto, la prueba va primero y ventas queda al lado. */
+    open: {
+      title: `Prueba ${BRAND.productName} en tu operación`,
+      lead: "Crea tu empresa y opera sin tarjeta. Si prefieres hablar antes, déjanos tus datos.",
+      hint: "14 días · 15 timbres · sin tarjeta",
+    },
   },
 
   footer: {
-    product: "Producto",
-    legal: "Legal",
-    company: "Empresa",
-    terms: "Términos de servicio",
-    privacy: "Política de privacidad",
+    ariaLabel: "Pie de página",
+    terms: "Términos",
+    privacy: "Privacidad",
     support: "Soporte",
-    tagline: "Operación y facturación para transporte en México",
-    copyright: (year: number) =>
-      `© ${year} ${BRAND.companyName}. Todos los derechos reservados.`,
+    supportHref: "mailto:soporte@boeltech.com",
+    copyright: (year: number) => `© ${year} ${BRAND.companyName}`,
   },
 } as const;
 
-/** FAQ visible según self-serve: sin ítems de prueba cuando el registro está cerrado. */
+/** Preguntas visibles: las de la prueba solo con el registro abierto. */
 export function getLandingFaqItems(
   registrationOpen: boolean,
-): LandingFaqItem[] {
-  const always = landingCopy.faq.items as unknown as LandingFaqItem[];
-  if (!registrationOpen) return [...always];
-  const trial = landingCopy.faq.trialItems as unknown as LandingFaqItem[];
-  return [always[0]!, ...trial, ...always.slice(1)];
+): readonly LandingFaqItem[] {
+  const { items, trialItems } = landingCopy.faq;
+  if (!registrationOpen) return items;
+  return [items[0], ...trialItems, ...items.slice(1)];
 }

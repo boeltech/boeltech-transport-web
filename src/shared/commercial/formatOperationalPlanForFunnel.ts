@@ -183,6 +183,11 @@ export function formatOperationalPlanForFunnel(
         ? "∞"
         : formatCount(plan.maxBranches!),
     stampsBadge,
+    pricePerMotrizCents:
+      plan.pricePerMotrizCents != null && plan.pricePerMotrizCents > 0
+        ? plan.pricePerMotrizCents
+        : null,
+    bandQMax: plan.bandQMax,
     historyLabel: isSowLimits
       ? "SOW"
       : resolveHistoryLabel(plan.historyMonths),

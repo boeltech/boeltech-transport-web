@@ -36,27 +36,39 @@ describe("ForgotPasswordPage", () => {
     post.mockReset();
   });
 
-  it("no precarga Empresa; el atajo rellena el subdomain guardado", async () => {
+  it("muestra la empresa guardada como dato y la envía", async () => {
     const user = userEvent.setup();
+    post.mockResolvedValue({});
     renderPage();
+    expect(screen.queryByLabelText("Empresa")).not.toBeInTheDocument();
 
-    const subdomain = screen.getByLabelText("Empresa");
-    expect(subdomain).toHaveValue("");
+    await user.type(screen.getByLabelText(/Correo electrónico/i), "a@b.com");
+    await user.click(screen.getByRole("button", { name: /Enviar enlace/i }));
 
-    await user.click(
-      screen.getByRole("button", { name: "Usar empresa: s-software" }),
-    );
-
-    expect(subdomain).toHaveValue("s-software");
+    expect(
+      await screen.findByText(/Si a@b\.com tiene cuenta en s-software/),
+    ).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith("/auth/forgot-password", {
+      email: "a@b.com",
+      subdomain: "s-software",
+    });
   });
 
-  it("muestra helper de código de empresa", () => {
+  it("«Enviar de nuevo» repite la misma solicitud una vez", async () => {
+    const user = userEvent.setup();
+    post.mockResolvedValue({});
     renderPage();
+    await user.type(screen.getByLabelText(/Correo electrónico/i), "a@b.com");
+    await user.click(screen.getByRole("button", { name: /Enviar enlace/i }));
+    await user.click(
+      await screen.findByRole("button", { name: "Enviar de nuevo" }),
+    );
+
     expect(
-      screen.getByText(
-        /El mismo identificador «Empresa» que usas al iniciar sesión/i,
-      ),
+      await screen.findByText(/Usa el enlace más reciente/),
     ).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
   });
 
   it("left-aligns the form heading (F1)", () => {
@@ -68,13 +80,11 @@ describe("ForgotPasswordPage", () => {
   it("usa un único h1 en el estado de éxito (F1)", async () => {
     const user = userEvent.setup();
     post.mockResolvedValue({ data: {} });
+    getSubdomain.mockReturnValue("");
     renderPage();
 
     await user.type(screen.getByLabelText("Empresa"), "acme");
-    await user.type(
-      screen.getByLabelText(/Correo electrónico/i),
-      "a@b.com",
-    );
+    await user.type(screen.getByLabelText(/Correo electrónico/i), "a@b.com");
     await user.click(screen.getByRole("button", { name: /Enviar enlace/i }));
 
     const headings = await screen.findAllByRole("heading", { level: 1 });

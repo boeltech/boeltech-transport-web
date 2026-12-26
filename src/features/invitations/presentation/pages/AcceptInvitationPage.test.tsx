@@ -20,6 +20,7 @@ vi.mock("../../infrastructure/invitationsApi", () => ({
   },
 }));
 
+import { ApiError } from "@shared/api/interceptors/error-handler";
 import { AcceptInvitationPage } from "./AcceptInvitationPage";
 import { acceptInvitationCopy as copy } from "../copy/acceptInvitationCopy";
 import { invitationsApi } from "../../infrastructure/invitationsApi";
@@ -68,7 +69,7 @@ describe("AcceptInvitationPage F1", () => {
       isMissingToken: true,
       isValid: false,
       data: undefined,
-      errorMessage: copy.invalid.missingToken,
+      errorMessage: "No se proporcionó un enlace válido",
     });
     renderPage("?");
     expect(
@@ -96,14 +97,14 @@ describe("AcceptInvitationPage F1", () => {
     });
     renderPage();
     expect(
-      screen.getByRole("heading", { name: copy.title }),
+      screen.getByRole("heading", { name: copy.title("Acme Transport") }),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", { name: authFunnelCopy.showPassword }),
     ).toHaveLength(2);
     expect(
-      screen.getByRole("link", { name: copy.backToLogin }),
-    ).toHaveAttribute("href", "/login");
+      screen.getByText("Entrarás con este correo, como Despachador"),
+    ).toBeInTheDocument();
   });
 
   it("success: CTA to login with subdomain; does not auto-navigate", async () => {
@@ -149,5 +150,54 @@ describe("AcceptInvitationPage F1", () => {
     const loginLink = screen.getByRole("link", { name: copy.success.goLogin });
     expect(loginLink).toHaveAttribute("href", "/login?subdomain=acme");
     expect(screen.queryByText("Login page")).not.toBeInTheDocument();
+    expect(screen.getByText("acme")).toBeInTheDocument();
+    expect(localStorage.getItem("erp_subdomain")).toBe("acme");
+  });
+
+  it("shows the dead-invitation state when it expires before submitting", async () => {
+    const user = userEvent.setup();
+    useVerifyInvitation.mockReturnValue({
+      isLoading: false,
+      isMissingToken: false,
+      isValid: true,
+      data: {
+        valid: true,
+        email: "ops@empresa.mx",
+        role: "dispatcher",
+        tenantName: "Acme Transport",
+        firstName: "Ana",
+        lastName: "Pérez",
+      },
+      errorMessage: null,
+    });
+    mockedAccept.mockRejectedValue(
+      new ApiError("Esta invitación ha expirado", 400, "INVITATION_EXPIRED"),
+    );
+    renderPage();
+    await user.type(screen.getByLabelText(copy.fields.password), "SecurePass1");
+    await user.type(
+      screen.getByLabelText(copy.fields.confirmPassword),
+      "SecurePass1",
+    );
+    await user.click(screen.getByRole("button", { name: copy.submit }));
+    expect(
+      await screen.findByRole("heading", { name: copy.invalid.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers a retry when the check itself fails", () => {
+    useVerifyInvitation.mockReturnValue({
+      isLoading: false,
+      isMissingToken: false,
+      isError: true,
+      isValid: false,
+      data: undefined,
+      errorMessage: null,
+      retry: vi.fn(),
+    });
+    renderPage();
+    expect(
+      screen.getByRole("button", { name: copy.unavailable.retry }),
+    ).toBeInTheDocument();
   });
 });

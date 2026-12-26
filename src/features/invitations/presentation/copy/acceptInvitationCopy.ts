@@ -1,38 +1,46 @@
 /**
  * Copy — aceptar invitación (`/accept-invitation`).
  * Namespace: acceptInvitation.copy.*
- * F1 Operate: paridad reset (StatusBlock + password a11y); éxito → login sin auto-nav.
+ * Láminas `Web-Acceso-Invitacion*`; éxito → login sin auto-nav.
  */
 export const acceptInvitationCopy = {
-  title: "Aceptar invitación",
-  descriptionFallback: "Completa tus datos y define una contraseña.",
-  descriptionWithTenant: (tenantName: string) =>
-    `Te invitaron a ${tenantName}. Completa tus datos y define una contraseña.`,
+  titleFallback: "Únete a tu empresa",
+  title: (tenantName: string) => `Únete a ${tenantName}`,
+  description: "Completa tus datos para crear tu cuenta.",
   loading: "Validando invitación…",
   fields: {
+    email: "Entrarás con este correo",
+    emailWithRole: (role: string) => `Entrarás con este correo, como ${role}`,
     firstName: "Nombre",
     firstNamePlaceholder: "Tu nombre",
     lastName: "Apellido",
     lastNamePlaceholder: "Tus apellidos",
     password: "Contraseña",
-    passwordPlaceholder: "Mínimo 8 caracteres",
-    confirmPassword: "Confirmar contraseña",
-    confirmPasswordPlaceholder: "Repite tu contraseña",
-    rolePrefix: "Rol:",
+    passwordPlaceholder: "Crea tu contraseña",
+    confirmPassword: "Repite la contraseña",
+    confirmPasswordPlaceholder: "La misma de arriba",
   },
-  submit: "Crear cuenta y continuar",
+  submit: "Crear mi cuenta",
   submitting: "Creando cuenta…",
   validationSummaryTitle: "Revisa tus datos",
   submitErrorTitle: "No se pudo crear la cuenta",
-  backToLogin: "Volver a iniciar sesión",
   invalid: {
-    title: "Invitación no disponible",
-    missingToken: "No se proporcionó un enlace válido",
-    goLogin: "Ir al inicio de sesión",
+    title: "Esta invitación ya no sirve",
+    body: "Pide al administrador de tu empresa que te envíe otra.",
+    goLogin: "Ir a iniciar sesión",
+    alreadyUsed: "Si ya creaste tu cuenta con ella, solo inicia sesión.",
+  },
+  /** Falla de red o del servidor: la invitación puede seguir sirviendo. */
+  unavailable: {
+    title: "No pudimos revisar tu invitación",
+    body: "Revisa tu conexión e intenta de nuevo.",
+    retry: "Intentar de nuevo",
   },
   success: {
-    title: "Cuenta creada",
-    body: "Tu cuenta quedó lista. Ya puedes iniciar sesión en tu empresa.",
+    title: "Tu cuenta está lista",
+    body: "Para entrar, usa tu correo y el identificador de tu empresa.",
+    company: "Tu empresa",
+    remembered: "Lo recordaremos en este dispositivo.",
     goLogin: "Iniciar sesión",
   },
 } as const;

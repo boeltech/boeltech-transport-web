@@ -11,12 +11,16 @@
     <title>tlamx</title>
   </head>
   <body>
-    <!-- Anti-FOUC: keep aligned with src/shared/ui/theme/themeRuntime.ts (THEME_STORAGE_KEY) -->
+    <!-- Anti-FOUC: keep aligned with src/shared/ui/theme/themeRuntime.ts (THEME_STORAGE_KEY, LIGHT_FIRST_PATH) -->
     <script>
       (function () {
         try {
           var storageKey = "boeltech-theme";
-          var mode = localStorage.getItem(storageKey) || "system";
+          var lightFirst =
+            /^\/(login|login\/find-company|register|forgot-password|reset-password|verify-email|verify-email-change|accept-invitation|activate-tenant)\/?$/;
+          var mode =
+            localStorage.getItem(storageKey) ||
+            (lightFirst.test(window.location.pathname) ? "light" : "system");
           var resolved =
             mode === "system"
               ? window.matchMedia("(prefers-color-scheme: dark)").matches

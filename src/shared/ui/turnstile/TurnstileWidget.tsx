@@ -2,6 +2,9 @@
 import { useEffect, useImperativeHandle, useRef, forwardRef } from "react";
 import config from "@shared/config/env";
 
+/** `interaction-only`: el recuadro solo aparece si Cloudflare pide una acción. */
+type TurnstileAppearance = "always" | "interaction-only";
+
 declare global {
   interface Window {
     turnstile?: {
@@ -13,6 +16,7 @@ declare global {
           "expired-callback"?: () => void;
           "error-callback"?: () => void;
           theme?: "light" | "dark" | "auto";
+          appearance?: TurnstileAppearance;
         },
       ) => string;
       reset: (widgetId?: string) => void;
@@ -39,8 +43,14 @@ export const TurnstileWidget = forwardRef<
   {
     onToken: (token: string | null) => void;
     className?: string;
+    appearance?: TurnstileAppearance;
+    /** Por omisión, el tema de la página. */
+    theme?: "light" | "dark";
   }
->(function TurnstileWidget({ onToken, className }, ref) {
+>(function TurnstileWidget(
+  { onToken, className, appearance = "always", theme },
+  ref,
+) {
   const siteKey = config.turnstile.siteKey;
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
@@ -78,7 +88,13 @@ export const TurnstileWidget = forwardRef<
         callback: (token) => onTokenRef.current(token),
         "expired-callback": () => onTokenRef.current(null),
         "error-callback": () => onTokenRef.current(null),
-        theme: "auto",
+        // El tema de la página, no el del sistema: el acceso abre en claro.
+        theme:
+          theme ??
+          (document.documentElement.classList.contains("dark")
+            ? "dark"
+            : "light"),
+        appearance,
       });
     };
 
@@ -103,7 +119,7 @@ export const TurnstileWidget = forwardRef<
         widgetIdRef.current = null;
       }
     };
-  }, [siteKey]);
+  }, [siteKey, appearance, theme]);
 
   if (!siteKey) return null;
 

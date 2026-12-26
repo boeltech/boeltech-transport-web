@@ -9,8 +9,7 @@ export const verifyResetTokenQueryKey = (token: string) =>
   ["auth", "verify-reset-token", token] as const;
 
 export type VerifyResetTokenResult =
-  | { valid: true }
-  | { valid: false; error: string };
+  { valid: true } | { valid: false; error: string };
 
 async function fetchVerifyResetToken(
   token: string,
@@ -50,11 +49,8 @@ export function useVerifyResetToken(token: string | null) {
     isMissingToken: trimmed.length === 0,
     result: query.data,
     isError: query.isError,
-    errorMessage:
-      query.isError
-        ? "Enlace inválido o expirado"
-        : query.data && !query.data.valid
-          ? query.data.error
-          : null,
+    errorMessage: query.data && !query.data.valid ? query.data.error : null,
+    retry: () => void query.refetch(),
+    isRetrying: query.isRefetching,
   };
 }

@@ -3,6 +3,17 @@ import type { ResolvedTheme, ThemeMode } from "./types";
 export const THEME_STORAGE_KEY = "boeltech-theme";
 export const THEME_DEFAULT_MODE: ThemeMode = "system";
 
+/**
+ * Rutas del acceso público: abren en claro mientras la persona no haya elegido
+ * tema (LA5). Mantener alineado con el script anti-FOUC de `index.html`.
+ */
+const LIGHT_FIRST_PATH =
+  /^\/(login|login\/find-company|register|forgot-password|reset-password|verify-email|verify-email-change|accept-invitation|activate-tenant)\/?$/;
+
+export function isLightFirstPath(pathname: string): boolean {
+  return LIGHT_FIRST_PATH.test(pathname);
+}
+
 export function parseStoredThemeMode(raw: string | null): ThemeMode | null {
   if (raw === "light" || raw === "dark" || raw === "system") {
     return raw;

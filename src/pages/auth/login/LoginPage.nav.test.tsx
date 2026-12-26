@@ -62,19 +62,14 @@ function LocationProbe() {
   );
 }
 
-function renderLogin(opts?: {
-  fromPath?: string;
-  initialPath?: string;
-}) {
+function renderLogin(opts?: { fromPath?: string; initialPath?: string }) {
   const fromPath = opts?.fromPath;
   return render(
     <MemoryRouter
       initialEntries={[
         {
           pathname: opts?.initialPath ?? "/login",
-          state: fromPath
-            ? { from: { pathname: fromPath } }
-            : undefined,
+          state: fromPath ? { from: { pathname: fromPath } } : undefined,
         },
       ]}
     >
@@ -98,6 +93,47 @@ const baseUser = {
   tenant: { id: "t1", name: "Acme", subdomain: "acme" },
   onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
 } as const;
+
+describe("LoginPage remembered company (LA4)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hasSession.mockReturnValue(false);
+    getSubdomain.mockReturnValue("acme");
+  });
+
+  it("shows the saved company as data and submits it", async () => {
+    const user = userEvent.setup();
+    login.mockResolvedValue({ user: { ...baseUser, role: "admin" } });
+    renderLogin();
+
+    expect(screen.getByText("acme")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Empresa")).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Correo electrónico/i), "a@b.com");
+    await user.type(screen.getByLabelText(/^Contraseña$/i), "password1");
+    await user.click(screen.getByRole("button", { name: /^Entrar$/i }));
+
+    await waitFor(() =>
+      expect(login).toHaveBeenCalledWith(
+        expect.objectContaining({ subdomain: "acme" }),
+      ),
+    );
+  });
+
+  it("«Cambiar» opens an empty, focused field", async () => {
+    const user = userEvent.setup();
+    renderLogin();
+    await user.click(screen.getByRole("button", { name: /Cambiar/ }));
+    const field = screen.getByLabelText("Empresa");
+    expect(field).toHaveValue("");
+    expect(field).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: /^Entrar$/i }));
+    expect(
+      (await screen.findAllByText("La empresa es requerida")).length,
+    ).toBeGreaterThan(0);
+    expect(login).not.toHaveBeenCalled();
+  });
+});
 
 describe("LoginPage navigation (Ola 9)", () => {
   beforeEach(() => {

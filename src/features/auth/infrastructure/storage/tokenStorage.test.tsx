@@ -24,7 +24,7 @@ describe("tokenStorage.clear", () => {
     localStorage.clear();
   });
 
-  it("removes subdomain along with tokens and user", () => {
+  it("ends the session and keeps the company of the device", () => {
     localStorage.setItem("erp_access_token", "a");
     localStorage.setItem("erp_refresh_token", "r");
     localStorage.setItem("erp_user", "{}");
@@ -35,7 +35,7 @@ describe("tokenStorage.clear", () => {
     expect(localStorage.getItem("erp_access_token")).toBeNull();
     expect(localStorage.getItem("erp_refresh_token")).toBeNull();
     expect(localStorage.getItem("erp_user")).toBeNull();
-    expect(localStorage.getItem("erp_subdomain")).toBeNull();
+    expect(tokenStorage.getSubdomain()).toBe("acme");
   });
 });
 

@@ -1,0 +1,124 @@
+/* Formulario de contacto. Tokens y `.landing-cta`: pages/landing/landing.css. */
+.sales-contact {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--landing-ink);
+}
+
+.sales-contact-title {
+  font-family: var(--landing-font-display);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.sales-contact-title:focus,
+.sales-contact-failure:focus {
+  outline: none;
+}
+
+.sales-contact-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 14px;
+}
+
+.sales-contact-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sales-contact-field[data-field="name"],
+.sales-contact-field[data-field="company"] {
+  grid-column: 1 / -1;
+}
+
+.sales-contact-field label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.sales-contact-field input {
+  width: 100%;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--landing-ink) 48%, transparent);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--landing-ink);
+  font-size: 16px;
+}
+
+.sales-contact-field input::placeholder {
+  color: #646c79;
+  opacity: 1;
+}
+
+.sales-contact-field input[aria-invalid="true"] {
+  border-color: oklch(0.52 0.21 27);
+  box-shadow: 0 0 0 1px oklch(0.52 0.21 27);
+}
+
+.sales-contact-field small {
+  color: oklch(0.46 0.19 27);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.sales-contact-failure {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: oklch(0.95 0.04 27);
+  color: oklch(0.38 0.16 27);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.sales-contact .landing-cta {
+  width: 100%;
+}
+
+.sales-contact-legal {
+  color: var(--landing-muted);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.sales-contact-legal a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sales-contact-done {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: oklch(0.95 0.04 155);
+  color: oklch(0.42 0.14 155);
+}
+
+.sales-contact-done svg {
+  width: 28px;
+  height: 28px;
+}
+
+@media (max-width: 767px) {
+  .sales-contact {
+    padding: 22px 18px;
+  }
+
+  .sales-contact-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

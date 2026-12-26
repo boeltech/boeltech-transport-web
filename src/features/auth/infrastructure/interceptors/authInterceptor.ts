@@ -115,6 +115,7 @@ function isPublicAuthPath(requestConfig: InternalAxiosRequestConfig): boolean {
     url.includes("/auth/logout") ||
     url.includes("/auth/refresh") ||
     url.includes("/auth/forgot-password") ||
+    url.includes("/auth/company-reminder") ||
     url.includes("/auth/reset-password") ||
     url.includes("/auth/verify-reset-token") ||
     url.includes("/auth/verify-email") ||

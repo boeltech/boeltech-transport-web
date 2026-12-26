@@ -162,10 +162,12 @@ export {
 
   // Schemas
   loginSchema,
+  findCompanySchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   registerSchema,
   type LoginFormData,
+  type FindCompanyFormData,
   type ForgotPasswordFormData,
   type ResetPasswordFormData,
   type RegisterFormData,

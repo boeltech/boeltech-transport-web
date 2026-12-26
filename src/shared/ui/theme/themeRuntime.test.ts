@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cycleThemeMode,
+  isLightFirstPath,
   parseStoredThemeMode,
   resolveThemeMode,
   THEME_DEFAULT_MODE,
@@ -9,6 +10,22 @@ import {
 } from "./themeRuntime";
 
 describe("themeRuntime", () => {
+  it("isLightFirstPath covers public access only, same list as index.html", async () => {
+    expect(isLightFirstPath("/login")).toBe(true);
+    expect(isLightFirstPath("/login/find-company")).toBe(true);
+    expect(isLightFirstPath("/accept-invitation/")).toBe(true);
+    expect(isLightFirstPath("/platform/login")).toBe(false);
+    expect(isLightFirstPath("/dashboard")).toBe(false);
+
+    const { readFileSync } = await import("node:fs");
+    const read = (path: string) => readFileSync(path, "utf8");
+    const pathList = /\((login\|[a-z|\\/-]+)\)/;
+    expect(read("index.html")).toMatch(pathList);
+    expect(read("index.html").match(pathList)?.[1]).toBe(
+      read("src/shared/ui/theme/themeRuntime.ts").match(pathList)?.[1],
+    );
+  });
+
   it("exports stable storage constants", () => {
     expect(THEME_STORAGE_KEY).toBe("boeltech-theme");
     expect(THEME_DEFAULT_MODE).toBe("system");

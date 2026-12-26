@@ -1,6 +1,5 @@
 /**
- * Cabecera editorial del form auth (sin Card).
- * F1: alineada a la misma columna que los inputs (text-left).
+ * Cabecera del form auth (sin Card), alineada a la misma columna que los inputs.
  */
 import { cn } from "@shared/lib/utils/cn";
 
@@ -16,12 +15,12 @@ export function AuthFunnelFormHeader({
   className,
 }: AuthFunnelFormHeaderProps) {
   return (
-    <header className={cn("mb-8 space-y-2 text-left", className)}>
-      <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
+    <header className={cn("mb-6 space-y-1.5 text-left", className)}>
+      <h1 className="text-foreground text-[28px] leading-[34px] font-bold tracking-[-0.02em] text-balance">
         {title}
       </h1>
       {description ? (
-        <p className="text-muted-foreground text-base leading-relaxed text-balance">
+        <p className="text-muted-foreground text-base leading-6 text-pretty">
           {description}
         </p>
       ) : null}

@@ -51,6 +51,11 @@ export const forgotPasswordSchema = z.object({
 
 export type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
 
+/** «No sé cuál es»: solo el correo con el que se entra. */
+export const findCompanySchema = forgotPasswordSchema.pick({ email: true });
+
+export type FindCompanyFormData = z.infer<typeof findCompanySchema>;
+
 // ============================================
 // RESET PASSWORD SCHEMA
 // ============================================

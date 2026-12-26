@@ -931,13 +931,18 @@ Tokens y tipografía viven scoped bajo `.landing-root` en `landing.css`.
 | Decisión | Regla |
 |---|---|
 | **D-M1** | Namespace `.landing-*` / `--landing-*` = superficie DS (vitrina), no one-off de feature. |
-| **D-M2** | CTA ámbar (`.landing-cta-amber`) = excepción marketing permanente; sombra quieta (borde + 1 capa corta). **Sin** bloom/glow multi-capa. No migrar a teal/`--primary`. |
+| **D-M2** | CTA ámbar (`.landing-cta`) = excepción marketing permanente; sombra quieta (borde + 1 capa corta). **Sin** bloom/glow multi-capa. No migrar a teal/`--primary`. |
 | **D-M3** | Tipografía marketing (Schibsted Grotesk + IBM Plex) solo bajo `.landing-root`; no contaminar app shell. |
 | **D-M4** | Sentence-case patio en labels marketing (badges, eyebrows). Sin ALL-CAPS tracked. |
 | **D-M5** | Brand lockup/wordmark = señal **hero-level** en `/welcome` (chrome + ancla tipográfica en el bloque hero), no solo nav. |
 
-**Motion ceilings (trust-first):** Ken Burns hero ≤1% / enter corto; autoplay de evidencia
-pausable y **off** con `prefers-reduced-motion`. Copy: `landingCopy.ts`.
+**Movimiento:** solo la entrada corta del texto de la portada y la barra fija de celular;
+nada con `prefers-reduced-motion`. Sin carrusel ni autoplay. Copy: `landingCopy.ts`.
+
+**Producto:** se muestra con fragmentos en HTML (`.landing-ui`), datos de ejemplo fijos y
+`aria-hidden`; no con capturas. Los precios salen del catálogo de planes.
+
+**Contactar ventas** siempre lleva a `/welcome#contacto` (formulario), nunca a `mailto:`.
 
 **ICP de mensaje (producto, no token):** primer viewport declara flotas **1–30 motrices
 (Micro / Pequeña)**; Mediana/Grande solo en `#pricing`.

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CheckCircle, AlertCircle } from "lucide-react";
+import { AlertCircle, Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
@@ -27,7 +27,14 @@ import { authFunnelCopy } from "../authFunnelCopy";
 import { resetPasswordCopy as copy } from "./resetPasswordCopy";
 import { useVerifyResetToken } from "./useVerifyResetToken";
 
-type PageState = "loading" | "valid" | "invalid" | "success";
+type PageState = "loading" | "valid" | "invalid" | "unavailable" | "success";
+
+/** El enlace venció o se usó entre abrir la página y guardar. */
+const DEAD_LINK_CODES: ReadonlySet<string> = new Set([
+  "INVALID_RESET_TOKEN",
+  "TOKEN_EXPIRED",
+  "TOKEN_ALREADY_USED",
+]);
 
 const ResetPasswordPage = () => {
   const [searchParams] = useSearchParams();
@@ -37,10 +44,14 @@ const ResetPasswordPage = () => {
     isLoading: isVerifyingToken,
     isMissingToken,
     result: tokenResult,
+    isError: isVerifyError,
     errorMessage: verifyErrorMessage,
+    retry: retryVerify,
+    isRetrying,
   } = useVerifyResetToken(token);
 
   const [isSuccess, setIsSuccess] = useState(false);
+  const [isDeadLink, setIsDeadLink] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -65,17 +76,13 @@ const ResetPasswordPage = () => {
 
   const pageState: PageState = isSuccess
     ? "success"
-    : isMissingToken || Boolean(verifyErrorMessage)
+    : isMissingToken || isDeadLink || Boolean(verifyErrorMessage)
       ? "invalid"
-      : isVerifyingToken
-        ? "loading"
-        : tokenResult?.valid
+      : isVerifyError
+        ? "unavailable"
+        : !isVerifyingToken && tokenResult?.valid
           ? "valid"
           : "loading";
-
-  const tokenError = isMissingToken
-    ? copy.invalid.missingToken
-    : verifyErrorMessage || copy.invalid.fallbackError;
 
   const onSubmit = async (data: ResetPasswordFormData) => {
     setError(null);
@@ -91,7 +98,12 @@ const ResetPasswordPage = () => {
 
       setIsSuccess(true);
     } catch (err: unknown) {
-      setError(mapBackendError(err).message);
+      const mapped = mapBackendError(err);
+      if (DEAD_LINK_CODES.has(mapped.code)) {
+        setIsDeadLink(true);
+        return;
+      }
+      setError(mapped.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -107,16 +119,41 @@ const ResetPasswordPage = () => {
     return (
       <AuthFunnelStatusBlock
         variant="error"
-        icon={<AlertCircle className="h-8 w-8" aria-hidden />}
+        icon={<AlertCircle aria-hidden />}
         title={copy.invalid.title}
-        description={tokenError}
+        description={copy.invalid.body}
       >
-        <div className="flex w-full flex-col gap-2">
-          <Button asChild size="lg" className="w-full">
+        <div className="auth-funnel-form w-full">
+          <Button asChild size="lg" className="auth-funnel-cta">
             <Link to="/forgot-password">{copy.invalid.requestNew}</Link>
           </Button>
-          <Button asChild variant="outline" size="lg" className="w-full">
-            <Link to="/login">{copy.invalid.backToLogin}</Link>
+          <Link
+            to="/login"
+            className="text-primary -mt-3 inline-flex min-h-11 items-center self-center text-sm font-medium underline-offset-4 hover:underline"
+          >
+            {copy.invalid.backToLogin}
+          </Link>
+        </div>
+      </AuthFunnelStatusBlock>
+    );
+  }
+
+  if (pageState === "unavailable") {
+    return (
+      <AuthFunnelStatusBlock
+        variant="error"
+        icon={<AlertCircle aria-hidden />}
+        title={copy.unavailable.title}
+        description={copy.unavailable.body}
+      >
+        <div className="auth-funnel-form w-full">
+          <Button
+            size="lg"
+            className="auth-funnel-cta"
+            isLoading={isRetrying}
+            onClick={retryVerify}
+          >
+            {copy.unavailable.retry}
           </Button>
         </div>
       </AuthFunnelStatusBlock>
@@ -127,16 +164,15 @@ const ResetPasswordPage = () => {
     return (
       <AuthFunnelStatusBlock
         variant="success"
-        icon={<CheckCircle className="h-8 w-8" aria-hidden />}
+        icon={<Check aria-hidden />}
         title={copy.success.title}
         description={copy.success.body}
       >
-        <Button asChild size="lg" className="w-full">
-          <Link to="/login">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            {copy.success.goLogin}
-          </Link>
-        </Button>
+        <div className="auth-funnel-form w-full">
+          <Button asChild size="lg" className="auth-funnel-cta">
+            <Link to="/login">{copy.success.goLogin}</Link>
+          </Button>
+        </div>
       </AuthFunnelStatusBlock>
     );
   }
@@ -153,9 +189,9 @@ const ResetPasswordPage = () => {
 
       <form
         onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
-        className="space-y-4"
+        className="auth-funnel-form"
       >
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <Label htmlFor="password">{copy.fields.password}</Label>
           <div className="relative">
             <Input
@@ -163,7 +199,7 @@ const ResetPasswordPage = () => {
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               placeholder={copy.fields.passwordPlaceholder}
-              className="pr-10"
+              className="pr-11"
               {...register("password")}
               {...getRegisterFieldErrorProps(
                 "password",
@@ -184,17 +220,15 @@ const ResetPasswordPage = () => {
           <PasswordRequirementsList password={watchPassword} />
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="confirmPassword">
-            {copy.fields.confirmPassword}
-          </Label>
+        <div className="space-y-1.5">
+          <Label htmlFor="confirmPassword">{copy.fields.confirmPassword}</Label>
           <div className="relative">
             <Input
               id="confirmPassword"
               type={showConfirm ? "text" : "password"}
               autoComplete="new-password"
               placeholder={copy.fields.confirmPasswordPlaceholder}
-              className="pr-10"
+              className="pr-11"
               {...register("confirmPassword")}
               {...getRegisterFieldErrorProps(
                 "confirmPassword",
@@ -214,7 +248,8 @@ const ResetPasswordPage = () => {
           />
         </div>
 
-        {showFieldSummary && fieldSummaryMessages.length > 0 ? (
+        {/* Con un solo error basta el mensaje del campo (láminas). */}
+        {showFieldSummary && fieldSummaryMessages.length > 1 ? (
           <FormValidationSummary
             title={copy.validationSummaryTitle}
             messages={fieldSummaryMessages}
@@ -232,12 +267,11 @@ const ResetPasswordPage = () => {
         </Button>
       </form>
 
-      <div className="mt-8 text-center">
+      <div className="mt-1.5 text-center">
         <Link
           to="/login"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center text-sm transition-colors"
+          className="text-primary inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
         >
-          <ArrowLeft className="mr-1 h-3 w-3" />
           {copy.backToLogin}
         </Link>
       </div>

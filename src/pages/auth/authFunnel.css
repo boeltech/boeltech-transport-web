@@ -7,8 +7,9 @@
  * Ámbar (--sidebar-primary) = señal (tip trust, riel mobile) — nunca CTA.
  * CTA «Entrar»/«Verificar» = Button primary teal (--primary) del DS.
  * Degradado brand: teal↔ink (sin ámbar en el lavado).
+ * Láminas: `Web-Acceso-*` (pedido 2026-12-26-landing-acceso-rediseno).
  *
- * Tokens scoped mapean semánticos DS (light/dark × v1/v2) — sin hex hardcode.
+ * El formulario usa los semánticos del DS; solo el panel de marca fija colores.
  */
 
 .auth-funnel-root {
@@ -18,27 +19,15 @@
   --auth-funnel-motion-panel: 420ms;
   --auth-funnel-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Superficie marca = sidebar ink (v2) / sidebar (v1) */
-  --auth-funnel-brand-bg: var(--sidebar);
-  --auth-funnel-brand-fg: var(--sidebar-foreground);
-  --auth-funnel-brand-muted: color-mix(
-    in oklch,
-    var(--sidebar-foreground) 68%,
-    transparent
-  );
-  --auth-funnel-brand-border: var(--sidebar-border);
   /*
-   * Degradado brand: solo teal (--primary / Teal Operate F1) ↔ ink (--sidebar).
-   * F2: con brand más claro, más % teal + mid más bajo → atmósfera patio legible
-   * (no mancha cool-dark). Nace abajo (teal) → ink arriba. Sin ámbar en el lavado.
+   * Panel de marca: ink y teal fijos, iguales en claro y oscuro (láminas
+   * Web-Acceso-Login y -Oscuro). No usan --primary/--sidebar porque esos
+   * tokens cambian de luminosidad en `.dark`.
    */
-  --auth-funnel-brand-bottom: color-mix(
-    in oklch,
-    var(--primary) 86%,
-    var(--sidebar)
-  );
-  --auth-funnel-brand-mid: color-mix(in oklch, var(--primary) 48%, var(--sidebar));
-  --auth-funnel-wash-teal: color-mix(in oklch, var(--primary) 62%, transparent);
+  --auth-funnel-ink: oklch(0.2 0.02 256);
+  --auth-funnel-teal: oklch(0.54 0.13 205);
+  --auth-funnel-on-ink: oklch(0.975 0.004 256);
+  --auth-funnel-brand-border: oklch(0.3 0.02 256);
 }
 
 @keyframes auth-funnel-fade-up {
@@ -85,55 +74,41 @@
 
 /* ── Brand panel (desktop) ───────────────────────────────── */
 .auth-funnel-brand {
-  /* Teal nace abajo → ink arriba; mid @ 26% (paridad landing-cta-band) */
-  background-color: var(--auth-funnel-brand-bg);
+  /* Teal nace abajo → ink arriba; sin ámbar en el lavado */
+  background-color: var(--auth-funnel-ink);
   background-image: linear-gradient(
     to top,
-    var(--auth-funnel-brand-bottom) 0%,
-    var(--auth-funnel-brand-mid) 26%,
-    var(--sidebar) 100%
+    color-mix(in oklch, var(--auth-funnel-teal) 72%, var(--auth-funnel-ink)) 0%,
+    color-mix(in oklch, var(--auth-funnel-teal) 40%, var(--auth-funnel-ink)) 26%,
+    var(--auth-funnel-ink) 100%
   );
-  color: var(--auth-funnel-brand-fg);
-  border-color: var(--auth-funnel-brand-border);
+  color: var(--auth-funnel-on-ink);
   /*
-   * Remapeo local de semánticos de texto/superficie para hijos F1
-   * (claim, trust, RegisterBrandStepper) sin tocar --primary ni --card
-   * (preview mock sigue siendo tarjeta elevada).
+   * Remapeo local de semánticos de texto/superficie para hijos
+   * (frase, RegisterBrandStepper) sin tocar --primary.
    */
-  --foreground: var(--sidebar-foreground);
+  --foreground: var(--auth-funnel-on-ink);
   --muted-foreground: color-mix(
     in oklch,
-    var(--sidebar-foreground) 68%,
+    var(--auth-funnel-on-ink) 68%,
     transparent
   );
-  --background: var(--sidebar-accent);
-  --border: var(--sidebar-border);
+  --background: oklch(0.255 0.022 256);
+  --border: var(--auth-funnel-brand-border);
 }
 
 .auth-funnel-brand-atmosphere {
   pointer-events: none;
   position: absolute;
   inset: 0;
-  opacity: 1;
-  /* Refuerzo soft: teal desde abajo (paridad landing-cta-band reducida) */
   background-image: radial-gradient(
     ellipse 130% 58% at 50% 122%,
-    var(--auth-funnel-wash-teal),
+    color-mix(in oklch, var(--auth-funnel-teal) 55%, transparent),
     transparent 68%
   );
 }
 
-.auth-funnel-brand-enter {
-  animation: auth-funnel-fade-in var(--auth-funnel-motion-enter) ease-out both;
-}
-
-/* Con stagger el wrapper queda quieto (paridad landing-reveal.is-eager) */
-.auth-funnel-brand-enter.auth-funnel-brand-stagger {
-  animation: none;
-  opacity: 1;
-}
-
-/* Stagger puente: claim/stepper/línea → trust → preview (techos ≤ landing) */
+/* Stagger puente: lockup → frase/stepper → viaje de ejemplo (techos ≤ landing) */
 .auth-funnel-brand-stagger > * {
   animation: auth-funnel-fade-up var(--auth-funnel-motion-enter)
     var(--auth-funnel-ease) both;
@@ -151,14 +126,6 @@
   animation-delay: 320ms;
 }
 
-.auth-funnel-brand-stagger > *:nth-child(4) {
-  animation-delay: 420ms;
-}
-
-.auth-funnel-brand-stagger > *:nth-child(5) {
-  animation-delay: 500ms;
-}
-
 /*
  * Claim aside — Schibsted Grotesk (paridad wordmark + landing display).
  * Formulario sigue en Inter (no contaminar inputs).
@@ -166,35 +133,71 @@
 .auth-funnel-claim {
   font-family: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
   font-weight: 700;
+  font-size: 38px;
   letter-spacing: -0.035em;
-  line-height: 1.1;
+  line-height: 1.08;
   text-wrap: balance;
 }
 
-/* Login: preview más presente (featured vs compact registro). */
-.auth-funnel-preview-featured {
-  margin-top: auto;
+.auth-funnel-claim-body {
+  color: color-mix(in oklch, var(--auth-funnel-on-ink) 88%, transparent);
 }
 
-.auth-funnel-preview-featured .auth-funnel-preview-frame {
-  max-height: 13.5rem;
+/*
+ * Viaje de ejemplo: tarjeta clara también en oscuro, por eso fija aquí los
+ * tokens que consumen Badge y el borde.
+ */
+.auth-funnel-trip {
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  border-radius: 14px;
+  background-color: oklch(1 0 0);
+  color: var(--auth-funnel-ink);
+  box-shadow: 0 18px 40px -16px oklch(0 0 0 / 0.5);
+  --border: oklch(0.9 0.008 256);
+  --muted-foreground: oklch(0.47 0.02 256);
+  --success-soft: oklch(0.95 0.04 155);
+  --success-soft-foreground: oklch(0.35 0.13 155);
+  --info-soft: oklch(0.95 0.03 205);
+  --info-soft-foreground: oklch(0.36 0.07 205);
+  --warning-soft: oklch(0.955 0.04 70);
+  --warning-soft-foreground: oklch(0.38 0.11 70);
 }
 
-@media (min-width: 1280px) {
-  .auth-funnel-preview-featured .auth-funnel-preview-frame {
-    max-height: 15.5rem;
+.auth-funnel-trip > * {
+  border-color: var(--border);
+}
+
+/* Registro abierto: el stepper manda; el viaje solo entra si sobra alto. */
+@media (max-height: 859px) {
+  .auth-funnel-trip-tall-only {
+    display: none;
   }
 }
 
-/* Login form: un poco más de aire entre bloques. */
-.auth-funnel-login-form {
+/* ── Formulario ──────────────────────────────────────────── */
+.auth-funnel-form {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: 1.125rem;
+  /* Campos sobre fondo tenue: borde legible y relleno de tarjeta (láminas) */
+  --input: color-mix(in oklch, var(--foreground) 46%, transparent);
+  --background: var(--card);
 }
 
-.auth-funnel-login-form .auth-funnel-login-submit {
-  margin-top: 0.35rem;
+.auth-funnel-form :is([type="submit"], .auth-funnel-cta) {
+  width: 100%;
+  height: 2.75rem;
+  font-size: 0.9375rem;
+}
+
+/* Celular: 16px evita el zoom de iOS al enfocar; alto cómodo al dedo. */
+@media (max-width: 639px) {
+  .auth-funnel-form input:not([type="checkbox"]) {
+    height: 2.875rem;
+    font-size: 1rem;
+  }
 }
 
 /* Tip ámbar señal DS — no teal CTA */
@@ -208,27 +211,21 @@
   translate: 0 -0.05em;
 }
 
-/* ── Mobile header (patio ink + riel ámbar señal; no banda primary) ─ */
+/* ── Mobile header (ink + riel ámbar señal; no banda primary) ─ */
 /* display en CSS propio: no usar solo Tailwind lg:hidden — display:flex
    del stylesheet gana a la utility y dejaba el header visible en desktop. */
 .auth-funnel-mobile-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  background-color: var(--auth-funnel-brand-bg);
-  color: var(--auth-funnel-brand-fg);
-  border-bottom: 1px solid var(--auth-funnel-brand-border);
+  min-height: 4rem;
+  padding-inline: 1.25rem;
+  background-color: var(--auth-funnel-ink);
+  color: var(--auth-funnel-on-ink);
   /* Riel inferior = señal ámbar (--sidebar-primary), no teal CTA */
   box-shadow: inset 0 -2px 0 0
-    color-mix(in oklch, var(--sidebar-primary) 55%, transparent);
-  /* Misma legibilidad que el aside ink (lockup + tagline) */
-  --foreground: var(--sidebar-foreground);
-  --muted-foreground: color-mix(
-    in oklch,
-    var(--sidebar-foreground) 68%,
-    transparent
-  );
+    color-mix(in oklch, var(--sidebar-primary) 70%, transparent);
 }
 
 @media (min-width: 1024px) {
@@ -253,7 +250,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .auth-funnel-panel-enter,
-  .auth-funnel-brand-enter,
   .auth-funnel-brand-stagger > *,
   .auth-funnel-step-forward,
   .auth-funnel-step-back {

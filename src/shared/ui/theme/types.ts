@@ -38,6 +38,11 @@ export interface ThemeContextValue {
   /** Ciclar system → light → dark → system */
   cycleMode: () => void;
   /**
+   * Modo para quien aún no elige tema, solo mientras una superficie lo pida
+   * (p. ej. el acceso abre en claro). No se guarda y no altera una elección.
+   */
+  setUnchosenMode: (mode: ThemeMode | null) => void;
+  /**
    * Paleta de color del DS (independiente de light/dark).
    * Default `v2` Patio (ink + ámbar + brand teal). `v1` = alternativa DS (azul-tinta).
    */

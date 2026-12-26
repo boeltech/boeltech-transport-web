@@ -89,6 +89,7 @@ const PrivacyPage = lazyWithRetry(() => import("@/pages/legal/PrivacyPage"));
 
 // Auth
 const LoginPage = lazyWithRetry(() => import("@/pages/auth/login"));
+const FindCompanyPage = lazyWithRetry(() => import("@/pages/auth/find-company"));
 const ForgotPasswordPage = lazyWithRetry(() => import("@/pages/auth/forgot-password"));
 const ResetPasswordPage = lazyWithRetry(() => import("@/pages/auth/reset-password"));
 const VerifyEmailPage = lazyWithRetry(() => import("@/pages/auth/verify-email"));
@@ -666,6 +667,10 @@ export const router = createBrowserRouter([
       {
         path: "/login",
         element: withSuspense(LoginPage),
+      },
+      {
+        path: "/login/find-company",
+        element: withSuspense(FindCompanyPage),
       },
       {
         path: "/forgot-password",

@@ -4,14 +4,13 @@
  */
 export const loginCopy = {
   title: "Iniciar sesión",
-  description: "Entra con el identificador de tu empresa y tus credenciales",
+  /** Solo la primera vez; con empresa recordada no hace falta. */
+  description: "Entra a la cuenta de tu empresa.",
   fields: {
-    subdomain: "Empresa",
-    subdomainHint:
-      "El mismo identificador «Empresa» que usas al registrarte (no el nombre comercial).",
-    subdomainPlaceholder: "mi-empresa",
+    subdomainHint: "Viene en tu correo de invitación.",
+    findCompany: "No sé cuál es",
     email: "Correo electrónico",
-    emailPlaceholder: "admin@tuempresa.com",
+    emailPlaceholder: "tu@empresa.com",
     password: "Contraseña",
     passwordPlaceholder: "Tu contraseña",
     forgotPassword: "¿Olvidaste tu contraseña?",
@@ -21,8 +20,9 @@ export const loginCopy = {
   validationSummaryTitle: "Revisa tus credenciales",
   registerPrompt: "¿Aún no tienes cuenta?",
   registerLink: "Crear cuenta de empresa",
-  registerClosedHint:
-    "El registro público está cerrado. Si te invitaron, usa el enlace del correo o contacta a ventas.",
+  contactSales: "Contactar ventas",
+  invalidCredentials:
+    "Los datos no coinciden. Revisa la empresa, el correo y la contraseña.",
   sessionExpired:
     "Tu sesión expiró o dejó de ser válida. Vuelve a iniciar sesión para continuar.",
   offline: "Error de conexión. Verifica tu internet.",

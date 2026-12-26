@@ -32,10 +32,10 @@ export function useVerifyInvitation(token: string | null) {
     isValid: Boolean(data?.valid),
     errorMessage: isMissingToken
       ? "No se proporcionó un enlace válido"
-      : query.isError
-        ? "No se pudo validar la invitación"
-        : data && !data.valid
-          ? data.error || "Invitación no disponible"
-          : null,
+      : data && !data.valid
+        ? data.error || "Invitación no disponible"
+        : null,
+    retry: () => void query.refetch(),
+    isRetrying: query.isRefetching,
   };
 }

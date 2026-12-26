@@ -51,16 +51,11 @@ export function AuthFunnelStatusBlock({
   }
 
   return (
-    <div
-      className={cn(
-        "flex w-full flex-col items-center text-center",
-        className,
-      )}
-    >
+    <div className={cn("flex w-full flex-col items-start", className)}>
       {icon ? (
         <div
           className={cn(
-            "mb-4 flex h-16 w-16 items-center justify-center rounded-full",
+            "mb-[18px] flex h-12 w-12 items-center justify-center rounded-full [&_svg]:size-6",
             ICON_WRAP[variant],
           )}
         >
@@ -68,14 +63,14 @@ export function AuthFunnelStatusBlock({
         </div>
       ) : null}
       {title ? (
-        <h1 className="mb-2 text-xl font-semibold tracking-tight sm:text-2xl">
+        <h1 className="mb-1.5 text-[28px] leading-[34px] font-bold tracking-[-0.02em] text-balance">
           {title}
         </h1>
       ) : null}
       {description ? (
-        <p className="text-muted-foreground mb-6 text-sm leading-relaxed text-balance">
+        <div className="text-muted-foreground mb-6 text-base leading-6 text-pretty wrap-anywhere">
           {description}
-        </p>
+        </div>
       ) : null}
       {children}
     </div>

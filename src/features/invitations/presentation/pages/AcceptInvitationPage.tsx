@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CheckCircle, AlertCircle, Mail } from "lucide-react";
+import { AlertCircle, Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
@@ -14,6 +14,7 @@ import {
   getRegisterFieldErrorProps,
   PasswordRequirementsList,
 } from "@shared/ui/form";
+import { tokenStorage } from "@features/auth/infrastructure";
 import { invitationsApi } from "../../infrastructure/invitationsApi";
 import { useVerifyInvitation } from "../../application/hooks/useVerifyInvitation";
 import {
@@ -24,16 +25,26 @@ import { acceptInvitationCopy as copy } from "../copy/acceptInvitationCopy";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { ROLE_LABELS } from "@shared/constants/roles";
 import type { UserRole } from "@shared/constants/roles";
+import { AuthFunnelDataBox } from "@pages/auth/AuthFunnelDataBox";
 import { AuthFunnelFormHeader } from "@pages/auth/AuthFunnelFormHeader";
 import { AuthFunnelStatusBlock } from "@pages/auth/AuthFunnelStatusBlock";
 import { PasswordVisibilityToggle } from "@pages/auth/PasswordVisibilityToggle";
 import { authFunnelCopy } from "@pages/auth/authFunnelCopy";
 
-type PageState = "loading" | "valid" | "invalid" | "success";
+type PageState = "loading" | "valid" | "invalid" | "unavailable" | "success";
+
+/** La invitación dejó de servir entre abrir la página y crear la cuenta. */
+const DEAD_INVITATION_CODES: ReadonlySet<string> = new Set([
+  "INVALID_INVITATION_TOKEN",
+  "INVITATION_REVOKED",
+  "INVITATION_USED",
+  "INVITATION_EXPIRED",
+]);
 
 /**
  * Aceptar invitación: token en query `?token=` (mismo patrón que reset-password).
- * F1 Operate: StatusBlock en loading/error/success; sin auto-redirect a login.
+ * StatusBlock en loading/error/success; sin auto-redirect a login. Al crear la
+ * cuenta se guarda la empresa en el dispositivo (LA9).
  */
 export function AcceptInvitationPage() {
   const [searchParams] = useSearchParams();
@@ -44,10 +55,14 @@ export function AcceptInvitationPage() {
     isMissingToken,
     isValid,
     data: verifyData,
+    isError: isVerifyError,
     errorMessage: verifyErrorMessage,
+    retry: retryVerify,
+    isRetrying,
   } = useVerifyInvitation(token);
 
   const [isSuccess, setIsSuccess] = useState(false);
+  const [isDeadInvitation, setIsDeadInvitation] = useState(false);
   const [acceptedSubdomain, setAcceptedSubdomain] = useState<string | null>(
     null,
   );
@@ -90,17 +105,13 @@ export function AcceptInvitationPage() {
 
   const pageState: PageState = isSuccess
     ? "success"
-    : isMissingToken || Boolean(verifyErrorMessage)
+    : isMissingToken || isDeadInvitation || Boolean(verifyErrorMessage)
       ? "invalid"
-      : isVerifying
-        ? "loading"
-        : isValid
+      : isVerifyError
+        ? "unavailable"
+        : !isVerifying && isValid
           ? "valid"
           : "loading";
-
-  const tokenError = isMissingToken
-    ? copy.invalid.missingToken
-    : verifyErrorMessage || copy.invalid.missingToken;
 
   const onSubmit = async (form: AcceptInvitationFormData) => {
     if (!token) return;
@@ -117,10 +128,17 @@ export function AcceptInvitationPage() {
         lastName: form.lastName.trim(),
       });
 
-      setAcceptedSubdomain(acceptResult.data.tenantSubdomain ?? null);
+      const subdomain = acceptResult.data.tenantSubdomain?.trim() || null;
+      if (subdomain) tokenStorage.setSubdomain(subdomain);
+      setAcceptedSubdomain(subdomain);
       setIsSuccess(true);
     } catch (err: unknown) {
-      setError(mapBackendError(err).message);
+      const mapped = mapBackendError(err);
+      if (DEAD_INVITATION_CODES.has(mapped.code)) {
+        setIsDeadInvitation(true);
+        return;
+      }
+      setError(mapped.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -136,34 +154,74 @@ export function AcceptInvitationPage() {
     return (
       <AuthFunnelStatusBlock
         variant="error"
-        icon={<AlertCircle className="h-8 w-8" aria-hidden />}
+        icon={<AlertCircle aria-hidden />}
         title={copy.invalid.title}
-        description={tokenError}
+        description={copy.invalid.body}
       >
-        <Button asChild variant="outline" size="lg" className="w-full">
-          <Link to="/login">{copy.invalid.goLogin}</Link>
-        </Button>
+        <div className="auth-funnel-form w-full">
+          <Button
+            asChild
+            variant="outline"
+            size="lg"
+            className="auth-funnel-cta"
+          >
+            <Link to="/login">{copy.invalid.goLogin}</Link>
+          </Button>
+          <p className="text-sm">{copy.invalid.alreadyUsed}</p>
+        </div>
+      </AuthFunnelStatusBlock>
+    );
+  }
+
+  if (pageState === "unavailable") {
+    return (
+      <AuthFunnelStatusBlock
+        variant="error"
+        icon={<AlertCircle aria-hidden />}
+        title={copy.unavailable.title}
+        description={copy.unavailable.body}
+      >
+        <div className="auth-funnel-form w-full">
+          <Button
+            size="lg"
+            className="auth-funnel-cta"
+            isLoading={isRetrying}
+            onClick={retryVerify}
+          >
+            {copy.unavailable.retry}
+          </Button>
+        </div>
       </AuthFunnelStatusBlock>
     );
   }
 
   if (pageState === "success") {
-    const sub = acceptedSubdomain ?? "";
-    const loginSearch = sub
-      ? `?subdomain=${encodeURIComponent(sub)}`
+    const loginSearch = acceptedSubdomain
+      ? `?subdomain=${encodeURIComponent(acceptedSubdomain)}`
       : "";
     return (
       <AuthFunnelStatusBlock
         variant="success"
-        icon={<CheckCircle className="h-8 w-8" aria-hidden />}
+        icon={<Check aria-hidden />}
         title={copy.success.title}
         description={copy.success.body}
       >
-        <Button asChild size="lg" className="w-full">
-          <Link to={{ pathname: "/login", search: loginSearch }}>
-            {copy.success.goLogin}
-          </Link>
-        </Button>
+        <div className="auth-funnel-form w-full">
+          {acceptedSubdomain ? (
+            <AuthFunnelDataBox
+              label={copy.success.company}
+              value={acceptedSubdomain}
+            />
+          ) : null}
+          <Button asChild size="lg" className="auth-funnel-cta">
+            <Link to={{ pathname: "/login", search: loginSearch }}>
+              {copy.success.goLogin}
+            </Link>
+          </Button>
+          {acceptedSubdomain ? (
+            <p className="text-sm">{copy.success.remembered}</p>
+          ) : null}
+        </div>
       </AuthFunnelStatusBlock>
     );
   }
@@ -175,27 +233,9 @@ export function AcceptInvitationPage() {
   return (
     <div className="w-full">
       <AuthFunnelFormHeader
-        title={copy.title}
-        description={
-          tenantName
-            ? copy.descriptionWithTenant(tenantName)
-            : copy.descriptionFallback
-        }
+        title={tenantName ? copy.title(tenantName) : copy.titleFallback}
+        description={copy.description}
       />
-
-      {email ? (
-        <div className="bg-muted/50 mb-6 flex items-start gap-2 rounded-lg border p-3 text-sm">
-          <Mail className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
-          <div>
-            <p className="font-medium">{email}</p>
-            {role ? (
-              <p className="text-muted-foreground">
-                {copy.fields.rolePrefix} {ROLE_LABELS[role] ?? role}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
 
       {error ? (
         <AlertWithIcon
@@ -209,10 +249,21 @@ export function AcceptInvitationPage() {
 
       <form
         onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
-        className="space-y-4"
+        className="auth-funnel-form"
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
+        {email ? (
+          <AuthFunnelDataBox
+            label={
+              role
+                ? copy.fields.emailWithRole(ROLE_LABELS[role] ?? role)
+                : copy.fields.email
+            }
+            value={email}
+          />
+        ) : null}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
             <Label htmlFor="firstName">{copy.fields.firstName}</Label>
             <Input
               id="firstName"
@@ -229,7 +280,7 @@ export function AcceptInvitationPage() {
               message={errors.firstName?.message}
             />
           </div>
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label htmlFor="lastName">{copy.fields.lastName}</Label>
             <Input
               id="lastName"
@@ -248,7 +299,7 @@ export function AcceptInvitationPage() {
           </div>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <Label htmlFor="password">{copy.fields.password}</Label>
           <div className="relative">
             <Input
@@ -256,7 +307,7 @@ export function AcceptInvitationPage() {
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               placeholder={copy.fields.passwordPlaceholder}
-              className="pr-10"
+              className="pr-11"
               {...register("password")}
               {...getRegisterFieldErrorProps(
                 "password",
@@ -277,17 +328,15 @@ export function AcceptInvitationPage() {
           <PasswordRequirementsList password={watchPassword} />
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="confirmPassword">
-            {copy.fields.confirmPassword}
-          </Label>
+        <div className="space-y-1.5">
+          <Label htmlFor="confirmPassword">{copy.fields.confirmPassword}</Label>
           <div className="relative">
             <Input
               id="confirmPassword"
               type={showConfirm ? "text" : "password"}
               autoComplete="new-password"
               placeholder={copy.fields.confirmPasswordPlaceholder}
-              className="pr-10"
+              className="pr-11"
               {...register("confirmPassword")}
               {...getRegisterFieldErrorProps(
                 "confirmPassword",
@@ -307,7 +356,8 @@ export function AcceptInvitationPage() {
           />
         </div>
 
-        {showFieldSummary && fieldSummaryMessages.length > 0 ? (
+        {/* Con un solo error basta el mensaje del campo (láminas). */}
+        {showFieldSummary && fieldSummaryMessages.length > 1 ? (
           <FormValidationSummary
             title={copy.validationSummaryTitle}
             messages={fieldSummaryMessages}
@@ -324,16 +374,6 @@ export function AcceptInvitationPage() {
           {isSubmitting ? copy.submitting : copy.submit}
         </Button>
       </form>
-
-      <div className="mt-8 text-center">
-        <Link
-          to="/login"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center text-sm transition-colors"
-        >
-          <ArrowLeft className="mr-1 h-3 w-3" />
-          {copy.backToLogin}
-        </Link>
-      </div>
     </div>
   );
 }
