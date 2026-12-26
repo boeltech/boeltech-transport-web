@@ -854,6 +854,23 @@ describe("Cobranza · cobro sin resultado y «Pagada antes de facturar»", () =>
     expect(within(old!).queryByText("Pagada antes de facturar")).toBeNull();
   });
 
+  it("facturado por fuera: etiqueta y folio fiscal hecho a mano", () => {
+    const [closed] = showRows([
+      row({
+        cfdi: {
+          ...cfdi,
+          statusView: "invoiced_externally",
+          series: null,
+          folio: null,
+          uuid: null,
+          externalUuid: "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+        },
+      }),
+    ]);
+    expect(within(closed!).getByRole("button", { name: "Facturado por fuera" })).toBeInTheDocument();
+    expect(within(closed!).getByText("3F2504E0-4F89-41D3-9A0C-0305E82C3301")).toBeInTheDocument();
+  });
+
   it("la factura que espera a Stripe no dice «en cola de timbrado»", () => {
     const [waiting] = showRows([
       row({

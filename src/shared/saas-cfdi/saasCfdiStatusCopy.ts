@@ -16,6 +16,7 @@ const LABEL: Record<SaasCfdiStatusView, string> = {
   with_credit_note: "Con nota de crédito",
   cancelled: "Factura cancelada",
   cancelling: "Cancelando",
+  invoiced_externally: "Facturado por fuera",
   no_invoice: "Sin factura",
 };
 
@@ -27,6 +28,7 @@ const TENANT_LABEL: Record<SaasCfdiStatusView, string> = {
   ...LABEL,
   invoiced_cash: "Facturado",
   invoiced_credit: "Facturado",
+  invoiced_externally: "Facturado",
 };
 
 export type SaasCfdiCopyAudience = "console" | "tenant";
@@ -54,6 +56,7 @@ export function saasCfdiStatusTone(
     case "invoiced_cash":
     case "invoiced_credit":
     case "with_credit_note":
+    case "invoiced_externally":
       return "ok";
     case "credit_open":
     case "no_invoice":
@@ -138,7 +141,10 @@ function capitalizeNote(text: string): string {
  */
 export function saasCfdiStatusNote(
   addon:
-    | Pick<SaasCfdiArAddon, "statusView" | "series" | "folio" | "note" | "noInvoiceReason">
+    | Pick<
+        SaasCfdiArAddon,
+        "statusView" | "series" | "folio" | "note" | "noInvoiceReason" | "externalUuid"
+      >
     | SaasCfdiTenantAddon,
   audience: SaasCfdiCopyAudience = "console",
 ): string {
@@ -218,6 +224,9 @@ export function saasCfdiStatusNote(
     case "cancelling":
       if (audience === "tenant") return "";
       return seriesFolio ?? "";
+    case "invoiced_externally":
+      if (audience === "tenant") return "Tu factura se emitió por separado";
+      return ("externalUuid" in addon && addon.externalUuid) || "";
     case "no_invoice": {
       // Corte válido y cobro anterior: lo dice el API en `no_invoice_reason`.
       // Sin corte, flag off o campo ausente: sublínea vacía.

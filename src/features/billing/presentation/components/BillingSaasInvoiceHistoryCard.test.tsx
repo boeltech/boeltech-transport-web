@@ -259,6 +259,33 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("facturado por fuera: «Facturado» con su aviso, sin folio ni descargas", () => {
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            id: "inv-external",
+            cfdi: {
+              statusView: "invoiced_externally",
+              series: null,
+              folio: null,
+              hasPdf: false,
+              hasXml: false,
+              repCount: 0,
+              creditNote: false,
+              documents: [],
+            },
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Facturado")).toBeInTheDocument();
+    expect(screen.getByText("Tu factura se emitió por separado")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /PDF|XML|Ver detalle/ })).toBeNull();
+    expect(screen.queryByText(billingCopy.saasInvoiceHistory.downloadAvailableSoon)).toBeNull();
+  });
+
   it("F2: has_* sin id → «Descarga disponible pronto» (PRD D2)", () => {
     render(
       <BillingSaasInvoiceHistoryCard

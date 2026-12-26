@@ -15,6 +15,8 @@ import type {
   PlatformSaasCfdiCancellationOutcome,
   PlatformSaasCfdiCancellationResult,
   PlatformSaasCfdiCancelRetryResult,
+  PlatformSaasCfdiCloseExternalInput,
+  PlatformSaasCfdiCloseExternalResult,
   PlatformSaasCfdiDetail,
   PlatformSaasInvoiceCfdis,
 } from "../domain/saasCfdi";
@@ -155,6 +157,10 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
     | undefined;
   const charge = raw.charge as { folio?: string | null; status?: string } | null | undefined;
   const attempts = Array.isArray(raw.attempts) ? raw.attempts : [];
+  const external = raw.external_invoice as
+    | { uuid: string; reason: string; closed_at: string }
+    | null
+    | undefined;
   return {
     id: String(raw.id),
     kind: String(raw.kind ?? ""),
@@ -182,6 +188,10 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
     totalCents: typeof raw.total_cents === "number" ? raw.total_cents : null,
     charge: charge ? { folio: charge.folio ?? null, status: charge.status ?? "" } : null,
     cancellation: mapCancellation(raw.cancellation as ApiSaasCfdiCancellation | null | undefined),
+    canCloseExternal: raw.can_close_external === true,
+    externalInvoice: external
+      ? { uuid: external.uuid, reason: external.reason, closedAt: external.closed_at }
+      : null,
     attempts: attempts.map((a) => {
       const row = a as Record<string, unknown>;
       return {
@@ -301,6 +311,18 @@ export const platformSaasCfdiApi = {
       {},
       { authScope: "platform" },
     );
+  },
+
+  closeExternal: async (
+    cfdiId: string,
+    input: PlatformSaasCfdiCloseExternalInput,
+  ): Promise<PlatformSaasCfdiCloseExternalResult> => {
+    const response = await apiClient.post<ApiSingleResponse<{ credit_notes_discarded?: number }>>(
+      `/platform/saas-cfdis/${encodeURIComponent(cfdiId)}/close-external`,
+      { external_uuid: input.externalUuid, reason: input.reason },
+      { authScope: "platform" },
+    );
+    return { creditNotesDiscarded: response.data.credit_notes_discarded ?? 0 };
   },
 
   resend: async (cfdiId: string): Promise<void> => {

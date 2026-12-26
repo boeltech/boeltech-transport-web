@@ -41,6 +41,8 @@ export function OpsRiskSheetShell({
         className={contentClassName}
         onFocusOutside={(e) => e.preventDefault()}
         data-testid={testId}
+        // Sin descripción, Radix apuntaría a un texto que no existe.
+        {...(description ? {} : { "aria-describedby": undefined })}
       >
         <OpsSheetHeader
           className="ops-risk-header"

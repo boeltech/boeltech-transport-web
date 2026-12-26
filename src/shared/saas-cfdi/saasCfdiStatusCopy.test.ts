@@ -263,6 +263,45 @@ describe("saasCfdiStatusCopy FS8", () => {
     expect(saasCfdiStatusNote(stamped, "tenant")).not.toMatch(/Antes de facturar/);
   });
 
+  it("cobro facturado por fuera: consola con el folio fiscal; cliente sin folio", () => {
+    const addon = mapSaasCfdiArAddon({
+      status_view: "invoiced_externally",
+      series: null,
+      folio: null,
+      uuid: null,
+      external_uuid: "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+      payment_method_sat: "PUE",
+      note: null,
+      documents: [],
+    });
+    expect(addon).toMatchObject({
+      uuid: null,
+      externalUuid: "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+    });
+    expect(saasCfdiColumnCell(addon)).toEqual({
+      label: "Facturado por fuera",
+      note: "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+      tone: "ok",
+    });
+    const tenant = mapSaasCfdiTenantAddon({
+      status_view: "invoiced_externally",
+      series: null,
+      folio: null,
+      has_pdf: false,
+      has_xml: false,
+      rep_count: 0,
+      credit_note: false,
+    });
+    expect(saasCfdiColumnCell(tenant, "tenant")).toEqual({
+      label: "Facturado",
+      note: "Tu factura se emitió por separado",
+      tone: "ok",
+    });
+    expect(isSaasCfdiStampedStatusView("invoiced_externally")).toBe(false);
+    // Api anterior: sin el campo nuevo.
+    expect(mapSaasCfdiArAddon({ status_view: "credit_open", series: null, folio: null, uuid: "u", payment_method_sat: null, note: null })?.externalUuid).toBeNull();
+  });
+
   it("maps no_invoice_reason on AR and tenant addons", () => {
     expect(
       mapSaasCfdiArAddon({

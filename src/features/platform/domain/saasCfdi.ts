@@ -139,9 +139,23 @@ export interface PlatformSaasCfdiDetail {
   charge: { folio: string | null; status: string } | null;
   /** `null` si nunca se pidió cancelar, o con un API anterior. */
   cancellation: PlatformSaasCfdiCancellation | null;
+  /** La decide el API; `false` con un API anterior. */
+  canCloseExternal: boolean;
+  /** Factura hecha a mano con la que se cerró esta sin timbrar. */
+  externalInvoice: { uuid: string; reason: string; closedAt: string } | null;
   attempts: PlatformSaasCfdiAttempt[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PlatformSaasCfdiCloseExternalInput {
+  externalUuid: string;
+  reason: string;
+}
+
+export interface PlatformSaasCfdiCloseExternalResult {
+  /** Notas de crédito en cola que el cierre descartó. */
+  creditNotesDiscarded: number;
 }
 
 export type PlatformSaasCfdiCancellationOutcome =

@@ -1505,6 +1505,42 @@ export const platformCopy = {
         required: "Indica el concepto del cobro corregido",
       },
     },
+    closeExternal: {
+      title: (folio: string | null) =>
+        folio
+          ? `Cerrar la factura del cobro ${folio} sin timbrarla`
+          : "Cerrar la factura del cobro sin timbrarla",
+      submit: "Cerrar sin timbrar",
+      submitting: "Cerrando…",
+      cancel: "Cancelar",
+      changesLabel: "Qué cambia",
+      changes: [
+        "La factura detenida se cierra y no se timbra, aunque se corrija el RFC.",
+        "El cobro queda como Facturado por fuera, con el folio fiscal que captures.",
+        "Si después hay una devolución, la nota de crédito la hace tu contador.",
+      ],
+      keepsLabel: "Qué no cambia",
+      keeps: [
+        "El cobro sigue pagado.",
+        "La factura hecha a mano no se modifica ni se revisa en el SAT.",
+      ],
+      irreversibleTitle: "No se puede deshacer",
+      irreversibleText: "Revisa el folio fiscal: no se puede cambiar después.",
+      uuid: "Folio fiscal (UUID) de la factura hecha a mano",
+      uuidError: "Escribe el folio fiscal completo, con guiones.",
+      reason: "Motivo",
+      reasonAuditHint: "queda en Auditoría",
+      reasonError: "Escribe el motivo, de 10 a 500 caracteres.",
+      confirmCheck: "Entiendo que esta factura no se podrá timbrar.",
+      confirmError: "Confirma que entiendes que esta factura no se podrá timbrar.",
+      success: "Factura cerrada sin timbrar",
+      creditNotesDiscarded: (n: number) =>
+        n === 1
+          ? "Había una nota de crédito pendiente y se descartó. Pide a tu contador que la haga a mano."
+          : `Había ${n} notas de crédito pendientes y se descartaron. Pide a tu contador que las haga a mano.`,
+      closed: (date: string, uuid: string) =>
+        `Esta factura se cerró sin timbrar el ${date}. El cobro se facturó a mano con el folio fiscal ${uuid}. Si hay una devolución, la nota de crédito la hace tu contador.`,
+    },
   },
   roles: {
     platform_owner: "Propietario plataforma",

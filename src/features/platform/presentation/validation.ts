@@ -265,3 +265,21 @@ export const voidSaasInvoiceSchema = z
   });
 
 export type VoidSaasInvoiceFormData = z.infer<typeof voidSaasInvoiceSchema>;
+
+export const closeExternalCfdiSchema = z.object({
+  externalUuid: z
+    .string()
+    .trim()
+    .regex(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+      platformCopy.ar.closeExternal.uuidError,
+    ),
+  reason: z
+    .string()
+    .trim()
+    .min(10, platformCopy.ar.closeExternal.reasonError)
+    .max(500, platformCopy.ar.closeExternal.reasonError),
+  confirmed: z.boolean().refine((value) => value, platformCopy.ar.closeExternal.confirmError),
+});
+
+export type CloseExternalCfdiFormData = z.infer<typeof closeExternalCfdiSchema>;

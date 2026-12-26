@@ -12,6 +12,8 @@ export type SaasCfdiStatusView =
   | "with_credit_note"
   | "cancelled"
   | "cancelling"
+  /** Sustituta cerrada sin timbrar: el cobro se facturó a mano fuera del sistema. */
+  | "invoiced_externally"
   | "no_invoice";
 
 export const SAAS_CFDI_STATUS_VIEWS: readonly SaasCfdiStatusView[] = [
@@ -24,6 +26,7 @@ export const SAAS_CFDI_STATUS_VIEWS: readonly SaasCfdiStatusView[] = [
   "with_credit_note",
   "cancelled",
   "cancelling",
+  "invoiced_externally",
   "no_invoice",
 ] as const;
 
@@ -70,6 +73,8 @@ export interface SaasCfdiArAddon {
   series: string | null;
   folio: number | null;
   uuid: string | null;
+  /** Folio fiscal de la factura hecha a mano; nunca va en `uuid`. Ausente en API vieja. */
+  externalUuid?: string | null;
   paymentMethodSat: string | null;
   note: { code: string; since: string } | null;
   /** Ausente en API vieja: el copy trata el corte como no aplicable. */
@@ -114,6 +119,7 @@ export interface ApiSaasCfdiArAddon {
   series: string | null;
   folio: number | null;
   uuid: string | null;
+  external_uuid?: string | null;
   payment_method_sat: string | null;
   note: { code: string; since: string } | null;
   no_invoice_reason?: string | null;
@@ -196,6 +202,7 @@ export function mapSaasCfdiArAddon(raw: ApiSaasCfdiArAddon | null | undefined): 
     series: raw.series ?? null,
     folio: raw.folio ?? null,
     uuid: raw.uuid ?? null,
+    externalUuid: raw.external_uuid ?? null,
     paymentMethodSat: raw.payment_method_sat ?? null,
     note: raw.note ?? null,
     noInvoiceReason: parseSaasCfdiNoInvoiceReason(raw.no_invoice_reason),

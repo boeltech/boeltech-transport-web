@@ -6,6 +6,7 @@ import {
   type PlatformEmitterUpdateInput,
   type PlatformFiscalReceiverInput,
   type PlatformSaasCfdiCancelRetryResult,
+  type PlatformSaasCfdiCloseExternalInput,
 } from "../../domain/saasCfdi";
 import { platformSaasCfdiApi } from "../../infrastructure/platformSaasCfdiApi";
 
@@ -129,6 +130,31 @@ export const useRequeuePlatformSaasCfdiAfterOps = (
       onSuccess?.(data, vars, ...more);
     },
     ...rest,
+  });
+};
+
+export const useClosePlatformSaasCfdiExternally = () => {
+  const queryClient = useQueryClient();
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: platformSaasCfdiQueryKeys.all() });
+    void queryClient.invalidateQueries({ queryKey: ["platform", "ar"] });
+    void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
+    void queryClient.invalidateQueries({ queryKey: ["platform", "accounts"] });
+  };
+  return useMutation({
+    mutationFn: ({ cfdiId, input }: { cfdiId: string; input: PlatformSaasCfdiCloseExternalInput }) =>
+      platformSaasCfdiApi.closeExternal(cfdiId, input),
+    onSuccess: refresh,
+    onError: (error) => {
+      // Un 409 dice que la factura ya no está como se ve en pantalla, salvo si el folio está repetido.
+      if (
+        isApiError(error) &&
+        error.status === 409 &&
+        error.code !== "SAAS_CFDI_EXTERNAL_UUID_IN_USE"
+      ) {
+        refresh();
+      }
+    },
   });
 };
 

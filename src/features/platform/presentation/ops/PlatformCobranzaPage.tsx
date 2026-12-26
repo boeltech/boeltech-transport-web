@@ -936,7 +936,7 @@ export function PlatformCobranzaPage() {
             <span className="whitespace-nowrap">{invoice.label}</span>
           </button>
           {invoice.note ? (
-            <span className="block ops-type-caption ops-text-muted">{invoice.note}</span>
+            <span className="block break-words ops-type-caption ops-text-muted">{invoice.note}</span>
           ) : null}
           {row.cfdi?.paidBeforeInvoice ? (
             <span className="block ops-type-caption ops-text-muted">

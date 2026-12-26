@@ -13,7 +13,7 @@ describe("saasCfdiReviewText", () => {
     [
       "config",
       "RECEIVER_RFC_CHANGED",
-      "Esta factura sustituye a otra emitida con otro RFC y no se timbró. Si el RFC de la cuenta está mal, corrígelo y se timbra sola. Si el equivocado era el anterior, la original se cancela con motivo 02 y, cuando el SAT la muestre cancelada, se emite una nueva; eso todavía no se hace desde aquí. Atiéndelo con tu contador o en el portal del SAT. Si el cliente cambió de RFC y la factura anterior era correcta, vuelve a poner el RFC anterior hasta que se cancele la original. Mientras tanto, las demás facturas de la cuenta también saldrían con ese RFC.",
+      "Esta factura sustituye a otra emitida con otro RFC y no se timbró. Si el RFC de la cuenta está mal, corrígelo y se timbra sola. Si el equivocado era el anterior y el cobro ya está pagado, tu contador cancela la original con motivo 02, espera a que el SAT la muestre cancelada y emite la nueva a mano. Después, cierra esta sin timbrarla; no cambies el RFC antes de cerrarla. Si el cliente cambió de RFC y la factura anterior era correcta, vuelve a poner el RFC anterior hasta que se cancele la original. Mientras tanto, las demás facturas de la cuenta también saldrían con ese RFC.",
     ],
     ["config", "PAYMENT_FORM_UNKNOWN", SUPPORT],
     ["config", "PRODUCT_SERIES_KEY_MISSING", SUPPORT],

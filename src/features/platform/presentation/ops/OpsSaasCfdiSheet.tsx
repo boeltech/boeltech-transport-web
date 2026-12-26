@@ -35,6 +35,8 @@ import type {
 import { platformSaasCfdiApi } from "../../infrastructure/platformSaasCfdiApi";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
 import { formatCollectionsCents, formatCollectionsDate } from "./opsCollectionsCopy";
+import { platformCopy } from "../copy/platformCopy";
+import { OpsCloseExternalCfdiSheet } from "./OpsCloseExternalCfdiSheet";
 import { OpsFiscalReceiverSheet } from "./OpsFiscalReceiverSheet";
 import { OpsSaasCfdiCancellation } from "./OpsSaasCfdiCancellation";
 import { OpsSaasCfdiDocumentDownloads } from "./OpsSaasCfdiDocumentDownloads";
@@ -354,11 +356,17 @@ export function OpsSaasCfdiSheet({
   const canMutate = isPlatformOwner(user?.platformRole);
   const query = usePlatformInvoiceCfdis(tenantId, invoiceId, open);
   const [fiscalOpen, setFiscalOpen] = useState(false);
+  const [closeExternalOpen, setCloseExternalOpen] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
+  // Al volver, el teclado sigue en la factura y no al inicio de la página.
+  const refocusSheet = () => setTimeout(() => sheetRef.current?.focus());
   const handleFiscalOpenChange = (next: boolean) => {
     setFiscalOpen(next);
-    // Al volver, el teclado sigue en la factura y no al inicio de la página.
-    if (!next) setTimeout(() => sheetRef.current?.focus());
+    if (!next) refocusSheet();
+  };
+  const handleCloseExternalOpenChange = (next: boolean) => {
+    setCloseExternalOpen(next);
+    if (!next) refocusSheet();
   };
   const [busy, setBusy] = useState(false);
 
@@ -483,8 +491,8 @@ export function OpsSaasCfdiSheet({
       <OpsSheet
         open={open}
         onOpenChange={(next) => {
-          // La ficha fiscal se abre encima y le quita el foco: no es salir de la factura.
-          if (!next && fiscalOpen) return;
+          // Estas hojas se abren encima y le quitan el foco: no es salir de la factura.
+          if (!next && (fiscalOpen || closeExternalOpen)) return;
           onOpenChange(next);
         }}
       >
@@ -560,7 +568,7 @@ export function OpsSaasCfdiSheet({
                     style={{ background: TONE_COLOR[tone] }}
                     aria-hidden
                   />
-                  <div>
+                  <div className="min-w-0 break-words">
                     <p className="m-0 font-semibold ops-type-caption">
                       {saasCfdiStatusLabel(primary.statusView)}
                     </p>
@@ -581,11 +589,25 @@ export function OpsSaasCfdiSheet({
                                 : "En cola de timbrado."
                               : primary.status === "cancel_pending"
                                 ? cancelPendingText(primary)
-                                : (unsentCancelText(primary) ?? "Comprobante del cobro SaaS.")}
+                                : primary.externalInvoice
+                                  ? platformCopy.ar.closeExternal.closed(
+                                      formatCollectionsDate(primary.externalInvoice.closedAt),
+                                      primary.externalInvoice.uuid,
+                                    )
+                                  : (unsentCancelText(primary) ?? "Comprobante del cobro SaaS.")}
                     </p>
                   </div>
                 </div>
               )}
+
+              {primary.externalInvoice ? (
+                <div className="space-y-1">
+                  <p className="ops-label m-0">{platformCopy.ar.closeExternal.reason}</p>
+                  <p className="m-0 whitespace-pre-line break-words text-[13px]">
+                    {primary.externalInvoice.reason}
+                  </p>
+                </div>
+              ) : null}
 
               {primary.paidBeforeInvoice ? (
                 <OpsBadge tone="muted">{SAAS_CFDI_PAID_BEFORE_INVOICE_LABEL}</OpsBadge>
@@ -743,6 +765,15 @@ export function OpsSaasCfdiSheet({
               </OpsButton>
             ) : null}
             <span className="flex-1" />
+            {canMutate && primary?.canCloseExternal ? (
+              <OpsButton
+                variant="outline"
+                disabled={sending}
+                onClick={() => setCloseExternalOpen(true)}
+              >
+                {platformCopy.ar.closeExternal.submit}
+              </OpsButton>
+            ) : null}
             {waiting && accountId && canMutate ? (
               <OpsButton onClick={() => setFiscalOpen(true)}>Completar datos fiscales</OpsButton>
             ) : isCancelReview && primary ? (
@@ -792,6 +823,15 @@ export function OpsSaasCfdiSheet({
           </OpsSheetFooter>
         </OpsSheetContent>
       </OpsSheet>
+
+      {canMutate && primary ? (
+        <OpsCloseExternalCfdiSheet
+          cfdiId={primary.id}
+          folio={folio}
+          open={closeExternalOpen}
+          onOpenChange={handleCloseExternalOpenChange}
+        />
+      ) : null}
 
       {accountId ? (
         <OpsFiscalReceiverSheet

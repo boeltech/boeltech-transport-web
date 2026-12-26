@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   requeueMutate: vi.fn(),
   resendMutate: vi.fn(),
   cancelPending: false,
+  role: "platform_owner",
   retryOptions: null as MutationOptions | null,
   cancelOptions: null as MutationOptions | null,
 }));
@@ -37,7 +38,7 @@ vi.mock("../providers/PlatformAuthProvider", () => ({
   usePlatformAuth: () => ({
     user: {
       id: "u1",
-      platformRole: "platform_owner",
+      platformRole: mocks.role,
       scope: "platform",
       email: "o@t.com",
       firstName: "O",
@@ -59,6 +60,7 @@ vi.mock("../../application/hooks/usePlatformSaasCfdi", () => ({
   useRequeuePlatformSaasCfdiAfterOps: () => ({ mutate: mocks.requeueMutate, isPending: false }),
   useResendPlatformSaasCfdi: () => ({ mutate: mocks.resendMutate, isPending: false }),
   useRequestPlatformFiscalReceiver: () => ({ mutate: vi.fn(), isPending: false }),
+  useClosePlatformSaasCfdiExternally: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 vi.mock("../../application/hooks/usePlatformAccounts", () => ({
@@ -669,6 +671,72 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
     expect(screen.queryByTestId("ficha-fiscal")).toBeNull();
     await userEvent.setup().click(screen.getByRole("button", { name: "Corregir receptor" }));
     expect(screen.getByTestId("ficha-fiscal")).toBeInTheDocument();
+  });
+
+  describe("cerrar sin timbrar", () => {
+    const held = (over: Record<string, unknown> = {}) =>
+      doc({
+        lastError: { kind: "config", code: "RECEIVER_RFC_CHANGED", message: "x" },
+        canCloseExternal: true,
+        ...over,
+      });
+    const entry = () => screen.queryByRole("button", { name: "Cerrar sin timbrar" });
+
+    beforeEach(() => {
+      mocks.role = "platform_owner";
+    });
+
+    it("dueño y permitido: abre la hoja encima, y al volver el foco queda en la factura", async () => {
+      const user = userEvent.setup();
+      show([held()]);
+      expect(screen.getByRole("button", { name: "Corregir receptor" })).toBeInTheDocument();
+      await user.click(entry()!);
+      expect(
+        screen.getByRole("dialog", { name: "Cerrar la factura del cobro C-1 sin timbrarla" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("ops-saas-cfdi-sheet")).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByTestId("ops-close-external-sheet")).toBeNull();
+      await vi.waitFor(() => expect(screen.getByTestId("ops-saas-cfdi-sheet")).toHaveFocus());
+    });
+
+    it.each([
+      ["el API no lo permite", "platform_owner", { canCloseExternal: false }],
+      ["API anterior", "platform_owner", { canCloseExternal: undefined }],
+      ["otro rol", "platform_support", {}],
+    ])("sin botón: %s", (_name, role, over) => {
+      mocks.role = role;
+      show([held(over)]);
+      expect(entry()).toBeNull();
+    });
+
+    it("cerrada: folio, fecha y motivo, sin acciones de envío ni descarga", () => {
+      show([
+        doc({
+          status: "invoiced_externally",
+          statusView: "invoiced_externally",
+          reviewKind: null,
+          lastError: { kind: "config", code: "RECEIVER_RFC_CHANGED", message: "x" },
+          canCloseExternal: false,
+          externalInvoice: {
+            uuid: "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+            reason: "El RFC anterior estaba equivocado",
+            closedAt: "2026-12-25T18:00:00.000Z",
+          },
+        }),
+      ]);
+      expect(screen.getByText("Facturado por fuera")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Esta factura se cerró sin timbrar el 25 dic 2026. El cobro se facturó a mano con el folio fiscal 3F2504E0-4F89-41D3-9A0C-0305E82C3301. Si hay una devolución, la nota de crédito la hace tu contador.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText("El RFC anterior estaba equivocado")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /Reintentar|Reencolar|Reenviar|Descargar|Corregir|sin timbrar/ }),
+      ).toBeNull();
+      expect(screen.queryByText(/RECEIVER_RFC_CHANGED/)).toBeNull();
+    });
   });
 
   const PENDING = { requestedAt: "2026-12-14T16:20:00.000Z", result: "pending", resolvedAt: null };

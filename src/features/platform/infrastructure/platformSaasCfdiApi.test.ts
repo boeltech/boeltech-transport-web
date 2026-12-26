@@ -38,6 +38,42 @@ describe("platformSaasCfdiApi · cancelación", () => {
     expect(cfdis.map((c) => c.reviewKind)).toEqual(["cancel", "stamp", null]);
   });
 
+  it("cierre por fuera: solo se puede cerrar si el API lo dice", async () => {
+    const external = { uuid: "3F2504E0", reason: "RFC equivocado", closed_at: "2026-12-25T18:00:00Z" };
+    get.mockResolvedValue({
+      data: {
+        cfdis: [
+          { id: "a", can_close_external: true, external_invoice: null },
+          { id: "b", can_close_external: false, status_view: "invoiced_externally", external_invoice: external },
+          { id: "c" },
+        ],
+      },
+    });
+    const { cfdis } = await platformSaasCfdiApi.getInvoiceCfdis("t-1", "inv-1");
+    expect(cfdis.map((c) => c.canCloseExternal)).toEqual([true, false, false]);
+    expect(cfdis.map((c) => c.externalInvoice)).toEqual([
+      null,
+      { uuid: "3F2504E0", reason: "RFC equivocado", closedAt: "2026-12-25T18:00:00Z" },
+      null,
+    ]);
+    expect(cfdis[1]?.statusView).toBe("invoiced_externally");
+  });
+
+  it.each([
+    [2, 2],
+    [undefined, 0],
+  ])("closeExternal manda folio y motivo; notas descartadas %s", async (credit_notes_discarded, expected) => {
+    post.mockResolvedValue({ data: { id: "c-1", credit_notes_discarded }, message: "ok" });
+    await expect(
+      platformSaasCfdiApi.closeExternal("c-1", { externalUuid: "3F2504E0", reason: "RFC equivocado" }),
+    ).resolves.toEqual({ creditNotesDiscarded: expected });
+    expect(post).toHaveBeenCalledWith(
+      "/platform/saas-cfdis/c-1/close-external",
+      { external_uuid: "3F2504E0", reason: "RFC equivocado" },
+      { authScope: "platform" },
+    );
+  });
+
   it("paid_before_invoice: solo true si el API lo dice", async () => {
     get.mockResolvedValue({
       data: {
