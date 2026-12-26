@@ -120,17 +120,21 @@ function mapComprobanteEmits(
         : String(raw.dispatch_sent_at),
     repCorrection: mapRepCorrection(raw.rep_correction),
     repSatCheckAvailable: raw.rep_sat_check_available === true,
+    canRetryRep: typeof raw.can_retry_rep === "boolean" ? raw.can_retry_rep : null,
+    repRetryBlockCode:
+      raw.rep_retry_block_code == null ? null : String(raw.rep_retry_block_code),
   };
 }
 
 async function postRepCorrection(
   paymentId: string,
   action: "resend" | "check-sat",
+  ...body: [{ confirm: true }?]
 ): Promise<RepCorrectionActionResult> {
   const response = await apiClient.post<{
     data?: { outcome?: string } | null;
     message?: string | null;
-  }>(`/payments/${paymentId}/rep-corrections/${action}`);
+  }>(`/payments/${paymentId}/rep-corrections/${action}`, ...body);
   return {
     outcome: String(response.data?.outcome ?? ""),
     message: response.message || null,
@@ -233,9 +237,14 @@ export const collectionDetailApi = {
   resendRepCancellation: (paymentId: string) =>
     postRepCorrection(paymentId, "resend"),
 
-  /** Consulta en el SAT el complemento anterior o el del pago atorado. */
-  checkRepInSat: (paymentId: string) =>
-    postRepCorrection(paymentId, "check-sat"),
+  /**
+   * Consulta en el SAT el complemento anterior o el del pago atorado.
+   * `confirm` acepta sustituirlo si sigue vigente; solo tras un `confirmation_required`.
+   */
+  checkRepInSat: ({ paymentId, confirm }: { paymentId: string; confirm?: true }) =>
+    confirm
+      ? postRepCorrection(paymentId, "check-sat", { confirm })
+      : postRepCorrection(paymentId, "check-sat"),
 
   downloadRepXml: async (
     paymentId: string,

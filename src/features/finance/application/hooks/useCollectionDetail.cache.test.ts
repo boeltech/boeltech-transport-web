@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+import { ApiError } from "@shared/api/interceptors/error-handler";
 import { tripQueryKeys } from "@features/trips/domain";
 import { financeQueryKeys } from "@features/finance/domain";
 import {
@@ -101,6 +102,27 @@ describe("useRetryPaymentRep cache (C7)", () => {
   });
 });
 
+describe("useRetryPaymentRep · el PAC no contestó", () => {
+  beforeEach(() => {
+    invalidateQueries.mockReset();
+    useMutationMock.mockClear();
+    queryDataStore.clear();
+  });
+
+  it.each([
+    ["REP_STAMP_UNCONFIRMED", true],
+    ["REP_PRIOR_PENDING", false],
+  ])("%s: refresca = %s, y avisa igual", (code, refreshes) => {
+    const onError = vi.fn();
+    const config = useRetryPaymentRep({ onError }) as unknown as {
+      onError: (...args: unknown[]) => void;
+    };
+    const error = new ApiError("Mensaje del api", 409, code);
+    config.onError(error, { paymentId: "pay-1" }, undefined, {});
+    expect(invalidateQueries.mock.calls.length > 0).toBe(refreshes);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("correcciones del complemento: refrescar", () => {
   beforeEach(() => {

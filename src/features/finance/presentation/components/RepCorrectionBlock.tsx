@@ -3,7 +3,7 @@
  * volver a pedir la cancelación y consultar. Qué se puede hacer lo decide el api.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type Ref } from "react";
 import { Loader2 } from "lucide-react";
 import {
   repCorrectionCannotCheckSat,
@@ -26,6 +26,8 @@ export interface RepCorrectionBlockProps {
   canExecute: boolean;
   pendingAction: RepCorrectionAction | null;
   onAction: (action: RepCorrectionAction) => void;
+  /** Para devolver el foco al cerrar la confirmación. */
+  checkButtonRef?: Ref<HTMLButtonElement>;
 }
 
 function ActionButton({
@@ -34,16 +36,19 @@ function ActionButton({
   busy,
   locked,
   onClick,
+  buttonRef,
 }: {
   label: string;
   pendingLabel: string;
   busy: boolean;
   locked: boolean;
   onClick: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
 }) {
   // aria-disabled y no disabled: el botón conserva el foco mientras responde.
   return (
     <Button
+      ref={buttonRef}
       type="button"
       size="sm"
       variant="outline"
@@ -68,6 +73,7 @@ export function RepCorrectionBlock({
   canExecute,
   pendingAction,
   onAction,
+  checkButtonRef,
 }: RepCorrectionBlockProps) {
   const cannotCheckSat =
     correction != null && repCorrectionCannotCheckSat(correction);
@@ -159,6 +165,7 @@ export function RepCorrectionBlock({
           ) : null}
           {canCheck ? (
             <ActionButton
+              buttonRef={checkButtonRef}
               label={copy.checkSat}
               pendingLabel={copy.checking}
               busy={pendingAction === "check"}

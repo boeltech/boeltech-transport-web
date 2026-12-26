@@ -4,6 +4,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient, UseMutationOptions } from "@tanstack/react-query";
+import { isApiError } from "@shared/api/interceptors/error-handler";
 import type { RepCorrectionActionResult } from "@shared/rep-correction";
 import { collectionDetailApi } from "@features/finance/infrastructure/collectionDetailApi";
 import type {
@@ -66,18 +67,24 @@ function invalidatePaymentRep(queryClient: QueryClient, paymentId: string) {
   }
 }
 
+export interface RepCorrectionVariables {
+  paymentId: string;
+  /** Solo para consultar en el SAT: la persona aceptó sustituir el complemento. */
+  confirm?: true;
+}
+
 type RepCorrectionMutationOptions = Omit<
-  UseMutationOptions<RepCorrectionActionResult, Error, { paymentId: string }>,
+  UseMutationOptions<RepCorrectionActionResult, Error, RepCorrectionVariables>,
   "mutationFn"
 >;
 
 function useRepCorrectionMutation(
-  run: (paymentId: string) => Promise<RepCorrectionActionResult>,
+  run: (variables: RepCorrectionVariables) => Promise<RepCorrectionActionResult>,
   options?: RepCorrectionMutationOptions,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ paymentId }: { paymentId: string }) => run(paymentId),
+    mutationFn: run,
     ...options,
     // También tras un error: el estado pudo cambiar en el SAT o por el sistema.
     onSettled: (data, error, variables, context, mutation) => {
@@ -89,14 +96,14 @@ function useRepCorrectionMutation(
 
 export function useResendRepCancellation(options?: RepCorrectionMutationOptions) {
   return useRepCorrectionMutation(
-    (paymentId) => collectionDetailApi.resendRepCancellation(paymentId),
+    ({ paymentId }) => collectionDetailApi.resendRepCancellation(paymentId),
     options,
   );
 }
 
 export function useCheckRepInSat(options?: RepCorrectionMutationOptions) {
   return useRepCorrectionMutation(
-    (paymentId) => collectionDetailApi.checkRepInSat(paymentId),
+    (variables) => collectionDetailApi.checkRepInSat(variables),
     options,
   );
 }
@@ -115,6 +122,13 @@ export function useRetryPaymentRep(
     onSuccess: (data, variables, context, mutation) => {
       invalidatePaymentRep(queryClient, variables.paymentId);
       options?.onSuccess?.(data, variables, context, mutation);
+    },
+    onError: (error, variables, context, mutation) => {
+      // La pantalla ofrecía un reintento que ya no procede: al refrescar se quita el botón.
+      if (isApiError(error) && error.code === "REP_STAMP_UNCONFIRMED") {
+        invalidatePaymentRep(queryClient, variables.paymentId);
+      }
+      options?.onError?.(error, variables, context, mutation);
     },
   });
 }

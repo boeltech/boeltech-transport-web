@@ -45,6 +45,16 @@ import {
 } from "@shared/rep-correction";
 import { usePermissions } from "@shared/permissions";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@shared/ui/alert-dialog";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import {
@@ -491,9 +501,17 @@ function PaymentBody({
     onError: (err) =>
       showCorrectionError(repCorrectionCopy.toast.resendError, err),
   });
+  // Guarda el cobro consultado: la respuesta puede llegar cuando la hoja ya muestra otro.
+  const [confirmPaymentId, setConfirmPaymentId] = useState<string | null>(null);
+  const checkButtonRef = useRef<HTMLButtonElement>(null);
   const checkInSat = useCheckRepInSat({
-    onSuccess: (result) =>
-      showCorrectionResult(result, repCorrectionCopy.toast.checkDone),
+    onSuccess: (result, variables) => {
+      if (result.outcome === "confirmation_required") {
+        setConfirmPaymentId(variables.paymentId);
+        return;
+      }
+      showCorrectionResult(result, repCorrectionCopy.toast.checkDone);
+    },
     onError: (err) =>
       showCorrectionError(repCorrectionCopy.toast.checkError, err),
   });
@@ -501,13 +519,13 @@ function PaymentBody({
     useState<RepCorrectionAction | null>(null);
   // El ref cierra el paso en el mismo clic, antes de que React repinte.
   const correctionLock = useRef(false);
-  const runCorrection = (action: RepCorrectionAction) => {
+  const runCorrection = (action: RepCorrectionAction, confirm?: true) => {
     if (correctionLock.current) return;
     correctionLock.current = true;
     setCorrectionAction(action);
     const mutation = action === "resend" ? resendCancellation : checkInSat;
     mutation.mutate(
-      { paymentId },
+      confirm ? { paymentId, confirm } : { paymentId },
       {
         onSettled: () => {
           correctionLock.current = false;
@@ -563,10 +581,12 @@ function PaymentBody({
   const canSend = canExecute && stamped;
   const canRetry =
     canExecute &&
-    // Pago atorado con folio: el reintento no procede, primero se consulta al SAT.
-    !comprobante.repSatCheckAvailable &&
-    (comprobante.repStatus === "failed" ||
-      comprobante.repStatus === "restamp_pending");
+    // Con un api anterior no viene el permiso y se deduce del estado.
+    (comprobante.canRetryRep ??
+      // Pago atorado con folio: el reintento no procede, primero se consulta al SAT.
+      (!comprobante.repSatCheckAvailable &&
+        (comprobante.repStatus === "failed" ||
+          comprobante.repStatus === "restamp_pending")));
   const blockingId = comprobante.blockingPaymentId;
   const showFiles = stamped && Boolean(comprobante.repUuid);
   const primaryCta: "send" | "retry" | "blocking" | "close" = blockingId
@@ -660,7 +680,9 @@ function PaymentBody({
               {copy.comprobante.attempts(comprobante.repAttempts)}
             </p>
           ) : null}
-          {comprobante.lastError ? (
+          {comprobante.repRetryBlockCode === "REP_STAMP_UNCONFIRMED" ? (
+            <p className="text-xs text-destructive">{copy.comprobante.stampUnconfirmed}</p>
+          ) : comprobante.lastError ? (
             <p className="font-mono text-xs text-destructive whitespace-pre-wrap">
               {comprobante.lastError}
             </p>
@@ -677,7 +699,8 @@ function PaymentBody({
             satCheckAvailable={comprobante.repSatCheckAvailable === true}
             canExecute={canExecute}
             pendingAction={correctionAction}
-            onAction={runCorrection}
+            onAction={(action) => runCorrection(action)}
+            checkButtonRef={checkButtonRef}
           />
           {showFiles ? (
             <div className="flex flex-wrap gap-2 pt-1">
@@ -744,6 +767,33 @@ function PaymentBody({
           </Button>
         ) : null}
       </SheetFooter>
+
+      <AlertDialog
+        open={confirmPaymentId === paymentId}
+        onOpenChange={(next) => {
+          if (!next) setConfirmPaymentId(null);
+        }}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            checkButtonRef.current?.focus();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>{repCorrectionCopy.confirmDialog.title}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {repCorrectionCopy.confirmDialog.body}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{repCorrectionCopy.confirmDialog.back}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => runCorrection("check", true)}>
+              {repCorrectionCopy.confirmDialog.confirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {sendOpen ? (
         <SendRepDialog

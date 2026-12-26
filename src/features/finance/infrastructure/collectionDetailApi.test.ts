@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { apiClient } from "@shared/api";
 import {
+  collectionDetailApi,
   mapPaymentCollectionDetail,
   mapReceiptCollectionDetail,
 } from "./collectionDetailApi";
@@ -79,6 +81,48 @@ describe("collectionDetailApi mappers", () => {
       canResend: false,
     });
     expect(detail.comprobante.repSatCheckAvailable).toBe(true);
+  });
+
+  it.each([
+    [{ can_retry_rep: true, rep_retry_block_code: null }, true, null],
+    [
+      { can_retry_rep: false, rep_retry_block_code: "REP_STAMP_UNCONFIRMED" },
+      false,
+      "REP_STAMP_UNCONFIRMED",
+    ],
+    // Api anterior: sin los campos no se sabe, y la hoja decide como hoy.
+    [{}, null, null],
+  ])("lee si se puede reintentar: %j", (fields, canRetryRep, repRetryBlockCode) => {
+    const { comprobante } = mapPaymentCollectionDetail({
+      id: "pay-1",
+      comprobante: { rep_status: "failed", ...fields },
+    });
+    expect(comprobante).toMatchObject({ canRetryRep, repRetryBlockCode });
+  });
+
+  it("lee si la corrección espera confirmación; ausente es false", () => {
+    const read = (over: Record<string, unknown>) =>
+      mapPaymentCollectionDetail({
+        id: "pay-1",
+        comprobante: { rep_correction: { id: "c-1", state: "in_process", ...over } },
+      }).comprobante.repCorrection?.confirmationRequired;
+    expect(read({ confirmation_required: true })).toBe(true);
+    expect(read({})).toBe(false);
+  });
+
+  it.each([
+    [{ paymentId: "pay-1" }, ["/payments/pay-1/rep-corrections/check-sat"]],
+    [
+      { paymentId: "pay-1", confirm: true as const },
+      ["/payments/pay-1/rep-corrections/check-sat", { confirm: true }],
+    ],
+  ])("consultar en el SAT solo confirma si se pide: %j", async (input, args) => {
+    const post = vi
+      .spyOn(apiClient, "post")
+      .mockResolvedValue({ data: { outcome: "in_process" }, message: "x" });
+    await collectionDetailApi.checkRepInSat(input);
+    expect(post.mock.calls).toEqual([args]);
+    post.mockRestore();
   });
 
   it("maps legacy receipt detail with emits:false", () => {

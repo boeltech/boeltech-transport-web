@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -14,7 +14,7 @@ const checkSatMock = vi.fn();
 const toastMock = vi.fn();
 const permissionMock = vi.fn((_module: string, _action: string) => true);
 type ActionOptions = {
-  onSuccess?: (result: unknown) => void;
+  onSuccess?: (result: unknown, variables?: unknown) => void;
   onError?: (error: Error) => void;
 };
 const actionOptions: { resend?: ActionOptions; check?: ActionOptions } = {};
@@ -343,6 +343,127 @@ describe("CollectionDetailSheet · corrección del complemento", () => {
     expect(screen.queryByRole("button", { name: "Reintentar timbrado" })).toBeNull();
     await user.click(screen.getByRole("button", { name: CHECK }));
     expect(checkSatMock.mock.calls[0]?.[0]).toEqual({ paymentId: "pay-1" });
+  });
+
+  describe("reintentar el timbrado", () => {
+    const RETRY = "Reintentar timbrado";
+    const OLD_ERROR =
+      "El PAC no confirmó el timbrado a tiempo. Revise en el PAC antes de reintentar; no reintente a ciegas.";
+    const REASON =
+      "El PAC no confirmó si timbró este complemento. No se puede reintentar porque podría timbrarse dos veces. Contacta a soporte.";
+
+    it("el PAC no contestó: sin botón y con el motivo en vez del error anterior", () => {
+      showCorrection(null, {
+        repStatus: "failed",
+        lastError: OLD_ERROR,
+        canRetryRep: false,
+        repRetryBlockCode: "REP_STAMP_UNCONFIRMED",
+      });
+      renderSheet();
+      expect(screen.queryByRole("button", { name: RETRY })).toBeNull();
+      expect(screen.getByText(REASON)).toBeInTheDocument();
+      expect(screen.queryByText(OLD_ERROR)).toBeNull();
+    });
+
+    it("se timbró y no se guardó: sin botón y con el error de hoy", () => {
+      showCorrection(null, {
+        repStatus: "failed",
+        lastError: "Se timbró sin guardarse.",
+        canRetryRep: false,
+        repRetryBlockCode: "REP_ORPHAN_STAMP",
+      });
+      renderSheet();
+      expect(screen.queryByRole("button", { name: RETRY })).toBeNull();
+      expect(screen.getByText("Se timbró sin guardarse.")).toBeInTheDocument();
+    });
+
+    it.each([
+      ["rechazo del PAC", { canRetryRep: true, repRetryBlockCode: null }],
+      ["api anterior", { canRetryRep: null, repRetryBlockCode: null }],
+    ])("%s: se puede reintentar", (_name, over) => {
+      showCorrection(null, { repStatus: "failed", lastError: "CRP20101", ...over });
+      renderSheet();
+      expect(screen.getByRole("button", { name: RETRY })).toBeEnabled();
+      expect(screen.getByText("CRP20101")).toBeInTheDocument();
+    });
+  });
+
+  describe("confirmar antes de sustituir", () => {
+    const TITLE = "El complemento sigue vigente";
+    const needsConfirm = (paymentId = "pay-1") =>
+      act(() =>
+        actionOptions.check?.onSuccess?.(
+          { outcome: "confirmation_required", message: "El SAT reporta vigente el complemento." },
+          { paymentId },
+        ),
+      );
+    const openDialog = async (user: ReturnType<typeof userEvent.setup>) => {
+      checkSatMock.mockImplementation(
+        (_vars: unknown, opts?: { onSettled?: () => void }) => opts?.onSettled?.(),
+      );
+      showCorrection(null, { repStatus: "failed", repSatCheckAvailable: true });
+      renderSheet();
+      await user.click(screen.getByRole("button", { name: CHECK }));
+      needsConfirm();
+      return screen.findByRole("alertdialog", { name: TITLE });
+    };
+
+    it("explica qué pasará y solo al aceptar manda la confirmación", async () => {
+      const user = userEvent.setup();
+      const dialog = await openDialog(user);
+      expect(dialog).toHaveAccessibleDescription(
+        "El SAT reporta vigente el complemento anterior. Si continúas, se timbra uno nuevo que lo sustituye y se pide cancelar el anterior. Quizá tu cliente tenga que aceptar la cancelación en el SAT.",
+      );
+      // El diálogo ya lo dice: sin aviso repetido.
+      expect(toastMock).not.toHaveBeenCalled();
+      expect(checkSatMock).toHaveBeenCalledTimes(1);
+      expect(checkSatMock.mock.calls[0]?.[0]).toEqual({ paymentId: "pay-1" });
+
+      await user.dblClick(screen.getByRole("button", { name: "Sustituir y cancelar" }));
+      expect(checkSatMock).toHaveBeenCalledTimes(2);
+      expect(checkSatMock.mock.calls[1]?.[0]).toEqual({ paymentId: "pay-1", confirm: true });
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      actionOptions.check?.onSuccess?.(
+        { outcome: "correction_started", message: "Empezó la corrección del complemento" },
+        { paymentId: "pay-1", confirm: true },
+      );
+      expect(toastMock).toHaveBeenLastCalledWith({
+        title: "Empezó la corrección del complemento",
+        variant: "success",
+      });
+    });
+
+    it.each(["Volver", "Escape"])("«%s» no manda nada y devuelve el foco", async (how) => {
+      const user = userEvent.setup();
+      await openDialog(user);
+      if (how === "Escape") await user.keyboard("{Escape}");
+      else await user.click(screen.getByRole("button", { name: how }));
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(checkSatMock).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.getByRole("button", { name: CHECK })).toHaveFocus());
+    });
+
+    it("la respuesta de otro cobro no abre el diálogo en este", () => {
+      showCorrection(null, { repStatus: "failed", repSatCheckAvailable: true });
+      renderSheet();
+      needsConfirm("pay-otro");
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("mientras falta confirmar, no dice que se espera al cliente", () => {
+      showCorrection({
+        state: "in_process",
+        substituteUuid: null,
+        blocksNext: true,
+        confirmationRequired: true,
+      });
+      renderSheet();
+      expect(
+        screen.getByText("El complemento anterior sigue vigente. Confirma si quieres sustituirlo."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/en espera del cliente/)).toBeNull();
+      expect(screen.getByRole("button", { name: CHECK })).toBeEnabled();
+    });
   });
 
   it("una respuesta sin corrección no agrega nada", () => {

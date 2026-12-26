@@ -26,6 +26,14 @@ export const repCorrectionCopy = {
   /** Enviada con un proveedor que no puede preguntar al SAT: nada se actualiza solo. */
   sentWithoutSatCheck:
     "Cancelación enviada. Este proveedor no permite consultar al SAT: revisa el estado en el portal del SAT.",
+  confirmationRequired:
+    "El complemento anterior sigue vigente. Confirma si quieres sustituirlo.",
+  confirmDialog: {
+    title: "El complemento sigue vigente",
+    body: "El SAT reporta vigente el complemento anterior. Si continúas, se timbra uno nuevo que lo sustituye y se pide cancelar el anterior. Quizá tu cliente tenga que aceptar la cancelación en el SAT.",
+    confirm: "Sustituir y cancelar",
+    back: "Volver",
+  },
   original: "Complemento anterior",
   lastChecked: (when: string) => `Última consulta al SAT: ${when}`,
   resendFrom: (when: string) => `Podrás volver a pedirla desde el ${when}`,
@@ -50,6 +58,7 @@ export function repCorrectionText(correction: RepCorrection): string {
   if (repCorrectionCannotCheckSat(correction)) {
     return repCorrectionCopy.sentWithoutSatCheck;
   }
+  if (correction.confirmationRequired) return repCorrectionCopy.confirmationRequired;
   if (correction.substituteUuid == null) {
     if (correction.state === "in_process") {
       return repCorrectionCopy.inProcessWithoutSubstitute;
@@ -72,6 +81,7 @@ export function repCorrectionPendingText(
 /** El complemento anterior sigue vigente y alguien tiene que actuar. */
 export function repCorrectionNeedsAttention(correction: RepCorrection): boolean {
   return (
+    correction.confirmationRequired === true ||
     correction.state === "rejected" ||
     correction.state === "expired" ||
     correction.state === "review"

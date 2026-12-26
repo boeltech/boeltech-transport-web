@@ -30,6 +30,10 @@ export interface CollectionComprobanteEmits {
   repCorrection?: RepCorrection | null;
   /** Pago atorado que se puede consultar en el SAT. */
   repSatCheckAvailable?: boolean;
+  /** Lo decide el api. `null` con un api anterior. */
+  canRetryRep?: boolean | null;
+  /** Por qué no se puede reintentar un complemento en error. */
+  repRetryBlockCode?: string | null;
 }
 
 export interface CollectionComprobanteSilent {

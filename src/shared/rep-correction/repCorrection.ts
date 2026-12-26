@@ -31,6 +31,8 @@ export interface RepCorrection {
   readonly canCheckSat: boolean;
   readonly resendBlockCode: string | null;
   readonly resendAvailableAt: string | null;
+  /** Sigue vigente y nadie ha aceptado sustituirlo. Ausente en respuestas anteriores. */
+  readonly confirmationRequired?: boolean;
 }
 
 /** Respuesta de volver a pedir la cancelación y de consultar en el SAT. */
@@ -61,5 +63,6 @@ export function mapRepCorrection(raw: unknown): RepCorrection | null {
     canCheckSat: row.can_check_sat === true,
     resendBlockCode: text(row.resend_block_code),
     resendAvailableAt: text(row.resend_available_at),
+    confirmationRequired: row.confirmation_required === true,
   };
 }

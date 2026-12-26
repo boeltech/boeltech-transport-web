@@ -54,6 +54,8 @@ export const collectionDetailCopy = {
     sent: "Enviado al cliente",
     attempts: (n: number) =>
       n === 1 ? "1 intento" : `${n} intentos`,
+    stampUnconfirmed:
+      "El PAC no confirmó si timbró este complemento. No se puede reintentar porque podría timbrarse dos veces. Contacta a soporte.",
     pdf: "PDF",
     xml: "XML",
     uuid: "UUID",
