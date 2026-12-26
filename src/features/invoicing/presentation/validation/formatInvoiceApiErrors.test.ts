@@ -118,7 +118,7 @@ describe("formatInvoiceApiErrorMessages", () => {
       "PAC_VALIDATION_ERROR",
       {
         pac_rule: "CFDI40139",
-        raw: "ProFact TimbraCFDI error [CFDI40139]: <soap>secret</soap>",
+        raw: "Stamp error [CFDI40139]: <soap>secret</soap>",
       },
     );
 

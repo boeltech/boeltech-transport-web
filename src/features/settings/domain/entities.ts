@@ -145,7 +145,6 @@ export interface BillingSettings {
 }
 
 export const PacProviders = {
-  PROFACT: "profact",
   FINKOK: "finkok",
   SW_SAPIEN: "sw_sapien",
   DIGISAT: "digisat",
@@ -156,7 +155,6 @@ export const PacProviders = {
 export type PacProvider = (typeof PacProviders)[keyof typeof PacProviders];
 
 export const PAC_PROVIDER_LABELS: Record<PacProvider, string> = {
-  [PacProviders.PROFACT]: "ProFact",
   [PacProviders.FINKOK]: "Finkok",
   [PacProviders.SW_SAPIEN]: "SW Sapien",
   [PacProviders.DIGISAT]: "Digisat",
@@ -166,10 +164,9 @@ export const PAC_PROVIDER_LABELS: Record<PacProvider, string> = {
 
 /**
  * PACs que autentican mediante credenciales por tenant (usuario + contraseña).
- * ProFact, Finkok y Stub usan configuración a nivel plataforma (variables de entorno).
+ * Finkok y Stub usan configuración a nivel plataforma (variables de entorno).
  */
 export const PAC_USES_CREDENTIALS: Record<PacProvider, boolean> = {
-  [PacProviders.PROFACT]: false,
   [PacProviders.FINKOK]: false,
   [PacProviders.SW_SAPIEN]: true,
   [PacProviders.DIGISAT]: true,

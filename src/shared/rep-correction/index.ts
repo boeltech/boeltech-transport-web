@@ -7,7 +7,6 @@ export {
 export { sortByRepInstallment } from "./repInstallmentOrder";
 export {
   repCorrectionAwaitsConfirmation,
-  repCorrectionCannotCheckSat,
   repCorrectionCopy,
   repCorrectionNeedsAttention,
   repCorrectionPendingText,

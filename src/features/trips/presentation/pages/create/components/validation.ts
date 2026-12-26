@@ -811,7 +811,7 @@ export const tripWizardSchema = z.object({
   satConfigAutotransporteCode: z.string().optional().or(z.literal("")),
   /**
    * Intención del comprobante fiscal asociado al viaje (orientación UX y futuro timbrado).
-   * No sustituye la decisión del PAC; Profact valida RFC en timbrado.
+   * No sustituye la decisión del PAC, que valida el RFC en el timbrado.
    */
   cfdiDocumentIntent: z.enum(["ingreso", "traslado"]).default("ingreso"),
   /**

@@ -261,13 +261,13 @@ describe("describeStampApiError", () => {
 
   it("incluye hint de PAC_ISSUED_AT_OUT_OF_RANGE cuando aporta reintento", () => {
     const hint =
-      "Vuelve a intentar el timbrado; al timbrar se actualiza la fecha de emisión. Si el error persiste: (1) si Comprobante.Fecha va adelantada vs el reloj ProFact, ajusta PROFACT_FECHA_CLOCK_OFFSET_MINUTES (sandbox suele necesitar -60); (2) verifica la hora del servidor API.";
+      "Vuelve a intentar el timbrado; al timbrar se actualiza la fecha de emisión. Si el error persiste, verifica la hora del servidor API (zona México) y la sincronización de reloj con el proveedor de timbrado.";
     const error = new ApiError(
-      "No se pudo timbrar: la fecha de emisión está fuera de la ventana de 72 horas del PAC (a veces adelantada respecto al reloj ProFact). Reintenta; si persiste, revisa la hora del servidor API o el ajuste PROFACT_FECHA_CLOCK_OFFSET_MINUTES en sandbox.",
+      "No se pudo timbrar: la fecha de emisión está fuera de la ventana de 72 horas. Vuelve a intentarlo; si continúa, contacta a soporte.",
       422,
       "PAC_ISSUED_AT_OUT_OF_RANGE",
       {
-        pac_provider: "profact",
+        pac_provider: "finkok",
         pac_code: "401",
         hint,
       },
@@ -276,6 +276,6 @@ describe("describeStampApiError", () => {
     const message = describeStampApiError(error);
 
     expect(message).toContain("72 horas");
-    expect(message).toContain("PROFACT_FECHA_CLOCK_OFFSET_MINUTES");
+    expect(message).toContain(hint);
   });
 });

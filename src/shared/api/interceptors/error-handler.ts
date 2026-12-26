@@ -309,7 +309,7 @@ const PAC_USER_MESSAGES: Record<string, string> = {
   CP132:
     "No se pudo timbrar: el RFC de remitente o destinatario en una parada del viaje no está registrado ante el SAT. Revise en Viajes → Ruta todas las paradas (origen, escalas y destino) y use un RFC real y vigente del cliente o ubicación.",
   PAC_ISSUED_AT_OUT_OF_RANGE:
-    "No se pudo timbrar: la fecha de emisión está fuera de la ventana de 72 horas del PAC (a veces adelantada respecto al reloj ProFact). Reintenta; si persiste, revisa la hora del servidor API o el ajuste PROFACT_FECHA_CLOCK_OFFSET_MINUTES en sandbox.",
+    "No se pudo timbrar: la fecha de emisión está fuera de la ventana de 72 horas. Vuelve a intentarlo; si continúa, contacta a soporte.",
   CFDI40143:
     "El RFC del receptor no está en la lista de RFC inscritos no cancelados del SAT. Verifícalo en la constancia de situación fiscal del cliente, corrige los datos fiscales del receptor y vuelve a timbrar.",
   CFDI40144:
@@ -655,7 +655,7 @@ function extractPacRawDescription(raw: unknown): string | null {
   return null;
 }
 
-function parseProFactDetailKv(detail: string): Record<string, string> {
+function parsePacDetailKv(detail: string): Record<string, string> {
   try {
     const items = JSON.parse(detail) as Array<{ Key?: string; Value?: string }>;
     if (!Array.isArray(items)) return {};
@@ -675,7 +675,7 @@ function buildCfdi40158OperationalMessage(
   const base = PAC_USER_MESSAGES.CFDI40158;
   if (!detailJson?.trim()) return base;
 
-  const kv = parseProFactDetailKv(detailJson);
+  const kv = parsePacDetailKv(detailJson);
   const rfc = kv.rfcReceptor;
   const reported = kv.regimenFiscalReportado;
   const expected = kv.regimenFiscalEsperado?.replace(/,\s*$/, "");
@@ -721,32 +721,6 @@ function buildCfdi40147OperationalMessage(
   }
 
   return PAC_USER_MESSAGES.CFDI40147;
-}
-
-/** Mensaje operativo cuando la API devuelve error ProFact crudo (p. ej. 502 INTERNAL_ERROR). */
-function resolveProFactBodyMessage(errorBody: string): string | null {
-  const match = errorBody.match(
-    /ProFact\s+\S+\s+error\s+\[([^\]]+)\]:\s*(.+?)(?:\s*—\s*(.+))?$/s,
-  );
-  if (!match) return null;
-
-  const [, ruleCode, description, detailPart] = match;
-  const desc = description.trim();
-
-  if (ruleCode === "CFDI40159" || ruleCode === "CFDI40161") {
-    return PAC_USER_MESSAGES[ruleCode];
-  }
-
-  if (ruleCode === "CFDI40158" || desc.includes("RegimenFiscalR")) {
-    return buildCfdi40158OperationalMessage(detailPart?.trim());
-  }
-
-  if (desc.toLowerCase().includes("72 horas")) {
-    return PAC_USER_MESSAGES.PAC_ISSUED_AT_OUT_OF_RANGE;
-  }
-
-  if (desc) return desc;
-  return null;
 }
 
 function resolvePacErrorMessage(
@@ -828,11 +802,6 @@ function getMessageForError(
 
   const pacMessage = resolvePacErrorMessage(code, data?.details);
   if (pacMessage) return pacMessage;
-
-  if (data?.error && typeof data.error === "string") {
-    const profactMessage = resolveProFactBodyMessage(data.error);
-    if (profactMessage) return profactMessage;
-  }
 
   if (
     status === 502 &&

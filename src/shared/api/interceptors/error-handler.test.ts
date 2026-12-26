@@ -47,7 +47,7 @@ describe("ApiError.fromAxiosError", () => {
         error: "El PAC rechazó el CFDI por validación fiscal/XSD.",
         code: "PAC_VALIDATION_ERROR",
         details: {
-          pac_provider: "profact",
+          pac_provider: "finkok",
           pac_code: "21001",
           pac_rule: "CP132",
           raw: {
@@ -67,7 +67,7 @@ describe("ApiError.fromAxiosError", () => {
     expect(error.message).not.toContain("l_RFC");
   });
 
-  it("traduce PAC_ISSUED_AT_OUT_OF_RANGE a mensaje operativo sin jerga ProFact", () => {
+  it("traduce PAC_ISSUED_AT_OUT_OF_RANGE a mensaje operativo sin jerga del PAC", () => {
     const error = ApiError.fromAxiosError(
       buildAxiosError(
         {
@@ -75,20 +75,19 @@ describe("ApiError.fromAxiosError", () => {
             "El PAC rechazó el timbrado: la fecha de emisión del CFDI supera las 72 horas permitidas.",
           code: "PAC_ISSUED_AT_OUT_OF_RANGE",
           details: {
-            pac_provider: "profact",
+            pac_provider: "finkok",
             pac_code: "401",
             hint: "Vuelve a intentar el timbrado.",
-            raw: "ProFact TimbraCFDI error [401]: La fecha de generación no puede ser mayor a 72 horas",
+            raw: "Stamp error [401]: La fecha de generación no puede ser mayor a 72 horas",
           },
         },
         422,
       ),
     );
 
-    expect(error.message).toContain("72 horas");
-    expect(error.message).toContain("ProFact");
-    expect(error.message).toContain("servidor API");
-    expect(error.message).not.toContain("Comprobante.Fecha");
+    expect(error.message).toBe(
+      "No se pudo timbrar: la fecha de emisión está fuera de la ventana de 72 horas. Vuelve a intentarlo; si continúa, contacta a soporte.",
+    );
   });
 
   it("fallback 502 INTERNAL_ERROR con 72 horas en error raw usa mensaje operativo", () => {
@@ -96,35 +95,16 @@ describe("ApiError.fromAxiosError", () => {
       buildAxiosError(
         {
           error:
-            "ProFact TimbraCFDI error [401]: La fecha de generación no puede ser mayor a 72 horas — Comprobante.Fecha",
+            "Stamp error [401]: La fecha de generación no puede ser mayor a 72 horas — Comprobante.Fecha",
           code: "INTERNAL_ERROR",
         },
         502,
       ),
     );
 
-    expect(error.message).toContain("72 horas");
-    expect(error.message).toContain("PROFACT_FECHA_CLOCK_OFFSET_MINUTES");
-    expect(error.message).not.toContain("Comprobante.Fecha");
-  });
-
-  it("traduce 502 INTERNAL_ERROR con CFDI40158 en error crudo de ProFact", () => {
-    const error = ApiError.fromAxiosError(
-      buildAxiosError(
-        {
-          error:
-            'ProFact TimbraCFDI error [CFDI40158]: La clave del campo RegimenFiscalR debe corresponder con el tipo de persona (física o moral). — [{"Key":"rfcReceptor","Value":"MERG881004A27"},{"Key":"esPersonaFisica","Value":"True"},{"Key":"regimenFiscalReportado","Value":"622"},{"Key":"regimenFiscalEsperado","Value":"605,606,607,"}]',
-          code: "INTERNAL_ERROR",
-        },
-        502,
-      ),
+    expect(error.message).toBe(
+      "No se pudo timbrar: la fecha de emisión está fuera de la ventana de 72 horas. Vuelve a intentarlo; si continúa, contacta a soporte.",
     );
-
-    expect(error.message).toContain("MERG881004A27");
-    expect(error.message).toContain("622");
-    expect(error.message).toContain("persona física");
-    expect(error.message).not.toBe("Error interno del servidor");
-    expect(error.message).not.toContain("ProFact");
   });
 
   it("traduce PAC_VALIDATION_ERROR CFDI40158 con details estructurados", () => {
@@ -149,7 +129,7 @@ describe("ApiError.fromAxiosError", () => {
 
     expect(error.message).toContain("622");
     expect(error.message).toContain("MERG881004A27");
-    expect(error.message).not.toContain("ProFact");
+    expect(error.message).not.toContain("validación fiscal/XSD");
   });
 
   it.each([
@@ -219,22 +199,6 @@ describe("ApiError.fromAxiosError", () => {
     expect(error.message).toBe(hint);
   });
 
-  it("traduce 502 con CFDI40161 crudo de ProFact antes que la regla de RegimenFiscalR", () => {
-    const error = ApiError.fromAxiosError(
-      buildAxiosError(
-        {
-          error:
-            "ProFact TimbraCFDI error [CFDI40161]: La clave del campo UsoCFDI debe corresponder con el RegimenFiscalR.",
-          code: "INTERNAL_ERROR",
-        },
-        502,
-      ),
-    );
-
-    expect(error.message).toContain("S01 · Sin efectos fiscales");
-    expect(error.message).not.toContain("ProFact");
-  });
-
   it("RECEIVER_GENERIC_RFC_FISCAL_MISMATCH: conserva el mensaje de la API y mapea campos planos sin el hint", () => {
     const apiMessage =
       "Para el RFC XAXX010101000 el SAT solo acepta régimen 616 (Sin obligaciones fiscales) y uso S01 (Sin efectos fiscales). Esta factura tiene régimen 626 y uso G03.";
@@ -285,7 +249,7 @@ describe("ApiError.fromAxiosError", () => {
         error: "El PAC rechazó el CFDI por validación fiscal/XSD.",
         code: "PAC_VALIDATION_ERROR",
         details: {
-          pac_provider: "profact",
+          pac_provider: "finkok",
           pac_code: "21001",
           pac_rule: "CFDI40147",
           hint: "El código postal fiscal 01210 no coincide con el registrado ante el SAT para el RFC HAÑ930228SM9. Si la factura ya muestra ese código, no lo cambie en el cliente: confírmelo en la constancia de situación fiscal del receptor y, si es el mismo, pida apoyo a soporte.",
@@ -314,7 +278,7 @@ describe("ApiError.fromAxiosError", () => {
         error: "El PAC rechazó el CFDI por validación fiscal/XSD.",
         code: "PAC_VALIDATION_ERROR",
         details: {
-          pac_provider: "profact",
+          pac_provider: "finkok",
           pac_code: "21001",
           pac_rule: "CFDI40147",
           xml_checks: {
@@ -342,7 +306,7 @@ describe("ApiError.fromAxiosError", () => {
         error: "El PAC rechazó el CFDI por validación fiscal/XSD.",
         code: "PAC_VALIDATION_ERROR",
         details: {
-          pac_provider: "profact",
+          pac_provider: "finkok",
           pac_code: "21001",
           pac_rule: "CFDI40147",
           hint: "El código postal fiscal 01210 no coincide con el registrado ante el SAT para el RFC L&O950913MSA. Si la factura ya muestra ese código, no lo cambie en el cliente: confírmelo en la constancia de situación fiscal del receptor y, si es el mismo, pida apoyo a soporte.",
@@ -366,7 +330,7 @@ describe("ApiError.fromAxiosError", () => {
         error: "El PAC rechazó el CFDI por validación fiscal/XSD.",
         code: "PAC_VALIDATION_ERROR",
         details: {
-          pac_provider: "profact",
+          pac_provider: "finkok",
           pac_code: "21001",
           pac_rule: "CFDI40147",
           xml_checks: {
@@ -388,7 +352,7 @@ describe("ApiError.fromAxiosError", () => {
     const error = ApiError.fromAxiosError(
       buildAxiosError({
         error:
-          "PAC Finkok no está disponible. Configura pac_provider='profact' en Configuración → Facturación.",
+          "PAC Finkok no está disponible. Configura pac_provider='finkok' en Configuración → Facturación.",
         code: "PAC_NOT_IMPLEMENTED",
       }),
     );
@@ -397,7 +361,6 @@ describe("ApiError.fromAxiosError", () => {
       "El PAC configurado no está disponible. Ve a Configuración → Datos para facturar.",
     );
     expect(error.message).not.toContain("Finkok");
-    expect(error.message).not.toContain("profact");
     expect(error.message).not.toContain("pac_provider");
     expect(error.code).toBe("PAC_NOT_IMPLEMENTED");
   });
@@ -405,7 +368,7 @@ describe("ApiError.fromAxiosError", () => {
   it("prefers dictionary for PAC_CONFIG_ERROR without env jargon", () => {
     const error = ApiError.fromAxiosError(
       buildAxiosError({
-        error: "Falta la variable de entorno PROFACT_TOKEN para usar el PAC ProFact.",
+        error: "Falta la variable de entorno FINKOK_PASSWORD para usar el PAC Finkok.",
         code: "PAC_CONFIG_ERROR",
       }),
     );
@@ -413,7 +376,7 @@ describe("ApiError.fromAxiosError", () => {
     expect(error.message).toBe(
       "El servicio de timbrado no está configurado correctamente en el servidor. Contacta a soporte.",
     );
-    expect(error.message).not.toContain("PROFACT_");
+    expect(error.message).not.toContain("FINKOK_");
     expect(error.message).not.toContain("variable de entorno");
     expect(error.code).toBe("PAC_CONFIG_ERROR");
   });

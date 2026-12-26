@@ -97,16 +97,6 @@ describe("InvoiceCobrosSection · corrección del complemento", () => {
     expect(screen.getByText(REJECTED)).toBeInTheDocument();
   });
 
-  it("enviada sin poder consultar al SAT: manda al portal del SAT", () => {
-    renderSection(invoice({ ...correction, state: "unconfirmed", can_check_sat: false }), vi.fn());
-    expect(
-      screen.getByText(
-        "Cancelación enviada. Este proveedor no permite consultar al SAT: revisa el estado en el portal del SAT.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/aún no la refleja/)).toBeNull();
-  });
-
   it("no lo muestra en el portal del cliente, ni si ya se canceló o no hay corrección", () => {
     renderSection(invoice(correction));
     renderSection(invoice({ ...correction, state: "cancelled" }), vi.fn());

@@ -6,7 +6,6 @@
 import type { Ref } from "react";
 import { Loader2 } from "lucide-react";
 import {
-  repCorrectionCannotCheckSat,
   repCorrectionCopy as copy,
   repCorrectionNeedsAttention,
   repCorrectionText,
@@ -77,12 +76,9 @@ export function RepCorrectionBlock({
   checkButtonRef,
   statusRef,
 }: RepCorrectionBlockProps) {
-  const cannotCheckSat =
-    correction != null && repCorrectionCannotCheckSat(correction);
-  const canAct = canExecute && !cannotCheckSat;
-  const canResend = canAct && correction?.canResend === true;
+  const canResend = canExecute && correction?.canResend === true;
   const canCheck =
-    canAct && (correction?.canCheckSat === true || satCheckAvailable);
+    canExecute && (correction?.canCheckSat === true || satCheckAvailable);
 
   if (!correction && !canCheck) return null;
 
@@ -122,8 +118,7 @@ export function RepCorrectionBlock({
             ) : null}
             {hint ? <p>{hint}</p> : null}
             {correction.blocksNext ? <p>{copy.blocksNext}</p> : null}
-            {!cannotCheckSat &&
-            correction.resendBlockCode === "CANCELLATION_NOT_REFLECTED_YET" &&
+            {correction.resendBlockCode === "CANCELLATION_NOT_REFLECTED_YET" &&
             correction.resendAvailableAt ? (
               <p>{copy.resendFrom(formatDateTime(correction.resendAvailableAt))}</p>
             ) : null}

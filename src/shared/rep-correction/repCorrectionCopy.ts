@@ -23,9 +23,6 @@ export const repCorrectionCopy = {
   rejectedHint: "Habla con tu cliente antes de volver a pedirla.",
   expiredHint:
     "Vuelve a pedirla. Esta vez tu cliente tiene que aceptarla en el SAT.",
-  /** Enviada con un proveedor que no puede preguntar al SAT: nada se actualiza solo. */
-  sentWithoutSatCheck:
-    "Cancelación enviada. Este proveedor no permite consultar al SAT: revisa el estado en el portal del SAT.",
   confirmationRequired:
     "El complemento anterior sigue vigente. Confirma si quieres sustituirlo.",
   /** Etiqueta en listas: el pago no avanza hasta que una persona confirme. */
@@ -51,11 +48,6 @@ export const repCorrectionCopy = {
   },
 } as const;
 
-/** Solicitud enviada que el sistema nunca podrá confirmar con el SAT. */
-export function repCorrectionCannotCheckSat(correction: RepCorrection): boolean {
-  return correction.state === "unconfirmed" && !correction.canCheckSat;
-}
-
 /** El pago está detenido hasta que una persona acepte sustituir el complemento. */
 export function repCorrectionAwaitsConfirmation(
   correction: RepCorrection | null | undefined,
@@ -64,9 +56,6 @@ export function repCorrectionAwaitsConfirmation(
 }
 
 export function repCorrectionText(correction: RepCorrection): string {
-  if (repCorrectionCannotCheckSat(correction)) {
-    return repCorrectionCopy.sentWithoutSatCheck;
-  }
   if (repCorrectionAwaitsConfirmation(correction)) return repCorrectionCopy.confirmationRequired;
   if (correction.substituteUuid == null) {
     if (correction.state === "in_process") {

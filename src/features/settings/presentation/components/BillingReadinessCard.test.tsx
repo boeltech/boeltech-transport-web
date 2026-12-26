@@ -87,7 +87,7 @@ describe("BillingReadinessCard", () => {
     expect(screen.getByText("Conexión")).toBeInTheDocument();
   });
 
-  it("no muestra fila ProFact ni botón Dar de alta", () => {
+  it("no muestra fila de alta ante el timbrador ni botón Dar de alta", () => {
     renderCard({
       finkokEmitter: finkokNotRegistered(),
       canMutateFinkokEmitter: true,

@@ -7,7 +7,7 @@ function buildApiBillingSettings(
   return {
     id: "billing-1",
     tenant_id: "tenant-1",
-    pac_provider: "profact",
+    pac_provider: "finkok",
     pac_username: "",
     pac_password_configured: false,
     certificate_configured: false,

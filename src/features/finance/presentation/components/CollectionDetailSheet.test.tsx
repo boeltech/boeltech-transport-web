@@ -304,26 +304,6 @@ describe("CollectionDetailSheet · corrección del complemento", () => {
     expect(screen.getByText(/Podrás volver a pedirla desde el 28/)).toBeInTheDocument();
   });
 
-  it("si el proveedor no puede consultar al SAT, manda al portal: sin fecha ni botones", () => {
-    showCorrection(
-      {
-        state: "unconfirmed",
-        canCheckSat: false,
-        canResend: true,
-        resendBlockCode: "CANCELLATION_NOT_REFLECTED_YET",
-        resendAvailableAt: "2026-12-28T18:05:00.000Z",
-      },
-      { repSatCheckAvailable: true },
-    );
-    renderSheet();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      /^Cancelación enviada\. Este proveedor no permite consultar al SAT: revisa el estado en el portal del SAT\.$/,
-    );
-    expect(screen.queryByText(/aún no la refleja|Podrás volver a pedirla/)).toBeNull();
-    expect(screen.queryByRole("button", { name: RESEND })).toBeNull();
-    expect(screen.queryByRole("button", { name: CHECK })).toBeNull();
-  });
-
   it("tras plazo vencido, primero hay que volver a pedirla; sin botón no lo dice", () => {
     const hint = "Vuelve a pedirla. Esta vez tu cliente tiene que aceptarla en el SAT.";
     showCorrection({ state: "expired", canResend: true });

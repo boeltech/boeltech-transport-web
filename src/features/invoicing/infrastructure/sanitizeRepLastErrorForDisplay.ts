@@ -3,7 +3,7 @@ const MAX_REP_LAST_ERROR_LEN = 500;
 const REP_LAST_ERROR_GENERIC =
   "No se pudo timbrar el complemento de pago (REP). Reintente más tarde o contacte a soporte.";
 
-/** Heuristic: SOAP / ProFact dumps must never reach the UI verbatim. */
+/** Heuristic: PAC dumps must never reach the UI verbatim. ProFact is retired, but legacy rows may still hold its SOAP. */
 function looksLikePacDump(message: string): boolean {
   return /ProFact|TimbraCFDI|SOAP|<\?xml|Error de validación XSD|CFDI40\d{3}/i.test(
     message,

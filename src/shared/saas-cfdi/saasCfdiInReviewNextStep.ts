@@ -72,7 +72,7 @@ const EMITTER_VALIDATION_CODES = new Set(["cfdi40141"]);
 /** Código PAC numérico de ventana de Fecha (Finkok) — no es dato del receptor. */
 const FECHA_RANGE_PAC_CODES = new Set(["401"]);
 
-/** Mensaje Finkok / ProFact de Fecha fuera de ventana (sin asumir código). */
+/** Mensaje Finkok de Fecha fuera de ventana (sin asumir código). */
 export function isPacFechaOutOfRangeMessage(message: string | null | undefined): boolean {
   const msg = (message ?? "").trim().toLowerCase();
   if (!msg) return false;

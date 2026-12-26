@@ -38,7 +38,7 @@ function buildInvoice(overrides: Partial<Invoice> = {}): Invoice {
     satCancellationStatus: "none",
     satCancellationMessage: null,
     satCancellationUpdatedAt: null,
-    pacProvider: "profact",
+    pacProvider: "finkok",
     xmlContent: "<xml/>",
     hasStampedXml: true,
     qrCode: null,
