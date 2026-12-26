@@ -48,6 +48,11 @@ export function formatDayShort(iso: string): string {
   return `${p.day} ${SHORT_MONTH[p.month]}`;
 }
 
+/** `1 dic 2026` */
+export function formatDayWithYear(iso: string): string {
+  return `${formatDayShort(iso)} ${parts(iso).year}`;
+}
+
 export interface DaysToPayLabel {
   readonly text: string;
   /** Solo lo atrasado usa ámbar (VP-2). */

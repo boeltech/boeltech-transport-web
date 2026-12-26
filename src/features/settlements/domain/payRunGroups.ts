@@ -245,6 +245,46 @@ export function linesToCreate(operator: PayRunOperator): PayRunLine[] {
   );
 }
 
+/** Atrasos sin fecha de arranque: cuántos pagos y cuánto; `null` si alguno no se calculó. */
+export interface PayRunStartDateArrears {
+  readonly count: number;
+  readonly total: number | null;
+}
+
+/**
+ * Atrasos que esperan «Pagos en el sistema desde» (QA-37). Usa el detalle original, antes
+ * de anticipos. Con `startDate`, los que seguirían en el corte: el periodo cuenta completo
+ * si termina ese día o después. Qué es atrasado lo decide el API.
+ */
+export function payRunStartDateArrears(
+  detail: PayRunDetail,
+  startDate?: string,
+): PayRunStartDateArrears {
+  const lines = [...detail.groups.attention, ...detail.groups.ready]
+    .flatMap((operator) => operator.lines)
+    .filter(
+      (line) =>
+        line.needsStartDate === true &&
+        (startDate === undefined || line.periodEnd >= startDate),
+    );
+  return {
+    count: lines.length,
+    total: lines.some((line) => line.estimatedNet === null)
+      ? null
+      : roundCents(lines.reduce((sum, line) => sum + (line.estimatedNet ?? 0), 0)),
+  };
+}
+
+/** Lo que se va a crear incluye un atraso sin fecha: no se envía (QA-37, D2). */
+export function needsStartDateToWrite(operators: readonly PayRunOperator[]): boolean {
+  return operators.flatMap(linesToCreate).some((line) => line.needsStartDate === true);
+}
+
+/** Tiene periodos más antiguos que el tope del corte (QA-38). */
+export function hasOlderPeriods(operator: PayRunOperator): boolean {
+  return operator.warnings.some(({ code }) => code === "too_many_pending_periods");
+}
+
 /** Confirmaciones que se mandan con «Revisar y pagar» / «Enviar a autorizar». */
 export function acknowledgementsFor(
   ready: readonly PayRunOperator[],

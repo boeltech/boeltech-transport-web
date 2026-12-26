@@ -151,6 +151,8 @@ export const payRunCopy = {
       n === 1
         ? "1 pago queda en $0.00 por el anticipo."
         : `${n} pagos quedan en $0.00 por el anticipo.`,
+    olderPeriods: (n: number) =>
+      `${n === 1 ? "1 operador tiene" : `${n} operadores tienen`} periodos más antiguos que no caben en este corte. Aparecen cuando pagues estos.`,
     authorized:
       "Quedan autorizados por ti; en cada uno se anota «autoaprobado, un solo responsable».",
     later:
@@ -171,6 +173,16 @@ export const payRunCopy = {
     text: "Sin día de pago configurado: se usa el último día del periodo.",
     action: "Configurar",
   },
+  /** QA-37: hay atrasos por crear y falta «Pagos en el sistema desde». */
+  startDateNotice: {
+    text: (n: number, amount: string | null) =>
+      `Este corte trae ${n === 1 ? "1 pago atrasado" : `${n} pagos atrasados`}${amount ? ` por ${amount}` : ""}. Antes de ${n === 1 ? "crearlo" : "crearlos"}, indica desde qué fecha pagas en Tlamx, para no pagar dos veces.`,
+    askPermission: "Pide a un administrador o contador que la ponga.",
+    action: "Poner la fecha",
+    disabledReason: "Falta la fecha desde la que pagas en Tlamx.",
+  },
+  /** QA-38: el corte tiene un tope de periodos por operador. */
+  olderPeriods: "hay periodos más antiguos que no caben en este corte",
   register: {
     title: "Registrar pago",
     description: "Anota la referencia y la fecha real de cada forma de pago. Un operador con varias semanas se registra una vez.",
@@ -194,7 +206,22 @@ export const payRunCopy = {
   },
   schedule: {
     title: "Configurar días de pago",
-    description: "Qué día se paga cada ritmo después de que cierra el periodo.",
+    description: "Desde cuándo pagas en Tlamx y qué día se paga cada ritmo.",
+    startDate: "Pagos en el sistema desde",
+    startDateHint:
+      "Los periodos que terminaron antes de esta fecha no aparecen como atrasados. Si ya pagas en Tlamx, pon el primer día del primer periodo que pagaste aquí.",
+    startDateSuggestion: "Si este es tu primer corte en Tlamx:",
+    startDateUse: (date: string) => `Usar ${date}`,
+    startDateEffect: (n: number, amount: string | null) =>
+      n === 0
+        ? "Con esta fecha no entran pagos atrasados a este corte."
+        : `Con esta fecha ${n === 1 ? "entra 1 pago atrasado" : `entran ${n} pagos atrasados`}${amount ? ` por ${amount}` : ""} a este corte.`,
+    startDateAfterPeriod: (period: string) =>
+      `El periodo de este corte (${period}) termina antes de esa fecha: no se paga aquí.`,
+    startDateChanged: "Los pagos ya creados no cambian.",
+    loading: "Cargando los días de pago…",
+    loadFailed: "No pudimos cargar los días de pago.",
+    retry: "Reintentar",
     weekly: "Semanal",
     weeklyHint: "Día de la semana siguiente al cierre",
     biweekly: "Quincenal",

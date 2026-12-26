@@ -81,6 +81,69 @@ describe("payRunMappers (F6)", () => {
     expect(run.actions.singleStep).toEqual({ allowed: false, reason: "counterpart_available" });
   });
 
+  it("QA-37: conserva ausente lo que un API anterior no manda y mapea lo nuevo", () => {
+    const raw = {
+      salary_period: "biweekly",
+      pay_date: "2026-11-30",
+      pay_date_source: "configured",
+      current_period: { period_start: "2026-11-16", period_end: "2026-11-30" },
+      days_to_pay: -5,
+      operators_count: 1,
+      attention_count: 0,
+      estimated_total: 6000,
+      state: "to_review",
+      next_pay_date: "2026-12-15",
+      totals: {},
+      actions: {
+        single_step: { allowed: true, reason: null },
+        submit: { allowed: true, reason: null },
+        approve: { allowed: false, reason: null },
+        disburse: { allowed: false, reason: null },
+      },
+    };
+    const line = {
+      period_start: "2026-11-01",
+      period_end: "2026-11-15",
+      is_arrears: true,
+      settlement_id: null,
+      settlement_number: null,
+      status: null,
+      pay_run_date: null,
+      estimated_net: "6000.00",
+      estimated_gross: "6000.00",
+      suggested_advance_deduction: null,
+      trip_ids: [],
+      warnings: [],
+      effect: "includable",
+      primary_reason: null,
+    };
+    const operator = {
+      employee_id: "e",
+      employee_full_name: "E",
+      employment_type: "employee",
+      salary_type: "biweekly",
+      payment_method: "cash",
+      group: "ready",
+      arrears_periods: 1,
+      estimated_net: 6000,
+      suggested_advance_deduction: 0,
+      warnings: [],
+      primary_reason: null,
+    };
+
+    const before = mapPayRunDetail({ ...raw, groups: { ready: [{ ...operator, lines: [line] }] } });
+    expect(before).not.toHaveProperty("payRunsStartDate");
+    expect(before.groups.ready[0]!.lines[0]).not.toHaveProperty("needsStartDate");
+
+    const after = mapPayRunDetail({
+      ...raw,
+      pay_runs_start_date: null,
+      groups: { ready: [{ ...operator, lines: [{ ...line, needs_start_date: true }] }] },
+    });
+    expect(after.payRunsStartDate).toBeNull();
+    expect(after.groups.ready[0]!.lines[0]!.needsStartDate).toBe(true);
+  });
+
   it("TB5-P3-4: mapea clabe_last4 aditivo (string / null)", () => {
     const withClabe = mapPayRunDetail({
       salary_period: "weekly",

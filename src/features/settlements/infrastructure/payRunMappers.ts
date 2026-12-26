@@ -54,6 +54,8 @@ export interface ApiPayRunLineRaw extends ApiPayRunTemplateRaw {
   warnings: ApiWarningRaw[] | null;
   effect: string;
   primary_reason: string | null;
+  /** Aditivo QA-37. */
+  needs_start_date?: boolean;
 }
 
 export interface ApiPayRunOperatorRaw extends ApiPayRunTemplateRaw {
@@ -102,6 +104,8 @@ export interface ApiPayRunDetailRaw extends ApiPayRunSummaryRaw {
     approve: ApiActionCheckRaw;
     disburse: ApiActionCheckRaw;
   };
+  /** Aditivo QA-37. */
+  pay_runs_start_date?: string | null;
 }
 
 interface ApiWrittenRowRaw {
@@ -190,6 +194,9 @@ export function mapPayRunLine(raw: ApiPayRunLineRaw): PayRunLine {
     warnings: mapCutWarnings(raw.warnings),
     effect: raw.effect as SettlementCutEffect | "created",
     primaryReason: (raw.primary_reason as SettlementCutWarningCode | null) ?? null,
+    ...(raw.needs_start_date !== undefined
+      ? { needsStartDate: raw.needs_start_date === true }
+      : {}),
     ...mapTemplateSnapshot(raw),
   };
 }
@@ -266,6 +273,9 @@ export function mapPayRunDetail(raw: ApiPayRunDetailRaw): PayRunDetail {
       approve: mapCheck(raw.actions?.approve),
       disburse: mapCheck(raw.actions?.disburse),
     },
+    ...(raw.pay_runs_start_date !== undefined
+      ? { payRunsStartDate: raw.pay_runs_start_date }
+      : {}),
   };
 }
 

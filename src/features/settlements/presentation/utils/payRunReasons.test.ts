@@ -185,3 +185,18 @@ describe("payRunReasons (V4 R6)", () => {
     expect(payRunOperatorSublabel(noTariff)).toBe("Sin tarifa · 2 viajes");
   });
 });
+
+describe("payRunReasons · QA-37: periodo anterior a la fecha", () => {
+  it("dice el motivo y no pone «0 quincenas»", () => {
+    const before = operator([], {
+      group: "excluded",
+      salaryType: "biweekly",
+      primaryReason: "before_start_date",
+      warnings: [{ code: "before_start_date", message: "Mensaje del API" }],
+    });
+    expect(payRunReasonSentence(before)).toBe(
+      "Este periodo es anterior a la fecha desde la que pagas en Tlamx",
+    );
+    expect(payRunOperatorSublabel(before)).toBe("");
+  });
+});

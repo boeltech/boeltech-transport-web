@@ -276,8 +276,9 @@ describe("PayRunPage · Configurar días de pago (sheet-from-menu-focus)", () =>
           payRunsStartDate: null,
         },
       },
-      isLoading: false,
-      isError: false,
+      isSuccess: true,
+      isFetching: false,
+      isFetchedAfterMount: true,
     });
 
     renderWithProviders(<PayRunPage />, {
@@ -292,6 +293,7 @@ describe("PayRunPage · Configurar días de pago (sheet-from-menu-focus)", () =>
       expect(screen.getByTestId("pay-run-schedule-sheet")).toBeInTheDocument();
     });
     expect(screen.getByRole("heading", { name: copy.schedule.title })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.schedule.save })).toBeInTheDocument();
   });
 });
 
@@ -304,11 +306,6 @@ describe("PayRunPage · F3 Armar corte", () => {
       isError: false,
       error: null,
       refetch: vi.fn(),
-    });
-    mockSettings.mockReturnValue({
-      data: { paySchedule: null },
-      isLoading: false,
-      isError: false,
     });
     mockOpenAdvances.data = [
       {
@@ -383,11 +380,6 @@ describe("PayRunPage · F3 Armar corte", () => {
       error: null,
       refetch: vi.fn(),
     });
-    mockSettings.mockReturnValue({
-      data: { paySchedule: null },
-      isLoading: false,
-      isError: false,
-    });
     mockOpenAdvances.data = [
       {
         id: "adv-reserved",
@@ -458,11 +450,6 @@ describe("PayRunPage · F3 Armar corte", () => {
       error: null,
       refetch: vi.fn(),
     });
-    mockSettings.mockReturnValue({
-      data: { paySchedule: null },
-      isLoading: false,
-      isError: false,
-    });
 
     renderWithProviders(<PayRunPage />, {
       route: "/finance/operator-payments/runs/weekly?pay_date=2026-12-11",
@@ -513,11 +500,6 @@ describe("PayRunPage · F3 Armar corte", () => {
       isError: false,
       error: null,
       refetch: vi.fn(),
-    });
-    mockSettings.mockReturnValue({
-      data: { paySchedule: null },
-      isLoading: false,
-      isError: false,
     });
 
     renderWithProviders(<PayRunPage />, {

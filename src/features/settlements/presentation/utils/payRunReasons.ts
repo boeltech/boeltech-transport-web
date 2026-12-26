@@ -42,6 +42,7 @@ const REASON_SENTENCES: Partial<Record<PayRunWarningCode, string>> = {
   deductions_exceed_capacity: "El anticipo es mayor que su pago",
   trip_in_active_settlement: "Tiene viajes que ya están en otro pago",
   period_contained: "Este sueldo ya está en otro pago",
+  before_start_date: "Este periodo es anterior a la fecha desde la que pagas en Tlamx",
 };
 
 function apiMessageFor(operator: PayRunOperator, code: PayRunWarningCode): string | null {
@@ -268,6 +269,7 @@ export function payRunOperatorSublabel(operator: PayRunOperator): string {
     return trips > 0 ? `${tariff} · ${tripsLabel(trips)}` : tariff;
   }
 
+  if (operator.lines.length === 0) return "";
   if (operator.lines.length > 1) {
     return `${periods} · ${tripsLabel(trips)}`;
   }

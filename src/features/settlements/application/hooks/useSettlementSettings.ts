@@ -8,12 +8,17 @@ import { settlementsQueryKeys } from "../../domain";
  * Las acciones de dinero no esperan esta query para no-makers — el API es la autoridad.
  * Para makers, los conteos habilitan Autorizar / Registrar pago cuando === 1.
  */
-export function useSettlementSettings(options?: { enabled?: boolean }) {
+export function useSettlementSettings(options?: {
+  enabled?: boolean;
+  /** Quien edita pide datos frescos al abrir: una copia vieja borra lo que otro guardó. */
+  refreshOnOpen?: boolean;
+}) {
   return useQuery({
     queryKey: settlementsQueryKeys.settings(),
     queryFn: () => settlementsApi.getSettings(),
     enabled: options?.enabled ?? true,
     staleTime: 30_000,
     retry: false,
+    ...(options?.refreshOnOpen ? { refetchOnMount: "always" as const } : {}),
   });
 }

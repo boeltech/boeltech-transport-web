@@ -10,6 +10,7 @@ import { pickAdvanceTargetLine } from "../../../domain/payRunAdvances";
 import {
   ackCodesToConfirm,
   blockingReasons,
+  hasOlderPeriods,
   isUncalculated,
   payRunCutTotals,
   pendingAckCodes,
@@ -831,12 +832,13 @@ function GroupHeader({
 }
 
 function OperatorCell({ operator }: { operator: PayRunOperatorView }) {
+  const sublabel = payRunOperatorSublabel(operator);
   return (
     <div className="min-w-0">
       <p className="break-words font-medium">{operator.employeeFullName}</p>
-      <p className="text-xs text-muted-foreground">
-        {payRunOperatorSublabel(operator)}
-      </p>
+      {sublabel ? (
+        <p className="text-xs text-muted-foreground">{sublabel}</p>
+      ) : null}
     </div>
   );
 }
@@ -1028,6 +1030,9 @@ function ReadyOutcome({
     advance.kind === "fits" && advance.leavesZero
       ? copy.advance.leavesZero(advancePeriodLabel(advance))
       : null;
+  const olderPeriods = hasOlderPeriods(operator) ? copy.olderPeriods : null;
+  const joined = (...parts: Array<string | null>) =>
+    parts.filter(Boolean).join(" · ") || undefined;
 
   if (operator.arrearsPeriods > 0) {
     const payments = copy.table.paymentPerPeriod(operator.lines.length, periodName);
@@ -1041,7 +1046,7 @@ function ReadyOutcome({
       <OutcomeNotice
         variant="warning"
         label={formatArrears(salaryPeriod, operator.arrearsPeriods)}
-        detail={leavesZero ? `${detail} · ${leavesZero}` : detail}
+        detail={joined(detail, leavesZero, olderPeriods)}
       />
     );
   }
@@ -1050,17 +1055,21 @@ function ReadyOutcome({
       <OutcomeNotice
         variant="neutral"
         label={copy.advanceDeducted(formatMxCurrency(advance.amount))}
-        detail={leavesZero ?? undefined}
+        detail={joined(leavesZero, olderPeriods)}
       />
     );
   }
+  const status =
+    advance.kind === "loading"
+      ? copy.advance.calculatingNotice
+      : operator.paymentMethod === "cash"
+        ? copy.table.noClabe
+        : olderPeriods
+          ? null
+          : copy.table.noWarnings;
   return (
-    <span className="text-xs text-muted-foreground">
-      {advance.kind === "loading"
-        ? copy.advance.calculatingNotice
-        : operator.paymentMethod === "cash"
-          ? copy.table.noClabe
-          : copy.table.noWarnings}
+    <span className="block text-xs text-muted-foreground first-letter:uppercase">
+      {joined(status, olderPeriods)}
     </span>
   );
 }

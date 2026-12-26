@@ -359,3 +359,23 @@ describe("PayRunCutSummary · TB3R2-P3-4", () => {
     expect(screen.getByText("SPEI $0.00 · efectivo $1,200.00")).toBeInTheDocument();
   });
 });
+
+describe("PayRunCutTable · QA-38: periodos más antiguos que no caben", () => {
+  const OLDER = /hay periodos más antiguos que no caben en este corte/i;
+  const warnings = [{ code: "too_many_pending_periods", message: "3 periodos" }] as const;
+
+  it("lo dice en la fila de «Entran», con y sin atrasos", () => {
+    const current: PayRunOperatorView = { ...felix, employeeId: "e2", arrearsPeriods: 0, warnings };
+    renderTable({ ready: [{ ...felix, warnings }, current] });
+    const [late, onTime] = screen.getAllByTestId("pay-run-ready-row");
+    expect(within(late!).getByText(OLDER)).toHaveTextContent(
+      "3 pagos, uno por semana · hay periodos más antiguos que no caben en este corte",
+    );
+    expect(within(onTime!).getByText(OLDER)).toBeInTheDocument();
+  });
+
+  it("sin ese aviso no aparece", () => {
+    renderTable({ ready: [felix] });
+    expect(screen.queryByText(OLDER)).not.toBeInTheDocument();
+  });
+});

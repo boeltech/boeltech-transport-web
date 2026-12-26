@@ -20,7 +20,14 @@ export type PayRunPaymentMethod = "bank_transfer" | "cash";
 
 export type PayRunState = "empty" | "to_review" | "in_approval" | "to_register" | "paid";
 
-export type PayRunWarningCode = SettlementCutWarningCode | "too_many_pending_periods";
+export type PayRunWarningCode =
+  | SettlementCutWarningCode
+  | "too_many_pending_periods"
+  /** El periodo del corte terminó antes de «Pagos en el sistema desde» (QA-37). */
+  | "before_start_date";
+
+/** 422 de `create` y `review-and-pay`: hay atrasos y falta la fecha (QA-37). */
+export const PAY_RUNS_START_DATE_REQUIRED_CODE = "PAY_RUNS_START_DATE_REQUIRED";
 
 export interface PayRunWarning {
   readonly code: PayRunWarningCode;
@@ -58,6 +65,11 @@ export interface PayRunLine extends PayRunTemplateSnapshot {
   readonly warnings: readonly SettlementCutWarning[];
   readonly effect: SettlementCutEffect | "created";
   readonly primaryReason: SettlementCutWarningCode | null;
+  /**
+   * QA-37 · atrasado sin pago creado y sin «Pagos en el sistema desde»: lo decide el API.
+   * `undefined` = API aún no envía el campo; nunca bloquea.
+   */
+  readonly needsStartDate?: boolean;
 }
 
 export interface PayRunOperator extends PayRunTemplateSnapshot {
@@ -115,6 +127,8 @@ export interface PayRunDetail extends PayRunSummary {
   readonly groups: Readonly<Record<PayRunGroup, readonly PayRunOperator[]>>;
   readonly totals: Readonly<Record<PayRunPaymentMethod, PayRunMethodTotal>>;
   readonly actions: PayRunActions;
+  /** «Pagos en el sistema desde». `null` = sin fecha; `undefined` = API anterior. */
+  readonly payRunsStartDate?: string | null;
 }
 
 export interface PayRunAcknowledgement {

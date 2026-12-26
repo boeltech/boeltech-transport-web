@@ -14,8 +14,10 @@ import {
   blockingReasons,
   buildAcknowledgement,
   buildPayRunView,
+  needsStartDateToWrite,
   operatorsToWrite,
   payRunCutTotals,
+  payRunStartDateArrears,
   payRunStages,
   pendingAckCodes,
 } from "./payRunGroups";
@@ -366,5 +368,44 @@ describe("buildPayRunView · el anticipo mostrado es el que se descuenta (QA-16 
       line({ ...RECENT, effect: "excluded", primaryReason: "nothing_to_pay" }),
     ], 0);
     expect(operatorsToWrite([op])).toEqual([]);
+  });
+});
+
+describe("payRunGroups · QA-37: falta «Pagos en el sistema desde»", () => {
+  const late = line({
+    periodStart: "2026-11-23",
+    periodEnd: "2026-11-29",
+    isArrears: true,
+    needsStartDate: true,
+    estimatedNet: 700,
+  });
+
+  it("cuenta los atrasos de «Revisa» y «Entran», no los excluidos", () => {
+    const run = detail({
+      attention: [operator("a", { group: "attention", lines: [late, line()] })],
+      ready: [operator("b", { lines: [late] })],
+      excluded: [operator("c", { group: "excluded", lines: [late] })],
+    });
+    expect(payRunStartDateArrears(run)).toEqual({ count: 2, total: 1400 });
+  });
+
+  it("con una fecha, el periodo cuenta completo si termina ese día o después", () => {
+    const run = detail({ ready: [operator("b", { lines: [late] })] });
+    expect(payRunStartDateArrears(run, "2026-11-29").count).toBe(1);
+    expect(payRunStartDateArrears(run, "2026-11-30")).toEqual({ count: 0, total: 0 });
+  });
+
+  it("sin monto si alguno no se pudo calcular", () => {
+    const run = detail({
+      ready: [operator("b", { lines: [late, { ...late, estimatedNet: null }] })],
+    });
+    expect(payRunStartDateArrears(run)).toEqual({ count: 2, total: null });
+  });
+
+  it("solo bloquea lo que se va a crear, y nunca con un API anterior", () => {
+    expect(needsStartDateToWrite([operator("b", { lines: [late, line()] })])).toBe(true);
+    expect(needsStartDateToWrite([operator("b", { lines: [{ ...late, settlementId: "s" }] })])).toBe(false);
+    expect(needsStartDateToWrite([operator("b", { lines: [{ ...late, effect: "excluded" }] })])).toBe(false);
+    expect(needsStartDateToWrite([operator("b", { lines: [line({ isArrears: true })] })])).toBe(false);
   });
 });

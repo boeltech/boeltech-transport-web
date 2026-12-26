@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { DetailPageShell } from "@shared/ui/page-shells";
-import { Button } from "@shared/ui/button";
+import { Button, type ButtonProps } from "@shared/ui/button";
 import { EmptyState } from "@shared/ui/feedback-states";
 import { AlertTriangle, CalendarCog, MoreHorizontal } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
@@ -22,7 +22,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@shared/ui/tooltip";
 import { useToast } from "@shared/hooks";
 import { usePermissions } from "@shared/permissions";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { ApiError, getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import {
   usePayRun,
@@ -30,13 +30,16 @@ import {
   usePayRunWrite,
 } from "../../application/hooks/usePayRuns";
 import { useBatchApproveSettlements } from "../../application/hooks/useSettlementBatch";
-import { useSettlementSettings } from "../../application/hooks/useSettlementSettings";
 import {
   SETTLEMENTS_LIST_PATH,
   payRunPath,
   settlementCreatePath,
 } from "../../application/settlementsRoutes";
-import type { PayRunAcknowledgement, PayRunOperator } from "../../domain/payRun";
+import {
+  PAY_RUNS_START_DATE_REQUIRED_CODE,
+  type PayRunAcknowledgement,
+  type PayRunOperator,
+} from "../../domain/payRun";
 import {
   payRunAdvancesToApply,
   type PayRunAdvanceDeduction,
@@ -46,9 +49,12 @@ import {
   acknowledgementsFor,
   buildAcknowledgement,
   buildPayRunView,
+  hasOlderPeriods,
   linesToCreate,
+  needsStartDateToWrite,
   payRunCutTotals,
   payRunStages,
+  payRunStartDateArrears,
   pendingAckCodes,
   type PayRunOperatorView,
 } from "../../domain/payRunGroups";
@@ -61,7 +67,10 @@ import {
 import { PayRunChangeTariff } from "../components/pay-run/PayRunChangeTariff";
 import { PayRunOperatorSheet } from "../components/pay-run/PayRunOperatorSheet";
 import { PayRunRegisterSheet } from "../components/pay-run/PayRunRegisterSheet";
-import { PayRunScheduleSheet } from "../components/pay-run/PayRunScheduleSheet";
+import {
+  PayRunScheduleSheet,
+  type PayRunScheduleSaved,
+} from "../components/pay-run/PayRunScheduleSheet";
 import { AdvancePeriodDeductionSheet } from "../components/AdvancePeriodDeductionSheet";
 import { payRunCopy } from "../copy/payRunCopy";
 import {
@@ -96,13 +105,14 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
   const runQuery = usePayRun(salaryPeriod, payDate, { refreshOnOpen: true });
-  const settingsQuery = useSettlementSettings();
   const write = usePayRunWrite();
   const approve = useBatchApproveSettlements();
   const [registerOpen, setRegisterOpen] = useState(false);
   const [registerKey, setRegisterKey] = useState(0);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleKey, setScheduleKey] = useState(0);
+  /** Tras guardar los ajustes no se envía hasta ver el corte recalculado (QA-37). */
+  const [awaitsRecalculation, setAwaitsRecalculation] = useState(false);
   const [cutFilter, setCutFilter] = useState<PayRunCutFilter>("all");
   const [reviewAndPayOpen, setReviewAndPayOpen] = useState(false);
   const [reviewAndPayError, setReviewAndPayError] = useState<string | null>(null);
@@ -118,6 +128,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   const idempotencyKey = useRef<string>(crypto.randomUUID());
 
   const run = runQuery.data;
+  const refetchRun = runQuery.refetch;
   const hasSuggestedAdvances = run
     ? [...run.groups.attention, ...run.groups.ready].some(
         (operator) => operator.suggestedAdvanceDeduction > 0,
@@ -139,14 +150,27 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   );
   /** Con anticipos de por medio no se envía mientras algo se carga o se actualiza. */
   const sendBlocked =
-    hasSuggestedAdvances &&
-    (runQuery.isFetching ||
-      advancesQuery.isFetching ||
-      advancesSource.status === "loading");
+    (awaitsRecalculation && runQuery.isFetching) ||
+    (hasSuggestedAdvances &&
+      (runQuery.isFetching ||
+        advancesQuery.isFetching ||
+        advancesSource.status === "loading"));
   // La capacidad del anticipo viene de la corrida: se piden juntas.
   const refreshCut = () => {
     void runQuery.refetch();
     if (hasSuggestedAdvances) void advancesQuery.refetch();
+  };
+  const openSchedule = () => {
+    setScheduleKey((key) => key + 1);
+    setScheduleOpen(true);
+  };
+  const handleScheduleSaved = ({ payDayChanged }: PayRunScheduleSaved) => {
+    setAwaitsRecalculation(true);
+    idempotencyKey.current = crypto.randomUUID();
+    // Lo confirmado era de los periodos vistos: no cubre los que reaparezcan (QA-44).
+    setAcknowledged(new Map());
+    // Con otro día de pago, la fecha de la URL ya no es un corte válido.
+    if (payDayChanged && payDate) navigate(payRunPath(salaryPeriod), { replace: true });
   };
 
   const openOperator = useMemo<PayRunOperatorView | null>(() => {
@@ -199,6 +223,9 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       ) / 100,
     [paymentsToCreate],
   );
+  const startDateMissing = needsStartDateToWrite(toWriteOperators);
+  const startDateArrears = run ? payRunStartDateArrears(run) : null;
+  const olderPeriodsCount = toWriteOperators.filter(hasOlderPeriods).length;
   const toWriteAdvances = useMemo(
     () => payRunCutTotals(toWriteOperators),
     [toWriteOperators],
@@ -222,7 +249,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     submitForApproval: boolean,
     keepErrorInDialog = false,
   ) => {
-    if (!run || !view || !stages || toWrite.length === 0 || sendBlocked) return false;
+    if (!run || !view || !stages || toWrite.length === 0 || sendBlocked || startDateMissing) return false;
     try {
       const result = await write.mutateAsync({
         mode,
@@ -259,6 +286,10 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       return true;
     } catch (error) {
       const description = getErrorMessage(error);
+      if (error instanceof ApiError && error.code === PAY_RUNS_START_DATE_REQUIRED_CODE) {
+        setAwaitsRecalculation(true);
+        void refetchRun();
+      }
       if (keepErrorInDialog) {
         setReviewAndPayError(description);
       } else {
@@ -274,7 +305,9 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     acknowledged,
     run,
     salaryPeriod,
+    refetchRun,
     sendBlocked,
+    startDateMissing,
     stages,
     toWrite,
     toast,
@@ -364,15 +397,18 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       : null;
   const primaryButton =
     primary && primary.kind !== "none" && primaryLabel ? (
-      <PrimaryButton
+      <ActionButton
         label={busy ? copy.primary.working : primaryLabel}
         disabled={
           !primary.enabled ||
           busy ||
-          (sendBlocked &&
+          ((sendBlocked || startDateMissing) &&
             (primary.kind === "submit" || primary.kind === "review_and_pay"))
         }
-        disabledReason={primary.disabledReason}
+        disabledReason={
+          primary.disabledReason ??
+          (startDateMissing ? copy.startDateNotice.disabledReason : null)
+        }
         onClick={runPrimary}
       />
     ) : null;
@@ -395,15 +431,16 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           actions: (
             <div className="flex flex-wrap justify-end gap-2">
               {canCreate && toWrite.length > 0 ? (
-                <Button
-                  type="button"
+                <ActionButton
                   variant="outline"
                   size="sm"
-                  disabled={busy || sendBlocked}
+                  label={copy.primary.saveDrafts}
+                  disabled={busy || sendBlocked || startDateMissing}
+                  disabledReason={
+                    startDateMissing ? copy.startDateNotice.disabledReason : null
+                  }
                   onClick={() => void saveDrafts()}
-                >
-                  {copy.primary.saveDrafts}
-                </Button>
+                />
               ) : null}
               {primaryButton}
               {canConfigure ? (
@@ -418,10 +455,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
                     <DropdownMenuItem
                       onSelect={() => {
                         // Diferir apertura tras cerrar el menú (sheet-from-menu-focus).
-                        window.setTimeout(() => {
-                          setScheduleKey((key) => key + 1);
-                          setScheduleOpen(true);
-                        }, 0);
+                        window.setTimeout(openSchedule, 0);
                       }}
                     >
                       <CalendarCog aria-hidden className="mr-2 h-4 w-4" />
@@ -445,7 +479,27 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       >
         {run && view ? (
           <div className="space-y-4">
-            {run.payDateSource !== "configured" ? (
+            {startDateArrears && startDateArrears.count > 0 ? (
+              <Alert variant="warning" data-testid="pay-run-start-date-notice">
+                <AlertTriangle aria-hidden />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <AlertDescription>
+                    {copy.startDateNotice.text(
+                      startDateArrears.count,
+                      startDateArrears.total === null
+                        ? null
+                        : formatMxCurrency(startDateArrears.total),
+                    )}
+                    {canConfigure ? null : ` ${copy.startDateNotice.askPermission}`}
+                  </AlertDescription>
+                  {canConfigure ? (
+                    <Button variant="outline" size="sm" onClick={openSchedule}>
+                      {copy.startDateNotice.action}
+                    </Button>
+                  ) : null}
+                </div>
+              </Alert>
+            ) : run.payDateSource !== "configured" ? (
               <div
                 className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
                 data-testid="pay-run-schedule-notice"
@@ -456,10 +510,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
                     variant="link"
                     size="sm"
                     className="h-auto p-0"
-                    onClick={() => {
-                      setScheduleKey((key) => key + 1);
-                      setScheduleOpen(true);
-                    }}
+                    onClick={openSchedule}
                   >
                     {copy.scheduleNotice.action}
                   </Button>
@@ -567,6 +618,9 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
                   )}
                 </li>
               ) : null}
+              {olderPeriodsCount > 0 ? (
+                <li>{copy.reviewAndPayDialog.olderPeriods(olderPeriodsCount)}</li>
+              ) : null}
               <li>{copy.reviewAndPayDialog.authorized}</li>
               <li>{copy.reviewAndPayDialog.later}</li>
             </ul>
@@ -588,17 +642,23 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
               >
                 {copy.reviewAndPayDialog.cancel}
               </Button>
-              <Button
-                type="button"
+              <ActionButton
+                label={
+                  write.isPending
+                    ? copy.primary.working
+                    : copy.reviewAndPayDialog.confirm
+                }
                 disabled={
-                  write.isPending || sendBlocked || toWrite.length === 0
+                  write.isPending ||
+                  sendBlocked ||
+                  startDateMissing ||
+                  toWrite.length === 0
+                }
+                disabledReason={
+                  startDateMissing ? copy.startDateNotice.disabledReason : null
                 }
                 onClick={() => void confirmReviewAndPay()}
-              >
-                {write.isPending
-                  ? copy.primary.working
-                  : copy.reviewAndPayDialog.confirm}
-              </Button>
+              />
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -622,7 +682,8 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           key={`schedule-${scheduleKey}`}
           open={scheduleOpen}
           onOpenChange={setScheduleOpen}
-          schedule={settingsQuery.data?.paySchedule ?? null}
+          run={run ?? null}
+          onSaved={handleScheduleSaved}
         />
       ) : null}
 
@@ -714,19 +775,21 @@ function primaryText(
   }
 }
 
-function PrimaryButton({
+function ActionButton({
   label,
   disabled,
   disabledReason,
   onClick,
-}: {
+  variant,
+  size,
+}: Pick<ButtonProps, "variant" | "size"> & {
   label: string;
   disabled: boolean;
   disabledReason: string | null;
   onClick: () => void;
 }) {
   const button = (
-    <Button onClick={onClick} disabled={disabled}>
+    <Button type="button" variant={variant} size={size} onClick={onClick} disabled={disabled}>
       {label}
     </Button>
   );
