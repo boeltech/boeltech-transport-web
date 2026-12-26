@@ -243,6 +243,7 @@ export interface ApiPlatformAccountDetail extends ApiPlatformAccountListItem {
       saas_invoice_id: string;
       kind?: string;
       reason: PlatformAccountCfdiAttentionReason;
+      hold_reason?: string | null;
       last_error_kind: string | null;
       last_error_code: string | null;
     }>;

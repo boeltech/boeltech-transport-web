@@ -432,6 +432,7 @@ function cfdiAttentionLine(item: PlatformAccountCfdiAttentionItem): string {
         : item.reason === "credit_note_retry"
           ? "retrying"
           : item.reason,
+    holdReason: item.holdReason,
     error: { kind: item.lastErrorKind, code: item.lastErrorCode },
   });
 }
@@ -450,6 +451,8 @@ function CfdiAttentionBanner({
   if (waitingReceiver <= 0 && inReview <= 0) return null;
 
   if (waitingReceiver > 0) {
+    // Retenido: completar el receptor no basta para que se timbre.
+    const held = items.some((i) => i.reason === "waiting_receiver" && i.holdReason);
     const title =
       waitingReceiver === 1
         ? "Faltan datos fiscales: 1 comprobante esperando"
@@ -458,8 +461,9 @@ function CfdiAttentionBanner({
       <OpsAlert tone="warn" title={title} data-testid="ops-cfdi-banner-waiting-receiver">
         <span className="flex flex-wrap items-start gap-2">
           <span className="flex-1">
-            Se timbran solos en cuanto completes el receptor. El administrador también puede
-            hacerlo en Tlamx › Tu plan.
+            {held
+              ? "El administrador también puede completarlos en Tlamx › Tu plan."
+              : "Se timbran solos en cuanto completes el receptor. El administrador también puede hacerlo en Tlamx › Tu plan."}
             {inReview > 0
               ? ` Además hay ${inReview} en revisión: se atienden en Cobranza.`
               : ""}

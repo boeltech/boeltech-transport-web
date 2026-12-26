@@ -9,7 +9,7 @@ import {
   saasCfdiInReviewNextStep,
   type SaasCfdiReviewKind,
 } from "./saasCfdiInReviewNextStep";
-import type { SaasCfdiDocumentKind } from "./types";
+import type { SaasCfdiDocumentKind, SaasCfdiHoldReason } from "./types";
 
 const DOC: Record<
   SaasCfdiDocumentKind,
@@ -95,6 +95,23 @@ export function saasCfdiReviewText(
   }
 }
 
+const HOLD_TEXT: Record<SaasCfdiHoldReason, string> = {
+  account_not_enabled:
+    "La facturación de esta cuenta no está activada. El comprobante queda en espera y sale solo cuando se active.",
+  before_account_start:
+    "Este cobro es anterior al inicio de facturación de la cuenta. El comprobante queda en espera y no sale solo.",
+};
+
+/** Comprobante retenido (hoja de la factura); `null` si no lo está. */
+export function saasCfdiHoldText(reason: SaasCfdiHoldReason | null | undefined): string | null {
+  return reason ? HOLD_TEXT[reason] : null;
+}
+
+const HOLD_REASON: Record<SaasCfdiHoldReason, string> = {
+  account_not_enabled: "la facturación de la cuenta no está activada",
+  before_account_start: "el cobro es anterior al inicio de facturación de la cuenta",
+};
+
 /** Motivo corto, para una sola línea. */
 function reviewReason(error: SaasCfdiReviewError): string {
   const code = (error.code ?? "").trim().toUpperCase();
@@ -143,12 +160,22 @@ export function saasCfdiAttentionText(input: {
     | "retrying"
     | "charge_pending"
     | "cancel_waiting";
+  /** Retenido: manda sobre lo que promete que sale solo, no sobre lo que hay que corregir. */
+  holdReason?: SaasCfdiHoldReason | null;
   error?: SaasCfdiReviewError;
 }): string {
   const doc = DOC[parseSaasCfdiDocumentKind(input.documentKind)];
   const the = doc.the.charAt(0).toUpperCase() + doc.the.slice(1);
   const head = input.chargeFolio ? `${the} de ${input.chargeFolio}` : doc.a;
   if (input.reason === "waiting_receiver") return `${head} espera datos fiscales`;
+  if (
+    input.holdReason &&
+    (input.reason === "pending" ||
+      input.reason === "retrying" ||
+      input.reason === "charge_pending")
+  ) {
+    return `${head} está en espera · ${HOLD_REASON[input.holdReason]}`;
+  }
   if (input.reason === "pending") return `${head} está por emitirse`;
   if (input.reason === "retrying") return `${head} aún no se timbra · se reintenta en automático`;
   if (input.reason === "charge_pending") return `${head} espera a que termine un cobro con tarjeta`;

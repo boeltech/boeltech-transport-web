@@ -340,3 +340,71 @@ describe("saasCfdiStatusCopy FS8", () => {
     ).toBeNull();
   });
 });
+
+describe("cuenta fuera de la lista de emisión", () => {
+  const T1 = "facturación sin activar para esta cuenta";
+  const T2 = "en espera: facturación sin activar para esta cuenta";
+  const T3 = "en espera: el cobro es anterior al inicio de facturación de la cuenta";
+  const raw = {
+    status_view: "no_invoice",
+    series: null,
+    folio: null,
+    uuid: null,
+    payment_method_sat: null,
+    note: null,
+  };
+  const rawTenant = {
+    status_view: "no_invoice",
+    series: null,
+    folio: null,
+    has_pdf: false,
+    has_xml: false,
+    rep_count: 0,
+    credit_note: false,
+  };
+
+  it("T1: la consola dice por qué no hay factura; «Tu plan» nunca", () => {
+    const console_ = mapSaasCfdiArAddon({ ...raw, no_invoice_reason: "account_not_enabled" });
+    expect(saasCfdiColumnCell(console_)).toEqual({ label: "Sin factura", note: T1, tone: "muted" });
+    const tenant = mapSaasCfdiTenantAddon({
+      ...rawTenant,
+      no_invoice_reason: "account_not_enabled",
+    });
+    expect(saasCfdiColumnCell(tenant, "tenant")).toEqual({
+      label: "Sin factura",
+      note: "",
+      tone: "muted",
+    });
+  });
+
+  it.each([
+    ["emitting", "account_not_enabled", T2, "Emitiendo"],
+    ["emitting", "before_account_start", T3, "Emitiendo"],
+    ["waiting_receiver", "account_not_enabled", T2, "Esperando datos"],
+    ["waiting_receiver", "before_account_start", T3, "Esperando datos"],
+  ])("T2 y T3: %s + %s", (status_view, hold_reason, note, label) => {
+    const addon = mapSaasCfdiArAddon({ ...raw, status_view, hold_reason });
+    expect(saasCfdiColumnCell(addon)).toEqual({ label, note, tone: "warn" });
+  });
+
+  it("retenida: «Tu plan» se lee «En proceso», aunque llegara el campo", () => {
+    const wire = { ...rawTenant, status_view: "emitting", hold_reason: "account_not_enabled" };
+    const tenant = mapSaasCfdiTenantAddon(wire);
+    expect(tenant).not.toHaveProperty("holdReason");
+    expect(saasCfdiColumnCell(tenant, "tenant").note).toBe("En proceso");
+    expect(
+      saasCfdiStatusNote(
+        base({ statusView: "emitting", holdReason: "account_not_enabled" }),
+        "tenant",
+      ),
+    ).toBe("En proceso");
+  });
+
+  it.each([undefined, null, "valor_nuevo"])("api anterior o valor desconocido (%s): como hoy", (value) => {
+    const none = mapSaasCfdiArAddon({ ...raw, no_invoice_reason: value });
+    expect(saasCfdiStatusNote(none!)).toBe("");
+    const queued = mapSaasCfdiArAddon({ ...raw, status_view: "emitting", hold_reason: value });
+    expect(queued?.holdReason).toBeNull();
+    expect(saasCfdiStatusNote(queued!)).toBe("en cola de timbrado");
+  });
+});

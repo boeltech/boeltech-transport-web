@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapPlatformToday } from "./platformTodayApi";
+import { mapPlatformToday, mapPlatformTodayItem } from "./platformTodayApi";
 
 describe("platformTodayApi mapper (consola Hoy F1)", () => {
   it("mapea snake_case → camelCase, incluidos los facts", () => {
@@ -57,5 +57,26 @@ describe("platformTodayApi mapper (consola Hoy F1)", () => {
     });
     expect(t.upcoming[0]).toMatchObject({ kind: "renewals", count: 3, tenantId: null });
     expect(t.byProduct[0]).toEqual({ productCode: "tlamx", accounts: 2, mrrCents: 100, atRisk: 0 });
+  });
+});
+
+describe("mapPlatformTodayItem · hold_reason", () => {
+  const map = (facts: Record<string, unknown>) =>
+    mapPlatformTodayItem({
+      account: { id: "a1", name: "Ruta 57" },
+      tenant_id: "t1",
+      product_code: "tlamx",
+      product_codes: ["tlamx"],
+      amount_cents: null,
+      facts,
+      action: "open_collections",
+    }).facts;
+
+  it("mapea los dos motivos; ausente, null o desconocido no aparece", () => {
+    expect(map({ hold_reason: "account_not_enabled" }).holdReason).toBe("account_not_enabled");
+    expect(map({ hold_reason: "before_account_start" }).holdReason).toBe("before_account_start");
+    for (const facts of [{}, { hold_reason: null }, { hold_reason: "otro" }]) {
+      expect(map(facts)).not.toHaveProperty("holdReason");
+    }
   });
 });

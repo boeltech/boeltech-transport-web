@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   cancelPending: false,
   role: "platform_owner",
   retryOptions: null as MutationOptions | null,
+  requeueOptions: null as MutationOptions | null,
   cancelOptions: null as MutationOptions | null,
 }));
 
@@ -57,7 +58,10 @@ vi.mock("../../application/hooks/usePlatformSaasCfdi", () => ({
     mocks.cancelOptions = options;
     return { mutate: mocks.cancelMutate, isPending: mocks.cancelPending };
   },
-  useRequeuePlatformSaasCfdiAfterOps: () => ({ mutate: mocks.requeueMutate, isPending: false }),
+  useRequeuePlatformSaasCfdiAfterOps: (options: MutationOptions) => {
+    mocks.requeueOptions = options;
+    return { mutate: mocks.requeueMutate, isPending: false };
+  },
   useResendPlatformSaasCfdi: () => ({ mutate: mocks.resendMutate, isPending: false }),
   useRequestPlatformFiscalReceiver: () => ({ mutate: vi.fn(), isPending: false }),
   useClosePlatformSaasCfdiExternally: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -816,6 +820,87 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
       expect(screen.queryByText(/cuando se timbre la factura que la sustituye/)).toBeNull();
     },
   );
+
+  const T4 =
+    "La facturación de esta cuenta no está activada. El comprobante queda en espera y sale solo cuando se active.";
+  const T5 =
+    "Este cobro es anterior al inicio de facturación de la cuenta. El comprobante queda en espera y no sale solo.";
+
+  it.each([
+    ["account_not_enabled", T4, "pending", "emitting"],
+    ["account_not_enabled", T4, "blocked_receiver", "waiting_receiver"],
+    ["before_account_start", T5, "pending", "emitting"],
+    ["before_account_start", T5, "blocked_receiver", "waiting_receiver"],
+  ])("factura retenida (%s): %s · %s", (holdReason, text, status, statusView) => {
+    show([doc({ status, statusView, holdReason })]);
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/En cola de timbrado|Se timbra sola/)).toBeNull();
+  });
+
+  it("complemento y nota retenidos: su texto, no «Se reintenta solo»", () => {
+    const held = { statusView: "emitting", holdReason: "account_not_enabled" };
+    show([
+      stampedI,
+      doc({ id: "pago", kind: "P", status: "pending", ...held }),
+      doc({ id: "nota", kind: "E", status: "retry_wait", ...held }),
+      doc({ id: "libre", kind: "P", status: "retry_wait", statusView: "emitting" }),
+    ]);
+    expect(screen.getByTestId("ops-saas-cfdi-related-pago")).toHaveTextContent(T4);
+    const nota = screen.getByTestId("ops-saas-cfdi-related-nota");
+    expect(nota).toHaveTextContent(T4);
+    expect(nota).not.toHaveTextContent("Se reintenta solo");
+    expect(screen.getByTestId("ops-saas-cfdi-related-libre")).toHaveTextContent(
+      "El último intento falló. Se reintenta solo.",
+    );
+  });
+
+  it("en revisión manda el error, aunque llegara un motivo de espera", () => {
+    show([
+      doc({
+        statusView: "in_review",
+        holdReason: "account_not_enabled",
+        lastError: { kind: "unknown", code: "SAAS_CFDI_STAMP_UNCONFIRMED", message: "x" },
+      }),
+    ]);
+    expect(screen.queryByText(T4)).toBeNull();
+    expect(screen.getByText(/El PAC no confirmó/)).toBeInTheDocument();
+  });
+
+  it("api anterior, sin hold_reason: «En cola de timbrado.»", () => {
+    show([doc({ status: "pending", statusView: "emitting" })]);
+    expect(screen.getByText("En cola de timbrado.")).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      "account_not_enabled",
+      "La facturación de esta cuenta no está activada, así que el comprobante no se puede timbrar. Pide que se active y vuelve a intentarlo.",
+    ],
+    [
+      "before_account_start",
+      "Este cobro es anterior al inicio de facturación de la cuenta, así que el comprobante no se puede timbrar.",
+    ],
+  ])("422 al reintentar o reencolar (%s): el mensaje del api tal cual", (hold_reason, message) => {
+    show([doc({})]);
+    const error = ApiError.fromAxiosError({
+      response: {
+        status: 422,
+        data: { error: message, code: "SAAS_CFDI_ACCOUNT_NOT_ENABLED", details: { hold_reason } },
+      },
+    } as never);
+    mocks.retryOptions!.onError(error);
+    expect(mocks.toast).toHaveBeenLastCalledWith({
+      title: "No se pudo reintentar",
+      description: message,
+      variant: "error",
+    });
+    mocks.requeueOptions!.onError(error);
+    expect(mocks.toast).toHaveBeenLastCalledWith({
+      title: "No se pudo reencolar",
+      description: message,
+      variant: "error",
+    });
+  });
 
   it("cobro sin resultado: dice que espera a Stripe, sin acción ni error de timbrado", () => {
     show([

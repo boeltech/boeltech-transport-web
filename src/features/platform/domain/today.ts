@@ -4,6 +4,8 @@
  * 2A sin reintentos, 3A uso solo en porcentaje.
  */
 
+import type { SaasCfdiHoldReason } from "@shared/saas-cfdi";
+
 export type PlatformTodayQueueId =
   | "overdue"
   | "auto_charge_failed"
@@ -59,6 +61,7 @@ export interface PlatformTodayItemFacts {
   cfdiKind?: string;
   cfdiStatus?: string;
   reason?: string;
+  holdReason?: SaasCfdiHoldReason;
   lastErrorKind?: string | null;
   lastErrorCode?: string | null;
 }

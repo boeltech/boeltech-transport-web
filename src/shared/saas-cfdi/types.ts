@@ -31,12 +31,20 @@ export const SAAS_CFDI_STATUS_VIEWS: readonly SaasCfdiStatusView[] = [
 ] as const;
 
 /** Motivo de `no_invoice` (TEC sin-factura). `null` si la vista no es `no_invoice`. */
-export type SaasCfdiNoInvoiceReason = "before_start_at" | "not_billable";
+export type SaasCfdiNoInvoiceReason =
+  | "before_start_at"
+  | "not_billable"
+  /** Solo consola: la cuenta no está en la lista de emisión. */
+  | "account_not_enabled";
 
 export const SAAS_CFDI_NO_INVOICE_REASONS: readonly SaasCfdiNoInvoiceReason[] = [
   "before_start_at",
   "not_billable",
+  "account_not_enabled",
 ] as const;
+
+/** Por qué un comprobante sin timbrar queda en espera (`hold_reason`, solo consola). */
+export type SaasCfdiHoldReason = "account_not_enabled" | "before_account_start";
 
 /** Kind de comprobante SaaS en `documents[]` (I ingreso · P pago · E egreso). */
 export type SaasCfdiDocumentKind = "I" | "P" | "E";
@@ -79,6 +87,8 @@ export interface SaasCfdiArAddon {
   note: { code: string; since: string } | null;
   /** Ausente en API vieja: el copy trata el corte como no aplicable. */
   noInvoiceReason?: SaasCfdiNoInvoiceReason | null;
+  /** Comprobante retenido. Ausente en API vieja: se ve como en cola. */
+  holdReason?: SaasCfdiHoldReason | null;
   /** Salió a crédito y el cobro completo es anterior. Solo informa; ausente en API vieja. */
   paidBeforeInvoice?: boolean;
   /** Comprobantes timbrados del cargo (I/P/E). Ausente/[] si API vieja. */
@@ -123,6 +133,7 @@ export interface ApiSaasCfdiArAddon {
   payment_method_sat: string | null;
   note: { code: string; since: string } | null;
   no_invoice_reason?: string | null;
+  hold_reason?: string | null;
   paid_before_invoice?: boolean;
   documents?: ApiSaasCfdiDocument[] | null;
 }
@@ -158,6 +169,10 @@ export function parseSaasCfdiNoInvoiceReason(
     return raw as SaasCfdiNoInvoiceReason;
   }
   return null;
+}
+
+export function parseSaasCfdiHoldReason(raw: unknown): SaasCfdiHoldReason | null {
+  return raw === "account_not_enabled" || raw === "before_account_start" ? raw : null;
 }
 
 function parseSaasCfdiDocumentKind(raw: string | null | undefined): SaasCfdiDocumentKind | null {
@@ -206,6 +221,7 @@ export function mapSaasCfdiArAddon(raw: ApiSaasCfdiArAddon | null | undefined): 
     paymentMethodSat: raw.payment_method_sat ?? null,
     note: raw.note ?? null,
     noInvoiceReason: parseSaasCfdiNoInvoiceReason(raw.no_invoice_reason),
+    holdReason: parseSaasCfdiHoldReason(raw.hold_reason),
     paidBeforeInvoice: raw.paid_before_invoice === true,
     documents: mapSaasCfdiDocuments(raw.documents),
   };

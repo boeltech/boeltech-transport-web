@@ -404,6 +404,29 @@ describe("cfdi_attention", () => {
     expect(todayActionHref(charge)).toContain("view=cfdi_attention");
   });
 
+  it("nota retenida: dice que la cuenta no está activada, no que está por emitirse", () => {
+    const facts = {
+      invoiceFolios: ["TLXC-1"],
+      cfdiId: "e-1",
+      cfdiKind: "E",
+      cfdiStatus: "pending",
+      reason: "credit_note_retry",
+    };
+    expect(
+      todayItemReason(
+        "cfdi_attention",
+        attention({ ...facts, holdReason: "account_not_enabled" }),
+        (c) => c,
+      ),
+    ).toBe(
+      "La nota de crédito de TLXC-1 está en espera · la facturación de la cuenta no está activada",
+    );
+    // Api anterior: sin el campo, como hoy.
+    expect(todayItemReason("cfdi_attention", attention(facts), (c) => c)).toBe(
+      "La nota de crédito de TLXC-1 aún no se timbra · se reintenta en automático",
+    );
+  });
+
   it("factura sin datos fiscales: no menciona un plazo del SAT", () => {
     const blocked = attention({
       invoiceFolios: ["C-1"],

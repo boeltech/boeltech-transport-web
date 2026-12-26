@@ -376,6 +376,7 @@ export function todayItemReason(
                 : f.reason === "charge_pending"
                   ? "charge_pending"
                   : "pending",
+        holdReason: f.holdReason,
         error: { kind: f.lastErrorKind, code: f.lastErrorCode },
       });
       return text;

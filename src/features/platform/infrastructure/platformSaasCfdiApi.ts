@@ -2,7 +2,7 @@
  * APIs CFDI cobros SaaS (plataforma) — F3 contratos · F4 web.
  */
 import { apiClient, type ApiSingleResponse } from "@shared/api";
-import { parseSaasCfdiStatusView } from "@shared/saas-cfdi";
+import { parseSaasCfdiHoldReason, parseSaasCfdiStatusView } from "@shared/saas-cfdi";
 import type {
   PlatformAccountCfdiAttentionReason,
   PlatformAccountCfdiSummary,
@@ -72,6 +72,7 @@ export function mapAccountCfdiSummary(raw: {
     saas_invoice_id: string;
     kind?: string;
     reason: PlatformAccountCfdiAttentionReason;
+    hold_reason?: string | null;
     last_error_kind: string | null;
     last_error_code: string | null;
   }>;
@@ -91,6 +92,7 @@ export function mapAccountCfdiSummary(raw: {
       tenantId: it.tenant_id,
       saasInvoiceId: it.saas_invoice_id,
       reason: it.reason,
+      holdReason: parseSaasCfdiHoldReason(it.hold_reason),
       lastErrorKind: it.last_error_kind,
       lastErrorCode: it.last_error_code,
     })),
@@ -168,6 +170,7 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
     statusView: parseSaasCfdiStatusView(
       typeof raw.status_view === "string" ? raw.status_view : undefined,
     ),
+    holdReason: parseSaasCfdiHoldReason(raw.hold_reason),
     series: (raw.series as string | null) ?? null,
     folio: typeof raw.folio === "number" ? raw.folio : null,
     uuid: (raw.uuid as string | null) ?? null,

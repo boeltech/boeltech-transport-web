@@ -5,6 +5,7 @@ export type {
   SaasCfdiArAddon,
   SaasCfdiDocument,
   SaasCfdiDocumentKind,
+  SaasCfdiHoldReason,
   SaasCfdiNoInvoiceReason,
   SaasCfdiStatusView,
   SaasCfdiTenantAddon,
@@ -16,6 +17,7 @@ export {
   mapSaasCfdiDocument,
   mapSaasCfdiDocuments,
   mapSaasCfdiTenantAddon,
+  parseSaasCfdiHoldReason,
   parseSaasCfdiNoInvoiceReason,
   parseSaasCfdiStatusView,
 } from "./types";
@@ -44,6 +46,7 @@ export {
 export {
   parseSaasCfdiDocumentKind,
   saasCfdiAttentionText,
+  saasCfdiHoldText,
   saasCfdiReviewText,
 } from "./saasCfdiReviewCopy";
 export {

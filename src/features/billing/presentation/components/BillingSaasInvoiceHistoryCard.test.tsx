@@ -259,6 +259,30 @@ describe("BillingSaasInvoiceHistoryCard", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("cuenta sin activar: «Sin factura» sin el motivo interno", () => {
+    render(
+      <BillingSaasInvoiceHistoryCard
+        invoices={[
+          {
+            ...PAID,
+            cfdi: {
+              statusView: "no_invoice",
+              series: null,
+              folio: null,
+              hasPdf: false,
+              hasXml: false,
+              repCount: 0,
+              creditNote: false,
+              noInvoiceReason: "account_not_enabled",
+            },
+          },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText("Sin factura").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/activar|activada|en espera/i)).toBeNull();
+  });
+
   it("facturado por fuera: «Facturado» con su aviso, sin folio ni descargas", () => {
     render(
       <BillingSaasInvoiceHistoryCard

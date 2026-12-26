@@ -175,6 +175,33 @@ describe("platformSaasCfdiApi · cancelación", () => {
     expect(mapAccountCfdiSummary(summary).chargePending).toBe(0);
   });
 
+  it("hold_reason en el detalle y en la ficha: ausente o desconocido es null", async () => {
+    const values = ["account_not_enabled", "before_account_start", "otro", null, undefined];
+    const expected = ["account_not_enabled", "before_account_start", null, null, null];
+    get.mockResolvedValue({
+      data: { cfdis: values.map((hold_reason, i) => ({ id: String(i), hold_reason })) },
+    });
+    const { cfdis } = await platformSaasCfdiApi.getInvoiceCfdis("t-1", "inv-1");
+    expect(cfdis.map((c) => c.holdReason)).toEqual(expected);
+
+    const summary = mapAccountCfdiSummary({
+      stamped_year: 0,
+      waiting_receiver: 0,
+      in_review: 0,
+      items: values.map((hold_reason, i) => ({
+        cfdi_id: String(i),
+        charge_folio: "C-1",
+        tenant_id: "t",
+        saas_invoice_id: "i",
+        reason: "rep_pending" as const,
+        hold_reason,
+        last_error_kind: null,
+        last_error_code: null,
+      })),
+    });
+    expect(summary.items.map((i) => i.holdReason)).toEqual(expected);
+  });
+
   it("la ficha conserva el tipo de comprobante", () => {
     const item = {
       cfdi_id: "e",

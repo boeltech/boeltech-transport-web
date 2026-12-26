@@ -2,7 +2,12 @@
  * Copy llano FS8 para status_view (consola + «Tu plan»).
  * Pedido 2026-12-01-saas-cfdi-cobros · F4 · SDD §6.1.
  */
-import type { SaasCfdiArAddon, SaasCfdiStatusView, SaasCfdiTenantAddon } from "./types";
+import type {
+  SaasCfdiArAddon,
+  SaasCfdiHoldReason,
+  SaasCfdiStatusView,
+  SaasCfdiTenantAddon,
+} from "./types";
 
 const TZ = "America/Mexico_City";
 
@@ -130,6 +135,13 @@ function noteMissingLabel(code: string): string {
   return code.replace(/_/g, " ");
 }
 
+/** Sublínea de un comprobante retenido (solo consola). */
+const HOLD_NOTE: Record<SaasCfdiHoldReason, string> = {
+  account_not_enabled: "en espera: facturación sin activar para esta cuenta",
+  before_account_start:
+    "en espera: el cobro es anterior al inicio de facturación de la cuenta",
+};
+
 function capitalizeNote(text: string): string {
   if (!text) return text;
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -143,7 +155,13 @@ export function saasCfdiStatusNote(
   addon:
     | Pick<
         SaasCfdiArAddon,
-        "statusView" | "series" | "folio" | "note" | "noInvoiceReason" | "externalUuid"
+        | "statusView"
+        | "series"
+        | "folio"
+        | "note"
+        | "noInvoiceReason"
+        | "holdReason"
+        | "externalUuid"
       >
     | SaasCfdiTenantAddon,
   audience: SaasCfdiCopyAudience = "console",
@@ -151,9 +169,11 @@ export function saasCfdiStatusNote(
   const seriesFolio = formatSaasCfdiSeriesFolio(addon.series, addon.folio);
   const note = "note" in addon ? addon.note : null;
   const since = note?.since ? formatShortDay(note.since) : "";
+  const hold = audience === "console" && "holdReason" in addon ? addon.holdReason : null;
 
   switch (addon.statusView) {
     case "waiting_receiver": {
+      if (hold) return HOLD_NOTE[hold];
       const what = note?.code ? noteMissingLabel(note.code) : "faltan datos fiscales";
       const tenantWhat = audience === "tenant" ? capitalizeNote(what) : what;
       return since ? `${tenantWhat} · desde ${since}` : tenantWhat;
@@ -172,6 +192,7 @@ export function saasCfdiStatusNote(
     }
     case "emitting":
       if (audience === "tenant") return "En proceso";
+      if (hold) return HOLD_NOTE[hold];
       return note?.code === "CHARGE_RESULT_PENDING"
         ? "espera a que termine un cobro con tarjeta"
         : "en cola de timbrado";
@@ -228,6 +249,10 @@ export function saasCfdiStatusNote(
       if (audience === "tenant") return "Tu factura se emitió por separado";
       return ("externalUuid" in addon && addon.externalUuid) || "";
     case "no_invoice": {
+      // Motivo interno: el cliente nunca lo ve, aunque llegara en su respuesta.
+      if (addon.noInvoiceReason === "account_not_enabled") {
+        return audience === "tenant" ? "" : "facturación sin activar para esta cuenta";
+      }
       // Corte válido y cobro anterior: lo dice el API en `no_invoice_reason`.
       // Sin corte, flag off o campo ausente: sublínea vacía.
       if (addon.noInvoiceReason !== "before_start_at") return "";

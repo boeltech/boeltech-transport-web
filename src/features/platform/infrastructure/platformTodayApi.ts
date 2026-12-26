@@ -1,4 +1,5 @@
 import { apiClient, type ApiSingleResponse } from "@shared/api";
+import { parseSaasCfdiHoldReason } from "@shared/saas-cfdi";
 import type {
   PlatformToday,
   PlatformTodayAction,
@@ -98,6 +99,8 @@ export function mapPlatformTodayItem(raw: ApiPlatformTodayItem): PlatformTodayIt
   if (str(f.cfdi_kind)) facts.cfdiKind = str(f.cfdi_kind);
   if (str(f.cfdi_status)) facts.cfdiStatus = str(f.cfdi_status);
   if (str(f.reason)) facts.reason = str(f.reason);
+  const holdReason = parseSaasCfdiHoldReason(f.hold_reason);
+  if (holdReason) facts.holdReason = holdReason;
   if (strOrNull(f.last_error_kind) !== undefined) facts.lastErrorKind = strOrNull(f.last_error_kind);
   if (strOrNull(f.last_error_code) !== undefined) facts.lastErrorCode = strOrNull(f.last_error_code);
   return {

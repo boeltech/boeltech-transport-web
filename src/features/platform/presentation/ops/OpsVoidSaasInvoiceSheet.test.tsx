@@ -216,6 +216,53 @@ describe("OpsVoidSaasInvoiceSheet F11", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
+  it("cuenta sin activar al sustituir: mensaje del api y nada dice que se anuló", async () => {
+    const message =
+      "La facturación de esta cuenta no está activada, así que no se puede emitir la factura que sustituye a la actual. No se anuló el cobro. Pide que se active y vuelve a intentarlo.";
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const onVoided = vi.fn();
+    mutateAsync.mockRejectedValue(
+      ApiError.fromAxiosError({
+        response: {
+          status: 422,
+          data: {
+            error: message,
+            code: "SAAS_CFDI_ACCOUNT_NOT_ENABLED",
+            details: { hold_reason: "account_not_enabled" },
+          },
+        },
+      } as never),
+    );
+    render(
+      <div className="platform-ops">
+        <OpsVoidSaasInvoiceSheet
+          invoice={invoice}
+          cfdiStatusView="invoiced_credit"
+          open
+          onOpenChange={onOpenChange}
+          onVoided={onVoided}
+        />
+      </div>,
+    );
+
+    await user.click(screen.getByTestId("ops-void-reason-code"));
+    await user.click(await screen.findByRole("option", { name: /^Error en el monto/ }));
+    await user.click(screen.getByTestId("ops-void-confirm"));
+    await user.click(screen.getByRole("button", { name: /Anular/ }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith({
+      title: "No se pudo anular el cobro",
+      description: message,
+      variant: "error",
+    });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onVoided).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^(Cobro anulado|El cobro se anuló)$/)).toBeNull();
+  });
+
   it.each([
     [502, "SAAS_CFDI_CANCEL_FAILED"],
     [422, "PLATFORM_EMITTER_INCOMPLETE"],

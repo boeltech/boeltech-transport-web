@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { saasCfdiAttentionText, saasCfdiReviewText } from "./saasCfdiReviewCopy";
+import { saasCfdiAttentionText, saasCfdiHoldText, saasCfdiReviewText } from "./saasCfdiReviewCopy";
 
 const SUPPORT =
   "Falta un dato del cobro que no se corrige desde aquí. Pide a soporte técnico que lo revise.";
@@ -164,5 +164,50 @@ describe("saasCfdiAttentionText", () => {
         error: { kind: "unknown", code: "CANCEL_PENDING_NOTICE" },
       }),
     ).toBe("La factura de C-1 sigue vigente · la cancelación sigue sin respuesta final del SAT");
+  });
+});
+
+describe("comprobante retenido", () => {
+  it.each([
+    ["I", "La factura"],
+    ["P", "El complemento de pago"],
+    ["E", "La nota de crédito"],
+  ])("T6: %s en espera, sin prometer que sale solo", (documentKind, the) => {
+    for (const reason of ["pending", "retrying", "charge_pending"] as const) {
+      expect(
+        saasCfdiAttentionText({
+          documentKind,
+          chargeFolio: "TLXC-1",
+          reason,
+          holdReason: "account_not_enabled",
+        }),
+      ).toBe(`${the} de TLXC-1 está en espera · la facturación de la cuenta no está activada`);
+    }
+  });
+
+  it("retenido por fecha: no culpa a la activación", () => {
+    expect(
+      saasCfdiAttentionText({
+        chargeFolio: "TLXC-1",
+        reason: "charge_pending",
+        holdReason: "before_account_start",
+      }),
+    ).toBe(
+      "La factura de TLXC-1 está en espera · el cobro es anterior al inicio de facturación de la cuenta",
+    );
+  });
+
+  it("lo que hay que corregir y las cancelaciones conservan su texto", () => {
+    const held = { chargeFolio: "C-1", holdReason: "account_not_enabled" as const };
+    expect(saasCfdiAttentionText({ ...held, reason: "waiting_receiver" })).toBe(
+      "La factura de C-1 espera datos fiscales",
+    );
+    expect(saasCfdiAttentionText({ ...held, reason: "in_review" })).toMatch(/está en revisión/);
+    expect(saasCfdiAttentionText({ ...held, reason: "cancel_waiting" })).toMatch(/sigue vigente/);
+  });
+
+  it("sin motivo no hay texto de espera", () => {
+    expect(saasCfdiHoldText(null)).toBeNull();
+    expect(saasCfdiHoldText(undefined)).toBeNull();
   });
 });

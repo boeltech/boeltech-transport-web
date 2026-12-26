@@ -11,6 +11,7 @@ import {
   formatSaasCfdiSeriesFolio,
   isSaasCfdiEmitterSetupError,
   saasCfdiDocumentLabel,
+  saasCfdiHoldText,
   saasCfdiInReviewNextStep,
   saasCfdiReviewText,
   parseSaasCfdiDocumentKind,
@@ -249,6 +250,8 @@ function relatedReason(doc: PlatformSaasCfdiDetail): string | null {
   if (reviewStep(doc)) {
     return saasCfdiReviewText(parseSaasCfdiDocumentKind(doc.kind), doc.lastError, doc.reviewKind);
   }
+  const held = saasCfdiHoldText(doc.holdReason);
+  if (held) return held;
   if (doc.status === "blocked_receiver") return "Faltan datos fiscales del cliente.";
   if (doc.status === "retry_wait") return "El último intento falló. Se reintenta solo.";
   return null;
@@ -451,6 +454,8 @@ export function OpsSaasCfdiSheet({
   const tone = primary ? saasCfdiStatusTone(primary.statusView) : "muted";
   const inReviewStep = primary ? reviewStep(primary) : null;
   const isCancelReview = inReviewStep === "retry_cancel";
+  // En revisión manda el error de la factura.
+  const heldText = inReviewStep ? null : saasCfdiHoldText(primary?.holdReason);
   const cancelReview = cancelReviewCopy(primary?.lastError?.code);
   const primaryAction = canMutate && primary ? sendActionFor(inReviewStep, primary.kind) : null;
   const canFixReceiver = canMutate && Boolean(accountId);
@@ -573,7 +578,8 @@ export function OpsSaasCfdiSheet({
                       {saasCfdiStatusLabel(primary.statusView)}
                     </p>
                     <p className="m-0 ops-type-caption ops-text-muted">
-                      {primary.statusView === "credit_open"
+                      {heldText ??
+                        (primary.statusView === "credit_open"
                         ? "Al registrarse el pago sale el complemento de pago."
                         : primary.statusView === "waiting_receiver"
                           ? "Se timbra sola en cuanto se completen los datos fiscales de la cuenta."
@@ -594,7 +600,7 @@ export function OpsSaasCfdiSheet({
                                       formatCollectionsDate(primary.externalInvoice.closedAt),
                                       primary.externalInvoice.uuid,
                                     )
-                                  : (unsentCancelText(primary) ?? "Comprobante del cobro SaaS.")}
+                                  : (unsentCancelText(primary) ?? "Comprobante del cobro SaaS."))}
                     </p>
                   </div>
                 </div>

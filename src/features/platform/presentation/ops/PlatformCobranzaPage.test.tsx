@@ -871,6 +871,30 @@ describe("Cobranza · cobro sin resultado y «Pagada antes de facturar»", () =>
     expect(within(closed!).getByText("3F2504E0-4F89-41D3-9A0C-0305E82C3301")).toBeInTheDocument();
   });
 
+  it("cuenta sin activar: sin factura, retenida y retenida por fecha; con api anterior, como hoy", () => {
+    const none = { ...cfdi, statusView: "no_invoice" as const, series: null, folio: null, uuid: null };
+    const queued = { ...none, statusView: "emitting" as const };
+    const rows = showRows([
+      row({ id: "a", cfdi: { ...none, noInvoiceReason: "account_not_enabled" } }),
+      row({ id: "b", cfdi: { ...queued, holdReason: "account_not_enabled" } }),
+      row({ id: "c", cfdi: { ...queued, holdReason: "before_account_start" } }),
+      row({ id: "d", cfdi: none }),
+      row({ id: "e", cfdi: queued }),
+    ]);
+    expect(within(rows[0]!).getByRole("button", { name: "Sin factura" })).toBeInTheDocument();
+    expect(within(rows[0]!).getByText("facturación sin activar para esta cuenta")).toBeInTheDocument();
+    expect(
+      within(rows[1]!).getByText("en espera: facturación sin activar para esta cuenta"),
+    ).toBeInTheDocument();
+    expect(
+      within(rows[2]!).getByText(
+        "en espera: el cobro es anterior al inicio de facturación de la cuenta",
+      ),
+    ).toBeInTheDocument();
+    expect(within(rows[3]!).queryByText(/activar|en espera/)).toBeNull();
+    expect(within(rows[4]!).getByText("en cola de timbrado")).toBeInTheDocument();
+  });
+
   it("la factura que espera a Stripe no dice «en cola de timbrado»", () => {
     const [waiting] = showRows([
       row({

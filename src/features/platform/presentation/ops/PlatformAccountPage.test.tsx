@@ -453,4 +453,44 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
     );
     expect(screen.getByText(/3 timbradas este año · 1 en espera de un cobro/)).toBeInTheDocument();
   });
+
+  it("retenidos: la línea lo dice y el aviso no promete que se timbran solos", async () => {
+    authState.role = "platform_owner";
+    const base = {
+      tenantId: "t-1",
+      saasInvoiceId: "inv-h",
+      holdReason: "account_not_enabled" as const,
+      lastErrorKind: null,
+      lastErrorCode: null,
+    };
+    vi.mocked(platformAccountsApi.getAccount).mockResolvedValue({
+      ...DETAIL,
+      cfdiSummary: {
+        stampedYear: 3,
+        waitingReceiver: 1,
+        inReview: 0,
+        repPending: 1,
+        creditNoteRetry: 0,
+        chargePending: 0,
+        cancelWaiting: 0,
+        items: [
+          { ...base, cfdiId: "p", kind: "P", chargeFolio: "TLXC-1", reason: "rep_pending" },
+          { ...base, cfdiId: "i", kind: "I", chargeFolio: "TLXC-2", reason: "waiting_receiver" },
+        ],
+      },
+    });
+    renderPage();
+    const actions = await screen.findByTestId("ops-account-required-actions");
+    expect(
+      within(actions).getByText(
+        "El complemento de pago de TLXC-1 está en espera · la facturación de la cuenta no está activada",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(actions).getByText("La factura de TLXC-2 espera datos fiscales"),
+    ).toBeInTheDocument();
+    const banner = screen.getByTestId("ops-cfdi-banner-waiting-receiver");
+    expect(banner).toHaveTextContent("El administrador también puede completarlos en Tlamx › Tu plan.");
+    expect(banner).not.toHaveTextContent("Se timbran solos");
+  });
 });

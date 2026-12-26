@@ -1,7 +1,7 @@
 /**
  * CFDI de cobros SaaS — dominio cliente (F4 · SDD §7.1).
  */
-import type { SaasCfdiReviewKind, SaasCfdiStatusView } from "@shared/saas-cfdi";
+import type { SaasCfdiHoldReason, SaasCfdiReviewKind, SaasCfdiStatusView } from "@shared/saas-cfdi";
 
 export interface PlatformFiscalReceiver {
   legalName: string | null;
@@ -57,6 +57,8 @@ export interface PlatformAccountCfdiAttentionItem {
   tenantId: string;
   saasInvoiceId: string;
   reason: PlatformAccountCfdiAttentionReason;
+  /** Ausente con un API anterior. */
+  holdReason?: SaasCfdiHoldReason | null;
   lastErrorKind: string | null;
   lastErrorCode: string | null;
 }
@@ -117,6 +119,8 @@ export interface PlatformSaasCfdiDetail {
   kind: string;
   status: string;
   statusView: SaasCfdiStatusView;
+  /** Sin timbrar y en espera; `null` o ausente si no, o con un API anterior. */
+  holdReason?: SaasCfdiHoldReason | null;
   series: string | null;
   folio: number | null;
   uuid: string | null;
