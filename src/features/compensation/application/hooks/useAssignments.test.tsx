@@ -12,7 +12,6 @@ import {
 } from "./useAssignments";
 
 const SETTLEMENTS_PREVIEW_KEY = ["settlements", "preview"] as const;
-const SETTLEMENTS_CUT_PREVIEW_KEY = ["settlements", "cut-preview"] as const;
 const SETTLEMENTS_WORKBENCH_KEY = ["settlements", "workbench"] as const;
 const SETTLEMENTS_OPERATORS_KEY = ["settlements", "operators"] as const;
 
@@ -57,11 +56,10 @@ describe("useBatchCreateTemplateAssignments — invalidación (api#63 C15)", () 
   function seed(queryClient: QueryClient) {
     queryClient.setQueryData(previewKey, emptyPreview);
     queryClient.setQueryData(templatesKey, { data: [] });
-    queryClient.setQueryData(SETTLEMENTS_CUT_PREVIEW_KEY, { data: [] });
     queryClient.setQueryData(SETTLEMENTS_OPERATORS_KEY, { data: [] });
   }
 
-  it("batch create invalida asignaciones, plantillas, cut-preview y Operadores", async () => {
+  it("batch create invalida asignaciones, plantillas y Operadores", async () => {
     mockApi.batchCreateAssignments.mockResolvedValue({ createdCount: 1, skippedCount: 0 });
     const { queryClient, wrapper } = createWrapper();
     seed(queryClient);
@@ -79,7 +77,6 @@ describe("useBatchCreateTemplateAssignments — invalidación (api#63 C15)", () 
 
     expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(templatesKey)?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(SETTLEMENTS_CUT_PREVIEW_KEY)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(SETTLEMENTS_OPERATORS_KEY)?.isInvalidated).toBe(true);
   });
 });
@@ -89,14 +86,12 @@ describe("useUpsertFixedAllowanceOverride — Comp→Set (H-U07-Q02)", () => {
     vi.clearAllMocks();
   });
 
-  it("upsert invalida preview, cut-preview, workbench y Operadores", async () => {
+  it("upsert invalida preview, workbench y Operadores", async () => {
     mockApi.upsertFixedAllowanceOverride.mockResolvedValue({ id: "ovr-1" });
     const { queryClient, wrapper } = createWrapper();
     queryClient.setQueryData(SETTLEMENTS_PREVIEW_KEY, { data: [] });
-    queryClient.setQueryData(SETTLEMENTS_CUT_PREVIEW_KEY, { data: [] });
     queryClient.setQueryData(SETTLEMENTS_WORKBENCH_KEY, { data: [] });
     queryClient.setQueryData(SETTLEMENTS_OPERATORS_KEY, { data: [] });
-    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
     const { result } = renderHook(() => useUpsertFixedAllowanceOverride(), {
       wrapper,
     });
@@ -114,23 +109,12 @@ describe("useUpsertFixedAllowanceOverride — Comp→Set (H-U07-Q02)", () => {
     expect(queryClient.getQueryState(SETTLEMENTS_PREVIEW_KEY)?.isInvalidated).toBe(
       true,
     );
-    expect(
-      queryClient.getQueryState(SETTLEMENTS_CUT_PREVIEW_KEY)?.isInvalidated,
-    ).toBe(true);
     expect(queryClient.getQueryState(SETTLEMENTS_WORKBENCH_KEY)?.isInvalidated).toBe(
       true,
     );
     expect(queryClient.getQueryState(SETTLEMENTS_OPERATORS_KEY)?.isInvalidated).toBe(
       true,
     );
-    expect(
-      invalidateSpy.mock.calls.some(
-        ([filters]) =>
-          Array.isArray(filters?.queryKey) &&
-          filters.queryKey[0] === "settlements" &&
-          filters.queryKey[1] === "cut-preview",
-      ),
-    ).toBe(true);
   });
 });
 

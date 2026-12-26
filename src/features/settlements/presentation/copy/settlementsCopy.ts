@@ -32,7 +32,7 @@ export const settlementsCopy = {
      */
     createCutDisabledReason:
       "El Gerente no arma pagos ni anticipos: así siempre puede autorizar. Pídeselo a un contador o administrador.",
-    /** TB3-P3-3: sin corrida no caemos al wizard `/cuts/new`. */
+    /** TB3-P3-3: sin corrida no se puede armar el corte. */
     createCutNoPayRunReason:
       "No hay un día de pago configurado para armar el corte. Configura el ritmo en Más › días de pago.",
     /** P5 — entry outline en Workbench Pagos → create 1:1 existente. */
@@ -2153,130 +2153,6 @@ export const settlementsCopy = {
     weekPrefix: (weekNum: number) => `Sem ${weekNum}`,
     prevAriaLabel: "Período anterior",
     nextAriaLabel: "Período siguiente",
-  },
-  /**
-   * F6 — Wizard Armar corte (Operate-Pagos-Corte.dc.html).
-   * Copy ≠ nómina; exceso deducciones bloquea (no neto $0).
-   */
-  cutWizard: {
-    title: "Armar corte",
-    subtitle:
-      "Calculamos el pago de todos los operadores del ritmo elegido. Revisa solo los que tienen aviso.",
-    backLabel: "Volver a pagos",
-    stepsAriaLabel: "Pasos para armar el corte",
-    steps: [
-      { id: "period", title: "Periodo", description: "Ritmo y fechas" },
-      { id: "review", title: "Revisar", description: "Avisos y montos" },
-      { id: "send", title: "Enviar", description: "Resultado" },
-    ],
-    statusDraft: "Sin enviar",
-    period: {
-      rhythmLabel: "Ritmo del corte",
-      rhythmHelp:
-        "Solo entran operadores con tarifa pagable de este ritmo. Los de otro ritmo quedan fuera.",
-      weekly: "Semanal",
-      biweekly: "Quincenal",
-      monthly: "Mensual",
-      includeContractors: "Incluir contratistas",
-      /** D-CW-1 — hint bajo el checkbox del Periodo (opt-in = batch del corte). */
-      includeContractorsHint:
-        "Por defecto no entran al corte. Márcalo solo si también les armamos pago en este ritmo.",
-      eligibleCount: (count: number) =>
-        count === 1
-          ? "1 operador en este periodo"
-          : `${count} operadores en este periodo`,
-      eligibleHint: (includable: number, blocking: number, excluded: number) =>
-        `${includable} listos · ${blocking} con bloqueo · ${excluded} fuera`,
-      /** PM-08 + D-CW-4 — glosario Fuera / Bloqueados en el resumen del Periodo. */
-      outsideHint:
-        "Fuera = ritmo/tarifa distinto; no entran al enviar. Bloqueados entran a Revisar; hay que corregirlos o no se envían.",
-      loadingPreview: "Calculando operadores…",
-      previewError: "No se pudo calcular el corte. Revisa el periodo e intenta de nuevo.",
-      emptyEligible:
-        "Nadie entra en este periodo con el ritmo elegido. Cambia fechas o ritmo, o asigna tarifas en Operadores.",
-    },
-    review: {
-      chipsAriaLabel: "Filtro de operadores del corte",
-      chipAll: "Todos",
-      chipWithWarning: "Con aviso",
-      chipReady: "Listos",
-      searchPlaceholder: "Buscar operador",
-      groupWithWarning: (count: number) => `Con aviso · ${count}`,
-      groupReady: (count: number) => `Listos · ${count}`,
-      expandReady: (count: number) =>
-        count === 1 ? "Ver el 1 restante" : `Ver los ${count} restantes`,
-      collapseReady: "Ocultar listos",
-      columns: {
-        operator: "Operador",
-        warning: "Aviso",
-        amount: "A pagar",
-        action: "",
-      },
-      outsideOfCut: "Fuera del corte",
-      blockedAmount: "Bloqueado",
-      noWarning: "—",
-      tripsSubtitle: (count: number) =>
-        count === 1 ? "1 viaje" : `${count} viajes`,
-      actions: {
-        assignTariff: "Asignar tarifa",
-        viewOperator: "Ver ficha",
-        viewPayment: "Ver pago",
-        review: "Revisar",
-        changeAmount: "Cambiar monto",
-        viewTrip: "Ver viaje",
-        viewHistory: "Ver en historial",
-        splitAdvance: "Repartir",
-        definePayee: "Definir a quién",
-        confirmZeroKm: "Confirmar",
-        view: "Ver",
-      },
-      inspectorTitle: "Resumen del corte",
-      inspectorIncluded: (included: number, total: number) =>
-        `${included} de ${total} operadores incluidos`,
-      inspectorCompensation: "Compensación",
-      inspectorReimbursements: "Reembolsos",
-      inspectorAdvances: "Anticipos y descuentos",
-      inspectorNet: "A pagar",
-      inspectorNetHint: "Suma estimada de filas enviables (sin bloqueadas ni fuera)",
-      outsideTitle: (count: number) => `Fuera de este corte · ${count}`,
-      outsideEmpty: "Nadie queda fuera con el ritmo y periodo actuales.",
-      sendAlertTitle: "Qué pasa al enviar",
-      sendAlertBody: (count: number) =>
-        count === 1
-          ? "Se crea un pago por operador. Según tus reglas de autorización, va a «En autorización». Nada se paga todavía."
-          : `Se crea un pago por operador. Según tus reglas de autorización, los ${count} van a «En autorización». Nada se paga todavía.`,
-      includableNote:
-        "Los avisos marcados como «Incluido» no bloquean el envío. Las filas bloqueadas no entran en el envío.",
-      saveDrafts: "Guardar como borradores",
-      sendN: (count: number) =>
-        count === 1
-          ? "Enviar 1 pago a autorización"
-          : `Enviar ${count} pagos a autorización`,
-      sendDisabledEmpty: "No hay filas enviables: corrige bloqueos o cambia el periodo.",
-      sending: "Enviando…",
-    },
-    send: {
-      successTitle: (count: number) =>
-        count === 1 ? "1 pago creado" : `${count} pagos creados`,
-      didNotEnterTitle: (count: number) =>
-        count === 1 ? "No entraron · 1" : `No entraron · ${count}`,
-      /** @deprecated usar didNotEnterTitle (C30) */
-      omittedTitle: (count: number) =>
-        count === 1 ? "No entraron · 1" : `No entraron · ${count}`,
-      omittedReason: "Motivo",
-      replayNote: "Reenvío idempotente: se devolvió el mismo resultado del corte anterior.",
-      goToApproval: "Ir a En autorización",
-      goToPayable: "Ir a Pagos",
-      emptyCreated: "No se creó ningún pago en este envío.",
-      columns: {
-        folio: "Folio",
-        amount: "Neto",
-        status: "Estado",
-      },
-    },
-    toastErrorTitle: "No se pudo armar el corte",
-    toastDraftSuccessTitle: "Borradores guardados",
-    toastSendSuccessTitle: "Corte enviado",
   },
 } as const;
 

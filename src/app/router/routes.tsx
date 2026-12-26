@@ -410,11 +410,6 @@ const OperatorPaymentsOperatorsPage = lazyWithRetry(() =>
 const SettlementCreatePage = lazyWithRetry(() =>
   import("@features/settlements").then((m) => ({ default: m.SettlementCreateEntryPage })),
 );
-const SettlementCutWizardPage = lazyWithRetry(() =>
-  import("@features/settlements").then((m) => ({
-    default: m.SettlementCutWizardPage,
-  })),
-);
 const PayRunPage = lazyWithRetry(
   () => import("@features/settlements/presentation/pages/PayRunPage"),
 );
@@ -1276,10 +1271,6 @@ export const router = createBrowserRouter([
                 element: <PermissionRoute module="settlements" action="create" />,
                 children: [
                   {
-                    path: "/finance/operator-payments/cuts/new",
-                    element: withSuspense(SettlementCutWizardPage),
-                  },
-                  {
                     path: "/finance/operator-payments/new",
                     element: withSuspense(SettlementCreatePage),
                   },
@@ -1319,6 +1310,11 @@ export const router = createBrowserRouter([
                   {
                     path: "/finance/operator-payments/:id",
                     element: withSuspense(SettlementDetailPage),
+                  },
+                  // Asistente de corte retirado (QA-42) → Pagos
+                  {
+                    path: "/finance/operator-payments/cuts/new",
+                    element: withSuspense(FinanceSettlementsLegacyRedirect),
                   },
                   // Legacy /finance/settlements/* → canónico (sin 404)
                   {

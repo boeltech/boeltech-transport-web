@@ -954,7 +954,7 @@ export function SettlementsListPage() {
     );
   };
 
-  /** TB3-P3-3: solo corridas; sin fallback a `/cuts/new`. */
+  /** TB3-P3-3: el corte solo se arma desde una corrida. */
   const armCutPayRun = resolveArmCutPayRun();
   const armCut = () => {
     if (!armCutPayRun) {
@@ -983,7 +983,7 @@ export function SettlementsListPage() {
                 icon: <Plus className="mr-2 h-4 w-4" />,
                 dataHelpAnchor: "stl-liquidar-periodo",
                 // F5 R1: Gerente ve CTA + motivo; Contador/Admin arman.
-                // TB3-P3-3: sin corrida no hay Armar corte (no wizard).
+                // TB3-P3-3: sin corrida no hay Armar corte.
                 disabled: !canCreate || !armCutPayRun,
                 disabledTitle: !canCreate
                   ? hubCopy.createCutDisabledReason

@@ -491,7 +491,7 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     );
   });
 
-  it("TB3-P3-3: sin corrida deshabilita Armar corte (no cae a /cuts/new)", () => {
+  it("TB3-P3-3: sin corrida deshabilita Armar corte", () => {
     payRuns.data = [];
     workbenchCounts.summary = {
       pending: 1,

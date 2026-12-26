@@ -1,5 +1,3 @@
-import type { PreviewSettlementCutPayload } from "./settlementCut";
-
 /**
  * Query keys de liquidaciones — contrato de invalidación (approvals fan-out + trips).
  * Params tipados de forma estructural para no acoplar domain → infrastructure/presentation.
@@ -31,10 +29,6 @@ export const settlementsQueryKeys = {
     [...settlementsQueryKeys.all, "preview", params] as const,
   reimbursementPreview: (employeeId: string) =>
     [...settlementsQueryKeys.all, "preview", "reimbursement_only", employeeId] as const,
-
-  // Cut preview (F6)
-  cutPreview: (params: PreviewSettlementCutPayload) =>
-    [...settlementsQueryKeys.all, "cut-preview", params] as const,
 
   workbench: () => [...settlementsQueryKeys.all, "workbench"] as const,
   workbenchList: (params: unknown) =>

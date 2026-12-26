@@ -71,7 +71,7 @@ export function OperatorPaymentsHubLayout() {
   const onRegistry = isOperatorPaymentsRegistryPath(pathname);
   const approvalConcept = APPROVAL_CONCEPT_BY_TAB[activeTab];
   // F5 R1: Hub legacy no soporta disabled+motivo → ocultar (Workbench sí lo muestra).
-  // TB3-P3-3: hub legacy ya no enlaza `/cuts/new`; manda al workbench.
+  // TB3-P3-3: el hub legacy manda al workbench.
   const porPagarCreate =
     activeTab === "por-pagar" && !onRegistry && canCreate
       ? {

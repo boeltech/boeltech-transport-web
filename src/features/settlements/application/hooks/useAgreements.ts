@@ -44,12 +44,9 @@ function invalidateAgreementQueries(
       queryKey: settlementsQueryKeys.agreementsList(employeeId),
     });
   }
-  // Comp→Set: preview, cut-preview, workbench y Operadores
+  // Comp→Set: preview, workbench y Operadores
   queryClient.invalidateQueries({
     queryKey: [...settlementsQueryKeys.all, "preview"],
-  });
-  queryClient.invalidateQueries({
-    queryKey: [...settlementsQueryKeys.all, "cut-preview"],
   });
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_WORKBENCH_KEY });
   queryClient.invalidateQueries({

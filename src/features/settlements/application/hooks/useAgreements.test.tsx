@@ -9,7 +9,6 @@ import {
 } from "./useAgreements";
 
 const SETTLEMENTS_PREVIEW_KEY = ["settlements", "preview"] as const;
-const SETTLEMENTS_CUT_PREVIEW_KEY = ["settlements", "cut-preview"] as const;
 const SETTLEMENTS_WORKBENCH_KEY = ["settlements", "workbench"] as const;
 const SETTLEMENTS_OPERATORS_KEY = ["settlements", "operators"] as const;
 
@@ -37,7 +36,6 @@ function createWrapper() {
 
 function seedSettlementsCaches(queryClient: QueryClient) {
   queryClient.setQueryData(SETTLEMENTS_PREVIEW_KEY, { data: [] });
-  queryClient.setQueryData(SETTLEMENTS_CUT_PREVIEW_KEY, { data: [] });
   queryClient.setQueryData(SETTLEMENTS_WORKBENCH_KEY, { data: [] });
   queryClient.setQueryData(SETTLEMENTS_OPERATORS_KEY, { data: [] });
   queryClient.setQueryData(settlementsQueryKeys.agreements(), { data: [] });
@@ -48,7 +46,7 @@ describe("useCreate/UpdateCompensationAgreement — Comp→Set invalidación (H-
     vi.clearAllMocks();
   });
 
-  it("crear invalida Operadores, preview, cut-preview y workbench", async () => {
+  it("crear invalida Operadores, preview y workbench", async () => {
     mockCreateAgreement.mockResolvedValue({ id: "agr-1" });
     const { queryClient, wrapper } = createWrapper();
     seedSettlementsCaches(queryClient);
@@ -72,9 +70,6 @@ describe("useCreate/UpdateCompensationAgreement — Comp→Set invalidación (H-
     expect(queryClient.getQueryState(SETTLEMENTS_PREVIEW_KEY)?.isInvalidated).toBe(
       true,
     );
-    expect(
-      queryClient.getQueryState(SETTLEMENTS_CUT_PREVIEW_KEY)?.isInvalidated,
-    ).toBe(true);
     expect(queryClient.getQueryState(SETTLEMENTS_WORKBENCH_KEY)?.isInvalidated).toBe(
       true,
     );
@@ -86,17 +81,9 @@ describe("useCreate/UpdateCompensationAgreement — Comp→Set invalidación (H-
           filters.queryKey[1] === "operators",
       ),
     ).toBe(true);
-    expect(
-      invalidateSpy.mock.calls.some(
-        ([filters]) =>
-          Array.isArray(filters?.queryKey) &&
-          filters.queryKey[0] === "settlements" &&
-          filters.queryKey[1] === "cut-preview",
-      ),
-    ).toBe(true);
   });
 
-  it("editar invalida Operadores y cut-preview", async () => {
+  it("editar invalida Operadores", async () => {
     mockUpdateAgreement.mockResolvedValue({ id: "agr-1" });
     const { queryClient, wrapper } = createWrapper();
     seedSettlementsCaches(queryClient);
@@ -116,9 +103,6 @@ describe("useCreate/UpdateCompensationAgreement — Comp→Set invalidación (H-
     expect(queryClient.getQueryState(SETTLEMENTS_OPERATORS_KEY)?.isInvalidated).toBe(
       true,
     );
-    expect(
-      queryClient.getQueryState(SETTLEMENTS_CUT_PREVIEW_KEY)?.isInvalidated,
-    ).toBe(true);
     expect(
       invalidateSpy.mock.calls.some(
         ([filters]) =>

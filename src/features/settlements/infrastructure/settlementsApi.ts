@@ -21,12 +21,6 @@ import type {
   UpdateSettlementResult,
 } from "../domain/entities";
 import type {
-  CreateSettlementCutPayload,
-  PreviewSettlementCutPayload,
-  SettlementCutCreateResult,
-  SettlementCutPreview,
-} from "../domain/settlementCut";
-import type {
   BatchApproveSettlementsPayload,
   BatchDisburseSettlementsPayload,
   BatchRejectSettlementsPayload,
@@ -70,8 +64,6 @@ import {
   mapNavBadgesResponse,
   mapWorkbenchResponse,
   mapSettlementSettings,
-  mapSettlementCutPreview,
-  mapSettlementCutCreateResult,
   mapSettlementBatchActionResult,
   type ApiAdvancePeriodDeductionPlanRaw,
   type ApiCompensationAgreementRaw,
@@ -80,8 +72,6 @@ import {
   type ApiOperatorPaymentReadinessRaw,
   type ApiPaginationRaw,
   type ApiSettlementBatchActionRaw,
-  type ApiSettlementCutCreateRaw,
-  type ApiSettlementCutPreviewRaw,
   type ApiSettlementPreviewRaw,
   type ApiTenantSettlementSettingsRaw,
 } from "./mappers";
@@ -529,59 +519,6 @@ export const settlementsApi = {
       cleanedPayload,
     );
     return mapSettlement(response.data);
-  },
-
-  /** F6 — preview del corte en lote. */
-  previewSettlementCut: async (
-    payload: PreviewSettlementCutPayload,
-  ): Promise<SettlementCutPreview> => {
-    const response = await apiClient.post<
-      ApiSingleResponse<ApiSettlementCutPreviewRaw>
-    >(`${BASE_ENDPOINT}/cuts/preview`, {
-      periodStart: payload.periodStart,
-      periodEnd: payload.periodEnd,
-      salaryPeriod: payload.salaryPeriod,
-      includeContractors: payload.includeContractors ?? false,
-      ...(payload.employeeIds && payload.employeeIds.length > 0
-        ? { employeeIds: payload.employeeIds }
-        : {}),
-    });
-    return mapSettlementCutPreview(response.data);
-  },
-
-  /** F6 — crear N settlements 1:1 (Idempotency-Key UUID obligatorio). */
-  createSettlementCut: async (
-    payload: CreateSettlementCutPayload,
-    idempotencyKey: string,
-  ): Promise<SettlementCutCreateResult> => {
-    const response = await apiClient.post<
-      ApiSingleResponse<ApiSettlementCutCreateRaw> & { message?: string }
-    >(
-      `${BASE_ENDPOINT}/cuts`,
-      {
-        periodStart: payload.periodStart,
-        periodEnd: payload.periodEnd,
-        salaryPeriod: payload.salaryPeriod,
-        includeContractors: payload.includeContractors ?? false,
-        submitForApproval: payload.submitForApproval ?? true,
-        rows: payload.rows.map((row) => ({
-          employeeId: row.employeeId,
-          tripIds: row.tripIds ?? [],
-          confirmedReimbursementExpenseIds:
-            row.confirmedReimbursementExpenseIds ?? [],
-          advancesToApply: row.advancesToApply ?? [],
-          customItems: row.customItems ?? [],
-          notes: row.notes?.trim() ? row.notes.trim() : undefined,
-          acknowledgeZeroKmTrips: row.acknowledgeZeroKmTrips ?? false,
-          acknowledgeZeroFreightTrips: row.acknowledgeZeroFreightTrips ?? false,
-          acknowledgeNoRuleTrips: row.acknowledgeNoRuleTrips ?? false,
-        })),
-      },
-      {
-        headers: { "Idempotency-Key": idempotencyKey },
-      },
-    );
-    return mapSettlementCutCreateResult(response.data, response.message);
   },
 
   createReimbursementSettlement: async (

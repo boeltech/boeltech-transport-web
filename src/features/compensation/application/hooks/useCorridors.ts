@@ -6,7 +6,6 @@ import type { CreateCorridorTariffPayload } from "../../domain/entities";
 
 /** Prefijos settlements (evitar import circular del barrel). */
 const SETTLEMENTS_PREVIEW_KEY = ["settlements", "preview"] as const;
-const SETTLEMENTS_CUT_PREVIEW_KEY = ["settlements", "cut-preview"] as const;
 const SETTLEMENTS_WORKBENCH_KEY = ["settlements", "workbench"] as const;
 
 function invalidateAfterCorridorChange(
@@ -17,9 +16,8 @@ function invalidateAfterCorridorChange(
     queryKey: compensationQueryKeys.corridorsDuplicateCatalog(),
   });
   queryClient.invalidateQueries({ queryKey: compensationQueryKeys.templates() });
-  // Comp→Set: montos corridor_match afectan preview, cut-preview y workbench
+  // Comp→Set: montos corridor_match afectan preview y workbench
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_PREVIEW_KEY });
-  queryClient.invalidateQueries({ queryKey: SETTLEMENTS_CUT_PREVIEW_KEY });
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_WORKBENCH_KEY });
 }
 

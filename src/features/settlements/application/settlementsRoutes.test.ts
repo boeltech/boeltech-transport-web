@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  LEGACY_OPERATOR_PAYMENTS_CUTS_NEW_PATH,
   LEGACY_FINANCE_SETTLEMENTS_ADVANCES_PATH,
   LEGACY_FINANCE_SETTLEMENTS_PATH,
   LEGACY_FINANCE_SETTLEMENTS_PENDING_APPROVAL_PATH,
@@ -9,13 +10,11 @@ import {
   SETTLEMENTS_ADVANCES_PATH,
   SETTLEMENTS_CREATE_PATH,
   SETTLEMENTS_LIST_PATH,
-  SETTLEMENTS_CUTS_NEW_PATH,
   SETTLEMENTS_OPERATORS_PATH,
   resolveLegacySettlementsPath,
   resolveSettlementsListRedirect,
   payRunPath,
   settlementCreatePath,
-  settlementCutsNewPath,
   settlementDetailPath,
   settlementsAdvancesPath,
   settlementsAgreementsPath,
@@ -30,9 +29,6 @@ describe("settlementsRoutes (F2 canónicas)", () => {
     expect(OPERATOR_PAYMENTS_BASE_PATH).toBe("/finance/operator-payments");
     expect(SETTLEMENTS_LIST_PATH).toBe("/finance/operator-payments");
     expect(SETTLEMENTS_CREATE_PATH).toBe("/finance/operator-payments/new");
-    expect(SETTLEMENTS_CUTS_NEW_PATH).toBe(
-      "/finance/operator-payments/cuts/new",
-    );
     expect(SETTLEMENTS_ADVANCES_PATH).toBe(
       "/finance/operator-payments/advances",
     );
@@ -41,17 +37,17 @@ describe("settlementsRoutes (F2 canónicas)", () => {
     );
   });
 
-  it("arma path del wizard Armar corte con query opcional", () => {
-    expect(settlementCutsNewPath()).toBe("/finance/operator-payments/cuts/new");
-    expect(
-      settlementCutsNewPath({
-        periodStart: "2026-11-03",
-        periodEnd: "2026-11-09",
-        salaryPeriod: "weekly",
-      }),
-    ).toBe(
-      "/finance/operator-payments/cuts/new?periodStart=2026-11-03&periodEnd=2026-11-09&salaryPeriod=weekly",
+  it.each([
+    "",
+    "?periodStart=2026-11-03&periodEnd=2026-11-09&salaryPeriod=weekly",
+    "?tab=advances",
+  ])("redirige el asistente retirado /cuts/new%s a Pagos sin query", (search) => {
+    expect(LEGACY_OPERATOR_PAYMENTS_CUTS_NEW_PATH).toBe(
+      "/finance/operator-payments/cuts/new",
     );
+    expect(
+      resolveLegacySettlementsPath(LEGACY_OPERATOR_PAYMENTS_CUTS_NEW_PATH, search),
+    ).toBe("/finance/operator-payments");
   });
 
   it("arma la ruta de Armar corte por ritmo y día de pago", () => {

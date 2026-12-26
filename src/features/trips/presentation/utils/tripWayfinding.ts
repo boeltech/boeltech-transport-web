@@ -20,7 +20,6 @@ const TRIPS_LIST_FALLBACK = "/trips";
 const OPERATOR_PAYMENTS_NON_PAYMENT_EXACT = new Set([
   SETTLEMENTS_ADVANCES_PATH,
   SETTLEMENTS_OPERATORS_PATH,
-  `${OPERATOR_PAYMENTS_BASE_PATH}/cuts/new`,
 ]);
 const LEGACY_SETTLEMENTS_NON_PAYMENT_EXACT = new Set([
   `${LEGACY_FINANCE_SETTLEMENTS_PATH}/pending-approval`,
@@ -136,7 +135,6 @@ function isSettlementPaymentReturnHref(href: string): boolean {
   }
   if (isUnderPathPrefix(path, OPERATOR_PAYMENTS_BASE_PATH)) {
     if (OPERATOR_PAYMENTS_NON_PAYMENT_EXACT.has(path)) return false;
-    if (path.startsWith(`${OPERATOR_PAYMENTS_BASE_PATH}/cuts/`)) return false;
     const rest = path.slice(`${OPERATOR_PAYMENTS_BASE_PATH}/`.length);
     return Boolean(rest) && !rest.includes("/");
   }

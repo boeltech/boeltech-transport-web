@@ -205,7 +205,7 @@ hasta migrar consumers (pedido `conform-navegacion-local-y-tablas`).
 |------|--------|--------|
 | **Staff** | `crumbs` (+ Wizard: `exitHref`) | `Breadcrumbs` encima del h1; **sin** flecha ni ícono de entidad |
 | **Portal** | `variant: "portal"`, `backHref`, `backLabel?`, `icon?` | Flecha «← Volver» (D10 / NL4) |
-| **Legacy** (deprecated) | `backHref` + `icon` | Flecha + ícono en recuadro; **se mantiene** tras B-U09-L — aún hay consumers staff (`SettlementCutWizardPage`, `SettlementReimbursementCreatePage`, `TripFormPage`) + tests smoke; portal/Invoice legacy aparte |
+| **Legacy** (deprecated) | `backHref` + `icon` | Flecha + ícono en recuadro; **se mantiene** tras B-U09-L — aún hay consumers staff (`SettlementReimbursementCreatePage`, `TripFormPage`) + tests smoke; portal/Invoice legacy aparte |
 
 ```
 [migas]  Listado › Nueva|Editar …

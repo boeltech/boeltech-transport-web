@@ -23,9 +23,6 @@ export const SETTLEMENTS_ADVANCES_PATH = `${OPERATOR_PAYMENTS_BASE_PATH}/advance
 /** Operadores (List). */
 export const SETTLEMENTS_OPERATORS_PATH = `${OPERATOR_PAYMENTS_BASE_PATH}/operators`;
 
-/** Armar corte en lote (legacy wizard; deprecado en TEC-B F3). */
-export const SETTLEMENTS_CUTS_NEW_PATH = `${OPERATOR_PAYMENTS_BASE_PATH}/cuts/new`;
-
 /** Armar corte desde la corrida por ritmo. */
 export const PAY_RUN_ROUTE_PATTERN = `${OPERATOR_PAYMENTS_BASE_PATH}/runs/:salaryPeriod`;
 
@@ -33,29 +30,6 @@ export function payRunPath(salaryPeriod: string, payDate?: string): string {
   const path = `${OPERATOR_PAYMENTS_BASE_PATH}/runs/${encodeURIComponent(salaryPeriod)}`;
   if (!payDate) return path;
   return `${path}?${new URLSearchParams({ pay_date: payDate }).toString()}`;
-}
-
-export function settlementCutsNewPath(params?: {
-  periodStart?: string;
-  periodEnd?: string;
-  salaryPeriod?: string;
-}): string {
-  if (
-    !params?.periodStart &&
-    !params?.periodEnd &&
-    !params?.salaryPeriod
-  ) {
-    return SETTLEMENTS_CUTS_NEW_PATH;
-  }
-
-  const qs = new URLSearchParams();
-  if (params.periodStart) qs.set("periodStart", params.periodStart);
-  if (params.periodEnd) qs.set("periodEnd", params.periodEnd);
-  if (params.salaryPeriod) qs.set("salaryPeriod", params.salaryPeriod);
-  const query = qs.toString();
-  return query
-    ? `${SETTLEMENTS_CUTS_NEW_PATH}?${query}`
-    : SETTLEMENTS_CUTS_NEW_PATH;
 }
 
 /**
@@ -78,6 +52,9 @@ export const LEGACY_FINANCE_SETTLEMENTS_ADVANCES_PATH =
   "/finance/settlements/advances";
 export const LEGACY_FINANCE_SETTLEMENTS_PENDING_APPROVAL_PATH =
   "/finance/settlements/pending-approval";
+/** Pantalla retirada de armar corte en lote (QA-42). */
+export const LEGACY_OPERATOR_PAYMENTS_CUTS_NEW_PATH =
+  `${OPERATOR_PAYMENTS_BASE_PATH}/cuts/new`;
 
 /** @deprecated Alias of legacy pending-approval path (redirect source). */
 export const SETTLEMENTS_PENDING_APPROVAL_PATH =
@@ -234,19 +211,26 @@ function appendSearch(path: string, search: string): string {
 }
 
 /**
- * Resuelve pathname legacy `/settlements/*` o `/finance/settlements/*` → canónico.
+ * Resuelve pathname legacy `/settlements/*`, `/finance/settlements/*` o el
+ * asistente de corte retirado → canónico.
  */
 export function resolveLegacySettlementsPath(
   pathname: string,
   search: string,
 ): string {
+  const normalized = pathname.replace(/\/+$/, "") || "/";
+
+  // Sin query: el periodo del asistente retirado no aplica en Pagos.
+  if (normalized === LEGACY_OPERATOR_PAYMENTS_CUTS_NEW_PATH) {
+    return SETTLEMENTS_LIST_PATH;
+  }
+
   const agreementsRedirect = resolveSettlementsListRedirect(search);
 
   if (agreementsRedirect) {
     return agreementsRedirect;
   }
 
-  const normalized = pathname.replace(/\/+$/, "") || "/";
   const searchSuffix = search.startsWith("?") ? search : search ? `?${search}` : "";
 
   if (
