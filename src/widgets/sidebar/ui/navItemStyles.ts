@@ -15,7 +15,10 @@ export function sidebarChromeButtonClassName(className?: string): string {
   );
 }
 
-/** Ítem de nav: activo = accent + tipografía foreground; riel ámbar (sidebar-primary). */
+/**
+ * Ítem de nav (DS SA1–SA5): activo = fondo teal (sidebar-active) + semibold;
+ * el riel ámbar lo pinta NavActiveRail. Hover = sidebar-accent, nunca igual al activo.
+ */
 export function navItemClassName(options: {
   isActive: boolean;
   isCollapsed?: boolean;
@@ -25,10 +28,10 @@ export function navItemClassName(options: {
   const { isActive, isCollapsed, disabled, className } = options;
   return cn(
     "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-    "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+    "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
     sidebarFocusRingClassName,
     isActive &&
-      "bg-sidebar-accent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+      "bg-sidebar-active font-semibold text-sidebar-active-foreground hover:bg-sidebar-active hover:text-sidebar-active-foreground",
     isCollapsed && "justify-center px-2 gap-0",
     disabled && "pointer-events-none opacity-50",
     className,

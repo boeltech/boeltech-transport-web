@@ -86,12 +86,12 @@ AppLayout (providers) → LayoutShell → Sidebar + Header + main → Outlet →
 |---|---|---|
 | Providers | `src/app/App.tsx` · `src/widgets/layout/ui/AppLayout.tsx` | Global: Query → Theme → Toast → Router. Shell: Auth → ProductOnboardingGate → SubscriptionRequiredGate → Permission → Tooltip → Sidebar → LayoutShell |
 | Layout | `src/widgets/layout/ui/LayoutShell.tsx` | Sidebar **240/56px**, header **h-14** solid, skip link → `#contenido`, main `pt-16` + `max-w-7xl`. Un solo landmark `<aside>` (desktop). |
-| Sidebar | `src/widgets/sidebar/` | `navigation.ts` + RBAC via `useNavigation`; badges via `useNavigationWithBadges`. Active: `bg-sidebar-accent` + `text-sidebar-foreground` (neutro) + riel **3px** `bg-sidebar-primary` (ámbar; primary solo en riel) + `aria-current="page"`. Badge visible en colapsado (número o dot). Labels de grupo sentence-case (`text-sidebar-foreground/60`). Sin user/logout en footer (solo collapse). |
+| Sidebar | `src/widgets/sidebar/` | `navigation.ts` + RBAC via `useNavigation`; badges via `useNavigationWithBadges`. Active (SA1–SA5, SoT `platforms/web/design.md` §3): fondo teal `bg-sidebar-active` + `text-sidebar-active-foreground` semibold + riel **3px** `bg-sidebar-primary` (ámbar; primary solo en riel) al borde del menú, alto del ítem + `aria-current="page"`; inactivos al 80 %; hover `bg-sidebar-accent`; contador con anillo 2px `sidebar` sobre el activo. Implementado en `navItemStyles.ts`, `NavActiveRail` y `NavBadge` (`onActive`). Badge visible en colapsado (número o dot). Labels de grupo sentence-case (`text-sidebar-foreground/60`). Sin user/logout en footer (solo collapse). |
 | Header | `src/widgets/header/ui/Header.tsx` | Solid `bg-background` (sin glass/blur). Search ⌘K `bg-muted` + `border-border` (Operate cool; sin warm wash). **lupa móvil** `<md` abre el mismo menú. Campana inbox, tema, menú usuario (logout aquí; nombre/rol `lg+`). |
 | Estado sidebar | `src/app/providers/SidebarProvider.tsx` | Colapso persistido en localStorage |
 | Anchos | `sidebarLayout.ts` | `SIDEBAR_WIDTH_PX=240` / `SIDEBAR_COLLAPSED_WIDTH_PX=56` — alinear Header left + main margin |
 
-**Tokens sidebar:** `bg-sidebar`, `text-sidebar-foreground`, `bg-sidebar-primary` (ámbar en v2 Patio), `bg-sidebar-accent`, `border-sidebar-border` — ver SoT `platforms/web/token-map.md` §Chrome. No usar `--background` ni `bg-primary/10` en el ítem activo.
+**Tokens sidebar:** `bg-sidebar`, `text-sidebar-foreground`, `bg-sidebar-primary` (ámbar en v2 Patio), `bg-sidebar-accent` (hover), `bg-sidebar-active` (fondo activo), `border-sidebar-border` — ver SoT `platforms/web/token-map.md` §Chrome. No usar `--background` ni `bg-primary/10` en el ítem activo.
 
 **Superficies:** light `--background` off-white (hue 250) vs `--card` blanco puro. `Card` default: `rounded-xl border shadow-sm`.
 
@@ -261,8 +261,8 @@ v2 anclas (fuente de verdad; no utilidades Tailwind aún): `--palette-ink`,
 `--palette-amber`, `--palette-brand` (Teal Operate ≈ `#008292` /
 `oklch(0.54 0.13 205)` light · L~0.72 dark), `--palette-concrete`, `--palette-elevated`,
 `--palette-muted`, más derivados `--palette-amber-soft`, `--palette-ink-raised`,
-`--palette-hairline`. Neutros en hue 256. Chrome activo = `sidebar-primary`
-(ámbar). CTAs = `--primary` → brand (nunca ámbar).
+`--palette-hairline`. Neutros en hue 256. Chrome activo = fondo
+`sidebar-active` (teal) + riel `sidebar-primary` (ámbar). CTAs = `--primary` → brand (nunca ámbar).
 
 **Brand primario (Teal Operate en v2):**
 

@@ -17,7 +17,7 @@ function AppShellMockup() {
       aria-hidden
     >
       <div className="flex h-48">
-        {/* Sidebar — riel ink + active ámbar, sin user footer */}
+        {/* Sidebar — ink + activo teal con riel ámbar al borde, sin user footer */}
         <div className="flex w-16 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground sm:w-20">
           <div className="flex h-9 items-center justify-center border-b border-sidebar-border">
             <div className="h-3 w-3 rounded-sm bg-sidebar-primary" />
@@ -28,7 +28,7 @@ function AppShellMockup() {
                 key={i}
                 className={`relative h-6 rounded-md ${
                   i === 0
-                    ? "bg-sidebar-accent before:absolute before:left-0 before:top-1/2 before:h-3 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-sidebar-primary"
+                    ? "bg-sidebar-active before:absolute before:inset-y-0 before:-left-1.5 before:w-[3px] before:rounded-r-full before:bg-sidebar-primary"
                     : "bg-sidebar-accent/40"
                 }`}
               />
@@ -59,7 +59,7 @@ function AppShellMockup() {
         </div>
       </div>
       <p className="border-t bg-muted/30 px-3 py-2 text-[10px] text-muted-foreground">
-        Active sidebar-primary 3px · Header solid · Search rounded-md ⌘K · Logout
+        Activo sidebar-active + riel 3px · Header solid · Search rounded-md ⌘K · Logout
         solo en header
       </p>
     </div>
@@ -140,8 +140,8 @@ export function AppShellSection() {
               <ul className="list-inside list-disc space-y-1 text-muted-foreground">
                 <li>Sidebar: 240px / 56px colapsado (lg+)</li>
                 <li>
-                  Nav activa: sidebar-accent + text-sidebar-foreground + riel
-                  3px sidebar-primary
+                  Nav activa: sidebar-active + semibold + riel 3px sidebar-primary
+                  al borde del menú; hover: sidebar-accent
                 </li>
                 <li>Header fijo: h-14 solid, search rounded-md ⌘K + lupa móvil</li>
                 <li>Main: pt-16, max-w-7xl · skip link → #contenido</li>

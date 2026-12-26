@@ -221,7 +221,7 @@ const NavItemLink = memo(function NavItemLink({
       <span className="relative inline-flex shrink-0">
         <Icon className="h-5 w-5" strokeWidth={1.5} />
         {isCollapsed && hasBadge && (
-          <NavBadge value={item.badge!} collapsed />
+          <NavBadge value={item.badge!} collapsed onActive={isActive} />
         )}
       </span>
       <span
@@ -235,7 +235,7 @@ const NavItemLink = memo(function NavItemLink({
           className={navLabelVisibilityClassName(!isCollapsed)}
           aria-hidden={isCollapsed || undefined}
         >
-          <NavBadge value={item.badge} />
+          <NavBadge value={item.badge} onActive={isActive} />
         </span>
       )}
     </Link>

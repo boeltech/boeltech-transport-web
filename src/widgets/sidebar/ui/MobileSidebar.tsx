@@ -154,10 +154,12 @@ const MobileNavItem = memo(function MobileNavItem({
         disabled: item.disabled,
       })}
     >
-      <NavActiveRail visible={isActive} />
+      <NavActiveRail visible={isActive} className="-left-3" />
       <Icon className="h-5 w-5 shrink-0" strokeWidth={1.5} />
       <span className="flex-1">{item.label}</span>
-      {item.badge !== undefined && <NavBadge value={item.badge} />}
+      {item.badge !== undefined && (
+        <NavBadge value={item.badge} onActive={isActive} />
+      )}
     </Link>
   );
 });

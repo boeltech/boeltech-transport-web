@@ -67,14 +67,17 @@ describe("MobileSidebar", () => {
     expect(brandLink.querySelector(".text-primary-foreground")).toBeNull();
   });
 
-  it("marks the active link with neutral type and amber rail (desktop parity)", () => {
+  it("marks the active link with teal background and amber rail (desktop parity)", () => {
     renderMobileSidebar();
 
     const active = screen.getByRole("link", { name: /Inicio/i });
     expect(active).toHaveAttribute("aria-current", "page");
-    expect(active.className).toContain("text-sidebar-foreground");
+    expect(active.className).toContain("text-sidebar-active-foreground");
+    expect(active.className).toContain("font-semibold");
     expect(active.className).not.toContain("text-sidebar-primary");
-    expect(active.className).toContain("bg-sidebar-accent");
+    expect(active.className).toContain("bg-sidebar-active");
+    // Ni en reposo ni en hover comparte fondo con el resto (SA4).
+    expect(active.className).not.toContain("bg-sidebar-accent");
     expect(active.querySelector(".bg-sidebar-primary")).toBeTruthy();
   });
 });

@@ -302,7 +302,7 @@ export function ColorPaletteSection() {
       <Card>
         <CardHeader>
           <CardTitle>
-            Sidebar palette{isV2 ? " — ink + ámbar" : ""}
+            Sidebar palette{isV2 ? " — ink + teal + ámbar" : ""}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -322,11 +322,18 @@ export function ColorPaletteSection() {
               token="sidebar-accent"
               textToken="sidebar-accent-foreground"
             />
+            <Swatch
+              label="sidebar-active"
+              token="sidebar-active"
+              textToken="sidebar-active-foreground"
+            />
             <Swatch label="sidebar-border" token="sidebar-border" />
           </div>
           {isV2 ? (
             <p className="mt-4 text-sm text-muted-foreground">
-              En v2 el marco es ink; el activo / riel usan ámbar (
+              En v2 el marco es ink; el ítem activo usa teal oscuro (
+              <code className="font-mono text-xs">--sidebar-active</code>) y su
+              riel, ámbar (
               <code className="font-mono text-xs">--sidebar-primary</code>
               ). CTAs y{" "}
               <code className="font-mono text-xs">bg-primary</code> son brand

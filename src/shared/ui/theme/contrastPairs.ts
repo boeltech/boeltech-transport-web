@@ -93,6 +93,12 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
     min: 4.5,
     label: "Sidebar accent",
   },
+  {
+    fg: "sidebar-active-foreground",
+    bg: "sidebar-active",
+    min: 4.5,
+    label: "Sidebar active",
+  },
 ] as const;
 
 /**
