@@ -1118,7 +1118,7 @@ describe("platform mappers", () => {
   });
 
   it("mapPlatformReconciliationPreview maps totals", () => {
-    const preview = mapPlatformReconciliationPreview({
+    const raw = {
       tenant_id: "t1",
       tenant_name: "Demo",
       subdomain: "demo",
@@ -1138,8 +1138,13 @@ describe("platform mappers", () => {
       subtotal_cents: 149900,
       iva_cents: 23984,
       total_cents: 173884,
-    });
+    };
+    const preview = mapPlatformReconciliationPreview(raw);
 
+    // Api anterior o corte estimado: sin motrices.
+    expect(preview.qFact).toBeNull();
+    expect(mapPlatformReconciliationPreview({ ...raw, q_fact: null }).qFact).toBeNull();
+    expect(mapPlatformReconciliationPreview({ ...raw, q_fact: 10 }).qFact).toBe(10);
     expect(preview.periodKey).toBe("2026-07");
     expect(preview.totalCents).toBe(173884);
   });

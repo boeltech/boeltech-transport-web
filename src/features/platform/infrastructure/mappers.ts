@@ -823,6 +823,7 @@ export interface ApiPlatformReconciliationRow {
   subtotal_cents: number;
   iva_cents: number;
   total_cents: number;
+  q_fact?: number | null;
 }
 
 export const mapPlatformSaasInvoiceItem = (
@@ -1084,6 +1085,7 @@ export const mapPlatformReconciliationPreview = (
   subtotalCents: raw.subtotal_cents,
   ivaCents: raw.iva_cents,
   totalCents: raw.total_cents,
+  qFact: raw.q_fact ?? null,
 });
 
 type ApiPreviewCapacityMetric = {

@@ -1402,6 +1402,35 @@ export const platformCopy = {
       errorDraft: "No se pudo guardar el borrador",
       afterVoidNotice:
         "El cobro de este mes está anulado. Revisa el monto del corte antes de emitir. El job automático no reemite un periodo que ya tuvo cobro.",
+      adjustment: {
+        checking: "Revisando si este cobro se puede ajustar…",
+        checkFailed:
+          "No pudimos revisar los cobros de esta cuenta. Reintenta antes de emitir.",
+        retry: "Reintentar",
+        unavailable:
+          "El ajuste no está disponible para este mes. El cobro saldría completo.",
+        intro:
+          "Ajustar este cobro (opcional). Se conservan el precio por motriz y los timbres incluidos del corte.",
+        motrices: "Motrices a cobrar",
+        motricesHint: (count: number) =>
+          `El corte contó ${count}. Déjalo vacío para cobrar todas.`,
+        discount: "Descuento (%)",
+        discountHint: "Se aplica solo al cargo por motrices, antes de IVA.",
+        reason: "Motivo del ajuste",
+        reasonHint: "Queda en la bitácora. El cliente no lo ve.",
+        discountLine: (percent: number) =>
+          `Descuento del ${percent} % sobre el cargo por motrices`,
+        errors: {
+          motricesFormat: "Escribe un número entero.",
+          discountFormat: "Escribe un número con punto y hasta 2 decimales.",
+          exceedsCut: (count: number) =>
+            `No puedes cobrar más motrices de las que contó el corte (${count}).`,
+          unitNotExact:
+            "El cargo del corte no se divide exacto entre sus motrices. Usa solo el descuento.",
+          noEffect:
+            "El ajuste no cambia el cobro o lo deja en cero. Revisa las motrices y el descuento.",
+        },
+      },
     },
     markPaid: {
       title: "Registrar pago",

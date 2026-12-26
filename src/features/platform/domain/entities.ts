@@ -786,6 +786,17 @@ export interface IssuePlatformSaasInvoicePayload {
   status?: "draft" | "open";
   notes?: string | null;
   dueDays?: number;
+  /** Solo al volver a emitir un cobro anulado. */
+  adjustment?: PlatformSaasReissueAdjustment;
+}
+
+export interface PlatformSaasReissueAdjustment {
+  billedMotrices?: number;
+  /** Solo sobre el cargo por motrices; hasta 2 decimales. */
+  discountPercent?: number;
+  reason: string;
+  /** Total que vio quien emite; el API rechaza si calcula otro. */
+  expectedTotalCents: number;
 }
 
 /** POST …/saas-invoices/:invoiceId/issue — promote draft → open. */
@@ -886,6 +897,8 @@ export interface PlatformReconciliationPreview {
   subtotalCents: number;
   ivaCents: number;
   totalCents: number;
+  /** Motrices que contó el corte; `null` si es estimado, ausente con un API anterior. */
+  qFact?: number | null;
 }
 
 export const PlatformAuditAction = {

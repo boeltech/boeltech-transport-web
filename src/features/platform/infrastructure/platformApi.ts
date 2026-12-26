@@ -851,6 +851,7 @@ export const platformApi = {
     tenantId: string,
     payload: IssuePlatformSaasInvoicePayload,
   ): Promise<PlatformSaasInvoiceDetail> => {
+    const { adjustment } = payload;
     const response = await apiClient.post<
       ApiSingleResponse<ApiPlatformSaasInvoiceDetail>
     >(
@@ -860,6 +861,20 @@ export const platformApi = {
         status: payload.status ?? "open",
         notes: payload.notes ?? null,
         due_days: payload.dueDays ?? 14,
+        ...(adjustment
+          ? {
+              adjustment: {
+                ...(adjustment.billedMotrices != null
+                  ? { billed_motrices: adjustment.billedMotrices }
+                  : {}),
+                ...(adjustment.discountPercent != null
+                  ? { discount_percent: adjustment.discountPercent }
+                  : {}),
+                reason: adjustment.reason,
+                expected_total_cents: adjustment.expectedTotalCents,
+              },
+            }
+          : {}),
       },
       { authScope: "platform" },
     );

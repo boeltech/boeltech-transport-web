@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getRegisterFieldErrorProps } from "@shared/ui/form";
+import { isApiError } from "@shared/api/interceptors/error-handler";
 import { useToast } from "@shared/hooks";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import {
   useIssueSaasInvoice,
+  usePlatformTenantSaasInvoices,
   useTenantReconciliationPreview,
 } from "../../application/hooks/usePlatformSaasAr";
 import { platformCopy } from "../copy/platformCopy";
@@ -23,6 +25,7 @@ import {
   issueSaasInvoiceSchema,
   type IssueSaasInvoiceFormData,
 } from "../validation";
+import { canAdjustReissue, computeReissueAdjustment } from "./reissueAdjustmentPreview";
 import {
   OpsAlert,
   OpsButton,
@@ -55,6 +58,9 @@ interface OpsIssueSaasInvoiceSheetProps {
   afterVoid?: boolean;
 }
 
+const NO_ADJUSTMENT = { billedMotrices: "", discountPercent: "", adjustmentReason: "" };
+const ADJUSTMENT_FIELDS = ["billedMotrices", "discountPercent", "adjustmentReason"] as const;
+
 export function OpsIssueSaasInvoiceSheet({
   tenantId: fixedTenantId,
   tenantLabel,
@@ -81,6 +87,7 @@ export function OpsIssueSaasInvoiceSheet({
       status: "open",
       notes: "",
       dueDays: 14,
+      ...NO_ADJUSTMENT,
     },
   });
 
@@ -90,8 +97,60 @@ export function OpsIssueSaasInvoiceSheet({
     isValidBillingPeriodKey(periodKey) &&
     isClosedBillingPeriodKey(periodKey);
 
-  const { data: preview, isFetching: previewLoading } =
+  const {
+    data: preview,
+    isFetching: previewLoading,
+    refetch: refetchPreview,
+  } =
     useTenantReconciliationPreview(tenantId, periodKey, open && periodIsClosed && Boolean(tenantId));
+
+  const needsInvoices = open && periodIsClosed && status === "open" && Boolean(tenantId);
+  const invoicesQuery = usePlatformTenantSaasInvoices(needsInvoices ? tenantId : "");
+  const tenantInvoices = invoicesQuery.data;
+  const hasVoided = canAdjustReissue(tenantInvoices ?? [], periodKey);
+  // Recién anulado: una lista que aún no lo refleja es de antes de anular.
+  const justVoided = afterVoid && periodKey === resolvedDefault;
+  const ofPeriod = (tenantInvoices ?? []).filter((i) => i.periodKey === periodKey);
+  const listIsOld =
+    justVoided && (ofPeriod.length === 0 || ofPeriod.some((i) => i.status !== "void"));
+  const invoicesChecking =
+    needsInvoices && (invoicesQuery.isFetching || invoicesQuery.isPending);
+  const invoicesFailed =
+    needsInvoices && !invoicesChecking && (invoicesQuery.isError || listIsOld);
+  // Sin `q_fact` el api es anterior: ignoraría el ajuste y emitiría completo.
+  const qFact = preview?.qFact ?? null;
+  const canAdjust =
+    Boolean(tenantId) &&
+    periodIsClosed &&
+    status === "open" &&
+    qFact != null &&
+    hasVoided;
+  const adjustmentUnavailable =
+    needsInvoices &&
+    !invoicesChecking &&
+    !invoicesFailed &&
+    !previewLoading &&
+    !canAdjust &&
+    (hasVoided || justVoided);
+  const billedMotrices = form.watch("billedMotrices") ?? "";
+  const discountPercent = form.watch("discountPercent") ?? "";
+  const adjustment =
+    canAdjust && preview && qFact != null
+      ? computeReissueAdjustment({ ...preview, qFact }, { billedMotrices, discountPercent })
+      : null;
+  // Sin saber si se puede ajustar, saldría el cobro completo por descuido.
+  const issueBlocked =
+    invoicesChecking || invoicesFailed || ((hasVoided || adjustment != null) && previewLoading);
+  const shown = adjustment?.ok ? adjustment : preview;
+
+  // Otro periodo, cuenta o estado: el ajuste escrito ya no corresponde.
+  useEffect(() => {
+    for (const field of ADJUSTMENT_FIELDS) form.setValue(field, "");
+    form.clearErrors([...ADJUSTMENT_FIELDS]);
+  }, [tenantId, periodKey, status, canAdjust, form]);
+
+  const registerAdjustment = (field: (typeof ADJUSTMENT_FIELDS)[number]) =>
+    form.register(field, { onChange: () => form.clearErrors([...ADJUSTMENT_FIELDS]) });
 
   const issueMutation = useIssueSaasInvoice({
     onSuccess: (_result, variables) => {
@@ -103,6 +162,9 @@ export function OpsIssueSaasInvoiceSheet({
       onOpenChange(false);
     },
     onError: (error, variables) => {
+      if (isApiError(error) && error.code === "SAAS_REISSUE_TOTAL_CHANGED") {
+        void refetchPreview();
+      }
       const asDraft = variables.payload.status === "draft";
       toast({
         title: asDraft ? copy.errorDraft : copy.error,
@@ -120,11 +182,21 @@ export function OpsIssueSaasInvoiceSheet({
       status: "open",
       notes: "",
       dueDays: 14,
+      ...NO_ADJUSTMENT,
     });
   }, [open, resolvedDefault, form]);
 
   const onSubmit = form.handleSubmit(async (values) => {
-    if (!tenantId) return;
+    if (!tenantId || issueBlocked) return;
+    const reason = canAdjust ? (values.adjustmentReason?.trim() ?? "") : "";
+    if (adjustment?.ok === false) {
+      form.setError(adjustment.field, { message: adjustment.message });
+      return;
+    }
+    if (!adjustment && reason) {
+      form.setError("adjustmentReason", { message: copy.adjustment.errors.noEffect });
+      return;
+    }
     await issueMutation.mutateAsync({
       tenantId,
       payload: {
@@ -132,6 +204,16 @@ export function OpsIssueSaasInvoiceSheet({
         status: values.status ?? "open",
         notes: values.notes?.trim() || null,
         dueDays: values.dueDays ?? 14,
+        ...(adjustment
+          ? {
+              adjustment: {
+                billedMotrices: adjustment.billedMotrices,
+                discountPercent: adjustment.discountPercent,
+                reason,
+                expectedTotalCents: adjustment.totalCents,
+              },
+            }
+          : {}),
       },
     });
   });
@@ -226,6 +308,74 @@ export function OpsIssueSaasInvoiceSheet({
             />
           </div>
 
+          {canAdjust && qFact != null ? (
+            <div
+              className="space-y-3 rounded-[3px] border border-[var(--ops-border)] p-3"
+              data-testid="ops-issue-adjustment"
+            >
+              <p className="m-0 ops-type-caption ops-text-muted">{copy.adjustment.intro}</p>
+              <div className="space-y-1.5">
+                <OpsLabel htmlFor="ops-billedMotrices">{copy.adjustment.motrices}</OpsLabel>
+                <OpsInput
+                  id="ops-billedMotrices"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  {...registerAdjustment("billedMotrices")}
+                  {...getRegisterFieldErrorProps(
+                    "ops-billedMotrices",
+                    form.formState.errors.billedMotrices?.message,
+                  )}
+                />
+                <p className="m-0 ops-type-caption ops-text-muted">
+                  {copy.adjustment.motricesHint(qFact)}
+                </p>
+                <OpsFieldError
+                  fieldId="ops-billedMotrices"
+                  message={form.formState.errors.billedMotrices?.message}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <OpsLabel htmlFor="ops-discountPercent">{copy.adjustment.discount}</OpsLabel>
+                <OpsInput
+                  id="ops-discountPercent"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  {...registerAdjustment("discountPercent")}
+                  {...getRegisterFieldErrorProps(
+                    "ops-discountPercent",
+                    form.formState.errors.discountPercent?.message,
+                  )}
+                />
+                <p className="m-0 ops-type-caption ops-text-muted">
+                  {copy.adjustment.discountHint}
+                </p>
+                <OpsFieldError
+                  fieldId="ops-discountPercent"
+                  message={form.formState.errors.discountPercent?.message}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <OpsLabel htmlFor="ops-adjustmentReason">{copy.adjustment.reason}</OpsLabel>
+                <OpsTextarea
+                  id="ops-adjustmentReason"
+                  rows={2}
+                  {...registerAdjustment("adjustmentReason")}
+                  {...getRegisterFieldErrorProps(
+                    "ops-adjustmentReason",
+                    form.formState.errors.adjustmentReason?.message,
+                  )}
+                />
+                <p className="m-0 ops-type-caption ops-text-muted">
+                  {copy.adjustment.reasonHint}
+                </p>
+                <OpsFieldError
+                  fieldId="ops-adjustmentReason"
+                  message={form.formState.errors.adjustmentReason?.message}
+                />
+              </div>
+            </div>
+          ) : null}
+
           <div className="ops-preview space-y-2" data-testid="ops-issue-preview">
             <p className="font-medium">{copy.preview}</p>
             {!tenantId ? (
@@ -234,24 +384,34 @@ export function OpsIssueSaasInvoiceSheet({
               <OpsAlert tone="warn" title={copy.periodKeyClosedOnly} />
             ) : previewLoading ? (
               <p className="ops-text-muted">{copy.previewLoading}</p>
-            ) : preview ? (
+            ) : adjustment?.ok === false ? (
+              <OpsAlert tone="warn" title={adjustment.message} />
+            ) : shown ? (
               <dl className="space-y-1">
                 <div className="flex justify-between gap-2 text-base font-semibold">
                   <dt>{copy.total}</dt>
                   <dd className="tabular-nums">
-                    {formatBillingPriceCents(preview.totalCents)}
+                    {formatBillingPriceCents(shown.totalCents)}
                   </dd>
                 </div>
+                {adjustment?.ok && adjustment.discountPercent != null ? (
+                  <div className="flex justify-between gap-2 ops-type-caption ops-text-muted">
+                    <dt>{copy.adjustment.discountLine(adjustment.discountPercent)}</dt>
+                    <dd className="tabular-nums">
+                      {formatBillingPriceCents(-adjustment.discountCents)}
+                    </dd>
+                  </div>
+                ) : null}
                 <div className="flex justify-between gap-2 ops-type-caption ops-text-muted">
                   <dt>{copy.subtotal}</dt>
                   <dd className="tabular-nums">
-                    {formatBillingPriceCents(preview.subtotalCents)}
+                    {formatBillingPriceCents(shown.subtotalCents)}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2 ops-type-caption ops-text-muted">
                   <dt>{copy.iva}</dt>
                   <dd className="tabular-nums">
-                    {formatBillingPriceCents(preview.ivaCents)}
+                    {formatBillingPriceCents(shown.ivaCents)}
                   </dd>
                 </div>
               </dl>
@@ -261,6 +421,25 @@ export function OpsIssueSaasInvoiceSheet({
               <p className="ops-text-muted ops-type-caption">{copy.previewHint}</p>
             )}
           </div>
+
+          {invoicesChecking ? (
+            <p className="m-0 ops-type-caption ops-text-muted" role="status">
+              {copy.adjustment.checking}
+            </p>
+          ) : invoicesFailed ? (
+            <OpsAlert tone="warn" title={copy.adjustment.checkFailed}>
+              <OpsButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void invoicesQuery.refetch()}
+              >
+                {copy.adjustment.retry}
+              </OpsButton>
+            </OpsAlert>
+          ) : adjustmentUnavailable ? (
+            <OpsAlert tone="warn" title={copy.adjustment.unavailable} />
+          ) : null}
 
           <OpsSheetFooter className="gap-2 sm:justify-end">
             <OpsButton
@@ -275,7 +454,8 @@ export function OpsIssueSaasInvoiceSheet({
               disabled={
                 !periodIsClosed ||
                 !tenantId ||
-                (afterVoid && (previewLoading || !preview))
+                (afterVoid && (previewLoading || !preview)) ||
+                issueBlocked
               }
               loading={issueMutation.isPending}
             >

@@ -187,17 +187,35 @@ import { isClosedBillingPeriodKey } from "./utils/billingPeriod";
 
 const issueCopy = platformCopy.ar.issue;
 
-export const issueSaasInvoiceSchema = z.object({
-  periodKey: z
-    .string()
-    .regex(/^\d{4}-\d{2}$/, "Usa el formato AAAA-MM (ej. 2026-07)")
-    .refine((value) => isClosedBillingPeriodKey(value), {
-      message: issueCopy.periodKeyClosedOnly,
-    }),
-  status: z.enum(["draft", "open"]).default("open"),
-  notes: z.string().max(2000).optional(),
-  dueDays: z.coerce.number().int().min(1).max(90).optional().default(14),
-});
+const adjustmentReasonError = platformCopy.ar.closeExternal.reasonError;
+
+export const issueSaasInvoiceSchema = z
+  .object({
+    periodKey: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/, "Usa el formato AAAA-MM (ej. 2026-07)")
+      .refine((value) => isClosedBillingPeriodKey(value), {
+        message: issueCopy.periodKeyClosedOnly,
+      }),
+    status: z.enum(["draft", "open"]).default("open"),
+    notes: z.string().max(2000).optional(),
+    dueDays: z.coerce.number().int().min(1).max(90).optional().default(14),
+    // Texto: lo valida contra el corte `computeReissueAdjustment`.
+    billedMotrices: z.string().optional(),
+    discountPercent: z.string().optional(),
+    adjustmentReason: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.billedMotrices && !data.discountPercent) return;
+    const length = data.adjustmentReason?.trim().length ?? 0;
+    if (length < 10 || length > 500) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["adjustmentReason"],
+        message: adjustmentReasonError,
+      });
+    }
+  });
 
 export type IssueSaasInvoiceFormData = z.infer<typeof issueSaasInvoiceSchema>;
 

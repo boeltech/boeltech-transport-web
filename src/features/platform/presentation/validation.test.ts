@@ -110,6 +110,18 @@ describe("issueSaasInvoiceSchema", () => {
     }
   });
 
+  it("el motivo solo se exige si hay ajuste, de 10 a 500 caracteres", () => {
+    const base = { periodKey: getLastClosedMexicoCityPeriodKey() };
+    const ok = (over: Record<string, string>) =>
+      issueSaasInvoiceSchema.safeParse({ ...base, ...over }).success;
+    expect(ok({ billedMotrices: "", discountPercent: "", adjustmentReason: "" })).toBe(true);
+    expect(ok({ billedMotrices: "8", adjustmentReason: "" })).toBe(false);
+    expect(ok({ discountPercent: "15", adjustmentReason: "  corto   " })).toBe(false);
+    expect(ok({ discountPercent: "15", adjustmentReason: "x".repeat(10) })).toBe(true);
+    expect(ok({ discountPercent: "15", adjustmentReason: "x".repeat(500) })).toBe(true);
+    expect(ok({ discountPercent: "15", adjustmentReason: "x".repeat(501) })).toBe(false);
+  });
+
   it("rejects invalid period_key", () => {
     expect(
       issueSaasInvoiceSchema.safeParse({ periodKey: "2026-7" }).success,
