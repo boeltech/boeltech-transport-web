@@ -257,6 +257,11 @@ export interface TripInvoicing {
   readonly invoiceStatus: TripInvoiceStatus | null;
   readonly accessoryInvoices: readonly TripAccessoryInvoice[];
   readonly blockReason: string | null;
+  /**
+   * RFC de parada que falta para la Carta Porte. No apaga `canGenerateInvoice`:
+   * el alta sigue abierta para corregirlo. Ausente en respuestas anteriores.
+   */
+  readonly cartaPorteBlockReason?: string | null;
   /** Q4 — null si no hay error persistido. Ausente en fixtures antiguos. */
   readonly lastStampError?: TripLastStampError | null;
 }

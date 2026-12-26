@@ -10,7 +10,6 @@ import {
   isRepPermanentError,
   REP_PAC_TIMEOUT_MANUAL_REVIEW_MESSAGE,
   type FinanceRepStatusItem,
-  type FinanceRepWaitReason,
 } from "@features/finance/domain";
 import {
   consumeRepExceptionExits,
@@ -23,6 +22,7 @@ import { DetailAlertCard } from "@shared/ui/data-display";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { useToast } from "@shared/hooks";
+import { repCorrectionPendingText } from "@shared/rep-correction";
 import { usePermissions } from "@shared/permissions";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
@@ -33,6 +33,7 @@ import {
   type CobrosTodayEntry,
 } from "../utils/cobrosFollowThrough";
 import {
+  repWaitReasonHint,
   resolveCobrosRepStage,
   type CobrosRepStage,
 } from "../utils/cobrosRepStage";
@@ -43,21 +44,6 @@ import { CollectionDetailSheet } from "./CollectionDetailSheet";
 
 const copy = financeCopy.cobros.todayTray;
 const BILLING_SETTINGS_PATH = "/settings/billing";
-
-/** Hints for in-progress wait reasons that the stage chip alone does not explain. */
-function waitReasonHint(
-  waitReason: FinanceRepWaitReason | string | null,
-): string | null {
-  if (
-    waitReason === "pac_clock" ||
-    waitReason === "quota" ||
-    waitReason === "blocked_by_prior" ||
-    waitReason === "retry_scheduled"
-  ) {
-    return copy.waitReasons[waitReason];
-  }
-  return null;
-}
 
 function stageBadgeVariant(
   stage: CobrosRepStage,
@@ -282,9 +268,12 @@ export function FinanceCobrosTodayTray({
               !withoutInvoice &&
               isRepOrphanParked({ repStatus, repCfdiUuid });
             const waitHint =
-              !withoutInvoice && stage === "stamping"
-                ? waitReasonHint(waitReason)
+              !withoutInvoice && (stage === "stamping" || stage === "queued")
+                ? repWaitReasonHint(waitReason, live?.paymentTime)
                 : null;
+            const correctionText = withoutInvoice
+              ? null
+              : repCorrectionPendingText(live?.repCorrection);
             const retrying =
               retryMutation.isPending &&
               retryMutation.variables?.paymentId === entry.paymentId;
@@ -319,6 +308,11 @@ export function FinanceCobrosTodayTray({
                     </div>
                     {waitHint ? (
                       <p className="text-xs text-muted-foreground">{waitHint}</p>
+                    ) : null}
+                    {correctionText ? (
+                      <p className="text-xs text-muted-foreground">
+                        {correctionText}
+                      </p>
                     ) : null}
                     {!withoutInvoice &&
                     stage === "needs_action" &&

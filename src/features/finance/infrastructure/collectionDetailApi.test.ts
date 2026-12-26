@@ -59,6 +59,26 @@ describe("collectionDetailApi mappers", () => {
     expect(detail.comprobante.emits).toBe(true);
     expect(detail.comprobante.repSerieFolio).toBe("P-0312");
     expect(detail.comprobante.blockingPaymentId).toBeNull();
+    // Respuesta anterior a las correcciones: nada que mostrar.
+    expect(detail.comprobante.repCorrection).toBeNull();
+    expect(detail.comprobante.repSatCheckAvailable).toBe(false);
+  });
+
+  it("lee la corrección y si el pago se puede consultar en el SAT", () => {
+    const detail = mapPaymentCollectionDetail({
+      id: "pay-1",
+      comprobante: {
+        rep_status: "failed",
+        rep_correction: { id: "c-1", state: "in_process", original_uuid: "U-1" },
+        rep_sat_check_available: true,
+      },
+    });
+    expect(detail.comprobante.repCorrection).toMatchObject({
+      state: "in_process",
+      substituteUuid: null,
+      canResend: false,
+    });
+    expect(detail.comprobante.repSatCheckAvailable).toBe(true);
   });
 
   it("maps legacy receipt detail with emits:false", () => {

@@ -353,6 +353,35 @@ describe("WithInvoiceCollectionForm", () => {
     ).toBeInTheDocument();
   });
 
+  it("manda 12:00 por omisión y, si la hora es futura, muestra el motivo en el campo Hora", async () => {
+    const user = userEvent.setup();
+    const message = "La hora del pago no puede ser posterior a la hora actual.";
+    useRegisterFinancePaymentMock.mockImplementation(() => ({
+      mutate: (payload: unknown, opts?: { onError?: (err: Error) => void }) => {
+        mutateMock(payload);
+        opts?.onError?.(new ApiError(message, 422, "PAYMENT_TIME_IN_FUTURE"));
+      },
+      isPending: false,
+      isError: false,
+    }));
+
+    renderForm({ premarkedInvoiceIds: ["inv-1"] });
+    await screen.findByRole("heading", { name: copy.title });
+    await typeAmount(user, "1000");
+    await user.click(
+      await screen.findByRole("button", { name: /Registrar \$1,000\.00/ }),
+    );
+
+    expect(mutateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ paymentTime: "12:00:00" }),
+    );
+    expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(copy.paymentTime)).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+  });
+
   it("chain-repair reutiliza la misma idempotencyKey", async () => {
     const user = userEvent.setup();
     useRegisterFinancePaymentMock.mockImplementation(() => ({
@@ -368,6 +397,7 @@ describe("WithInvoiceCollectionForm", () => {
               repair_plan: {
                 invoices: [{ serie: "A", folio: 100 }],
               },
+              replacement_count: 2,
             }),
           );
         }
@@ -385,6 +415,9 @@ describe("WithInvoiceCollectionForm", () => {
     );
 
     expect(await screen.findByText(chainCopy.title)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Se van a sustituir 2 comprobantes de pago/),
+    ).toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", { name: chainCopy.confirm }),

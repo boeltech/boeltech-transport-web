@@ -295,6 +295,7 @@ function mapApiTripInvoicing(
     invoiceStatus,
     accessoryInvoices,
     blockReason: api?.block_reason ?? null,
+    cartaPorteBlockReason: api?.carta_porte_block_reason ?? null,
     lastStampError: mapApiTripLastStampError(api?.last_stamp_error),
   };
 }

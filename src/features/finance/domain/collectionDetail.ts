@@ -3,6 +3,7 @@
  * Discriminante: payment | batch | receipt (legacy).
  */
 
+import type { RepCorrection } from "@shared/rep-correction";
 import type { OperationalPaymentInstrument } from "./operationalReceiptBatch";
 import type { FinanceRepLiveStatus, FinanceRepWaitReason } from "./entities";
 
@@ -25,6 +26,10 @@ export interface CollectionComprobanteEmits {
   waitReason: FinanceRepWaitReason | string | null;
   blockingPaymentId: string | null;
   dispatchSentAt: string | null;
+  /** Última corrección. Ausente en respuestas anteriores. */
+  repCorrection?: RepCorrection | null;
+  /** Pago atorado que se puede consultar en el SAT. */
+  repSatCheckAvailable?: boolean;
 }
 
 export interface CollectionComprobanteSilent {

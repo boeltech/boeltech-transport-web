@@ -118,6 +118,7 @@ export interface ApiTripInvoicingResponse {
   invoice_status?: "draft" | "stamping" | "stamped" | "cancellation_pending" | "cancelled" | null;
   accessory_invoices?: ApiTripAccessoryInvoice[];
   block_reason?: string | null;
+  carta_porte_block_reason?: string | null;
   last_stamp_error?: ApiTripLastStampError | null;
 }
 

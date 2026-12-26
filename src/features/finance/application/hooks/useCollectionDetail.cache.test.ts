@@ -3,6 +3,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { tripQueryKeys } from "@features/trips/domain";
 import { financeQueryKeys } from "@features/finance/domain";
 import {
+  useCheckRepInSat,
+  useResendRepCancellation,
   useRetryPaymentRep,
   useVoidOperationalCashReceiptFromCollection,
 } from "./useCollectionDetail";
@@ -99,3 +101,30 @@ describe("useRetryPaymentRep cache (C7)", () => {
   });
 });
 
+
+describe("correcciones del complemento: refrescar", () => {
+  beforeEach(() => {
+    invalidateQueries.mockReset();
+    useMutationMock.mockClear();
+    queryDataStore.clear();
+  });
+
+  // También tras un error: el estado pudo cambiar en el SAT o por el sistema.
+  it.each([
+    ["reenvío", useResendRepCancellation],
+    ["consulta", useCheckRepInSat],
+  ])("%s refresca cobro, factura y listas al terminar", (_name, hook) => {
+    queryDataStore.set(
+      JSON.stringify(financeQueryKeys.paymentCollectionDetail("pay-1")),
+      { allocations: [{ ingressInvoiceId: "inv-9", amount: 100 }] },
+    );
+    const config = hook() as unknown as {
+      onSettled: (...args: unknown[]) => void;
+    };
+    config.onSettled(undefined, new Error("x"), { paymentId: "pay-1" }, undefined, {});
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: financeQueryKeys.all });
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ["invoices", "detail", "inv-9"],
+    });
+  });
+});

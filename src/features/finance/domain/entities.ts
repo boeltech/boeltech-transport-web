@@ -1,5 +1,6 @@
 import type { FinancialBucket, TripFinancialScope } from "@boeltech/cfdi-domain";
 import type { CollectionChannel } from "./collectionDetail";
+import type { RepCorrection } from "@shared/rep-correction";
 
 export type { CollectionChannel };
 
@@ -639,6 +640,7 @@ export type FinanceRepWaitReason =
   | "blocked_by_prior"
   | "pac_clock"
   | "quota"
+  | "payment_time"
   | "manual_review";
 
 /** `rep_error_kind` from `GET /finance/payments/rep-status` (F2). */
@@ -675,6 +677,12 @@ export interface FinanceRepStatusItem {
   readonly repStampedAt: string | null;
   readonly repNextAttemptAt: string | null;
   readonly waitReason: FinanceRepWaitReason | null;
+  /** Hora local del pago (HH:mm:ss). Ausente en respuestas anteriores. */
+  readonly paymentTime?: string | null;
+  /** Última corrección. Ausente en respuestas anteriores. */
+  readonly repCorrection?: RepCorrection | null;
+  /** Pago atorado que se puede consultar en el SAT. */
+  readonly repSatCheckAvailable?: boolean;
   readonly repErrorKind: FinanceRepErrorKind | null;
   readonly invoices: FinanceRepStatusInvoice[];
 }

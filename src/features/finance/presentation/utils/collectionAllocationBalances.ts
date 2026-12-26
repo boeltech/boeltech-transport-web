@@ -4,6 +4,8 @@
  * Saldo antes / Saldo después a partir del total y pagos de la factura.
  */
 
+import { sortByRepInstallment } from "@shared/rep-correction";
+
 export type BalancePaymentInput = {
   id: string;
   amountMxn: number;
@@ -31,17 +33,14 @@ export function buildBalancesByPayment(
   payments: readonly BalancePaymentInput[],
   invoiceTotal: number,
 ): Map<string, { installment: number; balanceBefore: number; balanceAfter: number }> {
-  const sorted = [...payments].sort((a, b) => {
-    const da = `${a.paymentDate}T${a.paymentTime}`;
-    const db = `${b.paymentDate}T${b.paymentTime}`;
-    return da.localeCompare(db);
-  });
+  const sorted = sortByRepInstallment(payments);
   const map = new Map<
     string,
     { installment: number; balanceBefore: number; balanceAfter: number }
   >();
   let remaining = invoiceTotal;
-  sorted.forEach((payment, index) => {
+  let installment = 0;
+  for (const payment of sorted) {
     const abono =
       payment.repImpPagado != null ? payment.repImpPagado : payment.amountMxn;
     const balanceBefore =
@@ -51,15 +50,9 @@ export function buildBalancesByPayment(
       payment.repImpSaldoInsoluto != null
         ? payment.repImpSaldoInsoluto
         : remaining;
-    map.set(payment.id, {
-      installment:
-        payment.repNumParcialidad != null
-          ? payment.repNumParcialidad
-          : index + 1,
-      balanceBefore,
-      balanceAfter,
-    });
-  });
+    installment = payment.repNumParcialidad ?? installment + 1;
+    map.set(payment.id, { installment, balanceBefore, balanceAfter });
+  }
   return map;
 }
 

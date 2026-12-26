@@ -1,4 +1,5 @@
 import { apiClient } from "@shared/api";
+import { mapRepCorrection } from "@shared/rep-correction";
 import type {
   FinanceInvoiceListItem,
   FinanceInvoicePagination,
@@ -178,6 +179,7 @@ const REP_WAIT_REASONS = new Set<FinanceRepWaitReason>([
   "blocked_by_prior",
   "pac_clock",
   "quota",
+  "payment_time",
   "manual_review",
 ]);
 
@@ -241,6 +243,9 @@ export function mapRepStatusItem(
     repNextAttemptAt:
       raw.rep_next_attempt_at == null ? null : String(raw.rep_next_attempt_at),
     waitReason: mapRepWaitReason(raw.wait_reason),
+    paymentTime: raw.payment_time == null ? null : String(raw.payment_time),
+    repCorrection: mapRepCorrection(raw.rep_correction),
+    repSatCheckAvailable: raw.rep_sat_check_available === true,
     repErrorKind: mapRepErrorKind(raw.rep_error_kind),
     invoices,
   };

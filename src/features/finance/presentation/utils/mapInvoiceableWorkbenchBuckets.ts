@@ -17,11 +17,18 @@ const copy = financeCopy.invoiceable.workbench;
 /**
  * Clasifica un viaje de la cola invoiceable.
  * Lockstep con API `classifyInvoiceableBucket` (PreStampV2 flags).
+ * Un RFC de Carta Porte faltante solo detiene el flete: el viaje en falso y las
+ * porciones de prorrateo no la llevan.
  */
 export function classifyInvoiceableBucket(
   trip: TripListItem,
 ): InvoiceableBucketId {
-  if (shouldOpenInvoiceCreateFromFinanceHub(trip)) return "ready";
+  if (shouldOpenInvoiceCreateFromFinanceHub(trip)) {
+    const lacksCartaPorteRfc =
+      trip.operationalOutcome !== "false_trip" &&
+      Boolean(trip.invoicing.cartaPorteBlockReason);
+    return lacksCartaPorteRfc ? "blocked" : "ready";
+  }
   if (
     trip.invoicing.hasActiveSplit &&
     trip.invoicing.canGenerateSplitShareInvoice

@@ -30,6 +30,7 @@ export function tripInvoicingFixture(
     invoiceStatus: overrides.invoiceStatus ?? null,
     accessoryInvoices: overrides.accessoryInvoices ?? [],
     blockReason: overrides.blockReason ?? null,
+    cartaPorteBlockReason: overrides.cartaPorteBlockReason ?? null,
     lastStampError: overrides.lastStampError ?? null,
   };
 }

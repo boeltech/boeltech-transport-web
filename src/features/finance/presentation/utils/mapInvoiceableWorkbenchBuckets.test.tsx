@@ -74,6 +74,55 @@ describe("classifyInvoiceableBucket", () => {
     ).toBe("blocked");
   });
 
+  // Misma tabla que el api (classifyInvoiceableBucket.test.ts): falta un RFC de Carta Porte.
+  it.each([
+    ["flete", { invoicing: { canGenerateInvoice: true } }, "blocked"],
+    [
+      "viaje en falso",
+      {
+        operationalOutcome: "false_trip",
+        invoicing: { canGenerateFalseTripInvoice: true },
+      },
+      "ready",
+    ],
+    [
+      "prorrateo",
+      {
+        invoicing: {
+          canGenerateInvoice: true,
+          hasActiveSplit: true,
+          canGenerateSplitShareInvoice: true,
+        },
+      },
+      "proration_pending",
+    ],
+  ] as const)("con un RFC faltante, %s queda en su etapa", (_name, over, bucket) => {
+    expect(
+      classifyInvoiceableBucket(
+        tripListItem({
+          ...over,
+          invoicing: {
+            ...over.invoicing,
+            cartaPorteBlockReason: "Falta el RFC de Bodega Norte",
+          },
+        }),
+      ),
+    ).toBe(bucket);
+  });
+
+  it("el total no cambia: el viaje solo se mueve de etapa", () => {
+    const counts = countTripsByBucket([
+      tripListItem({ invoicing: { canGenerateInvoice: true } }),
+      tripListItem({
+        invoicing: {
+          canGenerateInvoice: true,
+          cartaPorteBlockReason: "Falta el RFC de Bodega Norte",
+        },
+      }),
+    ]);
+    expect(counts).toEqual({ ready: 1, proration_pending: 0, blocked: 1 });
+  });
+
   it("marca blocked sin CTA primaria", () => {
     expect(classifyInvoiceableBucket(tripListItem())).toBe("blocked");
   });

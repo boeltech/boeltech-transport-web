@@ -628,7 +628,7 @@ export const invoicingCopy = {
     chainRepair: {
       title: "Actualizar comprobantes de pago anteriores",
       description:
-        "Este cobro cambia el orden de pagos ya timbrados. Se cancelarán y volverán a timbrar los comprobantes de pago afectados.",
+        "Hay comprobantes de pago ya timbrados que no cuadran entre sí. Los comprobantes de pago afectados se van a sustituir: primero se timbra el nuevo y después se pide cancelar el anterior. Quizá tu cliente tenga que aceptar la cancelación de los anteriores en el SAT.",
       confirm: "Confirmar y registrar",
       cancel: "Volver",
       submitting: "Guardando...",

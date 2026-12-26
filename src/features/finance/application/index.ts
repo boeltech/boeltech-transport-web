@@ -77,6 +77,8 @@ export {
   usePaymentCollectionDetail,
   useReceiptCollectionDetail,
   useRetryPaymentRep,
+  useResendRepCancellation,
+  useCheckRepInSat,
   useOpenPaymentRepPdf,
   useDownloadPaymentRepXml,
   useVoidOperationalCashReceiptFromCollection,

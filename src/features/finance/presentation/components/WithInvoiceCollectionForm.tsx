@@ -82,7 +82,10 @@ import {
   buildCobrosFollowThrough,
   readCobrosTodayTray,
 } from "../utils/cobrosFollowThrough";
-import { getChainRepairAffectedLabels } from "../utils/chainRepairPlanLabels";
+import {
+  getChainRepairAffectedLabels,
+  getChainReplacementCount,
+} from "../utils/chainRepairPlanLabels";
 import { resolvePremarkedIds } from "../utils/registerCollectionQuery";
 import { suggestInvoiceAllocation } from "../utils/suggestInvoiceAllocation";
 
@@ -206,6 +209,9 @@ export function WithInvoiceCollectionForm({
   const [balanceAlert, setBalanceAlert] = useState<string | null>(null);
   const [chainRepairOpen, setChainRepairOpen] = useState(false);
   const [chainRepairLabels, setChainRepairLabels] = useState<string[]>([]);
+  const [chainReplacementCount, setChainReplacementCount] = useState<
+    number | null
+  >(null);
   const [chainRepairError, setChainRepairError] = useState<string | null>(null);
   const [pendingPayload, setPendingPayload] =
     useState<RegisterFinancePaymentPayload | null>(null);
@@ -516,8 +522,14 @@ export function WithInvoiceCollectionForm({
         }
         return;
       }
+      if (err instanceof ApiError && err.code === "PAYMENT_TIME_IN_FUTURE") {
+        form.setError("paymentTime", { type: "server", message: err.message });
+        if (fromChainDialog) setChainRepairError(err.message);
+        return;
+      }
       if (err instanceof ApiError && err.code === "CHAIN_REORDER_REQUIRED") {
         setChainRepairLabels(getChainRepairAffectedLabels(err.details));
+        setChainReplacementCount(getChainReplacementCount(err.details));
         setChainRepairError(null);
         setChainRepairOpen(true);
         return;
@@ -1081,6 +1093,7 @@ export function WithInvoiceCollectionForm({
         }}
         isPending={isSubmitting}
         affectedLabels={chainRepairLabels}
+        replacementCount={chainReplacementCount}
         errorMessage={chainRepairError}
         onConfirm={() => {
           setChainRepairError(null);

@@ -18,6 +18,7 @@ interface FinanceChainRepairConfirmDialogProps {
   onConfirm: () => void;
   isPending?: boolean;
   affectedLabels?: string[];
+  replacementCount?: number | null;
   errorMessage?: string | null;
 }
 
@@ -27,6 +28,7 @@ export function FinanceChainRepairConfirmDialog({
   onConfirm,
   isPending = false,
   affectedLabels = [],
+  replacementCount = null,
   errorMessage = null,
 }: FinanceChainRepairConfirmDialogProps) {
   return (
@@ -34,7 +36,9 @@ export function FinanceChainRepairConfirmDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{copy.title}</DialogTitle>
-          <DialogDescription>{copy.description}</DialogDescription>
+          <DialogDescription>
+            {copy.description(replacementCount)}
+          </DialogDescription>
         </DialogHeader>
         {affectedLabels.length > 0 ? (
           <div className="space-y-2 text-sm">

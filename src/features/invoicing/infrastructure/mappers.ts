@@ -44,6 +44,7 @@ import {
 } from "@features/invoicing/domain";
 // stampAttempts / timeline mapped inline below
 import { sanitizeRepLastErrorForDisplay } from "./sanitizeRepLastErrorForDisplay";
+import { mapRepCorrection } from "@shared/rep-correction";
 
 // ============================================================================
 // RAW API TYPES (snake_case — solo usados en este archivo)
@@ -73,6 +74,7 @@ interface ApiPayment {
   rep_imp_saldo_ant?: number | null;
   rep_imp_saldo_insoluto?: number | null;
   rep_imp_pagado?: number | null;
+  rep_correction?: unknown;
   created_at: string;
   created_by_name: string | null;
 }
@@ -308,6 +310,7 @@ export function mapPayment(raw: unknown): Payment {
     repImpSaldoAnt: payment.rep_imp_saldo_ant ?? null,
     repImpSaldoInsoluto: payment.rep_imp_saldo_insoluto ?? null,
     repImpPagado: payment.rep_imp_pagado ?? null,
+    repCorrection: mapRepCorrection(payment.rep_correction),
   };
 }
 

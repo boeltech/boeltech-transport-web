@@ -357,6 +357,65 @@ describe("smoke: finance-cobros-rep-tracking", () => {
     });
   });
 
+  it("pago de hoy antes de su hora: la bandeja dice desde cuándo se timbra", () => {
+    sessionStorage.setItem(
+      COBROS_TODAY_TRAY_STORAGE_KEY,
+      JSON.stringify([
+        {
+          paymentId: "pay-noon",
+          receiverRfc: "XAXX010101000",
+          amount: 1160,
+          paymentDate: "2026-10-10",
+          repStatus: "pending",
+          invoices: [{ id: "inv-1", serie: "A", folio: 10, amount: 1160 }],
+          recordedAt: "2026-10-10T12:00:00.000Z",
+        },
+      ]),
+    );
+    repStatusByIds.data = [
+      {
+        paymentId: "pay-noon",
+        repStatus: "pending",
+        repAttempts: 0,
+        repLastError: null,
+        repCfdiUuid: null,
+        repStampedAt: null,
+        repNextAttemptAt: "2026-10-10T18:00:00.000Z",
+        waitReason: "payment_time",
+        paymentTime: "12:00:00",
+        repErrorKind: null,
+        repCorrection: {
+          id: "c-1",
+          state: "rejected",
+          originalUuid: "U-1",
+          substituteUuid: "U-2",
+          satMessage: null,
+          lastCheckedAt: null,
+          blocksNext: false,
+          canResend: true,
+          resendBlockCode: null,
+          resendAvailableAt: null,
+          canCheckSat: true,
+        },
+        invoices: [{ id: "inv-1", serie: "A", folio: 10, amount: 1160 }],
+      },
+    ];
+
+    renderCobros();
+
+    expect(
+      screen.getByText(
+        "El cliente rechazó la cancelación. El complemento anterior sigue vigente",
+      ),
+    ).toBeInTheDocument();
+
+    expect(screen.getByText("Se timbra a partir de las 12:00")).toBeInTheDocument();
+    expect(screen.getByText("Esperando turno")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reintentar timbrado" }),
+    ).toBeNull();
+  });
+
   it("does not invite blind retry on manual_review timeout in exceptions", async () => {
     const user = userEvent.setup();
     repExceptions.data = {

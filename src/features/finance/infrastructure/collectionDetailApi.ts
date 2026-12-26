@@ -3,6 +3,10 @@
  */
 
 import { apiClient, resolveDownloadFileName } from "@shared/api";
+import {
+  mapRepCorrection,
+  type RepCorrectionActionResult,
+} from "@shared/rep-correction";
 import type {
   PaymentCollectionDetail,
   ReceiptCollectionDetail,
@@ -31,6 +35,7 @@ const REP_WAIT_REASONS = new Set<FinanceRepWaitReason>([
   "blocked_by_prior",
   "pac_clock",
   "quota",
+  "payment_time",
   "manual_review",
 ]);
 
@@ -113,6 +118,22 @@ function mapComprobanteEmits(
       raw.dispatch_sent_at == null || raw.dispatch_sent_at === ""
         ? null
         : String(raw.dispatch_sent_at),
+    repCorrection: mapRepCorrection(raw.rep_correction),
+    repSatCheckAvailable: raw.rep_sat_check_available === true,
+  };
+}
+
+async function postRepCorrection(
+  paymentId: string,
+  action: "resend" | "check-sat",
+): Promise<RepCorrectionActionResult> {
+  const response = await apiClient.post<{
+    data?: { outcome?: string } | null;
+    message?: string | null;
+  }>(`/payments/${paymentId}/rep-corrections/${action}`);
+  return {
+    outcome: String(response.data?.outcome ?? ""),
+    message: response.message || null,
   };
 }
 
@@ -207,6 +228,14 @@ export const collectionDetailApi = {
   retryRep: async (paymentId: string): Promise<void> => {
     await apiClient.post(`/payments/${paymentId}/retry-rep`);
   },
+
+  /** Vuelve a pedir la cancelación del complemento anterior (consulta antes al SAT). */
+  resendRepCancellation: (paymentId: string) =>
+    postRepCorrection(paymentId, "resend"),
+
+  /** Consulta en el SAT el complemento anterior o el del pago atorado. */
+  checkRepInSat: (paymentId: string) =>
+    postRepCorrection(paymentId, "check-sat"),
 
   downloadRepXml: async (
     paymentId: string,

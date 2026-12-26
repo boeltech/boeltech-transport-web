@@ -183,6 +183,21 @@ describe("mapApiTripListItem invoicing (ADR-0068)", () => {
     expect(item.invoicing.accessoryInvoices).toEqual([]);
   });
 
+  it("lee el RFC faltante de Carta Porte; sin el campo queda nulo", () => {
+    const withReason = mapApiTripListItem(
+      baseListItem({
+        can_generate_invoice: true,
+        carta_porte_block_reason: "Falta el RFC de Bodega Norte",
+      }),
+    );
+    expect(withReason.invoicing).toMatchObject({
+      canGenerateInvoice: true,
+      cartaPorteBlockReason: "Falta el RFC de Bodega Norte",
+    });
+    const without = mapApiTripListItem(baseListItem({ can_generate_invoice: true }));
+    expect(without.invoicing.cartaPorteBlockReason).toBeNull();
+  });
+
   it("maps ADR-0081 split invoicing flags", () => {
     const item = mapApiTripListItem(
       baseListItem({

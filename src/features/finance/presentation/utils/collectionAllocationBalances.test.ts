@@ -66,6 +66,73 @@ describe("buildBalancesByPayment", () => {
   });
 });
 
+describe("buildBalancesByPayment · pago registrado tarde", () => {
+  const first = payment({
+    id: "p1",
+    amountMxn: 400,
+    paymentDate: "2026-11-10",
+    repNumParcialidad: 1,
+    repImpPagado: 400,
+    repImpSaldoAnt: 1000,
+    repImpSaldoInsoluto: 600,
+  });
+  const second = payment({
+    id: "p2",
+    amountMxn: 300,
+    paymentDate: "2026-11-20",
+    repNumParcialidad: 2,
+    repImpPagado: 300,
+    repImpSaldoAnt: 600,
+    repImpSaldoInsoluto: 300,
+  });
+  const late = { id: "late", amountMxn: 100, paymentDate: "2026-11-01" };
+
+  it.each([
+    ["ya trae número", 3],
+    ["todavía sin número", null],
+  ])("toma el siguiente número y el saldo vigente (%s)", (_, number) => {
+    const map = buildBalancesByPayment(
+      [first, second, payment({ ...late, repNumParcialidad: number })],
+      1000,
+    );
+
+    expect(map.get("late")).toEqual({
+      installment: 3,
+      balanceBefore: 300,
+      balanceAfter: 200,
+    });
+    expect(map.get("p1")?.installment).toBe(1);
+    expect(map.get("p2")?.installment).toBe(2);
+  });
+
+  it("sigue el número de parcialidad aunque la lista llegue por fecha", () => {
+    const map = buildBalancesByPayment(
+      [payment({ ...late, repNumParcialidad: 3 }), first, second],
+      1000,
+    );
+
+    expect(map.get("late")).toEqual({
+      installment: 3,
+      balanceBefore: 300,
+      balanceAfter: 200,
+    });
+  });
+
+  it("dos pagos sin número siguen el orden en que se registraron", () => {
+    const map = buildBalancesByPayment(
+      [
+        first,
+        payment({ id: "p3", amountMxn: 200, paymentDate: "2026-11-25" }),
+        payment(late),
+      ],
+      1000,
+    );
+
+    expect(map.get("p3")).toMatchObject({ installment: 2, balanceAfter: 400 });
+    expect(map.get("late")).toMatchObject({ installment: 3, balanceAfter: 300 });
+  });
+});
+
 describe("resolveAllocationRepFields", () => {
   it("returns allocation snapshot when complete", () => {
     expect(

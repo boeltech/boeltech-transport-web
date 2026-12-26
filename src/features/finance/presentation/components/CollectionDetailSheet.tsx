@@ -4,7 +4,7 @@
  * Anular solo sin factura (Q8).
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -19,6 +19,8 @@ import {
   usePaymentCollectionDetail,
   useReceiptCollectionDetail,
   useRetryPaymentRep,
+  useResendRepCancellation,
+  useCheckRepInSat,
   useOpenPaymentRepPdf,
   useDownloadPaymentRepXml,
   useVoidOperationalCashReceiptFromCollection,
@@ -37,6 +39,10 @@ import {
   isApiError,
 } from "@shared/api/interceptors/error-handler";
 import { useToast } from "@shared/hooks";
+import {
+  repCorrectionCopy,
+  type RepCorrectionActionResult,
+} from "@shared/rep-correction";
 import { usePermissions } from "@shared/permissions";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Badge } from "@shared/ui/badge";
@@ -63,6 +69,11 @@ import { formatDate, formatDateTime } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 
 import { collectionDetailCopy } from "../copy/collectionDetailCopy";
+import { repWaitReasonHint } from "../utils/cobrosRepStage";
+import {
+  RepCorrectionBlock,
+  type RepCorrectionAction,
+} from "./RepCorrectionBlock";
 import {
   allocationNeedsRepEnrich,
   resolveAllocationRepFields,
@@ -457,6 +468,55 @@ function PaymentBody({
       }),
   });
 
+  const showCorrectionResult = (
+    result: RepCorrectionActionResult,
+    fallback: string,
+  ) =>
+    toast({
+      title: result.message ?? fallback,
+      variant:
+        result.outcome === "requested" ||
+        result.outcome === "cancelled" ||
+        result.outcome === "correction_started"
+          ? "success"
+          : result.outcome === "request_failed" || result.outcome === "review"
+            ? "warning"
+            : "info",
+    });
+  const showCorrectionError = (title: string, err: Error) =>
+    toast({ title, description: getErrorMessage(err), variant: "error" });
+  const resendCancellation = useResendRepCancellation({
+    onSuccess: (result) =>
+      showCorrectionResult(result, repCorrectionCopy.toast.resendDone),
+    onError: (err) =>
+      showCorrectionError(repCorrectionCopy.toast.resendError, err),
+  });
+  const checkInSat = useCheckRepInSat({
+    onSuccess: (result) =>
+      showCorrectionResult(result, repCorrectionCopy.toast.checkDone),
+    onError: (err) =>
+      showCorrectionError(repCorrectionCopy.toast.checkError, err),
+  });
+  const [correctionAction, setCorrectionAction] =
+    useState<RepCorrectionAction | null>(null);
+  // El ref cierra el paso en el mismo clic, antes de que React repinte.
+  const correctionLock = useRef(false);
+  const runCorrection = (action: RepCorrectionAction) => {
+    if (correctionLock.current) return;
+    correctionLock.current = true;
+    setCorrectionAction(action);
+    const mutation = action === "resend" ? resendCancellation : checkInSat;
+    mutation.mutate(
+      { paymentId },
+      {
+        onSettled: () => {
+          correctionLock.current = false;
+          setCorrectionAction(null);
+        },
+      },
+    );
+  };
+
   const openPdf = useOpenPaymentRepPdf({
     onError: (err) =>
       toast({
@@ -503,6 +563,8 @@ function PaymentBody({
   const canSend = canExecute && stamped;
   const canRetry =
     canExecute &&
+    // Pago atorado con folio: el reintento no procede, primero se consulta al SAT.
+    !comprobante.repSatCheckAvailable &&
     (comprobante.repStatus === "failed" ||
       comprobante.repStatus === "restamp_pending");
   const blockingId = comprobante.blockingPaymentId;
@@ -588,6 +650,11 @@ function PaymentBody({
               {comprobante.fiscalDeadline.status}
             </p>
           ) : null}
+          {comprobante.waitReason === "payment_time" ? (
+            <p className="text-xs text-muted-foreground">
+              {repWaitReasonHint(comprobante.waitReason, detail.paymentTime)}
+            </p>
+          ) : null}
           {comprobante.repAttempts > 0 ? (
             <p className="text-xs text-muted-foreground">
               {copy.comprobante.attempts(comprobante.repAttempts)}
@@ -605,6 +672,13 @@ function PaymentBody({
               ? copy.comprobante.sent
               : copy.comprobante.notSent}
           </p>
+          <RepCorrectionBlock
+            correction={comprobante.repCorrection ?? null}
+            satCheckAvailable={comprobante.repSatCheckAvailable === true}
+            canExecute={canExecute}
+            pendingAction={correctionAction}
+            onAction={runCorrection}
+          />
           {showFiles ? (
             <div className="flex flex-wrap gap-2 pt-1">
               <Button

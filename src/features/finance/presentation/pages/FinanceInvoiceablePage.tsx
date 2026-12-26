@@ -120,10 +120,11 @@ function buildInvoiceableColumns(opts: {
       headerClassName: "w-0",
       accessor: (trip) => {
         const isBlocked = classifyInvoiceableBucket(trip) === "blocked";
-        const blockReason =
-          isBlocked && trip.invoicing.blockReason
-            ? trip.invoicing.blockReason
-            : null;
+        const blockReason = isBlocked
+          ? trip.invoicing.blockReason ||
+            trip.invoicing.cartaPorteBlockReason ||
+            null
+          : null;
 
         if (isBlocked && isAccountant) {
           return (
@@ -145,7 +146,7 @@ function buildInvoiceableColumns(opts: {
           );
         }
 
-        if (shouldOpenInvoiceCreateFromFinanceHub(trip)) {
+        if (!isBlocked && shouldOpenInvoiceCreateFromFinanceHub(trip)) {
           const isSplit = trip.invoicing.hasActiveSplit;
           return (
             <Button

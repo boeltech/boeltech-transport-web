@@ -43,6 +43,16 @@ function collectLabels(value: unknown, labels: Set<string>, depth: number): void
   }
 }
 
+/** Complementos que se van a sustituir; null si el api no lo manda. */
+export function getChainReplacementCount(
+  details: Record<string, unknown> | undefined,
+): number | null {
+  const count = details?.replacement_count;
+  return typeof count === "number" && Number.isInteger(count) && count > 0
+    ? count
+    : null;
+}
+
 export function getChainRepairAffectedLabels(
   details: Record<string, unknown> | undefined,
 ): string[] {

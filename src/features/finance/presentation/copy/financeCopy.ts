@@ -95,6 +95,8 @@ const cobrosCopy = {
       quota: "Esperando cuota de timbrado…",
       blocked_by_prior: "Esperando un comprobante anterior…",
       retry_scheduled: "Reintento programado…",
+      /** Pago de hoy registrado antes de su hora. */
+      payment_time: (time: string) => `Se timbra a partir de las ${time}`,
       queued: "En cola de timbrado…",
       manual_review: "Revisión manual requerida",
     },
@@ -229,8 +231,19 @@ const cobrosCopy = {
   toastError: "No se pudo registrar el cobro",
   chainRepair: {
     title: "Actualizar comprobantes de pago anteriores",
-    description:
-      "Este cobro cambia el orden de pagos ya timbrados. Se cancelarán y volverán a timbrar los comprobantes de pago afectados.",
+    /** `count`: complementos a sustituir (`replacement_count`); null si el api no lo manda. */
+    description: (count: number | null) =>
+      `Hay comprobantes de pago ya timbrados que no cuadran entre sí. ${
+        count == null
+          ? "Los comprobantes de pago afectados se van a sustituir"
+          : count === 1
+            ? "Se va a sustituir 1 comprobante de pago"
+            : `Se van a sustituir ${count} comprobantes de pago`
+      }: primero se timbra el nuevo y después se pide cancelar el anterior. Quizá tu cliente tenga que aceptar ${
+        count === 1
+          ? "la cancelación del anterior"
+          : "la cancelación de los anteriores"
+      } en el SAT.`,
     affectedTitle: "Comprobantes afectados",
     confirm: "Confirmar y registrar",
     cancel: "Volver",
@@ -1102,7 +1115,7 @@ export const financeCopy = {
       bucketDescriptions: {
         proration_pending:
           "Porciones de prorrateo listas para facturar en el viaje",
-        blocked: "domicilio o cargas",
+        blocked: "domicilio, RFC o cargas",
         /** Contador: escala a operación, no «completa ruta» (D7). */
         blockedAccountant:
           "Pide a operación completar ruta, cargas o datos SAT. Tú no los completas desde aquí.",

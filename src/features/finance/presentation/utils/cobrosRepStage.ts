@@ -1,4 +1,7 @@
 import type { FinanceRepWaitReason } from "@features/finance/domain";
+import { financeCopy } from "../copy";
+
+const waitCopy = financeCopy.cobros.todayTray.waitReasons;
 
 export type CobrosRepStage =
   | "queued"
@@ -13,7 +16,7 @@ export function resolveCobrosRepStage(input: {
   const { repStatus, waitReason } = input;
   if (repStatus === "stamped") return "ready";
   if (repStatus === "failed" || repStatus === "cancelled") return "needs_action";
-  if (waitReason === "queued") return "queued";
+  if (waitReason === "queued" || waitReason === "payment_time") return "queued";
   if (
     waitReason === "retry_scheduled" ||
     waitReason === "blocked_by_prior" ||
@@ -31,4 +34,22 @@ export function resolveCobrosRepStage(input: {
     return waitReason == null ? "queued" : "stamping";
   }
   return "queued";
+}
+
+/** Motivo de espera que la etapa por sí sola no explica. */
+export function repWaitReasonHint(
+  waitReason: FinanceRepWaitReason | string | null | undefined,
+  paymentTime?: string | null,
+): string | null {
+  switch (waitReason) {
+    case "pac_clock":
+    case "quota":
+    case "blocked_by_prior":
+    case "retry_scheduled":
+      return waitCopy[waitReason];
+    case "payment_time":
+      return paymentTime ? waitCopy.payment_time(paymentTime.slice(0, 5)) : null;
+    default:
+      return null;
+  }
 }

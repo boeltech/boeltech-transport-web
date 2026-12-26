@@ -183,7 +183,59 @@ describe("financePaymentsApi.getOpenPpdSummary", () => {
   });
 });
 
+const RAW_CORRECTION = {
+  id: "corr-1",
+  state: "rejected",
+  original_uuid: "11111111-aaaa",
+  original_stamped_at: "2026-12-20T17:00:00.000Z",
+  substitute_uuid: "22222222-bbbb",
+  motivo: "01",
+  sat_message: "Solicitud rechazada",
+  requested_at: "2026-12-25T18:05:00.000Z",
+  last_checked_at: "2026-12-26T00:05:00.000Z",
+  next_check_at: null,
+  cancelled_at: null,
+  blocks_next: false,
+  can_resend: true,
+  resend_block_code: null,
+  resend_available_at: null,
+  can_check_sat: true,
+  created_at: "2026-12-25T18:00:00.000Z",
+};
+
 describe("mapRepStatusItem / getRepStatusByIds", () => {
+  it("lee la corrección del complemento; sin los campos queda sin corrección", () => {
+    const base = { payment_id: "pay-6", rep_status: "stamped", invoices: [] };
+    expect(
+      mapRepStatusItem({
+        ...base,
+        rep_correction: RAW_CORRECTION,
+        rep_sat_check_available: false,
+      }),
+    ).toMatchObject({
+      repCorrection: {
+        state: "rejected",
+        originalUuid: "11111111-aaaa",
+        substituteUuid: "22222222-bbbb",
+        lastCheckedAt: "2026-12-26T00:05:00.000Z",
+        blocksNext: false,
+        canResend: true,
+        canCheckSat: true,
+      },
+      repSatCheckAvailable: false,
+    });
+    expect(mapRepStatusItem(base)).toMatchObject({
+      repCorrection: null,
+      repSatCheckAvailable: false,
+    });
+    expect(
+      mapRepStatusItem({
+        ...base,
+        rep_correction: { ...RAW_CORRECTION, state: "estado_nuevo" },
+      }).repCorrection,
+    ).toBeNull();
+  });
+
   it("maps snake_case rep-status payload to camelCase", () => {
     const item = mapRepStatusItem({
       payment_id: "pay-1",
@@ -203,6 +255,20 @@ describe("mapRepStatusItem / getRepStatusByIds", () => {
     expect(item.waitReason).toBe("retry_scheduled");
     expect(item.repErrorKind).toBeNull();
     expect(item.invoices[0]?.folio).toBe(10);
+  });
+
+  it("lee payment_time con la hora del pago; sin la hora queda nula", () => {
+    const raw = {
+      payment_id: "pay-5",
+      rep_status: "pending",
+      wait_reason: "payment_time",
+      invoices: [],
+    };
+    expect(mapRepStatusItem({ ...raw, payment_time: "12:00:00" })).toMatchObject({
+      waitReason: "payment_time",
+      paymentTime: "12:00:00",
+    });
+    expect(mapRepStatusItem(raw).paymentTime).toBeNull();
   });
 
   it("maps pac_clock / quota wait_reason and permanent rep_error_kind", () => {

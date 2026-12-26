@@ -3,7 +3,8 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { UseMutationOptions } from "@tanstack/react-query";
+import type { QueryClient, UseMutationOptions } from "@tanstack/react-query";
+import type { RepCorrectionActionResult } from "@shared/rep-correction";
 import { collectionDetailApi } from "@features/finance/infrastructure/collectionDetailApi";
 import type {
   PaymentCollectionDetail,
@@ -43,6 +44,63 @@ export function useReceiptCollectionDetail(
   });
 }
 
+/** Cobro, listas de finanzas y facturas que comparten el complemento. */
+function invalidatePaymentRep(queryClient: QueryClient, paymentId: string) {
+  void queryClient.invalidateQueries({
+    queryKey: financeQueryKeys.paymentCollectionDetail(paymentId),
+  });
+  void queryClient.invalidateQueries({ queryKey: financeQueryKeys.all });
+  void queryClient.invalidateQueries({
+    queryKey: invoiceInvalidationKeys.lists(),
+  });
+  // H-U06-Q03: paridad con useRetryFinanceRepStamp. El api no devuelve las
+  // facturas; salen del detalle de cobro en caché (allocations).
+  const cached = queryClient.getQueryData<PaymentCollectionDetail>(
+    financeQueryKeys.paymentCollectionDetail(paymentId),
+  );
+  for (const allocation of cached?.allocations ?? []) {
+    if (!allocation.ingressInvoiceId) continue;
+    void queryClient.invalidateQueries({
+      queryKey: invoiceInvalidationKeys.detail(allocation.ingressInvoiceId),
+    });
+  }
+}
+
+type RepCorrectionMutationOptions = Omit<
+  UseMutationOptions<RepCorrectionActionResult, Error, { paymentId: string }>,
+  "mutationFn"
+>;
+
+function useRepCorrectionMutation(
+  run: (paymentId: string) => Promise<RepCorrectionActionResult>,
+  options?: RepCorrectionMutationOptions,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ paymentId }: { paymentId: string }) => run(paymentId),
+    ...options,
+    // También tras un error: el estado pudo cambiar en el SAT o por el sistema.
+    onSettled: (data, error, variables, context, mutation) => {
+      invalidatePaymentRep(queryClient, variables.paymentId);
+      options?.onSettled?.(data, error, variables, context, mutation);
+    },
+  });
+}
+
+export function useResendRepCancellation(options?: RepCorrectionMutationOptions) {
+  return useRepCorrectionMutation(
+    (paymentId) => collectionDetailApi.resendRepCancellation(paymentId),
+    options,
+  );
+}
+
+export function useCheckRepInSat(options?: RepCorrectionMutationOptions) {
+  return useRepCorrectionMutation(
+    (paymentId) => collectionDetailApi.checkRepInSat(paymentId),
+    options,
+  );
+}
+
 export function useRetryPaymentRep(
   options?: Omit<
     UseMutationOptions<unknown, Error, { paymentId: string }>,
@@ -55,24 +113,7 @@ export function useRetryPaymentRep(
       collectionDetailApi.retryRep(paymentId),
     ...options,
     onSuccess: (data, variables, context, mutation) => {
-      void queryClient.invalidateQueries({
-        queryKey: financeQueryKeys.paymentCollectionDetail(variables.paymentId),
-      });
-      void queryClient.invalidateQueries({ queryKey: financeQueryKeys.all });
-      void queryClient.invalidateQueries({
-        queryKey: invoiceInvalidationKeys.lists(),
-      });
-      // H-U06-Q03: paridad con useRetryFinanceRepStamp. retryRep API → void;
-      // invoiceIds desde detalle de cobro en caché (allocations).
-      const cached = queryClient.getQueryData<PaymentCollectionDetail>(
-        financeQueryKeys.paymentCollectionDetail(variables.paymentId),
-      );
-      for (const allocation of cached?.allocations ?? []) {
-        if (!allocation.ingressInvoiceId) continue;
-        void queryClient.invalidateQueries({
-          queryKey: invoiceInvalidationKeys.detail(allocation.ingressInvoiceId),
-        });
-      }
+      invalidatePaymentRep(queryClient, variables.paymentId);
       options?.onSuccess?.(data, variables, context, mutation);
     },
   });

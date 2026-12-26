@@ -462,6 +462,8 @@ export interface Payment {
   readonly repImpSaldoAnt: number | null;
   readonly repImpSaldoInsoluto: number | null;
   readonly repImpPagado: number | null;
+  /** Última corrección del complemento. Ausente en respuestas anteriores. */
+  readonly repCorrection?: RepCorrection | null;
 }
 
 // ============================================================================
@@ -586,6 +588,7 @@ export interface PaymentAllocationPayload {
 }
 
 import type { CreateTripStopAddressInput } from "@boeltech/cfdi-domain/validadores/address";
+import type { RepCorrection } from "@shared/rep-correction";
 
 export interface TripCorrectionEntry {
   readonly tripId: string;

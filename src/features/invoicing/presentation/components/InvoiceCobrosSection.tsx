@@ -21,6 +21,10 @@ import {
   EntityListTable,
   type EntityListColumnDef,
 } from "@shared/ui/table";
+import {
+  repCorrectionPendingText,
+  sortByRepInstallment,
+} from "@shared/rep-correction";
 import { formatDate } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 
@@ -58,14 +62,9 @@ function buildBalanceAfterByPayment(
   payments: readonly Payment[],
   invoiceTotal: number,
 ): Map<string, number> {
-  const sorted = [...payments].sort((a, b) => {
-    const da = `${a.paymentDate}T${a.paymentTime}`;
-    const db = `${b.paymentDate}T${b.paymentTime}`;
-    return da.localeCompare(db);
-  });
   const map = new Map<string, number>();
   let remaining = invoiceTotal;
-  for (const payment of sorted) {
+  for (const payment of sortByRepInstallment(payments)) {
     const abono =
       payment.repImpPagado != null ? payment.repImpPagado : payment.amountMxn;
     remaining = Math.max(0, Number((remaining - abono).toFixed(2)));
@@ -162,11 +161,24 @@ export function InvoiceCobrosSection({
         id: "comprobante",
         header: copy.columns.comprobante,
         kind: "status",
-        accessor: (row) => (
-          <span className="inline-flex whitespace-nowrap">
-            <RepStatusBadge status={row.payment.repStatus} />
-          </span>
-        ),
+        accessor: (row) => {
+          // Solo para el transportista: en el portal quien acepta o rechaza es quien lee.
+          const correctionText = onViewCobro
+            ? repCorrectionPendingText(row.payment.repCorrection)
+            : null;
+          return (
+            <div className="space-y-1">
+              <span className="inline-flex whitespace-nowrap">
+                <RepStatusBadge status={row.payment.repStatus} />
+              </span>
+              {correctionText ? (
+                <p className="max-w-[16rem] whitespace-normal text-xs text-muted-foreground">
+                  {correctionText}
+                </p>
+              ) : null}
+            </div>
+          );
+        },
       },
       ...(onViewCobro
         ? ([
