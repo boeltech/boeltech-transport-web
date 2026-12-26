@@ -3,6 +3,7 @@ export * from "./copy/settlementsCopy";
 export * from "./pages/SettlementsListPage";
 export * from "./pages/SettlementsRegistryPage";
 export * from "./pages/SettlementsAdvancesPage";
+export * from "./pages/ExternalTripPaymentsPage";
 export * from "./pages/SettlementsPendingApprovalPage";
 export * from "./pages/OperatorPaymentsOperatorsPage";
 export * from "./pages/SettlementCreatePage";

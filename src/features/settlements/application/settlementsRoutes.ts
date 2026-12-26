@@ -20,6 +20,9 @@ export const SETTLEMENTS_CREATE_PATH = `${OPERATOR_PAYMENTS_BASE_PATH}/new`;
 /** Anticipos (Workbench). */
 export const SETTLEMENTS_ADVANCES_PATH = `${OPERATOR_PAYMENTS_BASE_PATH}/advances`;
 
+/** QA-43 · Viajes pagados fuera de Tlamx (List). */
+export const SETTLEMENTS_EXTERNAL_TRIPS_PATH = `${OPERATOR_PAYMENTS_BASE_PATH}/external-trips`;
+
 /** Operadores (List). */
 export const SETTLEMENTS_OPERATORS_PATH = `${OPERATOR_PAYMENTS_BASE_PATH}/operators`;
 

@@ -10,6 +10,7 @@ import {
   MANUAL_SETTLEMENT_ITEM_TYPES,
   manualItemNeedsDirection,
 } from "../../domain/settlementTotals";
+import { PERIOD_BLOCK_CONCEPTS } from "../../domain/externalPayments";
 
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -198,12 +199,22 @@ export const SETTLEMENT_CANCEL_REASON_MAX = 500;
 // 3. PREVIEW & CREACIÓN DE LIQUIDACIÓN SCHEMAS
 // ============================================================================
 
+/** QA-43: lo que la empresa ya pagó fuera de Tlamx en este periodo. */
+export const externalPeriodPaymentSchema = z.discriminatedUnion("scope", [
+  z.object({ scope: z.literal("full") }),
+  z.object({
+    scope: z.literal("partial"),
+    covers: z.array(z.enum(PERIOD_BLOCK_CONCEPTS)).min(1),
+  }),
+]);
+
 export const previewSettlementQuerySchema = z
   .object({
     employeeId: z.string().min(1, "El empleado es obligatorio"),
     periodStart: z.string().regex(dateRegex, "Fecha de inicio inválida (AAAA-MM-DD)"),
     periodEnd: z.string().regex(dateRegex, "Fecha de fin inválida (AAAA-MM-DD)"),
     tripIds: z.array(z.string().uuid()).optional(),
+    externalPeriodPayment: externalPeriodPaymentSchema.optional(),
   })
   .refine((data) => data.periodStart <= data.periodEnd, {
     message: "El inicio del periodo debe ser menor o igual al fin del periodo",
@@ -288,6 +299,7 @@ export const createSettlementFormSchema = z
     acknowledgeZeroKmTrips: z.boolean().default(false),
     acknowledgeZeroFreightTrips: z.boolean().default(false),
     acknowledgeNoRuleTrips: z.boolean().default(false),
+    externalPeriodPayment: externalPeriodPaymentSchema.optional(),
   })
   .refine((data) => data.periodStart <= data.periodEnd, {
     message: "El inicio del periodo debe ser menor o igual al fin del periodo",

@@ -66,6 +66,7 @@ import {
   useReimbursementSettlementPreview,
   useCreateSettlement,
   useSettlementSettings,
+  useExternalPaymentAccess,
 } from "../../application/hooks";
 import {
   SETTLEMENTS_LIST_PATH,
@@ -74,7 +75,7 @@ import {
   settlementsAgreementsPath,
 } from "../../application/settlementsRoutes";
 import { settlementsCopy } from "../copy/settlementsCopy";
-import { formatDayWithYear } from "../utils/payRunFormat";
+import { formatDayWithYear, formatPeriodShort } from "../utils/payRunFormat";
 import {
   resolveSettlementBackHref,
   useSettlementQueueFromState,
@@ -142,6 +143,22 @@ import {
 import { ReimbursementErrorAlert } from "../components/ReimbursementErrorAlert";
 import { ReimbursementLinesTable } from "../components/ReimbursementLinesTable";
 import { ReimbursementsPayeeCard } from "../components/ReimbursementsPayeeCard";
+import { AlsoPaidTripNotice } from "../components/external-payments/AlsoPaidTripNotice";
+import { MarkTripsPaidOutsideDialog } from "../components/external-payments/MarkTripsPaidOutsideDialog";
+import { PaidOutsideSummary } from "../components/external-payments/PaidOutsideSummary";
+import { SalaryPaidOutsideQuestion } from "../components/external-payments/SalaryPaidOutsideQuestion";
+import { externalPaymentsCopy, periodNoun } from "../copy/externalPaymentsCopy";
+import {
+  conceptsPaidOutside,
+  estimateNet,
+  externalPaymentCreateError,
+  payableConcepts,
+  previewConfirmsPayment,
+  shouldAskSalary,
+  supportsTripOnly,
+  toExternalPeriodPayment,
+  type SalaryAnswer,
+} from "../utils/salaryPaidOutside";
 import {
   COMPENSATION_SALARY_PERIOD_LABELS,
   TRIP_ROUTE_TYPE_LABELS,
@@ -154,6 +171,7 @@ import {
   type AdvanceCategory,
 } from "../../domain/enums";
 import type { EligibleTripPreview, ZeroCommissionReason } from "../../domain/entities";
+import type { PeriodBlockConcept } from "../../domain/externalPayments";
 
 const copy = settlementsCopy;
 const createCopy = settlementsCopy.createPage;
@@ -216,6 +234,13 @@ function isLocalTripCoveredBySalary(
   const rule = trip.appliedRule?.toLowerCase() ?? "";
   return rule.includes("sin pago");
 }
+
+/** QA-43: respuesta a «¿Ya pagaste el sueldo…?»; `uncovered` = lo desmarcado, que sí se paga aquí. */
+interface SalaryChoice {
+  readonly answer: SalaryAnswer | null;
+  readonly uncovered: ReadonlySet<PeriodBlockConcept>;
+}
+const NO_SALARY_CHOICE: SalaryChoice = { answer: null, uncovered: new Set() };
 
 const ADVANCES_FIELD_ID = "settlement-create-advances";
 const MANUAL_ITEMS_FIELD_ID = "settlement-create-manual-items";
@@ -354,21 +379,74 @@ export function SettlementCreatePage() {
     }
   }
 
+  const selectionKey = `${selectedEmployeeId}|${periodStart}|${periodEnd}`;
+  const [salaryChoice, setSalaryChoice] = useState<SalaryChoice>(NO_SALARY_CHOICE);
+  const [prevSalarySelection, setPrevSalarySelection] = useState(selectionKey);
+  if (selectionKey !== prevSalarySelection) {
+    setPrevSalarySelection(selectionKey);
+    setSalaryChoice(NO_SALARY_CHOICE);
+  }
+
+  const previewParams =
+    selectedEmployeeId && periodStart && periodEnd
+      ? { employeeId: selectedEmployeeId, periodStart, periodEnd }
+      : null;
+  // El neto que se ve es el que se crea: nunca se parte de una vista previa guardada.
   const {
-    data: preview,
+    data: basePreview,
     isLoading: isPreviewLoading,
+    isFetching: isBaseFetching,
     isError: isPreviewError,
     error: previewError,
-    refetch: refetchPreview,
-  } = useSettlementPreview(
-    selectedEmployeeId && periodStart && periodEnd
-      ? {
-          employeeId: selectedEmployeeId,
-          periodStart,
-          periodEnd,
-        }
-      : null,
+    refetch: refetchBasePreview,
+  } = useSettlementPreview(previewParams, { staleTime: 0 });
+
+  const payRunsStartDate = settings?.paySchedule?.payRunsStartDate;
+  const endsBeforeStartDate = Boolean(payRunsStartDate && periodEnd < payRunsStartDate);
+  const baseBlock = basePreview?.periodicBlock;
+  const asksSalary = shouldAskSalary(baseBlock);
+  // Sin ajustes no se sabe si el periodo es anterior: se pregunta en vez de suponer que falta el sueldo.
+  const salaryAnswer: SalaryAnswer | null = asksSalary
+    ? (salaryChoice.answer ?? (!settings || endsBeforeStartDate ? null : "include"))
+    : "include";
+  const externalPeriodPayment =
+    salaryAnswer === "trip_only"
+      ? toExternalPeriodPayment(baseBlock?.concepts ?? [], salaryChoice.uncovered)
+      : null;
+  const tripOnlyQuery = useSettlementPreview(
+    previewParams && externalPeriodPayment ? { ...previewParams, externalPeriodPayment } : null,
+    { staleTime: 0 },
   );
+  // Mientras llega la elegida, la completa solo sostiene la tabla de viajes: sus totales no se muestran.
+  const preview = externalPeriodPayment ? (tripOnlyQuery.data ?? basePreview) : basePreview;
+  const isRecalculating =
+    isBaseFetching ||
+    (externalPeriodPayment !== null &&
+      (tripOnlyQuery.isFetching || (!tripOnlyQuery.data && !tripOnlyQuery.isError)));
+  const tripOnlyFailed =
+    externalPeriodPayment !== null && !isRecalculating && tripOnlyQuery.isError;
+  /** Motivo por el que aún no hay un total que se pueda crear. */
+  const salaryBlockedHint =
+    salaryAnswer === null
+      ? externalPaymentsCopy.question.answerFirst
+      : salaryAnswer === "trip_only" && !externalPeriodPayment
+        ? externalPaymentsCopy.question.noConcepts
+        : isRecalculating
+          ? externalPaymentsCopy.question.recalculating
+          : tripOnlyFailed ||
+              (externalPeriodPayment &&
+                !previewConfirmsPayment(tripOnlyQuery.data, externalPeriodPayment))
+            ? externalPaymentsCopy.question.notConfirmed
+            : null;
+  const refetchPreview = () =>
+    Promise.all([refetchBasePreview(), externalPeriodPayment ? tripOnlyQuery.refetch() : null]);
+
+  const externalAccess = useExternalPaymentAccess();
+  const [markDialogOpen, setMarkDialogOpen] = useState(false);
+  const [externalCreateError, setExternalCreateError] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
 
   const { data: employeeAssignmentsData } = useTemplateAssignments(
     selectedEmployeeId
@@ -402,16 +480,17 @@ export function SettlementCreatePage() {
   const totalCommissions = preview?.summary.totalCommissions ?? 0;
   const totalBaseSalary = preview?.summary.totalBaseSalary ?? 0;
   const totalFixedAllowances = preview?.summary.totalFixedAllowances ?? 0;
-  const payRunsStartDate = settings?.paySchedule?.payRunsStartDate;
-  // QA-43: informa; no bloquea ni quita el sueldo.
+  // API sin «solo el viaje»: informa; no bloquea ni quita el sueldo.
   const salaryBeforeStartDate =
-    payRunsStartDate && periodEnd < payRunsStartDate && totalBaseSalary > 0
+    payRunsStartDate &&
+    endsBeforeStartDate &&
+    totalBaseSalary > 0 &&
+    !supportsTripOnly(baseBlock)
       ? createCopy.salaryBeforeStartDate(
           formatDayWithYear(payRunsStartDate),
           formatMxCurrency(totalBaseSalary),
         )
       : null;
-  const selectionKey = `${selectedEmployeeId}|${periodStart}|${periodEnd}`;
   const eligibleTripIdSet = new Set((preview?.eligibleTrips ?? []).map((trip) => trip.tripId));
   // E11 punto 7(b): tardíos de viajes que ya están en otro pago (no salen en la tabla de viajes).
   const lateReimbursementLines = (preview?.reimbursements ?? []).filter(
@@ -484,6 +563,31 @@ export function SettlementCreatePage() {
   };
   const { grossAmount, netAmount } = computeSettlementTotals(calculatedBase, liveManual);
   const capacity = assessDeductionCapacity(calculatedBase, liveManual);
+  const showsTotals = salaryBlockedHint === null;
+  const netInputs = {
+    manualItems: liveManual,
+    advancesDeducted: totalAdvancesDeducted,
+    confirmedReimbursements: confirmedReimbursementsTotal,
+  };
+  const salaryConcepts = payableConcepts(baseBlock);
+  const fullPeriodNet =
+    basePreview && !isBaseFetching ? estimateNet(basePreview, new Set(), netInputs) : null;
+  const tripOnlyNet =
+    salaryAnswer === "trip_only"
+      ? showsTotals
+        ? netAmount
+        : null
+      : basePreview && !isBaseFetching
+        ? estimateNet(
+            basePreview,
+            new Set(salaryConcepts.map((row) => row.concept)),
+            netInputs,
+          )
+        : null;
+  const noun = periodNoun(selectedEmployeeBasic?.salaryType);
+  const paidOutsideConcepts = conceptsPaidOutside(preview?.periodicBlock);
+  const savedDeclaration =
+    baseBlock?.status === "excluded_external" ? (baseBlock.externalDeclaration ?? null) : null;
   const maxAdvanceDeductible = capacity.maxAdvanceDeductible;
   const capacityInputsKey = JSON.stringify([advanceDeductions, manualItems]);
   const capacityErrors: DeductionCapacityErrors =
@@ -555,6 +659,17 @@ export function SettlementCreatePage() {
     hasManualAdjustments,
     thresholdMxn,
   });
+
+  const handleSalaryAnswer = (answer: SalaryAnswer) => {
+    setSalaryChoice({ answer, uncovered: new Set() });
+    setExternalCreateError(null);
+  };
+  const handleToggleSalaryConcept = (concept: PeriodBlockConcept, paidOutside: boolean) => {
+    const uncovered = new Set(salaryChoice.uncovered);
+    if (paidOutside) uncovered.delete(concept);
+    else uncovered.add(concept);
+    setSalaryChoice({ answer: "trip_only", uncovered });
+  };
 
   const handleManualItemsChange = (rows: ManualItemRow[]) => {
     setManualItems(rows);
@@ -751,7 +866,9 @@ export function SettlementCreatePage() {
       : serverPeriodConflict?.key === periodConflictKey
         ? serverPeriodConflict.conflict
         : null;
-  const isPeriodBlocked = partialOverlap !== null;
+  const externalOverlap =
+    baseBlock?.status === "partial_external" ? (baseBlock.externalDeclaration ?? null) : null;
+  const isPeriodBlocked = partialOverlap !== null || baseBlock?.status === "partial_external";
   // Con ritmo, mover solo el inicio rompería el periodo (F0/F9): se elige otro periodo con el selector.
   const hasUsableSuggestedStart =
     partialOverlap !== null &&
@@ -763,9 +880,15 @@ export function SettlementCreatePage() {
   const containedBlockSettlement =
     periodicBlock?.status === "excluded_contained" ? periodicBlock.settlement : null;
   const hasReimbursementsSubtotal = totalReimbursements > 0;
+  const periodBlockedHint = hasUsableSuggestedStart
+    ? createCopy.periodicBlock.submitBlockedHint
+    : baseBlock?.status === "partial_external"
+      ? externalPaymentsCopy.declared.partialBlocked
+      : createCopy.periodicBlock.submitBlockedHintNoSuggestion;
   const canSubmitForApproval =
     canProceedWithSave &&
     !isPeriodBlocked &&
+    showsTotals &&
     (!hasMissingDataGaps || acknowledgeMissingDataTrips) &&
     (!hasReimbursementsSubtotal || acknowledgeReimbursements);
   const missingDataAckError =
@@ -862,7 +985,7 @@ export function SettlementCreatePage() {
       return;
     }
 
-    if (isPeriodBlocked) {
+    if (isPeriodBlocked || !showsTotals) {
       setConfirmDialogOpen(false);
       return;
     }
@@ -920,8 +1043,10 @@ export function SettlementCreatePage() {
         acknowledgeZeroKmTrips: missingDataAcknowledged,
         acknowledgeZeroFreightTrips: missingDataAcknowledged,
         acknowledgeNoRuleTrips: noRuleAcknowledged,
+        ...(externalPeriodPayment ? { externalPeriodPayment } : {}),
       };
 
+      setExternalCreateError(null);
       const result = await createMutation.mutateAsync(payload);
       // El API es la fuente de verdad del VoBo: si degradó el envío a borrador
       // (neto bajo el umbral vigente), el aviso lo dice en vez de mentir con un
@@ -945,6 +1070,13 @@ export function SettlementCreatePage() {
       setConfirmDialogOpen(false);
       navigate(settlementDetailPath(result.id), { state: { from: backHref } });
     } catch (error) {
+      const externalError = externalPaymentCreateError(error);
+      if (externalError) {
+        setExternalCreateError({ key: selectionKey, message: externalError });
+        setConfirmDialogOpen(false);
+        void refetchPreview();
+        return;
+      }
       const exceedsGross = parseDeductionsExceedGrossError(error);
       if (exceedsGross) {
         setServerCapacityErrors({
@@ -1139,6 +1271,81 @@ export function SettlementCreatePage() {
                 <AlertTriangle aria-hidden />
                 <AlertDescription>{salaryBeforeStartDate}</AlertDescription>
               </Alert>
+            ) : null}
+
+            {asksSalary ? (
+              <SalaryPaidOutsideQuestion
+                noun={noun}
+                startDate={
+                  payRunsStartDate && endsBeforeStartDate
+                    ? formatDayWithYear(payRunsStartDate)
+                    : null
+                }
+                answer={salaryAnswer}
+                onAnswer={handleSalaryAnswer}
+                concepts={salaryConcepts}
+                uncovered={salaryChoice.uncovered}
+                onToggleConcept={handleToggleSalaryConcept}
+                conceptsError={
+                  salaryAnswer === "trip_only" && !externalPeriodPayment
+                    ? externalPaymentsCopy.question.noConcepts
+                    : undefined
+                }
+                amounts={{ include: fullPeriodNet, trip_only: tripOnlyNet }}
+                tripOnlyDisabledReason={
+                  !baseBlock?.canPayTripOnly
+                    ? externalPaymentsCopy.question.tripOnlyNotAllowed
+                    : basePreview?.eligibleTrips.length === 0
+                      ? externalPaymentsCopy.question.tripOnlyNoTrips(noun)
+                      : null
+                }
+                disabled={createMutation.isPending}
+                footer={
+                  externalAccess.isSupported && (basePreview?.eligibleTrips.length ?? 0) > 0 ? (
+                    <AlsoPaidTripNotice
+                      tripsCount={basePreview?.eligibleTrips.length ?? 0}
+                      canMark={externalAccess.canDeclare}
+                      onMark={() => setMarkDialogOpen(true)}
+                    />
+                  ) : null
+                }
+              />
+            ) : null}
+            {savedDeclaration ? (
+              <div data-testid="settlement-period-paid-outside">
+                <DetailAlertCard
+                  severity="info"
+                  icon={<Info className="h-5 w-5" aria-hidden />}
+                  title={externalPaymentsCopy.declared.title}
+                >
+                  <p>
+                    {externalPaymentsCopy.declared.notInPayment(
+                      externalPaymentsCopy.conceptList(savedDeclaration.covers),
+                    )}{" "}
+                    {savedDeclaration.createdAt
+                      ? externalPaymentsCopy.declared.by(
+                          savedDeclaration.createdByName,
+                          formatDate(savedDeclaration.createdAt),
+                        )
+                      : null}
+                  </p>
+                </DetailAlertCard>
+              </div>
+            ) : null}
+            {externalOverlap ? (
+              <div data-testid="settlement-period-partial-external">
+                <DetailAlertCard
+                  severity="warning"
+                  icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
+                  title={externalPaymentsCopy.declared.partialTitle}
+                >
+                  <p>
+                    {externalPaymentsCopy.declared.partialBody(
+                      formatPeriodShort(externalOverlap.periodStart, externalOverlap.periodEnd),
+                    )}
+                  </p>
+                </DetailAlertCard>
+              </div>
             ) : null}
 
             {templateChangeAlert && (
@@ -1906,8 +2113,18 @@ export function SettlementCreatePage() {
                           {createCopy.summary.netTotalSubtext}
                         </span>
                       </div>
-                      <span className="text-2xl font-extrabold font-mono text-foreground tabular-nums">
-                        {formatMxCurrency(netAmount)}
+                      <span
+                        className="text-2xl font-extrabold font-mono text-foreground tabular-nums"
+                        data-testid="create-net-amount"
+                        aria-busy={isRecalculating || undefined}
+                      >
+                        {showsTotals ? (
+                          formatMxCurrency(netAmount)
+                        ) : isRecalculating ? (
+                          <Skeleton className="h-8 w-32" />
+                        ) : (
+                          "—"
+                        )}
                       </span>
                     </div>
                   </div>
@@ -1932,6 +2149,8 @@ export function SettlementCreatePage() {
 
                   <div
                     className="space-y-2 text-xs"
+                    // Sin un total que se pueda crear no hay desglose que enseñar.
+                    hidden={!showsTotals}
                     aria-label={createCopy.summary.perceptionAriaLabel}
                     data-testid="create-perception-breakdown"
                   >
@@ -2069,6 +2288,14 @@ export function SettlementCreatePage() {
                     </div>
                   </div>
 
+                  {showsTotals && paidOutsideConcepts.length > 0 ? (
+                    <PaidOutsideSummary
+                      concepts={paidOutsideConcepts}
+                      noun={noun}
+                      fullPeriodNet={externalPeriodPayment ? fullPeriodNet : null}
+                    />
+                  ) : null}
+
                   <div className="space-y-2 border-t pt-3">
                     <ManualItemsEditor
                       idPrefix="settlement-create-item"
@@ -2112,6 +2339,31 @@ export function SettlementCreatePage() {
                   <div className="space-y-2 pt-1">
                     {hasSettlementContent ? (
                       <>
+                        {externalCreateError?.key === selectionKey ? (
+                          <Alert variant="destructive">
+                            <AlertTriangle aria-hidden />
+                            <AlertTitle>
+                              {externalPaymentsCopy.declared.createErrorTitle}
+                            </AlertTitle>
+                            <AlertDescription>{externalCreateError.message}</AlertDescription>
+                          </Alert>
+                        ) : null}
+                        {tripOnlyFailed ? (
+                          <Alert variant="destructive">
+                            <AlertTriangle aria-hidden />
+                            <AlertDescription className="space-y-2">
+                              <p>{getErrorMessage(tripOnlyQuery.error)}</p>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => void refetchPreview()}
+                              >
+                                {externalPaymentsCopy.retry}
+                              </Button>
+                            </AlertDescription>
+                          </Alert>
+                        ) : null}
                         {reimbursementError ? (
                           <ReimbursementErrorAlert
                             error={reimbursementError}
@@ -2249,14 +2501,17 @@ export function SettlementCreatePage() {
                           }
                           className="w-full"
                           disabled={
-                            createMutation.isPending || !canProceedWithSave || isPeriodBlocked
+                            createMutation.isPending ||
+                            !canProceedWithSave ||
+                            isPeriodBlocked ||
+                            !showsTotals
                           }
                           onClick={() => handleSave(false)}
                           title={
                             isPeriodBlocked
-                              ? hasUsableSuggestedStart
-                                ? createCopy.periodicBlock.submitBlockedHint
-                                : createCopy.periodicBlock.submitBlockedHintNoSuggestion
+                              ? periodBlockedHint
+                              : salaryBlockedHint
+                                ? salaryBlockedHint
                               : !canProceedWithSave
                                 ? createCopy.summary.actionsBlockedUntilReady
                                 : undefined
@@ -2272,11 +2527,16 @@ export function SettlementCreatePage() {
                               }
                             : isPeriodBlocked
                               ? {
-                                  text: hasUsableSuggestedStart
-                                    ? createCopy.periodicBlock.submitBlockedHint
-                                    : createCopy.periodicBlock.submitBlockedHintNoSuggestion,
+                                  text: periodBlockedHint,
                                   tone: "warning" as const,
                                 }
+                              : salaryBlockedHint
+                                ? {
+                                    text: salaryBlockedHint,
+                                    tone: isRecalculating
+                                      ? ("muted" as const)
+                                      : ("warning" as const),
+                                  }
                               : hasReimbursementsSubtotal &&
                                   !acknowledgeReimbursements &&
                                   createCta !== "guardar_borrador"
@@ -2401,6 +2661,21 @@ export function SettlementCreatePage() {
         ) : null}
       </div>
 
+      <MarkTripsPaidOutsideDialog
+        employee={
+          markDialogOpen && selectedEmployeeId
+            ? { id: selectedEmployeeId, name: selectedEmployeeLabel }
+            : null
+        }
+        initialTripIds={
+          basePreview?.eligibleTrips.length === 1
+            ? basePreview.eligibleTrips.map((trip) => trip.tripId)
+            : undefined
+        }
+        onClose={() => setMarkDialogOpen(false)}
+        onMarked={() => setSalaryChoice(NO_SALARY_CHOICE)}
+      />
+
       <Dialog
         open={noRuleDialog !== null}
         onOpenChange={(open) => {
@@ -2503,7 +2778,9 @@ export function SettlementCreatePage() {
             ) : null}
             <div className="border-t pt-2.5 flex justify-between items-center font-bold text-foreground text-base">
               <span>{createCopy.dialog.netLabel}</span>
-              <span className="tabular-nums font-mono text-lg">{formatMxCurrency(netAmount)}</span>
+              <span className="tabular-nums font-mono text-lg">
+                {showsTotals ? formatMxCurrency(netAmount) : <Skeleton className="h-6 w-28" />}
+              </span>
             </div>
           </div>
 
@@ -2516,7 +2793,7 @@ export function SettlementCreatePage() {
               {createCopy.dialog.cancelAction}
             </Button>
             <Button
-              disabled={createMutation.isPending}
+              disabled={createMutation.isPending || !canSubmitForApproval}
               onClick={() => handleSave(true)}
             >
               <Check className="mr-2 h-4 w-4" />

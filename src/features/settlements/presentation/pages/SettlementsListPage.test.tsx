@@ -25,7 +25,9 @@ const {
   branches,
   payRuns,
   useSettlementsCalls,
+  externalAccess,
 } = vi.hoisted(() => ({
+  externalAccess: { isSupported: false, canDeclare: false },
   useSettlementsCalls: [] as Array<Record<string, unknown> | undefined>,
   workbench: {
     data: undefined as
@@ -208,6 +210,12 @@ vi.mock("../../application/hooks", () => ({
   useOperatorPaymentReadiness: () => ({
     data: { data: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 1 } },
   }),
+  useExternalPaymentAccess: () => externalAccess,
+  useExternalTripPayments: ({ enabled }: { enabled: boolean }) => ({
+    data: enabled
+      ? { data: [], pagination: { page: 1, limit: 1, total: 4, totalPages: 4 } }
+      : undefined,
+  }),
   useBatchApproveSettlements: () => ({
     mutateAsync: vi.fn(),
     isPending: false,
@@ -364,6 +372,22 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     ).toBeInTheDocument();
     expect(screen.queryByTitle("Vista de tabla")).not.toBeInTheDocument();
     expect(screen.queryByTitle("Vista de tarjetas")).not.toBeInTheDocument();
+  });
+
+  it("QA-43: la línea de viajes pagados fuera solo aparece si el API los registra", () => {
+    const { unmount } = renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=pending"],
+    });
+    expect(screen.queryByTestId("external-trips-bridge")).not.toBeInTheDocument();
+    unmount();
+    externalAccess.isSupported = true;
+    renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=pending"],
+    });
+    expect(screen.getByTestId("external-trips-bridge")).toHaveTextContent(
+      "4 viajes pagados fuera de Tlamx",
+    );
+    externalAccess.isSupported = false;
   });
 
   it("TB2-P3-1: riel muestra montos de En revisión y Pagados desde kpis", async () => {

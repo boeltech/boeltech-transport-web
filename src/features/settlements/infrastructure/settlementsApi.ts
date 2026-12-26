@@ -41,6 +41,21 @@ import type {
   PayRunWritePayload,
   PayRunWriteResult,
 } from "../domain/payRun";
+import type {
+  ExternalTripCandidate,
+  ExternalTripPayment,
+  MarkTripsPaidOutsideInput,
+  VoidedPeriodDeclaration,
+} from "../domain/externalPayments";
+import {
+  mapExternalTripCandidate,
+  mapExternalTripPayment,
+  mapVoidedPeriodDeclaration,
+  toExternalPeriodPaymentQuery,
+  type ApiExternalTripCandidateRaw,
+  type ApiExternalTripPaymentRaw,
+  type ApiVoidedPeriodDeclarationRaw,
+} from "./externalPaymentsMappers";
 import {
   mapPayRunDetail,
   mapPayRunHistoryRow,
@@ -177,6 +192,21 @@ export interface ListWorkbenchParams {
   branchId?: string;
   includeContractors?: boolean;
 }
+
+export interface ListExternalTripPaymentsParams {
+  search?: string;
+  paidFrom?: string;
+  paidTo?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+interface ApiPageRaw<T> {
+  data: T[];
+  pagination: { total: number; page: number; pageSize: number; totalPages: number };
+}
+
+const CANDIDATES_PAGE_SIZE = 100;
 
 export interface ListOperatorsParams {
   attention?: OperatorPaymentAttentionFilter;
@@ -457,6 +487,9 @@ export const settlementsApi = {
     };
     if (params.tripIds && params.tripIds.length > 0) {
       queryParams.trip_ids = params.tripIds.join(",");
+    }
+    if (params.externalPeriodPayment) {
+      Object.assign(queryParams, toExternalPeriodPaymentQuery(params.externalPeriodPayment));
     }
 
     const response = await apiClient.get<ApiSingleResponse<ApiSettlementPreviewRaw>>(
@@ -883,5 +916,66 @@ export const settlementsApi = {
       { headers: { "Idempotency-Key": idempotencyKey } },
     );
     return mapPayRunWriteResult(response.data, response.message);
+  },
+
+  // ==========================================================================
+  // QA-43 · PAGADO FUERA DE TLAMX
+  // ==========================================================================
+  listExternalTripPayments: async (
+    params: ListExternalTripPaymentsParams = {},
+  ): Promise<MappedPaginatedResult<ExternalTripPayment>> => {
+    const queryParams: Record<string, string> = {
+      status: "live",
+      page: String(params.page ?? 1),
+      page_size: String(params.pageSize ?? 25),
+    };
+    if (params.search) queryParams.search = params.search;
+    if (params.paidFrom) queryParams.paid_from = params.paidFrom;
+    if (params.paidTo) queryParams.paid_to = params.paidTo;
+
+    const response = await apiClient.get<ApiPageRaw<ApiExternalTripPaymentRaw>>(
+      `${BASE_ENDPOINT}/external-trip-payments`,
+      { params: queryParams },
+    );
+    const { total, page, pageSize, totalPages } = response.pagination;
+    return {
+      data: response.data.map(mapExternalTripPayment),
+      pagination: { total, page, limit: pageSize, totalPages },
+    };
+  },
+
+  /** Todos los viajes que se pueden marcar: una página a medias escondería viajes sin avisar. */
+  listExternalTripCandidates: async (employeeId: string): Promise<ExternalTripCandidate[]> => {
+    const candidates: ExternalTripCandidate[] = [];
+    for (let page = 1; ; page += 1) {
+      const response = await apiClient.get<ApiPageRaw<ApiExternalTripCandidateRaw>>(
+        `${BASE_ENDPOINT}/external-trip-payments/candidates`,
+        {
+          params: {
+            employee_id: employeeId,
+            page: String(page),
+            page_size: String(CANDIDATES_PAGE_SIZE),
+          },
+        },
+      );
+      candidates.push(...response.data.map(mapExternalTripCandidate));
+      if (page >= response.pagination.totalPages) return candidates;
+    }
+  },
+
+  markTripsPaidOutside: async (input: MarkTripsPaidOutsideInput): Promise<void> => {
+    await apiClient.post(`${BASE_ENDPOINT}/external-trip-payments`, input);
+  },
+
+  voidExternalTripPayment: async (id: string): Promise<void> => {
+    await apiClient.post(`${BASE_ENDPOINT}/external-trip-payments/${id}/void`, {});
+  },
+
+  voidExternalPeriodDeclaration: async (id: string): Promise<VoidedPeriodDeclaration> => {
+    const response = await apiClient.post<ApiSingleResponse<ApiVoidedPeriodDeclarationRaw>>(
+      `${BASE_ENDPOINT}/external-period-declarations/${id}/void`,
+      {},
+    );
+    return mapVoidedPeriodDeclaration(response.data);
   },
 };

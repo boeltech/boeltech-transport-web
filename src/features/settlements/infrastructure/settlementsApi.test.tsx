@@ -287,3 +287,106 @@ describe("settlementsApi pay-run C8 export", () => {
     );
   });
 });
+
+describe("settlementsApi · QA-43 pagado fuera de Tlamx", () => {
+  const PERIOD = { employeeId: "e1", periodStart: "2026-11-09", periodEnd: "2026-11-15" };
+  const PREVIEW = {
+    employee_id: "e1",
+    agreement: {},
+    summary: {},
+    periodic_block: {
+      status: "excluded_external",
+      settlement: null,
+      suggested_period_start: null,
+      external_declaration: {
+        id: null,
+        period_start: "2026-11-09",
+        period_end: "2026-11-15",
+        created_at: null,
+        created_by_name: null,
+        reason: null,
+        covers: ["base_salary"],
+      },
+      can_pay_trip_only: true,
+      concepts: [{ concept: "base_salary", amount: 1000, included: false }],
+    },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getMock.mockResolvedValue({ data: PREVIEW });
+    postMock.mockResolvedValue({ data: { id: "x1", needs_off_cycle_payment: true } });
+  });
+
+  it.each([
+    [undefined, {}],
+    [{ scope: "full" as const }, { external_period_payment: "full" }],
+    [
+      { scope: "partial" as const, covers: ["base_salary" as const, "template_deductions" as const] },
+      {
+        external_period_payment: "partial",
+        external_period_covers: "base_salary,template_deductions",
+      },
+    ],
+  ])("vista previa con %j", async (externalPeriodPayment, expected) => {
+    const preview = await settlementsApi.previewSettlement({ ...PERIOD, externalPeriodPayment });
+    const params = (getMock.mock.calls[0] as [string, { params: Record<string, string> }])[1].params;
+    const { employee_id, period_start, period_end, ...rest } = params;
+    expect([employee_id, period_start, period_end]).toEqual(["e1", "2026-11-09", "2026-11-15"]);
+    expect(rest).toEqual(expected);
+    expect(preview.periodicBlock).toMatchObject({
+      canPayTripOnly: true,
+      concepts: [{ concept: "base_salary", amount: 1000, included: false }],
+      externalDeclaration: { id: null, covers: ["base_salary"] },
+    });
+  });
+
+  it("marcar manda el cuerpo del contrato", async () => {
+    await settlementsApi.markTripsPaidOutside({
+      employeeId: "e1",
+      tripIds: ["t1", "t2"],
+      paidOn: "2026-11-16",
+      reason: "Transferencia",
+      expensesPaidExternally: true,
+    });
+    expect(postMock.mock.calls[0]?.[0]).toBe("/settlements/external-trip-payments");
+    expect(deepToSnake(postMock.mock.calls[0]?.[1])).toEqual({
+      employee_id: "e1",
+      trip_ids: ["t1", "t2"],
+      paid_on: "2026-11-16",
+      reason: "Transferencia",
+      expenses_paid_externally: true,
+    });
+  });
+
+  it("los viajes por marcar se leen completos aunque vengan en varias páginas", async () => {
+    getMock.mockImplementation(
+      async (_url: string, { params }: { params: Record<string, string> }) => ({
+        data: [
+          {
+            trip_id: `t${params.page}`,
+            trip_code: `TLX-${params.page}`,
+            departure_day: "2026-11-10",
+            origin_city: null,
+            destination_city: null,
+            estimated_pay: null,
+          },
+        ],
+        pagination: { total: 2, page: Number(params.page), pageSize: 1, totalPages: 2 },
+      }),
+    );
+    const trips = await settlementsApi.listExternalTripCandidates("e1");
+    expect(trips.map((trip) => trip.tripId)).toEqual(["t1", "t2"]);
+  });
+
+  it("deshacer el sueldo dice si hay que pagarlo fuera de ciclo", async () => {
+    await expect(settlementsApi.voidExternalPeriodDeclaration("d1")).resolves.toEqual({
+      id: "x1",
+      needsOffCyclePayment: true,
+    });
+    expect(postMock).toHaveBeenCalledWith(
+      "/settlements/external-period-declarations/d1/void",
+      {},
+    );
+  });
+});

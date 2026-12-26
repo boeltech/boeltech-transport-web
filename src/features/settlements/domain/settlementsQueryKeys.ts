@@ -43,6 +43,12 @@ export const settlementsQueryKeys = {
   operatorsList: (params: unknown) =>
     [...settlementsQueryKeys.operators(), params] as const,
 
+  // QA-43 · Pagado fuera de Tlamx
+  externalTrips: (params: unknown) =>
+    [...settlementsQueryKeys.all, "external-trips", params] as const,
+  externalTripCandidates: (employeeId: string) =>
+    [...settlementsQueryKeys.all, "external-trip-candidates", employeeId] as const,
+
   // Corrida del día de pago (addendum ADR-0085 · F6)
   payRuns: () => [...settlementsQueryKeys.all, "pay-runs"] as const,
   payRun: (salaryPeriod: string, payDate?: string) =>

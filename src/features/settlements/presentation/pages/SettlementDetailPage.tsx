@@ -79,6 +79,7 @@ import {
 } from "../components";
 import { MissingDataAckGate } from "../components/MissingDataAckGate";
 import { ReimbursementsAckGate } from "../components/ReimbursementsAckGate";
+import { PeriodPaidOutsideCard } from "../components/external-payments/PeriodPaidOutsideCard";
 import { DetailAlertCard } from "@shared/ui/data-display";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import {
@@ -531,6 +532,12 @@ export function SettlementDetailPage() {
                 </DetailAlertCard>
               </div>
             ) : null}
+
+            <PeriodPaidOutsideCard
+              key={settlement.id}
+              settlement={settlement}
+              canCreate={canCreate}
+            />
 
             {/* C28: aviso R5 before Autorizar (above-the-fold). */}
             {showSelfConfirmNotice ? (

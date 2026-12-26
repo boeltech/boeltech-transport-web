@@ -21,6 +21,10 @@ import type {
   TripRouteType,
 } from "./enums";
 import type { ApprovalBlock } from "@features/approvals";
+import type {
+  ExternalPeriodDeclarationRef,
+  PeriodBlockConceptAmount,
+} from "./externalPayments";
 
 // ============================================================================
 // 1. ACUERDO DE COMPENSACIÓN (Compensation Agreement)
@@ -348,6 +352,8 @@ export interface DriverSettlement {
   readonly approval?: ApprovalBlock | null;
   /** Solo en el detalle de `draft` / `pending_approval` / `approved`. */
   readonly lateReimbursements?: LateReimbursementsSummary | null;
+  /** QA-43 · solo en el detalle: sigue vigente aunque el pago se cancele. */
+  readonly externalPeriodDeclaration?: ExternalPeriodDeclarationRef | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -427,9 +433,21 @@ export interface PeriodicBlockSettlementRef {
  * `excluded_contained`: otro pago vivo ya lo cubre; `partial_overlap`: bloquea el alta.
  */
 export interface PeriodicBlockPreview {
-  readonly status: "included" | "excluded_contained" | "partial_overlap" | "not_applicable";
+  readonly status:
+    | "included"
+    | "excluded_contained"
+    | "partial_overlap"
+    | "excluded_external"
+    | "partial_external"
+    | "not_applicable";
   readonly settlement: PeriodicBlockSettlementRef | null;
   readonly suggestedPeriodStart: string | null;
+  /** QA-43: declaración que cubre o cruza el periodo. */
+  readonly externalDeclaration?: ExternalPeriodDeclarationRef | null;
+  /** QA-43: `undefined` = API anterior; no se puede ofrecer «solo el viaje». */
+  readonly canPayTripOnly?: boolean;
+  /** QA-43: `undefined` = API anterior; `null` = sin bloque. */
+  readonly concepts?: readonly PeriodBlockConceptAmount[] | null;
 }
 
 export interface OpenAdvancePreview {
@@ -711,6 +729,8 @@ export interface TenantSettlementSettings {
   readonly activeExecutorCount: number;
   /** Addendum ADR-0085 · P1 (F1): día de pago por ritmo. `null` si el API no lo trae. */
   readonly paySchedule: SettlementPaySchedule | null;
+  /** QA-43: marcar viajes pagados fuera y deshacer. `undefined` = API anterior. */
+  readonly viewerCanDeclareExternalPayment?: boolean;
 }
 
 /** Día de pago por ritmo (addendum ADR-0085 P1). `null` = último día del periodo. */

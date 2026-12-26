@@ -41,6 +41,8 @@ import { settlementsCopy } from "../copy/settlementsCopy";
 import {
   useBatchApproveSettlements,
   useBatchRejectSettlements,
+  useExternalPaymentAccess,
+  useExternalTripPayments,
   useOperatorPaymentReadiness,
   usePayRun,
   usePayRunHistory,
@@ -82,6 +84,8 @@ import {
   SettlementListFilters,
   SettlementsSetupChecklist,
 } from "../components";
+import { ExternalTripsBridge } from "../components/external-payments/ExternalTripsBridge";
+import { MarkTripsPaidOutsideDialog } from "../components/external-payments/MarkTripsPaidOutsideDialog";
 import { filterSettlementBacklog } from "../utils/filterSettlementBacklog";
 import {
   findPayRunForPeriod,
@@ -204,6 +208,16 @@ export function SettlementsListPage() {
     isError: isWorkbenchError,
     refetch: refetchWorkbench,
   } = useSettlementWorkbench(workbenchParams);
+
+  const externalAccess = useExternalPaymentAccess();
+  const { data: externalTripsCount } = useExternalTripPayments({
+    pageSize: 1,
+    enabled: externalAccess.isSupported,
+  });
+  const [markTripsEmployee, setMarkTripsEmployee] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
   /** TEC-B F2: días tarde del aviso de periodo cerrado (PayRunSummary). */
   const payRunsQuery = usePayRuns();
@@ -1090,12 +1104,15 @@ export function SettlementsListPage() {
                 buckets={pipelineChevrons}
                 isLoading={workbenchCountsLoading}
               />
-              <SettlementOpenAdvancesBridge
-                openAdvances={workbenchSummary.openAdvances}
-                advancesDeductibleEstimate={
-                  workbenchSummary.advancesDeductibleEstimate
-                }
-              />
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+                <SettlementOpenAdvancesBridge
+                  openAdvances={workbenchSummary.openAdvances}
+                  advancesDeductibleEstimate={
+                    workbenchSummary.advancesDeductibleEstimate
+                  }
+                />
+                <ExternalTripsBridge count={externalTripsCount?.pagination.total ?? 0} />
+              </div>
             </div>
           </div>
         }
@@ -1316,6 +1333,11 @@ export function SettlementsListPage() {
               }
               rhythm={effectiveBacklogRhythm}
               onRhythmChange={setBacklogRhythm}
+              externalTrips={
+                externalAccess.isSupported
+                  ? { canDeclare: externalAccess.canDeclare, onMark: setMarkTripsEmployee }
+                  : undefined
+              }
             />
           ) : (
             <SettlementPipelineQueue
@@ -1386,6 +1408,13 @@ export function SettlementsListPage() {
           );
         }}
       />
+
+      {markTripsEmployee ? (
+        <MarkTripsPaidOutsideDialog
+          employee={markTripsEmployee}
+          onClose={() => setMarkTripsEmployee(null)}
+        />
+      ) : null}
 
       {disburseSettlement ? (
         <DisburseSettlementDialog

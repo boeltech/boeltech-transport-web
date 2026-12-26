@@ -75,9 +75,14 @@ export function OutOfCyclePeriodSelect({
   onChange,
   disabled = false,
 }: OutOfCyclePeriodSelectProps) {
-  const options = buildPeriodOptions(salaryPeriod, asOfDate);
+  const recent = buildPeriodOptions(salaryPeriod, asOfDate);
   const value = optionKey({ periodStart, periodEnd });
-  const known = options.some((o) => optionKey(o) === value);
+  // «Por armar» puede traer un atraso más viejo que la lista: sin él se vería otro periodo.
+  const isListed = recent.some((o) => optionKey(o) === value);
+  const options =
+    isListed || !periodStart || !periodEnd
+      ? recent
+      : [...recent, { periodStart, periodEnd }];
   const label =
     salaryPeriod === "biweekly"
       ? copy.labelBiweekly
@@ -95,7 +100,7 @@ export function OutOfCyclePeriodSelect({
     <div className="space-y-1.5" data-testid="out-of-cycle-period-select">
       <Label htmlFor="out-of-cycle-period">{label}</Label>
       <Select
-        value={known ? value : options[0] ? optionKey(options[0]) : undefined}
+        value={value}
         disabled={disabled}
         onValueChange={(next) => {
           const [start, end] = next.split("|");

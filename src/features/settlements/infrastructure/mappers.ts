@@ -49,6 +49,13 @@ import {
   type OperatorTemplatePayability,
 } from "../domain/enums";
 
+import {
+  mapExternalPeriodDeclaration,
+  mapPeriodBlockConcepts,
+  type ApiExternalPeriodDeclarationRaw,
+  type ApiPeriodBlockConceptRaw,
+} from "./externalPaymentsMappers";
+
 export interface ApiCompensationAgreementRuleRaw {
   id?: string;
   agreement_id?: string;
@@ -199,6 +206,7 @@ export interface ApiDriverSettlementRaw {
   created_by_name?: string | null;
   settlement_kind?: string;
   late_reimbursements?: ApiLateReimbursementsRaw | null;
+  external_period_declaration?: ApiExternalPeriodDeclarationRaw | null;
 }
 
 export interface ApiTripSettledInRaw {
@@ -361,6 +369,9 @@ export interface ApiSettlementPreviewRaw {
       period_end: string;
     } | null;
     suggested_period_start: string | null;
+    external_declaration?: ApiExternalPeriodDeclarationRaw | null;
+    can_pay_trip_only?: boolean;
+    concepts?: ApiPeriodBlockConceptRaw[] | null;
   };
   open_advances: Array<{
     advance_id: string;
@@ -392,6 +403,7 @@ export interface ApiTenantSettlementSettingsRaw {
   active_executor_count: number;
   /** Addendum ADR-0085 · P1 (F1). */
   pay_schedule?: ApiSettlementPayScheduleRaw | null;
+  viewer_can_declare_external_payment?: boolean;
 }
 
 export interface ApiSettlementPayScheduleRaw {
@@ -797,6 +809,13 @@ export function mapSettlement(raw: ApiDriverSettlementRaw): DriverSettlement {
     ...(raw.late_reimbursements !== undefined
       ? { lateReimbursements: mapLateReimbursements(raw.late_reimbursements) }
       : {}),
+    ...(raw.external_period_declaration !== undefined
+      ? {
+          externalPeriodDeclaration: mapExternalPeriodDeclaration(
+            raw.external_period_declaration,
+          ),
+        }
+      : {}),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
   };
@@ -1007,6 +1026,12 @@ export function mapSettlementPreview(raw: ApiSettlementPreviewRaw): SettlementPr
               }
             : null,
           suggestedPeriodStart: raw.periodic_block.suggested_period_start ?? null,
+          externalDeclaration:
+            raw.periodic_block.external_declaration &&
+            mapExternalPeriodDeclaration(raw.periodic_block.external_declaration),
+          canPayTripOnly: raw.periodic_block.can_pay_trip_only,
+          concepts:
+            raw.periodic_block.concepts && mapPeriodBlockConcepts(raw.periodic_block.concepts),
         }
       : undefined,
   };
@@ -1243,6 +1268,9 @@ export function mapSettlementSettings(
     activeApproverCount: Number(raw.active_approver_count) || 0,
     activeExecutorCount: Number(raw.active_executor_count) || 0,
     paySchedule: raw.pay_schedule ? mapPaySchedule(raw.pay_schedule) : null,
+    ...(raw.viewer_can_declare_external_payment !== undefined
+      ? { viewerCanDeclareExternalPayment: raw.viewer_can_declare_external_payment }
+      : {}),
   };
 }
 

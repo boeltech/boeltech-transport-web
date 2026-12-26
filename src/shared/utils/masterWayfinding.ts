@@ -37,6 +37,7 @@ export const MODULE_LIST_PATH_LABELS: Readonly<Record<string, string>> = {
   "/finance/operational-cash-pending": "Cobros sin factura",
   "/finance/operator-payments": "Pagos",
   "/finance/operator-payments/advances": "Anticipos",
+  "/finance/operator-payments/external-trips": "Viajes pagados fuera de Tlamx",
   "/finance/operator-payments/operators": "Operadores",
   "/finance/operator-payments/tariffs": "Tarifas",
   "/finance": "Cartera",

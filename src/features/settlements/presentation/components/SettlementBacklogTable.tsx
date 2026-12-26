@@ -7,6 +7,7 @@
  * Cards: misma tipografía Operate (medium / mono tabular); layout cards sin rediseño.
  */
 
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader } from "@shared/ui/card";
 import { Button } from "@shared/ui/button";
@@ -26,6 +27,7 @@ import { cn } from "@shared/lib/utils/cn";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { usePermissions } from "@shared/permissions";
 import type { SettlementBacklogRow } from "../../domain/entities";
+import { externalPaymentsCopy } from "../copy/externalPaymentsCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { resolveBacklogPeriodTooltip } from "../utils/backlogPeriodTooltip";
 import {
@@ -46,6 +48,7 @@ import {
   type SettlementBacklogOperatorGroup,
 } from "../utils/groupSettlementBacklog";
 import { formatDayShort } from "../utils/payRunFormat";
+import { BacklogRowMenu } from "./external-payments/BacklogRowMenu";
 
 const copy = settlementsCopy.workbench;
 const fieldsCopy = settlementsCopy.fields;
@@ -60,6 +63,8 @@ interface SettlementBacklogTableProps {
   fromState?: { from: string };
   rhythm?: BacklogRhythm;
   onRhythmChange?: (rhythm: BacklogRhythm) => void;
+  /** QA-43: ausente con un API que no registra viajes pagados fuera. */
+  externalTrips?: { canDeclare: boolean; onMark: (employee: { id: string; name: string }) => void };
 }
 
 function RowTypeBadge({ row }: { row: SettlementBacklogRow }) {
@@ -417,8 +422,9 @@ function owedText(
 function buildTableColumns(opts: {
   rhythm: BacklogRhythm;
   fromState?: { from: string };
+  renderMenu: (group: SettlementBacklogOperatorGroup) => ReactNode;
 }): EntityListColumnDef<SettlementBacklogOperatorGroup>[] {
-  const { rhythm, fromState } = opts;
+  const { rhythm, fromState, renderMenu } = opts;
 
   return [
     {
@@ -453,6 +459,13 @@ function buildTableColumns(opts: {
         <GroupWarnings group={group} fromState={fromState} />
       ),
     },
+    {
+      id: "actions",
+      header: externalPaymentsCopy.menu.column,
+      kind: "actions",
+      className: "w-12",
+      accessor: renderMenu,
+    },
   ];
 }
 
@@ -464,6 +477,7 @@ export function SettlementBacklogTable({
   fromState,
   rhythm,
   onRhythmChange,
+  externalTrips,
 }: SettlementBacklogTableProps) {
   const { hasPermission } = usePermissions();
   const canCreate = hasPermission("settlements", "create");
@@ -560,7 +574,19 @@ export function SettlementBacklogTable({
   }
 
   const groupedRows = groupSettlementBacklog(rows, activeRhythm);
-  const columns = buildTableColumns({ rhythm: activeRhythm, fromState });
+  const columns = buildTableColumns({
+    rhythm: activeRhythm,
+    fromState,
+    renderMenu: (group) => (
+      <BacklogRowMenu
+        group={group}
+        rhythm={activeRhythm}
+        canCreate={canCreate}
+        externalTrips={externalTrips}
+        onNavigateCreate={onNavigateCreate}
+      />
+    ),
+  });
 
   return (
     <>

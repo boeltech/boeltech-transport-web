@@ -5,7 +5,7 @@ import type { PreviewSettlementQueryParams } from "../../presentation/validation
 
 export function useSettlementPreview(
   params: PreviewSettlementQueryParams | null,
-  options?: { enabled?: boolean },
+  options?: { enabled?: boolean; staleTime?: number },
 ) {
   const isEnabled =
     options?.enabled !== false &&
@@ -23,6 +23,7 @@ export function useSettlementPreview(
       return settlementsApi.previewSettlement(params);
     },
     enabled: isEnabled,
+    ...(options?.staleTime !== undefined ? { staleTime: options.staleTime } : {}),
   });
 }
 

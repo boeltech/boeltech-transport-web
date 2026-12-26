@@ -402,6 +402,11 @@ const SettlementsAdvancesPage = lazyWithRetry(() =>
     default: m.SettlementsAdvancesPage,
   })),
 );
+const ExternalTripPaymentsPage = lazyWithRetry(() =>
+  import("@features/settlements").then((m) => ({
+    default: m.ExternalTripPaymentsPage,
+  })),
+);
 const OperatorPaymentsOperatorsPage = lazyWithRetry(() =>
   import("@features/settlements").then((m) => ({
     default: m.OperatorPaymentsOperatorsPage,
@@ -1282,6 +1287,10 @@ export const router = createBrowserRouter([
                   {
                     path: "/finance/operator-payments/advances",
                     element: withSuspense(SettlementsAdvancesPage),
+                  },
+                  {
+                    path: "/finance/operator-payments/external-trips",
+                    element: withSuspense(ExternalTripPaymentsPage),
                   },
                   {
                     path: "/finance/operator-payments/operators",

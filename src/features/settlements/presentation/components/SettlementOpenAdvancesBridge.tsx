@@ -26,7 +26,7 @@ export function SettlementOpenAdvancesBridge({
 
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground"
+      className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
       data-testid="settlement-open-advances-bridge"
     >
       <span>

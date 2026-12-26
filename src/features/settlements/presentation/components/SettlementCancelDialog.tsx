@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Info } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
@@ -21,12 +21,14 @@ import type { DriverSettlement } from "../../domain/entities";
 import {
   invalidateSettlementQueries,
   useCancelSettlement,
+  useSettlementDetail,
 } from "../../application/hooks/useSettlements";
 import {
   SETTLEMENT_CANCEL_REASON_MAX,
   SETTLEMENT_CANCEL_REASON_MIN,
 } from "../validation/settlementSchemas";
 import { isSettlementStaleError } from "../utils/settlementEditing";
+import { externalPaymentsCopy } from "../copy/externalPaymentsCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.actionDialogs.cancelSettlement;
@@ -59,6 +61,13 @@ export function SettlementCancelDialog({
   const [apiError, setApiError] = useState<string | null>(null);
   // E11 (D4): en `approved` la cancelación exige confirmar que el pago no se entregó.
   const [confirmedNotDelivered, setConfirmedNotDelivered] = useState(false);
+
+  // Las listas no traen lo pagado fuera: se lee del detalle al abrir.
+  const { data: detail } = useSettlementDetail(
+    open && settlement.externalPeriodDeclaration === undefined ? settlement.id : "",
+  );
+  const paidOutside =
+    settlement.externalPeriodDeclaration ?? detail?.externalPeriodDeclaration ?? null;
 
   const isDraft = settlement.status === "draft";
   const isApproved = settlement.status === "approved";
@@ -123,6 +132,17 @@ export function SettlementCancelDialog({
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>{apiError}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        {paidOutside ? (
+          <Alert variant="info" data-testid="cancel-keeps-paid-outside">
+            <Info aria-hidden />
+            <AlertDescription>
+              {externalPaymentsCopy.detail.cancelNotice(
+                externalPaymentsCopy.conceptList(paidOutside.covers),
+              )}
+            </AlertDescription>
           </Alert>
         ) : null}
 
