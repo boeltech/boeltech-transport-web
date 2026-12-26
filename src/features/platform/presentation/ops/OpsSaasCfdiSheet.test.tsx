@@ -749,6 +749,50 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
     },
   );
 
+  it("cobro sin resultado: dice que espera a Stripe, sin acción ni error de timbrado", () => {
+    show([
+      doc({
+        status: "pending",
+        statusView: "emitting",
+        reviewKind: null,
+        lastError: { kind: "unknown", code: "CHARGE_RESULT_PENDING", message: "x" },
+      }),
+    ]);
+    expect(
+      screen.getByText(
+        "Hay un cobro con tarjeta sin terminar. La factura espera a que se resuelva.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/En cola de timbrado|No se pudo timbrar|CHARGE_RESULT/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Reintentar/ })).toBeNull();
+  });
+
+  it("se agotó la espera: pide revisar Stripe y ofrece el reintento que ya existe", async () => {
+    show([
+      doc({
+        reviewKind: "stamp",
+        lastError: { kind: "unknown", code: "CHARGE_RESULT_UNKNOWN", message: "x" },
+      }),
+    ]);
+    expect(
+      screen.getByText(
+        "Stripe no confirmó a tiempo si cobró la tarjeta. Revisa el cobro en Stripe y después reintenta.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No se pudo timbrar|CHARGE_RESULT/)).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Reintentar ahora" }));
+    expect(mocks.retryMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+    [undefined, 0],
+  ])("«Pagada antes de facturar» solo si el API lo dice (%s)", (paidBeforeInvoice, count) => {
+    show([doc({ status: "stamped", statusView: "invoiced_credit", lastError: null, paidBeforeInvoice })]);
+    expect(screen.queryAllByText("Pagada antes de facturar")).toHaveLength(count);
+  });
+
   it.each([
     ["config", "RECEIVER_INCOMPLETE"],
     ["config", "PLATFORM_EMITTER_INCOMPLETE"],

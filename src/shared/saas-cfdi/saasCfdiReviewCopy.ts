@@ -77,6 +77,9 @@ export function saasCfdiReviewText(
         ? "Faltan datos o el certificado del emisor."
         : `No se pudo timbrar ${doc.the}. Reencola el timbrado; si se repite, pide a soporte técnico que lo revise.`;
     case "retry":
+      if (code === "CHARGE_RESULT_UNKNOWN") {
+        return "Stripe no confirmó a tiempo si cobró la tarjeta. Revisa el cobro en Stripe y después reintenta.";
+      }
       if (code === "SAAS_CFDI_STAMP_UNCONFIRMED") {
         return `El PAC no confirmó si ${doc.the} quedó ${doc.stamped}. Reintenta para consultarlo; no se timbra otra vez hasta saberlo.`;
       }
@@ -114,6 +117,7 @@ function reviewReason(error: SaasCfdiReviewError): string {
       }
       break;
     case "retry":
+      if (code === "CHARGE_RESULT_UNKNOWN") return "Stripe no confirmó el cobro";
       if (code === "SAAS_CFDI_STAMP_UNCONFIRMED") return "falta confirmar si se timbró";
       if (code === "SAAS_CFDI_SIGNED_XML_UNREADABLE") return "no se pudo leer su archivo";
       break;
@@ -132,7 +136,13 @@ const CANCEL_REASON: Record<string, string> = {
 export function saasCfdiAttentionText(input: {
   documentKind?: string | null;
   chargeFolio?: string | null;
-  reason: "waiting_receiver" | "in_review" | "pending" | "retrying" | "cancel_waiting";
+  reason:
+    | "waiting_receiver"
+    | "in_review"
+    | "pending"
+    | "retrying"
+    | "charge_pending"
+    | "cancel_waiting";
   error?: SaasCfdiReviewError;
 }): string {
   const doc = DOC[parseSaasCfdiDocumentKind(input.documentKind)];
@@ -141,6 +151,7 @@ export function saasCfdiAttentionText(input: {
   if (input.reason === "waiting_receiver") return `${head} espera datos fiscales`;
   if (input.reason === "pending") return `${head} está por emitirse`;
   if (input.reason === "retrying") return `${head} aún no se timbra · se reintenta en automático`;
+  if (input.reason === "charge_pending") return `${head} espera a que termine un cobro con tarjeta`;
   if (input.reason === "cancel_waiting") {
     return `${head} sigue vigente · la cancelación sigue sin respuesta final del SAT`;
   }

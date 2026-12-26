@@ -71,6 +71,37 @@ describe("saasCfdiStatusCopy FS8", () => {
     ).toMatch(/falta régimen fiscal · desde/);
   });
 
+  it("cobro de Stripe sin resultado: la consola lo dice; «Tu plan» no cambia", () => {
+    const since = "2027-01-02T00:00:12.000Z";
+    const waiting = base({
+      statusView: "emitting",
+      note: { code: "CHARGE_RESULT_PENDING", since },
+    });
+    expect(saasCfdiStatusNote(waiting)).toBe("espera a que termine un cobro con tarjeta");
+    expect(saasCfdiStatusNote(waiting, "tenant")).toBe("En proceso");
+    expect(saasCfdiStatusNote(base({ statusView: "emitting" }))).toBe("en cola de timbrado");
+
+    const unknown = base({
+      statusView: "in_review",
+      note: { code: "CHARGE_RESULT_UNKNOWN", since: "2027-01-02T18:00:00.000Z" },
+    });
+    expect(saasCfdiStatusNote(unknown)).toMatch(/^Stripe no confirmó el cobro · desde 0?2 ene$/);
+    expect(saasCfdiStatusNote(unknown, "tenant")).toBe("Aún no se emite; la revisamos");
+  });
+
+  it("paid_before_invoice: ausente es false", () => {
+    const raw = {
+      status_view: "invoiced_credit",
+      series: "TLX",
+      folio: 1,
+      uuid: "u",
+      payment_method_sat: "PPD",
+      note: null,
+    };
+    expect(mapSaasCfdiArAddon(raw)?.paidBeforeInvoice).toBe(false);
+    expect(mapSaasCfdiArAddon({ ...raw, paid_before_invoice: true })?.paidBeforeInvoice).toBe(true);
+  });
+
   it("tenant credit_open note is D5 without seriesFolio echo (PRD D3/D5)", () => {
     const note = saasCfdiStatusNote(
       base({

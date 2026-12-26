@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
 import { isApiError } from "@shared/api/interceptors/error-handler";
+import { toMexicoDayKey } from "@shared/utils/dateUtils";
 import { isStripePublishableConfigured } from "@features/billing";
 import { isPlatformOwner } from "../../domain/entities";
 import {
@@ -45,7 +46,7 @@ import {
 import { useOpsUrlFilterParams } from "./hooks/useOpsUrlFilterParams";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
-import { saasCfdiColumnCell } from "@shared/saas-cfdi";
+import { SAAS_CFDI_PAID_BEFORE_INVOICE_LABEL, saasCfdiColumnCell } from "@shared/saas-cfdi";
 import { OpsIssueSaasInvoiceSheet } from "./OpsIssueSaasInvoiceSheet";
 import { OpsMarkSaasInvoicePaidSheet } from "./OpsMarkSaasInvoicePaidSheet";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
@@ -587,9 +588,9 @@ async function exportCfdiCsv(periodKey: string, product: string | null, products
         money(r.taxCents),
         money(r.totalCents),
         r.status,
-        r.issuedAt?.slice(0, 10),
-        r.dueDate?.slice(0, 10),
-        r.paidAt?.slice(0, 10),
+        toMexicoDayKey(r.issuedAt),
+        toMexicoDayKey(r.dueDate),
+        toMexicoDayKey(r.paidAt),
         r.lastPayment?.method,
         r.cfdi?.uuid ?? "",
         r.cfdi?.statusView ?? "",
@@ -936,6 +937,11 @@ export function PlatformCobranzaPage() {
           </button>
           {invoice.note ? (
             <span className="block ops-type-caption ops-text-muted">{invoice.note}</span>
+          ) : null}
+          {row.cfdi?.paidBeforeInvoice ? (
+            <span className="block ops-type-caption ops-text-muted">
+              {SAAS_CFDI_PAID_BEFORE_INVOICE_LABEL}
+            </span>
           ) : null}
         </td>
         <td className="ops-collections-actions">

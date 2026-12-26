@@ -373,10 +373,12 @@ export function todayItemReason(
               ? "cancel_waiting"
               : f.reason === "credit_note_retry"
                 ? "retrying"
-                : "pending",
+                : f.reason === "charge_pending"
+                  ? "charge_pending"
+                  : "pending",
         error: { kind: f.lastErrorKind, code: f.lastErrorCode },
       });
-      return waiting ? `${text} · pasaron las 24 h del SAT` : text;
+      return text;
     }
     default:
       return "";

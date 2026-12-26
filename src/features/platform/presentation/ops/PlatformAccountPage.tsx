@@ -411,6 +411,7 @@ function cfdiSubtitleBits(summary: PlatformAccountCfdiSummary): string {
   }
   const pending = summary.repPending + summary.creditNoteRetry;
   if (pending > 0) bits.push(`${pending} por emitir`);
+  if (summary.chargePending > 0) bits.push(`${summary.chargePending} en espera de un cobro`);
   if (summary.cancelWaiting > 0) {
     bits.push(
       summary.cancelWaiting === 1

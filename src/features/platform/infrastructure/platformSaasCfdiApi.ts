@@ -61,6 +61,7 @@ export function mapAccountCfdiSummary(raw: {
   in_review: number;
   rep_pending?: number;
   credit_note_retry?: number;
+  charge_pending?: number;
   cancel_waiting?: number;
   items?: Array<{
     cfdi_id: string;
@@ -79,6 +80,7 @@ export function mapAccountCfdiSummary(raw: {
     inReview: raw.in_review,
     repPending: raw.rep_pending ?? 0,
     creditNoteRetry: raw.credit_note_retry ?? 0,
+    chargePending: raw.charge_pending ?? 0,
     cancelWaiting: raw.cancel_waiting ?? 0,
     items: (raw.items ?? []).map((it) => ({
       cfdiId: it.cfdi_id,
@@ -168,6 +170,7 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
     relatedCfdiId: (raw.related_cfdi_id as string | null) ?? null,
     relationType: (raw.relation_type as string | null) ?? null,
     stampedAt: (raw.stamped_at as string | null) ?? null,
+    paidBeforeInvoice: raw.paid_before_invoice === true,
     hasXml: Boolean(raw.has_xml),
     hasPdf: Boolean(raw.has_pdf),
     receiverSnapshot: (raw.receiver_snapshot as Record<string, unknown> | null) ?? null,

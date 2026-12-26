@@ -9,6 +9,7 @@ import type {
   PlatformCollectionRow,
 } from "../../domain/collections";
 import { resolveCollectionsView } from "../../domain/collections";
+import { platformCollectionsApi } from "../../infrastructure/platformCollectionsApi";
 import { PlatformCobranzaPage } from "./PlatformCobranzaPage";
 import { closeExceptionReason, collectionCell, conceptLine, opsCollectionsCopy } from "./opsCollectionsCopy";
 
@@ -823,5 +824,140 @@ describe("Cobranza · ficha fiscal desde la hoja de la factura", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByTestId("ops-fiscal-receiver-sheet")).toBeNull();
     await vi.waitFor(() => expect(screen.getByTestId("ops-saas-cfdi-sheet")).toHaveFocus());
+  });
+});
+
+describe("Cobranza · cobro sin resultado y «Pagada antes de facturar»", () => {
+  const cfdi = {
+    statusView: "invoiced_credit" as const,
+    series: "TLX",
+    folio: 12,
+    uuid: "u-1",
+    paymentMethodSat: "PPD",
+    note: null,
+  };
+  const showRows = (rows: PlatformCollectionRow[]) => {
+    setData(rows);
+    renderWithTheme(<PlatformCobranzaPage />);
+    return screen.getAllByTestId("ops-collections-row");
+  };
+
+  it("la etiqueta sale solo en la factura marcada y no es una acción", () => {
+    const [marked, plain, old] = showRows([
+      row({ id: "a", cfdi: { ...cfdi, paidBeforeInvoice: true } }),
+      row({ id: "b", cfdi: { ...cfdi, paidBeforeInvoice: false } }),
+      row({ id: "c", cfdi }),
+    ]);
+    const label = within(marked!).getByText("Pagada antes de facturar");
+    expect(label.closest("a, button")).toBeNull();
+    expect(within(plain!).queryByText("Pagada antes de facturar")).toBeNull();
+    expect(within(old!).queryByText("Pagada antes de facturar")).toBeNull();
+  });
+
+  it("la factura que espera a Stripe no dice «en cola de timbrado»", () => {
+    const [waiting] = showRows([
+      row({
+        cfdi: {
+          ...cfdi,
+          statusView: "emitting",
+          note: { code: "CHARGE_RESULT_PENDING", since: "2027-01-02T00:00:12.000Z" },
+        },
+      }),
+    ]);
+    expect(within(waiting!).getByText("espera a que termine un cobro con tarjeta")).toBeInTheDocument();
+    expect(within(waiting!).queryByText("en cola de timbrado")).toBeNull();
+  });
+});
+
+describe.each(["UTC", "America/Mexico_City"])("Cobranza · CSV con el día de CDMX (navegador en %s)", (browserTz) => {
+  const originalTz = process.env.TZ;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.TZ = browserTz;
+    mocks.role.value = "platform_owner";
+    setData();
+  });
+
+  afterEach(() => {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function exportCsv(rows: PlatformCollectionRow[]) {
+    vi.spyOn(platformCollectionsApi, "list").mockResolvedValue({
+      data: rows,
+      pagination: { page: 1, limit: 100, total: rows.length, totalPages: 1 },
+    });
+    const blobs: Blob[] = [];
+    vi.stubGlobal(
+      "URL",
+      Object.assign(class extends URL {}, {
+        createObjectURL: (blob: Blob) => {
+          blobs.push(blob);
+          return "blob:csv";
+        },
+        revokeObjectURL: () => undefined,
+      }),
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    renderWithTheme(<PlatformCobranzaPage />);
+    await userEvent.setup().click(screen.getByRole("button", { name: opsCollectionsCopy.exportCsv }));
+    await vi.waitFor(() => expect(blobs).toHaveLength(1));
+    const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(blobs[0]!);
+    });
+    const [header, ...lines] = new TextDecoder().decode(bytes).trimEnd().split("\n");
+    const columns = header!.split(",");
+    return {
+      bom: [...bytes.slice(0, 3)],
+      columns,
+      dates: lines.map((line) => {
+        const cells = line.split(",");
+        return ["emitido", "vence", "pagado"].map((name) => cells[columns.indexOf(name)]);
+      }),
+    };
+  }
+
+  it("usa el día de CDMX en emitido, vence y pagado; sin fecha deja la celda vacía", async () => {
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(browserTz);
+
+    const csv = await exportCsv([
+      // 31 dic 2026, 20:00 CDMX en las tres fechas: en UTC ya es 1 de enero.
+      row({
+        status: "paid",
+        issuedAt: "2027-01-01T02:00:00.000Z",
+        dueDate: "2027-01-01T02:00:00.000Z",
+        paidAt: "2027-01-01T02:00:00.000Z",
+      }),
+      // Primer minuto y último instante del día en CDMX.
+      row({
+        status: "paid",
+        issuedAt: "2026-12-31T06:00:00.000Z",
+        dueDate: "2027-01-15T06:00:00.000Z",
+        paidAt: "2027-01-01T05:59:59.999Z",
+      }),
+      row({ issuedAt: null, dueDate: null, paidAt: null }),
+    ]);
+
+    expect(csv.dates).toEqual([
+      ["2026-12-31", "2026-12-31", "2026-12-31"],
+      ["2026-12-31", "2027-01-15", "2026-12-31"],
+      ["", "", ""],
+    ]);
+  });
+
+  it("conserva el BOM y el orden de las columnas", async () => {
+    const csv = await exportCsv([row()]);
+    expect(csv.bom).toEqual([0xef, 0xbb, 0xbf]);
+    expect(csv.columns).toEqual([
+      "folio", "cuenta", "producto", "periodo", "plan", "subtotal", "iva", "total", "estado",
+      "emitido", "vence", "pagado", "metodo_pago", "uuid", "factura_estado", "metodo_pago_sat", "forma_pago_sat",
+    ]);
   });
 });

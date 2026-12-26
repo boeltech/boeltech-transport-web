@@ -74,6 +74,8 @@ export interface SaasCfdiArAddon {
   note: { code: string; since: string } | null;
   /** Ausente en API vieja: el copy trata el corte como no aplicable. */
   noInvoiceReason?: SaasCfdiNoInvoiceReason | null;
+  /** Salió a crédito y el cobro completo es anterior. Solo informa; ausente en API vieja. */
+  paidBeforeInvoice?: boolean;
   /** Comprobantes timbrados del cargo (I/P/E). Ausente/[] si API vieja. */
   documents?: SaasCfdiDocument[];
 }
@@ -115,6 +117,7 @@ export interface ApiSaasCfdiArAddon {
   payment_method_sat: string | null;
   note: { code: string; since: string } | null;
   no_invoice_reason?: string | null;
+  paid_before_invoice?: boolean;
   documents?: ApiSaasCfdiDocument[] | null;
 }
 
@@ -196,6 +199,7 @@ export function mapSaasCfdiArAddon(raw: ApiSaasCfdiArAddon | null | undefined): 
     paymentMethodSat: raw.payment_method_sat ?? null,
     note: raw.note ?? null,
     noInvoiceReason: parseSaasCfdiNoInvoiceReason(raw.no_invoice_reason),
+    paidBeforeInvoice: raw.paid_before_invoice === true,
     documents: mapSaasCfdiDocuments(raw.documents),
   };
 }

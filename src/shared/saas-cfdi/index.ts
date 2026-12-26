@@ -25,6 +25,7 @@ export {
   saasCfdiDocumentLabel,
 } from "./saasCfdiDocumentCopy";
 export {
+  SAAS_CFDI_PAID_BEFORE_INVOICE_LABEL,
   formatSaasCfdiSeriesFolio,
   isSaasCfdiStampedStatusView,
   saasCfdiColumnCell,

@@ -132,6 +132,30 @@ describe("saasCfdiAttentionText", () => {
     );
   });
 
+  it.each([
+    ["C-1", "La factura de C-1 espera a que termine un cobro con tarjeta"],
+    [null, "Una factura espera a que termine un cobro con tarjeta"],
+  ])("factura que espera el resultado de un cobro (%s)", (chargeFolio, text) => {
+    expect(
+      saasCfdiAttentionText({
+        documentKind: "I",
+        chargeFolio,
+        reason: "charge_pending",
+        error: { kind: "unknown", code: "CHARGE_RESULT_PENDING" },
+      }),
+    ).toBe(text);
+  });
+
+  it("cobro sin confirmar: no dice que falló el timbrado", () => {
+    const error = { kind: "unknown", code: "CHARGE_RESULT_UNKNOWN" };
+    expect(saasCfdiAttentionText({ chargeFolio: "C-1", reason: "in_review", error })).toBe(
+      "La factura de C-1 está en revisión · Stripe no confirmó el cobro",
+    );
+    expect(saasCfdiReviewText("I", error, "stamp")).toBe(
+      "Stripe no confirmó a tiempo si cobró la tarjeta. Revisa el cobro en Stripe y después reintenta.",
+    );
+  });
+
   it("cancelación en proceso con aviso", () => {
     expect(
       saasCfdiAttentionText({

@@ -260,6 +260,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         inReview: 2,
         repPending: 0,
         creditNoteRetry: 0,
+        chargePending: 0,
         cancelWaiting: 0,
         items: [
           {
@@ -323,6 +324,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         inReview: 0,
         repPending: 0,
         creditNoteRetry: 0,
+        chargePending: 0,
         cancelWaiting: 0,
         items: [
           {
@@ -355,6 +357,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         inReview: 0,
         repPending: 0,
         creditNoteRetry: 0,
+        chargePending: 0,
         cancelWaiting: 1,
         items: [
           {
@@ -395,5 +398,59 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
       "/platform/billing/ar?view=cfdi_attention&tenant_id=t-1",
     );
     expect(screen.getByText(/3 timbradas este año · 1 cancelación en proceso/)).toBeInTheDocument();
+  });
+
+  it("charge_pending: dice que espera a Stripe, no que está por emitirse", async () => {
+    authState.role = "platform_owner";
+    vi.mocked(platformAccountsApi.getAccount).mockResolvedValue({
+      ...DETAIL,
+      cfdiSummary: {
+        stampedYear: 3,
+        waitingReceiver: 0,
+        inReview: 0,
+        repPending: 0,
+        creditNoteRetry: 0,
+        chargePending: 1,
+        cancelWaiting: 0,
+        items: [
+          {
+            cfdiId: "cfdi-c",
+            kind: "I",
+            chargeFolio: "SAAS-2612-0002",
+            tenantId: "t-1",
+            saasInvoiceId: "inv-c",
+            reason: "charge_pending",
+            lastErrorKind: "unknown",
+            lastErrorCode: "CHARGE_RESULT_PENDING",
+          },
+        ],
+      },
+      fiscalReceiver: {
+        legalName: "X",
+        rfc: "EKU9003173C9",
+        postalCode: "20928",
+        taxRegime: "601",
+        cfdiUse: "G03",
+        billingEmail: null,
+        complete: true,
+        missing: [],
+        errors: [],
+        updatedAt: null,
+        updatedBy: { kind: null, id: null },
+      },
+    });
+    renderPage();
+    const actions = await screen.findByTestId("ops-account-required-actions");
+    expect(
+      within(actions).getByText(
+        "La factura de SAAS-2612-0002 espera a que termine un cobro con tarjeta",
+      ),
+    ).toBeInTheDocument();
+    expect(within(actions).queryByText(/está por emitirse/)).toBeNull();
+    expect(within(actions).getByRole("link", { name: "Ver en Cobranza" })).toHaveAttribute(
+      "href",
+      "/platform/billing/ar?view=cfdi_attention&tenant_id=t-1",
+    );
+    expect(screen.getByText(/3 timbradas este año · 1 en espera de un cobro/)).toBeInTheDocument();
   });
 });

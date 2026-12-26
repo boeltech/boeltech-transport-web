@@ -38,6 +38,17 @@ describe("platformSaasCfdiApi · cancelación", () => {
     expect(cfdis.map((c) => c.reviewKind)).toEqual(["cancel", "stamp", null]);
   });
 
+  it("paid_before_invoice: solo true si el API lo dice", async () => {
+    get.mockResolvedValue({
+      data: {
+        cfdis: [{ id: "a", paid_before_invoice: true }, { id: "b", paid_before_invoice: false }, { id: "c" }],
+      },
+    });
+
+    const { cfdis } = await platformSaasCfdiApi.getInvoiceCfdis("t-1", "inv-1");
+    expect(cfdis.map((c) => c.paidBeforeInvoice)).toEqual([true, false, false]);
+  });
+
   it("mapea importe, cobro y cancelación; con un api anterior quedan en null", async () => {
     get.mockResolvedValue({
       data: {
@@ -120,6 +131,12 @@ describe("platformSaasCfdiApi · cancelación", () => {
     const summary = { stamped_year: 0, waiting_receiver: 0, in_review: 0 };
     expect(mapAccountCfdiSummary({ ...summary, cancel_waiting: 2 }).cancelWaiting).toBe(2);
     expect(mapAccountCfdiSummary(summary).cancelWaiting).toBe(0);
+  });
+
+  it("charge_pending del resumen: ausente es 0", () => {
+    const summary = { stamped_year: 0, waiting_receiver: 0, in_review: 0 };
+    expect(mapAccountCfdiSummary({ ...summary, charge_pending: 2 }).chargePending).toBe(2);
+    expect(mapAccountCfdiSummary(summary).chargePending).toBe(0);
   });
 
   it("la ficha conserva el tipo de comprobante", () => {

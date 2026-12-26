@@ -388,6 +388,33 @@ describe("cfdi_attention", () => {
       "La factura de C-1 sigue vigente · la cancelación sigue sin respuesta final del SAT",
     );
     expect(todayActionHref(waiting)).toContain("view=cfdi_attention");
+
+    const charge = attention({
+      invoiceFolios: ["C-1"],
+      cfdiId: "i-1",
+      cfdiKind: "I",
+      cfdiStatus: "pending",
+      reason: "charge_pending",
+      lastErrorKind: "unknown",
+      lastErrorCode: "CHARGE_RESULT_PENDING",
+    });
+    expect(todayItemReason("cfdi_attention", charge, (c) => c)).toBe(
+      "La factura de C-1 espera a que termine un cobro con tarjeta",
+    );
+    expect(todayActionHref(charge)).toContain("view=cfdi_attention");
+  });
+
+  it("factura sin datos fiscales: no menciona un plazo del SAT", () => {
+    const blocked = attention({
+      invoiceFolios: ["C-1"],
+      cfdiId: "i-1",
+      cfdiKind: "I",
+      cfdiStatus: "blocked_receiver",
+      reason: "waiting_receiver",
+    });
+    expect(todayItemReason("cfdi_attention", blocked, (c) => c)).toBe(
+      "La factura de C-1 espera datos fiscales",
+    );
   });
 });
 

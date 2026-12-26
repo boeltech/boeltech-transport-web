@@ -38,6 +38,7 @@ export interface PlatformFiscalReceiverInput {
 
 /**
  * `rep_pending` y `credit_note_retry`: el complemento o la nota aún no sale.
+ * `charge_pending`: la factura espera el resultado de un cobro de Stripe.
  * `cancel_waiting`: la cancelación tarda más de lo normal en tener respuesta final del SAT.
  */
 export type PlatformAccountCfdiAttentionReason =
@@ -45,6 +46,7 @@ export type PlatformAccountCfdiAttentionReason =
   | "in_review"
   | "rep_pending"
   | "credit_note_retry"
+  | "charge_pending"
   | "cancel_waiting";
 
 export interface PlatformAccountCfdiAttentionItem {
@@ -68,6 +70,8 @@ export interface PlatformAccountCfdiSummary {
   repPending: number;
   /** Notas en reintento; 0 con un API anterior. */
   creditNoteRetry: number;
+  /** Facturas que esperan el resultado de un cobro; 0 con un API anterior. */
+  chargePending: number;
   /** Cancelaciones en proceso con aviso; 0 con un API anterior. */
   cancelWaiting: number;
   items: PlatformAccountCfdiAttentionItem[];
@@ -121,6 +125,8 @@ export interface PlatformSaasCfdiDetail {
   relatedCfdiId: string | null;
   relationType: string | null;
   stampedAt: string | null;
+  /** Salió a crédito y el cobro completo es anterior; `false` con un API anterior. */
+  paidBeforeInvoice: boolean;
   hasXml: boolean;
   hasPdf: boolean;
   receiverSnapshot: Record<string, unknown> | null;

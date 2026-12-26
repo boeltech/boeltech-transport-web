@@ -7,6 +7,7 @@ import { useToast } from "@shared/hooks";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { formatTime24h } from "@shared/utils/dateUtils";
 import {
+  SAAS_CFDI_PAID_BEFORE_INVOICE_LABEL,
   formatSaasCfdiSeriesFolio,
   isSaasCfdiEmitterSetupError,
   saasCfdiDocumentLabel,
@@ -40,6 +41,7 @@ import { OpsSaasCfdiDocumentDownloads } from "./OpsSaasCfdiDocumentDownloads";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
 import {
   OpsAlert,
+  OpsBadge,
   OpsButton,
   OpsSheet,
   OpsSheetContent,
@@ -137,6 +139,8 @@ const EXPLAINED_OWN_CODES: readonly string[] = [
   ...Object.keys(UNSENT_CANCEL_TEXT),
   "RECEIVER_RFC_CHANGED",
   "RECEIVER_INCOMPLETE",
+  "CHARGE_RESULT_PENDING",
+  "CHARGE_RESULT_UNKNOWN",
   "PLATFORM_EMITTER_INCOMPLETE",
   "PLATFORM_CSD_MISSING",
   "SAAS_CFDI_STAMP_UNCONFIRMED",
@@ -572,7 +576,9 @@ export function OpsSaasCfdiSheet({
                                 primary.reviewKind,
                               )
                             : primary.statusView === "emitting"
-                              ? "En cola de timbrado."
+                              ? primary.lastError?.code === "CHARGE_RESULT_PENDING"
+                                ? "Hay un cobro con tarjeta sin terminar. La factura espera a que se resuelva."
+                                : "En cola de timbrado."
                               : primary.status === "cancel_pending"
                                 ? cancelPendingText(primary)
                                 : (unsentCancelText(primary) ?? "Comprobante del cobro SaaS.")}
@@ -580,6 +586,10 @@ export function OpsSaasCfdiSheet({
                   </div>
                 </div>
               )}
+
+              {primary.paidBeforeInvoice ? (
+                <OpsBadge tone="muted">{SAAS_CFDI_PAID_BEFORE_INVOICE_LABEL}</OpsBadge>
+              ) : null}
 
               {primary.lastError &&
               !EXPLAINED_OWN_CODES.includes(primary.lastError.code ?? "") &&

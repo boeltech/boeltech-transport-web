@@ -105,6 +105,9 @@ export function isSaasCfdiStampedStatusView(
   }
 }
 
+/** Etiqueta informativa de la consola: sin acción ni aviso «por atender». */
+export const SAAS_CFDI_PAID_BEFORE_INVOICE_LABEL = "Pagada antes de facturar";
+
 const NOTE_MISSING: Record<string, string> = {
   missing_fiscal_receiver: "faltan datos fiscales",
   legal_name: "falta razón social",
@@ -153,11 +156,19 @@ export function saasCfdiStatusNote(
       if (audience === "tenant") {
         return "Aún no se emite; la revisamos";
       }
-      const code = note?.code ? note.code.replace(/_/g, " ") : "respuesta del PAC";
+      const code =
+        note?.code === "CHARGE_RESULT_UNKNOWN"
+          ? "Stripe no confirmó el cobro"
+          : note?.code
+            ? note.code.replace(/_/g, " ")
+            : "respuesta del PAC";
       return since ? `${code} · desde ${since}` : code;
     }
     case "emitting":
-      return audience === "tenant" ? "En proceso" : "en cola de timbrado";
+      if (audience === "tenant") return "En proceso";
+      return note?.code === "CHARGE_RESULT_PENDING"
+        ? "espera a que termine un cobro con tarjeta"
+        : "en cola de timbrado";
     case "invoiced_cash":
       if (audience === "tenant") {
         return "De contado";
