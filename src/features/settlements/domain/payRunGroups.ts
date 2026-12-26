@@ -245,6 +245,18 @@ export function linesToCreate(operator: PayRunOperator): PayRunLine[] {
   );
 }
 
+/** Pagos que el corte crearía, con sus viajes: lo que la persona tiene a la vista. */
+export function payRunPaymentKeys(detail: PayRunDetail): ReadonlySet<string> {
+  return new Set(
+    [...detail.groups.attention, ...detail.groups.ready].flatMap((operator) =>
+      linesToCreate(operator).map(
+        (line) =>
+          `${operator.employeeId}|${line.periodStart}|${line.periodEnd}|${[...line.tripIds].sort().join()}`,
+      ),
+    ),
+  );
+}
+
 /** Atrasos sin fecha de arranque: cuántos pagos y cuánto; `null` si alguno no se calculó. */
 export interface PayRunStartDateArrears {
   readonly count: number;

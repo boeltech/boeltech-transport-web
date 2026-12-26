@@ -106,6 +106,15 @@ export interface ApiPayRunDetailRaw extends ApiPayRunSummaryRaw {
   };
   /** Aditivo QA-37. */
   pay_runs_start_date?: string | null;
+  /** Aditivo QA-43. */
+  trips_before_start_date?: {
+    trips_count: number;
+    operators: Array<{
+      employee_id: string;
+      employee_full_name: string;
+      employment_type: string;
+    }>;
+  } | null;
 }
 
 interface ApiWrittenRowRaw {
@@ -275,6 +284,18 @@ export function mapPayRunDetail(raw: ApiPayRunDetailRaw): PayRunDetail {
     },
     ...(raw.pay_runs_start_date !== undefined
       ? { payRunsStartDate: raw.pay_runs_start_date }
+      : {}),
+    ...(raw.trips_before_start_date !== undefined
+      ? {
+          tripsBeforeStartDate: raw.trips_before_start_date && {
+            tripsCount: raw.trips_before_start_date.trips_count,
+            operators: raw.trips_before_start_date.operators.map((operator) => ({
+              employeeId: operator.employee_id,
+              employeeFullName: operator.employee_full_name,
+              employmentType: operator.employment_type,
+            })),
+          },
+        }
       : {}),
   };
 }

@@ -264,6 +264,7 @@ describe("PayRunPage · Configurar días de pago (sheet-from-menu-focus)", () =>
       isLoading: false,
       isError: false,
       error: null,
+      isFetchedAfterMount: true,
       refetch: vi.fn(),
     });
     mockSettings.mockReturnValue({
@@ -305,6 +306,7 @@ describe("PayRunPage · F3 Armar corte", () => {
       isLoading: false,
       isError: false,
       error: null,
+      isFetchedAfterMount: true,
       refetch: vi.fn(),
     });
     mockOpenAdvances.data = [
@@ -378,6 +380,7 @@ describe("PayRunPage · F3 Armar corte", () => {
       isLoading: false,
       isError: false,
       error: null,
+      isFetchedAfterMount: true,
       refetch: vi.fn(),
     });
     mockOpenAdvances.data = [
@@ -448,6 +451,7 @@ describe("PayRunPage · F3 Armar corte", () => {
       isLoading: false,
       isError: false,
       error: null,
+      isFetchedAfterMount: true,
       refetch: vi.fn(),
     });
 
@@ -499,6 +503,7 @@ describe("PayRunPage · F3 Armar corte", () => {
       isLoading: false,
       isError: false,
       error: null,
+      isFetchedAfterMount: true,
       refetch: vi.fn(),
     });
 

@@ -19,6 +19,7 @@ import {
   settlementsAdvancesPath,
   settlementsAgreementsPath,
   settlementsPendingApprovalPath,
+  settlementsPendingOperatorPath,
   settlementsRegistryPath,
   settlementsWorkbenchBucketPath,
 } from "./settlementsRoutes";
@@ -100,6 +101,18 @@ describe("settlementsRoutes (F2 canónicas)", () => {
     );
     expect(settlementsAdvancesPath({ stage: "open" })).toBe(
       "/finance/operator-payments/advances?stage=open",
+    );
+  });
+
+  it("QA-43: «Por armar» de un operador; el contratista lleva su filtro", () => {
+    const operator = { employeeFullName: "Raúl Dzib", employmentType: "permanent" };
+    expect(settlementsPendingOperatorPath(operator)).toBe(
+      "/finance/operator-payments?bucket=pending&search=Ra%C3%BAl+Dzib",
+    );
+    expect(
+      settlementsPendingOperatorPath({ ...operator, employmentType: "contractor" }),
+    ).toBe(
+      "/finance/operator-payments?bucket=pending&search=Ra%C3%BAl+Dzib&includeContractors=true",
     );
   });
 

@@ -1434,6 +1434,9 @@ export const settlementsCopy = {
       needsSalaryLink: "Abrir Empleados",
       needsEmployee: "Selecciona un operador para ver las semanas de su ritmo.",
     },
+    /** QA-43: el periodo terminó antes de «Pagos en el sistema desde». */
+    salaryBeforeStartDate: (date: string, amount: string) =>
+      `Este periodo terminó antes del ${date}, desde cuando pagas en Tlamx. El pago incluye el sueldo del periodo: ${amount}. Si ya lo pagaste fuera de Tlamx, no crees este pago.`,
     /** 422 SETTLEMENT_PERIOD_NOT_ALIGNED (F0/F9). */
     periodNotAligned: {
       title: "El pago debe cubrir un período completo",

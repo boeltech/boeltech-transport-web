@@ -74,6 +74,7 @@ import {
   settlementsAgreementsPath,
 } from "../../application/settlementsRoutes";
 import { settlementsCopy } from "../copy/settlementsCopy";
+import { formatDayWithYear } from "../utils/payRunFormat";
 import {
   resolveSettlementBackHref,
   useSettlementQueueFromState,
@@ -401,6 +402,15 @@ export function SettlementCreatePage() {
   const totalCommissions = preview?.summary.totalCommissions ?? 0;
   const totalBaseSalary = preview?.summary.totalBaseSalary ?? 0;
   const totalFixedAllowances = preview?.summary.totalFixedAllowances ?? 0;
+  const payRunsStartDate = settings?.paySchedule?.payRunsStartDate;
+  // QA-43: informa; no bloquea ni quita el sueldo.
+  const salaryBeforeStartDate =
+    payRunsStartDate && periodEnd < payRunsStartDate && totalBaseSalary > 0
+      ? createCopy.salaryBeforeStartDate(
+          formatDayWithYear(payRunsStartDate),
+          formatMxCurrency(totalBaseSalary),
+        )
+      : null;
   const selectionKey = `${selectedEmployeeId}|${periodStart}|${periodEnd}`;
   const eligibleTripIdSet = new Set((preview?.eligibleTrips ?? []).map((trip) => trip.tripId));
   // E11 punto 7(b): tardíos de viajes que ya están en otro pago (no salen en la tabla de viajes).
@@ -1122,6 +1132,13 @@ export function SettlementCreatePage() {
                   {createCopy.sections.agreementProfileSalaryHintLink}
                 </Link>
               </p>
+            ) : null}
+
+            {salaryBeforeStartDate ? (
+              <Alert variant="warning" data-testid="settlement-salary-before-start-date">
+                <AlertTriangle aria-hidden />
+                <AlertDescription>{salaryBeforeStartDate}</AlertDescription>
+              </Alert>
             ) : null}
 
             {templateChangeAlert && (

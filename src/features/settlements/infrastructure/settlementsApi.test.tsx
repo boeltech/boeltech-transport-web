@@ -229,6 +229,33 @@ describe("settlementsApi pay-run C5", () => {
   });
 });
 
+describe("settlementsApi pay-run QA-41", () => {
+  it.each([
+    ["create", settlementsApi.createFromPayRun],
+    ["review-and-pay", settlementsApi.reviewAndPayPayRun],
+  ] as const)("envía reviewed_payments en snake_case a %s", async (_mode, write) => {
+    vi.clearAllMocks();
+    postMock.mockResolvedValue({
+      data: { created: [], existing: [], omitted: [], idempotent_replay: false },
+    });
+    await write(
+      "biweekly",
+      {
+        payDate: "2026-12-02",
+        employeeIds: ["emp-1"],
+        reviewedPayments: [
+          { employeeId: "emp-1", periodStart: "2026-11-16", periodEnd: "2026-11-30" },
+        ],
+      },
+      "idem-1",
+    );
+    const [, body] = postMock.mock.calls[0] as [string, Record<string, unknown>];
+    expect(body.reviewed_payments).toEqual([
+      { employee_id: "emp-1", period_start: "2026-11-16", period_end: "2026-11-30" },
+    ]);
+  });
+});
+
 describe("settlementsApi pay-run C8 export", () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -29,6 +29,9 @@ export type PayRunWarningCode =
 /** 422 de `create` y `review-and-pay`: hay atrasos y falta la fecha (QA-37). */
 export const PAY_RUNS_START_DATE_REQUIRED_CODE = "PAY_RUNS_START_DATE_REQUIRED";
 
+/** 409 de `create` y `review-and-pay`: se crearía un pago que no se revisó (QA-41). */
+export const PAY_RUN_CHANGED_CODE = "PAY_RUN_CHANGED";
+
 export interface PayRunWarning {
   readonly code: PayRunWarningCode;
   readonly message: string;
@@ -123,12 +126,24 @@ export interface PayRunMethodTotal {
   readonly estimatedTotal: number;
 }
 
+/** Viajes completados sin pagar de periodos anteriores a la fecha (QA-43). */
+export interface PayRunTripsBeforeStartDate {
+  readonly tripsCount: number;
+  readonly operators: ReadonlyArray<{
+    readonly employeeId: string;
+    readonly employeeFullName: string;
+    readonly employmentType: string;
+  }>;
+}
+
 export interface PayRunDetail extends PayRunSummary {
   readonly groups: Readonly<Record<PayRunGroup, readonly PayRunOperator[]>>;
   readonly totals: Readonly<Record<PayRunPaymentMethod, PayRunMethodTotal>>;
   readonly actions: PayRunActions;
   /** «Pagos en el sistema desde». `null` = sin fecha; `undefined` = API anterior. */
   readonly payRunsStartDate?: string | null;
+  /** `null` = no hay viajes que avisar; `undefined` = API anterior. */
+  readonly tripsBeforeStartDate?: PayRunTripsBeforeStartDate | null;
 }
 
 export interface PayRunAcknowledgement {
@@ -149,6 +164,14 @@ export interface PayRunWritePayload {
     advanceId: string;
     amountToDeduct: number;
   }>;
+  /** Pagos que la persona vio; si se crearía otro, el API responde 409 (QA-41). */
+  reviewedPayments?: PayRunReviewedPayment[];
+}
+
+export interface PayRunReviewedPayment {
+  employeeId: string;
+  periodStart: string;
+  periodEnd: string;
 }
 
 export interface PayRunWrittenRow {

@@ -2117,6 +2117,42 @@ describe("SettlementCreatePage Component", () => {
       expect(document.getElementById("create-end")).toBeNull();
     });
 
+    describe("QA-43: sueldo de un periodo anterior a «Pagos en el sistema desde»", () => {
+      const WEEK = "/finance/operator-payments/new?employeeId=emp-1&periodStart=2026-08-03&periodEnd=2026-08-09";
+      const withStartDate = (payRunsStartDate: string | null) =>
+        mockGetSettings.mockResolvedValue({
+          voboThresholdMxn: 0,
+          activeApproverCount: 2,
+          activeExecutorCount: 2,
+          paySchedule: { payRunsStartDate },
+        });
+
+      it("avisa con el monto del sueldo y deja guardar", async () => {
+        withStartDate("2026-08-10");
+        renderAt(WEEK);
+        expect(await screen.findByTestId("settlement-salary-before-start-date")).toHaveTextContent(
+          "Este periodo terminó antes del 10 ago 2026, desde cuando pagas en Tlamx. El pago incluye el sueldo del periodo: $3,500.00. Si ya lo pagaste fuera de Tlamx, no crees este pago.",
+        );
+        expect(screen.getByRole("button", { name: /Guardar borrador/i })).toBeEnabled();
+      });
+
+      it.each([
+        ["sin fecha", null, 3500],
+        ["el periodo cruza la fecha", "2026-08-09", 3500],
+        ["sueldo $0", "2026-08-10", 0],
+      ])("%s: no avisa", async (_case, startDate, totalBaseSalary) => {
+        withStartDate(startDate);
+        mockPreviewSettlement.mockResolvedValue({
+          ...mockPreview,
+          summary: { ...mockPreview.summary, totalBaseSalary },
+        });
+        renderAt(WEEK);
+        const save = await screen.findByRole("button", { name: /Guardar borrador/i });
+        await waitFor(() => expect(save).toBeEnabled());
+        expect(screen.queryByTestId("settlement-salary-before-start-date")).not.toBeInTheDocument();
+      });
+    });
+
     it("422 SETTLEMENT_PERIOD_NOT_ALIGNED muestra el periodo sugerido y lo aplica", async () => {
       const user = userEvent.setup();
       mockCreateSettlement.mockRejectedValueOnce(

@@ -144,6 +144,47 @@ describe("payRunMappers (F6)", () => {
     expect(after.groups.ready[0]!.lines[0]!.needsStartDate).toBe(true);
   });
 
+  it("QA-43: trips_before_start_date aditivo (ausente / null / con viajes)", () => {
+    const raw = {
+      salary_period: "biweekly",
+      pay_date: "2026-12-02",
+      pay_date_source: "configured",
+      current_period: { period_start: "2026-11-16", period_end: "2026-11-30" },
+      days_to_pay: 0,
+      operators_count: 0,
+      attention_count: 0,
+      estimated_total: 0,
+      state: "to_review",
+      next_pay_date: "2026-12-17",
+      groups: {},
+      totals: {},
+      actions: {
+        single_step: { allowed: false, reason: null },
+        submit: { allowed: false, reason: null },
+        approve: { allowed: false, reason: null },
+        disburse: { allowed: false, reason: null },
+      },
+    };
+    expect(mapPayRunDetail(raw)).not.toHaveProperty("tripsBeforeStartDate");
+    expect(
+      mapPayRunDetail({ ...raw, trips_before_start_date: null }).tripsBeforeStartDate,
+    ).toBeNull();
+    expect(
+      mapPayRunDetail({
+        ...raw,
+        trips_before_start_date: {
+          trips_count: 3,
+          operators: [
+            { employee_id: "e", employee_full_name: "Raúl Dzib", employment_type: "permanent" },
+          ],
+        },
+      }).tripsBeforeStartDate,
+    ).toEqual({
+      tripsCount: 3,
+      operators: [{ employeeId: "e", employeeFullName: "Raúl Dzib", employmentType: "permanent" }],
+    });
+  });
+
   it("TB5-P3-4: mapea clabe_last4 aditivo (string / null)", () => {
     const withClabe = mapPayRunDetail({
       salary_period: "weekly",

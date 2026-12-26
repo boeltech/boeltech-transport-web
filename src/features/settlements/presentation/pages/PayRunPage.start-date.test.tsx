@@ -3,7 +3,7 @@
  * el sistema desde» no se crean atrasos, y los ajustes sin cargar no se pueden guardar.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createTestQueryClient } from "@/test/createTestQueryClient";
 import { renderWithProviders } from "@/test/renderWithProviders";
@@ -466,6 +466,318 @@ describe("PayRunPage · QA-37 H3: ajustes sin cargar", () => {
     await queryClient.refetchQueries({ queryKey: settlementsQueryKeys.settings() });
     expect(await dateField()).toHaveTextContent(/16 nov 2026/);
     expect(sheet().getByRole("button", { name: "Guardar" })).toBeEnabled();
+  });
+});
+
+describe("PayRunPage · QA-41: el corte cambió desde que se abrió", () => {
+  const CHANGED = "El corte cambió desde que lo abriste. Revísalo y vuelve a enviarlo.";
+  const reviewed = (count: number) =>
+    QUINCENAS.slice(-count).map((period) => ({ employeeId: "raul", ...period }));
+  const calls = (mock: typeof api.createFromPayRun) =>
+    mock.mock.calls.map(([, payload, key]) => ({
+      reviewedPayments: (payload as { reviewedPayments: unknown }).reviewedPayments,
+      key: key as string,
+    }));
+  /** Otra persona mueve la fecha hacia atrás: el corte pasa de 1 a 12 pagos. */
+  const rejectOnce = (mock: typeof api.createFromPayRun) =>
+    mock.mockImplementationOnce(async () => {
+      schedule = { ...SCHEDULE, payRunsStartDate: "2026-06-01" };
+      throw new ApiError("cambió", 409, "PAY_RUN_CHANGED", {
+        salary_period: "biweekly",
+        pay_date: "2026-12-02",
+        operators_count: 1,
+        payments_count: 11,
+      });
+    });
+
+  beforeEach(() => {
+    schedule = { ...SCHEDULE, payRunsStartDate: "2026-11-16" };
+  });
+
+  it.each([
+    ["Guardar como borradores", false],
+    ["Enviar 1 pago a autorización", true],
+  ])("«%s» manda solo los pagos que cuenta el botón", async (name, submitForApproval) => {
+    const withFolio = { ...lines(false)[9]!, settlementId: "s-1", settlementNumber: "PAG-1" };
+    const excluded = { ...lines(false)[10]!, effect: "excluded" as const };
+    api.getPayRun.mockImplementation(async () =>
+      run([operator([withFolio, excluded, lines(false)[11]!])]),
+    );
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", { name }));
+    await waitFor(() => expect(api.createFromPayRun).toHaveBeenCalledTimes(1));
+    expect(api.createFromPayRun.mock.calls[0]![1]).toMatchObject({
+      submitForApproval,
+      employeeIds: ["raul"],
+      reviewedPayments: reviewed(1),
+    });
+  });
+
+  it("en la página: avisa, recarga una vez, no reenvía y el siguiente envío lleva los 12", async () => {
+    rejectOnce(api.createFromPayRun);
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", { name: "Enviar 1 pago a autorización" }));
+
+    expect(await screen.findByTestId("pay-run-changed-notice")).toHaveTextContent(CHANGED);
+    const submit = await screen.findByRole("button", { name: "Enviar 12 pagos a autorización" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(api.getPayRun).toHaveBeenCalledTimes(2);
+    expect(api.createFromPayRun).toHaveBeenCalledTimes(1);
+
+    await user.click(submit);
+    await waitFor(() => expect(api.createFromPayRun).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId("pay-run-changed-notice")).not.toBeInTheDocument();
+    const [first, second] = calls(api.createFromPayRun);
+    expect(first!.reviewedPayments).toEqual(reviewed(1));
+    expect(second!.reviewedPayments).toEqual(reviewed(12));
+    expect(second!.key).not.toBe(first!.key);
+  });
+
+  it("borra las confirmaciones de viajes", async () => {
+    const warning = { code: "missing_ack_zero_km", message: "sin km" } as const;
+    const row = {
+      ...lines(false)[11]!,
+      effect: "blocking" as const,
+      primaryReason: warning.code,
+      warnings: [warning],
+    };
+    api.getPayRun.mockImplementation(async () =>
+      run([operator([row], { group: "attention", primaryReason: warning.code })]),
+    );
+    rejectOnce(api.createFromPayRun);
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", { name: "Confirmar km" }));
+    await user.click(button("Enviar 1 pago a autorización"));
+    await screen.findByTestId("pay-run-changed-notice");
+    expect(await screen.findByRole("button", { name: "Confirmar km" })).toBeEnabled();
+  });
+
+  it("en el diálogo: no se confirma hasta cerrarlo y volver a abrirlo", async () => {
+    api.getPayRun.mockImplementation(async () => serverRun({ actions: SINGLE_STEP }));
+    rejectOnce(api.reviewAndPayPayRun);
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", { name: "Armar y pagar 1 pago" }));
+    await user.click(button("Armar y pasar a registrar"));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText(CHANGED)).toBeInTheDocument();
+    await dialog.findByText(/12 pagos/);
+    expect(dialog.getByRole("button", { name: "Armar y pasar a registrar" })).toBeDisabled();
+    expect(api.getPayRun).toHaveBeenCalledTimes(2);
+    expect(api.reviewAndPayPayRun).toHaveBeenCalledTimes(1);
+
+    await user.click(dialog.getByRole("button", { name: "Revisar el corte" }));
+    expect(await screen.findByTestId("pay-run-changed-notice")).toHaveTextContent(CHANGED);
+    await user.click(button("Armar y pagar 12 pagos"));
+    expect(screen.queryByText(CHANGED)).not.toBeInTheDocument();
+    await user.click(button("Armar y pasar a registrar"));
+    await waitFor(() => expect(api.reviewAndPayPayRun).toHaveBeenCalledTimes(2));
+    const [first, second] = calls(api.reviewAndPayPayRun);
+    expect(first!.reviewedPayments).toEqual(reviewed(1));
+    expect(second!.reviewedPayments).toEqual(reviewed(12));
+    expect(second!.key).not.toBe(first!.key);
+  });
+
+  /** Como en la red: la respuesta llega después de que la página atiende el guardado. */
+  const respondLater = () =>
+    api.getPayRun.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve));
+      return serverRun();
+    });
+
+  /** Como al volver a la ventana: el corte se vuelve a pedir sin que nadie lo pida aquí. */
+  const refetchAlone = (client: ReturnType<typeof createTestQueryClient>) =>
+    act(() => client.refetchQueries({ queryKey: settlementsQueryKeys.all }));
+
+  it("QA-51 · si el corte se recarga solo con pagos nuevos, el diálogo no deja confirmar", async () => {
+    api.getPayRun.mockImplementation(async () => serverRun({ actions: SINGLE_STEP }));
+    const queryClient = createTestQueryClient();
+    const user = renderPage("", { queryClient });
+    await user.click(await screen.findByRole("button", { name: "Armar y pagar 1 pago" }));
+    schedule = { ...SCHEDULE, payRunsStartDate: "2026-06-01" };
+    await refetchAlone(queryClient);
+
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText(CHANGED)).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Armar y pasar a registrar" })).toBeDisabled();
+    await user.click(dialog.getByRole("button", { name: "Revisar el corte" }));
+    expect(await screen.findByTestId("pay-run-changed-notice")).toBeInTheDocument();
+    expect(api.reviewAndPayPayRun).not.toHaveBeenCalled();
+  });
+
+  it("QA-51 · un viaje nuevo en un pago ya visto borra la confirmación de km", async () => {
+    const warning = { code: "missing_ack_zero_km", message: "sin km" } as const;
+    let tripIds = ["t-1"];
+    api.getPayRun.mockImplementation(async () => {
+      const row = {
+        ...lines(false)[11]!,
+        effect: "blocking" as const,
+        primaryReason: warning.code,
+        warnings: [warning],
+        tripIds,
+      };
+      return run([operator([row], { group: "attention", primaryReason: warning.code })]);
+    });
+    const queryClient = createTestQueryClient();
+    const user = renderPage("", { queryClient });
+    await user.click(await screen.findByRole("button", { name: "Confirmar km" }));
+    expect(button("Enviar 1 pago a autorización")).toBeEnabled();
+    tripIds = ["t-1", "t-2"];
+    await refetchAlone(queryClient);
+    expect(await screen.findByRole("button", { name: "Confirmar km" })).toBeEnabled();
+    expect(screen.getByTestId("pay-run-changed-notice")).toBeInTheDocument();
+  });
+
+  it("QA-51 · recargarse solo sin cambios, o con menos pagos, no avisa", async () => {
+    schedule = { ...SCHEDULE, payRunsStartDate: "2026-06-01" };
+    const queryClient = createTestQueryClient();
+    renderPage("", { queryClient });
+    await screen.findByRole("button", { name: "Enviar 12 pagos a autorización" });
+    await refetchAlone(queryClient);
+    schedule = { ...SCHEDULE, payRunsStartDate: "2026-11-16" };
+    await refetchAlone(queryClient);
+    await screen.findByRole("button", { name: "Enviar 1 pago a autorización" });
+    expect(screen.queryByTestId("pay-run-changed-notice")).not.toBeInTheDocument();
+  });
+
+  it("QA-51 · los pagos que aparecen por guardar la fecha aquí no avisan", async () => {
+    respondLater();
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", { name: "Más acciones de la corrida" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Configurar días de pago" }));
+    await user.click(await dateField());
+    await user.click(button("1"));
+    await user.click(sheet().getByRole("button", { name: "Guardar" }));
+    await screen.findByRole("button", { name: "Enviar 2 pagos a autorización" });
+    expect(screen.queryByTestId("pay-run-changed-notice")).not.toBeInTheDocument();
+  });
+
+  it("QA-56 · otro guardado de la persona, ajeno al corte, no tapa los pagos nuevos", async () => {
+    api.getPayRun.mockImplementation(async () => serverRun({ actions: SINGLE_STEP }));
+    const queryClient = createTestQueryClient();
+    const user = renderPage("", { queryClient });
+    await user.click(await screen.findByRole("button", { name: "Armar y pagar 1 pago" }));
+    // P. ej. marcar una notificación como leída.
+    await act(() =>
+      queryClient
+        .getMutationCache()
+        .build(queryClient, { mutationFn: async () => "ok" })
+        .execute(undefined),
+    );
+    schedule = { ...SCHEDULE, payRunsStartDate: "2026-06-01" };
+    await refetchAlone(queryClient);
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText(CHANGED)).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Armar y pasar a registrar" })).toBeDisabled();
+  });
+
+  it("QA-56 · si otra persona cambia el día de pago, avisa aunque los pagos sean los mismos", async () => {
+    const queryClient = createTestQueryClient();
+    renderPage("", { queryClient });
+    await screen.findByRole("button", { name: "Enviar 1 pago a autorización" });
+    api.getPayRun.mockImplementation(async () => serverRun({ payDate: "2026-12-04" }));
+    await refetchAlone(queryClient);
+    expect(await screen.findByTestId("pay-run-changed-notice")).toHaveTextContent(CHANGED);
+  });
+
+  it("QA-56 · con la copia en caché no se envía hasta que llega la primera respuesta", async () => {
+    const queryClient = createTestQueryClient({ defaultOptions: { queries: { gcTime: 60_000 } } });
+    queryClient.setQueryData(settlementsQueryKeys.payRun("biweekly", undefined), serverRun());
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    api.getPayRun.mockImplementation(async () => {
+      await held;
+      return serverRun();
+    });
+    schedule = { ...SCHEDULE, payRunsStartDate: "2026-06-01" };
+    renderPage("", { queryClient });
+    expect(await screen.findByRole("button", { name: "Enviar 1 pago a autorización" })).toBeDisabled();
+    expect(button("Guardar como borradores")).toBeDisabled();
+    release();
+    expect(await screen.findByRole("button", { name: "Enviar 12 pagos a autorización" })).toBeEnabled();
+  });
+
+  it("QA-56 · tras un cambio propio, el siguiente cambio ajeno sí avisa", async () => {
+    respondLater();
+    const queryClient = createTestQueryClient();
+    const user = renderPage("", { queryClient });
+    await user.click(await screen.findByRole("button", { name: "Más acciones de la corrida" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Configurar días de pago" }));
+    await user.click(await dateField());
+    await user.click(button("1"));
+    await user.click(sheet().getByRole("button", { name: "Guardar" }));
+    await screen.findByRole("button", { name: "Enviar 2 pagos a autorización" });
+    expect(screen.queryByTestId("pay-run-changed-notice")).not.toBeInTheDocument();
+    schedule = { ...SCHEDULE, payRunsStartDate: "2026-06-01" };
+    await refetchAlone(queryClient);
+    expect(await screen.findByTestId("pay-run-changed-notice")).toBeInTheDocument();
+  });
+
+  it("otro error del diálogo se ve como antes y deja reintentar", async () => {
+    api.getPayRun.mockImplementation(async () => serverRun({ actions: SINGLE_STEP }));
+    api.reviewAndPayPayRun.mockRejectedValueOnce(new ApiError("Sin permiso", 403, "FORBIDDEN"));
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", { name: "Armar y pagar 1 pago" }));
+    await user.click(button("Armar y pasar a registrar"));
+    expect(await screen.findByText("No se pudo armar y pagar el corte")).toBeInTheDocument();
+    expect(screen.queryByText(CHANGED)).not.toBeInTheDocument();
+    expect(button("Armar y pasar a registrar")).toBeEnabled();
+    expect(button("Cancelar")).toBeInTheDocument();
+  });
+});
+
+describe("PayRunPage · QA-43: viajes anteriores a la fecha", () => {
+  const person = (index: number, employmentType = "permanent") => ({
+    employeeId: `op-${index}`,
+    employeeFullName: `Operador ${index}`,
+    employmentType,
+  });
+  const tripsNotice = () => screen.findByTestId("pay-run-trips-before-start");
+
+  beforeEach(() => {
+    schedule = { ...SCHEDULE, payRunsStartDate: "2026-11-16" };
+  });
+
+  it("avisa sin cambiar los pagos y enlaza a cada operador en Pagos", async () => {
+    api.getPayRun.mockImplementation(async () =>
+      serverRun({
+        tripsBeforeStartDate: { tripsCount: 1, operators: [person(1), person(2, "contractor")] },
+      }),
+    );
+    renderPage();
+    expect(await tripsNotice()).toHaveTextContent(
+      "Hay 1 viaje completado sin pagar de un periodo anterior al 16 nov 2026, desde cuando pagas en Tlamx. No entra a este corte.",
+    );
+    expect(screen.getByRole("link", { name: "Operador 1" })).toHaveAttribute(
+      "href",
+      "/finance/operator-payments?bucket=pending&search=Operador+1",
+    );
+    expect(screen.getByRole("link", { name: "Operador 2" })).toHaveAttribute(
+      "href",
+      "/finance/operator-payments?bucket=pending&search=Operador+2&includeContractors=true",
+    );
+    expect(button("Enviar 1 pago a autorización")).toBeEnabled();
+  });
+
+  it("con más de 5 operadores muestra el resto a pedido", async () => {
+    api.getPayRun.mockImplementation(async () =>
+      serverRun({
+        tripsBeforeStartDate: { tripsCount: 9, operators: [1, 2, 3, 4, 5, 6, 7].map((n) => person(n)) },
+      }),
+    );
+    const user = renderPage();
+    const alert = within(await tripsNotice());
+    expect(alert.getByText(/^Hay 9 viajes completados sin pagar de periodos anteriores/)).toBeInTheDocument();
+    expect(alert.getAllByRole("link")).toHaveLength(5);
+    await user.click(alert.getByRole("button", { name: "Ver los 2 restantes" }));
+    expect(alert.getAllByRole("link")).toHaveLength(7);
+  });
+
+  it.each([null, undefined])("con %s no hay aviso", async (tripsBeforeStartDate) => {
+    api.getPayRun.mockImplementation(async () => serverRun({ tripsBeforeStartDate }));
+    renderPage();
+    await screen.findByRole("button", { name: "Enviar 1 pago a autorización" });
+    expect(screen.queryByTestId("pay-run-trips-before-start")).not.toBeInTheDocument();
   });
 });
 

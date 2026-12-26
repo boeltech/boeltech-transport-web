@@ -832,6 +832,15 @@ export const settlementsApi = {
               })),
             }
           : {}),
+        ...(payload.reviewedPayments !== undefined
+          ? {
+              reviewed_payments: payload.reviewedPayments.map((payment) => ({
+                employee_id: payment.employeeId,
+                period_start: payment.periodStart,
+                period_end: payment.periodEnd,
+              })),
+            }
+          : {}),
       },
       { headers: { "Idempotency-Key": idempotencyKey } },
     );
@@ -858,6 +867,15 @@ export const settlementsApi = {
                 employee_id: advance.employeeId,
                 advance_id: advance.advanceId,
                 amount_to_deduct: advance.amountToDeduct,
+              })),
+            }
+          : {}),
+        ...(payload.reviewedPayments !== undefined
+          ? {
+              reviewed_payments: payload.reviewedPayments.map((payment) => ({
+                employee_id: payment.employeeId,
+                period_start: payment.periodStart,
+                period_end: payment.periodEnd,
               })),
             }
           : {}),

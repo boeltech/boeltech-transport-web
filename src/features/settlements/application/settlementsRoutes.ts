@@ -154,6 +154,17 @@ export function settlementsWorkbenchBucketPath(
   return `${SETTLEMENTS_LIST_PATH}?${qs.toString()}`;
 }
 
+/** «Por armar» de un operador. Los contratistas solo se listan con su filtro puesto. */
+export function settlementsPendingOperatorPath(operator: {
+  employeeFullName: string;
+  employmentType: string;
+}): string {
+  return settlementsWorkbenchBucketPath("pending", {
+    search: operator.employeeFullName,
+    includeContractors: operator.employmentType === "contractor" ? "true" : "",
+  });
+}
+
 /**
  * Redirects legacy query shapes on the list path:
  * - ?tab=agreements → Tarifas

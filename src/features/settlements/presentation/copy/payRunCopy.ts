@@ -181,6 +181,20 @@ export const payRunCopy = {
     action: "Poner la fecha",
     disabledReason: "Falta la fecha desde la que pagas en Tlamx.",
   },
+  /** QA-41: el API iba a crear un pago que no se revisó. */
+  cutChanged: {
+    text: "El corte cambió desde que lo abriste. Revísalo y vuelve a enviarlo.",
+    review: "Revisar el corte",
+  },
+  /** QA-43: viajes que ya no entran a ningún corte por la fecha. */
+  tripsBeforeStartDate: {
+    text: (n: number, date: string) =>
+      n === 1
+        ? `Hay 1 viaje completado sin pagar de un periodo anterior al ${date}, desde cuando pagas en Tlamx. No entra a este corte.`
+        : `Hay ${n} viajes completados sin pagar de periodos anteriores al ${date}, desde cuando pagas en Tlamx. No entran a este corte.`,
+    seeInPayments: "Ver en Pagos:",
+    remaining: (n: number) => (n === 1 ? "Ver 1 restante" : `Ver los ${n} restantes`),
+  },
   /** QA-38: el corte tiene un tope de periodos por operador. */
   olderPeriods: "hay periodos más antiguos que no caben en este corte",
   register: {
