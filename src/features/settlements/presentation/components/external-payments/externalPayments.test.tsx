@@ -320,6 +320,16 @@ describe("Menú de «Por armar»", () => {
     expect(onNavigate).toHaveBeenCalledWith(expect.stringContaining("periodStart=2026-11-09"));
   });
 
+  it("operador con solo un viaje fuera del corte: el menú abre con su semana", async () => {
+    const user = userEvent.setup();
+    const onNavigate = renderTable({ canDeclare: true, onMark: vi.fn() }, [
+      row({ rowGroup: "out_of_cycle", outOfCycleReason: "before_start_date", estimatedNetAmount: null }),
+    ]);
+    await openMenu(user);
+    await user.keyboard("{Enter}");
+    expect(onNavigate).toHaveBeenCalledWith(expect.stringContaining("periodStart=2026-11-09"));
+  });
+
   it("marcar entrega el operador de la fila", async () => {
     const user = userEvent.setup();
     const onMark = vi.fn();

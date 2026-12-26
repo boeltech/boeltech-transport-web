@@ -24,6 +24,10 @@ export function invalidateSettlementQueries(
   void queryClient.invalidateQueries({
     queryKey: settlementsQueryKeys.workbench(),
   });
+  // Los cortes dicen qué falta por armar: cambian con cualquier alta, rechazo o cancelación.
+  void queryClient.invalidateQueries({
+    queryKey: settlementsQueryKeys.payRuns(),
+  });
   void queryClient.invalidateQueries({
     queryKey: settlementsQueryKeys.operators(),
   });

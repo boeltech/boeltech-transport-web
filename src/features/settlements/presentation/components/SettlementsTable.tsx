@@ -63,17 +63,25 @@ function SettlementStatusCell({
   rejectionReason,
   showRejectedCorrection,
   approval,
+  coveredBy,
 }: {
   status: DriverSettlement["status"];
   rejectionReason?: string | null;
   showRejectedCorrection: boolean;
   approval?: DriverSettlement["approval"];
+  coveredBy?: DriverSettlement["coveredBySettlement"];
 }) {
   return (
     <div className="flex flex-col gap-1 items-start">
       <SettlementStatusBadge status={status} showIcon size="sm" />
       <ApprovalFlowLines approval={approval} />
-      {showRejectedCorrection && status === "rejected" ? (
+      {coveredBy ? (
+        <Badge variant="neutral" tone="soft" className="text-xs">
+          {settlementsCopy.workbench.backlog.rejectedCovered.paidWith(
+            coveredBy.settlementNumber,
+          )}
+        </Badge>
+      ) : showRejectedCorrection && status === "rejected" ? (
         <Badge variant="destructive" tone="soft" className="text-xs">
           {settlementsCopy.workbench.backlog.correctBadge}
           {rejectionReason ? (
@@ -334,6 +342,7 @@ function buildColumns(
           rejectionReason={st.rejectionReason}
           showRejectedCorrection={showRejectedCorrection}
           approval={st.approval}
+          coveredBy={st.coveredBySettlement}
         />
       ),
     });

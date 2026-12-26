@@ -86,6 +86,14 @@ export interface ApiPayRunSummaryRaw {
   estimated_total: number | string;
   state: string;
   next_pay_date: string;
+  to_create?: {
+    operators_count: number;
+    payments_count: number;
+    arrears_payments_count: number;
+    estimated_total: number | string;
+    unknown_amount_count: number;
+    needs_start_date: boolean;
+  };
 }
 
 interface ApiActionCheckRaw {
@@ -251,6 +259,18 @@ export function mapPayRunSummary(raw: ApiPayRunSummaryRaw): PayRunSummary {
     estimatedTotal: toNumber(raw.estimated_total),
     state: raw.state as PayRunState,
     nextPayDate: raw.next_pay_date,
+    ...(raw.to_create
+      ? {
+          toCreate: {
+            operatorsCount: Number(raw.to_create.operators_count) || 0,
+            paymentsCount: Number(raw.to_create.payments_count) || 0,
+            arrearsPaymentsCount: Number(raw.to_create.arrears_payments_count) || 0,
+            estimatedTotal: toNumber(raw.to_create.estimated_total),
+            unknownAmountCount: Number(raw.to_create.unknown_amount_count) || 0,
+            needsStartDate: raw.to_create.needs_start_date === true,
+          },
+        }
+      : {}),
   };
 }
 

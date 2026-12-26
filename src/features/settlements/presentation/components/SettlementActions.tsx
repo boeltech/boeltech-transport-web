@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import {
+  Archive,
   Eye,
   Check,
   CheckCircle,
@@ -207,6 +208,9 @@ export function SettlementActions({
   const canSubmit = canSubmitVobo({ settlement, canUpdate });
   // Sin dispersar: el API anula la autorización vigente y libera anticipos.
   const canCancel = canUpdate && (isDraft || isPendingApproval || isApproved);
+  /** En el detalle, «Archivar» vive en el aviso del rechazo. */
+  const canArchive =
+    variant === "dropdown" && canUpdate && settlement.status === "rejected";
   const canDecideNow = canUpdate && isPendingApproval;
   const canApprove = canDecideNow && approvalUi.kind === "act";
   const canReject = canApprove;
@@ -507,7 +511,7 @@ export function SettlementActions({
         </AlertDialogContent>
       </AlertDialog>
 
-      {canCancel ? (
+      {canCancel || canArchive ? (
         <SettlementCancelDialog
           open={cancelDialogOpen}
           onOpenChange={setCancelDialogOpen}
@@ -983,6 +987,15 @@ export function SettlementActions({
               >
                 <XCircle className="mr-2 h-4 w-4" />
                 {copy.actions.cancelSettlement}
+              </DropdownMenuItem>
+            </>
+          )}
+          {canArchive && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setCancelDialogOpen(true)}>
+                <Archive className="mr-2 h-4 w-4" />
+                {copy.detailPage.rejection.archive}
               </DropdownMenuItem>
             </>
           )}

@@ -1,40 +1,35 @@
 import { CalendarDays } from "lucide-react";
 import { Button } from "@shared/ui/button";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
-import { formatPayDay, formatPeriodShort } from "../utils/payRunFormat";
+import type { PayRunPeriod } from "../../domain/payRun";
+import {
+  formatDayShort,
+  formatPayDay,
+  formatPeriodShort,
+} from "../utils/payRunFormat";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.workbench.closedPeriod;
 
 export interface ClosedPeriodBannerModel {
-  /** Etiqueta corta del calendario (p. ej. «NOV») — legacy; preferir weekLabel + namedWeek. */
-  monthLabel: string;
-  /** Rango compacto (p. ej. «2–8»). */
-  dayRange: string;
-  /** Número de semana ISO. */
-  weekLabel: string;
-  operatorCount: number;
-  /** `null` = sin monto legible (PM-01); no publicar Estimado $0.00. */
-  estimatedAmount: number | null;
-  warningsCount?: number;
-  /** Operadores por armar de periodos distintos al anunciado. */
-  otherPeriodsCount?: number;
-  /**
-   * Operadores del periodo anunciado con atrasos (filas con más de un periodo
-   * o marcadas vía otherPeriods del corte). TB2-P3-2.
-   */
-  arrearsOperatorsCount?: number;
+  salaryPeriod: PayRunPeriod;
   periodStart: string;
   periodEnd: string;
-  /** Si false, copy genérico sin número de semana (D4). */
-  namedWeek: boolean;
-  /**
-   * TEC-B F2: `PayRunSummary.days_to_pay` del ritmo del periodo anunciado.
-   * Negativo = atraso (chip «N días tarde»).
-   */
-  daysToPay?: number | null;
-  /** Día de pago de la corrida (`PayRunSummary.pay_date`). */
-  payDate?: string | null;
+  /** Operadores con algún pago por crear en este corte. */
+  operatorCount: number;
+  /** Pagos de periodos anteriores que entran en el mismo corte. */
+  arrearsPaymentsCount: number;
+  /** `null` = sin monto legible (PM-01); no publicar Estimado $0.00. */
+  estimatedAmount: number | null;
+  /** Pagos cuyo monto no se pudo calcular; no están en el estimado. */
+  unknownAmountCount: number;
+  /** Los atrasados no se pueden armar sin «Pagos en el sistema desde» (QA-37). */
+  needsStartDate: boolean;
+  /** Otros ritmos con pagos por armar. */
+  otherPendingPeriods: readonly PayRunPeriod[];
+  /** Negativo = atraso (chip «N días tarde»). */
+  daysToPay: number;
+  payDate: string;
 }
 
 interface SettlementClosedPeriodBannerProps {
@@ -45,8 +40,8 @@ interface SettlementClosedPeriodBannerProps {
 }
 
 /**
- * Aviso periodo cerrado (pieza #10 · CA F4.2 · remediación C7 · TB2-P3-2).
- * Ícono SEM + semana; título con rango; atrasados + día en que se pagaba.
+ * Aviso del corte por armar (pieza #10). Anuncia el mismo corte que abre su botón:
+ * los datos salen de `PayRunSummary.toCreate`, no de «Por armar».
  */
 export function SettlementClosedPeriodBanner({
   model,
@@ -54,29 +49,21 @@ export function SettlementClosedPeriodBanner({
   canArmCut,
   armCutDisabledReason,
 }: SettlementClosedPeriodBannerProps) {
-  const periodLabel =
-    model.periodStart && model.periodEnd
-      ? formatPeriodShort(model.periodStart, model.periodEnd)
-      : model.weekLabel;
-  const title = model.namedWeek
-    ? copy.title(periodLabel, model.operatorCount)
-    : copy.titleGeneric(model.operatorCount);
-  const cta = model.namedWeek
-    ? copy.cta(model.weekLabel)
-    : copy.ctaGeneric;
+  const periodLabel = formatPeriodShort(model.periodStart, model.periodEnd);
+  const startDay = formatDayShort(model.periodStart).split(" ")[0];
+  const [endDay, endMonth] = formatDayShort(model.periodEnd).split(" ");
 
   const metaParts: string[] = [];
   if (model.estimatedAmount != null) {
     metaParts.push(copy.estimate(formatMxCurrency(model.estimatedAmount)));
+    if (model.unknownAmountCount > 0) {
+      metaParts.push(copy.unknownAmount(model.unknownAmountCount));
+    }
   } else {
     metaParts.push(copy.estimateUnavailable);
   }
-  if (model.warningsCount != null && model.warningsCount > 0) {
-    metaParts.push(copy.warnings(model.warningsCount));
-  }
-  if (model.payDate) {
-    metaParts.push(copy.paidOn(formatPayDay(model.payDate)));
-  }
+  const payDay = formatPayDay(model.payDate);
+  metaParts.push(model.daysToPay < 0 ? copy.paidOn(payDay) : copy.paysOn(payDay));
 
   return (
     <div
@@ -85,37 +72,36 @@ export function SettlementClosedPeriodBanner({
       role="status"
     >
       <div
-        className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] border border-primary/30 bg-card text-[10px] font-bold leading-3 text-primary"
+        className="flex h-11 w-12 shrink-0 flex-col items-center justify-center rounded-[10px] border border-primary/30 bg-card text-[10px] font-bold leading-3 text-primary"
         data-testid="settlement-closed-period-cal"
       >
-        {model.namedWeek && model.weekLabel ? (
-          <>
-            <span>{copy.calendarWeekEyebrow}</span>
-            <span className="text-[15px] text-foreground">{model.weekLabel}</span>
-          </>
-        ) : (
-          <>
-            <span>{model.monthLabel}</span>
-            <span className="text-[15px] text-foreground">{model.dayRange}</span>
-          </>
-        )}
+        <span className="uppercase">{endMonth}</span>
+        <span className="whitespace-nowrap text-xs text-foreground">
+          {startDay}–{endDay}
+        </span>
       </div>
       <div className="min-w-0 flex-1">
-        <p className="font-semibold text-foreground">{title}</p>
-        {model.arrearsOperatorsCount != null && model.arrearsOperatorsCount > 0 ? (
+        <p className="font-semibold text-foreground">
+          {copy.title(periodLabel, model.operatorCount)}
+        </p>
+        {model.arrearsPaymentsCount > 0 ? (
           <p className="text-sm text-muted-foreground">
-            {copy.arrearsInCut(model.arrearsOperatorsCount)}
-          </p>
-        ) : model.otherPeriodsCount != null && model.otherPeriodsCount > 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {copy.otherPeriods(model.otherPeriodsCount)}
+            {copy.arrearsInCut[model.salaryPeriod](model.arrearsPaymentsCount)}
           </p>
         ) : null}
+        {model.needsStartDate ? (
+          <p className="text-sm text-warning">{copy.needsStartDate}</p>
+        ) : null}
         <p className="text-sm text-muted-foreground">{metaParts.join(" · ")}</p>
+        {model.otherPendingPeriods.map((period) => (
+          <p key={period} className="text-sm text-muted-foreground">
+            {copy.otherCut[period]}
+          </p>
+        ))}
       </div>
-      {model.daysToPay != null && model.daysToPay < 0 ? (
+      {model.daysToPay < 0 ? (
         <span
-          className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-soft-foreground"
+          className="shrink-0 self-start rounded-full bg-warning-soft sm:self-auto px-2 py-0.5 text-xs font-medium text-warning-soft-foreground"
           data-testid="settlement-closed-period-days-late"
         >
           {copy.daysLate(Math.abs(model.daysToPay))}
@@ -131,7 +117,7 @@ export function SettlementClosedPeriodBanner({
         title={!canArmCut ? armCutDisabledReason : undefined}
       >
         <CalendarDays className="h-4 w-4" aria-hidden />
-        {cta}
+        {copy.cta(periodLabel)}
       </Button>
     </div>
   );

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -226,5 +226,25 @@ describe("WorkbenchPageShell", () => {
     const active = screen.getByRole("tab", { name: /Pendientes/i });
     expect(active.className).toContain("bg-primary-50");
     expect(active.className).toMatch(/inset_0_-3px/);
+  });
+
+  it("la principal va al final por defecto y primero con `primary-first`; «Más» siempre es lo último", () => {
+    const props = {
+      primaryAction: { label: "Principal", onClick: vi.fn() },
+      secondaryActions: <button type="button">Secundaria</button>,
+      overflowAction: <button type="button">Más</button>,
+    };
+    const headerButtons = () =>
+      screen
+        .getAllByRole("button")
+        .map((button) => button.textContent)
+        .slice(0, 3);
+
+    renderShell(props);
+    expect(headerButtons()).toEqual(["Secundaria", "Principal", "Más"]);
+    cleanup();
+
+    renderShell({ ...props, actionsOrder: "primary-first" });
+    expect(headerButtons()).toEqual(["Principal", "Secundaria", "Más"]);
   });
 });

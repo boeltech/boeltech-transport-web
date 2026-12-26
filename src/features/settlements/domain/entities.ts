@@ -288,6 +288,14 @@ export interface SettlementTemplateSnapshot {
   readonly assignmentId?: string | null;
 }
 
+/** Folio que ya cubre un periodo (rechazado cubierto o viaje fuera del corte). */
+export interface SettlementCoverRef {
+  readonly id: string;
+  readonly settlementNumber: string;
+  readonly status: SettlementStatus;
+  readonly disbursedAt?: string | null;
+}
+
 export interface DriverSettlement {
   readonly id: string;
   readonly tenantId: string;
@@ -327,6 +335,8 @@ export interface DriverSettlement {
   readonly approvedBy: string | null;
   readonly approvedByName?: string | null;
   readonly rejectionReason: string | null;
+  /** Solo en rechazados: otro folio pagado que ya cubrió el periodo; `undefined` = API anterior. */
+  readonly coveredBySettlement?: SettlementCoverRef | null;
   readonly notes: string | null;
   /**
    * TB4-P3-3 · motivo fuera de ciclo.
@@ -646,6 +656,18 @@ export interface SettlementPeriodOverlap {
   readonly overlapKind?: "contained" | "partial";
 }
 
+/** Qué hace el corte con la fila: la paga, espera a que cierre el periodo o no la toma. */
+export type SettlementBacklogRowGroup = "cut" | "open_period" | "out_of_cycle";
+
+export type SettlementOutOfCycleReason =
+  | "period_already_settled"
+  | "before_start_date"
+  | "over_cap"
+  | "no_payable_template"
+  | "rhythm_mismatch"
+  | "no_pay_run"
+  | "contractor";
+
 export interface SettlementBacklogRow {
   readonly employeeId: string;
   readonly employeeFullName: string;
@@ -673,6 +695,16 @@ export interface SettlementBacklogRow {
   readonly lateReimbursementsCount?: number;
   /** E11 punto 8. */
   readonly reimbursementsRequiringPayeeCount?: number;
+  /** `undefined` = API anterior: la fila se trata como del corte. */
+  readonly rowGroup?: SettlementBacklogRowGroup;
+  readonly outOfCycleReason?: SettlementOutOfCycleReason | null;
+  readonly salaryPeriod?: "weekly" | "biweekly" | "monthly" | null;
+  readonly isArrears?: boolean;
+  readonly coveredBySettlement?: SettlementCoverRef | null;
+  /** El periodo también debe sueldo, además de sus viajes. */
+  readonly includesSalary?: boolean;
+  /** Distingue «sin tarifa» de «no se calculó»; `undefined` = API anterior. */
+  readonly estimateStatus?: "calculated" | "no_template" | "not_estimated";
 }
 
 /** KPI del workbench F4: conteo + monto (Operate-Pagos-Workbench). */
@@ -692,6 +724,8 @@ export interface SettlementWorkbenchSummary {
   readonly approvalAgingDaysMax?: number | null;
   /** Suma de saldos libres de anticipos abiertos (respeta tope P10). */
   readonly advancesDeductibleEstimate?: number;
+  /** Rechazados que otro folio ya pagó: fuera de `draft`. */
+  readonly rejectedCovered?: number;
   readonly kpis?: {
     readonly toArm: WorkbenchKpiBucket;
     /** En revisión (`draft`+`rejected`). Ausente si el API aún no lo manda (TB2-P3-1). */

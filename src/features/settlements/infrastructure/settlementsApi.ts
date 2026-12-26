@@ -171,6 +171,8 @@ export interface ListSettlementsParams {
   payRunDate?: string;
   /** TB4-P3-3 · filtro fuera de ciclo. */
   motive?: "finiquito" | "adjustment" | "reimbursement";
+  /** Con `status: "rejected"`: sin los que otro folio ya pagó. */
+  excludeCovered?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -522,6 +524,7 @@ export const settlementsApi = {
     if (params.payRunDate) queryParams.pay_run_date = params.payRunDate;
     if (params.search) queryParams.search = params.search;
     if (params.motive) queryParams.motive = params.motive;
+    if (params.excludeCovered) queryParams.exclude_covered = "true";
 
     const response = await apiClient.get<{
       data: ApiDriverSettlementRaw[];

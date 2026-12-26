@@ -219,8 +219,114 @@ describe("SettlementBacklogTable density and warnings", () => {
 
     expect(screen.getAllByText("Xaime Weir Rojo")).toHaveLength(1);
     expect(screen.getByText("2 semanas · desde 10 ago")).toBeInTheDocument();
-    expect(screen.getByText("1 semana atrasado")).toBeInTheDocument();
+    expect(screen.getByText("Atrasado 1 semana")).toBeInTheDocument();
     expect(screen.getByText("$4,500.00")).toBeInTheDocument();
+  });
+
+  it("viaje tardío de una semana pagada: dice el folio y lleva a Pago fuera de ciclo", () => {
+    renderTable([
+      makeRow("trips_pending", {
+        pendingTripsCount: 1,
+        rowGroup: "out_of_cycle",
+        outOfCycleReason: "period_already_settled",
+        coveredBySettlement: {
+          id: "stl-9",
+          settlementNumber: "LIQ-9",
+          status: "disbursed",
+        },
+        warnings: ["period_overlap"],
+      }),
+    ]);
+
+    const line = screen.getByTestId("backlog-out-of-cycle");
+    expect(line).toHaveTextContent("1 viaje de 17 – 23 ago · $4,523.14");
+    expect(line).toHaveTextContent("Ese periodo ya se pagó en LIQ-9.");
+    expect(within(line).getByRole("link", { name: "LIQ-9" })).toHaveAttribute(
+      "href",
+      settlementDetailPath("stl-9"),
+    );
+    expect(
+      within(line).getByRole("link", {
+        name: settlementsCopy.workbench.backlog.outOfCycle.action,
+      }),
+    ).toHaveAttribute("href", expect.stringContaining("periodStart=2026-08-17"));
+    expect(
+      screen.getByText(settlementsCopy.workbench.backlog.outOfCycle.notice),
+    ).toBeInTheDocument();
+  });
+
+  it("lo que no se calculó no se anuncia como «Sin tarifa» y sin permiso no hay enlace", () => {
+    mockHasPermission.mockReturnValue(false);
+    renderTable([
+      makeRow("trips_pending", {
+        estimatedNetAmount: null,
+        estimateStatus: "not_estimated",
+        rowGroup: "out_of_cycle",
+        outOfCycleReason: "before_start_date",
+      }),
+    ]);
+
+    expect(screen.queryByText("Sin tarifa")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", {
+        name: settlementsCopy.workbench.backlog.outOfCycle.action,
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("fuera del corte con sueldo pendiente: lo menciona junto con los viajes", () => {
+    const outOfCycle = {
+      rowGroup: "out_of_cycle",
+      outOfCycleReason: "over_cap",
+      estimatedNetAmount: null,
+      estimateStatus: "not_estimated",
+      includesSalary: true,
+    } as const;
+    renderTable([
+      makeRow("trips_pending", { ...outOfCycle, pendingTripsCount: 2 }),
+      makeRow("salary_close", { ...outOfCycle, employeeId: "e-9", pendingTripsCount: 0 }),
+    ]);
+
+    const [withTrips, onlySalary] = screen.getAllByTestId("backlog-out-of-cycle");
+    expect(withTrips).toHaveTextContent("2 viajes y sueldo de 17 – 23 ago");
+    expect(onlySalary).toHaveTextContent("Sueldo de 17 – 23 ago");
+  });
+
+  it("tarifa de otra frecuencia: dice eso y no «Sin tarifa»; un motivo nuevo no rompe", () => {
+    renderTable([
+      makeRow("salary_close", {
+        rowGroup: "out_of_cycle",
+        outOfCycleReason: "rhythm_mismatch",
+        estimatedNetAmount: null,
+        estimateStatus: "no_template",
+      }),
+      makeRow("trips_pending", {
+        employeeId: "e-9",
+        rowGroup: "out_of_cycle",
+        outOfCycleReason: "otro_motivo" as never,
+      }),
+    ]);
+
+    const text = screen
+      .getAllByTestId("backlog-out-of-cycle")
+      .map((line) => line.textContent)
+      .join(" ");
+    expect(text).toContain("frecuencia distinta a la de su sueldo");
+    expect(text).toContain("El corte no lo incluye.");
+    expect(text).not.toContain("undefined");
+    expect(screen.queryByText("Sin tarifa")).not.toBeInTheDocument();
+  });
+
+  it("solo semana en curso: va aparte y no aparece como deuda", () => {
+    renderTable([makeRow("trips_pending", { rowGroup: "open_period" })]);
+
+    const section = screen.getByTestId("backlog-open-period");
+    expect(section).toHaveTextContent("Semana en curso");
+    expect(within(section).getByText("Xaime Weir Rojo")).toBeInTheDocument();
+    expect(
+      screen.getByText(settlementsCopy.workbench.backlog.nothingDue),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
   });
 
   it("TB2-P3-3: permite cambiar entre Semanal y Quincenal", async () => {

@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateApprovalsRelatedQueries } from "@features/approvals/application";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
 import type { PayRunPaymentMethod } from "../../domain/payRun";
 import type { SettlementBatchActionResult } from "../../domain/settlementBatch";
 import type { SettlementPaySchedule } from "../../domain/entities";
 import { settlementsQueryKeys } from "../../domain/settlementsQueryKeys";
-import { invalidateSettlementQueries } from "../invalidateSettlementsQueries";
 
 /** Un bloque de «Registrar pago» (D6): una forma de pago con su referencia y fecha. */
 export interface PayRunRegisterBlock {
@@ -90,7 +90,7 @@ export function usePayRunRegister() {
       return results;
     },
     onSettled: () => {
-      invalidateSettlementQueries(queryClient);
+      invalidateApprovalsRelatedQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: settlementsQueryKeys.all });
     },
   });
@@ -110,7 +110,7 @@ export function useUpdatePaySchedule() {
   return useMutation({
     mutationFn: (schedule: SettlementPaySchedule) => settlementsApi.updatePaySchedule(schedule),
     onSuccess: () => {
-      invalidateSettlementQueries(queryClient);
+      invalidateApprovalsRelatedQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: settlementsQueryKeys.all });
     },
   });

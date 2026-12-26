@@ -4,6 +4,7 @@ import {
   countBacklogRhythms,
   groupSettlementBacklog,
   inferBacklogRhythm,
+  resolveBacklogRhythm,
 } from "./groupSettlementBacklog";
 
 function row(
@@ -62,6 +63,7 @@ describe("groupSettlementBacklog", () => {
     expect(countBacklogRhythms(rows)).toEqual({
       weekly: 2,
       biweekly: 0,
+      monthly: 0,
     });
   });
 
@@ -75,5 +77,57 @@ describe("groupSettlementBacklog", () => {
     );
 
     expect(groups[0]?.estimatedNetAmount).toBeNull();
+  });
+
+  it("el ritmo del API manda sobre los días del periodo", () => {
+    expect(
+      inferBacklogRhythm({
+        ...row("e1", "2026-11-01", "2026-11-30", 100),
+        salaryPeriod: "monthly",
+      }),
+    ).toBe("monthly");
+    expect(resolveBacklogRhythm({ weekly: 0, biweekly: 0, monthly: 1 })).toBe(
+      "monthly",
+    );
+  });
+
+  it("atrasos según el API: también cuenta si la última semana ya no se debe", () => {
+    const [group] = groupSettlementBacklog(
+      [
+        { ...row("e1", "2026-11-30", "2026-12-06", 500), rowGroup: "cut", isArrears: true },
+        { ...row("e1", "2026-12-07", "2026-12-13", 500), rowGroup: "cut", isArrears: true },
+      ],
+      "weekly",
+    );
+    expect(group).toMatchObject({ periodCount: 2, arrearsPeriods: 2 });
+  });
+
+  it("separa lo que el corte no toma y deja fuera el periodo en curso", () => {
+    const rows: SettlementBacklogRow[] = [
+      { ...row("e1", "2026-12-14", "2026-12-20", 500), rowGroup: "cut", isArrears: false },
+      {
+        ...row("e1", "2026-12-07", "2026-12-13", 300),
+        rowGroup: "out_of_cycle",
+        outOfCycleReason: "period_already_settled",
+      },
+      {
+        ...row("e1", "2026-09-07", "2026-09-13", null),
+        rowGroup: "out_of_cycle",
+        outOfCycleReason: "before_start_date",
+        estimateStatus: "not_estimated",
+      },
+      { ...row("e1", "2026-12-21", "2026-12-27", 900), rowGroup: "open_period" },
+      { ...row("e2", "2026-12-21", "2026-12-27", 900), rowGroup: "open_period" },
+    ];
+    const groups = groupSettlementBacklog(rows, "weekly");
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({
+      periodCount: 1,
+      arrearsPeriods: 0,
+      estimatedNetAmount: 800,
+    });
+    expect(groups[0]?.outOfCycleRows).toHaveLength(2);
+    expect(countBacklogRhythms(rows).weekly).toBe(1);
   });
 });

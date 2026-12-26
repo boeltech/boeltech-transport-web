@@ -19,6 +19,8 @@ import type {
 
 const copy = externalPaymentsCopy.menu;
 
+const PERIOD_NOUN = { weekly: "week", biweekly: "biweek", monthly: "month" } as const;
+
 /** `aria-disabled` en vez de `disabled`: con teclado se llega a la opción y se lee el motivo. */
 function MenuOption({
   title,
@@ -62,10 +64,11 @@ export function BacklogRowMenu({
   externalTrips?: { canDeclare: boolean; onMark: (employee: { id: string; name: string }) => void };
   onNavigateCreate: (path: string) => void;
 }) {
-  const periodRows = group.rows
+  const rows = [...group.rows, ...group.outOfCycleRows];
+  const periodRows = rows
     .filter((row) => row.rowType !== "reimbursement_only")
     .sort((a, b) => a.periodStart.localeCompare(b.periodStart));
-  const row = periodRows[0] ?? group.rows[0]!;
+  const row = periodRows[0] ?? rows[0]!;
   const onlyReimbursements = periodRows.length === 0;
 
   return (
@@ -87,7 +90,7 @@ export function BacklogRowMenu({
           hint={
             onlyReimbursements
               ? copy.reimbursementsHint
-              : copy.outOfCycleHint(rhythm === "weekly" ? "week" : "biweek", periodRows.length > 1)
+              : copy.outOfCycleHint(PERIOD_NOUN[rhythm], periodRows.length > 1)
           }
           disabledReason={canCreate ? null : settlementsCopy.hub.outOfCycleDisabledReason}
           onSelect={() => onNavigateCreate(resolveBacklogCreatePath(row))}

@@ -20,6 +20,7 @@ import type {
   SettlementItem,
   SettlementPreview,
   SettlementBacklogRow,
+  SettlementCoverRef,
   SettlementPeriodOverlap,
   SettlementPeriodOverlapStatus,
   AdvancePeriodDeductionPlan,
@@ -150,6 +151,13 @@ export interface ApiSettlementItemRaw {
   created_at: string;
 }
 
+export interface ApiSettlementCoverRefRaw {
+  id: string;
+  settlement_number: string;
+  status: string;
+  disbursed_at?: string | null;
+}
+
 export interface ApiDriverSettlementRaw {
   id: string;
   tenant_id: string;
@@ -184,6 +192,7 @@ export interface ApiDriverSettlementRaw {
   submitted_by?: string | null;
   submitted_by_name?: string | null;
   rejection_reason: string | null;
+  covered_by_settlement?: ApiSettlementCoverRefRaw | null;
   notes: string | null;
   /** TB4-P3-3: finiquito | adjustment | reimbursement | null. */
   motive?: string | null;
@@ -743,6 +752,18 @@ function mapTemplateSnapshot(
   };
 }
 
+function mapCoverRef(
+  raw: ApiSettlementCoverRefRaw | null | undefined,
+): SettlementCoverRef | null {
+  if (!raw?.id) return null;
+  return {
+    id: raw.id,
+    settlementNumber: raw.settlement_number ?? "",
+    status: raw.status as SettlementCoverRef["status"],
+    disbursedAt: raw.disbursed_at ?? null,
+  };
+}
+
 export function mapSettlement(raw: ApiDriverSettlementRaw): DriverSettlement {
   const snapshot = deepToCamel(raw.agreement_snapshot) as unknown as DriverSettlement["agreementSnapshot"];
   return {
@@ -780,6 +801,7 @@ export function mapSettlement(raw: ApiDriverSettlementRaw): DriverSettlement {
     approvedBy: raw.approved_by,
     approvedByName: raw.approved_by_name,
     rejectionReason: raw.rejection_reason,
+    coveredBySettlement: mapCoverRef(raw.covered_by_settlement),
     notes: raw.notes,
     motive: mapSettlementMotive(raw.motive),
     items: raw.items ? raw.items.map(mapSettlementItem) : undefined,
@@ -1092,6 +1114,13 @@ export interface ApiSettlementBacklogRowRaw {
   pending_reimbursements_amount?: number;
   late_reimbursements_count?: number;
   reimbursements_requiring_payee_count?: number;
+  row_group?: string;
+  out_of_cycle_reason?: string | null;
+  salary_period?: string | null;
+  is_arrears?: boolean;
+  includes_salary?: boolean;
+  covered_by_settlement?: ApiSettlementCoverRefRaw | null;
+  estimate_status?: string;
 }
 
 export interface ApiWorkbenchKpiBucketRaw {
@@ -1109,6 +1138,7 @@ export interface ApiSettlementWorkbenchRaw {
     open_advances?: number;
     approval_aging_days_max?: number | null;
     advances_deductible_estimate?: number;
+    rejected_covered?: number;
     kpis?: {
       to_arm?: ApiWorkbenchKpiBucketRaw;
       /** TB2-P3-1: En revisión (draft+rejected). */
@@ -1176,6 +1206,14 @@ export function mapBacklogRow(raw: ApiSettlementBacklogRowRaw): SettlementBacklo
     pendingReimbursementsAmount: Number(raw.pending_reimbursements_amount ?? 0),
     lateReimbursementsCount: Number(raw.late_reimbursements_count ?? 0),
     reimbursementsRequiringPayeeCount: Number(raw.reimbursements_requiring_payee_count ?? 0),
+    rowGroup: raw.row_group as SettlementBacklogRow["rowGroup"],
+    outOfCycleReason: (raw.out_of_cycle_reason ??
+      null) as SettlementBacklogRow["outOfCycleReason"],
+    salaryPeriod: (raw.salary_period ?? null) as SettlementBacklogRow["salaryPeriod"],
+    isArrears: raw.is_arrears,
+    includesSalary: raw.includes_salary,
+    coveredBySettlement: mapCoverRef(raw.covered_by_settlement),
+    estimateStatus: raw.estimate_status as SettlementBacklogRow["estimateStatus"],
   };
 }
 
@@ -1207,6 +1245,7 @@ export function mapWorkbenchResponse(raw: unknown): SettlementWorkbenchData {
       summaryRaw.advances_deductible_estimate === undefined
         ? undefined
         : Number(summaryRaw.advances_deductible_estimate),
+    rejectedCovered: Number(summaryRaw.rejected_covered ?? 0),
     ...(kpisRaw
       ? {
           kpis: {

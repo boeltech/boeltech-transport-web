@@ -26,7 +26,9 @@ const {
   payRuns,
   useSettlementsCalls,
   externalAccess,
+  payRunsRefetch,
 } = vi.hoisted(() => ({
+  payRunsRefetch: vi.fn(),
   externalAccess: { isSupported: false, canDeclare: false },
   useSettlementsCalls: [] as Array<Record<string, unknown> | undefined>,
   workbench: {
@@ -73,6 +75,7 @@ const {
       payable: number;
       closed: number;
       openAdvances: number;
+      rejectedCovered?: number;
       approvalAgingDaysMax?: number | null;
       advancesDeductibleEstimate?: number;
       kpis?: {
@@ -138,6 +141,14 @@ const {
         estimatedTotal: 10_000,
         state: "to_review",
         nextPayDate: "2026-11-17",
+        toCreate: {
+          operatorsCount: 2,
+          paymentsCount: 2,
+          arrearsPaymentsCount: 0,
+          estimatedTotal: 10_000,
+          unknownAmountCount: 0,
+          needsStartDate: false,
+        },
       },
     ],
   },
@@ -193,6 +204,7 @@ vi.mock("../../application/hooks", () => ({
   useSettlementWorkbench: () => workbench,
   useSettlementWorkbenchCounts: () => workbenchCounts,
   usePayRuns: () => ({
+    refetch: payRunsRefetch,
     data: payRuns.data,
     isLoading: false,
     isError: false,
@@ -297,6 +309,14 @@ describe("SettlementsListPage — F1 Por pagar", () => {
         estimatedTotal: 10_000,
         state: "to_review",
         nextPayDate: "2026-11-17",
+        toCreate: {
+          operatorsCount: 2,
+          paymentsCount: 2,
+          arrearsPaymentsCount: 0,
+          estimatedTotal: 10_000,
+          unknownAmountCount: 0,
+          needsStartDate: false,
+        },
       },
     ];
   });
@@ -356,8 +376,10 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     expect(screen.getByTestId("settlement-closed-period-days-late")).toHaveTextContent(
       "2 días tarde",
     );
-    expect(screen.getByTestId("settlement-closed-period-cal")).toHaveTextContent("SEM");
-    expect(screen.getByTestId("settlement-closed-period-cal")).toHaveTextContent("45");
+    expect(screen.getByTestId("settlement-closed-period-cal")).toHaveTextContent("nov");
+    expect(screen.getByTestId("settlement-closed-period-banner")).toHaveTextContent(
+      "Corte 2 – 8 nov: 2 operadores por pagar",
+    );
     expect(screen.getByTestId("settlement-closed-period-banner")).toHaveTextContent(
       /se pagaba el/i,
     );
@@ -368,7 +390,9 @@ describe("SettlementsListPage — F1 Por pagar", () => {
       screen.getByRole("link", { name: workbenchCopy.openAdvancesBridge.viewLink }),
     ).toHaveAttribute("href", "/finance/operator-payments/advances?stage=open");
     expect(
-      screen.getByLabelText(workbenchCopy.actions.includeContractors),
+      screen.getByRole("checkbox", {
+        name: new RegExp(workbenchCopy.actions.includeContractors),
+      }),
     ).toBeInTheDocument();
     expect(screen.queryByTitle("Vista de tabla")).not.toBeInTheDocument();
     expect(screen.queryByTitle("Vista de tarjetas")).not.toBeInTheDocument();
@@ -559,14 +583,95 @@ describe("SettlementsListPage — F1 Por pagar", () => {
       name: settlementsCopy.hub.createCut,
     });
     expect(headerArm).toBeDisabled();
-    const bannerArm = within(
-      screen.getByTestId("settlement-closed-period-banner"),
-    ).getByRole("button");
-    expect(bannerArm).toBeDisabled();
-    expect(bannerArm).toHaveAttribute(
-      "title",
-      settlementsCopy.hub.createCutNoPayRunReason,
+    // Sin corrida tampoco hay corte que anunciar.
+    expect(
+      screen.queryByTestId("settlement-closed-period-banner"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("el aviso y «Armar corte» del encabezado abren el mismo corte", async () => {
+    const user = userEvent.setup();
+    const weekly = payRuns.data[0]!;
+    payRuns.data = [
+      weekly,
+      {
+        ...weekly,
+        salaryPeriod: "biweekly",
+        payDate: "2026-11-03",
+        currentPeriod: { periodStart: "2026-10-16", periodEnd: "2026-10-31" },
+      },
+    ];
+    renderWithTheme(
+      <>
+        <SettlementsListPage />
+        <LocationProbe />
+      </>,
+      { route: ["/finance/operator-payments?bucket=pending"] },
     );
+
+    const banner = screen.getByTestId("settlement-closed-period-banner");
+    expect(banner).toHaveTextContent("Corte 16 – 31 oct");
+    await user.click(
+      screen.getByRole("button", { name: settlementsCopy.hub.createCut }),
+    );
+    expect(screen.getByTestId("location-probe")).toHaveTextContent(
+      "/runs/biweekly?pay_date=2026-11-03",
+    );
+  });
+
+  it("sin nada por crear no hay aviso", () => {
+    const weekly = payRuns.data[0]!;
+    payRuns.data = [
+      { ...weekly, toCreate: { ...weekly.toCreate, paymentsCount: 0 } },
+    ];
+    renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=pending"],
+    });
+    expect(
+      screen.queryByTestId("settlement-closed-period-banner"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("encabezado: Armar corte · Pago fuera de ciclo · Más, sin Historial", () => {
+    renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=approval"],
+    });
+    const hub = settlementsCopy.hub;
+    const names = [hub.createCut, hub.outOfCycle, hub.moreAria];
+    const buttons = screen.getAllByRole("button");
+    const positions = names.map((name) =>
+      buttons.indexOf(screen.getByRole("button", { name })),
+    );
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(screen.getByRole("button", { name: hub.moreAria })).toHaveTextContent(
+      hub.more,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Historial" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("En revisión excluye los rechazados ya pagados y permite verlos", async () => {
+    const user = userEvent.setup();
+    workbenchCounts.summary = { ...workbenchCounts.summary, rejectedCovered: 1 };
+    renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=draft"],
+    });
+    const lastRejectedCall = () =>
+      useSettlementsCalls.filter((call) => call?.status === "rejected").at(-1);
+
+    expect(lastRejectedCall()).toMatchObject({ excludeCovered: true });
+    await user.click(
+      screen.getByRole("button", {
+        name: workbenchCopy.backlog.rejectedCovered.show(1),
+      }),
+    );
+    expect(lastRejectedCall()).toMatchObject({ excludeCovered: false });
+    expect(
+      screen.getByRole("button", {
+        name: workbenchCopy.backlog.rejectedCovered.hide,
+      }),
+    ).toBeInTheDocument();
   });
 
   it("sucursal vive en ListingFilterPanel", async () => {
@@ -650,6 +755,7 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     await user.click(retry);
     await waitFor(() => {
       expect(workbench.refetch).toHaveBeenCalled();
+      expect(payRunsRefetch).toHaveBeenCalled();
     });
   });
 

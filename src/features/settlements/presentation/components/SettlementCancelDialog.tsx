@@ -44,7 +44,7 @@ export interface SettlementCancelDialogProps {
 }
 
 /**
- * Borrador = confirmación simple; pendiente o autorizado = motivo 5–500 que
+ * Borrador = confirmación simple; rechazado = archivar, también sin motivo; pendiente o autorizado = motivo 5–500 que
  * queda en el historial de autorización. Errores del API se muestran dentro.
  */
 export function SettlementCancelDialog({
@@ -71,6 +71,9 @@ export function SettlementCancelDialog({
 
   const isDraft = settlement.status === "draft";
   const isApproved = settlement.status === "approved";
+  /** Archivar un rechazado: sin motivo (ya tiene el del rechazo) ni efecto en anticipos. */
+  const isArchive = settlement.status === "rejected";
+  const needsReason = !isDraft && !isArchive;
 
   const reset = () => {
     setReason("");
@@ -86,7 +89,7 @@ export function SettlementCancelDialog({
   };
 
   const validate = (): string | null => {
-    if (isDraft) return null;
+    if (!needsReason) return null;
     const length = reason.trim().length;
     if (length < SETTLEMENT_CANCEL_REASON_MIN) return copy.reasonTooShort;
     if (length > SETTLEMENT_CANCEL_REASON_MAX) return copy.reasonTooLong;
@@ -103,10 +106,15 @@ export function SettlementCancelDialog({
     try {
       await cancelMutation.mutateAsync({
         id: settlement.id,
-        reason: isDraft ? undefined : reason.trim(),
+        reason: needsReason ? reason.trim() : undefined,
         expectedStatus: settlement.status,
       });
-      toast({ title: toastCopy.cancelSettlementSuccess, variant: "success" });
+      toast({
+        title: isArchive
+          ? toastCopy.archiveSettlementSuccess
+          : toastCopy.cancelSettlementSuccess,
+        variant: "success",
+      });
       onCancelled?.();
       reset();
       onOpenChange(false);
@@ -121,10 +129,18 @@ export function SettlementCancelDialog({
       <DialogContent className="max-w-md" onClick={(event) => event.stopPropagation()}>
         <DialogHeader>
           <DialogTitle>
-            {isDraft ? copy.draftTitle : copy.title(settlement.settlementNumber)}
+            {isArchive
+              ? copy.archiveTitle(settlement.settlementNumber)
+              : isDraft
+                ? copy.draftTitle
+                : copy.title(settlement.settlementNumber)}
           </DialogTitle>
           <DialogDescription>
-            {isDraft ? copy.draftBody(settlement.settlementNumber) : copy.body}
+            {isArchive
+              ? copy.archiveBody
+              : isDraft
+                ? copy.draftBody(settlement.settlementNumber)
+                : copy.body}
           </DialogDescription>
         </DialogHeader>
 
@@ -146,7 +162,7 @@ export function SettlementCancelDialog({
           </Alert>
         ) : null}
 
-        {!isDraft ? (
+        {needsReason ? (
           <div className="space-y-3 py-2">
             {isApproved ? (
               <>
@@ -209,11 +225,17 @@ export function SettlementCancelDialog({
           </Button>
           <Button
             type="button"
-            variant="destructive"
+            variant={isArchive ? "default" : "destructive"}
             onClick={() => void handleConfirm()}
             disabled={cancelMutation.isPending || (isApproved && !confirmedNotDelivered)}
           >
-            {cancelMutation.isPending ? copy.pending : copy.confirm}
+            {cancelMutation.isPending
+              ? isArchive
+                ? copy.archivePending
+                : copy.pending
+              : isArchive
+                ? copy.archiveConfirm
+                : copy.confirm}
           </Button>
         </DialogFooter>
       </DialogContent>

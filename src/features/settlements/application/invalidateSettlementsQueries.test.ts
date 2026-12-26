@@ -40,6 +40,11 @@ describe("invalidateSettlementQueries", () => {
     );
     expect(spy).toHaveBeenCalledWith(
       expect.objectContaining({
+        queryKey: settlementsQueryKeys.payRuns(),
+      }),
+    );
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({
         queryKey: settlementsQueryKeys.operators(),
       }),
     );

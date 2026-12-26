@@ -121,6 +121,13 @@ export interface WorkbenchPageShellProps {
   scopeFilter?: ReactNode;
   primaryAction?: WorkbenchPageShellPrimaryAction;
   secondaryActions?: ReactNode;
+  /**
+   * Orden de las acciones del header. `primary-first`: principal · secundarias · «Más»
+   * (patrón de Detalle del vehículo). Por defecto, la principal va al final.
+   */
+  actionsOrder?: "primary-last" | "primary-first";
+  /** Menú «Más»: siempre es lo último del header. */
+  overflowAction?: ReactNode;
 
   /** Obligatorio en v1 — franja unida clickable. */
   buckets: WorkbenchBucket[];
@@ -166,11 +173,14 @@ const TONE_CLASS: Record<WorkbenchBucketTone, string> = {
 
 function WorkbenchPrimaryActionButton({
   action,
+  size,
 }: {
   action: WorkbenchPageShellPrimaryAction;
+  size?: "sm";
 }) {
   const button = (
     <Button
+      size={size}
       onClick={action.onClick}
       leftIcon={action.icon}
       disabled={action.disabled}
@@ -346,6 +356,8 @@ function WorkbenchPageShellInner({
   scopeFilter,
   primaryAction,
   secondaryActions,
+  actionsOrder = "primary-last",
+  overflowAction,
   buckets,
   bucketsTitle,
   bucketsDescription,
@@ -363,6 +375,13 @@ function WorkbenchPageShellInner({
   className,
 }: WorkbenchPageShellProps) {
   const showActionButton = primaryAction && primaryAction.visible !== false;
+  const primaryFirst = actionsOrder === "primary-first";
+  const primaryButton = showActionButton ? (
+    <WorkbenchPrimaryActionButton
+      action={primaryAction}
+      size={primaryFirst ? "sm" : undefined}
+    />
+  ) : null;
 
   return (
     <div className={cn("space-y-6", className)}>
@@ -379,10 +398,10 @@ function WorkbenchPageShellInner({
             {scopeFilter}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {primaryFirst ? primaryButton : null}
             {secondaryActions}
-            {showActionButton ? (
-              <WorkbenchPrimaryActionButton action={primaryAction} />
-            ) : null}
+            {primaryFirst ? null : primaryButton}
+            {overflowAction}
           </div>
         </div>
       ) : null}

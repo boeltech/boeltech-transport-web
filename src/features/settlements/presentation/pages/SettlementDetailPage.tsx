@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import {
+  Archive,
   Banknote,
   Route,
   Printer,
@@ -77,6 +78,7 @@ import {
   SettlementTripsRuleTable,
   SettlementDetailInspector,
 } from "../components";
+import { SettlementCancelDialog } from "../components/SettlementCancelDialog";
 import { MissingDataAckGate } from "../components/MissingDataAckGate";
 import { ReimbursementsAckGate } from "../components/ReimbursementsAckGate";
 import { PeriodPaidOutsideCard } from "../components/external-payments/PeriodPaidOutsideCard";
@@ -180,6 +182,7 @@ export function SettlementDetailPage() {
   const submitMutation = useSubmitSettlement();
   const [correctionOpen, setCorrectionOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [acknowledgeMissingData, setAcknowledgeMissingData] = useState(false);
   const [missingDataAckError, setMissingDataAckError] = useState(false);
   const [acknowledgeReimbursements, setAcknowledgeReimbursements] = useState(false);
@@ -315,6 +318,12 @@ export function SettlementDetailPage() {
   const expandItemsByDefault =
     settlement?.status === "draft" || settlement?.status === "rejected";
   const isDisbursed = settlement?.status === "disbursed";
+  /** Rechazado que otro folio ya pagó: no se ofrece armarlo de nuevo. */
+  const coveredBy =
+    settlement?.status === "rejected" ? settlement.coveredBySettlement : null;
+  /** Solo un rechazado archivado conserva motivo de rechazo al quedar cancelado. */
+  const isArchivedRejection =
+    settlement?.status === "cancelled" && Boolean(settlement.rejectionReason);
 
   const selfApproveUi =
     settlement && settlement.status === "pending_approval" && canUpdate
@@ -482,9 +491,13 @@ export function SettlementDetailPage() {
                 <DetailAlertCard
                   severity="info"
                   icon={<AlertCircle className="h-5 w-5" aria-hidden />}
-                  title={copy.reimbursements.cancelled.title}
+                  title={
+                    isArchivedRejection
+                      ? dCopy.rejection.archivedTitle
+                      : copy.reimbursements.cancelled.title
+                  }
                   action={
-                    canCreate ? (
+                    canCreate && !isArchivedRejection ? (
                       <Button
                         type="button"
                         size="sm"
@@ -499,7 +512,11 @@ export function SettlementDetailPage() {
                     ) : null
                   }
                 >
-                  <p>{copy.reimbursements.cancelled.body}</p>
+                  <p>
+                    {isArchivedRejection
+                      ? dCopy.rejection.archivedBody
+                      : copy.reimbursements.cancelled.body}
+                  </p>
                 </DetailAlertCard>
               </div>
             ) : null}
@@ -507,22 +524,56 @@ export function SettlementDetailPage() {
             {settlement.status === "rejected" ? (
               <div data-testid="settlement-rejected-alert">
                 <DetailAlertCard
-                  severity="critical"
+                  severity={coveredBy ? "info" : "critical"}
                   icon={<AlertCircle className="h-5 w-5" aria-hidden />}
-                  title={dCopy.rejection.title}
+                  title={
+                    coveredBy
+                      ? dCopy.rejection.coveredTitle(coveredBy.settlementNumber)
+                      : dCopy.rejection.title
+                  }
                   action={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => navigate(rebuildPath)}
-                      className="gap-1.5"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      {dCopy.rejection.reopenDraftBtn}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      {coveredBy ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            navigate(settlementDetailPath(coveredBy.id), {
+                              state: { from: `${location.pathname}${location.search}` },
+                            })
+                          }
+                        >
+                          {dCopy.rejection.viewCover(coveredBy.settlementNumber)}
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => navigate(rebuildPath)}
+                          className="gap-1.5"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          {dCopy.rejection.reopenDraftBtn}
+                        </Button>
+                      )}
+                      {canUpdate ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setArchiveOpen(true)}
+                          className="gap-1.5"
+                        >
+                          <Archive className="h-3.5 w-3.5" />
+                          {dCopy.rejection.archive}
+                        </Button>
+                      ) : null}
+                    </div>
                   }
                 >
+                  {coveredBy ? <p>{dCopy.rejection.coveredBody}</p> : null}
                   <p>
                     <span className="font-medium text-foreground/80">
                       {dCopy.rejection.reasonLabel}{" "}
@@ -530,6 +581,14 @@ export function SettlementDetailPage() {
                     {settlement.rejectionReason || dCopy.rejection.reasonFallback}
                   </p>
                 </DetailAlertCard>
+                {canUpdate ? (
+                  <SettlementCancelDialog
+                    open={archiveOpen}
+                    onOpenChange={setArchiveOpen}
+                    settlement={settlement}
+                    onCancelled={() => void refetch()}
+                  />
+                ) : null}
               </div>
             ) : null}
 

@@ -416,6 +416,31 @@ describe("SettlementActions", () => {
       );
     });
 
+    it("rechazado: se archiva sin motivo y con el estado esperado", async () => {
+      const user = userEvent.setup();
+      const rejected: DriverSettlement = {
+        ...sampleSettlement,
+        status: "rejected",
+        rejectionReason: "Montos incorrectos",
+      };
+      mockCancelSettlement.mockResolvedValue({ ...rejected, status: "cancelled" });
+      const { onActionComplete } = renderActions(rejected);
+
+      await user.click(screen.getByRole("button", { name: /abrir menú de acciones/i }));
+      expect(screen.queryByText("Cancelar pago…")).not.toBeInTheDocument();
+      await user.click(screen.getByText("Archivar"));
+      expect(screen.queryByLabelText("Motivo")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Archivar" }));
+
+      await waitFor(() =>
+        expect(mockCancelSettlement).toHaveBeenCalledWith("set-1", {
+          reason: undefined,
+          expectedStatus: "rejected",
+        }),
+      );
+      await waitFor(() => expect(onActionComplete).toHaveBeenCalled());
+    });
+
     it("error del API se muestra dentro del diálogo", async () => {
       const user = userEvent.setup();
       mockCancelSettlement.mockRejectedValue(

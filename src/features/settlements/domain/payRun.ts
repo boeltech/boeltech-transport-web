@@ -107,6 +107,16 @@ export interface PayRunActions {
   readonly disburse: PayRunActionCheck;
 }
 
+/** Lo que falta crear al armar el corte (sin contar lo que ya tiene folio). */
+export interface PayRunToCreate {
+  readonly operatorsCount: number;
+  readonly paymentsCount: number;
+  readonly arrearsPaymentsCount: number;
+  readonly estimatedTotal: number;
+  readonly unknownAmountCount: number;
+  readonly needsStartDate: boolean;
+}
+
 export interface PayRunSummary {
   readonly salaryPeriod: PayRunPeriod;
   readonly payDate: string;
@@ -119,6 +129,8 @@ export interface PayRunSummary {
   readonly estimatedTotal: number;
   readonly state: PayRunState;
   readonly nextPayDate: string;
+  /** `undefined` = API anterior. */
+  readonly toCreate?: PayRunToCreate;
 }
 
 export interface PayRunMethodTotal {

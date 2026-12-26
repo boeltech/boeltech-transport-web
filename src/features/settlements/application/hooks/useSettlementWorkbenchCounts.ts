@@ -15,13 +15,19 @@ export type SettlementWorkbenchBucket =
   | "payable"
   | "closed";
 
-function settlementCountQuery(status: string, branchId?: string) {
+function settlementCountQuery(
+  status: string,
+  branchId?: string,
+  excludeCovered = false,
+) {
+  const covered = excludeCovered ? { excludeCovered: true } : {};
   return {
     queryKey: settlementsQueryKeys.settlementsList({
       status,
       page: 1,
       pageSize: 1,
       ...(branchId ? { branchId } : {}),
+      ...covered,
     }),
     queryFn: () =>
       settlementsApi.listSettlements({
@@ -29,6 +35,7 @@ function settlementCountQuery(status: string, branchId?: string) {
         page: 1,
         pageSize: 1,
         ...(branchId ? { branchId } : {}),
+        ...covered,
       }),
     staleTime: 30_000,
   };
@@ -66,7 +73,7 @@ export function useSettlementWorkbenchCounts(
       canRead
         ? [
             settlementCountQuery("draft", branchId),
-            settlementCountQuery("rejected", branchId),
+            settlementCountQuery("rejected", branchId, true),
             settlementCountQuery("pending_approval", branchId),
             settlementCountQuery("approved", branchId),
             settlementCountQuery("disbursed", branchId),

@@ -114,4 +114,47 @@ describe("F4 workbench / nav-badges / P10 mappers", () => {
     });
     expect(advance.periodDeductionCap).toBe(1000);
   });
+
+  it("fila fuera del corte: motivo, folio que cubre el periodo y estado del estimado", () => {
+    const raw = {
+      employee_id: "e1",
+      employee_full_name: "Ana",
+      period_start: "2026-12-07",
+      period_end: "2026-12-13",
+      pending_trips_count: 1,
+      oldest_trip_age_days: 12,
+      row_type: "trips_pending",
+    };
+    const { backlog, summary } = mapWorkbenchResponse({
+      summary: { rejected_covered: 2 },
+      backlog: [
+        {
+          ...raw,
+          row_group: "out_of_cycle",
+          out_of_cycle_reason: "period_already_settled",
+          salary_period: "weekly",
+          is_arrears: false,
+          covered_by_settlement: {
+            id: "s9",
+            settlement_number: "LIQ-9",
+            status: "disbursed",
+          },
+          estimate_status: "calculated",
+        },
+        raw,
+      ],
+    });
+    expect(summary.rejectedCovered).toBe(2);
+    expect(backlog[0]).toMatchObject({
+      rowGroup: "out_of_cycle",
+      outOfCycleReason: "period_already_settled",
+      salaryPeriod: "weekly",
+      isArrears: false,
+      coveredBySettlement: { id: "s9", settlementNumber: "LIQ-9", status: "disbursed" },
+      estimateStatus: "calculated",
+    });
+    // API anterior: sin campos nuevos la fila se trata como del corte.
+    expect(backlog[1]?.rowGroup).toBeUndefined();
+    expect(backlog[1]?.coveredBySettlement).toBeNull();
+  });
 });

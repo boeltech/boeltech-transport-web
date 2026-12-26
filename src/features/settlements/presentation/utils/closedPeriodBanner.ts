@@ -1,162 +1,81 @@
-import type {
-  SettlementBacklogRow,
-  SettlementWorkbenchSummary,
-} from "../../domain/entities";
-import type { PayRunSummary } from "../../domain/payRun";
+import type { PayRunPeriod, PayRunSummary } from "../../domain/payRun";
 import type { ClosedPeriodBannerModel } from "../components/SettlementClosedPeriodBanner";
 
-const MONTH_SHORT_ES = [
-  "ENE",
-  "FEB",
-  "MAR",
-  "ABR",
-  "MAY",
-  "JUN",
-  "JUL",
-  "AGO",
-  "SEP",
-  "OCT",
-  "NOV",
-  "DIC",
-] as const;
+const RHYTHM_ORDER: Record<PayRunPeriod, number> = {
+  weekly: 0,
+  biweekly: 1,
+  monthly: 2,
+};
 
-/** Semana ISO (1–53) a partir de fecha calendario `YYYY-MM-DD`. */
-export function isoWeekNumber(isoDate: string): number {
-  const [y, m, d] = isoDate.split("-").map(Number);
-  const date = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
-  const dayNum = date.getUTCDay() || 7;
-  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
-  return Math.ceil(((date.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+const DAY_MS = 86_400_000;
+
+/** Ritmo por duración del periodo: el pago no guarda el suyo. */
+function periodRhythm(period: {
+  readonly periodStart: string;
+  readonly periodEnd: string;
+}): PayRunPeriod {
+  const days =
+    (Date.parse(period.periodEnd) - Date.parse(period.periodStart)) / DAY_MS + 1;
+  if (days <= 8) return "weekly";
+  return days <= 16 ? "biweekly" : "monthly";
 }
 
-function dayOfMonth(isoDate: string): number {
-  return Number(isoDate.slice(8, 10));
+/** Cortes con pagos por crear: el día de pago más antiguo primero. */
+function listPendingPayRuns(payRuns: readonly PayRunSummary[]): PayRunSummary[] {
+  return payRuns
+    .filter((run) => (run.toCreate?.paymentsCount ?? 0) > 0)
+    .sort(
+      (a, b) =>
+        a.payDate.localeCompare(b.payDate) ||
+        RHYTHM_ORDER[a.salaryPeriod] - RHYTHM_ORDER[b.salaryPeriod],
+    );
 }
 
-function monthLabel(isoDate: string): string {
-  const month = Number(isoDate.slice(5, 7));
-  return MONTH_SHORT_ES[month - 1] ?? "";
-}
-
-function periodKey(row: Pick<SettlementBacklogRow, "periodStart" | "periodEnd">): string {
-  return `${row.periodStart}|${row.periodEnd}`;
-}
-
-/** Corrida cuyo `current_period` coincide con el periodo anunciado. */
-export function findPayRunForPeriod(
+/** Único criterio para el aviso y los dos botones «Armar corte»: siempre el mismo corte. */
+export function pickArmCutPayRun(
   payRuns: readonly PayRunSummary[],
-  periodStart: string,
-  periodEnd: string,
 ): PayRunSummary | null {
-  return (
-    payRuns.find(
-      (run) =>
-        run.currentPeriod.periodStart === periodStart &&
-        run.currentPeriod.periodEnd === periodEnd,
-    ) ?? null
-  );
-}
-
-/** TEC-B F2: `days_to_pay` de la corrida cuyo periodo actual coincide. */
-export function resolvePayRunDaysToPay(
-  payRuns: readonly PayRunSummary[],
-  periodStart: string,
-  periodEnd: string,
-): number | null {
-  return findPayRunForPeriod(payRuns, periodStart, periodEnd)?.daysToPay ?? null;
+  return listPendingPayRuns(payRuns)[0] ?? null;
 }
 
 /**
- * Deriva el aviso de periodo cerrado desde backlog + summary KPIs.
- * El título solo cuenta operadores del periodo anunciado (D4 / C7).
+ * Corte al que pertenecen los pagos por registrar: el del mismo ritmo, si todos lo comparten.
+ * `null` si mezclan ritmos o son de un periodo que ese corte no alcanza.
  */
+export function pickRegisterPayRun(
+  payRuns: readonly PayRunSummary[],
+  settlements: readonly { readonly periodStart: string; readonly periodEnd: string }[],
+): PayRunSummary | null {
+  const rhythms = new Set(settlements.map(periodRhythm));
+  if (rhythms.size !== 1) return null;
+  const [rhythm] = rhythms;
+  const run = payRuns.find((candidate) => candidate.salaryPeriod === rhythm);
+  if (!run) return null;
+  return settlements.every((s) => s.periodEnd <= run.currentPeriod.periodEnd)
+    ? run
+    : null;
+}
+
+/** Aviso del corte por armar; `null` si no falta crear ningún pago (o el API no lo informa). */
 export function resolveClosedPeriodBanner(
-  summary: SettlementWorkbenchSummary,
-  backlog: readonly SettlementBacklogRow[],
-  payRuns: readonly PayRunSummary[] = [],
+  payRuns: readonly PayRunSummary[],
 ): ClosedPeriodBannerModel | null {
-  const kpiCount = summary.kpis?.toArm.count ?? summary.pending;
-  if (kpiCount <= 0 || backlog.length === 0) return null;
-
-  const first = backlog[0]!;
-  const announcedStart = first.periodStart;
-  const announcedEnd = first.periodEnd;
-  const announcedKey = periodKey(first);
-  const payRun = findPayRunForPeriod(payRuns, announcedStart, announcedEnd);
-  const daysToPay = payRun?.daysToPay ?? null;
-  const payDate = payRun?.payDate ?? null;
-
-  const samePeriod = backlog.filter((row) => periodKey(row) === announcedKey);
-  const otherPeriodCount = backlog.length - samePeriod.length;
-  /** Operadores con filas de periodos anteriores en el mismo backlog (= atrasados en el corte). */
-  const arrearsOperatorsCount = new Set(
-    backlog
-      .filter((row) => periodKey(row) !== announcedKey)
-      .map((row) => row.employeeId),
-  ).size;
-
-  const homogeneous =
-    samePeriod.length > 0 &&
-    Boolean(announcedStart) &&
-    Boolean(announcedEnd);
-
-  const operatorCount = samePeriod.length;
-  const periodEstimatedSum = samePeriod.reduce(
-    (sum, row) => sum + (row.estimatedNetAmount ?? 0),
-    0,
-  );
-  const warningsCount = samePeriod.filter((row) => row.warnings.length > 0)
-    .length;
-
-  /** PM-01 / D-PM-3: no publicar Estimado $0.00 con operadores pendientes. */
-  const resolveEstimate = (
-    raw: number,
-    operators: number,
-  ): number | null => (operators > 0 && raw <= 0 ? null : raw);
-
-  if (!homogeneous) {
-    const rawEstimate =
-      summary.kpis?.toArm.amount ??
-      backlog.reduce((sum, row) => sum + (row.estimatedNetAmount ?? 0), 0);
-    return {
-      monthLabel: monthLabel(announcedStart || announcedEnd),
-      dayRange: announcedStart && announcedEnd
-        ? `${dayOfMonth(announcedStart)}–${dayOfMonth(announcedEnd)}`
-        : "—",
-      weekLabel: "",
-      operatorCount: backlog.length,
-      estimatedAmount: resolveEstimate(rawEstimate, backlog.length),
-      warningsCount: backlog.filter((row) => row.warnings.length > 0).length,
-      otherPeriodsCount: 0,
-      arrearsOperatorsCount: 0,
-      periodStart: announcedStart,
-      periodEnd: announcedEnd,
-      namedWeek: false,
-      daysToPay,
-      payDate,
-    };
-  }
-
-  const week = isoWeekNumber(announcedEnd || announcedStart);
-  const rawEstimate =
-    otherPeriodCount === 0 && summary.kpis?.toArm.amount != null
-      ? summary.kpis.toArm.amount
-      : periodEstimatedSum;
+  const [payRun, ...others] = listPendingPayRuns(payRuns);
+  const toCreate = payRun?.toCreate;
+  if (!payRun || !toCreate) return null;
 
   return {
-    monthLabel: monthLabel(announcedStart),
-    dayRange: `${dayOfMonth(announcedStart)}–${dayOfMonth(announcedEnd)}`,
-    weekLabel: String(week),
-    operatorCount,
-    estimatedAmount: resolveEstimate(rawEstimate, operatorCount),
-    warningsCount,
-    otherPeriodsCount: otherPeriodCount,
-    arrearsOperatorsCount,
-    periodStart: announcedStart,
-    periodEnd: announcedEnd,
-    namedWeek: true,
-    daysToPay,
-    payDate,
+    salaryPeriod: payRun.salaryPeriod,
+    periodStart: payRun.currentPeriod.periodStart,
+    periodEnd: payRun.currentPeriod.periodEnd,
+    operatorCount: toCreate.operatorsCount,
+    arrearsPaymentsCount: toCreate.arrearsPaymentsCount,
+    // PM-01: no publicar Estimado $0.00 con operadores por pagar.
+    estimatedAmount: toCreate.estimatedTotal > 0 ? toCreate.estimatedTotal : null,
+    unknownAmountCount: toCreate.unknownAmountCount,
+    needsStartDate: toCreate.needsStartDate,
+    otherPendingPeriods: others.map((run) => run.salaryPeriod),
+    daysToPay: payRun.daysToPay,
+    payDate: payRun.payDate,
   };
 }

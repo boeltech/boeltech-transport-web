@@ -120,6 +120,7 @@ import { ListingResultsFrame } from "@shared/ui/listing";
 />
 ```
 
+- Acciones del header: por defecto la principal va al final. Con `actionsOrder="primary-first"` el orden es principal · secundarias · «··· Más»; el menú se pasa en `overflowAction` y siempre es lo último (icono + texto, `outline` `sm`).
 - Workbench **no** aporta card T1 ni opt-in automático del frame.
 - Error / checklist / bridges que sustituyen la cola van **fuera** del frame.
 - Tests: `WorkbenchPageShell.test.tsx`. Showcase: `/design-system` → Patrones.

@@ -174,16 +174,7 @@ export function useRejectSettlement() {
         ? settlementsApi.rejectSettlement(id, reason, guards)
         : settlementsApi.rejectSettlement(id, reason),
     onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({
-        queryKey: settlementsQueryKeys.settlementDetail(id),
-      });
-      queryClient.invalidateQueries({
-        queryKey: settlementsQueryKeys.settlements(),
-      });
-      queryClient.invalidateQueries({
-        queryKey: settlementsQueryKeys.advances(),
-      });
-      invalidateApprovalsRelatedQueries(queryClient);
+      invalidateSettlementQueries(queryClient, id);
     },
   });
 }
@@ -202,19 +193,7 @@ export function useCancelSettlement() {
       expectedStatus?: SettlementStatus;
     }) => settlementsApi.cancelSettlement(id, { reason, expectedStatus }),
     onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({
-        queryKey: settlementsQueryKeys.settlementDetail(id),
-      });
-      queryClient.invalidateQueries({
-        queryKey: settlementsQueryKeys.settlements(),
-      });
-      queryClient.invalidateQueries({
-        queryKey: settlementsQueryKeys.workbench(),
-      });
-      queryClient.invalidateQueries({
-        queryKey: settlementsQueryKeys.advances(),
-      });
-      invalidateApprovalsRelatedQueries(queryClient);
+      invalidateSettlementQueries(queryClient, id);
     },
   });
 }
@@ -234,16 +213,7 @@ export function useDisburseSettlement() {
       expectedRevision: string;
     }) => settlementsApi.disburseSettlement(id, data, expectedRevision),
     onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({
-        queryKey: settlementsQueryKeys.settlementDetail(id),
-      });
-      queryClient.invalidateQueries({
-        queryKey: settlementsQueryKeys.settlements(),
-      });
-      queryClient.invalidateQueries({
-        queryKey: settlementsQueryKeys.advances(),
-      });
-      invalidateApprovalsRelatedQueries(queryClient);
+      invalidateSettlementQueries(queryClient, id);
     },
   });
 }

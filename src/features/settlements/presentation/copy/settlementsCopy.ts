@@ -37,6 +37,8 @@ export const settlementsCopy = {
       "No hay un día de pago configurado para armar el corte. Configura el ritmo en Más › días de pago.",
     /** P5 — entry outline en Workbench Pagos → create 1:1 existente. */
     outOfCycle: "Pago fuera de ciclo",
+    more: "Más",
+    moreAria: "Más acciones de pagos a operadores",
     outOfCycleDisabledReason:
       "El Gerente no arma pagos fuera de ciclo: así siempre puede autorizar. Pídeselo a un contador o administrador.",
   },
@@ -402,38 +404,43 @@ export const settlementsCopy = {
       },
     },
     closedPeriod: {
-      /** TB2-P3-2: título con rango de fechas (ref Operate-Pag-Workbench). */
+      /** El aviso anuncia el mismo corte que abre su botón. */
       title: (periodLabel: string, operators: number) =>
         operators === 1
-          ? `Semana ${periodLabel} cerró: 1 operador tiene pago pendiente`
-          : `Semana ${periodLabel} cerró: ${operators} operadores tienen pago pendiente`,
-      titleGeneric: (operators: number) =>
-        operators === 1
-          ? "1 operador con pagos pendientes de periodos anteriores"
-          : `${operators} operadores con pagos pendientes de periodos anteriores`,
-      otherPeriods: (count: number) =>
-        count === 1
-          ? "1 operador más con pagos pendientes de otros periodos"
-          : `${count} operadores más con pagos pendientes de otros periodos`,
-      /** Operadores del periodo anunciado con semanas atrasadas en el mismo corte. */
-      arrearsInCut: (count: number) =>
-        count === 1
-          ? "1 con semanas atrasadas entra en el mismo corte, una liquidación por semana."
-          : `${count} con semanas atrasadas entran en el mismo corte, una liquidación por semana.`,
+          ? `Corte ${periodLabel}: 1 operador por pagar`
+          : `Corte ${periodLabel}: ${operators} operadores por pagar`,
+      arrearsInCut: {
+        weekly: (count: number) =>
+          count === 1
+            ? "Incluye 1 pago de una semana atrasada"
+            : `Incluye ${count} pagos de semanas atrasadas`,
+        biweekly: (count: number) =>
+          count === 1
+            ? "Incluye 1 pago de una quincena atrasada"
+            : `Incluye ${count} pagos de quincenas atrasadas`,
+        monthly: (count: number) =>
+          count === 1
+            ? "Incluye 1 pago de un mes atrasado"
+            : `Incluye ${count} pagos de meses atrasados`,
+      },
+      needsStartDate:
+        "Falta la fecha «Pagos en el sistema desde» para armar los atrasados",
+      otherCut: {
+        weekly: "También hay un corte semanal por armar",
+        biweekly: "También hay un corte quincenal por armar",
+        monthly: "También hay un corte mensual por armar",
+      },
       estimate: (amount: string) => `Estimado ${amount}`,
-      /** PM-01 / D-PM-3: periodo con operadores pero sin monto legible. */
+      /** PM-01 / D-PM-3: operadores por pagar pero sin monto legible. */
       estimateUnavailable: "Sin monto estimable aún",
-      warnings: (count: number) =>
-        count === 1
-          ? "1 con avisos que revisar antes de enviar"
-          : `${count} con avisos que revisar antes de enviar`,
+      unknownAmount: (count: number) =>
+        count === 1 ? "1 pago sin monto calculado" : `${count} pagos sin monto calculado`,
       paidOn: (payDay: string) => `se pagaba el ${payDay}`,
+      paysOn: (payDay: string) => `se paga el ${payDay}`,
       /** TEC-B F2: chip de atraso desde `PayRunSummary.days_to_pay`. */
       daysLate: (days: number) =>
         days === 1 ? "1 día tarde" : `${days} días tarde`,
-      calendarWeekEyebrow: "SEM",
-      cta: (week: string) => `Armar corte de la semana ${week}`,
-      ctaGeneric: "Armar corte",
+      cta: (periodLabel: string) => `Armar corte ${periodLabel}`,
     },
     bulkBar: {
       selected: (count: number) =>
@@ -609,9 +616,10 @@ export const settlementsCopy = {
     actions: {
       settlePeriod: "Armar pago",
       reviewInApprovals: "Revisar en Aprobaciones",
-      viewFullHistory: "Historial",
       backToWorkbench: "Volver a por pagar",
-      includeContractors: "Incluir contratistas",
+      includeContractors: "Mostrar contratistas",
+      includeContractorsHint:
+        "No entran al corte. Págales con «Pago fuera de ciclo».",
       approveBatch: (count: number) =>
         count === 1 ? "Autorizar 1" : `Autorizar ${count}`,
       /** @deprecated F7 cableó Autorizar N; se mantiene por tests legados. */
@@ -629,7 +637,7 @@ export const settlementsCopy = {
     chip: {
       branch: (label: string) => `Sucursal: ${label}`,
       branchUnknown: "Sucursal",
-      includeContractors: "Incluye contratistas",
+      includeContractors: "Contratistas visibles",
       employee: (name: string) => `Operador: ${name}`,
       employeeFallback: "Operador",
     },
@@ -638,15 +646,52 @@ export const settlementsCopy = {
       rhythmLabel: "Ritmo de pago",
       weekly: "Semanal",
       biweekly: "Quincenal",
+      monthly: "Mensual",
       whatIsOwed: "Qué se le debe",
       estimate: "Estimado",
       notice: "Aviso",
       noNotice: "Sin aviso",
       uncalculated: "Sin calcular",
-      owedPeriods: (count: number, noun: string, since: string) =>
-        `${count} ${noun} · desde ${since}`,
-      arrearsBadge: (count: number, noun: string) =>
-        `${count} ${noun} atrasado`,
+      /** Fuera del corte: qué se debe, por qué el corte no lo toma y el folio que ya cubre el periodo. */
+      outOfCycle: {
+        trips: (count: number, period: string) =>
+          count === 1 ? `1 viaje de ${period}` : `${count} viajes de ${period}`,
+        salary: (period: string) => `Sueldo de ${period}`,
+        tripsAndSalary: (count: number, period: string) =>
+          `${count === 1 ? "1 viaje" : `${count} viajes`} y sueldo de ${period}`,
+        reasons: {
+          period_paid: "Ese periodo ya se pagó en",
+          period_in_progress: "Ese periodo ya tiene el pago",
+          before_start_date:
+            "Es anterior a la fecha «Pagos en el sistema desde».",
+          over_cap: "Es más antiguo que los 12 periodos que toma el corte.",
+          no_payable_template: "No hay tarifa para esas fechas.",
+          rhythm_mismatch:
+            "Su tarifa paga con una frecuencia distinta a la de su sueldo. Corrígela para que entre al corte.",
+          no_pay_run: "El operador no tiene frecuencia de pago.",
+          contractor: "Los contratistas no entran al corte.",
+        },
+        unknownReason: "El corte no lo incluye.",
+        action: "Armar pago fuera de ciclo",
+        notice: "Fuera del corte",
+      },
+      nothingDue: "No hay periodos cerrados por pagar.",
+      openPeriod: {
+        titleWeek: "Semana en curso",
+        title: "Periodo en curso",
+        hintWeek: "Se arma cuando cierre la semana. No suma en «Por armar».",
+        hint: "Se arma cuando cierre el periodo. No suma en «Por armar».",
+        notice: "Aún no cierra",
+        tableAriaLabel: "Lo que se va juntando en el periodo en curso",
+      },
+      rejectedCovered: {
+        show: (count: number) =>
+          count === 1
+            ? "Ver 1 rechazado ya pagado con otro folio"
+            : `Ver ${count} rechazados ya pagados con otro folio`,
+        hide: "Ocultar los rechazados ya pagados con otro folio",
+        paidWith: (folio: string) => `Pagado con ${folio}`,
+      },
       periodTooltips: {
         trips_pending:
           "Rango sugerido con base en los viajes y pagos pendientes de este operador.",
@@ -758,7 +803,7 @@ export const settlementsCopy = {
         "No hay pagos en esta etapa. Prueba otra o consulta el historial.",
       withFiltersTitle: "Sin resultados con estos filtros",
       withFiltersDescription:
-        "Prueba otra sucursal, quita «Incluir contratistas» o limpia la búsqueda.",
+        "Prueba otra sucursal, quita el filtro que ya no necesites o limpia la búsqueda.",
       clearFilters: "Limpiar filtros",
       schemesBridgeTitle: "¿Listo para armar un pago?",
       schemesBridgeDescription:
@@ -917,6 +962,7 @@ export const settlementsCopy = {
     submitSettlementSuccess: "Pago enviado a autorización",
     submitSettlementError: "Error al enviar el pago a autorización",
     cancelSettlementSuccess: "Pago cancelado",
+    archiveSettlementSuccess: "Pago rechazado archivado",
     cancelSettlementError: "Error al cancelar el pago",
     submitAdvanceSuccess: "Anticipo enviado a autorización",
     submitAdvanceError: "Error al enviar anticipo",
@@ -965,6 +1011,11 @@ export const settlementsCopy = {
       confirm: "Sí, cancelar pago",
       pending: "Cancelando...",
       cancel: "Volver",
+      archiveTitle: (folio: string) => `¿Archivar ${folio}?`,
+      archiveBody:
+        "El pago rechazado se cierra como cancelado. No cambia anticipos ni viajes. Si crees que aún se le debe algo de ese periodo, revísalo en «Por armar».",
+      archiveConfirm: "Archivar",
+      archivePending: "Archivando...",
     },
     rejectSettlement: {
       title: "Rechazar pago",
@@ -1315,6 +1366,14 @@ export const settlementsCopy = {
       reasonLabel: "Motivo:",
       reasonFallback: "Sin motivo especificado.",
       reopenDraftBtn: "Armar pago nuevo con este periodo",
+      coveredTitle: (folio: string) => `Este periodo ya se pagó con ${folio}`,
+      coveredBody:
+        "Puedes archivar este pago rechazado. Si quedó un viaje sin pagar, lo verás en «Por armar».",
+      viewCover: (folio: string) => `Ver ${folio}`,
+      archive: "Archivar",
+      archivedTitle: "Pago rechazado, archivado",
+      archivedBody:
+        "Se cerró sin cambiar anticipos ni viajes. Si crees que aún se le debe algo de ese periodo, revísalo en «Por armar».",
     },
     notes: {
       title: "Observaciones y notas de patio",

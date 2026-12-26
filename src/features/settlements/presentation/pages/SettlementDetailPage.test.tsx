@@ -671,6 +671,45 @@ describe("SettlementDetailPage F2 DetailAlertCard.action (D7)", () => {
       screen.getByRole("button", { name: /Armar pago nuevo con este periodo/i }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Devuelta para corregir/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Archivar" })).toBeInTheDocument();
+  });
+
+  it("rechazado ya pagado con otro folio: enlaza al folio y no ofrece armarlo otra vez", async () => {
+    mockGetSettlementById.mockResolvedValue({
+      ...pendingSettlement,
+      status: "rejected",
+      rejectionReason: "Montos incorrectos",
+      coveredBySettlement: {
+        id: "stl-9",
+        settlementNumber: "LIQ-9",
+        status: "disbursed",
+      },
+    });
+    renderDetail();
+
+    const alert = await screen.findByTestId("settlement-rejected-alert");
+    expect(alert).toHaveTextContent("Este periodo ya se pagó con LIQ-9");
+    expect(alert).toHaveTextContent("Si quedó un viaje sin pagar, lo verás en «Por armar».");
+    expect(screen.getByRole("button", { name: "Ver LIQ-9" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Archivar" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Armar pago nuevo/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("rechazado archivado: no dice que sus viajes quedaron libres ni ofrece rearmar", async () => {
+    mockGetSettlementById.mockResolvedValue({
+      ...pendingSettlement,
+      status: "cancelled",
+      rejectionReason: "Montos incorrectos",
+    });
+    renderDetail();
+
+    const alert = await screen.findByTestId("settlement-cancelled-alert");
+    expect(alert).toHaveTextContent("Pago rechazado, archivado");
+    expect(
+      screen.queryByRole("button", { name: /Armar pago nuevo/i }),
+    ).not.toBeInTheDocument();
   });
 });
 

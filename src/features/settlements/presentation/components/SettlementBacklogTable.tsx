@@ -40,19 +40,29 @@ import {
 import { resolveTemplateChangeTooltip } from "../utils/templateChangeNotice";
 import { resolveTemplateSupersededText } from "../utils/templateSupersededNotice";
 import { OperatorPaymentStatusBadge } from "../config/operatorPaymentStatusConfig";
-import { formatPeriodShort } from "../utils/payRunFormat";
+import { settlementDetailPath } from "../../application/settlementsRoutes";
 import {
+  formatArrears,
+  formatDayShort,
+  formatPeriodCount,
+  formatPeriodShort,
+} from "../utils/payRunFormat";
+import {
+  BACKLOG_RHYTHMS,
   countBacklogRhythms,
   groupSettlementBacklog,
+  inferBacklogRhythm,
+  isOpenPeriodRow,
+  resolveBacklogRhythm,
   type BacklogRhythm,
   type SettlementBacklogOperatorGroup,
 } from "../utils/groupSettlementBacklog";
-import { formatDayShort } from "../utils/payRunFormat";
 import { BacklogRowMenu } from "./external-payments/BacklogRowMenu";
 
 const copy = settlementsCopy.workbench;
 const fieldsCopy = settlementsCopy.fields;
 const reimbursementCopy = settlementsCopy.reimbursements;
+const outOfCycleCopy = copy.backlog.outOfCycle;
 
 interface SettlementBacklogTableProps {
   rows: readonly SettlementBacklogRow[];
@@ -341,8 +351,18 @@ function GroupWarnings({
   fromState?: { from: string };
 }) {
   const seen = new Set<string>();
-  const rowsWithUniqueWarnings = group.rows.flatMap((row) => {
+  const allRows = [...group.rows, ...group.outOfCycleRows];
+  const missingTemplate = allRows.some(
+    (row) =>
+      row.estimatedNetAmount == null &&
+      (row.estimateStatus ?? "no_template") === "no_template" &&
+      row.outOfCycleReason !== "no_payable_template" &&
+      row.outOfCycleReason !== "rhythm_mismatch",
+  );
+  const rowsWithUniqueWarnings = allRows.flatMap((row) => {
     const warnings = visibleBacklogWarnings(row.warnings).filter((warning) => {
+      // El renglón ya dice qué folio cubre el periodo.
+      if (warning === "period_overlap" && row.coveredBySettlement) return false;
       if (seen.has(warning)) return false;
       seen.add(warning);
       return true;
@@ -350,16 +370,19 @@ function GroupWarnings({
     return warnings.length > 0 ? [{ ...row, warnings }] : [];
   });
 
-  if (
-    group.estimatedNetAmount != null &&
-    rowsWithUniqueWarnings.length === 0
-  ) {
-    return <span className="text-muted-foreground">{copy.backlog.noNotice}</span>;
+  if (!missingTemplate && rowsWithUniqueWarnings.length === 0) {
+    return (
+      <span className="text-muted-foreground">
+        {group.outOfCycleRows.length > 0
+          ? copy.backlog.outOfCycle.notice
+          : copy.backlog.noNotice}
+      </span>
+    );
   }
 
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {group.estimatedNetAmount == null ? (
+      {missingTemplate ? (
         <OperatorPaymentStatusBadge status="no_template" size="sm" />
       ) : null}
       {rowsWithUniqueWarnings.map((row) => (
@@ -373,7 +396,77 @@ function GroupWarnings({
   );
 }
 
-function owedText(
+function describeOutOfCycle(row: SettlementBacklogRow): string {
+  const period = formatPeriodShort(row.periodStart, row.periodEnd);
+  if (row.pendingTripsCount === 0) return outOfCycleCopy.salary(period);
+  return row.includesSalary
+    ? outOfCycleCopy.tripsAndSalary(row.pendingTripsCount, period)
+    : outOfCycleCopy.trips(row.pendingTripsCount, period);
+}
+
+/** Lo que el corte no toma: por qué, el folio que ya cubre el periodo y cómo se paga. */
+function OutOfCycleLine({
+  row,
+  fromState,
+  canCreate,
+}: {
+  row: SettlementBacklogRow;
+  fromState?: { from: string };
+  canCreate: boolean;
+}) {
+  const reason = row.outOfCycleReason;
+  if (!reason) return null;
+  const cover = row.coveredBySettlement;
+  const reasonText =
+    reason === "period_already_settled"
+      ? cover?.status === "disbursed"
+        ? outOfCycleCopy.reasons.period_paid
+        : outOfCycleCopy.reasons.period_in_progress
+      : (outOfCycleCopy.reasons[reason] ?? outOfCycleCopy.unknownReason);
+  const linkClass =
+    "font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+  return (
+    <div data-testid="backlog-out-of-cycle">
+      <p className="text-sm text-foreground">
+        {describeOutOfCycle(row)}
+        {row.estimatedNetAmount != null ? (
+          <span className="font-mono tabular-nums">
+            {" · "}
+            {formatMxCurrency(row.estimatedNetAmount)}
+          </span>
+        ) : null}
+      </p>
+      <p className="max-w-md text-xs text-muted-foreground">
+        {reasonText}
+        {cover ? (
+          <>
+            {" "}
+            <Link
+              to={settlementDetailPath(cover.id)}
+              state={fromState}
+              className={linkClass}
+            >
+              {cover.settlementNumber}
+            </Link>
+            .
+          </>
+        ) : null}{" "}
+        {canCreate ? (
+          <Link
+            to={resolveBacklogCreatePath(row)}
+            state={fromState}
+            className={cn(linkClass, "whitespace-nowrap")}
+          >
+            {outOfCycleCopy.action}
+          </Link>
+        ) : null}
+      </p>
+    </div>
+  );
+}
+
+function cutOwedText(
   group: SettlementBacklogOperatorGroup,
   rhythm: BacklogRhythm,
 ): EntityListStackedValue {
@@ -383,48 +476,127 @@ function owedText(
       secondary: reimbursementCopy.backlog.rowType,
     };
   }
-  if (group.periodCount === 1) {
-    return {
-      primary: <BacklogPeriod row={group.rows[0]!} />,
-    };
-  }
-  const periodNoun =
-    rhythm === "weekly"
-      ? group.periodCount === 1
-        ? "semana"
-        : "semanas"
-      : group.periodCount === 1
-        ? "quincena"
-        : "quincenas";
-  const arrearsNoun =
-    rhythm === "weekly"
-      ? group.arrearsPeriods === 1
-        ? "semana"
-        : "semanas"
-      : group.arrearsPeriods === 1
-        ? "quincena"
-        : "quincenas";
   return {
-    primary: copy.backlog.owedPeriods(
-      group.periodCount,
-      periodNoun,
-      formatDayShort(group.oldestPeriodStart),
-    ),
+    primary:
+      group.periodCount === 1 ? (
+        <BacklogPeriod row={group.rows[0]!} />
+      ) : (
+        `${formatPeriodCount(rhythm, group.periodCount)} · desde ${formatDayShort(group.rows[0]!.periodStart)}`
+      ),
     secondary:
       group.arrearsPeriods > 0 ? (
         <Badge variant="warning" tone="soft" className="text-xs">
-          {copy.backlog.arrearsBadge(group.arrearsPeriods, arrearsNoun)}
+          {formatArrears(rhythm, group.arrearsPeriods)}
         </Badge>
       ) : undefined,
   };
 }
 
+function owedText(
+  group: SettlementBacklogOperatorGroup,
+  rhythm: BacklogRhythm,
+  fromState: { from: string } | undefined,
+  canCreate: boolean,
+): EntityListStackedValue | ReactNode {
+  const cut = group.rows.length > 0 ? cutOwedText(group, rhythm) : null;
+  if (cut && group.outOfCycleRows.length === 0) return cut;
+  return (
+    <div className="space-y-2 whitespace-normal">
+      {cut ? (
+        <div>
+          <div>{cut.primary}</div>
+          {cut.secondary ? (
+            <div className="text-xs text-muted-foreground">{cut.secondary}</div>
+          ) : null}
+        </div>
+      ) : null}
+      {group.outOfCycleRows.map((row) => (
+        <OutOfCycleLine
+          key={`${row.outOfCycleReason}-${row.periodStart}-${row.periodEnd}`}
+          row={row}
+          fromState={fromState}
+          canCreate={canCreate}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Lo que se va juntando en el periodo que aún no cierra: informativo, no suma. */
+function OpenPeriodSection({ rows }: { rows: readonly SettlementBacklogRow[] }) {
+  const allWeeks = rows.every((row) => inferBacklogRhythm(row) === "weekly");
+  const openCopy = copy.backlog.openPeriod;
+  return (
+    <section
+      className="border-t border-border"
+      data-testid="backlog-open-period"
+    >
+      <div className="px-3 py-3">
+        <h3 className="text-sm font-medium text-foreground">
+          {allWeeks ? openCopy.titleWeek : openCopy.title}
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          {allWeeks ? openCopy.hintWeek : openCopy.hint}
+        </p>
+      </div>
+      <EntityListTable
+        framed={false}
+        density="list"
+        aria-label={openCopy.tableAriaLabel}
+        columns={OPEN_PERIOD_COLUMNS}
+        rows={[...rows]}
+        getRowId={(row) => `${row.employeeId}-${row.periodStart}`}
+      />
+    </section>
+  );
+}
+
+const OPEN_PERIOD_COLUMNS: EntityListColumnDef<SettlementBacklogRow>[] = [
+  {
+    id: "employee",
+    header: fieldsCopy.employee,
+    kind: "primary",
+    className: "min-w-[180px] whitespace-nowrap",
+    accessor: (row) => row.employeeFullName,
+  },
+  {
+    id: "accrued",
+    header: fieldsCopy.period,
+    kind: "stacked",
+    stackedWeight: "normal",
+    className: "min-w-[240px]",
+    accessor: (row) => ({
+      primary: formatPeriodShort(row.periodStart, row.periodEnd),
+      secondary: copy.backlog.rowTypes.trips_pending(row.pendingTripsCount),
+    }),
+  },
+  {
+    id: "estimatedAmount",
+    header: copy.backlog.estimate,
+    kind: "money",
+    className: "min-w-[120px]",
+    accessor: (row) => row.estimatedNetAmount ?? copy.backlog.uncalculated,
+  },
+  {
+    id: "notice",
+    header: copy.backlog.notice,
+    kind: "text",
+    className: "min-w-[220px]",
+    accessor: () => (
+      <span className="text-muted-foreground">
+        {copy.backlog.openPeriod.notice}
+      </span>
+    ),
+  },
+];
+
 function buildTableColumns(opts: {
   rhythm: BacklogRhythm;
   fromState?: { from: string };
+  canCreate: boolean;
   renderMenu: (group: SettlementBacklogOperatorGroup) => ReactNode;
 }): EntityListColumnDef<SettlementBacklogOperatorGroup>[] {
-  const { rhythm, fromState, renderMenu } = opts;
+  const { rhythm, fromState, canCreate, renderMenu } = opts;
 
   return [
     {
@@ -440,7 +612,7 @@ function buildTableColumns(opts: {
       kind: "stacked",
       stackedWeight: "normal",
       className: "min-w-[240px]",
-      accessor: (group) => owedText(group, rhythm),
+      accessor: (group) => owedText(group, rhythm, fromState, canCreate),
     },
     {
       id: "estimatedAmount",
@@ -482,8 +654,7 @@ export function SettlementBacklogTable({
   const { hasPermission } = usePermissions();
   const canCreate = hasPermission("settlements", "create");
   const rhythmCounts = countBacklogRhythms(rows);
-  const activeRhythm =
-    rhythm ?? (rhythmCounts.weekly > 0 ? "weekly" : "biweekly");
+  const activeRhythm = rhythm ?? resolveBacklogRhythm(rhythmCounts);
 
   if (viewMode === "cards") {
     if (isLoading) {
@@ -586,7 +757,20 @@ export function SettlementBacklogTable({
         onNavigateCreate={onNavigateCreate}
       />
     ),
+    canCreate,
   });
+  const openPeriodRows = rows.filter(isOpenPeriodRow);
+
+  if (!isLoading && groupedRows.length === 0 && openPeriodRows.length > 0) {
+    return (
+      <>
+        <p className="px-3 py-4 text-sm text-muted-foreground">
+          {copy.backlog.nothingDue}
+        </p>
+        <OpenPeriodSection rows={openPeriodRows} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -596,7 +780,9 @@ export function SettlementBacklogTable({
           aria-label={copy.backlog.rhythmLabel}
           className="inline-flex items-center rounded-lg border border-border bg-muted p-1"
         >
-          {(["weekly", "biweekly"] as const).map((option) => {
+          {BACKLOG_RHYTHMS.filter(
+            (option) => option !== "monthly" || rhythmCounts.monthly > 0,
+          ).map((option) => {
             const active = activeRhythm === option;
             const count = rhythmCounts[option];
             return (
@@ -616,9 +802,7 @@ export function SettlementBacklogTable({
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {option === "weekly"
-                  ? copy.backlog.weekly
-                  : copy.backlog.biweekly}{" "}
+                {copy.backlog[option]}{" "}
                 <span className="font-mono text-xs tabular-nums">{count}</span>
               </button>
             );
@@ -637,6 +821,9 @@ export function SettlementBacklogTable({
         getRowId={(group) => group.employeeId}
         isLoading={isLoading}
       />
+      {openPeriodRows.length > 0 ? (
+        <OpenPeriodSection rows={openPeriodRows} />
+      ) : null}
     </>
   );
 }

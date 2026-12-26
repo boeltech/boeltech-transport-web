@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
-  History,
   MoreHorizontal,
   Plus,
   Wallet,
@@ -58,7 +57,6 @@ import {
   settlementCreatePath,
   settlementDetailPath,
   SETTLEMENTS_LIST_PATH,
-  settlementsRegistryPath,
 } from "../../application/settlementsRoutes";
 import { useSettlementQueueFromState } from "../utils/settlementWayfinding";
 import {
@@ -88,12 +86,14 @@ import { ExternalTripsBridge } from "../components/external-payments/ExternalTri
 import { MarkTripsPaidOutsideDialog } from "../components/external-payments/MarkTripsPaidOutsideDialog";
 import { filterSettlementBacklog } from "../utils/filterSettlementBacklog";
 import {
-  findPayRunForPeriod,
+  pickArmCutPayRun,
+  pickRegisterPayRun,
   resolveClosedPeriodBanner,
 } from "../utils/closedPeriodBanner";
 import {
   countBacklogRhythms,
   groupSettlementBacklog,
+  resolveBacklogRhythm,
   type BacklogRhythm,
 } from "../utils/groupSettlementBacklog";
 import { useEmployeeFilterChipLabel } from "../hooks/useEmployeeFilterChipLabel";
@@ -165,13 +165,18 @@ export function SettlementsListPage() {
   }, [branches]);
 
   const filters = useListingFilters<
-    "bucket" | "branchId" | "includeContractors" | "employeeId"
+    | "bucket"
+    | "branchId"
+    | "includeContractors"
+    | "employeeId"
+    | "showCovered"
   >({
     filters: {
       bucket: {},
       branchId: {},
       includeContractors: {},
       employeeId: {},
+      showCovered: {},
     },
     preserveParamsOnClear: ["bucket"],
   });
@@ -184,6 +189,9 @@ export function SettlementsListPage() {
   const branchIdFilter = filters.filters.branchId || "";
   const includeContractors = filters.filters.includeContractors === "true";
   const employeeIdFilter = filters.filters.employeeId || "";
+  /** Los rechazados que otro folio ya pagó salen de «En revisión»; se ven a petición. */
+  const showCovered =
+    activeBucket === "draft" && filters.filters.showCovered === "true";
 
   const workbenchParams = useMemo(
     () => ({
@@ -221,6 +229,7 @@ export function SettlementsListPage() {
 
   /** TEC-B F2: días tarde del aviso de periodo cerrado (PayRunSummary). */
   const payRunsQuery = usePayRuns();
+  const { refetch: refetchPayRuns } = payRunsQuery;
 
   const listRedirect = resolveSettlementsListRedirect(location.search);
 
@@ -314,6 +323,7 @@ export function SettlementsListPage() {
     refetch: refetchRejectedPipeline,
   } = useSettlements({
     status: "rejected",
+    excludeCovered: !showCovered,
     branchId: branchIdFilter || undefined,
     search: filters.search.trim() || undefined,
     page: filters.page,
@@ -344,7 +354,11 @@ export function SettlementsListPage() {
   );
 
   const handleRefresh = useCallback(async () => {
-    await Promise.all([refetchWorkbenchCounts(), refetchWorkbench()]);
+    await Promise.all([
+      refetchWorkbenchCounts(),
+      refetchWorkbench(),
+      refetchPayRuns(),
+    ]);
     if (showPaidByCut) {
       await refetchPayRunHistory();
     } else if (activeBucket !== "pending") {
@@ -355,6 +369,7 @@ export function SettlementsListPage() {
   }, [
     activeBucket,
     refetchPayRunHistory,
+    refetchPayRuns,
     refetchPipelinePrimary,
     refetchRejectedPipeline,
     refetchWorkbench,
@@ -367,6 +382,7 @@ export function SettlementsListPage() {
     if (activeBucket === "pending") {
       void refetchWorkbench();
       void refetchWorkbenchCounts();
+      void refetchPayRuns();
       return;
     }
     if (showPaidByCut) {
@@ -378,6 +394,7 @@ export function SettlementsListPage() {
   }, [
     activeBucket,
     refetchPayRunHistory,
+    refetchPayRuns,
     refetchPipelinePrimary,
     refetchRejectedPipeline,
     showPaidByCut,
@@ -395,6 +412,7 @@ export function SettlementsListPage() {
         bucket,
         includeContractors: "",
         employeeId: "",
+        showCovered: "",
       });
     },
     [filters],
@@ -439,13 +457,8 @@ export function SettlementsListPage() {
   );
 
   const closedPeriod = useMemo(
-    () =>
-      resolveClosedPeriodBanner(
-        workbenchSummary,
-        workbenchData?.backlog ?? [],
-        payRunsQuery.data ?? [],
-      ),
-    [payRunsQuery.data, workbenchData?.backlog, workbenchSummary],
+    () => resolveClosedPeriodBanner(payRunsQuery.data ?? []),
+    [payRunsQuery.data],
   );
 
   const selectionEnabled =
@@ -466,22 +479,17 @@ export function SettlementsListPage() {
     return map;
   }, [operatorsData?.data]);
 
-  /** Corrida del periodo cerrado (o la primera) para `clabe_last4` en Registrar. */
+  /** Corte de los pagos que se registran; sin uno solo, no hay día de pago que citar. */
+  const registerPayRun = useMemo(
+    () => pickRegisterPayRun(payRunsQuery.data ?? [], registerEligible),
+    [payRunsQuery.data, registerEligible],
+  );
+
+  /** Ese corte (o el que falta por armar) para `clabe_last4` en Registrar. */
   const registerPayRunSummary = useMemo(() => {
     const payRuns = payRunsQuery.data ?? [];
-    if (closedPeriod) {
-      return (
-        findPayRunForPeriod(
-          payRuns,
-          closedPeriod.periodStart,
-          closedPeriod.periodEnd,
-        ) ??
-        payRuns[0] ??
-        null
-      );
-    }
-    return payRuns[0] ?? null;
-  }, [closedPeriod, payRunsQuery.data]);
+    return registerPayRun ?? pickArmCutPayRun(payRuns) ?? payRuns[0] ?? null;
+  }, [payRunsQuery.data, registerPayRun]);
 
   const registerPayRunDetailQuery = usePayRun(
     selectionEnabled || registerSheetOpen
@@ -796,15 +804,10 @@ export function SettlementsListPage() {
     () => countBacklogRhythms(visibleBacklogRows),
     [visibleBacklogRows],
   );
-  const effectiveBacklogRhythm =
-    backlogRhythmCounts[backlogRhythm] > 0 ||
-    backlogRhythmCounts[
-      backlogRhythm === "weekly" ? "biweekly" : "weekly"
-    ] === 0
-      ? backlogRhythm
-      : backlogRhythm === "weekly"
-        ? "biweekly"
-        : "weekly";
+  const effectiveBacklogRhythm = resolveBacklogRhythm(
+    backlogRhythmCounts,
+    backlogRhythm,
+  );
   const visibleBacklogGroups = useMemo(
     () =>
       groupSettlementBacklog(visibleBacklogRows, effectiveBacklogRhythm),
@@ -948,15 +951,8 @@ export function SettlementsListPage() {
 
   const resolveArmCutPayRun = () => {
     const payRuns = payRunsQuery.data ?? [];
-    const matchingRun = closedPeriod
-      ? findPayRunForPeriod(
-          payRuns,
-          closedPeriod.periodStart,
-          closedPeriod.periodEnd,
-        )
-      : null;
     return (
-      matchingRun ??
+      pickArmCutPayRun(payRuns) ??
       payRuns.find(
         (run) =>
           run.state === "to_review" ||
@@ -1007,35 +1003,9 @@ export function SettlementsListPage() {
               }
             : undefined
         }
+        actionsOrder="primary-first"
         secondaryActions={
           <>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="gap-2"
-              onClick={() => navigate(settlementsRegistryPath())}
-            >
-              <History className="h-4 w-4" />
-              {workbenchCopy.actions.viewFullHistory}
-            </Button>
-            {canReadSettlements ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!canCreate}
-                title={
-                  !canCreate ? hubCopy.outOfCycleDisabledReason : undefined
-                }
-                onClick={() =>
-                  navigate(settlementCreatePath(), { state: fromState })
-                }
-                data-testid="pago-fuera-de-ciclo"
-              >
-                {hubCopy.outOfCycle}
-              </Button>
-            ) : null}
             {canReadSettlements && hasSelection ? (
               <Button
                 type="button"
@@ -1057,30 +1027,54 @@ export function SettlementsListPage() {
                 {hubCopy.createCut}
               </Button>
             ) : null}
-            {canReadApprovalPolicies ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="ghost" size="sm">
-                    <MoreHorizontal className="h-4 w-4" />
-                    <span className="sr-only">Más</span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onClick={() =>
-                      navigate(approvalPoliciesPath("settlement"), {
-                        state: {
-                          from: `${location.pathname}${location.search}`,
-                        },
-                      })
-                    }
-                  >
-                    {hubCopy.approvalPoliciesAction}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+            {canReadSettlements ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canCreate}
+                title={
+                  !canCreate ? hubCopy.outOfCycleDisabledReason : undefined
+                }
+                onClick={() =>
+                  navigate(settlementCreatePath(), { state: fromState })
+                }
+                data-testid="pago-fuera-de-ciclo"
+              >
+                {hubCopy.outOfCycle}
+              </Button>
             ) : null}
           </>
+        }
+        overflowAction={
+          canReadApprovalPolicies ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={hubCopy.moreAria}
+                >
+                  <MoreHorizontal className="mr-2 h-4 w-4" />
+                  {hubCopy.more}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() =>
+                    navigate(approvalPoliciesPath("settlement"), {
+                      state: {
+                        from: `${location.pathname}${location.search}`,
+                      },
+                    })
+                  }
+                >
+                  {hubCopy.approvalPoliciesAction}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null
         }
         buckets={[]}
         beforeAwareness={
@@ -1176,9 +1170,12 @@ export function SettlementsListPage() {
                   />
                   <Label
                     htmlFor="include-contractors"
-                    className="text-sm font-normal"
+                    className="flex flex-col gap-0.5 text-sm font-normal"
                   >
                     {workbenchCopy.actions.includeContractors}
+                    <span className="text-xs text-muted-foreground">
+                      {workbenchCopy.actions.includeContractorsHint}
+                    </span>
                   </Label>
                 </div>
               ) : null}
@@ -1404,6 +1401,25 @@ export function SettlementsListPage() {
               >
                 {resultsBody}
               </ListingResultsFrame>
+              {activeBucket === "draft" &&
+              (showCovered || (workbenchSummary.rejectedCovered ?? 0) > 0) ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="px-1"
+                  onClick={() =>
+                    filters.setFilters({ showCovered: showCovered ? "" : "true" })
+                  }
+                  data-testid="toggle-covered-rejected"
+                >
+                  {showCovered
+                    ? workbenchCopy.backlog.rejectedCovered.hide
+                    : workbenchCopy.backlog.rejectedCovered.show(
+                        workbenchSummary.rejectedCovered ?? 0,
+                      )}
+                </Button>
+              ) : null}
             </div>
           );
         }}
@@ -1442,7 +1458,7 @@ export function SettlementsListPage() {
           settlements={registerEligible}
           hasClabeByEmployeeId={hasClabeByEmployeeId}
           clabeLastFourByEmployeeId={clabeLastFourByEmployeeId}
-          payDate={closedPeriod?.payDate ?? null}
+          payDate={registerPayRun?.payDate ?? null}
           currentUserId={user?.id}
           onSuccess={() => {
             setSelectedIds(new Set());
