@@ -23,20 +23,36 @@ const SENSITIVE_FIELD_KEYS = new Set([
 const SENSITIVE_NAME_RE = /password|token|secret/i;
 
 /**
- * Rutas que llevan el secreto como segmento. Copia de la regla del API
- * (`shared/security/redact-secrets.ts`): una ruta nueva se agrega aquí y en su
- * prueba.
+ * Mismos patrones que el API (`shared/security/redact-secrets.ts`): una ruta
+ * nueva se agrega aquí y en su prueba. Los `{0,64}` y el `(?<!…)` acotan el
+ * trabajo con textos largos sin espacios.
  */
-const SECRET_PATH_RE = /(\/(?:verify|verify-reset-token)\/)[^/?#&\s"'<>)]+/gi;
+const SECRET_PATH_RE =
+  /(?<![\w-])((?:verify|verify-reset-token|invoice-zip)\/+)[^\s/?#"'\\]+/gi;
 
 const SECRET_PARAM_RE =
-  /([\w-]*(?:password|token|secret)[\w-]*=)[^&#\s"'<>)]+/gi;
+  /(?<![\w-])([\w-]{0,64}(?:password|token|secret)[\w-]{0,64}=)[^&#\s"'<>)\\]+/gi;
 
-/** Oculta los secretos de una ruta, una URL o un texto que las contenga. */
+/** Token suelto. Sin `(?<!…)`: en `%2Fverify%2F<token>` la F va pegada a él. */
+const HEX_TOKEN_RE = /[0-9a-f]{64,}/gi;
+
+const EMAIL_RE =
+  /[\w.+-]{1,64}(?:@|%40)(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}/gi;
+
+/** Búsquedas y RFC: traen nombres, teléfonos o datos fiscales de clientes. */
+const PERSONAL_NAME_RE = /^(?:email|search|q|rfc|receiver_?rfc)$/i;
+
+const PERSONAL_PARAM_RE =
+  /(?<![\w-])((?:email|search|q|rfc|receiver_?rfc)=)[^&#\s"'<>)\\]+/gi;
+
+/** Oculta los secretos y datos personales de una ruta, una URL o un texto. */
 export function redactSecretsInText(text: string): string {
   return text
     .replace(SECRET_PATH_RE, "$1[Filtered]")
-    .replace(SECRET_PARAM_RE, "$1[Filtered]");
+    .replace(SECRET_PARAM_RE, "$1[Filtered]")
+    .replace(PERSONAL_PARAM_RE, "$1[Filtered]")
+    .replace(HEX_TOKEN_RE, "[Filtered]")
+    .replace(EMAIL_RE, "[Filtered]");
 }
 
 function isSensitiveKey(key: string): boolean {
@@ -64,12 +80,15 @@ function scrubUrl(url: string | undefined): string | undefined {
   if (!url) return url;
   try {
     const parsed = new URL(url, "http://localhost");
-    for (const key of [...parsed.searchParams.keys()]) {
-      if (SENSITIVE_NAME_RE.test(key)) {
-        parsed.searchParams.set(key, "[Filtered]");
-      }
-    }
-    return redactSecretsInText(parsed.pathname) + parsed.search;
+    const query = new URLSearchParams(
+      [...parsed.searchParams].map(([key, value]) => [
+        key,
+        SENSITIVE_NAME_RE.test(key) || PERSONAL_NAME_RE.test(key)
+          ? "[Filtered]"
+          : redactSecretsInText(value),
+      ]),
+    ).toString();
+    return redactSecretsInText(parsed.pathname) + (query && `?${query}`);
   } catch {
     return redactSecretsInText(url);
   }
