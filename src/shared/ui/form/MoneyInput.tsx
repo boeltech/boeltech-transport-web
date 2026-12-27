@@ -2,6 +2,8 @@
 import * as React from "react";
 import { Input } from "@shared/ui/input";
 import { cn } from "@shared/lib/utils/cn";
+import { FieldInlineError } from "./FieldInlineError";
+import { readMoneyText, toEditableMoney } from "./moneyText";
 
 export interface MoneyInputProps
   extends Omit<
@@ -42,39 +44,12 @@ function formatMoneyValue(
   return formatMoneyAmountOnly(value, locale, decimals);
 }
 
-function toEditableValue(value: number, decimals: number): string {
-  const fixed = value.toFixed(decimals);
-  return fixed.replace(/\.?0+$/, "");
-}
+const AMBIGUOUS_MESSAGE = "No entendemos esta cantidad. Escríbela así: 1,500.25";
 
-function sanitizeMoneyInput(raw: string, allowNegative: boolean): string {
-  const normalized = raw.replace(",", ".");
-  let next = normalized.replace(/[^\d.-]/g, "");
-
-  const minusIndex = next.indexOf("-");
-  if (!allowNegative) {
-    next = next.replace(/-/g, "");
-  } else if (minusIndex > 0) {
-    next = next.replace(/-/g, "");
-    next = `-${next}`;
-  } else if (minusIndex === 0) {
-    next = `-${next.slice(1).replace(/-/g, "")}`;
-  }
-
-  const dotIndex = next.indexOf(".");
-  if (dotIndex >= 0) {
-    next = `${next.slice(0, dotIndex + 1)}${next
-      .slice(dotIndex + 1)
-      .replace(/\./g, "")}`;
-  }
-
-  return next;
-}
-
-function parseMoneyInput(raw: string): number | undefined {
-  if (!raw || raw === "-" || raw === "." || raw === "-.") return undefined;
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) ? parsed : undefined;
+/** Una letra o un signo que aquí no va no llega a escribirse; lo pegado sí se revisa. */
+function isTypedNoise(data: string | null | undefined, allowNegative: boolean, unit: string) {
+  if (data?.length !== 1 || data === unit) return false;
+  return !(allowNegative ? /[\d.,$\u2212-]/ : /[\d.,$]/).test(data);
 }
 
 export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(
@@ -89,79 +64,118 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(
       className,
       onBlur,
       onFocus,
-      onKeyDown,
+      onBeforeInput,
+      onMouseDown,
+      onClick,
       placeholder = "0.00",
-      disabled,
-      readOnly,
+      error,
       ...props
     },
     ref,
   ) => {
+    const inputRef = React.useRef<HTMLInputElement>(null);
+    React.useImperativeHandle(ref, () => inputRef.current!);
+    const messageId = React.useId();
     const [isFocused, setIsFocused] = React.useState(false);
-    const [displayValue, setDisplayValue] = React.useState("");
+    /** Lo escrito tal cual; `null` = se muestra `value` con formato. */
+    const [draft, setDraft] = React.useState<string | null>(null);
+    /** `value` al salir con un texto ambiguo: el texto se queda hasta que `value` cambie. */
+    const [valueAtBlur, setValueAtBlur] = React.useState(value);
+    const selectAfterRender = React.useRef(false);
+    const enteredByPointer = React.useRef(false);
 
-    React.useEffect(() => {
-      if (isFocused) return;
-      if (value == null) {
-        setDisplayValue("");
-        return;
-      }
-      setDisplayValue(formatMoneyValue(value, locale, currencyCode, decimals));
-    }, [value, locale, currencyCode, decimals, isFocused]);
+    if (!isFocused && draft !== null && !Object.is(value, valueAtBlur)) setDraft(null);
+
+    const read = (text: string) => readMoneyText(text, { allowNegative, unit: currencyCode });
+    const reading = draft === null ? null : read(draft);
+    const isAmbiguous =
+      reading?.kind === "ambiguous" || (reading?.kind === "incomplete" && !isFocused);
+
+    // Al entrar, el importe pierde sus comas y con eso la selección que hizo el navegador.
+    React.useLayoutEffect(() => {
+      if (!selectAfterRender.current) return;
+      selectAfterRender.current = false;
+      inputRef.current?.select();
+    });
 
     const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-      const sanitized = sanitizeMoneyInput(event.target.value, allowNegative);
-      setDisplayValue(sanitized);
-      onValueChange?.(parseMoneyInput(sanitized));
+      const text = event.target.value;
+      const next = read(text);
+      setDraft(text);
+      onValueChange?.(next.kind === "amount" ? next.value : undefined);
     };
 
     const handleFocus = (event: React.FocusEvent<HTMLInputElement>) => {
       setIsFocused(true);
-      if (value != null) {
-        setDisplayValue(toEditableValue(value, decimals));
-      }
+      if (!isAmbiguous) setDraft(value == null ? "" : toEditableMoney(value, decimals));
+      selectAfterRender.current = true;
       onFocus?.(event);
     };
 
     const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
       setIsFocused(false);
-      const parsed = parseMoneyInput(displayValue);
-      if (parsed == null) {
-        setDisplayValue("");
-      } else {
-        setDisplayValue(formatMoneyValue(parsed, locale, currencyCode, decimals));
-      }
+      setValueAtBlur(value);
+      if (reading?.kind !== "ambiguous" && reading?.kind !== "incomplete") setDraft(null);
       onBlur?.(event);
     };
 
+    const displayValue =
+      draft ??
+      (value == null ? "" : formatMoneyValue(value, locale, currencyCode, decimals));
     const showBadge = Boolean(currencyCode);
+    const describedBy = [props["aria-describedby"], isAmbiguous ? `${messageId}-error` : null]
+      .filter(Boolean)
+      .join(" ");
 
     return (
-      <div className="relative">
-        {showBadge && (
-          <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs font-medium text-muted-foreground">
-            {currencyCode}
-          </span>
-        )}
-        <Input
-          {...props}
-          ref={ref}
-          type="text"
-          inputMode="decimal"
-          value={displayValue}
-          onChange={handleChange}
-          onFocus={handleFocus}
-          onBlur={handleBlur}
-          onKeyDown={onKeyDown}
-          placeholder={placeholder}
-          disabled={disabled}
-          readOnly={readOnly}
-          className={cn(
-            showBadge ? "pl-14" : "pl-3",
-            "pr-3 text-right tabular-nums",
-            className,
+      <div>
+        <div className="relative">
+          {showBadge && (
+            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs font-medium text-muted-foreground">
+              {currencyCode}
+            </span>
           )}
-        />
+          <Input
+            {...props}
+            ref={inputRef}
+            type="text"
+            inputMode="decimal"
+            value={displayValue}
+            error={error || isAmbiguous}
+            aria-invalid={isAmbiguous || props["aria-invalid"]}
+            aria-describedby={describedBy || undefined}
+            onChange={handleChange}
+            onBeforeInput={(event) => {
+              const { data } = event as unknown as { data?: string | null };
+              if (isTypedNoise(data, allowNegative, currencyCode)) event.preventDefault();
+              onBeforeInput?.(event);
+            }}
+            onMouseDown={(event) => {
+              enteredByPointer.current = document.activeElement !== event.currentTarget;
+              onMouseDown?.(event);
+            }}
+            onClick={(event) => {
+              const { selectionStart, selectionEnd } = event.currentTarget;
+              // El primer clic selecciona todo; el segundo ya coloca el cursor.
+              if (enteredByPointer.current && selectionStart === selectionEnd) {
+                event.currentTarget.select();
+              }
+              enteredByPointer.current = false;
+              onClick?.(event);
+            }}
+            onFocus={handleFocus}
+            onBlur={handleBlur}
+            placeholder={placeholder}
+            className={cn(
+              showBadge ? "pl-14" : "pl-3",
+              "pr-3 text-right tabular-nums",
+              className,
+            )}
+          />
+        </div>
+        {isAmbiguous ? (
+          <FieldInlineError fieldId={messageId} message={AMBIGUOUS_MESSAGE} className="mt-1" />
+        ) : null}
       </div>
     );
   },

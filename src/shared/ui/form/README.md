@@ -15,7 +15,7 @@ Primitivos para validación UX en formularios y wizards de alta (conductores, ve
 | `UnsavedChangesDialog` | Confirmación al salir con cambios dirty (D11) |
 | `RHFSelect` | Select controlado con borde de error y ARIA |
 | `RHFTextField` | Input + label + error (Controller) |
-| `MoneyInput` | Captura de montos con prefijo MXN y formato moneda |
+| `MoneyInput` | Captura de montos con prefijo MXN y formato moneda. La coma separa miles; solo es decimal sin punto y con una o dos cifras detrás. Al entrar selecciona todo. Un texto ambiguo se queda a la vista con su aviso y entrega `undefined` |
 | `RHFMoneyField` | MoneyInput + label + error (Controller) |
 | `RHFTextareaField` | Textarea + label + error |
 | `RHFSelectField` | Select con opciones `{ value, label }` |
