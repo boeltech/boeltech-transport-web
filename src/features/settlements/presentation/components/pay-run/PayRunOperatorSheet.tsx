@@ -12,12 +12,19 @@ import {
 } from "@shared/ui/sheet";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useTemplateAssignments } from "@features/compensation/application/hooks";
-import type { PayRunPeriod } from "../../../domain/payRun";
+import type { PayRunLine, PayRunPeriod } from "../../../domain/payRun";
+import {
+  adjustmentOfLine,
+  canAdjustOperator,
+  isAdjustableLine,
+  operatorWeeks,
+} from "../../../domain/payRunAdjustments";
 import {
   pickAdvanceTargetLine,
   type PayRunAdvanceDeduction,
 } from "../../../domain/payRunAdvances";
 import {
+  isAdjustmentUnresolved,
   isUncalculated,
   pendingAckCodes,
   type PayRunOperatorView,
@@ -52,6 +59,7 @@ export function PayRunOperatorSheet({
   canSplitAdvance,
   onRepartirAdvance,
   onRetryAdvances,
+  onAdjustLine,
 }: {
   operator: PayRunOperatorView | null;
   salaryPeriod: PayRunPeriod;
@@ -62,6 +70,8 @@ export function PayRunOperatorSheet({
   canSplitAdvance: boolean;
   onRepartirAdvance: (advance: PayRunAdvanceDeduction) => void;
   onRetryAdvances: () => void;
+  /** Sin permiso de crear pagos no se ofrece. */
+  onAdjustLine?: (operator: PayRunOperatorView, line: PayRunLine) => void;
 }) {
   return (
     <Sheet open={operator !== null} onOpenChange={onOpenChange}>
@@ -77,6 +87,7 @@ export function PayRunOperatorSheet({
             canSplitAdvance={canSplitAdvance}
             onRepartirAdvance={onRepartirAdvance}
             onRetryAdvances={onRetryAdvances}
+            onAdjustLine={onAdjustLine}
           />
         ) : null}
       </SheetContent>
@@ -93,6 +104,7 @@ function OperatorPanelBody({
   canSplitAdvance,
   onRepartirAdvance,
   onRetryAdvances,
+  onAdjustLine,
 }: {
   operator: PayRunOperatorView;
   salaryPeriod: PayRunPeriod;
@@ -102,11 +114,15 @@ function OperatorPanelBody({
   canSplitAdvance: boolean;
   onRepartirAdvance: (advance: PayRunAdvanceDeduction) => void;
   onRetryAdvances: () => void;
+  onAdjustLine?: (operator: PayRunOperatorView, line: PayRunLine) => void;
 }) {
   const [changingTariff, setChangingTariff] = useState(false);
   const lines = operator.lines;
-  const rangeStart = lines[0]?.periodStart ?? "";
-  const rangeEnd = lines[lines.length - 1]?.periodEnd ?? rangeStart;
+  const weeks = operatorWeeks(operator);
+  const canAdjust = onAdjustLine !== undefined && canAdjustOperator(operator);
+  const adjustmentStatus = operator.adjustment?.status;
+  const rangeStart = weeks[0]?.periodStart ?? "";
+  const rangeEnd = weeks[weeks.length - 1]?.periodEnd ?? rangeStart;
   const assignments = useTemplateAssignments({ employeeId: operator.employeeId, pageSize: 50 });
 
   const { advance, pendingReasons } = operator;
@@ -116,7 +132,9 @@ function OperatorPanelBody({
   const problemMessages = payRunReasonSentences(operator);
   const advanceBlocks = advance.kind === "exceeds" || advance.kind === "unavailable";
   const deduction =
-    advance.kind === "fits" || advance.kind === "exceeds" ? advance : null;
+    (advance.kind === "fits" || advance.kind === "exceeds") && !isAdjustmentUnresolved(operator)
+      ? advance
+      : null;
   const notDeducted =
     advance.kind === "none" &&
     (advance.reason === "target_exists" || advance.reason === "no_capacity");
@@ -124,13 +142,16 @@ function OperatorPanelBody({
   const firstSettlement = lines.find((line) => line.settlementId)?.settlementId ?? null;
   // Sin saber el descuento no hay monto que mostrar (D6).
   const withoutAmount =
-    advance.kind === "loading"
+    advance.kind === "loading" || adjustmentStatus === "loading"
       ? payRunCopy.advance.calculating
-      : advance.kind === "unavailable" || isUncalculated(operator)
+      : advance.kind === "unavailable" ||
+          adjustmentStatus === "error" ||
+          isUncalculated(operator)
         ? payRunCopy.uncalculated
         : null;
-  const lineWithoutAmount = (line: PayRunOperatorView["lines"][number]) =>
-    line === targetLine && (advance.kind === "loading" || advance.kind === "unavailable")
+  const lineWithoutAmount = (line: PayRunLine) =>
+    isAdjustmentUnresolved(operator) ||
+    (line === targetLine && (advance.kind === "loading" || advance.kind === "unavailable"))
       ? withoutAmount
       : line.estimatedNet === null
         ? payRunCopy.uncalculated
@@ -159,6 +180,20 @@ function OperatorPanelBody({
         </p>
       </SheetHeader>
 
+      {adjustmentStatus === "error" ? (
+        <section className="space-y-2" aria-label={payRunCopy.adjust.rowFailed}>
+          <ul>
+            <ProblemItem>
+              {`${payRunCopy.adjust.previewFailed}: ${payRunCopy.adjust.rowFailedHint}.`}
+            </ProblemItem>
+          </ul>
+          <Button type="button" variant="outline" size="sm" onClick={onRetryAdvances}>
+            {payRunCopy.adjust.retry}
+          </Button>
+        </section>
+      ) : adjustmentStatus === "removed" ? (
+        <p className="text-sm text-muted-foreground">{payRunCopy.adjust.allRemoved}.</p>
+      ) : null}
       {operator.group === "attention" && (problemMessages.length > 0 || advanceBlocks) ? (
         <section className="space-y-3" aria-label={copy.problem}>
           <p className="text-sm font-semibold">{copy.problem}</p>
@@ -261,13 +296,31 @@ function OperatorPanelBody({
       <section className="space-y-2" aria-label={copy.periodsPaid}>
         <p className="text-sm font-semibold">{copy.whyAmount}</p>
         <ul className="divide-y divide-border text-sm">
-          {lines.map((line) => (
-            <li key={line.periodStart} className="flex items-center justify-between gap-3 py-2">
-              <span>
+          {weeks.map((line) => (
+            <li key={line.periodStart} className="flex items-start justify-between gap-3 py-2">
+              <div className="min-w-0">
                 {formatPeriodShort(line.periodStart, line.periodEnd)}
                 <span className="text-muted-foreground"> · {copy.trips(line.tripIds.length)}</span>
-              </span>
-              {lineWithoutAmount(line) ? (
+                <LineAdjustment operator={operator} line={line} />
+                {canAdjust && isAdjustableLine(line) ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="block h-auto px-0 py-0.5"
+                    aria-label={payRunCopy.adjust.actionSr(
+                      formatPeriodShort(line.periodStart, line.periodEnd),
+                      operator.employeeFullName,
+                    )}
+                    onClick={() => onAdjustLine(operator, line)}
+                  >
+                    {payRunCopy.adjust.action}
+                  </Button>
+                ) : null}
+              </div>
+              {adjustmentOfLine(operator, line)?.exclude ? (
+                <span className="text-muted-foreground">—</span>
+              ) : lineWithoutAmount(line) ? (
                 <span className="text-muted-foreground">{lineWithoutAmount(line)}</span>
               ) : (
                 <span className="shrink-0 text-right">
@@ -352,6 +405,33 @@ function OperatorPanelBody({
         </Button>
       ) : null}
     </div>
+  );
+}
+
+/** Lo escrito a mano en la semana, tal como se capturó, o que está fuera del corte. */
+function LineAdjustment({
+  operator,
+  line,
+}: {
+  operator: PayRunOperatorView;
+  line: PayRunLine;
+}) {
+  const adjustment = adjustmentOfLine(operator, line);
+  if (!adjustment) return null;
+  if (adjustment.exclude) {
+    return <p className="text-xs text-muted-foreground">{payRunCopy.adjust.removed}</p>;
+  }
+  return (
+    <ul className="text-xs text-muted-foreground">
+      {(adjustment.customItems ?? []).map((item, index) => (
+        <li key={index} className="break-words">
+          {item.description}{" "}
+          <span className="whitespace-nowrap font-mono tabular-nums">
+            {`${item.isDeduction ? "−" : "+"}${formatMxCurrency(item.amount)}`}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

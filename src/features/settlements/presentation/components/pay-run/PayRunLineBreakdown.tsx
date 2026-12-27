@@ -1,0 +1,93 @@
+import type { ReactNode } from "react";
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { useSettlementPreview } from "../../../application/hooks/useSettlementPreview";
+import type { SettlementPreview } from "../../../domain/entities";
+import type { PayRunLine } from "../../../domain/payRun";
+import { payRunCopy } from "../../copy/payRunCopy";
+
+const copy = payRunCopy.adjust;
+
+interface BreakdownRow {
+  label: string;
+  amount: number;
+}
+
+const cents = (value: number) => Math.round(value * 100);
+
+/**
+ * Conceptos de la vista previa del periodo, solo si suman lo mismo que el corte: los
+ * reembolsos atrasados pueden estar en otra semana. Si no cuadran, `null`.
+ */
+function breakdownRows(
+  { summary }: SettlementPreview,
+  line: PayRunLine,
+): BreakdownRow[] | null {
+  if (line.estimatedGross === null) return null;
+  const pay = [
+    { label: copy.concepts.baseSalary, amount: summary.totalBaseSalary },
+    { label: copy.concepts.trips(line.tripIds.length), amount: summary.totalCommissions },
+    { label: copy.concepts.fixed, amount: summary.totalFixedAllowances ?? 0 },
+  ];
+  const withReimbursements = [
+    ...pay,
+    { label: copy.concepts.reimbursements, amount: summary.totalReimbursements },
+  ];
+  const gross = cents(line.estimatedGross);
+  const rows = [withReimbursements, pay].find(
+    (candidate) => candidate.reduce((sum, row) => sum + cents(row.amount), 0) === gross,
+  );
+  if (!rows) return null;
+  return [
+    ...rows,
+    { label: copy.concepts.deductions, amount: -(summary.totalDeductions ?? 0) },
+  ].filter((row) => cents(row.amount) !== 0);
+}
+
+/** «Calculado por la tarifa»: lo que ya trae la semana, sin tocar. */
+export function PayRunLineBreakdown({
+  employeeId,
+  line,
+}: {
+  employeeId: string;
+  line: PayRunLine;
+}) {
+  const preview = useSettlementPreview({
+    employeeId,
+    periodStart: line.periodStart,
+    periodEnd: line.periodEnd,
+  });
+  const rows = preview.data ? breakdownRows(preview.data, line) : null;
+
+  return (
+    <section className="space-y-2" aria-label={copy.calculated}>
+      <p className="text-sm font-semibold">{copy.calculated}</p>
+      <dl className="divide-y divide-border rounded-lg border border-border bg-card px-4 text-sm">
+        {preview.isLoading ? (
+          <Row label={<span className="text-muted-foreground">{copy.concepts.loading}</span>} />
+        ) : rows && rows.length > 0 ? (
+          rows.map((row) => <Row key={row.label} label={row.label} amount={row.amount} />)
+        ) : (
+          <Row
+            label={copy.concepts.total(line.tripIds.length)}
+            amount={line.estimatedGross ?? undefined}
+          />
+        )}
+      </dl>
+    </section>
+  );
+}
+
+function Row({ label, amount }: { label: ReactNode; amount?: number }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <dt>{label}</dt>
+      <dd className="m-0 whitespace-nowrap font-mono tabular-nums">
+        {amount === undefined
+          ? null
+          : amount < 0
+            ? `−${formatMxCurrency(-amount)}`
+            : formatMxCurrency(amount)}
+      </dd>
+    </div>
+  );
+}

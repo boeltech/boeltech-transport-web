@@ -5,6 +5,7 @@
  */
 
 import type { SettlementStatus } from "./enums";
+import type { PayRunLineAdjustment } from "./payRunAdjustments";
 import type {
   SettlementCutEffect,
   SettlementCutSalaryPeriod,
@@ -33,6 +34,9 @@ export const PAY_RUNS_START_DATE_REQUIRED_CODE = "PAY_RUNS_START_DATE_REQUIRED";
 
 /** 409 de `create` y `review-and-pay`: se crearía un pago que no se revisó (QA-41). */
 export const PAY_RUN_CHANGED_CODE = "PAY_RUN_CHANGED";
+
+/** 422 de `create`, `review-and-pay` y la vista previa: la semana ajustada ya tiene folio. */
+export const PAY_RUN_LINE_ALREADY_CREATED_CODE = "PAY_RUN_LINE_ALREADY_CREATED";
 
 export interface PayRunWarning {
   readonly code: PayRunWarningCode;
@@ -178,6 +182,8 @@ export interface PayRunWritePayload {
     advanceId: string;
     amountToDeduct: number;
   }>;
+  /** Semanas con conceptos escritos o sacadas del corte; ausente = ninguna. */
+  lineAdjustments?: PayRunLineAdjustment[];
   /** Pagos que la persona vio; si se crearía otro, el API responde 409 (QA-41). */
   reviewedPayments?: PayRunReviewedPayment[];
 }

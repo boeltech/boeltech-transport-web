@@ -25,6 +25,9 @@ const { Wrapper, queryClient } = createTestWrapper({ withRouter: false });
 renderHook(() => useSomething(), { wrapper: Wrapper });
 ```
 
+Si la página usa `useUnsavedChangesGuard`, pasa `dataRouter: true`; las demás rutas
+muestran «Otra página».
+
 `rerender` conserva el mismo `QueryClient`. Pasa `queryClient` si necesitas
 sembrar caché o espiar `invalidateQueries`.
 

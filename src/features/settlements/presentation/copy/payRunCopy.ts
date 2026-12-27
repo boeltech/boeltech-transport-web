@@ -79,6 +79,104 @@ export const payRunCopy = {
     notLoaded: (n: number) => (n === 1 ? "1 anticipo sin cargar" : `${n} anticipos sin cargar`),
     willRemain: (period: string, amount: string) => `Su pago ${period} quedará en ${amount}.`,
   },
+  /** Atrasos uno por uno: sumar, restar o sacar una semana del corte. */
+  adjust: {
+    action: "Ajustar",
+    actionSr: (period: string, name: string) => `Ajustar ${period} de ${name}`,
+    title: (the: string, period: string) => `Ajustar ${the} ${period}`,
+    position: (name: string, index: number, total: number) =>
+      `${name} · pago ${index} de ${total} en este corte · todavía no se paga`,
+    include: (period: string) => `Pagar ${period} en este corte`,
+    includeHint: (thisOne: string, arrears: boolean, others: string | null, name: string) =>
+      `Si ${thisOne} quitas, sigue en «Por armar»${arrears ? " como atraso" : ""}. ${
+        others ?? `Es el único pago de ${name}: sin él, no entra a este corte.`
+      }`,
+    otherWeek: "El otro pago sigue en el corte.",
+    otherWeeks: (n: number) => `Los otros ${n} pagos siguen en el corte.`,
+    calculated: "Calculado por la tarifa",
+    concepts: {
+      baseSalary: "Sueldo base",
+      trips: (n: number) => `Pago por viajes (${n})`,
+      fixed: "Pagos fijos",
+      reimbursements: "Reembolsos",
+      deductions: "Descuentos de la tarifa",
+      total: (n: number) => (n > 0 ? `Sueldo, viajes y fijos (${n === 1 ? "1 viaje" : `${n} viajes`})` : "Sueldo y fijos"),
+      loading: "Cargando el detalle…",
+    },
+    itemsTitle: (period: string) => `Ajuste solo a ${period}`,
+    type: "Tipo",
+    add: "Suma",
+    subtract: "Resta",
+    concept: "Concepto",
+    amount: "Importe",
+    addFirst: "Agregar un concepto",
+    addAnother: "Agregar otro",
+    remove: (n: number) => `Quitar concepto ${n}`,
+    conceptRequired: "Escribe el concepto",
+    conceptMax: "Máximo 255 caracteres",
+    amountRequired: "Pon un importe mayor a $0.00",
+    toPay: (period: string) => `A pagar por ${period}`,
+    notPaid: (period: string) => `No se paga ${period} en este corte`,
+    before: "Antes",
+    totalOf: (name: string) => `El total de ${name}`,
+    totalUp: "sube a",
+    totalDown: "baja a",
+    totalSame: "queda en",
+    operatorOut: (name: string) => `${name} no entra a este corte.`,
+    calculating: "Calculando…",
+    incomplete: "Completa el concepto y el importe para ver el total.",
+    alsoChanges: "También cambia, por el anticipo o los reembolsos:",
+    from: "de",
+    to: "a",
+    advanceIncluded: (amount: string) => `Incluye el descuento de ${amount} de su anticipo.`,
+    advanceDoesNotFit: (amount: string, period: string) =>
+      `Su anticipo de ${amount} no cabe en el pago ${period}. Después de guardar, repártelo para que entre al corte.`,
+    advanceUnavailable: "No pudimos cargar su anticipo. El importe final se ve en el corte.",
+    previewFailed: "No se pudo calcular el ajuste",
+    exceedsTitle: "La resta no cabe",
+    exceedsGross: (period: string) =>
+      `Lo que restas es más de lo que se le paga por ${period}. Baja el importe, o quita el pago de este corte.`,
+    changed: "El corte cambió desde que lo abriste. Actualízalo para seguir.",
+    refreshCut: "Actualizar el corte",
+    retry: "Reintentar",
+    cancel: "Cancelar",
+    save: "Guardar en el corte",
+    clear: "Quitar el ajuste",
+    adjustedBadge: "Ajustado",
+    removed: "Fuera de este corte · sigue en «Por armar»",
+    allRemoved: "Quitaste todos sus pagos de este corte; siguen en «Por armar»",
+    restore: "Volver a incluir",
+    rowCalculating: "Calculando ajuste…",
+    rowFailed: "Ajuste sin calcular",
+    rowFailedHint: "no se envía hasta calcularlo",
+    counts: (adjusted: number, removed: number) =>
+      [
+        adjusted > 0 ? (adjusted === 1 ? "1 pago ajustado" : `${adjusted} pagos ajustados`) : null,
+        removed > 0 ? (removed === 1 ? "1 fuera del corte" : `${removed} fuera del corte`) : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    pending: (counts: string) =>
+      `Sin enviar: ${counts}. Se aplican al enviar el corte; si sales antes, se pierden.`,
+    kept: "Tus ajustes se conservan con los importes nuevos.",
+    dropped: (n: number) =>
+      n === 1
+        ? "Quitamos 1 ajuste: ese pago ya se creó o ya no está en el corte."
+        : `Quitamos ${n} ajustes: esos pagos ya se crearon o ya no están en el corte.`,
+    dialogAdjusted: (n: number) =>
+      n === 1 ? "1 pago lleva un ajuste escrito por ti." : `${n} pagos llevan ajustes escritos por ti.`,
+    dialogRemoved: (n: number) =>
+      n === 1
+        ? "1 pago queda fuera y sigue en «Por armar»."
+        : `${n} pagos quedan fuera y siguen en «Por armar».`,
+    leave: {
+      title: "¿Salir sin enviar los ajustes?",
+      description: (counts: string) =>
+        `${counts}. Solo están en esta página: si sales, se pierden y hay que capturarlos otra vez.`,
+      confirm: "Salir sin enviar",
+      keep: "Seguir en el corte",
+    },
+  },
   primary: {
     reviewAndPay: (n: number) =>
       n === 1 ? "Armar y pagar 1 pago" : `Armar y pagar ${n} pagos`,

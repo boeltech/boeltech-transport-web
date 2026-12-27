@@ -15,6 +15,7 @@ import {
   type PayRunPaymentMethod,
   type PayRunWarningCode,
 } from "./payRun";
+import type { PayRunOperatorAdjustment } from "./payRunAdjustments";
 import {
   decidePayRunAdvance,
   hasLineWarning,
@@ -42,6 +43,8 @@ const BLOCKING_CODES: ReadonlySet<PayRunWarningCode> = new Set<PayRunWarningCode
 export interface PayRunOperatorView extends PayRunOperator {
   readonly advance: PayRunAdvanceDecision;
   readonly pendingReasons: readonly PayRunWarningCode[];
+  /** Semanas ajustadas o sacadas en esta página. */
+  readonly adjustment?: PayRunOperatorAdjustment;
 }
 
 /** Motivos que impiden pagar al operador (líneas que bloquean y su motivo propio). */
@@ -120,8 +123,13 @@ export function isUncalculated(operator: PayRunOperatorView): boolean {
   );
 }
 
+/** Su importe no se conoce: el ajuste se está calculando o falló. */
+export function isAdjustmentUnresolved({ adjustment }: PayRunOperatorView): boolean {
+  return adjustment?.status === "loading" || adjustment?.status === "error";
+}
+
 /** Descuenta una sola vez, en el pago destino. Si no cabe, ese pago cuenta $0.00. */
-function toOperatorView(
+export function toOperatorView(
   operator: PayRunOperator,
   ack: PayRunAcknowledgement | undefined,
   source: PayRunAdvancesSource,
@@ -163,11 +171,17 @@ export function buildPayRunView(
   detail: PayRunDetail,
   acknowledged: ReadonlyMap<string, PayRunAcknowledgement>,
   source: PayRunAdvancesSource,
+  adjustments?: ReadonlyMap<string, PayRunOperatorAdjustment>,
 ): PayRunView {
-  const toView = (operator: PayRunOperator) =>
-    toOperatorView(operator, acknowledged.get(operator.employeeId), source);
-  const isReady = ({ advance, group, pendingReasons }: PayRunOperatorView) =>
-    advance.kind === "loading"
+  const toView = (operator: PayRunOperator): PayRunOperatorView => {
+    const view = toOperatorView(operator, acknowledged.get(operator.employeeId), source);
+    const adjustment = adjustments?.get(operator.employeeId);
+    return adjustment ? { ...view, adjustment } : view;
+  };
+  const isReady = ({ adjustment, advance, group, pendingReasons }: PayRunOperatorView) =>
+    adjustment?.status === "error"
+      ? false
+      : adjustment?.status === "loading" || advance.kind === "loading"
       ? group === "ready"
       : pendingReasons.length === 0 && (advance.kind === "none" || advance.kind === "fits");
 
@@ -222,19 +236,26 @@ export function payRunCutTotals(
 ): PayRunCutTotals {
   const count = (kind: PayRunAdvanceDecision["kind"]) =>
     operators.filter((operator) => operator.advance.kind === kind).length;
-  const deducted = operators.flatMap(({ advance }) =>
-    advance.kind === "fits" ? [advance] : [],
+  const deducted = operators.flatMap((operator) =>
+    operator.advance.kind === "fits" && !isAdjustmentUnresolved(operator)
+      ? [operator.advance]
+      : [],
   );
   return {
     toPay: payRunNetByMethod(
-      operators.filter((operator) => operator.advance.kind !== "unavailable"),
+      operators.filter(
+        (operator) =>
+          operator.advance.kind !== "unavailable" && !isAdjustmentUnresolved(operator),
+      ),
     ),
     deductions: roundCents(deducted.reduce((sum, advance) => sum + advance.amount, 0)),
     deductedOperators: deducted.length,
     zeroPayments: deducted.filter((advance) => advance.leavesZero).length,
     toSplitCount: count("exceeds"),
     unavailableCount: count("unavailable"),
-    calculating: count("loading") > 0,
+    calculating:
+      count("loading") > 0 ||
+      operators.some((operator) => operator.adjustment?.status === "loading"),
   };
 }
 
@@ -295,6 +316,11 @@ export function needsStartDateToWrite(operators: readonly PayRunOperator[]): boo
 /** Tiene periodos más antiguos que el tope del corte (QA-38). */
 export function hasOlderPeriods(operator: PayRunOperator): boolean {
   return operator.warnings.some(({ code }) => code === "too_many_pending_periods");
+}
+
+/** Trae atrasos en este corte, o los traía antes de sacarlos. */
+export function hasArrearsInCut(operator: PayRunOperatorView): boolean {
+  return operator.arrearsPeriods > 0 || operator.adjustment !== undefined;
 }
 
 /** Confirmaciones que se mandan con «Revisar y pagar» / «Enviar a autorizar». */

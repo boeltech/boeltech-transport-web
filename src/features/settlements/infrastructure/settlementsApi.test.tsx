@@ -20,6 +20,7 @@ vi.mock("@shared/api", async (importOriginal) => {
   };
 });
 
+import type { PayRunLineAdjustment } from "../domain/payRunAdjustments";
 import { settlementsApi } from "./settlementsApi";
 
 describe("settlementsApi.listSettlements", () => {
@@ -397,5 +398,71 @@ describe("settlementsApi · QA-43 pagado fuera de Tlamx", () => {
       "/settlements/external-period-declarations/d1/void",
       {},
     );
+  });
+});
+
+describe("settlementsApi pay-run · ajustes por semana", () => {
+  const period = { employeeId: "emp-1", periodStart: "2026-11-16", periodEnd: "2026-11-22" };
+  const adjustments: PayRunLineAdjustment[] = [
+    {
+      ...period,
+      customItems: [
+        { itemType: "bonus", description: " Estadía ", amount: 450 },
+        { itemType: "adjustment", description: "Daño", amount: 100.5, isDeduction: true },
+      ],
+    },
+    { ...period, periodStart: "2026-11-23", periodEnd: "2026-11-29", exclude: true },
+  ];
+  const wire = [
+    {
+      employee_id: "emp-1",
+      period_start: "2026-11-16",
+      period_end: "2026-11-22",
+      custom_items: [
+        { item_type: "bonus", description: "Estadía", amount: 450 },
+        { item_type: "adjustment", description: "Daño", amount: 100.5, is_deduction: true },
+      ],
+    },
+    {
+      employee_id: "emp-1",
+      period_start: "2026-11-23",
+      period_end: "2026-11-29",
+      exclude: true,
+    },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    postMock.mockResolvedValue({
+      data: { created: [], existing: [], omitted: [], idempotent_replay: false },
+    });
+  });
+
+  it.each([
+    ["create", settlementsApi.createFromPayRun],
+    ["review-and-pay", settlementsApi.reviewAndPayPayRun],
+  ] as const)("envía line_adjustments a %s, y lo omite si no hay", async (_mode, write) => {
+    const payload = { payDate: "2026-12-07", employeeIds: ["emp-1"] };
+    await write("weekly", { ...payload, lineAdjustments: adjustments }, "idem-1");
+    await write("weekly", payload, "idem-2");
+    expect(postMock.mock.calls[0]![1].line_adjustments).toEqual(wire);
+    expect(postMock.mock.calls[1]![1]).not.toHaveProperty("line_adjustments");
+  });
+
+  it("pide la vista previa del operador con sus ajustes", async () => {
+    postMock.mockResolvedValue({
+      data: { employee_id: "emp-1", employee_full_name: "Rogelio", group: "ready", lines: [] },
+    });
+    const preview = await settlementsApi.previewPayRunOperator(
+      "weekly",
+      "emp-1",
+      "2026-12-07",
+      adjustments,
+    );
+    expect(postMock).toHaveBeenCalledWith(
+      "/settlements/pay-runs/weekly/operators/emp-1/preview",
+      { pay_date: "2026-12-07", line_adjustments: wire },
+    );
+    expect(preview.employeeId).toBe("emp-1");
   });
 });

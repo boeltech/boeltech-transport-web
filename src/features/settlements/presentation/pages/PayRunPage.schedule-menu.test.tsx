@@ -285,6 +285,7 @@ describe("PayRunPage · Configurar días de pago (sheet-from-menu-focus)", () =>
     renderWithProviders(<PayRunPage />, {
       route: "/finance/operator-payments/runs/weekly?pay_date=2026-12-11",
       path: PAY_RUN_ROUTE_PATTERN,
+      dataRouter: true,
     });
 
     await user.click(await screen.findByRole("button", { name: copy.header.moreSr }));
@@ -334,6 +335,7 @@ describe("PayRunPage · F3 Armar corte", () => {
     renderWithProviders(<PayRunPage />, {
       route: "/finance/operator-payments/runs/weekly?pay_date=2026-12-11",
       path: PAY_RUN_ROUTE_PATTERN,
+      dataRouter: true,
     });
 
     expect(
@@ -405,6 +407,7 @@ describe("PayRunPage · F3 Armar corte", () => {
     renderWithProviders(<PayRunPage />, {
       route: "/finance/operator-payments/runs/weekly?pay_date=2026-12-11",
       path: PAY_RUN_ROUTE_PATTERN,
+      dataRouter: true,
     });
 
     await user.click(
@@ -458,6 +461,7 @@ describe("PayRunPage · F3 Armar corte", () => {
     renderWithProviders(<PayRunPage />, {
       route: "/finance/operator-payments/runs/weekly?pay_date=2026-12-11",
       path: PAY_RUN_ROUTE_PATTERN,
+      dataRouter: true,
     });
 
     expect(
@@ -510,6 +514,7 @@ describe("PayRunPage · F3 Armar corte", () => {
     renderWithProviders(<PayRunPage />, {
       route: "/finance/operator-payments/runs/weekly?pay_date=2026-12-11",
       path: PAY_RUN_ROUTE_PATTERN,
+      dataRouter: true,
     });
 
     await user.click(

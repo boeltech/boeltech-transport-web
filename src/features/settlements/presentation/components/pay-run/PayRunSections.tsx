@@ -5,12 +5,26 @@ import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { cn } from "@shared/lib/utils/cn";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
-import type { PayRunDetail, PayRunOperator, PayRunPeriod } from "../../../domain/payRun";
+import type {
+  PayRunDetail,
+  PayRunLine,
+  PayRunOperator,
+  PayRunPeriod,
+} from "../../../domain/payRun";
+import {
+  adjustmentOfLine,
+  canAdjustOperator,
+  countAdjustments,
+  isAdjustableLine,
+  operatorWeeks,
+} from "../../../domain/payRunAdjustments";
 import { pickAdvanceTargetLine } from "../../../domain/payRunAdvances";
 import {
   ackCodesToConfirm,
   blockingReasons,
+  hasArrearsInCut,
   hasOlderPeriods,
+  isAdjustmentUnresolved,
   isUncalculated,
   payRunCutTotals,
   pendingAckCodes,
@@ -663,6 +677,8 @@ export function PayRunCutTable({
   onRetryAdvances,
   canSplitAdvance,
   onAssignTariff,
+  onAdjustLine,
+  onRestore,
 }: {
   attention: readonly PayRunOperatorView[];
   ready: readonly PayRunOperatorView[];
@@ -677,6 +693,10 @@ export function PayRunCutTable({
   onRetryAdvances: () => void;
   canSplitAdvance: boolean;
   onAssignTariff: (operator: PayRunOperatorView) => void;
+  /** «Ajustar» una semana; sin permiso de crear pagos no se ofrece. */
+  onAdjustLine?: (operator: PayRunOperatorView, line: PayRunLine) => void;
+  /** Devuelve al corte las semanas que se sacaron. */
+  onRestore?: (operator: PayRunOperatorView) => void;
 }) {
   const [expandedEmployees, setExpandedEmployees] = useState<Set<string>>(
     () => new Set(),
@@ -688,7 +708,7 @@ export function PayRunCutTable({
     filter === "all"
       ? ready
       : filter === "arrears"
-        ? ready.filter((operator) => operator.arrearsPeriods > 0)
+        ? ready.filter(hasArrearsInCut)
         : [];
   const visibleExcluded =
     filter === "all" || filter === "excluded" ? excluded : [];
@@ -768,6 +788,7 @@ export function PayRunCutTable({
                     expanded={expandedEmployees.has(operator.employeeId)}
                     onToggle={() => toggleExpanded(operator.employeeId)}
                     onOpen={onOpen}
+                    onAdjustLine={onAdjustLine}
                   />
                 ))}
                 {remaining > 0 || showAllReady ? (
@@ -801,6 +822,8 @@ export function PayRunCutTable({
                     operator={operator}
                     outOfCycleHref={outOfCycleHref}
                     onAssignTariff={onAssignTariff}
+                    onOpen={onOpen}
+                    onRestore={onRestore}
                   />
                 ))}
               </>
@@ -845,6 +868,15 @@ function OperatorCell({ operator }: { operator: PayRunOperatorView }) {
 
 /** «A pagar» de la fila: sin monto mientras no se sabe cuánto se descuenta. */
 function CutAmount({ operator }: { operator: PayRunOperatorView }) {
+  if (isAdjustmentUnresolved(operator)) {
+    return (
+      <span className="text-sm text-muted-foreground">
+        {operator.adjustment?.status === "loading"
+          ? copy.advance.calculating
+          : copy.uncalculated}
+      </span>
+    );
+  }
   if (operator.advance.kind === "loading" || operator.advance.kind === "unavailable") {
     return (
       <span className="text-sm text-muted-foreground">
@@ -864,6 +896,15 @@ function CutAmount({ operator }: { operator: PayRunOperatorView }) {
 }
 
 function AttentionOutcome({ operator }: { operator: PayRunOperatorView }) {
+  if (operator.adjustment?.status === "error") {
+    return (
+      <OutcomeNotice
+        variant="warning"
+        label={copy.adjust.rowFailed}
+        detail={copy.adjust.rowFailedHint}
+      />
+    );
+  }
   if (operator.pendingReasons.length === 0) {
     if (operator.advance.kind === "loading") {
       return (
@@ -943,6 +984,10 @@ function attentionAction({
   const { advance, pendingReasons } = operator;
   const review = { label: copy.table.review, onClick: () => onOpen(operator) };
 
+  if (operator.adjustment?.status === "error") {
+    return { label: copy.adjust.retry, onClick: onRetryAdvances };
+  }
+
   if (pendingReasons.includes("no_payable_template")) {
     return {
       label: copy.table.assignTariff,
@@ -990,7 +1035,18 @@ function AttentionRow(props: AttentionRowProps) {
       data-testid="pay-run-attention-row"
     >
       <td className="px-4 py-2">
-        <OperatorCell operator={operator} />
+        {/* Con atrasos, sus semanas se ajustan o se sacan desde el panel. */}
+        {canAdjustOperator(operator) ? (
+          <button
+            type="button"
+            className="min-w-0 text-left hover:underline"
+            onClick={() => props.onOpen(operator)}
+          >
+            <OperatorCell operator={operator} />
+          </button>
+        ) : (
+          <OperatorCell operator={operator} />
+        )}
       </td>
       <td className="px-4 py-2">
         <AttentionOutcome operator={operator} />
@@ -1031,9 +1087,18 @@ function ReadyOutcome({
       ? copy.advance.leavesZero(advancePeriodLabel(advance))
       : null;
   const olderPeriods = hasOlderPeriods(operator) ? copy.olderPeriods : null;
+  const counts = countAdjustments(operator.adjustment?.lines ?? []);
+  const adjusted = operator.adjustment
+    ? copy.adjust.counts(counts.adjusted, counts.removed)
+    : null;
   const joined = (...parts: Array<string | null>) =>
     parts.filter(Boolean).join(" · ") || undefined;
 
+  if (operator.adjustment?.status === "loading") {
+    return (
+      <span className="block text-xs text-muted-foreground">{copy.adjust.rowCalculating}</span>
+    );
+  }
   if (operator.arrearsPeriods > 0) {
     const payments = copy.table.paymentPerPeriod(operator.lines.length, periodName);
     const detail =
@@ -1046,7 +1111,7 @@ function ReadyOutcome({
       <OutcomeNotice
         variant="warning"
         label={formatArrears(salaryPeriod, operator.arrearsPeriods)}
-        detail={joined(detail, leavesZero, olderPeriods)}
+        detail={joined(detail, adjusted, leavesZero, olderPeriods)}
       />
     );
   }
@@ -1055,7 +1120,7 @@ function ReadyOutcome({
       <OutcomeNotice
         variant="neutral"
         label={copy.advanceDeducted(formatMxCurrency(advance.amount))}
-        detail={joined(leavesZero, olderPeriods)}
+        detail={joined(adjusted, leavesZero, olderPeriods)}
       />
     );
   }
@@ -1064,12 +1129,12 @@ function ReadyOutcome({
       ? copy.advance.calculatingNotice
       : operator.paymentMethod === "cash"
         ? copy.table.noClabe
-        : olderPeriods
+        : adjusted || olderPeriods
           ? null
           : copy.table.noWarnings;
   return (
     <span className="block text-xs text-muted-foreground first-letter:uppercase">
-      {joined(status, olderPeriods)}
+      {joined(status, adjusted, olderPeriods)}
     </span>
   );
 }
@@ -1080,14 +1145,36 @@ function CutReadyRows({
   expanded,
   onToggle,
   onOpen,
+  onAdjustLine,
 }: {
   operator: PayRunOperatorView;
   salaryPeriod: PayRunPeriod;
   expanded: boolean;
   onToggle: () => void;
   onOpen: (operator: PayRunOperatorView) => void;
+  onAdjustLine?: (operator: PayRunOperatorView, line: PayRunLine) => void;
 }) {
-  const multi = operator.lines.length > 1;
+  const weeks = operatorWeeks(operator);
+  const multi = weeks.length > 1;
+  const canAdjust = onAdjustLine !== undefined && canAdjustOperator(operator);
+  const adjustAction = (line: PayRunLine) =>
+    canAdjust && isAdjustableLine(line) ? (
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="h-auto px-3 py-0"
+        aria-label={copy.adjust.actionSr(
+          formatPeriodShort(line.periodStart, line.periodEnd),
+          operator.employeeFullName,
+        )}
+        onClick={() => onAdjustLine(operator, line)}
+      >
+        {copy.adjust.action}
+      </Button>
+    ) : (
+      "—"
+    );
   const periodName =
     salaryPeriod === "weekly"
       ? "semana"
@@ -1138,32 +1225,51 @@ function CutReadyRows({
         <td className="px-4 py-2 text-right">
           <CutAmount operator={operator} />
         </td>
-        <td className="px-4 py-2 text-right text-muted-foreground">—</td>
+        <td className="px-4 py-2 text-right text-muted-foreground">
+          {multi || !weeks[0] ? "—" : adjustAction(weeks[0])}
+        </td>
       </tr>
       {multi && expanded
-        ? operator.lines.map((line) => (
-            <tr
-              key={`${operator.employeeId}-${line.periodStart}-${line.periodEnd}`}
-              className="h-9 border-t border-border/70 bg-muted/30 text-xs text-muted-foreground"
-              data-testid="pay-run-period-row"
-            >
-              <td className="px-4 py-2 pl-12">
-                {formatPeriodShort(line.periodStart, line.periodEnd)}
-              </td>
-              <td className="px-4 py-2">
-                {`${copy.panel.trips(line.tripIds.length)} · ${line.isArrears ? "atrasado" : "actual"}`}
-              </td>
-              <td className="px-4 py-2 text-right font-mono tabular-nums">
-                {operator.advance.kind === "loading" &&
-                line === pickAdvanceTargetLine(operator.lines)
-                  ? copy.advance.calculating
-                  : line.estimatedNet === null
-                    ? copy.uncalculated
-                    : formatMxCurrency(line.estimatedNet)}
-              </td>
-              <td className="px-4 py-2 text-right">—</td>
-            </tr>
-          ))
+        ? weeks.map((line) => {
+            const adjustment = adjustmentOfLine(operator, line);
+            return (
+              <tr
+                key={`${operator.employeeId}-${line.periodStart}-${line.periodEnd}`}
+                className="h-9 border-t border-border/70 bg-muted/30 text-xs text-muted-foreground"
+                data-testid="pay-run-period-row"
+              >
+                <td className="whitespace-nowrap px-4 py-2 pl-12">
+                  {formatPeriodShort(line.periodStart, line.periodEnd)}
+                </td>
+                <td className="px-4 py-2">
+                  {adjustment?.exclude ? (
+                    copy.adjust.removed
+                  ) : (
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      {`${copy.panel.trips(line.tripIds.length)} · ${line.isArrears ? "atrasado" : "actual"}`}
+                      {adjustment ? (
+                        <Badge variant="info" tone="soft">
+                          {copy.adjust.adjustedBadge}
+                        </Badge>
+                      ) : null}
+                    </span>
+                  )}
+                </td>
+                <td className="px-4 py-2 text-right font-mono tabular-nums">
+                  {adjustment?.exclude
+                    ? "—"
+                    : operator.adjustment?.status === "loading" ||
+                        (operator.advance.kind === "loading" &&
+                          line === pickAdvanceTargetLine(operator.lines))
+                      ? copy.advance.calculating
+                      : line.estimatedNet === null
+                        ? copy.uncalculated
+                        : formatMxCurrency(line.estimatedNet)}
+                </td>
+                <td className="px-4 py-2 text-right">{adjustAction(line)}</td>
+              </tr>
+            );
+          })
         : null}
     </>
   );
@@ -1173,11 +1279,41 @@ function ExcludedRow({
   operator,
   outOfCycleHref,
   onAssignTariff,
+  onOpen,
+  onRestore,
 }: {
   operator: PayRunOperatorView;
   outOfCycleHref: string;
   onAssignTariff: (operator: PayRunOperatorView) => void;
+  onOpen: (operator: PayRunOperatorView) => void;
+  onRestore?: (operator: PayRunOperatorView) => void;
 }) {
+  if (operator.adjustment?.status === "removed") {
+    return (
+      <tr className="h-12 border-t border-border" data-testid="pay-run-excluded-row">
+        <td className="px-4 py-2">
+          <button
+            type="button"
+            className="min-w-0 text-left hover:underline"
+            onClick={() => onOpen(operator)}
+          >
+            <OperatorCell operator={operator} />
+          </button>
+        </td>
+        <td className="px-4 py-2 text-xs text-muted-foreground">{copy.adjust.allRemoved}</td>
+        <td className="px-4 py-2 text-right text-muted-foreground">—</td>
+        <td className="px-4 py-2 text-right">
+          {onRestore ? (
+            <Button type="button" variant="ghost" size="sm" onClick={() => onRestore(operator)}>
+              {copy.adjust.restore}
+            </Button>
+          ) : (
+            "—"
+          )}
+        </td>
+      </tr>
+    );
+  }
   const noTariff = operator.pendingReasons.includes("no_payable_template");
   return (
     <tr className="h-12 border-t border-border" data-testid="pay-run-excluded-row">

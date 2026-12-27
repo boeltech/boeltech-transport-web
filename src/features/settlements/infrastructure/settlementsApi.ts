@@ -37,11 +37,13 @@ import type {
   PayRunDetail,
   PayRunExportFormat,
   PayRunHistoryRow,
+  PayRunOperator,
   PayRunPeriod,
   PayRunSummary,
   PayRunWritePayload,
   PayRunWriteResult,
 } from "../domain/payRun";
+import type { PayRunLineAdjustment } from "../domain/payRunAdjustments";
 import type {
   ExternalTripCandidate,
   ExternalTripPayment,
@@ -60,10 +62,12 @@ import {
 import {
   mapPayRunDetail,
   mapPayRunHistoryRow,
+  mapPayRunOperator,
   type ApiPayRunHistoryRowRaw,
   mapPayRunSummary,
   mapPayRunWriteResult,
   type ApiPayRunDetailRaw,
+  type ApiPayRunOperatorRaw,
   type ApiPayRunSummaryRaw,
   type ApiPayRunWriteRaw,
 } from "./payRunMappers";
@@ -156,6 +160,27 @@ function toManualItemBody(item: ManualSettlementItemInput) {
     amount: item.amount,
     ...(item.itemType === "adjustment" ? { is_deduction: item.isDeduction === true } : {}),
     ...(item.tripId ? { trip_id: item.tripId } : {}),
+  };
+}
+
+/** Una semana sacada va sin conceptos; `is_deduction` solo en las restas. */
+function toLineAdjustmentBody(line: PayRunLineAdjustment) {
+  return {
+    employee_id: line.employeeId,
+    period_start: line.periodStart,
+    period_end: line.periodEnd,
+    ...(line.exclude
+      ? { exclude: true }
+      : {
+          custom_items: (line.customItems ?? []).map((item) => ({
+            item_type: item.itemType,
+            description: item.description.trim(),
+            amount: item.amount,
+            ...(item.itemType === "adjustment"
+              ? { is_deduction: item.isDeduction === true }
+              : {}),
+          })),
+        }),
   };
 }
 
@@ -859,6 +884,23 @@ export const settlementsApi = {
     return mapPayRunDetail(response.data);
   },
 
+  /** Un operador con sus ajustes ya calculados. No escribe. */
+  previewPayRunOperator: async (
+    salaryPeriod: PayRunPeriod,
+    employeeId: string,
+    payDate: string,
+    lineAdjustments: readonly PayRunLineAdjustment[],
+  ): Promise<PayRunOperator> => {
+    const response = await apiClient.post<ApiSingleResponse<ApiPayRunOperatorRaw>>(
+      `${BASE_ENDPOINT}/pay-runs/${salaryPeriod}/operators/${employeeId}/preview`,
+      {
+        pay_date: payDate,
+        line_adjustments: lineAdjustments.map(toLineAdjustmentBody),
+      },
+    );
+    return mapPayRunOperator(response.data);
+  },
+
   /** Crea las liquidaciones de la corrida (Idempotency-Key UUID obligatorio). */
   createFromPayRun: async (
     salaryPeriod: PayRunPeriod,
@@ -882,6 +924,9 @@ export const settlementsApi = {
                 amount_to_deduct: advance.amountToDeduct,
               })),
             }
+          : {}),
+        ...(payload.lineAdjustments !== undefined
+          ? { line_adjustments: payload.lineAdjustments.map(toLineAdjustmentBody) }
           : {}),
         ...(payload.reviewedPayments !== undefined
           ? {
@@ -920,6 +965,9 @@ export const settlementsApi = {
                 amount_to_deduct: advance.amountToDeduct,
               })),
             }
+          : {}),
+        ...(payload.lineAdjustments !== undefined
+          ? { line_adjustments: payload.lineAdjustments.map(toLineAdjustmentBody) }
           : {}),
         ...(payload.reviewedPayments !== undefined
           ? {

@@ -4,7 +4,9 @@ import { render, type RenderOptions } from "@testing-library/react";
 import {
   MemoryRouter,
   Route,
+  RouterProvider,
   Routes,
+  createMemoryRouter,
   type MemoryRouterProps,
 } from "react-router-dom";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
@@ -22,6 +24,32 @@ export interface TestProvidersOptions {
   initialEntries?: MemoryRouterProps["initialEntries"];
   /** Patrón de ruta (`/trips/:id`) para que `useParams` resuelva sobre `route`. */
   path?: string;
+  /**
+   * Data router, para páginas con `useUnsavedChangesGuard`. El contenido queda fijo al
+   * montar: `rerender` no lo cambia. Cualquier otra ruta muestra «Otra página».
+   */
+  dataRouter?: boolean;
+}
+
+function DataRouter({
+  initialEntries,
+  path,
+  children,
+}: {
+  initialEntries: NonNullable<MemoryRouterProps["initialEntries"]>;
+  path: string;
+  children: ReactNode;
+}) {
+  const [router] = useState(() =>
+    createMemoryRouter(
+      [
+        { path, element: children },
+        ...(path === "*" ? [] : [{ path: "*", element: <p>Otra página</p> }]),
+      ],
+      { initialEntries },
+    ),
+  );
+  return <RouterProvider router={router} />;
 }
 
 export function TestProviders({
@@ -32,13 +60,18 @@ export function TestProviders({
   route,
   initialEntries,
   path,
+  dataRouter = false,
 }: TestProvidersOptions & { children: ReactNode }) {
   const [client] = useState(() => queryClient ?? createTestQueryClient());
 
   let content = children;
   if (withRouter) {
     const entries = initialEntries ?? [route ?? "/"];
-    content = (
+    content = dataRouter ? (
+      <DataRouter initialEntries={entries} path={path ?? "*"}>
+        {children}
+      </DataRouter>
+    ) : (
       <MemoryRouter initialEntries={entries}>
         {path ? (
           <Routes>
@@ -85,6 +118,7 @@ export function renderWithProviders(
     route,
     initialEntries,
     path,
+    dataRouter,
     ...renderOptions
   }: RenderWithProvidersOptions = {},
 ) {
@@ -95,6 +129,7 @@ export function renderWithProviders(
     route,
     initialEntries,
     path,
+    dataRouter,
   });
   return { ...render(ui, { wrapper: Wrapper, ...renderOptions }), queryClient };
 }

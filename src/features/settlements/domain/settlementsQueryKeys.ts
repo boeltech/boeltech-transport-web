@@ -53,4 +53,8 @@ export const settlementsQueryKeys = {
   payRuns: () => [...settlementsQueryKeys.all, "pay-runs"] as const,
   payRun: (salaryPeriod: string, payDate?: string) =>
     [...settlementsQueryKeys.payRuns(), salaryPeriod, payDate ?? "current"] as const,
+  /** Fuera de `payRuns()`: recalcular un operador no es recargar el corte. */
+  payRunPreviews: () => [...settlementsQueryKeys.all, "pay-run-preview"] as const,
+  payRunPreview: (params: unknown) =>
+    [...settlementsQueryKeys.payRunPreviews(), params] as const,
 };

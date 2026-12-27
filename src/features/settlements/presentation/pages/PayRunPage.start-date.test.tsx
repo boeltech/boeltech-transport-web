@@ -159,6 +159,7 @@ function renderPage(search = "", options: Parameters<typeof renderWithProviders>
   renderWithProviders(<PayRunPage />, {
     route: `/finance/operator-payments/runs/biweekly${search}`,
     path: PAY_RUN_ROUTE_PATTERN,
+    dataRouter: true,
     ...options,
   });
   return userEvent.setup();

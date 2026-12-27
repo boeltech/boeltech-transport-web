@@ -81,6 +81,16 @@ const PERIOD_NOUN: Record<PayRunPeriod, { one: string; many: string }> = {
   monthly: { one: "mes", many: "meses" },
 };
 
+/** `la semana` · `esta semana` · `el mes`: para frases sobre un solo periodo. */
+export const PERIOD_WORDS: Record<
+  PayRunPeriod,
+  { readonly the: string; readonly this: string; readonly thisOne: string; readonly many: string }
+> = {
+  weekly: { the: "la semana", this: "esta semana", thisOne: "la", many: "semanas" },
+  biweekly: { the: "la quincena", this: "esta quincena", thisOne: "la", many: "quincenas" },
+  monthly: { the: "el mes", this: "este mes", thisOne: "lo", many: "meses" },
+};
+
 export function payRunTitle(
   salaryPeriod: PayRunPeriod,
   period?: { periodStart: string; periodEnd: string },
