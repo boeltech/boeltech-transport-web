@@ -34,6 +34,8 @@ import type {
 } from "../../domain";
 import { tokenStorage } from "../storage/tokenStorage";
 
+const LOGOUT_TIMEOUT_MS = 8000;
+
 const mapUserApiToJson = (user: UserApi): UserJSON => ({
   id: user.id,
   email: user.email,
@@ -335,8 +337,16 @@ export const authApi = {
     };
   },
 
+  /**
+   * Al vencer el plazo la petición se corta: su respuesta ya no puede borrar
+   * las cookies de quien entre después.
+   */
   logout: async (refreshToken?: string): Promise<void> => {
-    await apiClient.post("/auth/logout", { refreshToken });
+    await apiClient.post(
+      "/auth/logout",
+      { refreshToken },
+      { timeout: LOGOUT_TIMEOUT_MS },
+    );
   },
 
   getProfile: async (): Promise<UserJSON> => {

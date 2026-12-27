@@ -49,6 +49,13 @@ import { resolveInitialCompany } from "../rememberedCompany";
 import { useAuthFunnelError } from "../useAuthFunnelError";
 import { loginCopy as copy } from "./loginCopy";
 import { loginErrorMessage } from "./loginErrorMessage";
+import { OpenSessionNotice } from "./OpenSessionNotice";
+import {
+  companyFromLink,
+  findOpenSession,
+  storedSessionCompany,
+  type OpenSession,
+} from "./openSession";
 
 /**
  * LoginPage — auth multi-tenant fuera de AuthProvider.
@@ -87,13 +94,20 @@ const LoginPage = () => {
     subdomainFromQuery,
     tokenStorage.getSubdomain(),
   );
+  const linkCompany = companyFromLink(subdomainFromQuery);
+  const [openSession, setOpenSession] = useState<OpenSession | null>(() =>
+    linkCompany ? findOpenSession(linkCompany) : null,
+  );
+  const focusOnReturn = useRef(false);
   const [changingCompany, setChangingCompany] = useState(false);
   const rememberedCompany = changingCompany ? null : initialCompany.remembered;
 
   const {
     register,
     handleSubmit,
+    getValues,
     reset,
+    setFocus,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormData, unknown, LoginFormData>({
@@ -108,9 +122,18 @@ const LoginPage = () => {
   // Ola 9: bounce si ya hay sesión ERP (paridad platform login; sin loop con PrivateRoute).
   useEffect(() => {
     if (!tokenStorage.hasSession()) return;
+    if (linkCompany) {
+      // Sin datos de la empresa abierta no hay qué preguntar: se inicia sesión.
+      if (!storedSessionCompany()) return;
+      const other = findOpenSession(linkCompany);
+      if (other) {
+        setOpenSession(other);
+        return;
+      }
+    }
     const role = tokenStorage.getUser()?.role;
     navigate(resolvePostLoginHref(from, role), { replace: true });
-  }, [navigate, from]);
+  }, [navigate, from, linkCompany]);
 
   useEffect(() => {
     reset({
@@ -126,6 +149,35 @@ const LoginPage = () => {
     if (!mfaChallengeToken) return;
     mfaCodeInputRef.current?.focus();
   }, [mfaChallengeToken]);
+
+  useEffect(() => {
+    if (openSession || !focusOnReturn.current) return;
+    focusOnReturn.current = false;
+    setFocus(getValues("email") ? "password" : "email");
+  }, [openSession, getValues, setFocus]);
+
+  /** Vuelve a mirar la sesión guardada: pudo cambiar en otra pestaña. */
+  const continueToCompany = (company: string) => {
+    const other = findOpenSession(company);
+    if (other) {
+      setOpenSession(other);
+      return;
+    }
+    if (tokenStorage.hasSession() && storedSessionCompany()) {
+      navigate("/dashboard", { replace: true });
+      return;
+    }
+    const email = getValues("email");
+    reset({ email, password: "", subdomain: company });
+    setChangingCompany(false);
+    focusOnReturn.current = true;
+    setOpenSession(null);
+    // La empresa va en la dirección: se muestra como dato y aguanta recargar.
+    navigate(`/login?subdomain=${encodeURIComponent(company)}`, {
+      replace: true,
+      state: { inviteEmail: email },
+    });
+  };
 
   const fieldSummaryMessages = [
     errors.subdomain?.message,
@@ -164,6 +216,15 @@ const LoginPage = () => {
   const onSubmit = async (data: LoginFormData) => {
     setError(null);
     setShowFieldSummary(false);
+
+    // Otra pestaña pudo abrir sesión con esta página a la vista.
+    const other = findOpenSession(data.subdomain);
+    if (other) {
+      setValue("password", "");
+      captcha.resetToken();
+      setOpenSession(other);
+      return;
+    }
 
     const verification = await captcha.requestToken();
     if (verification.problem) {
@@ -229,6 +290,17 @@ const LoginPage = () => {
       setIsVerifyingCode(false);
     }
   };
+
+  if (openSession) {
+    return (
+      <OpenSessionNotice
+        key={openSession.identity}
+        session={openSession}
+        onStay={() => navigate("/dashboard", { replace: true })}
+        onContinue={() => continueToCompany(openSession.target)}
+      />
+    );
+  }
 
   return (
     <div className="w-full">

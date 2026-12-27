@@ -36,12 +36,12 @@ import {
   authFunnelFieldError,
   authFunnelLink,
 } from "../authFunnelStyles";
-import { resolveInitialCompany } from "../rememberedCompany";
+import {
+  companyFitsOnOneLine,
+  resolveInitialCompany,
+} from "../rememberedCompany";
 import { useAuthFunnelError } from "../useAuthFunnelError";
 import { forgotPasswordCopy as copy } from "./forgotPasswordCopy";
-
-/** Hasta aquí el identificador cabe entero en 320 px; más largo, se parte. */
-const COMPANY_ON_ONE_LINE_MAX = 22;
 
 type ForgotPasswordRequest = { email: string; subdomain: string };
 
@@ -123,7 +123,7 @@ const ForgotPasswordPage = () => {
             {copy.success.bodyBeforeCompany(sentRequest.email)}
             <span
               className={cn(
-                sentRequest.subdomain.length <= COMPANY_ON_ONE_LINE_MAX &&
+                companyFitsOnOneLine(sentRequest.subdomain) &&
                   "whitespace-nowrap",
               )}
             >

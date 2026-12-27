@@ -3,7 +3,7 @@
  * Homologa chrome entre Operate token (forgot, reset, verify, invite, activate).
  * F1: el título de la vista de estado es h1 (un heading principal por vista).
  */
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@shared/lib/utils/cn";
 
@@ -42,6 +42,8 @@ type AuthFunnelStatusBlockProps = {
   /** `error` trae el suyo. */
   icon?: ReactNode;
   title?: string;
+  /** Para llevar el foco al título, sin anillo. */
+  titleRef?: Ref<HTMLHeadingElement>;
   description?: ReactNode;
   children?: ReactNode;
   className?: string;
@@ -52,6 +54,7 @@ export function AuthFunnelStatusBlock({
   variant,
   icon,
   title,
+  titleRef,
   description,
   children,
   className,
@@ -82,7 +85,11 @@ export function AuthFunnelStatusBlock({
         <div className={cn(ICON_BOX, ICON_WRAP[variant])}>{shownIcon}</div>
       ) : null}
       {title ? (
-        <h1 className="mb-1.5 text-[28px] leading-[34px] font-bold tracking-[-0.02em] text-balance">
+        <h1
+          ref={titleRef}
+          tabIndex={titleRef ? -1 : undefined}
+          className="mb-1.5 text-[28px] leading-[34px] font-bold tracking-[-0.02em] text-balance outline-none"
+        >
           {title}
         </h1>
       ) : null}

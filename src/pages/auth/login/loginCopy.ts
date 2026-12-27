@@ -32,6 +32,20 @@ export const loginCopy = {
   sessionExpired:
     "Tu sesión expiró o dejó de ser válida. Vuelve a iniciar sesión para continuar.",
   offline: "Error de conexión. Verifica tu internet.",
+  /** Lámina «Ya tienes una sesión abierta». */
+  openSession: {
+    title: "Ya tienes una sesión abierta",
+    bodyBeforeCurrent: "Estás en ",
+    /** Si el nombre ya termina en punto («C.V.») no se agrega otro. */
+    bodyBetween: (currentName: string) =>
+      `${currentName.trimEnd().endsWith(".") ? "" : "."} Para entrar a `,
+    bodyAfterTarget: ", cierra esa sesión.",
+    unsavedChanges:
+      "Si tienes cambios sin guardar en otra pestaña, guárdalos antes.",
+    closeAndContinue: "Cerrar sesión y continuar",
+    closing: "Cerrando sesión…",
+    stay: (currentName: string) => `Seguir en ${currentName}`,
+  },
   mfa: {
     title: "Verificación en dos pasos",
     description:

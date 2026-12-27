@@ -3,6 +3,7 @@
  */
 
 import { type IAuthRepository, type ITokenStorage } from "../../domain";
+import { getStoredSessionIdentity } from "../../infrastructure/sessionIdentity";
 import { usesAuthCookies } from "../../infrastructure/sessionMode";
 
 export class LogoutUseCase {
@@ -15,6 +16,7 @@ export class LogoutUseCase {
   }
 
   async execute(): Promise<void> {
+    const closing = getStoredSessionIdentity();
     try {
       const refreshToken = this.tokenStorage.getRefreshToken();
       if (refreshToken || usesAuthCookies()) {
@@ -24,8 +26,11 @@ export class LogoutUseCase {
     } catch (error) {
       console.error("[LogoutUseCase] Backend logout failed:", error);
     } finally {
-      this.tokenStorage.clear();
-      console.log("[LogoutUseCase] Local storage cleared");
+      // Si en la espera entró otra persona en otra pestaña, esa sesión no se toca.
+      if (getStoredSessionIdentity() === closing) {
+        this.tokenStorage.clear();
+        console.log("[LogoutUseCase] Local storage cleared");
+      }
     }
   }
 }

@@ -5,6 +5,7 @@ import { LogoutUseCase } from "./LogoutUseCase";
 
 vi.mock("../../infrastructure/sessionMode", () => ({
   usesAuthCookies: () => false,
+  persistsAuthTokens: () => true,
 }));
 
 describe("LogoutUseCase session isolation", () => {
@@ -47,6 +48,23 @@ describe("LogoutUseCase session isolation", () => {
     expect(platformTokenStorage.getToken()).toBe("platform-at");
     expect(platformTokenStorage.getRefreshToken()).toBe("platform-rt");
     expect(platformTokenStorage.hasSession()).toBe(true);
+  });
+
+  it("does not clear the session another tab opened while waiting", async () => {
+    const signIn = (tenant: string) =>
+      localStorage.setItem(
+        "erp_user",
+        JSON.stringify({ id: "u1", tenant: { id: tenant } }),
+      );
+    signIn("a");
+    vi.mocked(authRepository.logout).mockImplementation(async () => {
+      signIn("b");
+      throw new Error("timeout");
+    });
+
+    await logoutUseCase.execute();
+
+    expect(tokenStorage.clear).not.toHaveBeenCalled();
   });
 
   it("still clears tenant storage when backend logout fails", async () => {
