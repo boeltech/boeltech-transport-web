@@ -19,7 +19,9 @@ import {
   DriverPay,
   ExampleNote,
   ExpenseBand,
+  ExpenseRow,
   ExpensesSheet,
+  FoodLabel,
   FreightLine,
   InvoiceSheet,
   Ledger,
@@ -88,8 +90,9 @@ export function LandingHero() {
             <Ledger />
           </div>
           <FreightLabel className="landing-flete" />
-          <ExpenseBand />
+          <ExpenseBand amounts />
           <FreightLine />
+          <FoodLabel />
         </div>
 
         <div className="landing-teal">
@@ -129,6 +132,7 @@ export function LandingHero() {
           </div>
           <div className="landing-ans">
             <FreightLabel className="landing-ans-flete" />
+            <ExpenseRow />
             <p className="landing-lab">
               <span className="landing-l-u">{hero.leftover}</span>
               <span className="landing-l-f landing-viva" aria-hidden>

@@ -306,16 +306,61 @@ export function Ledger() {
   );
 }
 
-/** Los gastos sobre la línea del flete, a escala. Comida no alcanza a llevar nombre. */
-export function ExpenseBand({ count = 4 }: { count?: 3 | 4 }) {
+/**
+ * Los gastos sobre la línea del flete, a escala. Comida no alcanza a llevar
+ * nombre. Con `amounts` (solo la portada) cada uno dice su importe, y el de
+ * Comida queda para el lector: a la vista lo lleva `FoodLabel`.
+ */
+export function ExpenseBand({
+  count = 4,
+  amounts = false,
+}: {
+  count?: 3 | 4;
+  amounts?: boolean;
+}) {
   return (
     <div className="landing-band">
       {EXPENSES.slice(0, count).map((expense) => (
         <div key={expense.key} className={`landing-seg landing-s-${expense.key}`}>
           {expense.key === "comida" ? null : <b>{expense.label}</b>}
+          {!amounts ? null : expense.key === "comida" ? (
+            <span className="landing-sr">
+              {expense.label} {pesos(expense.amount)}
+            </span>
+          ) : (
+            <span className="landing-monto" data-monto={expense.key}>
+              {pesos(expense.amount)}
+            </span>
+          )}
         </div>
       ))}
     </div>
+  );
+}
+
+/** Rótulo de Comida sobre su franja. Va fuera de `landing-band`, que recorta. */
+export function FoodLabel() {
+  const { key, label, amount } = EXPENSES.find(
+    (expense) => expense.key === "comida",
+  )!;
+  return (
+    <p className="landing-rot" data-monto={key} aria-hidden>
+      {label} <b>{pesos(amount)}</b>
+    </p>
+  );
+}
+
+/** En celular la barra no admite texto: los mismos gastos, en una fila. */
+export function ExpenseRow() {
+  return (
+    <dl className="landing-partes">
+      {EXPENSES.map((expense) => (
+        <div key={expense.key} data-monto={expense.key}>
+          <dt>{expense.label}</dt>
+          <dd>{pesos(expense.amount)}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

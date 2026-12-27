@@ -102,6 +102,30 @@ describe("landingScroll", () => {
     expect(root.outerHTML).toBe(original);
   });
 
+  it("descubre los importes de la portada y los devuelve sin restos", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) =>
+      frames.push(fn),
+    );
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const root = renderRoot();
+    const amounts = [...root.querySelectorAll<HTMLElement>("[data-monto]")];
+    expect(amounts).toHaveLength(8);
+    const clips = () => amounts.map((el) => el.style.clipPath);
+    const original = root.outerHTML;
+
+    const moving = iniciarLanding(root);
+    expect(clips().every((clip) => clip.startsWith("inset("))).toBe(true);
+    moving.destruir();
+    expect(root.outerHTML).toBe(original);
+
+    media({ reduced: true });
+    const still = iniciarLanding(root);
+    expect(clips().every((clip) => clip === "none")).toBe(true);
+    still.destruir();
+    expect(root.outerHTML).toBe(original);
+  });
+
   it("suelta los listeners de la ventana", () => {
     const active = new Map<string, number>();
     const count = (type: string, delta: number) =>

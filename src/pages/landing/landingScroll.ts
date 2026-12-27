@@ -10,7 +10,7 @@
  * React no debe cambiar `className` en un nodo que toque esta función: sus
  * estados van como `data-*` (`data-exitosa`, `data-suave`, `data-medida`).
  */
-import { BALANCES, FREIGHT, pesos } from "./landingExample";
+import { BALANCES, EXPENSES, FREIGHT, pesos } from "./landingExample";
 
 export type LandingScroll = {
   /** Suelta listeners, relojes y observers, y deja el DOM como lo entregó React. */
@@ -107,6 +107,11 @@ const GASTOS: readonly { en: Tramo; ap: Tramo }[] = [
 const OPERADOR: Tramo = [352, 372];
 /** La portada: de $29,500.00 a $13,120.00, en ms. */
 const FIN_PORTADA = 1500;
+/** Los importes de la portada, en el orden de la resta: cuándo se descubre cada uno. */
+const MONTOS: readonly Tramo[] = EXPENSES.map((_, i) => [
+  850 + 120 * i,
+  1090 + 120 * i,
+]);
 
 const CABE_ESCENA =
   "(min-width:1200px) and (min-height:540px), (min-width:760px) and (max-width:1199px) and (min-height:1100px)";
@@ -247,6 +252,10 @@ function arrancar(
     ruta: $(".landing-ruta", hero),
     foto: $(".landing-foto", hero),
     flete: $(".landing-flete", hero),
+    // Importes de los gastos: en la barra y en la fila de celular
+    montos: EXPENSES.map(({ key }) => $$(`[data-monto="${key}"]`, hero)),
+    rot: $(".landing-rot", hero),
+    comidaSr: $(".landing-seg .landing-sr", hero),
     // Rótulos de la cifra: lo que quedó, flete y saldo
     lu: $(".landing-l-u", hero),
     lf: $(".landing-l-f", hero),
@@ -319,6 +328,16 @@ function arrancar(
   let corteHero = CORTES[4];
   let modo = "" as Modo | "";
 
+  /** De izquierda a derecha; el margen deja ver la raya y el punto de Comida. */
+  const descubrir = (t: number) =>
+    H1.montos.forEach((els, i) => {
+      const x = 1 - (1 - tramo(t, ...MONTOS[i])) ** 3;
+      els.forEach((el) => {
+        el.style.clipPath =
+          x < 1 ? `inset(0 ${(1 - x) * 104 - 4}% -36px 0)` : "none";
+      });
+    });
+
   function setHero(t: number) {
     tHero = t;
     const q = sale(tramo(t, 500, 1500));
@@ -336,9 +355,11 @@ function arrancar(
       cifra(H1.cif, SALDO[0], SALDO[4], r, W - 2 * pad, fs);
     } else {
       H1.band.style.transform = `translateX(${(corteHero - CORTES[4]) * W}px)`;
+      H1.rot.style.transform = H1.band.style.transform;
       cifra(H1.cif, SALDO[0], SALDO[4], r, campo(corteHero), fs);
     }
     opac(H1.foto, tramo(t, 900, 1500));
+    descubrir(t);
     navCorte();
   }
 
@@ -400,6 +421,7 @@ function arrancar(
     H1.band.style.transform = deshace
       ? `translateX(${(corte - CORTES[4]) * W}px)`
       : "none";
+    H1.rot.style.transform = H1.band.style.transform;
     H1.seg.forEach((el, i) => {
       el.style.transform = deshace
         ? "none"
@@ -433,6 +455,12 @@ function arrancar(
     opac(H1.tq, tramo(s, 400, 412));
     opac(H1.flete, 1 - fuera);
     ver(H1.flete, fuera < 1);
+    descubrir(tHero);
+    H1.montos.flat().forEach((el) => {
+      opac(el, 1 - fuera);
+      ver(el, fuera < 1);
+    });
+    ver(H1.comidaSr, fuera < 1);
     // 3. Gastos en revisión: huecos sobre la línea del flete, sin mover el saldo
     H1.pend.forEach((el, i) => {
       const n = sale(tramo(s, ...GASTOS[i].en));
@@ -521,6 +549,9 @@ function arrancar(
       H1.cif,
       H1.ls,
       H1.lf,
+      H1.rot,
+      H1.comidaSr,
+      ...H1.montos.flat(),
       ...H1.copias,
       ...H1.seg,
     ].forEach((el) => {

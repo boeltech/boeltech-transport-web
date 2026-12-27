@@ -121,6 +121,28 @@ describe("LandingPage", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it("dice en la portada lo que restó cada gasto, y solo ahí en la barra", () => {
+    const { container } = renderLanding();
+    const text = (selector: string) =>
+      [...container.querySelectorAll(selector)].map((el) => el.textContent);
+    expect(text(".landing-hero .landing-band .landing-seg")).toEqual([
+      "Diésel$8,580.00",
+      "Casetas$4,180.00",
+      "Comida $380.00",
+      "Operador$3,240.00",
+    ]);
+    expect(text(".landing-hero .landing-partes > div")).toEqual([
+      "Diésel$8,580.00",
+      "Casetas$4,180.00",
+      "Comida$380.00",
+      "Operador$3,240.00",
+    ]);
+    const food = container.querySelector(".landing-rot")!;
+    expect(food).toHaveTextContent("Comida $380.00");
+    expect(food).toHaveAttribute("aria-hidden", "true");
+    expect(text(".landing-cuadros .landing-band").join()).not.toContain("$");
+  });
+
   it("explica lo que se le debe a Julián antes del total a pagar", () => {
     const { container } = renderLanding();
     const text = container
