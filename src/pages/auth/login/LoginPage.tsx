@@ -54,6 +54,9 @@ import {
   type OpenSession,
 } from "./openSession";
 
+/** Lo que se espera la respuesta del registro antes de mostrar el pie. */
+const REGISTRATION_WAIT_MS = 2_000;
+
 /**
  * LoginPage — auth multi-tenant fuera de AuthProvider.
  */
@@ -61,8 +64,13 @@ const LoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { open: registrationOpen, resolved: registrationResolved } =
-    usePublicSelfServeRegister();
+  const {
+    open: registrationOpen,
+    resolved: registrationResolved,
+    failed: registrationFailed,
+  } = usePublicSelfServeRegister();
+  const registrationPending = registrationResolved === false;
+  const [registrationLate, setRegistrationLate] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
   const [isVerifyingCode, setIsVerifyingCode] = useState(false);
@@ -119,6 +127,15 @@ const LoginPage = () => {
       subdomain: initialCompany.value,
     },
   });
+
+  useEffect(() => {
+    if (!registrationPending) return;
+    const timer = setTimeout(
+      () => setRegistrationLate(true),
+      REGISTRATION_WAIT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [registrationPending]);
 
   // Ola 9: bounce si ya hay sesión ERP (paridad platform login; sin loop con PrivateRoute).
   useEffect(() => {
@@ -529,15 +546,16 @@ const LoginPage = () => {
           {isSubmitting ? copy.submitting : copy.submit}
         </Button>
 
-        {/* Hasta saber si el registro está abierto guarda su lugar, sin verse. */}
+        {/* Guarda su lugar sin verse hasta saber si el registro está abierto.
+            Si la consulta falla o tarda, se muestra como registro cerrado. */}
         <p
           className={cn(
             "auth-sign-note",
-            registrationResolved === false && "invisible",
+            registrationPending && !registrationLate && "invisible",
           )}
         >
           {copy.registerPrompt}{" "}
-          {registrationOpen && registrationResolved !== false ? (
+          {registrationOpen && !registrationPending && !registrationFailed ? (
             <Link to="/register" className="auth-sign-link">
               {copy.registerLink}
             </Link>

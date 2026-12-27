@@ -8,12 +8,13 @@
  * perdería lo escrito.
  */
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 
 import { BrandLockup } from "@shared/ui/brand";
 import { useLightUnlessChosen } from "@shared/hooks/useLightUnlessChosen";
 import { cn } from "@shared/lib/utils/cn";
+import { prepareAccess } from "./accessPages";
 import { authFunnelCopy as copy } from "./authFunnelCopy";
 import {
   AuthFunnelShellProvider,
@@ -162,6 +163,7 @@ function AuthFunnelShellInner({ children }: AuthFunnelShellProps) {
   const sign = !(pathname.startsWith("/register") && brandSlot);
 
   useLightUnlessChosen();
+  useEffect(prepareAccess, []);
 
   return (
     <div

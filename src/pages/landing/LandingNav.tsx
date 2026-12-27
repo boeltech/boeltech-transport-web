@@ -3,9 +3,11 @@
  * recorta igual que el campo que tienen debajo. La copia teal no recibe foco ni
  * cursor. El menú de celular también es del controlador.
  */
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { BrandLockup } from "@shared/ui/brand";
 import { usePublicSelfServeRegister } from "@shared/commercial/usePublicSelfServeRegister";
+import { prepareLogin } from "../auth/accessPages";
 import { markLandingClick } from "../auth/signMotion";
 import { landingCopy } from "./landingCopy";
 import { LandingIcon } from "./LandingIcons";
@@ -19,11 +21,6 @@ const sectionLinks = [
   { href: `#${pricing.id}`, label: nav.pricing, twin: "n2" },
   { href: `#${faq.id}`, label: nav.faq, twin: "n3" },
 ];
-
-/** Al mostrar intención se pide el acceso. Usa la misma letra que esta página. */
-function prepareLogin() {
-  void import("@/pages/auth/login").catch(() => {});
-}
 
 function LoginLink({ className, twin }: { className?: string; twin?: string }) {
   return (
@@ -119,6 +116,7 @@ function BarContent({
 export function LandingNav() {
   const { open, resolved } = usePublicSelfServeRegister();
   const registrationOpen = open && resolved;
+  useEffect(prepareLogin, []);
 
   return (
     <header className="landing-nav">

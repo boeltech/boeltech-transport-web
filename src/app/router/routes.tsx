@@ -48,7 +48,7 @@ import {
   StaffFinanceRoute,
 } from "@features/finance";
 import { ROLES } from "@shared/constants/roles";
-const AuthLayout = lazyWithRetry(() => import("@widgets/layout/ui/AuthLayout"));
+import { AuthLayout, FindCompanyPage, ForgotPasswordPage, LoginPage } from "@/pages/auth/accessPages";
 
 // ============================================
 // Loading Fallback
@@ -68,7 +68,7 @@ function PageLoader() {
 // Helper para Suspense
 // ============================================
 function withSuspense(
-  Component: React.LazyExoticComponent<React.ComponentType>,
+  Component: React.ComponentType | React.LazyExoticComponent<React.ComponentType>,
 ): ReactNode {
   return (
     <Suspense fallback={<PageLoader />}>
@@ -88,9 +88,6 @@ const TermsPage = lazyWithRetry(() => import("@/pages/legal/TermsPage"));
 const PrivacyPage = lazyWithRetry(() => import("@/pages/legal/PrivacyPage"));
 
 // Auth
-const LoginPage = lazyWithRetry(() => import("@/pages/auth/login"));
-const FindCompanyPage = lazyWithRetry(() => import("@/pages/auth/find-company"));
-const ForgotPasswordPage = lazyWithRetry(() => import("@/pages/auth/forgot-password"));
 const ResetPasswordPage = lazyWithRetry(() => import("@/pages/auth/reset-password"));
 const VerifyEmailPage = lazyWithRetry(() => import("@/pages/auth/verify-email"));
 const VerifyEmailChangePage = lazyWithRetry(

@@ -40,6 +40,8 @@ async function fetchRegistrationStatusOpen(): Promise<boolean> {
 export function usePublicSelfServeRegister(): {
   open: boolean;
   resolved: boolean;
+  /** La consulta falló y no hay respuesta anterior: `open` es solo el supuesto. */
+  failed: boolean;
 } {
   const viteOpen = config.auth.publicSelfServeRegister;
 
@@ -54,12 +56,13 @@ export function usePublicSelfServeRegister(): {
   });
 
   if (!viteOpen) {
-    return { open: false, resolved: true };
+    return { open: false, resolved: true, failed: false };
   }
 
   return {
     // Mientras carga o si falla: fail-open (true) como el catch previo
     open: query.data ?? true,
     resolved: !query.isPending,
+    failed: query.isLoadingError,
   };
 }
