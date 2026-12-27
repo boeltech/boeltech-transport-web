@@ -1164,12 +1164,16 @@
 
 :where(.landing-root) .landing-deu {
   position: relative;
-  --landing-col: calc(55.5254cqw + var(--landing-gap));
 }
 
 :where(.landing-root) .landing-deu-j {
   margin-top: 88px;
   min-height: 200px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto;
+  column-gap: clamp(32px, 3.9cqw, 72px);
+  align-items: start;
+  padding: 0 var(--landing-pad) 0 calc(7.1864cqw + 41px);
 }
 
 :where(.landing-root) .landing-deu-m {
@@ -1225,21 +1229,22 @@
   text-wrap: pretty;
 }
 
-:where(.landing-root) .landing-deu-j .landing-dtx {
-  margin-left: calc(7.1864cqw + 41px);
-  width: 496px;
-}
-
 :where(.landing-root) .landing-deu-j .landing-dci {
-  position: absolute;
-  left: var(--landing-col);
-  right: var(--landing-pad);
-  top: 6px;
+  padding-top: 10px;
 }
 
 :where(.landing-root) .landing-deu-m .landing-dtx {
   margin-left: var(--landing-pad);
   width: calc(55.7966cqw - var(--landing-pad) - 104px);
+}
+
+/* Los renglones que explican cada cifra; el filete claro de las hojas no se ve sobre este fondo */
+:where(.landing-root) .landing-deu .landing-ren {
+  --landing-fil: var(--landing-teal);
+}
+
+:where(.landing-root) .landing-deu-m .landing-ren {
+  margin-top: 20px;
 }
 
 :where(.landing-root) .landing-dci {
@@ -2519,9 +2524,10 @@
   :where(.landing-root) .landing-deu-j {
     margin-top: 64px;
     min-height: 0;
-    display: grid;
-    grid-template-columns: 1fr auto;
-    column-gap: 36px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 48px;
+    row-gap: 20px;
+    align-items: end;
     padding: 0 var(--landing-pad) 0 calc(7.1864cqw + 29px);
   }
 
@@ -2550,11 +2556,12 @@
     margin-top: 16px;
   }
 
-  :where(.landing-root) .landing-deu-j .landing-dtx,
+  :where(.landing-root) .landing-deu-j .landing-dtx {
+    grid-column: 1 / -1;
+  }
+
   :where(.landing-root) .landing-deu-j .landing-dci {
-    position: static;
-    width: auto;
-    margin-left: 0;
+    padding: 0 0 14px;
   }
 
   :where(.landing-root) .landing-deu-j .landing-dci b {
@@ -3388,6 +3395,10 @@
     font-size: 17px;
     line-height: 26px;
     margin-top: 14px;
+  }
+
+  :where(.landing-root) .landing-deu-j .landing-ren {
+    margin-top: 20px;
   }
 
   :where(.landing-root) .landing-deu-j .landing-dci {
@@ -4688,4 +4699,18 @@
 /* El reinicio de Tailwind quita el subrayado de los enlaces de texto */
 :where(.landing-root) .landing-salta {
   text-decoration: underline;
+}
+
+/* Cuenta de Julián: en laptop angosta el título y los renglones caben en una línea; en celular chico, también el anticipo */
+@media (min-width:1200px) and (max-width:1359px) {
+  :where(.landing-root) .landing-deu-j {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+    column-gap: 40px;
+  }
+}
+
+@media (max-width:374px) {
+  :where(.landing-root) .landing-deu-j .landing-ren > div {
+    column-gap: 6px;
+  }
 }

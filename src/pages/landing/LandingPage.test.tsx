@@ -121,6 +121,36 @@ describe("LandingPage", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it("explica lo que se le debe a Julián antes del total a pagar", () => {
+    const { container } = renderLanding();
+    const text = container
+      .querySelector(".landing-deu-j")!
+      .textContent!.replace(/\u00a0/g, " ");
+    const steps = [
+      "Le debes a Julián",
+      "El corte semanal suma sus viajes y reembolsos",
+      "Pago por kilómetro$3,240.00",
+      "Reembolso de comida+$380.00",
+      "Anticipo en efectivo del 8 dic−$1,500.00",
+      "A pagar por este viaje$2,120.00",
+    ].map((step) => text.indexOf(step));
+    expect(steps).not.toContain(-1);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+  });
+
+  it("muestra el total y el pago de la factura antes de su saldo", () => {
+    const { container } = renderLanding();
+    const text = container.querySelector(".landing-deu-m")!.textContent!;
+    const steps = [
+      "Total de la factura$33,040.00",
+      "Pago del 14 dic−$15,000.00",
+      "Saldo de la factura$18,040.00",
+    ].map((step) => text.indexOf(step));
+    expect(steps).not.toContain(-1);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(container).not.toHaveTextContent(/\$13,040\.00|\$20,000\.00/);
+  });
+
   it("lleva «Pedir una llamada» al formulario, sin mailto de ventas", () => {
     const { container } = renderLanding();
     const links = screen.getAllByRole("link", { name: nav.contactSales });

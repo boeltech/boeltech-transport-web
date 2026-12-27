@@ -120,11 +120,15 @@ export const landingCopy = {
     driver: {
       title: "Le debes a Julián",
       body: "El corte semanal suma sus viajes y reembolsos, y descuenta los anticipos. Lo revisas antes de mandarlo a autorización. Es antes de impuestos y no sustituye el recibo de nómina.",
+      perKm: "Pago por kilómetro",
+      refund: "Reembolso de comida",
+      advance: "Anticipo en efectivo del 8\u00a0dic",
       amountLabel: "A pagar por este viaje",
     },
     client: {
       title: `Te debe ${landingExample.trip.clientShort}`,
       body: "Registras el pago, se emite el REP y baja el saldo.",
+      payment: "Pago del 14 dic",
       amountLabel: "Saldo de la factura",
     },
     receivables: {
@@ -141,8 +145,7 @@ export const landingCopy = {
       title: "Administración",
       question: "¿Qué falta timbrar, cobrar o pagar?",
       invoice: "timbrada",
-      payment: "Pago del 14 dic, con REP",
-      balance: "Saldo",
+      balance: "Saldo después del pago",
       settlement: "Corte de Julián, 7 al 13 dic",
     },
     management: {

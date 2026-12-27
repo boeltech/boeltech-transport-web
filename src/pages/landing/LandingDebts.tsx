@@ -1,10 +1,10 @@
 /** Lo que queda abierto después de entregar: lo que debes, lo que te deben y la cartera. */
 import type { CSSProperties } from "react";
 import { landingCopy } from "./landingCopy";
-import { landingExample, pesos } from "./landingExample";
+import { landingExample, minus, pesos, plus } from "./landingExample";
 import { SplitTitle } from "./LandingTripPieces";
 
-const { debts, exampleData } = landingCopy;
+const { account, debts, exampleData } = landingCopy;
 const { settlement, invoice, receivables } = landingExample;
 
 export function LandingDebts() {
@@ -21,6 +21,20 @@ export function LandingDebts() {
           <h3>{debts.driver.title}</h3>
           <p>{debts.driver.body}</p>
         </div>
+        <dl className="landing-ren">
+          <div>
+            <dt>{debts.driver.perKm}</dt>
+            <dd>{pesos(settlement.perKm)}</dd>
+          </div>
+          <div>
+            <dt>{debts.driver.refund}</dt>
+            <dd>{plus(settlement.refund)}</dd>
+          </div>
+          <div>
+            <dt>{debts.driver.advance}</dt>
+            <dd>{minus(settlement.advance)}</dd>
+          </div>
+        </dl>
         <p className="landing-dci">
           <span>{debts.driver.amountLabel}</span>
           <b>{pesos(settlement.total)}</b>
@@ -31,6 +45,16 @@ export function LandingDebts() {
         <div className="landing-dtx">
           <h3>{debts.client.title}</h3>
           <p>{debts.client.body}</p>
+          <dl className="landing-ren">
+            <div>
+              <dt>{account.sheets.total}</dt>
+              <dd>{pesos(invoice.total)}</dd>
+            </div>
+            <div>
+              <dt>{debts.client.payment}</dt>
+              <dd>{minus(invoice.payment)}</dd>
+            </div>
+          </dl>
         </div>
         <div className="landing-hueco">
           <p className="landing-dci">

@@ -13,6 +13,9 @@ export const pesos = (value: number): string => `$${amount.format(value)}`;
 /** «−$8,580.00», con el signo menos tipográfico (U+2212). */
 export const minus = (value: number): string => `−${pesos(value)}`;
 
+/** «+$380.00» */
+export const plus = (value: number): string => `+${pesos(value)}`;
+
 export const FREIGHT = 29_500;
 
 /** En el orden en que bajan el saldo. */
@@ -56,7 +59,7 @@ export const BALANCES: readonly number[] = EXPENSES.reduce(
 /** Lo que queda del viaje después de pagar al operador. */
 export const LEFTOVER = BALANCES.at(-1)!;
 
-const INVOICE = { tax: 4_720, withheld: 1_180, payment: 20_000 };
+const INVOICE = { tax: 4_720, withheld: 1_180, payment: 15_000 };
 const INVOICE_TOTAL = FREIGHT + INVOICE.tax - INVOICE.withheld;
 
 export const landingExample = {

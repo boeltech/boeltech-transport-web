@@ -26,7 +26,6 @@ const zones: { title: string; question: string; rows: ReadingRow[] }[] = [
         label: `${account.sheets.invoice} ${invoice.code}, ${readings.admin.invoice}`,
         value: pesos(invoice.total),
       },
-      { label: readings.admin.payment, value: minus(invoice.payment) },
       {
         label: readings.admin.balance,
         value: pesos(invoice.balance),

@@ -6,7 +6,9 @@ import {
   FREIGHT,
   LEFTOVER,
   landingExample,
+  minus,
   pesos,
+  plus,
 } from "./landingExample";
 
 function flattenCopy(value: unknown): string {
@@ -81,6 +83,20 @@ describe("landingExample", () => {
     EXPENSES.forEach((expense, i) => {
       expect(BALANCES[i] - BALANCES[i + 1]).toBe(expense.amount);
     });
+  });
+
+  it("el pago parcial deja el saldo de la factura", () => {
+    expect(invoice.payment).toBe(15_000);
+    expect(invoice.balance).toBe(18_040);
+  });
+
+  it("el corte suma el reembolso y descuenta el anticipo", () => {
+    expect([
+      pesos(settlement.perKm),
+      plus(settlement.refund),
+      minus(settlement.advance),
+      pesos(settlement.total),
+    ]).toEqual(["$3,240.00", "+$380.00", "−$1,500.00", "$2,120.00"]);
   });
 
   it("factura, corte y cartera cuadran", () => {
