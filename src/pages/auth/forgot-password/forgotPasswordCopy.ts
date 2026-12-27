@@ -14,9 +14,9 @@ export const forgotPasswordCopy = {
   backToLogin: "Volver a iniciar sesión",
   success: {
     title: "Revisa tu correo",
-    /** No confirma si la cuenta existe (LA7). */
-    body: (email: string, company: string) =>
-      `Si ${email} tiene cuenta en ${company}, te llegará el enlace. Vence en 1 hora.`,
+    /** No confirma si la cuenta existe (LA7). La empresa va entre los dos. */
+    bodyBeforeCompany: (email: string) => `Si ${email} tiene cuenta en `,
+    bodyAfterCompany: ", te llegará el enlace. Vence en 1 hora.",
     spam: "Si no aparece, busca en correo no deseado.",
     resend: "Enviar de nuevo",
     resending: "Enviando…",

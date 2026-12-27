@@ -1,9 +1,10 @@
 /**
  * Empresa en login y recuperar contraseña.
  * Recordada → dato con «Cambiar»; si no, campo. «Cambiar» vacía el valor y deja
- * el foco en el campo. El valor vive siempre en el formulario de la página.
+ * el foco en el campo, con «No sé cuál es» debajo. El valor vive siempre en el formulario de la página.
  */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import type { UseFormRegisterReturn } from "react-hook-form";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
@@ -14,6 +15,7 @@ import { AuthFunnelDataBox } from "./AuthFunnelDataBox";
 import {
   authFunnelField,
   authFunnelFieldError,
+  authFunnelInlineLink,
   authFunnelLink,
 } from "./authFunnelStyles";
 
@@ -25,8 +27,6 @@ type AuthFunnelCompanyFieldProps = {
   onChangeCompany: () => void;
   registration: UseFormRegisterReturn;
   errorMessage?: string;
-  /** Se conserva con error: es cuando más hace falta. */
-  hint?: ReactNode;
 };
 
 export function AuthFunnelCompanyField({
@@ -34,7 +34,6 @@ export function AuthFunnelCompanyField({
   onChangeCompany,
   registration,
   errorMessage,
-  hint,
 }: AuthFunnelCompanyFieldProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const focusOnShow = useRef(false);
@@ -97,9 +96,13 @@ export function AuthFunnelCompanyField({
         message={errorMessage}
         className={authFunnelFieldError}
       />
-      {hint ? (
-        <p className="text-muted-foreground text-[13px]">{hint}</p>
-      ) : null}
+      {/* Se conserva con error: es cuando más hace falta. */}
+      <p className="text-muted-foreground text-[13px]">
+        {copy.hint}{" "}
+        <Link to="/login/find-company" className={authFunnelInlineLink}>
+          {copy.findCompany}
+        </Link>
+      </p>
     </div>
   );
 }

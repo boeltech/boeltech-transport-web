@@ -1,8 +1,9 @@
 /**
  * «Enviar de nuevo»: la verificación es de un solo uso, así que al pedir otro
- * correo se muestra de nuevo y el envío sale cuando se completa.
+ * correo se muestra de nuevo y el envío sale cuando se completa. Un minuto
+ * después de enviarlo se puede pedir otro.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TurnstileWidget } from "@shared/ui/turnstile";
 import { useTurnstileToken } from "@shared/ui/turnstile/useTurnstileToken";
 import { cn } from "@shared/lib/utils/cn";
@@ -14,6 +15,8 @@ import {
 } from "./authFunnelErrors";
 import { authFunnelLink } from "./authFunnelStyles";
 import { useAuthFunnelError } from "./useAuthFunnelError";
+
+export const RESEND_AGAIN_MS = 60_000;
 
 type AuthFunnelResendLinkProps = {
   onSend: (captchaToken: string | null) => Promise<unknown>;
@@ -30,6 +33,9 @@ export function AuthFunnelResendLink({
   const [state, setState] = useState<"idle" | "verifying" | "sending" | "sent">(
     "idle",
   );
+  /** El aviso sigue a la vista cuando el botón vuelve. */
+  const [resent, setResent] = useState(false);
+  const resentRef = useRef<HTMLParagraphElement>(null);
   const [error, setError] = useAuthFunnelError();
   /** Cloudflare se carga hasta que alguien pide otro correo. */
   const [captchaArmed, setCaptchaArmed] = useState(false);
@@ -37,8 +43,17 @@ export function AuthFunnelResendLink({
   /** Un solo envío por clic. */
   const inFlight = useRef(false);
 
+  useEffect(() => {
+    if (state !== "sent") return;
+    // El botón se quitó con el foco puesto: pasa al aviso, que queda en su lugar.
+    if (document.activeElement === document.body) resentRef.current?.focus();
+    const timer = setTimeout(() => setState("idle"), RESEND_AGAIN_MS);
+    return () => clearTimeout(timer);
+  }, [state]);
+
   const send = async () => {
     setError(null);
+    setResent(false);
     setCaptchaArmed(true);
     setState("verifying");
     const verification = await captcha.requestToken({ waitForPerson: true });
@@ -52,6 +67,8 @@ export function AuthFunnelResendLink({
     try {
       await onSend(verification.token);
       setState("sent");
+      setResent(true);
+      setCaptchaArmed(false);
     } catch (err: unknown) {
       setError(authFunnelErrorMessage(err, rateLimit));
       setState("idle");
@@ -74,8 +91,17 @@ export function AuthFunnelResendLink({
 
   return (
     <div className="flex flex-col items-center gap-3">
+      {/* Siempre montada: así el lector de pantalla anuncia el cambio. */}
+      <p
+        ref={resentRef}
+        tabIndex={-1}
+        className="text-muted-foreground text-center text-sm outline-none empty:-mb-3"
+        aria-live="polite"
+      >
+        {resent ? copy.resent : null}
+      </p>
       <AuthFunnelError error={error} />
-      {captchaArmed && state !== "sent" ? (
+      {captchaArmed ? (
         <TurnstileWidget
           {...captcha.widgetProps}
           size="flexible"
@@ -87,21 +113,18 @@ export function AuthFunnelResendLink({
           type="button"
           className={cn(
             authFunnelLink,
-            "focus-visible:ring-ring -mt-3 peer-[:not(:empty)]:-mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-sm text-sm focus-visible:ring-2 focus-visible:outline-none disabled:cursor-default disabled:opacity-60",
+            "focus-visible:ring-ring -mt-3 peer-[:not(:empty)]:-mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-sm text-sm focus-visible:ring-2 focus-visible:outline-none aria-disabled:cursor-default aria-disabled:opacity-60",
           )}
-          disabled={state !== "idle"}
+          // `disabled` le quitaría el foco mientras se envía.
+          aria-disabled={state !== "idle"}
           onClick={() => void start()}
         >
           {labels[state]}
         </button>
-      ) : null}
-      {/* Siempre montada: así el lector de pantalla anuncia el cambio. */}
-      <p
-        className="text-muted-foreground text-center text-sm"
-        aria-live="polite"
-      >
-        {state === "sent" ? copy.resent : null}
-      </p>
+      ) : (
+        // Guarda el lugar del enlace: al volver no mueve la pantalla.
+        <div aria-hidden className="-mt-3 min-h-11" />
+      )}
     </div>
   );
 }

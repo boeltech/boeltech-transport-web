@@ -7,8 +7,6 @@ export const loginCopy = {
   /** Solo la primera vez; con empresa recordada no hace falta. */
   description: "Entra a la cuenta de tu empresa.",
   fields: {
-    subdomainHint: "Viene en tu correo de invitación.",
-    findCompany: "No sé cuál es",
     email: "Correo electrónico",
     emailPlaceholder: "tu@empresa.com",
     password: "Contraseña",
@@ -22,6 +20,15 @@ export const loginCopy = {
   contactSales: "Contactar ventas",
   invalidCredentials:
     "Los datos no coinciden. Revisa la empresa, el correo y la contraseña.",
+  /** `ACCOUNT_LOCKED`. La hora es la del dispositivo, en 24 horas. */
+  locked: {
+    today: (time: string) =>
+      `Demasiados intentos fallidos. Puedes intentar de nuevo a las ${time}.`,
+    tomorrow: (time: string) =>
+      `Demasiados intentos fallidos. Puedes intentar de nuevo mañana a las ${time}.`,
+    unknown:
+      "Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo.",
+  },
   sessionExpired:
     "Tu sesión expiró o dejó de ser válida. Vuelve a iniciar sesión para continuar.",
   offline: "Error de conexión. Verifica tu internet.",
@@ -34,7 +41,11 @@ export const loginCopy = {
       "Paso 2 de 2: verificación en dos pasos. Ingresa el código de tu app de autenticación.",
     codeLabel: "Código",
     codePlaceholder: "000000",
-    codeRequired: "Ingresa el código de 6 dígitos.",
+    codeRequired: "Escribe el código de 6 dígitos o uno de recuperación.",
+    invalid:
+      "El código no es correcto. Revisa tu app o usa un código de recuperación.",
+    expired:
+      "La verificación ya no es válida. Entra de nuevo con tu contraseña.",
     submit: "Verificar",
     submitting: "Verificando…",
     back: "Volver",

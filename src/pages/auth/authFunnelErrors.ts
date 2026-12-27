@@ -22,10 +22,9 @@ export function authFunnelErrorMessage(
       return copy.captchaRequired;
     case "CAPTCHA_INVALID":
       return copy.captchaRejected;
-    // El servidor no pudo consultar a Cloudflare: la salida es la misma.
     case "CAPTCHA_VERIFY_FAILED":
     case "CAPTCHA_NOT_CONFIGURED":
-      return copy.captchaNotLoaded;
+      return copy.captchaUnavailable;
     default:
       return message;
   }

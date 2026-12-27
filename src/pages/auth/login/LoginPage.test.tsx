@@ -1,7 +1,7 @@
 /**
  * Login MFA challenge UX — clear burned/expired challenge (ADR-0070 H3).
  */
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -43,6 +43,8 @@ vi.mock("@shared/commercial/usePublicSelfServeRegister", () => ({
 }));
 
 import LoginPage from "./LoginPage";
+import { loginCopy } from "./loginCopy";
+import { accountLockedMessage } from "./loginErrorMessage";
 
 function renderPage() {
   return render(
@@ -112,6 +114,38 @@ describe("LoginPage MFA challenge clear", () => {
     expect(
       screen.getByRole("button", { name: /^Entrar$/i }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(loginCopy.mfa.expired);
+    expect(screen.getByLabelText(/Correo electrónico/i)).toHaveValue("a@b.com");
+  });
+
+  it("pasa a dos pasos y regresa sin avisos de React", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    await reachMfaStep(userEvent.setup());
+    await userEvent.click(screen.getByRole("button", { name: "Volver" }));
+    expect(screen.getByLabelText(/Correo electrónico/i)).toHaveValue("a@b.com");
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("acepta un código de recuperación, con letras", async () => {
+    const user = userEvent.setup();
+    verifyMfaLogin.mockRejectedValue(new ApiError("x", 401, "MFA_INVALID"));
+    await reachMfaStep(user);
+    const code = screen.getByLabelText(/^Código$/i);
+    expect(code).toHaveAttribute("inputmode", "text");
+    await user.type(code, "A1B2");
+    await user.click(screen.getByRole("button", { name: /^Verificar$/i }));
+    expect(code).toHaveAccessibleDescription(loginCopy.mfa.codeRequired);
+    expect(verifyMfaLogin).not.toHaveBeenCalled();
+    await user.type(code, "C3D4E5");
+    await user.click(screen.getByRole("button", { name: /^Verificar$/i }));
+    expect(verifyMfaLogin).toHaveBeenCalledWith({
+      mfaChallengeToken: "chal-1",
+      code: "A1B2C3D4E5",
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      loginCopy.mfa.invalid,
+    );
   });
 
   it("dice el plazo de demasiados intentos y conserva el código", async () => {
@@ -218,6 +252,27 @@ describe("LoginPage: datos, límite y Cloudflare", () => {
     expect(screen.getByLabelText("Contraseña")).toHaveValue("password1");
   });
 
+  it("con la cuenta bloqueada dice a qué hora volver", async () => {
+    const until = new Date(Date.now() + 10 * 60_000).toISOString();
+    login.mockRejectedValue(
+      new ApiError("x", 429, "ACCOUNT_LOCKED", { retry_after: until }),
+    );
+    await fillAndSubmit("acme");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      accountLockedMessage(until),
+    );
+    expect(accountLockedMessage(until)).not.toBe(loginCopy.locked.unknown);
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
+  });
+
+  it("si la api no pudo consultar a Cloudflare no culpa al bloqueador", async () => {
+    login.mockRejectedValue(new ApiError("x", 502, "CAPTCHA_VERIFY_FAILED"));
+    await fillAndSubmit("acme");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      authFunnelCopy.captchaUnavailable,
+    );
+  });
+
   it("si Cloudflare no cargó lo dice y al reintentar entra", async () => {
     turnstileConfig.siteKey = "site-key";
     login.mockRejectedValue(new ApiError("x", 401, "INVALID_CREDENTIALS"));
@@ -237,5 +292,29 @@ describe("LoginPage: datos, límite y Cloudflare", () => {
         expect.objectContaining({ captchaToken: "t-1" }),
       ),
     );
+  });
+});
+
+describe("hora de la cuenta bloqueada", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const iso = (day: number, h: number, m: number, s = 0) =>
+    new Date(2026, 11, day, h, m, s).toISOString();
+  const { today, tomorrow, unknown } = loginCopy.locked;
+
+  it.each([
+    ["redondea al minuto siguiente", iso(27, 14, 34, 1), today("14:35")],
+    ["minuto exacto", iso(27, 14, 35), today("14:35")],
+    ["pasa de día", iso(28, 0, 5), tomorrow("00:05")],
+    ["pasa de día al redondear", iso(27, 23, 59, 30), tomorrow("00:00")],
+    ["ya pasó", iso(27, 14, 0), unknown],
+    ["después de mañana", iso(29, 9, 0), unknown],
+    ["no es una fecha", "pronto", unknown],
+    ["no vino", undefined, unknown],
+  ])("%s", (_, retryAfter, expected) => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 27, 14, 20) });
+    expect(accountLockedMessage(retryAfter)).toBe(expected);
   });
 });

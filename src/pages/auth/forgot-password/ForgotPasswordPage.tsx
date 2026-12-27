@@ -40,6 +40,9 @@ import { resolveInitialCompany } from "../rememberedCompany";
 import { useAuthFunnelError } from "../useAuthFunnelError";
 import { forgotPasswordCopy as copy } from "./forgotPasswordCopy";
 
+/** Hasta aquí el identificador cabe entero en 320 px; más largo, se parte. */
+const COMPANY_ON_ONE_LINE_MAX = 22;
+
 type ForgotPasswordRequest = { email: string; subdomain: string };
 
 function requestResetLink(
@@ -115,10 +118,20 @@ const ForgotPasswordPage = () => {
         variant="success"
         icon={<Check strokeWidth={2.5} aria-hidden />}
         title={copy.success.title}
-        description={copy.success.body(
-          sentRequest.email,
-          sentRequest.subdomain,
-        )}
+        description={
+          <>
+            {copy.success.bodyBeforeCompany(sentRequest.email)}
+            <span
+              className={cn(
+                sentRequest.subdomain.length <= COMPANY_ON_ONE_LINE_MAX &&
+                  "whitespace-nowrap",
+              )}
+            >
+              {sentRequest.subdomain}
+            </span>
+            {copy.success.bodyAfterCompany}
+          </>
+        }
       >
         <div className="auth-funnel-form w-full">
           <Button asChild size="lg" className="auth-funnel-cta">

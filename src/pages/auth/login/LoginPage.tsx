@@ -38,10 +38,7 @@ import { AuthFunnelError } from "../AuthFunnelError";
 import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
 import { PasswordVisibilityToggle } from "../PasswordVisibilityToggle";
 import { authFunnelCopy } from "../authFunnelCopy";
-import {
-  authFunnelCaptchaMessage,
-  authFunnelErrorMessage,
-} from "../authFunnelErrors";
+import { authFunnelCaptchaMessage } from "../authFunnelErrors";
 import {
   authFunnelField,
   authFunnelFieldError,
@@ -51,6 +48,7 @@ import {
 import { resolveInitialCompany } from "../rememberedCompany";
 import { useAuthFunnelError } from "../useAuthFunnelError";
 import { loginCopy as copy } from "./loginCopy";
+import { loginErrorMessage } from "./loginErrorMessage";
 
 /**
  * LoginPage — auth multi-tenant fuera de AuthProvider.
@@ -191,15 +189,7 @@ const LoginPage = () => {
 
       finishLogin(response, subdomain);
     } catch (err: unknown) {
-      const mapped = mapBackendError(err);
-      let message =
-        mapped.code === "INVALID_CREDENTIALS"
-          ? copy.invalidCredentials
-          : authFunnelErrorMessage(err);
-      if (!navigator.onLine) {
-        message = copy.offline;
-      }
-      setError(message);
+      setError(loginErrorMessage(err));
       // Token Turnstile = un solo uso (también si el login falló por credenciales).
       captcha.resetToken();
     }
@@ -223,7 +213,7 @@ const LoginPage = () => {
       finishLogin(response, pendingSubdomain);
     } catch (err: unknown) {
       const mapped = mapBackendError(err);
-      setError(!navigator.onLine ? copy.offline : authFunnelErrorMessage(err));
+      setError(loginErrorMessage(err));
       if (
         mapped.code === "MFA_CHALLENGE_EXPIRED" ||
         mapped.code === "ACCOUNT_LOCKED"
@@ -262,7 +252,8 @@ const LoginPage = () => {
       <AuthFunnelError error={error} className="mb-6" />
 
       {mfaChallengeToken ? (
-        <form onSubmit={onMfaSubmit} className="auth-funnel-form">
+        // Sin `key`, React reutilizaría los campos del otro formulario.
+        <form key="mfa" onSubmit={onMfaSubmit} className="auth-funnel-form">
           <p className="sr-only" aria-live="polite" aria-atomic="true">
             {copy.mfa.stepAnnouncement}
           </p>
@@ -272,7 +263,9 @@ const LoginPage = () => {
               id="mfa-code"
               ref={mfaCodeInputRef}
               type="text"
-              inputMode="numeric"
+              inputMode="text"
+              autoCapitalize="characters"
+              spellCheck={false}
               autoComplete="one-time-code"
               placeholder={copy.mfa.codePlaceholder}
               value={mfaCode}
@@ -317,6 +310,7 @@ const LoginPage = () => {
         </form>
       ) : (
         <form
+          key="credentials"
           noValidate
           onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
           className="auth-funnel-form"
@@ -330,14 +324,6 @@ const LoginPage = () => {
             }}
             registration={register("subdomain")}
             errorMessage={errors.subdomain?.message}
-            hint={
-              <>
-                {copy.fields.subdomainHint}{" "}
-                <Link to="/login/find-company" className={authFunnelInlineLink}>
-                  {copy.fields.findCompany}
-                </Link>
-              </>
-            }
           />
 
           <div className={authFunnelField}>

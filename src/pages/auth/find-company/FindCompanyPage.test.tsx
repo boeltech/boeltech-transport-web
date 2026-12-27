@@ -122,7 +122,7 @@ describe("«Enviar de nuevo» con Cloudflare", () => {
     await resend();
     expect(
       screen.getByRole("button", { name: authFunnelCopy.captchaVerifying }),
-    ).toBeDisabled();
+    ).toHaveAttribute("aria-disabled", "true");
     failTurnstileScript();
     const first = await screen.findByRole("alert");
     expect(first).toHaveTextContent(authFunnelCopy.captchaNotLoaded);
