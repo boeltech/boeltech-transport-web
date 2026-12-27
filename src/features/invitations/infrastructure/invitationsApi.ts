@@ -22,8 +22,9 @@ const BASE = "/invitations";
  */
 export const invitationsApi = {
   verify: async (token: string): Promise<InvitationVerifyPayload> => {
-    const raw = await apiClient.get<ApiSingleResponse<Record<string, unknown>>>(
-      `${BASE}/verify/${encodeURIComponent(token)}`,
+    const raw = await apiClient.post<ApiSingleResponse<Record<string, unknown>>>(
+      `${BASE}/verify`,
+      { token },
     );
     const { data } = mapSingleResponse(raw);
     return data as unknown as InvitationVerifyPayload;

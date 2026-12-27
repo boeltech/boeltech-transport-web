@@ -1,11 +1,12 @@
 /**
- * Página pública `/activate-tenant?token=`.
+ * Página pública `/activate-tenant`, con el token en el enlace.
  * Verify → accept (sin set-password) → CTA a `/login` con subdomain.
  * No escribe erp_platform_* ni emite sesión tenant (ADR-0073 / T5).
  */
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CheckCircle, Building2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, Building2, Check } from "lucide-react";
+import { useLinkToken } from "@shared/hooks/useLinkToken";
 import { Button } from "@shared/ui/button";
 import { AlertWithIcon } from "@shared/ui/alert";
 import { InfoRow } from "@shared/ui/data-display";
@@ -20,9 +21,12 @@ import { tenantActivationCopy } from "../copy/tenantActivationCopy";
 type PageState = "loading" | "valid" | "invalid" | "success";
 
 export function ActivateTenantPage() {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  const token = useLinkToken();
+  // Otro enlace en la misma pestaña empieza de cero.
+  return <ActivateTenantContent key={token} token={token} />;
+}
 
+function ActivateTenantContent({ token }: { token: string | null }) {
   const {
     isLoading: isVerifying,
     isMissingToken,
@@ -97,7 +101,7 @@ export function ActivateTenantPage() {
     return (
       <AuthFunnelStatusBlock
         variant="success"
-        icon={<CheckCircle className="h-8 w-8" aria-hidden />}
+        icon={<Check strokeWidth={2.5} aria-hidden />}
         title={tenantActivationCopy.successTitle}
         description={tenantActivationCopy.successDescription(sub)}
       >

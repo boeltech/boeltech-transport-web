@@ -47,15 +47,16 @@ describe("VerifyEmailChangePage", () => {
     expect(confirmEmailChange).not.toHaveBeenCalled();
   });
 
-  it("en éxito ofrece ir a login", async () => {
+  it.each(["?token=abc", "#token=abc"])("en éxito (%s) ofrece ir a login", async (link) => {
     confirmEmailChange.mockResolvedValue({ email: "nuevo@tbajio.mx" });
-    renderPage("?token=abc");
+    renderPage(link);
     expect(
       await screen.findByText(/Correo actualizado/i),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Ir a iniciar sesión/i }),
     ).toHaveAttribute("href", "/login");
+    expect(confirmEmailChange).toHaveBeenCalledExactlyOnceWith("abc");
   });
 
   it("en error de API muestra pedir otro enlace", async () => {

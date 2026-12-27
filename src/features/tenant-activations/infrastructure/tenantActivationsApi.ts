@@ -21,9 +21,9 @@ const BASE = "/tenant-activations";
  */
 export const tenantActivationsApi = {
   verify: async (token: string): Promise<TenantActivationVerifyPayload> => {
-    const response = await apiClient.get<
+    const response = await apiClient.post<
       ApiSingleResponse<ApiTenantActivationVerify>
-    >(`${BASE}/verify/${encodeURIComponent(token)}`);
+    >(`${BASE}/verify`, { token });
     return mapTenantActivationVerify(response.data);
   },
 

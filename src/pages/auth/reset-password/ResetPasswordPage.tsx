@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
@@ -14,6 +14,7 @@ import {
   PasswordRequirementsList,
 } from "@shared/ui/form";
 import { apiClient } from "@shared/api";
+import { useLinkToken } from "@shared/hooks/useLinkToken";
 import {
   resetPasswordSchema,
   type ResetPasswordFormData,
@@ -49,10 +50,13 @@ const DEAD_LINK_CODES: ReadonlySet<string> = new Set([
   "TOKEN_ALREADY_USED",
 ]);
 
+/** Otro enlace en la misma pestaña empieza de cero. */
 const ResetPasswordPage = () => {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  const token = useLinkToken();
+  return <ResetPasswordContent key={token} token={token} />;
+};
 
+const ResetPasswordContent = ({ token }: { token: string | null }) => {
   const {
     isLoading: isVerifyingToken,
     isMissingToken,
@@ -176,6 +180,10 @@ const ResetPasswordPage = () => {
   }
 
   if (pageState === "success") {
+    const subdomain = tokenResult?.valid ? tokenResult.subdomain : undefined;
+    const loginSearch = subdomain
+      ? `?subdomain=${encodeURIComponent(subdomain)}`
+      : "";
     return (
       <AuthFunnelStatusBlock
         variant="success"
@@ -185,7 +193,9 @@ const ResetPasswordPage = () => {
       >
         <div className="auth-funnel-form w-full">
           <Button asChild size="lg" className="auth-funnel-cta">
-            <Link to="/login">{copy.success.goLogin}</Link>
+            <Link to={{ pathname: "/login", search: loginSearch }}>
+              {copy.success.goLogin}
+            </Link>
           </Button>
         </div>
       </AuthFunnelStatusBlock>

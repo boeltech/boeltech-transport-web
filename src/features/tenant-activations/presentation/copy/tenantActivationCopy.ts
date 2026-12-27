@@ -4,7 +4,7 @@
  * F1 Operate: StatusBlock + CTA login con subdomain.
  */
 export const tenantActivationCopy = {
-  verifying: "Validando enlace de activación…",
+  verifying: "Revisando el enlace…",
   invalidTitle: "Activación no disponible",
   invalidCta: "Ir al inicio de sesión",
   validTitle: "Activar acceso",

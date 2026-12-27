@@ -1,6 +1,7 @@
-import { Link, useSearchParams } from "react-router-dom";
-import { CheckCircle } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Check } from "lucide-react";
 
+import { useLinkToken } from "@shared/hooks/useLinkToken";
 import { Button } from "@shared/ui/button";
 import { tokenStorage } from "@features/auth/infrastructure";
 import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
@@ -8,8 +9,7 @@ import { useVerifyEmail } from "./useVerifyEmail";
 import { verifyEmailCopy as copy } from "./verifyEmailCopy";
 
 const VerifyEmailPage = () => {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  const token = useLinkToken();
   const { isMissingToken, isLoading, isSuccess, isError, errorMessage } =
     useVerifyEmail(token);
 
@@ -18,19 +18,26 @@ const VerifyEmailPage = () => {
     return (
       <AuthFunnelStatusBlock
         variant="success"
-        icon={<CheckCircle className="h-8 w-8" aria-hidden />}
+        icon={<Check strokeWidth={2.5} aria-hidden />}
         title={copy.success.title}
         description={copy.success.body}
       >
-        <div className="flex w-full flex-col gap-2">
-          <Button asChild size="lg" className="w-full">
-            <Link to="/login">{copy.success.goLogin}</Link>
-          </Button>
-          {hasLocalSession ? (
-            <Button asChild variant="outline" size="lg" className="w-full">
-              <Link to="/dashboard">{copy.success.goDashboard}</Link>
+        <div className="auth-funnel-form w-full">
+          <div className="flex flex-col gap-3">
+            <Button asChild size="lg" className="auth-funnel-cta">
+              <Link to="/login">{copy.success.goLogin}</Link>
             </Button>
-          ) : null}
+            {hasLocalSession ? (
+              <Button
+                asChild
+                variant="outline"
+                size="lg"
+                className="auth-funnel-cta"
+              >
+                <Link to="/dashboard">{copy.success.goDashboard}</Link>
+              </Button>
+            ) : null}
+          </div>
         </div>
       </AuthFunnelStatusBlock>
     );
@@ -43,9 +50,16 @@ const VerifyEmailPage = () => {
         title={copy.error.title}
         description={errorMessage || copy.error.fallback}
       >
-        <Button asChild variant="outline" size="lg" className="w-full">
-          <Link to="/login">{copy.error.goLogin}</Link>
-        </Button>
+        <div className="auth-funnel-form w-full">
+          <Button
+            asChild
+            variant="outline"
+            size="lg"
+            className="auth-funnel-cta"
+          >
+            <Link to="/login">{copy.error.goLogin}</Link>
+          </Button>
+        </div>
       </AuthFunnelStatusBlock>
     );
   }

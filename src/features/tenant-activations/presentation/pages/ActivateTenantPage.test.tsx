@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { apiClient } from "@shared/api";
 import { ActivateTenantPage } from "./ActivateTenantPage";
 import { tenantActivationCopy } from "../copy/tenantActivationCopy";
 import { tenantActivationsApi } from "../../infrastructure/tenantActivationsApi";
@@ -93,7 +94,7 @@ describe("ActivateTenantPage", () => {
       data: { subdomain: "ejemplo", emailMasked: "a***@empresa.mx" },
     });
 
-    renderPage("?token=good-token");
+    renderPage("#token=good-token");
 
     expect(
       await screen.findByRole("button", {
@@ -115,6 +116,9 @@ describe("ActivateTenantPage", () => {
       ).toBeInTheDocument();
     });
 
+    expect(mockedApi.verify).toHaveBeenCalledWith("good-token");
+    expect(mockedApi.accept).toHaveBeenCalledWith({ token: "good-token" });
+
     expect(
       screen.getByRole("link", { name: tenantActivationCopy.successCta }),
     ).toHaveAttribute("href", "/login?subdomain=ejemplo");
@@ -122,5 +126,19 @@ describe("ActivateTenantPage", () => {
     expect(setToken).not.toHaveBeenCalled();
     expect(setRefreshToken).not.toHaveBeenCalled();
     expect(setUser).not.toHaveBeenCalled();
+  });
+
+  it("verifica con el token en el cuerpo, no en la ruta", async () => {
+    const { tenantActivationsApi: real } = await vi.importActual<
+      typeof import("../../infrastructure/tenantActivationsApi")
+    >("../../infrastructure/tenantActivationsApi");
+    const post = vi
+      .spyOn(apiClient, "post")
+      .mockResolvedValue({ message: "OK", data: { subdomain: "ejemplo" } });
+    await real.verify("abc");
+    expect(post).toHaveBeenCalledExactlyOnceWith("/tenant-activations/verify", {
+      token: "abc",
+    });
+    post.mockRestore();
   });
 });

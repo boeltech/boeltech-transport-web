@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
@@ -13,6 +13,7 @@ import {
   getRegisterFieldErrorProps,
   PasswordRequirementsList,
 } from "@shared/ui/form";
+import { useLinkToken } from "@shared/hooks/useLinkToken";
 import { tokenStorage } from "@features/auth/infrastructure";
 import { invitationsApi } from "../../infrastructure/invitationsApi";
 import { useVerifyInvitation } from "../../application/hooks/useVerifyInvitation";
@@ -50,14 +51,17 @@ const DEAD_INVITATION_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Aceptar invitación: token en query `?token=` (mismo patrón que reset-password).
+ * Aceptar invitación: token en el enlace (mismo patrón que reset-password).
  * StatusBlock en loading/error/success; sin auto-redirect a login. Al crear la
  * cuenta se guarda la empresa en el dispositivo (LA9).
  */
 export function AcceptInvitationPage() {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  const token = useLinkToken();
+  // Otro enlace en la misma pestaña empieza de cero.
+  return <AcceptInvitationContent key={token} token={token} />;
+}
 
+function AcceptInvitationContent({ token }: { token: string | null }) {
   const {
     isLoading: isVerifying,
     isMissingToken,

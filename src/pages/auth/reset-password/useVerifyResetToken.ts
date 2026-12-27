@@ -1,5 +1,5 @@
 /**
- * Verifica token de reset de contraseña (GET /auth/verify-reset-token/:token).
+ * Verifica token de reset de contraseña (POST /auth/verify-reset-token).
  * Lectura idempotente — React Query dedupea StrictMode / remounts.
  */
 import { useQuery } from "@tanstack/react-query";
@@ -9,21 +9,22 @@ export const verifyResetTokenQueryKey = (token: string) =>
   ["auth", "verify-reset-token", token] as const;
 
 export type VerifyResetTokenResult =
-  { valid: true } | { valid: false; error: string };
+  { valid: true; subdomain?: string } | { valid: false; error: string };
 
 async function fetchVerifyResetToken(
   token: string,
 ): Promise<VerifyResetTokenResult> {
-  const response = await apiClient.get<{
+  const response = await apiClient.post<{
     message: string;
     data: {
       valid: boolean;
       error?: string;
+      subdomain?: string;
     };
-  }>(`/auth/verify-reset-token/${encodeURIComponent(token)}`);
+  }>("/auth/verify-reset-token", { token });
 
   if (response.data.valid) {
-    return { valid: true };
+    return { valid: true, subdomain: response.data.subdomain };
   }
   return {
     valid: false,

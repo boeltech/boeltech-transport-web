@@ -1,6 +1,6 @@
 import type { UserRole } from "@shared/constants/roles";
 
-/** Respuesta pública de GET /invitations/verify/:token (tras mapSingleResponse / camelCase). */
+/** Respuesta pública de POST /invitations/verify (tras mapSingleResponse / camelCase). */
 export interface InvitationVerifyPayload {
   valid: boolean;
   error?: string;

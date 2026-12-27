@@ -109,4 +109,18 @@ describe("VerifyEmailPage F1", () => {
       screen.getByRole("link", { name: copy.error.goLogin }),
     ).toHaveAttribute("href", "/login");
   });
+
+  it.each(["?token=abc", "#token=abc"])("lee el enlace con %s", (link) => {
+    useVerifyEmail.mockReturnValue({
+      isMissingToken: false,
+      isLoading: false,
+      isSuccess: true,
+      isError: false,
+      errorMessage: null,
+    });
+    const { container } = renderPage(link);
+    expect(useVerifyEmail).toHaveBeenLastCalledWith("abc");
+    // Un solo círculo: lo pone el bloque, no el ícono.
+    expect(container.querySelectorAll("svg circle")).toHaveLength(0);
+  });
 });

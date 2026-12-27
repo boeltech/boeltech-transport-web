@@ -1,5 +1,5 @@
 /**
- * Verifica token de invitación (GET /invitations/verify/:token).
+ * Verifica token de invitación (POST /invitations/verify).
  */
 import { useQuery } from "@tanstack/react-query";
 import { invitationsApi } from "../../infrastructure/invitationsApi";

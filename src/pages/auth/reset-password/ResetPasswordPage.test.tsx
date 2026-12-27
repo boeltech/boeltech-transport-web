@@ -2,8 +2,15 @@
  * Reset password F1 — StatusBlock states + ghost back-to-login (paridad forgot).
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  Route,
+  RouterProvider,
+  Routes,
+} from "react-router-dom";
 
 const useVerifyResetToken = vi.fn();
 
@@ -18,6 +25,7 @@ vi.mock("@shared/api", () => ({
   },
 }));
 
+import { apiClient } from "@shared/api";
 import ResetPasswordPage from "./ResetPasswordPage";
 import { resetPasswordCopy as copy } from "./resetPasswordCopy";
 
@@ -121,5 +129,60 @@ describe("ResetPasswordPage F1", () => {
       "aria-live",
       "polite",
     );
+  });
+});
+
+describe("ResetPasswordPage con #token=", () => {
+  const post = vi.mocked(apiClient.post);
+
+  function open(subdomain?: string) {
+    post.mockReset().mockResolvedValue({});
+    useVerifyResetToken.mockReset().mockReturnValue({
+      isLoading: false,
+      isMissingToken: false,
+      result: { valid: true, subdomain },
+      errorMessage: null,
+    });
+    const router = createMemoryRouter(
+      [{ path: "/reset-password", element: <ResetPasswordPage /> }],
+      { initialEntries: ["/reset-password#token=uno"] },
+    );
+    render(<RouterProvider router={router} />);
+    return router;
+  }
+
+  const password = () => screen.getByLabelText(copy.fields.password);
+
+  async function save() {
+    await userEvent.type(password(), "SecurePass1");
+    await userEvent.type(
+      screen.getByLabelText(copy.fields.confirmPassword),
+      "SecurePass1",
+    );
+    await userEvent.click(screen.getByRole("button", { name: copy.submit }));
+    return screen.findByRole("link", { name: copy.success.goLogin });
+  }
+
+  it("tras «Saltar al formulario» guarda, y la empresa llega al acceso", async () => {
+    const router = open("acme");
+    await act(() => router.navigate("#auth-form"));
+    expect(await save()).toHaveAttribute("href", "/login?subdomain=acme");
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      "/auth/reset-password",
+      expect.objectContaining({ token: "uno" }),
+    );
+  });
+
+  it("sin empresa en la respuesta abre el acceso como antes", async () => {
+    open();
+    expect(await save()).toHaveAttribute("href", "/login");
+  });
+
+  it("otro enlace en la misma pestaña empieza de cero", async () => {
+    const router = open();
+    await userEvent.type(password(), "SecurePass1");
+    await act(() => router.navigate("#token=dos"));
+    expect(useVerifyResetToken).toHaveBeenLastCalledWith("dos");
+    expect(password()).toHaveValue("");
   });
 });

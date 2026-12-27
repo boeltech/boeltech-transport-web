@@ -13,7 +13,7 @@ export const resetPasswordCopy = {
   },
   submit: "Guardar contraseña",
   submitting: "Guardando…",
-  loading: "Verificando enlace…",
+  loading: "Revisando el enlace…",
   backToLogin: "Volver a iniciar sesión",
   invalid: {
     title: "Este enlace ya no sirve",

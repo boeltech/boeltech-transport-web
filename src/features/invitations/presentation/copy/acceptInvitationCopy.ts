@@ -7,7 +7,7 @@ export const acceptInvitationCopy = {
   titleFallback: "Únete a tu empresa",
   title: (tenantName: string) => `Únete a ${tenantName}`,
   description: "Completa tus datos para crear tu cuenta.",
-  loading: "Validando invitación…",
+  loading: "Revisando tu invitación…",
   fields: {
     email: "Entrarás con este correo",
     emailWithRole: (role: string) => `Entrarás con este correo, como ${role}`,

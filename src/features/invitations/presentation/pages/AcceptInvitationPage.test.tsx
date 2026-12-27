@@ -20,6 +20,7 @@ vi.mock("../../infrastructure/invitationsApi", () => ({
   },
 }));
 
+import { apiClient } from "@shared/api";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { AcceptInvitationPage } from "./AcceptInvitationPage";
 import { acceptInvitationCopy as copy } from "../copy/acceptInvitationCopy";
@@ -128,7 +129,7 @@ describe("AcceptInvitationPage F1", () => {
       data: { userId: "u1", tenantSubdomain: "acme" },
     });
 
-    renderPage("?token=good");
+    renderPage("#token=good");
 
     await user.clear(screen.getByLabelText(copy.fields.password));
     await user.type(
@@ -146,6 +147,10 @@ describe("AcceptInvitationPage F1", () => {
         screen.getByRole("heading", { name: copy.success.title }),
       ).toBeInTheDocument();
     });
+
+    expect(mockedAccept).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "good" }),
+    );
 
     const loginLink = screen.getByRole("link", { name: copy.success.goLogin });
     expect(loginLink).toHaveAttribute("href", "/login?subdomain=acme");
@@ -239,5 +244,19 @@ describe("AcceptInvitationPage F1", () => {
       expect.objectContaining({ firstName: "Ana", lastName: "Pérez" }),
     );
     expect(lastName).toHaveValue("Pérez");
+  });
+
+  it("verifica con el token en el cuerpo, no en la ruta", async () => {
+    const { invitationsApi: real } = await vi.importActual<
+      typeof import("../../infrastructure/invitationsApi")
+    >("../../infrastructure/invitationsApi");
+    const post = vi
+      .spyOn(apiClient, "post")
+      .mockResolvedValue({ message: "OK", data: { valid: true } });
+    await real.verify("abc");
+    expect(post).toHaveBeenCalledExactlyOnceWith("/invitations/verify", {
+      token: "abc",
+    });
+    post.mockRestore();
   });
 });

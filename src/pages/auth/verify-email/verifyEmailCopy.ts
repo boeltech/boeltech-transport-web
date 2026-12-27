@@ -4,7 +4,7 @@
  * F1 Operate: StatusBlock; éxito → login primero; panel solo si hay sesión.
  */
 export const verifyEmailCopy = {
-  loading: "Verificando enlace…",
+  loading: "Revisando el enlace…",
   success: {
     title: "Correo verificado",
     body: "Tu correo quedó verificado. Ya puedes iniciar sesión.",
