@@ -211,6 +211,138 @@ describe("SalesContactForm", () => {
     expect(screen.getByRole("button", { name: copy.retry })).toBeEnabled();
   });
 
+  describe("corregir el teléfono", () => {
+    const { correction } = copy;
+    const phoneField = () => screen.getByLabelText("Teléfono");
+
+    async function openCorrection() {
+      send.mockResolvedValueOnce({ message: "ok" });
+      renderForm();
+      await fillForm();
+      await submit();
+      await userEvent.click(
+        await screen.findByRole("button", { name: correction.open }),
+      );
+    }
+
+    async function typePhone(phone: string) {
+      await userEvent.clear(phoneField());
+      await userEvent.type(phoneField(), phone);
+    }
+
+    it("envía los cuatro datos con el número que reemplaza, y se puede repetir", async () => {
+      await openCorrection();
+      expect(phoneField()).toHaveValue("55 1234 5678");
+      expect(phoneField()).toHaveFocus();
+      expect(screen.queryByText(copy.success.title)).not.toBeInTheDocument();
+
+      send.mockResolvedValue({ message: "ok" });
+      await typePhone("55 0000 1234");
+      await submit(correction.submit);
+      expect(
+        await screen.findByRole("heading", { name: "Corregimos tu teléfono" }),
+      ).toHaveFocus();
+      expect(
+        screen.getByText(copy.success.body("55 0000 1234")),
+      ).toBeInTheDocument();
+      const contact = {
+        name: "Rosa Alcántara",
+        company: "Fletes Alcántara",
+        fleetUnits: 10,
+        source: "landing",
+      };
+      expect(send).toHaveBeenLastCalledWith(
+        { ...contact, phone: "5500001234", previousPhone: "5512345678" },
+        null,
+        false,
+      );
+
+      // De vuelta al primero: sigue siendo una corrección.
+      await submit(correction.open);
+      await typePhone("55 1234 5678");
+      await submit(correction.submit);
+      expect(
+        await screen.findByText(correction.successTitle),
+      ).toBeInTheDocument();
+      expect(send).toHaveBeenLastCalledWith(
+        { ...contact, phone: "5512345678", previousPhone: "5500001234" },
+        null,
+        false,
+      );
+    });
+
+    it("«Cancelar» no envía y deja el número anterior", async () => {
+      await openCorrection();
+      await typePhone("55 0000 1234");
+      await submit(correction.cancel);
+      expect(screen.getByText(copy.success.title)).toBeInTheDocument();
+      expect(
+        screen.getByText(copy.success.body("55 1234 5678")),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: correction.open })).toHaveFocus();
+      expect(send).toHaveBeenCalledOnce();
+    });
+
+    it("pide 10 dígitos y un número distinto", async () => {
+      await openCorrection();
+      await submit(correction.submit);
+      await waitFor(() =>
+        expect(phoneField()).toHaveAccessibleDescription(
+          "Escribe un número distinto.",
+        ),
+      );
+      await typePhone("55 000");
+      await submit(correction.submit);
+      await waitFor(() =>
+        expect(phoneField()).toHaveAccessibleDescription(
+          "Escribe los 10 dígitos.",
+        ),
+      );
+      expect(phoneField()).toHaveFocus();
+      // El mismo número con lada y guiones tampoco es una corrección.
+      await typePhone("+52 55-1234-5678");
+      await submit(correction.submit);
+      expect(send).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      [502, "SALES_CONTACT_SEND_FAILED", correction.failure.generic],
+      [503, "SALES_CONTACT_UNAVAILABLE", correction.failure.generic],
+      [504, "SALES_CONTACT_UNCONFIRMED", correction.failure.unconfirmed],
+      [429, "RATE_LIMIT_EXCEEDED", correction.failure.rateLimit],
+    ])("con %i %s avisa y conserva el número", async (status, code, text) => {
+      await openCorrection();
+      send.mockRejectedValueOnce(new ApiError("x", status, code));
+      await typePhone("55 0000 1234");
+      await submit(correction.submit);
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(text);
+      expect(alert).toHaveFocus();
+      expect(phoneField()).toHaveValue("55 0000 1234");
+      expect(screen.getByRole("button", { name: copy.retry })).toBeEnabled();
+    });
+
+    it("marca el reintento sin confirmar, también si en medio se canceló", async () => {
+      await openCorrection();
+      send
+        .mockRejectedValueOnce(new ApiError("x", 0, "TIMEOUT"))
+        .mockResolvedValueOnce({ message: "ok" });
+      await typePhone("55 0000 1234");
+      await submit(correction.submit);
+      await screen.findByRole("alert");
+      await submit(correction.cancel);
+      await submit(correction.open);
+      await typePhone("55 0000 1234");
+      await submit(correction.submit);
+      await screen.findByText(correction.successTitle);
+      expect(send.mock.lastCall).toEqual([
+        expect.objectContaining({ previousPhone: "5512345678" }),
+        null,
+        true,
+      ]);
+    });
+  });
+
   it("sigue el contador de Precios hasta que se edita el campo", async () => {
     const { setFleetUnits } = renderForm(10);
     const fleetUnits = screen.getByLabelText("Motrices");
@@ -248,6 +380,39 @@ describe("SalesContactForm con Cloudflare", () => {
     cloudflare.giveToken("t-1");
     expect(await screen.findByText(copy.success.title)).toBeInTheDocument();
     expect(sentTokens()).toEqual(["t-1"]);
+  });
+
+  it("la corrección usa otro token y, si pide una acción, avisa junto al recuadro", async () => {
+    renderForm();
+    await fillForm();
+    const cloudflare = loadTurnstileScript();
+    cloudflare.giveToken("t-1");
+    await submit();
+    await userEvent.click(
+      await screen.findByRole("button", { name: copy.correction.open }),
+    );
+    await userEvent.type(
+      screen.getByLabelText("Teléfono"),
+      "{Backspace>4/}0000",
+    );
+    await submit(copy.correction.submit);
+    // El primer token ya se usó: espera el suyo.
+    await screen.findByRole("button", { name: copy.submitting });
+    expect(
+      screen.getByRole("button", { name: copy.correction.cancel }),
+    ).toBeDisabled();
+    expect(send).toHaveBeenCalledOnce();
+
+    cloudflare.askPerson();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(copy.failure.captchaRequired);
+    expect(alert).toHaveFocus();
+    expect(alert.nextElementSibling).toHaveClass("sales-contact-captcha");
+
+    cloudflare.giveToken("t-2");
+    await submit(copy.retry);
+    await screen.findByText(copy.correction.successTitle);
+    expect(sentTokens()).toEqual(["t-1", "t-2"]);
   });
 
   it("tras una falla usa otro token", async () => {

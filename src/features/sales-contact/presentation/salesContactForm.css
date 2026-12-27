@@ -134,6 +134,38 @@
   height: 28px;
 }
 
+/* La acción baja completa si no cabe junto a la pregunta. */
+.sales-contact-correct {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.sales-contact-correct span {
+  color: var(--landing-muted);
+}
+
+/* 44 px al tacto sin separar más los renglones. */
+.sales-contact-correct button {
+  min-height: 44px;
+  margin-block: -10px;
+  border-radius: 4px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.sales-contact .landing-cta-secondary {
+  width: 100%;
+}
+
+.sales-contact .landing-cta-secondary:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 @media (max-width: 767px) {
   .sales-contact {
     padding: 22px 18px;

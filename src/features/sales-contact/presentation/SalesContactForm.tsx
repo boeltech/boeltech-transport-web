@@ -1,6 +1,6 @@
 /**
- * Formulario de contacto con ventas y sus estados: faltan datos, no se pudo
- * enviar y enviado. Lámina `Web-Landing-Contacto-Estados`.
+ * Formulario de contacto con ventas: faltan datos y no se pudo enviar. Lo
+ * enviado y su corrección, en `SalesContactSent`. Lámina `Web-Landing-Contacto-Estados`.
  *
  * Toma los colores y las fuentes de `.landing-root`.
  */
@@ -8,15 +8,18 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check } from "lucide-react";
-import { ApiError } from "@shared/api/interceptors/error-handler";
 import { TurnstileWidget } from "@shared/ui/turnstile/TurnstileWidget";
 import { useTurnstileToken } from "@shared/ui/turnstile/useTurnstileToken";
-import type { SalesContactSource } from "../domain/entities";
+import type { SalesContact, SalesContactSource } from "../domain/entities";
 import { useSendSalesContact } from "../application/useSendSalesContact";
+import { SalesContactSent } from "./SalesContactSent";
 import { salesContactCopy as copy } from "./salesContactCopy";
 import {
-  formatMexicanPhone,
+  isUnconfirmed,
+  salesContactFailureKind,
+  scrollToCenter,
+} from "./salesContactFailure";
+import {
   salesContactSchema,
   type SalesContactFormInput,
   type SalesContactFormOutput,
@@ -34,39 +37,6 @@ const FIELDS = [
     inputMode: "numeric",
   },
 ] as const;
-
-/**
- * El correo pudo haber salido: el navegador o la api dejaron de esperar, o
- * contestó el balanceador (sin código) en lugar de la api.
- */
-function isUnconfirmed(error: unknown): boolean {
-  return (
-    error instanceof ApiError &&
-    (error.status === 504 ||
-      ([502, 503].includes(error.status) && !error.code) ||
-      error.code === "TIMEOUT" ||
-      error.code === "NETWORK_ERROR")
-  );
-}
-
-function failureMessage(error: unknown): string {
-  if (isUnconfirmed(error)) return copy.failure.unconfirmed;
-  const code = error instanceof ApiError ? error.code : undefined;
-  if (code === "RATE_LIMIT_EXCEEDED") return copy.failure.rateLimit;
-  if (code === "CAPTCHA_REQUIRED" || code === "CAPTCHA_INVALID") {
-    return copy.failure.captchaRejected;
-  }
-  return copy.failure.generic;
-}
-
-function scrollToCenter(element: Element | null | undefined) {
-  element?.scrollIntoView({
-    block: "center",
-    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? "auto"
-      : "smooth",
-  });
-}
 
 type SalesContactFormProps = {
   /** Motrices elegidas en Precios; se copian mientras no se edite el campo. */
@@ -86,13 +56,12 @@ export function SalesContactForm({
     atCaptcha?: boolean;
   } | null>(null);
   const [invalidField, setInvalidField] = useState<{ id: string } | null>(null);
-  const [sentPhone, setSentPhone] = useState<string | null>(null);
+  const [sentContact, setSentContact] = useState<SalesContact | null>(null);
   /** Cloudflare se carga hasta que alguien usa el formulario. */
   const [captchaArmed, setCaptchaArmed] = useState(false);
   const captcha = useTurnstileToken();
   const failureRef = useRef<HTMLParagraphElement>(null);
   const sendRef = useRef<HTMLDivElement>(null);
-  const successRef = useRef<HTMLHeadingElement>(null);
   /** Se conserva hasta un envío bien terminado, aunque en medio falle otra cosa. */
   const previousUnconfirmed = useRef(false);
   const sendContact = useSendSalesContact();
@@ -123,10 +92,6 @@ export function SalesContactForm({
     // Aviso, recuadro y botón juntos.
     if (failure.atCaptcha) scrollToCenter(sendRef.current);
   }, [failure]);
-
-  useEffect(() => {
-    if (sentPhone) successRef.current?.focus();
-  }, [sentPhone]);
 
   // La barra fija tapa el campo que enfoca react-hook-form: con el mensaje ya
   // pintado se centra el campo completo (etiqueta, control y mensaje).
@@ -164,35 +129,24 @@ export function SalesContactForm({
       return;
     }
 
+    const contact = { ...values, source };
     try {
       await sendContact.mutateAsync({
-        contact: { ...values, source },
+        contact,
         captchaToken: verification.token,
         previousUnconfirmed: previousUnconfirmed.current,
       });
       previousUnconfirmed.current = false;
-      setSentPhone(formatMexicanPhone(values.phone));
+      setSentContact(contact);
     } catch (error) {
       if (isUnconfirmed(error)) previousUnconfirmed.current = true;
-      setFailure({ message: failureMessage(error) });
+      setFailure({ message: copy.failure[salesContactFailureKind(error)] });
       // El token es de un solo uso: el siguiente intento necesita otro.
       captcha.resetToken();
     }
   };
 
-  if (sentPhone) {
-    return (
-      <div className="sales-contact">
-        <span className="sales-contact-done" aria-hidden>
-          <Check strokeWidth={2.4} />
-        </span>
-        <h3 ref={successRef} tabIndex={-1} className="sales-contact-title">
-          {copy.success.title}
-        </h3>
-        <p>{copy.success.body(sentPhone)}</p>
-      </div>
-    );
-  }
+  if (sentContact) return <SalesContactSent contact={sentContact} />;
 
   const failureNotice = failure ? (
     <p

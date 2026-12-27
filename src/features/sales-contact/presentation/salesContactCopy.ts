@@ -41,4 +41,21 @@ export const salesContactCopy = {
     body: (phone: string) =>
       `Ventas te llamará al ${phone} en menos de 1 hora, en horario laboral.`,
   },
+  /** Lámina `Web-Landing-Corregir-Telefono`. */
+  correction: {
+    question: "¿Te equivocaste de número?",
+    open: "Corregir teléfono",
+    title: "Corrige tu teléfono",
+    submit: "Enviar corrección",
+    cancel: "Cancelar",
+    samePhone: "Escribe un número distinto.",
+    failure: {
+      generic: "No pudimos enviar la corrección. Intenta de nuevo.",
+      unconfirmed:
+        "No pudimos confirmar si la corrección llegó. Intenta de nuevo.",
+      rateLimit:
+        "Demasiados intentos. Espera hasta 10 minutos e intenta de nuevo.",
+    },
+    successTitle: "Corregimos tu teléfono",
+  },
 } as const;
