@@ -19,10 +19,9 @@ const sectionLinks = [
   { href: `#${faq.id}`, label: nav.faq, twin: "n3" },
 ];
 
-/** Al mostrar intención se piden el acceso y su letra: así no parpadea al entrar. */
+/** Al mostrar intención se pide el acceso. Usa la misma letra que esta página. */
 function prepareLogin() {
   void import("@/pages/auth/login").catch(() => {});
-  void document.fonts?.load('16px "Inter Variable"').catch(() => {});
 }
 
 function LoginLink({ className, twin }: { className?: string; twin?: string }) {

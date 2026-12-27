@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "react-router-dom";
-import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import {
@@ -15,7 +14,6 @@ import {
   resetPasswordSchema,
   type ResetPasswordFormData,
 } from "@features/auth";
-import { cn } from "@shared/lib/utils/cn";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { AuthFunnelError } from "../AuthFunnelError";
 import { AuthFunnelNewPasswordField } from "../AuthFunnelNewPasswordField";
@@ -23,17 +21,12 @@ import { AuthFunnelSignpost } from "../AuthFunnelSignpost";
 import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
 import { authFunnelCopy } from "../authFunnelCopy";
 import { authFunnelErrorMessage } from "../authFunnelErrors";
-import { authFunnelLink } from "../authFunnelStyles";
 import { signTextWidth } from "../signTextFit";
 import { useAuthFunnelError } from "../useAuthFunnelError";
 import { resetPasswordCopy as copy } from "./resetPasswordCopy";
 import { useVerifyResetToken } from "./useVerifyResetToken";
 
 type PageState = "loading" | "valid" | "invalid" | "unavailable" | "success";
-
-/** Enlace centrado bajo el botón de un estado. */
-const statusLink =
-  "-mt-3 inline-flex min-h-11 items-center self-center text-sm";
 
 /** En celular la frase mide 18 px y la placa deja unos 260 px. */
 const companyFitsOnPlate = (company: string) =>
@@ -130,46 +123,50 @@ const ResetPasswordContent = ({ token }: { token: string | null }) => {
   if (pageState === "invalid") {
     return (
       <AuthFunnelStatusBlock
-        variant="error"
+        variant="dead"
         title={copy.invalid.title}
+        focusTitle={isDeadLink}
         description={copy.invalid.body}
-      >
-        <div className="auth-funnel-form w-full">
-          <Button asChild size="lg" className="auth-funnel-cta">
+        action={
+          <Button asChild className="auth-sign-button">
             <Link to="/forgot-password">{copy.invalid.requestNew}</Link>
           </Button>
-          <Link to="/login" className={cn(authFunnelLink, statusLink)}>
+        }
+        links={
+          <Link to="/login" className="auth-sign-link">
             {copy.invalid.backToLogin}
           </Link>
-        </div>
-      </AuthFunnelStatusBlock>
+        }
+      />
     );
   }
 
   if (pageState === "unavailable") {
     return (
       <AuthFunnelStatusBlock
-        variant="error"
+        variant="unavailable"
         title={copy.unavailable.title}
         description={copy.unavailable.body}
-      >
-        <div className="auth-funnel-form w-full">
-          <Button
-            size="lg"
-            className="auth-funnel-cta"
-            isLoading={isRetrying}
-            onClick={retryVerify}
-          >
-            {copy.unavailable.retry}
-          </Button>
-          <Link to="/login" className={cn(authFunnelLink, statusLink)}>
+        action={
+          <>
+            <Button
+              className="auth-sign-button"
+              isLoading={isRetrying}
+              onClick={retryVerify}
+            >
+              {copy.unavailable.retry}
+            </Button>
+            <p className="sr-only" aria-live="polite">
+              {retryFailed ? copy.unavailable.stillFailing : null}
+            </p>
+          </>
+        }
+        links={
+          <Link to="/login" className="auth-sign-link">
             {copy.unavailable.backToLogin}
           </Link>
-          <p className="sr-only" aria-live="polite">
-            {retryFailed ? copy.unavailable.stillFailing : null}
-          </p>
-        </div>
-      </AuthFunnelStatusBlock>
+        }
+      />
     );
   }
 
@@ -180,19 +177,18 @@ const ResetPasswordContent = ({ token }: { token: string | null }) => {
       : "";
     return (
       <AuthFunnelStatusBlock
-        variant="success"
-        icon={<Check strokeWidth={2.5} aria-hidden />}
+        variant="done"
         title={copy.success.title}
+        focusTitle
         description={copy.success.body}
-      >
-        <div className="auth-funnel-form w-full">
-          <Button asChild size="lg" className="auth-funnel-cta">
+        action={
+          <Button asChild className="auth-sign-button">
             <Link to={{ pathname: "/login", search: loginSearch }}>
               {copy.success.goLogin}
             </Link>
           </Button>
-        </div>
-      </AuthFunnelStatusBlock>
+        }
+      />
     );
   }
 

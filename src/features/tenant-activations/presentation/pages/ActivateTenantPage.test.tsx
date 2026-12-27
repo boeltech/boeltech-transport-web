@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { apiClient } from "@shared/api";
+import { ApiError } from "@shared/api/interceptors/error-handler";
 import { ActivateTenantPage } from "./ActivateTenantPage";
 import { tenantActivationCopy } from "../copy/tenantActivationCopy";
 import { tenantActivationsApi } from "../../infrastructure/tenantActivationsApi";
@@ -68,6 +69,40 @@ describe("ActivateTenantPage", () => {
     expect(
       await screen.findByText(tenantActivationCopy.invalidTitle),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    [404, "dead"],
+    [500, "unavailable"],
+  ])("con %s usa el letrero %s", async (status, screenName) => {
+    mockedApi.verify.mockRejectedValue(new ApiError("x", status));
+    const { container } = renderPage("#token=x");
+    await screen.findByRole("heading", {
+      name: tenantActivationCopy.invalidTitle,
+    });
+    expect(container.querySelector("[data-screen]")).toHaveAttribute(
+      "data-screen",
+      screenName,
+    );
+  });
+
+  it("si falla al activar, avisa y se puede reintentar", async () => {
+    mockedApi.verify.mockResolvedValue({
+      emailMasked: "a***@empresa.mx",
+      companyName: "Transportes Ejemplo",
+      subdomain: "ejemplo",
+      expiresAt: "2026-08-14T18:00:00.000Z",
+    });
+    mockedApi.accept.mockRejectedValue(new ApiError("Sin conexión.", 0));
+    renderPage("#token=x");
+    const activate = await screen.findByRole("button", {
+      name: tenantActivationCopy.activate,
+    });
+    await userEvent.click(activate);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `${tenantActivationCopy.submitErrorTitle} Sin conexión.`,
+    );
+    expect(activate).toBeEnabled();
   });
 
   it("shows StatusBlock loading while verifying", async () => {

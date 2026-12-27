@@ -29,3 +29,12 @@ export function authFunnelErrorMessage(
       return message;
   }
 }
+
+/**
+ * El servidor rechazó el enlace. Con falla de red, espera, límite o error del
+ * servidor, el enlace puede seguir sirviendo.
+ */
+export function isDeadLinkError(error: unknown): boolean {
+  const status = mapBackendError(error).statusCode ?? 0;
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}

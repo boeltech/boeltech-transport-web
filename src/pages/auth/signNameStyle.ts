@@ -1,12 +1,21 @@
 /**
- * Tamaño del nombre de la empresa en el letrero de la invitación. Los pasos son
- * los de la orden de diseño §6, para un tablero de 1440 y otro de 390 px; en
- * otros anchos `signage.css` reduce la letra para que quepa la palabra más larga.
+ * Tamaño de los textos variables del letrero: el nombre de la empresa en la
+ * invitación, el identificador, el correo y los títulos. Los pasos son los de la
+ * orden de diseño §6, para un tablero de 1440 y otro de 390 px; en otros anchos
+ * `signage.css` reduce la letra para que quepa la línea más larga.
  */
 import type { CSSProperties } from "react";
-import { fitSignText, signTextWidth, type SignStep } from "./signTextFit";
+import {
+  fitSignText,
+  signTextWidth,
+  type SignBreak,
+  type SignFace,
+  type SignStep,
+} from "./signTextFit";
 
 type Steps = readonly [SignStep, ...SignStep[]];
+
+const spacing = (face: SignFace) => (face === 62 ? "0.01em" : "-0.02em");
 
 const WIDE = {
   width: 672,
@@ -47,7 +56,7 @@ function fitName(
   return {
     size,
     face: `${face}%`,
-    spacing: face === 62 ? "0.01em" : "-0.02em",
+    spacing: spacing(face),
     // Una palabra que no cabe ni en el último paso se parte: no se achica más.
     em: Math.min(longestWord, width / size).toFixed(2),
   };
@@ -65,5 +74,113 @@ export function signNameStyle(name: string): CSSProperties {
     "--sign-name-face-small": small.face,
     "--sign-name-spacing-small": small.spacing,
     "--sign-title-em-small": small.em,
+  } as CSSProperties;
+}
+
+type DataFit = {
+  width: number;
+  steps: Steps;
+  breakAt: SignBreak;
+  maxLines?: number;
+};
+
+/** Dato destacado de un letrero sin campos. */
+const DATA = {
+  company: {
+    wide: {
+      width: 1104,
+      steps: [
+        [140, 62],
+        [112, 62],
+        [80, 62],
+        [68, 62],
+      ],
+      breakAt: "hyphen",
+    },
+    small: {
+      width: 282,
+      steps: [
+        [56, 62],
+        [44, 62],
+      ],
+      breakAt: "hyphen",
+      maxLines: 2,
+    },
+  },
+  // 40 px menos: el «Si» que va en su renglón.
+  email: {
+    wide: {
+      width: 1064,
+      steps: [
+        [56, 100],
+        [56, 80],
+        [56, 62],
+        [44, 62],
+      ],
+      breakAt: "at",
+    },
+    small: {
+      // 2 px más: el margen de `signTextWidth` no baja de paso al que sí cabe.
+      width: 284,
+      steps: [
+        [28, 100],
+        [28, 80],
+        [24, 62],
+      ],
+      breakAt: "at",
+    },
+  },
+} satisfies Record<string, { wide: DataFit; small: DataFit }>;
+
+function fitData(text: string, options: DataFit) {
+  const { size, face, lines } = fitSignText(text, options);
+  const longest = Math.max(...lines.map((line) => signTextWidth(line, face)));
+  return {
+    size,
+    face: `${face}%`,
+    spacing: spacing(face),
+    em: Math.min(longest, options.width / size).toFixed(2),
+  };
+}
+
+export function signDataStyle(
+  text: string,
+  kind: keyof typeof DATA,
+): CSSProperties {
+  const wide = fitData(text, DATA[kind].wide);
+  const small = fitData(text, DATA[kind].small);
+  return {
+    "--sign-data-size": wide.size,
+    "--sign-data-face": wide.face,
+    "--sign-data-spacing": wide.spacing,
+    "--sign-data-em": wide.em,
+    "--sign-data-size-small": small.size,
+    "--sign-data-face-small": small.face,
+    "--sign-data-spacing-small": small.spacing,
+    "--sign-data-em-small": small.em,
+  } as CSSProperties;
+}
+
+/** Título de un letrero sin campos: un renglón y, en celular, hasta `lines`. */
+export function signTitleStyle(title: string, lines: 1 | 2 = 2): CSSProperties {
+  const width = (text: string) => signTextWidth(text, 100);
+  const words = title.split(" ");
+  // El corte más parejo, que es el que elige `text-wrap: balance`.
+  const small =
+    lines === 1 || words.length === 1
+      ? width(title)
+      : Math.min(
+          ...words
+            .slice(1)
+            .map((_, index) =>
+              Math.max(
+                width(words.slice(0, index + 1).join(" ")),
+                width(words.slice(index + 1).join(" ")),
+              ),
+            ),
+        );
+  return {
+    "--sign-title-em": width(title).toFixed(2),
+    "--sign-title-em-small": small.toFixed(2),
   } as CSSProperties;
 }

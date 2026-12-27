@@ -6,14 +6,12 @@
 import { useEffect, useRef, useState } from "react";
 import { TurnstileWidget } from "@shared/ui/turnstile";
 import { useTurnstileToken } from "@shared/ui/turnstile/useTurnstileToken";
-import { cn } from "@shared/lib/utils/cn";
 import { AuthFunnelError } from "./AuthFunnelError";
 import { authFunnelCopy } from "./authFunnelCopy";
 import {
   authFunnelCaptchaMessage,
   authFunnelErrorMessage,
 } from "./authFunnelErrors";
-import { authFunnelLink } from "./authFunnelStyles";
 import { useAuthFunnelError } from "./useAuthFunnelError";
 
 export const RESEND_AGAIN_MS = 60_000;
@@ -90,41 +88,36 @@ export function AuthFunnelResendLink({
   };
 
   return (
-    <div className="flex flex-col items-center gap-3">
-      {/* Siempre montada: así el lector de pantalla anuncia el cambio. */}
-      <p
-        ref={resentRef}
-        tabIndex={-1}
-        className="text-muted-foreground text-center text-sm outline-none empty:-mb-3"
-        aria-live="polite"
-      >
-        {resent ? copy.resent : null}
-      </p>
-      <AuthFunnelError error={error} />
+    <div className="auth-sign-resend">
+      <AuthFunnelError error={error} plain className="auth-sign-alert" />
       {captchaArmed ? (
         <TurnstileWidget
           {...captcha.widgetProps}
-          size="flexible"
-          className="peer w-full"
+          className="auth-sign-captcha"
         />
       ) : null}
-      {state !== "sent" ? (
-        <button
-          type="button"
-          className={cn(
-            authFunnelLink,
-            "focus-visible:ring-ring -mt-3 peer-[:not(:empty)]:-mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-sm text-sm focus-visible:ring-2 focus-visible:outline-none aria-disabled:cursor-default aria-disabled:opacity-60",
-          )}
-          // `disabled` le quitaría el foco mientras se envía.
-          aria-disabled={state !== "idle"}
-          onClick={() => void start()}
-        >
-          {labels[state]}
-        </button>
-      ) : (
-        // Guarda el lugar del enlace: al volver no mueve la pantalla.
-        <div aria-hidden className="-mt-3 min-h-11" />
-      )}
+      <div className="auth-sign-resend-row">
+        {/* Siempre montada: así el lector de pantalla anuncia el cambio. */}
+        <p ref={resentRef} tabIndex={-1} aria-live="polite">
+          {resent ? copy.resent : null}
+        </p>
+        {state !== "sent" ? (
+          <button
+            type="button"
+            className="auth-sign-link"
+            // `disabled` le quitaría el foco mientras se envía.
+            aria-disabled={state !== "idle"}
+            onClick={() => void start()}
+          >
+            {labels[state]}
+          </button>
+        ) : (
+          // Guarda el lugar del enlace: al volver no mueve la pantalla.
+          <span aria-hidden className="auth-sign-resend-space">
+            {copy.resend}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

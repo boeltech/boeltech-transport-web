@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useSearchParams } from "react-router-dom";
-import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
@@ -23,11 +22,10 @@ import {
   AuthFunnelCompanyInput,
   AuthFunnelCompanyPlate,
 } from "../AuthFunnelCompanyField";
+import { AuthFunnelCheckEmail } from "../AuthFunnelCheckEmail";
 import { AuthFunnelError } from "../AuthFunnelError";
-import { AuthFunnelResendLink } from "../AuthFunnelResendLink";
 import { AuthFunnelSignField } from "../AuthFunnelSignField";
 import { AuthFunnelSignpost } from "../AuthFunnelSignpost";
-import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
 import { authFunnelCopy } from "../authFunnelCopy";
 import {
   authFunnelCaptchaMessage,
@@ -72,6 +70,7 @@ const ForgotPasswordPage = () => {
     initialCompany.remembered,
   );
   const focusCompany = useRef(false);
+  const focusEmail = useRef(false);
 
   const {
     register,
@@ -93,6 +92,13 @@ const ForgotPasswordPage = () => {
     focusCompany.current = false;
     setFocus("subdomain");
   }, [rememberedCompany, setFocus]);
+
+  // «Corregir correo»: el formulario vuelve con lo escrito.
+  useEffect(() => {
+    if (sentRequest || !focusEmail.current) return;
+    focusEmail.current = false;
+    setFocus("email");
+  }, [sentRequest, setFocus]);
 
   const fieldSummaryMessages = [
     errors.subdomain?.message,
@@ -120,41 +126,27 @@ const ForgotPasswordPage = () => {
 
   if (sentRequest) {
     return (
-      <AuthFunnelStatusBlock
-        variant="success"
-        icon={<Check strokeWidth={2.5} aria-hidden />}
-        title={copy.success.title}
-        description={
-          <>
-            {copy.success.bodyBeforeCompany(sentRequest.email)}
-            <span
-              className={cn(
-                companyFitsOnOneLine(sentRequest.subdomain) &&
-                  "whitespace-nowrap",
-              )}
-            >
-              {sentRequest.subdomain}
-            </span>
-            {copy.success.bodyAfterCompany}
-          </>
-        }
+      <AuthFunnelCheckEmail
+        email={sentRequest.email}
+        copy={copy.success}
+        backToLogin={copy.backToLogin}
+        devHint={import.meta.env.DEV ? copy.success.devHint : undefined}
+        onResend={(token) => requestResetLink(sentRequest, token)}
+        onCorrect={() => {
+          focusEmail.current = true;
+          setSentRequest(null);
+        }}
       >
-        <div className="auth-funnel-form w-full">
-          <Button asChild size="lg" className="auth-funnel-cta">
-            <Link to="/login">{copy.backToLogin}</Link>
-          </Button>
-          <p className="text-sm">{copy.success.spam}</p>
-          {import.meta.env.DEV ? (
-            <p className="text-muted-foreground text-sm">
-              {copy.success.devHint}
-            </p>
-          ) : null}
-          <AuthFunnelResendLink
-            onSend={(token) => requestResetLink(sentRequest, token)}
-            copy={copy.success}
-          />
-        </div>
-      </AuthFunnelStatusBlock>
+        {copy.success.bodyBeforeCompany}
+        <b
+          className={cn(
+            companyFitsOnOneLine(sentRequest.subdomain) && "auth-sign-nowrap",
+          )}
+        >
+          {sentRequest.subdomain}
+        </b>
+        {copy.success.bodyAfterCompany}
+      </AuthFunnelCheckEmail>
     );
   }
 

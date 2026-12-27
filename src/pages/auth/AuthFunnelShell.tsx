@@ -1,8 +1,7 @@
 /**
- * Marco del acceso. Tres apariencias sobre un solo árbol (`data-frame`):
+ * Marco del acceso. Dos apariencias sobre un solo árbol (`data-frame`):
  * - `sign`: cabecera y suelo; la página dibuja su letrero (`signage.css`).
  * - `wizard`: registro abierto, con su stepper en el panel de marca (brandSlot).
- * - `panel`: panel de marca. Temporal, para las rutas que aún no tienen letrero.
  *
  * El contenido ocupa siempre el mismo lugar del árbol: si el marco cambiara de
  * estructura al publicarse `brandSlot`, el registro se volvería a montar y
@@ -16,7 +15,6 @@ import { BrandLockup } from "@shared/ui/brand";
 import { useLightUnlessChosen } from "@shared/hooks/useLightUnlessChosen";
 import { cn } from "@shared/lib/utils/cn";
 import { authFunnelCopy as copy } from "./authFunnelCopy";
-import { AuthFunnelProductPreview } from "./AuthFunnelProductPreview";
 import {
   AuthFunnelShellProvider,
   useAuthFunnelShell,
@@ -25,10 +23,6 @@ import { authFunnelPlainLink } from "./authFunnelStyles";
 import "@shared/ui/brand-fonts/brandFonts.css";
 import "./authFunnel.css";
 import "./signage.css";
-
-/** Rutas que ya usan el letrero. Se borra al terminar de propagarlo (F4). */
-const SIGN_FRAME_PATH =
-  /^\/(login|login\/find-company|register|forgot-password|reset-password|accept-invitation)\/?$/;
 
 type AuthFunnelShellProps = {
   children?: ReactNode;
@@ -41,20 +35,6 @@ type AuthFunnelShellProps = {
 function InkLockup() {
   return (
     <BrandLockup variant="onInk" markVariant="brand" markSize={28} decorative />
-  );
-}
-
-function BrandPanel() {
-  return (
-    <>
-      <div className="mt-9">
-        <p className="auth-funnel-claim text-foreground">{copy.claimTitle}</p>
-        <p className="auth-funnel-claim-body mt-3.5 text-base leading-6">
-          {copy.claimBody}
-        </p>
-      </div>
-      <AuthFunnelProductPreview />
-    </>
   );
 }
 
@@ -178,15 +158,14 @@ function SignSoil() {
 function AuthFunnelShellInner({ children }: AuthFunnelShellProps) {
   const { pathname } = useLocation();
   const { brandSlot } = useAuthFunnelShell();
-  const wizard = pathname.startsWith("/register") && Boolean(brandSlot);
   // El registro cerrado lleva letrero; el abierto conserva su stepper.
-  const sign = SIGN_FRAME_PATH.test(pathname) && !wizard;
+  const sign = !(pathname.startsWith("/register") && brandSlot);
 
   useLightUnlessChosen();
 
   return (
     <div
-      data-frame={sign ? "sign" : wizard ? "wizard" : "panel"}
+      data-frame={sign ? "sign" : "wizard"}
       className={
         sign
           ? "auth-sign"
@@ -221,11 +200,7 @@ function AuthFunnelShellInner({ children }: AuthFunnelShellProps) {
           <div className="auth-funnel-brand-stagger relative z-10 flex flex-1 flex-col gap-7 p-10">
             <InkLockup />
 
-            {wizard ? (
-              <div className="min-h-0 flex-1 overflow-y-auto">{brandSlot}</div>
-            ) : (
-              <BrandPanel />
-            )}
+            <div className="min-h-0 flex-1 overflow-y-auto">{brandSlot}</div>
           </div>
         </aside>
       )}
@@ -252,10 +227,7 @@ function AuthFunnelShellInner({ children }: AuthFunnelShellProps) {
             className={
               sign
                 ? "auth-sign-content"
-                : cn(
-                    "auth-funnel-panel-enter w-full scroll-mt-6 outline-none",
-                    wizard ? "max-w-lg" : "max-w-[420px]",
-                  )
+                : "auth-funnel-panel-enter w-full max-w-lg scroll-mt-6 outline-none"
             }
           >
             {children ?? <Outlet />}

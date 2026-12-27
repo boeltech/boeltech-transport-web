@@ -21,9 +21,9 @@ export const findCompanyCopy = {
   backToLogin: "Volver a iniciar sesión",
   success: {
     title: "Revisa tu correo",
-    /** No confirma si la cuenta existe. */
-    body: (email: string) =>
-      `Si ${email} tiene cuenta, te llegará el identificador de tu empresa.`,
+    /** No confirma si la cuenta existe. El correo va entre los dos. */
+    bodyBeforeEmail: "Si",
+    bodyAfterEmail: "tiene cuenta, te llegará el identificador de tu empresa.",
     spam: "Si no aparece, busca en correo no deseado o pregunta al administrador de tu empresa.",
     resend: "Enviar de nuevo",
     resending: "Enviando…",

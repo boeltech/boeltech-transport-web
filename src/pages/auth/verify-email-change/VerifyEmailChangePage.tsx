@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { Check } from "lucide-react";
 
 import { useLinkToken } from "@shared/hooks/useLinkToken";
 import { Button } from "@shared/ui/button";
@@ -9,49 +8,51 @@ import { verifyEmailChangeCopy as copy } from "./verifyEmailChangeCopy";
 
 const VerifyEmailChangePage = () => {
   const token = useLinkToken();
-  const { isMissingToken, isLoading, isSuccess, isError, errorMessage } =
-    useConfirmEmailChange(token);
+  const {
+    isMissingToken,
+    isLoading,
+    isSuccess,
+    isError,
+    isDeadLink,
+    errorMessage,
+  } = useConfirmEmailChange(token);
 
   if (isSuccess) {
     return (
       <AuthFunnelStatusBlock
-        variant="success"
-        icon={<Check strokeWidth={2.5} aria-hidden />}
+        variant="done"
         title={copy.success.title}
         description={copy.success.body}
-      >
-        <div className="auth-funnel-form w-full">
-          <Button asChild size="lg" className="auth-funnel-cta">
+        action={
+          <Button asChild className="auth-sign-button">
             <Link to="/login">{copy.success.goLogin}</Link>
           </Button>
-        </div>
-      </AuthFunnelStatusBlock>
+        }
+      />
     );
   }
 
   if ((isError || isMissingToken) && !isLoading) {
     return (
       <AuthFunnelStatusBlock
-        variant="error"
+        variant={isDeadLink ? "dead" : "unavailable"}
         title={copy.error.title}
         description={errorMessage || copy.error.fallback}
-      >
-        <div className="auth-funnel-form w-full">
-          <div className="flex flex-col gap-3">
-            <Button asChild size="lg" className="auth-funnel-cta">
+        action={
+          <>
+            <Button asChild className="auth-sign-button">
               <Link to="/account">{copy.error.requestAnother}</Link>
             </Button>
             <Button
               asChild
               variant="outline"
-              size="lg"
-              className="auth-funnel-cta"
+              className="auth-sign-button auth-sign-button-outline"
             >
               <Link to="/login">{copy.error.goLogin}</Link>
             </Button>
-          </div>
-        </div>
-      </AuthFunnelStatusBlock>
+          </>
+        }
+      />
     );
   }
 

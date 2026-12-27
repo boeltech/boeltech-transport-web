@@ -160,6 +160,7 @@ describe("AcceptInvitationPage F1", () => {
     expect(loginLink).toHaveAttribute("href", "/login?subdomain=acme");
     expect(screen.queryByText("Login page")).not.toBeInTheDocument();
     expect(screen.getByText("acme")).toBeInTheDocument();
+    expect(screen.getByText(/En este dispositivo lo recordamos/)).toBeVisible();
     expect(localStorage.getItem("erp_subdomain")).toBe("acme");
   });
 

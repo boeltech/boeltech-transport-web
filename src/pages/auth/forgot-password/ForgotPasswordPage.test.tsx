@@ -90,8 +90,8 @@ describe("ForgotPasswordPage", () => {
     await user.type(screen.getByLabelText(/Correo electrónico/i), "a@b.com");
     await user.click(screen.getByRole("button", { name: /Enviar enlace/i }));
 
-    expect(await screen.findByText(/^Si a@b\.com/)).toHaveTextContent(
-      "Si a@b.com tiene cuenta en s-software, te llegará el enlace. Vence en 1 hora.",
+    expect((await screen.findByText("a@b.com")).closest("p")).toHaveTextContent(
+      /^Si a@b\.com tiene cuenta en s-software, te llegará el enlace\. Vence en 1 hora\.$/,
     );
     expect(post).toHaveBeenCalledWith("/auth/forgot-password", {
       email: "a@b.com",
@@ -137,8 +137,8 @@ describe("ForgotPasswordPage", () => {
     await userEvent.click(
       screen.getByRole("button", { name: /Enviar enlace/i }),
     );
-    expect(await screen.findByText(/^Si a@b\.com/)).toHaveTextContent(
-      "tiene cuenta en mi-empresa,",
+    expect((await screen.findByText("a@b.com")).closest("p")).toHaveTextContent(
+      "Si a@b.com tiene cuenta en mi-empresa,",
     );
   });
 
@@ -159,7 +159,39 @@ describe("ForgotPasswordPage", () => {
     await user.type(screen.getByLabelText(/Correo electrónico/i), "a@b.com");
     await user.click(screen.getByRole("button", { name: /Enviar enlace/i }));
 
-    const headings = await screen.findAllByRole("heading", { level: 1 });
+    await screen.findByText("Revisa tu correo");
+    const headings = screen.getAllByRole("heading", { level: 1 });
     expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveAccessibleName("Revisa tu correo");
+    expect(headings[0]).toHaveFocus();
   });
+
+  it.each(["", "s-software"])(
+    "«Corregir correo» vuelve con lo escrito, sin enviar (guardada: «%s»)",
+    async (saved) => {
+      getSubdomain.mockReturnValue(saved);
+      post.mockResolvedValue({});
+      renderPage();
+      const company = () => screen.queryByLabelText("Empresa");
+      if (!saved) await userEvent.type(company()!, "acme");
+      await userEvent.type(screen.getByLabelText(/Correo/), "a@b.com{Enter}");
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Corregir correo" }),
+      );
+
+      const email = screen.getByLabelText(/Correo/);
+      expect(email).toHaveFocus();
+      expect(email).toHaveValue("a@b.com");
+      if (saved) expect(screen.getByText(saved)).toBeInTheDocument();
+      else expect(company()).toHaveValue("acme");
+      expect(post).toHaveBeenCalledOnce();
+
+      await userEvent.type(email, ".mx{Enter}");
+      expect(await screen.findByText("a@b.com.mx")).toBeInTheDocument();
+      expect(post).toHaveBeenLastCalledWith("/auth/forgot-password", {
+        email: "a@b.com.mx",
+        subdomain: saved || "acme",
+      });
+    },
+  );
 });

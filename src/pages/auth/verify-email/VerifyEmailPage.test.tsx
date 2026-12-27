@@ -99,9 +99,11 @@ describe("VerifyEmailPage F1", () => {
       isLoading: false,
       isSuccess: false,
       isError: true,
+      isDeadLink: true,
       errorMessage: copy.error.missingToken,
     });
-    renderPage("?");
+    const { container } = renderPage("?");
+    expect(container.querySelector('[data-screen="dead"]')).not.toBeNull();
     expect(
       screen.getByRole("heading", { name: copy.error.title }),
     ).toBeInTheDocument();

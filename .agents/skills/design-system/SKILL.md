@@ -974,8 +974,10 @@ El registro por pasos sigue las reglas de Operate.
 | **D-A6** | Mismos archivos de letra que la landing, con precarga en las rutas del acceso. |
 
 **Piezas:** `AuthFunnelSignpost` (letrero con un poste), `AuthFunnelSignField` (campo),
-`AuthFunnelNewPasswordField`, `AuthFunnelCompanyPlate` y `AuthFunnelDataBox`. El tamaño de un
-nombre variable sale de `fitSignText`, sin medir en el navegador.
+`AuthFunnelNewPasswordField`, `AuthFunnelCompanyPlate` y `AuthFunnelDataBox`. Sin campos,
+`AuthFunnelStatusBlock` con `neutral`, `done`, `dead`, `unavailable` o `loading`: dibuja el
+letrero con dos postes (`AuthFunnelGantry`). El tamaño de un texto variable sale de
+`fitSignText`, sin medir en el navegador.
 
 **Colores y contraste:** `signage.test.ts` compara contra `landing.css` y mide los pares.
 

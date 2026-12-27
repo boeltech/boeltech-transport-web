@@ -1,8 +1,7 @@
 /**
  * Copy compartido del shell del embudo auth (login / registro / recuperación).
  * Namespace: auth.funnel.copy.*
- * Láminas `Web-Acceso-*` (pedido 2026-12-26-landing-acceso-rediseno): un solo
- * panel de marca para todas las pantallas.
+ * Láminas `Web-Acceso-*` (pedido 2026-12-26-landing-acceso-rediseno).
  */
 import { BRAND } from "@shared/ui/brand";
 
@@ -11,22 +10,6 @@ export const authFunnelCopy = {
 
   /** Skip-link → #auth-form (paridad landing / LayoutShell). */
   skipLink: "Saltar al formulario",
-
-  /** Frase del panel de marca. No es h1 de documento. */
-  claimTitle: "Opera tu flota y factura en México.",
-  claimBody: "CFDI 4.0, Carta Porte 3.1 y REP, desde el mismo viaje.",
-
-  /** Viaje de ejemplo del panel (decorativo). */
-  sampleTrip: {
-    code: "TRP-261117-0003",
-    status: "En ruta",
-    route: "Monterrey → Saltillo → Torreón",
-    lines: [
-      { label: "Carta Porte 3.1", status: "Timbrada", variant: "success" },
-      { label: "Factura F-1187", status: "Timbrada", variant: "success" },
-      { label: "Cobro", status: "Por cobrar", variant: "warning" },
-    ],
-  } as const,
 
   helpLink: "Contactar soporte",
   helpLinkShort: "Soporte",
@@ -51,6 +34,9 @@ export const authFunnelCopy = {
     hint: "Viene en tu correo de invitación.",
     findCompany: "No sé cuál es",
   },
+  /** En «Revisa tu correo». */
+  wrongEmail: "¿Te equivocaste de correo?",
+  correctEmail: "Corregir correo",
   captchaRequired: "Completa la verificación de seguridad para continuar.",
   captchaNotLoaded:
     "No pudimos cargar la verificación de seguridad. Intenta de nuevo. Si vuelve a pasar, desactiva tu bloqueador de anuncios o prueba en otro dispositivo.",

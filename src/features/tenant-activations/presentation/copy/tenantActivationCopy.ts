@@ -16,6 +16,7 @@ export const tenantActivationCopy = {
   expiresLabel: "El enlace vence",
   activate: "Activar acceso",
   activating: "Activando…",
+  submitErrorTitle: "No se pudo activar",
   successTitle: "Acceso activado",
   successDescription: (subdomain: string) =>
     subdomain

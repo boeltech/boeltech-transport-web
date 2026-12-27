@@ -1,6 +1,6 @@
 /**
- * Auth funnel shell — letrero en las rutas migradas, panel de marca en las
- * demás, un solo árbol para el contenido y tema claro inicial (LA5).
+ * Auth funnel shell — letrero en todas las rutas, stepper en el registro abierto,
+ * un solo árbol para el contenido y tema claro inicial (LA5).
  */
 import { useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,30 +48,18 @@ describe("AuthFunnelShell", () => {
     "/forgot-password",
     "/reset-password",
     "/accept-invitation",
-  ])("%s usa el marco del letrero, sin lema ni viaje de ejemplo", (path) => {
+    "/verify-email",
+    "/verify-email-change",
+    "/activate-tenant",
+  ])("%s usa el marco del letrero, sin panel de marca", (path) => {
     const { container } = renderShell(path);
     expect(container.firstElementChild).toHaveAttribute("data-frame", "sign");
-    expect(
-      screen.queryByText(authFunnelCopy.claimTitle),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(authFunnelCopy.sampleTrip.code),
-    ).not.toBeInTheDocument();
+    expect(container.querySelector("aside")).toBeNull();
+    expect(container).not.toHaveTextContent(/CFDI|TRP-/);
     expect(
       screen.getByRole("link", { name: authFunnelCopy.backHome }),
     ).toHaveAttribute("href", "/welcome");
   });
-
-  it.each(["/verify-email", "/verify-email-change", "/activate-tenant"])(
-    "keeps the brand panel on %s until it gets its sign",
-    (path) => {
-      renderShell(path);
-      expect(screen.getByText(authFunnelCopy.claimTitle)).toBeInTheDocument();
-      expect(
-        screen.getByText(authFunnelCopy.sampleTrip.code),
-      ).toBeInTheDocument();
-    },
-  );
 
   it("open registration keeps its stepper frame, without the sign", () => {
     const { container } = render(
@@ -83,12 +71,7 @@ describe("AuthFunnelShell", () => {
     );
     expect(container.firstElementChild).toHaveAttribute("data-frame", "wizard");
     expect(screen.getByTestId("register-stepper-slot")).toBeInTheDocument();
-    expect(
-      screen.queryByText(authFunnelCopy.claimTitle),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(authFunnelCopy.sampleTrip.code),
-    ).not.toBeInTheDocument();
+    expect(container.querySelector(".auth-sign")).toBeNull();
   });
 
   it("publicar y borrar el stepper no vuelve a montar el contenido", async () => {
@@ -124,7 +107,13 @@ describe("AuthFunnelShell", () => {
   });
 
   it("keeps the way home in the mobile header (visibility lives in CSS)", () => {
-    const { container } = renderShell("/verify-email");
+    const { container } = render(
+      <MemoryRouter initialEntries={["/register"]}>
+        <AuthFunnelShell>
+          <RegisterSlotProbe />
+        </AuthFunnelShell>
+      </MemoryRouter>,
+    );
     const header = container.querySelector<HTMLElement>(
       ".auth-funnel-mobile-header",
     );

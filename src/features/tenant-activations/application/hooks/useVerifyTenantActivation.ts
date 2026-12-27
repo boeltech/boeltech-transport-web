@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { isDeadLinkError } from "@pages/auth/authFunnelErrors";
 import { tenantActivationQueryKeys } from "../../domain/entities";
 import { tenantActivationsApi } from "../../infrastructure/tenantActivationsApi";
 
@@ -23,6 +24,9 @@ export function useVerifyTenantActivation(token: string | null) {
     isError: query.isError,
     data: query.data,
     isValid: Boolean(query.data?.subdomain),
+    /** Falta el enlace o el servidor lo rechazó. */
+    isDeadLink:
+      isMissingToken || (query.isError && isDeadLinkError(query.error)),
     errorMessage: isMissingToken
       ? "No se proporcionó un enlace válido"
       : query.isError

@@ -1,10 +1,9 @@
 /**
  * «Ya tienes una sesión abierta»: el enlace es de una empresa y la sesión, de
- * otra. Lámina `Web-Acceso-Sesion-Abierta`.
+ * otra.
  */
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Building2 } from "lucide-react";
 import { AuthRepository, LogoutUseCase, tokenStorage } from "@features/auth";
 import { clearTenantQueryCache } from "@features/auth/infrastructure/clearTenantQueryCache";
 import { getStoredSessionIdentity } from "@features/auth/infrastructure/sessionIdentity";
@@ -31,12 +30,10 @@ export function OpenSessionNotice({
 }: OpenSessionNoticeProps) {
   const queryClient = useQueryClient();
   const [isClosing, setIsClosing] = useState(false);
-  const titleRef = useRef<HTMLHeadingElement>(null);
   const isMounted = useRef(false);
 
   useEffect(() => {
     isMounted.current = true;
-    titleRef.current?.focus();
     return () => {
       isMounted.current = false;
     };
@@ -59,52 +56,45 @@ export function OpenSessionNotice({
 
   return (
     <AuthFunnelStatusBlock
-      variant="info"
-      icon={<Building2 aria-hidden />}
+      variant="neutral"
+      screen="open-session"
       title={copy.title}
-      titleRef={titleRef}
-      description={
+      focusTitle
+      board={
+        <p>
+          {copy.bodyBeforeCurrent}
+          <b>{session.currentName}</b>
+          {copy.bodyBetween(session.currentName)}
+          <b
+            className={cn(
+              companyFitsOnOneLine(session.target) && "auth-sign-nowrap",
+            )}
+          >
+            {session.target}
+          </b>
+          {copy.bodyAfterTarget}
+        </p>
+      }
+      description={<b>{copy.unsavedChanges}</b>}
+      action={
         <>
-          <p>
-            {copy.bodyBeforeCurrent}
-            <b className="text-foreground font-semibold">
-              {session.currentName}
-            </b>
-            {copy.bodyBetween(session.currentName)}
-            <b
-              className={cn(
-                "text-foreground font-semibold",
-                companyFitsOnOneLine(session.target) && "whitespace-nowrap",
-              )}
-            >
-              {session.target}
-            </b>
-            {copy.bodyAfterTarget}
-          </p>
-          <p className="text-foreground mt-3">{copy.unsavedChanges}</p>
+          <Button
+            className="auth-sign-button"
+            isLoading={isClosing}
+            onClick={() => void closeAndContinue()}
+          >
+            {isClosing ? copy.closing : copy.closeAndContinue}
+          </Button>
+          <Button
+            variant="outline"
+            className="auth-sign-button auth-sign-button-outline"
+            disabled={isClosing}
+            onClick={() => (isStillOpen() ? onStay() : onContinue())}
+          >
+            {copy.stay(session.currentName)}
+          </Button>
         </>
       }
-    >
-      <div className="auth-funnel-form w-full gap-3!">
-        <Button
-          size="lg"
-          className="auth-funnel-cta"
-          isLoading={isClosing}
-          onClick={() => void closeAndContinue()}
-        >
-          {isClosing ? copy.closing : copy.closeAndContinue}
-        </Button>
-        <Button
-          variant="outline"
-          size="lg"
-          // El nombre se muestra completo, en las líneas que ocupe.
-          className="auth-funnel-cta h-auto! min-h-11 py-[9px] leading-5 text-balance wrap-anywhere whitespace-normal"
-          disabled={isClosing}
-          onClick={() => (isStillOpen() ? onStay() : onContinue())}
-        >
-          {copy.stay(session.currentName)}
-        </Button>
-      </div>
-    </AuthFunnelStatusBlock>
+    />
   );
 }

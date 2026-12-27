@@ -1,109 +1,108 @@
 /**
- * Bloque de estado (éxito / error / carga) del embudo auth.
- * Homologa chrome entre Operate token (forgot, reset, verify, invite, activate).
- * `auth-sign-plain` lo centra en el marco del letrero; en el de panel no hace nada.
- * F1: el título de la vista de estado es h1 (un heading principal por vista).
+ * Pantalla de estado del acceso, sin campos: elige el letrero según lo que pasó.
+ * - `neutral`: informa o pregunta, sin decir si algo salió bien o mal.
+ * - `done`: terminó; con `company`, el identificador ocupa el tablero.
+ * - `dead`: el enlace ya no sirve. Es la única con ámbar.
+ * - `unavailable`: no se pudo revisar; el enlace puede seguir sirviendo.
+ * - `loading`: el lector lo sabe desde el inicio; el letrero vacío aparece a los
+ *   300 ms.
  */
-import type { ReactNode, Ref } from "react";
-import { Loader2 } from "lucide-react";
-import { cn } from "@shared/lib/utils/cn";
+import type { ReactNode } from "react";
+import {
+  AuthFunnelGantry,
+  type AuthFunnelGantryScreen,
+} from "./AuthFunnelGantry";
+import { signDataStyle } from "./signNameStyle";
 
-type AuthFunnelStatusVariant = "success" | "error" | "info" | "loading";
-
-/** La misma en carga y en resultado: el ícono no cambia de lugar. */
-const ICON_BOX =
-  "mb-[18px] flex h-12 w-12 items-center justify-center rounded-full [&_svg]:size-6";
-
-const ICON_WRAP: Record<AuthFunnelStatusVariant, string> = {
-  success: "bg-success-soft text-success",
-  error: "bg-destructive-soft text-destructive",
-  /** Estado neutro (p. ej. registro cerrado) — sin semántica de éxito/error. */
-  info: "bg-muted text-muted-foreground",
-  loading: "bg-muted text-primary",
-};
-
-/** «!» de la lámina, sin aro: el círculo ya lo pone el bloque. */
-function ErrorGlyph() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.5}
-      strokeLinecap="round"
-      aria-hidden
-    >
-      <path d="M12 7v6M12 16.6v.4" />
-    </svg>
-  );
-}
-
-type AuthFunnelStatusBlockProps = {
-  variant: AuthFunnelStatusVariant;
-  /** `error` trae el suyo. */
-  icon?: ReactNode;
-  title?: string;
-  /** Para llevar el foco al título, sin anillo. */
-  titleRef?: Ref<HTMLHeadingElement>;
+type ContentProps = {
+  title: string;
+  /** Al llegar por una acción de la persona: el foco pasa al título. */
+  focusTitle?: boolean;
+  /** Bajo el letrero. */
   description?: ReactNode;
-  children?: ReactNode;
-  className?: string;
-  loadingLabel?: string;
+  /** Bajo la descripción, si no es un párrafo. */
+  details?: ReactNode;
+  /** Botones: primero el sólido. */
+  action?: ReactNode;
+  /** Enlaces, después de la acción. */
+  links?: ReactNode;
 };
 
-export function AuthFunnelStatusBlock({
-  variant,
-  icon,
-  title,
-  titleRef,
-  description,
-  children,
-  className,
-  loadingLabel,
-}: AuthFunnelStatusBlockProps) {
-  if (variant === "loading") {
+type AuthFunnelStatusBlockProps =
+  | { variant: "loading"; loadingLabel: string }
+  | (ContentProps & { variant: "dead" | "unavailable" })
+  | (ContentProps & {
+      variant: "done";
+      /** Identificador destacado, con su etiqueta. */
+      company?: { label: string; value: string };
+    })
+  | (ContentProps & {
+      variant: "neutral";
+      screen: Extract<
+        AuthFunnelGantryScreen,
+        "check-email" | "open-session" | "activate"
+      >;
+      /** Dentro del tablero, bajo el título. */
+      board: ReactNode;
+      /** Correo que `board` destaca con `auth-sign-email`. */
+      email?: string;
+    });
+
+export function AuthFunnelStatusBlock(props: AuthFunnelStatusBlockProps) {
+  if (props.variant === "loading") {
     return (
-      <div className="auth-sign-plain">
-        <div
-          className={cn("flex w-full flex-col items-start", className)}
-          role="status"
-          aria-busy="true"
-        >
-          <div className={cn(ICON_BOX, ICON_WRAP.loading)}>
-            <Loader2 className="animate-spin" aria-hidden />
-          </div>
-          {loadingLabel ? (
-            <p className="text-muted-foreground text-sm">{loadingLabel}</p>
-          ) : null}
-        </div>
-      </div>
+      <>
+        <p role="status" aria-busy="true" className="sr-only">
+          {props.loadingLabel}
+        </p>
+        <AuthFunnelGantry screen="loading" />
+      </>
     );
   }
 
-  const shownIcon = variant === "error" ? <ErrorGlyph /> : icon;
+  const { title, focusTitle, description, details, action, links } = props;
+  const company = props.variant === "done" ? props.company : undefined;
+  const email = props.variant === "neutral" ? props.email : undefined;
 
   return (
-    <div className="auth-sign-plain">
-      <div className={cn("flex w-full flex-col items-start", className)}>
-        {shownIcon ? (
-          <div className={cn(ICON_BOX, ICON_WRAP[variant])}>{shownIcon}</div>
-        ) : null}
-        {title ? (
-          <h1
-            ref={titleRef}
-            tabIndex={titleRef ? -1 : undefined}
-            className="mb-1.5 text-[28px] leading-[34px] font-bold tracking-[-0.02em] text-balance outline-none"
-          >
-            {title}
-          </h1>
-        ) : null}
-        {description ? (
-          <div className="text-muted-foreground mb-6 text-base leading-6 text-pretty wrap-anywhere">
-            {description}
+    <AuthFunnelGantry
+      screen={
+        props.variant === "neutral"
+          ? props.screen
+          : company
+            ? "done-company"
+            : props.variant
+      }
+      title={title}
+      focusTitle={focusTitle}
+      style={
+        company
+          ? signDataStyle(company.value, "company")
+          : email
+            ? signDataStyle(email, "email")
+            : undefined
+      }
+      board={
+        company ? (
+          <>
+            <p className="auth-sign-company-label">{company.label}</p>
+            <p className="auth-sign-company">{company.value}</p>
+          </>
+        ) : props.variant === "neutral" ? (
+          <div className="auth-sign-phrase">{props.board}</div>
+        ) : null
+      }
+    >
+      <div className="auth-sign-below">
+        {description || details ? (
+          <div className="auth-sign-below-text auth-sign-text">
+            {description ? <p>{description}</p> : null}
+            {details}
           </div>
         ) : null}
-        {children}
+        {action ? <div className="auth-sign-actions">{action}</div> : null}
+        {links ? <div className="auth-sign-links">{links}</div> : null}
       </div>
-    </div>
+    </AuthFunnelGantry>
   );
 }

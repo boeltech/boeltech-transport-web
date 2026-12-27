@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { authFunnelCopy } from "./authFunnelCopy";
 
 describe("authFunnelCopy", () => {
-  it("usa el formato real de folio en el viaje de ejemplo", () => {
-    expect(authFunnelCopy.sampleTrip.code).toMatch(/^TRP-\d{6}-\d{4}$/);
+  it("no lleva lema, viaje ni datos de ejemplo del producto", () => {
+    expect(JSON.stringify(authFunnelCopy)).not.toMatch(/CFDI|Carta Porte|TRP-/);
   });
 });

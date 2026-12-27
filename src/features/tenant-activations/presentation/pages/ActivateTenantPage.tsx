@@ -5,18 +5,17 @@
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Building2, Check } from "lucide-react";
 import { useLinkToken } from "@shared/hooks/useLinkToken";
 import { Button } from "@shared/ui/button";
-import { AlertWithIcon } from "@shared/ui/alert";
-import { InfoRow } from "@shared/ui/data-display";
-import { AuthFunnelFormHeader } from "@pages/auth/AuthFunnelFormHeader";
+import { AuthFunnelDataBox } from "@pages/auth/AuthFunnelDataBox";
+import { AuthFunnelError } from "@pages/auth/AuthFunnelError";
 import { AuthFunnelStatusBlock } from "@pages/auth/AuthFunnelStatusBlock";
+import { useAuthFunnelError } from "@pages/auth/useAuthFunnelError";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { formatDateTime } from "@shared/utils/dateUtils";
 import { useVerifyTenantActivation } from "../../application/hooks/useVerifyTenantActivation";
 import { tenantActivationsApi } from "../../infrastructure/tenantActivationsApi";
-import { tenantActivationCopy } from "../copy/tenantActivationCopy";
+import { tenantActivationCopy as copy } from "../copy/tenantActivationCopy";
 
 type PageState = "loading" | "valid" | "invalid" | "success";
 
@@ -32,6 +31,7 @@ function ActivateTenantContent({ token }: { token: string | null }) {
     isMissingToken,
     isValid,
     data: verifyData,
+    isDeadLink,
     errorMessage: verifyErrorMessage,
   } = useVerifyTenantActivation(token);
 
@@ -40,7 +40,7 @@ function ActivateTenantContent({ token }: { token: string | null }) {
     null,
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useAuthFunnelError();
 
   const pageState: PageState = isSuccess
     ? "success"
@@ -52,8 +52,7 @@ function ActivateTenantContent({ token }: { token: string | null }) {
           ? "valid"
           : "loading";
 
-  const tokenError =
-    verifyErrorMessage || "No se proporcionó un enlace válido";
+  const tokenError = verifyErrorMessage || "No se proporcionó un enlace válido";
 
   const handleAccept = async () => {
     if (!token) return;
@@ -72,112 +71,100 @@ function ActivateTenantContent({ token }: { token: string | null }) {
 
   if (pageState === "loading") {
     return (
-      <AuthFunnelStatusBlock
-        variant="loading"
-        loadingLabel={tenantActivationCopy.verifying}
-      />
+      <AuthFunnelStatusBlock variant="loading" loadingLabel={copy.verifying} />
     );
   }
 
   if (pageState === "invalid") {
     return (
       <AuthFunnelStatusBlock
-        variant="error"
-        title={tenantActivationCopy.invalidTitle}
+        variant={isDeadLink ? "dead" : "unavailable"}
+        title={copy.invalidTitle}
         description={tokenError}
-      >
-        <Button asChild variant="outline" size="lg" className="mt-4 w-full">
-          <Link to="/login">{tenantActivationCopy.invalidCta}</Link>
-        </Button>
-      </AuthFunnelStatusBlock>
+        action={
+          <Button asChild className="auth-sign-button">
+            <Link to="/login">{copy.invalidCta}</Link>
+          </Button>
+        }
+      />
     );
   }
 
   if (pageState === "success") {
     const sub = acceptedSubdomain ?? verifyData?.subdomain ?? "";
-    const loginSearch = sub
-      ? `?subdomain=${encodeURIComponent(sub)}`
-      : "";
+    const loginSearch = sub ? `?subdomain=${encodeURIComponent(sub)}` : "";
     return (
       <AuthFunnelStatusBlock
-        variant="success"
-        icon={<Check strokeWidth={2.5} aria-hidden />}
-        title={tenantActivationCopy.successTitle}
-        description={tenantActivationCopy.successDescription(sub)}
-      >
-        <Button asChild size="lg" className="mt-4 w-full">
-          <Link to={{ pathname: "/login", search: loginSearch }}>
-            {tenantActivationCopy.successCta}
-          </Link>
-        </Button>
-      </AuthFunnelStatusBlock>
+        variant="done"
+        title={copy.successTitle}
+        focusTitle
+        description={copy.successDescription(sub)}
+        action={
+          <Button asChild className="auth-sign-button">
+            <Link to={{ pathname: "/login", search: loginSearch }}>
+              {copy.successCta}
+            </Link>
+          </Button>
+        }
+      />
     );
   }
 
   return (
-    <div className="w-full space-y-6">
-      <AuthFunnelFormHeader
-        title={tenantActivationCopy.validTitle}
-        description={tenantActivationCopy.validDescription}
-      />
-
-      <div className="bg-muted/40 space-y-3 rounded-lg border p-4">
-        <div className="text-muted-foreground flex items-center gap-2 text-xs font-medium uppercase tracking-wide">
-          <Building2 className="h-3.5 w-3.5" aria-hidden />
-          {tenantActivationCopy.companyLabel}
-        </div>
-        <p className="text-base font-semibold">{verifyData?.companyName}</p>
-        <InfoRow
-          variant="inline"
-          label={tenantActivationCopy.emailLabel}
-          value={verifyData?.emailMasked ?? "—"}
-        />
-        <InfoRow
-          variant="inline"
-          label={tenantActivationCopy.subdomainLabel}
-          value={verifyData?.subdomain ?? "—"}
-        />
-        {verifyData?.expiresAt ? (
-          <InfoRow
-            variant="inline"
-            label={tenantActivationCopy.expiresLabel}
-            value={formatDateTime(verifyData.expiresAt)}
+    <AuthFunnelStatusBlock
+      variant="neutral"
+      screen="activate"
+      title={copy.validTitle}
+      board={<p>{copy.validDescription}</p>}
+      details={
+        <>
+          <div className="auth-sign-facts">
+            <AuthFunnelDataBox
+              label={copy.companyLabel}
+              value={verifyData?.companyName ?? "—"}
+            />
+            <AuthFunnelDataBox
+              label={copy.emailLabel}
+              value={verifyData?.emailMasked ?? "—"}
+            />
+            <AuthFunnelDataBox
+              label={copy.subdomainLabel}
+              value={verifyData?.subdomain ?? "—"}
+            />
+            {verifyData?.expiresAt ? (
+              <AuthFunnelDataBox
+                label={copy.expiresLabel}
+                value={formatDateTime(verifyData.expiresAt)}
+              />
+            ) : null}
+          </div>
+          <p>{copy.passwordHint}</p>
+        </>
+      }
+      action={
+        <>
+          <AuthFunnelError
+            error={error}
+            title={copy.submitErrorTitle}
+            plain
+            className="auth-sign-alert"
           />
-        ) : null}
-      </div>
-
-      <p className="text-muted-foreground text-sm">
-        {tenantActivationCopy.passwordHint}
-      </p>
-
-      {error ? (
-        <AlertWithIcon variant="destructive" title="No se pudo activar">
-          {error}
-        </AlertWithIcon>
-      ) : null}
-
-      <Button
-        type="button"
-        size="lg"
-        className="w-full"
-        disabled={isSubmitting}
-        isLoading={isSubmitting}
-        onClick={() => void handleAccept()}
-      >
-        {isSubmitting
-          ? tenantActivationCopy.activating
-          : tenantActivationCopy.activate}
-      </Button>
-
-      <div className="text-center">
-        <Link
-          to="/login"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center text-sm transition-colors"
-        >
-          <ArrowLeft className="mr-1 h-3 w-3" />
-          {tenantActivationCopy.backToLogin}
+          <Button
+            type="button"
+            className="auth-sign-button"
+            disabled={isSubmitting}
+            isLoading={isSubmitting}
+            onClick={() => void handleAccept()}
+          >
+            {isSubmitting ? copy.activating : copy.activate}
+          </Button>
+        </>
+      }
+      links={
+        <Link to="/login" className="auth-sign-link">
+          {copy.backToLogin}
         </Link>
-      </div>
-    </div>
+      }
+    />
   );
 }

@@ -169,9 +169,7 @@
 }
 
 /* Mientras llega la página: si se viera, saltaría al ponerse en su sitio. */
-.auth-sign
-  .auth-sign-page:not(:has(.auth-sign-road, .auth-sign-plain))
-  .auth-sign-soil {
+.auth-sign .auth-sign-page:not(:has(.auth-sign-road)) .auth-sign-soil {
   visibility: hidden;
 }
 
@@ -190,19 +188,6 @@
   gap: 0 24px;
   font-size: 16px;
   line-height: 24px;
-}
-
-/* Pantalla que todavía no tiene letrero: su contenido, centrado en el marco. */
-.auth-sign .auth-sign-plain {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px var(--sign-pad);
-}
-
-.auth-sign .auth-sign-plain > * {
-  max-width: 420px;
 }
 
 /* ── Medidas del letrero ─────────────────────────────────── */
@@ -262,6 +247,27 @@
   --sign-title-em: 7.88;
   --sign-title-em-small: 7.88;
   --sign-title-small: 34;
+}
+
+.auth-sign .auth-sign-road[data-screen="check-email"] {
+  --sign-title-small: 30;
+}
+
+.auth-sign
+  .auth-sign-road:is(
+    [data-screen="open-session"],
+    [data-screen="unavailable"]
+  ) {
+  --sign-title-small: 32;
+}
+
+.auth-sign .auth-sign-road:is([data-screen="done"], [data-screen="activate"]) {
+  --sign-title-small: 40;
+}
+
+/* De 36 a 26 px según el título: así no llega al borde. */
+.auth-sign .auth-sign-road[data-screen="dead"] {
+  --sign-title-small: min(36, max(26, 230 / var(--sign-title-em-small)));
 }
 
 /* ── Letrero ─────────────────────────────────────────────── */
@@ -373,6 +379,194 @@
   overflow-wrap: anywhere;
   text-wrap: balance;
   white-space: normal;
+}
+
+/* Tablero blanco: informa o avisa; el filete va en la orilla. */
+.auth-sign .auth-sign-board[data-tone="white"] {
+  background: var(--sign-field);
+  color: var(--sign-text);
+}
+
+.auth-sign .auth-sign-board[data-tone="white"]::after {
+  inset: 0;
+  border-color: var(--sign-edge);
+  border-radius: 8px;
+}
+
+/* Franja ámbar: solo cuando el enlace ya no sirve. */
+.auth-sign .auth-sign-strip {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 8px;
+  border-radius: 8px 8px 0 0;
+  background: var(--sign-amber);
+}
+
+.auth-sign .auth-sign-board[data-tone="white"]:has(.auth-sign-strip)::after {
+  clip-path: inset(8px 0 0);
+}
+
+/* ── Letrero sin campos ──────────────────────────────────── */
+.auth-sign .auth-sign-gantry {
+  --sign-below: 24px;
+}
+
+.auth-sign .auth-sign-gantry .auth-sign-title {
+  text-wrap: balance;
+}
+
+.auth-sign .auth-sign-gantry .auth-sign-board {
+  padding-block: 22px;
+}
+
+.auth-sign .auth-sign-gantry[data-screen="dead"] .auth-sign-board {
+  min-height: 124px;
+  padding-block: 26px 16px;
+}
+
+.auth-sign .auth-sign-gantry[data-screen="done"] .auth-sign-board {
+  padding-block: 18px 20px;
+}
+
+/* Hasta los 300 ms no se ve; el mensaje para el lector ya está. */
+.auth-sign .auth-sign-gantry[data-screen="loading"] {
+  transition: visibility 0s 300ms;
+}
+
+@starting-style {
+  .auth-sign .auth-sign-gantry[data-screen="loading"] {
+    visibility: hidden;
+  }
+}
+
+.auth-sign .auth-sign-phrase {
+  margin-top: 12px;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.auth-sign .auth-sign-phrase b {
+  font-weight: 700;
+}
+
+.auth-sign .auth-sign-phrase .auth-sign-email {
+  display: block;
+  font: 700
+    min(
+      var(--sign-data-size-small) * 1px,
+      (var(--sign-board-w) - 36px) / var(--sign-data-em-small)
+    ) /
+    32px var(--sign-font-display);
+  font-stretch: var(--sign-data-face-small);
+  letter-spacing: var(--sign-data-spacing-small);
+  text-wrap: balance;
+}
+
+/* Cuenta lista: el identificador ocupa el tablero; en celular va antes del título. */
+.auth-sign .auth-sign-gantry[data-screen="done-company"] {
+  --sign-title: min(100cqw * 40 / 390, 64px);
+  --sign-below: 16px;
+}
+
+.auth-sign .auth-sign-gantry[data-screen="done-company"] .auth-sign-sign {
+  order: -2;
+}
+
+.auth-sign .auth-sign-gantry[data-screen="done-company"] .auth-sign-title {
+  order: -1;
+  margin: 24px var(--sign-pad) 0;
+}
+
+.auth-sign .auth-sign-gantry[data-screen="done-company"] .auth-sign-board {
+  padding-block: 22px 24px;
+}
+
+.auth-sign .auth-sign-company-label {
+  margin-bottom: 4px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.auth-sign .auth-sign-company {
+  font: 700
+    min(
+      100cqw * var(--sign-data-size-small) / 390,
+      var(--sign-data-size-small) * 2px,
+      (var(--sign-board-w) - 36px) / var(--sign-data-em-small)
+    ) /
+    1 var(--sign-font-display);
+  font-stretch: var(--sign-data-face-small);
+  letter-spacing: var(--sign-data-spacing-small);
+  overflow-wrap: anywhere;
+}
+
+/* Bajo el letrero: texto, acción y enlaces. */
+.auth-sign .auth-sign-below {
+  display: flex;
+  flex-direction: column;
+  margin: var(--sign-below) var(--sign-pad) 0;
+}
+
+.auth-sign .auth-sign-below-text {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.auth-sign .auth-sign-below-text b {
+  font-weight: 700;
+}
+
+.auth-sign .auth-sign-facts {
+  display: grid;
+  gap: 8px;
+}
+
+.auth-sign .auth-sign-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.auth-sign .auth-sign-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.auth-sign .auth-sign-resend {
+  display: grid;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.auth-sign .auth-sign-resend-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.auth-sign .auth-sign-resend-row p:empty {
+  display: none;
+}
+
+.auth-sign .auth-sign-resend-row p:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.auth-sign .auth-sign-resend-space {
+  visibility: hidden;
 }
 
 /* Placa colgada del tablero. --sign-plate-em: ancho del dato en em. */
@@ -585,7 +779,7 @@
   inset: -10px -4px;
 }
 
-.auth-sign .auth-sign-link:disabled {
+.auth-sign .auth-sign-link:is(:disabled, [aria-disabled="true"]) {
   cursor: default;
   opacity: 0.7;
 }
@@ -730,6 +924,22 @@
 /* Solo se deshabilita mientras envía, y ya lo dice con su texto. */
 .auth-sign .auth-sign-button:disabled {
   opacity: 1;
+}
+
+/* Segunda opción: borde de tinta y alto libre, para un nombre completo. */
+.auth-sign .auth-sign-button-outline {
+  padding: 12px 24px;
+  border: 2px solid var(--sign-edge);
+  background: none;
+  color: var(--sign-text);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  white-space: normal;
+}
+
+.auth-sign .auth-sign-button-outline:hover {
+  background: color-mix(in srgb, var(--sign-text) 8%, var(--sign-ground));
+  color: var(--sign-text);
 }
 
 .auth-sign .auth-sign-alert {
@@ -892,10 +1102,6 @@
     display: none;
   }
 
-  .auth-sign .auth-sign-plain {
-    border-bottom: 2px solid var(--sign-line);
-  }
-
   .auth-sign .auth-sign-road {
     --sign-form-w: calc(400px + var(--sign-wide) * 80);
     --sign-board-w: min(
@@ -1012,6 +1218,68 @@
     --sign-board-h: calc(2 * var(--sign-title) + 80px + var(--sign-tall) * 20);
   }
 
+  .auth-sign .auth-sign-gantry {
+    --sign-board-w: calc(100cqw - 2 * var(--sign-pad) - 80px);
+    --sign-board-pad: calc(48px + var(--sign-tall) * 8);
+    --sign-y: calc(84px + var(--sign-tall) * 148);
+    --sign-board-h: calc(204px + var(--sign-tall) * 76);
+    --sign-lead: 0px;
+    --sign-top: calc(
+      max(20px, var(--sign-y) + var(--sign-dy) - var(--sign-nav-h)) +
+        var(--sign-lead)
+    );
+
+    display: flex;
+    justify-content: flex-start;
+    padding-inline: var(--sign-pad);
+  }
+
+  .auth-sign .auth-sign-gantry[data-screen="check-email"] {
+    --sign-y: calc(84px + var(--sign-tall) * 100);
+    --sign-title-max: calc(
+      72px + var(--sign-tall) * 24 + var(--sign-wide) * 24
+    );
+    --sign-board-h: calc(280px + var(--sign-tall) * 64);
+  }
+
+  .auth-sign
+    .auth-sign-gantry:is(
+      [data-screen="open-session"],
+      [data-screen="activate"]
+    ) {
+    --sign-y: calc(84px + var(--sign-tall) * 100);
+    --sign-title-max: calc(
+      60px + var(--sign-tall) * 12 + var(--sign-wide) * 20
+    );
+    --sign-board-h: calc(260px + var(--sign-tall) * 60);
+  }
+
+  /* Lleva más debajo: el tablero es más bajo. */
+  .auth-sign .auth-sign-gantry[data-screen="activate"] {
+    --sign-board-h: calc(204px + var(--sign-tall) * 76);
+  }
+
+  .auth-sign .auth-sign-gantry[data-screen="dead"] {
+    --sign-title-max: calc(72px + var(--sign-tall) * 8 + var(--sign-wide) * 20);
+  }
+
+  .auth-sign .auth-sign-gantry[data-screen="unavailable"] {
+    --sign-title-max: calc(56px + var(--sign-tall) * 8 + var(--sign-wide) * 16);
+  }
+
+  .auth-sign .auth-sign-gantry[data-screen="done"] {
+    --sign-title-max: calc(
+      76px + var(--sign-tall) * 16 + var(--sign-wide) * 24
+    );
+  }
+
+  .auth-sign .auth-sign-gantry[data-screen="done-company"] {
+    --sign-y: calc(76px + var(--sign-tall) * 52);
+    --sign-lead: calc(72px + var(--sign-tall) * 32);
+    --sign-title: calc(52px + var(--sign-tall) * 20);
+    --sign-board-h: calc(224px + var(--sign-tall) * 76);
+  }
+
   .auth-sign .auth-sign-post {
     display: block;
     position: absolute;
@@ -1020,6 +1288,11 @@
     bottom: 0;
     width: 20px;
     background: var(--sign-post);
+  }
+
+  .auth-sign .auth-sign-post-end {
+    right: var(--sign-pad);
+    left: auto;
   }
 
   .auth-sign .auth-sign-sign {
@@ -1058,6 +1331,134 @@
     inset: 7px;
     border-width: 4px;
     border-radius: 6px;
+  }
+
+  .auth-sign .auth-sign-gantry .auth-sign-sign {
+    margin: 0 40px;
+  }
+
+  .auth-sign
+    .auth-sign-gantry:is(
+      [data-screen="check-email"],
+      [data-screen="open-session"],
+      [data-screen="activate"],
+      [data-screen="unavailable"]
+    )
+    .auth-sign-sign
+    .auth-sign-board {
+    padding-block: 24px;
+  }
+
+  .auth-sign
+    .auth-sign-gantry[data-screen="dead"]
+    .auth-sign-sign
+    .auth-sign-board {
+    padding-top: 16px;
+  }
+
+  /* Un brazo a cada lado, arriba y abajo. */
+  .auth-sign .auth-sign-gantry .auth-sign-board::before {
+    right: -20px;
+    width: auto;
+    background:
+      var(--sign-arm) 0 0 / 20px 12px no-repeat,
+      var(--sign-arm) 0 100% / 20px 12px no-repeat,
+      var(--sign-arm) 100% 0 / 20px 12px no-repeat,
+      var(--sign-arm) 100% 100% / 20px 12px no-repeat;
+  }
+
+  .auth-sign .auth-sign-board[data-tone="white"]::after {
+    inset: 0;
+    border-radius: 12px;
+  }
+
+  .auth-sign .auth-sign-strip {
+    height: 16px;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .auth-sign .auth-sign-board[data-tone="white"]:has(.auth-sign-strip)::after {
+    clip-path: inset(16px 0 0);
+  }
+
+  .auth-sign .auth-sign-phrase {
+    margin-top: calc(16px + var(--sign-tall) * 12);
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 36px;
+  }
+
+  .auth-sign .auth-sign-gantry[data-screen="open-session"] .auth-sign-phrase {
+    margin-top: calc(18px + var(--sign-tall) * 6);
+  }
+
+  .auth-sign .auth-sign-phrase .auth-sign-email {
+    display: inline;
+    margin-left: 2px;
+    font-size: min(
+      var(--sign-data-size) * (0.7857px + var(--sign-tall) * 0.2143),
+      (var(--sign-board-w) - 2 * var(--sign-board-pad) - 40px) /
+        var(--sign-data-em)
+    );
+    font-stretch: var(--sign-data-face);
+    letter-spacing: var(--sign-data-spacing);
+    line-height: 1.1;
+  }
+
+  .auth-sign .auth-sign-phrase-rest {
+    display: block;
+    margin-top: 4px;
+  }
+
+  .auth-sign .auth-sign-gantry[data-screen="done-company"] .auth-sign-sign {
+    order: 0;
+  }
+
+  .auth-sign .auth-sign-gantry[data-screen="done-company"] .auth-sign-title {
+    margin: calc(-1 * var(--sign-lead)) 0
+      calc(var(--sign-lead) - var(--sign-title)) 40px;
+  }
+
+  .auth-sign .auth-sign-company-label {
+    margin-bottom: calc(6px + var(--sign-tall) * 6);
+    font-size: calc(20px + var(--sign-tall) * 4);
+    line-height: calc(28px + var(--sign-tall) * 4);
+  }
+
+  .auth-sign .auth-sign-company {
+    font-size: min(
+      var(--sign-data-size) *
+        (0.8px + var(--sign-tall) * 0.2 + var(--sign-wide) * 0.2),
+      (var(--sign-board-w) - 2 * var(--sign-board-pad)) / var(--sign-data-em)
+    );
+    font-stretch: var(--sign-data-face);
+    letter-spacing: var(--sign-data-spacing);
+  }
+
+  .auth-sign .auth-sign-gantry .auth-sign-below {
+    display: grid;
+    grid-template-columns: minmax(0, 640px) var(--sign-form-w);
+    grid-template-rows: auto 1fr;
+    column-gap: 48px;
+    justify-content: space-between;
+    margin: calc(24px + var(--sign-tall) * 12) 40px 0;
+  }
+
+  .auth-sign .auth-sign-actions {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: start;
+    margin: 0;
+  }
+
+  .auth-sign .auth-sign-links {
+    grid-column: 1;
+    flex-flow: row wrap;
+    gap: 12px 32px;
+  }
+
+  .auth-sign .auth-sign-facts {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
   }
 
   .auth-sign .auth-sign-title span {

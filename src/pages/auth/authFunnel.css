@@ -1,11 +1,12 @@
 /**
- * Embudo auth — atmósfera «Puente Patio» + motion CSS-only.
+ * Registro por pasos — atmósfera «Puente Patio» + motion CSS-only. Las demás
+ * pantallas del acceso usan el letrero (`signage.css`).
  * Namespace: auth-funnel-*
  *
  * Tipografía del formulario = Inter (global). No importar Schibsted/Plex al form.
  * Schibsted Grotesk del wordmark solo vía BrandLockup (carga global en index.css).
  * Ámbar (--sidebar-primary) = señal (tip trust, riel mobile) — nunca CTA.
- * CTA «Entrar»/«Verificar» = Button primary teal (--primary) del DS.
+ * CTA = Button primary teal (--primary) del DS.
  * Degradado brand: teal↔ink (sin ámbar en el lavado).
  * Láminas: `Web-Acceso-*` (pedido 2026-12-26-landing-acceso-rediseno).
  *
@@ -85,7 +86,7 @@
   color: var(--auth-funnel-on-ink);
   /*
    * Remapeo local de semánticos de texto/superficie para hijos
-   * (frase, RegisterBrandStepper) sin tocar --primary.
+   * (RegisterBrandStepper) sin tocar --primary.
    */
   --foreground: var(--auth-funnel-on-ink);
   --muted-foreground: color-mix(
@@ -108,7 +109,7 @@
   );
 }
 
-/* Stagger puente: lockup → frase/stepper → viaje de ejemplo (techos ≤ landing) */
+/* Stagger puente: lockup → stepper (techos ≤ landing) */
 .auth-funnel-brand-stagger > * {
   animation: auth-funnel-fade-up var(--auth-funnel-motion-enter)
     var(--auth-funnel-ease) both;
@@ -120,79 +121,6 @@
 
 .auth-funnel-brand-stagger > *:nth-child(2) {
   animation-delay: 220ms;
-}
-
-.auth-funnel-brand-stagger > *:nth-child(3) {
-  animation-delay: 320ms;
-}
-
-/*
- * Claim aside — Schibsted Grotesk (paridad wordmark + landing display).
- * Formulario sigue en Inter (no contaminar inputs).
- */
-.auth-funnel-claim {
-  font-family: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
-  font-weight: 700;
-  font-size: 38px;
-  letter-spacing: -0.035em;
-  line-height: 1.08;
-  text-wrap: balance;
-}
-
-.auth-funnel-claim-body {
-  /* Corta en «desde el / mismo viaje.», sin dejar una palabra sola. */
-  max-width: 34ch;
-  color: color-mix(in oklch, var(--auth-funnel-on-ink) 88%, transparent);
-}
-
-/*
- * Viaje de ejemplo: tarjeta clara también en oscuro, por eso fija aquí los
- * tokens que consumen Badge y el borde.
- */
-.auth-funnel-trip {
-  pointer-events: none;
-  user-select: none;
-  overflow: hidden;
-  border-radius: 14px;
-  background-color: oklch(1 0 0);
-  color: var(--auth-funnel-ink);
-  box-shadow: 0 18px 40px -16px oklch(0 0 0 / 0.5);
-  --border: oklch(0.9 0.008 256);
-  --muted-foreground: oklch(0.47 0.02 256);
-  --success-soft: oklch(0.95 0.04 155);
-  --success-soft-foreground: oklch(0.35 0.13 155);
-  --info-soft: oklch(0.95 0.03 205);
-  --info-soft-foreground: oklch(0.36 0.07 205);
-  --warning-soft: oklch(0.955 0.04 70);
-  --warning-soft-foreground: oklch(0.38 0.11 70);
-}
-
-.auth-funnel-trip > * {
-  border-color: var(--border);
-}
-
-/* ── Formulario ──────────────────────────────────────────── */
-.auth-funnel-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1.125rem;
-  /* Campos sobre fondo tenue: borde legible y relleno de tarjeta (láminas) */
-  --input: color-mix(in oklch, var(--foreground) 46%, transparent);
-  --background: var(--card);
-}
-
-.auth-funnel-form :is([type="submit"], .auth-funnel-cta) {
-  width: 100%;
-  height: 2.75rem;
-  font-size: 0.9375rem;
-}
-
-/* Celular: 16px evita el zoom de iOS al enfocar; alto cómodo al dedo. */
-@media (max-width: 639px) {
-  .auth-funnel-form input:not([type="checkbox"]) {
-    height: 2.875rem;
-    font-size: 1rem;
-  }
 }
 
 /* Tip ámbar señal DS — no teal CTA */

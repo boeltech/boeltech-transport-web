@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "react-router-dom";
-import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
@@ -31,7 +30,6 @@ import { AuthFunnelSignpost } from "@pages/auth/AuthFunnelSignpost";
 import { AuthFunnelStatusBlock } from "@pages/auth/AuthFunnelStatusBlock";
 import { authFunnelCopy } from "@pages/auth/authFunnelCopy";
 import { authFunnelErrorMessage } from "@pages/auth/authFunnelErrors";
-import { authFunnelInlineLink } from "@pages/auth/authFunnelStyles";
 import { useAuthFunnelError } from "@pages/auth/useAuthFunnelError";
 
 type PageState = "loading" | "valid" | "invalid" | "unavailable" | "success";
@@ -158,52 +156,48 @@ function AcceptInvitationContent({ token }: { token: string | null }) {
   if (pageState === "invalid") {
     return (
       <AuthFunnelStatusBlock
-        variant="error"
+        variant="dead"
         title={copy.invalid.title}
-        description={copy.invalid.body}
-      >
-        <div className="auth-funnel-form w-full">
-          <Button
-            asChild
-            variant="outline"
-            size="lg"
-            className="auth-funnel-cta"
-          >
+        focusTitle={isDeadInvitation}
+        description={`${copy.invalid.body} ${copy.invalid.alreadyUsed}`}
+        action={
+          <Button asChild className="auth-sign-button">
             <Link to="/login">{copy.invalid.goLogin}</Link>
           </Button>
-          <p className="text-sm">{copy.invalid.alreadyUsed}</p>
-        </div>
-      </AuthFunnelStatusBlock>
+        }
+      />
     );
   }
 
   if (pageState === "unavailable") {
     return (
       <AuthFunnelStatusBlock
-        variant="error"
+        variant="unavailable"
         title={copy.unavailable.title}
         description={copy.unavailable.body}
-      >
-        <div className="auth-funnel-form w-full">
-          <Button
-            size="lg"
-            className="auth-funnel-cta"
-            isLoading={isRetrying}
-            onClick={retryVerify}
-          >
-            {copy.unavailable.retry}
-          </Button>
-          <p className="text-muted-foreground text-center text-sm">
+        action={
+          <>
+            <Button
+              className="auth-sign-button"
+              isLoading={isRetrying}
+              onClick={retryVerify}
+            >
+              {copy.unavailable.retry}
+            </Button>
+            <p className="sr-only" aria-live="polite">
+              {retryFailed ? copy.unavailable.stillFailing : null}
+            </p>
+          </>
+        }
+        links={
+          <p>
             {copy.unavailable.loginPrompt}{" "}
-            <Link to="/login" className={authFunnelInlineLink}>
+            <Link to="/login" className="auth-sign-link">
               {copy.unavailable.loginLink}
             </Link>
           </p>
-          <p className="sr-only" aria-live="polite">
-            {retryFailed ? copy.unavailable.stillFailing : null}
-          </p>
-        </div>
-      </AuthFunnelStatusBlock>
+        }
+      />
     );
   }
 
@@ -213,28 +207,27 @@ function AcceptInvitationContent({ token }: { token: string | null }) {
       : "";
     return (
       <AuthFunnelStatusBlock
-        variant="success"
-        icon={<Check strokeWidth={2.5} aria-hidden />}
+        variant="done"
         title={copy.success.title}
-        description={copy.success.body}
-      >
-        <div className="auth-funnel-form w-full">
-          {acceptedSubdomain ? (
-            <AuthFunnelDataBox
-              label={copy.success.company}
-              value={acceptedSubdomain}
-            />
-          ) : null}
-          <Button asChild size="lg" className="auth-funnel-cta">
+        focusTitle
+        company={
+          acceptedSubdomain
+            ? { label: copy.success.company, value: acceptedSubdomain }
+            : undefined
+        }
+        description={
+          acceptedSubdomain
+            ? `${copy.success.body} ${copy.success.remembered}`
+            : copy.success.body
+        }
+        action={
+          <Button asChild className="auth-sign-button">
             <Link to={{ pathname: "/login", search: loginSearch }}>
               {copy.success.goLogin}
             </Link>
           </Button>
-          {acceptedSubdomain ? (
-            <p className="text-sm">{copy.success.remembered}</p>
-          ) : null}
-        </div>
-      </AuthFunnelStatusBlock>
+        }
+      />
     );
   }
 

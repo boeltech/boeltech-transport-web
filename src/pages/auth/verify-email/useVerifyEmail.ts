@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { authApi, tokenStorage } from "@features/auth/infrastructure";
 import { mapBackendError } from "@shared/utils/errorMapper";
+import { isDeadLinkError } from "../authFunnelErrors";
 import { verifyEmailCopy } from "./verifyEmailCopy";
 
 export const verifyEmailQueryKey = (token: string) =>
@@ -37,6 +38,9 @@ export function useVerifyEmail(token: string | null) {
     isLoading: !isMissingToken && query.isPending,
     isSuccess: query.isSuccess,
     isError: isMissingToken || query.isError,
+    /** Falta el enlace o el servidor lo rechazó. */
+    isDeadLink:
+      isMissingToken || (query.isError && isDeadLinkError(query.error)),
     errorMessage: isMissingToken
       ? verifyEmailCopy.error.missingToken
       : query.isError

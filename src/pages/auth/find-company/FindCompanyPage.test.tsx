@@ -48,8 +48,10 @@ describe("FindCompanyPage", () => {
   it("pide el correo y no confirma si la cuenta existe", async () => {
     await submitEmail("rosa@ejemplo.com");
     expect(
-      await screen.findByText(copy.success.body("rosa@ejemplo.com")),
-    ).toBeInTheDocument();
+      (await screen.findByText("rosa@ejemplo.com")).closest("p"),
+    ).toHaveTextContent(
+      /^Si rosa@ejemplo\.com tiene cuenta, te llegará el identificador de tu empresa\.$/,
+    );
     expect(post).toHaveBeenCalledExactlyOnceWith("/auth/company-reminder", {
       email: "rosa@ejemplo.com",
     });
@@ -136,6 +138,32 @@ describe("«Enviar de nuevo» con Cloudflare", () => {
     loadTurnstileScript().giveToken("t-2");
     expect(await screen.findByText(copy.success.resent)).toBeInTheDocument();
     expect(post).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenLastCalledWith("/auth/company-reminder", {
+      email: "rosa@ejemplo.com",
+      captchaToken: "t-2",
+    });
+  });
+
+  it("«Corregir correo» pide una verificación nueva y no envía nada", async () => {
+    await submitEmail("rosa@ejemplo.com");
+    const first = loadTurnstileScript();
+    first.giveToken("t-1");
+    await screen.findByText(copy.success.title);
+    // El reenvío a medias se abandona con la pantalla.
+    await resend();
+    await userEvent.click(
+      screen.getByRole("button", { name: authFunnelCopy.correctEmail }),
+    );
+    const email = screen.getByLabelText(copy.fields.email);
+    expect(email).toHaveFocus();
+    expect(email).toHaveValue("rosa@ejemplo.com");
+    expect(post).toHaveBeenCalledOnce();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.submit }));
+    // Sin token nuevo no sale: el primero ya se usó.
+    expect(post).toHaveBeenCalledOnce();
+    first.giveToken("t-2");
+    await screen.findByText(copy.success.title);
     expect(post).toHaveBeenLastCalledWith("/auth/company-reminder", {
       email: "rosa@ejemplo.com",
       captchaToken: "t-2",

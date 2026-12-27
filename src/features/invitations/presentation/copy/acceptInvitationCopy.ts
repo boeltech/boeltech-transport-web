@@ -46,7 +46,8 @@ export const acceptInvitationCopy = {
     title: "Tu cuenta está lista",
     body: "Para entrar, usa tu correo y el identificador de tu empresa.",
     company: "Tu empresa",
-    remembered: "Lo recordaremos en este dispositivo.",
+    remembered:
+      "En este dispositivo lo recordamos. Guárdalo para entrar desde otro.",
     goLogin: "Iniciar sesión",
   },
 } as const;

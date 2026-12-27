@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "react-router-dom";
-import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
@@ -11,11 +10,10 @@ import { TurnstileWidget } from "@shared/ui/turnstile";
 import { useTurnstileToken } from "@shared/ui/turnstile/useTurnstileToken";
 import { apiClient } from "@shared/api";
 import { findCompanySchema, type FindCompanyFormData } from "@features/auth";
+import { AuthFunnelCheckEmail } from "../AuthFunnelCheckEmail";
 import { AuthFunnelError } from "../AuthFunnelError";
-import { AuthFunnelResendLink } from "../AuthFunnelResendLink";
 import { AuthFunnelSignField } from "../AuthFunnelSignField";
 import { AuthFunnelSignpost } from "../AuthFunnelSignpost";
-import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
 import {
   authFunnelCaptchaMessage,
   authFunnelErrorMessage,
@@ -34,15 +32,24 @@ const FindCompanyPage = () => {
   const [error, setError] = useAuthFunnelError();
   const [sentTo, setSentTo] = useState<string | null>(null);
   const captcha = useTurnstileToken();
+  const focusEmail = useRef(false);
 
   const {
     register,
     handleSubmit,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<FindCompanyFormData>({
     resolver: zodResolver(findCompanySchema),
     defaultValues: { email: "" },
   });
+
+  // «Corregir correo»: el formulario vuelve con lo escrito.
+  useEffect(() => {
+    if (sentTo || !focusEmail.current) return;
+    focusEmail.current = false;
+    setFocus("email");
+  }, [sentTo, setFocus]);
 
   const onSubmit = async ({ email }: FindCompanyFormData) => {
     setError(null);
@@ -64,24 +71,19 @@ const FindCompanyPage = () => {
 
   if (sentTo) {
     return (
-      <AuthFunnelStatusBlock
-        variant="success"
-        icon={<Check strokeWidth={2.5} aria-hidden />}
-        title={copy.success.title}
-        description={copy.success.body(sentTo)}
+      <AuthFunnelCheckEmail
+        email={sentTo}
+        copy={copy.success}
+        backToLogin={copy.backToLogin}
+        rateLimit={copy.rateLimit}
+        onResend={(token) => requestCompanyReminder(sentTo, token)}
+        onCorrect={() => {
+          focusEmail.current = true;
+          setSentTo(null);
+        }}
       >
-        <div className="auth-funnel-form w-full">
-          <p className="text-sm">{copy.success.spam}</p>
-          <Button asChild size="lg" className="auth-funnel-cta">
-            <Link to="/login">{copy.backToLogin}</Link>
-          </Button>
-          <AuthFunnelResendLink
-            onSend={(token) => requestCompanyReminder(sentTo, token)}
-            copy={copy.success}
-            rateLimit={copy.rateLimit}
-          />
-        </div>
-      </AuthFunnelStatusBlock>
+        {copy.success.bodyAfterEmail}
+      </AuthFunnelCheckEmail>
     );
   }
 
