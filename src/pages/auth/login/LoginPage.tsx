@@ -256,6 +256,9 @@ const LoginPage = () => {
       finishLogin(response, subdomain);
     } catch (err: unknown) {
       setError(loginErrorMessage(err));
+      if (mapBackendError(err).code === "ACCOUNT_LOCKED") {
+        setValue("password", "");
+      }
       // Token Turnstile = un solo uso (también si el login falló por credenciales).
       captcha.resetToken();
     }
@@ -298,6 +301,7 @@ const LoginPage = () => {
         setMfaChallengeToken(null);
         setMfaCode("");
         setMfaFieldError(null);
+        if (mapped.code === "ACCOUNT_LOCKED") setValue("password", "");
       } else if (mapped.code === "MFA_INVALID") {
         setMfaCode("");
         setMfaFieldError(null);

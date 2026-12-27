@@ -123,6 +123,23 @@ describe("LoginPage MFA challenge clear", () => {
     expect(screen.getByLabelText(/Correo electrónico/i)).toHaveValue("a@b.com");
   });
 
+  it("si la cuenta se bloquea en dos pasos regresa y borra solo la contraseña", async () => {
+    verifyMfaLogin.mockRejectedValue(new ApiError("x", 429, "ACCOUNT_LOCKED"));
+    const user = userEvent.setup();
+    await reachMfaStep(user);
+    await user.type(screen.getByLabelText(/^Código$/i), "123456");
+    await user.click(screen.getByRole("button", { name: /^Verificar$/i }));
+    const password = await screen.findByLabelText("Contraseña");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      loginCopy.locked.unknown,
+    );
+    expect(password).toHaveValue("");
+    expect(password).toBeValid();
+    expect(password).not.toHaveFocus();
+    expect(screen.getByLabelText("Correo electrónico")).toHaveValue("a@b.com");
+    expect(screen.getByLabelText("Empresa")).toHaveValue("acme");
+  });
+
   it("pasa a dos pasos y regresa sin avisos de React", async () => {
     const consoleError = vi.spyOn(console, "error");
     await reachMfaStep(userEvent.setup());
@@ -231,6 +248,7 @@ describe("LoginPage: datos, límite y Cloudflare", () => {
     expect(screen.getByTestId("login-form").firstElementChild).toBe(alert);
     expect(screen.getByLabelText("Empresa")).toHaveValue("acme");
     expect(screen.getByLabelText("Correo electrónico")).toHaveValue("a@b.com");
+    expect(screen.getByLabelText("Contraseña")).toHaveValue("password1");
   });
 
   it("deja que el gestor de contraseñas llene correo, contraseña y empresa", () => {
@@ -287,6 +305,18 @@ describe("LoginPage: datos, límite y Cloudflare", () => {
     );
     expect(accountLockedMessage(until)).not.toBe(loginCopy.locked.unknown);
     expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
+  });
+
+  it("con la cuenta bloqueada borra solo la contraseña", async () => {
+    login.mockRejectedValue(new ApiError("x", 429, "ACCOUNT_LOCKED"));
+    await fillAndSubmit("acme");
+    await screen.findByRole("alert");
+    const password = screen.getByLabelText("Contraseña");
+    expect(password).toHaveValue("");
+    expect(password).toBeValid();
+    expect(password).not.toHaveFocus();
+    expect(screen.getByLabelText("Correo electrónico")).toHaveValue("a@b.com");
+    expect(screen.getByLabelText("Empresa")).toHaveValue("acme");
   });
 
   it("si la api no pudo consultar a Cloudflare no culpa al bloqueador", async () => {
