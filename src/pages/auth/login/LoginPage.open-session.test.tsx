@@ -175,6 +175,47 @@ describe("cuándo se pregunta (D1)", () => {
   });
 });
 
+describe("dos pasos (T2-1)", () => {
+  async function reachCodeStep() {
+    post.mockResolvedValue({
+      data: {
+        needs_mfa: true,
+        mfa_challenge_token: "reto-b",
+        mfa_challenge_expires_at: "2026-12-27T12:00:00.000Z",
+      },
+    });
+    renderLogin("/login?subdomain=fletes-norte");
+    await submitLogin();
+    await userEvent.type(await screen.findByLabelText("Código"), "123456");
+  }
+  const sentUrls = () => post.mock.calls.map(([url]) => url);
+
+  it("si otra pestaña abrió A, pregunta sin enviar el código y vuelve a la contraseña", async () => {
+    await reachCodeStep();
+    openSessionIn("alcantara");
+    await userEvent.click(button("Verificar"));
+    expect(title()).toHaveFocus();
+    expect(sentUrls()).toEqual(["/auth/login"]);
+    expect(session()).toContain("alcantara");
+
+    post.mockResolvedValue({});
+    await userEvent.click(button("Cerrar sesión y continuar"));
+    expect(await screen.findByLabelText("Contraseña")).toHaveValue("");
+    expect(screen.queryByLabelText("Código")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Correo electrónico")).toHaveValue(
+      "rosa@alcantara.test",
+    );
+    expect(screen.getByText("fletes-norte")).toBeInTheDocument();
+    expect(sentUrls()).not.toContain("/auth/mfa/verify");
+  });
+
+  it("sin otra sesión, envía el código", async () => {
+    await reachCodeStep();
+    await userEvent.click(button("Verificar"));
+    expect(sentUrls()).toEqual(["/auth/login", "/auth/mfa/verify"]);
+  });
+});
+
 describe("textos (D2)", () => {
   const body = () => title()!.nextElementSibling!.firstElementChild;
 

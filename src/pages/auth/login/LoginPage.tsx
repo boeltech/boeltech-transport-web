@@ -265,6 +265,17 @@ const LoginPage = () => {
     }
     setMfaFieldError(null);
     setError(null);
+
+    // Otra pestaña pudo abrir sesión mientras se escribía el código.
+    const other = findOpenSession(pendingSubdomain);
+    if (other) {
+      setMfaChallengeToken(null);
+      setMfaCode("");
+      setValue("password", "");
+      setOpenSession(other);
+      return;
+    }
+
     setIsVerifyingCode(true);
     try {
       const response = await authApi.verifyMfaLogin({
