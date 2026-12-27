@@ -34,8 +34,8 @@ const CORRECTABLE_STATUSES: ReadonlyArray<SettlementStatus> = [
 ];
 /** D22.6: corregir partidas en estos estados reinicia o anula la autorización. */
 const AUTHORIZATION_AT_RISK: ReadonlyArray<SettlementStatus> = ["pending_approval", "approved"];
-/** D28: solo autorizada o pagada lleva firmas. */
-const SIGNABLE_RECEIPT_STATUSES: ReadonlyArray<SettlementStatus> = ["approved", "disbursed"];
+/** El API solo emite recibo de un pago autorizado o pagado (otro estado: 422). */
+const RECEIPT_STATUSES: ReadonlyArray<SettlementStatus> = ["approved", "disbursed"];
 
 /** Cambió en el servidor: no se reintenta, se recarga (handoff F6 §6). */
 const STALE_CODES = new Set(["SETTLEMENT_NOT_MUTABLE", "APPROVAL_MATERIAL_EDIT_LOCKED"]);
@@ -60,8 +60,8 @@ export function isSettlementReturned(
   return settlement.status === "draft" && settlement.approval?.flowStatus === "returned";
 }
 
-export function isReceiptSignable(status: SettlementStatus): boolean {
-  return SIGNABLE_RECEIPT_STATUSES.includes(status);
+export function isReceiptAvailable(status: SettlementStatus): boolean {
+  return RECEIPT_STATUSES.includes(status);
 }
 
 /** Guardas ADR-0099; `undefined` si el registro no trae bloque (API previo). */

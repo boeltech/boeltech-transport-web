@@ -35,6 +35,7 @@ import type {
 import type { ManualSettlementItemInput } from "../domain/settlementTotals";
 import type {
   PayRunDetail,
+  PayRunExportFormat,
   PayRunHistoryRow,
   PayRunPeriod,
   PayRunSummary,
@@ -99,6 +100,15 @@ import type {
 } from "../presentation/validation/settlementSchemas";
 
 const BASE_ENDPOINT = "/settlements";
+
+/** El API da hasta 60 s a cada PDF; el límite general de 30 s cortaría los cortes grandes. */
+const DOCUMENT_TIMEOUT_MS = 120_000;
+
+const PERIOD_FILE_LABEL: Record<PayRunPeriod, string> = {
+  weekly: "semanal",
+  biweekly: "quincenal",
+  monthly: "mensual",
+};
 
 function toGuardsBody(guards?: ApprovalGuards): Record<string, string | number> {
   const body: Record<string, string | number> = {};
@@ -791,28 +801,24 @@ export const settlementsApi = {
   },
 
   /**
-   * TEC-B C8 — GET /pay-runs/:salary_period/export?pay_date=&format=pdf|csv
-   * Descarga blob (PDF del corte o CSV/Excel).
+   * GET /pay-runs/:salary_period/export?pay_date=&format=pdf|xlsx
+   * El nombre del archivo lo pone el API (`filename*`); el local es respaldo.
    */
   exportPayRun: async (
     salaryPeriod: PayRunPeriod,
     payDate: string,
-    format: "pdf" | "csv",
+    format: PayRunExportFormat,
   ): Promise<void> => {
-    const filename =
-      format === "csv"
-        ? `corte-${salaryPeriod}-${payDate}.csv`
-        : `corte-${salaryPeriod}-${payDate}.pdf`;
     await apiClient.downloadFile(
       `${BASE_ENDPOINT}/pay-runs/${salaryPeriod}/export`,
-      filename,
-      { params: { pay_date: payDate, format } },
+      `Corte ${PERIOD_FILE_LABEL[salaryPeriod]} ${payDate}.${format}`,
+      { params: { pay_date: payDate, format }, timeout: DOCUMENT_TIMEOUT_MS },
     );
   },
 
   /**
-   * TEC-B C8 — GET /pay-runs/:salary_period/receipts?pay_date=
-   * PDF con un recibo por operador pagado en efectivo.
+   * GET /pay-runs/:salary_period/receipts?pay_date=
+   * PDF con un recibo por operador, para cualquier forma de pago.
    */
   exportPayRunReceipts: async (
     salaryPeriod: PayRunPeriod,
@@ -820,8 +826,17 @@ export const settlementsApi = {
   ): Promise<void> => {
     await apiClient.downloadFile(
       `${BASE_ENDPOINT}/pay-runs/${salaryPeriod}/receipts`,
-      `recibos-${salaryPeriod}-${payDate}.pdf`,
-      { params: { pay_date: payDate } },
+      `Recibos ${PERIOD_FILE_LABEL[salaryPeriod]} ${payDate}.pdf`,
+      { params: { pay_date: payDate }, timeout: DOCUMENT_TIMEOUT_MS },
+    );
+  },
+
+  /** GET /settlements/:id/receipt — PDF; solo pagos autorizados o ya registrados. */
+  downloadReceipt: async (id: string, settlementNumber: string): Promise<void> => {
+    await apiClient.downloadFile(
+      `${BASE_ENDPOINT}/${id}/receipt`,
+      `Recibo ${settlementNumber}.pdf`,
+      { timeout: DOCUMENT_TIMEOUT_MS },
     );
   },
 

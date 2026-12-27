@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import {
   Archive,
+  Download,
+  Loader2,
   Eye,
   Check,
   CheckCircle,
@@ -13,7 +15,6 @@ import {
   Pencil,
   Undo2,
   History,
-  Printer,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -89,7 +90,7 @@ import {
   resolveSettlementDisburseUi,
 } from "../utils/settlementCta";
 import {
-  isReceiptSignable,
+  isReceiptAvailable,
   isSettlementCorrectable,
   isSettlementReturned,
   settlementGuards,
@@ -117,10 +118,11 @@ interface SettlementActionsProps {
   /** Si se pasa, el historial lo monta el contenedor (detalle) — H-13. */
   onOpenHistory?: () => void;
   /**
-   * Detalle: Vista previa / Imprimir recibo dentro del cluster (H3).
-   * En pagado es primaria; en el resto overflow responsive &lt;2xl → Más.
+   * Detalle: descarga el recibo. Solo se ofrece en autorizado y pagado (el API no
+   * lo emite antes). En pagado es primaria; en autorizado vive en Más &lt;2xl.
    */
   onReceiptClick?: () => void;
+  isReceiptDownloading?: boolean;
   /**
    * HB-T5: solo boolean. Desde mapa Por pagar o readiness del detalle.
    * `undefined` → dialog usa default SPEI legado (CA8).
@@ -138,6 +140,7 @@ export function SettlementActions({
   onCorrect,
   onOpenHistory,
   onReceiptClick,
+  isReceiptDownloading = false,
   hasClabe,
 }: SettlementActionsProps) {
   const { toast } = useToast();
@@ -618,42 +621,35 @@ export function SettlementActions({
   );
 
   if (variant === "buttons") {
-    const showReceipt = Boolean(onReceiptClick);
-    const receiptSignable = isReceiptSignable(settlement.status);
+    const showReceipt = Boolean(onReceiptClick) && isReceiptAvailable(settlement.status);
     const receiptIsPrimary = settlement.status === "disbursed";
     const receiptOverflow = showReceipt && !receiptIsPrimary;
-    const receiptLabel = receiptSignable
-      ? flowCopy.header.printReceipt
-      : flowCopy.header.previewReceipt;
-    const ReceiptIcon = receiptSignable ? Printer : Eye;
+    const receiptIdleLabel = receiptIsPrimary
+      ? flowCopy.header.receipt
+      : flowCopy.header.receiptPendingPayment;
+    const receiptLabel = isReceiptDownloading
+      ? flowCopy.header.receiptWorking
+      : receiptIdleLabel;
     /**
      * D3/D5 (PRD CTAs detalle): en En autorización + puede decidir,
-     * Vista previa y Corregir viven solo en Más (tope ≤1 outline + primaria).
+     * Corregir vive solo en Más (tope ≤1 outline + primaria).
      */
-    const demoteReceiptAndCorrectToMore = canApprove;
-    const showReceiptOutline =
-      receiptOverflow && !demoteReceiptAndCorrectToMore;
-    const showCorrectOutline = canCorrect && !demoteReceiptAndCorrectToMore;
-    const receiptInMore = receiptOverflow;
+    const correctAlwaysInMore = canApprove && canCorrect;
+    const showCorrectOutline = canCorrect && !canApprove;
     const correctInMore = canCorrect;
-    const receiptAlwaysInMore = demoteReceiptAndCorrectToMore && receiptInMore;
-    const correctAlwaysInMore = demoteReceiptAndCorrectToMore && correctInMore;
 
     /** Secundarias que en &lt;2xl viven en «Más» (paridad InvoiceActions / H2). */
     const hasResponsiveOverflow =
-      showReceiptOutline || showCorrectOutline || canReject;
+      receiptOverflow || showCorrectOutline || canReject;
     const hasAlwaysInMore =
-      receiptAlwaysInMore ||
       correctAlwaysInMore ||
       canReject ||
       canCancel ||
       canOpenHistory;
     const showMoreMenu = hasAlwaysInMore || hasResponsiveOverflow;
     const moreTriggerClassName = hasAlwaysInMore ? undefined : "2xl:hidden";
-    const permanentItemsBeforeDestructive =
-      receiptAlwaysInMore || correctAlwaysInMore;
     const showMoreSeparatorBeforeDestructive =
-      (receiptInMore || correctInMore || canReject) && (canReject || canCancel);
+      (receiptOverflow || correctInMore || canReject) && (canReject || canCancel);
 
     return (
       <>
@@ -690,29 +686,12 @@ export function SettlementActions({
           ) : null}
           <div className="flex max-w-full flex-nowrap items-center justify-end gap-2">
             {showReceipt && receiptIsPrimary ? (
-              <Button onClick={onReceiptClick}>
-                <ReceiptIcon className="mr-2 h-4 w-4" />
-                {receiptLabel}
-              </Button>
-            ) : null}
-            {showReceiptOutline ? (
               <Button
-                variant="outline"
-                className="hidden 2xl:inline-flex"
                 onClick={onReceiptClick}
+                isLoading={isReceiptDownloading}
+                leftIcon={<Download className="h-4 w-4" aria-hidden />}
               >
-                <ReceiptIcon className="mr-2 h-4 w-4" />
                 {receiptLabel}
-              </Button>
-            ) : null}
-            {showCorrectOutline ? (
-              <Button
-                variant="outline"
-                className="hidden 2xl:inline-flex"
-                onClick={onCorrect}
-              >
-                <Pencil className="mr-2 h-4 w-4" />
-                {flowCopy.header.correct}
               </Button>
             ) : null}
             {/* D15: devuelta → reenviar desde la alerta del detalle. */}
@@ -736,17 +715,6 @@ export function SettlementActions({
                 ) : null}
               </div>
             ) : null}
-            {canReject ? (
-              <Button
-                variant="outline"
-                className="hidden 2xl:inline-flex"
-                onClick={() => setReasonMode("return")}
-                disabled={isDeciding}
-              >
-                <Undo2 className="mr-2 h-4 w-4" />
-                {flowCopy.header.returnForCorrection}
-              </Button>
-            ) : null}
             {canApprove ? (
               <Button onClick={requestApprove} disabled={approveMutation.isPending}>
                 <Check className="mr-2 h-4 w-4" aria-hidden />
@@ -767,12 +735,43 @@ export function SettlementActions({
                 {copy.actions.disburse}
               </Button>
             ) : null}
+            {canReject ? (
+              <Button
+                variant="outline"
+                className="hidden 2xl:inline-flex"
+                onClick={() => setReasonMode("return")}
+                disabled={isDeciding}
+              >
+                <Undo2 className="mr-2 h-4 w-4" />
+                {flowCopy.header.returnForCorrection}
+              </Button>
+            ) : null}
+            {receiptOverflow ? (
+              <Button
+                variant="outline"
+                className="hidden 2xl:inline-flex"
+                onClick={onReceiptClick}
+                isLoading={isReceiptDownloading}
+                leftIcon={<Download className="h-4 w-4" aria-hidden />}
+              >
+                {receiptLabel}
+              </Button>
+            ) : null}
+            {showCorrectOutline ? (
+              <Button
+                variant="outline"
+                className="hidden 2xl:inline-flex"
+                onClick={onCorrect}
+              >
+                <Pencil className="mr-2 h-4 w-4" />
+                {flowCopy.header.correct}
+              </Button>
+            ) : null}
             {showMoreMenu ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="outline"
-                    size="sm"
                     className={
                       moreTriggerClassName
                         ? `shrink-0 gap-1 ${moreTriggerClassName}`
@@ -785,13 +784,14 @@ export function SettlementActions({
                     <ChevronDown className="h-4 w-4 shrink-0 opacity-70" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
-                  {receiptInMore ? (
+                <DropdownMenuContent align="end" className="w-60">
+                  {receiptOverflow ? (
                     <DropdownMenuItem
-                      className={receiptAlwaysInMore ? undefined : "2xl:hidden"}
+                      className="2xl:hidden"
                       onClick={onReceiptClick}
+                      disabled={isReceiptDownloading}
                     >
-                      <ReceiptIcon className="mr-2 h-4 w-4" />
+                      <Download className="mr-2 h-4 w-4" />
                       {receiptLabel}
                     </DropdownMenuItem>
                   ) : null}
@@ -817,7 +817,7 @@ export function SettlementActions({
                   {showMoreSeparatorBeforeDestructive ? (
                     <DropdownMenuSeparator
                       className={
-                        permanentItemsBeforeDestructive ? undefined : "2xl:hidden"
+                        correctAlwaysInMore ? undefined : "2xl:hidden"
                       }
                     />
                   ) : null}
@@ -862,6 +862,16 @@ export function SettlementActions({
               </span>
             ) : null}
           </div>
+          {/* Bajo 2xl el recibo se pide desde «Más», que ya se cerró: el avance se dice aquí. */}
+          {receiptOverflow && isReceiptDownloading ? (
+            <p
+              role="status"
+              className="flex items-center gap-1.5 text-xs text-muted-foreground 2xl:hidden"
+            >
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+              {flowCopy.header.receiptWorking}
+            </p>
+          ) : null}
         </div>
         {dialogs}
       </>

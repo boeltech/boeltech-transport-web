@@ -14,6 +14,8 @@ import type {
 
 export type PayRunPeriod = SettlementCutSalaryPeriod;
 
+export type PayRunExportFormat = "pdf" | "xlsx";
+
 export type PayRunGroup = "attention" | "ready" | "excluded";
 
 export type PayRunPaymentMethod = "bank_transfer" | "cash";

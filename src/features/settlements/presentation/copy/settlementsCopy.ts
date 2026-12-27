@@ -516,6 +516,8 @@ export const settlementsCopy = {
       multiWeekHint:
         "Un operador con varios pagos recibe una sola transferencia por el total.",
       downloadCashReceipts: "Descargar recibos para firma",
+      downloadReceiptsWorking: "Preparando recibos…",
+      downloadReceiptsFailed: "No se pudieron descargar los recibos",
       downloadCashReceiptsUnavailable:
         "Los recibos se descargan desde Pagados › Exportar del corte.",
       daysAfterPayDay: (n: number) =>
@@ -1164,27 +1166,9 @@ export const settlementsCopy = {
     fallbacks: {
       paymentTitle: "Pago",
       noAgreement: "Sin tarifa",
-      /** Neutro: no inventar una marca cuando faltan legalName / tradeName / tenant. */
-      companyName: "Sin razón social configurada",
       speiMethod: "SPEI",
       noCommission: "Sin pago por viaje",
       weeklyPeriod: "semanal",
-    },
-    receiptDialog: {
-      /** No firmable (draft / pending / rejected / cancelled). */
-      previewTitle: "Vista previa del recibo",
-      previewDescription: "Vista previa para revisión; no es un documento para firma.",
-      /** Firmable autorizado, aún sin pagar. */
-      signableTitle: "Recibo para firma",
-      signableDescription:
-        "Documento listo para firma del operador. Imprímelo y recoge la firma.",
-      /** Ya dispersado. */
-      paidTitle: "Recibo de pago",
-      paidDescription: "Recibo del pago registrado. Imprímelo para firma o archivo.",
-      print: "Imprimir",
-      preparing: "Preparando...",
-      /** Suggested PDF filename stem (browser appends .pdf). Folio-first, filesystem-safe. */
-      printDocumentTitle: (folio: string) => `Recibo-${folio}`,
     },
     formula: {
       ariaLabel: "Fórmula del pago",
@@ -1384,75 +1368,6 @@ export const settlementsCopy = {
       finiquito: "Finiquito",
       adjustment: "Ajuste",
       reimbursement: "Reembolso",
-    },
-    receipt: {
-      documentTitle: "Pago a operador — Período",
-      documentSubtitle: "Comprobante operativo de pago a operador del período",
-      folioLabel: "FOLIO:",
-      statusLabel: "Estado:",
-      issueDateLabel: "Emisión:",
-      driverLabel: "Operador / Conductor:",
-      settledPeriodLabel: "Período pagado:",
-      paymentMethodLabel: "Método de pago:",
-      bankRefLabel: "Ref. de pago:",
-      earningsTitle: "1. Ingresos del Período (Sueldo, Viajes y Reembolsos) (+)",
-      earningsTable: {
-        concept: "Concepto / Detalle",
-        type: "Tipo",
-        trip: "Viaje",
-        quantity: "Cant.",
-        rate: "Tarifa",
-        amount: "Importe",
-        empty: "Sin ingresos ni viajes registrados en este período",
-        subtotal: "Subtotal Ingresos (+):",
-      },
-      /** ADR-0085 E11 — viajes cerrados en este pago sin comisión. */
-      zeroTripsTitle: "Viajes incluidos sin comisión",
-      zeroTripsHint: "Estos viajes quedan cerrados en este pago con $0 y no se pagarán en otro.",
-      zeroTripsTable: {
-        trip: "Viaje",
-        reason: "Motivo",
-      },
-      zeroTripsReasons: {
-        scheme: "La tarifa no paga comisión en este viaje",
-        zero_km: "Pago por km sin distancia registrada",
-        zero_freight: "Sin flete capturado (regla por porcentaje)",
-        no_rule: "La tarifa no tiene regla para este tipo de ruta",
-      },
-      zeroTripsReasonFallback: "Sin comisión",
-      deductionsTitle: "2. Descuentos (−)",
-      deductionsTable: {
-        concept: "Concepto",
-        type: "Tipo",
-        reference: "Folio / Referencia",
-        amount: "Monto Descontado",
-        empty: "Sin deducciones ni anticipos aplicados",
-        subtotal: "Total Descuentos (−):",
-      },
-      balance: {
-        totalEarningsLabel: "(+) Total Ingresos",
-        totalDeductionsLabel: "(−) Total Descuentos",
-        netToPayLabel: "(=) NETO A PAGAR AL OPERADOR",
-      },
-      notesTitle: "Observaciones del pago:",
-      signatures: {
-        driverTitle: "Firma de Conformidad del Operador",
-        driverDisclaimer:
-          "Recibí a mi entera satisfacción la cantidad neta indicada por concepto de mis servicios y viajes del período.",
-        approverTitle: "Revisado y Autorizado / Empresa",
-        disburserTitle: "Pago registrado / Empresa",
-        approverDefaultName: "Tesorería / Operaciones",
-        approverDisclaimerDisbursed: "Pago revisado y registrado por administración.",
-        approverDisclaimerPending: "Pago autorizado, pendiente de registrar.",
-        pendingPaymentBanner: "PENDIENTE DE PAGO",
-        finalReceiptBanner: "Recibo de pago",
-        disbursedOnPrefix: "Pagado el",
-      },
-      /** D28: borrador, en autorización, rechazada y cancelada no se firman. */
-      reviewWatermark: "NO VÁLIDO PARA FIRMA",
-      reviewSignaturesNotice:
-        "Documento de revisión. No firmar: puede cambiar antes de autorizarse.",
-      lastModified: (dateTime: string) => `Última modificación: ${dateTime}`,
     },
   },
   createPage: {
@@ -1871,14 +1786,6 @@ export const settlementsCopy = {
       payeeRequiredTooltip:
         "Al viaje le cambiaron de conductor. Al armar el pago, marca los gastos que pagó este operador.",
     },
-    receipt: {
-      documentTitle: "Pago de reembolsos a operador",
-      documentSubtitle: "Comprobante operativo de reembolso de gastos de viaje",
-      dateLabel: "Fecha:",
-      earningsTitle: "1. Reembolsos de gastos de viaje (+)",
-      driverDisclaimer:
-        "Recibí a mi entera satisfacción la cantidad neta indicada por concepto de reembolso de gastos de viaje que pagué.",
-    },
   },
   agreementsDialog: {
     title: "Configurar tarifa de operador",
@@ -2033,8 +1940,11 @@ export const settlementsCopy = {
     header: {
       correct: "Corregir",
       returnForCorrection: "Devolver para corregir",
-      previewReceipt: "Vista previa del recibo",
-      printReceipt: "Imprimir recibo",
+      receipt: "Recibo para firma",
+      /** Autorizado sin registrar: el documento no lleva «Recibí» (dictamen DOM R5). */
+      receiptPendingPayment: "Recibo pendiente de pago",
+      receiptWorking: "Preparando recibo…",
+      receiptFailed: "No se pudo descargar el recibo",
       history: "Ver historial completo",
       menuHistory: "Ver historial",
       moreActions: "Más",

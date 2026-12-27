@@ -1,10 +1,11 @@
-import type { PayRunHistoryRow } from "../../domain/payRun";
+import type { PayRunExportFormat, PayRunHistoryRow } from "../../domain/payRun";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
 
-/** Expuesto para tests de wiring de export. */
+export type PayRunDocumentKind = PayRunExportFormat | "receipts";
+
 export async function downloadPayRunHistoryExport(
   row: PayRunHistoryRow,
-  kind: "pdf" | "csv" | "receipts",
+  kind: PayRunDocumentKind,
 ): Promise<void> {
   if (kind === "receipts") {
     await settlementsApi.exportPayRunReceipts(row.salaryPeriod, row.payDate);

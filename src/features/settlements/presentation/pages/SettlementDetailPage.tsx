@@ -1,10 +1,9 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import {
   Archive,
   Banknote,
   Route,
-  Printer,
   AlertCircle,
   RotateCcw,
   Check,
@@ -26,18 +25,10 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@shared/ui/collapsible";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@shared/ui/dialog";
 import { cn } from "@shared/lib/utils/cn";
 import { formatDate } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
-import { usePrintIframe, useToast } from "@shared/hooks";
+import { useToast } from "@shared/hooks";
 import { usePermissions } from "@shared/permissions";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 
@@ -61,14 +52,8 @@ import {
 } from "@features/approvals/presentation/components";
 import { Alert, AlertDescription } from "@shared/ui/alert";
 import {
-  useCompanyLogoObjectUrl,
-  useCompanySettings,
-} from "@features/settings/application";
-import { resolveCompanyLogoSrc } from "@features/settings/presentation/components";
-import {
   SettlementStatusBadge,
   SettlementItemsTable,
-  SettlementReceiptPrintView,
   SettlementActions,
   SettlementCorrectionSheet,
   SettlementKindBadge,
@@ -83,9 +68,10 @@ import { MissingDataAckGate } from "../components/MissingDataAckGate";
 import { ReimbursementsAckGate } from "../components/ReimbursementsAckGate";
 import { PeriodPaidOutsideCard } from "../components/external-payments/PeriodPaidOutsideCard";
 import { DetailAlertCard } from "@shared/ui/data-display";
+import { settlementsApi } from "../../infrastructure/settlementsApi";
 import { settlementsCopy } from "../copy/settlementsCopy";
+import { useDocumentDownload } from "../hooks/useDocumentDownload";
 import {
-  isReceiptSignable,
   isSettlementCorrectable,
   isSettlementReturned,
 } from "../utils/settlementEditing";
@@ -123,20 +109,7 @@ export function SettlementDetailPage() {
   const fromLabel = (location.state as { fromLabel?: string } | null)?.fromLabel;
   const backHref = resolveSettlementBackHref(fromState);
   const backLabel = resolveSettlementWayfindingBackLabel(backHref);
-  const [printDialogOpen, setPrintDialogOpen] = useState(false);
-  const printRef = useRef<HTMLDivElement>(null);
-  const { triggerPrint, isPrinting } = usePrintIframe(printRef);
-
-  useEffect(() => {
-    if (printDialogOpen) {
-      document.body.classList.add("print-receipt-active");
-    } else {
-      document.body.classList.remove("print-receipt-active");
-    }
-    return () => {
-      document.body.classList.remove("print-receipt-active");
-    };
-  }, [printDialogOpen]);
+  const receipt = useDocumentDownload<"receipt">();
 
   const { data: settlement, isLoading, refetch } = useSettlementDetail(id);
 
@@ -159,21 +132,6 @@ export function SettlementDetailPage() {
 
   const { user } = useAuth();
   const { data: selfApprovalPolicy } = useSelfApprovalPolicy();
-  const { data: companySettings } = useCompanySettings();
-  // Estable durante la sesión: solo se usa si el API no expone `updatedAt`.
-  const [logoFallbackVersion] = useState(() => Date.now());
-  const versionedLogoSrc = resolveCompanyLogoSrc(
-    companySettings?.logoUrl,
-    companySettings?.updatedAt,
-    logoFallbackVersion,
-  );
-  const logoVersion =
-    companySettings?.updatedAt?.getTime?.() ?? logoFallbackVersion;
-  // Bearer no viaja en <img src>; object URL vía GET autenticado (misma pista que settings).
-  const { logoSrc: receiptLogoSrc } = useCompanyLogoObjectUrl(
-    Boolean(versionedLogoSrc),
-    logoVersion,
-  );
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
   const canUpdate = hasPermission("settlements", "update");
@@ -192,24 +150,6 @@ export function SettlementDetailPage() {
   const canCorrect = Boolean(
     settlement && canUpdate && isSettlementCorrectable(settlement.status),
   );
-  const receiptSignable = settlement ? isReceiptSignable(settlement.status) : false;
-  const receiptDialogCopy = copy.detailPage.receiptDialog;
-  const receiptDialogMode = !settlement
-    ? null
-    : !receiptSignable
-      ? {
-          title: receiptDialogCopy.previewTitle,
-          description: receiptDialogCopy.previewDescription,
-        }
-      : settlement.status === "disbursed"
-        ? {
-            title: receiptDialogCopy.paidTitle,
-            description: receiptDialogCopy.paidDescription,
-          }
-        : {
-            title: receiptDialogCopy.signableTitle,
-            description: receiptDialogCopy.signableDescription,
-          };
   const flowCopy = copy.settlementFlow;
   const missingDataGaps = useMemo(
     () => missingDataGapsFromItems(settlement?.items),
@@ -273,18 +213,13 @@ export function SettlementDetailPage() {
 
   const dCopy = copy.detailPage;
 
-  const companyDisplayName =
-    companySettings?.legalName ||
-    companySettings?.tradeName ||
-    user?.tenant?.name ||
-    dCopy.fallbacks.companyName;
-
-  const companyRfc = companySettings?.rfc || undefined;
-
-  const handlePrint = () => {
-    const folio =
-      settlement?.settlementNumber || dCopy.fallbacks.paymentTitle;
-    triggerPrint(dCopy.receiptDialog.printDocumentTitle(folio));
+  const handleReceipt = () => {
+    if (!settlement) return;
+    void receipt.download(
+      "receipt",
+      () => settlementsApi.downloadReceipt(settlement.id, settlement.settlementNumber),
+      flowCopy.header.receiptFailed,
+    );
   };
 
   const agreement = settlement?.agreementSnapshot as AgreementSnapshot | undefined;
@@ -402,7 +337,8 @@ export function SettlementDetailPage() {
               variant="buttons"
               settlement={settlement}
               hasClabe={hasClabe}
-              onReceiptClick={() => setPrintDialogOpen(true)}
+              onReceiptClick={handleReceipt}
+              isReceiptDownloading={receipt.pending !== null}
               onCorrect={() => setCorrectionOpen(true)}
               onOpenHistory={() => setHistoryOpen(true)}
               onActionComplete={() => {
@@ -930,36 +866,6 @@ export function SettlementDetailPage() {
           </div>
         )}
       </DetailPageShell>
-
-      <Dialog open={printDialogOpen} onOpenChange={setPrintDialogOpen}>
-        <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto p-0 print:border-none print:shadow-none">
-          <DialogHeader className="space-y-1.5 p-4 pr-12 text-left border-b print:hidden">
-            <DialogTitle>
-              {receiptDialogMode?.title ?? receiptDialogCopy.previewTitle}
-            </DialogTitle>
-            <DialogDescription>
-              {receiptDialogMode?.description ?? receiptDialogCopy.previewDescription}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="p-4 bg-muted/10">
-            {settlement && (
-              <SettlementReceiptPrintView
-                ref={printRef}
-                settlement={settlement}
-                companyName={companyDisplayName}
-                rfc={companyRfc}
-                logoSrc={receiptLogoSrc}
-              />
-            )}
-          </div>
-          <DialogFooter className="border-t p-4 print:hidden sm:space-x-2">
-            <Button onClick={handlePrint} disabled={isPrinting} className="gap-1.5">
-              <Printer className="h-4 w-4" />
-              <span>{isPrinting ? receiptDialogCopy.preparing : receiptDialogCopy.print}</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {settlement && canCorrect ? (
         <SettlementCorrectionSheet

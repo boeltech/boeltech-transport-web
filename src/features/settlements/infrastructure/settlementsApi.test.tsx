@@ -262,19 +262,19 @@ describe("settlementsApi pay-run C8 export", () => {
     downloadFileMock.mockResolvedValue(undefined);
   });
 
-  it("exportPayRun PDF/CSV con pay_date y format", async () => {
+  it("exportPayRun PDF/Excel con pay_date y format", async () => {
     await settlementsApi.exportPayRun("weekly", "2026-11-30", "pdf");
     expect(downloadFileMock).toHaveBeenCalledWith(
       "/settlements/pay-runs/weekly/export",
-      "corte-weekly-2026-11-30.pdf",
-      { params: { pay_date: "2026-11-30", format: "pdf" } },
+      "Corte semanal 2026-11-30.pdf",
+      { params: { pay_date: "2026-11-30", format: "pdf" }, timeout: 120_000 },
     );
 
-    await settlementsApi.exportPayRun("biweekly", "2026-11-30", "csv");
+    await settlementsApi.exportPayRun("biweekly", "2026-11-30", "xlsx");
     expect(downloadFileMock).toHaveBeenCalledWith(
       "/settlements/pay-runs/biweekly/export",
-      "corte-biweekly-2026-11-30.csv",
-      { params: { pay_date: "2026-11-30", format: "csv" } },
+      "Corte quincenal 2026-11-30.xlsx",
+      { params: { pay_date: "2026-11-30", format: "xlsx" }, timeout: 120_000 },
     );
   });
 
@@ -282,8 +282,17 @@ describe("settlementsApi pay-run C8 export", () => {
     await settlementsApi.exportPayRunReceipts("weekly", "2026-11-30");
     expect(downloadFileMock).toHaveBeenCalledWith(
       "/settlements/pay-runs/weekly/receipts",
-      "recibos-weekly-2026-11-30.pdf",
-      { params: { pay_date: "2026-11-30" } },
+      "Recibos semanal 2026-11-30.pdf",
+      { params: { pay_date: "2026-11-30" }, timeout: 120_000 },
+    );
+  });
+
+  it("downloadReceipt pide el recibo del pago", async () => {
+    await settlementsApi.downloadReceipt("set-1", "LIQ-202612-0013");
+    expect(downloadFileMock).toHaveBeenCalledWith(
+      "/settlements/set-1/receipt",
+      "Recibo LIQ-202612-0013.pdf",
+      { timeout: 120_000 },
     );
   });
 });

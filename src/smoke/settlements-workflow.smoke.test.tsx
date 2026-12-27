@@ -42,6 +42,7 @@ import { COMPENSATION_TEMPLATES_PATH } from "@features/compensation/application/
 
 const {
   mockListSettlements,
+  mockDownloadReceipt,
   mockGetSettlementById,
   mockCreateSettlement,
   mockPreviewSettlement,
@@ -76,6 +77,7 @@ const {
     current: { id: "user-accountant-1", fullName: "Contador General", role: "accountant" },
   },
   mockListSettlements: vi.fn(),
+  mockDownloadReceipt: vi.fn(),
   mockGetSettlementById: vi.fn(),
   mockCreateSettlement: vi.fn(),
   mockPreviewSettlement: vi.fn(),
@@ -103,6 +105,7 @@ vi.mock("@shared/utils/exportCsv", () => ({
 vi.mock("@features/settlements/infrastructure/settlementsApi", () => ({
   settlementsApi: {
     listSettlements: (...args: unknown[]) => mockListSettlements(...args),
+    downloadReceipt: (...args: unknown[]) => mockDownloadReceipt(...args),
     getSettlementById: (...args: unknown[]) => mockGetSettlementById(...args),
     createSettlement: (...args: unknown[]) => mockCreateSettlement(...args),
     previewSettlement: (...args: unknown[]) => mockPreviewSettlement(...args),
@@ -336,11 +339,6 @@ async function selectAdvancesBucket(label: string) {
   await userEvent.setup().click(await screen.findByRole("tab", { name: new RegExp(label) }));
 }
 
-async function openPendingReceiptPreview(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: /Más acciones/i }));
-  await user.click(await screen.findByRole("menuitem", { name: /Vista previa del recibo/i }));
-}
-
 describe("Smoke ADR-0085: Settlements Workflow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -520,54 +518,6 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
     await user.click(confirmActionBtn);
 
     expect(mockApproveSettlement).toHaveBeenCalledWith("settlement-smoke-1");
-  });
-
-  it("2b. Abre vista previa de impresión de recibo y utiliza iframe seguro sin popups", async () => {
-    const user = userEvent.setup();
-    mockGetSettlementById.mockResolvedValue(mockSettlementData);
-    const windowOpenSpy = vi.spyOn(window, "open");
-    const queryClient = createTestQueryClient();
-
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={["/finance/operator-payments/settlement-smoke-1"]}>
-          <Routes>
-            <Route path="/finance/operator-payments/:id" element={<SettlementDetailPage />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-
-    await waitFor(() => {
-      expect(screen.getAllByText("LIQ-202608-0001").length).toBeGreaterThan(0);
-    });
-
-    // Abrir modal de vista previa imprimible (F6 D28: pendiente = vista previa)
-    // F2: en «En autorización» con permiso de decidir, la vista previa vive en «Más acciones».
-    await openPendingReceiptPreview(user);
-
-    // Verificar que el diálogo de vista previa está abierto y la clase activa está en body
-    expect(
-      screen.getByRole("heading", { name: /Vista previa del recibo/i }),
-    ).toBeInTheDocument();
-    expect(document.body.classList.contains("print-receipt-active")).toBe(true);
-
-    // Click en Imprimir dentro del modal
-    const dialogPrintBtn = screen.getByRole("button", { name: /^Imprimir$/i });
-    expect(dialogPrintBtn).toBeInTheDocument();
-    await user.click(dialogPrintBtn);
-
-    // Validar que NUNCA se usó window.open (seguridad XSS y popup blockers)
-    expect(windowOpenSpy).not.toHaveBeenCalled();
-
-    // Validar que se inyectó el iframe oculto en el DOM con el recibo
-    const iframe = document.querySelector("iframe");
-    expect(iframe).not.toBeNull();
-    expect(iframe?.style.visibility).toBe("hidden");
-    expect(iframe?.srcdoc).toContain("Pago a operador — Período");
-    expect(iframe?.srcdoc).toContain("LIQ-202608-0001");
-
-    windowOpenSpy.mockRestore();
   });
 
   it("3. Renderiza ApprovalRowCompensation en bandeja de aprobaciones", () => {
@@ -799,39 +749,7 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
     expect(screen.getByText("$1,500.00")).toBeInTheDocument();
   });
 
-  it("8. Renderiza vista previa imprimible del recibo de liquidación (SettlementReceiptPrintView)", async () => {
-    const user = userEvent.setup();
-    mockGetSettlementById.mockResolvedValue(mockSettlementData);
-    const queryClient = createTestQueryClient();
-
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={["/finance/operator-payments/settlement-smoke-1"]}>
-          <Routes>
-            <Route path="/finance/operator-payments/:id" element={<SettlementDetailPage />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-
-    await waitFor(() => {
-      expect(screen.getAllByText("LIQ-202608-0001").length).toBeGreaterThan(0);
-    });
-
-    // F6 D28: pendiente de autorización = documento de revisión, sin firmas.
-    await openPendingReceiptPreview(user);
-
-    expect(
-      screen.getByRole("heading", { name: /Vista previa del recibo/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Pago a operador — Período")).toBeInTheDocument();
-    expect(screen.getByText("NO VÁLIDO PARA FIRMA")).toBeInTheDocument();
-    expect(screen.getByText(/Última modificación:/)).toBeInTheDocument();
-    expect(screen.queryByText("Firma de Conformidad del Operador")).not.toBeInTheDocument();
-    expect(screen.queryByText("Revisado y Autorizado / Empresa")).not.toBeInTheDocument();
-  });
-
-  it("8b. F6 D28: autorizada imprime recibo firmable con firmas", async () => {
+  it("8. Autorizada: descarga el recibo pendiente de pago desde el API", async () => {
     const user = userEvent.setup();
     mockGetSettlementById.mockResolvedValue({
       ...mockSettlementData,
@@ -856,11 +774,11 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
       expect(screen.getAllByText("LIQ-202608-0001").length).toBeGreaterThan(0);
     });
 
-    await user.click(screen.getByRole("button", { name: /Imprimir recibo/i }));
+    await user.click(
+      screen.getByRole("button", { name: settlementsCopy.settlementFlow.header.receiptPendingPayment }),
+    );
 
-    expect(screen.getByText("Firma de Conformidad del Operador")).toBeInTheDocument();
-    expect(screen.getByText("Revisado y Autorizado / Empresa")).toBeInTheDocument();
-    expect(screen.queryByText("NO VÁLIDO PARA FIRMA")).not.toBeInTheDocument();
+    expect(mockDownloadReceipt).toHaveBeenCalledWith("settlement-smoke-1", "LIQ-202608-0001");
   });
 
   it("9. ADR-0089: redirige tab legacy agreements al hub de plantillas", async () => {
@@ -1681,42 +1599,6 @@ describe("Smoke ADR-0099 F7: liquidaciones y anticipos (ST-1…ST-6)", () => {
         amount: 300,
       }),
     ]);
-  });
-
-  it("ST-3: la penalización guardada aparece en el recibo y el neto ya la descuenta", async () => {
-    const user = userEvent.setup();
-    mockGetSettlementById.mockResolvedValue({
-      ...approvedSettlement,
-      totalOtherDeductions: 300,
-      netAmount: 2700,
-      items: [
-        ...mockSettlementData.items,
-        {
-          id: "item-penalty",
-          settlementId: "settlement-smoke-1",
-          itemType: "penalty_deduction",
-          tripId: null,
-          tripExpenseId: null,
-          advanceId: null,
-          description: "Retraso en entrega",
-          quantity: 1,
-          unitRate: 300,
-          amount: 300,
-          isDeduction: true,
-          createdAt: "2026-08-16T12:00:00Z",
-        },
-      ],
-    });
-    renderDetailWithCreate();
-
-    await screen.findAllByText("LIQ-202608-0001");
-    await user.click(screen.getByRole("button", { name: flowCopy.header.printReceipt }));
-
-    const deductionsTable = screen
-      .getByText(/2\. Descuentos \(−\)/i)
-      .parentElement?.querySelector("table");
-    expect(deductionsTable?.textContent).toContain(`-${formatMxCurrency(300)}`);
-    expect(screen.getAllByText(formatMxCurrency(2700)).length).toBeGreaterThanOrEqual(1);
   });
 
   it("ST-4: 409 APPROVAL_REVISION_CHANGED al registrar el pago avisa y no registra", async () => {

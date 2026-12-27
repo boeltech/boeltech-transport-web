@@ -274,7 +274,9 @@ export const payRunCopy = {
     partial: "Pagado en parte",
     pending: "Falta registrar",
     operatorsCell: (operators: number, payments: number) =>
-      `${operators} · ${payments === 1 ? "1 pago" : `${payments} pagos`}`,
+      `${operators === 1 ? "1 operador" : `${operators} operadores`} · ${
+        payments === 1 ? "1 pago" : `${payments} pagos`
+      }`,
     footerOnTime:
       "«A tiempo» compara la fecha real del registro con el día de pago configurado del ritmo.",
     /** TB4-P3-6: pie ListingResultsFrame en Por corte. */
@@ -284,14 +286,24 @@ export const payRunCopy = {
     allCuts: "Todos",
     periodFilterAria: "Periodo del historial",
     export: "Exportar",
-    exportPdf: "PDF del corte firmado",
-    exportPdfHint: "Resumen, pagos por operador y quién autorizó y registró",
-    exportCsv: "Excel con el detalle",
-    exportCsvHint: "Una fila por pago: periodo, tarifa, viajes, descuentos y referencia",
-    exportReceipts: "Recibos para firma",
-    exportReceiptsHint: "Uno por operador pagado en efectivo",
-    exportFailed: "No se pudo exportar el corte",
-    exportWorking: "Descargando…",
+    exportWorking: "Preparando…",
+    exportOptions: {
+      pdf: {
+        label: "Corte en PDF",
+        hint: "Pagos por operador, totales y espacio para firmas",
+        failed: "No se pudo descargar el corte en PDF",
+      },
+      xlsx: {
+        label: "Excel del corte",
+        hint: "Resumen, pagos y cada concepto en hojas aparte",
+        failed: "No se pudo descargar el Excel del corte",
+      },
+      receipts: {
+        label: "Recibos para firma",
+        hint: "Uno por operador, con todos sus periodos. Para cualquier forma de pago.",
+        failed: "No se pudieron descargar los recibos",
+      },
+    },
     empty: "Todavía no hay días de pago registrados desde la corrida.",
     error: "No pudimos cargar el historial.",
     retry: "Reintentar",

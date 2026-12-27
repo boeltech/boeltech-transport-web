@@ -25,6 +25,7 @@ import { useBatchDisburseSettlements } from "../../application/hooks";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
 import type { PayRunPeriod } from "../../domain/payRun";
 import { settlementsCopy } from "../copy/settlementsCopy";
+import { useDocumentDownload } from "../hooks/useDocumentDownload";
 import {
   partitionSettlementsByClabe,
   sumNetAmount,
@@ -153,7 +154,7 @@ export function SettlementBatchRegisterSheet({
   const { toast } = useToast();
   const mutation = useBatchDisburseSettlements();
   const [apiError, setApiError] = useState<string | null>(null);
-  const [receiptsBusy, setReceiptsBusy] = useState(false);
+  const receipts = useDocumentDownload<"receipts">();
   const today = getTodayString();
   const [drafts, setDrafts] = useState<Record<MethodKey, BlockDraft>>(() => ({
     bank_transfer: { reference: "", paidOn: today },
@@ -167,7 +168,6 @@ export function SettlementBatchRegisterSheet({
     setApiError(null);
     setTouched(false);
     setExpanded(ALL_COLLAPSED);
-    setReceiptsBusy(false);
     setDrafts({
       bank_transfer: { reference: "", paidOn: getTodayString() },
       cash: { reference: "", paidOn: getTodayString() },
@@ -286,19 +286,11 @@ export function SettlementBatchRegisterSheet({
       });
       return;
     }
-    if (receiptsBusy) return;
-    setReceiptsBusy(true);
-    try {
-      await settlementsApi.exportPayRunReceipts(salaryPeriod, payDate);
-    } catch (error) {
-      toast({
-        title: copy.errorTitle,
-        description: getErrorMessage(error),
-        variant: "destructive",
-      });
-    } finally {
-      setReceiptsBusy(false);
-    }
+    await receipts.download(
+      "receipts",
+      () => settlementsApi.exportPayRunReceipts(salaryPeriod, payDate),
+      copy.downloadReceiptsFailed,
+    );
   };
 
   const onSubmit = async () => {
@@ -590,11 +582,13 @@ export function SettlementBatchRegisterSheet({
                       variant="link"
                       size="sm"
                       className="h-auto p-0 text-xs"
-                      disabled={receiptsBusy}
+                      isLoading={receipts.pending !== null}
                       onClick={() => void downloadCashReceipts()}
                       data-testid="batch-register-download-receipts"
                     >
-                      {copy.downloadCashReceipts}
+                      {receipts.pending !== null
+                        ? copy.downloadReceiptsWorking
+                        : copy.downloadCashReceipts}
                     </Button>
                   </div>
                 ) : null}

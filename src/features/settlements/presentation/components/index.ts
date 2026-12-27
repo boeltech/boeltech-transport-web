@@ -12,7 +12,6 @@ export * from "./DriverAdvanceCreateDialog";
 export * from "./CompensationAgreementSheet";
 export * from "./DisburseSettlementDialog";
 export * from "./SettlementItemsTable";
-export * from "./SettlementReceiptPrintView";
 export * from "./SettlementCorrectionSheet";
 export * from "./ManualItemsEditor";
 export * from "./SettlementOpenAdvancesBridge";

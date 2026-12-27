@@ -9,6 +9,8 @@ import type { DriverSettlement } from "../../domain/entities";
 const mockUseAuth = vi.fn();
 const mockGetSettlementById = vi.fn();
 const mockSubmitSettlement = vi.fn();
+const mockDownloadReceipt = vi.fn();
+const mockToast = vi.fn();
 
 vi.mock("@features/auth", () => ({
   useAuth: () => mockUseAuth(),
@@ -23,23 +25,11 @@ vi.mock("@shared/permissions", () => ({
   }),
 }));
 
-vi.mock("@features/settings/application", () => ({
-  useCompanySettings: () => ({
-    data: {
-      legalName: "Transportes Test",
-      rfc: "AAA010101AAA",
-      logoUrl: null,
-      updatedAt: new Date("2026-01-01T00:00:00Z"),
-    },
-  }),
-  useCompanyLogoObjectUrl: () => ({ logoSrc: null, isLoading: false, isError: false }),
-}));
-
 vi.mock("@shared/hooks", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shared/hooks")>();
   return {
     ...actual,
-    useToast: () => ({ toast: vi.fn() }),
+    useToast: () => ({ toast: mockToast }),
   };
 });
 
@@ -47,6 +37,7 @@ vi.mock("../../infrastructure/settlementsApi", () => ({
   settlementsApi: {
     getSettlementById: (...args: unknown[]) => mockGetSettlementById(...args),
     submitSettlement: (...args: unknown[]) => mockSubmitSettlement(...args),
+    downloadReceipt: (...args: unknown[]) => mockDownloadReceipt(...args),
     approveSettlement: vi.fn(),
     rejectSettlement: vi.fn(),
     disburseSettlement: vi.fn(),
@@ -374,7 +365,7 @@ describe("SettlementDetailPage F6c (ADR-0085 E10)", () => {
     mockSubmitSettlement.mockResolvedValue({ ...pendingSettlement });
   });
 
-  it("D25 / H1–H3: pendiente ofrece Devolver · Autorizar · Más (Preview/Corregir en ⋯)", async () => {
+  it("D25 / H1–H3: pendiente ofrece Devolver · Autorizar · Más (Corregir en ⋯, sin recibo)", async () => {
     const user = userEvent.setup();
     mockGetSettlementById.mockResolvedValue(pendingSettlement);
     renderDetail();
@@ -387,145 +378,84 @@ describe("SettlementDetailPage F6c (ADR-0085 E10)", () => {
     expect(screen.getByRole("button", { name: /Más acciones/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Devolver para corregir/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Corregir" })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Vista previa del recibo/i }),
-    ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Rechazar$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Imprimir recibo/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /recibo/i })).not.toBeInTheDocument();
     expect(
       screen.queryByText(/Si solo hay un error corregible, devuelve el pago/i),
     ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Más acciones/i }));
-    expect(
-      await screen.findByRole("menuitem", { name: /Vista previa del recibo/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Corregir" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "Corregir" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /recibo/i })).not.toBeInTheDocument();
   });
 
-  it("R1: dialog en pendiente usa título y descripción de vista previa", async () => {
-    const user = userEvent.setup();
-    mockGetSettlementById.mockResolvedValue(pendingSettlement);
-    renderDetail();
+  const approvedSettlement: DriverSettlement = {
+    ...pendingSettlement,
+    status: "approved",
+    approvedAt: "2026-09-16T10:00:00Z",
+    approvedBy: "user-approver-999",
+    approvedByName: "Auditor",
+  };
+  const paidSettlement: DriverSettlement = {
+    ...approvedSettlement,
+    status: "disbursed",
+    disbursedAt: "2026-09-17T10:00:00Z",
+    disbursedBy: "user-executor-1",
+    disbursedByName: "Tesorería",
+    disbursementMethod: "cash",
+  };
 
-    await user.click(await screen.findByRole("button", { name: /Más acciones/i }));
-    await user.click(
-      await screen.findByRole("menuitem", { name: /Vista previa del recibo/i }),
+  it("pagado: «Recibo para firma» es primaria, descarga del API y no se duplica", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => {};
+    mockDownloadReceipt.mockReturnValue(
+      new Promise<void>((resolve) => (finish = resolve)),
     );
+    mockGetSettlementById.mockResolvedValue(paidSettlement);
+    renderDetail();
 
-    expect(screen.getByRole("heading", { name: "Vista previa del recibo" })).toBeInTheDocument();
-    expect(
-      screen.getByText("Vista previa para revisión; no es un documento para firma."),
-    ).toBeInTheDocument();
+    const button = await screen.findByRole("button", { name: "Recibo para firma" });
+    expect(button.className).toMatch(/bg-primary/);
+    await user.dblClick(button);
+
+    expect(mockDownloadReceipt).toHaveBeenCalledTimes(1);
+    expect(mockDownloadReceipt).toHaveBeenCalledWith("set-detail-1", "LIQ-202609-0001");
+    expect(screen.getByRole("button", { name: "Preparando recibo…" })).toBeDisabled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    finish();
+    expect(await screen.findByRole("button", { name: "Recibo para firma" })).toBeEnabled();
   });
 
-  it("R1: dialog en autorizado usa «Recibo para firma»", async () => {
+  it("autorizado: «Recibo pendiente de pago» es secundaria y va después de la primaria", async () => {
+    mockGetSettlementById.mockResolvedValue(approvedSettlement);
+    renderDetail();
+
+    const receipt = await screen.findByRole("button", { name: "Recibo pendiente de pago" });
+    expect(receipt.className).toMatch(/border-input/);
+    const more = screen.getByRole("button", { name: /Más acciones/i });
+    expect(
+      receipt.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Recibo para firma" })).not.toBeInTheDocument();
+  });
+
+  it("si el recibo falla, avisa con el motivo y deja reintentar", async () => {
     const user = userEvent.setup();
-    mockGetSettlementById.mockResolvedValue({
-      ...pendingSettlement,
-      status: "approved",
-      approvedAt: "2026-09-16T10:00:00Z",
-      approvedBy: "user-approver-999",
-      approvedByName: "Auditor",
-    });
+    mockDownloadReceipt.mockRejectedValue(new Error("Pago no disponible."));
+    mockGetSettlementById.mockResolvedValue(paidSettlement);
     renderDetail();
 
-    await user.click(await screen.findByRole("button", { name: /Imprimir recibo/i }));
+    await user.click(await screen.findByRole("button", { name: "Recibo para firma" }));
 
-    expect(screen.getByRole("heading", { name: "Recibo para firma" })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Documento listo para firma del operador. Imprímelo y recoge la firma.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("R1: dialog en pagado usa «Recibo de pago»", async () => {
-    const user = userEvent.setup();
-    mockGetSettlementById.mockResolvedValue({
-      ...pendingSettlement,
-      status: "disbursed",
-      approvedAt: "2026-09-16T10:00:00Z",
-      approvedBy: "user-approver-999",
-      approvedByName: "Auditor",
-      disbursedAt: "2026-09-17T10:00:00Z",
-      disbursedBy: "user-executor-1",
-      disbursedByName: "Tesorería",
-      disbursementMethod: "cash",
-    });
-    renderDetail();
-
-    await user.click(await screen.findByRole("button", { name: /Imprimir recibo/i }));
-
-    expect(screen.getByRole("heading", { name: "Recibo de pago" })).toBeInTheDocument();
-    expect(
-      screen.getByText("Recibo del pago registrado. Imprímelo para firma o archivo."),
-    ).toBeInTheDocument();
-  });
-
-  it("R2: en pagado el botón Imprimir recibo es primary", async () => {
-    mockGetSettlementById.mockResolvedValue({
-      ...pendingSettlement,
-      status: "disbursed",
-      approvedAt: "2026-09-16T10:00:00Z",
-      approvedBy: "user-approver-999",
-      approvedByName: "Auditor",
-      disbursedAt: "2026-09-17T10:00:00Z",
-      disbursedBy: "user-executor-1",
-      disbursedByName: "Tesorería",
-      disbursementMethod: "cash",
-    });
-    renderDetail();
-
-    const printBtn = await screen.findByRole("button", { name: /Imprimir recibo/i });
-    expect(printBtn.className).toMatch(/bg-primary/);
-  });
-
-  it("R2: en autorizado el botón Imprimir recibo es outline", async () => {
-    mockGetSettlementById.mockResolvedValue({
-      ...pendingSettlement,
-      status: "approved",
-      approvedAt: "2026-09-16T10:00:00Z",
-      approvedBy: "user-approver-999",
-      approvedByName: "Auditor",
-    });
-    renderDetail();
-
-    const printBtn = await screen.findByRole("button", { name: /Imprimir recibo/i });
-    expect(printBtn.className).not.toMatch(/bg-primary(?!\/)/);
-    expect(printBtn.className).toMatch(/border-input/);
-  });
-
-  it("R2: en pendiente Vista previa del recibo vive en Más (no outline permanente)", async () => {
-    const user = userEvent.setup();
-    mockGetSettlementById.mockResolvedValue(pendingSettlement);
-    renderDetail();
-
-    expect(
-      screen.queryByRole("button", { name: /Vista previa del recibo/i }),
-    ).not.toBeInTheDocument();
-    await user.click(await screen.findByRole("button", { name: /Más acciones/i }));
-    expect(
-      await screen.findByRole("menuitem", { name: /Vista previa del recibo/i }),
-    ).toBeInTheDocument();
-  });
-
-  it("R7: Imprimir vive en el footer del dialog, no en el header", async () => {
-    const user = userEvent.setup();
-    mockGetSettlementById.mockResolvedValue({
-      ...pendingSettlement,
-      status: "approved",
-      approvedAt: "2026-09-16T10:00:00Z",
-      approvedBy: "user-approver-999",
-      approvedByName: "Auditor",
-    });
-    renderDetail();
-
-    await user.click(await screen.findByRole("button", { name: /Imprimir recibo/i }));
-
-    const heading = screen.getByRole("heading", { name: "Recibo para firma" });
-    const printInDialog = screen.getByRole("button", { name: /^Imprimir$/i });
-    expect(heading.parentElement).not.toContainElement(printInDialog);
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith({
+        title: "No se pudo descargar el recibo",
+        description: "Pago no disponible.",
+        variant: "destructive",
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Recibo para firma" })).toBeEnabled();
   });
 
   it("criterio 6: rechazada ofrece «Armar pago nuevo con este periodo»", async () => {

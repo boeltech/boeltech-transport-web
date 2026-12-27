@@ -698,14 +698,13 @@ describe("SettlementActions", () => {
       expect(screen.queryByRole("button", { name: "Corregir" })).not.toBeInTheDocument();
     });
 
-    it("D1–D5/D7: pending+canApprove → Devolver·Autorizar·Más; Preview/Corregir/Historial en Más", async () => {
+    it("D1–D5/D7: pending+canApprove → Devolver·Autorizar·Más; Corregir/Historial en Más, sin recibo", async () => {
       grantPermissions([
         "settlements.update",
         "settlements.execute",
         "finance_approvals.read",
       ]);
       const user = userEvent.setup();
-      const onReceiptClick = vi.fn();
       const onCorrect = vi.fn();
       const onOpenHistory = vi.fn();
       renderWithProviders(
@@ -713,7 +712,7 @@ describe("SettlementActions", () => {
           variant="buttons"
           settlement={withApproval()}
           onCorrect={onCorrect}
-          onReceiptClick={onReceiptClick}
+          onReceiptClick={vi.fn()}
           onOpenHistory={onOpenHistory}
         />,
       );
@@ -722,9 +721,7 @@ describe("SettlementActions", () => {
         screen.queryByText(/Si solo hay un error corregible, devuelve el pago/i),
       ).not.toBeInTheDocument();
 
-      expect(
-        screen.queryByRole("button", { name: /Vista previa del recibo/i }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /recibo/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Corregir" })).not.toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: /Devolver para corregir/i }).className,
@@ -735,14 +732,10 @@ describe("SettlementActions", () => {
       expect(screen.queryByRole("button", { name: /^Rechazar$/i })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: /Más acciones/i }));
-      const previewItem = await screen.findByRole("menuitem", {
-        name: /Vista previa del recibo/i,
-      });
-      expect(previewItem).toBeInTheDocument();
-      expect(previewItem.className).not.toMatch(/2xl:hidden/);
-      expect(screen.getByRole("menuitem", { name: "Corregir" }).className).not.toMatch(
-        /2xl:hidden/,
-      );
+      expect(
+        (await screen.findByRole("menuitem", { name: "Corregir" })).className,
+      ).not.toMatch(/2xl:hidden/);
+      expect(screen.queryByRole("menuitem", { name: /recibo/i })).not.toBeInTheDocument();
       expect(
         screen.getByRole("menuitem", { name: /Devolver para corregir/i }),
       ).toBeInTheDocument();
@@ -751,11 +744,6 @@ describe("SettlementActions", () => {
       await user.click(screen.getByRole("menuitem", { name: /Ver historial/i }));
       expect(onOpenHistory).toHaveBeenCalledTimes(1);
 
-      await user.click(screen.getByRole("button", { name: /Más acciones/i }));
-      await user.click(
-        await screen.findByRole("menuitem", { name: /Vista previa del recibo/i }),
-      );
-      expect(onReceiptClick).toHaveBeenCalledTimes(1);
       await user.click(screen.getByRole("button", { name: /Más acciones/i }));
       await user.click(await screen.findByRole("menuitem", { name: "Corregir" }));
       expect(onCorrect).toHaveBeenCalledTimes(1);

@@ -890,10 +890,25 @@ export const getValidationErrors = (error: unknown): ValidationFieldError[] => {
 // INTERCEPTOR
 // ============================================================================
 
+/**
+ * Con `responseType: "blob"` el cuerpo JSON del error también llega como Blob: sin leerlo
+ * se pierden `code` y `error` (mensaje genérico en descargas y 401 sin refresco de token).
+ */
+async function readBlobErrorBody(error: AxiosError<ApiErrorResponse>): Promise<void> {
+  const body: unknown = error.response?.data;
+  if (!error.response || !(body instanceof Blob)) return;
+  try {
+    error.response.data = JSON.parse(await body.text()) as ApiErrorResponse;
+  } catch {
+    // El cuerpo no es JSON (p. ej. HTML de un proxy): queda el mensaje por status.
+  }
+}
+
 export function setupErrorInterceptor(instance: AxiosInstance): () => void {
   const id = instance.interceptors.response.use(
     (response) => response,
-    (error: AxiosError<ApiErrorResponse>) => {
+    async (error: AxiosError<ApiErrorResponse>) => {
+      await readBlobErrorBody(error);
       const status = error.response?.status;
       /**
        * Axios encadena los interceptors en orden de registro: primero el de este archivo,

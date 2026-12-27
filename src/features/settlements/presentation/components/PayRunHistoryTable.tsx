@@ -1,9 +1,8 @@
 /**
  * Pagados «por corte» — Operate-Pag-Pagados (TEC-B F4).
- * Filas de `usePayRunHistory` + menú Exportar (C8).
+ * Filas de `usePayRunHistory` + menú Exportar (PDF, Excel y recibos).
  */
 
-import { useState } from "react";
 import { AlertCircle, ChevronDown, History } from "lucide-react";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
@@ -19,14 +18,16 @@ import {
 } from "@shared/ui/table";
 import { EmptyState } from "@shared/ui/feedback-states";
 import { DetailAlertCard } from "@shared/ui/data-display";
-import { useToast } from "@shared/hooks";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import type { PayRunHistoryRow } from "../../domain/payRun";
-import { settlementsApi } from "../../infrastructure/settlementsApi";
 import { payRunCopy } from "../copy/payRunCopy";
 import { formatPayDay } from "../utils/payRunFormat";
 import { formatPayRunHistoryCut } from "../utils/payRunHistoryCut";
 import { payRunHistoryResult } from "../utils/payRunHistory";
+import { useDocumentDownload } from "../hooks/useDocumentDownload";
+import {
+  downloadPayRunHistoryExport,
+  type PayRunDocumentKind,
+} from "./downloadPayRunHistoryExport";
 
 const copy = payRunCopy.history;
 
@@ -47,25 +48,10 @@ function OnTimeBadge({ row }: { row: PayRunHistoryRow }) {
   );
 }
 
-function ExportMenu({ row }: { row: PayRunHistoryRow }) {
-  const { toast } = useToast();
-  const [busy, setBusy] = useState(false);
+const EXPORT_KINDS: readonly PayRunDocumentKind[] = ["pdf", "xlsx", "receipts"];
 
-  const run = async (action: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await action();
-    } catch (error) {
-      toast({
-        title: copy.exportFailed,
-        description: getErrorMessage(error),
-        variant: "destructive",
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
+function ExportMenu({ row }: { row: PayRunHistoryRow }) {
+  const { pending, download } = useDocumentDownload<PayRunDocumentKind>();
 
   return (
     <DropdownMenu>
@@ -74,56 +60,35 @@ function ExportMenu({ row }: { row: PayRunHistoryRow }) {
           type="button"
           variant="outline"
           size="sm"
-          className="gap-1"
-          disabled={busy}
+          className="min-w-32 gap-1 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
+          isLoading={pending !== null}
           data-testid={`pay-run-history-export-${row.salaryPeriod}-${row.payDate}`}
         >
-          {busy ? copy.exportWorking : copy.export}
-          <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+          {pending ? copy.exportWorking : copy.export}
+          {pending ? null : <ChevronDown className="h-3.5 w-3.5" aria-hidden />}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
-        <DropdownMenuItem
-          disabled={busy}
-          onSelect={() => {
-            void run(() =>
-              settlementsApi.exportPayRun(row.salaryPeriod, row.payDate, "pdf"),
-            );
-          }}
-        >
-          <div className="flex flex-col gap-0.5">
-            <span>{copy.exportPdf}</span>
-            <span className="text-xs text-muted-foreground">{copy.exportPdfHint}</span>
-          </div>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={busy}
-          onSelect={() => {
-            void run(() =>
-              settlementsApi.exportPayRun(row.salaryPeriod, row.payDate, "csv"),
-            );
-          }}
-        >
-          <div className="flex flex-col gap-0.5">
-            <span>{copy.exportCsv}</span>
-            <span className="text-xs text-muted-foreground">{copy.exportCsvHint}</span>
-          </div>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={busy}
-          onSelect={() => {
-            void run(() =>
-              settlementsApi.exportPayRunReceipts(row.salaryPeriod, row.payDate),
-            );
-          }}
-        >
-          <div className="flex flex-col gap-0.5">
-            <span>{copy.exportReceipts}</span>
-            <span className="text-xs text-muted-foreground">
-              {copy.exportReceiptsHint}
-            </span>
-          </div>
-        </DropdownMenuItem>
+      <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
+        {EXPORT_KINDS.map((kind) => {
+          const option = copy.exportOptions[kind];
+          return (
+            <DropdownMenuItem
+              key={kind}
+              onSelect={() => {
+                void download(
+                  kind,
+                  () => downloadPayRunHistoryExport(row, kind),
+                  option.failed,
+                );
+              }}
+            >
+              <div className="flex flex-col gap-0.5">
+                <span>{option.label}</span>
+                <span className="text-xs text-muted-foreground">{option.hint}</span>
+              </div>
+            </DropdownMenuItem>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );

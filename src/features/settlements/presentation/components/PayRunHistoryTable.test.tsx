@@ -3,10 +3,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PayRunHistoryRow } from "../../domain/payRun";
 import { payRunCopy } from "../copy/payRunCopy";
-import { downloadPayRunHistoryExport } from "./downloadPayRunHistoryExport";
 import { PayRunHistoryTable } from "./PayRunHistoryTable";
 
-const { exportPayRun, exportPayRunReceipts } = vi.hoisted(() => ({
+const { exportPayRun, exportPayRunReceipts, toast } = vi.hoisted(() => ({
+  toast: vi.fn(),
   exportPayRun: vi.fn(),
   exportPayRunReceipts: vi.fn(),
 }));
@@ -19,7 +19,7 @@ vi.mock("../../infrastructure/settlementsApi", () => ({
 }));
 
 vi.mock("@shared/hooks", () => ({
-  useToast: () => ({ toast: vi.fn() }),
+  useToast: () => ({ toast }),
 }));
 
 const copy = payRunCopy.history;
@@ -50,6 +50,7 @@ const lateRow: PayRunHistoryRow = {
 
 describe("PayRunHistoryTable", () => {
   beforeEach(() => {
+    toast.mockReset();
     exportPayRun.mockReset();
     exportPayRunReceipts.mockReset();
     exportPayRun.mockResolvedValue(undefined);
@@ -75,49 +76,71 @@ describe("PayRunHistoryTable", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText(copy.onTime).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("3 días tarde")).toBeInTheDocument();
+    expect(screen.getAllByText("34 operadores · 34 pagos")).toHaveLength(2);
     expect(screen.getByText(copy.footerOnTime)).toBeInTheDocument();
   });
 
-  it("Exportar llama C8 pdf / csv / receipts", async () => {
+  const TRIGGER = "pay-run-history-export-weekly-2026-11-30";
+
+  it("Exportar ofrece PDF, Excel y recibos, sin CSV", async () => {
     const user = userEvent.setup();
     render(<PayRunHistoryTable rows={[row]} isLoading={false} />);
 
-    await user.click(
-      screen.getByTestId("pay-run-history-export-weekly-2026-11-30"),
-    );
-    const menu = await screen.findByRole("menu");
-    await user.click(within(menu).getByText(copy.exportPdf));
-
-    await waitFor(() => {
-      expect(exportPayRun).toHaveBeenCalledWith("weekly", "2026-11-30", "pdf");
-    });
-
-    await user.click(
-      screen.getByTestId("pay-run-history-export-weekly-2026-11-30"),
-    );
-    const menu2 = await screen.findByRole("menu");
-    await user.click(within(menu2).getByText(copy.exportCsv));
-    await waitFor(() => {
-      expect(exportPayRun).toHaveBeenCalledWith("weekly", "2026-11-30", "csv");
-    });
-
-    await user.click(
-      screen.getByTestId("pay-run-history-export-weekly-2026-11-30"),
-    );
-    const menu3 = await screen.findByRole("menu");
-    await user.click(within(menu3).getByText(copy.exportReceipts));
-    await waitFor(() => {
-      expect(exportPayRunReceipts).toHaveBeenCalledWith(
-        "weekly",
-        "2026-11-30",
-      );
-    });
+    await user.click(screen.getByTestId(TRIGGER));
+    const items = within(await screen.findByRole("menu")).getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Corte en PDFPagos por operador, totales y espacio para firmas",
+      "Excel del corteResumen, pagos y cada concepto en hojas aparte",
+      "Recibos para firmaUno por operador, con todos sus periodos. Para cualquier forma de pago.",
+    ]);
   });
 
-  it("downloadPayRunHistoryExport cablea api", async () => {
-    await downloadPayRunHistoryExport(row, "pdf");
-    expect(exportPayRun).toHaveBeenCalledWith("weekly", "2026-11-30", "pdf");
-    await downloadPayRunHistoryExport(row, "receipts");
-    expect(exportPayRunReceipts).toHaveBeenCalledWith("weekly", "2026-11-30");
+  it.each([
+    ["pdf", exportPayRun, ["weekly", "2026-11-30", "pdf"]],
+    ["xlsx", exportPayRun, ["weekly", "2026-11-30", "xlsx"]],
+    ["receipts", exportPayRunReceipts, ["weekly", "2026-11-30"]],
+  ] as const)("descarga %s del corte de la fila", async (kind, request, args) => {
+    const user = userEvent.setup();
+    render(<PayRunHistoryTable rows={[row]} isLoading={false} />);
+
+    await user.click(screen.getByTestId(TRIGGER));
+    await user.click(await screen.findByText(copy.exportOptions[kind].label));
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith(...args);
+  });
+
+  it("mientras prepara el archivo lo dice, bloquea otra descarga y luego se libera", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => {};
+    exportPayRun.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    render(<PayRunHistoryTable rows={[row]} isLoading={false} />);
+
+    await user.click(screen.getByTestId(TRIGGER));
+    await user.click(await screen.findByText(copy.exportOptions.xlsx.label));
+
+    expect(screen.getByTestId(TRIGGER)).toHaveTextContent(copy.exportWorking);
+    expect(screen.getByTestId(TRIGGER)).toBeDisabled();
+    finish();
+    await waitFor(() => expect(screen.getByTestId(TRIGGER)).toBeEnabled());
+    expect(screen.getByTestId(TRIGGER)).toHaveTextContent(copy.export);
+  });
+
+  it("si falla, avisa qué documento no se descargó y permite reintentar", async () => {
+    const user = userEvent.setup();
+    exportPayRunReceipts.mockRejectedValue(new Error("Sin pagos registrados."));
+    render(<PayRunHistoryTable rows={[row]} isLoading={false} />);
+
+    await user.click(screen.getByTestId(TRIGGER));
+    await user.click(await screen.findByText(copy.exportOptions.receipts.label));
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith({
+        title: "No se pudieron descargar los recibos",
+        description: "Sin pagos registrados.",
+        variant: "destructive",
+      }),
+    );
+    expect(screen.getByTestId(TRIGGER)).toBeEnabled();
   });
 });
