@@ -29,7 +29,7 @@ principio, actualizar este bloque en el mismo cambio.
 | # | Principio | En web significa |
 |---|-----------|------------------|
 | P1 | Paridad de negocio, no de cromo | Estados de dominio vía `StatusBadge` + config; no inventar estados ni copiar UI a Android |
-| P2 | Una primaria; la marca actúa, el ámbar avisa | Una sola `Button` sólida (`--primary`, teal) por vista; ámbar solo señal (riel, warning). Excepción: CTA ámbar en `/welcome` (D-M2) |
+| P2 | Una primaria; la marca actúa, el ámbar avisa | Una sola `Button` sólida (`--primary`, teal) por vista; ámbar solo señal (riel, warning). |
 | P3 | Densidad según el contexto | Operate = alta densidad; tablas → contrato **Tablas** (T1–T10 + `share` / `summaryRow` / `moneyEditable`) + `EntityListTable` (SoT `platforms/web/design.md` §7); detalle → §8 **Encabezado y navegación local** (NL1–NL8); workbenches, KPIs |
 | P4 | Primero el job, después el componente | Elegir el page shell por job (tabla de taxonomía abajo) |
 | P5 | Rol antes que valor | Solo tokens semánticos; nunca colores Tailwind crudos |
@@ -927,27 +927,33 @@ usar `entityListCardMenuTriggerClassName` (touch no ve el menú).
 Landing pública light-only (`src/pages/landing/`). **No** es Operate: no usar shells
 List/Detail/Form ni mutar `--palette-*` / tipografía del ERP desde esta superficie.
 Tokens y tipografía viven scoped bajo `.landing-root` en `landing.css`.
+Los `@font-face` están en `src/shared/ui/brand-fonts/brandFonts.css`; declararlos no los aplica.
 
 | Decisión | Regla |
 |---|---|
-| **D-M1** | Namespace `.landing-*` / `--landing-*` = superficie DS (vitrina), no one-off de feature. |
-| **D-M2** | CTA ámbar (`.landing-cta`) = excepción marketing permanente; sombra quieta (borde + 1 capa corta). **Sin** bloom/glow multi-capa. No migrar a teal/`--primary`. |
-| **D-M3** | Tipografía marketing (Schibsted Grotesk + IBM Plex) solo bajo `.landing-root`; no contaminar app shell. |
-| **D-M4** | Sentence-case patio en labels marketing (badges, eyebrows). Sin ALL-CAPS tracked. |
-| **D-M5** | Brand lockup/wordmark = señal **hero-level** en `/welcome` (chrome + ancla tipográfica en el bloque hero), no solo nav. |
+| **D-M1** | Todo selector, variable y `@keyframes` de la landing lleva prefijo `landing-` y vive bajo `.landing-root`. El CSS sigue cargado al pasar a otra ruta: sin prefijo, contamina. |
+| **D-M2** | CTA teal `.landing-btn`: radio 6; 52 px, 44 en la barra, 56 en precio y formulario, 48 en celular; `--inverse` sobre teal. No es variante de `Button` ni sale de `/welcome`. Ámbar solo para pendiente. |
+| **D-M3** | Anybody para títulos y cifras; Hanken Grotesk para texto. Solo bajo `.landing-root`. Versión fijada: el ancho de la cifra depende de ella. |
+| **D-M4** | Sentence-case. Sin mayúsculas sostenidas ni espaciadas. |
+| **D-M5** | El lockup va en la barra y el pie, con `BrandLockup`. La portada la abre la pregunta, sin wordmark gigante. |
+| **D-M6** | Ancho es dinero: bloques y cortes a escala real. Teal es lo que queda; hueco con canto ámbar es pendiente. |
+| **D-M7** | Tablero = un lugar; placa = una fecha u hora. Dos tableros y cinco placas como máximo. Sin flechas, escudos ni paisaje. |
+| **D-M8** | Clara siempre, incluido `html`, sin guardar ni pisar la preferencia de tema. |
+| **D-M9** | Letra en archivos locales con versión en el nombre y licencia OFL al lado; preload solo al entrar a la landing; respaldo ajustado para que ningún importe se corte. |
+| **D-M10** | Colores en hex de la paleta Patio. Ninguno nuevo. |
 
-**Movimiento:** solo la entrada corta del texto de la portada y la barra fija de celular;
-nada con `prefers-reduced-motion`. Sin carrusel ni autoplay. Copy: `landingCopy.ts`.
+**Movimiento:** SoT `foundations/motion.md` §Patio Marketing.
 
-**Producto:** se muestra con fragmentos en HTML (`.landing-ui`), datos de ejemplo fijos y
-`aria-hidden`; no con capturas. Los precios salen del catálogo de planes.
+**Producto:** la cuenta de un viaje en HTML, con datos de ejemplo rotulados. La escena animada va `aria-hidden` y existe la misma información en texto. No capturas. Los precios salen del catálogo de planes.
 
 **Contactar ventas** siempre lleva a `/welcome#contacto` (formulario), nunca a `mailto:`.
 
-**ICP de mensaje (producto, no token):** primer viewport declara flotas **1–30 motrices
-(Micro / Pequeña)**; Mediana/Grande solo en `#pricing`.
+**ICP de mensaje (producto, no token):** la portada dice para quién es («empresas de
+transporte de carga en México»), sin rango de motrices. El tamaño de flota se trata en
+`#pricing`, con valor inicial de 10 motrices. El foco comercial sigue en 1 a 30.
 
-Pedido de formalización: `pedidos/2026-10-26-landing-profesional-mercado` (`ds_evolution`).
+Pedidos: `2026-10-26-landing-profesional-mercado` (formalización) y
+`2026-12-27-landing-propuesta-nueva` (`ds_evolution`, D-M1 a D-M10).
 
 ---
 
