@@ -277,6 +277,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     const expected =
       own !== null &&
       !reviewAndPayOpen &&
+      confirmLeftOut === null &&
       (own.employeeId === null ||
         (!payDateChanged && changedEmployees.every((id) => id === own.employeeId)));
     if (expected) {
@@ -287,7 +288,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     }
     setAcknowledged(new Map());
     setCutChanged(true);
-  }, [run, payDate, dataUpdatedAt, isFetchedAfterMount, reviewAndPayOpen]);
+  }, [run, payDate, dataUpdatedAt, isFetchedAfterMount, reviewAndPayOpen, confirmLeftOut]);
   // Con otro corte, los importes ajustados se vuelven a pedir y sobra lo que ya no aplica.
   useEffect(() => {
     void queryClient.invalidateQueries({ queryKey: settlementsQueryKeys.payRunPreviews() });
@@ -636,6 +637,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     }
     if (action.kind === "submit") {
       if (sent) {
+        setCutChanged(false);
         setConfirmLeftOut("submit");
         return;
       }
@@ -645,6 +647,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
 
   const saveDrafts = async () => {
     if (sent) {
+      setCutChanged(false);
       setConfirmLeftOut("drafts");
       return;
     }
@@ -1037,35 +1040,45 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
               {copy.leftOutDialog.description(toWritePaymentCount)}
             </DialogDescription>
           </DialogHeader>
-          <ul className="divide-y divide-border rounded-lg border border-border text-sm">
-            {leftOut.slice(0, LEFT_OUT_LIMIT).map(({ key, name, line }) => (
-              <li key={key} className="flex items-baseline justify-between gap-3 px-3 py-2">
-                <span className="min-w-0 break-words">
-                  {name}
-                  <span className="text-muted-foreground">
-                    {` · ${formatPeriodShort(line.periodStart, line.periodEnd)}`}
+          {/* Igual que en «Armar y pagar»: lo que llegó con el diálogo abierto se revisa antes. */}
+          {cutChanged ? (
+            <Alert variant="warning">
+              <AlertTriangle aria-hidden />
+              <AlertDescription>{copy.cutChanged.text}</AlertDescription>
+            </Alert>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+              {leftOut.slice(0, LEFT_OUT_LIMIT).map(({ key, name, line }) => (
+                <li key={key} className="flex items-baseline justify-between gap-3 px-3 py-2">
+                  <span className="min-w-0 break-words">
+                    {name}
+                    <span className="text-muted-foreground">
+                      {` · ${formatPeriodShort(line.periodStart, line.periodEnd)}`}
+                    </span>
                   </span>
-                </span>
-                <span className="shrink-0 font-mono tabular-nums">
-                  {line.estimatedNet === null
-                    ? copy.uncalculated
-                    : formatMxCurrency(line.estimatedNet)}
-                </span>
-              </li>
-            ))}
-            {leftOut.length > LEFT_OUT_LIMIT ? (
-              <li className="px-3 py-2 text-muted-foreground">
-                {copy.leftOutDialog.more(leftOut.length - LEFT_OUT_LIMIT)}
-              </li>
-            ) : null}
-          </ul>
+                  <span className="shrink-0 font-mono tabular-nums">
+                    {line.estimatedNet === null
+                      ? copy.uncalculated
+                      : formatMxCurrency(line.estimatedNet)}
+                  </span>
+                </li>
+              ))}
+              {leftOut.length > LEFT_OUT_LIMIT ? (
+                <li className="px-3 py-2 text-muted-foreground">
+                  {copy.leftOutDialog.more(leftOut.length - LEFT_OUT_LIMIT)}
+                </li>
+              ) : null}
+            </ul>
+          )}
           <DialogFooter className="gap-2 sm:gap-0">
             <Button type="button" variant="outline" onClick={() => setConfirmLeftOut(null)}>
-              {copy.leftOutDialog.cancel}
+              {cutChanged ? copy.cutChanged.review : copy.leftOutDialog.cancel}
             </Button>
             <Button
               type="button"
-              disabled={busy || sendBlocked || startDateMissing || toWrite.length === 0}
+              disabled={
+                busy || cutChanged || sendBlocked || startDateMissing || toWrite.length === 0
+              }
               onClick={() => void sendLeftOut()}
             >
               {confirmLeftOut === "drafts"

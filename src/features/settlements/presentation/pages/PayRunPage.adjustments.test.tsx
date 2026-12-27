@@ -528,6 +528,30 @@ describe("PayRunPage · corte ya enviado con una semana fuera (H2)", () => {
     expect(lastPayload()).toMatchObject({ employeeIds: ["rogelio"], submitForApproval: false });
   });
 
+  it("si el corte se recarga solo con otro pago, la confirmación no deja enviarlo", async () => {
+    const { user, queryClient } = renderPage();
+    await screen.findByRole("button", { name: "Autorizar 3 pagos" });
+    await submit(user, "Enviar 1 pago a autorización");
+    await screen.findByRole("dialog", { name: "¿Enviar el pago que se quedó fuera?" });
+    operators = [...operators, operator("ana", "Ana Pech", [line(2, 9000)])];
+    await act(() => queryClient.refetchQueries({ queryKey: settlementsQueryKeys.all }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText(/El corte cambió desde que lo abriste/)).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Enviar 2 pagos a autorización" })).toBeDisabled();
+    await user.click(dialog.getByRole("button", { name: "Revisar el corte" }));
+    expect(await screen.findByTestId("pay-run-changed-notice")).toBeInTheDocument();
+    expect(api.createFromPayRun).not.toHaveBeenCalled();
+
+    // Ya revisado, se puede volver a abrir y enviar.
+    await submit(user, "Enviar 2 pagos a autorización");
+    const again = await screen.findByRole("dialog", { name: "¿Enviar los 2 pagos que se quedaron fuera?" });
+    expect(again).toHaveTextContent("Ana Pech");
+    await user.click(within(again).getByRole("button", { name: "Enviar 2 pagos a autorización" }));
+    await waitFor(() => expect(api.createFromPayRun).toHaveBeenCalledTimes(1));
+    expect(lastPayload().employeeIds).toEqual(["rogelio", "ana"]);
+  });
+
   it("quien no autoriza solo ve «Enviar», también con confirmación", async () => {
     api.getPayRun.mockImplementation(async () => detail());
     const { user } = renderPage();
