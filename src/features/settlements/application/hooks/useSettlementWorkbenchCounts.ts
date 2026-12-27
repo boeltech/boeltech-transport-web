@@ -3,6 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { usePermissions } from "@shared/permissions";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
 import { settlementsQueryKeys } from "../../domain";
+import { roundCents } from "../../domain/settlementTotals";
 import { OPEN_ADVANCE_STATUSES } from "../../presentation/config/settlementWorkbenchConfig";
 import type { SettlementWorkbenchSummary } from "../../domain/entities";
 import { useSettlementWorkbench } from "./useSettlementWorkbench";
@@ -58,6 +59,24 @@ function advanceCountQuery(status: string) {
   };
 }
 
+function sumTotals(
+  queries: ReadonlyArray<{ data?: { pagination: { total: number } } }>,
+): number {
+  return queries.reduce((sum, query) => sum + (query.data?.pagination.total ?? 0), 0);
+}
+
+/** Un pago de más nace entregado: no pasa por «por entregar». */
+const OPEN_OVERPAYMENT_STATUSES = ["disbursed", "partially_applied"] as const;
+
+function openOverpaymentsQuery(status: string) {
+  const params = { status, category: "overpayment", page: 1, pageSize: 100 };
+  return {
+    queryKey: settlementsQueryKeys.advancesList(params),
+    queryFn: () => settlementsApi.listAdvances(params),
+    staleTime: 30_000,
+  };
+}
+
 export function useSettlementWorkbenchCounts(
   workbenchParams: ListWorkbenchParams = {},
 ) {
@@ -84,6 +103,9 @@ export function useSettlementWorkbenchCounts(
   );
 
   const pipelineQueries = useQueries({ queries: countQueries });
+  const overpaymentQueries = useQueries({
+    queries: canRead ? OPEN_OVERPAYMENT_STATUSES.map(openOverpaymentsQuery) : [],
+  });
 
   const draftQuery = pipelineQueries[0];
   const rejectedQuery = pipelineQueries[1];
@@ -99,9 +121,17 @@ export function useSettlementWorkbenchCounts(
     const approval = approvalQuery?.data?.pagination.total ?? 0;
     const payable = payableQuery?.data?.pagination.total ?? 0;
     const closed = closedQuery?.data?.pagination.total ?? 0;
-    const openAdvances = advanceQueries.reduce(
-      (acc, query) => acc + (query.data?.pagination.total ?? 0),
+    const overpayments = overpaymentQueries
+      .flatMap((query) => query.data?.data ?? [])
+      .map((row) => row.availableBalance ?? row.balanceRemaining)
+      .filter((balance) => balance > 0);
+    const openOverpayments = {
+      count: overpayments.length,
+      amount: roundCents(overpayments.reduce((sum, balance) => sum + balance, 0)),
+    };
+    const openAdvances = Math.max(
       0,
+      sumTotals(advanceQueries) - sumTotals(overpaymentQueries),
     );
 
     const workbenchSummary = workbenchQuery.data?.summary;
@@ -117,7 +147,8 @@ export function useSettlementWorkbenchCounts(
         approval: workbenchSummary.approval || approval,
         payable: workbenchSummary.payable || payable,
         closed: workbenchSummary.closed || closed,
-        openAdvances: workbenchSummary.openAdvances || openAdvances,
+        // `openAdvances` queda como lo manda el servidor: su cero es un dato.
+        openOverpayments,
       };
     }
 
@@ -128,9 +159,11 @@ export function useSettlementWorkbenchCounts(
       payable,
       closed,
       openAdvances,
+      openOverpayments,
     };
   }, [
     advanceQueries,
+    overpaymentQueries,
     approvalQuery?.data?.pagination.total,
     closedQuery?.data?.pagination.total,
     draftQuery?.data?.pagination.total,
@@ -156,7 +189,7 @@ export function useSettlementWorkbenchCounts(
     isWorkbenchAvailable: !workbenchQuery.error,
     refetch: () => {
       void workbenchQuery.refetch();
-      pipelineQueries.forEach((query) => {
+      [...pipelineQueries, ...overpaymentQueries].forEach((query) => {
         void query.refetch();
       });
     },

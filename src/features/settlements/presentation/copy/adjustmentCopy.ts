@@ -65,6 +65,12 @@ export const adjustmentCopy = {
     nowHint: (folio: string) => `Se crea un pago con su propio folio, ligado a ${folio}.`,
     nextCut: "En su siguiente corte",
     nextCutHint: (folio: string) => `Se suma a ese pago como «Ajuste de ${folio}».`,
+    nextCutUnavailable: {
+      contractor: "Ningún corte paga a contratistas.",
+      no_pay_period: "No disponible: no tiene ritmo de pago.",
+      inactive: "No disponible: está dado de baja o inactivo.",
+      other: "No disponible: ningún corte le paga.",
+    },
   },
   deduct: {
     legend: "2. ¿Cómo se lo descuentas?",
@@ -174,6 +180,7 @@ export const adjustmentCopy = {
     owed: "Le faltaron",
     overpaid: "Se le pagaron de más",
     how: "Cómo se resuelve",
+    progress: "Cómo va",
     perPayment: (amount: string) => `${amount} por pago, en cada corte`,
     full: "Todo en su siguiente corte",
     reason: "Motivo",

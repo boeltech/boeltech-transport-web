@@ -22,6 +22,7 @@ export const payRunCopy = {
     gross: "Viajes, sueldo y fijos",
     reimbursements: "Reembolsos",
     deductions: "Anticipos y descuentos",
+    withoutCreated: (n: number) => (n === 1 ? "sin contar 1 ya creado" : `sin contar ${n} ya creados`),
     toPay: "A pagar",
     spei: "SPEI",
     cash: "efectivo",
@@ -236,9 +237,26 @@ export const payRunCopy = {
   },
   note: {
     approval: (n: number, period: string) =>
-      `Se crea un pago por operador y ${period}. Según tus reglas de autorización, los ${n} van a «En autorización». Nada se paga todavía.`,
+      `Se crea un pago por operador y ${period}. Según tus reglas de autorización, ${n === 1 ? "va" : `los ${n} van`} a «En autorización». Nada se paga todavía.`,
     singleStep: (period: string) =>
       `Se crea un pago por operador y ${period}. Quedan autorizados por ti; después registras transferencias y efectivo. Nada se paga todavía.`,
+  },
+  /** El corte ya se envió y queda algo por armar: puede ser una semana sacada a propósito. */
+  leftOutDialog: {
+    title: (n: number) =>
+      n === 1 ? "¿Enviar el pago que se quedó fuera?" : `¿Enviar los ${n} pagos que se quedaron fuera?`,
+    titleDrafts: (n: number) =>
+      n === 1 ? "¿Guardar el pago que se quedó fuera?" : `¿Guardar los ${n} pagos que se quedaron fuera?`,
+    description: (n: number) =>
+      n === 1
+        ? "Este corte ya se envió sin este pago. Si lo sacaste a propósito, cancela: sigue en «Por armar»."
+        : "Este corte ya se envió sin estos pagos. Si los sacaste a propósito, cancela: siguen en «Por armar».",
+    more: (n: number) => `y ${n} más`,
+    inPayDialog: (n: number) =>
+      n === 1
+        ? "Este corte ya se envió sin este pago. Si lo sacaste a propósito, cancela."
+        : "Este corte ya se envió sin estos pagos. Si los sacaste a propósito, cancela.",
+    cancel: "Cancelar",
   },
   reviewAndPayDialog: {
     title: "Armar y pagar el corte",

@@ -347,7 +347,12 @@ describe("PayRunCutSummary · TB3R2-P3-4", () => {
     render(
       <PayRunCutSummary
         run={cutRun({ estimatedTotal: 2300, operatorsCount: 2, attentionCount: 1 })}
-        attention={[exceedsOperator("x")]}
+        attention={[
+          {
+            ...exceedsOperator("x"),
+            lines: [{ ...line("2026-11-30", "2026-12-06", 0), estimatedGross: 300 }],
+          },
+        ]}
         ready={[withAdvance]}
       />,
     );
@@ -357,6 +362,37 @@ describe("PayRunCutSummary · TB3R2-P3-4", () => {
     expect(screen.getByText("1 por repartir")).toBeInTheDocument();
     expect(screen.getByText("$1,200.00")).toBeInTheDocument();
     expect(screen.getByText("SPEI $0.00 · efectivo $1,200.00")).toBeInTheDocument();
+  });
+
+  it("H6: suma los descuentos de tarifa al anticipo y las tarjetas cuadran", () => {
+    const operator: PayRunOperatorView = {
+      ...felix,
+      lines: [
+        { ...line("2026-11-23", "2026-11-29", 900), estimatedGross: 1000 },
+        { ...line("2026-11-30", "2026-12-06", 1150), estimatedGross: 2000 },
+      ],
+      estimatedNet: 2050,
+      suggestedAdvanceDeduction: 800,
+      // Antes del anticipo el segundo pago quedaba en 1950: 50 son de la tarifa.
+      advance: deduction({ capacity: 1950, amount: 800 }),
+    };
+    render(<PayRunCutSummary run={cutRun()} attention={[]} ready={[operator]} />);
+    expect(screen.getByText("$3,000.00")).toBeInTheDocument();
+    expect(screen.getByTestId("pay-run-cut-deductions")).toHaveTextContent("-$950.00");
+    expect(screen.getByText("$2,050.00")).toBeInTheDocument();
+  });
+
+  it("H6: los ya creados no traen bruto y lo dice", () => {
+    const operator: PayRunOperatorView = {
+      ...felix,
+      lines: [
+        { ...line("2026-11-23", "2026-11-29", 900), estimatedGross: null, settlementId: "s1" },
+        line("2026-11-30", "2026-12-06", 1000),
+      ],
+      estimatedNet: 1900,
+    };
+    render(<PayRunCutSummary run={cutRun()} attention={[]} ready={[operator]} />);
+    expect(screen.getByText("sin contar 1 ya creado")).toBeInTheDocument();
   });
 });
 

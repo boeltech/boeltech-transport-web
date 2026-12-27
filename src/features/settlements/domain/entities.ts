@@ -771,6 +771,8 @@ export interface SettlementWorkbenchSummary {
   readonly approvalAgingDaysMax?: number | null;
   /** Suma de saldos libres de anticipos abiertos (respeta tope P10). */
   readonly advancesDeductibleEstimate?: number;
+  /** Pagos de más por descontar: también bajan solos en el corte, pero no son anticipos. */
+  readonly openOverpayments?: WorkbenchKpiBucket;
   /** Rechazados que otro folio ya pagó: fuera de `draft`. */
   readonly rejectedCovered?: number;
   readonly kpis?: {

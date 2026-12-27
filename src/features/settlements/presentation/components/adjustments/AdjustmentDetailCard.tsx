@@ -1,5 +1,6 @@
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { DriverSettlement, SettlementItem } from "../../../domain/entities";
+import type { SettlementAdjustmentRow } from "../../../domain/settlementAdjustments";
 import { adjustmentCopy } from "../../copy/adjustmentCopy";
 import { AdjustmentFacts } from "./AdjustmentFacts";
 import { SignedMoney } from "./SignedMoney";
@@ -30,7 +31,13 @@ function ItemRow({ item }: { item: SettlementItem }) {
 }
 
 /** Detalle de un ajuste: qué cambió del pago original, por cuánto y cómo se resuelve. */
-export function AdjustmentDetailCard({ settlement }: { settlement: DriverSettlement }) {
+export function AdjustmentDetailCard({
+  settlement,
+  row,
+}: {
+  settlement: DriverSettlement;
+  row?: SettlementAdjustmentRow | null;
+}) {
   const info = settlement.adjustment;
   const delta = info?.delta ?? settlement.netAmount;
   const items = (settlement.items ?? []).filter((item) => item.itemType !== "advance_deduction");
@@ -55,7 +62,7 @@ export function AdjustmentDetailCard({ settlement }: { settlement: DriverSettlem
         <SignedMoney value={delta} className="text-xl font-bold" />
       </div>
       <div className="space-y-3 px-4 py-4">
-        <AdjustmentFacts adjustment={settlement} />
+        <AdjustmentFacts adjustment={settlement} row={row} />
         {info?.resolution === "separate_payment" && settlement.totalAdvancesDeducted > 0 ? (
           <p className="text-sm">
             {adjustmentCopy.result.offsetPart(

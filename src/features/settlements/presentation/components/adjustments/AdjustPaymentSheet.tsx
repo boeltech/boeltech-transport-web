@@ -261,6 +261,7 @@ function AdjustForm({
       const next = await onRefresh();
       if (!next) return;
       setValue("lines", rebaseLines(getValues("lines"), next), { shouldDirty: true });
+      if (!next.nextCut.available) setValue("payWhen", "separate_payment");
       save.reset();
     } finally {
       setRefreshing(false);
@@ -286,7 +287,12 @@ function AdjustForm({
         onClose();
       } catch (error) {
         // El motivo queda sobre los botones. Con otro en proceso, el contexto trae cuál es.
-        if (errorCode(error) === ADJUSTMENT_ERROR.inProcess) void onRefresh();
+        const code = errorCode(error);
+        if (code === ADJUSTMENT_ERROR.inProcess) void onRefresh();
+        if (code === ADJUSTMENT_ERROR.nextCutUnavailable) {
+          setValue("payWhen", "separate_payment", { shouldDirty: true });
+          void onRefresh();
+        }
       } finally {
         setSending(null);
       }

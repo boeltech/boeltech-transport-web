@@ -31,6 +31,7 @@ const { permissions, api } = vi.hoisted(() => ({
     previewPayRunOperator: vi.fn(),
     createFromPayRun: vi.fn(),
     reviewAndPayPayRun: vi.fn(),
+    batchApproveSettlements: vi.fn(),
   },
 }));
 
@@ -475,6 +476,73 @@ describe("PayRunPage · sacar semanas", () => {
     expect(screen.queryByTestId("pay-run-adjustments-dropped")).not.toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Pagos a operadores" }));
     expect(await screen.findByText("Otra página")).toBeInTheDocument();
+  });
+});
+
+describe("PayRunPage · corte ya enviado con una semana fuera (H2)", () => {
+  const folio = (item: PayRunLine, id: string): PayRunLine => ({
+    ...item,
+    settlementId: id,
+    settlementNumber: id,
+    status: "pending_approval",
+    payRunDate: "2026-12-07",
+    effect: "created",
+  });
+  beforeEach(() => {
+    operators = [
+      operator("rogelio", "Rogelio Núñez", [line(0, 1000), folio(line(1, 2000), "r1"), folio(line(2, 3000), "r2")]),
+      operator("luis", "Luis Chi", [folio(line(2, 500), "l2")]),
+    ];
+    api.getPayRun.mockImplementation(async () => ({
+      ...detail(),
+      actions: { ...detail().actions, approve: { allowed: true, reason: null } },
+    }));
+  });
+
+  it("al reabrir ofrece «Autorizar» primero y autoriza solo lo enviado", async () => {
+    api.batchApproveSettlements.mockResolvedValue({ processed: ["r1", "r2", "l2"], omitted: [] });
+    const { user } = renderPage();
+    const approve = await screen.findByRole("button", { name: "Autorizar 3 pagos" });
+    const send = button("Enviar 1 pago a autorización");
+    expect(approve.compareDocumentPosition(send)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await user.click(approve);
+    await waitFor(() => expect(api.batchApproveSettlements).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(api.batchApproveSettlements.mock.calls[0])).toContain('["r1","r2","l2"]');
+    expect(api.createFromPayRun).not.toHaveBeenCalled();
+  });
+
+  it("enviar o guardar la semana que se quedó fuera pide confirmar y dice cuál es", async () => {
+    const { user } = renderPage();
+    await screen.findByRole("button", { name: "Autorizar 3 pagos" });
+    await submit(user, "Enviar 1 pago a autorización");
+    const dialog = await screen.findByRole("dialog", { name: "¿Enviar el pago que se quedó fuera?" });
+    expect(dialog).toHaveTextContent("Rogelio Núñez · 16 – 22 nov");
+    expect(dialog).toHaveTextContent("$1,000.00");
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(api.createFromPayRun).not.toHaveBeenCalled();
+
+    await submit(user, "Guardar como borradores");
+    const drafts = await screen.findByRole("dialog", { name: "¿Guardar el pago que se quedó fuera?" });
+    await user.click(within(drafts).getByRole("button", { name: "Guardar como borradores" }));
+    await waitFor(() => expect(api.createFromPayRun).toHaveBeenCalledTimes(1));
+    expect(lastPayload()).toMatchObject({ employeeIds: ["rogelio"], submitForApproval: false });
+  });
+
+  it("quien no autoriza solo ve «Enviar», también con confirmación", async () => {
+    api.getPayRun.mockImplementation(async () => detail());
+    const { user } = renderPage();
+    await screen.findByRole("button", { name: "Enviar 1 pago a autorización" });
+    await submit(user, "Enviar 1 pago a autorización");
+    expect(screen.queryByRole("button", { name: /^Autorizar/ })).not.toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Enviar 1 pago a autorización" }));
+    await waitFor(() => expect(api.createFromPayRun).toHaveBeenCalledTimes(1));
+    expect(lastPayload().submitForApproval).toBe(true);
+  });
+
+  it("H6: con un solo pago la nota va en singular", async () => {
+    renderPage();
+    expect(await screen.findByText(/va a «En autorización»/)).not.toHaveTextContent("los 1");
   });
 });
 

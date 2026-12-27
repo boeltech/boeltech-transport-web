@@ -75,6 +75,31 @@ export function resolvePayRunPrimaryAction(input: {
   return { kind: "submit", enabled: false, disabledReason: "Sin operadores listos." };
 }
 
+/**
+ * Botones del corte, en orden; el primero es el sólido. Con pagos por armar y otros ya en
+ * camino, avanzar los que van en camino es lo primero: lo que falta por armar puede ser una
+ * semana que se sacó a propósito.
+ */
+export function resolvePayRunActions(input: {
+  actions: PayRunActions;
+  stages: PayRunStageCounts;
+  /** El corte ya se envió (ver `isPayRunSent`). */
+  sent: boolean;
+}): PayRunPrimaryAction[] {
+  const { actions, stages, sent } = input;
+  const primary = resolvePayRunPrimaryAction(input);
+  if (stages.toWrite === 0) return [primary];
+  if (stages.toApprove > 0) {
+    return actions.approve.allowed
+      ? [{ kind: "approve", enabled: true, disabledReason: null }, primary]
+      : [primary];
+  }
+  if (sent && stages.toRegister > 0 && actions.disburse.allowed) {
+    return [{ kind: "register", enabled: true, disabledReason: null }, primary];
+  }
+  return [primary];
+}
+
 export interface PayRunStep {
   readonly label: string;
   readonly active: boolean;

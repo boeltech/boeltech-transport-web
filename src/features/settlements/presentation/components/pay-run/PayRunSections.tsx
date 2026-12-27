@@ -494,16 +494,11 @@ export function PayRunCutSummary({
       ? grossLines.reduce((total, line) => total + line.estimatedGross, 0)
       : null;
   const totals = payRunCutTotals(candidates);
-  // Respaldo «bruto − total»: solo si nadie tiene anticipo sugerido (TB3R2-P3-4).
-  const noSuggestedAdvances = candidates.every(
-    (operator) => operator.suggestedAdvanceDeduction <= 0,
-  );
-  const deductions =
-    totals.deductions > 0
-      ? totals.deductions
-      : noSuggestedAdvances && gross !== null
-        ? gross - totals.toPay.total
-        : 0;
+  const deductions = totals.deductions + totals.lineDeductions;
+  // Los ya creados suman en «A pagar», pero el corte no trae su bruto.
+  const createdWithoutGross = calculable
+    .flatMap((operator) => operator.lines)
+    .filter((line) => line.settlementId !== null && line.estimatedGross === null).length;
   const deductionsLabel = totals.calculating
     ? copy.advance.calculating
     : deductions > 0.005
@@ -525,6 +520,9 @@ export function PayRunCutSummary({
           <strong className="font-mono tabular-nums">
             {gross === null ? "—" : formatMxCurrency(gross)}
           </strong>
+          {createdWithoutGross > 0 ? (
+            <span>{copy.summary.withoutCreated(createdWithoutGross)}</span>
+          ) : null}
         </CutSummaryCell>
         <CutSummaryCell label={copy.summary.reimbursements}>
           <strong className="font-mono tabular-nums">—</strong>

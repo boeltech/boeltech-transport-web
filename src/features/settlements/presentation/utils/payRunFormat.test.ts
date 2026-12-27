@@ -7,7 +7,11 @@ import {
   formatPeriodShort,
   isPayRunPeriod,
 } from "./payRunFormat";
-import { payRunSteps, resolvePayRunPrimaryAction } from "./payRunPrimaryAction";
+import {
+  payRunSteps,
+  resolvePayRunActions,
+  resolvePayRunPrimaryAction,
+} from "./payRunPrimaryAction";
 
 const allowed = { allowed: true, reason: null };
 const denied = (reason: string) => ({ allowed: false, reason });
@@ -88,6 +92,26 @@ describe("payRunPrimaryAction (D5, VP-3; P1-4 por etapas en F7)", () => {
       enabled: false,
       disabledReason: "Sin operadores listos.",
     });
+  });
+
+  it("con pagos por armar y otros en camino, avanzar los que van en camino es lo primero", () => {
+    const twoSteps = { ...actions, singleStep: denied("counterpart_available") };
+    const kinds = (
+      over: Parameters<typeof stages>[0],
+      sent = true,
+      allowedActions: Parameters<typeof resolvePayRunActions>[0]["actions"] = twoSteps,
+    ) =>
+      resolvePayRunActions({ actions: allowedActions, stages: stages(over), sent }).map(
+        (action) => action.kind,
+      );
+    expect(kinds({ toWrite: 1, toApprove: 14 })).toEqual(["approve", "submit"]);
+    expect(
+      kinds({ toWrite: 1, toApprove: 14 }, true, { ...twoSteps, approve: denied("missing_permission") }),
+    ).toEqual(["submit"]);
+    expect(kinds({ toWrite: 1, toRegister: 14 })).toEqual(["register", "submit"]);
+    expect(kinds({ toWrite: 1, toRegister: 14 }, false)).toEqual(["submit"]);
+    expect(kinds({ toWrite: 3 })).toEqual(["submit"]);
+    expect(kinds({ toApprove: 2, toRegister: 5 })).toEqual(["approve"]);
   });
 
   it("H4: 2 pasos en un paso, 3 con autorización; el paso activo sigue a las etapas", () => {

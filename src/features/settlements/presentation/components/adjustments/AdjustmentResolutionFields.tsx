@@ -47,6 +47,7 @@ function withFolio(text: string, folio: string) {
 
 function PayWhen({ form, values, context, disabled }: AdjustmentResolutionFieldsProps) {
   const folio = context.settlement.settlementNumber;
+  const { nextCut } = context;
   return (
     <div className="space-y-2">
       <ChoiceCardGroup
@@ -63,7 +64,10 @@ function PayWhen({ form, values, context, disabled }: AdjustmentResolutionFields
           {
             value: "next_cut",
             title: copy.pay.nextCut,
-            hint: withFolio(copy.pay.nextCutHint(folio), folio),
+            disabled: !nextCut.available,
+            hint: nextCut.available
+              ? withFolio(copy.pay.nextCutHint(folio), folio)
+              : copy.pay.nextCutUnavailable[nextCut.reason ?? "other"],
           },
         ]}
         columns={2}

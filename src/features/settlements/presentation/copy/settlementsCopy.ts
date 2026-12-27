@@ -606,11 +606,22 @@ export const settlementsCopy = {
           : `${count} anticipos abiertos →`,
       description:
         "Saldo pendiente de descontar en un pago.",
-      summary: (count: number, amount: string | null) => {
-        const head =
-          count === 1 ? "1 anticipo por descontar" : `${count} anticipos por descontar`;
-        const money = amount ? ` · ${amount}` : "";
-        return `${head}${money} · se descuentan solos en el siguiente corte`;
+      summary: (
+        advances: { count: number; amount: string | null },
+        overpayments: { count: number; amount: string | null },
+      ) => {
+        const parts = [
+          { ...advances, one: "1 anticipo", many: `${advances.count} anticipos` },
+          { ...overpayments, one: "1 pago de más", many: `${overpayments.count} pagos de más` },
+        ]
+          .filter((part) => part.count > 0)
+          .map(
+            (part) =>
+              `${part.count === 1 ? part.one : part.many} por descontar${part.amount ? ` · ${part.amount}` : ""}`,
+          );
+        return `${parts.join(" · ")} · ${
+          advances.count + overpayments.count === 1 ? "se descuenta solo" : "se descuentan solos"
+        } en el siguiente corte`;
       },
       viewLink: "Ver anticipos",
     },
@@ -1187,6 +1198,8 @@ export const settlementsCopy = {
           : count === 1
             ? "1 gasto de su bolsa"
             : `${count} gastos de su bolsa`,
+      other: "Ajustes y otros conceptos",
+      otherSub: "ajustes de otros pagos, bonos y extras",
       deductions: "Anticipos y descuentos",
       deductionsSub: (advances: string, other: string) =>
         `anticipo ${advances} · otros ${other}`,
@@ -1216,6 +1229,8 @@ export const settlementsCopy = {
           : `${count} viajes se pagaron por comisión de la tarifa.`,
       whySalary: "Se suman su sueldo y los fijos del periodo.",
       whyReimbursements: "Se suman los gastos que pagó de su bolsa.",
+      whyOther: (amount: string, subtracts: boolean) =>
+        `${subtracts ? "Se restan" : "Se suman"} ${amount} de ajustes y otros conceptos.`,
       whyDeductions: "Se descuentan anticipos y descuentos de la tarifa.",
       emptyWhy: "Sin partidas para explicar este monto.",
     },

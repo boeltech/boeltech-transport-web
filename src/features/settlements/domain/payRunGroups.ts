@@ -221,13 +221,28 @@ function payRunNetByMethod(operators: readonly PayRunOperator[]) {
 export interface PayRunCutTotals {
   /** «A pagar» de las filas; sin los que tienen el anticipo sin cargar. */
   readonly toPay: Readonly<Record<"bank_transfer" | "cash" | "total", number>>;
-  /** Solo descuentos ya decididos, los que caben. */
+  /** Solo anticipos ya decididos, los que caben. */
   readonly deductions: number;
+  /** Descuentos de la tarifa y del ajuste: del bruto al neto antes del anticipo. */
+  readonly lineDeductions: number;
   readonly deductedOperators: number;
   readonly zeroPayments: number;
   readonly toSplitCount: number;
   readonly unavailableCount: number;
   readonly calculating: boolean;
+}
+
+/** En el pago destino el neto ya trae el anticipo; sin él, vale su capacidad. */
+function lineDeductionsOf({ advance, lines }: PayRunOperatorView): number {
+  const target =
+    advance.kind === "fits" || advance.kind === "exceeds" ? pickAdvanceTargetLine(lines) : null;
+  return lines.reduce((sum, line) => {
+    const net =
+      line === target && "capacity" in advance ? advance.capacity : line.estimatedNet;
+    return line.estimatedGross === null || net === null
+      ? sum
+      : sum + Math.max(0, line.estimatedGross - net);
+  }, 0);
 }
 
 /** Sumas del resumen y del diálogo, a partir de las mismas filas que se muestran. */
@@ -249,6 +264,14 @@ export function payRunCutTotals(
       ),
     ),
     deductions: roundCents(deducted.reduce((sum, advance) => sum + advance.amount, 0)),
+    lineDeductions: roundCents(
+      operators
+        .filter(
+          (operator) =>
+            operator.advance.kind !== "unavailable" && !isAdjustmentUnresolved(operator),
+        )
+        .reduce((sum, operator) => sum + lineDeductionsOf(operator), 0),
+    ),
     deductedOperators: deducted.length,
     zeroPayments: deducted.filter((advance) => advance.leavesZero).length,
     toSplitCount: count("exceeds"),
@@ -263,6 +286,18 @@ export function payRunCutTotals(
 export function linesToCreate(operator: PayRunOperator): PayRunLine[] {
   return operator.lines.filter(
     (line) => line.settlementId === null && line.effect !== "excluded",
+  );
+}
+
+/** Ya se envió: algún pago de esta fecha pasó de borrador. Lo que falta se quedó fuera. */
+export function isPayRunSent(detail: PayRunDetail): boolean {
+  return [...detail.groups.attention, ...detail.groups.ready].some((operator) =>
+    operator.lines.some(
+      (line) =>
+        line.settlementId !== null &&
+        line.status !== "draft" &&
+        line.payRunDate === detail.payDate,
+    ),
   );
 }
 

@@ -68,6 +68,14 @@ export interface DeductionNoticeRef {
   readonly version: string;
 }
 
+/** Por qué ningún corte le paga; un motivo que esta versión no conoce llega como `null`. */
+export type NextCutReason = "contractor" | "no_pay_period" | "inactive";
+
+export interface AdjustmentNextCut {
+  readonly available: boolean;
+  readonly reason: NextCutReason | null;
+}
+
 export interface AdjustmentContext {
   readonly settlement: SettlementRef & {
     readonly periodStart: string;
@@ -82,6 +90,7 @@ export interface AdjustmentContext {
   readonly inProcess: (SettlementRef & { readonly status: SettlementStatus }) | null;
   readonly overpayBalance: number;
   readonly deductionNotice: DeductionNoticeRef;
+  readonly nextCut: AdjustmentNextCut;
 }
 
 export interface AdjustmentNewItem {
@@ -139,6 +148,7 @@ export const ADJUSTMENT_ERROR = {
   resolutionMismatch: "ADJUSTMENT_RESOLUTION_MISMATCH",
   lineLocked: "ADJUSTMENT_LINE_LOCKED",
   noticeRequired: "DEDUCTION_NOTICE_REQUIRED",
+  nextCutUnavailable: "ADJUSTMENT_NEXT_CUT_UNAVAILABLE",
 } as const;
 
 /** Un ajuste sin entrega de dinero nunca queda «Por pagar». */
@@ -174,6 +184,11 @@ export function settlementDisplayAmount(settlement: {
 /** Solo los autorizados o pagados cambian el total de la semana. */
 export function adjustmentCounts(row: Pick<SettlementAdjustmentRow, "status">): boolean {
   return row.status === "approved" || row.status === "disbursed";
+}
+
+/** El API ya dijo en qué pago se sumó o cuánto falta descontar. */
+export function hasAdjustmentProgress(row: SettlementAdjustmentRow): boolean {
+  return row.takenBy !== null || (row.balanceRemaining !== null && adjustmentCounts(row));
 }
 
 export function isAdjustableSettlement(settlement: {

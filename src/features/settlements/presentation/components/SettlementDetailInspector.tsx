@@ -12,6 +12,7 @@ import { SETTLEMENTS_OPERATORS_PATH } from "../../application/settlementsRoutes"
 import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { outOfCycleCopy } from "../copy/outOfCycleCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
+import { settlementFormulaAmounts } from "../utils/settlementFormula";
 
 const copy = settlementsCopy.detailPage.inspector;
 
@@ -63,6 +64,10 @@ export function SettlementDetailInspector({
   const isAdjustment = settlement.settlementKind === "adjustment";
   if (isAdjustment) {
     whyLines.push(adjustmentCopy.detail.why);
+  }
+  const { other } = settlementFormulaAmounts(settlement);
+  if (!isComplement && !isAdjustment && other !== 0) {
+    whyLines.push(copy.whyOther(formatMxCurrency(Math.abs(other)), other < 0));
   }
   if (hasReimbursements) {
     whyLines.push(copy.whyReimbursements);

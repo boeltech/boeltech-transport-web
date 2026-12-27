@@ -3,12 +3,24 @@ import { formatDate } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { settlementDetailPath } from "../../../application/settlementsRoutes";
 import type { DriverSettlement } from "../../../domain/entities";
+import {
+  hasAdjustmentProgress,
+  type SettlementAdjustmentRow,
+} from "../../../domain/settlementAdjustments";
 import { adjustmentCopy } from "../../copy/adjustmentCopy";
+import { AdjustmentProgress } from "./AdjustmentProgress";
 
 const copy = adjustmentCopy.detail;
 
 /** A qué pago corrige, cómo se resuelve y por qué. */
-export function AdjustmentFacts({ adjustment }: { adjustment: DriverSettlement }) {
+export function AdjustmentFacts({
+  adjustment,
+  row,
+}: {
+  adjustment: DriverSettlement;
+  /** Su renglón en el pago original: ahí el API dice cuánto falta o dónde se sumó. */
+  row?: SettlementAdjustmentRow | null;
+}) {
   const info = adjustment.adjustment;
   const isDeduct = info?.resolution === "deduct";
   return (
@@ -35,6 +47,14 @@ export function AdjustmentFacts({ adjustment }: { adjustment: DriverSettlement }
                 ? copy.full
                 : copy.perPayment(formatMxCurrency(info.periodCap))
               : adjustmentCopy.resolution[info.resolution]}
+          </dd>
+        </>
+      ) : null}
+      {row && hasAdjustmentProgress(row) ? (
+        <>
+          <dt className="text-muted-foreground">{copy.progress}</dt>
+          <dd data-testid="adjustment-progress">
+            <AdjustmentProgress row={row} />
           </dd>
         </>
       ) : null}

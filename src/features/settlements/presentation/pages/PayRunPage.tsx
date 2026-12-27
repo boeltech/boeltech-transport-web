@@ -73,6 +73,7 @@ import {
   buildPayRunView,
   hasArrearsInCut,
   hasOlderPeriods,
+  isPayRunSent,
   linesToCreate,
   needsStartDateToWrite,
   payRunCutTotals,
@@ -107,7 +108,7 @@ import {
 } from "../utils/payRunFormat";
 import { advancePeriodLabel } from "../utils/payRunReasons";
 import {
-  resolvePayRunPrimaryAction,
+  resolvePayRunActions,
   type PayRunPrimaryAction,
   type PayRunStageCounts,
 } from "../utils/payRunPrimaryAction";
@@ -116,6 +117,8 @@ const copy = payRunCopy;
 
 const NO_ADJUSTMENTS: PayRunAdjustments = new Map();
 const NO_KEYS: ReadonlySet<string> = new Set();
+/** Pagos a la vista al confirmar lo que se quedó fuera del corte. */
+const LEFT_OUT_LIMIT = 5;
 
 /** Semana abierta en «Ajustar». */
 interface AdjustingLine {
@@ -153,6 +156,8 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   const [awaitsRecalculation, setAwaitsRecalculation] = useState(false);
   const [cutFilter, setCutFilter] = useState<PayRunCutFilter>("all");
   const [reviewAndPayOpen, setReviewAndPayOpen] = useState(false);
+  /** Con el corte ya enviado, lo que falta por armar se confirma antes de enviarlo. */
+  const [confirmLeftOut, setConfirmLeftOut] = useState<"submit" | "drafts" | null>(null);
   const [reviewAndPayError, setReviewAndPayError] = useState<string | null>(null);
   /** El corte trae pagos no revisados (409 del envío o refresco solo, QA-41): se avisa en el diálogo si está abierto; si no, en la página. */
   const [cutChanged, setCutChanged] = useState(false);
@@ -419,7 +424,11 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     [stages],
   );
   const toWrite = useMemo(() => stages?.toWrite ?? [], [stages]);
-  const primary = run && stageCounts ? resolvePayRunPrimaryAction({ actions: run.actions, stages: stageCounts }) : null;
+  const sent = run ? isPayRunSent(run) : false;
+  const cutActions =
+    run && stageCounts
+      ? resolvePayRunActions({ actions: run.actions, stages: stageCounts, sent })
+      : [];
   const registerTotal = useMemo(
     () => Math.round((stages?.toRegister ?? []).reduce((sum, operator) => sum + operator.total, 0) * 100) / 100,
     [stages],
@@ -595,9 +604,9 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
     write,
   ]);
 
-  const runPrimary = useCallback(async () => {
-    if (!run || !view || !stages || !primary?.enabled) return;
-    if (primary.kind === "approve") {
+  const runAction = async (action: PayRunPrimaryAction) => {
+    if (!stages || !action.enabled) return;
+    if (action.kind === "approve") {
       try {
         const result = await approve.mutateAsync({ settlementIds: stages.toApprove });
         void runQuery.refetch();
@@ -614,35 +623,39 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       }
       return;
     }
-    if (primary.kind === "register") {
+    if (action.kind === "register") {
       setRegisterKey((key) => key + 1);
       setRegisterOpen(true);
       return;
     }
-    if (primary.kind === "review_and_pay") {
+    if (action.kind === "review_and_pay") {
       setReviewAndPayError(null);
       setCutChanged(false);
       setReviewAndPayOpen(true);
       return;
     }
-    if (primary.kind === "submit") {
+    if (action.kind === "submit") {
+      if (sent) {
+        setConfirmLeftOut("submit");
+        return;
+      }
       await writeCut("create", true);
     }
-  }, [
-    approve,
-    primary,
-    run,
-    runQuery,
-    salaryPeriod,
-    stages,
-    toast,
-    view,
-    writeCut,
-  ]);
+  };
 
-  const saveDrafts = useCallback(async () => {
+  const saveDrafts = async () => {
+    if (sent) {
+      setConfirmLeftOut("drafts");
+      return;
+    }
     await writeCut("create", false);
-  }, [writeCut]);
+  };
+
+  const sendLeftOut = async () => {
+    const submitForApproval = confirmLeftOut === "submit";
+    setConfirmLeftOut(null);
+    await writeCut("create", submitForApproval);
+  };
 
   const confirmReviewAndPay = useCallback(async () => {
     const saved = await writeCut("review_and_pay", true, true);
@@ -669,31 +682,36 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   }
 
   const busy = write.isPending || approve.isPending;
-  const primaryLabel =
-    primary && view && stages
-      ? primaryText(primary, {
-          toWrite: toWritePaymentCount,
-          toApprove: stages.toApprove.length,
-          registerTotal,
-        })
-      : null;
-  const primaryButton =
-    primary && primary.kind !== "none" && primaryLabel ? (
+  const leftOut = toWriteOperators.flatMap((operator) =>
+    linesToCreate(operator).map((line) => ({
+      key: payRunLineKey(operator.employeeId, line),
+      name: operator.employeeFullName,
+      line,
+    })),
+  );
+  const actionButtons = cutActions.map((action, index) => {
+    const label = primaryText(action, {
+      toWrite: toWritePaymentCount,
+      toApprove: stages?.toApprove.length ?? 0,
+      registerTotal,
+    });
+    if (!label) return null;
+    const writes = action.kind === "submit" || action.kind === "review_and_pay";
+    const working = writes ? write.isPending : approve.isPending;
+    return (
       <ActionButton
-        label={busy ? copy.primary.working : primaryLabel}
-        disabled={
-          !primary.enabled ||
-          busy ||
-          ((sendBlocked || startDateMissing) &&
-            (primary.kind === "submit" || primary.kind === "review_and_pay"))
-        }
+        key={action.kind}
+        {...(index > 0 ? { variant: "outline" as const } : {})}
+        label={working ? copy.primary.working : label}
+        disabled={!action.enabled || busy || (writes && (sendBlocked || startDateMissing))}
         disabledReason={
-          primary.disabledReason ??
-          (startDateMissing ? copy.startDateNotice.disabledReason : null)
+          action.disabledReason ??
+          (writes && startDateMissing ? copy.startDateNotice.disabledReason : null)
         }
-        onClick={runPrimary}
+        onClick={() => void runAction(action)}
       />
-    ) : null;
+    );
+  });
 
   return (
     <TooltipProvider>
@@ -712,7 +730,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             : undefined,
           actions: (
             <div className="flex flex-wrap justify-end gap-2">
-              {primaryButton}
+              {actionButtons}
               {canCreate && toWrite.length > 0 ? (
                 <ActionButton
                   variant="outline"
@@ -923,6 +941,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
               <>
                 <ul className="list-disc space-y-1.5 pl-5 text-sm">
                   <li>{copy.reviewAndPayDialog.creates(toWritePaymentCount)}</li>
+                  {sent ? <li>{copy.leftOutDialog.inPayDialog(toWritePaymentCount)}</li> : null}
                   {toWriteAdvances.deductions > 0 ? (
                     <li>
                       {copy.reviewAndPayDialog.deducts(
@@ -1000,6 +1019,62 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           </DialogContent>
         </Dialog>
       ) : null}
+
+      <Dialog
+        open={confirmLeftOut !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmLeftOut(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg" data-testid="pay-run-left-out-dialog">
+          <DialogHeader>
+            <DialogTitle>
+              {confirmLeftOut === "drafts"
+                ? copy.leftOutDialog.titleDrafts(toWritePaymentCount)
+                : copy.leftOutDialog.title(toWritePaymentCount)}
+            </DialogTitle>
+            <DialogDescription>
+              {copy.leftOutDialog.description(toWritePaymentCount)}
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+            {leftOut.slice(0, LEFT_OUT_LIMIT).map(({ key, name, line }) => (
+              <li key={key} className="flex items-baseline justify-between gap-3 px-3 py-2">
+                <span className="min-w-0 break-words">
+                  {name}
+                  <span className="text-muted-foreground">
+                    {` · ${formatPeriodShort(line.periodStart, line.periodEnd)}`}
+                  </span>
+                </span>
+                <span className="shrink-0 font-mono tabular-nums">
+                  {line.estimatedNet === null
+                    ? copy.uncalculated
+                    : formatMxCurrency(line.estimatedNet)}
+                </span>
+              </li>
+            ))}
+            {leftOut.length > LEFT_OUT_LIMIT ? (
+              <li className="px-3 py-2 text-muted-foreground">
+                {copy.leftOutDialog.more(leftOut.length - LEFT_OUT_LIMIT)}
+              </li>
+            ) : null}
+          </ul>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" onClick={() => setConfirmLeftOut(null)}>
+              {copy.leftOutDialog.cancel}
+            </Button>
+            <Button
+              type="button"
+              disabled={busy || sendBlocked || startDateMissing || toWrite.length === 0}
+              onClick={() => void sendLeftOut()}
+            >
+              {confirmLeftOut === "drafts"
+                ? copy.primary.saveDrafts
+                : copy.primary.submit(toWritePaymentCount)}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {run && stages ? (
         <PayRunRegisterSheet

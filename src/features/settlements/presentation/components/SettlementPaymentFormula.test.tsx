@@ -109,4 +109,34 @@ describe("SettlementPaymentFormula", () => {
     expect(screen.getByText(copy.deductions)).toBeInTheDocument();
     expect(screen.getByText(copy.netToPay)).toBeInTheDocument();
   });
+
+  it("H3: el crédito de un ajuste es un sumando y la fórmula suma", () => {
+    renderWithTheme(
+      <SettlementPaymentFormula
+        settlement={baseSettlement({
+          totalTripsCommission: 0,
+          totalBaseSalary: 2750.25,
+          totalReimbursableExpenses: 0,
+          totalAdvancesDeducted: 0,
+          totalOtherDeductions: 150.1,
+          grossAmount: 2950.6,
+          netAmount: 2800.5,
+          items: [],
+        })}
+      />,
+    );
+    const formula = screen.getByTestId("settlement-payment-formula");
+    expect(formula).toHaveTextContent(`${copy.other}$200.35`);
+    expect(formula).toHaveTextContent("−$150.10");
+    expect(formula).toHaveTextContent("$2,800.50");
+  });
+
+  it("sin otros conceptos no agrega el término", () => {
+    renderWithTheme(
+      <SettlementPaymentFormula
+        settlement={baseSettlement({ totalTripsCommission: 6500, grossAmount: 11_060, netAmount: 7710 })}
+      />,
+    );
+    expect(screen.queryByText(copy.other)).not.toBeInTheDocument();
+  });
 });

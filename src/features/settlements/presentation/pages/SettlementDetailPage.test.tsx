@@ -870,4 +870,43 @@ describe("SettlementDetailPage · ajustes", () => {
       '"deductionNoticeSeen":{"code":"contractor","version":"v2"}',
     );
   });
+
+  it("H4: un pago de más ya descontado lo dice en su propio detalle", async () => {
+    const approved: DriverSettlement = { ...adjustment, id: "set-detail-1", status: "approved", adjusts: { id: "orig-1", settlementNumber: "LIQ-202609-0001" } };
+    const original = (balanceRemaining: number): DriverSettlement => ({
+      ...paid,
+      id: "orig-1",
+      adjustments: [
+        { ...paid.adjustments![0]!, id: "set-detail-1", status: "approved", delta: -1200, resolution: "deduct", balanceRemaining },
+      ],
+    });
+    mockGetSettlementById.mockImplementation((id: string) =>
+      Promise.resolve(id === "orig-1" ? original(0) : approved),
+    );
+    const first = renderDetail();
+    expect(await screen.findByTestId("adjustment-progress")).toHaveTextContent("Ya se descontó completo");
+    expect(screen.getByText("Descontado")).toBeInTheDocument();
+    expect(screen.queryByText("Por descontar")).not.toBeInTheDocument();
+    first.unmount();
+
+    mockGetSettlementById.mockImplementation((id: string) =>
+      Promise.resolve(id === "orig-1" ? original(700) : approved),
+    );
+    renderDetail();
+    expect(await screen.findByTestId("adjustment-progress")).toHaveTextContent("Faltan $700.00 por descontar");
+    expect(screen.getByText("Por descontar")).toBeInTheDocument();
+  });
+
+  it("H3: «Por qué este monto» nombra los otros conceptos", async () => {
+    mockGetSettlementById.mockResolvedValue({
+      ...paid,
+      grossAmount:
+        paid.totalTripsCommission + paid.totalBaseSalary + paid.totalReimbursableExpenses + 200.35,
+      items: [],
+    });
+    renderDetail();
+    expect(await screen.findByTestId("settlement-detail-inspector")).toHaveTextContent(
+      "Se suman $200.35 de ajustes y otros conceptos.",
+    );
+  });
 });

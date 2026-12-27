@@ -80,7 +80,7 @@ import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { outOfCycleCopy } from "../copy/outOfCycleCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { useDocumentDownload } from "../hooks/useDocumentDownload";
-import { adjustmentStatusLabel } from "../utils/adjustmentLabels";
+import { adjustmentRowStatusLabel, adjustmentStatusLabel } from "../utils/adjustmentLabels";
 import {
   isAdjustmentEditable,
   isSettlementCorrectable,
@@ -128,7 +128,17 @@ export function SettlementDetailPage() {
   const backLabel = resolveSettlementWayfindingBackLabel(backHref);
   const receipt = useDocumentDownload<"receipt">();
 
-  const { data: settlement, isLoading, refetch } = useSettlementDetail(id);
+  const { data: settlement, isLoading: isSettlementLoading, refetch } = useSettlementDetail(id);
+  // Cuánto falta descontar, o en qué pago se sumó, solo lo dice el pago original.
+  const adjustedId =
+    settlement?.status === "approved" && !adjustmentMovesMoney(settlement)
+      ? (settlement.adjusts?.id ?? "")
+      : "";
+  const { data: adjusted, isLoading: isAdjustedLoading } = useSettlementDetail(adjustedId);
+  const adjustmentRow = adjustedId
+    ? (adjusted?.adjustments?.find((row) => row.id === id) ?? null)
+    : null;
+  const isLoading = isSettlementLoading || isAdjustedLoading;
 
   // HB-T5 / D6: hasClabe desde readiness F3 — no inventar campo en GET settlement.
   const awaitingDisburse = settlement
@@ -361,7 +371,11 @@ export function SettlementDetailPage() {
               <span className="shrink-0 whitespace-nowrap">{settlement.settlementNumber}</span>
               <AdjustmentStatusBadge
                 status={settlement.status}
-                label={adjustmentStatusLabel(settlement)}
+                label={
+                  adjustmentRow
+                    ? adjustmentRowStatusLabel(adjustmentRow)
+                    : adjustmentStatusLabel(settlement)
+                }
                 showIcon
               />
               <SettlementKindBadge
@@ -736,7 +750,7 @@ export function SettlementDetailPage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-8 space-y-6">
                 {isAdjustment ? (
-                  <AdjustmentDetailCard settlement={settlement} />
+                  <AdjustmentDetailCard settlement={settlement} row={adjustmentRow} />
                 ) : (
                   <>
                     <SettlementTripsRuleTable

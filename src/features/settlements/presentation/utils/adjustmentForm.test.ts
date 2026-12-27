@@ -36,6 +36,7 @@ const context: AdjustmentContext = {
   inProcess: null,
   overpayBalance: 0,
   deductionNotice: { code: "employee_110_I", version: "v1" },
+  nextCut: { available: true, reason: null },
 };
 
 const defaults = () => adjustmentFormDefaults(context, null);
@@ -92,5 +93,22 @@ describe("adjustmentForm", () => {
       { itemId: "bono", current: 200, amount: 200 },
     ]);
     expect(rebaseLines(defaults().lines, next)[0]).toMatchObject({ amount: 3100 });
+  });
+});
+
+describe("siguiente corte no disponible", () => {
+  const draft = {
+    items: [],
+    adjustment: { delta: 100, resolution: "next_cut", reason: null, periodCap: null, agreedOn: null },
+  } as unknown as Parameters<typeof adjustmentFormDefaults>[1];
+
+  it("un borrador que lo tenía abre con «pago aparte»", () => {
+    expect(adjustmentFormDefaults(context, draft).payWhen).toBe("next_cut");
+    expect(
+      adjustmentFormDefaults(
+        { ...context, nextCut: { available: false, reason: "inactive" } },
+        draft,
+      ).payWhen,
+    ).toBe("separate_payment");
   });
 });

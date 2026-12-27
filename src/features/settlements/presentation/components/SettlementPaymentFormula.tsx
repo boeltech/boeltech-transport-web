@@ -2,10 +2,10 @@ import { cn } from "@shared/lib/utils/cn";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { DriverSettlement } from "../../domain/entities";
 import { adjustmentCounts } from "../../domain/settlementAdjustments";
-import { roundCents } from "../../domain/settlementTotals";
 import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { outOfCycleCopy } from "../copy/outOfCycleCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
+import { settlementFormulaAmounts } from "../utils/settlementFormula";
 
 const copy = settlementsCopy.detailPage.formula;
 
@@ -25,6 +25,7 @@ interface SettlementPaymentFormulaProps {
 /**
  * Fórmula de 5 términos above-the-fold (pieza #12 · CA F4.7).
  * Por viajes + Sueldo y fijos + Reembolsos − Anticipos y descuentos = A pagar.
+ * Con ajustes, bonos u otros conceptos hay un término más: sin él no suma.
  */
 export function SettlementPaymentFormula({
   settlement,
@@ -56,66 +57,54 @@ export function SettlementPaymentFormula({
     );
   }
 
-  const tripItems =
-    settlement.items?.filter((i) => i.itemType === "trip_commission") ?? [];
-  const tripsAmount = roundCents(
-    tripItems.reduce((sum, i) => sum + i.amount, 0) ||
-      settlement.totalTripsCommission,
-  );
+  const amounts = settlementFormulaAmounts(settlement);
   const tripsCount =
     settlement.tripsCount ??
-    tripItems.length;
-
-  const salaryAndFixed = roundCents(
-    settlement.totalBaseSalary +
-      (settlement.items
-        ?.filter(
-          (i) =>
-            !i.isDeduction &&
-            i.calculationDetails?.source === "fixed_allowance",
-        )
-        .reduce((sum, i) => sum + i.amount, 0) ?? 0),
-  );
-
-  const fixedOnly = roundCents(
-    Math.max(0, salaryAndFixed - settlement.totalBaseSalary),
-  );
-
-  const reimbursements = roundCents(settlement.totalReimbursableExpenses);
-  const deductions = roundCents(
-    settlement.totalAdvancesDeducted + settlement.totalOtherDeductions,
-  );
+    settlement.items?.filter((i) => i.itemType === "trip_commission").length ??
+    0;
+  const hasOther = amounts.other !== 0;
 
   const terms: FormulaTerm[] = [
     {
       id: "trips",
       label: copy.trips,
-      amount: tripsAmount,
+      amount: amounts.trips,
       sub: copy.tripsSub(tripsCount),
     },
     {
       id: "salary",
       label: copy.salaryAndFixed,
-      amount: salaryAndFixed,
+      amount: amounts.salaryAndFixed,
       sub: copy.salaryAndFixedSub(
         formatMxCurrency(settlement.totalBaseSalary),
-        formatMxCurrency(fixedOnly),
+        formatMxCurrency(amounts.fixed),
       ),
     },
     {
       id: "reimbursements",
       label: copy.reimbursements,
-      amount: reimbursements,
+      amount: amounts.reimbursements,
       sub: copy.reimbursementsSub(
         settlement.items?.filter(
           (i) => i.itemType === "approved_expense_reimbursement",
         ).length ?? 0,
       ),
     },
+    ...(hasOther
+      ? [
+          {
+            id: "other",
+            label: copy.other,
+            amount: Math.abs(amounts.other),
+            sub: copy.otherSub,
+            negative: amounts.other < 0,
+          },
+        ]
+      : []),
     {
       id: "deductions",
       label: copy.deductions,
-      amount: deductions,
+      amount: amounts.deductions,
       sub: copy.deductionsSub(
         formatMxCurrency(settlement.totalAdvancesDeducted),
         formatMxCurrency(settlement.totalOtherDeductions),
@@ -128,8 +117,12 @@ export function SettlementPaymentFormula({
   return (
     <FormulaTerms
       terms={terms}
-      ops={["+", "+", "−", "="]}
-      className="sm:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr_auto_1.1fr]"
+      ops={["+", "+", ...(hasOther ? [amounts.other < 0 ? "−" : "+"] : []), "−", "="]}
+      className={
+        hasOther
+          ? "sm:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr_auto_1fr_auto_1.1fr]"
+          : "sm:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr_auto_1.1fr]"
+      }
     />
   );
 }

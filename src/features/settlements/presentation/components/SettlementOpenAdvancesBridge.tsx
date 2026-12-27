@@ -6,9 +6,13 @@ import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.workbench.openAdvancesBridge;
 
+const NO_OVERPAYMENTS = { count: 0, amount: 0 };
+
 interface SettlementOpenAdvancesBridgeProps {
   openAdvances: number;
   advancesDeductibleEstimate?: number | null;
+  /** Pagos de más por descontar: se nombran aparte porque no son anticipos. */
+  openOverpayments?: { readonly count: number; readonly amount: number };
 }
 
 /**
@@ -17,12 +21,11 @@ interface SettlementOpenAdvancesBridgeProps {
 export function SettlementOpenAdvancesBridge({
   openAdvances,
   advancesDeductibleEstimate,
+  openOverpayments = NO_OVERPAYMENTS,
 }: SettlementOpenAdvancesBridgeProps) {
-  if (openAdvances <= 0) return null;
-  const amount =
-    advancesDeductibleEstimate != null && advancesDeductibleEstimate > 0
-      ? formatMxCurrency(advancesDeductibleEstimate)
-      : null;
+  if (openAdvances <= 0 && openOverpayments.count <= 0) return null;
+  const money = (amount: number | null | undefined) =>
+    amount != null && amount > 0 ? formatMxCurrency(amount) : null;
 
   return (
     <div
@@ -30,7 +33,10 @@ export function SettlementOpenAdvancesBridge({
       data-testid="settlement-open-advances-bridge"
     >
       <span>
-        {copy.summary(openAdvances, amount)}
+        {copy.summary(
+          { count: openAdvances, amount: money(advancesDeductibleEstimate) },
+          { count: openOverpayments.count, amount: money(openOverpayments.amount) },
+        )}
       </span>
       <Link
         to={settlementsAdvancesPath({ stage: ADVANCE_OPEN_STAGE })}

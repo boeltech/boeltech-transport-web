@@ -1104,6 +1104,7 @@ export function SettlementsListPage() {
                   advancesDeductibleEstimate={
                     workbenchSummary.advancesDeductibleEstimate
                   }
+                  openOverpayments={workbenchSummary.openOverpayments}
                 />
                 <ExternalTripsBridge count={externalTripsCount?.pagination.total ?? 0} />
               </div>

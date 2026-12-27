@@ -59,6 +59,7 @@ const context: AdjustmentContext = {
   inProcess: null,
   overpayBalance: 0,
   deductionNotice: { code: "employee_110_I", version: "v1" },
+  nextCut: { available: true, reason: null },
 };
 
 function answer(amounts: AdjustmentAmounts): AdjustmentPreview {
@@ -245,5 +246,42 @@ describe("AdjustPaymentSheet", () => {
     const alert = await screen.findByTestId("adjust-payment-error");
     expect(alert).toHaveTextContent("No puede pasar de lo que recibió");
     expect(within(alert).queryByRole("button")).toBeNull();
+  });
+
+  it("a quien ningún corte paga no se le ofrece el siguiente corte, y dice por qué", async () => {
+    getContext.mockResolvedValue({
+      ...context,
+      nextCut: { available: false, reason: "contractor" },
+    });
+    renderSheet();
+    await readyOwed();
+    const nextCut = screen.getByRole("radio", { name: /En su siguiente corte/ });
+    expect(nextCut).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Ahora, en un pago aparte/ })).toBeChecked();
+    expect(screen.getByText(adjustmentCopy.pay.nextCutUnavailable.contractor)).toBeInTheDocument();
+  });
+
+  it("422 porque dejó de tener corte: queda «pago aparte» y se conserva lo escrito", async () => {
+    create.mockRejectedValue(
+      new ApiError("Ningún corte le paga a este operador", 422, "ADJUSTMENT_NEXT_CUT_UNAVAILABLE"),
+    );
+    renderSheet();
+    await readyOwed();
+    fireEvent.click(screen.getByRole("radio", { name: /En su siguiente corte/ }));
+    await waitFor(() =>
+      expect(preview).toHaveBeenLastCalledWith(
+        "set-1",
+        expect.objectContaining({ resolution: "next_cut" }),
+      ),
+    );
+    await waitFor(() => expect(result()).toHaveTextContent("Le faltaron $400.00 a Rosa"));
+    getContext.mockResolvedValue({ ...context, nextCut: { available: false, reason: "inactive" } });
+    fireEvent.click(send());
+    expect(await screen.findByText("Ningún corte le paga a este operador")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: /En su siguiente corte/ })).toBeDisabled(),
+    );
+    expect(screen.getByRole("radio", { name: /Ahora, en un pago aparte/ })).toBeChecked();
+    await waitFor(() => expect(result()).toHaveTextContent("Le faltaron $400.00 a Rosa"));
   });
 });

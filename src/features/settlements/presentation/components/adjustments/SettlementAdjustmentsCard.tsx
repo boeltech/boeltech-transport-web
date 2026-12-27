@@ -5,6 +5,7 @@ import { settlementDetailPath } from "../../../application/settlementsRoutes";
 import type { DriverSettlement } from "../../../domain/entities";
 import {
   adjustmentCounts,
+  hasAdjustmentProgress,
   type SettlementAdjustmentRow,
 } from "../../../domain/settlementAdjustments";
 import { roundCents } from "../../../domain/settlementTotals";
@@ -13,6 +14,7 @@ import { adjustmentRowStatusLabel } from "../../utils/adjustmentLabels";
 import { formatPeriodShort } from "../../utils/payRunFormat";
 import { isWeekPayment } from "../../utils/settlementPeriodText";
 import { SettlementStatusBadge } from "../SettlementStatusBadge";
+import { AdjustmentProgress } from "./AdjustmentProgress";
 import { AdjustmentStatusBadge } from "./AdjustmentStatusBadge";
 import { SignedMoney } from "./SignedMoney";
 
@@ -92,22 +94,8 @@ export function SettlementAdjustmentsCard({ settlement }: { settlement: DriverSe
 
 function AdjustmentRow({ row }: { row: SettlementAdjustmentRow }) {
   const counts = adjustmentCounts(row);
-  const detail = row.takenBy ? (
-    <>
-      {copy.takenBy}{" "}
-      <Link
-        to={settlementDetailPath(row.takenBy.id)}
-        className="whitespace-nowrap font-mono text-primary underline-offset-4 hover:underline"
-      >
-        {row.takenBy.settlementNumber}
-      </Link>
-    </>
-  ) : row.balanceRemaining !== null && counts ? (
-    row.balanceRemaining > 0 ? (
-      copy.balanceLeft(formatMxCurrency(row.balanceRemaining))
-    ) : (
-      copy.balanceDone
-    )
+  const detail = hasAdjustmentProgress(row) ? (
+    <AdjustmentProgress row={row} />
   ) : row.resolution && row.status !== "rejected" && row.status !== "cancelled" ? (
     adjustmentCopy.resolution[row.resolution]
   ) : null;

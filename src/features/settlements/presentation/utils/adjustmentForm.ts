@@ -160,7 +160,10 @@ export function adjustmentFormDefaults(
         amount: item.amount,
         ...(item.isDeduction ? { isDeduction: true } : {}),
       })),
-    payWhen: info?.resolution === "next_cut" ? "next_cut" : "separate_payment",
+    payWhen:
+      info?.resolution === "next_cut" && context.nextCut.available
+        ? "next_cut"
+        : "separate_payment",
     // «Completo» solo aparece marcado si la persona ya lo había elegido en este borrador.
     deductHow: info?.resolution === "deduct" && info.periodCap === null ? "full" : "parts",
     cap: info?.periodCap ?? undefined,

@@ -7,6 +7,7 @@ import {
   type AdjustmentResolution,
   type AdjustmentWritePayload,
   type DeductionNoticeRef,
+  type NextCutReason,
   type SettlementAdjustmentInfo,
   type SettlementAdjustmentRow,
   type SettlementRef,
@@ -68,6 +69,8 @@ export interface ApiAdjustmentContextRaw {
   in_process: (ApiSettlementRefRaw & { status: string }) | null;
   overpay_balance: ApiMoney;
   deduction_notice: DeductionNoticeRef;
+  /** El API anterior no lo manda. */
+  next_cut?: { available: boolean; reason: string | null };
 }
 
 export interface ApiAdjustmentPreviewRaw {
@@ -83,6 +86,8 @@ export interface ApiAdjustmentPreviewRaw {
     estimated_net_after: ApiMoney | null;
   }> | null;
 }
+
+const NEXT_CUT_REASONS: readonly NextCutReason[] = ["contractor", "no_pay_period", "inactive"];
 
 const nullable = (value: ApiMoney | null | undefined): number | null =>
   value === null || value === undefined ? null : Number(value);
@@ -163,6 +168,10 @@ export function mapAdjustmentContext(raw: ApiAdjustmentContextRaw): AdjustmentCo
       : null,
     overpayBalance: Number(raw.overpay_balance) || 0,
     deductionNotice: raw.deduction_notice,
+    nextCut: {
+      available: raw.next_cut?.available ?? true,
+      reason: NEXT_CUT_REASONS.find((known) => known === raw.next_cut?.reason) ?? null,
+    },
   };
 }
 

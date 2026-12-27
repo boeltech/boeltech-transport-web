@@ -29,4 +29,32 @@ describe("SettlementOpenAdvancesBridge (TEC-B F7)", () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("H5: nombra aparte los pagos de más, cada uno con su importe", () => {
+    renderWithTheme(
+      <SettlementOpenAdvancesBridge
+        openAdvances={1}
+        advancesDeductibleEstimate={300}
+        openOverpayments={{ count: 1, amount: 250.05 }}
+      />,
+    );
+    expect(screen.getByTestId("settlement-open-advances-bridge")).toHaveTextContent(
+      "1 anticipo por descontar · $300.00 · 1 pago de más por descontar · $250.05 · se descuentan solos en el siguiente corte",
+    );
+  });
+
+  it("H5: sin anticipos, un pago de más no se llama anticipo", () => {
+    renderWithTheme(
+      <SettlementOpenAdvancesBridge
+        openAdvances={0}
+        advancesDeductibleEstimate={0}
+        openOverpayments={{ count: 1, amount: 250.05 }}
+      />,
+    );
+    const bridge = screen.getByTestId("settlement-open-advances-bridge");
+    expect(bridge).toHaveTextContent(
+      "1 pago de más por descontar · $250.05 · se descuenta solo en el siguiente corte",
+    );
+    expect(bridge).not.toHaveTextContent("1 anticipo");
+  });
 });
