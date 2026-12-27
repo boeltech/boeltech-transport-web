@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,7 +12,8 @@ import {
   SheetTitle,
 } from "@shared/ui/sheet";
 import { createTestQueryClient } from "@/test/createTestQueryClient";
-import { ChangeTariffSheet } from "./ChangeTariffSheet";
+import { compensationApi } from "../../../infrastructure/compensationApi";
+import { ChangeTariffSheet, type ChangeTariffOperator } from "./ChangeTariffSheet";
 
 vi.mock("@shared/hooks", () => ({
   useToast: () => ({ toast: vi.fn() }),
@@ -22,7 +23,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-query")>();
   return {
     ...actual,
-    useQueries: () => [],
+    useQueries: (options: unknown) => useQueriesMock(options),
   };
 });
 
@@ -36,11 +37,30 @@ vi.mock("./TariffTimelineBar", () => ({
   TariffTimelineBar: () => null,
 }));
 
-const { emptyTemplates, templatesQueryMock } = vi.hoisted(() => {
+const {
+  emptyTemplates,
+  templatesQueryMock,
+  templatesErrorMock,
+  refetchMock,
+  probeMock,
+  probePlaceholderMock,
+  useQueriesMock,
+  createMock,
+  cancelScheduledMock,
+} = vi.hoisted(() => {
   const emptyTemplates = { data: [] as unknown[], pagination: { total: 0 } };
   return {
     emptyTemplates,
-    templatesQueryMock: vi.fn((_params?: Record<string, unknown>) => emptyTemplates),
+    templatesErrorMock: vi.fn(() => false),
+    refetchMock: vi.fn(),
+    probePlaceholderMock: vi.fn(() => false),
+    useQueriesMock: vi.fn((_options: unknown): unknown[] => []),
+    createMock: vi.fn(),
+    cancelScheduledMock: vi.fn(),
+    probeMock: vi.fn((_payload?: { templateId: string } | null): unknown => undefined),
+    templatesQueryMock: vi.fn(
+      (_params?: Record<string, unknown>): typeof emptyTemplates | undefined => emptyTemplates,
+    ),
   };
 });
 
@@ -48,19 +68,22 @@ vi.mock("../../../application/hooks", () => ({
   useCompensationTemplates: (params?: Record<string, unknown>) => ({
     data: templatesQueryMock(params),
     isLoading: false,
-    isError: false,
+    isError: templatesErrorMock(),
+    isFetching: false,
+    refetch: refetchMock,
   }),
-  useBatchAssignmentPreview: () => ({
-    data: undefined,
+  useBatchAssignmentPreview: (payload?: { templateId: string } | null) => ({
+    data: probeMock(payload),
+    isPlaceholderData: probePlaceholderMock(),
     isFetching: false,
     isSuccess: false,
   }),
   useBatchCreateTemplateAssignments: () => ({
-    mutateAsync: vi.fn(),
+    mutateAsync: createMock,
     isPending: false,
   }),
   useCancelScheduledAssignment: () => ({
-    mutateAsync: vi.fn(),
+    mutateAsync: cancelScheduledMock,
     isPending: false,
   }),
 }));
@@ -171,16 +194,51 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
 
   // Igual que el API: «En uso» (`scope=current`) solo trae las que tienen operadores.
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T18:00:00Z") });
     templatesQueryMock.mockImplementation((params) => {
       if (params?.scope === "current") return inUseList;
       if (params?.status === "active") return activeList;
       return emptyTemplates;
     });
+    templatesErrorMock.mockReturnValue(false);
+    probeMock.mockReset();
+    probePlaceholderMock.mockReturnValue(false);
+    refetchMock.mockClear();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const mecapa = { id: "t-mecapa", name: "Foráneo-mecapa", version: 1, payability: "active" as const };
+  const torres = { id: "t-torres", name: "Tarifa Transportes Torres", version: 1, payability: "active" as const };
+
+  /** Sonda con historial, del más antiguo al más nuevo, como lo manda el API. */
+  const probeWithHistory = {
+    employees: [
+      {
+        employeeId: "e1",
+        employeeFullName: "Adriana",
+        outcome: "create",
+        suggestedEffectiveFrom: "2026-12-21",
+        minEffectiveFrom: "2026-12-21",
+        payRhythm: "weekly",
+        currentPeriod: { start: "2026-12-21", end: "2026-12-27" },
+        nextPeriodStart: "2026-12-28",
+        firstUnpaidTripDay: null,
+        scheduled: null,
+        timeline: [
+          { assignmentId: "a1", templateId: "t-vieja", templateName: "Operador Foráneo Estándar", templateVersion: 2, effectiveFrom: "2026-09-01", effectiveTo: "2026-09-28", change: "unchanged" },
+          { assignmentId: "a2", templateId: "t-mecapa", templateName: "Foráneo-mecapa", templateVersion: 1, effectiveFrom: "2026-09-29", effectiveTo: "2026-12-25", change: "closed" },
+        ],
+      },
+    ],
+    conflicts: [],
+  };
+
   function renderSheet(
-    operators: { employeeId: string; fullName: string; currentTemplateId?: string | null }[],
-    props: { mode?: "assign" | "change"; initialTemplateId?: string } = {},
+    operators: ChangeTariffOperator[],
+    props: { mode?: "assign" | "change"; initialTemplateId?: string; excludeTemplateId?: string } = {},
   ) {
     return render(
       <QueryClientProvider client={createTestQueryClient()}>
@@ -197,7 +255,7 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
       .map((option) => option.getAttribute("data-template-id"));
 
   it("ofrece las activas sin operadores y marca la actual desde que se abre", () => {
-    renderSheet([{ employeeId: "e1", fullName: "Fernando", currentTemplateId: "t-mecapa" }]);
+    renderSheet([{ employeeId: "e1", fullName: "Fernando", currentTemplate: mecapa }]);
 
     expect(optionIds()).toEqual(["t-estandar", "t-torres"]);
     expect(screen.getByTestId("change-tariff-template-current")).toHaveTextContent(
@@ -224,16 +282,354 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
         .filter(Boolean);
 
     const shared = renderSheet([
-      { employeeId: "e1", fullName: "A", currentTemplateId: "t-mecapa" },
-      { employeeId: "e2", fullName: "B", currentTemplateId: "t-mecapa" },
+      { employeeId: "e1", fullName: "A", currentTemplate: mecapa },
+      { employeeId: "e2", fullName: "B", currentTemplate: mecapa },
     ]);
     expect(values()).toEqual(["t-estandar", "t-torres"]);
     shared.unmount();
 
     renderSheet([
-      { employeeId: "e1", fullName: "A", currentTemplateId: "t-mecapa" },
-      { employeeId: "e2", fullName: "B", currentTemplateId: "t-torres" },
+      { employeeId: "e1", fullName: "A", currentTemplate: mecapa },
+      { employeeId: "e2", fullName: "B", currentTemplate: torres },
     ]);
     expect(values()).toEqual(["t-estandar", "t-mecapa", "t-torres"]);
+  });
+
+  it("no lista desactivadas ni reemplazadas y explica que solo salen las activas", () => {
+    renderSheet([{ employeeId: "e1", fullName: "Fernando", currentTemplate: mecapa }]);
+
+    expect(screen.getByText("Solo aparecen las tarifas activas.")).toBeInTheDocument();
+    expect(templatesQueryMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: "inactive" }),
+    );
+  });
+
+  it.each([
+    ["deactivated" as const, "Es la que ya tiene. Está desactivada: no calcula pagos."],
+    [
+      "superseded" as const,
+      "Es la que ya tiene. Hay una versión nueva; esta sigue pagando hasta que la cambies.",
+    ],
+  ])("la actual %s se ve una vez con su estado y se puede elegir cualquier activa", (payability, text) => {
+    renderSheet([
+      {
+        employeeId: "e1",
+        fullName: "Fernando",
+        currentTemplate: { id: "t-vieja", name: "Tarifa-01", version: 1, payability },
+      },
+    ]);
+
+    expect(screen.getAllByTestId("change-tariff-template-current")).toHaveLength(1);
+    expect(screen.getByTestId("change-tariff-template-current")).toHaveTextContent(
+      `Tarifa-01 v1${text}`,
+    );
+    expect(optionIds()).toEqual(["t-estandar", "t-mecapa", "t-torres"]);
+  });
+
+  it("el encabezado nombra la tarifa vigente aunque haya anteriores", () => {
+    probeMock.mockReturnValue(probeWithHistory);
+    renderSheet([{ employeeId: "e1", fullName: "Adriana", currentTemplate: mecapa }]);
+
+    expect(screen.getByText(/^Hoy usa Foráneo-mecapa v1 desde el/)).toBeInTheDocument();
+    expect(screen.queryByText(/Operador Foráneo Estándar/)).not.toBeInTheDocument();
+  });
+
+  it("sin conocer la actual: al elegirla se explica y no se puede guardar", async () => {
+    const user = userEvent.setup();
+    probeMock.mockImplementation((payload) => (payload ? probeWithHistory : undefined));
+    renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+    expect(optionIds()).toContain("t-mecapa");
+
+    await user.click(screen.getByRole("option", { name: /Foráneo-mecapa/ }));
+
+    expect(screen.getByTestId("change-tariff-template-current")).toHaveTextContent(
+      "Foráneo-mecapa v1Es la que ya tiene.",
+    );
+    expect(optionIds()).toEqual(["t-estandar", "t-torres"]);
+    expect(screen.getByRole("button", { name: /^Cambiar tarifa/ })).toBeDisabled();
+    // El botón que tenía el foco se desmontó: el foco se queda en el selector.
+    expect(screen.getByTestId("change-tariff-picker")).toHaveFocus();
+  });
+
+  describe("cuando la vista previa omite al operador (timeline vacío)", () => {
+    const skipped = (existing: { effectiveFrom: string; reason: string }) => ({
+      employees: [
+        {
+          ...probeWithHistory.employees[0],
+          outcome: "skip",
+          firstUnpaidTripDay: "2026-12-22",
+          timeline: [],
+        },
+      ],
+      conflicts: [
+        {
+          employeeId: "e1",
+          code: "OVERLAPPING_ACTIVE_ASSIGNMENT",
+          reason: existing.reason,
+          existingAssignmentId: "a2",
+          existingTemplateId: "t-mecapa",
+          existingTemplateName: "Foráneo-mecapa",
+          existingTemplateVersion: 1,
+          existingEffectiveFrom: existing.effectiveFrom,
+          existingEffectiveTo: null,
+        },
+      ],
+    });
+
+    it.each([
+      ["hoy ya está pagado", { effectiveFrom: "2026-09-29", reason: "period_settled" }],
+      ["empezó hoy", { effectiveFrom: "2026-12-26", reason: "previous_starts_on_or_after" }],
+    ])("reconoce la que ya tiene si %s", async (_case, existing) => {
+      const user = userEvent.setup();
+      probeMock.mockImplementation((payload) => (payload ? skipped(existing) : undefined));
+      renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+
+      await user.click(screen.getByRole("option", { name: /Foráneo-mecapa/ }));
+
+      expect(screen.getByTestId("change-tariff-template-current")).toHaveTextContent(
+        "Es la que ya tiene.",
+      );
+      expect(screen.getByRole("button", { name: /^Cambiar tarifa/ })).toBeDisabled();
+      expect(screen.queryByText(/Nunca ha tenido tarifa/)).not.toBeInTheDocument();
+    });
+
+    it("una programada no es la que ya tiene", async () => {
+      const user = userEvent.setup();
+      probeMock.mockImplementation((payload) =>
+        payload
+          ? skipped({ effectiveFrom: "2027-01-04", reason: "previous_starts_on_or_after" })
+          : undefined,
+      );
+      renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+
+      await user.click(screen.getByRole("option", { name: /Foráneo-mecapa/ }));
+
+      expect(screen.queryByTestId("change-tariff-template-current")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("«Nunca ha tenido tarifa» solo si la sonda lo confirma", () => {
+    const employee = probeWithHistory.employees[0]!;
+    const onlyNew = {
+      employees: [
+        {
+          ...employee,
+          timeline: [
+            { assignmentId: null, templateId: "t-estandar", templateName: "Foráneo estandar", templateVersion: 1, effectiveFrom: "2026-12-26", effectiveTo: null, change: "new" },
+          ],
+        },
+      ],
+      conflicts: [],
+    };
+    // El API no dice qué tarifa tiene cuando el ritmo de pago no coincide.
+    const otherRhythm = {
+      employees: [{ ...employee, outcome: "skip", timeline: [] }],
+      conflicts: [
+        {
+          employeeId: "e1",
+          code: "COMPENSATION_PERIOD_MISMATCH",
+          reason: "period_mismatch",
+          employeeSalaryType: "weekly",
+        },
+      ],
+    };
+    const generic = "Elige la tarifa y desde cuándo aplica.";
+    const chooseFirst = async () =>
+      userEvent.setup().click(screen.getByRole("option", { name: /Foráneo estandar/ }));
+
+    it("quien nunca ha tenido ve solo las activas, y se afirma al confirmarlo", async () => {
+      probeMock.mockImplementation((payload) => (payload ? onlyNew : undefined));
+      renderSheet([{ employeeId: "e1", fullName: "Adriana" }], { mode: "assign" });
+
+      expect(optionIds()).toEqual(["t-estandar", "t-mecapa", "t-torres"]);
+      expect(screen.queryByTestId("change-tariff-template-current")).not.toBeInTheDocument();
+      expect(screen.getByText(generic)).toBeInTheDocument();
+      expect(screen.queryByText(/Nunca ha tenido tarifa/)).not.toBeInTheDocument();
+
+      await chooseFirst();
+
+      expect(screen.getByText("Nunca ha tenido tarifa. Cobra semanal.")).toBeInTheDocument();
+      expect(optionIds()).toEqual(["t-estandar", "t-mecapa", "t-torres"]);
+    });
+
+    it.each([
+      ["la tarifa es de otro ritmo de pago", otherRhythm, false],
+      ["la respuesta es de una consulta anterior", onlyNew, true],
+    ])("texto genérico si %s", async (_case, data, isPlaceholder) => {
+      probePlaceholderMock.mockReturnValue(isPlaceholder);
+      probeMock.mockImplementation((payload) => (payload ? data : undefined));
+      renderSheet([{ employeeId: "e1", fullName: "Adriana" }], { mode: "assign" });
+
+      await chooseFirst();
+
+      expect(screen.getByText(generic)).toBeInTheDocument();
+      expect(screen.queryByText(/Nunca ha tenido tarifa/)).not.toBeInTheDocument();
+    });
+
+    it("sin operadores tampoco lo afirma", () => {
+      renderSheet([], { mode: "assign" });
+
+      expect(screen.getByText(generic)).toBeInTheDocument();
+    });
+  });
+
+  describe("al guardar, con la vista previa por fecha", () => {
+    const employee = probeWithHistory.employees[0]!;
+    const previewApi = vi.mocked(compensationApi.previewBatchAssignments);
+    type Preview = Awaited<ReturnType<typeof compensationApi.previewBatchAssignments>>;
+
+    beforeEach(async () => {
+      const actual =
+        await vi.importActual<typeof import("@tanstack/react-query")>("@tanstack/react-query");
+      useQueriesMock.mockImplementation((options) =>
+        actual.useQueries(options as Parameters<typeof actual.useQueries>[0]) as unknown[],
+      );
+      createMock.mockResolvedValue({ createdCount: 2, conflicts: [] });
+      cancelScheduledMock.mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      useQueriesMock.mockImplementation(() => []);
+      previewApi.mockReset();
+      createMock.mockReset();
+      cancelScheduledMock.mockReset();
+    });
+
+    it("reemplazar la programada la cancela antes de crear el cambio", async () => {
+      const user = userEvent.setup();
+      const preview = {
+        employees: [
+          employee,
+          { ...employee, employeeId: "e2", employeeFullName: "Beto", outcome: "skip", timeline: [] },
+        ],
+        conflicts: [
+          {
+            employeeId: "e2",
+            code: "OVERLAPPING_ACTIVE_ASSIGNMENT",
+            reason: "previous_starts_on_or_after",
+            existingAssignmentId: "prog-2",
+            existingTemplateId: "t-mecapa",
+            existingTemplateName: "Foráneo-mecapa",
+            existingTemplateVersion: 1,
+            existingEffectiveFrom: "2027-01-04",
+            existingEffectiveTo: null,
+          },
+        ],
+      };
+      probeMock.mockImplementation((payload) => (payload ? preview : undefined));
+      previewApi.mockResolvedValue(preview as unknown as Preview);
+      renderSheet([
+        { employeeId: "e1", fullName: "Adriana" },
+        { employeeId: "e2", fullName: "Beto" },
+      ]);
+
+      await user.selectOptions(screen.getByTestId("change-tariff-template"), "t-torres");
+      await user.click(await screen.findByTestId("change-tariff-replace-scheduled"));
+      await user.click(screen.getByTestId("change-tariff-save"));
+
+      await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+      expect(cancelScheduledMock.mock.calls).toEqual([[{ id: "prog-2", reason: null }]]);
+      expect(createMock).toHaveBeenCalledWith({
+        templateId: "t-torres",
+        employeeIds: ["e1", "e2"],
+        effectiveFrom: "2026-12-21",
+        closePreviousAssignment: true,
+        reason: null,
+      });
+      expect(cancelScheduledMock.mock.invocationCallOrder[0]!).toBeLessThan(
+        createMock.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it("no deja guardar con la sonda de otro operador; al llegar la suya, usa su fecha", async () => {
+      const user = userEvent.setup();
+      const own = { employees: [employee], conflicts: [] };
+      previewApi.mockResolvedValue(own as unknown as Preview);
+      probePlaceholderMock.mockReturnValue(true);
+      probeMock.mockReturnValue({ employees: [{ ...employee, employeeId: "e0" }], conflicts: [] });
+      const client = createTestQueryClient();
+      const ui = () => (
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <ChangeTariffSheet
+              open
+              onOpenChange={() => {}}
+              operators={[{ employeeId: "e1", fullName: "Adriana" }]}
+            />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+      const view = render(ui());
+
+      await user.click(screen.getByRole("option", { name: /Torres/ }));
+      // La vista previa de «hoy» ya respondió: sin la guarda, el botón estaría activo.
+      await waitFor(() => expect(client.isFetching()).toBe(0));
+      expect(previewApi).toHaveBeenCalledWith(
+        expect.objectContaining({ effectiveFrom: "2026-12-26" }),
+      );
+      expect(screen.getByTestId("change-tariff-save")).toBeDisabled();
+
+      probePlaceholderMock.mockReturnValue(false);
+      probeMock.mockReturnValue(own);
+      view.rerender(ui());
+
+      await waitFor(() => expect(screen.getByTestId("change-tariff-save")).toBeEnabled());
+      await user.click(screen.getByTestId("change-tariff-save"));
+      expect(createMock).toHaveBeenCalledWith(
+        expect.objectContaining({ employeeIds: ["e1"], effectiveFrom: "2026-12-21" }),
+      );
+    });
+  });
+
+  it("la tarifa que se deja no se ofrece, pero no se afirma que ya la tiene", () => {
+    renderSheet([{ employeeId: "e1", fullName: "Eva" }], { excludeTemplateId: "t-mecapa" });
+
+    expect(optionIds()).toEqual(["t-estandar", "t-torres"]);
+    expect(screen.queryByTestId("change-tariff-template-current")).not.toBeInTheDocument();
+  });
+
+  it("al asignar, si la única activa es la que ya tiene no dice que no hay activas", () => {
+    templatesQueryMock.mockImplementation(() => inUseList);
+    renderSheet([{ employeeId: "e1", fullName: "Fernando", currentTemplate: mecapa }], {
+      mode: "assign",
+    });
+
+    expect(screen.getByText("No hay otras tarifas activas.")).toBeInTheDocument();
+  });
+
+  it("un refresco fallido con la lista ya cargada no la quita", () => {
+    templatesErrorMock.mockReturnValue(true);
+    renderSheet([{ employeeId: "e1", fullName: "Fernando", currentTemplate: mecapa }]);
+
+    expect(optionIds()).toEqual(["t-estandar", "t-torres"]);
+    expect(screen.queryByTestId("change-tariff-load-error")).not.toBeInTheDocument();
+  });
+
+  it("si la única activa es la que ya tiene, lo dice y lleva a todas las tarifas", () => {
+    templatesQueryMock.mockImplementation(() => inUseList);
+    renderSheet([{ employeeId: "e1", fullName: "Fernando", currentTemplate: mecapa }]);
+
+    expect(screen.getByText("No hay otras tarifas activas.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ir a Tarifas" })).toHaveAttribute(
+      "href",
+      "/finance/operator-payments/tariffs?status=all",
+    );
+    expect(screen.getByTestId("change-tariff-template-current")).toBeInTheDocument();
+    expect(screen.queryByText("Solo aparecen las tarifas activas.")).not.toBeInTheDocument();
+  });
+
+  it.each([1, 2])("si las tarifas no cargan ofrece reintentar (%i operadores)", async (count) => {
+    const user = userEvent.setup();
+    templatesErrorMock.mockReturnValue(true);
+    templatesQueryMock.mockImplementation(() => undefined);
+    renderSheet(
+      Array.from({ length: count }, (_, i) => ({ employeeId: `e${i}`, fullName: `Op ${i}` })),
+    );
+
+    expect(screen.getByText("No pudimos cargar las tarifas.")).toBeInTheDocument();
+    expect(screen.queryByText(/No hay .*tarifas activas/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Desde")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetchMock).toHaveBeenCalledTimes(1);
   });
 });

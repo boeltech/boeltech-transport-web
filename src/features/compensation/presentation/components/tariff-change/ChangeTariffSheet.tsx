@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
@@ -25,21 +25,27 @@ import {
   useCancelScheduledAssignment,
   useCompensationTemplates,
 } from "../../../application/hooks";
-import { COMPENSATION_TEMPLATES_PATH } from "../../../application/compensationRoutes";
+import { COMPENSATION_TEMPLATES_ALL_HREF } from "../../../application/compensationRoutes";
 import { compensationApi } from "../../../infrastructure/compensationApi";
 import { compensationQueryKeys, COMPENSATION_ERROR_CODES } from "../../../domain";
 import type {
   AssignmentPayRhythm,
   BatchAssignmentConflict,
   BatchAssignmentPreviewEmployee,
-  CompensationTemplate,
 } from "../../../domain/entities";
 import { tariffCopy } from "../../copy/tariffCopy";
 import { buildTariffOptionSummary } from "../../utils/buildTariffOptionSummary";
+import type {
+  ChangeTariffCurrentTemplate,
+  ChangeTariffOperator,
+} from "../../utils/changeTariffOperators";
 import { formatTariffDay, shiftTariffDay, tariffDayNumber } from "../../utils/tariffDates";
 import {
+  currentTariffFromConflict,
+  currentTariffSegment,
   hasPriorTariffSegment,
   isFirstTariffAssignment,
+  lastEndedTariffSegment,
   midPeriodForDate,
   overrideTooEarly,
   periodContainingDate,
@@ -53,14 +59,7 @@ import { TariffTimelineBar } from "./TariffTimelineBar";
 
 const copy = tariffCopy.change;
 
-export interface ChangeTariffOperator {
-  readonly employeeId: string;
-  readonly fullName: string | null;
-  /** R3-1: sueldo del empleado (`base_salary`), no heurística de texto en la tarifa. */
-  readonly hasSalary?: boolean;
-  /** Tarifa que ya tiene hoy, si quien abre el Sheet la conoce (evita ofrecerla como nueva). */
-  readonly currentTemplateId?: string | null;
-}
+export type { ChangeTariffCurrentTemplate, ChangeTariffOperator };
 
 export type ChangeTariffMode = "change" | "assign";
 
@@ -92,9 +91,10 @@ function isScheduledConflict(conflict: BatchAssignmentConflict | undefined): boo
   return conflict?.reason === "previous_starts_on_or_after";
 }
 
-function inactiveReasonLabel(template: CompensationTemplate): string {
-  if (template.inactiveReason === "superseded") return copy.supersededTariff;
-  return copy.inactiveTariff;
+function currentTariffLabel(template: ChangeTariffCurrentTemplate): string {
+  if (template.payability === "superseded") return copy.currentTariffSuperseded;
+  if (template.payability === "deactivated") return copy.currentTariffDeactivated;
+  return copy.currentTariffHint;
 }
 
 function rhythmLabel(rhythm: AssignmentPayRhythm | null | undefined): string {
@@ -194,23 +194,12 @@ export function ChangeTariffSheet({
     { groupBy: "family", status: "active", page: 1, pageSize: 100 },
     { enabled: open },
   );
-  const inactiveQuery = useCompensationTemplates(
-    { groupBy: "family", status: "inactive", page: 1, pageSize: 20 },
-    { enabled: open },
-  );
 
   const allActiveTemplates = useMemo(
     () => (templatesQuery.data?.data ?? []).filter((tpl) => tpl.status === "active"),
     [templatesQuery.data?.data],
   );
-  const ineligibleTemplates = useMemo(() => {
-    const activeIds = new Set(allActiveTemplates.map((t) => t.id));
-    return (inactiveQuery.data?.data ?? []).filter(
-      (tpl) => tpl.id !== excludeTemplateId && !activeIds.has(tpl.id),
-    );
-  }, [allActiveTemplates, excludeTemplateId, inactiveQuery.data?.data]);
-
-  const [templateId, setTemplateId] = useState("");
+  const [chosenTemplateId, setTemplateId] = useState("");
   const [fromChoice, setFromChoice] = useState<TariffFromChoice>("suggested");
   const [otherDate, setOtherDate] = useState<string | null>(null);
   const [midPeriodChoice, setMidPeriodChoice] = useState<MidPeriodChoice | null>("next");
@@ -219,8 +208,13 @@ export function ChangeTariffSheet({
   const [concurrentNames, setConcurrentNames] = useState<string[]>([]);
 
   const probe = useBatchAssignmentPreview(
-    templateId
-      ? { templateId, employeeIds, effectiveFrom: today, closePreviousAssignment: true }
+    chosenTemplateId
+      ? {
+          templateId: chosenTemplateId,
+          employeeIds,
+          effectiveFrom: today,
+          closePreviousAssignment: true,
+        }
       : null,
     { enabled: open },
   );
@@ -242,21 +236,50 @@ export function ChangeTariffSheet({
   }, [employeeIds, probeByEmployee]);
 
   /** Conocida al abrir; en masivo solo si todos comparten la misma tarifa. */
-  const knownCurrentTemplateId = useMemo(() => {
-    const first = operators[0]?.currentTemplateId ?? null;
-    return first && operators.every((o) => o.currentTemplateId === first) ? first : null;
+  const knownCurrent = useMemo(() => {
+    const first = operators[0]?.currentTemplate ?? null;
+    return first && operators.every((o) => o.currentTemplate?.id === first.id) ? first : null;
   }, [operators]);
 
-  const currentTemplate = useMemo(() => {
-    // Sin tarifa conocida, la sonda la revela al elegir; en masivo no: ocultaría la del primero a todos.
-    const fromProbe = isMass
-      ? null
-      : primary?.timeline?.find((s) => s.change === "closed" || s.change === "unchanged")
-          ?.templateId;
-    const id = excludeTemplateId ?? knownCurrentTemplateId ?? fromProbe ?? null;
+  /** Si la sonda omite al operador el timeline llega vacío: su tarifa solo viene en el conflicto. */
+  const probeConflict = primary
+    ? probe.data?.conflicts.find((c) => c.employeeId === primary.employeeId)
+    : undefined;
+
+  /** Tramo vigente según la sonda; en masivo no se usa: sería el del primero, no el de todos. */
+  const currentSegment = useMemo(
+    () =>
+      isMass
+        ? null
+        : (currentTariffSegment(primary?.timeline, today) ??
+          currentTariffFromConflict(probeConflict, today)),
+    [isMass, primary?.timeline, probeConflict, today],
+  );
+
+  const currentTemplate = useMemo((): ChangeTariffCurrentTemplate | null => {
+    // `excludeTemplateId` no basta: quien la tiene programada todavía no la usa.
+    const id = knownCurrent?.id ?? currentSegment?.templateId ?? null;
     if (!id) return null;
-    return allActiveTemplates.find((tpl) => tpl.id === id) ?? null;
-  }, [allActiveTemplates, excludeTemplateId, isMass, knownCurrentTemplateId, primary?.timeline]);
+    const active = allActiveTemplates.find((tpl) => tpl.id === id);
+    if (active) {
+      return { id, name: active.name, version: active.version, payability: "active" };
+    }
+    if (knownCurrent?.id === id) return knownCurrent;
+    if (currentSegment?.templateId === id) {
+      return { id, name: currentSegment.templateName, version: currentSegment.templateVersion };
+    }
+    return null;
+  }, [allActiveTemplates, currentSegment, knownCurrent]);
+
+  /** Si la elegida resulta ser la que ya tiene, no cuenta como elección: no se puede guardar. */
+  const choseCurrent = Boolean(chosenTemplateId) && chosenTemplateId === currentTemplate?.id;
+  const templateId = choseCurrent ? "" : chosenTemplateId;
+
+  // Al elegirla, su botón deja de ser opción y se desmonta: el foco no debe perderse en el body.
+  const pickerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (choseCurrent && document.activeElement === document.body) pickerRef.current?.focus();
+  }, [choseCurrent]);
 
   const selectableTemplates = useMemo(
     () =>
@@ -280,11 +303,11 @@ export function ChangeTariffSheet({
     if (
       initialTemplateId &&
       selectableTemplates.some((tpl) => tpl.id === initialTemplateId) &&
-      !templateId
+      !chosenTemplateId
     ) {
       setTemplateId(initialTemplateId);
     }
-  }, [open, initialTemplateId, selectableTemplates, templateId]);
+  }, [open, initialTemplateId, selectableTemplates, chosenTemplateId]);
 
   const suggested = useMemo(() => {
     const map = new Map<string, string | null>();
@@ -305,12 +328,24 @@ export function ChangeTariffSheet({
     return map;
   }, [probe.data]);
 
-  /** PrimeraTarifa = sin historial en timeline; `mode=assign`/`no_template` no bastan. */
-  const isFirstTariff = isFirstTariffAssignment({
-    timeline: primary?.timeline,
-    modeAssign: isAssign,
-    firstUnpaidTripDay: primary?.firstUnpaidTripDay,
-  });
+  /**
+   * PrimeraTarifa = sin historial en timeline; `mode=assign`/`no_template` no bastan. Un timeline
+   * vacío por conflicto con otra asignación tampoco: sí tiene tarifa.
+   */
+  const isFirstTariff =
+    !currentTemplate &&
+    !probeConflict?.existingAssignmentId &&
+    isFirstTariffAssignment({
+      timeline: primary?.timeline,
+      modeAssign: isAssign,
+      firstUnpaidTripDay: primary?.firstUnpaidTripDay,
+    });
+  /**
+   * Solo la sonda de este operador lo confirma: si lo omite (p. ej. otro ritmo de pago) el
+   * timeline llega vacío aunque haya historial, y los datos conservados pueden estar atrasados.
+   */
+  const neverHadTariff =
+    isFirstTariff && primary?.outcome === "create" && !probe.isPlaceholderData;
   const hasPriorTariff = hasPriorTariffSegment(primary?.timeline);
   const todayPeriod = useMemo(
     () => periodContainingDate(today, primary?.payRhythm ?? null),
@@ -474,10 +509,13 @@ export function ChangeTariffSheet({
     return conflictBlocksConfirm(row.conflict);
   });
 
-  const previewsLoading = probe.isFetching || groupPreviews.some((q) => q.isFetching);
+  // Datos conservados = sonda de otra elección u otro operador: su «Desde» aún no aplica.
+  const previewsLoading =
+    probe.isFetching || probe.isPlaceholderData || groupPreviews.some((q) => q.isFetching);
   const create = useBatchCreateTemplateAssignments();
   const cancelScheduled = useCancelScheduledAssignment();
-  const emptyTariffsCopy = isAssign ? copy.noTariffsAssign : copy.noTariffs;
+  const emptyTariffsCopy =
+    isAssign && allActiveTemplates.length === 0 ? copy.noTariffsAssign : copy.noTariffs;
   const selectedTemplate = selectableTemplates.find((t) => t.id === templateId);
   const pending = create.isPending || cancelScheduled.isPending;
 
@@ -495,19 +533,23 @@ export function ChangeTariffSheet({
     return shiftTariffDay(min, -1);
   }, [isFirstTariff, primary?.minEffectiveFrom]);
 
-  const headerCurrent = useMemo(() => {
-    const seg =
-      primary?.timeline?.find((s) => s.change === "closed" || s.change === "unchanged") ??
-      closedSegment ??
-      null;
+  /** Solo si el tramo es el de la fila «Es la que ya tiene»: nunca nombrar dos tarifas actuales. */
+  const headerCurrent =
+    currentSegment && (!currentTemplate || currentTemplate.id === currentSegment.templateId)
+      ? {
+          name: copy.version(currentSegment.templateName, currentSegment.templateVersion),
+          since: formatTariffDay(currentSegment.effectiveFrom),
+        }
+      : null;
+
+  const headerPrevious = useMemo(() => {
+    const seg = lastEndedTariffSegment(primary?.timeline, today);
     if (!seg) return null;
     return {
       name: copy.version(seg.templateName, seg.templateVersion),
-      since: formatTariffDay(seg.effectiveFrom),
       until: seg.effectiveTo ? formatTariffDay(seg.effectiveTo) : null,
-      templateId: seg.templateId,
     };
-  }, [closedSegment, primary?.timeline]);
+  }, [primary?.timeline, today]);
 
   const operatorDisplayName =
     primaryOperator?.fullName ?? primary?.employeeFullName ?? "operador";
@@ -523,26 +565,26 @@ export function ChangeTariffSheet({
 
   const sheetDescription = isMass
     ? copy.descriptionMass
-    : isFirstTariff
+    : neverHadTariff
       ? copy.descriptionFirstOpen(
           rhythmLabel(primary?.payRhythm),
           primary?.firstUnpaidTripDay ? formatTariffDay(primary.firstUnpaidTripDay) : null,
         )
-      : isReassign && headerCurrent
-        ? copy.descriptionReassign(
+      : headerCurrent && paidThrough
+        ? copy.descriptionCurrent(
             headerCurrent.name,
-            headerCurrent.until,
+            headerCurrent.since,
             rhythmLabel(primary?.payRhythm),
+            formatTariffDay(paidThrough),
           )
-        : headerCurrent && paidThrough
-          ? copy.descriptionCurrent(
-              headerCurrent.name,
-              headerCurrent.since,
+        : isReassign && !headerCurrent && headerPrevious
+          ? copy.descriptionReassign(
+              headerPrevious.name,
+              headerPrevious.until,
               rhythmLabel(primary?.payRhythm),
-              formatTariffDay(paidThrough),
             )
           : isAssign
-            ? copy.descriptionAssign(operators.length)
+            ? copy.descriptionAssign(1)
             : copy.description(operators.length);
 
   const newTariffLabel = selectedTemplate
@@ -553,7 +595,9 @@ export function ChangeTariffSheet({
 
   const closedTariffLabel = closedSegment
     ? copy.version(closedSegment.templateName, closedSegment.templateVersion)
-    : headerCurrent?.name ?? "la tarifa actual";
+    : currentTemplate
+      ? copy.version(currentTemplate.name, currentTemplate.version)
+      : (headerCurrent ?? headerPrevious)?.name ?? "la tarifa actual";
 
   const save = async () => {
     if (!templateId || tooEarly || groups.length === 0) return;
@@ -636,7 +680,40 @@ export function ChangeTariffSheet({
     return copy.save(1);
   })();
 
-  const templatePicker = isMass ? (
+  /** Con datos en caché, un refresco fallido no quita la lista ni lo ya elegido. */
+  const loadFailed = templatesQuery.isError && !templatesQuery.data;
+
+  const tariffsUnavailable = loadFailed ? (
+    <Alert variant="destructive" data-testid="change-tariff-load-error">
+      <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+        <span>{copy.loadTariffsError}</span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={templatesQuery.isFetching}
+          onClick={() => void templatesQuery.refetch()}
+        >
+          {copy.retry}
+        </Button>
+      </AlertDescription>
+    </Alert>
+  ) : selectableTemplates.length === 0 ? (
+    <div className="space-y-2" data-testid="change-tariff-empty">
+      <p className="text-sm text-muted-foreground">{emptyTariffsCopy}</p>
+      <Button asChild variant="outline" size="sm">
+        <Link to={COMPENSATION_TEMPLATES_ALL_HREF}>{copy.goToTariffs}</Link>
+      </Button>
+    </div>
+  ) : null;
+
+  const templatePicker = isMass && tariffsUnavailable && !templatesQuery.isLoading ? (
+    // Sin tarifas que elegir, «Desde» no aplica y el aviso necesita el ancho completo.
+    <div className="space-y-1.5">
+      <p className="text-sm font-medium">{isAssign ? copy.tariffAssign : copy.tariff}</p>
+      {tariffsUnavailable}
+    </div>
+  ) : isMass ? (
     // R2-7: misma fila de etiquetas y misma altura de controles (Tarifa nueva / Desde).
     <div
       className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 gap-y-1.5"
@@ -650,13 +727,6 @@ export function ChangeTariffSheet({
       </Label>
       {templatesQuery.isLoading ? (
         <Skeleton className="h-9 w-full" />
-      ) : selectableTemplates.length === 0 ? (
-        <div className="space-y-2">
-          <p className="text-sm text-muted-foreground">{emptyTariffsCopy}</p>
-          <Button asChild variant="outline" size="sm">
-            <Link to={COMPENSATION_TEMPLATES_PATH}>{copy.goToTariffs}</Link>
-          </Button>
-        </div>
       ) : (
         <select
           id="change-tariff-template-select"
@@ -699,22 +769,30 @@ export function ChangeTariffSheet({
       </div>
     </div>
   ) : (
-    <div className="space-y-1.5">
-      <Label>{isAssign ? copy.tariffAssign : copy.tariff}</Label>
+    <div
+      ref={pickerRef}
+      tabIndex={-1}
+      role="group"
+      aria-labelledby="change-tariff-template-label"
+      className="space-y-1.5 outline-none"
+      data-testid="change-tariff-picker"
+    >
+      <Label id="change-tariff-template-label">{isAssign ? copy.tariffAssign : copy.tariff}</Label>
+      {!templatesQuery.isLoading && !tariffsUnavailable ? (
+        <p id="change-tariff-template-hint" className="text-xs text-muted-foreground">
+          {copy.onlyActiveHint}
+        </p>
+      ) : null}
       {templatesQuery.isLoading ? (
         <Skeleton className="h-9 w-full" />
-      ) : selectableTemplates.length === 0 && !currentTemplate ? (
-        <div className="space-y-2">
-          <p className="text-sm text-muted-foreground">{emptyTariffsCopy}</p>
-          <Button asChild variant="outline" size="sm">
-            <Link to={COMPENSATION_TEMPLATES_PATH}>{copy.goToTariffs}</Link>
-          </Button>
-        </div>
+      ) : tariffsUnavailable ? (
+        tariffsUnavailable
       ) : (
         <div
           className="space-y-2"
           role="listbox"
           aria-label={isAssign ? copy.tariffAssign : copy.tariff}
+          aria-describedby="change-tariff-template-hint"
           data-testid="change-tariff-template"
         >
           {selectableTemplates.map((tpl) => {
@@ -753,37 +831,25 @@ export function ChangeTariffSheet({
               </button>
             );
           })}
-          {currentTemplate ? (
-            <div
-              className="flex w-full items-start gap-3 rounded-md border border-dashed border-border px-3 py-2 text-left text-sm text-muted-foreground"
-              data-testid="change-tariff-template-current"
-            >
-              <span aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium text-foreground/80">
-                  {copy.version(currentTemplate.name, currentTemplate.version)}
-                </span>
-                <span className="mt-0.5 block text-xs">{copy.currentTariffHint}</span>
-              </span>
-            </div>
-          ) : null}
-          {ineligibleTemplates.map((tpl) => (
-            <div
-              key={tpl.id}
-              className="flex w-full items-start gap-3 rounded-md border border-dashed border-border px-3 py-2 text-left text-sm text-muted-foreground"
-              data-testid="change-tariff-template-ineligible"
-            >
-              <span aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <span>
-                <span className="font-medium text-foreground/80">
-                  {copy.version(tpl.name, tpl.version)}
-                </span>
-                <span className="mt-0.5 block text-xs">{inactiveReasonLabel(tpl)}</span>
-              </span>
-            </div>
-          ))}
         </div>
       )}
+      {/* Siempre montado: si aparece al elegirla, se anuncia. */}
+      <div aria-live="polite">
+        {currentTemplate && !templatesQuery.isLoading && !loadFailed ? (
+          <div
+            className="flex w-full items-start gap-3 rounded-md border border-dashed border-border px-3 py-2 text-left text-sm text-muted-foreground"
+            data-testid="change-tariff-template-current"
+          >
+            <span aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium text-foreground/80">
+                {copy.version(currentTemplate.name, currentTemplate.version)}
+              </span>
+              <span className="mt-0.5 block text-xs">{currentTariffLabel(currentTemplate)}</span>
+            </span>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 

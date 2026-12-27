@@ -111,8 +111,18 @@ vi.mock("../../application/hooks", () => ({
 }));
 
 vi.mock("@features/compensation/presentation", () => ({
-  ChangeTariffSheet: ({ open }: { open: boolean }) =>
-    open ? <div data-testid="change-tariff-sheet-open" /> : null,
+  ChangeTariffSheet: ({
+    open,
+    operators,
+  }: {
+    open: boolean;
+    operators: { currentTemplate?: { id: string } | null }[];
+  }) =>
+    open ? (
+      <div data-testid="change-tariff-sheet-open">
+        {operators.map((operator) => operator.currentTemplate?.id ?? "sin actual").join(",")}
+      </div>
+    ) : null,
   ScheduledChangeSheet: () => null,
 }));
 
@@ -385,6 +395,26 @@ describe("OperatorPaymentsOperatorsPage F4-P2-1 deep-links", () => {
 
     expect(await screen.findByTestId("operators-ficha-sheet")).toBeInTheDocument();
     expect(await screen.findByTestId("change-tariff-sheet-open")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["vigente", "2026-09-01", "tpl-1"],
+    ["programada", "2999-01-04", "sin actual"],
+  ])("pasa al Sheet la tarifa actual solo si ya empezó (%s)", async (_case, effectiveFrom, shown) => {
+    mockPermissions.granted = new Set(["settlements.read", "settlements.update"]);
+    const row: OperatorPaymentReadiness = {
+      ...readyRow,
+      template: { ...readyRow.template!, effectiveFrom },
+    };
+    attentionResponses.needs_attention = pageOf([row], 1);
+    attentionResponses.all = pageOf([row], 1);
+    renderWithTheme(<OperatorPaymentsOperatorsPage />, {
+      route: ["/finance/operator-payments/operators?employee=emp-j"],
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("change-tariff-sheet-open")).toHaveTextContent(shown);
+    });
   });
 
   it("?employee= sin canAssign no abre ficha ni Sheet", async () => {

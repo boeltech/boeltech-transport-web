@@ -28,9 +28,13 @@ import { TemplateOperatorsPanel } from "../components/TemplateOperatorsPanel";
 import { ChangeTariffSheet } from "../components/tariff-change/ChangeTariffSheet";
 import { CompensationTemplateDisplayStatusBadge } from "../config/compensationStatusConfig";
 import { tariffCopy } from "../copy/tariffCopy";
+import {
+  changeTariffOperatorsFromAssignments,
+  toChangeTariffCurrentTemplate,
+  type ChangeTariffOperator,
+} from "../utils/changeTariffOperators";
 import { buildPaysHowProse } from "../utils/buildPaysHowProse";
 import { formatTemplateActivityPhrase } from "../utils/formatTemplateActivityPhrase";
-import { getAssignmentDisplayStatus } from "../utils/getAssignmentDisplayStatus";
 import {
   getTemplateDisplayStatus,
   getTemplateDisplayStatusLabel,
@@ -51,10 +55,10 @@ const STATUS_TONE = {
 
 type SheetMode =
   | { kind: "assign" }
-  | { kind: "change"; operators: { employeeId: string; fullName: string | null }[] }
+  | { kind: "change"; operators: readonly ChangeTariffOperator[] }
   | {
       kind: "pass";
-      operators: { employeeId: string; fullName: string | null }[];
+      operators: readonly ChangeTariffOperator[];
       destinationId: string;
       excludeId: string;
     };
@@ -175,7 +179,7 @@ function TariffHeaderActions({
   canUpdate: boolean;
   onAssign: () => void;
   onMigrateOperators: (
-    operators: { employeeId: string; fullName: string | null }[],
+    operators: readonly ChangeTariffOperator[],
     destinationId: string,
     excludeId: string,
   ) => void;
@@ -266,14 +270,14 @@ function TariffSupersededBanner({
   template: CompensationTemplate;
   canUpdate: boolean;
   onPass: (
-    operators: { employeeId: string; fullName: string | null }[],
+    operators: readonly ChangeTariffOperator[],
     destinationId: string,
   ) => void;
 }) {
   const isSuperseded = getTemplateDisplayStatus(template) === "superseded";
   const versionsQuery = useTemplateVersions(template.id, isSuperseded);
   const active = pickActiveTemplateVersion(versionsQuery.data);
-  const { operators } = useTariffCurrentOperators(template.id, isSuperseded && canUpdate);
+  const { operators } = useTariffCurrentOperators(template, isSuperseded && canUpdate);
   if (!isSuperseded || !active || active.id === template.id) return null;
   const count = template.activeAssignmentsCount;
   if (count <= 0) return null;
@@ -309,9 +313,9 @@ function TariffOperatorsSection({
 }: {
   template: CompensationTemplate;
   canUpdate: boolean;
-  onChangeMany: (operators: { employeeId: string; fullName: string | null }[]) => void;
+  onChangeMany: (operators: readonly ChangeTariffOperator[]) => void;
 }) {
-  const { operators } = useTariffCurrentOperators(template.id, canUpdate);
+  const { operators } = useTariffCurrentOperators(template, canUpdate);
   return (
     <section
       className="rounded-lg border border-border bg-card p-5"
@@ -537,30 +541,28 @@ function TariffActivitySection({ templateId }: { templateId: string }) {
 
 /** Operadores actuales o programados de esta tarifa, una vez cada uno. */
 function useTariffCurrentOperators(
-  templateId: string,
+  template: CompensationTemplate,
   enabled = true,
 ): {
-  operators: { employeeId: string; fullName: string | null }[];
+  operators: readonly ChangeTariffOperator[];
   isLoading: boolean;
 } {
   const today = getTodayString();
   const assignmentsQuery = useTemplateAssignments({
-    templateId,
+    templateId: template.id,
     pageSize: TEMPLATE_OPERATORS_PAGE_SIZE,
   });
-  const operators = useMemo(() => {
-    if (!enabled) return [];
-    const seen = new Set<string>();
-    const list: { employeeId: string; fullName: string | null }[] = [];
-    for (const row of assignmentsQuery.data?.data ?? []) {
-      const status = getAssignmentDisplayStatus(row, today);
-      if (status !== "current" && status !== "scheduled") continue;
-      if (seen.has(row.employeeId)) continue;
-      seen.add(row.employeeId);
-      list.push({ employeeId: row.employeeId, fullName: row.employeeFullName ?? null });
-    }
-    return list;
-  }, [assignmentsQuery.data, enabled, today]);
+  const operators = useMemo(
+    () =>
+      enabled
+        ? changeTariffOperatorsFromAssignments(
+            assignmentsQuery.data?.data ?? [],
+            toChangeTariffCurrentTemplate(template),
+            today,
+          )
+        : [],
+    [assignmentsQuery.data, enabled, template, today],
+  );
   return { operators, isLoading: assignmentsQuery.isLoading };
 }
 

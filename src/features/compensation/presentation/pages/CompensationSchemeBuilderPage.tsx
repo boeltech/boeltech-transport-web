@@ -58,6 +58,11 @@ import { diffTemplateVersions, EMPTY_TEMPLATE_DIFF } from "../utils/diffTemplate
 import { formatWholeOrCents } from "../utils/describeTemplateChanges";
 import { resolveCorridors } from "../utils/tariffCorridors";
 import { buildComparisonTrips, buildWeekComparison, weekDelta } from "../utils/weekComparison";
+import {
+  changeTariffOperatorsFromAssignments,
+  toChangeTariffCurrentTemplate,
+  type ChangeTariffOperator,
+} from "../utils/changeTariffOperators";
 import { getAssignmentDisplayStatus } from "../utils/getAssignmentDisplayStatus";
 import { BuilderPaysHowInspector } from "../components/BuilderPaysHowInspector";
 import { BuilderIdentitySection } from "../components/BuilderIdentitySection";
@@ -89,7 +94,7 @@ export function CompensationSchemeBuilderPage() {
   const [activateOpen, setActivateOpen] = useState(false);
   const [tryOperatorOpen, setTryOperatorOpen] = useState(false);
   const [passSheet, setPassSheet] = useState<{
-    operators: { employeeId: string; fullName: string | null }[];
+    operators: readonly ChangeTariffOperator[];
     destinationId: string;
     excludeId: string;
   } | null>(null);
@@ -182,19 +187,14 @@ export function CompensationSchemeBuilderPage() {
     enabled: Boolean(previousTemplateId) && canUpdate,
   });
   const previousOperators = useMemo(() => {
-    if (!previousTemplateId) return [] as { employeeId: string; fullName: string | null }[];
-    const today = getTodayString();
-    const seen = new Set<string>();
-    const list: { employeeId: string; fullName: string | null }[] = [];
-    for (const row of previousAssignmentsQuery.data?.data ?? []) {
-      const status = getAssignmentDisplayStatus(row, today);
-      if (status !== "current" && status !== "scheduled") continue;
-      if (seen.has(row.employeeId)) continue;
-      seen.add(row.employeeId);
-      list.push({ employeeId: row.employeeId, fullName: row.employeeFullName ?? null });
-    }
-    return list;
-  }, [previousAssignmentsQuery.data?.data, previousTemplateId]);
+    if (!activeVersion || !previousTemplateId) return [];
+    // La lista se usa al activar esta versión: para entonces la anterior ya quedó reemplazada.
+    return changeTariffOperatorsFromAssignments(
+      previousAssignmentsQuery.data?.data ?? [],
+      { ...toChangeTariffCurrentTemplate(activeVersion), payability: "superseded" },
+      getTodayString(),
+    );
+  }, [activeVersion, previousAssignmentsQuery.data, previousTemplateId]);
 
   const tryOperatorsSourceId = activeVersion?.id ?? id ?? "";
   const { data: tryAssignmentsData } = useTemplateAssignments({

@@ -10,6 +10,9 @@ export const COMPENSATION_HUB_PATH = "/finance/compensation";
 /** Tarifas (List) — canónico TEC C.2 (mismo base que settlements OPERATOR_PAYMENTS_BASE_PATH). */
 export const COMPENSATION_TEMPLATES_PATH = "/finance/operator-payments/tariffs";
 
+/** Tarifas con el filtro «Todas»: incluye desactivadas y las que nadie usa. */
+export const COMPENSATION_TEMPLATES_ALL_HREF = `${COMPENSATION_TEMPLATES_PATH}?status=all`;
+
 /** Query canónica de la pestaña «Rutas con tarifa fija» (TEC C.2). */
 export const COMPENSATION_CORRIDORS_TAB_QUERY = "tab";
 export const COMPENSATION_CORRIDORS_TAB_VALUE = "routes";

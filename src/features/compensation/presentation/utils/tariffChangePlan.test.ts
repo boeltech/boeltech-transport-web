@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  currentTariffSegment,
+  lastEndedTariffSegment,
   hasPriorTariffSegment,
   isFirstTariffAssignment,
   isMidPeriod,
@@ -235,5 +237,40 @@ describe("operatorsLeftWithoutTariff (F8, D14)", () => {
       { employeeId: "b", fullName: "Op b" },
       { employeeId: "c", fullName: "Op c" },
     ]);
+  });
+});
+
+describe("currentTariffSegment / lastEndedTariffSegment", () => {
+  const seg = (id: string, effectiveFrom: string, effectiveTo: string | null, change: "closed" | "unchanged" | "new") => ({
+    id,
+    effectiveFrom,
+    effectiveTo,
+    change,
+  });
+  const today = "2026-12-26";
+
+  it("con historial toma la que se cierra, no la más antigua", () => {
+    const timeline = [
+      seg("vieja", "2026-09-01", "2026-09-28", "unchanged"),
+      seg("actual", "2026-09-29", "2026-12-25", "closed"),
+      seg("nueva", today, null, "new"),
+    ];
+    expect(currentTariffSegment(timeline, today)?.id).toBe("actual");
+    expect(lastEndedTariffSegment(timeline, today)?.id).toBe("vieja");
+  });
+
+  it("sin vigente: no inventa una actual y recuerda la última que terminó", () => {
+    const timeline = [
+      seg("a", "2026-09-01", "2026-09-28", "unchanged"),
+      seg("b", "2026-09-29", "2026-11-30", "unchanged"),
+      seg("futura", "2027-01-04", null, "unchanged"),
+    ];
+    expect(currentTariffSegment(timeline, today)).toBeNull();
+    expect(lastEndedTariffSegment(timeline, today)?.id).toBe("b");
+  });
+
+  it("sin timeline devuelve null", () => {
+    expect(currentTariffSegment(undefined, today)).toBeNull();
+    expect(lastEndedTariffSegment([], today)).toBeNull();
   });
 });

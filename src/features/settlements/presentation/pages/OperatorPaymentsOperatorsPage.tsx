@@ -13,6 +13,7 @@ import {
 } from "@shared/ui/sheet";
 import { usePermissions } from "@shared/permissions";
 import { useListingFilters, useToast } from "@shared/hooks";
+import { getTodayString } from "@shared/utils/dateUtils";
 import {
   ChangeTariffSheet,
   ScheduledChangeSheet,
@@ -50,6 +51,7 @@ function asPayRhythm(raw: string | null | undefined): AssignmentPayRhythm | null
  */
 export function OperatorPaymentsOperatorsPage() {
   const { toast } = useToast();
+  const today = getTodayString();
   const { hasPermission } = usePermissions();
   const canAssign = hasPermission("settlements", "update");
   const [searchParams, setSearchParams] = useSearchParams();
@@ -375,10 +377,12 @@ export function OperatorPaymentsOperatorsPage() {
         fullName: row?.fullName ?? null,
         hasSalary:
           row?.salary.amount != null && Number(row.salary.amount) > 0,
-        currentTemplateId: row?.template?.id ?? null,
+        // Con cambio programado y sin vigente, el API manda la tarifa futura: aún no la tiene.
+        currentTemplate:
+          row?.template && row.template.effectiveFrom <= today ? row.template : null,
       };
     });
-  }, [changeEmployeeIds, filteredOperators, operators]);
+  }, [changeEmployeeIds, filteredOperators, operators, today]);
 
   const [isTabletViewport, setIsTabletViewport] = useState(false);
   useEffect(() => {

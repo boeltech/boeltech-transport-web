@@ -14,6 +14,11 @@ import {
   TEMPLATE_OPERATORS_PAGE_SIZE,
   useFocusedTemplateAssignment,
 } from "../hooks/useFocusedTemplateAssignment";
+import {
+  changeTariffOperatorsFromAssignments,
+  toChangeTariffCurrentTemplate,
+  type ChangeTariffOperator,
+} from "../utils/changeTariffOperators";
 import { getAssignmentDisplayStatus } from "../utils/getAssignmentDisplayStatus";
 import { ChangeTariffSheet } from "./tariff-change/ChangeTariffSheet";
 import { TemplateAssignmentsTable } from "./TemplateAssignmentsTable";
@@ -84,10 +89,7 @@ export function TemplateOperatorsPanel({
   className,
 }: TemplateOperatorsPanelProps) {
   const [internalChangeOpen, setInternalChangeOpen] = useState(false);
-  const [singleChange, setSingleChange] = useState<{
-    employeeId: string;
-    fullName: string | null;
-  } | null>(null);
+  const [singleChange, setSingleChange] = useState<ChangeTariffOperator | null>(null);
   const [segment, setSegment] = useState<OperatorsSegment>("current");
   const changeOpen = batchOpenProp ?? internalChangeOpen;
   const setChangeOpen = onBatchOpenChange ?? setInternalChangeOpen;
@@ -129,27 +131,25 @@ export function TemplateOperatorsPanel({
     });
   }, [assignments, segment, today, variant]);
 
-  const changeOperators = useMemo(() => {
+  const changeOperators = useMemo((): ChangeTariffOperator[] => {
+    const inTemplate = changeTariffOperatorsFromAssignments(
+      assignments,
+      toChangeTariffCurrentTemplate(template),
+      today,
+    );
     if (batchInitialEmployeeIds && batchInitialEmployeeIds.length > 0) {
       return batchInitialEmployeeIds.map((employeeId) => {
         const row = assignments.find((a) => a.employeeId === employeeId);
         return {
           employeeId,
           fullName: row?.employeeFullName ?? null,
+          currentTemplate:
+            inTemplate.find((o) => o.employeeId === employeeId)?.currentTemplate ?? null,
         };
       });
     }
-    const seen = new Set<string>();
-    const list: { employeeId: string; fullName: string | null }[] = [];
-    for (const row of assignments) {
-      const status = getAssignmentDisplayStatus(row, today);
-      if (status !== "current" && status !== "scheduled") continue;
-      if (seen.has(row.employeeId)) continue;
-      seen.add(row.employeeId);
-      list.push({ employeeId: row.employeeId, fullName: row.employeeFullName ?? null });
-    }
-    return list;
-  }, [assignments, batchInitialEmployeeIds, today]);
+    return inTemplate;
+  }, [assignments, batchInitialEmployeeIds, template, today]);
 
   const handleActionComplete = useCallback(() => {
     void refetchAssignments();
@@ -270,6 +270,10 @@ export function TemplateOperatorsPanel({
                 setSingleChange({
                   employeeId: assignment.employeeId,
                   fullName: assignment.employeeFullName ?? null,
+                  currentTemplate:
+                    getAssignmentDisplayStatus(assignment, today) === "current"
+                      ? toChangeTariffCurrentTemplate(template)
+                      : null,
                 });
               }
             : undefined

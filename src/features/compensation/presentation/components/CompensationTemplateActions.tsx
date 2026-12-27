@@ -49,7 +49,10 @@ import { getCompensationLifecycleErrorMessage } from "../utils/compensationLifec
 import { getTemplateUsageStatus } from "../utils/getTemplateCompleteness";
 import { getTemplateDisplayStatus } from "../utils/getTemplateDisplayStatus";
 import { templateDeleteBlockedText } from "../utils/templateDeleteBlocked";
-import { getAssignmentDisplayStatus } from "../utils/getAssignmentDisplayStatus";
+import {
+  changeTariffOperatorsFromAssignments,
+  type ChangeTariffOperator,
+} from "../utils/changeTariffOperators";
 import { ActivateTariffDialog } from "./tariff-change/ActivateTariffDialog";
 import { DeactivateTariffDialog } from "./tariff-change/DeactivateTariffDialog";
 import { getTodayString } from "@shared/utils/dateUtils";
@@ -81,7 +84,7 @@ interface CompensationTemplateActionsProps {
    * con los operadores de la versión que queda reemplazada.
    */
   onMigrateOperatorsAfterActivate?: (
-    operators: { employeeId: string; fullName: string | null }[],
+    operators: readonly ChangeTariffOperator[],
     targetTemplateId: string,
     excludeTemplateId: string,
   ) => void;
@@ -170,20 +173,23 @@ export function CompensationTemplateActions({
     templateId: previousTemplateId ?? "",
     pageSize: TEMPLATE_OPERATORS_PAGE_SIZE,
   });
-  const previousOperators = (() => {
-    if (!previousTemplateId) return [] as { employeeId: string; fullName: string | null }[];
-    const today = getTodayString();
-    const seen = new Set<string>();
-    const list: { employeeId: string; fullName: string | null }[] = [];
-    for (const row of previousAssignmentsQuery.data?.data ?? []) {
-      const status = getAssignmentDisplayStatus(row, today);
-      if (status !== "current" && status !== "scheduled") continue;
-      if (seen.has(row.employeeId)) continue;
-      seen.add(row.employeeId);
-      list.push({ employeeId: row.employeeId, fullName: row.employeeFullName ?? null });
-    }
-    return list;
-  })();
+  const previousAssignments = previousAssignmentsQuery.data?.data ?? [];
+  const previousName = previousAssignments.find((row) => row.templateName)?.templateName;
+  // La lista se usa al activar esta versión: para entonces la anterior ya quedó reemplazada.
+  const previousOperators = previousTemplateId
+    ? changeTariffOperatorsFromAssignments(
+        previousAssignments,
+        activeVersion && previousName
+          ? {
+              id: previousTemplateId,
+              name: previousName,
+              version: activeVersion.version,
+              payability: "superseded",
+            }
+          : null,
+        getTodayString(),
+      )
+    : [];
 
   const openOperatorsFromMenu = () => {
     if (!onOpenOperators) return;

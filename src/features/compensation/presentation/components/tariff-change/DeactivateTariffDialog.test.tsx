@@ -17,8 +17,14 @@ vi.mock("../../../application/hooks", () => ({
 }));
 
 vi.mock("./ChangeTariffSheet", () => ({
-  ChangeTariffSheet: ({ operators }: { operators: { employeeId: string }[] }) => (
-    <div data-testid="change-tariff-sheet-mock">{operators.map((o) => o.employeeId).join(",")}</div>
+  ChangeTariffSheet: ({
+    operators,
+  }: {
+    operators: { employeeId: string; currentTemplate?: { id: string } | null }[];
+  }) => (
+    <div data-testid="change-tariff-sheet-mock">
+      {operators.map((o) => `${o.employeeId}:${o.currentTemplate?.id ?? "-"}`).join(",")}
+    </div>
   ),
 }));
 
@@ -56,7 +62,9 @@ describe("DeactivateTariffDialog (TEC-B F5 · Tar-Desactivar)", () => {
     expect(within(screen.getByTestId("deactivate-impact-list")).getAllByRole("listitem")).toHaveLength(3);
 
     await user.click(within(dialog).getByRole("button", { name: /Elegir tarifa nueva/i }));
-    expect(screen.getByTestId("change-tariff-sheet-mock")).toHaveTextContent("e1,e2,e3");
+    expect(screen.getByTestId("change-tariff-sheet-mock")).toHaveTextContent(
+      "e1:tpl-1,e2:tpl-1,e3:-",
+    );
     expect(onConfirm).not.toHaveBeenCalled();
   });
 

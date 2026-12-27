@@ -1,5 +1,10 @@
 import { alignToSalaryPeriod, type SalaryPeriodKind } from "@features/settlements/application";
-import type { AssignmentPayRhythm, TemplateDeactivationImpact } from "../../domain/entities";
+import type {
+  AssignmentPayRhythm,
+  AssignmentTimelineSegment,
+  BatchAssignmentConflict,
+  TemplateDeactivationImpact,
+} from "../../domain/entities";
 import { shiftTariffDay } from "./tariffDates";
 
 /**
@@ -26,6 +31,65 @@ export function hasPriorTariffSegment(
   timeline: readonly { change: string }[] | null | undefined,
 ): boolean {
   return (timeline ?? []).some((s) => s.change === "closed" || s.change === "unchanged");
+}
+
+type TimelineSegment = Pick<AssignmentTimelineSegment, "change" | "effectiveFrom" | "effectiveTo">;
+
+/**
+ * Tramo vigente hoy en la sonda (el lote simulado empieza hoy). El timeline trae todo el
+ * historial del más antiguo al más nuevo: no basta con tomar el primero. El que se cierra
+ * llega ya con fin = ayer, así que se reconoce por `closed`, no por su fecha de fin.
+ */
+export function currentTariffSegment<T extends TimelineSegment>(
+  timeline: readonly T[] | null | undefined,
+  today: string,
+): T | null {
+  const started = (timeline ?? []).filter((s) => s.change !== "new" && s.effectiveFrom <= today);
+  return (
+    started.find((s) => s.change === "closed") ??
+    started.find((s) => s.effectiveTo === null || s.effectiveTo >= today) ??
+    null
+  );
+}
+
+/**
+ * Tramo vigente cuando el API omite al operador (`timeline` vacío): días ya pagados o una
+ * asignación que empieza hoy. Un cambio programado también choca, pero aún no es su tarifa.
+ */
+export function currentTariffFromConflict(
+  conflict: BatchAssignmentConflict | null | undefined,
+  today: string,
+): Pick<
+  AssignmentTimelineSegment,
+  "templateId" | "templateName" | "templateVersion" | "effectiveFrom"
+> | null {
+  if (
+    !conflict?.existingTemplateId ||
+    !conflict.existingTemplateName ||
+    conflict.existingTemplateVersion == null ||
+    !conflict.existingEffectiveFrom
+  ) {
+    return null;
+  }
+  if (conflict.existingEffectiveFrom > today) return null;
+  if (conflict.existingEffectiveTo && conflict.existingEffectiveTo < today) return null;
+  return {
+    templateId: conflict.existingTemplateId,
+    templateName: conflict.existingTemplateName,
+    templateVersion: conflict.existingTemplateVersion,
+    effectiveFrom: conflict.existingEffectiveFrom,
+  };
+}
+
+/** Última tarifa que terminó antes de hoy (Reasignar: «tuvo … hasta …»). */
+export function lastEndedTariffSegment<T extends TimelineSegment>(
+  timeline: readonly T[] | null | undefined,
+  today: string,
+): T | null {
+  return (timeline ?? []).reduce<T | null>((latest, s) => {
+    if (s.change !== "unchanged" || s.effectiveTo === null || s.effectiveTo >= today) return latest;
+    return latest?.effectiveTo && latest.effectiveTo >= s.effectiveTo ? latest : s;
+  }, null);
 }
 
 /**

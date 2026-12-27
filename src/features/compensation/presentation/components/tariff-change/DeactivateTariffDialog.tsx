@@ -16,6 +16,7 @@ import { getTodayString } from "@shared/utils/dateUtils";
 import { useTemplateDeactivationImpact } from "../../../application/hooks";
 import type { CompensationTemplate } from "../../../domain/entities";
 import { tariffCopy } from "../../copy/tariffCopy";
+import { toChangeTariffCurrentTemplate } from "../../utils/changeTariffOperators";
 import { formatTariffDay } from "../../utils/tariffDates";
 import { operatorsLeftWithoutTariff } from "../../utils/tariffChangePlan";
 import { ChangeTariffSheet } from "./ChangeTariffSheet";
@@ -44,6 +45,7 @@ export function DeactivateTariffDialog({
   const impactQuery = useTemplateDeactivationImpact(template.id, today, { enabled: open });
   const impact = impactQuery.data;
   const affected = impact ? operatorsLeftWithoutTariff(impact) : [];
+  const currentIds = new Set(impact?.active.map((row) => row.employeeId));
   const [changeOpen, setChangeOpen] = useState(false);
   const [path, setPath] = useState<DeactivatePath>("change_first");
 
@@ -172,7 +174,12 @@ export function DeactivateTariffDialog({
             setChangeOpen(next);
             if (!next) void impactQuery.refetch();
           }}
-          operators={affected}
+          operators={affected.map((operator) => ({
+            ...operator,
+            currentTemplate: currentIds.has(operator.employeeId)
+              ? toChangeTariffCurrentTemplate(template)
+              : null,
+          }))}
           excludeTemplateId={template.id}
         />
       ) : null}
