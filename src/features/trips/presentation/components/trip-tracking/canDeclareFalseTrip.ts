@@ -24,6 +24,13 @@ export type CanDeclareFalseTripUxInput = {
  * No reimplementa reglas; solo mapea Result → boolean para ocultar el CTA.
  */
 export function canDeclareFalseTrip(input: CanDeclareFalseTripUxInput): boolean {
+  return resolveFalseTripBlockCode(input) === null;
+}
+
+/** Misma regla, con el código del primer motivo que la impide (`null` = se puede). */
+export function resolveFalseTripBlockCode(
+  input: CanDeclareFalseTripUxInput,
+): string | null {
   const result = domainCanDeclareFalseTrip({
     trip: { status: input.tripStatus },
     stops: input.stops,
@@ -32,5 +39,6 @@ export function canDeclareFalseTrip(input: CanDeclareFalseTripUxInput): boolean 
     cfdiEmissionIntent: input.cfdiEmissionIntent,
     operationalOutcome: input.operationalOutcome,
   });
-  return result.ok;
+  if (result.ok) return null;
+  return result.error[0]?.code ?? "FALSE_TRIP_NOT_ALLOWED";
 }

@@ -68,8 +68,13 @@ import {
   calculateTripDuration,
   formatDuration,
 } from "@features/trips";
-import { useTripChangePolicyPolling } from "@features/trips/application";
+import {
+  useTripChangePolicyPolling,
+  useTripLinkedInvoices,
+} from "@features/trips/application";
 import { useInvoice } from "@features/invoicing/application";
+import { useHelpArticles } from "@features/help-center/application";
+import { useHelpPanelOptional } from "@features/help-center/presentation";
 import { canRegularizeSinCfdiTrip } from "@boeltech/cfdi-domain";
 
 // ── Domain Types ───────────────────────────────────────────────────────────
@@ -124,6 +129,15 @@ import {
   useTripListRouteLabel,
 } from "../hooks/useTripListRouteLabel";
 import { canDeclareFalseTrip } from "../components/trip-tracking/canDeclareFalseTrip";
+import { getTripStatusLabel } from "../config/tripStatusConfig";
+import { TripQuickActionsSheet } from "../components/trip-quick-actions/TripQuickActionsSheet";
+import { tripQuickActionsCopy } from "../copy/tripQuickActionsCopy";
+import {
+  buildTripQuickActionsPanel,
+  needsTripQuickActionsLinkedInvoices,
+  type TripQuickActionsPanel,
+} from "../helpers/buildTripQuickActionsPanel";
+import type { TripQuickActionTarget } from "../helpers/resolveTripQuickActions";
 import {
   resolveTrackingPrimaryAction,
   resolveTrackingPrimaryCtaLabel,
@@ -265,9 +279,17 @@ export function TripDetailPage() {
     canAdminManagerFiscal:
       role === ROLES.ADMIN || role === ROLES.MANAGER,
   });
+  const canExecuteFiscalEdit = hasPermission("trips_fiscal_edit", "execute");
   const isDispatcher = role === ROLES.DISPATCHER;
   const isManager = role === ROLES.MANAGER;
   const canFetchExpenses = !isLeanTripPortal && canReadExpenses;
+  /** Panel «¿Qué quieres hacer?»: sus consultas solo corren con el panel abierto. */
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
+  const { openHelpPanel } = useHelpPanelOptional();
+  const { data: helpArticles } = useHelpArticles(
+    {},
+    { enabled: quickActionsOpen },
+  );
 
   // ══════════════════════════════════════════════════════════════════════════
   // QUERIES
@@ -282,6 +304,12 @@ export function TripDetailPage() {
   } = useTrip(tripId);
 
   useTripChangePolicyPolling(trip);
+
+  const quickActionInvoicesQuery = useTripLinkedInvoices(tripId, {
+    enabled:
+      quickActionsOpen &&
+      needsTripQuickActionsLinkedInvoices(trip?.status, canExecuteFiscalEdit),
+  });
 
   const needsFiscalAttentionSplitLegs =
     !isLeanTripPortal &&
@@ -303,10 +331,13 @@ export function TripDetailPage() {
     {
       enabled: Boolean(
         !isLeanTripPortal &&
-          trip?.requiresFiscalAttention &&
+          (trip?.requiresFiscalAttention ||
+            (quickActionsOpen &&
+              canReadInvoices &&
+              trip?.invoicing.invoiceStatus !== "draft")) &&
           principalInvoiceIdForPartial &&
-          trip.operationalOutcome !== "false_trip" &&
-          trip.status !== "cancelled",
+          trip?.operationalOutcome !== "false_trip" &&
+          trip?.status !== "cancelled",
       ),
     },
   );
@@ -362,11 +393,15 @@ export function TripDetailPage() {
   const {
     data: cargos = [],
     isLoading: isLoadingCargos,
+    isSuccess: isSuccessCargos,
     isError: isErrorCargos,
+    isFetching: isFetchingCargos,
+    isPaused: isPausedCargos,
     refetch: refetchCargos,
   } = useTripCargos(tripId, {
     enabled:
       fetchCargos ||
+      quickActionsOpen ||
       trip?.status === TripStatus.DRAFT ||
       trip?.status === TripStatus.SCHEDULED,
   });
@@ -528,6 +563,7 @@ export function TripDetailPage() {
     setPhaseOperateOpen(false);
     setChromeNoteSheetOpen(false);
     setPlanReturnSheetOpen(false);
+    setQuickActionsOpen(false);
     setRouteEditing(false);
     setCargoEditing(false);
   }
@@ -563,9 +599,10 @@ export function TripDetailPage() {
       Boolean(canCreateInvoices && trip?.invoicing.canGenerateInvoice) ||
       (trip?.invoicing.splitLegsTotal ?? 0) > 0);
 
-  const { data: revenueSplitForInvoiceScopes } = useTripRevenueSplit(tripId, {
+  const revenueSplitQuery = useTripRevenueSplit(tripId, {
     enabled: Boolean(tripId) && needsInvoiceScopeSplit,
   });
+  const revenueSplitForInvoiceScopes = revenueSplitQuery.data;
 
   /** D-HF2/D-HF3: Repartir flete en «Más» (no hermano de Facturar). */
   const revenueSplitMenuConfig = useMemo(() => {
@@ -1523,6 +1560,105 @@ export function TripDetailPage() {
     );
   };
 
+  const quickActionsPanel: TripQuickActionsPanel =
+    quickActionsOpen && !isLeanTripPortal
+      ? buildTripQuickActionsPanel({
+          trip,
+          cargos: {
+            data: cargos,
+            isSuccess: isSuccessCargos,
+            isError: isErrorCargos,
+            isFetching: isFetchingCargos,
+            isPaused: isPausedCargos,
+          },
+          linkedInvoices: quickActionInvoicesQuery,
+          revenueSplit: revenueSplitQuery,
+          routeReady:
+            tripReadiness?.items.some(
+              (item) => item.id === "route" && item.done,
+            ) ?? false,
+          canCreateFreightInvoice: canInvoiceNextStep,
+          invoice: principalInvoiceForPartial
+            ? {
+                canSubstitute: invoiceAllowsSubstitute,
+                totalPaid: principalInvoiceForPartial.totalPaid ?? 0,
+                hasOpenReplacement: freightHasPartialSubstitution,
+              }
+            : null,
+          permissions: {
+            updateTrip: canUpdateTrip,
+            operateTrip: canUpdateTrip || canExecuteTrip,
+            createInvoice: canCreateInvoices,
+            updateInvoice: hasPermission("invoices", "update"),
+            substituteInvoice: canSubstituteFiscal,
+            readCosts: canFetchExpenses,
+            executeFiscalEdit: canExecuteFiscalEdit,
+          },
+          access: {
+            canEditStructural,
+            canReplanPendingStops,
+            canAppendCargo,
+            canEditBaseRate,
+            canReassignFleet,
+            canCreateExpenses,
+            expenseWindowOpen,
+            expenseWindowClosesAt,
+          },
+        })
+      : { state: "ready", actions: [] };
+
+  /** En ruta pide las cargas otra vez: otra persona pudo entregarlas o devolverlas. */
+  const handleQuickActionsOpen = () => {
+    setQuickActionsOpen(true);
+    if (resolvedDisplayStatus === TripStatus.IN_PROGRESS) void refetchCargos();
+  };
+
+  const handleQuickActionsRetry = () => {
+    if (isErrorCargos || isPausedCargos) void refetchCargos();
+    if (quickActionInvoicesQuery.isError) void quickActionInvoicesQuery.refetch();
+    if (revenueSplitQuery.isError) void revenueSplitQuery.refetch();
+  };
+
+  /** Cierra el panel y abre la hoja o pestaña que ya existe para esa acción. */
+  const handleQuickAction = (target: TripQuickActionTarget) => {
+    setQuickActionsOpen(false);
+    switch (target.kind) {
+      case "tab":
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.set("tab", target.tab);
+            return next;
+          },
+          { replace: true },
+        );
+        return;
+      case "assign_fleet":
+        handleNextStepAssignFleet();
+        return;
+      case "declare_false_trip":
+        handleNextStepDeclareFalseTrip();
+        return;
+      case "operate":
+        handleNextStepOpenOperate();
+        return;
+      case "revenue_split":
+        setRevenueSplitSheetOpen(true);
+        return;
+      case "create_invoice":
+        handleNextStepInvoice();
+        return;
+      case "open_invoice":
+        handleNextStepOpenDraft(target.invoiceId);
+        return;
+      default: {
+        /** Un destino nuevo sin su `case` no compila. */
+        const unhandled: never = target;
+        return unhandled;
+      }
+    }
+  };
+
   const trackingPrimaryAction = nextStepPlan
     ? resolveTrackingPrimaryAction(
         resolvedDisplayStatus,
@@ -1873,6 +2009,16 @@ export function TripDetailPage() {
               ) : null
             ) : isDriverPortal ? null : (
               <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-haspopup="dialog"
+                  data-testid="trip-header-quick-actions"
+                  onClick={handleQuickActionsOpen}
+                >
+                  {tripQuickActionsCopy.title}
+                </Button>
                 {/* D5: Confirmar / Despachar viven en Qué sigue — no en header. */}
                 {/* UX-C0 / PRD D1: cancelled + Sin factura → sin CTA Registrar cobro. */}
                 {canShowSinCfdiRegisterCashCta({
@@ -2187,6 +2333,29 @@ export function TripDetailPage() {
         ],
       }}
       />
+      {!isLeanTripPortal ? (
+        <TripQuickActionsSheet
+          open={quickActionsOpen}
+          onOpenChange={setQuickActionsOpen}
+          context={`${getTripStatusLabel(resolvedDisplayStatus)} · ${trip.tripCode}`}
+          state={quickActionsPanel.state}
+          onRetry={handleQuickActionsRetry}
+          actions={quickActionsPanel.actions}
+          isSettled={
+            resolvedDisplayStatus === TripStatus.COMPLETED ||
+            resolvedDisplayStatus === TripStatus.CANCELLED ||
+            trip.invoicing.invoiceStatus === "stamped"
+          }
+          onSelect={handleQuickAction}
+          publishedGuideIds={
+            new Set(helpArticles?.map((article) => article.id))
+          }
+          onOpenGuide={(articleId) => {
+            setQuickActionsOpen(false);
+            openHelpPanel({ articleId, expand: true });
+          }}
+        />
+      ) : null}
       {!isLeanTripPortal && trip ? (
         <TripRevenueSplitSheet
           trip={trip}

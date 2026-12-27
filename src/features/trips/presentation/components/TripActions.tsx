@@ -632,7 +632,7 @@ export function TripActions(props: TripActionsProps) {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
               className="gap-1 shrink-0"
               disabled={isLoading}
