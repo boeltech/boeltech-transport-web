@@ -1386,7 +1386,7 @@ export const platformCopy = {
       dueDays: "Días para pagar",
       preview: "Monto del mes",
       previewLoading: "Calculando…",
-      previewEmpty: "Sin datos de ese mes todavía.",
+      previewFailed: "El monto de este mes no está disponible.",
       previewHint: "Indica un mes cerrado para ver el monto.",
       subtotal: "Subtotal",
       iva: "Impuestos",
@@ -1406,6 +1406,10 @@ export const platformCopy = {
         checking: "Revisando si este cobro se puede ajustar…",
         checkFailed:
           "No pudimos revisar los cobros de esta cuenta. Reintenta antes de emitir.",
+        activeInvoice:
+          "La lista muestra un cobro activo de este mes. Reintenta para actualizarla. Si sigue activo, revísalo en Cobranza: no se puede emitir otro.",
+        cutFailed:
+          "No puedes continuar sin el monto del mes. Reintenta; si sigue igual, repórtalo.",
         retry: "Reintentar",
         unavailable:
           "El ajuste no está disponible para este mes. El cobro saldría completo.",

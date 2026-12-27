@@ -127,10 +127,6 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
 
   it.each([
     ["sin anulado", () => (mocks.invoices["t-1"] = [])],
-    [
-      "con uno activo",
-      () => mocks.invoices["t-1"]!.push({ ...voided("2026-10"), status: "open" }),
-    ],
     ["corte estimado", () => (mocks.preview["t-1:2026-10"] = cut({ qFact: null }))],
     ["api anterior", () => (mocks.preview["t-1:2026-10"] = cut({ qFact: undefined }))],
   ])("%s: sin campos y el envío de siempre", async (_name, arrange) => {
@@ -140,6 +136,21 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
     await submit();
     await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
     expect(mocks.mutateAsync.mock.calls[0]![0]).toStrictEqual(PLAIN);
+  });
+
+  it("con uno activo: sin campos y no emite", async () => {
+    mocks.invoices["t-1"]!.push({ ...voided("2026-10"), status: "open" });
+    show();
+    expect(fields()).toBeNull();
+    expect(
+      screen.getByText(
+        "La lista muestra un cobro activo de este mes. Reintenta para actualizarla. Si sigue activo, revísalo en Cobranza: no se puede emitir otro.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Emitir cobro" })).toBeDisabled();
+    fireEvent.submit(screen.getByRole("button", { name: "Emitir cobro" }).closest("form")!);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mocks.mutateAsync).not.toHaveBeenCalled();
   });
 
   it("campos visibles y vacíos: mismo total y mismo envío", async () => {

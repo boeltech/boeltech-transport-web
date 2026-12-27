@@ -97,26 +97,39 @@ export function OpsIssueSaasInvoiceSheet({
     isValidBillingPeriodKey(periodKey) &&
     isClosedBillingPeriodKey(periodKey);
 
+  const needsPreview = open && periodIsClosed && Boolean(tenantId);
   const {
     data: preview,
     isFetching: previewLoading,
+    isError: previewIsError,
+    isPaused: previewIsPaused,
     refetch: refetchPreview,
   } =
-    useTenantReconciliationPreview(tenantId, periodKey, open && periodIsClosed && Boolean(tenantId));
+    useTenantReconciliationPreview(tenantId, periodKey, needsPreview);
+  // En pausa (sin conexión) no cuenta como cargando ni como error.
+  const previewFailed =
+    needsPreview && !previewLoading && (previewIsError || previewIsPaused || !preview);
 
-  const needsInvoices = open && periodIsClosed && status === "open" && Boolean(tenantId);
+  const needsInvoices = needsPreview && status === "open";
   const invoicesQuery = usePlatformTenantSaasInvoices(needsInvoices ? tenantId : "");
   const tenantInvoices = invoicesQuery.data;
   const hasVoided = canAdjustReissue(tenantInvoices ?? [], periodKey);
   // Recién anulado: una lista que aún no lo refleja es de antes de anular.
   const justVoided = afterVoid && periodKey === resolvedDefault;
   const ofPeriod = (tenantInvoices ?? []).filter((i) => i.periodKey === periodKey);
-  const listIsOld =
-    justVoided && (ofPeriod.length === 0 || ofPeriod.some((i) => i.status !== "void"));
   const invoicesChecking =
-    needsInvoices && (invoicesQuery.isFetching || invoicesQuery.isPending);
+    needsInvoices &&
+    (invoicesQuery.isFetching || (invoicesQuery.isPending && !invoicesQuery.isPaused));
   const invoicesFailed =
-    needsInvoices && !invoicesChecking && (invoicesQuery.isError || listIsOld);
+    needsInvoices &&
+    !invoicesChecking &&
+    (invoicesQuery.isError || invoicesQuery.isPaused || (justVoided && ofPeriod.length === 0));
+  // El api rechaza otro cobro del mes; si ya se anuló, la lista es vieja.
+  const hasActiveInvoice =
+    needsInvoices &&
+    !invoicesChecking &&
+    !invoicesFailed &&
+    ofPeriod.some((i) => i.status !== "void");
   // Sin `q_fact` el api es anterior: ignoraría el ajuste y emitiría completo.
   const qFact = preview?.qFact ?? null;
   const canAdjust =
@@ -129,7 +142,9 @@ export function OpsIssueSaasInvoiceSheet({
     needsInvoices &&
     !invoicesChecking &&
     !invoicesFailed &&
+    !hasActiveInvoice &&
     !previewLoading &&
+    !previewFailed &&
     !canAdjust &&
     (hasVoided || justVoided);
   const billedMotrices = form.watch("billedMotrices") ?? "";
@@ -139,8 +154,26 @@ export function OpsIssueSaasInvoiceSheet({
       ? computeReissueAdjustment({ ...preview, qFact }, { billedMotrices, discountPercent })
       : null;
   // Sin saber si se puede ajustar, saldría el cobro completo por descuido.
+  const needsCut = afterVoid || (needsInvoices && hasVoided);
+  const cutFailed = needsCut && previewFailed;
   const issueBlocked =
-    invoicesChecking || invoicesFailed || ((hasVoided || adjustment != null) && previewLoading);
+    invoicesChecking ||
+    invoicesFailed ||
+    hasActiveInvoice ||
+    (needsCut && previewLoading) ||
+    cutFailed;
+  const retryNotice = invoicesFailed
+    ? copy.adjustment.checkFailed
+    : hasActiveInvoice
+      ? copy.adjustment.activeInvoice
+      : cutFailed
+        ? copy.adjustment.cutFailed
+        : null;
+  const retryQueries = () => {
+    // En borrador la lista está apagada y `refetch` la pediría sin cuenta.
+    if (needsInvoices) void invoicesQuery.refetch();
+    if (previewFailed) void refetchPreview();
+  };
   const shown = adjustment?.ok ? adjustment : preview;
 
   // Otro periodo, cuenta o estado: el ajuste escrito ya no corresponde.
@@ -384,6 +417,8 @@ export function OpsIssueSaasInvoiceSheet({
               <OpsAlert tone="warn" title={copy.periodKeyClosedOnly} />
             ) : previewLoading ? (
               <p className="ops-text-muted">{copy.previewLoading}</p>
+            ) : previewFailed ? (
+              <OpsAlert tone="warn" title={copy.previewFailed} />
             ) : adjustment?.ok === false ? (
               <OpsAlert tone="warn" title={adjustment.message} />
             ) : shown ? (
@@ -415,8 +450,6 @@ export function OpsIssueSaasInvoiceSheet({
                   </dd>
                 </div>
               </dl>
-            ) : periodIsClosed ? (
-              <OpsAlert tone="warn" title={copy.previewEmpty} />
             ) : (
               <p className="ops-text-muted ops-type-caption">{copy.previewHint}</p>
             )}
@@ -426,13 +459,13 @@ export function OpsIssueSaasInvoiceSheet({
             <p className="m-0 ops-type-caption ops-text-muted" role="status">
               {copy.adjustment.checking}
             </p>
-          ) : invoicesFailed ? (
-            <OpsAlert tone="warn" title={copy.adjustment.checkFailed}>
+          ) : retryNotice ? (
+            <OpsAlert tone="warn" title={retryNotice}>
               <OpsButton
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => void invoicesQuery.refetch()}
+                onClick={retryQueries}
               >
                 {copy.adjustment.retry}
               </OpsButton>
@@ -451,12 +484,7 @@ export function OpsIssueSaasInvoiceSheet({
             </OpsButton>
             <OpsButton
               type="submit"
-              disabled={
-                !periodIsClosed ||
-                !tenantId ||
-                (afterVoid && (previewLoading || !preview)) ||
-                issueBlocked
-              }
+              disabled={!periodIsClosed || !tenantId || issueBlocked}
               loading={issueMutation.isPending}
             >
               {issueMutation.isPending
