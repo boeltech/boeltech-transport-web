@@ -10,10 +10,16 @@ export const salesContactApi = {
   send: async (
     contact: SalesContact,
     captchaToken: string | null,
+    /** Hubo un intento sin confirmar: el correo sale como posible repetido. */
+    previousUnconfirmed: boolean,
   ): Promise<{ message: string }> => {
     const raw = await apiClient.post<ApiActionResponse>(
       "/public/sales-contact",
-      { ...contact, captchaToken },
+      {
+        ...contact,
+        captchaToken,
+        ...(previousUnconfirmed ? { previousUnconfirmed } : {}),
+      },
     );
     return mapActionResponse(raw);
   },

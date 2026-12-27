@@ -105,6 +105,7 @@ describe("SalesContactForm", () => {
         source: "landing",
       },
       null,
+      false,
     );
   });
 
@@ -120,6 +121,82 @@ describe("SalesContactForm", () => {
     expect(screen.getByLabelText("Empresa")).toHaveValue("Fletes Alcántara");
     await submit(copy.retry);
     expect(await screen.findByText(copy.success.title)).toBeInTheDocument();
+  });
+
+  it("marca el reintento de un envío sin confirmar, aunque en medio falle otra cosa", async () => {
+    send
+      .mockRejectedValueOnce(
+        new ApiError("x", 504, "SALES_CONTACT_UNCONFIRMED"),
+      )
+      .mockRejectedValueOnce(
+        new ApiError("x", 502, "SALES_CONTACT_SEND_FAILED"),
+      )
+      .mockResolvedValueOnce({ message: "ok" });
+    renderForm();
+    await fillForm();
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No pudimos confirmar si tus datos llegaron. Siguen aquí: intenta de nuevo.",
+    );
+    expect(screen.getByLabelText("Empresa")).toHaveValue("Fletes Alcántara");
+    await submit(copy.retry);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      copy.failure.generic,
+    );
+    await submit(copy.retry);
+    expect(await screen.findByText(copy.success.title)).toBeInTheDocument();
+    expect(send.mock.calls.map(([, , unconfirmed]) => unconfirmed)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+  });
+
+  it.each(["TIMEOUT", "NETWORK_ERROR"])(
+    "%s tampoco confirma si llegó",
+    async (code) => {
+      send.mockRejectedValueOnce(new ApiError("x", 0, code));
+      renderForm();
+      await fillForm();
+      await submit();
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        copy.failure.unconfirmed,
+      );
+    },
+  );
+
+  it.each([502, 503])(
+    "un %i del balanceador, sin código de la api, tampoco confirma si llegó",
+    async (status) => {
+      send
+        .mockRejectedValueOnce(new ApiError("x", status))
+        .mockResolvedValueOnce({ message: "ok" });
+      renderForm();
+      await fillForm();
+      await submit();
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        copy.failure.unconfirmed,
+      );
+      await submit(copy.retry);
+      await screen.findByText(copy.success.title);
+      expect(send.mock.lastCall?.[2]).toBe(true);
+    },
+  );
+
+  it("sin red no envía ni lo da por dudoso", async () => {
+    send.mockResolvedValue({ message: "ok" });
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    renderForm();
+    await fillForm();
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      copy.failure.generic,
+    );
+    expect(send).not.toHaveBeenCalled();
+    onLine.mockRestore();
+    await submit(copy.retry);
+    await screen.findByText(copy.success.title);
+    expect(send.mock.lastCall?.[2]).toBe(false);
   });
 
   it("explica el límite de intentos", async () => {
@@ -240,10 +317,24 @@ describe("SalesContactForm con Cloudflare", () => {
     const cloudflare = loadTurnstileScript();
     await submit();
     await screen.findByRole("button", { name: copy.submitting });
+    const scrolled: Element[] = [];
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(function (this: Element) {
+        scrolled.push(this);
+      });
     cloudflare.askPerson();
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      copy.failure.captchaRequired,
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(copy.failure.captchaRequired);
+    expect(alert).toHaveFocus();
+    // Justo arriba del recuadro, y los tres a la vista.
+    const box = alert.nextElementSibling;
+    expect(box).toHaveClass("sales-contact-captcha");
+    expect(box?.nextElementSibling).toBe(
+      screen.getByRole("button", { name: copy.retry }),
     );
+    expect(scrolled).toEqual([alert.parentElement]);
+    scrollIntoView.mockRestore();
     await submit(copy.retry);
     expect(cloudflare.reset).not.toHaveBeenCalled();
     cloudflare.giveToken("t-1");

@@ -7,7 +7,13 @@ export function useSendSalesContact() {
     mutationFn: (input: {
       contact: SalesContact;
       captchaToken: string | null;
-    }) => salesContactApi.send(input.contact, input.captchaToken),
+      previousUnconfirmed: boolean;
+    }) =>
+      salesContactApi.send(
+        input.contact,
+        input.captchaToken,
+        input.previousUnconfirmed,
+      ),
     retry: false,
   });
 }

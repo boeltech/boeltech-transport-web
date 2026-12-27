@@ -35,13 +35,37 @@ const FIELDS = [
   },
 ] as const;
 
+/**
+ * El correo pudo haber salido: el navegador o la api dejaron de esperar, o
+ * contestó el balanceador (sin código) en lugar de la api.
+ */
+function isUnconfirmed(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.status === 504 ||
+      ([502, 503].includes(error.status) && !error.code) ||
+      error.code === "TIMEOUT" ||
+      error.code === "NETWORK_ERROR")
+  );
+}
+
 function failureMessage(error: unknown): string {
+  if (isUnconfirmed(error)) return copy.failure.unconfirmed;
   const code = error instanceof ApiError ? error.code : undefined;
   if (code === "RATE_LIMIT_EXCEEDED") return copy.failure.rateLimit;
   if (code === "CAPTCHA_REQUIRED" || code === "CAPTCHA_INVALID") {
     return copy.failure.captchaRejected;
   }
   return copy.failure.generic;
+}
+
+function scrollToCenter(element: Element | null | undefined) {
+  element?.scrollIntoView({
+    block: "center",
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "auto"
+      : "smooth",
+  });
 }
 
 type SalesContactFormProps = {
@@ -56,14 +80,21 @@ export function SalesContactForm({
 }: SalesContactFormProps) {
   const baseId = useId();
   /** Un objeto por intento: el foco vuelve al aviso aunque el texto se repita. */
-  const [failure, setFailure] = useState<{ message: string } | null>(null);
+  const [failure, setFailure] = useState<{
+    message: string;
+    /** El aviso va junto al recuadro de Cloudflare, no al inicio. */
+    atCaptcha?: boolean;
+  } | null>(null);
   const [invalidField, setInvalidField] = useState<{ id: string } | null>(null);
   const [sentPhone, setSentPhone] = useState<string | null>(null);
   /** Cloudflare se carga hasta que alguien usa el formulario. */
   const [captchaArmed, setCaptchaArmed] = useState(false);
   const captcha = useTurnstileToken();
   const failureRef = useRef<HTMLParagraphElement>(null);
+  const sendRef = useRef<HTMLDivElement>(null);
   const successRef = useRef<HTMLHeadingElement>(null);
+  /** Se conserva hasta un envío bien terminado, aunque en medio falle otra cosa. */
+  const previousUnconfirmed = useRef(false);
   const sendContact = useSendSalesContact();
 
   const {
@@ -87,7 +118,10 @@ export function SalesContactForm({
   }, [fleetUnits, fleetUnitsEdited, setValue]);
 
   useEffect(() => {
-    if (failure) failureRef.current?.focus();
+    if (!failure) return;
+    failureRef.current?.focus({ preventScroll: failure.atCaptcha });
+    // Aviso, recuadro y botón juntos.
+    if (failure.atCaptcha) scrollToCenter(sendRef.current);
   }, [failure]);
 
   useEffect(() => {
@@ -98,15 +132,11 @@ export function SalesContactForm({
   // pintado se centra el campo completo (etiqueta, control y mensaje).
   useEffect(() => {
     if (!invalidField) return;
-    document
-      .getElementById(invalidField.id)
-      ?.closest(".sales-contact-field")
-      ?.scrollIntoView({
-        block: "center",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
-      });
+    scrollToCenter(
+      document
+        .getElementById(invalidField.id)
+        ?.closest(".sales-contact-field"),
+    );
   }, [invalidField]);
 
   const onInvalid = (invalid: FieldErrors<SalesContactFormInput>) => {
@@ -118,14 +148,19 @@ export function SalesContactForm({
     setFailure(null);
     setCaptchaArmed(true);
 
+    // Sin red no sale nada: es una falla, no un envío sin confirmar.
+    if (!navigator.onLine) {
+      setFailure({ message: copy.failure.generic });
+      return;
+    }
+
     const verification = await captcha.requestToken();
     if (verification.problem) {
-      setFailure({
-        message:
-          verification.problem === "interactive"
-            ? copy.failure.captchaRequired
-            : copy.failure.captchaNotLoaded,
-      });
+      setFailure(
+        verification.problem === "interactive"
+          ? { message: copy.failure.captchaRequired, atCaptcha: true }
+          : { message: copy.failure.captchaNotLoaded },
+      );
       return;
     }
 
@@ -133,9 +168,12 @@ export function SalesContactForm({
       await sendContact.mutateAsync({
         contact: { ...values, source },
         captchaToken: verification.token,
+        previousUnconfirmed: previousUnconfirmed.current,
       });
+      previousUnconfirmed.current = false;
       setSentPhone(formatMexicanPhone(values.phone));
     } catch (error) {
+      if (isUnconfirmed(error)) previousUnconfirmed.current = true;
       setFailure({ message: failureMessage(error) });
       // El token es de un solo uso: el siguiente intento necesita otro.
       captcha.resetToken();
@@ -156,6 +194,17 @@ export function SalesContactForm({
     );
   }
 
+  const failureNotice = failure ? (
+    <p
+      ref={failureRef}
+      tabIndex={-1}
+      role="alert"
+      className="sales-contact-failure"
+    >
+      {failure.message}
+    </p>
+  ) : null;
+
   return (
     <form
       className="sales-contact"
@@ -168,16 +217,7 @@ export function SalesContactForm({
         {copy.title}
       </h3>
 
-      {failure ? (
-        <p
-          ref={failureRef}
-          tabIndex={-1}
-          role="alert"
-          className="sales-contact-failure"
-        >
-          {failure.message}
-        </p>
-      ) : null}
+      {failure?.atCaptcha ? null : failureNotice}
 
       <div className="sales-contact-fields">
         {FIELDS.map(({ name, ...input }) => {
@@ -201,19 +241,21 @@ export function SalesContactForm({
         })}
       </div>
 
-      {captchaArmed ? (
-        <TurnstileWidget
-          {...captcha.widgetProps}
-          size="flexible"
-          className="sales-contact-captcha"
-          appearance="interaction-only"
-          theme="light"
-        />
-      ) : null}
-
-      <button type="submit" className="landing-cta" disabled={isSubmitting}>
-        {isSubmitting ? copy.submitting : failure ? copy.retry : copy.submit}
-      </button>
+      <div ref={sendRef} className="sales-contact-send">
+        {failure?.atCaptcha ? failureNotice : null}
+        {captchaArmed ? (
+          <TurnstileWidget
+            {...captcha.widgetProps}
+            size="flexible"
+            className="sales-contact-captcha"
+            appearance="interaction-only"
+            theme="light"
+          />
+        ) : null}
+        <button type="submit" className="landing-cta" disabled={isSubmitting}>
+          {isSubmitting ? copy.submitting : failure ? copy.retry : copy.submit}
+        </button>
+      </div>
 
       <p className="sales-contact-legal">
         {copy.privacy} <Link to="/privacy">{copy.privacyLink}</Link>
