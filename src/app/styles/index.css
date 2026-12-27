@@ -11,7 +11,7 @@
  * ============================================================ */
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";
-/* Brand display (tlamx wordmark) — Schibsted Grotesk (Opción B · unifica con /welcome) */
+/* Brand display (tlamx wordmark) — Schibsted Grotesk. Los títulos de /welcome usan Anybody (shared/ui/brand-fonts) */
 @import "@fontsource/schibsted-grotesk/latin-700.css";
 @import "@fontsource/schibsted-grotesk/latin-ext-700.css";
 
@@ -356,8 +356,8 @@
  * info = misma familia hue 205, un escalón menos chroma que brand
  * (no compite con CTA). Charts en brand / neutros ink (256); sin
  * segundo azul cielo (hue 230) ni magenta. Landing `/welcome` mantiene
- * tokens scoped (--landing-*): brand/ink = mismas anclas light F1;
- * CTA ámbar = excepción marketing permanente (no teal).
+ * tokens scoped (--landing-*) en hex de la misma paleta; su CTA también es
+ * teal (la excepción del ámbar terminó el 2026-12-27).
  * ============================================================ */
 
 html[data-palette="v2"]:not(.dark) {

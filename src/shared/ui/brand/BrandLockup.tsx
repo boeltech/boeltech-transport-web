@@ -1,8 +1,8 @@
 /**
  * BrandLockup — logo canónico tlamx: isotipo portal B + wordmark Schibsted Grotesk.
  *
- * Display: Schibsted Grotesk (`BRAND.displayFontFamily`) — misma familia que
- * H1/H2 de `/welcome` (decisión Opción B · 2026-10-15). Sin stroke artificial.
+ * Display: Schibsted Grotesk (`BRAND.displayFontFamily`), solo para la marca:
+ * desde 2026-12-27 los títulos de `/welcome` usan Anybody. Sin stroke artificial.
  * Espaciado guía (Rilxer): mark 100 · wordmark 100 · gap 50 (= 0.5 × markSize).
  * Alineación vertical: `items-center` + nudge óptico (`WORDMARK_OPTICAL_Y_OFFSET_RATIO`)
  * para centrar el wordmark respecto al ink del portal (viewBox ceñido + sin descendentes).

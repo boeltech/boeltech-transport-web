@@ -32,6 +32,7 @@ import {
   applyResolvedThemeToDocument,
   cycleThemeMode,
   isLightFirstPath,
+  isLightOnlyPath,
   readStoredThemeMode,
   resolveThemeFromMode,
   THEME_DEFAULT_MODE,
@@ -81,7 +82,11 @@ export function ThemeProvider({
       ? "light"
       : null,
   );
-  const mode = chosenMode ?? unchosenMode ?? defaultMode;
+  /** También desde la ruta: la landing no pasa por oscuro al cargar. */
+  const [forcedMode, setForcedMode] = useState<ThemeMode | null>(() =>
+    isLightOnlyPath(window.location.pathname) ? "light" : null,
+  );
+  const mode = forcedMode ?? chosenMode ?? unchosenMode ?? defaultMode;
 
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
     resolveThemeFromMode(mode),
@@ -157,6 +162,7 @@ export function ThemeProvider({
       toggleTheme,
       cycleMode,
       setUnchosenMode,
+      setForcedMode,
       colorPalette,
       setColorPalette,
       cycleColorPalette,

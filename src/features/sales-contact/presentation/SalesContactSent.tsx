@@ -1,12 +1,11 @@
 /**
- * «Recibimos tus datos» y la corrección del teléfono, en el mismo recuadro.
- * Lámina `Web-Landing-Corregir-Telefono`. Nada se guarda en el navegador: al
+ * «Recibimos tus datos» y la corrección del teléfono, en el mismo lugar. Sus
+ * títulos son `h2`: sustituyen al de la sección, que se oculta. Nada se guarda en el navegador: al
  * recargar se pierde la opción.
  */
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check } from "lucide-react";
 import { z } from "zod";
 import { TurnstileWidget } from "@shared/ui/turnstile/TurnstileWidget";
 import { useTurnstileToken } from "@shared/ui/turnstile/useTurnstileToken";
@@ -48,41 +47,41 @@ export function SalesContactSent({ contact }: SalesContactSentProps) {
 
   if (isCorrecting) {
     return (
-      <PhoneCorrection
-        contact={{ ...contact, phone }}
-        previousUnconfirmedRef={previousUnconfirmed}
-        onCorrected={(corrected) => {
-          setPhone(corrected);
-          setIsCorrected(true);
-          setIsCorrecting(false);
-        }}
-        onCancel={() => {
-          wasCancelled.current = true;
-          setIsCorrecting(false);
-        }}
-      />
+      <div className="sales-contact-sent">
+        <PhoneCorrection
+          contact={{ ...contact, phone }}
+          previousUnconfirmedRef={previousUnconfirmed}
+          onCorrected={(corrected) => {
+            setPhone(corrected);
+            setIsCorrected(true);
+            setIsCorrecting(false);
+          }}
+          onCancel={() => {
+            wasCancelled.current = true;
+            setIsCorrecting(false);
+          }}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="sales-contact">
-      <span className="sales-contact-done" aria-hidden>
-        <Check strokeWidth={2.4} />
-      </span>
-      <h3 ref={titleRef} tabIndex={-1} className="sales-contact-title">
+    <div className="sales-contact-sent">
+      <h2 ref={titleRef} tabIndex={-1} className="sales-contact-title">
         {isCorrected ? copy.successTitle : salesContactCopy.success.title}
-      </h3>
-      {/* Con espacios duros: el teléfono no se parte entre líneas. */}
-      <p>
-        {salesContactCopy.success.body(
-          formatMexicanPhone(phone).replaceAll(" ", "\u00a0"),
-        )}
+      </h2>
+      {/* Con espacios duros: ni el teléfono ni «1 hora» se parten entre líneas. */}
+      <p className="sales-contact-message">
+        {salesContactCopy.success
+          .body(formatMexicanPhone(phone).replaceAll(" ", "\u00a0"))
+          .replace("1 hora", "1\u00a0hora")}
       </p>
       <div className="sales-contact-correct">
         <span>{copy.question}</span>
         <button
           ref={openRef}
           type="button"
+          className="landing-link"
           onClick={() => setIsCorrecting(true)}
         >
           {copy.open}
@@ -178,20 +177,8 @@ function PhoneCorrection({
   };
 
   const error = errors.phone?.message;
-  const failureNotice = failure ? (
-    <p
-      ref={failureRef}
-      tabIndex={-1}
-      role="alert"
-      className="sales-contact-failure"
-    >
-      {failure.message}
-    </p>
-  ) : null;
-
   return (
     <form
-      className="sales-contact"
       noValidate
       aria-labelledby={`${baseId}-title`}
       onSubmit={(event) =>
@@ -200,52 +187,68 @@ function PhoneCorrection({
         )
       }
     >
-      <h3 id={`${baseId}-title`} className="sales-contact-title">
+      <h2 id={`${baseId}-title`} className="sales-contact-title">
         {copy.title}
-      </h3>
+      </h2>
 
-      {failure?.atCaptcha ? null : failureNotice}
+      <div className="sales-contact-card">
+        <div ref={fieldRef} className="sales-contact-field">
+          <label htmlFor={phoneId}>{salesContactCopy.fields.phone.label}</label>
+          <input
+            id={phoneId}
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder={salesContactCopy.fields.phone.placeholder}
+            aria-required
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${phoneId}-error` : undefined}
+            readOnly={isSubmitting}
+            {...register("phone")}
+          />
+          {error ? <small id={`${phoneId}-error`}>{error}</small> : null}
+        </div>
 
-      <div ref={fieldRef} className="sales-contact-field">
-        <label htmlFor={phoneId}>{salesContactCopy.fields.phone.label}</label>
-        <input
-          id={phoneId}
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          placeholder={salesContactCopy.fields.phone.placeholder}
-          aria-required
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${phoneId}-error` : undefined}
-          {...register("phone")}
-        />
-        {error ? <small id={`${phoneId}-error`}>{error}</small> : null}
-      </div>
-
-      <div ref={sendRef} className="sales-contact-send">
-        {failure?.atCaptcha ? failureNotice : null}
-        <TurnstileWidget
-          {...captcha.widgetProps}
-          size="flexible"
-          className="sales-contact-captcha"
-          appearance="interaction-only"
-          theme="light"
-        />
-        <button type="submit" className="landing-cta" disabled={isSubmitting}>
-          {isSubmitting
-            ? salesContactCopy.submitting
-            : failure
-              ? salesContactCopy.retry
-              : copy.submit}
-        </button>
-        <button
-          type="button"
-          className="landing-cta-secondary"
-          disabled={isSubmitting}
-          onClick={onCancel}
-        >
-          {copy.cancel}
-        </button>
+        <div ref={sendRef}>
+          {failure ? (
+            <p
+              ref={failureRef}
+              tabIndex={-1}
+              role="alert"
+              className="sales-contact-failure"
+            >
+              {failure.message}
+            </p>
+          ) : null}
+          <TurnstileWidget
+            {...captcha.widgetProps}
+            size="flexible"
+            className="sales-contact-captcha"
+            appearance="interaction-only"
+            theme="light"
+          />
+          <div className="sales-contact-actions">
+            <button
+              type="submit"
+              className="landing-btn sales-contact-submit"
+              disabled={isSubmitting}
+            >
+              {isSubmitting
+                ? salesContactCopy.submitting
+                : failure
+                  ? salesContactCopy.retry
+                  : copy.submit}
+            </button>
+            <button
+              type="button"
+              className="landing-link"
+              disabled={isSubmitting}
+              onClick={onCancel}
+            >
+              {copy.cancel}
+            </button>
+          </div>
+        </div>
       </div>
     </form>
   );

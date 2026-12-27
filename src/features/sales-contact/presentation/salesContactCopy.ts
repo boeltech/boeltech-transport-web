@@ -1,10 +1,8 @@
 /**
- * Textos del formulario de contacto.
- * Láminas `Web-Landing` y `Web-Landing-Contacto-Estados`. Lo que menciona
- * WhatsApp llega con F5, cuando exista el número.
+ * Textos del formulario de contacto. El título es el de la sección que lo
+ * contiene. Lo que menciona WhatsApp llega con F5, cuando exista el número.
  */
 export const salesContactCopy = {
-  title: "Cuéntanos de tu flota",
   fields: {
     name: { label: "Tu nombre", placeholder: "Rosa Alcántara" },
     company: { label: "Empresa", placeholder: "Transportes Alcántara" },
@@ -17,7 +15,7 @@ export const salesContactCopy = {
     phone: "Escribe los 10 dígitos.",
     fleetUnits: "Escribe un número del 1 al 9999.",
   },
-  submit: "Enviar mis datos",
+  submit: "Pedir llamada",
   submitting: "Enviando…",
   retry: "Intentar de nuevo",
   failure: {
@@ -41,7 +39,6 @@ export const salesContactCopy = {
     body: (phone: string) =>
       `Ventas te llamará al ${phone} en menos de 1 hora, en horario laboral.`,
   },
-  /** Lámina `Web-Landing-Corregir-Telefono`. */
   correction: {
     question: "¿Te equivocaste de número?",
     open: "Corregir teléfono",

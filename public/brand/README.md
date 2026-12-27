@@ -1,7 +1,7 @@
 # Marks tlamx - v3.0
 
 Color `#008292` (Teal Operate, paleta v2 Patio). Producto: **tlamx** · Empresa: Boeltech.  
-Wordmark display: **Schibsted Grotesk** 700 (Opción B · unifica con `/welcome`).
+Wordmark display: **Schibsted Grotesk** 700.
 
 ## Logo de producto (lockup)
 
@@ -42,7 +42,6 @@ viewBox ceñido `10 14 80 70` para paridad óptica.
 | `tlama-mark-g-paths*.svg` | Isotipo G histórico (T con caminos) |
 | `latuno-mark-a-twin*.svg` | Curvas gemelas (archivo) |
 | `latuno-mark-c-signal.svg` | Señal de ruta (archivo) |
-| `tlama-landing-*` | Hero marketing (no son logo) |
 
 ## Cómo revisar
 

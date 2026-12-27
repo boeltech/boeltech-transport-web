@@ -1,269 +1,264 @@
 /**
- * Copy de la landing pública (`/welcome`).
- * Láminas `Web-Landing*` (pedido 2026-12-26-landing-acceso-rediseno).
- * Precios y cupos salen de `usePublicOperationalPlans`, nunca de aquí.
- * Los fragmentos del producto son datos de ejemplo fijos.
+ * Textos de la landing pública (`/welcome`), versión B.
+ * Origen: `handoff-prd-b.md` (pedido 2026-12-27-landing-propuesta-nueva).
+ * Los importes de plan salen de `usePublicOperationalPlans` y los del viaje de
+ * ejemplo, de `landingExample.ts`: aquí no se escribe ninguno, salvo el pago
+ * del operador, que va dentro de una frase y se arma con el ejemplo.
  */
 import { BRAND } from "@shared/ui/brand";
+import { landingExample, pesos } from "./landingExample";
 
 export type LandingFaqItem = {
   question: string;
   answer: string;
+  /** Enlace que acompaña a la respuesta. */
+  link?: { label: string; to: string };
 };
+
+/** Un título en dos partes: la segunda baja de renglón o sigue, según el ancho. */
+export type LandingSplitTitle = readonly [string, string];
+
+/**
+ * Rótulo de lo que deja el viaje. Va igual en la portada, el cierre y
+ * Dirección. No usar «Utilidad estimada»: en Costos del viaje ese nombre
+ * muestra otra cifra, sin restar al operador.
+ */
+const LEFTOVER_LABEL = "Te quedaron";
 
 export const landingCopy = {
   brand: BRAND.productName,
-  skipLink: "Saltar al contenido",
+  skipLink: "Ir al contenido",
+  exampleData: "Datos de ejemplo",
+
+  head: {
+    title: "tlamx: ¿cuánto te dejó el viaje?",
+    /** La misma que `index.html`. */
+    description:
+      "Sistema para empresas de transporte de carga en México: registras el viaje y ahí mismo llevas la Carta Porte, los gastos, el pago del operador y el cobro.",
+  },
 
   nav: {
-    product: "Cómo funciona",
-    pricing: "Precios",
+    home: "tlamx, inicio",
+    account: "La cuenta",
+    pricing: "Precio",
     faq: "Preguntas",
     login: "Ya tengo cuenta",
-    register: "Probar gratis",
-    contactSales: "Contactar ventas",
+    /** Solo con el registro abierto y confirmado. */
+    register: "Crear cuenta",
+    contactSales: "Pedir una llamada",
     menuOpen: "Abrir menú",
     menuClose: "Cerrar menú",
-    sectionsLabel: "Secciones",
+    menuLabel: "Menú",
   },
 
   hero: {
-    title: "Opera tu flota y factura en México.",
+    id: "inicio",
+    label: "Cuánto te dejó el viaje",
+    title: ["¿Cuánto te dejó", "el viaje", "a Monterrey?"],
     subtitle:
-      "El viaje, la Carta Porte, la factura, el cobro y el pago a tus operadores, en un solo lugar.",
-    ctaSecondary: "Ver cómo funciona",
-    hintClosed: "Te damos de alta con el equipo de ventas.",
-    /** Solo con el registro abierto. */
-    hintOpen:
-      "14 días · 15 timbres de prueba · sin tarjeta · empiezas en Operación Micro",
+      "tlamx es el sistema para empresas de transporte de carga en México. Registras el viaje y ahí mismo llevas la Carta Porte, los gastos, el pago del operador y el cobro.",
+    ctaSecondary: "Ver la cuenta completa",
+    freight: "Flete",
+    balance: "Saldo",
+    leftover: LEFTOVER_LABEL,
   },
 
-  trust: {
-    ariaLabel: "Facturación fiscal mexicana",
-    items: [
-      { label: "CFDI 4.0", hint: "Con tu CSD" },
-      { label: "Carta Porte 3.1", hint: "Sale con el viaje" },
-      { label: "REP", hint: "Al registrar el pago" },
-    ],
-  },
-
-  journey: {
-    id: "evidencia",
-    title: "Un viaje, de la salida al cobro",
-    subtitle:
-      "Capturas el viaje una vez. La Carta Porte, la factura y el cobro salen de ahí.",
-    steps: [
-      {
-        title: "Programas el viaje",
-        body: "Unidad, operador, paradas y cargas en el mismo registro.",
-      },
-      {
-        title: "Sale con Carta Porte",
-        body: "Se timbra con los datos del viaje y con tu CSD.",
-      },
-      {
-        title: "Facturas",
-        body: "El CFDI queda ligado al viaje y se lo envías a tu cliente por correo.",
-      },
-      {
-        title: "Cobras",
-        body: "Registras el pago, se emite el REP y baja el saldo del cliente.",
-      },
-    ],
-    trip: {
-      code: "TRP-261117-0003",
-      status: "En ruta",
-      client: "Abarrotes del Centro, S.A. de C.V.",
-      stops: [
-        { place: "Monterrey", time: "Salió 06:10" },
-        { place: "Saltillo", time: "Llegó 07:35" },
-        { place: "Torreón", time: "Llega 14:30" },
-      ],
-      details: [
-        { label: "Unidad", value: "TR-104 · Kenworth T680" },
-        { label: "Operador", value: "Juan Pérez Ramírez" },
-      ],
-      lines: [
-        {
-          label: "Carta Porte 3.1",
-          hint: "Con los datos del viaje",
-          status: "Timbrada",
-          tone: "ok",
-        },
-        {
-          label: "Factura F-1187",
-          hint: "$31,920.00",
-          status: "Timbrada",
-          tone: "ok",
-        },
-        {
-          label: "Cobro",
-          hint: "Crédito del cliente",
-          status: "Por cobrar",
-          tone: "warn",
-        },
-      ],
+  account: {
+    id: "cuenta",
+    title: ["Así se hace", "la cuenta"],
+    intro:
+      "Un viaje de tres paradas, desde que se reserva hasta que sabes qué quedó.",
+    booked: {
+      title: ["Se reserva", "el viaje"],
+      body: "Cliente, unidad, operador, paradas y cargas quedan en un solo folio.",
+    },
+    stamped: {
+      title: ["Se timbra", "antes de salir"],
+      body: "La factura toma los datos del viaje y lleva el complemento Carta Porte 3.1. Se timbra con tu CSD.",
+      calm: "Timbrar no baja tu flete.",
+      calmHint: "Aún no hay gastos en el viaje.",
+    },
+    spent: {
+      title: ["En el camino", "se gasta"],
+      body: "Cada gasto se registra con su comprobante y con quién lo pagó. En Finanzas cuenta al aprobarse.",
+    },
+    delivered: {
+      title: ["Se entrega", "en Monterrey"],
+      body: `Con ${landingExample.trip.distance} recorridos, al operador le tocan ${pesos(landingExample.settlement.perKm)} según su tarifa.`,
+    },
+    closing: {
+      title: LEFTOVER_LABEL,
+      note: "Margen operativo en Finanzas, 44.5\u00a0% del flete. Es antes de impuestos, sueldos fijos y otros gastos de tu empresa, sin el IVA ni la retención de la factura.",
+    },
+    sheets: {
+      trip: "Viaje",
+      client: "Cliente",
+      unit: "Unidad",
+      driver: "Operador",
+      stops: "Paradas",
+      invoice: "Factura",
+      stamped: "Timbrada",
+      tax: "IVA 16 %",
+      withheld: "Retención de IVA 4 %",
+      total: "Total de la factura",
+      complement: "Complemento Carta Porte 3.1",
+      complementHint: "Tres ubicaciones, 2 cargas y T-12 con 1 remolque.",
+      expenses: "Gastos del viaje",
+      inReview: "En revisión",
+      approved: "Aprobado",
+      tripStops: "Paradas del viaje",
+      stop: "Parada",
+      plan: "Plan",
+      actual: "Real",
+      ledger: "Cuenta del viaje",
+      amount: "Importe",
     },
   },
 
-  weekly: {
-    title: "Lo que revisas cada semana",
+  debts: {
+    title: ["Ya se entregó.", "Falta pagar y cobrar."],
+    driver: {
+      title: "Le debes a Julián",
+      body: "El corte semanal suma sus viajes y reembolsos, y descuenta los anticipos. Lo revisas antes de mandarlo a autorización. Es antes de impuestos y no sustituye el recibo de nómina.",
+      amountLabel: "A pagar por este viaje",
+    },
+    client: {
+      title: `Te debe ${landingExample.trip.clientShort}`,
+      body: "Registras el pago, se emite el REP y baja el saldo.",
+      amountLabel: "Saldo de la factura",
+    },
     receivables: {
-      title: "Cartera",
-      body: "Quién te debe, cuánto y desde cuándo.",
-      totalLabel: "Por cobrar",
-      total: "$173,940.00",
-      aging: [
-        { label: "0–30 días", amount: "$148,740.00", share: 100, late: false },
-        { label: "31–60 días", amount: "$22,000.00", share: 15, late: true },
-        { label: "61–90 días", amount: "$3,200.00", share: 3, late: true },
-      ],
+      title: "Quién te debe, cuánto y\u00a0desde cuándo.",
+      amountLabel: "Por cobrar",
     },
-    payouts: {
-      title: "Pagos a operadores",
-      body: "El corte se arma con los viajes, los anticipos y los descuentos.",
-      totalLabel: "Corte semanal · A pagar",
-      total: "$34,050.00",
-      rows: [
-        { name: "Pedro Ortiz", hint: "5 viajes", amount: "$12,410.00" },
-        { name: "Luis Ñuzco", hint: "5 viajes", amount: "$11,240.00" },
-        { name: "Héctor Vázquez", hint: "8 viajes", amount: "$10,400.00" },
-      ],
+  },
+
+  readings: {
+    title: ["Se captura una vez", "y le sirve a los tres"],
+    label: "Quién lee el viaje",
+    operations: { title: "Operación", question: "¿Dónde va y qué sigue?" },
+    admin: {
+      title: "Administración",
+      question: "¿Qué falta timbrar, cobrar o pagar?",
+      invoice: "timbrada",
+      payment: "Pago del 14 dic, con REP",
+      balance: "Saldo",
+      settlement: "Corte de Julián, 7 al 13 dic",
     },
-    fleet: {
-      title: "Flota",
-      body: "Qué unidad está lista y cuál anda en viaje.",
-      totalLabel: "Tractocamiones",
-      total: "3 unidades",
-      rows: [
-        {
-          name: "TR-104",
-          hint: "Kenworth T680",
-          status: "En viaje",
-          tone: "info",
-        },
-        {
-          name: "TR-108",
-          hint: "Freightliner Cascadia",
-          status: "Disponible",
-          tone: "ok",
-        },
-        {
-          name: "TR-112",
-          hint: "International LT",
-          status: "Disponible",
-          tone: "ok",
-        },
-      ],
+    management: {
+      title: "Dirección",
+      question: "¿Convino?",
+      freight: "Flete",
+      cost: "Costo",
+      leftover: LEFTOVER_LABEL,
     },
   },
 
   pricing: {
     id: "pricing",
-    title: "Pagas por motriz, sin cargo fijo",
+    title: ["¿Cuántas motrices", "tienes?"],
     subtitle:
-      "Todos los planes hacen lo mismo. Cambian el precio por motriz y los cupos.",
-    fleetLabel: "¿Cuántas motrices operas?",
-    fleetHint: "No cuentan remolques ni dollies.",
-    decrease: "Quitar una motriz",
-    increase: "Agregar una motriz",
+      "Pagas por motriz al mes, sin cargo fijo. Todos los planes hacen lo mismo; cambian el precio y los cupos.",
+    fleetLabel: "Número de motrices",
+    fleetHint:
+      "Cuentan los tractocamiones y vehículos motrices. Remolques y dollies no.",
+    decrease: "Una motriz menos",
+    increase: "Una motriz más",
+    slider: "Mover motrices",
+    units: (count: number) => `${count} ${count === 1 ? "motriz" : "motrices"}`,
     perMonth: "al mes",
-    perUnit: "por motriz al mes",
     custom: "A la medida",
-    matchSuffix: "tu plan",
-    planWord: "plan",
-    noTax: "sin IVA",
+    customTotal: "Lo armamos contigo",
+    noTax: "MXN, sin IVA",
+    optionalsNote:
+      "No incluye módulos de combustible, mantenimiento ni GPS. Están en preparación y se contratarán aparte.",
+    showRanges: "Ver los cuatro rangos",
     features: {
+      units: "Motrices",
+      price: "Por motriz al mes",
       users: "Usuarios",
       branches: "Sucursales",
       stamps: "Timbres por motriz",
       history: "Historial",
     },
-    annualNote:
-      "Precios en MXN, sin IVA. Para pago anual, consulta con ventas.",
-    optionalsNote:
-      "En preparación: combustible, mantenimiento y GPS. Se contratarán aparte.",
+    /** Cupos en una frase, para celular. */
+    summary: {
+      stamps: (count: string) => `${count} timbres por motriz`,
+      history: (months: string) => `${months} de historial`,
+      custom: "Usuarios, sucursales e historial a la medida",
+    },
   },
 
   faq: {
     id: "faq",
-    title: "Preguntas frecuentes",
+    title: "Antes de pedir la llamada",
     items: [
+      {
+        question: "¿Tengo que capturar lo mismo varias veces?",
+        answer:
+          "No. La factura, la Carta Porte, el pago del operador y la cartera toman los datos del viaje.",
+      },
       {
         question: "¿Necesito mi CSD para empezar?",
         answer:
-          "No. Puedes operar viajes, flota y clientes desde el alta. Para timbrar facturas y Carta Porte sí necesitas cargarlo.",
+          "No. Puedes registrar viajes, flota y clientes desde el alta. Para timbrar facturas y Carta Porte sí necesitas cargarlo.",
       },
       {
-        question: "¿Qué es una motriz?",
+        question: "Si registro el diésel, ¿ya tengo el módulo de combustible?",
         answer:
-          "El tractocamión o vehículo motriz que opera viajes. No cuenta remolques ni dollies.",
+          "No. Hoy registras el diésel como gasto del viaje, con litros, importe y comprobante. El módulo de combustible está en preparación y se contratará aparte, igual que mantenimiento y GPS.",
       },
       {
-        question: "¿Hay cargo fijo de cuenta?",
-        answer: "No. Pagas por motriz al mes.",
-      },
-      {
-        question: "¿Combustible, GPS o mantenimiento están incluidos?",
-        answer: "No. Son opcionales aparte y aún no se contratan.",
+        question: "¿Hay cargo fijo?",
+        answer:
+          "No. Pagas por motriz al mes. Los precios son en MXN y sin IVA.",
       },
     ] satisfies readonly LandingFaqItem[],
-    /** Solo con el registro abierto; van después del CSD. */
-    trialItems: [
-      {
-        question: "¿Qué incluye la prueba?",
-        answer:
-          "14 días · sin tarjeta · 15 timbres de prueba · empiezas en Operación Micro.",
-      },
-      {
-        question: "¿Qué pasa al día 15?",
-        answer:
-          "Habla con ventas para continuar en un plan Operación. La prueba no se convierte sola en un plan de pago.",
-      },
-    ] satisfies readonly LandingFaqItem[],
+    /** La última pregunta depende del registro público. */
+    signup: {
+      question: "¿Puedo crear mi cuenta en línea?",
+      closed:
+        "Por ahora no. Ventas te da de alta y te manda la invitación por correo.",
+      open: "Sí. Puedes crearla en línea o pedir que te llamemos.",
+    },
   },
 
   contact: {
     id: "contacto",
-    title: "Abrimos tu cuenta contigo",
-    lead: "Déjanos tus datos y ventas te busca para el alta.",
+    title: ["Platícanos", "de tu flota"],
+    promise:
+      "Déjanos cuatro datos. Te llamamos en menos de 1\u00a0hora, en horario laboral.",
     steps: [
-      {
-        title: "Hablamos de tu operación",
-        body: "Te contactamos en menos de 1 hora, en horario laboral.",
-      },
-      {
-        title: "Te llega la invitación",
-        body: "Por correo, para crear tu contraseña y entrar.",
-      },
-      {
-        title: "Cargas tu CSD",
-        body: "Desde ese momento puedes timbrar.",
-      },
+      "Hablamos de tu operación.",
+      "Te llega la invitación por correo y creas tu contraseña.",
+      "Cargas tu CSD y empiezas a timbrar.",
     ],
-    /** Con el registro abierto, la prueba va primero y ventas queda al lado. */
-    open: {
-      title: `Prueba ${BRAND.productName} en tu operación`,
-      lead: "Crea tu empresa y opera sin tarjeta. Si prefieres hablar antes, déjanos tus datos.",
-      hint: "14 días · 15 timbres · sin tarjeta",
-    },
   },
 
   footer: {
-    ariaLabel: "Pie de página",
+    ariaLabel: "Pie",
+    byline: BRAND.productByline,
     terms: "Términos",
     privacy: "Privacidad",
     support: "Soporte",
-    supportHref: "mailto:soporte@boeltech.com",
+    supportHref: `mailto:${BRAND.supportEmail}`,
     copyright: (year: number) => `© ${year} ${BRAND.companyName}`,
   },
 } as const;
 
-/** Preguntas visibles: las de la prueba solo con el registro abierto. */
+/** Con el registro abierto cambia la respuesta de la última pregunta. */
 export function getLandingFaqItems(
   registrationOpen: boolean,
 ): readonly LandingFaqItem[] {
-  const { items, trialItems } = landingCopy.faq;
-  if (!registrationOpen) return items;
-  return [items[0], ...trialItems, ...items.slice(1)];
+  const { items, signup } = landingCopy.faq;
+  return [
+    ...items,
+    registrationOpen
+      ? {
+          question: signup.question,
+          answer: signup.open,
+          link: { label: landingCopy.nav.register, to: "/register" },
+        }
+      : { question: signup.question, answer: signup.closed },
+  ];
 }

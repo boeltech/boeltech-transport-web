@@ -7,7 +7,8 @@
  *
  * SoT: design/tlamx/brand/identity.md (repo erp-transport)
  * Lockup: isotipo portal B + wordmark Schibsted Grotesk · `brandLockupMetrics.ts`
- * Decisión brand 2026-10-15: Opción B (ops) · Schibsted unifica wordmark + display /welcome.
+ * Decisión brand 2026-10-15: Opción B (ops) · wordmark en Schibsted.
+ * Desde 2026-12-27 los títulos de /welcome usan Anybody (D-M3).
  */
 
 export const BRAND = {

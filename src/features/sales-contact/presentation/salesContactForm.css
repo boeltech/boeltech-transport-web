@@ -1,177 +1,309 @@
-/* Formulario de contacto. Tokens y `.landing-cta`: pages/landing/landing.css. */
-.sales-contact {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 28px;
-  border-radius: 14px;
-  background: #fff;
-  color: var(--landing-ink);
-}
-
-/* Con `.landing-root` para ganarle a `.landing-root h3`. */
-.landing-root .sales-contact-title {
-  font-family: var(--landing-font-display);
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.015em;
-}
-
-.sales-contact-title:focus,
-.sales-contact-failure:focus {
-  outline: none;
-}
-
-.sales-contact-fields {
+/* Formulario de contacto. Tokens, `.landing-btn` y `.landing-link`: pages/landing/landing.css, que
+   también le da su lugar en la sección. Todo va bajo .landing-root: esta hoja sigue cargada al pasar
+   a otra ruta, y así además le gana al reinicio de la landing. */
+.landing-root .sales-contact-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 14px;
+  gap: 12px 24px;
 }
 
-.sales-contact-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* El último renglón reserva el sitio del error: aparecer no mueve lo de abajo */
+.landing-root .sales-contact-field {
+  display: grid;
+  grid-template-rows: auto 56px minmax(28px, auto);
+  align-content: start;
   min-width: 0;
 }
 
-.sales-contact-field[data-field="name"],
-.sales-contact-field[data-field="company"] {
-  grid-column: 1 / -1;
-}
-
-.sales-contact-field label {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.sales-contact-field input {
-  width: 100%;
-  height: 46px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--landing-ink) 48%, transparent);
-  border-radius: 8px;
-  background: #fff;
-  color: var(--landing-ink);
+.landing-root .sales-contact-field label {
+  margin-bottom: 8px;
   font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.landing-root .sales-contact-field input {
+  width: 100%;
+  height: 56px;
+  padding: 0 16px;
+  border: 1px solid var(--landing-muted);
+  border-radius: var(--landing-radius-control);
+  background: var(--landing-white);
+  color: var(--landing-ink);
+  caret-color: var(--landing-teal);
+  font: 500 18px/1 var(--landing-font-body);
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.12s;
   /* La barra fija más la etiqueta del campo. */
   scroll-margin-top: 112px;
 }
 
-.sales-contact-field input::placeholder {
-  color: #646c79;
+.landing-root .sales-contact-field input:hover {
+  border-color: var(--landing-ink);
+}
+
+.landing-root .sales-contact-field input::placeholder {
+  color: var(--landing-muted);
+  font-weight: 400;
   opacity: 1;
 }
 
-.sales-contact-field input[aria-invalid="true"] {
-  border-color: oklch(0.52 0.21 27);
-  box-shadow: 0 0 0 1px oklch(0.52 0.21 27);
+.landing-root .sales-contact-field input[readonly] {
+  background: var(--landing-concrete);
 }
 
-.sales-contact-field small {
-  color: oklch(0.46 0.19 27);
-  font-size: 13px;
+.landing-root .sales-contact-field input[aria-invalid="true"] {
+  padding: 0 15px;
+  border: 2px solid var(--landing-danger);
+}
+
+.landing-root .sales-contact-field small {
+  margin-top: 4px;
+  color: var(--landing-danger);
+  font-size: 16px;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 24px;
 }
 
-.sales-contact-failure {
-  /* Al recibir el foco, el título y el aviso quedan completos bajo la barra. */
-  scroll-margin-top: 140px;
+/* Entre los campos y el botón, los márgenes se juntan: el recuadro de Cloudflare no agrega espacio
+   mientras no se ve. */
+.landing-root .sales-contact-failure {
+  margin: 12px 0 22px;
+  padding: 14px 18px;
+  border: 2px solid var(--landing-danger);
+  background: var(--landing-white);
+  color: var(--landing-ink);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 26px;
   text-wrap: pretty;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: oklch(0.95 0.04 27);
-  color: oklch(0.38 0.16 27);
-  font-size: 15px;
-  line-height: 22px;
+  scroll-margin-top: 140px;
+  scroll-margin-bottom: 112px;
 }
 
-.sales-contact-send {
+.landing-root .sales-contact-captcha {
+  margin-block: 16px;
+}
+
+.landing-root .sales-contact-submit {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  height: 56px;
+  min-width: 236px;
+  margin-top: 16px;
 }
 
-.sales-contact-captcha {
-  width: 100%;
+.landing-root .sales-contact > .sales-contact-send > .sales-contact-submit {
+  width: max-content;
 }
 
-/* Sin recuadro (no cargó) no deja doble separación. */
-.sales-contact-captcha:empty {
-  margin-top: -16px;
+.landing-root .sales-contact-submit:disabled {
+  background: var(--landing-muted);
+  cursor: progress;
+  transform: none;
 }
 
-.sales-contact .landing-cta {
-  width: 100%;
+.landing-root .sales-contact-legal {
+  margin-top: 24px;
+  font-size: 16px;
+  line-height: 24px;
 }
 
-.sales-contact-legal {
-  color: var(--landing-muted);
-  font-size: 13px;
-  line-height: 19px;
-}
-
-.sales-contact-legal a {
+.landing-root .sales-contact-legal a {
+  font-weight: 500;
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
 }
 
-.sales-contact-done {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: oklch(0.95 0.04 155);
-  color: oklch(0.42 0.14 155);
+/* Enviado y corrección: sobre el teal, a toda la sección */
+.landing-root .sales-contact-title {
+  font-size: clamp(64px, 6.1111cqw, 112px);
+  text-wrap: balance;
+  scroll-margin-top: var(--landing-ll-t);
 }
 
-.sales-contact-done svg {
-  width: 28px;
-  height: 28px;
+.landing-root :is(.sales-contact-title, .sales-contact-failure):focus {
+  box-shadow: none;
+  outline: none;
 }
 
-/* La acción baja completa si no cabe junto a la pregunta. */
-.sales-contact-correct {
+.landing-root .sales-contact-message {
+  max-width: 640px;
+  margin-top: 36px;
+  font-size: 28px;
+  line-height: 40px;
+  text-wrap: pretty;
+}
+
+.landing-root .sales-contact-correct {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 8px;
+  align-items: center;
+  gap: 16px;
+  margin-top: 32px;
+  font-size: 20px;
 }
 
-.sales-contact-correct span {
+.landing-root .sales-contact-card {
+  width: 440px;
+  max-width: 100%;
+  margin-top: 32px;
+  padding: 24px 24px 16px;
+  background: var(--landing-white);
+  color: var(--landing-ink);
+}
+
+.landing-root .sales-contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+  margin-top: 6px;
+}
+
+.landing-root .sales-contact-failure ~ .sales-contact-actions {
+  margin-top: 16px;
+}
+
+.landing-root .sales-contact-actions > .landing-btn {
+  height: 52px;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.landing-root .sales-contact-actions > .landing-link:disabled {
   color: var(--landing-muted);
-}
-
-/* 44 px al tacto sin separar más los renglones. */
-.sales-contact-correct button {
-  min-height: 44px;
-  margin-block: -10px;
-  border-radius: 4px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  cursor: pointer;
-}
-
-.sales-contact .landing-cta-secondary {
-  width: 100%;
-}
-
-.sales-contact .landing-cta-secondary:disabled {
-  opacity: 0.6;
   cursor: progress;
 }
 
-@media (max-width: 767px) {
-  .sales-contact {
-    padding: 22px 18px;
+@media (max-width: 1199px) {
+  .landing-root .sales-contact-fields {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
   }
 
-  .sales-contact-fields {
-    grid-template-columns: minmax(0, 1fr);
+  .landing-root .sales-contact-failure {
+    margin: 4px 0 14px;
+  }
+
+  .landing-root .sales-contact-captcha {
+    margin-block: 8px;
+  }
+
+  .landing-root .sales-contact-submit {
+    margin-top: 8px;
+  }
+
+  .landing-root .sales-contact-failure ~ .sales-contact-submit {
+    margin-top: 16px;
+  }
+
+  .landing-root .sales-contact-legal {
+    margin-top: 16px;
+  }
+
+  .landing-root .sales-contact-title {
+    font-size: 56px;
+  }
+
+  .landing-root .sales-contact-message {
+    font-size: 20px;
+    line-height: 30px;
+  }
+}
+
+/* En tableta los pasos quedan a la derecha del mensaje */
+@media (min-width: 760px) and (max-width: 1199px) {
+  .landing-root :is(.sales-contact-message, .sales-contact-correct, .sales-contact-card) {
+    max-width: calc(55.5556cqw - var(--landing-pad) - 24px);
+  }
+}
+
+@media (max-width: 759px) {
+  .landing-root .sales-contact-fields {
+    row-gap: 8px;
+  }
+
+  .landing-root .sales-contact-field {
+    grid-template-rows: auto 56px minmax(26px, auto);
+  }
+
+  .landing-root .sales-contact-field small {
+    margin-top: 2px;
+  }
+
+  .landing-root .sales-contact-failure {
+    margin: 8px 0 14px;
+  }
+
+  .landing-root .sales-contact > .sales-contact-send > .sales-contact-submit {
+    width: 100%;
+  }
+
+  .landing-root .sales-contact-submit,
+  .landing-root .sales-contact-actions > .landing-btn {
+    height: 48px;
+  }
+
+  /* El recuadro de Cloudflare pide 300 px: en 360 usa parte del borde de la tarjeta */
+  .landing-root .sales-contact-card .sales-contact-captcha {
+    margin-inline: -12px;
+  }
+
+  .landing-root .sales-contact-legal {
+    margin-top: 20px;
+  }
+
+  .landing-root .sales-contact-title {
+    font-size: 36px;
+    scroll-margin-top: 120px;
+  }
+
+  .landing-root .sales-contact-message {
+    margin-top: 20px;
+  }
+
+  .landing-root .sales-contact-correct {
+    row-gap: 0;
+    margin-top: 24px;
+    font-size: 17px;
+  }
+
+  .landing-root .sales-contact-card {
+    padding: 18px 18px 10px;
+  }
+
+  .landing-root .sales-contact-actions {
+    column-gap: 16px;
+  }
+}
+
+/* El teal cubre la sección y enseguida se lee el mensaje; en celular baja con él */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes landing-sales-contact-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes landing-sales-contact-drop {
+    from {
+      clip-path: inset(100% 0 0 0);
+    }
+
+    to {
+      clip-path: inset(0);
+    }
+  }
+
+  .landing-root .sales-contact-sent {
+    animation: landing-sales-contact-fade 0.24s 0.3s backwards;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (max-width: 759px) {
+  .landing-root .sales-contact-sent {
+    animation:
+      landing-sales-contact-fade 0.24s 0.3s backwards,
+      landing-sales-contact-drop 0.6s var(--landing-ease-out);
   }
 }

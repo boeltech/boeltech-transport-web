@@ -1,235 +1,111 @@
 /**
- * Landing pública (`/welcome`), siempre en claro.
- * Portada → recorrido del viaje → lo de cada semana → precios → preguntas →
- * contacto → pie. Láminas `Web-Landing*`.
+ * Landing pública (`/welcome`), versión B, siempre en claro.
+ * Portada → la cuenta de un viaje → lo que queda abierto → tres lecturas →
+ * precio → preguntas → llamada → pie.
+ *
+ * El movimiento es de `landingScroll.ts`; React no cambia `className` en los
+ * nodos que ese controlador toca.
  */
-import { useEffect, useId, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { Menu, X } from "lucide-react";
-import { BrandLockup, Wordmark } from "@shared/ui/brand";
-import { cn } from "@shared/lib/utils/cn";
-import { usePublicSelfServeRegister } from "@shared/commercial/usePublicSelfServeRegister";
-import { landingCopy } from "./landingCopy";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { useForcedLight } from "@shared/hooks/useForcedLight";
+import { captureWebException } from "@shared/observability/sentry";
 import { FLEET_UNITS_DEFAULT } from "./fleetPricing";
 import { LandingContact } from "./LandingContact";
+import { LandingDebts } from "./LandingDebts";
 import { LandingFaq } from "./LandingFaq";
-import { LandingHeroVisual } from "./LandingHeroVisual";
-import { LandingJourney, LandingWeekly } from "./LandingJourney";
+import { LandingFooter } from "./LandingFooter";
+import { LandingHero } from "./LandingHero";
+import { LandingNav } from "./LandingNav";
 import { LandingPricing } from "./LandingPricing";
+import { LandingReadings } from "./LandingReadings";
+import { LandingTripAccount } from "./LandingTripAccount";
+import { landingCopy } from "./landingCopy";
+import { iniciarLanding, type LandingScroll } from "./landingScroll";
+import { useLandingHead } from "./useLandingHead";
+import "@shared/ui/brand-fonts/brandFonts.css";
 import "./landing.css";
 
-const { nav } = landingCopy;
-
-const contactHref = `#${landingCopy.contact.id}`;
-
-const sectionLinks = [
-  { href: `#${landingCopy.journey.id}`, label: nav.product },
-  { href: `#${landingCopy.pricing.id}`, label: nav.pricing },
-  { href: `#${landingCopy.faq.id}`, label: nav.faq },
-];
-
-/** `/welcome#contacto` desde otra pantalla: el router no baja a la sección. */
-function useScrollToHash() {
+/** Antes del primer pintado, para que la página no salte de un modo a otro. */
+function useLandingScroll() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<LandingScroll | null>(null);
   const { hash } = useLocation();
-  useEffect(() => {
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
-  }, [hash]);
-}
+  /** Solo cuenta cómo se llegó: un cambio de ancla no reinicia la portada. */
+  const arrivedWithHash = useRef(hash !== "");
 
-/** Si el elemento se ve en pantalla; `initial` hasta la primera medición. */
-function useInView(selector: string, initial: boolean): boolean {
-  const [inView, setInView] = useState(initial);
-  useEffect(() => {
-    const target = document.querySelector(selector);
-    if (!target || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry) setInView(entry.isIntersecting);
+  useLayoutEffect(() => {
+    try {
+      scrollRef.current = iniciarLanding(rootRef.current!, {
+        animarPortada: !arrivedWithHash.current,
+      });
+    } catch (error) {
+      // La página fija se queda completa: se lee todo, sin movimiento.
+      captureWebException(error);
+    }
+    return () => {
+      scrollRef.current?.destruir();
+      scrollRef.current = null;
+    };
+  }, []);
+
+  // Después del controlador: la pista mide varias pantallas y bajar antes
+  // dejaría a media página a quien llega con `/welcome#contacto`.
+  useLayoutEffect(() => {
+    const target = hash && document.getElementById(hash.slice(1));
+    if (!target) return;
+    target.scrollIntoView();
+    // Al llegar desde otra ruta la letra aún no está y, al entrar, mueve lo de
+    // arriba: se corrige una vez, salvo que la persona ya se haya movido.
+    const abort = new AbortController();
+    for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+      window.addEventListener(type, () => abort.abort(), {
+        passive: true,
+        signal: abort.signal,
+      });
+    }
+    void document.fonts.ready.then(() => {
+      if (!abort.signal.aborted) target.scrollIntoView();
+      abort.abort();
     });
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [selector]);
-  return inView;
+    return () => abort.abort();
+  }, [hash]);
+
+  /** Precio y llamada avisan cuando cambian de alto. */
+  const remeasure = useCallback(() => scrollRef.current?.remedir(), []);
+
+  return { rootRef, remeasure };
 }
 
 const LandingPage = () => {
+  /** Lo comparten precio y formulario. */
   const [fleetUnits, setFleetUnits] = useState(FLEET_UNITS_DEFAULT);
-  const pastHero = !useInView("[data-landing-hero]", true);
-  useScrollToHash();
+  const { rootRef, remeasure } = useLandingScroll();
+  useLandingHead();
+  useForcedLight();
 
   return (
-    <div className="landing-root">
-      <a href="#contenido" className="landing-skip sr-only focus:not-sr-only">
+    <div className="landing-root" ref={rootRef}>
+      <a className="landing-salta" href="#contenido">
         {landingCopy.skipLink}
       </a>
-
-      <main id="contenido">
-        <LandingHero stuck={pastHero} />
-        <LandingJourney />
-        <LandingWeekly />
+      <LandingNav />
+      <main className="landing-cont" id="contenido">
+        <LandingHero />
+        <LandingTripAccount />
+        <LandingDebts />
+        <LandingReadings />
         <LandingPricing
           fleetUnits={fleetUnits}
           onFleetUnitsChange={setFleetUnits}
+          onResize={remeasure}
         />
         <LandingFaq />
-        <LandingContact fleetUnits={fleetUnits} />
+        <LandingContact fleetUnits={fleetUnits} onResize={remeasure} />
       </main>
       <LandingFooter />
-      <LandingStickyCta pastHero={pastHero} />
     </div>
   );
 };
-
-/** Barra única: sobre la foto en la portada, fija y clara al bajar. */
-function LandingBar({ stuck }: { stuck: boolean }) {
-  const { open: registrationOpen } = usePublicSelfServeRegister();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuId = useId();
-  const closeMenu = () => setMenuOpen(false);
-
-  return (
-    <header className={cn("landing-bar", (stuck || menuOpen) && "is-stuck")}>
-      <div className="landing-shell">
-        <Link to="/welcome" aria-label={landingCopy.brand} onClick={closeMenu}>
-          <BrandLockup variant="current" decorative markSize={28} />
-        </Link>
-
-        <nav className="landing-bar-nav" aria-label={nav.sectionsLabel}>
-          {sectionLinks.map((link) => (
-            <a key={link.href} href={link.href}>
-              {link.label}
-            </a>
-          ))}
-        </nav>
-
-        <div className="landing-bar-actions">
-          <Link to="/login">{nav.login}</Link>
-          {registrationOpen ? (
-            <Link to="/register" className="landing-cta">
-              {nav.register}
-            </Link>
-          ) : (
-            <a href={contactHref} className="landing-cta-secondary">
-              {nav.contactSales}
-            </a>
-          )}
-          <button
-            type="button"
-            className="landing-menu-trigger"
-            aria-expanded={menuOpen}
-            aria-controls={menuId}
-            aria-label={menuOpen ? nav.menuClose : nav.menuOpen}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            {menuOpen ? <X aria-hidden /> : <Menu aria-hidden />}
-          </button>
-        </div>
-      </div>
-
-      {menuOpen ? (
-        <nav
-          id={menuId}
-          className="landing-menu"
-          aria-label={nav.sectionsLabel}
-        >
-          {[
-            ...sectionLinks,
-            { href: contactHref, label: nav.contactSales },
-          ].map((link) => (
-            <a key={link.href} href={link.href} onClick={closeMenu}>
-              {link.label}
-            </a>
-          ))}
-        </nav>
-      ) : null}
-    </header>
-  );
-}
-
-function LandingHero({ stuck }: { stuck: boolean }) {
-  const { brand, hero, trust, journey } = landingCopy;
-  const { open: registrationOpen } = usePublicSelfServeRegister();
-
-  return (
-    <section className="landing-hero" data-landing-hero>
-      <LandingHeroVisual />
-      <div className="landing-hero-scrim" aria-hidden />
-      <LandingBar stuck={stuck} />
-
-      <div className="landing-hero-copy">
-        <p className="landing-hero-brand">
-          <Wordmark variant="current" decorative />
-          <span className="sr-only">{brand}</span>
-        </p>
-        <h1>{hero.title}</h1>
-        <p className="landing-hero-support">{hero.subtitle}</p>
-        <div className="landing-hero-actions">
-          <a href={contactHref} className="landing-cta">
-            {nav.contactSales}
-          </a>
-          <a href={`#${journey.id}`} className="landing-cta-secondary">
-            {hero.ctaSecondary}
-          </a>
-        </div>
-        <p className="landing-hero-hint">
-          {registrationOpen ? hero.hintOpen : hero.hintClosed}
-        </p>
-      </div>
-
-      <ul className="landing-hero-trust" aria-label={trust.ariaLabel}>
-        {trust.items.map((item) => (
-          <li key={item.label}>
-            <b>{item.label}</b> {item.hint}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** Barra inferior en celular; se quita al llegar al formulario. */
-function LandingStickyCta({ pastHero }: { pastHero: boolean }) {
-  const { open: registrationOpen } = usePublicSelfServeRegister();
-  const atContact = useInView(contactHref, false);
-  const visible = pastHero && !atContact;
-
-  return (
-    <div
-      className={cn("landing-sticky-cta", visible && "is-visible")}
-      data-landing-sticky-cta
-      inert={!visible}
-    >
-      {registrationOpen ? (
-        <Link to="/register" className="landing-cta">
-          {nav.register}
-        </Link>
-      ) : (
-        <a href={contactHref} className="landing-cta">
-          {nav.contactSales}
-        </a>
-      )}
-      <a href={`#${landingCopy.pricing.id}`}>{nav.pricing}</a>
-    </div>
-  );
-}
-
-function LandingFooter() {
-  const { footer } = landingCopy;
-  return (
-    <footer className="landing-footer">
-      <div className="landing-shell">
-        <Link to="/welcome" aria-label={landingCopy.brand}>
-          <BrandLockup variant="current" decorative markSize={22} />
-        </Link>
-        <nav aria-label={footer.ariaLabel}>
-          <Link to="/terms">{footer.terms}</Link>
-          <Link to="/privacy">{footer.privacy}</Link>
-          <a href={footer.supportHref}>{footer.support}</a>
-          <Link to="/login">{nav.login}</Link>
-        </nav>
-        <p>{footer.copyright(new Date().getFullYear())}</p>
-      </div>
-    </footer>
-  );
-}
 
 export default LandingPage;

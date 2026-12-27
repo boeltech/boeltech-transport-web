@@ -14,6 +14,16 @@ export function isLightFirstPath(pathname: string): boolean {
   return LIGHT_FIRST_PATH.test(pathname);
 }
 
+/**
+ * La landing es clara para todos, también para quien eligió oscuro (D-M8).
+ * Mantener alineado con el script anti-FOUC de `index.html`.
+ */
+const LIGHT_ONLY_PATH = /^\/welcome\/?$/;
+
+export function isLightOnlyPath(pathname: string): boolean {
+  return LIGHT_ONLY_PATH.test(pathname);
+}
+
 export function parseStoredThemeMode(raw: string | null): ThemeMode | null {
   if (raw === "light" || raw === "dark" || raw === "system") {
     return raw;

@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { OPERATIONAL_PLAN_CATALOG } from "@shared/commercial/operationalPlanCatalog";
 import {
   findPlanForFleet,
-  fleetRangeLabel,
   formatPlanPrice,
+  planBands,
   planFeatures,
+  planSummary,
 } from "./fleetPricing";
 
 describe("fleetPricing", () => {
@@ -23,9 +24,23 @@ describe("fleetPricing", () => {
     );
   });
 
-  it("habla de motrices, no de unidades", () => {
-    expect(fleetRangeLabel("6–30 unidades")).toBe("6–30 motrices");
-    expect(fleetRangeLabel("101+ unidades")).toBe("101 motrices o más");
+  it("cada rango empieza donde termina el anterior", () => {
+    expect(planBands(OPERATIONAL_PLAN_CATALOG).map((b) => b.label)).toEqual([
+      "1 a 5",
+      "6 a 30",
+      "31 a 100",
+      "101 o más",
+    ]);
+  });
+
+  it("resume los cupos en una frase", () => {
+    const [micro, , , grande] = OPERATIONAL_PLAN_CATALOG.map(planSummary);
+    expect(micro).toBe(
+      "5 usuarios, 1 sucursal, 30 timbres por motriz, 12 meses de historial",
+    );
+    expect(grande).toBe(
+      "Usuarios, sucursales e historial a la medida, 30 timbres por motriz",
+    );
   });
 
   it("formatea pesos sin centavos", () => {

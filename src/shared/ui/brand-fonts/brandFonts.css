@@ -1,0 +1,73 @@
+/* Letra de las páginas públicas: Anybody (títulos y cifras) y Hanken Grotesk (texto). Aquí solo se
+   declaran; cada página las aplica en su raíz. */
+
+/* La versión va en el nombre: la tabla de anchos de pages/landing/landingScroll.ts se midió con Anybody 1.114.
+   index.html las pide por adelantado al entrar a la landing. Licencia OFL junto a los archivos. */
+@font-face {
+  font-family: "Anybody Variable";
+  src: url("/fonts/landing/anybody-1.114-latin-wdth-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 150%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Hanken Grotesk Variable";
+  src: url("/fonts/landing/hanken-grotesk-3.013-latin-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* Respaldo ajustado: con las fuentes bloqueadas ningún importe se sale de la pantalla */
+@font-face {
+  font-family: "Landing Display Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-weight: 100 900;
+  font-stretch: 50% 64%;
+  size-adjust: 70%;
+  ascent-override: 113.6%;
+  descent-override: 34.3%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Landing Display Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-weight: 100 900;
+  font-stretch: 65% 89%;
+  size-adjust: 84%;
+  ascent-override: 94.6%;
+  descent-override: 28.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Landing Display Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-weight: 100 900;
+  font-stretch: 90% 150%;
+  size-adjust: 106%;
+  ascent-override: 75%;
+  descent-override: 22.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Landing Body Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Roboto");
+  font-weight: 100 599;
+  size-adjust: 97%;
+  ascent-override: 103%;
+  descent-override: 31.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Landing Body Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold");
+  font-weight: 600 900;
+  size-adjust: 95%;
+  ascent-override: 105.3%;
+  descent-override: 31.9%;
+  line-gap-override: 0%;
+}

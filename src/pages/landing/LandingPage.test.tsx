@@ -1,86 +1,127 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { OPERATIONAL_PLAN_CATALOG } from "@shared/commercial/operationalPlanCatalog";
+import { salesContactApi } from "@/features/sales-contact/infrastructure/salesContactApi";
 import LandingPage from "./LandingPage";
 import { landingCopy } from "./landingCopy";
+import { iniciarLanding } from "./landingScroll";
 
-const { nav, pricing, contact, journey, faq } = landingCopy;
-const registrationState = { open: false };
+const { nav, hero, pricing, contact, account, faq } = landingCopy;
+const registration = { open: false, resolved: true };
+const remeasure = vi.hoisted(() => vi.fn());
 
 vi.mock("@shared/commercial/usePublicSelfServeRegister", () => ({
-  usePublicSelfServeRegister: () => ({ open: registrationState.open }),
+  usePublicSelfServeRegister: () => registration,
 }));
 
 vi.mock("@shared/commercial/usePublicOperationalPlans", () => ({
-  usePublicOperationalPlans: () => ({ plans: OPERATIONAL_PLAN_CATALOG }),
+  usePublicOperationalPlans: () => ({
+    plans: OPERATIONAL_PLAN_CATALOG,
+    isFromApi: false,
+  }),
 }));
 
-type Observed = { callback: IntersectionObserverCallback; target: Element };
-const observed: Observed[] = [];
+vi.mock("@/features/sales-contact/infrastructure/salesContactApi", () => ({
+  salesContactApi: { send: vi.fn() },
+}));
 
-function setInView(selector: string, isIntersecting: boolean) {
-  const target = document.querySelector(selector);
-  act(() => {
-    for (const entry of observed) {
-      if (entry.target !== target) continue;
-      entry.callback(
-        [{ isIntersecting, target } as IntersectionObserverEntry],
-        {} as IntersectionObserver,
-      );
-    }
-  });
-}
+/** El controlador real, con `remedir` observado. */
+vi.mock("./landingScroll", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./landingScroll")>();
+  return {
+    ...actual,
+    iniciarLanding: vi.fn((...args: Parameters<typeof iniciarLanding>) => ({
+      ...actual.iniciarLanding(...args),
+      remedir: remeasure,
+    })),
+  };
+});
 
-function renderLanding(initialEntry = "/welcome") {
+const send = vi.mocked(salesContactApi.send);
+
+function renderLanding(
+  entry: string | { pathname: string; hash?: string; state?: unknown } = "/welcome",
+) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[initialEntry]}>
+      <MemoryRouter initialEntries={[entry]}>
         <LandingPage />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
-const plan = (code: string) =>
-  document.querySelector<HTMLElement>(`[data-plan-code="${code}"]`)!;
+const section = (id: string) => within(document.getElementById(id)!);
+const fleetField = () => screen.getByLabelText(pricing.fleetLabel);
+const formFleetField = () => screen.getByLabelText("Motrices");
+const total = () =>
+  document.querySelector(`#${pricing.id} .landing-t-n`)!.textContent;
 
-const stickyBar = () =>
-  document.querySelector<HTMLElement>("[data-landing-sticky-cta]")!;
+async function typeFleet(units: string) {
+  await userEvent.clear(fleetField());
+  await userEvent.type(fleetField(), units);
+}
+
+async function sendForm() {
+  await userEvent.type(screen.getByLabelText("Tu nombre"), "Rosa Alcántara");
+  await userEvent.type(screen.getByLabelText("Empresa"), "Fletes Alcántara");
+  await userEvent.type(screen.getByLabelText("Teléfono"), "5512345678");
+  await userEvent.click(screen.getByRole("button", { name: "Pedir llamada" }));
+  await screen.findByRole("heading", { name: "Recibimos tus datos" });
+}
 
 beforeEach(() => {
-  registrationState.open = false;
-  observed.length = 0;
+  registration.open = false;
+  registration.resolved = true;
+  remeasure.mockClear();
+  send.mockReset().mockResolvedValue({ message: "ok" });
+  // Celular con movimiento reducido: el menú funciona y nada queda animándose.
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("reduced-motion"),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      callback: IntersectionObserverCallback;
-      constructor(callback: IntersectionObserverCallback) {
-        this.callback = callback;
-      }
-      observe(target: Element) {
-        observed.push({ callback: this.callback, target });
-      }
+      observe() {}
+      unobserve() {}
       disconnect() {}
     },
   );
+  vi.stubGlobal("scrollTo", vi.fn());
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: { load: () => Promise.resolve([]), ready: Promise.resolve() },
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("LandingPage", () => {
-  it("ordena las secciones: recorrido, precios, preguntas y contacto", () => {
+  it("ordena las secciones, con un solo h1 e ids únicos", () => {
     const { container } = renderLanding();
     expect(
-      [...container.querySelectorAll("main section[id]")].map((s) => s.id),
-    ).toEqual([journey.id, pricing.id, faq.id, contact.id]);
+      [
+        ...container.querySelectorAll("#inicio, #cuenta, main section[id]"),
+      ].map((el) => el.id),
+    ).toEqual([hero.id, account.id, pricing.id, faq.id, contact.id]);
     expect(
       screen.getByRole("link", { name: landingCopy.skipLink }),
     ).toHaveAttribute("href", "#contenido");
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    const ids = [...container.querySelectorAll("[id]")].map((el) => el.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("lleva todos los «Contactar ventas» al formulario, sin mailto de ventas", () => {
+  it("lleva «Pedir una llamada» al formulario, sin mailto de ventas", () => {
     const { container } = renderLanding();
     const links = screen.getAllByRole("link", { name: nav.contactSales });
     expect(links.length).toBeGreaterThan(1);
@@ -88,69 +129,94 @@ describe("LandingPage", () => {
       expect(link).toHaveAttribute("href", `#${contact.id}`);
     }
     expect(container.querySelector('a[href^="mailto:ventas"]')).toBeNull();
-    expect(screen.queryByRole("link", { name: nav.register })).toBeNull();
+    expect(container.querySelector('a[href="/register"]')).toBeNull();
   });
 
-  it("con el registro abierto ofrece la prueba y conserva el formulario", async () => {
-    registrationState.open = true;
+  it("con el registro abierto ofrece crear la cuenta y conserva el formulario", () => {
+    registration.open = true;
     renderLanding();
-    const register = screen.getAllByRole("link", { name: nav.register });
-    expect(register.length).toBeGreaterThan(1);
-    for (const link of register) {
-      expect(link).toHaveAttribute("href", "/register");
-    }
-    expect(screen.getByLabelText("Empresa")).toBeInTheDocument();
-
-    // Grande no tiene precio publicado: ahí se habla con ventas.
-    const fleet = screen.getByLabelText(
-      new RegExp(pricing.fleetLabel.slice(1)),
-    );
-    await userEvent.clear(fleet);
-    await userEvent.type(fleet, "150");
-    const section = document.getElementById(pricing.id)!;
     expect(
-      within(section).getByRole("link", { name: nav.contactSales }),
-    ).toBeInTheDocument();
+      section(faq.id).getByRole("link", { name: nav.register }),
+    ).toHaveAttribute("href", "/register");
+    expect(
+      section(pricing.id).getByRole("link", { name: nav.contactSales }),
+    ).toHaveAttribute("href", `#${contact.id}`);
+    expect(screen.getByLabelText("Empresa")).toBeInTheDocument();
   });
 
-  it("calcula el mes, marca el plan y pasa las motrices al formulario", async () => {
+  it("mientras no se confirma el registro, no lo ofrece", () => {
+    registration.open = true;
+    registration.resolved = false;
+    const { container } = renderLanding();
+    expect(container.querySelector('a[href="/register"]')).toBeNull();
+  });
+
+  it.each([
+    ["5", "$1,945"],
+    ["6", "$1,914"],
+    ["10", "$3,190"],
+    ["30", "$9,570"],
+    ["31", "$9,269"],
+    ["100", "$29,900"],
+    ["101", "Lo armamos contigo"],
+  ])("%s motrices: %s, y pasan al formulario", async (units, amount) => {
     renderLanding();
-    expect(screen.getByText(/10 × \$319 · plan Pequeña/)).toBeInTheDocument();
-    expect(screen.getByText("$3,190")).toBeInTheDocument();
-    expect(plan("operacion_pequena")).toHaveAttribute("data-match");
+    await typeFleet(units);
+    expect(total()).toBe(amount);
+    expect(formFleetField()).toHaveValue(units);
+  });
 
-    const fleet = screen.getByLabelText(
-      new RegExp(pricing.fleetLabel.slice(1)),
-    );
-    await userEvent.clear(fleet);
-    await userEvent.type(fleet, "5");
-    expect(screen.getByText("$1,945")).toBeInTheDocument();
-    expect(plan("operacion_micro")).toHaveAttribute("data-match");
-    expect(plan("operacion_pequena")).not.toHaveAttribute("data-match");
-    expect(screen.getByLabelText("Motrices")).toHaveValue("5");
-
+  it("marca el rango vigente y usa «A la medida» sin precio publicado", async () => {
+    renderLanding();
+    const current = () =>
+      document.querySelector<HTMLElement>(".landing-ract.landing-on")!.dataset
+        .planCode;
+    expect(current()).toBe("operacion_pequena");
+    expect(screen.getByText("10 × $319")).toBeInTheDocument();
+    await typeFleet("5");
+    expect(current()).toBe("operacion_micro");
     await userEvent.click(
       screen.getByRole("button", { name: pricing.increase }),
     );
-    expect(plan("operacion_pequena")).toHaveAttribute("data-match");
-    expect(screen.getByLabelText("Motrices")).toHaveValue("6");
+    expect(current()).toBe("operacion_pequena");
+    expect(formFleetField()).toHaveValue("6");
+    await typeFleet("101");
+    expect(current()).toBe("operacion_grande");
+    expect(
+      screen.getByRole("slider", { name: pricing.slider }),
+    ).toHaveAttribute("aria-valuetext", "101 motrices, a la medida");
+  });
+
+  it("el deslizador mueve el precio y el formulario", () => {
+    renderLanding();
+    fireEvent.change(screen.getByRole("slider", { name: pricing.slider }), {
+      target: { value: "31" },
+    });
+    expect(total()).toBe("$9,269");
+    expect(fleetField()).toHaveValue("31");
+    expect(formFleetField()).toHaveValue("31");
+  });
+
+  it("el precio no pisa las motrices escritas en el formulario", async () => {
+    renderLanding();
+    await userEvent.clear(formFleetField());
+    await userEvent.type(formFleetField(), "8");
+    await typeFleet("40");
+    expect(formFleetField()).toHaveValue("8");
   });
 
   it("el contador vacío vuelve al último valor y no baja de uno", async () => {
     renderLanding();
-    const fleet = screen.getByLabelText(
-      new RegExp(pricing.fleetLabel.slice(1)),
-    );
-    await userEvent.clear(fleet);
-    expect(fleet).toHaveValue("");
+    await userEvent.clear(fleetField());
+    expect(fleetField()).toHaveValue("");
     await userEvent.tab();
-    expect(fleet).toHaveValue("10");
+    expect(fleetField()).toHaveValue("10");
 
-    await userEvent.clear(fleet);
-    await userEvent.type(fleet, "1");
-    expect(
+    await typeFleet("1");
+    await userEvent.click(
       screen.getByRole("button", { name: pricing.decrease }),
-    ).toBeDisabled();
+    );
+    expect(fleetField()).toHaveValue("1");
   });
 
   it("abre y cierra el menú de secciones", async () => {
@@ -167,27 +233,7 @@ describe("LandingPage", () => {
     );
   });
 
-  it("la barra fija sale al pasar la portada y se quita en el formulario", () => {
-    renderLanding();
-    expect(stickyBar()).not.toHaveClass("is-visible");
-    setInView("[data-landing-hero]", false);
-    expect(stickyBar()).toHaveClass("is-visible");
-    setInView(`#${contact.id}`, true);
-    expect(stickyBar()).not.toHaveClass("is-visible");
-  });
-
-  it("las preguntas son un acordeón de una abierta a la vez", async () => {
-    renderLanding();
-    const [first, second] = faq.items;
-    expect(screen.getByText(first.answer)).toBeVisible();
-    await userEvent.click(
-      screen.getByRole("button", { name: second.question }),
-    );
-    expect(screen.getByText(second.answer)).toBeVisible();
-    expect(screen.getByText(first.answer)).not.toBeVisible();
-  });
-
-  it("al llegar con #contacto baja al formulario", () => {
+  it("al llegar con #contacto baja al formulario después de arrancar el movimiento", () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
     renderLanding(`/welcome#${contact.id}`);
@@ -195,5 +241,37 @@ describe("LandingPage", () => {
     expect(scrollIntoView.mock.contexts[0]).toBe(
       document.getElementById(contact.id),
     );
+    const start = vi.mocked(iniciarLanding).mock;
+    expect(start.lastCall?.[1]).toEqual({ animarPortada: false });
+    expect(start.invocationCallOrder.at(-1)).toBeLessThan(
+      scrollIntoView.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("desde el registro cerrado, el envío lleva su origen y el aviso cubre la sección", async () => {
+    renderLanding({
+      pathname: "/welcome",
+      state: { salesContactSource: "register_closed" },
+    });
+    const call = document.getElementById(contact.id)!;
+    expect(call).not.toHaveAttribute("data-exitosa");
+    remeasure.mockClear();
+    await sendForm();
+    expect(send.mock.lastCall?.[0]).toMatchObject({
+      source: "register_closed",
+      fleetUnits: 10,
+    });
+    expect(call).toHaveAttribute("data-exitosa");
+    expect(remeasure).toHaveBeenCalled();
+  });
+
+  it("si el movimiento falla, la página se queda completa", () => {
+    vi.mocked(iniciarLanding).mockImplementationOnce(() => {
+      throw new Error("falla");
+    });
+    const { container } = renderLanding();
+    expect(container.querySelector(".landing-antes")).toBeNull();
+    expect(container.querySelectorAll(".landing-faq[open]")).toHaveLength(5);
+    expect(total()).toBe("$3,190");
   });
 });

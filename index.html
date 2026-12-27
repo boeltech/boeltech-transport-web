@@ -6,21 +6,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="tlamx — ERP para empresas de transporte en México. Viajes, flota, CFDI y Carta Porte. Un producto Boeltech."
+      content="Sistema para empresas de transporte de carga en México: registras el viaje y ahí mismo llevas la Carta Porte, los gastos, el pago del operador y el cobro."
     />
     <title>tlamx</title>
   </head>
   <body>
-    <!-- Anti-FOUC: keep aligned with src/shared/ui/theme/themeRuntime.ts (THEME_STORAGE_KEY, LIGHT_FIRST_PATH) -->
+    <!-- Anti-FOUC: keep aligned with src/shared/ui/theme/themeRuntime.ts (THEME_STORAGE_KEY, LIGHT_FIRST_PATH, LIGHT_ONLY_PATH) -->
     <script>
       (function () {
         try {
           var storageKey = "boeltech-theme";
           var lightFirst =
             /^\/(login|login\/find-company|register|forgot-password|reset-password|verify-email|verify-email-change|accept-invitation|activate-tenant)\/?$/;
-          var mode =
-            localStorage.getItem(storageKey) ||
-            (lightFirst.test(window.location.pathname) ? "light" : "system");
+          var path = window.location.pathname;
+          // La landing es clara siempre, también con el oscuro elegido.
+          var landing =
+            /^\/welcome\/?$/.test(path) ||
+            (path === "/" &&
+              !localStorage.getItem("erp_user") &&
+              !localStorage.getItem("erp_access_token"));
+          var mode = landing
+            ? "light"
+            : localStorage.getItem(storageKey) ||
+              (lightFirst.test(path) ? "light" : "system");
           var resolved =
             mode === "system"
               ? window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -30,6 +38,22 @@
           if (resolved === "dark" || resolved === "light") {
             document.documentElement.classList.remove("light", "dark");
             document.documentElement.classList.add(resolved);
+          }
+          // Letra de la landing: se pide antes que la app y solo si va a verse.
+          // Mismos archivos que src/shared/ui/brand-fonts/brandFonts.css.
+          if (landing) {
+            [
+              "anybody-1.114-latin-wdth-wght",
+              "hanken-grotesk-3.013-latin-wght",
+            ].forEach(function (name) {
+              var link = document.createElement("link");
+              link.rel = "preload";
+              link.as = "font";
+              link.type = "font/woff2";
+              link.crossOrigin = "anonymous";
+              link.href = "/fonts/landing/" + name + ".woff2";
+              document.head.appendChild(link);
+            });
           }
         } catch (e) {}
       })();

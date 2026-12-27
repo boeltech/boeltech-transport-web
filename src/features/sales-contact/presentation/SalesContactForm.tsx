@@ -1,8 +1,8 @@
 /**
  * Formulario de contacto con ventas: faltan datos y no se pudo enviar. Lo
- * enviado y su corrección, en `SalesContactSent`. Lámina `Web-Landing-Contacto-Estados`.
+ * enviado y su corrección, en `SalesContactSent`.
  *
- * Toma los colores y las fuentes de `.landing-root`.
+ * Toma los colores, las fuentes y el botón de `.landing-root`.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -39,20 +39,26 @@ const FIELDS = [
 ] as const;
 
 type SalesContactFormProps = {
+  /** El título de la sección, que da nombre al formulario. */
+  titleId: string;
   /** Motrices elegidas en Precios; se copian mientras no se edite el campo. */
   fleetUnits: number;
   source: SalesContactSource;
+  /** Ventas ya recibió los datos: el aviso ocupa el lugar del formulario. */
+  onSent?: () => void;
 };
 
 export function SalesContactForm({
+  titleId,
   fleetUnits,
   source,
+  onSent,
 }: SalesContactFormProps) {
   const baseId = useId();
   /** Un objeto por intento: el foco vuelve al aviso aunque el texto se repita. */
   const [failure, setFailure] = useState<{
     message: string;
-    /** El aviso va junto al recuadro de Cloudflare, no al inicio. */
+    /** Pide completar el recuadro de Cloudflare: los dos quedan a la vista. */
     atCaptcha?: boolean;
   } | null>(null);
   const [invalidField, setInvalidField] = useState<{ id: string } | null>(null);
@@ -138,6 +144,7 @@ export function SalesContactForm({
       });
       previousUnconfirmed.current = false;
       setSentContact(contact);
+      onSent?.();
     } catch (error) {
       if (isUnconfirmed(error)) previousUnconfirmed.current = true;
       setFailure({ message: copy.failure[salesContactFailureKind(error)] });
@@ -148,31 +155,14 @@ export function SalesContactForm({
 
   if (sentContact) return <SalesContactSent contact={sentContact} />;
 
-  const failureNotice = failure ? (
-    <p
-      ref={failureRef}
-      tabIndex={-1}
-      role="alert"
-      className="sales-contact-failure"
-    >
-      {failure.message}
-    </p>
-  ) : null;
-
   return (
     <form
       className="sales-contact"
       noValidate
-      aria-labelledby={`${baseId}-title`}
+      aria-labelledby={titleId}
       onSubmit={(event) => void handleSubmit(onSubmit, onInvalid)(event)}
       onFocusCapture={() => setCaptchaArmed(true)}
     >
-      <h3 id={`${baseId}-title`} className="sales-contact-title">
-        {copy.title}
-      </h3>
-
-      {failure?.atCaptcha ? null : failureNotice}
-
       <div className="sales-contact-fields">
         {FIELDS.map(({ name, ...input }) => {
           const id = `${baseId}-${name}`;
@@ -187,6 +177,7 @@ export function SalesContactForm({
                 aria-required
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? `${id}-error` : undefined}
+                readOnly={isSubmitting}
                 {...register(name)}
               />
               {error ? <small id={`${id}-error`}>{error}</small> : null}
@@ -196,7 +187,16 @@ export function SalesContactForm({
       </div>
 
       <div ref={sendRef} className="sales-contact-send">
-        {failure?.atCaptcha ? failureNotice : null}
+        {failure ? (
+          <p
+            ref={failureRef}
+            tabIndex={-1}
+            role="alert"
+            className="sales-contact-failure"
+          >
+            {failure.message}
+          </p>
+        ) : null}
         {captchaArmed ? (
           <TurnstileWidget
             {...captcha.widgetProps}
@@ -206,7 +206,11 @@ export function SalesContactForm({
             theme="light"
           />
         ) : null}
-        <button type="submit" className="landing-cta" disabled={isSubmitting}>
+        <button
+          type="submit"
+          className="landing-btn sales-contact-submit"
+          disabled={isSubmitting}
+        >
           {isSubmitting ? copy.submitting : failure ? copy.retry : copy.submit}
         </button>
       </div>

@@ -25,12 +25,31 @@ export function findPlanForFleet(
   );
 }
 
-/** «6–30 unidades» → «6–30 motrices»; «101+ unidades» → «101 motrices o más». */
-export function fleetRangeLabel(unitsLabel: string): string {
-  return unitsLabel
-    .replace(/^(\S+)\+ unidades$/i, "$1 motrices o más")
-    .replace(/\bunidades\b/i, "motrices");
+export type PlanBand = {
+  plan: OperationalPlanCatalogItem;
+  from: number;
+  /** `null` = sin tope. */
+  to: number | null;
+  /** «6 a 30», «101 o más». */
+  label: string;
+};
+
+/** Cada banda empieza donde terminó la anterior. */
+export function planBands(
+  plans: readonly OperationalPlanCatalogItem[],
+): PlanBand[] {
+  let from = 1;
+  return plans.map((plan) => {
+    const to = plan.bandQMax;
+    const label = to === null ? `${from} o más` : `${from} a ${to}`;
+    const band = { plan, from, to, label };
+    if (to !== null) from = to + 1;
+    return band;
+  });
 }
+
+const history = (plan: OperationalPlanCatalogItem) =>
+  (plan.historyLabel ?? "").replace(/ consultable$/, "");
 
 /** Cupos de un plan. Sin precio por motriz, los cupos se acuerdan. */
 export function planFeatures(
@@ -43,9 +62,20 @@ export function planFeatures(
     { label: features.users, value: agreed(plan.usersBadge) },
     { label: features.branches, value: agreed(plan.branchesBadge) },
     { label: features.stamps, value: plan.stampsBadge },
-    {
-      label: features.history,
-      value: agreed((plan.historyLabel ?? "").replace(/ consultable$/, "")),
-    },
-  ].filter((feature) => feature.value !== "");
+    { label: features.history, value: agreed(history(plan)) },
+  ];
+}
+
+/** Los mismos cupos en una frase, para celular. */
+export function planSummary(plan: OperationalPlanCatalogItem): string {
+  const { summary } = landingCopy.pricing;
+  const stamps = summary.stamps(plan.stampsBadge);
+  return plan.pricePerMotrizCents === null
+    ? `${summary.custom}, ${stamps}`
+    : [
+        plan.usersLabel,
+        plan.branchesLabel,
+        stamps,
+        summary.history(history(plan)),
+      ].join(", ");
 }

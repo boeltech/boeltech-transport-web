@@ -43,6 +43,11 @@ export interface ThemeContextValue {
    */
   setUnchosenMode: (mode: ThemeMode | null) => void;
   /**
+   * Modo que manda sobre cualquier elección, solo mientras una superficie lo
+   * pida (la landing es clara siempre). No se guarda.
+   */
+  setForcedMode: (mode: ThemeMode | null) => void;
+  /**
    * Paleta de color del DS (independiente de light/dark).
    * Default `v2` Patio (ink + ámbar + brand teal). `v1` = alternativa DS (azul-tinta).
    */

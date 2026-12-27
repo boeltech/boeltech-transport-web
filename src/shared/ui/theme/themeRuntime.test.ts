@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   cycleThemeMode,
   isLightFirstPath,
+  isLightOnlyPath,
   parseStoredThemeMode,
   resolveThemeMode,
   THEME_DEFAULT_MODE,
@@ -24,6 +25,22 @@ describe("themeRuntime", () => {
     expect(read("index.html").match(pathList)?.[1]).toBe(
       read("src/shared/ui/theme/themeRuntime.ts").match(pathList)?.[1],
     );
+  });
+
+  it("isLightOnlyPath covers only the landing, same rule as index.html", async () => {
+    expect(isLightOnlyPath("/welcome")).toBe(true);
+    expect(isLightOnlyPath("/welcome/")).toBe(true);
+    expect(isLightOnlyPath("/login")).toBe(false);
+    expect(isLightOnlyPath("/dashboard")).toBe(false);
+
+    const { readFileSync } = await import("node:fs");
+    const rule = "/^\\/welcome\\/?$/";
+    for (const path of [
+      "index.html",
+      "src/shared/ui/theme/themeRuntime.ts",
+    ]) {
+      expect(readFileSync(path, "utf8")).toContain(rule);
+    }
   });
 
   it("exports stable storage constants", () => {

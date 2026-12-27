@@ -29,11 +29,17 @@ vi.mock("../infrastructure/salesContactApi", () => ({
 
 const send = vi.mocked(salesContactApi.send);
 
-function renderForm(fleetUnits = 10) {
+function renderForm(fleetUnits = 10, onSent?: () => void) {
   const tree = (units: number) => (
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <SalesContactForm fleetUnits={units} source="landing" />
+        <h2 id="titulo">Platícanos de tu flota</h2>
+        <SalesContactForm
+          titleId="titulo"
+          fleetUnits={units}
+          source="landing"
+          onSent={onSent}
+        />
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -107,6 +113,23 @@ describe("SalesContactForm", () => {
       null,
       false,
     );
+  });
+
+  it("toma el nombre de la sección y avisa solo cuando se envió", async () => {
+    send.mockRejectedValueOnce(new Error("red"));
+    send.mockResolvedValueOnce({ message: "ok" });
+    const onSent = vi.fn();
+    renderForm(10, onSent);
+    expect(
+      screen.getByRole("form", { name: "Platícanos de tu flota" }),
+    ).toBeInTheDocument();
+    await fillForm();
+    await submit();
+    await screen.findByRole("alert");
+    expect(onSent).not.toHaveBeenCalled();
+    await submit(copy.retry);
+    await screen.findByText(copy.success.title);
+    expect(onSent).toHaveBeenCalledOnce();
   });
 
   it("si falla conserva los datos, avisa y deja reintentar", async () => {
@@ -406,7 +429,7 @@ describe("SalesContactForm con Cloudflare", () => {
     cloudflare.askPerson();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(copy.failure.captchaRequired);
-    expect(alert).toHaveFocus();
+    await waitFor(() => expect(alert).toHaveFocus());
     expect(alert.nextElementSibling).toHaveClass("sales-contact-captcha");
 
     cloudflare.giveToken("t-2");
@@ -491,7 +514,7 @@ describe("SalesContactForm con Cloudflare", () => {
     cloudflare.askPerson();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(copy.failure.captchaRequired);
-    expect(alert).toHaveFocus();
+    await waitFor(() => expect(alert).toHaveFocus());
     // Justo arriba del recuadro, y los tres a la vista.
     const box = alert.nextElementSibling;
     expect(box).toHaveClass("sales-contact-captcha");
