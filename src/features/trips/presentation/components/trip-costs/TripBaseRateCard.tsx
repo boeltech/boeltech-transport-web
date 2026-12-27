@@ -14,7 +14,12 @@ import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 import { InfoRow } from "@shared/ui/data-display";
-import { FormFieldShell, MoneyInput, getFieldErrorAriaProps } from "@shared/ui/form";
+import {
+  FormFieldShell,
+  MoneyInput,
+  getFieldErrorAriaProps,
+  stopOnUnreadMoney,
+} from "@shared/ui/form";
 import {
   validateCostsStep,
   wizardHasContractingClient,
@@ -55,6 +60,7 @@ function TripBaseRateCardEditor({
   onCancel: () => void;
 }) {
   const { toast } = useToast();
+  const editorRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<number | undefined>(
     baseRate > 0 ? baseRate : undefined,
   );
@@ -111,6 +117,7 @@ function TripBaseRateCardEditor({
   const isPending = patchBaseRate.isPending || changeFlow.dialog.confirming;
 
   const handleSave = async () => {
+    if (stopOnUnreadMoney(editorRef.current)) return;
     setFieldError(null);
 
     const validation = validateCostsStep({
@@ -172,7 +179,7 @@ function TripBaseRateCardEditor({
   };
 
   return (
-    <div className="space-y-4">
+    <div ref={editorRef} className="space-y-4">
       <TripChangeControlBanner trip={trip} />
       <FormFieldShell
         fieldId="trip-detail-base-rate"

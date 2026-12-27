@@ -4,7 +4,7 @@
  * C9: forceOpen + tono warning/destructive.
  */
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { Card, CardContent } from "@shared/ui/card";
@@ -13,6 +13,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@shared/ui/collapsible";
+import { stopOnUnreadMoney } from "@shared/ui/form";
 import { cn } from "@shared/lib/utils/cn";
 import { wizardCopy } from "../../../../copy";
 
@@ -44,6 +45,12 @@ export function CargoOptionalSection({
   /** null = aún no hay toggle del usuario; se sigue `defaultOpen`. */
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const open = forceOpen || (userOpen ?? defaultOpen);
+  const contentRef = useRef<HTMLDivElement>(null);
+  // Al plegar, los campos se desmontan: un importe sin leer se perdería sin aviso.
+  const handleOpenChange = (next: boolean) => {
+    if (!next && stopOnUnreadMoney(contentRef.current)) return;
+    setUserOpen(next);
+  };
 
   return (
     <Card
@@ -52,7 +59,7 @@ export function CargoOptionalSection({
         tone === "destructive" && "border-destructive/60 bg-destructive/5",
       )}
     >
-      <Collapsible open={open} onOpenChange={setUserOpen}>
+      <Collapsible open={open} onOpenChange={handleOpenChange}>
         {/* C5: título + resumen 1 línea visibles también con la sección abierta. */}
         <CollapsibleTrigger
           className={cn(
@@ -85,7 +92,7 @@ export function CargoOptionalSection({
             </span>
           )}
         </CollapsibleTrigger>
-        <CollapsibleContent>
+        <CollapsibleContent ref={contentRef}>
           <CardContent className="space-y-4 px-4 pb-4 pt-4">
             {children}
           </CardContent>

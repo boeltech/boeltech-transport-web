@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Banknote, Check, Receipt, Send, Wallet } from "lucide-react";
 import { FormPageShell } from "@shared/ui/page-shells/FormPageShell";
@@ -6,7 +6,7 @@ import { Button } from "@shared/ui/button";
 import { Label } from "@shared/ui/label";
 import { Textarea } from "@shared/ui/text-area/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@shared/ui/card";
-import { FieldInlineError, FormValidationSummary } from "@shared/ui/form";
+import { FieldInlineError, FormValidationSummary, stopOnUnreadMoney } from "@shared/ui/form";
 import { Skeleton } from "@shared/ui/skeleton";
 import {
   Dialog,
@@ -127,6 +127,7 @@ export function SettlementReimbursementCreatePage() {
       ? `${employeeBasic.firstName} ${employeeBasic.lastName}`.trim()
       : preview?.employeeName ?? "";
 
+  const contentRef = useRef<HTMLDivElement>(null);
   const [advanceDeductions, setAdvanceDeductions] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState("");
   const [manualItems, setManualItems] = useState<ManualItemRow[]>([]);
@@ -284,6 +285,7 @@ export function SettlementReimbursementCreatePage() {
 
   /** Reglas locales previas al envío; false = hay errores visibles. */
   const validateBeforeSave = (): ManualSettlementItemInput[] | null => {
+    if (stopOnUnreadMoney(contentRef.current)) return null;
     const customItems = validateManualItems();
     if (!hasSelectedReimbursements) {
       setRequiresExpensesError(true);
@@ -686,7 +688,7 @@ export function SettlementReimbursementCreatePage() {
             }
       }
     >
-      <div className="space-y-6">
+      <div ref={contentRef} className="space-y-6">
         {isStandalone ? (
           <>
             <WhatToPayChooser

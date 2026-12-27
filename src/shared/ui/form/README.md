@@ -15,7 +15,8 @@ Primitivos para validación UX en formularios y wizards de alta (conductores, ve
 | `UnsavedChangesDialog` | Confirmación al salir con cambios dirty (D11) |
 | `RHFSelect` | Select controlado con borde de error y ARIA |
 | `RHFTextField` | Input + label + error (Controller) |
-| `MoneyInput` | Captura de montos con prefijo MXN y formato moneda. La coma separa miles; solo es decimal sin punto y con una o dos cifras detrás. Al entrar selecciona todo. Un texto ambiguo se queda a la vista con su aviso y entrega `undefined` |
+| `MoneyInput` | Captura de montos con prefijo MXN y formato moneda. La coma separa miles; solo es decimal sin punto y con una o dos cifras detrás. Al entrar selecciona todo. Un texto ambiguo se queda a la vista con su aviso, entrega `undefined` y detiene el envío de su `<form>`. `guardsSave={false}` solo avisa (simuladores) |
+| `stopOnUnreadMoney(contenedor)` | Lo mismo para un guardado que no pasa por el envío del `<form>`: ver § Importes que no se entienden |
 | `RHFMoneyField` | MoneyInput + label + error (Controller) |
 | `RHFTextareaField` | Textarea + label + error |
 | `RHFSelectField` | Select con opciones `{ value, label }` |
@@ -120,8 +121,31 @@ if (!satResult.ok) {
 Piezas fuera de este módulo: `@shared/utils/formErrors` (`collectFieldErrorMessages`) ·
 `@shared/validation/addressFormUx` · `@shared/cfdi/addressPayloadBridge` · `@shared/ui/address-input`.
 
+### Importes que no se entienden
+
+`MoneyInput` entrega `undefined` tanto vacío como con un texto que no pudo leer; la validación no puede distinguirlos.
+Con el aviso a la vista, el campo detiene el `submit` de su `<form>` y recibe el foco. **Preferir `<form onSubmit>`.**
+
+Un botón suelto, `handleSubmit(...)()` o el «Siguiente» de un asistente **no** pasan por ese envío: llama a
+`stopOnUnreadMoney` en la primera línea, con el contenedor de los campos (nunca `document`).
+
+```tsx
+const contentRef = useRef<HTMLDivElement>(null);
+const handleSave = async () => {
+  if (stopOnUnreadMoney(contentRef.current)) return;
+  …
+};
+```
+
+Un panel, plegable o sección que se desmonta al cerrarse se lleva el campo y su freno: antes de cerrarlo o cambiarlo, llama
+a `stopOnUnreadMoney` y no lo cierres si devuelve `true`. Un «Cancelar» que descarta a propósito no se detiene.
+
+En un asistente se revisa en cada paso: un campo oculto no puede recibir el foco.
+
 ## Checklist PR (formularios)
 
+- [ ] Con `MoneyInput` y guardado fuera del `submit` del `<form>`: `stopOnUnreadMoney(contenedor)` al inicio
+- [ ] Con `MoneyInput` dentro de un plegable o sección que se desmonta: `stopOnUnreadMoney(contenedor)` antes de cerrar
 - [ ] `error` + ARIA (`getFieldErrorAriaProps` / `getRegisterFieldErrorProps`) en controles editables
 - [ ] `FieldInlineError` bajo cada campo con error (`text-xs`, id `{fieldId}-error`)
 - [ ] Wizards: `trigger(..., { shouldFocus: true })` + `FormValidationSummary` tras fallo; **sin toast** en «Siguiente»

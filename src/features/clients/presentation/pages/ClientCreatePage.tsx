@@ -14,7 +14,7 @@ import {
 } from "@shared/ui/page-shells/WizardPageShell";
 import { AlertWithIcon } from "@shared/ui/alert";
 import { Skeleton } from "@shared/ui/skeleton";
-import { UnsavedChangesDialog } from "@shared/ui/form";
+import { stopOnUnreadMoney, UnsavedChangesDialog } from "@shared/ui/form";
 import { cn } from "@shared/lib/utils/cn";
 import { useWizardFormRef } from "@shared/ui/page-shells/useWizardFormRef";
 import { useUnsavedChangesGuard } from "@shared/hooks";
@@ -116,6 +116,7 @@ export function ClientCreatePage() {
   const navigate = useNavigate();
   const createClientMutation = useCreateClient();
   const formRef = useRef<WizardFormRef | null>(null);
+  const clientStepRef = useRef<HTMLDivElement>(null);
   const clientFormRef = useRef<ClientFormRef>(null);
   const addressFormRef = useRef<ClientAddressFormRef>(null);
   const clientDraftRef = useRef<ClientFormData | null>(null);
@@ -300,6 +301,7 @@ export function ClientCreatePage() {
   }, []);
 
   const submitCreate = useCallback(() => {
+    if (stopOnUnreadMoney(clientStepRef.current)) return;
     const clientSnapshot = clientDraftRef.current ?? clientData;
     if (!clientSnapshot || !validateClientDraft(clientSnapshot)) return;
 
@@ -394,6 +396,7 @@ export function ClientCreatePage() {
 
   const validateWizardStep = useCallback(
     async (stepIndex: number): Promise<boolean> => {
+      if (stepIndex === 0 && stopOnUnreadMoney(clientStepRef.current)) return false;
       const stepFields = CLIENT_CREATE_WIZARD_STEP_FIELDS[stepIndex] ?? [];
       if (stepFields.length === 0) return true;
       if (stepIndex === 0) return validateClientStep();
@@ -476,6 +479,7 @@ export function ClientCreatePage() {
           ) : null}
 
           <div
+            ref={clientStepRef}
             className={cn(currentStep !== 0 && "hidden")}
             aria-hidden={currentStep !== 0}
           >

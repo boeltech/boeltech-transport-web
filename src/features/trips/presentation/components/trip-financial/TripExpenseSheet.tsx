@@ -4,7 +4,7 @@
  * proveedor y notas colapsados. Estimación de diésel como ayuda del monto.
  */
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Controller,
   useForm,
@@ -44,12 +44,14 @@ import {
 import {
   FieldInlineError,
   FormValidationSummary,
+  formatMoneyAmountOnly,
   getFieldErrorAriaProps,
   MoneyInput,
   RHFMoneyField,
   RHFSelectField,
   RHFTextField,
   RHFTextareaField,
+  stopOnUnreadMoney,
 } from "@shared/ui/form";
 import { FormSectionCard } from "@shared/ui/form-section-card";
 import { cn } from "@shared/lib/utils/cn";
@@ -188,6 +190,8 @@ function TripExpenseSheetSession({
   submitLabel,
 }: TripExpenseSheetProps) {
   const { success: showSuccessToast } = useToast();
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const dieselRef = useRef<HTMLDivElement>(null);
   const [dieselPricePerLiter, setDieselPricePerLiter] =
     useState(DEFAULT_DIESEL_PRICE);
   const [scope, setScope] = useState<EmptyReturnScope>("route");
@@ -314,7 +318,7 @@ function TripExpenseSheetSession({
   };
 
   const applyDieselSuggestion = () => {
-    if (!canApplyEstimate) return;
+    if (stopOnUnreadMoney(dieselRef.current) || !canApplyEstimate) return;
     if (saveShape === "pair" && fuelQuote.route && fuelQuote.emptyReturn) {
       fillPortion(fuelQuote.route, "route");
       setApplied({ shape: "pair", emptyReturn: fuelQuote.emptyReturn });
@@ -385,14 +389,17 @@ function TripExpenseSheetSession({
     return onSubmit(payload, index, { ...options, companion });
   };
 
-  const submitSheet = handleSubmit(
-    (values) => {
-      void submitValues(values, editingIndex);
-    },
-    () => {
-      setShowSummary(true);
-    },
-  );
+  const submitSheet = () => {
+    if (stopOnUnreadMoney(sheetRef.current)) return;
+    void handleSubmit(
+      (values) => {
+        void submitValues(values, editingIndex);
+      },
+      () => {
+        setShowSummary(true);
+      },
+    )();
+  };
 
   const resetEmptyReturnAssist = () => {
     setScope("route");
@@ -403,6 +410,7 @@ function TripExpenseSheetSession({
   };
 
   const handleAddAnother = () => {
+    if (stopOnUnreadMoney(sheetRef.current)) return;
     void handleSubmit(
       async (values) => {
         const result = buildPayload(values);
@@ -459,6 +467,7 @@ function TripExpenseSheetSession({
     <>
     <Sheet open={open} onOpenChange={handleSheetOpenChange}>
     <SheetContent
+      ref={sheetRef}
       side="right"
       className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
       onInteractOutside={preventSheetDismissWhileDialogOpen}
@@ -525,7 +534,10 @@ function TripExpenseSheetSession({
           />
 
           {showDieselEstimation ? (
-            <div className="space-y-3 rounded-lg border border-info/30 bg-info-soft/40 p-3">
+            <div
+              ref={dieselRef}
+              className="space-y-3 rounded-lg border border-info/30 bg-info-soft/40 p-3"
+            >
               <p className="text-sm font-medium text-info-soft-foreground">
                 {copy.section.dieselHelp}
               </p>
@@ -701,6 +713,7 @@ function TripExpenseSheetSession({
                     id="diesel-price-per-liter"
                     className="h-8 text-sm"
                     value={dieselPricePerLiter}
+                    placeholder={formatMoneyAmountOnly(DEFAULT_DIESEL_PRICE, "es-MX", 2)}
                     onValueChange={(next) => {
                       setDieselPricePerLiter(next ?? DEFAULT_DIESEL_PRICE);
                       setApplied(null);
@@ -902,7 +915,7 @@ function TripExpenseSheetSession({
         ) : null}
         <Button
           type="button"
-          onClick={() => void submitSheet()}
+          onClick={submitSheet}
           disabled={isSubmitting}
         >
           {isEdit

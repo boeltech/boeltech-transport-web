@@ -124,6 +124,7 @@ export function BuilderSimulationPanel({
             <MoneyInput
               id="sim-freight"
               name="sim-freight"
+              guardsSave={false}
               value={input.freightRevenue}
               onValueChange={(val) =>
                 setInput((prev) => ({

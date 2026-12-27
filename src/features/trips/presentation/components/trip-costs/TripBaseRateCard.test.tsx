@@ -10,9 +10,11 @@ import { TripBaseRateCard } from "./TripBaseRateCard";
 
 const copy = tripDetailCopy.costs;
 
+const patchBaseRate = vi.hoisted(() => vi.fn());
+
 vi.mock("@features/trips/application", () => ({
   usePatchTripBaseRate: () => ({
-    mutateAsync: vi.fn(),
+    mutateAsync: patchBaseRate,
     isPending: false,
   }),
   useTripChange: () => ({
@@ -215,5 +217,27 @@ describe("TripBaseRateCard — D-5 stamping", () => {
     expect(
       screen.queryByTestId("trip-change-stamping-banner"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("TripBaseRateCard — tarifa que no se entiende (QA-70)", () => {
+  it("no guarda la tarifa en $0; corregida se guarda", async () => {
+    const user = userEvent.setup();
+    renderCard({ readOnly: false, trip: null });
+    await user.click(screen.getByRole("button", { name: copy.action.edit }));
+    const input = screen.getByRole("textbox");
+    const save = screen.getByRole("button", { name: copy.action.saveBaseRate });
+
+    await user.clear(input);
+    await user.type(input, "1.500,25");
+    await user.click(save);
+    expect(patchBaseRate).not.toHaveBeenCalled();
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("1.500,25");
+
+    await user.clear(input);
+    await user.type(input, "1,800.50");
+    await user.click(save);
+    expect(patchBaseRate).toHaveBeenCalledExactlyOnceWith(1800.5);
   });
 });

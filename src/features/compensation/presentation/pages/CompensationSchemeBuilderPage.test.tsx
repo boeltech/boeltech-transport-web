@@ -332,6 +332,59 @@ describe("CompensationSchemeBuilderPage", () => {
     });
   });
 
+  it("QA-100: con el mínimo sin leer no cierra la regla ni cambia de sección", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const card = screen.getByTestId("rule-card-long_haul");
+    const minimum = () => within(card).queryAllByRole("textbox")[1];
+    const allowancesTerm = within(screen.getByTestId("builder-formula-nav")).getByRole(
+      "button",
+      { name: /Fijos por pago/i },
+    );
+
+    await user.click(within(card).getByRole("button", { name: "Editar" }));
+    await user.clear(minimum()!);
+    await user.type(minimum()!, "1.500,25");
+    await user.click(within(card).getByRole("button", { name: "Listo" }));
+
+    expect(minimum()).toHaveValue("1.500,25");
+    expect(minimum()).toHaveFocus();
+    expect(within(card).getByText(/No entendemos esta cantidad/)).toBeInTheDocument();
+
+    await user.click(allowancesTerm);
+    expect(minimum()).toHaveValue("1.500,25");
+    expect(card).toBeInTheDocument();
+
+    await user.clear(minimum()!);
+    await user.type(minimum()!, "1500.25");
+    await user.click(within(card).getByRole("button", { name: "Listo" }));
+    expect(minimum()).toBeUndefined();
+
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(mockMutateAsync.mock.calls[0]?.[0].rules[0]).toMatchObject({
+      minimumGuaranteedAmount: 1500.25,
+    });
+  });
+
+  it("QA-100: con un fijo sin leer no cambia de sección", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const nav = within(screen.getByTestId("builder-formula-nav"));
+    await user.click(nav.getByRole("button", { name: /Fijos por pago/i }));
+    const amount = document.getElementById("allowance-amount-0") as HTMLInputElement;
+    await user.clear(amount);
+    await user.type(amount, "1.500,25");
+
+    await user.click(nav.getByRole("button", { name: /Descuentos/i }));
+    expect(amount).toBeInTheDocument();
+    expect(amount).toHaveFocus();
+
+    await user.clear(amount);
+    await user.type(amount, "350");
+    await user.click(nav.getByRole("button", { name: /Descuentos/i }));
+    expect(amount).not.toBeInTheDocument();
+  });
+
   it("descarta sin confirmar cuando no hay cambios → ficha (F6)", async () => {
     const user = userEvent.setup();
     renderPage();

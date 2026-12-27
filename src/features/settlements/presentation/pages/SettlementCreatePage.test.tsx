@@ -2386,6 +2386,34 @@ describe("SettlementCreatePage — tope de descuentos contra el bruto", () => {
     expect(document.getElementById("settlement-create-advances-error")).not.toBeInTheDocument();
   });
 
+  it("QA-70: un anticipo que no se entiende detiene borrador y envío; corregido se guarda", async () => {
+    const user = userEvent.setup();
+    mockPreviewSettlement.mockResolvedValue(previewWithGross(3000));
+    renderPage();
+    await waitFor(() => expect(screen.getByText("ANT-10")).toBeInTheDocument());
+
+    await user.click(screen.getByRole("checkbox"));
+    await user.clear(amountInput("ANT-10"));
+    await user.type(amountInput("ANT-10"), "1.500,25");
+
+    await user.click(screen.getByRole("button", { name: /Guardar borrador/i }));
+    expect(amountInput("ANT-10")).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: /Enviar a autorización/i }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mockCreateSettlement).not.toHaveBeenCalled();
+    expect(amountInput("ANT-10")).toHaveValue("1.500,25");
+
+    await user.clear(amountInput("ANT-10"));
+    await user.type(amountInput("ANT-10"), "1,500.25");
+    await user.click(screen.getByRole("button", { name: /Guardar borrador/i }));
+    await waitFor(() => expect(mockCreateSettlement).toHaveBeenCalledTimes(1));
+    expect(mockCreateSettlement).toHaveBeenCalledWith(
+      expect.objectContaining({
+        advancesToApply: [{ advanceId: "adv-1", amountToDeduct: 1500.25 }],
+      }),
+    );
+  });
+
   it("bruto 2,000 + fondo 300 + anticipo 2,500: precarga 1,700", async () => {
     const user = userEvent.setup();
     mockPreviewSettlement.mockResolvedValue(

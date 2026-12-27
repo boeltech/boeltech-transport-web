@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Info } from "lucide-react";
 import {
   Controller,
@@ -19,6 +19,7 @@ import {
   FieldInlineError,
   MoneyInput,
   getFieldErrorAriaProps,
+  stopOnUnreadMoney,
 } from "@shared/ui/form";
 import { HintIcon } from "@shared/ui/hint-icon";
 import { invoicingCopy } from "../copy/invoicingCopy";
@@ -111,6 +112,13 @@ export function SubstitutionAmountCorrectionsSection({
   retentionRequired = false,
   defaultOpen = false,
 }: Props) {
+  const [open, setOpen] = useState(defaultOpen);
+  const contentRef = useRef<HTMLDivElement>(null);
+  // Al plegar, los campos se desmontan: un importe sin leer se perdería sin aviso.
+  const handleOpenChange = (next: boolean) => {
+    if (!next && stopOnUnreadMoney(contentRef.current)) return;
+    setOpen(next);
+  };
   const { data: billing } = useBillingSettings();
   const taxRate = billing?.tasaIva ?? 0.16;
 
@@ -158,7 +166,11 @@ export function SubstitutionAmountCorrectionsSection({
   const retainedTaxFieldId = "substitute_retained_tax";
 
   return (
-    <Collapsible defaultOpen={defaultOpen} className={SUBSTITUTION_COLLAPSIBLE_CLASS}>
+    <Collapsible
+      open={open}
+      onOpenChange={handleOpenChange}
+      className={SUBSTITUTION_COLLAPSIBLE_CLASS}
+    >
       <CollapsibleTrigger className={SUBSTITUTION_COLLAPSIBLE_TRIGGER_CLASS}>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span>{copy.sectionTitle}</span>
@@ -168,7 +180,10 @@ export function SubstitutionAmountCorrectionsSection({
         </span>
         <ChevronDown className={SUBSTITUTION_COLLAPSIBLE_CHEVRON_CLASS} />
       </CollapsibleTrigger>
-      <CollapsibleContent className={SUBSTITUTION_COLLAPSIBLE_CONTENT_CLASS}>
+      <CollapsibleContent
+        ref={contentRef}
+        className={SUBSTITUTION_COLLAPSIBLE_CONTENT_CLASS}
+      >
         <div className="flex items-start gap-1 text-xs text-muted-foreground">
           <p className="min-w-0 flex-1">
             {hasTripCorrections

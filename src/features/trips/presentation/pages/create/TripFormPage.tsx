@@ -35,7 +35,7 @@ import {
 } from "@shared/ui/page-shells/WizardPageShell";
 import { useWizardFormRef } from "@shared/ui/page-shells/useWizardFormRef";
 import { Skeleton } from "@shared/ui/skeleton";
-import { FormValidationSummary } from "@shared/ui/form";
+import { FormValidationSummary, stopOnUnreadMoney } from "@shared/ui/form";
 import { AlertWithIcon } from "@shared/ui/alert";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import { formatGroupedWarningDescription } from "@shared/utils/overlayErrorFeedback";
@@ -205,6 +205,7 @@ export function TripFormPage() {
       ? parseTripWizardStepParam(searchParams.get("step"))
       : 0;
   const formRef = useRef<WizardFormRef | null>(null);
+  const stepFormRef = useRef<HTMLFormElement>(null);
 
   const [showValidationSummary, setShowValidationSummary] = useState(false);
   const [allowExpiredDocs, setAllowExpiredDocs] = useState(false);
@@ -689,6 +690,7 @@ export function TripFormPage() {
   // ============================================
 
   const validateCurrentStep = useCallback(async (stepIndex: number): Promise<boolean> => {
+    if (stopOnUnreadMoney(stepFormRef.current)) return false;
     const fieldsToValidate = activeWizardStepFields[stepIndex] ?? [];
     const extraMessages: string[] = [];
 
@@ -1094,6 +1096,7 @@ export function TripFormPage() {
   ]);
 
   const handleSubmit = useCallback(async () => {
+    if (stopOnUnreadMoney(stepFormRef.current)) return;
     const isValid = await form.trigger(undefined, { shouldFocus: true });
     if (isValid) {
       setShowValidationSummary(false);
@@ -1265,7 +1268,7 @@ export function TripFormPage() {
   const renderStep = useCallback(
     (currentStep: number, helpers?: WizardStepRenderHelpers) => (
       <FormProvider key={id ?? "create"} {...form}>
-        <form onSubmit={(e) => e.preventDefault()}>
+        <form ref={stepFormRef} onSubmit={(e) => e.preventDefault()}>
           {!isReserveIntent && currentStep < activeWizardSteps.length - 1 ? (
             <p className="mb-4 max-w-2xl text-sm text-muted-foreground">
               Completa los campos obligatorios del paso para continuar.

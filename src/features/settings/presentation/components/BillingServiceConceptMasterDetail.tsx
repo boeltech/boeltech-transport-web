@@ -2,7 +2,7 @@
  * Master-detail para el catálogo de servicios de cobro (facturación).
  */
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Loader2, Package, Plus } from "lucide-react";
 import { Button } from "@shared/ui/button";
 import {
@@ -19,7 +19,11 @@ import { z } from "zod";
 import { AlertWithIcon } from "@shared/ui/alert";
 import { Checkbox } from "@shared/ui/checkbox";
 import { EmptyState } from "@shared/ui/feedback-states";
-import { FormFieldShell, FormValidationSummary } from "@shared/ui/form";
+import {
+  FormFieldShell,
+  FormValidationSummary,
+  stopOnUnreadMoney,
+} from "@shared/ui/form";
 import { MoneyInput } from "@shared/ui/form/MoneyInput";
 import { Input } from "@shared/ui/input";
 import { cn } from "@shared/lib/utils/cn";
@@ -186,6 +190,7 @@ function BillingServiceConceptFormPanel({
   onReactivate,
   onSave,
 }: BillingServiceConceptFormPanelProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState(initial);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const canMutateFields = isCreating ? canCreate : canUpdate;
@@ -201,6 +206,7 @@ function BillingServiceConceptFormPanel({
       : copy.form.editTitle;
 
   const handleSave = async () => {
+    if (stopOnUnreadMoney(panelRef.current)) return;
     const errors = validateForm(form);
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
@@ -213,7 +219,7 @@ function BillingServiceConceptFormPanel({
   const summaryMessages = fieldErrorMessages(fieldErrors);
 
   return (
-    <div className="space-y-4">
+    <div ref={panelRef} className="space-y-4">
       <h3 className="font-medium">{formTitle}</h3>
 
       {summaryMessages.length > 0 ? (

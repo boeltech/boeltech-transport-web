@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Controller,
   type Control,
@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@shared/ui/select";
-import { MoneyInput } from "@shared/ui/form";
+import { MoneyInput, stopOnUnreadMoney } from "@shared/ui/form";
 import { cn } from "@shared/lib/utils/cn";
 import type { AgreementCommissionType, TripRouteType } from "@features/settlements";
 import type { CompensationTemplateFormData } from "../validation/compensationSchemas";
@@ -86,7 +86,13 @@ export function BuilderRulePhraseCard({
   changeAgainstVersion = null,
   previousRulePhrase = null,
 }: BuilderRulePhraseCardProps) {
+  const cardRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  // Al cerrar, los campos se desmontan: un importe sin leer se perdería sin aviso.
+  const handleDone = () => {
+    if (stopOnUnreadMoney(cardRef.current)) return;
+    setOpen(false);
+  };
   const isEmpty = ruleIndex == null || !watchedRule;
   const classLabel = routeTypeLabel(routeType);
   const currentPhrase = watchedRule ? buildRulePhrasePlain(watchedRule) : copy.emptyRuleCopy;
@@ -146,6 +152,7 @@ export function BuilderRulePhraseCard({
 
   return (
     <div
+      ref={cardRef}
       className={cn(
         "flex flex-col gap-2.5 rounded-lg border px-3.5 py-3",
         open && "border-primary/40 shadow-[0_0_0_3px_hsl(var(--primary)/0.12)]",
@@ -162,7 +169,7 @@ export function BuilderRulePhraseCard({
         {changeBadge}
         {!readOnly ? (
           open ? (
-            <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
+            <Button type="button" variant="ghost" size="sm" onClick={handleDone}>
               {copy.doneRule}
             </Button>
           ) : (

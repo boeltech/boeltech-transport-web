@@ -76,6 +76,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@shared/ui/card";
 import { FormSectionCard } from "@shared/ui/form-section-card";
 import {
   FormValidationSummary,
+  stopOnUnreadMoney,
   UnsavedChangesDialog,
 } from "@shared/ui/form";
 import { InvoiceNotesFormFields } from "../components/InvoiceNotesFormFields";
@@ -190,6 +191,7 @@ export function CreateInvoicePage() {
   const canInvoiceFromTrip = canShowInvoiceFromTripCta(hasPermission);
   const canDeleteDraft = hasPermission("invoices", "delete");
   const canExecuteStamp = hasPermission("invoices", "execute");
+  const formElementRef = useRef<HTMLFormElement>(null);
   const submitIntentRef = useRef<SubmitIntent>("draft");
   const [activeSubmitIntent, setActiveSubmitIntent] =
     useState<SubmitIntent | null>(null);
@@ -1067,6 +1069,7 @@ export function CreateInvoicePage() {
   };
 
   const requestSubmitWithIntent = (intent: SubmitIntent) => {
+    if (stopOnUnreadMoney(formElementRef.current)) return;
     submitIntentRef.current = intent;
     setActiveSubmitIntent(intent);
     void form.handleSubmit(
@@ -1536,6 +1539,7 @@ export function CreateInvoicePage() {
       trailing={shellTrailing}
     >
       <form
+        ref={formElementRef}
         onSubmit={(event) => {
           event.preventDefault();
           // Enter en el form = primaria FA5 (Timbrar).

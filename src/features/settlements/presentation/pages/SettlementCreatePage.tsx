@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams, useLocation, Link } from "react-router-dom";
 import {
   Check,
@@ -24,6 +24,7 @@ import {
   FormValidationSummary,
   getFieldErrorAriaProps,
   MoneyInput,
+  stopOnUnreadMoney,
 } from "@shared/ui/form";
 import { OutOfCyclePeriodSelect } from "../components/OutOfCyclePeriodSelect";
 import {
@@ -262,6 +263,7 @@ export function SettlementCreatePage() {
     }) === "self_confirm";
 
   // Filter state for live preview (initialize with searchParams if present)
+  const contentRef = useRef<HTMLDivElement>(null);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(
     () => searchParams.get("employeeId") || "",
   );
@@ -694,6 +696,7 @@ export function SettlementCreatePage() {
   };
 
   const requestSubmitForApproval = () => {
+    if (stopOnUnreadMoney(contentRef.current)) return;
     const manualItemsValid = validateManualItems() !== null;
     if (!ensureDeductionsFit() || !manualItemsValid) return;
     if (noRuleTrips.length > 0 && !acknowledgeNoRuleTrips) {
@@ -974,6 +977,7 @@ export function SettlementCreatePage() {
     submitForApproval: boolean,
     options: { acknowledgeNoRuleTrips?: boolean } = {},
   ) => {
+    if (stopOnUnreadMoney(contentRef.current)) return;
     if (!selectedEmployeeId || !periodStart || !periodEnd) {
       toast({
         title: createCopy.toasts.missingRequiredParams,
@@ -1147,7 +1151,7 @@ export function SettlementCreatePage() {
       isLoading={false}
       header={outOfCycleHeader}
     >
-      <div className="space-y-6">
+      <div ref={contentRef} className="space-y-6">
         <WhatToPayChooser
           selection={
             selectedEmployeeId ? { employeeId: selectedEmployeeId, periodStart, periodEnd } : {}

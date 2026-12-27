@@ -17,7 +17,7 @@ import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { LoadingPageState, NotFoundState } from "@shared/ui/feedback-states";
-import { UnsavedChangesDialog } from "@shared/ui/form";
+import { stopOnUnreadMoney, UnsavedChangesDialog } from "@shared/ui/form";
 import { usePermissions } from "@shared/permissions";
 import { useToast, useUnsavedChangesGuard } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
@@ -161,6 +161,7 @@ export function CompensationSchemeBuilderPage() {
     isDirty,
     enabled: !locked,
   });
+  const formElementRef = useRef<HTMLFormElement>(null);
   const wasSavingRef = useRef(false);
   useEffect(() => {
     if (isSaving) {
@@ -332,12 +333,16 @@ export function CompensationSchemeBuilderPage() {
     }));
   }, [template, draftSnapshot]);
 
-  const handleSectionChange = useCallback((sectionId: string) => {
-    if ((SECTION_IDS as readonly string[]).includes(sectionId)) {
+  const handleSectionChange = useCallback(
+    (sectionId: string) => {
+      if (!(SECTION_IDS as readonly string[]).includes(sectionId)) return;
+      // La sección que se deja se desmonta: un importe sin leer se perdería sin aviso.
+      if (sectionId !== activeSectionId && stopOnUnreadMoney(formElementRef.current)) return;
       setFormulaResultActive(false);
       setActiveSectionId(sectionId as BuilderSectionId);
-    }
-  }, []);
+    },
+    [activeSectionId],
+  );
 
   const handleDiscardClick = useCallback(() => {
     if (id) navigate(compensationTemplateFichaPath(id));
@@ -465,7 +470,10 @@ export function CompensationSchemeBuilderPage() {
               : "default"
           }
           size="sm"
-          onClick={() => void onSubmit()}
+          onClick={() => {
+            if (stopOnUnreadMoney(formElementRef.current)) return;
+            void onSubmit();
+          }}
           disabled={isSaving || !canUpdate}
           isLoading={isSaving}
         >
@@ -570,6 +578,7 @@ export function CompensationSchemeBuilderPage() {
   return (
     <>
       <form
+        ref={formElementRef}
         id={formApi.formId}
         onSubmit={(event) => {
           event.preventDefault();

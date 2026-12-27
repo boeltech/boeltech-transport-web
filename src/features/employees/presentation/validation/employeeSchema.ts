@@ -75,6 +75,8 @@ const digits18Regex = /^\d{18}$/;
 
 const employeeDomicilioSchema = employeeDomicilioOptionalFormSchema;
 
+const SALARY_MESSAGE = "El salario debe ser mayor a cero";
+
 export const employeeSchema = z.object({
   // ========================================
   // Datos personales (REQUERIDO)
@@ -207,7 +209,7 @@ export const employeeSchema = z.object({
   // ========================================
   base_salary: z
     .number()
-    .positive("El salario debe ser mayor a cero")
+    .positive(SALARY_MESSAGE)
     .optional(),
 
   salary_type: z.enum(SALARY_TYPE_VALUES).optional(),
@@ -240,6 +242,14 @@ export const employeeSchema = z.object({
     .optional(),
 
   notes: z.string().max(2000, "Las notas son muy largas").optional(),
+});
+
+/**
+ * Edición de un empleado que ya tiene sueldo: se cambia, pero no se deja vacío. El API no
+ * acepta quitarlo; ignoraría el vacío y conservaría el anterior sin avisar.
+ */
+export const employeeWithSavedSalarySchema = employeeSchema.extend({
+  base_salary: z.number({ error: SALARY_MESSAGE }).positive(SALARY_MESSAGE),
 });
 
 // ============================================================================

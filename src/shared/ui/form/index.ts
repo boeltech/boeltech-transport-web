@@ -34,6 +34,7 @@ export {
   formatMoneyAmountOnly,
   type MoneyInputProps,
 } from "./MoneyInput";
+export { stopOnUnreadMoney } from "./moneyGuard";
 export { RHFMoneyField, type RHFMoneyFieldProps } from "./RHFMoneyField";
 export { DateField, type DateFieldProps } from "./DateField";
 export { MonthField, type MonthFieldProps } from "./MonthField";

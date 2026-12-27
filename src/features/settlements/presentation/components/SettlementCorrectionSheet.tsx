@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Controller, useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
@@ -31,6 +31,7 @@ import {
   MoneyInput,
   getFieldErrorAriaProps,
   getRegisterFieldErrorProps,
+  stopOnUnreadMoney,
 } from "@shared/ui/form";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
@@ -236,6 +237,7 @@ function SettlementCorrectionSheetSession({
     mode: "onSubmit",
   });
   const { control, handleSubmit, register, formState } = form;
+  const formRef = useRef<HTMLFormElement>(null);
   const errors = formState.errors;
   const customItems = useWatch({ control, name: "customItems" });
   const advancesToApply = useWatch({ control, name: "advancesToApply" });
@@ -366,8 +368,10 @@ function SettlementCorrectionSheetSession({
     void persist(diff, intent);
   };
 
-  const submitWith = (intent: SaveIntent) =>
-    handleSubmit(onValid(intent), () => setShowSummary(true));
+  const submitWith = (intent: SaveIntent) => async () => {
+    if (stopOnUnreadMoney(formRef.current)) return;
+    await handleSubmit(onValid(intent), () => setShowSummary(true))();
+  };
 
   const maxAdvanceDeductible = capacity?.maxAdvanceDeductible ?? Number.POSITIVE_INFINITY;
 
@@ -449,6 +453,7 @@ function SettlementCorrectionSheetSession({
       </SheetHeader>
 
       <form
+        ref={formRef}
         noValidate
         className="flex min-h-0 flex-1 flex-col"
         onSubmit={(event) => {

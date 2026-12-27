@@ -519,6 +519,28 @@ describe("SubstituteInvoiceSheet", () => {
     ).toBeInTheDocument();
   });
 
+  it("QA-100: «Importes» no se pliega con un descuento sin leer", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderSheet();
+    const fold = screen.getByRole("button", {
+      name: new RegExp(`^${invoicingCopy.detail.substitute.amounts.sectionTitle}`),
+    });
+    await user.click(fold);
+    const discount = screen.getByLabelText(invoicingCopy.detail.label.discount);
+    await user.clear(discount);
+    await user.type(discount, "1.500,25");
+
+    await user.click(fold);
+    expect(discount).toBeInTheDocument();
+    expect(discount).toHaveValue("1.500,25");
+    expect(discount).toHaveFocus();
+
+    await user.clear(discount);
+    await user.type(discount, "150.25");
+    await user.click(fold);
+    expect(discount).not.toBeInTheDocument();
+  });
+
   it(
     "prefetches linked trip and includes trip corrections on submit",
     async () => {

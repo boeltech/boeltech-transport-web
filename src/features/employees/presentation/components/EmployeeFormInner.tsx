@@ -7,6 +7,7 @@ import {
   isValidElement,
   useCallback,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
@@ -35,6 +36,7 @@ import {
   FormValidationSummary,
   MoneyInput,
   getFieldErrorAriaProps,
+  stopOnUnreadMoney,
   stripTrailingAsteriskFromLabel,
 } from "@shared/ui/form";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
@@ -115,6 +117,7 @@ import { BranchStatus, useBranches } from "@features/branches";
 import { buildBranchSelectOptionsWithEligibility } from "../utils/branchSelectUtils";
 import {
   employeeSchema,
+  employeeWithSavedSalarySchema,
   defaultEmployeeDomicilio,
   defaultEmployeeFormValues,
   type EmployeeFormData,
@@ -431,8 +434,12 @@ export const EmployeeFormInner = forwardRef<WizardFormRef, EmployeeFormInnerProp
       existing?.branchId ?? "",
     );
 
+  const hasSavedSalary = isEditing && (existing?.baseSalary ?? 0) > 0;
+  const formElementRef = useRef<HTMLFormElement>(null);
   const form = useForm<EmployeeFormValues, unknown, EmployeeFormValues>({
-    resolver: zodResolver(employeeSchema) as Resolver<EmployeeFormValues>,
+    resolver: zodResolver(
+      hasSavedSalary ? employeeWithSavedSalarySchema : employeeSchema,
+    ) as Resolver<EmployeeFormValues>,
     defaultValues: initialFormValues,
     mode: "onChange",
   });
@@ -592,6 +599,7 @@ export const EmployeeFormInner = forwardRef<WizardFormRef, EmployeeFormInnerProp
     async (stepIndex: number) => {
       if (stepIndex >= EMPLOYEE_REVIEW_STEP_INDEX) return true;
       const tab = TAB_ORDER[stepIndex];
+      if (tab === "compensation" && stopOnUnreadMoney(formElementRef.current)) return false;
       const fields = TAB_FIELDS[tab] as (keyof EmployeeFormValues)[];
       const ok = await form.trigger(fields, { shouldFocus: true });
       if (!ok) {
@@ -814,6 +822,7 @@ export const EmployeeFormInner = forwardRef<WizardFormRef, EmployeeFormInnerProp
   ]);
 
   const requestWizardSubmit = useCallback(() => {
+    if (stopOnUnreadMoney(formElementRef.current)) return;
     void form.handleSubmit(onSubmit, handleInvalidSubmit)();
   }, [form, onSubmit, handleInvalidSubmit]);
 
@@ -1219,7 +1228,11 @@ export const EmployeeFormInner = forwardRef<WizardFormRef, EmployeeFormInnerProp
             icon={<Wallet className="h-4 w-4" />}
             contentClassName="grid grid-cols-1 md:grid-cols-3 gap-4"
           >
-            <FormField label={fc.label.baseSalary}>
+            <FormField
+              label={fc.label.baseSalary}
+              fieldId="base_salary"
+              error={formErrors.base_salary?.message}
+            >
               <Controller
                 control={form.control}
                 name="base_salary"
@@ -1305,6 +1318,7 @@ export const EmployeeFormInner = forwardRef<WizardFormRef, EmployeeFormInnerProp
 
   return (
     <form
+      ref={formElementRef}
       onSubmit={form.handleSubmit(onSubmit, handleInvalidSubmit)}
       className="space-y-6"
     >
@@ -1394,7 +1408,7 @@ export const EmployeeFormInner = forwardRef<WizardFormRef, EmployeeFormInnerProp
             onPrevious={handleWizardPrevious}
             onCancel={() => navigate(createCancelHref)}
             onNext={handleWizardNext}
-            onSubmit={form.handleSubmit(onSubmit, handleInvalidSubmit)}
+            onSubmit={requestWizardSubmit}
             isSubmitting={form.formState.isSubmitting}
             submitLabel={fc.create.submit}
             submittingContent={<Loader2 className="h-4 w-4 mr-2 animate-spin" />}

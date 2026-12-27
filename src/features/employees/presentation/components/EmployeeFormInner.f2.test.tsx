@@ -1,10 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EmployeeFormInner } from "./EmployeeFormInner";
 import { employeesCopy } from "../copy/employeesCopy";
 import type { Employee } from "../../domain/entities";
+
+const updateEmployee = vi.hoisted(() => vi.fn());
 
 vi.mock("@shared/permissions", async () =>
   (await import("@/test/mocks/permissions")).permissionsModuleMock(),
@@ -17,7 +20,7 @@ vi.mock("@features/branches", () => ({
 
 vi.mock("../../application/hooks/useEmployees", () => ({
   useCreateEmployee: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useUpdateEmployee: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateEmployee: () => ({ mutateAsync: updateEmployee, isPending: false }),
   employeeQueryKeys: { detail: (id: string) => ["employees", id] },
 }));
 
@@ -96,7 +99,7 @@ function buildEmployee(overrides: Partial<Employee> = {}): Employee {
   };
 }
 
-function renderEditForm() {
+function renderEditForm(overrides: Partial<Employee> = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -106,7 +109,7 @@ function renderEditForm() {
         <EmployeeFormInner
           id="emp-edit-1"
           isEditing
-          existing={buildEmployee()}
+          existing={buildEmployee(overrides)}
           onCancel={vi.fn()}
         />
       </MemoryRouter>
@@ -163,5 +166,56 @@ describe("EmployeeFormInner edit F2 (D7/D11)", () => {
     );
 
     expect(scrollIntoView).toHaveBeenCalled();
+  });
+});
+
+describe("EmployeeFormInner · sueldo (QA-70 / QA-73)", () => {
+  const salary = () => screen.getByRole("textbox", { name: fc.label.baseSalary });
+  const save = () => screen.getByRole("button", { name: fc.action.save });
+
+  beforeEach(() => {
+    updateEmployee.mockReset().mockResolvedValue({});
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("un sueldo que no se entiende no se guarda; corregido sí", async () => {
+    const user = userEvent.setup();
+    renderEditForm({ baseSalary: 3000 });
+    await user.clear(salary());
+    await user.type(salary(), "1.500,25");
+    await user.click(save());
+    expect(updateEmployee).not.toHaveBeenCalled();
+    expect(salary()).toHaveFocus();
+    expect(salary()).toHaveValue("1.500,25");
+
+    await user.clear(salary());
+    await user.type(salary(), "3,500.50");
+    await user.click(save());
+    await waitFor(() => expect(updateEmployee).toHaveBeenCalledTimes(1));
+    expect(updateEmployee).toHaveBeenCalledWith(
+      expect.objectContaining({ base_salary: 3500.5 }),
+    );
+  });
+
+  it("un sueldo ya guardado no se deja vacío", async () => {
+    const user = userEvent.setup();
+    renderEditForm({ baseSalary: 3000 });
+    await user.clear(salary());
+    await user.click(save());
+    await waitFor(() =>
+      expect(salary()).toHaveAccessibleDescription("El salario debe ser mayor a cero"),
+    );
+    expect(salary()).toHaveValue("");
+    expect(updateEmployee).not.toHaveBeenCalled();
+  });
+
+  it("sin sueldo guardado, puede seguir vacío", async () => {
+    const user = userEvent.setup();
+    renderEditForm();
+    await user.type(salary(), "3000");
+    await user.clear(salary());
+    await user.type(screen.getByDisplayValue("Ana"), " María");
+    await user.click(save());
+    await waitFor(() => expect(updateEmployee).toHaveBeenCalledTimes(1));
   });
 });

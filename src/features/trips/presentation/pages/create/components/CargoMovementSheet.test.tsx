@@ -212,6 +212,37 @@ describe("CargoMovementSheet", () => {
     });
   });
 
+  it("QA-100: «Seguro» no se pliega con un valor declarado sin leer", async () => {
+    const user = userEvent.setup();
+    render(
+      <CargoMovementSheet
+        open
+        onOpenChange={vi.fn()}
+        pickupStop={pickupStop}
+        availableDeliveryStops={deliveryStops}
+        initialValues={{ ...validCargo, isInsured: true }}
+        editingIndex={null}
+        vehicleCapacityKg={null}
+        baselineWeightKg={0}
+        stopCargoCount={0}
+        onSubmit={vi.fn()}
+      />,
+    );
+    const fold = screen.getByText(sheet.section.insurance).closest("button")!;
+    const value = document.getElementById("cargo-declared-value") as HTMLInputElement;
+
+    await user.type(value, "1.500,25");
+    await user.click(fold);
+    expect(value).toBeInTheDocument();
+    expect(value).toHaveValue("1.500,25");
+    expect(value).toHaveFocus();
+
+    await user.clear(value);
+    await user.type(value, "1500.25");
+    await user.click(fold);
+    expect(value).not.toBeInTheDocument();
+  });
+
   it("stays open and does not reset when onSubmit rejects", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn(() => Promise.reject(new Error("network")));

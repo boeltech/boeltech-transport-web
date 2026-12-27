@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@shared/hooks", () => ({
@@ -39,6 +40,7 @@ vi.mock("./components/ReserveAsignarStep", () => ({
   ReserveAsignarStep: () => <div>flota-step</div>,
 }));
 
+import { TooltipProvider } from "@shared/ui/tooltip";
 import { TripCanvasPage } from "./TripCanvasPage";
 import { canvasCopy } from "../../copy/canvasCopy";
 
@@ -67,6 +69,37 @@ describe("TripCanvasPage", () => {
     expect(
       screen.getAllByRole("button", { name: canvasCopy.submit.label }),
     ).toHaveLength(1);
+  });
+
+  it("QA-100: «Opcional ahora» no se pliega con una tarifa sin leer", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <TooltipProvider>
+          <TripCanvasPage />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+    const fold = screen.getByRole("button", {
+      name: new RegExp(canvasCopy.confirmLater.title),
+    });
+    const rate = () => screen.queryByLabelText(canvasCopy.fields.label.baseRate);
+
+    await user.click(fold);
+    await user.type(rate()!, "1.500,25");
+    await user.click(fold);
+
+    expect(rate()).toHaveValue("1.500,25");
+    expect(rate()).toHaveFocus();
+    expect(screen.getByText(/No entendemos esta cantidad/)).toBeInTheDocument();
+
+    await user.clear(rate()!);
+    await user.type(rate()!, "1500.25");
+    await user.click(fold);
+    expect(rate()).not.toBeInTheDocument();
+
+    await user.click(fold);
+    expect(rate()).toHaveValue("1,500.25");
   });
 
   it("uses staff crumbs to trips list (no ArrowLeft)", () => {

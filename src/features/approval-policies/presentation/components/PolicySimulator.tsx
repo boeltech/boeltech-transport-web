@@ -92,6 +92,7 @@ export function PolicySimulator({
               onValueChange={setAmount}
               currencyCode="MXN"
               decimals={2}
+              guardsSave={false}
             />
           </div>
           {conditions.includes("category") ? (

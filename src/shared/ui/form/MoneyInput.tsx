@@ -3,6 +3,7 @@ import * as React from "react";
 import { Input } from "@shared/ui/input";
 import { cn } from "@shared/lib/utils/cn";
 import { FieldInlineError } from "./FieldInlineError";
+import { stopOnUnreadMoney, UNREAD_MONEY_ATTRIBUTE } from "./moneyGuard";
 import { readMoneyText, toEditableMoney } from "./moneyText";
 
 export interface MoneyInputProps
@@ -16,6 +17,11 @@ export interface MoneyInputProps
   locale?: string;
   decimals?: number;
   allowNegative?: boolean;
+  /**
+   * Un texto que no se pudo leer detiene el guardado de su formulario. En `false` solo
+   * avisa: es para simuladores, que no guardan.
+   */
+  guardsSave?: boolean;
 }
 
 /** Cantidad formateada sin símbolo de moneda (el badge izquierdo ya muestra el ISO). */
@@ -61,6 +67,7 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(
       locale = "es-MX",
       decimals = 2,
       allowNegative = false,
+      guardsSave = true,
       className,
       onBlur,
       onFocus,
@@ -79,8 +86,13 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(
     const [isFocused, setIsFocused] = React.useState(false);
     /** Lo escrito tal cual; `null` = se muestra `value` con formato. */
     const [draft, setDraft] = React.useState<string | null>(null);
-    /** `value` al salir con un texto ambiguo: el texto se queda hasta que `value` cambie. */
+    /** `value` al salir con un texto que se conserva: se queda hasta que `value` cambie. */
     const [valueAtBlur, setValueAtBlur] = React.useState(value);
+    const [valueAtFocus, setValueAtFocus] = React.useState(value);
+    /** React Hook Form devuelve este valor cuando el campo se borra. */
+    const [valueAtMount] = React.useState(value);
+    /** «1,234,5» puede estar a medias: se avisa al salir o al intentar guardar. */
+    const [showsIncomplete, setShowsIncomplete] = React.useState(false);
     const selectAfterRender = React.useRef(false);
     const enteredByPointer = React.useRef(false);
 
@@ -89,7 +101,22 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(
     const read = (text: string) => readMoneyText(text, { allowNegative, unit: currencyCode });
     const reading = draft === null ? null : read(draft);
     const isAmbiguous =
-      reading?.kind === "ambiguous" || (reading?.kind === "incomplete" && !isFocused);
+      reading?.kind === "ambiguous" || (reading?.kind === "incomplete" && showsIncomplete);
+    const isUnread = reading?.kind === "ambiguous" || reading?.kind === "incomplete";
+    const stopsSave = guardsSave && isUnread;
+
+    React.useEffect(() => {
+      const form = stopsSave ? inputRef.current?.form : null;
+      if (!form) return;
+      const stopSubmit = (event: Event) => {
+        if (!stopOnUnreadMoney(form)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setShowsIncomplete(true);
+      };
+      form.addEventListener("submit", stopSubmit, true);
+      return () => form.removeEventListener("submit", stopSubmit, true);
+    }, [stopsSave]);
 
     // Al entrar, el importe pierde sus comas y con eso la selección que hizo el navegador.
     React.useLayoutEffect(() => {
@@ -102,12 +129,15 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(
       const text = event.target.value;
       const next = read(text);
       setDraft(text);
+      setShowsIncomplete(false);
       onValueChange?.(next.kind === "amount" ? next.value : undefined);
     };
 
     const handleFocus = (event: React.FocusEvent<HTMLInputElement>) => {
       setIsFocused(true);
-      if (!isAmbiguous) setDraft(value == null ? "" : toEditableMoney(value, decimals));
+      setValueAtFocus(value);
+      // Un texto sin leer o un campo borrado se conservan al volver a entrar.
+      if (draft === null) setDraft(value == null ? "" : toEditableMoney(value, decimals));
       selectAfterRender.current = true;
       onFocus?.(event);
     };
@@ -115,7 +145,14 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(
     const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
       setIsFocused(false);
       setValueAtBlur(value);
-      if (reading?.kind !== "ambiguous" && reading?.kind !== "incomplete") setDraft(null);
+      setShowsIncomplete(true);
+      // Borrado, pero `value` volvió al importe anterior: mostrarlo sería mentir.
+      const staysEmpty =
+        reading?.kind === "empty" &&
+        value != null &&
+        (Object.is(value, valueAtFocus) || Object.is(value, valueAtMount));
+      if (staysEmpty) setDraft("");
+      else if (!isUnread) setDraft(null);
       onBlur?.(event);
     };
 
@@ -137,6 +174,7 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(
           )}
           <Input
             {...props}
+            {...{ [UNREAD_MONEY_ATTRIBUTE]: stopsSave ? "" : undefined }}
             ref={inputRef}
             type="text"
             inputMode="decimal"

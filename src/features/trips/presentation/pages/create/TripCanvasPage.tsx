@@ -10,7 +10,7 @@ import { CalendarPlus, ChevronDown, ClipboardList, Truck } from "lucide-react";
 
 import { FormPageShell } from "@shared/ui/page-shells/FormPageShell";
 import { FormSectionCard } from "@shared/ui/form-section-card";
-import { FormValidationSummary } from "@shared/ui/form";
+import { FormValidationSummary, stopOnUnreadMoney } from "@shared/ui/form";
 import { Button } from "@shared/ui/button";
 import {
   Collapsible,
@@ -94,6 +94,12 @@ export function TripCanvasPage() {
   const { toast } = useToast();
   const [showValidationSummary, setShowValidationSummary] = useState(false);
   const [confirmLaterOpen, setConfirmLaterOpen] = useState(false);
+  const confirmLaterRef = useRef<HTMLDivElement>(null);
+  // Al plegar, los campos se desmontan: un importe sin leer se perdería sin aviso.
+  const handleConfirmLaterOpenChange = (next: boolean) => {
+    if (!next && stopOnUnreadMoney(confirmLaterRef.current)) return;
+    setConfirmLaterOpen(next);
+  };
   const [selectedCorridor, setSelectedCorridor] =
     useState<ClientCorridor | null>(null);
   const [staleCorridor, setStaleCorridor] = useState<StaleCorridorState | null>(
@@ -439,7 +445,7 @@ export function TripCanvasPage() {
           </FormSectionCard>
         </div>
 
-        <Collapsible open={confirmLaterOpen} onOpenChange={setConfirmLaterOpen}>
+        <Collapsible open={confirmLaterOpen} onOpenChange={handleConfirmLaterOpenChange}>
           <div className="rounded-xl border bg-card">
             <CollapsibleTrigger
               type="button"
@@ -461,7 +467,7 @@ export function TripCanvasPage() {
                 aria-hidden
               />
             </CollapsibleTrigger>
-            <CollapsibleContent>
+            <CollapsibleContent ref={confirmLaterRef}>
               <div className="border-t border-border px-4 py-4">
                 <ReserveConfirmLaterFields form={form} />
               </div>
