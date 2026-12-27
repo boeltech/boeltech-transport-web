@@ -8,6 +8,7 @@ import {
   type CompensationSalaryPeriod,
 } from "../../domain/enums";
 import { SETTLEMENTS_OPERATORS_PATH } from "../../application/settlementsRoutes";
+import { outOfCycleCopy } from "../copy/outOfCycleCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.detailPage.inspector;
@@ -52,6 +53,10 @@ export function SettlementDetailInspector({
   }
   if (settlement.totalBaseSalary > 0) {
     whyLines.push(copy.whySalary);
+  }
+  const isComplement = settlement.settlementKind === "complement";
+  if (isComplement) {
+    whyLines.push(outOfCycleCopy.detail.why);
   }
   if (hasReimbursements) {
     whyLines.push(copy.whyReimbursements);
@@ -111,27 +116,31 @@ export function SettlementDetailInspector({
         </div>
         <div className="space-y-3 px-5 py-4">
           <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-sm">
-            <dt className="text-muted-foreground">{copy.tariff}</dt>
-            <dd>
-              {(() => {
-                const tpl = settlement.templateSnapshot;
-                if (tpl?.templateName) {
-                  return tpl.version != null
-                    ? settlementsCopy.operatorsList.tariffVersion(
-                        tpl.templateName,
-                        tpl.version,
-                      )
-                    : tpl.templateName;
-                }
-                return settlementsCopy.detailPage.fallbacks.noAgreement;
-              })()}
-            </dd>
-            <dt className="text-muted-foreground">{copy.rhythm}</dt>
-            <dd>{rhythm}</dd>
-            <dt className="text-muted-foreground">{copy.baseSalary}</dt>
-            <dd className="font-mono tabular-nums">
-              {formatMxCurrency(snap.fixedSalaryAmount ?? settlement.totalBaseSalary)}
-            </dd>
+            {isComplement ? null : (
+              <>
+                <dt className="text-muted-foreground">{copy.tariff}</dt>
+                <dd>
+                  {(() => {
+                    const tpl = settlement.templateSnapshot;
+                    if (tpl?.templateName) {
+                      return tpl.version != null
+                        ? settlementsCopy.operatorsList.tariffVersion(
+                            tpl.templateName,
+                            tpl.version,
+                          )
+                        : tpl.templateName;
+                    }
+                    return settlementsCopy.detailPage.fallbacks.noAgreement;
+                  })()}
+                </dd>
+                <dt className="text-muted-foreground">{copy.rhythm}</dt>
+                <dd>{rhythm}</dd>
+                <dt className="text-muted-foreground">{copy.baseSalary}</dt>
+                <dd className="font-mono tabular-nums">
+                  {formatMxCurrency(snap.fixedSalaryAmount ?? settlement.totalBaseSalary)}
+                </dd>
+              </>
+            )}
             <dt className="text-muted-foreground">{copy.account}</dt>
             <dd className="font-mono text-muted-foreground">
               {settlement.disbursementReference

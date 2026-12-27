@@ -6,6 +6,7 @@ import type {
 } from "@features/approvals/domain";
 import {
   settlementsApi,
+  type CreateComplementPayload,
   type CreateReimbursementSettlementPayload,
   type ListSettlementsParams,
   type UpdateSettlementPayload,
@@ -60,6 +61,26 @@ export function useCreateReimbursementSettlement() {
   return useMutation({
     mutationFn: (data: CreateReimbursementSettlementPayload) =>
       settlementsApi.createReimbursementSettlement(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: settlementsQueryKeys.all,
+      });
+      invalidateApprovalsRelatedQueries(queryClient);
+    },
+  });
+}
+
+export function useCreateComplementSettlement() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      payload,
+      idempotencyKey,
+    }: {
+      payload: CreateComplementPayload;
+      idempotencyKey: string;
+    }) => settlementsApi.createComplementSettlement(payload, idempotencyKey),
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: settlementsQueryKeys.all,

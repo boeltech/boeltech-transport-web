@@ -41,7 +41,9 @@ export interface InternalStaffCompensationContext {
   periodStart?: string;
   periodEnd?: string;
   /** ADR-0085 E11 punto 9: un pago de reembolsos muestra su fecha de alta, no el período. */
-  settlementKind?: "regular" | "reimbursement_only";
+  settlementKind?: "regular" | "reimbursement_only" | "complement" | "adjustment" | "other";
+  /** «Finiquito» es un complemento con motivo. */
+  motive?: string | null;
   createdAt?: string;
   tripsCount?: number;
   grossAmount?: number;

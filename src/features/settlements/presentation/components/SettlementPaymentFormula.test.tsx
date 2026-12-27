@@ -78,6 +78,26 @@ function baseSettlement(
 }
 
 describe("SettlementPaymentFormula", () => {
+  it("complemento: Conceptos = A pagar, sin viajes ni sueldo", () => {
+    const [, bonus] = baseSettlement().items ?? [];
+    renderWithTheme(
+      <SettlementPaymentFormula
+        settlement={baseSettlement({
+          settlementKind: "complement",
+          grossAmount: 1200,
+          netAmount: 1200,
+          items: [bonus!],
+        })}
+      />,
+    );
+    const formula = screen.getByTestId("settlement-payment-formula");
+    expect(formula).toHaveTextContent("Conceptos");
+    expect(formula).toHaveTextContent("1 concepto");
+    expect(formula).toHaveTextContent(copy.netToPay);
+    expect(formula).not.toHaveTextContent(copy.trips);
+    expect(formula).not.toHaveTextContent(copy.salaryAndFixed);
+  });
+
   it("renders 5 formula terms above the fold (CA F4.7)", () => {
     renderWithTheme(
       <SettlementPaymentFormula settlement={baseSettlement()} />,

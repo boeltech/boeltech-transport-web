@@ -184,6 +184,30 @@ beforeEach(() => {
 });
 
 describe("SettlementCorrectionSheet", () => {
+  it("complemento en borrador: solo conceptos que suman, sin anticipos ni vista previa", () => {
+    renderSheet({
+      ...baseSettlement,
+      settlementKind: "complement",
+      status: "draft",
+      totalTripsCommission: 0,
+      items: [
+        {
+          ...baseSettlement.items![0]!,
+          itemType: "bonus",
+          tripId: null,
+          tripCode: null,
+          description: "Bono de diciembre",
+        },
+      ],
+    });
+
+    expect(screen.getByText("Datos del pago")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Bono de diciembre")).toBeInTheDocument();
+    expect(document.getElementById("settlement-correction-item-0-type")).toBeNull();
+    expect(screen.queryByText(flowCopy.sheet.advancesTitle)).not.toBeInTheDocument();
+    expect(mockPreviewSettlement).not.toHaveBeenCalled();
+  });
+
   it("autorizada: solo partidas manuales y notas; anticipos bloqueados y aviso de reautorización", () => {
     renderSheet(baseSettlement);
 

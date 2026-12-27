@@ -234,38 +234,23 @@ describe("SettlementCreatePage Component", () => {
     ).toBeInTheDocument();
   });
 
-  it("F4: motivo fuera de ciclo (Finiquito / Ajuste / Reembolso)", async () => {
-    const user = userEvent.setup();
-    const queryClient = createTestQueryClient();
-    const motive = settlementsCopy.createPage.outOfCycleMotive;
+  it("empieza por «¿Qué vas a pagar?», en «Un periodo», y pide al operador", () => {
     render(
-      <QueryClientProvider client={queryClient}>
+      <QueryClientProvider client={createTestQueryClient()}>
         <MemoryRouter initialEntries={["/finance/operator-payments/new"]}>
           <SettlementCreatePage />
         </MemoryRouter>
       </QueryClientProvider>,
     );
 
-    expect(screen.getByTestId("out-of-cycle-motive")).toBeInTheDocument();
+    expect(screen.getByText("Paga a un solo operador, aparte del corte.")).toBeInTheDocument();
     expect(
-      screen.getByText(settlementsCopy.createPage.header.outOfCycleSubtitle),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("radio", { name: motive.finiquito }),
-    ).toHaveAttribute("aria-checked", "true");
-    expect(
-      screen.getByTestId("out-of-cycle-period-needs-employee"),
-    ).toHaveTextContent(
-      settlementsCopy.createPage.outOfCyclePeriod.needsEmployee,
-    );
-
-    await user.click(screen.getByRole("radio", { name: motive.adjustment }));
-    expect(
-      screen.getByRole("radio", { name: motive.adjustment }),
-    ).toHaveAttribute("aria-checked", "true");
-    expect(
-      screen.getByRole("radio", { name: motive.finiquito }),
-    ).toHaveAttribute("aria-checked", "false");
+      within(screen.getByTestId("out-of-cycle-kind"))
+        .getAllByRole("radio")
+        .map((radio) => (radio as HTMLInputElement).value),
+    ).toEqual(["period", "complement", "reimbursements", "finiquito"]);
+    expect(screen.getByRole("radio", { name: /Un periodo/ })).toBeChecked();
+    expect(screen.getByTestId("out-of-cycle-period-needs-employee")).toBeInTheDocument();
   });
 
   it("TB4-P2-2: con ritmo semanal muestra select H-DOM-1 (sin DateField libres)", async () => {
@@ -385,7 +370,6 @@ describe("SettlementCreatePage Component", () => {
       expect.objectContaining({
         employeeId: "emp-1",
         submitForApproval: true,
-        motive: "finiquito",
         tripIds: ["trip-1", "trip-2"],
         advancesToApply: expect.arrayContaining([
           { advanceId: "adv-1", amountToDeduct: 2000 },
@@ -1563,7 +1547,7 @@ describe("SettlementCreatePage Component", () => {
 
       const alert = await screen.findByTestId("settlement-template-change-alert");
       const banner = screen.getByText(`${createCopy.sections.agreementActiveLabel}:`).closest("div.rounded-lg");
-      expect(alert.nextElementSibling).toBe(banner);
+      expect(alert.parentElement?.nextElementSibling).toBe(banner);
     });
 
     it("sin templateChange no muestra el aviso nuevo", async () => {
@@ -1704,7 +1688,7 @@ describe("SettlementCreatePage Component", () => {
       const banner = screen
         .getByText(`${settlementsCopy.createPage.sections.agreementActiveLabel}:`)
         .closest("div.rounded-lg");
-      expect(alert.nextElementSibling).toBe(banner);
+      expect(alert.parentElement?.nextElementSibling).toBe(banner);
     });
 
     it("criterio 12 (W5): banner «Tarifa de pago aplicada: {nombre} versión 2 — …» + W3, sin otro aviso", async () => {
@@ -1723,7 +1707,7 @@ describe("SettlementCreatePage Component", () => {
       const banner = screen
         .getByText("Tarifa de pago aplicada:")
         .closest("div.rounded-lg") as HTMLElement;
-      expect(alert.nextElementSibling).toBe(banner);
+      expect(alert.parentElement?.nextElementSibling).toBe(banner);
       expect(within(banner).getByText(/^Operador estándar versión 2 — \S/)).toBeInTheDocument();
       expect(banner).not.toHaveTextContent(/Tarifa Operador|reemplazada|activa/i);
       expect(screen.getAllByTestId("settlement-template-superseded-alert")).toHaveLength(1);
@@ -2035,25 +2019,126 @@ describe("SettlementCreatePage Component", () => {
         expect.objectContaining({ title: "Algunos viajes ya están en otro pago" }),
       );
     });
-    it("período contenido avisa con el folio que ya trae el sueldo", async () => {
-      mockPreviewSettlement.mockResolvedValue({
+    describe("un solo aviso del periodo", () => {
+      beforeEach(() => setEmployeeSalaryType("weekly"));
+
+      const settledPreview = (extra: object = {}) => ({
         ...mockPreview,
+        periodNotice: {
+          code: "already_paid",
+          settlement: {
+            id: "stl-prev",
+            settlementNumber: "LIQ-202608-0003",
+            status: "disbursed",
+          },
+        },
         periodicBlock: {
           status: "excluded_contained",
-          settlement: blockingSettlement,
+          settlement: { ...blockingSettlement, status: "disbursed" },
           suggestedPeriodStart: null,
         },
+        ...extra,
       });
-      renderPage();
+      const nothingLeft = {
+        eligibleTrips: [],
+        openAdvances: [],
+        summary: {
+          totalCommissions: 0,
+          totalBaseSalary: 0,
+          totalReimbursements: 0,
+          suggestedAdvanceDeduction: 0,
+          grossAmount: 0,
+          netAmount: 0,
+        },
+      };
 
-      expect(
-        await screen.findByText("El sueldo de este período ya está en otro pago"),
-      ).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Ver LIQ-202608-0003" })).toHaveAttribute(
-        "href",
-        expect.stringContaining("stl-prev"),
-      );
-      expect(screen.getByRole("button", { name: /Guardar borrador/i })).toBeEnabled();
+      it("semana ya pagada con viajes pendientes: nombra lo que falta y deja pagarlo", async () => {
+        mockPreviewSettlement.mockResolvedValue(settledPreview());
+        renderPage();
+
+        const notice = await screen.findByTestId("settlement-period-settled");
+        expect(notice).toHaveTextContent("Esta semana ya se pagó, pero faltan 2 viajes");
+        expect(notice).toHaveTextContent("LIQ-202608-0003");
+        expect(notice).toHaveTextContent("Aquí pagas solo lo que falta: VIA-100, VIA-101.");
+        expect(within(notice).getByRole("link", { name: "Ver el pago" })).toHaveAttribute(
+          "href",
+          expect.stringContaining("stl-prev"),
+        );
+        expect(screen.getByRole("button", { name: /Guardar borrador/i })).toBeEnabled();
+      });
+
+      it("semana ya pagada sin nada pendiente: sin formulario ni $0.00", async () => {
+        mockPreviewSettlement.mockResolvedValue(settledPreview(nothingLeft));
+        renderPage();
+
+        expect(await screen.findByTestId("nothing-to-pay")).toHaveTextContent(
+          "No hay nada por pagar en esta semana.",
+        );
+        expect(screen.getByTestId("settlement-period-settled")).toHaveTextContent(
+          "No quedan viajes sin pagar de esa semana.",
+        );
+        expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /Guardar borrador/i })).not.toBeInTheDocument();
+      });
+
+      it("pago en proceso: lo dice y lleva a ese pago", async () => {
+        mockPreviewSettlement.mockResolvedValue({
+          ...mockPreview,
+          // API anterior: sin `period_notice` se deduce del bloque.
+          periodicBlock: {
+            status: "excluded_contained",
+            settlement: { ...blockingSettlement, status: "pending_approval" },
+            suggestedPeriodStart: null,
+          },
+        });
+        renderPage();
+
+        const notice = await screen.findByTestId("settlement-period-settled");
+        expect(notice).toHaveTextContent("Esta semana ya tiene un pago sin terminar");
+        expect(notice).toHaveTextContent("LIQ-202608-0003 está en autorización.");
+        expect(within(notice).getByRole("link", { name: "Abrir ese pago" })).toBeInTheDocument();
+      });
+
+      it("ya pagada le gana a tarifa reemplazada: un solo aviso", async () => {
+        mockPreviewSettlement.mockResolvedValue(
+          settledPreview({
+            templateSuperseded: {
+              templateId: "tpl-default",
+              templateName: "Operador estándar",
+              templateVersion: 1,
+              replacedBy: null,
+            },
+          }),
+        );
+        renderPage();
+
+        await screen.findByTestId("settlement-period-settled");
+        expect(screen.getAllByTestId("period-notice")).toHaveLength(1);
+        expect(
+          screen.queryByTestId("settlement-template-superseded-alert"),
+        ).not.toBeInTheDocument();
+      });
+
+      it("ya pagada y sin tarifa (422 con `period_notice`): gana la pagada", async () => {
+        mockPreviewSettlement.mockRejectedValue(
+          new ApiError("Sin tarifa", 422, "MISSING_COMPENSATION_SCHEME", {
+            period_notice: {
+              code: "already_paid",
+              settlement: {
+                id: "stl-prev",
+                settlement_number: "LIQ-202608-0003",
+                status: "disbursed",
+              },
+            },
+          }),
+        );
+        renderPage();
+
+        const notice = await screen.findByTestId("settlement-period-settled");
+        // Sin vista previa no se sabe qué falta: no se afirma.
+        expect(notice).not.toHaveTextContent("No quedan viajes");
+        expect(screen.getAllByTestId("period-notice")).toHaveLength(1);
+      });
     });
 
     it("viajes sin regla de pago piden confirmación y mandan acknowledgeNoRuleTrips", async () => {

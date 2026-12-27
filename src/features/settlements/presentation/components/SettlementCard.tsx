@@ -53,10 +53,14 @@ export function SettlementCard({
             {settlement.employeeFullName ?? "—"}
           </p>
           <span className="inline-flex items-center gap-1.5">
-            <span className="font-mono text-xs text-muted-foreground">
+            <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">
               {settlement.settlementNumber}
             </span>
-            <SettlementKindBadge kind={settlement.settlementKind} className="text-[10px]" />
+            <SettlementKindBadge
+              kind={settlement.settlementKind}
+              motive={settlement.motive}
+              className="text-[10px]"
+            />
             <SettlementMotiveBadge motive={settlement.motive} className="text-[10px]" />
           </span>
         </div>

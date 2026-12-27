@@ -237,7 +237,7 @@ export function SettlementActions({
   const canCorrect =
     Boolean(onCorrect) &&
     canUpdate &&
-    isSettlementCorrectable(settlement.status) &&
+    isSettlementCorrectable(settlement.status, settlement.settlementKind) &&
     !isReturned;
   const canOpenHistory = canReadApprovals && settlement.approval != null;
   // Aviso informativo del umbral; no bloquea CTAs — el API es la autoridad.

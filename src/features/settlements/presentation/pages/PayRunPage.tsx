@@ -712,6 +712,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             : undefined,
           actions: (
             <div className="flex flex-wrap justify-end gap-2">
+              {primaryButton}
               {canCreate && toWrite.length > 0 ? (
                 <ActionButton
                   variant="outline"
@@ -724,7 +725,6 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
                   onClick={() => void saveDrafts()}
                 />
               ) : null}
-              {primaryButton}
               {canConfigure ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

@@ -113,7 +113,11 @@ function settlementNumberCell(st: DriverSettlement): ReactNode {
   return (
     <span className="inline-flex items-center gap-1.5 font-mono tabular-nums whitespace-nowrap">
       {st.settlementNumber}
-      <SettlementKindBadge kind={st.settlementKind} className="font-sans text-xs" />
+      <SettlementKindBadge
+        kind={st.settlementKind}
+        motive={st.motive}
+        className="font-sans text-xs"
+      />
       <SettlementMotiveBadge motive={st.motive} className="font-sans text-xs" />
     </span>
   );

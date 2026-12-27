@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Banknote, Check, Receipt, Send, User, Wallet } from "lucide-react";
+import { AlertTriangle, Banknote, Check, Receipt, Send, Wallet } from "lucide-react";
 import { FormPageShell } from "@shared/ui/page-shells/FormPageShell";
 import { Button } from "@shared/ui/button";
 import { Label } from "@shared/ui/label";
@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@shared/ui/dialog";
 import { EmptyState } from "@shared/ui/feedback-states";
+import { EmployeeAsyncCombobox } from "@shared/ui/employee-async-combobox";
 import { useToast } from "@shared/hooks";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
@@ -30,7 +31,6 @@ import {
   useSettlementSettings,
 } from "../../application/hooks";
 import {
-  SETTLEMENTS_LIST_PATH,
   settlementCreatePath,
   settlementDetailPath,
 } from "../../application/settlementsRoutes";
@@ -45,6 +45,8 @@ import {
 import { DEFAULT_VOBO_THRESHOLD_MXN } from "../../domain/enums";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { customSettlementItemInputSchema } from "../validation/settlementSchemas";
+import { outOfCycleCopy } from "../copy/outOfCycleCopy";
+import { WhatToPayChooser } from "../components/out-of-cycle/WhatToPayChooser";
 import { ManualItemsEditor } from "../components/ManualItemsEditor";
 import { OpenAdvancesDeductionCard } from "../components/OpenAdvancesDeductionCard";
 import { ReimbursementErrorAlert } from "../components/ReimbursementErrorAlert";
@@ -55,6 +57,7 @@ import {
   type ManualItemRow,
   type ManualItemRowErrors,
 } from "../utils/manualItemRows";
+import { outOfCycleHeader } from "../utils/outOfCycleHeader";
 import { liveManualItems } from "../utils/settlementEditing";
 import {
   allocateAdvancesFifo,
@@ -72,7 +75,6 @@ import {
 } from "../utils/settlementCreateConflicts";
 import {
   resolveSettlementBackHref,
-  resolveSettlementWayfindingBackLabel,
 } from "../utils/settlementWayfinding";
 
 const copy = settlementsCopy;
@@ -85,7 +87,7 @@ const MANUAL_ITEMS_FIELD_ID = "settlement-reimbursement-manual-items";
 export function SettlementReimbursementCreatePage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
   const employeeId = searchParams.get("employeeId") || "";
   const fromSettlementId = searchParams.get("from") || "";
@@ -93,14 +95,13 @@ export function SettlementReimbursementCreatePage() {
 
   const { data: fromSettlement } = useSettlementDetail(fromSettlementId);
   const queueHref = resolveSettlementBackHref(fromState);
+  /** Desde un folio ya se sabe qué y a quién; si no, es una opción más de «Pago fuera de ciclo». */
+  const isStandalone = !fromSettlementId;
+  const step = (own: number) => own + (isStandalone ? 2 : 0);
   const backHref = fromSettlementId ? settlementDetailPath(fromSettlementId) : queueHref;
-  const backLabel = fromSettlementId
-    ? fromSettlement
-      ? pageCopy.backToFolio(fromSettlement.settlementNumber)
-      : pageCopy.backToFolioFallback
-    : queueHref === SETTLEMENTS_LIST_PATH
-      ? pageCopy.backToPending
-      : resolveSettlementWayfindingBackLabel(queueHref);
+  const backLabel = fromSettlement
+    ? pageCopy.backToFolio(fromSettlement.settlementNumber)
+    : pageCopy.backToFolioFallback;
 
   const createMutation = useCreateReimbursementSettlement();
   const { data: settings, isError: settingsError } = useSettlementSettings();
@@ -149,6 +150,7 @@ export function SettlementReimbursementCreatePage() {
   const confirmedTotal = roundCents(confirmedLines.reduce((sum, line) => sum + line.amount, 0));
   const totalReimbursements = roundCents(readyTotal + confirmedTotal);
   const hasSelectedReimbursements = readyLines.length + confirmedLines.length > 0;
+  const hasPayeeCard = payeeLines.length > 0;
   const openAdvances = preview?.openAdvances ?? [];
   const tripOptions = Array.from(
     new Map(
@@ -369,16 +371,18 @@ export function SettlementReimbursementCreatePage() {
     ...(fromSettlementId ? { from: fromSettlementId } : {}),
   });
 
+  const chooseEmployee = (next: string) => {
+    setSearchParams(
+      { kind: "reimbursements", ...(next ? { employeeId: next } : {}) },
+      {
+        replace: true,
+        state: { ...(location.state as object | null), focusOutOfCycleKind: undefined },
+      },
+    );
+  };
+
   const renderBody = () => {
-    if (!employeeId) {
-      return (
-        <EmptyState
-          icon={<User className="h-8 w-8 text-muted-foreground" />}
-          title={pageCopy.noEmployeeTitle}
-          cta={{ label: pageCopy.noEmployeeAction, onClick: () => navigate(SETTLEMENTS_LIST_PATH) }}
-        />
-      );
-    }
+    if (!employeeId) return null;
     if (isPreviewLoading) {
       return (
         <div
@@ -430,19 +434,26 @@ export function SettlementReimbursementCreatePage() {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-6">
-          <Card className="border-border shadow-xs">
-            <CardContent className="pt-4">
-              <p className="text-xs font-medium text-muted-foreground">{pageCopy.operatorLabel}</p>
-              <p className="text-sm font-semibold text-foreground" data-testid="reimbursement-operator">
-                {operatorName || "—"}
-              </p>
-            </CardContent>
-          </Card>
+          {isStandalone ? null : (
+            <Card className="border-border shadow-xs">
+              <CardContent className="pt-4">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {pageCopy.operatorLabel}
+                </p>
+                <p
+                  className="text-sm font-semibold text-foreground"
+                  data-testid="reimbursement-operator"
+                >
+                  {operatorName || "—"}
+                </p>
+              </CardContent>
+            </Card>
+          )}
 
           <Card className="border-border shadow-xs" data-testid="reimbursements-ready-card">
             <CardHeader className="pb-3">
               <CardTitle className="text-base font-semibold">
-                {pageCopy.readyTitle(readyLines.length)}
+                {pageCopy.readyTitle(readyLines.length, step(1))}
               </CardTitle>
               <CardDescription>{pageCopy.readyDescription}</CardDescription>
             </CardHeader>
@@ -454,7 +465,7 @@ export function SettlementReimbursementCreatePage() {
               ) : (
                 <ReimbursementLinesTable
                   lines={readyLines}
-                  ariaLabel={pageCopy.readyTitle(readyLines.length)}
+                  ariaLabel={pageCopy.readyTitle(readyLines.length, step(1))}
                   showTotal
                   tripLinkFrom={tripLinkFrom}
                 />
@@ -470,14 +481,14 @@ export function SettlementReimbursementCreatePage() {
               onToggle={handleTogglePayee}
               rowErrors={reimbursementRowErrors}
               error={requiresExpensesMessage}
-              titlePrefix={pageCopy.payeePrefix}
+              titlePrefix={pageCopy.payeePrefix(step(2))}
               disabled={createMutation.isPending}
               tripLinkFrom={tripLinkFrom}
             />
           ) : null}
 
           <OpenAdvancesDeductionCard
-            title={pageCopy.advancesTitle(openAdvances.length)}
+            title={pageCopy.advancesTitle(openAdvances.length, step(hasPayeeCard ? 3 : 2))}
             advances={openAdvances}
             deductions={advanceDeductions}
             maxDeductible={maxAdvanceDeductible}
@@ -493,7 +504,7 @@ export function SettlementReimbursementCreatePage() {
 
           <div className="space-y-2">
             <Label htmlFor="settlement-reimbursement-notes" className="text-xs font-medium">
-              {pageCopy.notesTitle}
+              {pageCopy.notesTitle(step(hasPayeeCard ? 4 : 3))}
             </Label>
             <Textarea
               id="settlement-reimbursement-notes"
@@ -612,7 +623,7 @@ export function SettlementReimbursementCreatePage() {
                   </Button>
                 ) : null}
                 <Button
-                  variant={createCta === "guardar_borrador" ? "default" : "secondary"}
+                  variant={createCta === "guardar_borrador" ? "default" : "outline"}
                   className="w-full"
                   disabled={createMutation.isPending}
                   onClick={() => void handleSave(false)}
@@ -663,15 +674,47 @@ export function SettlementReimbursementCreatePage() {
   return (
     <FormPageShell
       isLoading={false}
-      header={{
-        backHref,
-        backLabel,
-        icon: <Banknote className="h-5 w-5" />,
-        title: pageCopy.title,
-        subtitle: pageCopy.subtitle,
-      }}
+      header={
+        isStandalone
+          ? outOfCycleHeader
+          : {
+              backHref,
+              backLabel,
+              icon: <Banknote className="h-5 w-5" />,
+              title: pageCopy.title,
+              subtitle: pageCopy.subtitle,
+            }
+      }
     >
-      {renderBody()}
+      <div className="space-y-6">
+        {isStandalone ? (
+          <>
+            <WhatToPayChooser
+              selection={employeeId ? { employeeId } : {}}
+              disabled={createMutation.isPending}
+            />
+            <Card className="border-border shadow-xs">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base font-semibold">{outOfCycleCopy.whoOnly}</CardTitle>
+                <CardDescription>{pageCopy.subtitle}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="md:max-w-md" data-testid="reimbursement-operator">
+                  <EmployeeAsyncCombobox
+                    id="reimbursement-employee"
+                    label={outOfCycleCopy.complement.employee}
+                    value={employeeId}
+                    onChange={chooseEmployee}
+                    placeholder={outOfCycleCopy.complement.employeePlaceholder}
+                    disabled={createMutation.isPending}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        ) : null}
+        {renderBody()}
+      </div>
 
       <Dialog
         open={confirmDialogOpen}

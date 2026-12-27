@@ -65,6 +65,8 @@ export interface OutOfCyclePeriodSelectProps {
   asOfDate: string;
   onChange: (start: string, end: string) => void;
   disabled?: boolean;
+  /** Etiqueta propia: el periodo solo ubica el pago, sin la ayuda sobre sueldo y fijos. */
+  label?: string;
 }
 
 export function OutOfCyclePeriodSelect({
@@ -74,6 +76,7 @@ export function OutOfCyclePeriodSelect({
   asOfDate,
   onChange,
   disabled = false,
+  label: ownLabel,
 }: OutOfCyclePeriodSelectProps) {
   const recent = buildPeriodOptions(salaryPeriod, asOfDate);
   const value = optionKey({ periodStart, periodEnd });
@@ -84,11 +87,12 @@ export function OutOfCyclePeriodSelect({
       ? recent
       : [...recent, { periodStart, periodEnd }];
   const label =
-    salaryPeriod === "biweekly"
+    ownLabel ??
+    (salaryPeriod === "biweekly"
       ? copy.labelBiweekly
       : salaryPeriod === "monthly"
         ? copy.labelMonthly
-        : copy.label;
+        : copy.label);
   const hint =
     salaryPeriod === "biweekly"
       ? copy.hintBiweekly
@@ -113,12 +117,12 @@ export function OutOfCyclePeriodSelect({
         <SelectContent>
           {options.map((period, index) => (
             <SelectItem key={optionKey(period)} value={optionKey(period)}>
-              {optionLabel(salaryPeriod, period, index === 0)}
+              {optionLabel(salaryPeriod, period, index === 0 && !ownLabel)}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      <p className="text-xs text-muted-foreground">{hint}</p>
+      {ownLabel ? null : <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }

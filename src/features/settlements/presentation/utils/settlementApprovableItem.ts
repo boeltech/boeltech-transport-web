@@ -28,6 +28,7 @@ export function settlementToApprovableItem(settlement: DriverSettlement): Approv
       periodStart: settlement.periodStart,
       periodEnd: settlement.periodEnd,
       settlementKind: settlement.settlementKind,
+      motive: settlement.motive ?? null,
       createdAt: settlement.createdAt,
       tripsCount: settlement.tripsCount,
       grossAmount: settlement.grossAmount,

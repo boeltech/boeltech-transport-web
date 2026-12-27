@@ -226,40 +226,40 @@ describe("ApprovalRow", () => {
     ).toHaveAttribute("href", "/finance/operator-payments/settlement-123");
     expect(screen.getByText(/Carlos Mendoza/)).toBeInTheDocument();
     expect(screen.getAllByText("Liquidación").length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByText(approvalsCopy.inbox.table.reimbursementSettlementBadge)).not.toBeInTheDocument();
+    expect(screen.queryByText(approvalsCopy.inbox.table.settlementKinds.reimbursement_only)).not.toBeInTheDocument();
   });
 
-  it("E11-F3: pago de reembolsos lleva insignia, fecha de alta y sin conteo de viajes", () => {
-    const reimbursementItem: ApprovableItem = {
+  const reimbursementItem: ApprovableItem = {
+    approvableType: "internal_staff_compensation",
+    id: "settlement-456",
+    amount: 650,
+    currency: "MXN",
+    category: "internal_staff_compensation",
+    status: "pending",
+    submittedAt: "2026-10-05T10:00:00.000Z",
+    submittedBy: "user-1",
+    approvedAt: null,
+    approvedBy: null,
+    rejectedAt: null,
+    rejectionReason: null,
+    context: {
       approvableType: "internal_staff_compensation",
-      id: "settlement-456",
-      amount: 650,
-      currency: "MXN",
-      category: "internal_staff_compensation",
-      status: "pending",
-      submittedAt: "2026-10-05T10:00:00.000Z",
-      submittedBy: "user-1",
-      approvedAt: null,
-      approvedBy: null,
-      rejectedAt: null,
-      rejectionReason: null,
-      context: {
-        approvableType: "internal_staff_compensation",
-        settlementId: "settlement-456",
-        settlementNumber: "LIQ-202610-0003",
-        settlementKind: "reimbursement_only",
-        createdAt: "2026-10-04T18:00:00.000Z",
-        employeeId: "emp-1",
-        employeeFullName: "Carlos Mendoza",
-        periodStart: "2026-10-04",
-        periodEnd: "2026-10-04",
-        tripsCount: 0,
-        grossAmount: 650,
-        totalDeductions: 0,
-        netAmount: 650,
-      },
-    };
+      settlementId: "settlement-456",
+      settlementNumber: "LIQ-202610-0003",
+      settlementKind: "reimbursement_only",
+      createdAt: "2026-10-04T18:00:00.000Z",
+      employeeId: "emp-1",
+      employeeFullName: "Carlos Mendoza",
+      periodStart: "2026-10-04",
+      periodEnd: "2026-10-04",
+      tripsCount: 0,
+      grossAmount: 650,
+      totalDeductions: 0,
+      netAmount: 650,
+    },
+  };
 
+  it("E11-F3: pago de reembolsos lleva insignia, fecha de alta y sin conteo de viajes", () => {
     render(
       <MemoryRouter>
         <table>
@@ -278,10 +278,45 @@ describe("ApprovalRow", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText(approvalsCopy.inbox.table.reimbursementSettlementBadge)).toBeInTheDocument();
+    expect(screen.getByText(approvalsCopy.inbox.table.settlementKinds.reimbursement_only)).toBeInTheDocument();
     expect(screen.queryByText(/0 viajes/)).not.toBeInTheDocument();
     expect(screen.getByText(/Reembolsos \$650\.00/)).toBeInTheDocument();
     expect(screen.queryByText(/–/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [null, "Complemento"],
+    ["finiquito", "Finiquito"],
+  ])("complemento con motivo %s: insignia «%s», conceptos y sin conteo de viajes", (motive, badge) => {
+    render(
+      <MemoryRouter>
+        <table>
+          <tbody>
+            <ApprovalRow
+              item={{
+                ...reimbursementItem,
+                context: {
+                  ...reimbursementItem.context,
+                  settlementKind: "complement",
+                  motive,
+                  periodEnd: "2026-10-10",
+                } as ApprovableItem["context"],
+              }}
+              selected={false}
+              selectable
+              canUpdate
+              onSelectChange={vi.fn()}
+              onApprove={vi.fn()}
+              onReject={vi.fn()}
+            />
+          </tbody>
+        </table>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(badge)).toBeInTheDocument();
+    expect(screen.getByText(/Conceptos \$650\.00/)).toBeInTheDocument();
+    expect(screen.queryByText(/viajes/i)).not.toBeInTheDocument();
   });
 
   it("renders fallback for unsupported approvable types", () => {

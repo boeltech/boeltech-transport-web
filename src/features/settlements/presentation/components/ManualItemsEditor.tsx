@@ -45,6 +45,8 @@ export interface ManualItemsEditorProps {
   errors?: ReadonlyArray<ManualItemRowErrors | undefined>;
   /** Solo viajes de esta liquidación; sin opciones se oculta el selector. */
   tripOptions?: ReadonlyArray<{ tripId: string; tripCode: string }>;
+  /** Tipos que admite el pago; con uno solo no se pregunta. */
+  itemTypes?: readonly ManualSettlementItemType[];
   disabled?: boolean;
   idPrefix: string;
   /** Columna angosta (resumen del alta): campos apilados. */
@@ -62,6 +64,7 @@ export function ManualItemsEditor({
   onChange,
   errors,
   tripOptions = [],
+  itemTypes = MANUAL_SETTLEMENT_ITEM_TYPES,
   disabled = false,
   idPrefix,
   stacked = false,
@@ -137,69 +140,71 @@ export function ManualItemsEditor({
               </div>
             </div>
 
-            <div className={cn("grid gap-2", !stacked && "sm:grid-cols-2")}>
-              <div className="space-y-1">
-                <Label htmlFor={`${base}-type`} className="text-xs">
-                  {copy.typeLabel}
-                </Label>
-                <Select
-                  value={row.itemType}
-                  onValueChange={(next) => changeType(index, next as ManualSettlementItemType)}
-                  disabled={disabled}
-                >
-                  <SelectTrigger
-                    id={`${base}-type`}
-                    {...getFieldErrorAriaProps(`${base}-type`, rowErrors?.itemType)}
-                  >
-                    <SelectValue placeholder={copy.typePlaceholder} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {MANUAL_SETTLEMENT_ITEM_TYPES.map((type) => (
-                      <SelectItem key={type} value={type}>
-                        {copy.types[type]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldInlineError fieldId={`${base}-type`} message={rowErrors?.itemType} />
-              </div>
-
-              {needsDirection ? (
+            {itemTypes.length > 1 ? (
+              <div className={cn("grid gap-2", !stacked && "sm:grid-cols-2")}>
                 <div className="space-y-1">
-                  <Label htmlFor={`${base}-direction`} className="text-xs">
-                    {copy.directionLabel}
+                  <Label htmlFor={`${base}-type`} className="text-xs">
+                    {copy.typeLabel}
                   </Label>
                   <Select
-                    value={
-                      row.isDeduction === undefined
-                        ? undefined
-                        : row.isDeduction
-                          ? DIRECTION_SUBTRACT
-                          : DIRECTION_ADD
-                    }
-                    onValueChange={(next) =>
-                      updateRow(index, { isDeduction: next === DIRECTION_SUBTRACT })
-                    }
+                    value={row.itemType}
+                    onValueChange={(next) => changeType(index, next as ManualSettlementItemType)}
                     disabled={disabled}
                   >
                     <SelectTrigger
-                      id={`${base}-direction`}
-                      {...getFieldErrorAriaProps(`${base}-direction`, rowErrors?.isDeduction)}
+                      id={`${base}-type`}
+                      {...getFieldErrorAriaProps(`${base}-type`, rowErrors?.itemType)}
                     >
-                      <SelectValue placeholder={copy.directionPlaceholder} />
+                      <SelectValue placeholder={copy.typePlaceholder} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={DIRECTION_ADD}>{copy.directionAdd}</SelectItem>
-                      <SelectItem value={DIRECTION_SUBTRACT}>{copy.directionSubtract}</SelectItem>
+                      {itemTypes.map((type) => (
+                        <SelectItem key={type} value={type}>
+                          {copy.types[type]}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
-                  <FieldInlineError
-                    fieldId={`${base}-direction`}
-                    message={rowErrors?.isDeduction}
-                  />
+                  <FieldInlineError fieldId={`${base}-type`} message={rowErrors?.itemType} />
                 </div>
-              ) : null}
-            </div>
+
+                {needsDirection ? (
+                  <div className="space-y-1">
+                    <Label htmlFor={`${base}-direction`} className="text-xs">
+                      {copy.directionLabel}
+                    </Label>
+                    <Select
+                      value={
+                        row.isDeduction === undefined
+                          ? undefined
+                          : row.isDeduction
+                            ? DIRECTION_SUBTRACT
+                            : DIRECTION_ADD
+                      }
+                      onValueChange={(next) =>
+                        updateRow(index, { isDeduction: next === DIRECTION_SUBTRACT })
+                      }
+                      disabled={disabled}
+                    >
+                      <SelectTrigger
+                        id={`${base}-direction`}
+                        {...getFieldErrorAriaProps(`${base}-direction`, rowErrors?.isDeduction)}
+                      >
+                        <SelectValue placeholder={copy.directionPlaceholder} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={DIRECTION_ADD}>{copy.directionAdd}</SelectItem>
+                        <SelectItem value={DIRECTION_SUBTRACT}>{copy.directionSubtract}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FieldInlineError
+                      fieldId={`${base}-direction`}
+                      message={rowErrors?.isDeduction}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="space-y-1">
               <Label htmlFor={`${base}-description`} className="text-xs">

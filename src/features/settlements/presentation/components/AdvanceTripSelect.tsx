@@ -1,6 +1,3 @@
-import { useMemo } from "react";
-import { useEmployee } from "@features/employees/application";
-import { useTrips } from "@features/trips/application";
 import { Label } from "@shared/ui/label";
 import {
   Select,
@@ -11,14 +8,12 @@ import {
 } from "@shared/ui/select";
 import { FieldInlineError, getFieldErrorAriaProps } from "@shared/ui/form";
 import { settlementsCopy } from "../copy/settlementsCopy";
+import { useOperatorTripOptions, type AdvanceTripOption } from "../hooks/useOperatorTripOptions";
+
+export type { AdvanceTripOption };
 
 const NO_TRIP = "__none__";
 const copy = settlementsCopy.advancesDialog;
-
-export interface AdvanceTripOption {
-  tripId: string;
-  tripCode: string;
-}
 
 export interface AdvanceTripSelectProps {
   id: string;
@@ -44,36 +39,10 @@ export function AdvanceTripSelect({
   error,
   currentOption = null,
 }: AdvanceTripSelectProps) {
-  const { data: employeeResult, isLoading: employeeLoading } = useEmployee(
+  const { options: tripOptions, hasDriver, isLoading: employeeLoading } = useOperatorTripOptions(
     employeeId,
-    Boolean(employeeId),
+    currentOption,
   );
-  const driverId = employeeResult?.data.driverRole?.driverId ?? null;
-  const hasDriver = Boolean(driverId);
-
-  const { data: tripsResult } = useTrips(
-    {
-      page: 1,
-      limit: 100,
-      filters: { driverId: driverId ?? undefined },
-    },
-    { enabled: hasDriver },
-  );
-
-  const tripOptions = useMemo(() => {
-    const items = tripsResult?.data ?? [];
-    const mapped: AdvanceTripOption[] = items.map((trip) => ({
-      tripId: trip.id,
-      tripCode: trip.tripCode,
-    }));
-    if (
-      currentOption?.tripId &&
-      !mapped.some((trip) => trip.tripId === currentOption.tripId)
-    ) {
-      return [currentOption, ...mapped];
-    }
-    return mapped;
-  }, [tripsResult?.data, currentOption]);
 
   const selectDisabled = disabled || !employeeId || !hasDriver || employeeLoading;
   const selectValue = value?.trim() && value !== NO_TRIP ? value : NO_TRIP;

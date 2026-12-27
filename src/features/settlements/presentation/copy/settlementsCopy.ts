@@ -492,6 +492,8 @@ export const settlementsCopy = {
       },
       withReimbursements: (period: string) => `${period} y reembolsos`,
       reimbursementsOnly: "Reembolsos",
+      withOutOfCycle: (period: string) => `${period} y pagos fuera de ciclo`,
+      outOfCycleOnly: "Pagos fuera de ciclo",
       descriptionHint: "Anota la referencia y la fecha real de cada forma de pago.",
       transfer: "Transferencia",
       cash: "Efectivo",
@@ -1378,15 +1380,7 @@ export const settlementsCopy = {
       /** Pago fuera del corte (addendum ADR-0085 F9, PRD D8). */
       outOfCycleTitle: "Pago fuera de ciclo",
       outOfCycleSubtitle:
-        "Para finiquito, ajuste o reembolso. Los atrasos ya entran al corte.",
-    },
-    /** Operate-Pag-FueraDeCiclo — TB4-P3-3: `motive` en create; notes intacto. */
-    outOfCycleMotive: {
-      label: "Motivo",
-      groupAria: "Motivo del pago fuera de ciclo",
-      finiquito: "Finiquito",
-      adjustment: "Ajuste",
-      reimbursement: "Reembolso",
+        "Paga a un solo operador, aparte del corte.",
     },
     /** H-DOM-1 · Operate-Pag-FueraDeCiclo: una semana del ritmo, no rango libre. */
     outOfCyclePeriod: {
@@ -1419,9 +1413,6 @@ export const settlementsCopy = {
       action: "Usar ese período",
     },
     sections: {
-      filtersTitle: "1. Operador y período",
-      /** A1-7: con la corrida, el subtítulo ya dice lo del período completo. */
-      filtersDescriptionOutOfCycle: "Selecciona el operador y el período a pagar.",
       filtersDescription:
         "Selecciona el operador y el período. Con sueldo semanal, quincenal o mensual, el pago cubre un período completo de su frecuencia de pago (ficha en Empleados).",
       /** Bajo el stepper cuando hay operador: dónde editar sueldo + frecuencia. */
@@ -1433,14 +1424,14 @@ export const settlementsCopy = {
       agreementProfileSalaryHint:
         "El sueldo base se toma de la ficha del empleado al armar el pago; asigna una tarifa si aún no tiene una.",
       agreementProfileSalaryHintLink: "Editar sueldo y frecuencia en Empleados",
-      tripsTitle: "2. Viajes del período",
+      tripsTitle: "3. Viajes del período",
       tripsDescription:
         "Viajes finalizados con pago calculado según la tarifa del operador.",
       tripsShowCalcDetail: "Ver detalle de cálculo",
       tripsHideCalcDetail: "Ocultar detalle de cálculo",
-      advancesTitle: "3. Anticipos por descontar",
+      advancesTitle: "4. Anticipos por descontar",
       advancesDescription: "Elige qué anticipos descontar de este pago y ajusta montos si hace falta.",
-      notesTitle: "4. Observaciones",
+      notesTitle: "5. Observaciones",
       notesPlaceholder: "Instrucciones para tesorería, cuentas o condiciones especiales...",
     },
     summary: {
@@ -1598,9 +1589,6 @@ export const settlementsCopy = {
     },
     /** ADR-0085 E11 — sueldo, prestaciones y deducciones van una vez por período. */
     periodicBlock: {
-      containedTitle: "El sueldo de este período ya está en otro pago",
-      containedDescription: (folio: string, status: string, period: string) =>
-        `${folio} (${status}, ${period}) ya trae el sueldo base, las prestaciones fijas y las deducciones de la tarifa, así que aquí no se vuelven a sumar. Este pago lleva solo viajes, reembolsos y anticipos.`,
       partialTitle: "El período se cruza con otro pago",
       partialDescription: (folio: string, status: string, period: string) =>
         `${folio} (${status}) ya cubre ${period}. El sueldo se paga por período completo y no se divide por días: mueve el inicio de este pago al día siguiente para no pagarlo dos veces.`,
@@ -1733,18 +1721,16 @@ export const settlementsCopy = {
       title: "Pago de reembolsos",
       subtitle: "Paga al operador los gastos de viaje que cubrió con su dinero. No lleva viajes ni sueldo.",
       operatorLabel: "Operador",
-      readyTitle: (count: number) => `1. Reembolsos a pagar (${count})`,
+      /** `step`: con «¿Qué vas a pagar?» arriba, la numeración empieza después. */
+      readyTitle: (count: number, step = 1) => `${step}. Reembolsos a pagar (${count})`,
       readyDescription:
         "Gastos aprobados que pagó el operador. Entran completos; si alguno está mal, corrígelo en Costos del viaje.",
       readyEmpty: "Sin reembolsos listos. Revisa los gastos por definir abajo.",
-      payeePrefix: "2.",
-      advancesTitle: (count: number) => `3. Anticipos por descontar (${count})`,
-      notesTitle: "4. Observaciones",
+      payeePrefix: (step = 2) => `${step}.`,
+      advancesTitle: (count: number, step = 3) => `${step}. Anticipos por descontar (${count})`,
+      notesTitle: (step = 4) => `${step}. Observaciones`,
       backToFolio: (folio: string) => `Volver a ${folio}`,
       backToFolioFallback: "Volver al pago",
-      backToPending: "Volver a por pagar",
-      noEmployeeTitle: "Elige al operador desde Por pagar",
-      noEmployeeAction: "Ir a Por pagar",
       loadingTitle: "Buscando reembolsos pendientes…",
       emptyTitle: "Este operador no tiene reembolsos pendientes",
       emptyDescription: "Aparecen aquí cuando se aprueba en Costos un gasto que pagó el operador.",

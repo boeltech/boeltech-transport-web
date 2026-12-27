@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ApiError } from "@shared/api/interceptors/error-handler";
@@ -46,6 +46,19 @@ vi.mock("@shared/hooks", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@shared/hooks")>();
   return { ...actual, useToast: () => ({ toast: mockToast }) };
 });
+
+vi.mock("@shared/ui/employee-async-combobox", () => ({
+  EmployeeAsyncCombobox: (props: {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+  }) => (
+    <label>
+      {props.label}
+      <input value={props.value} onChange={(event) => props.onChange(event.target.value)} />
+    </label>
+  ),
+}));
 
 const pageCopy = settlementsCopy.reimbursements.createPage;
 const errorsCopy = settlementsCopy.reimbursements.errors;
@@ -140,10 +153,11 @@ describe("SettlementReimbursementCreatePage", () => {
   it("muestra operador, reembolsos listos y por definir; sin período ni viajes", () => {
     renderPage();
 
-    expect(screen.getByText(pageCopy.title)).toBeInTheDocument();
-    expect(screen.getByTestId("reimbursement-operator")).toHaveTextContent("Pedro Infante");
+    expect(screen.getByRole("heading", { name: "Pago fuera de ciclo" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Reembolso de gastos/ })).toBeChecked();
+    expect(screen.getByLabelText("Operador")).toHaveValue("emp-1");
     const ready = screen.getByTestId("reimbursements-ready-card");
-    expect(within(ready).getByText(pageCopy.readyTitle(1))).toBeInTheDocument();
+    expect(within(ready).getByText(pageCopy.readyTitle(1, 3))).toBeInTheDocument();
     expect(within(ready).getByText("VJ-0001")).toBeInTheDocument();
     expect(within(ready).getByText("Viaje VJ-0001 · comisión en LIQ-202609-0004")).toBeInTheDocument();
     expect(screen.getByTestId("reimbursements-payee-card")).toBeInTheDocument();
@@ -264,10 +278,14 @@ describe("SettlementReimbursementCreatePage", () => {
     expect(mockToast).not.toHaveBeenCalled();
   });
 
-  it("sin operador en la URL pide elegirlo desde Por pagar", () => {
+  it("sin operador en la URL se elige aquí mismo y se busca lo suyo", () => {
     renderPage("/finance/operator-payments/new?kind=reimbursements");
-    expect(screen.getByText(pageCopy.noEmployeeTitle)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: pageCopy.noEmployeeAction })).toBeInTheDocument();
+    expect(screen.queryByTestId("reimbursements-ready-card")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Operador"), { target: { value: "emp-1" } });
+
+    expect(mockPreviewHook).toHaveBeenLastCalledWith("emp-1");
+    expect(screen.getByTestId("reimbursements-ready-card")).toBeInTheDocument();
   });
 
   it("operador sin reembolsos pendientes muestra el vacío", () => {
@@ -281,5 +299,7 @@ describe("SettlementReimbursementCreatePage", () => {
       "/finance/operator-payments/new?kind=reimbursements&employeeId=emp-1&from=stl-prev",
     );
     expect(screen.getByLabelText(pageCopy.backToFolio("LIQ-202610-0001"))).toBeInTheDocument();
+    expect(screen.getByTestId("reimbursement-operator")).toHaveTextContent("Pedro Infante");
+    expect(screen.queryByTestId("out-of-cycle-kind")).not.toBeInTheDocument();
   });
 });

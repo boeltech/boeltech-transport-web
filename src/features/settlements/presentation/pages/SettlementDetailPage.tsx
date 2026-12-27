@@ -69,6 +69,7 @@ import { ReimbursementsAckGate } from "../components/ReimbursementsAckGate";
 import { PeriodPaidOutsideCard } from "../components/external-payments/PeriodPaidOutsideCard";
 import { DetailAlertCard } from "@shared/ui/data-display";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
+import { outOfCycleCopy } from "../copy/outOfCycleCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { useDocumentDownload } from "../hooks/useDocumentDownload";
 import {
@@ -148,7 +149,7 @@ export function SettlementDetailPage() {
 
   const isReturned = settlement ? isSettlementReturned(settlement) : false;
   const canCorrect = Boolean(
-    settlement && canUpdate && isSettlementCorrectable(settlement.status),
+    settlement && canUpdate && isSettlementCorrectable(settlement.status, settlement.settlementKind),
   );
   const flowCopy = copy.settlementFlow;
   const missingDataGaps = useMemo(
@@ -235,6 +236,16 @@ export function SettlementDetailPage() {
       ? COMPENSATION_CALCULATION_TYPE_LABELS[rawCalcType] ?? String(rawCalcType)
       : dCopy.fallbacks.noAgreement;
   const isReimbursementOnly = settlement?.settlementKind === "reimbursement_only";
+  const kind = settlement?.settlementKind ?? "regular";
+  const isComplement = kind === "complement";
+  const isFiniquito = isComplement && settlement?.motive === "finiquito";
+  /** Un ajuste, o un tipo que esta versión no conoce, no se arma desde aquí. */
+  const canRebuild = kind !== "adjustment" && kind !== "other";
+  const rebuildLabel = isFiniquito
+    ? outOfCycleCopy.detail.rebuildFiniquito
+    : isComplement
+      ? outOfCycleCopy.detail.rebuild
+      : null;
   /** Rearmar tras rechazo o cancelación: mismo operador y, en pagos normales, mismas fechas. */
   const rebuildPath = settlement
     ? isReimbursementOnly
@@ -248,6 +259,7 @@ export function SettlementDetailPage() {
           periodStart: settlement.periodStart,
           periodEnd: settlement.periodEnd,
           from: settlement.id,
+          ...(isComplement ? { kind: isFiniquito ? "finiquito" : "complement" } : {}),
         })
     : "";
   const expandItemsByDefault =
@@ -303,13 +315,16 @@ export function SettlementDetailPage() {
           crumbs: settlementCrumbs,
           title: settlement ? (
             <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="shrink-0">{settlement.settlementNumber}</span>
+              <span className="shrink-0 whitespace-nowrap">{settlement.settlementNumber}</span>
               <SettlementStatusBadge
                 status={settlement.status}
                 showIcon
                 size="sm"
               />
-              <SettlementKindBadge kind={settlement.settlementKind} />
+              <SettlementKindBadge
+                kind={settlement.settlementKind}
+                motive={settlement.motive}
+              />
               <SettlementMotiveBadge motive={settlement.motive} />
             </span>
           ) : (
@@ -433,7 +448,7 @@ export function SettlementDetailPage() {
                       : copy.reimbursements.cancelled.title
                   }
                   action={
-                    canCreate && !isArchivedRejection ? (
+                    canCreate && !isArchivedRejection && canRebuild ? (
                       <Button
                         type="button"
                         size="sm"
@@ -443,7 +458,7 @@ export function SettlementDetailPage() {
                         <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                         {isReimbursementOnly
                           ? copy.reimbursements.createAction
-                          : copy.reimbursements.cancelled.rebuildAction}
+                          : (rebuildLabel ?? copy.reimbursements.cancelled.rebuildAction)}
                       </Button>
                     ) : null
                   }
@@ -451,7 +466,9 @@ export function SettlementDetailPage() {
                   <p>
                     {isArchivedRejection
                       ? dCopy.rejection.archivedBody
-                      : copy.reimbursements.cancelled.body}
+                      : isComplement || !canRebuild
+                        ? outOfCycleCopy.detail.cancelledBody
+                        : copy.reimbursements.cancelled.body}
                   </p>
                 </DetailAlertCard>
               </div>
@@ -482,7 +499,7 @@ export function SettlementDetailPage() {
                         >
                           {dCopy.rejection.viewCover(coveredBy.settlementNumber)}
                         </Button>
-                      ) : (
+                      ) : canRebuild ? (
                         <Button
                           type="button"
                           variant="outline"
@@ -491,9 +508,9 @@ export function SettlementDetailPage() {
                           className="gap-1.5"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          {dCopy.rejection.reopenDraftBtn}
+                          {rebuildLabel ?? dCopy.rejection.reopenDraftBtn}
                         </Button>
-                      )}
+                      ) : null}
                       {canUpdate ? (
                         <Button
                           type="button"
@@ -528,11 +545,13 @@ export function SettlementDetailPage() {
               </div>
             ) : null}
 
-            <PeriodPaidOutsideCard
-              key={settlement.id}
-              settlement={settlement}
-              canCreate={canCreate}
-            />
+            {kind === "regular" ? (
+              <PeriodPaidOutsideCard
+                key={settlement.id}
+                settlement={settlement}
+                canCreate={canCreate}
+              />
+            ) : null}
 
             {/* C28: aviso R5 before Autorizar (above-the-fold). */}
             {showSelfConfirmNotice ? (
@@ -743,8 +762,8 @@ export function SettlementDetailPage() {
                   </Card>
                 ) : null}
 
-                {/* D4: acuerdo terciario colapsado (un pago de reembolsos no tiene tarifa) */}
-                {isReimbursementOnly ? null : (
+                {/* D4: acuerdo terciario colapsado; solo el pago de un periodo usa tarifa */}
+                {kind !== "regular" ? null : (
                 <Collapsible defaultOpen={false} className="group">
                   <Card className="bg-muted/15 border-dashed">
                     <CardHeader className="pb-2">

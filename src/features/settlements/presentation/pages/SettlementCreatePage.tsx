@@ -13,7 +13,6 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { FormPageShell } from "@shared/ui/page-shells/FormPageShell";
-import { MODULE_LIST_PATH_LABELS } from "@shared/utils/masterWayfinding";
 import { Button } from "@shared/ui/button";
 import { Label } from "@shared/ui/label";
 import { Badge } from "@shared/ui/badge";
@@ -50,7 +49,6 @@ import {
 } from "@shared/ui/table";
 import { Checkbox } from "@shared/ui/checkbox";
 import { EmptyState } from "@shared/ui/feedback-states";
-import { DetailAlertCard } from "@shared/ui/data-display";
 import { Skeleton } from "@shared/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { useToast } from "@shared/hooks";
@@ -69,13 +67,11 @@ import {
   useExternalPaymentAccess,
 } from "../../application/hooks";
 import {
-  SETTLEMENTS_LIST_PATH,
   settlementCreatePath,
   settlementDetailPath,
-  settlementsAgreementsPath,
 } from "../../application/settlementsRoutes";
 import { settlementsCopy } from "../copy/settlementsCopy";
-import { formatDayWithYear, formatPeriodShort } from "../utils/payRunFormat";
+import { formatDayWithYear } from "../utils/payRunFormat";
 import {
   resolveSettlementBackHref,
   useSettlementQueueFromState,
@@ -143,10 +139,15 @@ import {
 import { ReimbursementErrorAlert } from "../components/ReimbursementErrorAlert";
 import { ReimbursementLinesTable } from "../components/ReimbursementLinesTable";
 import { ReimbursementsPayeeCard } from "../components/ReimbursementsPayeeCard";
+import { CreatePeriodNotice } from "../components/out-of-cycle/CreatePeriodNotice";
+import { WhatToPayChooser } from "../components/out-of-cycle/WhatToPayChooser";
 import { AlsoPaidTripNotice } from "../components/external-payments/AlsoPaidTripNotice";
 import { MarkTripsPaidOutsideDialog } from "../components/external-payments/MarkTripsPaidOutsideDialog";
 import { PaidOutsideSummary } from "../components/external-payments/PaidOutsideSummary";
 import { SalaryPaidOutsideQuestion } from "../components/external-payments/SalaryPaidOutsideQuestion";
+import { outOfCycleCopy } from "../copy/outOfCycleCopy";
+import { outOfCycleHeader } from "../utils/outOfCycleHeader";
+import { resolvePeriodNotice } from "../utils/periodNotice";
 import { externalPaymentsCopy, periodNoun } from "../copy/externalPaymentsCopy";
 import {
   conceptsPaidOutside,
@@ -175,22 +176,8 @@ import type { PeriodBlockConcept } from "../../domain/externalPayments";
 
 const copy = settlementsCopy;
 const createCopy = settlementsCopy.createPage;
-const governanceCopy = settlementsCopy.agreementGovernance;
 const capCopy = settlementsCopy.settlementFlow.deductionsCap;
 
-const SETTLEMENTS_MODULE_LABEL =
-  MODULE_LIST_PATH_LABELS[SETTLEMENTS_LIST_PATH] ?? "Pagos";
-
-type OutOfCycleMotive = "finiquito" | "adjustment" | "reimbursement";
-
-const OUT_OF_CYCLE_MOTIVE_OPTIONS: ReadonlyArray<{
-  value: OutOfCycleMotive;
-  label: string;
-}> = [
-  { value: "finiquito", label: createCopy.outOfCycleMotive.finiquito },
-  { value: "adjustment", label: createCopy.outOfCycleMotive.adjustment },
-  { value: "reimbursement", label: createCopy.outOfCycleMotive.reimbursement },
-];
 
 const ZERO_REASON_BADGES: Partial<
   Record<ZeroCommissionReason, { variant: "warning" | "neutral"; label: string; title: string }>
@@ -290,10 +277,6 @@ export function SettlementCreatePage() {
   // Selected advances deduction state: map of advanceId -> amount
   const [advanceDeductions, setAdvanceDeductions] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState<string>("");
-  /** Operate-Pag-FueraDeCiclo — TB4-P3-3: va en `motive` del create. */
-  const [outOfCycleMotive, setOutOfCycleMotive] =
-    useState<OutOfCycleMotive>("finiquito");
-  const motiveCopy = createCopy.outOfCycleMotive;
   // CEO-2 / D24: partidas manuales desde el alta.
   const [manualItems, setManualItems] = useState<ManualItemRow[]>([]);
   const [manualItemErrors, setManualItemErrors] = useState<ManualItemRowErrors[]>([]);
@@ -584,7 +567,8 @@ export function SettlementCreatePage() {
             netInputs,
           )
         : null;
-  const noun = periodNoun(selectedEmployeeBasic?.salaryType);
+  // Sin operador, el campo de al lado dice «Semana».
+  const noun = selectedEmployeeId ? periodNoun(selectedEmployeeBasic?.salaryType) : "week";
   const paidOutsideConcepts = conceptsPaidOutside(preview?.periodicBlock);
   const savedDeclaration =
     baseBlock?.status === "excluded_external" ? (baseBlock.externalDeclaration ?? null) : null;
@@ -877,8 +861,32 @@ export function SettlementCreatePage() {
     partialOverlap.suggestedPeriodStart <= periodEnd;
   const tripConflicts =
     tripConflictAlert?.key === periodConflictKey ? tripConflictAlert.conflicts : null;
-  const containedBlockSettlement =
-    periodicBlock?.status === "excluded_contained" ? periodicBlock.settlement : null;
+  const periodNotice = resolvePeriodNotice(basePreview, previewError, isAgreementReady);
+  const settledPeriod =
+    periodNotice.code === "already_paid" || periodNotice.code === "in_process";
+  /** Esa semana ya tiene su pago y no quedó nada suelto: no hay formulario que llenar. */
+  const nothingToPay =
+    settledPeriod &&
+    preview !== undefined &&
+    !isPeriodBlocked &&
+    !hasSettlementContent &&
+    payeeLines.length === 0;
+  const tariffNotice =
+    (preview || isMissingCompensationScheme || isPeriodMismatch) && !isAgreementReady
+      ? {
+          ...(readiness === "incomplete"
+            ? {
+                title: createCopy.empty.incompleteAgreementTitle,
+                body: createCopy.empty.incompleteAgreementDescription,
+              }
+            : readiness === "period_mismatch"
+              ? { title: periodMismatchCopy.title, body: periodMismatchCopy.description }
+              : { title: missingSchemeCopy.title, body: missingSchemeCopy.description }),
+          incomplete: readiness === "incomplete",
+          offersEmployee: readiness === "incomplete" || readiness === "period_mismatch",
+          offersReimbursements: canOfferReimbursementSettlement,
+        }
+      : null;
   const hasReimbursementsSubtotal = totalReimbursements > 0;
   const periodBlockedHint = hasUsableSuggestedStart
     ? createCopy.periodicBlock.submitBlockedHint
@@ -927,9 +935,6 @@ export function SettlementCreatePage() {
     setAdvanceDeductions({});
     setServerPeriodConflict(null);
   };
-
-  const describePeriod = (start: string, end: string) =>
-    `${formatDate(start)} – ${formatDate(end)}`;
 
   // Format agreement description in human-friendly terms (solo útil cuando ready)
   const agreementSummaryText = useMemo(() => {
@@ -1037,8 +1042,6 @@ export function SettlementCreatePage() {
         advancesToApply,
         customItems,
         notes: notes.trim() || undefined,
-        /** TB4-P3-3: campo dedicado; notes ya no lleva el prefijo Motivo. */
-        motive: outOfCycleMotive,
         submitForApproval,
         acknowledgeZeroKmTrips: missingDataAcknowledged,
         acknowledgeZeroFreightTrips: missingDataAcknowledged,
@@ -1142,457 +1145,213 @@ export function SettlementCreatePage() {
   return (
     <FormPageShell
       isLoading={false}
-      header={{
-        crumbs: [
-          { label: SETTLEMENTS_MODULE_LABEL, to: SETTLEMENTS_LIST_PATH },
-          {
-            label: createCopy.header.outOfCycleTitle,
-          },
-        ],
-        title: createCopy.header.outOfCycleTitle,
-        subtitle: createCopy.header.outOfCycleSubtitle,
-      }}
+      header={outOfCycleHeader}
     >
       <div className="space-y-6">
-        {/* PARTE 1: SELECCIÓN DE PERÍODO Y OPERADOR */}
-        <Card className="border-border shadow-xs">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-semibold">
-              {createCopy.sections.filtersTitle}
-            </CardTitle>
-            <CardDescription>
-              {createCopy.sections.filtersDescriptionOutOfCycle}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-1.5" data-testid="out-of-cycle-motive">
-              <Label>{motiveCopy.label}</Label>
-              <div
-                role="radiogroup"
-                aria-label={motiveCopy.groupAria}
-                className="inline-flex flex-wrap items-center rounded-lg border bg-muted p-1"
-              >
-                {OUT_OF_CYCLE_MOTIVE_OPTIONS.map((option) => {
-                  const active = option.value === outOfCycleMotive;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setOutOfCycleMotive(option.value)}
-                      className={cn(
-                        "rounded-md px-3 py-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        active
-                          ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <EmployeeAsyncCombobox
-                  id="create-emp"
-                  label={`${copy.fields.employee} *`}
-                  value={selectedEmployeeId}
-                  onChange={(employeeId) => {
-                    setSelectedEmployeeId(employeeId);
-                    setAdvanceDeductions({});
-                  }}
-                  placeholder="Seleccionar chofer u operador..."
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                {!selectedEmployeeId ? (
-                  <>
-                    <Label>{createCopy.outOfCyclePeriod.label}</Label>
-                    <p
-                      className="text-sm text-muted-foreground"
-                      data-testid="out-of-cycle-period-needs-employee"
-                    >
-                      {createCopy.outOfCyclePeriod.needsEmployee}
-                    </p>
-                  </>
-                ) : salaryPeriod ? (
-                  <OutOfCyclePeriodSelect
-                    salaryPeriod={salaryPeriod}
-                    periodStart={periodStart}
-                    periodEnd={periodEnd}
-                    asOfDate={getTodayString()}
-                    onChange={(start, end) => {
-                      setPeriodStart(start);
-                      setPeriodEnd(end);
+        <WhatToPayChooser
+          selection={
+            selectedEmployeeId ? { employeeId: selectedEmployeeId, periodStart, periodEnd } : {}
+          }
+          disabled={createMutation.isPending}
+        />
+        <div className={cn(nothingToPay && "grid items-start gap-6 lg:grid-cols-12")}>
+          <Card className={cn("border-border shadow-xs", nothingToPay && "lg:col-span-8")}>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base font-semibold">{outOfCycleCopy.who(noun)}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <EmployeeAsyncCombobox
+                    id="create-emp"
+                    label={`${copy.fields.employee} *`}
+                    value={selectedEmployeeId}
+                    onChange={(employeeId) => {
+                      setSelectedEmployeeId(employeeId);
                       setAdvanceDeductions({});
                     }}
+                    placeholder="Seleccionar chofer u operador..."
                   />
-                ) : (
-                  <div
-                    className="space-y-2 rounded-md border border-dashed border-border p-3"
-                    data-testid="out-of-cycle-period-needs-salary"
-                  >
-                    <Label>{createCopy.outOfCyclePeriod.label}</Label>
-                    <p className="text-sm text-muted-foreground">
-                      {createCopy.outOfCyclePeriod.needsSalary}
-                    </p>
-                    <Button variant="outline" size="sm" asChild>
-                      <Link
-                        to={`/employees/${selectedEmployeeId}/edit`}
-                        state={createReturnState}
-                      >
-                        {createCopy.outOfCyclePeriod.needsSalaryLink}
-                      </Link>
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {selectedEmployeeId && salaryPeriod ? (
-              <p className="text-xs text-muted-foreground">
-                {createCopy.sections.periodFrequencyHint}{" "}
-                <Link
-                  to={`/employees/${selectedEmployeeId}/edit`}
-                  state={createReturnState}
-                  className="font-medium text-primary underline-offset-4 hover:underline"
-                >
-                  {createCopy.sections.agreementProfileSalaryHintLink}
-                </Link>
-              </p>
-            ) : null}
-
-            {salaryBeforeStartDate ? (
-              <Alert variant="warning" data-testid="settlement-salary-before-start-date">
-                <AlertTriangle aria-hidden />
-                <AlertDescription>{salaryBeforeStartDate}</AlertDescription>
-              </Alert>
-            ) : null}
-
-            {asksSalary ? (
-              <SalaryPaidOutsideQuestion
-                noun={noun}
-                startDate={
-                  payRunsStartDate && endsBeforeStartDate
-                    ? formatDayWithYear(payRunsStartDate)
-                    : null
-                }
-                answer={salaryAnswer}
-                onAnswer={handleSalaryAnswer}
-                concepts={salaryConcepts}
-                uncovered={salaryChoice.uncovered}
-                onToggleConcept={handleToggleSalaryConcept}
-                conceptsError={
-                  salaryAnswer === "trip_only" && !externalPeriodPayment
-                    ? externalPaymentsCopy.question.noConcepts
-                    : undefined
-                }
-                amounts={{ include: fullPeriodNet, trip_only: tripOnlyNet }}
-                tripOnlyDisabledReason={
-                  !baseBlock?.canPayTripOnly
-                    ? externalPaymentsCopy.question.tripOnlyNotAllowed
-                    : basePreview?.eligibleTrips.length === 0
-                      ? externalPaymentsCopy.question.tripOnlyNoTrips(noun)
-                      : null
-                }
-                disabled={createMutation.isPending}
-                footer={
-                  externalAccess.isSupported && (basePreview?.eligibleTrips.length ?? 0) > 0 ? (
-                    <AlsoPaidTripNotice
-                      tripsCount={basePreview?.eligibleTrips.length ?? 0}
-                      canMark={externalAccess.canDeclare}
-                      onMark={() => setMarkDialogOpen(true)}
-                    />
-                  ) : null
-                }
-              />
-            ) : null}
-            {savedDeclaration ? (
-              <div data-testid="settlement-period-paid-outside">
-                <DetailAlertCard
-                  severity="info"
-                  icon={<Info className="h-5 w-5" aria-hidden />}
-                  title={externalPaymentsCopy.declared.title}
-                >
-                  <p>
-                    {externalPaymentsCopy.declared.notInPayment(
-                      externalPaymentsCopy.conceptList(savedDeclaration.covers),
-                    )}{" "}
-                    {savedDeclaration.createdAt
-                      ? externalPaymentsCopy.declared.by(
-                          savedDeclaration.createdByName,
-                          formatDate(savedDeclaration.createdAt),
-                        )
-                      : null}
-                  </p>
-                </DetailAlertCard>
-              </div>
-            ) : null}
-            {externalOverlap ? (
-              <div data-testid="settlement-period-partial-external">
-                <DetailAlertCard
-                  severity="warning"
-                  icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
-                  title={externalPaymentsCopy.declared.partialTitle}
-                >
-                  <p>
-                    {externalPaymentsCopy.declared.partialBody(
-                      formatPeriodShort(externalOverlap.periodStart, externalOverlap.periodEnd),
-                    )}
-                  </p>
-                </DetailAlertCard>
-              </div>
-            ) : null}
-
-            {templateChangeAlert && (
-              <div data-testid="settlement-template-change-alert">
-                <DetailAlertCard
-                  severity="warning"
-                  icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
-                  title={templateChangeAlert.title}
-                >
-                  <p>{templateChangeAlert.body}</p>
-                </DetailAlertCard>
-              </div>
-            )}
-            {templateSupersededAlert && (
-              <div data-testid="settlement-template-superseded-alert">
-                <DetailAlertCard
-                  severity="warning"
-                  icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
-                  title={templateSupersededAlert.title}
-                >
-                  <p>{templateSupersededAlert.body}</p>
-                </DetailAlertCard>
-              </div>
-            )}
-            {/* Banner: tarifa lista (H-07 neutra) */}
-            {preview && readiness === "ready" && (preview.template || agreementSummaryText) && (
-              <div className="flex items-center gap-2.5 rounded-lg border border-border bg-muted/20 px-3.5 py-2.5 text-xs">
-                <Info className="h-4 w-4 text-muted-foreground shrink-0" />
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-semibold text-foreground">
-                    {createCopy.sections.agreementActiveLabel}:
-                  </span>
-                  {preview.template ? (
-                    <span className="text-foreground font-medium">
-                      {createCopy.sections.templateAppliedValue(
-                        preview.template.name,
-                        preview.template.version,
-                      )}
-                      {agreementSummaryText ? ` — ${agreementSummaryText}` : ""}
-                    </span>
-                  ) : (
-                    <span className="text-foreground font-medium">{agreementSummaryText}</span>
-                  )}
                 </div>
-              </div>
-            )}
-            {preview &&
-              readiness === "ready" &&
-              !preview.templateChange &&
-              assignmentAmbiguity.hasAmbiguity &&
-              assignmentAmbiguity.appliedAssignment && (
-                <DetailAlertCard
-                  severity="warning"
-                  icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
-                  title={governanceCopy.settlementAmbiguityTitle}
-                  action={
-                    <Button type="button" size="sm" variant="outline" asChild>
-                      <Link
-                        to={settlementsAgreementsPath({
-                          employeeId: selectedEmployeeId,
-                          periodStart,
-                          periodEnd,
-                        })}
-                        state={createReturnState}
+
+                <div className="space-y-1.5">
+                  {!selectedEmployeeId ? (
+                    <>
+                      <Label>{createCopy.outOfCyclePeriod.label}</Label>
+                      <p
+                        className="text-sm text-muted-foreground"
+                        data-testid="out-of-cycle-period-needs-employee"
                       >
-                        {governanceCopy.reviewAgreementsAction}
-                      </Link>
-                    </Button>
-                  }
-                >
-                  <p>
-                    {governanceCopy.settlementAmbiguityDescriptionPrefix}{" "}
-                    {formatDate(assignmentAmbiguity.appliedAssignment.effectiveFrom)}
-                    {governanceCopy.settlementAmbiguityDescriptionSuffix}
-                  </p>
-                </DetailAlertCard>
-              )}
-            {(preview || isMissingCompensationScheme || isPeriodMismatch) &&
-              readiness !== "ready" && (
-              <DetailAlertCard
-                severity="warning"
-                icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
-                title={
-                  readiness === "incomplete"
-                    ? createCopy.empty.incompleteAgreementTitle
-                    : readiness === "period_mismatch"
-                      ? periodMismatchCopy.title
-                      : missingSchemeCopy.title
-                }
-                action={
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" asChild>
-                      <Link
-                        to={settlementsAgreementsPath({
-                          employeeId: selectedEmployeeId,
-                          periodStart,
-                          periodEnd,
-                        })}
-                        state={createReturnState}
-                      >
-                        {readiness === "incomplete"
-                          ? createCopy.empty.configureIncompleteCompensationAction
-                          : createCopy.empty.configureCompensationAction}
-                      </Link>
-                    </Button>
-                    {(readiness === "incomplete" || readiness === "period_mismatch") &&
-                    selectedEmployeeId ? (
-                      <Button type="button" size="sm" variant="outline" asChild>
+                        {createCopy.outOfCyclePeriod.needsEmployee}
+                      </p>
+                    </>
+                  ) : salaryPeriod ? (
+                    <OutOfCyclePeriodSelect
+                      salaryPeriod={salaryPeriod}
+                      periodStart={periodStart}
+                      periodEnd={periodEnd}
+                      asOfDate={getTodayString()}
+                      onChange={(start, end) => {
+                        setPeriodStart(start);
+                        setPeriodEnd(end);
+                        setAdvanceDeductions({});
+                      }}
+                    />
+                  ) : (
+                    <div
+                      className="space-y-2 rounded-md border border-dashed border-border p-3"
+                      data-testid="out-of-cycle-period-needs-salary"
+                    >
+                      <Label>{createCopy.outOfCyclePeriod.label}</Label>
+                      <p className="text-sm text-muted-foreground">
+                        {createCopy.outOfCyclePeriod.needsSalary}
+                      </p>
+                      <Button variant="outline" size="sm" asChild>
                         <Link
                           to={`/employees/${selectedEmployeeId}/edit`}
                           state={createReturnState}
                         >
-                          {createCopy.empty.configureEmployeeSalaryAction}
+                          {createCopy.outOfCyclePeriod.needsSalaryLink}
                         </Link>
                       </Button>
-                    ) : null}
-                    {canOfferReimbursementSettlement ? (
-                      <Button type="button" size="sm" variant="outline" asChild>
-                        <Link
-                          to={settlementCreatePath({
-                            kind: "reimbursements",
-                            employeeId: selectedEmployeeId,
-                          })}
-                          state={{ from: backHref }}
-                        >
-                          {copy.reimbursements.createAction}
-                        </Link>
-                      </Button>
-                    ) : null}
-                  </div>
-                }
-              >
-                <p>
-                  {readiness === "incomplete"
-                    ? createCopy.empty.incompleteAgreementDescription
-                    : readiness === "period_mismatch"
-                      ? periodMismatchCopy.description
-                      : missingSchemeCopy.description}
-                </p>
-              </DetailAlertCard>
-            )}
-            {periodNotAligned?.key === periodConflictKey ? (
-              <div data-testid="settlement-period-not-aligned">
-                <DetailAlertCard
-                  severity="warning"
-                  icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
-                  title={createCopy.periodNotAligned.title}
-                  action={
-                    periodNotAligned.conflict.suggestedPeriodStart &&
-                    periodNotAligned.conflict.suggestedPeriodEnd ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setPeriodStart(periodNotAligned.conflict.suggestedPeriodStart);
-                          setPeriodEnd(periodNotAligned.conflict.suggestedPeriodEnd);
-                          setAdvanceDeductions({});
-                          setPeriodNotAligned(null);
-                        }}
-                      >
-                        {createCopy.periodNotAligned.action}
-                      </Button>
-                    ) : undefined
-                  }
-                >
-                  <p>
-                    {createCopy.periodNotAligned.description(
-                      describePeriod(
-                        periodNotAligned.conflict.suggestedPeriodStart,
-                        periodNotAligned.conflict.suggestedPeriodEnd,
-                      ),
-                    )}
-                  </p>
-                </DetailAlertCard>
+                    </div>
+                  )}
+                </div>
               </div>
-            ) : null}
-            {partialOverlap ? (
-              <DetailAlertCard
-                severity="warning"
-                icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
-                title={createCopy.periodicBlock.partialTitle}
-                action={
-                  <div className="flex flex-wrap gap-2">
-                    {hasUsableSuggestedStart ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => handleStartOnSuggested(partialOverlap.suggestedPeriodStart)}
-                      >
-                        {createCopy.periodicBlock.startOnAction(
-                          formatDate(partialOverlap.suggestedPeriodStart),
+
+              {selectedEmployeeId && salaryPeriod ? (
+                <p className="text-xs text-muted-foreground">
+                  {createCopy.sections.periodFrequencyHint}{" "}
+                  <Link
+                    to={`/employees/${selectedEmployeeId}/edit`}
+                    state={createReturnState}
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    {createCopy.sections.agreementProfileSalaryHintLink}
+                  </Link>
+                </p>
+              ) : null}
+
+              {selectedEmployeeId ? (
+                <CreatePeriodNotice
+                  selection={{ employeeId: selectedEmployeeId, periodStart, periodEnd }}
+                  noun={noun}
+                  notice={periodNotice}
+                  notAligned={
+                    periodNotAligned?.key === periodConflictKey ? periodNotAligned.conflict : null
+                  }
+                  onUseAligned={(conflict) => {
+                    setPeriodStart(conflict.suggestedPeriodStart);
+                    setPeriodEnd(conflict.suggestedPeriodEnd);
+                    setAdvanceDeductions({});
+                    setPeriodNotAligned(null);
+                  }}
+                  partialOverlap={partialOverlap}
+                  onStartOn={hasUsableSuggestedStart ? handleStartOnSuggested : null}
+                  externalOverlap={externalOverlap}
+                  declaration={savedDeclaration}
+                  pending={
+                    preview
+                      ? {
+                          tripCodes: preview.eligibleTrips.map((trip) => trip.tripCode),
+                          hasExpenses: totalReimbursements > 0 || payeeLines.length > 0,
+                        }
+                      : null
+                  }
+                  tariff={tariffNotice}
+                  salaryBeforeStartDate={salaryBeforeStartDate}
+                  templateChange={templateChangeAlert}
+                  templateSuperseded={templateSupersededAlert}
+                  ambiguousSince={
+                    preview &&
+                    isAgreementReady &&
+                    !preview.templateChange &&
+                    assignmentAmbiguity.hasAmbiguity
+                      ? (assignmentAmbiguity.appliedAssignment?.effectiveFrom ?? null)
+                      : null
+                  }
+                  linkState={createReturnState}
+                  backHref={backHref}
+                />
+              ) : null}
+              {asksSalary ? (
+                <SalaryPaidOutsideQuestion
+                  noun={noun}
+                  startDate={
+                    payRunsStartDate && endsBeforeStartDate
+                      ? formatDayWithYear(payRunsStartDate)
+                      : null
+                  }
+                  answer={salaryAnswer}
+                  onAnswer={handleSalaryAnswer}
+                  concepts={salaryConcepts}
+                  uncovered={salaryChoice.uncovered}
+                  onToggleConcept={handleToggleSalaryConcept}
+                  conceptsError={
+                    salaryAnswer === "trip_only" && !externalPeriodPayment
+                      ? externalPaymentsCopy.question.noConcepts
+                      : undefined
+                  }
+                  amounts={{ include: fullPeriodNet, trip_only: tripOnlyNet }}
+                  tripOnlyDisabledReason={
+                    !baseBlock?.canPayTripOnly
+                      ? externalPaymentsCopy.question.tripOnlyNotAllowed
+                      : basePreview?.eligibleTrips.length === 0
+                        ? externalPaymentsCopy.question.tripOnlyNoTrips(noun)
+                        : null
+                  }
+                  disabled={createMutation.isPending}
+                  footer={
+                    externalAccess.isSupported && (basePreview?.eligibleTrips.length ?? 0) > 0 ? (
+                      <AlsoPaidTripNotice
+                        tripsCount={basePreview?.eligibleTrips.length ?? 0}
+                        canMark={externalAccess.canDeclare}
+                        onMark={() => setMarkDialogOpen(true)}
+                      />
+                    ) : null
+                  }
+                />
+              ) : null}
+              {/* Banner: tarifa lista (H-07 neutra) */}
+              {preview && !nothingToPay && readiness === "ready" && (preview.template || agreementSummaryText) && (
+                <div className="flex items-center gap-2.5 rounded-lg border border-border bg-muted/20 px-3.5 py-2.5 text-xs">
+                  <Info className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-semibold text-foreground">
+                      {createCopy.sections.agreementActiveLabel}:
+                    </span>
+                    {preview.template ? (
+                      <span className="text-foreground font-medium">
+                        {createCopy.sections.templateAppliedValue(
+                          preview.template.name,
+                          preview.template.version,
                         )}
-                      </Button>
-                    ) : null}
-                    {partialOverlap.settlementId ? (
-                      <Button type="button" size="sm" variant="outline" asChild>
-                        <Link to={settlementDetailPath(partialOverlap.settlementId)}>
-                          {createCopy.periodicBlock.viewSettlementAction(
-                            partialOverlap.settlementNumber,
-                          )}
-                        </Link>
-                      </Button>
-                    ) : null}
+                        {agreementSummaryText ? ` — ${agreementSummaryText}` : ""}
+                      </span>
+                    ) : (
+                      <span className="text-foreground font-medium">{agreementSummaryText}</span>
+                    )}
                   </div>
-                }
-              >
-                <p>
-                  {(hasUsableSuggestedStart
-                    ? createCopy.periodicBlock.partialDescription
-                    : createCopy.periodicBlock.partialDescriptionNoSuggestion)(
-                    partialOverlap.settlementNumber,
-                    SETTLEMENT_STATUS_LABELS[partialOverlap.status] ?? partialOverlap.status,
-                    describePeriod(partialOverlap.periodStart, partialOverlap.periodEnd),
-                  )}
-                </p>
-              </DetailAlertCard>
-            ) : containedBlockSettlement ? (
-              <DetailAlertCard
-                severity="info"
-                icon={<Info className="h-5 w-5" aria-hidden />}
-                title={createCopy.periodicBlock.containedTitle}
-                action={
-                  <Button type="button" size="sm" variant="outline" asChild>
-                    <Link to={settlementDetailPath(containedBlockSettlement.settlementId)}>
-                      {createCopy.periodicBlock.viewSettlementAction(
-                        containedBlockSettlement.settlementNumber,
-                      )}
-                    </Link>
-                  </Button>
-                }
-              >
-                <p>
-                  {createCopy.periodicBlock.containedDescription(
-                    containedBlockSettlement.settlementNumber,
-                    SETTLEMENT_STATUS_LABELS[containedBlockSettlement.status] ??
-                      containedBlockSettlement.status,
-                    describePeriod(
-                      containedBlockSettlement.periodStart,
-                      containedBlockSettlement.periodEnd,
-                    ),
-                  )}
-                </p>
-              </DetailAlertCard>
-            ) : null}
-          </CardContent>
-        </Card>
+                </div>
+              )}
+              {nothingToPay ? (
+                <p className="text-xs text-muted-foreground">{outOfCycleCopy.notice.other(noun)}</p>
+              ) : null}
+            </CardContent>
+          </Card>
+          {nothingToPay ? (
+            <Card className="border-border shadow-xs lg:col-span-4" data-testid="nothing-to-pay">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base font-semibold">
+                  {createCopy.summary.cardTitle}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground">{outOfCycleCopy.nothingToPay(noun)}</p>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
 
         {/* PARTE 2: REVELACIÓN PROGRESIVA CON SPLIT VIEW */}
         {!selectedEmployeeId ? (
@@ -1622,7 +1381,7 @@ export function SettlementCreatePage() {
               <Skeleton className="h-10 w-full" />
             </div>
           </div>
-        ) : preview ? (
+        ) : nothingToPay ? null : preview ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* COLUMNA IZQUIERDA: Tablas de viajes y anticipos (8 cols) */}
             <div className="lg:col-span-8 space-y-6">
@@ -1693,7 +1452,7 @@ export function SettlementCreatePage() {
                                     <Link
                                       to={`/trips/${trip.tripId}`}
                                       state={{ from: tripDetailReturnHref }}
-                                      className="font-semibold text-primary hover:underline font-mono text-xs"
+                                      className="whitespace-nowrap font-semibold text-primary hover:underline font-mono text-xs"
                                     >
                                       {trip.tripCode}
                                     </Link>
@@ -2497,7 +2256,7 @@ export function SettlementCreatePage() {
                           variant={
                             createCta === "guardar_borrador"
                               ? "default"
-                              : "secondary"
+                              : "outline"
                           }
                           className="w-full"
                           disabled={
@@ -2616,43 +2375,7 @@ export function SettlementCreatePage() {
               </Card>
             </div>
           </div>
-        ) : isMissingCompensationScheme ? (
-          <EmptyState
-            icon={<AlertTriangle className="h-8 w-8 text-warning" />}
-            title={missingSchemeCopy.title}
-            description={missingSchemeCopy.description}
-            cta={{
-              label: createCopy.empty.configureCompensationAction,
-              onClick: () =>
-                navigate(
-                  settlementsAgreementsPath({
-                    employeeId: selectedEmployeeId,
-                    periodStart,
-                    periodEnd,
-                  }),
-                  { state: createReturnState },
-                ),
-            }}
-          />
-        ) : isPeriodMismatch ? (
-          <EmptyState
-            icon={<AlertTriangle className="h-8 w-8 text-warning" />}
-            title={periodMismatchCopy.title}
-            description={periodMismatchCopy.description}
-            cta={{
-              label: createCopy.empty.configureCompensationAction,
-              onClick: () =>
-                navigate(
-                  settlementsAgreementsPath({
-                    employeeId: selectedEmployeeId,
-                    periodStart,
-                    periodEnd,
-                  }),
-                  { state: createReturnState },
-                ),
-            }}
-          />
-        ) : isPreviewError ? (
+        ) : isPreviewError && !tariffNotice && !settledPeriod ? (
           <EmptyState
             icon={<AlertTriangle className="h-8 w-8 text-destructive" />}
             title={createCopy.empty.previewErrorTitle}

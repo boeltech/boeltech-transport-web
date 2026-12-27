@@ -15,6 +15,7 @@ import type {
   OperatorPaymentReadiness,
   OperatorPaymentReadinessSummary,
   PeriodicBlockPreview,
+  PeriodNotice,
   ReimbursementPreviewLine,
   ReimbursementRequiringPayeeLine,
   SettlementItem,
@@ -36,6 +37,7 @@ import type {
   WorkbenchKpiBucket,
   ZeroCommissionReason,
 } from "../domain/entities";
+import { PERIOD_NOTICE_CODES, SETTLEMENT_KINDS } from "../domain/entities";
 import type {
   SettlementBatchActionResult,
   SettlementBatchOmittedRow,
@@ -294,7 +296,14 @@ export interface ApiTemplateVersionSupersededRaw {
   } | null;
 }
 
+export interface ApiPeriodNoticeRaw {
+  code?: string;
+  settlement?: { id: string; settlement_number: string; status: string } | null;
+}
+
 export interface ApiSettlementPreviewRaw {
+  /** Ausente en el API anterior. */
+  period_notice?: ApiPeriodNoticeRaw | null;
   employee_id: string;
   employee_name: string;
   settlement_kind?: string;
@@ -648,8 +657,28 @@ function mapSettlementMotive(
   return null;
 }
 
-function mapSettlementKind(raw: string | undefined): DriverSettlement["settlementKind"] {
-  return raw === "reimbursement_only" ? "reimbursement_only" : "regular";
+export function mapSettlementKind(raw: string | undefined): DriverSettlement["settlementKind"] {
+  // Sin el campo es un API anterior: solo había pagos de periodo.
+  if (raw === undefined) return "regular";
+  return SETTLEMENT_KINDS.find((kind) => kind === raw) ?? "other";
+}
+
+/** También viaja en `details` del 422 sin tarifa. */
+export function mapPeriodNotice(raw: unknown): PeriodNotice | undefined {
+  const notice = raw as ApiPeriodNoticeRaw | null | undefined;
+  const code = PERIOD_NOTICE_CODES.find((known) => known === notice?.code);
+  if (!code) return undefined;
+  const settlement = notice?.settlement;
+  return {
+    code,
+    settlement: settlement
+      ? {
+          id: settlement.id,
+          settlementNumber: settlement.settlement_number,
+          status: settlement.status as DriverSettlement["status"],
+        }
+      : null,
+  };
 }
 
 function mapTripSettledIn(
@@ -1035,6 +1064,7 @@ export function mapSettlementPreview(raw: ApiSettlementPreviewRaw): SettlementPr
       grossAmount: Number(raw.summary.gross_amount),
       netAmount: Number(raw.summary.net_amount),
     },
+    periodNotice: mapPeriodNotice(raw.period_notice),
     periodicBlock: raw.periodic_block
       ? {
           status: raw.periodic_block.status,

@@ -53,7 +53,20 @@ export function ApprovalRowCompensation({
     ? settlementDetailPath(ctx.settlementId)
     : SETTLEMENTS_LIST_PATH;
 
-  const isReimbursementOnly = ctx.settlementKind === "reimbursement_only";
+  const kind = ctx.settlementKind ?? "regular";
+  const isReimbursementOnly = kind === "reimbursement_only";
+  const kindBadge =
+    kind === "regular"
+      ? null
+      : kind === "complement" && ctx.motive === "finiquito"
+        ? copy.table.finiquitoBadge
+        : (copy.table.settlementKinds[kind] ?? copy.table.settlementKinds.other);
+  const grossLabel =
+    kind === "regular"
+      ? copy.table.settlementGross.trips
+      : isReimbursementOnly
+        ? copy.table.settlementGross.reimbursements
+        : copy.table.settlementGross.concepts;
   const periodLabel =
     isReimbursementOnly && ctx.createdAt
       ? formatDate(ctx.createdAt)
@@ -87,18 +100,22 @@ export function ApprovalRowCompensation({
         <Link
           to={targetLink}
           state={{ from: inboxHref }}
-          className="font-medium text-primary hover:underline"
+          className="whitespace-nowrap font-medium text-primary hover:underline"
         >
           {ctx.settlementNumber || "Liquidación"}
         </Link>
-        {isReimbursementOnly ? (
-          <Badge variant="neutral" tone="soft" className="ml-1.5 text-[10px] font-normal">
-            {copy.table.reimbursementSettlementBadge}
+        {kindBadge ? (
+          <Badge
+            variant="neutral"
+            tone="soft"
+            className="ml-1.5 whitespace-nowrap text-[10px] font-normal"
+          >
+            {kindBadge}
           </Badge>
         ) : null}
         <p className="text-xs text-muted-foreground">
           {ctx.employeeFullName ?? "—"}
-          {typeof ctx.tripsCount === "number" && !isReimbursementOnly
+          {typeof ctx.tripsCount === "number" && kind === "regular"
             ? ` · ${ctx.tripsCount} viajes`
             : ""}
         </p>
@@ -106,7 +123,7 @@ export function ApprovalRowCompensation({
         {typeof ctx.grossAmount === "number" && typeof ctx.totalDeductions === "number" ? (
           <p className="text-[11px] text-muted-foreground font-medium">
             <span className="text-foreground">
-              {isReimbursementOnly ? "Reembolsos" : "Viajes"} {formatMxCurrency(ctx.grossAmount)}
+              {grossLabel} {formatMxCurrency(ctx.grossAmount)}
             </span>
             {ctx.totalDeductions > 0 ? (
               <span className="text-destructive"> · Descuentos -{formatMxCurrency(ctx.totalDeductions)}</span>
@@ -120,7 +137,7 @@ export function ApprovalRowCompensation({
       <TableCell className="max-w-[220px] truncate text-xs text-muted-foreground">
         {periodLabel}
       </TableCell>
-      <TableCell className="text-right font-mono tabular-nums">
+      <TableCell className="whitespace-nowrap text-right font-mono tabular-nums">
         {formatMxCurrency(item.amount)}
       </TableCell>
       <TableCell>{formatDate(item.submittedAt)}</TableCell>

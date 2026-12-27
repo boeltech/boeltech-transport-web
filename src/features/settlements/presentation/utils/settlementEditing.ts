@@ -1,7 +1,7 @@
 import { getApprovalGuardCode, type ApprovalGuards } from "@features/approvals/domain";
 import { approvalGuardsFor } from "@features/approvals/presentation";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
-import type { DriverSettlement } from "../../domain/entities";
+import type { DriverSettlement, SettlementKind } from "../../domain/entities";
 import type { SettlementStatus } from "../../domain/enums";
 import {
   assessDeductionCapacity,
@@ -50,7 +50,12 @@ export function isSettlementRevisionChangedError(error: unknown): boolean {
   return getApprovalGuardCode(error) === "APPROVAL_REVISION_CHANGED";
 }
 
-export function isSettlementCorrectable(status: SettlementStatus): boolean {
+export function isSettlementCorrectable(
+  status: SettlementStatus,
+  kind: SettlementKind = "regular",
+): boolean {
+  // Un ajuste, o un tipo que esta versión no conoce, no se corrige aquí.
+  if (kind === "adjustment" || kind === "other") return false;
   return CORRECTABLE_STATUSES.includes(status);
 }
 
@@ -72,6 +77,7 @@ export function settlementGuards(settlement: DriverSettlement): ApprovalGuards |
 
 /** E10: anticipos editables solo en borrador y si no se reservaron o descontaron al crear. */
 export function canEditSettlementAdvances(settlement: DriverSettlement): boolean {
+  if (settlement.settlementKind === "complement") return false;
   return (
     settlement.status === "draft" &&
     !settlement.advancesReserved &&

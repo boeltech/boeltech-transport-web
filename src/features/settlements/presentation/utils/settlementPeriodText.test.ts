@@ -16,6 +16,7 @@ const reimbursement = {
   periodStart: "2026-01-01",
   periodEnd: "2026-01-01",
 };
+const complement = { ...pay("2026-12-14", "2026-12-20"), settlementKind: "complement" as const };
 const W1 = pay("2026-11-30", "2026-12-06");
 const W2 = pay("2026-12-07", "2026-12-13");
 const W3 = pay("2026-12-14", "2026-12-20");
@@ -36,6 +37,8 @@ describe("describeSelectionPeriod", () => {
     ["varios de otra duración", [pay("2026-11-01", "2026-11-30"), MONTH], "2 periodos, 1 nov – 31 dic"],
     ["semana y reembolsos", [W3, reimbursement], "Semana 14 – 20 dic y reembolsos"],
     ["solo reembolsos", [reimbursement], "Reembolsos"],
+    ["semana y complemento", [W3, complement], "Semana 14 – 20 dic y pagos fuera de ciclo"],
+    ["solo complementos", [complement, reimbursement], "Pagos fuera de ciclo"],
     ["cruza de año", [pay("2026-12-28", "2027-01-03")], "Semana 28 dic 2026 – 3 ene 2027"],
     ["fecha con hora", [pay("2026-12-14T00:00:00Z", "2026-12-20T00:00:00Z")], "Semana 14 – 20 dic"],
     ["falta una fecha", [W3, pay("2026-12-07", "")], null],
@@ -59,6 +62,7 @@ describe("describeOperatorPayments", () => {
     ["semana y quincena", [W1, Q2], "2 pagos"],
     ["la misma semana dos veces", [W1, W1], "2 pagos"],
     ["semana y reembolsos", [W1, reimbursement], "2 pagos"],
+    ["semana y complemento", [W1, complement], "2 pagos"],
     ["falta una fecha", [W1, pay("", "2026-12-13")], "2 pagos"],
   ])("%s", (_case, rows, expected) => {
     expect(describeOperatorPayments(rows)).toBe(expected);

@@ -2,9 +2,19 @@ import { cn } from "@shared/lib/utils/cn";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { DriverSettlement } from "../../domain/entities";
 import { roundCents } from "../../domain/settlementTotals";
+import { outOfCycleCopy } from "../copy/outOfCycleCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.detailPage.formula;
+
+interface FormulaTerm {
+  id: string;
+  label: string;
+  amount: number;
+  sub: string;
+  negative?: boolean;
+  result?: boolean;
+}
 
 interface SettlementPaymentFormulaProps {
   settlement: DriverSettlement;
@@ -17,6 +27,31 @@ interface SettlementPaymentFormulaProps {
 export function SettlementPaymentFormula({
   settlement,
 }: SettlementPaymentFormulaProps) {
+  const net: FormulaTerm = {
+    id: "net",
+    label: copy.netToPay,
+    amount: settlement.netAmount,
+    sub: copy.netToPaySub(settlement.employeeFullName.split(" ")[0] ?? ""),
+    result: true,
+  };
+  if (settlement.settlementKind === "complement") {
+    return (
+      <FormulaTerms
+        terms={[
+          {
+            id: "concepts",
+            label: outOfCycleCopy.detail.concepts,
+            amount: settlement.grossAmount,
+            sub: outOfCycleCopy.detail.conceptsSub(settlement.items?.length ?? 0),
+          },
+          net,
+        ]}
+        ops={["="]}
+        className="sm:grid-cols-[1fr_auto_1.1fr]"
+      />
+    );
+  }
+
   const tripItems =
     settlement.items?.filter((i) => i.itemType === "trip_commission") ?? [];
   const tripsAmount = roundCents(
@@ -47,14 +82,12 @@ export function SettlementPaymentFormula({
     settlement.totalAdvancesDeducted + settlement.totalOtherDeductions,
   );
 
-  const terms = [
+  const terms: FormulaTerm[] = [
     {
       id: "trips",
       label: copy.trips,
       amount: tripsAmount,
       sub: copy.tripsSub(tripsCount),
-      negative: false,
-      result: false,
     },
     {
       id: "salary",
@@ -64,8 +97,6 @@ export function SettlementPaymentFormula({
         formatMxCurrency(settlement.totalBaseSalary),
         formatMxCurrency(fixedOnly),
       ),
-      negative: false,
-      result: false,
     },
     {
       id: "reimbursements",
@@ -76,8 +107,6 @@ export function SettlementPaymentFormula({
           (i) => i.itemType === "approved_expense_reimbursement",
         ).length ?? 0,
       ),
-      negative: false,
-      result: false,
     },
     {
       id: "deductions",
@@ -88,23 +117,31 @@ export function SettlementPaymentFormula({
         formatMxCurrency(settlement.totalOtherDeductions),
       ),
       negative: true,
-      result: false,
     },
-    {
-      id: "net",
-      label: copy.netToPay,
-      amount: settlement.netAmount,
-      sub: copy.netToPaySub(settlement.employeeFullName.split(" ")[0] ?? ""),
-      negative: false,
-      result: true,
-    },
-  ] as const;
-
-  const ops = ["+", "+", "−", "="] as const;
+    net,
+  ];
 
   return (
+    <FormulaTerms
+      terms={terms}
+      ops={["+", "+", "−", "="]}
+      className="sm:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr_auto_1.1fr]"
+    />
+  );
+}
+
+function FormulaTerms({
+  terms,
+  ops,
+  className,
+}: {
+  terms: readonly FormulaTerm[];
+  ops: readonly string[];
+  className: string;
+}) {
+  return (
     <div
-      className="grid grid-cols-1 gap-1 rounded-2xl border bg-card p-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr_auto_1.1fr]"
+      className={cn("grid grid-cols-1 gap-1 rounded-2xl border bg-card p-2", className)}
       data-testid="settlement-payment-formula"
       aria-label={copy.ariaLabel}
     >
@@ -129,7 +166,7 @@ export function SettlementPaymentFormula({
             </span>
             <span
               className={cn(
-                "font-mono font-semibold tabular-nums",
+                "whitespace-nowrap font-mono font-semibold tabular-nums",
                 term.result ? "text-lg leading-6" : "text-sm",
                 term.negative && term.amount > 0 && "text-destructive",
               )}

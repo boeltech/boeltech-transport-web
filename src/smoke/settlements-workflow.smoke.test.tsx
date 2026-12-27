@@ -1075,7 +1075,7 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
     const appliedBanner = screen
       .getByText(`${settlementsCopy.createPage.sections.agreementActiveLabel}:`)
       .closest("div.rounded-lg") as HTMLElement;
-    expect(alert.nextElementSibling).toBe(appliedBanner);
+    expect(alert.parentElement?.nextElementSibling).toBe(appliedBanner);
     expect(within(appliedBanner).getByText(/^Norte versión 1( — |$)/)).toBeInTheDocument();
     expect(mockPreviewSettlement).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -28,10 +28,14 @@ export function invalidateAdvanceQueries(queryClient: QueryClient) {
   invalidateApprovalsRelatedQueries(queryClient);
 }
 
-export function useDriverAdvances(params: ListAdvancesParams = {}) {
+export function useDriverAdvances(
+  params: ListAdvancesParams = {},
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   return useQuery({
     queryKey: settlementsQueryKeys.advancesList(params),
     queryFn: () => settlementsApi.listAdvances(params),
+    enabled,
   });
 }
 

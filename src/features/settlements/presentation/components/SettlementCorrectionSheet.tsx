@@ -81,12 +81,14 @@ import {
 } from "../utils/settlementDeductionCapacity";
 import { isMissingDataAckRequiredError } from "../utils/settlementCreateConflicts";
 import { missingDataGapsFromItems } from "../utils/missingDataGapsFromItems";
+import { outOfCycleCopy } from "../copy/outOfCycleCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.settlementFlow;
 const sheetCopy = copy.sheet;
 const capCopy = copy.deductionsCap;
 const missingDataGateCopy = settlementsCopy.createPage.missingDataGate;
+const COMPLEMENT_ITEM_TYPES = ["bonus"] as const;
 const ADVANCES_FIELD_ID = "settlement-correction-advances";
 const MANUAL_ITEMS_FIELD_ID = "settlement-correction-manual-items";
 
@@ -177,6 +179,7 @@ function SettlementCorrectionSheetSession({
   );
   const hasMissingDataGaps = missingDataGaps.length > 0;
 
+  const isComplement = settlement.settlementKind === "complement";
   const isReimbursementOnly = settlement.settlementKind === "reimbursement_only";
   const regularPreview = useSettlementPreview(
     advancesEditable && !isReimbursementOnly
@@ -507,7 +510,7 @@ function SettlementCorrectionSheetSession({
               className="flex items-center gap-1.5 text-sm font-semibold"
             >
               <Lock className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-              {sheetCopy.calculatedTitle}
+              {isComplement ? outOfCycleCopy.detail.dataTitle : sheetCopy.calculatedTitle}
             </h3>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted-foreground">{sheetCopy.operatorLabel}</dt>
@@ -527,22 +530,39 @@ function SettlementCorrectionSheetSession({
                   </dd>
                 </>
               )}
-              <dt className="text-muted-foreground">{sheetCopy.tripsLabel}</dt>
-              <dd>{sheetCopy.tripsCount(settlement.tripsCount ?? tripOptions.length)}</dd>
-              <dt className="text-muted-foreground">{sheetCopy.calculatedSubtotalLabel}</dt>
-              <dd className="tabular-nums font-medium">
-                {formatMxCurrency(calculatedBase.calculatedGross)}
-              </dd>
+              {isComplement ? (
+                <>
+                  <dt className="text-muted-foreground">{outOfCycleCopy.detail.kindLabel}</dt>
+                  <dd>
+                    {settlement.motive === "finiquito"
+                      ? outOfCycleCopy.chooser.finiquito.title
+                      : outOfCycleCopy.kinds.complement}
+                  </dd>
+                </>
+              ) : (
+                <>
+                  <dt className="text-muted-foreground">{sheetCopy.tripsLabel}</dt>
+                  <dd>{sheetCopy.tripsCount(settlement.tripsCount ?? tripOptions.length)}</dd>
+                  <dt className="text-muted-foreground">{sheetCopy.calculatedSubtotalLabel}</dt>
+                  <dd className="tabular-nums font-medium">
+                    {formatMxCurrency(calculatedBase.calculatedGross)}
+                  </dd>
+                </>
+              )}
             </dl>
-            <p className="text-xs text-muted-foreground">{sheetCopy.calculatedHint}</p>
+            {isComplement ? null : (
+              <p className="text-xs text-muted-foreground">{sheetCopy.calculatedHint}</p>
+            )}
           </section>
 
           <section className="space-y-2" aria-labelledby="settlement-correction-manual">
             <div>
               <h3 id="settlement-correction-manual" className="text-sm font-semibold">
-                {copy.manualItems.title}
+                {isComplement ? outOfCycleCopy.detail.itemsTitle : copy.manualItems.title}
               </h3>
-              <p className="text-xs text-muted-foreground">{copy.manualItems.description}</p>
+              <p className="text-xs text-muted-foreground">
+                {isComplement ? outOfCycleCopy.detail.itemsHint : copy.manualItems.description}
+              </p>
             </div>
             <Controller
               control={control}
@@ -554,6 +574,7 @@ function SettlementCorrectionSheetSession({
                   onChange={field.onChange}
                   errors={rowErrorsFrom(errors.customItems)}
                   tripOptions={tripOptions}
+                  itemTypes={isComplement ? COMPLEMENT_ITEM_TYPES : undefined}
                   disabled={isSaving || stale}
                 />
               )}
@@ -561,108 +582,110 @@ function SettlementCorrectionSheetSession({
             <FieldInlineError fieldId={MANUAL_ITEMS_FIELD_ID} message={capacityErrors.manualItems} />
           </section>
 
-          <section className="space-y-2" aria-labelledby="settlement-correction-advances">
-            <h3 id="settlement-correction-advances" className="text-sm font-semibold">
-              {sheetCopy.advancesTitle}
-            </h3>
-            {advancesEditable ? (
-              <>
-                <p className="text-xs text-muted-foreground">{sheetCopy.advancesDraftHint}</p>
-                {preview.isLoading ? (
-                  <p className="text-xs text-muted-foreground">{sheetCopy.advancesLoading}</p>
-                ) : null}
-                {preview.isError ? (
-                  <p className="text-xs text-destructive">{sheetCopy.advancesLoadError}</p>
-                ) : null}
-                {advanceOptions.length === 0 && !preview.isLoading ? (
-                  <p className="text-xs text-muted-foreground">{sheetCopy.advancesEmpty}</p>
-                ) : null}
-                <ul className="space-y-2">
-                  {advanceOptions.map((option) => {
-                    const applied = advancesToApply.find(
-                      (advance) => advance.advanceId === option.advanceId,
-                    );
-                    const checkboxId = `settlement-correction-adv-${option.advanceId}`;
-                    return (
-                      <li
-                        key={option.advanceId}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Checkbox
-                            id={checkboxId}
-                            checked={Boolean(applied)}
-                            onCheckedChange={(checked) => toggleAdvance(option, checked === true)}
-                            disabled={isSaving || stale || (!applied && option.reservedElsewhereBy !== null)}
-                          />
-                          <Label htmlFor={checkboxId} className="text-sm font-mono">
-                            {option.folio}
-                          </Label>
-                          <span className="text-xs text-muted-foreground">
-                            {sheetCopy.advanceBalance(formatMxCurrency(option.max))}
-                          </span>
-                          {option.reservedElsewhereBy ? (
-                            <span
-                              className="basis-full text-[11px] text-muted-foreground"
-                              data-testid={`correction-advance-reserved-elsewhere-${option.advanceId}`}
-                            >
-                              {settlementsCopy.createPage.summary.reservedElsewhereHint(
-                                option.reservedElsewhereBy,
-                              )}
+          {isComplement ? null : (
+            <section className="space-y-2" aria-labelledby="settlement-correction-advances">
+              <h3 id="settlement-correction-advances" className="text-sm font-semibold">
+                {sheetCopy.advancesTitle}
+              </h3>
+              {advancesEditable ? (
+                <>
+                  <p className="text-xs text-muted-foreground">{sheetCopy.advancesDraftHint}</p>
+                  {preview.isLoading ? (
+                    <p className="text-xs text-muted-foreground">{sheetCopy.advancesLoading}</p>
+                  ) : null}
+                  {preview.isError ? (
+                    <p className="text-xs text-destructive">{sheetCopy.advancesLoadError}</p>
+                  ) : null}
+                  {advanceOptions.length === 0 && !preview.isLoading ? (
+                    <p className="text-xs text-muted-foreground">{sheetCopy.advancesEmpty}</p>
+                  ) : null}
+                  <ul className="space-y-2">
+                    {advanceOptions.map((option) => {
+                      const applied = advancesToApply.find(
+                        (advance) => advance.advanceId === option.advanceId,
+                      );
+                      const checkboxId = `settlement-correction-adv-${option.advanceId}`;
+                      return (
+                        <li
+                          key={option.advanceId}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Checkbox
+                              id={checkboxId}
+                              checked={Boolean(applied)}
+                              onCheckedChange={(checked) => toggleAdvance(option, checked === true)}
+                              disabled={isSaving || stale || (!applied && option.reservedElsewhereBy !== null)}
+                            />
+                            <Label htmlFor={checkboxId} className="text-sm font-mono">
+                              {option.folio}
+                            </Label>
+                            <span className="text-xs text-muted-foreground">
+                              {sheetCopy.advanceBalance(formatMxCurrency(option.max))}
                             </span>
+                            {option.reservedElsewhereBy ? (
+                              <span
+                                className="basis-full text-[11px] text-muted-foreground"
+                                data-testid={`correction-advance-reserved-elsewhere-${option.advanceId}`}
+                              >
+                                {settlementsCopy.createPage.summary.reservedElsewhereHint(
+                                  option.reservedElsewhereBy,
+                                )}
+                              </span>
+                            ) : null}
+                          </div>
+                          {applied ? (
+                            <MoneyInput
+                              className="w-36"
+                              aria-label={sheetCopy.advanceAmountLabel(option.folio)}
+                              value={applied.amountToDeduct}
+                              onValueChange={(amount) => changeAdvanceAmount(option, amount)}
+                              currencyCode="MXN"
+                              decimals={2}
+                              disabled={isSaving || stale}
+                              error={Boolean(capacityErrors.advances)}
+                              {...getFieldErrorAriaProps(ADVANCES_FIELD_ID, capacityErrors.advances)}
+                            />
                           ) : null}
-                        </div>
-                        {applied ? (
-                          <MoneyInput
-                            className="w-36"
-                            aria-label={sheetCopy.advanceAmountLabel(option.folio)}
-                            value={applied.amountToDeduct}
-                            onValueChange={(amount) => changeAdvanceAmount(option, amount)}
-                            currencyCode="MXN"
-                            decimals={2}
-                            disabled={isSaving || stale}
-                            error={Boolean(capacityErrors.advances)}
-                            {...getFieldErrorAriaProps(ADVANCES_FIELD_ID, capacityErrors.advances)}
-                          />
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-                {capacity && advanceOptions.length > 0 ? (
-                  <p
-                    className="text-xs text-muted-foreground tabular-nums"
-                    data-testid="settlement-correction-max-hint"
-                  >
-                    {capCopy.maxDeductibleHint(formatMxCurrency(capacity.maxAdvanceDeductible))}
-                  </p>
-                ) : null}
-              </>
-            ) : (
-              <>
-                {appliedReadOnly.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">{sheetCopy.advancesEmpty}</p>
-                ) : (
-                  <ul className="space-y-1 text-sm">
-                    {appliedReadOnly.map((item) => (
-                      <li key={item.id} className="flex justify-between gap-2">
-                        <span className="font-mono">
-                          {item.calculationDetails?.advanceFolio ?? item.description}
-                        </span>
-                        <span className="tabular-nums text-destructive">
-                          -{formatMxCurrency(item.amount)}
-                        </span>
-                      </li>
-                    ))}
+                        </li>
+                      );
+                    })}
                   </ul>
-                )}
-                <p className="text-xs text-muted-foreground" data-testid="settlement-advances-locked">
-                  {advancesLockedCopy}
-                </p>
-              </>
-            )}
-            <FieldInlineError fieldId={ADVANCES_FIELD_ID} message={capacityErrors.advances} />
-          </section>
+                  {capacity && advanceOptions.length > 0 ? (
+                    <p
+                      className="text-xs text-muted-foreground tabular-nums"
+                      data-testid="settlement-correction-max-hint"
+                    >
+                      {capCopy.maxDeductibleHint(formatMxCurrency(capacity.maxAdvanceDeductible))}
+                    </p>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  {appliedReadOnly.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">{sheetCopy.advancesEmpty}</p>
+                  ) : (
+                    <ul className="space-y-1 text-sm">
+                      {appliedReadOnly.map((item) => (
+                        <li key={item.id} className="flex justify-between gap-2">
+                          <span className="font-mono">
+                            {item.calculationDetails?.advanceFolio ?? item.description}
+                          </span>
+                          <span className="tabular-nums text-destructive">
+                            -{formatMxCurrency(item.amount)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="text-xs text-muted-foreground" data-testid="settlement-advances-locked">
+                    {advancesLockedCopy}
+                  </p>
+                </>
+              )}
+              <FieldInlineError fieldId={ADVANCES_FIELD_ID} message={capacityErrors.advances} />
+            </section>
+          )}
 
           <section className="space-y-1">
             <Label htmlFor="settlement-correction-notes">{sheetCopy.notesTitle}</Label>

@@ -105,6 +105,16 @@ import type {
 
 const BASE_ENDPOINT = "/settlements";
 
+export interface CreateComplementPayload {
+  employeeId: string;
+  periodStart: string;
+  periodEnd: string;
+  motive: "finiquito" | null;
+  items: ReadonlyArray<{ description: string; amount: number; tripId: string | null }>;
+  notes: string | null;
+  submitForApproval: boolean;
+}
+
 /** El API da hasta 60 s a cada PDF; el límite general de 30 s cortaría los cortes grandes. */
 const DOCUMENT_TIMEOUT_MS = 120_000;
 
@@ -606,6 +616,33 @@ export const settlementsApi = {
         notes: payload.notes?.trim() ? payload.notes.trim() : undefined,
         submitForApproval: payload.submitForApproval,
       },
+    );
+    return mapSettlement(response.data);
+  },
+
+  /** Complemento o finiquito: solo conceptos escritos (Idempotency-Key UUID obligatorio). */
+  createComplementSettlement: async (
+    payload: CreateComplementPayload,
+    idempotencyKey: string,
+  ): Promise<DriverSettlement> => {
+    const response = await apiClient.post<ApiSingleResponse<ApiDriverSettlementRaw>>(
+      BASE_ENDPOINT,
+      {
+        settlement_kind: "complement",
+        employee_id: payload.employeeId,
+        period_start: payload.periodStart,
+        period_end: payload.periodEnd,
+        motive: payload.motive,
+        custom_items: payload.items.map((item) => ({
+          item_type: "bonus",
+          description: item.description,
+          amount: item.amount,
+          ...(item.tripId ? { trip_id: item.tripId } : {}),
+        })),
+        ...(payload.notes ? { notes: payload.notes } : {}),
+        submit_for_approval: payload.submitForApproval,
+      },
+      { headers: { "Idempotency-Key": idempotencyKey } },
     );
     return mapSettlement(response.data);
   },

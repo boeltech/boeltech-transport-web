@@ -6,11 +6,25 @@ import { settlementPeriodLabel } from "../utils/reimbursementLines";
 import { SettlementKindBadge } from "./SettlementKindBadge";
 
 describe("SettlementKindBadge", () => {
-  it("muestra «Pago de reembolsos» solo en reimbursement_only", () => {
+  it("muestra «Pago de reembolsos» en reimbursement_only", () => {
     render(<SettlementKindBadge kind="reimbursement_only" />);
     expect(screen.getByTestId("settlement-kind-badge")).toHaveTextContent(
       settlementsCopy.reimbursements.kindLabel,
     );
+  });
+
+  it.each([
+    ["complement", "Complemento"],
+    ["adjustment", "Ajuste"],
+    ["other", "Otro pago"],
+  ] as const)("%s dice «%s»", (kind, label) => {
+    render(<SettlementKindBadge kind={kind} />);
+    expect(screen.getByTestId("settlement-kind-badge")).toHaveTextContent(label);
+  });
+
+  it("un finiquito ya lleva su insignia de motivo: no se repite", () => {
+    render(<SettlementKindBadge kind="complement" motive="finiquito" />);
+    expect(screen.queryByTestId("settlement-kind-badge")).not.toBeInTheDocument();
   });
 
   it.each(["regular", null, undefined] as const)("no muestra insignia para %s", (kind) => {

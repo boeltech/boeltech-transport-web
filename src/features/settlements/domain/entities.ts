@@ -242,8 +242,14 @@ export interface AgreementSnapshot {
   readonly currency: string;
 }
 
-/** ADR-0085 E11 punto 9: `reimbursement_only` = «Pago de reembolsos» (sin viajes ni período). */
-export type SettlementKind = "regular" | "reimbursement_only";
+/** Solo `regular` cubre un periodo; `other` = tipo que esta versión de la web no conoce. */
+export const SETTLEMENT_KINDS = [
+  "regular",
+  "reimbursement_only",
+  "complement",
+  "adjustment",
+] as const;
+export type SettlementKind = (typeof SETTLEMENT_KINDS)[number] | "other";
 
 /** TB4-P3-3 · motivo de pago fuera de ciclo (Operate-Pag-FueraDeCiclo). */
 export const SETTLEMENT_MOTIVES = [
@@ -563,6 +569,24 @@ export interface ReimbursementRequiringPayeeLine {
   readonly tripSettledIn: TripSettledInRef | null;
 }
 
+/** Qué pasa con el periodo elegido; el API decide cuál gana si aplican varios. */
+export const PERIOD_NOTICE_CODES = [
+  "already_paid",
+  "in_process",
+  "paid_outside",
+  "no_template",
+  "clear",
+] as const;
+
+export interface PeriodNotice {
+  readonly code: (typeof PERIOD_NOTICE_CODES)[number];
+  readonly settlement: {
+    readonly id: string;
+    readonly settlementNumber: string;
+    readonly status: SettlementStatus;
+  } | null;
+}
+
 export interface SettlementPreview {
   readonly employeeId: string;
   readonly settlementKind?: SettlementKind;
@@ -581,6 +605,8 @@ export interface SettlementPreview {
   readonly openAdvances: readonly OpenAdvancePreview[];
   readonly summary: SettlementPreviewSummary;
   readonly periodicBlock?: PeriodicBlockPreview;
+  /** `undefined` = API anterior o código desconocido. */
+  readonly periodNotice?: PeriodNotice;
   /** E11 punto 7: (a) viajes del alta + (b) tardíos; en `reimbursement_only` también (c). */
   readonly reimbursements?: readonly ReimbursementPreviewLine[];
   /** E11 punto 8: no suman al total hasta que el usuario los marca. */

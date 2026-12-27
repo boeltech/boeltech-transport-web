@@ -41,10 +41,16 @@ function summarizePeriods(rows: readonly PeriodSource[]) {
   };
 }
 
-/** De qué periodo es la selección; los pagos de solo reembolsos no tienen uno. */
+const kindOf = (row: PeriodSource) => row.settlementKind ?? "regular";
+
+/** De qué periodo es la selección; solo el pago normal cubre uno. */
 export function describeSelectionPeriod(settlements: readonly PeriodSource[]): string | null {
-  const regular = settlements.filter((s) => s.settlementKind !== "reimbursement_only");
-  if (settlements.length > 0 && regular.length === 0) return copy.reimbursementsOnly;
+  const regular = settlements.filter((s) => kindOf(s) === "regular");
+  const others = settlements.filter((s) => kindOf(s) !== "regular");
+  const onlyReimbursements = others.every((s) => kindOf(s) === "reimbursement_only");
+  if (others.length > 0 && regular.length === 0) {
+    return onlyReimbursements ? copy.reimbursementsOnly : copy.outOfCycleOnly;
+  }
 
   const summary = summarizePeriods(regular);
   if (!summary) return null;
@@ -53,12 +59,13 @@ export function describeSelectionPeriod(settlements: readonly PeriodSource[]): s
     summary.count === 1
       ? copy.onePeriod[summary.rhythm](range)
       : copy.manyPeriods[summary.rhythm](summary.count, range);
-  return regular.length < settlements.length ? copy.withReimbursements(text) : text;
+  if (others.length === 0) return text;
+  return onlyReimbursements ? copy.withReimbursements(text) : copy.withOutOfCycle(text);
 }
 
 /** «2 semanas» solo si cada pago es de una semana distinta; si no, «2 pagos». */
 export function describeOperatorPayments(settlements: readonly PeriodSource[]): string {
-  const summary = settlements.some((s) => s.settlementKind === "reimbursement_only")
+  const summary = settlements.some((s) => kindOf(s) !== "regular")
     ? null
     : summarizePeriods(settlements);
   const rhythm = summary?.count === settlements.length ? summary.rhythm : "other";

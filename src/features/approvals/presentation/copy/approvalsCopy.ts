@@ -148,7 +148,14 @@ export const approvalsCopy = {
       actions: "Acciones",
       noDescription: "—",
       /** ADR-0085 E11 (D12): mismo nombre que en Pagos a operadores. */
-      reimbursementSettlementBadge: "Pago de reembolsos",
+      settlementKinds: {
+        reimbursement_only: "Pago de reembolsos",
+        complement: "Complemento",
+        adjustment: "Ajuste",
+        other: "Otro pago",
+      },
+      finiquitoBadge: "Finiquito",
+      settlementGross: { trips: "Viajes", reimbursements: "Reembolsos", concepts: "Conceptos" },
       noReason: "(sin razón)",
       receiptCfdi: "CFDI validado",
       receiptTicket: "Ticket / Nota",
