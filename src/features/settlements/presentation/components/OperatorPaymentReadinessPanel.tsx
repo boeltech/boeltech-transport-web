@@ -12,6 +12,7 @@ import {
   type EntityListColumnDef,
 } from "@shared/ui/table";
 import { cn } from "@shared/lib/utils/cn";
+import { useListQueueFromState } from "@shared/utils/listQueueFrom";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import {
   COMPENSATION_TEMPLATES_PATH,
@@ -27,14 +28,16 @@ import { OperatorPaymentStatusBadge } from "../config/operatorPaymentStatusConfi
 import { SettlementStatusBadge } from "../config/settlementStatusConfig";
 import { OperatorAssignmentHistory } from "./OperatorAssignmentHistory";
 import { OperatorTariffTimeline } from "./OperatorTariffTimeline";
-import { useOperatorChangeFromHint } from "../hooks/useOperatorChangeFromHint";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import {
   formatOperatorHeaderContext,
   formatOperatorSalaryLabel,
+  formatOperatorCurrentTariffLabel,
   formatOperatorTariffLabel,
   operatorPanelSubtitle,
+  resolveOperatorDisplayStatus,
 } from "../utils/operatorPaymentDisplay";
+import type { OperatorNextPayLabel } from "../utils/operatorPaySchedule";
 import { formatDayShort, formatPeriodShort } from "../utils/payRunFormat";
 import { settlementDetailPath } from "../../application/settlementsRoutes";
 
@@ -75,10 +78,12 @@ function StepGlyph({ state, index }: { state: StepState; index: number }) {
 
 function EmployeesLink({
   to,
+  state,
   children,
   testId,
 }: {
   to: string;
+  state?: unknown;
   children: ReactNode;
   testId?: string;
 }) {
@@ -89,7 +94,7 @@ function EmployeesLink({
       className="h-auto p-0 text-[13px] underline underline-offset-4"
       asChild
     >
-      <Link to={to} data-testid={testId}>
+      <Link to={to} state={state} data-testid={testId}>
         {children}
       </Link>
     </Button>
@@ -259,6 +264,11 @@ interface OperatorPaymentReadinessPanelProps {
   canAssign: boolean;
   onAssignTariff: (employeeId: string) => void;
   onManageScheduled?: (employeeId: string) => void;
+  /** «Próximo pago» del corte, el mismo dato que la tabla; `null` = no se sabe. */
+  nextPay?: OperatorNextPayLabel | null;
+  nextPayLoading?: boolean;
+  /** El rol captura CLABE (Administrador o Contador). */
+  canEditBankData?: boolean;
   /** Sheet overlay (F3-P1-3) vs aside legacy. */
   variant?: "sheet" | "aside";
 }
@@ -271,6 +281,9 @@ export function OperatorPaymentReadinessPanel({
   canAssign,
   onAssignTariff,
   onManageScheduled,
+  nextPay = null,
+  nextPayLoading = false,
+  canEditBankData = false,
   variant = "aside",
 }: OperatorPaymentReadinessPanelProps) {
   const [tab, setTab] = useState<PanelTab>("resumen");
@@ -278,10 +291,7 @@ export function OperatorPaymentReadinessPanel({
   const [paymentTariffFilter, setPaymentTariffFilter] = useState("all");
   const [paymentYear, setPaymentYear] = useState(() => new Date().getFullYear());
   const today = getTodayString();
-  const changeHint = useOperatorChangeFromHint(operator?.employeeId, {
-    enabled: Boolean(operator),
-    preferredTemplateId: operator?.template?.id,
-  });
+  const queueFrom = useListQueueFromState();
   const assignments = useTemplateAssignments({
     employeeId: operator?.employeeId,
     pageSize: 50,
@@ -330,6 +340,7 @@ export function OperatorPaymentReadinessPanel({
   }
 
   const tariff = formatOperatorTariffLabel(operator);
+  const currentTariff = formatOperatorCurrentTariffLabel(operator);
   const salary = formatOperatorSalaryLabel(operator);
   const employeeHref = `/employees/${operator.employeeId}`;
   const isNotPayable = operator.status === "template_not_payable";
@@ -369,10 +380,6 @@ export function OperatorPaymentReadinessPanel({
   const paymentTotal =
     recentPayments.data?.pagination?.total ?? recentRows.length;
   const lastPayment = recentRows[0] ?? null;
-  const badgeStatus =
-    hasNextChange && operator.status !== "template_scheduled"
-      ? ("template_scheduled" as const)
-      : operator.status;
 
   const year = paymentYear;
   const yearPaymentRows = yearPayments.data?.data ?? [];
@@ -426,7 +433,10 @@ export function OperatorPaymentReadinessPanel({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold leading-6">{operator.fullName}</h2>
-            <OperatorPaymentStatusBadge status={badgeStatus} size="sm" />
+            <OperatorPaymentStatusBadge
+              status={resolveOperatorDisplayStatus(operator)}
+              size="sm"
+            />
           </div>
           <p
             className="mt-0.5 text-[13px] text-muted-foreground"
@@ -483,16 +493,16 @@ export function OperatorPaymentReadinessPanel({
                 {copy.currentTariff}
               </p>
               <p
-                className={cn("text-sm font-semibold", tariff.muted && "text-muted-foreground")}
+                className={cn("text-sm font-semibold", currentTariff.muted && "text-muted-foreground")}
                 data-testid="operators-panel-current-tariff-name"
               >
-                {hasNoTariff ? copy.noTariffAssigned : tariff.title}
+                {hasNoTariff ? copy.noTariffAssigned : currentTariff.title}
               </p>
               <p className="text-[13px] text-muted-foreground">
-                {[tariff.subtitle, assignedWho].filter(Boolean).join(" · ")}
+                {[currentTariff.subtitle, assignedWho].filter(Boolean).join(" · ")}
               </p>
               <div className="flex flex-wrap gap-3 pt-1 text-[13px]">
-                {currentTariffHref && !hasNoTariff ? (
+                {currentTariffHref && !hasNoTariff && !isScheduled ? (
                   <Button asChild variant="link" size="sm" className="h-auto p-0" data-testid="operators-panel-open-tariff">
                     <Link to={currentTariffHref}>{copy.viewTariff}</Link>
                   </Button>
@@ -608,13 +618,19 @@ export function OperatorPaymentReadinessPanel({
                   <div className="mt-0.5 text-[13px] text-muted-foreground">
                     {operator.hasClabe ? (
                       copy.stepAccountOk
-                    ) : (
+                    ) : canEditBankData ? (
                       <>
                         {copy.stepAccountMissing}{" "}
-                        <EmployeesLink to={employeeHref} testId="operators-panel-clabe-link">
+                        <EmployeesLink
+                          to={`${employeeHref}/edit`}
+                          state={{ ...queueFrom, fromLabel: listCopy.title }}
+                          testId="operators-panel-clabe-link"
+                        >
                           {copy.stepAccountEdit}
                         </EmployeesLink>
                       </>
+                    ) : (
+                      copy.stepAccountMissingReadOnly
                     )}
                   </div>
                 </div>
@@ -625,14 +641,18 @@ export function OperatorPaymentReadinessPanel({
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="rounded-md border border-border p-3">
               <div className="text-xs text-muted-foreground">{copy.nextPayLabel}</div>
-              {changeHint.isLoading ? (
-                <Skeleton className="mt-1 h-4 w-24" data-testid="operators-panel-change-from-loading" />
-              ) : changeHint.suggestedFrom ? (
-                <div className="mt-1 text-sm font-semibold" data-testid="operators-panel-change-from">
-                  {formatDayShort(changeHint.suggestedFrom)}
-                </div>
+              {nextPayLoading ? (
+                <Skeleton className="mt-1 h-4 w-24" data-testid="operators-panel-next-pay-loading" />
               ) : (
-                <div className="mt-1 text-sm text-muted-foreground">—</div>
+                <div
+                  className={cn(
+                    "mt-1 text-sm",
+                    nextPay && !nextPay.muted ? "font-semibold" : "text-muted-foreground",
+                  )}
+                  data-testid="operators-panel-next-pay"
+                >
+                  {nextPay?.text ?? "—"}
+                </div>
               )}
             </div>
             <div className="rounded-md border border-border p-3">

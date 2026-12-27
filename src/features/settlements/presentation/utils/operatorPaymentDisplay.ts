@@ -1,5 +1,6 @@
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
+import type { OperatorPaymentReadinessStatus } from "../../domain/enums";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { formatDayShort } from "./payRunFormat";
 
@@ -21,6 +22,18 @@ const EMPLOYMENT_LABELS: Record<string, string> = {
 
 export function formatOperatorRoleLabel(employmentType: string): string {
   return EMPLOYMENT_LABELS[employmentType] ?? "Operador";
+}
+
+/**
+ * Insignia única de tabla y ficha: manda el pendiente. «Cambio programado» solo
+ * sustituye a «Listo»; el cambio de los demás se lee en «Próximo cambio».
+ */
+export function resolveOperatorDisplayStatus(
+  row: OperatorPaymentReadiness,
+): OperatorPaymentReadinessStatus {
+  return row.status === "ready" && row.nextChange
+    ? "template_scheduled"
+    : row.status;
 }
 
 /** Subtítulo de ficha: rol · ritmo · SPEI (sin inventar clave/últimos dígitos si el API no los manda). */
@@ -65,6 +78,18 @@ export function formatOperatorTariffLabel(
     subtitle: from ? copy.tariffFrom(from) : null,
     muted: false,
   };
+}
+
+/**
+ * «Tarifa en uso» de tabla y ficha. Sin vigente y con cambio programado, el API manda la
+ * futura en `template`: aquí va «—», no «Sin tarifa», que es otro bucket.
+ */
+export function formatOperatorCurrentTariffLabel(
+  row: OperatorPaymentReadiness,
+): { title: string; subtitle: string | null; muted: boolean } {
+  return row.status === "template_scheduled"
+    ? { title: "—", subtitle: null, muted: true }
+    : formatOperatorTariffLabel(row);
 }
 
 export function formatOperatorSalaryLabel(

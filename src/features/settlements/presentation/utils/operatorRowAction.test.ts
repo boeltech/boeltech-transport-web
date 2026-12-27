@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
-import { resolveOperatorRowAction } from "./operatorRowAction";
+import { canEditOperatorBankData, resolveOperatorRowAction } from "./operatorRowAction";
 
 const base: OperatorPaymentReadiness = {
   employeeId: "e1",
@@ -115,5 +115,52 @@ describe("resolveOperatorRowAction", () => {
       label: "Cambiar tarifa",
       variant: "ghost",
     });
+  });
+
+  const nextChange = {
+    assignmentId: "asg-1",
+    templateName: "Foráneo estándar",
+    templateVersion: 2,
+    effectiveFrom: "2026-12-16",
+  };
+
+  it.each([
+    ["template_not_payable", "Cambiar tarifa"],
+    ["dual_template", "Cambiar tarifa"],
+    ["version_superseded", "Pasar a v4"],
+    ["no_template", "Asignar tarifa"],
+    ["template_scheduled", "Ver cambio"],
+  ] as const)("P1 · %s: sin cambio «%s», con cambio «Ver cambio» (CA13)", (status, label) => {
+    const row = {
+      ...base,
+      status,
+      template: status === "no_template" ? null : base.template,
+    };
+    expect(resolveOperatorRowAction(row)).toMatchObject({ label, variant: "outline" });
+    expect(resolveOperatorRowAction({ ...row, nextChange })).toEqual({
+      kind: "view_scheduled",
+      label: "Ver cambio",
+      variant: "outline",
+    });
+  });
+
+  it.each([null, nextChange])("P2 · Sin CLABE según el rol, con o sin cambio (CA14, CA15)", (change) => {
+    const row = { ...base, status: "no_clabe" as const, hasClabe: false, nextChange: change };
+    expect(resolveOperatorRowAction(row, { canEditBankData: true })).toEqual({
+      kind: "complete_clabe",
+      label: "Completar CLABE",
+      variant: "outline",
+    });
+    expect(resolveOperatorRowAction(row, { canEditBankData: false })).toEqual({
+      kind: "view_ficha",
+      label: "Ver ficha",
+      variant: "ghost",
+    });
+  });
+
+  it("solo Administrador y Contador capturan CLABE", () => {
+    expect(
+      ["admin", "accountant", "manager", "dispatcher", undefined].map(canEditOperatorBankData),
+    ).toEqual([true, true, false, false, false]);
   });
 });

@@ -18,6 +18,8 @@ import type {
 const SETTLEMENTS_PREVIEW_KEY = ["settlements", "preview"] as const;
 const SETTLEMENTS_WORKBENCH_KEY = ["settlements", "workbench"] as const;
 const SETTLEMENTS_OPERATORS_KEY = ["settlements", "operators"] as const;
+/** Lista de cortes y detalle de cada ritmo: de ahí sale «Próximo pago» (QA-64). */
+const SETTLEMENTS_PAY_RUNS_KEY = ["settlements", "pay-runs"] as const;
 
 export function useTemplateAssignments(params?: {
   templateId?: string;
@@ -145,12 +147,19 @@ export function useBatchCreateTemplateAssignments() {
 }
 
 /** TEC-A C3 — Sheet F2 «Reemplazar el programado» (antes del lote). */
-export function useCancelScheduledAssignment() {
+export function useCancelScheduledAssignment(
+  /** `beforeReplace`: enseguida se crea la que la sustituye; el corte se recarga hasta entonces. */
+  options: { beforeReplace?: boolean } = {},
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason?: string | null }) =>
       compensationApi.cancelScheduledAssignment(id, { reason }),
-    onSuccess: () => invalidateAfterAssignmentChange(queryClient),
+    onSuccess: () =>
+      invalidateAfterAssignmentChange(queryClient, {
+        // Recargarlo a medio guardado daría un aviso falso de «el corte cambió» en «Armar corte».
+        payRunsRefetchType: options.beforeReplace ? "none" : "active",
+      }),
   });
 }
 
@@ -172,13 +181,20 @@ export function useRescheduleAssignment() {
 }
 
 /** Lista, detalle y vista previa cuelgan de `assignments()`; los conteos, de `templates()`. */
-function invalidateAfterAssignmentChange(queryClient: ReturnType<typeof useQueryClient>) {
+function invalidateAfterAssignmentChange(
+  queryClient: ReturnType<typeof useQueryClient>,
+  { payRunsRefetchType = "active" }: { payRunsRefetchType?: "active" | "none" } = {},
+) {
   queryClient.invalidateQueries({ queryKey: compensationQueryKeys.assignments() });
   queryClient.invalidateQueries({ queryKey: compensationQueryKeys.templates() });
   // F2+F3: delete/update/batch de asignación afecta preview, workbench y Operadores
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_PREVIEW_KEY });
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_WORKBENCH_KEY });
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_OPERATORS_KEY });
+  queryClient.invalidateQueries({
+    queryKey: SETTLEMENTS_PAY_RUNS_KEY,
+    refetchType: payRunsRefetchType,
+  });
 }
 
 export function useFixedAllowanceOverrides(params?: {

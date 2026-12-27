@@ -7,7 +7,6 @@ import { useCorridorTariffs } from "./useCorridors";
  */
 export function useTariffListTabCounts() {
   const { data: tariffsCatalog } = useCompensationTemplates({
-    groupBy: "family",
     page: 1,
     pageSize: 1,
   });

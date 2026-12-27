@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
 import {
   formatOperatorAdvancesLabel,
+  formatOperatorCurrentTariffLabel,
   formatOperatorSalaryLabel,
   formatOperatorTariffLabel,
   operatorPanelSubtitle,
+  resolveOperatorDisplayStatus,
 } from "./operatorPaymentDisplay";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
@@ -106,5 +108,33 @@ describe("operatorPaymentDisplay", () => {
     );
     expect(label.subtitle).toMatch(/^desde /);
     expect(label.muted).toBe(false);
+  });
+
+  it("tarifa en uso: «—» si solo hay tarifa futura; con vigente no cambia", () => {
+    expect(
+      formatOperatorCurrentTariffLabel(base({ status: "template_scheduled" })),
+    ).toEqual({ title: "—", subtitle: null, muted: true });
+    for (const row of [base(), base({ template: null, status: "no_template" })]) {
+      expect(formatOperatorCurrentTariffLabel(row)).toEqual(
+        formatOperatorTariffLabel(row),
+      );
+    }
+  });
+
+  it.each([
+    ["ready", "template_scheduled"],
+    ["no_clabe", "no_clabe"],
+    ["version_superseded", "version_superseded"],
+    ["no_template", "no_template"],
+    ["template_scheduled", "template_scheduled"],
+  ] as const)("insignia con cambio programado: %s → %s (CA10, CA13)", (status, shown) => {
+    const nextChange = {
+      assignmentId: "a",
+      templateName: "Local estándar",
+      templateVersion: 3,
+      effectiveFrom: "2027-01-04",
+    };
+    expect(resolveOperatorDisplayStatus(base({ status, nextChange }))).toBe(shown);
+    expect(resolveOperatorDisplayStatus(base({ status }))).toBe(status);
   });
 });

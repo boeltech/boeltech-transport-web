@@ -152,6 +152,8 @@ export const compensationCopy = {
         "No calcula pagos, ni siquiera de los operadores que sigan asignados a ella.",
     },
     versionLabel: (version: number) => `v${version}`,
+    operatorsCount: (count: number) =>
+      `${count} ${count === 1 ? "operador" : "operadores"}`,
     operatorsScheduled: (count: number) =>
       `+${count} ${count === 1 ? "programada" : "programadas"}`,
     operatorsTooltip: (current: number, scheduled: number) => {

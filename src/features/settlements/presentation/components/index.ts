@@ -33,6 +33,5 @@ export * from "./SettlementsSetupChecklist";
 export * from "./SettlementKindBadge";
 export * from "./SettlementMotiveBadge";
 export * from "./LateReimbursementsAlert";
-export * from "./OperatorPaymentsAttentionChips";
 export * from "./OperatorPaymentsTable";
 export * from "./OperatorPaymentReadinessPanel";

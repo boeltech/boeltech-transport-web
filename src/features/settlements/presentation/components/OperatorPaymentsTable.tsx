@@ -2,24 +2,31 @@
  * OperatorPaymentsTable — listado Operate (`EntityListTable`).
  *
  * Nombre · Tarifa en uso · Próximo cambio · [Próximo pago] · Estado · Acción.
- * Full-bleed (ficha = Sheet). Tablet 1024: sin «Próximo pago» (`hideNextPay`).
+ * Full-bleed (ficha = Sheet). Debajo de 1280 px: sin «Próximo pago» (`hideNextPay`).
  */
 
 import type { HTMLAttributes, MouseEvent } from "react";
 import { cn } from "@shared/lib/utils/cn";
 import { Button } from "@shared/ui/button";
 import { Checkbox } from "@shared/ui/checkbox";
+import { Skeleton } from "@shared/ui/skeleton";
 import {
   EntityListTable,
   type EntityListColumnDef,
   type EntityListStackedValue,
 } from "@shared/ui/table";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
-import type { OperatorPaySchedule } from "../utils/operatorPaySchedule";
-import { formatDayShort, formatPayDay } from "../utils/payRunFormat";
+import {
+  formatOperatorNextPay,
+  type OperatorPaySchedule,
+} from "../utils/operatorPaySchedule";
+import { formatDayShort } from "../utils/payRunFormat";
 import { OperatorPaymentStatusBadge } from "../config/operatorPaymentStatusConfig";
 import { settlementsCopy } from "../copy/settlementsCopy";
-import { formatOperatorTariffLabel } from "../utils/operatorPaymentDisplay";
+import {
+  formatOperatorCurrentTariffLabel,
+  resolveOperatorDisplayStatus,
+} from "../utils/operatorPaymentDisplay";
 import { resolveOperatorRowAction } from "../utils/operatorRowAction";
 
 const copy = settlementsCopy.operatorsList;
@@ -36,9 +43,13 @@ interface OperatorPaymentsTableProps {
   onSelect: (row: OperatorPaymentReadiness) => void;
   /** Con datos de corrida cargados: «Próximo pago» (desktop). */
   paySchedule?: ReadonlyMap<string, OperatorPaySchedule> | null;
-  /** Tablet / sin corrida: ocultar columna «Próximo pago». */
+  /** La corrida aún carga: la columna se dibuja, sin afirmar nada. */
+  nextPayLoading?: boolean;
+  /** Pantalla angosta / sin corrida: ocultar columna «Próximo pago». */
   hideNextPay?: boolean;
   canAssign?: boolean;
+  /** El rol captura CLABE (Administrador o Contador). */
+  canEditBankData?: boolean;
   onRowAction?: OperatorRowActionHandler;
   /** employeeId → tuvo asignación previa (Reasignar). */
   priorAssignmentIds?: ReadonlySet<string>;
@@ -50,35 +61,67 @@ interface OperatorPaymentsTableProps {
   onToggleSelectAll?: (selected: boolean) => void;
 }
 
+/**
+ * Debajo de 1280 px la tarifa parte en dos renglones y el subtítulo se trunca, para que
+ * el botón de la fila quepa a 1024 con la barra lateral abierta.
+ */
+const NARROW_TRUNCATE_CLASS = "block max-w-[6.5rem] truncate xl:max-w-none";
+
+/**
+ * Solo en carga: anchos medidos con datos a 1440 px, para que las columnas no salten al
+ * llegar las filas.
+ */
+const LOADING_WIDTH_CLASS: Record<string, string> = {
+  operator: "xl:w-[13%]",
+  tariff: "xl:w-[27%]",
+  nextChange: "xl:w-[17%]",
+  nextPay: "xl:w-[10%]",
+  status: "xl:w-[16%]",
+  actions: "xl:w-[13%]",
+};
+
+function TariffName({ name, muted }: { name: string; muted?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "block whitespace-normal xl:whitespace-nowrap",
+        muted && "text-muted-foreground",
+      )}
+    >
+      {/* Espacio duro: la versión no se queda sola en el segundo renglón. */}
+      {name.replace(/ (v\d+)$/, "\u00a0$1")}
+    </span>
+  );
+}
+
 function formatNextChange(row: OperatorPaymentReadiness): EntityListStackedValue | string {
   const next = row.nextChange;
   if (!next) {
     return { primary: <span className="text-muted-foreground">—</span> };
   }
   return {
-    primary: copy.tariffVersion(next.templateName, next.templateVersion),
+    primary: (
+      <TariffName name={copy.tariffVersion(next.templateName, next.templateVersion)} />
+    ),
     secondary: copy.tariffFrom(formatDayShort(next.effectiveFrom)),
   };
 }
 
-function displayStatus(row: OperatorPaymentReadiness) {
-  if (row.nextChange != null && row.status !== "template_scheduled") {
-    return "template_scheduled" as const;
-  }
-  return row.status;
-}
-
 function buildColumns(opts: {
   paySchedule: ReadonlyMap<string, OperatorPaySchedule> | null;
+  nextPayLoading: boolean;
   hideNextPay: boolean;
   canAssign: boolean;
+  canEditBankData: boolean;
+  isLoading: boolean;
   onRowAction?: OperatorRowActionHandler;
   priorAssignmentIds?: ReadonlySet<string>;
   successorVersions?: ReadonlyMap<string, number>;
   selectedIds?: ReadonlySet<string>;
   onToggleSelect?: (employeeId: string, selected: boolean) => void;
   onToggleSelectAll?: (selected: boolean) => void;
-  allSelected: boolean;
+  /** Casilla del encabezado: todas, algunas o ninguna. */
+  headerChecked: boolean | "indeterminate";
 }): EntityListColumnDef<OperatorPaymentReadiness>[] {
   const columns: EntityListColumnDef<OperatorPaymentReadiness>[] = [];
 
@@ -87,14 +130,16 @@ function buildColumns(opts: {
       id: "select",
       header: (
         <Checkbox
-          checked={opts.allSelected}
+          checked={opts.headerChecked}
+          disabled={opts.isLoading}
           onCheckedChange={(checked) => opts.onToggleSelectAll?.(checked === true)}
           aria-label={copy.columns.select}
           data-testid="operators-select-all"
         />
       ) as unknown as string,
       kind: "text",
-      className: "w-10",
+      // El skeleton de texto mide 128 px: sin esto la columna salta al llegar los datos.
+      className: opts.isLoading ? "w-10 [&>*]:w-4" : "w-10",
       headerClassName: "w-10",
       accessor: (row) => (
         <span data-no-row-nav="" onClick={(event) => event.stopPropagation()}>
@@ -131,14 +176,14 @@ function buildColumns(opts: {
       header: copy.columns.tariff,
       kind: "stacked",
       accessor: (row): EntityListStackedValue => {
-        const tariff = formatOperatorTariffLabel(row);
+        const tariff = formatOperatorCurrentTariffLabel(row);
         return {
-          primary: (
-            <span className={cn(tariff.muted && "text-muted-foreground")}>
-              {tariff.title}
+          primary: <TariffName name={tariff.title} muted={tariff.muted} />,
+          secondary: tariff.subtitle ? (
+            <span className={NARROW_TRUNCATE_CLASS} title={tariff.subtitle}>
+              {tariff.subtitle}
             </span>
-          ),
-          secondary: tariff.subtitle,
+          ) : null,
         };
       },
     },
@@ -151,20 +196,22 @@ function buildColumns(opts: {
     },
   );
 
-  if (opts.paySchedule && !opts.hideNextPay) {
+  if ((opts.paySchedule || opts.nextPayLoading) && !opts.hideNextPay) {
     columns.push({
       id: "nextPay",
       header: copy.columns.nextPay,
       kind: "text",
       headerClassName: "whitespace-nowrap",
       accessor: (row) => {
-        const next = opts.paySchedule!.get(row.employeeId)?.nextPay;
-        return next ? (
-          <span data-testid={`operators-next-pay-${row.employeeId}`}>
-            {formatPayDay(next)}
+        if (opts.nextPayLoading) return <Skeleton className="h-4 w-20" />;
+        const next = formatOperatorNextPay(opts.paySchedule?.get(row.employeeId));
+        return (
+          <span
+            className={cn(next.muted && "text-muted-foreground")}
+            data-testid={`operators-next-pay-${row.employeeId}`}
+          >
+            {next.text}
           </span>
-        ) : (
-          <span className="text-muted-foreground">{copy.notInPayRun}</span>
         );
       },
     });
@@ -177,7 +224,7 @@ function buildColumns(opts: {
     headerClassName: "whitespace-nowrap",
     className: "whitespace-nowrap",
     accessor: (row) => (
-      <OperatorPaymentStatusBadge status={displayStatus(row)} size="sm" />
+      <OperatorPaymentStatusBadge status={resolveOperatorDisplayStatus(row)} size="sm" />
     ),
   });
 
@@ -197,6 +244,7 @@ function buildColumns(opts: {
             row.successorTemplateVersion ??
             (row.template ? opts.successorVersions?.get(row.template.id) : null) ??
             null,
+          canEditBankData: opts.canEditBankData,
         });
         return (
           <Button
@@ -217,7 +265,11 @@ function buildColumns(opts: {
     });
   }
 
-  return columns;
+  if (!opts.isLoading) return columns;
+  return columns.map((column) => ({
+    ...column,
+    headerClassName: cn(column.headerClassName, LOADING_WIDTH_CLASS[column.id]),
+  }));
 }
 
 export function OperatorPaymentsTable({
@@ -226,8 +278,10 @@ export function OperatorPaymentsTable({
   selectedEmployeeId,
   onSelect,
   paySchedule = null,
+  nextPayLoading = false,
   hideNextPay = false,
   canAssign = false,
+  canEditBankData = false,
   onRowAction,
   priorAssignmentIds,
   successorVersions,
@@ -235,22 +289,28 @@ export function OperatorPaymentsTable({
   onToggleSelect,
   onToggleSelectAll,
 }: OperatorPaymentsTableProps) {
-  const allSelected =
-    operators.length > 0 &&
-    Boolean(selectedIds) &&
-    operators.every((row) => selectedIds!.has(row.employeeId));
+  const selectedCount = operators.filter((row) =>
+    selectedIds?.has(row.employeeId),
+  ).length;
+  const headerChecked =
+    selectedCount === 0
+      ? false
+      : selectedCount === operators.length || "indeterminate";
 
   const columns = buildColumns({
     paySchedule,
+    nextPayLoading,
     hideNextPay,
     canAssign,
+    canEditBankData,
+    isLoading,
     onRowAction,
     priorAssignmentIds,
     successorVersions,
     selectedIds,
     onToggleSelect,
     onToggleSelectAll,
-    allSelected,
+    headerChecked,
   });
 
   return (
@@ -264,7 +324,9 @@ export function OperatorPaymentsTable({
         isLoading={isLoading}
         onRowActivate={onSelect}
         getRowClassName={(row) =>
-          row.employeeId === selectedEmployeeId ? "bg-primary-50" : undefined
+          row.employeeId === selectedEmployeeId || selectedIds?.has(row.employeeId)
+            ? "bg-primary-50"
+            : undefined
         }
         getRowProps={(row) =>
           ({

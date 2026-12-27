@@ -53,7 +53,6 @@ export const settlementsCopy = {
       "Qué tarifa tiene cada operador y ayudante, desde cuándo y qué cambio viene.",
     entityLabelPlural: "operadores",
     searchPlaceholder: "Buscar operador",
-    assignBatch: "Cambiar tarifa a varios",
     assignSingle: "Asignar tarifa",
     reassign: "Reasignar",
     changeTariff: "Cambiar tarifa",
@@ -62,22 +61,27 @@ export const settlementsCopy = {
     openCurrentTariff: "Abrir tarifa en uso",
     viewInEmployees: "Ver en Empleados",
     showInactive: "Mostrar inactivos",
+    completeClabe: "Completar CLABE",
+    viewFicha: "Ver ficha",
+    filterTariffLabel: "Filtrar por tarifa",
     filterTariffAll: "Tarifa: todas",
+    filterRoleLabel: "Filtrar por puesto",
     filterRoleAll: "Puesto: todos",
+    clearSelection: "Quitar selección",
     selectedCount: (n: number) =>
       n === 1 ? "1 seleccionado" : `${n} seleccionados`,
-    chips: {
-      ariaLabel: "Filtro de operadores",
-      all: "Todos",
-      noTemplate: "Sin tarifa",
-      noTemplateHint: "no entran a ningún pago",
-      scheduled: "Cambios programados",
-      scheduledHint: "el próximo",
-      scheduledHintWithDate: (date: string) => `el próximo, ${date}`,
-      needsAttention: "Requieren atención",
-      needsAttentionHint: "versión nueva, CLABE",
-      ready: "Listos",
+    /** Riel del workbench: `hint` con casos; `bucketNone` cuando el conteo es 0. */
+    bucketsAriaLabel: "Operadores por pendiente",
+    buckets: {
+      needs_attention: {
+        label: "Requieren atención",
+        hint: "tarifa o CLABE por revisar",
+      },
+      all: { label: "Todos", hint: "operadores y ayudantes" },
+      no_template: { label: "Sin tarifa", hint: "falta asignarla" },
+      scheduled: { label: "Cambios programados", hint: "con fecha futura" },
     },
+    bucketNone: "ninguno pendiente",
     columns: {
       operator: "Nombre",
       tariff: "Tarifa en uso",
@@ -101,15 +105,38 @@ export const settlementsCopy = {
     salaryMissing: "Sin sueldo",
     advancesNone: "—",
     readyGroup: (count: number) => `Listos · ${count}`,
-    loadErrorTitle: "No se pudo cargar operadores",
+    loadErrorTitle: "No se pudieron cargar los operadores",
     loadError: "Intenta de nuevo. Si persiste, vuelve más tarde.",
     retry: "Reintentar",
-    emptyTitle: "Sin operadores en este filtro",
-    emptyDescription:
-      "Cambia el indicador o limpia la búsqueda para ver otros operadores.",
     emptyAllTitle: "Sin operadores",
-    emptyAllDescription:
-      "Cuando haya conductores activos aparecerán aquí con su readiness de pago.",
+    emptyAllDescription: "Cuando haya operadores activos, aparecerán aquí.",
+    emptyBuckets: {
+      needs_attention: {
+        title: "Ningún operador requiere atención",
+        description: "Todos tienen su tarifa y su CLABE al día.",
+      },
+      no_template: {
+        title: "Ningún operador sin tarifa",
+        description: "Todos tienen tarifa asignada o programada.",
+      },
+      scheduled: {
+        title: "Sin cambios programados",
+        description: "Ningún operador tiene un cambio con fecha futura.",
+      },
+    },
+    /** Buscar y filtrar solo revisa la página cargada: el texto no promete más. */
+    emptyFiltered: {
+      title: "Sin coincidencias",
+      description:
+        "Ningún operador de esta lista coincide con la búsqueda o los filtros.",
+    },
+    emptyFilteredPage: {
+      title: "Sin coincidencias en esta página",
+      description:
+        "La búsqueda y los filtros solo revisan esta página. Prueba en otra o límpialos.",
+    },
+    viewAll: "Ver todos",
+    clearFilters: "Limpiar filtros",
     panel: {
       emptyTitle: "Cómo se le paga",
       emptyDescription: "Selecciona un operador para ver tarifa, sueldo y cuenta.",
@@ -118,7 +145,7 @@ export const settlementsCopy = {
       tabResumen: "Resumen",
       tabTarifas: "Tarifas",
       tabPagos: "Pagos",
-      blockedNoTariff: "No entra a ningún corte hasta que tenga tarifa.",
+      blockedNoTariff: "Sin tarifa no se le puede crear el pago del periodo.",
       blockedNotPayable:
         "Tiene tarifa asignada, pero no es pagable; no entra a un corte.",
       blockedScheduled:
@@ -140,6 +167,8 @@ export const settlementsCopy = {
       stepAccountOk: "Cuenta registrada · SPEI",
       stepAccountMissing: "Sin CLABE.",
       stepAccountEdit: "capturar en Empleados",
+      stepAccountMissingReadOnly:
+        "Sin CLABE. La captura Administrador o Contador.",
       assignInfoTitle: "Al asignar la tarifa",
       assignInfoDescription:
         "Elige desde qué fecha aplica. Si cubre el periodo abierto, el operador entra al próximo corte.",

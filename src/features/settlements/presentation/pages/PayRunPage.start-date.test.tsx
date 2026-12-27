@@ -45,6 +45,34 @@ vi.mock("@features/approvals/application", async (importOriginal) => ({
 
 vi.mock("../../infrastructure/settlementsApi", () => ({ settlementsApi: api }));
 
+const compensation = vi.hoisted(() => ({
+  cancelScheduledAssignment: vi.fn(),
+  batchCreateAssignments: vi.fn(),
+}));
+vi.mock("@features/compensation/infrastructure/compensationApi", () => ({
+  compensationApi: compensation,
+}));
+/** Solo el guardado de «Reemplazar el programado», con las mutaciones reales. */
+vi.mock("@features/compensation/presentation/components/tariff-change/ChangeTariffSheet", async () => {
+  const hooks = await import("@features/compensation/application/hooks/useAssignments");
+  return {
+    ChangeTariffSheet: function TariffSheetStub({ onDone }: { onDone?: () => void }) {
+      const cancel = hooks.useCancelScheduledAssignment({ beforeReplace: true });
+      const create = hooks.useBatchCreateTemplateAssignments();
+      const save = async () => {
+        await cancel.mutateAsync({ id: "prog-1" });
+        await create.mutateAsync({
+          templateId: "tpl-1",
+          employeeIds: ["raul"],
+          effectiveFrom: "2026-11-16",
+        });
+        onDone?.();
+      };
+      return <button onClick={() => void save()}>Guardar tarifa</button>;
+    },
+  };
+});
+
 const SCHEDULE: SettlementPaySchedule = {
   payWeekdayWeekly: 5,
   payOffsetDaysBiweekly: 2,
@@ -696,6 +724,51 @@ describe("PayRunPage · QA-41: el corte cambió desde que se abrió", () => {
     expect(button("Guardar como borradores")).toBeDisabled();
     release();
     expect(await screen.findByRole("button", { name: "Enviar 12 pagos a autorización" })).toBeEnabled();
+  });
+
+  it("QA-64 · reemplazar la tarifa programada desde el corte lo recarga sin aviso falso", async () => {
+    let scheduled = true;
+    let assigned = false;
+    const beto = operator([lines(false)[11]!], { employeeId: "beto", employeeFullName: "Beto Uc" });
+    const km = { code: "missing_ack_zero_km", message: "sin km" } as const;
+    const ana = operator(
+      [{ ...lines(false)[11]!, effect: "blocking", primaryReason: km.code, warnings: [km], tripIds: ["t-1"] }],
+      { employeeId: "ana", employeeFullName: "Ana Poot", group: "attention", primaryReason: km.code },
+    );
+    api.getPayRun.mockImplementation(async () => {
+      // Al cancelar la programada, la anterior vuelve a cubrir otra quincena.
+      const rows = lines(false).slice(assigned ? 10 : 11);
+      const raul = assigned
+        ? operator(rows)
+        : operator(
+            scheduled
+              ? [{ ...rows[0]!, effect: "excluded", primaryReason: "no_payable_template" }]
+              : rows,
+            { group: "attention", primaryReason: "no_payable_template" },
+          );
+      await new Promise((resolve) => setTimeout(resolve));
+      return run([raul, beto, ana]);
+    });
+    compensation.cancelScheduledAssignment.mockImplementation(async () => {
+      scheduled = false;
+    });
+    compensation.batchCreateAssignments.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      assigned = true;
+      return { createdCount: 1, skippedCount: 0, conflicts: [] };
+    });
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", { name: "Confirmar km" }));
+    await user.click(button("Asignar tarifa"));
+    await user.click(await screen.findByRole("button", { name: "Guardar tarifa" }));
+
+    // Raúl 2, Beto 1 y Ana 1: la confirmación de km de Ana se conserva.
+    expect(
+      await screen.findByRole("button", { name: "Enviar 4 pagos a autorización" }),
+    ).toBeEnabled();
+    expect(screen.queryByTestId("pay-run-changed-notice")).not.toBeInTheDocument();
+    // Apertura, la de la mutación y la que ya pedía la página, que descarta la anterior.
+    expect(api.getPayRun).toHaveBeenCalledTimes(3);
   });
 
   it("QA-56 · tras un cambio propio, el siguiente cambio ajeno sí avisa", async () => {

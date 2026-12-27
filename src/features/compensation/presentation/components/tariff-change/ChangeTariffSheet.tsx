@@ -513,7 +513,7 @@ export function ChangeTariffSheet({
   const previewsLoading =
     probe.isFetching || probe.isPlaceholderData || groupPreviews.some((q) => q.isFetching);
   const create = useBatchCreateTemplateAssignments();
-  const cancelScheduled = useCancelScheduledAssignment();
+  const cancelScheduled = useCancelScheduledAssignment({ beforeReplace: true });
   const emptyTariffsCopy =
     isAssign && allActiveTemplates.length === 0 ? copy.noTariffsAssign : copy.noTariffs;
   const selectedTemplate = selectableTemplates.find((t) => t.id === templateId);

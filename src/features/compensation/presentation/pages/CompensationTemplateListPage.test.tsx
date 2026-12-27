@@ -13,6 +13,7 @@ const copy = compensationCopy.templates;
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.setPointerCapture ??= () => undefined;
 Element.prototype.releasePointerCapture ??= () => undefined;
+Element.prototype.scrollIntoView ??= () => undefined;
 
 const mockNavigate = vi.fn();
 const mockBatchMutate = vi.fn();
@@ -47,15 +48,6 @@ vi.mock("../../application/hooks", async (importOriginal) => {
     useCompensationTemplates: (...args: unknown[]) => mockUseCompensationTemplates(...args),
     useCompensationTemplate: (...args: unknown[]) => mockUseCompensationTemplate(...args),
     useTariffListTabCounts: () => ({ tariffsCount: 1, routesCount: 1 }),
-    useTariffListSegmentCounts: () => ({
-      current: 5,
-      draft: 1,
-      without_operators: 2,
-      deactivated: 3,
-      all: 12,
-    }),
-    segmentCountLabel: (label: string, count: number | undefined) =>
-      count === undefined ? label : `${label} ${count}`,
     useCreateCompensationTemplate: () => ({
       mutateAsync: vi.fn(),
       isPending: false,
@@ -142,6 +134,15 @@ function renderPage(initialPath = "/finance/operator-payments/tariffs") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+function statusSelect() {
+  return screen.getByRole("combobox", { name: copy.filters.statusGroupAria });
+}
+
+async function pickStatus(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(statusSelect());
+  await user.click(await screen.findByRole("option", { name }));
 }
 
 /** Última consulta del listado (la de `page_size=1` es el conteo de D23). */
@@ -273,11 +274,28 @@ describe("CompensationTemplateListPage", () => {
     expect(screen.getByText("Estado: Reemplazadas o desactivadas")).toBeInTheDocument();
     expect(currentParams()).toEqual({ status: "inactive" });
 
-    await user.click(screen.getByRole("button", { name: /^En uso/ }));
+    await pickStatus(user, "En uso");
     expect(currentParams()).toEqual({ page: "1" });
   });
 
-  describe("F5: filtro segmentado Tar-Lista", () => {
+  it.each([
+    ["active", copy.filters.active],
+    ["superseded", copy.filters.superseded],
+    ["inactive", copy.filters.inactive],
+  ])("?status=%s de un enlace viejo es una opción solo mientras está activo", async (status, label) => {
+    const user = userEvent.setup();
+    renderPage(`/finance/operator-payments/tariffs?status=${status}`);
+
+    expect(statusSelect()).toHaveTextContent(label);
+    await user.click(statusSelect());
+    expect(screen.getAllByRole("option")).toHaveLength(6);
+    await user.click(screen.getByRole("option", { name: "Todas" }));
+
+    await user.click(statusSelect());
+    expect(screen.queryByRole("option", { name: label })).not.toBeInTheDocument();
+  });
+
+  describe("F5: filtro de estado Tar-Lista", () => {
     it("CA19: sin ?status → «En uso», sin chip, plano y sin is_active", () => {
       renderPage();
 
@@ -287,11 +305,7 @@ describe("CompensationTemplateListPage", () => {
         page: 1,
         pageSize: 20,
       });
-      expect(screen.getByTestId("tariff-list-status-segments")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /^En uso/ })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      expect(statusSelect()).toHaveTextContent("En uso");
       expect(screen.queryByText(/^Estado: /)).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Limpiar filtros" })).not.toBeInTheDocument();
       expect(screen.getByTestId("tariff-list-en-uso-hint")).toHaveTextContent(
@@ -299,37 +313,37 @@ describe("CompensationTemplateListPage", () => {
       );
     });
 
-    it("segmentos Tar-Lista en orden artboard con conteos", () => {
+    it("opciones en orden artboard, sin conteos", async () => {
+      const user = userEvent.setup();
       renderPage();
-      const labels = within(screen.getByTestId("tariff-list-status-segments"))
-        .getAllByRole("button")
-        .map((button) => button.textContent);
-      expect(labels).toEqual([
-        "En uso 5",
-        "Borradores 1",
-        "Sin operadores 2",
-        "Desactivadas 3",
-        "Todas 12",
+      await user.click(statusSelect());
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+        "En uso",
+        "Borradores",
+        "Sin operadores",
+        "Desactivadas",
+        "Todas",
       ]);
     });
 
     it.each([
-      ["deactivated", /^Desactivadas/, { status: "inactive", inactiveReason: "manual" }],
-      ["draft", /^Borradores/, { status: "draft" }],
-      ["without_operators", /^Sin operadores/, { scope: "without_operators" }],
-    ])("CA20: ?status=%s → segmento con chip", (status, label, query) => {
+      ["deactivated", "Desactivadas", { status: "inactive", inactiveReason: "manual" }],
+      ["draft", "Borradores", { status: "draft" }],
+      ["without_operators", "Sin operadores", { scope: "without_operators" }],
+    ])("CA20: ?status=%s → opción elegida con chip", (status, label, query) => {
       renderPage(`/finance/operator-payments/tariffs?status=${status}`);
 
       expect(listQuery()).toEqual(expect.objectContaining(query));
       expect(listQuery()).not.toHaveProperty("groupBy");
-      expect(screen.getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "true");
+      expect(statusSelect()).toHaveTextContent(label);
+      expect(screen.getByText(`Estado: ${label}`)).toBeInTheDocument();
     });
 
     it("«Todas» queda en la URL con chip, sin status/scope/groupBy; «Limpiar filtros» vuelve a «En uso»", async () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(screen.getByRole("button", { name: /^Todas/ }));
+      await pickStatus(user, "Todas");
 
       expect(currentParams()).toEqual({ status: "all", page: "1" });
       expect(listQuery()).toEqual({
@@ -342,10 +356,7 @@ describe("CompensationTemplateListPage", () => {
       await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
 
       expect(currentParams()).toEqual({});
-      expect(screen.getByRole("button", { name: /^En uso/ })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      expect(statusSelect()).toHaveTextContent("En uso");
       expect(listQuery()).toEqual(expect.objectContaining({ scope: "current" }));
     });
 
@@ -530,7 +541,7 @@ describe("CompensationTemplateListPage", () => {
         "true",
       );
 
-      await user.click(screen.getByRole("button", { name: /^Borradores/ }));
+      await pickStatus(user, "Borradores");
 
       expect(screen.getByTestId("template-family-toggle")).toHaveAttribute(
         "aria-expanded",
@@ -540,10 +551,10 @@ describe("CompensationTemplateListPage", () => {
   });
 
   describe("F3 hub list (D4/D6/D7)", () => {
-    it("mantiene segmentos de estado en toolbar sin ListingFilterPanel vacío", () => {
+    it("mantiene el Select de estado en toolbar sin ListingFilterPanel vacío", () => {
       renderPage();
 
-      expect(screen.getByTestId("tariff-list-status-segments")).toBeInTheDocument();
+      expect(statusSelect()).toBeInTheDocument();
       expect(
         screen.queryByRole("button", { name: /^Filtros/ }),
       ).not.toBeInTheDocument();

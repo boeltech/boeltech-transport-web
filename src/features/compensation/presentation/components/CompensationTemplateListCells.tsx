@@ -17,14 +17,16 @@ const copy = compensationCopy.templates;
 const summaryCopy = copy.listSummary;
 const familyCopy = copy.family;
 
-/** PRD D15/D16: vigentes + «· +k programada(s)» tenue; sin el campo (API vieja) o en 0, solo el número. */
+/** PRD D15/D16: vigentes + «· +k programada(s)» tenue; sin el campo (API vieja) o en 0, solo los vigentes. */
 export function TemplateOperatorsCount({
   template,
-  className,
+  variant = "table",
 }: {
   template: CompensationTemplate;
-  className?: string;
+  /** `card`: con unidad y en tenue, porque la tarjeta no tiene encabezado de columna (PRD P4). */
+  variant?: "table" | "card";
 }) {
+  const isCard = variant === "card";
   const current = template.activeAssignmentsCount ?? 0;
   const scheduled = template.scheduledAssignmentsCount ?? 0;
 
@@ -34,10 +36,13 @@ export function TemplateOperatorsCount({
         <TooltipTrigger asChild>
           <span
             tabIndex={0}
-            className={cn("cursor-help whitespace-nowrap rounded-md tabular-nums", className)}
+            className={cn(
+              "cursor-help whitespace-nowrap rounded-md tabular-nums",
+              isCard && "block w-fit text-sm text-muted-foreground",
+            )}
             data-testid="template-operators-count-trigger"
           >
-            {current}
+            {isCard ? copy.operatorsCount(current) : current}
             {scheduled > 0 ? (
               <span className="font-normal text-muted-foreground">
                 {` · ${copy.operatorsScheduled(scheduled)}`}

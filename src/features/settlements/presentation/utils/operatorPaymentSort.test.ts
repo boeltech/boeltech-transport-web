@@ -55,4 +55,29 @@ describe("sortOperatorsByAttentionPriority (C5 + C)", () => {
     ]);
     expect(sorted.map((r) => r.fullName)).toEqual(["Ana", "Zoe"]);
   });
+
+  it("C1: el pendiente ordena tenga o no cambio; al día con cambio va antes de Listo (CA11)", () => {
+    const nextChange = {
+      assignmentId: "a",
+      templateName: "Local estándar",
+      templateVersion: 3,
+      effectiveFrom: "2027-01-04",
+    };
+    const sorted = sortOperatorsByAttentionPriority([
+      row({ employeeId: "1", fullName: "Arturo", status: "ready" }),
+      row({ employeeId: "2", fullName: "Laura", status: "ready", nextChange }),
+      row({ employeeId: "3", fullName: "Ana", status: "ready", nextChange }),
+      row({ employeeId: "4", fullName: "Rogelio", status: "version_superseded" }),
+      row({ employeeId: "5", fullName: "Mario", status: "no_clabe", nextChange }),
+      row({ employeeId: "6", fullName: "Héctor", status: "no_clabe" }),
+    ]);
+    expect(sorted.map((r) => r.fullName)).toEqual([
+      "Héctor",
+      "Mario",
+      "Rogelio",
+      "Ana",
+      "Laura",
+      "Arturo",
+    ]);
+  });
 });

@@ -27,7 +27,7 @@ export function TariffListTabs({
   routesCount,
 }: TariffListTabsProps) {
   return (
-    <div className="mb-1" data-testid="tariff-list-tabs">
+    <div data-testid="tariff-list-tabs">
       <RouteTabsNav
         aria-label="Secciones de tarifas"
         isItemActive={(_pathname, item) => item.id === active}

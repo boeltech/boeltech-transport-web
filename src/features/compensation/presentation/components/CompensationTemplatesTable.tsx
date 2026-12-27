@@ -177,15 +177,10 @@ function TemplateCatalogCard({
         data-testid="template-catalog-card"
       >
         <CardContent className="space-y-3 p-4">
-          <div className="flex items-start justify-between gap-2 pr-9">
-            <div className="min-w-0 space-y-1">
-              <TemplateNameButton template={template} />
-              <TemplateStatusCell template={template} />
-            </div>
-            <TemplateOperatorsCount
-              template={template}
-              className="shrink-0 pt-1.5 text-sm font-medium text-foreground"
-            />
+          <div className="min-w-0 space-y-1 pr-9">
+            <TemplateNameButton template={template} />
+            <TemplateOperatorsCount template={template} variant="card" />
+            <TemplateStatusCell template={template} />
           </div>
           <TemplateSummaryCell template={template} branchNameMap={branchNameMap} />
           <CompensationTemplateActions
@@ -351,7 +346,7 @@ export function CompensationTemplatesTable({
   if (layout === "cards") {
     if (isLoading) {
       return (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {Array.from({ length: 3 }).map((_, index) => (
             <Skeleton key={index} className="h-28 w-full rounded-xl" />
           ))}
@@ -360,7 +355,7 @@ export function CompensationTemplatesTable({
     }
 
     return (
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {templates.map((template) => (
           <TemplateCatalogCard
             key={rowKey(template)}

@@ -29,7 +29,7 @@ export const OPERATOR_PAYMENT_STATUS_CONFIG: Record<
   no_template: createStatusConfig("destructive", {
     label: OPERATOR_PAYMENT_STATUS_LABELS.no_template,
     icon: Ban,
-    description: "Sin tarifa asignada; no entra a ningún corte",
+    description: "Sin tarifa asignada; no se le puede crear el pago del periodo",
   }),
   template_not_payable: createStatusConfig("warning", {
     label: OPERATOR_PAYMENT_STATUS_LABELS.template_not_payable,

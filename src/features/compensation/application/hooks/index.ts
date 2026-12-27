@@ -5,4 +5,3 @@ export * from "./useAssignments";
 export * from "./useCorridorBranchNameMap";
 export * from "./useCompensationReadiness";
 export * from "./useTariffListTabCounts";
-export * from "./useTariffListSegmentCounts";

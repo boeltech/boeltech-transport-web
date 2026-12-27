@@ -266,18 +266,13 @@ export function TemplateFamilyVersionCards({
             onClick={() => openTariff(version.id)}
             data-testid="template-family-version-card"
           >
-            <div className="flex items-start justify-between gap-2 pr-9">
-              <div className="min-w-0 space-y-1">
-                <VersionNameButton
-                  version={version}
-                  rowName={row.name}
-                />
-                <TemplateStatusCell template={version} />
-              </div>
-              <TemplateOperatorsCount
-                template={version}
-                className="shrink-0 pt-1 text-sm font-medium text-foreground"
+            <div className="min-w-0 space-y-1 pr-9">
+              <VersionNameButton
+                version={version}
+                rowName={row.name}
               />
+              <TemplateOperatorsCount template={version} variant="card" />
+              <TemplateStatusCell template={version} />
             </div>
             <CompensationTemplateActions
               template={version}

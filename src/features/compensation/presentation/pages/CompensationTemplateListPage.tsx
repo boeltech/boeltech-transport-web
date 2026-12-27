@@ -3,6 +3,13 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertCircle, AlertTriangle, ListFilter, Plus } from "lucide-react";
 import { ListPageShell } from "@shared/ui/page-shells/ListPageShell";
 import { Button } from "@shared/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@shared/ui/select";
 import { DetailAlertCard } from "@shared/ui/data-display";
 import { useEmployee } from "@features/employees";
 import { BranchStatus, useBranches } from "@features/branches";
@@ -14,9 +21,7 @@ import {
   useCompensationTemplate,
   useCompensationTemplates,
   useCorridorBranchNameMap,
-  useTariffListSegmentCounts,
   useTariffListTabCounts,
-  segmentCountLabel,
 } from "../../application/hooks";
 import {
   compensationTemplateBuildPath,
@@ -41,7 +46,6 @@ import {
   templateListStatusFilterToUrl,
   type TemplateListStatusFilter,
 } from "../utils/templateListStatusFilter";
-import { cn } from "@shared/lib/utils/cn";
 import { TariffPresetSelector } from "../components/TariffPresetSelector";
 import { TariffListTabs } from "../components/TariffListTabs";
 import { COMPENSATION_CORRIDORS_HREF } from "../../application/compensationRoutes";
@@ -131,6 +135,10 @@ export function CompensationTemplateListPage() {
         : filters.activeChips,
     [filters.activeChips, statusFilter],
   );
+  /** Un valor de un enlace viejo (`active`, `superseded`, `inactive`) solo aparece mientras está activo. */
+  const statusOptions = [
+    ...new Set<TemplateListStatusFilter>([...TEMPLATE_LIST_STATUS_SEGMENTS, statusFilter]),
+  ];
   const hasFilters = Boolean(searchTerm) || statusFilter !== "current";
 
   const { data, isLoading, isFetching, isError, refetch } =
@@ -142,7 +150,6 @@ export function CompensationTemplateListPage() {
     });
 
   const { tariffsCount, routesCount } = useTariffListTabCounts();
-  const segmentCounts = useTariffListSegmentCounts(searchTerm || undefined);
 
   const templates = useMemo(() => data?.data ?? [], [data?.data]);
   const showLoadError = isError && !isLoading;
@@ -485,52 +492,27 @@ export function CompensationTemplateListPage() {
             placeholder: copy.searchPlaceholder,
           },
           filters: (
-            <div
-              className="flex flex-wrap gap-1 rounded-lg border border-border bg-muted/30 p-1"
-              role="group"
-              aria-label={copy.filters.statusGroupAria}
-              data-testid="tariff-list-status-segments"
+            <Select
+              value={statusFilter}
+              onValueChange={(value) =>
+                setStatusFilter(parseTemplateListStatusFilter(value))
+              }
             >
-              {TEMPLATE_LIST_STATUS_SEGMENTS.map((option) => {
-                const selected = statusFilter === option;
-                const label = segmentCountLabel(
-                  templateListStatusFilterLabel(option),
-                  segmentCounts[option],
-                );
-                return (
-                  <Button
-                    key={option}
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    aria-pressed={selected}
-                    className={cn(
-                      "h-8 px-2.5 text-xs font-medium",
-                      selected
-                        ? "bg-background text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                    onClick={() => setStatusFilter(option)}
-                  >
-                    {label}
-                  </Button>
-                );
-              })}
-              {statusFilter === "inactive" ||
-              statusFilter === "active" ||
-              statusFilter === "superseded" ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-pressed
-                  className="h-8 bg-background px-2.5 text-xs font-medium shadow-sm"
-                  onClick={() => setStatusFilter("current")}
-                >
-                  {templateListStatusFilterLabel(statusFilter)}
-                </Button>
-              ) : null}
-            </div>
+              <SelectTrigger
+                className="w-44"
+                aria-label={copy.filters.statusGroupAria}
+                data-testid="tariff-list-status-filter"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {statusOptions.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {templateListStatusFilterLabel(option)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           ),
           onRefresh: handleRefresh,
           isRefreshing: isFetching,

@@ -447,20 +447,28 @@ describe("CompensationTemplatesTable — tarjetas móvil (PRD D13)", () => {
 describe("CompensationTemplatesTable — columna Operadores (PRD D15/D16)", () => {
   const operatorsTrigger = () => screen.getByTestId("template-operators-count-trigger");
 
-  it.each(["table", "cards"] as const)(
-    "criterio 11 (%s): 2 vigentes y 1 programada → «2 · +1 programada»",
-    (layout) => {
-      renderTable(
-        [activeTemplate({ activeAssignmentsCount: 2, scheduledAssignmentsCount: 1 })],
-        layout,
-      );
+  it("criterio 11: en la tabla, 2 vigentes y 1 programada → «2 · +1 programada»", () => {
+    renderTable([activeTemplate({ activeAssignmentsCount: 2, scheduledAssignmentsCount: 1 })]);
 
-      expect(operatorsTrigger()).toHaveTextContent(/^2 · \+1 programada$/);
-      expect(within(operatorsTrigger()).getByText("· +1 programada")).toHaveClass(
-        "text-muted-foreground",
-      );
-    },
-  );
+    expect(operatorsTrigger()).toHaveTextContent(/^2 · \+1 programada$/);
+    expect(within(operatorsTrigger()).getByText("· +1 programada")).toHaveClass(
+      "text-muted-foreground",
+    );
+  });
+
+  it.each([
+    [0, 0, "0 operadores"],
+    [1, 0, "1 operador"],
+    [18, 0, "18 operadores"],
+    [18, 1, "18 operadores · +1 programada"],
+  ])("CA19/CA21: en la tarjeta, %i vigentes y %i programadas → «%s»", (current, scheduled, text) => {
+    renderTable(
+      [activeTemplate({ activeAssignmentsCount: current, scheduledAssignmentsCount: scheduled })],
+      "cards",
+    );
+
+    expect(operatorsTrigger().textContent).toBe(text);
+  });
 
   it("0 vigentes y 2 programadas → «0 · +2 programadas»", () => {
     renderTable([activeTemplate({ activeAssignmentsCount: 0, scheduledAssignmentsCount: 2 })]);
@@ -866,6 +874,12 @@ describe("CompensationTemplatesTable — familias (PRD D15–D20, D25)", () => {
     expect(card).not.toContainElement(miniCards[0]);
     expect(within(miniCards[0]).queryByTestId("template-summary")).not.toBeInTheDocument();
     expect(within(miniCards[0]).getByText(copy.status.draft)).toBeInTheDocument();
+    expect(within(miniCards[0]).getByTestId("template-operators-count-trigger").textContent).toBe(
+      "0 operadores",
+    );
+    expect(within(miniCards[1]).getByTestId("template-operators-count-trigger").textContent).toBe(
+      "3 operadores · +1 programada",
+    );
 
     await user.click(within(miniCards[1]).getByText(copy.status.superseded));
     expect(mockOpenTariff).toHaveBeenCalledTimes(1);

@@ -21,6 +21,8 @@ import type {
 const SETTLEMENTS_PREVIEW_KEY = ["settlements", "preview"] as const;
 const SETTLEMENTS_WORKBENCH_KEY = ["settlements", "workbench"] as const;
 const SETTLEMENTS_OPERATORS_KEY = ["settlements", "operators"] as const;
+/** Lista de cortes y detalle de cada ritmo: de ahí sale «Próximo pago» (QA-64). */
+const SETTLEMENTS_PAY_RUNS_KEY = ["settlements", "pay-runs"] as const;
 
 function invalidateTemplateFamily(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -38,13 +40,14 @@ function invalidateTemplateFamily(
   });
 }
 
-/** Activate/deactivate cambian payability → preview, workbench y Operadores. */
+/** Activate/deactivate cambian payability → preview, workbench, Operadores y cortes. */
 function invalidateSettlementsAfterTemplateLifecycleChange(
   queryClient: ReturnType<typeof useQueryClient>,
 ) {
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_PREVIEW_KEY });
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_WORKBENCH_KEY });
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_OPERATORS_KEY });
+  queryClient.invalidateQueries({ queryKey: SETTLEMENTS_PAY_RUNS_KEY });
 }
 
 export function useCompensationTemplates(

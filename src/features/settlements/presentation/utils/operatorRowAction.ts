@@ -1,3 +1,4 @@
+import { ROLES } from "@shared/constants/roles";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
@@ -8,7 +9,9 @@ export type OperatorRowActionKind =
   | "reassign"
   | "view_scheduled"
   | "upgrade"
-  | "change";
+  | "change"
+  | "complete_clabe"
+  | "view_ficha";
 
 export interface OperatorRowAction {
   readonly kind: OperatorRowActionKind;
@@ -18,14 +21,33 @@ export interface OperatorRowAction {
 }
 
 /**
+ * Quién captura la CLABE: misma regla que `canEditBankFields` de `EmployeeFormInner`
+ * (`@features/employees`). Si cambia allá, cambia aquí. El API es quien autoriza.
+ */
+export function canEditOperatorBankData(role: string | null | undefined): boolean {
+  return role === ROLES.ADMIN || role === ROLES.ACCOUNTANT;
+}
+
+/**
  * Una acción por fila (Asig-Estados).
+ * `no_clabe` va antes que el cambio programado: ningún cambio de tarifa la completa.
+ * `canEditBankData`: sin él se ofrece la ficha, no un formulario bloqueado.
  * `hadPriorAssignment`: sin tarifa pero con historial → Reasignar.
  * `successorVersion`: versión real de la sucesora (F3-P2-1); si falta, `version + 1`.
  */
 export function resolveOperatorRowAction(
   row: OperatorPaymentReadiness,
-  opts: { hadPriorAssignment?: boolean; successorVersion?: number | null } = {},
+  opts: {
+    hadPriorAssignment?: boolean;
+    successorVersion?: number | null;
+    canEditBankData?: boolean;
+  } = {},
 ): OperatorRowAction {
+  if (row.status === "no_clabe") {
+    return opts.canEditBankData
+      ? { kind: "complete_clabe", label: copy.completeClabe, variant: "outline" }
+      : { kind: "view_ficha", label: copy.viewFicha, variant: "ghost" };
+  }
   if (row.nextChange != null || row.status === "template_scheduled") {
     return { kind: "view_scheduled", label: copy.viewScheduled, variant: "outline" };
   }

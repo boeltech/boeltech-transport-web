@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
 import type { OperatorPaymentReadiness } from "../../domain/entities";
@@ -7,14 +8,6 @@ import { OperatorPaymentReadinessPanel } from "./OperatorPaymentReadinessPanel";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.operatorsList;
-
-vi.mock("../hooks/useOperatorChangeFromHint", () => ({
-  useOperatorChangeFromHint: () => ({
-    suggestedFrom: "2026-12-01",
-    isLoading: false,
-    hasActiveTariffs: true,
-  }),
-}));
 
 type SettlementsHookResult = {
   data: { data: unknown[]; pagination: { total: number } };
@@ -61,6 +54,7 @@ function renderPanel(
   operator: OperatorPaymentReadiness | null,
   onAssign = vi.fn(),
   onManageScheduled = vi.fn(),
+  extra: Partial<ComponentProps<typeof OperatorPaymentReadinessPanel>> = {},
 ) {
   return renderWithTheme(
     <OperatorPaymentReadinessPanel
@@ -68,6 +62,7 @@ function renderPanel(
       canAssign
       onAssignTariff={onAssign}
       onManageScheduled={onManageScheduled}
+      {...extra}
     />,
   );
 }
@@ -109,21 +104,60 @@ describe("OperatorPaymentReadinessPanel", () => {
     expect(onAssign).toHaveBeenCalledWith("emp-m");
   });
 
-  it("Sin CLABE: glifo warn y enlace a Empleados (HB-T5)", () => {
-    renderPanel({
-      ...noTariff,
-      status: "no_clabe",
-      template: {
-        id: "tpl-1",
-        name: "Local estándar",
-        version: 3,
-        effectiveFrom: "2026-08-15",
-        payability: "active",
-      },
-      hasClabe: false,
-      attentionReasons: ["no_clabe"],
-    });
+  const noClabe: OperatorPaymentReadiness = {
+    ...noTariff,
+    status: "no_clabe",
+    template: {
+      id: "tpl-1",
+      name: "Local estándar",
+      version: 3,
+      effectiveFrom: "2026-08-15",
+      payability: "active",
+    },
+    hasClabe: false,
+    attentionReasons: ["no_clabe"],
+  };
 
+  it("Sin CLABE con rol que no la edita: dice quién la captura, sin enlace (CA15)", () => {
+    renderPanel(noClabe);
+    expect(screen.getByText(copy.panel.stepAccountMissingReadOnly)).toBeInTheDocument();
+    expect(screen.queryByTestId("operators-panel-clabe-link")).not.toBeInTheDocument();
+  });
+
+  it("Sin CLABE y con cambio: la insignia muestra el pendiente (CA10)", () => {
+    renderPanel({
+      ...noClabe,
+      nextChange: {
+        assignmentId: "asg-1",
+        templateName: "Foráneo estándar",
+        templateVersion: 2,
+        effectiveFrom: "2026-12-16",
+      },
+    });
+    const panel = screen.getByTestId("operators-readiness-panel");
+    expect(within(panel).getByText("Sin CLABE")).toBeInTheDocument();
+    expect(within(panel).queryByText("Cambio programado")).not.toBeInTheDocument();
+    expect(screen.getByTestId("operators-panel-next-change")).toHaveTextContent(
+      /Foráneo estándar v2/,
+    );
+  });
+
+  it.each([
+    [{ text: "Lun 14 dic", muted: false }, "Lun 14 dic"],
+    [{ text: "—", muted: true }, "—"],
+    [null, "—"],
+  ])("«Próximo pago» sale del corte; sin dato, «—» (A2 · %o)", (nextPay, shown) => {
+    renderPanel(noTariff, vi.fn(), vi.fn(), { nextPay });
+    expect(screen.getByTestId("operators-panel-next-pay")).toHaveTextContent(shown);
+  });
+
+  it("Sin CLABE: glifo warn y enlace a editar en Empleados (HB-T5)", () => {
+    renderPanel(noClabe, vi.fn(), vi.fn(), { canEditBankData: true });
+
+    expect(screen.getByTestId("operators-panel-clabe-link")).toHaveAttribute(
+      "href",
+      "/employees/emp-m/edit",
+    );
     expect(screen.getByText(copy.panel.stepAccountMissing)).toBeInTheDocument();
     const warnGlyph = screen.getByTestId("operators-step-glyph-warn-3");
     expect(warnGlyph).toHaveClass("bg-warning");
@@ -192,6 +226,36 @@ describe("OperatorPaymentReadinessPanel", () => {
     expect(screen.getByTestId("operators-panel-manage-scheduled")).toHaveTextContent(
       copy.panel.nextChangeManage,
     );
+  });
+
+  it("solo tarifa futura: «En uso» muestra «—» sin enlace; el paso y «Próximo cambio» la conservan", () => {
+    renderPanel({
+      ...noTariff,
+      status: "template_scheduled",
+      template: {
+        id: "tpl-l3",
+        name: "Local estándar",
+        version: 3,
+        effectiveFrom: "2027-01-04",
+        payability: "active",
+      },
+      nextChange: {
+        assignmentId: "a-1",
+        templateName: "Local estándar",
+        templateVersion: 3,
+        effectiveFrom: "2027-01-04",
+      },
+    });
+    const inUse = screen.getByTestId("operators-panel-current-tariff");
+    expect(screen.getByTestId("operators-panel-current-tariff-name")).toHaveTextContent(
+      /^—$/,
+    );
+    expect(inUse).not.toHaveTextContent(/Local estándar|desde/);
+    expect(screen.queryByTestId("operators-panel-open-tariff")).not.toBeInTheDocument();
+    expect(screen.getByTestId("operators-panel-next-change")).toHaveTextContent(
+      "Local estándar v3",
+    );
+    expect(screen.getByText(/^Local estándar v3 · desde/)).toBeInTheDocument();
   });
 
   it("CA-U1: above-the-fold muestra tarifa en uso y ritmo", () => {

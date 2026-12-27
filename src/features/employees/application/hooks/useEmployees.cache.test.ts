@@ -61,6 +61,9 @@ describe("useEmployees cache invalidation", () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: settlementsQueryKeys.operators(),
     });
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: settlementsQueryKeys.payRuns(),
+    });
   });
 
   it("useTerminateEmployee invalidates Emp + Ops + Wb + CompA (H-U09-Q01)", () => {

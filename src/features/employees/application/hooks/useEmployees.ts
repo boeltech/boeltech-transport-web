@@ -182,6 +182,10 @@ export function useUpdateEmployee(id: string) {
       queryClient.invalidateQueries({
         queryKey: settlementsQueryKeys.operators(),
       });
+      // QA-64: el sueldo y el ritmo definen en qué corte entra («Próximo pago»)
+      queryClient.invalidateQueries({
+        queryKey: settlementsQueryKeys.payRuns(),
+      });
     },
   });
 }
