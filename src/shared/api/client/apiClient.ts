@@ -9,6 +9,7 @@ import { deepToSnake } from "../utils/case-transformer";
 import { resolveDownloadFileName } from "../utils/contentDisposition";
 import { setupErrorInterceptor } from "../interceptors/error-handler";
 import { usesAuthCookies } from "@features/auth/infrastructure/sessionMode";
+import { setupSessionGuard } from "@features/auth/infrastructure/interceptors/sessionGuard";
 
 /**
  * Clase Singleton para el cliente API
@@ -47,6 +48,7 @@ class ApiClient {
   private cleanupInterceptors: (() => void) | null = null;
   private cleanupRetry: (() => void) | null = null;
   private cleanupErrorInterceptor: (() => void) | null = null;
+  private cleanupSessionGuard: (() => void) | null = null;
 
   /**
    * Constructor privado - Solo se puede instanciar desde getInstance()
@@ -60,6 +62,9 @@ class ApiClient {
       // Validar status codes
       validateStatus: (status) => status >= 200 && status < 300,
     });
+
+    // Antes que el de errores: necesita el `config` que ese interceptor quita
+    this.cleanupSessionGuard = setupSessionGuard(this.axiosInstance);
 
     // Configurar interceptor de errores
     this.cleanupErrorInterceptor = setupErrorInterceptor(this.axiosInstance);
@@ -143,6 +148,8 @@ class ApiClient {
     }
     this.cleanupErrorInterceptor?.();
     this.cleanupErrorInterceptor = null;
+    this.cleanupSessionGuard?.();
+    this.cleanupSessionGuard = null;
   }
 
   // ============================================

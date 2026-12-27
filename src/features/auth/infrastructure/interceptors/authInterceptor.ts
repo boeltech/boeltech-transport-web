@@ -26,6 +26,13 @@ import {
   sendsBearerFromStorage,
   usesAuthCookies,
 } from "../sessionMode";
+import {
+  discard,
+  isFromOtherSession,
+  isPublicAuthPath,
+  resolveAuthScope,
+  type AuthScope,
+} from "./sessionGuard";
 
 export interface AuthInterceptorConfig {
   onUnauthorized: () => void;
@@ -33,8 +40,6 @@ export interface AuthInterceptorConfig {
   onSubscriptionRequired?: () => void;
   onTokenRefreshed?: (newToken: string) => void;
 }
-
-type AuthScope = "platform" | "tenant";
 
 type PendingRetry = {
   resolve: (value: AxiosResponse) => void;
@@ -63,7 +68,10 @@ function setBearerToken(
 
 function rejectPending(scope: AuthScope, error: unknown): void {
   const state = refreshStateByScope[scope];
-  state.pendingRetries.forEach(({ reject }) => reject(error));
+  state.pendingRetries.forEach(({ reject, config }) => {
+    // Las de la cuenta anterior quedan pendientes: su aviso saldría en la nueva.
+    if (!isFromOtherSession(config)) reject(error);
+  });
   state.pendingRetries.length = 0;
 }
 
@@ -82,16 +90,6 @@ function replayPending(
   });
 }
 
-function resolveAuthScope(
-  requestConfig: InternalAxiosRequestConfig,
-): AuthScope {
-  if (requestConfig.authScope === "platform") return "platform";
-  if (requestConfig.authScope === "tenant") return "tenant";
-  const url = requestConfig.url ?? "";
-  if (url.includes("/platform/")) return "platform";
-  return "tenant";
-}
-
 function getTokenStorage(scope: AuthScope) {
   return scope === "platform" ? platformTokenStorage : tokenStorage;
 }
@@ -105,28 +103,6 @@ function isRefreshRequest(
     return url.includes("/platform/auth/refresh");
   }
   return url.includes("/auth/refresh");
-}
-
-function isPublicAuthPath(requestConfig: InternalAxiosRequestConfig): boolean {
-  const url = requestConfig.url ?? "";
-  return (
-    url.includes("/auth/login") ||
-    url.includes("/auth/register") ||
-    url.includes("/auth/logout") ||
-    url.includes("/auth/refresh") ||
-    url.includes("/auth/forgot-password") ||
-    url.includes("/auth/company-reminder") ||
-    url.includes("/auth/reset-password") ||
-    url.includes("/auth/verify-reset-token") ||
-    url.includes("/auth/verify-email") ||
-    url.includes("/auth/email-change/confirm") ||
-    url.includes("/auth/mfa/verify") ||
-    url.includes("/onboarding/") ||
-    url.includes("/platform/auth/login") ||
-    url.includes("/platform/auth/refresh") ||
-    url.includes("/platform/auth/logout") ||
-    url.includes("/platform/auth/mfa/verify")
-  );
 }
 
 function isRegistrationClosedForbidden(error: AxiosError): boolean {
@@ -351,28 +327,21 @@ export function setupAuthInterceptor(
 
       scopeState.isRefreshing = true;
 
+      let newToken: string;
       try {
         console.log(
           `[AuthInterceptor] 401 (${scope}), attempting token refresh...`,
         );
-        const newToken = await refreshAccessToken(axiosInstance, scope);
+        newToken = await refreshAccessToken(axiosInstance, scope);
         console.log(`[AuthInterceptor] Token refreshed successfully (${scope})`);
-        if (scope === "tenant" && newToken) {
-          config.onTokenRefreshed?.(newToken);
-        }
-
-        replayPending(scope, axiosInstance, newToken);
-
-        if (newToken) {
-          setBearerToken(originalRequest, newToken);
-        }
-        return await axiosInstance(originalRequest);
       } catch (refreshError) {
         console.error(
           `[AuthInterceptor] Token refresh failed (${scope}):`,
           refreshError,
         );
         rejectPending(scope, refreshError);
+        // Cerraría la sesión de quien entró durante la renovación.
+        if (isFromOtherSession(originalRequest)) return discard();
         if (scope === "platform") {
           resetPlatformRefreshCoordinator();
           platformTokenStorage.clear();
@@ -382,8 +351,20 @@ export function setupAuthInterceptor(
         }
         return Promise.reject(error);
       } finally {
+        // Antes de reenviar: un reenvío sin respuesta no detiene los 401 siguientes.
         scopeState.isRefreshing = false;
       }
+
+      if (scope === "tenant" && newToken) {
+        config.onTokenRefreshed?.(newToken);
+      }
+
+      replayPending(scope, axiosInstance, newToken);
+
+      if (newToken) {
+        setBearerToken(originalRequest, newToken);
+      }
+      return axiosInstance(originalRequest);
     },
   );
 

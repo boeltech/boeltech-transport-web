@@ -132,7 +132,8 @@ export function useCreateOperationalReceiptBatch(
     mutationFn: (input: CreateOperationalReceiptBatchInput) =>
       operationalReceiptBatchApi.create(clientId, input),
     onSuccess: async (batch, variables, onMutateResult, context) => {
-      await invalidateOperationalReceiptBatchSurface(queryClient, {
+      // Sin esperar la recarga: si entra otra cuenta, el cobro caería en su lista.
+      void invalidateOperationalReceiptBatchSurface(queryClient, {
         clientId,
         tripIds: batch.receipts.map((r) => r.tripId),
       });
