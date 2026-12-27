@@ -16,7 +16,14 @@ vi.mock("../../infrastructure/settlementsApi", () => ({
 }));
 
 describe("cancelar o rechazar un pago", () => {
-  it.each([
+  it.each<
+    [
+      string,
+      () => {
+        mutateAsync: (input: { id: string; reason: string }) => Promise<unknown>;
+      },
+    ]
+  >([
     ["cancelar", () => useCancelSettlement()],
     ["rechazar", () => useRejectSettlement()],
   ])("%s vuelve a pedir los cortes: de ellos sale el aviso", async (_, useAction) => {
