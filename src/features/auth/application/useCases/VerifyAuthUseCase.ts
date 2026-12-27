@@ -12,6 +12,7 @@ import {
   persistsAuthTokens,
   usesAuthCookies,
 } from "../../infrastructure/sessionMode";
+import { sessionIdentityOf } from "../../infrastructure/sessionIdentity";
 
 export class VerifyAuthUseCase {
   private readonly authRepository: IAuthRepository;
@@ -22,6 +23,7 @@ export class VerifyAuthUseCase {
     this.tokenStorage = tokenStorage;
   }
 
+  /** `null` también si la sesión guardada cambió mientras contestaba el API. */
   async execute(): Promise<User | null> {
     const token = this.tokenStorage.getToken();
     const hasCookieSessionHint =
@@ -36,7 +38,11 @@ export class VerifyAuthUseCase {
     try {
       console.log("[VerifyAuthUseCase] Verifying session with backend...");
 
+      const askedAs = sessionIdentityOf(this.tokenStorage.getUser());
       const userData = await this.authRepository.getProfile();
+      if (sessionIdentityOf(this.tokenStorage.getUser()) !== askedAs) {
+        return null;
+      }
 
       console.log("[VerifyAuthUseCase] Session valid, user:", userData.email);
 
