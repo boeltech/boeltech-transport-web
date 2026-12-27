@@ -1,9 +1,11 @@
 /**
- * Auth funnel shell — panel de marca único, encabezado de celular y tema claro
- * inicial (láminas Web-Acceso-*, LA5).
+ * Auth funnel shell — letrero en las rutas migradas, panel de marca en las
+ * demás, un solo árbol para el contenido y tema claro inicial (LA5).
  */
+import { useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import { ThemeProvider } from "@/app/providers/ThemeProvider";
@@ -39,8 +41,21 @@ describe("AuthFunnelShell", () => {
     expect(document.getElementById("auth-form")).toBeTruthy();
   });
 
+  it("/login usa el marco del letrero, sin lema ni viaje de ejemplo", () => {
+    const { container } = renderShell("/login");
+    expect(container.firstElementChild).toHaveAttribute("data-frame", "sign");
+    expect(
+      screen.queryByText(authFunnelCopy.claimTitle),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(authFunnelCopy.sampleTrip.code),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: authFunnelCopy.backHome }),
+    ).toHaveAttribute("href", "/welcome");
+  });
+
   it.each([
-    "/login",
     "/register",
     "/login/find-company",
     "/forgot-password",
@@ -48,7 +63,7 @@ describe("AuthFunnelShell", () => {
     "/accept-invitation",
     "/verify-email",
     "/activate-tenant",
-  ])("shows the same brand panel on %s", (path) => {
+  ])("keeps the brand panel on %s until it gets its sign", (path) => {
     renderShell(path);
     expect(screen.getByText(authFunnelCopy.claimTitle)).toBeInTheDocument();
     expect(
@@ -68,10 +83,45 @@ describe("AuthFunnelShell", () => {
     expect(
       screen.queryByText(authFunnelCopy.claimTitle),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(authFunnelCopy.sampleTrip.code),
+    ).not.toBeInTheDocument();
+  });
+
+  it("publicar y borrar el stepper no vuelve a montar el contenido", async () => {
+    const onMount = vi.fn();
+    function Form() {
+      const [wizard, setWizard] = useState(true);
+      useEffect(() => onMount(), []);
+      return (
+        <>
+          {wizard ? <RegisterSlotProbe /> : null}
+          <input aria-label="Nombre" />
+          <button type="button" onClick={() => setWizard((on) => !on)}>
+            Alternar
+          </button>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={["/register"]}>
+        <AuthFunnelShell>
+          <Form />
+        </AuthFunnelShell>
+      </MemoryRouter>,
+    );
+    const toggle = screen.getByRole("button", { name: "Alternar" });
+    await userEvent.type(screen.getByLabelText("Nombre"), "Rosa");
+    await userEvent.click(toggle);
+    expect(screen.queryByTestId("register-stepper-slot")).toBeNull();
+    await userEvent.click(toggle);
+    expect(screen.getByTestId("register-stepper-slot")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nombre")).toHaveValue("Rosa");
+    expect(onMount).toHaveBeenCalledOnce();
   });
 
   it("keeps the way home in the mobile header (visibility lives in CSS)", () => {
-    const { container } = renderShell("/login");
+    const { container } = renderShell("/forgot-password");
     const header = container.querySelector<HTMLElement>(
       ".auth-funnel-mobile-header",
     );

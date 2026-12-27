@@ -7,15 +7,13 @@ import {
   useLocation,
   useSearchParams,
 } from "react-router-dom";
-import { ShieldCheck } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
-import { Label } from "@shared/ui/label";
-import { AlertWithIcon } from "@shared/ui/alert";
+import { Alert } from "@shared/ui/alert";
 import {
-  FieldInlineError,
   FormValidationSummary,
+  getFieldErrorAriaProps,
   getRegisterFieldErrorProps,
 } from "@shared/ui/form";
 import { TurnstileWidget } from "@shared/ui/turnstile";
@@ -33,18 +31,16 @@ import { cn } from "@shared/lib/utils/cn";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { resolvePostLoginHref } from "@shared/utils/resolvePostLoginHref";
 import { usePublicSelfServeRegister } from "@shared/commercial/usePublicSelfServeRegister";
-import { AuthFunnelCompanyField } from "../AuthFunnelCompanyField";
+import {
+  AuthFunnelCompanyInput,
+  AuthFunnelCompanyPlate,
+} from "../AuthFunnelCompanyField";
 import { AuthFunnelError } from "../AuthFunnelError";
-import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
+import { AuthFunnelSignField } from "../AuthFunnelSignField";
+import { AuthFunnelSignpost } from "../AuthFunnelSignpost";
 import { PasswordVisibilityToggle } from "../PasswordVisibilityToggle";
 import { authFunnelCopy } from "../authFunnelCopy";
 import { authFunnelCaptchaMessage } from "../authFunnelErrors";
-import {
-  authFunnelField,
-  authFunnelFieldError,
-  authFunnelInlineLink,
-  authFunnelLink,
-} from "../authFunnelStyles";
 import { resolveInitialCompany } from "../rememberedCompany";
 import { useAuthFunnelError } from "../useAuthFunnelError";
 import { loginCopy as copy } from "./loginCopy";
@@ -64,7 +60,8 @@ const LoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { open: registrationOpen } = usePublicSelfServeRegister();
+  const { open: registrationOpen, resolved: registrationResolved } =
+    usePublicSelfServeRegister();
 
   const [showPassword, setShowPassword] = useState(false);
   const [isVerifyingCode, setIsVerifyingCode] = useState(false);
@@ -100,6 +97,7 @@ const LoginPage = () => {
   );
   const focusOnReturn = useRef(false);
   const [changingCompany, setChangingCompany] = useState(false);
+  const focusCompany = useRef(false);
   const rememberedCompany = changingCompany ? null : initialCompany.remembered;
 
   const {
@@ -149,6 +147,13 @@ const LoginPage = () => {
     if (!mfaChallengeToken) return;
     mfaCodeInputRef.current?.focus();
   }, [mfaChallengeToken]);
+
+  // «Cambiar»: la placa se quita y el foco pasa al campo que la reemplaza.
+  useEffect(() => {
+    if (!changingCompany || !focusCompany.current) return;
+    focusCompany.current = false;
+    setFocus("subdomain");
+  }, [changingCompany, setFocus]);
 
   useEffect(() => {
     if (openSession || !focusOnReturn.current) return;
@@ -304,44 +309,36 @@ const LoginPage = () => {
 
   if (openSession) {
     return (
-      <OpenSessionNotice
-        key={openSession.identity}
-        session={openSession}
-        onStay={() => navigate("/dashboard", { replace: true })}
-        onContinue={() => continueToCompany(openSession.target)}
-      />
+      <div className="auth-sign-plain">
+        <OpenSessionNotice
+          key={openSession.identity}
+          session={openSession}
+          onStay={() => navigate("/dashboard", { replace: true })}
+          onContinue={() => continueToCompany(openSession.target)}
+        />
+      </div>
     );
   }
 
-  return (
-    <div className="w-full">
-      <AuthFunnelFormHeader
-        title={mfaChallengeToken ? copy.mfa.title : copy.title}
-        description={
-          mfaChallengeToken
-            ? copy.mfa.description
-            : rememberedCompany
-              ? undefined
-              : copy.description
-        }
-      />
+  const errorAlert = (
+    <AuthFunnelError error={error} plain className="auth-sign-alert" />
+  );
 
-      {sessionExpired && !mfaChallengeToken && (
-        <AlertWithIcon variant="default" className="mb-6">
-          {copy.sessionExpired}
-        </AlertWithIcon>
-      )}
-
-      <AuthFunnelError error={error} className="mb-6" />
-
-      {mfaChallengeToken ? (
-        // Sin `key`, React reutilizaría los campos del otro formulario.
-        <form key="mfa" onSubmit={onMfaSubmit} className="auth-funnel-form">
+  if (mfaChallengeToken) {
+    return (
+      <AuthFunnelSignpost screen="two-step" title={copy.mfa.title}>
+        {/* Sin `key`, React reutilizaría los campos del otro formulario. */}
+        <form key="mfa" onSubmit={onMfaSubmit} className="auth-sign-form">
           <p className="sr-only" aria-live="polite" aria-atomic="true">
             {copy.mfa.stepAnnouncement}
           </p>
-          <div className={authFunnelField}>
-            <Label htmlFor="mfa-code">{copy.mfa.codeLabel}</Label>
+          {errorAlert}
+          <p className="auth-sign-text">{copy.mfa.description}</p>
+          <AuthFunnelSignField
+            id="mfa-code"
+            label={copy.mfa.codeLabel}
+            errorMessage={mfaFieldError ?? undefined}
+          >
             <Input
               id="mfa-code"
               ref={mfaCodeInputRef}
@@ -351,174 +348,189 @@ const LoginPage = () => {
               spellCheck={false}
               autoComplete="one-time-code"
               placeholder={copy.mfa.codePlaceholder}
+              className="auth-sign-input"
               value={mfaCode}
               onChange={(ev) => {
                 setMfaCode(ev.target.value);
                 if (mfaFieldError) setMfaFieldError(null);
               }}
-              error={Boolean(mfaFieldError)}
-              aria-invalid={Boolean(mfaFieldError)}
-              aria-describedby={mfaFieldError ? "mfa-code-error" : undefined}
+              {...getFieldErrorAriaProps(
+                "mfa-code",
+                mfaFieldError ?? undefined,
+              )}
             />
-            <FieldInlineError
-              fieldId="mfa-code"
-              message={mfaFieldError ?? undefined}
-              className={authFunnelFieldError}
-            />
-          </div>
+          </AuthFunnelSignField>
           <Button
             type="submit"
-            className="w-full"
-            size="lg"
-            disabled={isVerifyingCode}
+            className="auth-sign-button"
             isLoading={isVerifyingCode}
           >
-            {!isVerifyingCode && <ShieldCheck className="mr-2 h-4 w-4" />}
             {isVerifyingCode ? copy.mfa.submitting : copy.mfa.submit}
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full"
-            disabled={isVerifyingCode}
-            onClick={() => {
-              setMfaChallengeToken(null);
-              setMfaCode("");
-              setError(null);
-              setMfaFieldError(null);
-            }}
-          >
-            {copy.mfa.back}
-          </Button>
+          <p className="auth-sign-note">
+            <button
+              type="button"
+              className="auth-sign-link"
+              disabled={isVerifyingCode}
+              onClick={() => {
+                setMfaChallengeToken(null);
+                setMfaCode("");
+                setError(null);
+                setMfaFieldError(null);
+              }}
+            >
+              {copy.mfa.back}
+            </button>
+          </p>
         </form>
-      ) : (
-        <form
-          key="credentials"
-          noValidate
-          onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
-          className="auth-funnel-form"
-          data-testid="login-form"
-        >
-          <AuthFunnelCompanyField
-            remembered={rememberedCompany}
+      </AuthFunnelSignpost>
+    );
+  }
+
+  return (
+    <AuthFunnelSignpost
+      screen={rememberedCompany ? "enter" : "enter-company"}
+      title={copy.title}
+      plate={
+        rememberedCompany ? (
+          <AuthFunnelCompanyPlate
+            company={rememberedCompany}
             onChangeCompany={() => {
               setValue("subdomain", "");
+              focusCompany.current = true;
               setChangingCompany(true);
             }}
+          />
+        ) : null
+      }
+      support={rememberedCompany ? undefined : copy.invitedHint}
+    >
+      <form
+        key="credentials"
+        noValidate
+        onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
+        className="auth-sign-form"
+        data-testid="login-form"
+      >
+        {sessionExpired ? (
+          <Alert className="auth-sign-alert auth-sign-alert-info">
+            {copy.sessionExpired}
+          </Alert>
+        ) : null}
+        {errorAlert}
+
+        {rememberedCompany ? null : (
+          <AuthFunnelCompanyInput
             registration={register("subdomain")}
             errorMessage={errors.subdomain?.message}
           />
+        )}
 
-          <div className={authFunnelField}>
-            <Label htmlFor="email">{copy.fields.email}</Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder={copy.fields.emailPlaceholder}
-              autoComplete="email"
-              data-testid="login-email"
-              {...register("email")}
-              {...getRegisterFieldErrorProps("email", errors.email?.message)}
-            />
-            <FieldInlineError
-              fieldId="email"
-              message={errors.email?.message}
-              className={authFunnelFieldError}
-            />
-          </div>
-
-          <div className={authFunnelField}>
-            <div className="flex items-center justify-between">
-              <Label htmlFor="password">{copy.fields.password}</Label>
-              <Link
-                to={{
-                  pathname: "/forgot-password",
-                  search: subdomainFromQuery
-                    ? `?subdomain=${encodeURIComponent(subdomainFromQuery)}`
-                    : "",
-                }}
-                className={cn(
-                  authFunnelLink,
-                  "-my-[15px] inline-flex min-h-11 items-center text-sm sm:-my-3 sm:min-h-0",
-                )}
-              >
-                {copy.fields.forgotPassword}
-              </Link>
-            </div>
-            <div className="relative">
-              <Input
-                id="password"
-                type={showPassword ? "text" : "password"}
-                placeholder={copy.fields.passwordPlaceholder}
-                autoComplete="current-password"
-                className="pr-11"
-                data-testid="login-password"
-                {...register("password")}
-                {...getRegisterFieldErrorProps(
-                  "password",
-                  errors.password?.message,
-                )}
-              />
-              <PasswordVisibilityToggle
-                visible={showPassword}
-                onToggle={() => setShowPassword((v) => !v)}
-                showLabel={authFunnelCopy.showPassword}
-                hideLabel={authFunnelCopy.hidePassword}
-              />
-            </div>
-            <FieldInlineError
-              fieldId="password"
-              message={errors.password?.message}
-              className={authFunnelFieldError}
-            />
-          </div>
-
-          <TurnstileWidget
-            {...captcha.widgetProps}
-            size="flexible"
-            className="auth-funnel-captcha"
+        <AuthFunnelSignField
+          id="email"
+          label={copy.fields.email}
+          errorMessage={errors.email?.message}
+        >
+          <Input
+            id="email"
+            type="email"
+            placeholder={copy.fields.emailPlaceholder}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="auth-sign-input"
+            data-testid="login-email"
+            {...register("email")}
+            {...getRegisterFieldErrorProps("email", errors.email?.message)}
           />
+        </AuthFunnelSignField>
 
-          {/* Con un solo error basta el mensaje del campo (láminas). */}
-          {showFieldSummary && fieldSummaryMessages.length > 1 ? (
+        <AuthFunnelSignField
+          id="password"
+          label={copy.fields.password}
+          labelAction={
+            <Link
+              to={{
+                pathname: "/forgot-password",
+                search: subdomainFromQuery
+                  ? `?subdomain=${encodeURIComponent(subdomainFromQuery)}`
+                  : "",
+              }}
+              className="auth-sign-link"
+            >
+              {copy.fields.forgotPassword}
+            </Link>
+          }
+          errorMessage={errors.password?.message}
+        >
+          <Input
+            id="password"
+            type={showPassword ? "text" : "password"}
+            placeholder={copy.fields.passwordPlaceholder}
+            autoComplete="current-password"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="auth-sign-input"
+            data-testid="login-password"
+            {...register("password")}
+            {...getRegisterFieldErrorProps(
+              "password",
+              errors.password?.message,
+            )}
+          />
+          <PasswordVisibilityToggle
+            visible={showPassword}
+            onToggle={() => setShowPassword((v) => !v)}
+            showLabel={authFunnelCopy.showPassword}
+            hideLabel={authFunnelCopy.hidePassword}
+            className="auth-sign-eye"
+          />
+        </AuthFunnelSignField>
+
+        <TurnstileWidget
+          {...captcha.widgetProps}
+          className="auth-sign-captcha"
+        />
+
+        {/* Solo para el lector de pantalla: cada campo ya muestra su mensaje. */}
+        {showFieldSummary && fieldSummaryMessages.length > 1 ? (
+          <div className="sr-only">
             <FormValidationSummary
               title={authFunnelCopy.validationSummaryTitle}
               messages={fieldSummaryMessages}
-              className="mb-0"
             />
-          ) : null}
+          </div>
+        ) : null}
 
-          <Button
-            type="submit"
-            className="w-full"
-            size="lg"
-            disabled={isSubmitting}
-            isLoading={isSubmitting}
-            data-testid="login-submit"
-          >
-            {isSubmitting ? copy.submitting : copy.submit}
-          </Button>
-        </form>
-      )}
+        <Button
+          type="submit"
+          className="auth-sign-button"
+          isLoading={isSubmitting}
+          data-testid="login-submit"
+        >
+          {isSubmitting ? copy.submitting : copy.submit}
+        </Button>
 
-      {!mfaChallengeToken && (
-        <p className="text-muted-foreground mt-[18px] text-center text-sm">
+        {/* Hasta saber si el registro está abierto guarda su lugar, sin verse. */}
+        <p
+          className={cn(
+            "auth-sign-note",
+            registrationResolved === false && "invisible",
+          )}
+        >
           {copy.registerPrompt}{" "}
-          {registrationOpen ? (
-            <Link to="/register" className={authFunnelInlineLink}>
+          {registrationOpen && registrationResolved !== false ? (
+            <Link to="/register" className="auth-sign-link">
               {copy.registerLink}
             </Link>
           ) : (
-            <Link
-              to={authFunnelCopy.salesHref}
-              className={authFunnelInlineLink}
-            >
+            <Link to={authFunnelCopy.salesHref} className="auth-sign-link">
               {copy.contactSales}
             </Link>
           )}
         </p>
-      )}
-    </div>
+      </form>
+    </AuthFunnelSignpost>
   );
 };
 

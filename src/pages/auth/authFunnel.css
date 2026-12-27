@@ -171,13 +171,6 @@
   border-color: var(--border);
 }
 
-/* Registro abierto: el stepper manda; el viaje solo entra si sobra alto. */
-@media (max-height: 859px) {
-  .auth-funnel-trip-tall-only {
-    display: none;
-  }
-}
-
 /* ── Formulario ──────────────────────────────────────────── */
 .auth-funnel-form {
   display: flex;

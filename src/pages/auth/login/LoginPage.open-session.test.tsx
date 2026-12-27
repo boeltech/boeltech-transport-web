@@ -284,7 +284,7 @@ describe("acciones (D3)", () => {
       expect(screen.getByLabelText("Correo electrónico")).toHaveFocus(),
     );
     expect(screen.getByText("fletes-norte")).toBeInTheDocument();
-    expect(screen.queryByText(/Tu sesión expiró/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Tu sesión terminó/)).not.toBeInTheDocument();
     expect(session()).toBeNull();
     expect(queryClient.getQueryData(["clients"])).toBeUndefined();
     expect(queryClient.getQueryData(["platform", "tenants"])).toBe("consola");

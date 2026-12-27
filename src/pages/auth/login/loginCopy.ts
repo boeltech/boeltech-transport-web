@@ -3,9 +3,11 @@
  * Namespace: login.copy.*
  */
 export const loginCopy = {
-  title: "Iniciar sesión",
-  /** Solo la primera vez; con empresa recordada no hace falta. */
-  description: "Entra a la cuenta de tu empresa.",
+  /** Título del letrero, por renglón. En celular va en uno solo. */
+  title: ["Entra a", "tu empresa"],
+  /** Bajo el letrero, solo sin empresa recordada. */
+  invitedHint:
+    "¿Te invitaron y aún no creas tu cuenta? Abre el enlace de tu correo de invitación.",
   fields: {
     email: "Correo electrónico",
     emailPlaceholder: "tu@empresa.com",
@@ -17,7 +19,7 @@ export const loginCopy = {
   submitting: "Entrando…",
   registerPrompt: "¿Aún no tienes cuenta?",
   registerLink: "Crear cuenta de empresa",
-  contactSales: "Contactar ventas",
+  contactSales: "Pedir una llamada",
   invalidCredentials:
     "Los datos no coinciden. Revisa la empresa, el correo y la contraseña.",
   /** `ACCOUNT_LOCKED`. La hora es la del dispositivo, en 24 horas. */
@@ -29,9 +31,8 @@ export const loginCopy = {
     unknown:
       "Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo.",
   },
-  sessionExpired:
-    "Tu sesión expiró o dejó de ser válida. Vuelve a iniciar sesión para continuar.",
-  offline: "Error de conexión. Verifica tu internet.",
+  sessionExpired: "Tu sesión terminó. Entra de nuevo para continuar.",
+  offline: "No hay conexión. Revisa tu internet e intenta de nuevo.",
   /** Lámina «Ya tienes una sesión abierta». */
   openSession: {
     title: "Ya tienes una sesión abierta",
@@ -47,7 +48,7 @@ export const loginCopy = {
     stay: (currentName: string) => `Seguir en ${currentName}`,
   },
   mfa: {
-    title: "Verificación en dos pasos",
+    title: ["Verificación", "en dos pasos"],
     description:
       "Paso 2 de 2. Ingresa el código de 6 dígitos de tu app de autenticación, o un código de recuperación.",
     /** aria-live al entrar al paso MFA (inline, misma página). */

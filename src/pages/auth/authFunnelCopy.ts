@@ -31,9 +31,10 @@ export const authFunnelCopy = {
   helpLink: "Contactar soporte",
   helpLinkShort: "Soporte",
   helpHref: "mailto:soporte@boeltech.com",
+  homeAria: `${BRAND.productName}, inicio`,
   backHome: "Volver al inicio",
   backHomeHref: "/welcome",
-  /** «Contactar ventas» del acceso: el formulario de la landing. */
+  /** «Pedir una llamada» del acceso: el formulario de la landing. */
   salesHref: "/welcome#contacto",
   legal: {
     ariaLabel: "Información legal",

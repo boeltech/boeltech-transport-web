@@ -54,6 +54,7 @@ vi.mock("@shared/commercial/usePublicSelfServeRegister", () => ({
 }));
 
 import LoginPage from "./LoginPage";
+import { loginCopy } from "./loginCopy";
 
 function LocationProbe() {
   const location = useLocation();
@@ -117,6 +118,26 @@ describe("LoginPage remembered company (LA4)", () => {
       expect(login).toHaveBeenCalledWith(
         expect.objectContaining({ subdomain: "acme" }),
       ),
+    );
+  });
+
+  it("cuelga la empresa del letrero, fuera del formulario", () => {
+    renderLogin();
+    expect(screen.getByTestId("login-form")).not.toHaveTextContent("acme");
+    expect(screen.queryByText(loginCopy.invitedHint)).not.toBeInTheDocument();
+  });
+
+  it("«Cambiar» quita la placa y muestra el apoyo para invitados", async () => {
+    renderLogin();
+    await userEvent.click(screen.getByRole("button", { name: /Cambiar/ }));
+    expect(screen.queryByText("acme")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Cambiar/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(loginCopy.invitedHint)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "No sé cuál es" })).toHaveAttribute(
+      "href",
+      "/login/find-company",
     );
   });
 

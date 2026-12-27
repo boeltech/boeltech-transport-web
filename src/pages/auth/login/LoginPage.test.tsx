@@ -70,10 +70,15 @@ describe("LoginPage MFA challenge clear", () => {
     expect(toggle).not.toHaveAttribute("tabindex", "-1");
   });
 
-  it("left-aligns the form heading (F1)", () => {
-    renderPage();
-    const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading.closest("header")).toHaveClass("text-left");
+  it("tiene un solo h1, y es el título del letrero", async () => {
+    await reachMfaStep(userEvent.setup());
+    expect(screen.getByRole("heading")).toHaveAccessibleName(
+      loginCopy.mfa.title.join(" "),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Volver" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(
+      "Entra a tu empresa",
+    );
   });
 
   async function reachMfaStep(user: ReturnType<typeof userEvent.setup>) {
@@ -217,6 +222,25 @@ describe("LoginPage: datos, límite y Cloudflare", () => {
     await userEvent.type(screen.getByLabelText("Contraseña"), "password1");
     await submit();
   }
+
+  it("pone el aviso primero en el formulario y conserva lo escrito", async () => {
+    login.mockRejectedValue(new ApiError("x", 401, "INVALID_CREDENTIALS"));
+    await fillAndSubmit("acme");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(loginCopy.invalidCredentials);
+    expect(screen.getByTestId("login-form").firstElementChild).toBe(alert);
+    expect(screen.getByLabelText("Empresa")).toHaveValue("acme");
+    expect(screen.getByLabelText("Correo electrónico")).toHaveValue("a@b.com");
+  });
+
+  it("deja que el gestor de contraseñas llene correo, contraseña y empresa", () => {
+    renderPage();
+    const autocomplete = (label: string) =>
+      screen.getByLabelText(label).getAttribute("autocomplete");
+    expect(autocomplete("Correo electrónico")).toBe("username");
+    expect(autocomplete("Contraseña")).toBe("current-password");
+    expect(autocomplete("Empresa")).toBe("organization");
+  });
 
   const submit = () =>
     userEvent.click(screen.getByRole("button", { name: "Entrar" }));

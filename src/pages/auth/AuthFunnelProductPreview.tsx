@@ -3,18 +3,13 @@
  * Decorativo; siempre en claro sobre el panel ink (ver `.auth-funnel-trip`).
  */
 import { Badge } from "@shared/ui/badge";
-import { cn } from "@shared/lib/utils/cn";
 import { authFunnelCopy } from "./authFunnelCopy";
 
 const trip = authFunnelCopy.sampleTrip;
 
-export function AuthFunnelProductPreview({
-  className,
-}: {
-  className?: string;
-}) {
+export function AuthFunnelProductPreview() {
   return (
-    <div className={cn("auth-funnel-trip mt-auto", className)} aria-hidden>
+    <div className="auth-funnel-trip mt-auto" aria-hidden>
       <div className="px-5 pt-[18px] pb-3.5">
         <div className="flex flex-wrap items-center gap-2.5 text-xl leading-7 font-bold">
           {trip.code}
