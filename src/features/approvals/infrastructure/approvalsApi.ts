@@ -56,6 +56,7 @@ function guardsBody(guards: ApprovalGuards | undefined): ApprovalGuards {
   const body: ApprovalGuards = {};
   if (guards?.expectedStep !== undefined) body.expectedStep = guards.expectedStep;
   if (guards?.expectedRevision) body.expectedRevision = guards.expectedRevision;
+  if (guards?.deductionNoticeSeen) body.deductionNoticeSeen = guards.deductionNoticeSeen;
   return body;
 }
 

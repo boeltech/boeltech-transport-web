@@ -71,3 +71,8 @@ export function describeOperatorPayments(settlements: readonly PeriodSource[]): 
   const rhythm = summary?.count === settlements.length ? summary.rhythm : "other";
   return copy.operatorPayments[rhythm](settlements.length);
 }
+
+/** El pago cubre siete días: solo entonces se le puede llamar «la semana». */
+export function isWeekPayment(start: string, end: string): boolean {
+  return rhythmOf(start, end) === "week";
+}

@@ -44,6 +44,10 @@ export interface InternalStaffCompensationContext {
   settlementKind?: "regular" | "reimbursement_only" | "complement" | "adjustment" | "other";
   /** «Finiquito» es un complemento con motivo. */
   motive?: string | null;
+  /** Solo en un ajuste: diferencia con signo y forma de resolverla. */
+  adjustmentDelta?: number | string | null;
+  adjustmentResolution?: string | null;
+  adjustmentReason?: string | null;
   createdAt?: string;
   tripsCount?: number;
   grossAmount?: number;
@@ -212,6 +216,8 @@ export type ApprovalDecisionOutcome =
 export interface ApprovalGuards {
   expectedStep?: number;
   expectedRevision?: string;
+  /** Aviso legal que se mostró al autorizar un descuento por pago de más; sin él, 422. */
+  deductionNoticeSeen?: { code: string; version: string };
 }
 
 export interface ApprovableItem {

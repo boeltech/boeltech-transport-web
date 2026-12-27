@@ -40,6 +40,7 @@ import {
   payRunTitle,
 } from "../../utils/payRunFormat";
 import type { PayRunStep } from "../../utils/payRunPrimaryAction";
+import { PayRunCredits } from "./PayRunCredits";
 import {
   advancePeriodLabel,
   payRunOperatorSublabel,
@@ -386,6 +387,7 @@ function ReadyRows({
               </td>
               <td className="px-4">
                 {copy.panel.trips(line.tripIds.length)}
+                <PayRunCredits line={line} />
               </td>
               <td className="hidden px-4 md:table-cell">
                 {line.isArrears ? "Atrasado" : "Actual"}
@@ -1221,6 +1223,7 @@ function CutReadyRows({
             salaryPeriod={salaryPeriod}
             periodName={periodName}
           />
+          {multi || !weeks[0] ? null : <PayRunCredits line={weeks[0]} />}
         </td>
         <td className="px-4 py-2 text-right">
           <CutAmount operator={operator} />
@@ -1252,6 +1255,7 @@ function CutReadyRows({
                           {copy.adjust.adjustedBadge}
                         </Badge>
                       ) : null}
+                      <PayRunCredits line={line} />
                     </span>
                   )}
                 </td>

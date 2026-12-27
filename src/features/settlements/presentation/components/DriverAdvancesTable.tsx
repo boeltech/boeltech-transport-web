@@ -20,19 +20,18 @@ import { formatDate } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { DriverAdvance } from "../../domain/entities";
 import {
-  ADVANCE_CATEGORY_LABELS,
   DISBURSEMENT_METHOD_LABELS,
-  type AdvanceCategory,
-  type DisbursementMethod,
 } from "../../domain/enums";
 import { showsSelfApprovedBadge } from "@features/approvals/domain";
 import {
   ApprovalFlowLines,
   SelfApprovedBadge,
 } from "@features/approvals/presentation/components";
-import { AdvanceStatusBadge } from "./SettlementStatusBadge";
+import { AdvanceStatus } from "./AdvanceStatus";
 import { AdvanceActions } from "./AdvanceActions";
+import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
+import { advanceCategoryLabel, isOverpaymentBalance } from "../utils/adjustmentLabels";
 import {
   advanceAvailableAmount,
   advanceBalance,
@@ -67,16 +66,9 @@ function canOfferRepartir(adv: DriverAdvance): boolean {
 }
 
 function deliveryMethodLabel(adv: DriverAdvance): string {
-  return (
-    DISBURSEMENT_METHOD_LABELS[adv.paymentMethod as DisbursementMethod] ??
-    adv.paymentMethod
-  );
-}
-
-function categoryLabel(adv: DriverAdvance): string {
-  return (
-    ADVANCE_CATEGORY_LABELS[adv.category as AdvanceCategory] ?? adv.category
-  );
+  return adv.paymentMethod
+    ? (DISBURSEMENT_METHOD_LABELS[adv.paymentMethod] ?? adv.paymentMethod)
+    : "—";
 }
 
 function showRepartirInlineFor(
@@ -199,7 +191,7 @@ function buildOpenColumns(
         secondary: (
           <span className="truncate @min-[60rem]:max-w-[22ch]">
             {advancesCopy.operatorSecondary(
-              categoryLabel(adv),
+              advanceCategoryLabel(adv),
               adv.tripCode,
             )}
           </span>
@@ -213,7 +205,17 @@ function buildOpenColumns(
       stackedWeight: "normal",
       className: OPEN_MONEY_CELL,
       headerClassName: OPEN_MONEY_CELL,
-      accessor: (adv) => moneyCell(advanceDeliveredAmount(adv)),
+      accessor: (adv) =>
+        isOverpaymentBalance(adv)
+          ? {
+              primary: <span className="text-muted-foreground">—</span>,
+              secondary: (
+                <span className="whitespace-normal">
+                  {adjustmentCopy.advance.overpaidAmount(formatMxCurrency(adv.amount))}
+                </span>
+              ),
+            }
+          : moneyCell(advanceDeliveredAmount(adv)),
     },
     {
       id: "deducted",
@@ -332,7 +334,7 @@ function buildPipelineColumns(
       header: copy.fields.category,
       kind: "text",
       className: "w-[11rem]",
-      accessor: (adv) => categoryLabel(adv),
+      accessor: (adv) => advanceCategoryLabel(adv),
     },
     {
       id: "balanceRemaining",
@@ -368,14 +370,23 @@ function buildPipelineColumns(
       header: copy.fields.deliveryDate,
       kind: "stacked",
       className: "w-[8.5rem]",
-      accessor: (adv): EntityListStackedValue => ({
-        primary: adv.disbursedAt
-          ? formatDate(adv.disbursedAt)
-          : copy.fields.deliveryPending,
-        secondary: `${deliveryMethodLabel(adv)}${
-          adv.bankReference ? ` · ${adv.bankReference}` : ""
-        }`,
-      }),
+      accessor: (adv): EntityListStackedValue =>
+        isOverpaymentBalance(adv)
+          ? {
+              primary: (
+                <span className="font-normal text-muted-foreground">
+                  {adjustmentCopy.advance.noDelivery}
+                </span>
+              ),
+            }
+          : {
+              primary: adv.disbursedAt
+                ? formatDate(adv.disbursedAt)
+                : copy.fields.deliveryPending,
+              secondary: `${deliveryMethodLabel(adv)}${
+                adv.bankReference ? ` · ${adv.bankReference}` : ""
+              }`,
+            },
     },
     {
       id: "status",
@@ -384,7 +395,7 @@ function buildPipelineColumns(
       className: "w-[9rem]",
       accessor: (adv) => (
         <div className="flex flex-col items-start gap-1">
-          <AdvanceStatusBadge status={adv.status} showIcon size="sm" />
+          <AdvanceStatus advance={adv} />
           {showsSelfApprovedBadge({
             kind: "advance",
             status: adv.status,

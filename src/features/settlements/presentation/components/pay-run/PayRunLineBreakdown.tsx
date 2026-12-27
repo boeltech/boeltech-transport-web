@@ -4,6 +4,7 @@ import { useSettlementPreview } from "../../../application/hooks/useSettlementPr
 import type { SettlementPreview } from "../../../domain/entities";
 import type { PayRunLine } from "../../../domain/payRun";
 import { payRunCopy } from "../../copy/payRunCopy";
+import { payRunCreditLabel } from "../../utils/adjustmentLabels";
 
 const copy = payRunCopy.adjust;
 
@@ -23,7 +24,13 @@ function breakdownRows(
   line: PayRunLine,
 ): BreakdownRow[] | null {
   if (line.estimatedGross === null) return null;
+  // La vista previa del periodo no trae los ajustes de otros pagos: el corte sí.
+  const credits = (line.adjustmentCredits ?? []).map((credit) => ({
+    label: payRunCreditLabel(credit),
+    amount: credit.amount,
+  }));
   const pay = [
+    ...credits,
     { label: copy.concepts.baseSalary, amount: summary.totalBaseSalary },
     { label: copy.concepts.trips(line.tripIds.length), amount: summary.totalCommissions },
     { label: copy.concepts.fixed, amount: summary.totalFixedAllowances ?? 0 },
@@ -38,7 +45,8 @@ function breakdownRows(
   );
   if (!rows) return null;
   return [
-    ...rows,
+    ...rows.slice(credits.length),
+    ...credits,
     { label: copy.concepts.deductions, amount: -(summary.totalDeductions ?? 0) },
   ].filter((row) => cents(row.amount) !== 0);
 }
@@ -65,7 +73,7 @@ export function PayRunLineBreakdown({
         {preview.isLoading ? (
           <Row label={<span className="text-muted-foreground">{copy.concepts.loading}</span>} />
         ) : rows && rows.length > 0 ? (
-          rows.map((row) => <Row key={row.label} label={row.label} amount={row.amount} />)
+          rows.map((row, index) => <Row key={`${index}-${row.label}`} label={row.label} amount={row.amount} />)
         ) : (
           <Row
             label={copy.concepts.total(line.tripIds.length)}

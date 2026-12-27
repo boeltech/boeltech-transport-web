@@ -4,6 +4,7 @@
  * `POST …/create` y `POST …/review-and-pay` (API F2/F3).
  */
 
+import type { AdjustmentCredit } from "./settlementAdjustments";
 import type { SettlementStatus } from "./enums";
 import type { PayRunLineAdjustment } from "./payRunAdjustments";
 import type {
@@ -79,6 +80,8 @@ export interface PayRunLine extends PayRunTemplateSnapshot {
    * `undefined` = API aún no envía el campo; nunca bloquea.
    */
   readonly needsStartDate?: boolean;
+  /** Ajustes autorizados que este pago suma; ya cuentan en los estimados. */
+  readonly adjustmentCredits?: readonly AdjustmentCredit[];
 }
 
 export interface PayRunOperator extends PayRunTemplateSnapshot {

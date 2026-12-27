@@ -37,6 +37,7 @@ import {
   formatPeriodShort,
 } from "../../utils/payRunFormat";
 import { PayRunChangeTariff } from "./PayRunChangeTariff";
+import { PayRunCredits } from "./PayRunCredits";
 import { TariffTimelineBar } from "@features/compensation/presentation/components/tariff-change/TariffTimelineBar";
 import { advancePeriodLabel, payRunReasonSentences } from "../../utils/payRunReasons";
 
@@ -301,6 +302,7 @@ function OperatorPanelBody({
               <div className="min-w-0">
                 {formatPeriodShort(line.periodStart, line.periodEnd)}
                 <span className="text-muted-foreground"> · {copy.trips(line.tripIds.length)}</span>
+                <PayRunCredits line={line} />
                 <LineAdjustment operator={operator} line={line} />
                 {canAdjust && isAdjustableLine(line) ? (
                   <Button

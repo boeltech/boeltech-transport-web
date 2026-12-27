@@ -9,6 +9,7 @@ export const employeeAsyncComboboxCopy = {
   loadError: "No se pudieron cargar operadores",
   empty: "No se encontraron operadores",
   clear: "Quitar selección",
+  inactive: "Dado de baja",
   ariaLabel: "Seleccionar operador",
   ariaLabelMulti: "Seleccionar operadores",
 } as const;

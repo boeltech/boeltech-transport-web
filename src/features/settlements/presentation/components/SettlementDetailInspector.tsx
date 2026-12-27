@@ -3,11 +3,13 @@ import { Button } from "@shared/ui/button";
 import { formatDate } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { DriverSettlement } from "../../domain/entities";
+import { adjustmentMovesMoney } from "../../domain/settlementAdjustments";
 import {
   COMPENSATION_SALARY_PERIOD_LABELS,
   type CompensationSalaryPeriod,
 } from "../../domain/enums";
 import { SETTLEMENTS_OPERATORS_PATH } from "../../application/settlementsRoutes";
+import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { outOfCycleCopy } from "../copy/outOfCycleCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
@@ -58,10 +60,14 @@ export function SettlementDetailInspector({
   if (isComplement) {
     whyLines.push(outOfCycleCopy.detail.why);
   }
+  const isAdjustment = settlement.settlementKind === "adjustment";
+  if (isAdjustment) {
+    whyLines.push(adjustmentCopy.detail.why);
+  }
   if (hasReimbursements) {
     whyLines.push(copy.whyReimbursements);
   }
-  if (hasDeductions) {
+  if (hasDeductions && !isAdjustment) {
     whyLines.push(copy.whyDeductions);
   }
 
@@ -116,7 +122,7 @@ export function SettlementDetailInspector({
         </div>
         <div className="space-y-3 px-5 py-4">
           <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-sm">
-            {isComplement ? null : (
+            {isComplement || isAdjustment ? null : (
               <>
                 <dt className="text-muted-foreground">{copy.tariff}</dt>
                 <dd>
@@ -141,12 +147,18 @@ export function SettlementDetailInspector({
                 </dd>
               </>
             )}
-            <dt className="text-muted-foreground">{copy.account}</dt>
-            <dd className="font-mono text-muted-foreground">
-              {settlement.disbursementReference
-                ? `SPEI ·· ${settlement.disbursementReference.slice(-4)}`
-                : copy.accountMissing}
-            </dd>
+            {adjustmentMovesMoney(settlement) ? (
+              <>
+                <dt className="text-muted-foreground">{copy.account}</dt>
+                <dd className="font-mono text-muted-foreground">
+                  {settlement.disbursementReference
+                    ? `SPEI ·· ${settlement.disbursementReference.slice(-4)}`
+                    : copy.accountMissing}
+                </dd>
+              </>
+            ) : (
+              <dt className="col-span-2">{adjustmentCopy.detail.noPayment}</dt>
+            )}
           </dl>
           <Button type="button" variant="ghost" size="sm" asChild>
             <Link to={SETTLEMENTS_OPERATORS_PATH}>

@@ -5,13 +5,12 @@ import { formatDate } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { DriverAdvance } from "../../domain/entities";
 import {
-  ADVANCE_CATEGORY_LABELS,
   DISBURSEMENT_METHOD_LABELS,
-  type AdvanceCategory,
-  type DisbursementMethod,
 } from "../../domain/enums";
+import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
-import { AdvanceStatusBadge } from "./SettlementStatusBadge";
+import { advanceCategoryLabel, isOverpaymentBalance } from "../utils/adjustmentLabels";
+import { AdvanceStatus } from "./AdvanceStatus";
 import { AdvanceActions } from "./AdvanceActions";
 
 const advancesCopy = settlementsCopy.advancesList;
@@ -21,9 +20,8 @@ interface DriverAdvanceCardProps {
 }
 
 export function DriverAdvanceCard({ advance }: DriverAdvanceCardProps) {
-  const catLabel =
-    ADVANCE_CATEGORY_LABELS[advance.category as AdvanceCategory] ??
-    advance.category;
+  const catLabel = advanceCategoryLabel(advance);
+  const isOverpayment = isOverpaymentBalance(advance);
 
   return (
     <Card className="shadow-sm">
@@ -37,7 +35,7 @@ export function DriverAdvanceCard({ advance }: DriverAdvanceCardProps) {
           </p>
         </div>
         <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-          <AdvanceStatusBadge status={advance.status} showIcon size="sm" />
+          <AdvanceStatus advance={advance} />
           <AdvanceActions advance={advance} />
         </div>
       </CardHeader>
@@ -50,27 +48,31 @@ export function DriverAdvanceCard({ advance }: DriverAdvanceCardProps) {
           ) : null}
         </div>
 
-        <div className="flex items-center gap-1.5 text-muted-foreground">
-          <CreditCard className="h-3.5 w-3.5" />
-          <span>
-            {DISBURSEMENT_METHOD_LABELS[
-              advance.paymentMethod as DisbursementMethod
-            ] ?? advance.paymentMethod}
-            {advance.bankReference ? ` (${advance.bankReference})` : ""}
-          </span>
-        </div>
+        {isOverpayment ? null : (
+          <>
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <CreditCard className="h-3.5 w-3.5" />
+              <span>
+                {advance.paymentMethod
+                  ? (DISBURSEMENT_METHOD_LABELS[advance.paymentMethod] ?? advance.paymentMethod)
+                  : "—"}
+                {advance.bankReference ? ` (${advance.bankReference})` : ""}
+              </span>
+            </div>
 
-        <div className="flex items-center gap-1.5 text-muted-foreground">
-          <Calendar className="h-3.5 w-3.5" />
-          <span>
-            {advance.disbursedAt ? formatDate(advance.disbursedAt) : "Sin fecha de entrega"}
-          </span>
-        </div>
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <Calendar className="h-3.5 w-3.5" />
+              <span>
+                {advance.disbursedAt ? formatDate(advance.disbursedAt) : "Sin fecha de entrega"}
+              </span>
+            </div>
+          </>
+        )}
 
         <div className="border-t pt-2 grid grid-cols-2 gap-2">
           <div>
             <span className="text-muted-foreground">
-              {advancesCopy.deliveredLabel}:
+              {isOverpayment ? adjustmentCopy.advance.overpaidLabel : advancesCopy.deliveredLabel}:
             </span>
             <p className="font-medium text-foreground tabular-nums">
               {formatMxCurrency(advance.amount)}

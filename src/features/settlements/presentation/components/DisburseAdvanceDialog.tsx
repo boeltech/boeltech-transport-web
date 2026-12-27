@@ -78,7 +78,7 @@ export function DisburseAdvanceDialog({
   const [apiError, setApiError] = useState<string | null>(null);
 
   const authorizedMethod: DisbursementMethod =
-    advance.authorizedPaymentMethod ?? advance.paymentMethod;
+    advance.authorizedPaymentMethod ?? advance.paymentMethod ?? "bank_transfer";
 
   const {
     register,

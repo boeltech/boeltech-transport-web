@@ -13,6 +13,7 @@ import {
   ApprovalStatusCell,
   type ApprovalRowDecisionProps,
 } from "./ApprovalRowCells";
+import { SignedMoney } from "@features/settlements/presentation/components/adjustments/SignedMoney";
 import {
   SETTLEMENTS_LIST_PATH,
   settlementDetailPath,
@@ -55,6 +56,9 @@ export function ApprovalRowCompensation({
 
   const kind = ctx.settlementKind ?? "regular";
   const isReimbursementOnly = kind === "reimbursement_only";
+  const isAdjustment = kind === "adjustment";
+  const adjustmentDelta =
+    isAdjustment && ctx.adjustmentDelta != null ? Number(ctx.adjustmentDelta) : null;
   const kindBadge =
     kind === "regular"
       ? null
@@ -120,7 +124,13 @@ export function ApprovalRowCompensation({
             : ""}
         </p>
         {/* Sub-línea de balance operativo */}
-        {typeof ctx.grossAmount === "number" && typeof ctx.totalDeductions === "number" ? (
+        {isAdjustment ? (
+          ctx.adjustmentReason ? (
+            <p className="max-w-[320px] truncate text-[11px] text-muted-foreground">
+              {ctx.adjustmentReason}
+            </p>
+          ) : null
+        ) : typeof ctx.grossAmount === "number" && typeof ctx.totalDeductions === "number" ? (
           <p className="text-[11px] text-muted-foreground font-medium">
             <span className="text-foreground">
               {grossLabel} {formatMxCurrency(ctx.grossAmount)}
@@ -138,7 +148,11 @@ export function ApprovalRowCompensation({
         {periodLabel}
       </TableCell>
       <TableCell className="whitespace-nowrap text-right font-mono tabular-nums">
-        {formatMxCurrency(item.amount)}
+        {adjustmentDelta === null ? (
+          formatMxCurrency(item.amount)
+        ) : (
+          <SignedMoney value={adjustmentDelta} />
+        )}
       </TableCell>
       <TableCell>{formatDate(item.submittedAt)}</TableCell>
       <ApprovalStatusCell statusLabel={statusLabel} item={item} />

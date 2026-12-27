@@ -15,6 +15,7 @@ import {
   Pencil,
   Undo2,
   History,
+  Scale,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -75,9 +76,13 @@ import {
   useReturnSettlement,
   useSubmitSettlement,
 } from "../../application/hooks/useSettlements";
+import { useAdjustmentApproval } from "../../application/hooks/useAdjustments";
+import { isDeductionNoticeError } from "../utils/adjustmentLabels";
 import { useSettlementSettings } from "../../application/hooks/useSettlementSettings";
 import { settlementsApprovalsInboxPath } from "../config/settlementWorkbenchConfig";
+import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
+import { AdjustmentApprovalDetails } from "./adjustments/AdjustmentApprovalDetails";
 import { DisburseSettlementDialog } from "./DisburseSettlementDialog";
 import { SettlementCancelDialog } from "./SettlementCancelDialog";
 import { MissingDataAckGate } from "./MissingDataAckGate";
@@ -90,9 +95,10 @@ import {
   resolveSettlementDisburseUi,
 } from "../utils/settlementCta";
 import {
-  isReceiptAvailable,
+  isAdjustmentEditable,
   isSettlementCorrectable,
   isSettlementReturned,
+  settlementDocument,
   settlementGuards,
 } from "../utils/settlementEditing";
 import { isDeductionsExceedGrossError } from "../utils/settlementDeductionCapacity";
@@ -115,6 +121,8 @@ interface SettlementActionsProps {
   variant?: "dropdown" | "buttons";
   /** D21: abre el Sheet «Corregir pago» (solo en el detalle, que trae partidas). */
   onCorrect?: () => void;
+  /** Pago ya hecho que se puede ajustar: abre «Ajustar un pago ya hecho». */
+  onAdjust?: () => void;
   /** Si se pasa, el historial lo monta el contenedor (detalle) — H-13. */
   onOpenHistory?: () => void;
   /**
@@ -138,6 +146,7 @@ export function SettlementActions({
   approvalLinkOnly = false,
   variant = "dropdown",
   onCorrect,
+  onAdjust,
   onOpenHistory,
   onReceiptClick,
   isReceiptDownloading = false,
@@ -174,6 +183,15 @@ export function SettlementActions({
 
   const isPendingApproval = settlement.status === "pending_approval";
   const isDraft = settlement.status === "draft";
+  const isAdjustment = settlement.settlementKind === "adjustment";
+  // El aviso del descuento se pide solo con el diálogo abierto; sin él no se autoriza.
+  const adjustmentApproval = useAdjustmentApproval(
+    isAdjustment && (approveDialogOpen || stepConfirmOpen) ? settlement.id : null,
+  );
+  const approveBlocked = isAdjustment && adjustmentApproval.status !== "ready";
+  const adjustmentDetails = isAdjustment ? (
+    <AdjustmentApprovalDetails approval={adjustmentApproval} />
+  ) : null;
   const isApproved = settlement.status === "approved";
   const isReturned = isSettlementReturned(settlement);
   const missingDataGaps = useMemo(
@@ -237,7 +255,8 @@ export function SettlementActions({
   const canCorrect =
     Boolean(onCorrect) &&
     canUpdate &&
-    isSettlementCorrectable(settlement.status, settlement.settlementKind) &&
+    (isSettlementCorrectable(settlement.status, settlement.settlementKind) ||
+      isAdjustmentEditable(settlement)) &&
     !isReturned;
   const canOpenHistory = canReadApprovals && settlement.approval != null;
   // Aviso informativo del umbral; no bloquea CTAs — el API es la autoridad.
@@ -347,7 +366,10 @@ export function SettlementActions({
       setStepConfirmOpen(false);
     };
     try {
-      const guards = settlementGuards(settlement);
+      const { notice } = adjustmentApproval;
+      const guards = notice
+        ? { ...settlementGuards(settlement), deductionNoticeSeen: notice }
+        : settlementGuards(settlement);
       const result = await approveMutation.mutateAsync(
         guards ? { id: settlement.id, guards } : settlement.id,
       );
@@ -363,6 +385,12 @@ export function SettlementActions({
     } catch (error) {
       if (handleGuardError(error, closeAll)) return;
       if (handleDeductionsExceedError(error, closeAll)) return;
+      if (isDeductionNoticeError(error)) {
+        // Cambió mientras estaba abierto: se vuelve a cargar y se lee otra vez.
+        adjustmentApproval.refetch();
+        toast({ title: adjustmentCopy.approve.noticeChanged, variant: "warning" });
+        return;
+      }
       toast({
         title: copy.toasts.approveSettlementError,
         description: describeActionError(error),
@@ -436,12 +464,21 @@ export function SettlementActions({
               type="internal_staff_compensation"
             />
           }
+          details={adjustmentDetails}
+          confirmDisabled={approveBlocked}
         />
       ) : (
         <AlertDialog open={approveDialogOpen} onOpenChange={setApproveDialogOpen}>
-          <AlertDialogContent onClick={(e) => e.stopPropagation()}>
+          <AlertDialogContent
+            className="max-h-[92dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             <AlertDialogHeader>
-              <AlertDialogTitle>{copy.actionDialogs.approveSettlement.title}</AlertDialogTitle>
+              <AlertDialogTitle>
+                {isAdjustment
+                  ? adjustmentCopy.approve.title
+                  : copy.actionDialogs.approveSettlement.title}
+              </AlertDialogTitle>
               <AlertDialogDescription>
                 {copy.actionDialogs.approveSettlement.descriptionPart1}{" "}
                 <span className="font-semibold text-foreground">
@@ -451,29 +488,40 @@ export function SettlementActions({
                 <span className="font-semibold text-foreground">
                   {settlement.employeeFullName ?? "—"}
                 </span>{" "}
-                {copy.actionDialogs.approveSettlement.descriptionPart3}{" "}
-                <span className="font-bold text-foreground tabular-nums">
-                  {formatMxCurrency(settlement.netAmount)}
-                </span>
-                {copy.actionDialogs.approveSettlement.descriptionPart4}
+                {isAdjustment ? (
+                  adjustmentCopy.approve.after[
+                    settlement.adjustment?.resolution ?? "separate_payment"
+                  ]
+                ) : (
+                  <>
+                    {copy.actionDialogs.approveSettlement.descriptionPart3}{" "}
+                    <span className="font-bold text-foreground tabular-nums">
+                      {formatMxCurrency(settlement.netAmount)}
+                    </span>
+                    {copy.actionDialogs.approveSettlement.descriptionPart4}
+                  </>
+                )}
                 <ReapprovalConfirmNote
                   approval={settlement.approval}
                   type="internal_staff_compensation"
                 />
               </AlertDialogDescription>
             </AlertDialogHeader>
+            {adjustmentDetails}
             <AlertDialogFooter>
               <AlertDialogCancel disabled={approveMutation.isPending}>
                 {copy.actionDialogs.approveSettlement.cancel}
               </AlertDialogCancel>
               <AlertDialogAction
                 onClick={handleApprove}
-                disabled={approveMutation.isPending}
+                disabled={approveMutation.isPending || approveBlocked}
                 className="bg-primary hover:bg-primary/90"
               >
                 {approveMutation.isPending
                   ? copy.actionDialogs.approveSettlement.pending
-                  : copy.actionDialogs.approveSettlement.confirm}
+                  : isAdjustment
+                    ? adjustmentCopy.approve.confirm
+                    : copy.actionDialogs.approveSettlement.confirm}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -486,7 +534,10 @@ export function SettlementActions({
           if (!open && !approveMutation.isPending) setStepConfirmOpen(false);
         }}
       >
-        <AlertDialogContent onClick={(e) => e.stopPropagation()}>
+        <AlertDialogContent
+          className="max-h-[92dvh] overflow-y-auto"
+          onClick={(e) => e.stopPropagation()}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>
               {approvalsCopy.flow.stepConfirmTitle(step?.current ?? 1, step?.total ?? 2)}
@@ -499,13 +550,14 @@ export function SettlementActions({
               />
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {adjustmentDetails}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={approveMutation.isPending}>
               {copy.actions.cancel}
             </AlertDialogCancel>
             <Button
               type="button"
-              disabled={approveMutation.isPending}
+              disabled={approveMutation.isPending || approveBlocked}
               onClick={() => void handleApprove()}
             >
               {approvalsCopy.flow.stepConfirmAction}
@@ -621,12 +673,18 @@ export function SettlementActions({
   );
 
   if (variant === "buttons") {
-    const showReceipt = Boolean(onReceiptClick) && isReceiptAvailable(settlement.status);
+    const document = settlementDocument(settlement);
+    const showReceipt = Boolean(onReceiptClick) && document !== null;
     const receiptIsPrimary = settlement.status === "disbursed";
     const receiptOverflow = showReceipt && !receiptIsPrimary;
-    const receiptIdleLabel = receiptIsPrimary
-      ? flowCopy.header.receipt
-      : flowCopy.header.receiptPendingPayment;
+    const receiptIdleLabel =
+      document === "agreement"
+        ? adjustmentCopy.agreementDocument
+        : document === "notice"
+          ? adjustmentCopy.noticeDocument
+          : receiptIsPrimary
+            ? flowCopy.header.receipt
+            : flowCopy.header.receiptPendingPayment;
     const receiptLabel = isReceiptDownloading
       ? flowCopy.header.receiptWorking
       : receiptIdleLabel;
@@ -646,8 +704,13 @@ export function SettlementActions({
       canReject ||
       canCancel ||
       canOpenHistory;
-    const showMoreMenu = hasAlwaysInMore || hasResponsiveOverflow;
-    const moreTriggerClassName = hasAlwaysInMore ? undefined : "2xl:hidden";
+    const showMoreMenu = hasAlwaysInMore || hasResponsiveOverflow || Boolean(onAdjust);
+    // «Ajustar este pago» solo se guarda en «Más» en el teléfono.
+    const moreTriggerClassName = hasAlwaysInMore
+      ? undefined
+      : hasResponsiveOverflow
+        ? "2xl:hidden"
+        : "sm:hidden";
     const showMoreSeparatorBeforeDestructive =
       (receiptOverflow || correctInMore || canReject) && (canReject || canCancel);
 
@@ -685,6 +748,12 @@ export function SettlementActions({
             </div>
           ) : null}
           <div className="flex max-w-full flex-nowrap items-center justify-end gap-2">
+            {onAdjust ? (
+              <Button variant="outline" className="hidden sm:inline-flex" onClick={onAdjust}>
+                <Scale className="mr-2 h-4 w-4" aria-hidden />
+                {adjustmentCopy.action}
+              </Button>
+            ) : null}
             {showReceipt && receiptIsPrimary ? (
               <Button
                 onClick={onReceiptClick}
@@ -785,6 +854,16 @@ export function SettlementActions({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">
+                  {onAdjust ? (
+                    <DropdownMenuItem
+                      className="sm:hidden"
+                      // La hoja se abre cuando el menú ya soltó el foco.
+                      onSelect={() => setTimeout(onAdjust, 0)}
+                    >
+                      <Scale className="mr-2 h-4 w-4" />
+                      {adjustmentCopy.action}
+                    </DropdownMenuItem>
+                  ) : null}
                   {receiptOverflow ? (
                     <DropdownMenuItem
                       className="2xl:hidden"

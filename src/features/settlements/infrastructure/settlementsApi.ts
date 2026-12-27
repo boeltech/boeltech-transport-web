@@ -32,6 +32,20 @@ import type {
   OperatorPaymentStatusFilter,
   SettlementStatus,
 } from "../domain/enums";
+import type {
+  AdjustmentAmounts,
+  AdjustmentContext,
+  AdjustmentPreview,
+  AdjustmentWritePayload,
+} from "../domain/settlementAdjustments";
+import {
+  mapAdjustmentContext,
+  mapAdjustmentPreview,
+  toAdjustmentAmountsBody,
+  toAdjustmentWriteBody,
+  type ApiAdjustmentContextRaw,
+  type ApiAdjustmentPreviewRaw,
+} from "./adjustmentsMappers";
 import type { ManualSettlementItemInput } from "../domain/settlementTotals";
 import type {
   PayRunDetail,
@@ -124,10 +138,11 @@ const PERIOD_FILE_LABEL: Record<PayRunPeriod, string> = {
   monthly: "mensual",
 };
 
-function toGuardsBody(guards?: ApprovalGuards): Record<string, string | number> {
-  const body: Record<string, string | number> = {};
+function toGuardsBody(guards?: ApprovalGuards): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
   if (guards?.expectedStep !== undefined) body.expected_step = guards.expectedStep;
   if (guards?.expectedRevision) body.expected_revision = guards.expectedRevision;
+  if (guards?.deductionNoticeSeen) body.deduction_notice_seen = guards.deductionNoticeSeen;
   return body;
 }
 
@@ -647,6 +662,52 @@ export const settlementsApi = {
     return mapSettlement(response.data);
   },
 
+  // Ajustar un pago ya hecho
+  getAdjustmentContext: async (settlementId: string): Promise<AdjustmentContext> => {
+    const response = await apiClient.get<ApiSingleResponse<ApiAdjustmentContextRaw>>(
+      `${BASE_ENDPOINT}/${settlementId}/adjustment-context`,
+    );
+    return mapAdjustmentContext(response.data);
+  },
+
+  /** Diferencia y plan de descuento. No escribe. */
+  previewAdjustment: async (
+    settlementId: string,
+    amounts: AdjustmentAmounts,
+  ): Promise<AdjustmentPreview> => {
+    const response = await apiClient.post<ApiSingleResponse<ApiAdjustmentPreviewRaw>>(
+      `${BASE_ENDPOINT}/${settlementId}/adjustments/preview`,
+      toAdjustmentAmountsBody(amounts),
+    );
+    return mapAdjustmentPreview(response.data);
+  },
+
+  /** Idempotency-Key UUID obligatorio. */
+  createAdjustment: async (
+    settlementId: string,
+    payload: AdjustmentWritePayload,
+    idempotencyKey: string,
+  ): Promise<DriverSettlement> => {
+    const response = await apiClient.post<ApiSingleResponse<ApiDriverSettlementRaw>>(
+      `${BASE_ENDPOINT}/${settlementId}/adjustments`,
+      toAdjustmentWriteBody(payload),
+      { headers: { "Idempotency-Key": idempotencyKey } },
+    );
+    return mapSettlement(response.data);
+  },
+
+  /** Solo en borrador; `adjustmentId` es el folio del ajuste, no el del pago original. */
+  updateAdjustment: async (
+    adjustmentId: string,
+    payload: AdjustmentWritePayload,
+  ): Promise<DriverSettlement> => {
+    const response = await apiClient.patch<ApiSingleResponse<ApiDriverSettlementRaw>>(
+      `${BASE_ENDPOINT}/${adjustmentId}/adjustment`,
+      toAdjustmentWriteBody(payload),
+    );
+    return mapSettlement(response.data);
+  },
+
   /** ADR-0085 E10: corregir partidas manuales, anticipos (borrador) y notas. */
   updateSettlement: async (
     id: string,
@@ -893,11 +954,18 @@ export const settlementsApi = {
     );
   },
 
-  /** GET /settlements/:id/receipt — PDF; solo pagos autorizados o ya registrados. */
-  downloadReceipt: async (id: string, settlementNumber: string): Promise<void> => {
+  /**
+   * GET /settlements/:id/receipt — PDF; solo pagos autorizados o ya registrados.
+   * Un ajuste por pago de más da su acuerdo de descuento, no un recibo.
+   */
+  downloadReceipt: async (
+    id: string,
+    settlementNumber: string,
+    documentName = "Recibo",
+  ): Promise<void> => {
     await apiClient.downloadFile(
       `${BASE_ENDPOINT}/${id}/receipt`,
-      `Recibo ${settlementNumber}.pdf`,
+      `${documentName} ${settlementNumber}.pdf`,
       { timeout: DOCUMENT_TIMEOUT_MS },
     );
   },

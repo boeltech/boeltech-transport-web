@@ -38,6 +38,14 @@ import type {
   ZeroCommissionReason,
 } from "../domain/entities";
 import { PERIOD_NOTICE_CODES, SETTLEMENT_KINDS } from "../domain/entities";
+import {
+  mapAdjustmentInfo,
+  mapAdjustmentRow,
+  mapSettlementRef,
+  type ApiAdjustmentInfoRaw,
+  type ApiAdjustmentRowRaw,
+  type ApiSettlementRefRaw,
+} from "./adjustmentsMappers";
 import type {
   SettlementBatchActionResult,
   SettlementBatchOmittedRow,
@@ -110,7 +118,7 @@ export interface ApiDriverAdvanceRaw {
   category: string;
   status: string;
   disbursed_at: string | null;
-  payment_method: string;
+  payment_method: string | null;
   authorized_payment_method?: string | null;
   bank_reference: string | null;
   submitted_at?: string | null;
@@ -132,6 +140,7 @@ export interface ApiDriverAdvanceRaw {
   period_deduction_cap?: number | null;
   next_deduction_period?: { start: string; end: string } | null;
   next_payment_before_advances?: number | null;
+  source_adjustment_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -144,6 +153,7 @@ export interface ApiSettlementItemRaw {
   trip_code?: string;
   trip_expense_id: string | null;
   advance_id: string | null;
+  adjusts_item_id?: string | null;
   description: string;
   quantity: number;
   unit_rate: number;
@@ -160,7 +170,7 @@ export interface ApiSettlementCoverRefRaw {
   disbursed_at?: string | null;
 }
 
-export interface ApiDriverSettlementRaw {
+export interface ApiDriverSettlementRaw extends ApiAdjustmentInfoRaw {
   id: string;
   tenant_id: string;
   settlement_number: string;
@@ -218,6 +228,9 @@ export interface ApiDriverSettlementRaw {
   settlement_kind?: string;
   late_reimbursements?: ApiLateReimbursementsRaw | null;
   external_period_declaration?: ApiExternalPeriodDeclarationRaw | null;
+  adjusts?: ApiSettlementRefRaw | null;
+  adjustments?: ApiAdjustmentRowRaw[];
+  corrected_net_amount?: number | string | null;
 }
 
 export interface ApiTripSettledInRaw {
@@ -529,9 +542,10 @@ export function mapAdvance(raw: ApiDriverAdvanceRaw): DriverAdvance {
     category: raw.category as DriverAdvance["category"],
     status: raw.status as DriverAdvance["status"],
     disbursedAt: raw.disbursed_at,
-    paymentMethod: raw.payment_method as DriverAdvance["paymentMethod"],
+    paymentMethod: (raw.payment_method ?? null) as DriverAdvance["paymentMethod"],
+    sourceAdjustmentId: raw.source_adjustment_id ?? null,
     authorizedPaymentMethod: raw.authorized_payment_method
-      ? (raw.authorized_payment_method as DriverAdvance["paymentMethod"])
+      ? (raw.authorized_payment_method as DriverAdvance["authorizedPaymentMethod"])
       : undefined,
     bankReference: raw.bank_reference,
     submittedAt: raw.submitted_at ?? null,
@@ -636,6 +650,7 @@ export function mapSettlementItem(raw: ApiSettlementItemRaw): SettlementItem {
     tripCode: raw.trip_code ?? null,
     tripExpenseId: raw.trip_expense_id,
     advanceId: raw.advance_id,
+    adjustsItemId: raw.adjusts_item_id ?? null,
     description: raw.description,
     quantity: Number(raw.quantity),
     unitRate: Number(raw.unit_rate),
@@ -866,6 +881,14 @@ export function mapSettlement(raw: ApiDriverSettlementRaw): DriverSettlement {
             raw.external_period_declaration,
           ),
         }
+      : {}),
+    ...(raw.settlement_kind === "adjustment" ? { adjustment: mapAdjustmentInfo(raw) } : {}),
+    ...(raw.adjusts !== undefined ? { adjusts: mapSettlementRef(raw.adjusts) } : {}),
+    ...(raw.adjustments !== undefined
+      ? { adjustments: raw.adjustments.map(mapAdjustmentRow) }
+      : {}),
+    ...(raw.corrected_net_amount !== undefined
+      ? { correctedNetAmount: nullableNumber(raw.corrected_net_amount) }
       : {}),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,

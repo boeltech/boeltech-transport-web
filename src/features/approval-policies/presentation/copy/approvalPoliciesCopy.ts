@@ -3,6 +3,7 @@
  */
 import {
   ADVANCE_CATEGORY_LABELS,
+  ADVANCE_CATEGORY_OPTIONS,
   EXPENSE_CATEGORY_LABELS,
 } from "@features/settlements/domain/enums";
 import type { ApprovalConcept, PolicyTemplateId } from "../../domain";
@@ -26,7 +27,10 @@ export const APPROVAL_CONCEPT_DESCRIPTIONS: Record<ApprovalConcept, string> = {
 
 /** Categorías que la condición «categoría» admite por concepto. */
 export const CONCEPT_CATEGORY_LABELS: Partial<Record<ApprovalConcept, Record<string, string>>> = {
-  driver_advance: ADVANCE_CATEGORY_LABELS,
+  // «Pago de más» nace autorizado con su ajuste: no pasa por estas reglas.
+  driver_advance: Object.fromEntries(
+    ADVANCE_CATEGORY_OPTIONS.map((category) => [category, ADVANCE_CATEGORY_LABELS[category]]),
+  ),
   trip_expense: EXPENSE_CATEGORY_LABELS,
 };
 

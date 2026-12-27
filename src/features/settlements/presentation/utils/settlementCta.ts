@@ -6,6 +6,7 @@ import {
 } from "@features/approvals/domain";
 import { DEFAULT_VOBO_THRESHOLD_MXN } from "../../domain/enums";
 import type { DriverSettlement } from "../../domain/entities";
+import { adjustmentMovesMoney } from "../../domain/settlementAdjustments";
 
 /**
  * Display gating aligned with API `isVoboRequired`.
@@ -108,9 +109,12 @@ export function canRejectSettlement(input: {
   return canApproveSettlement(input);
 }
 
-export function isSettlementAwaitingDisbursement(
-  settlement: Pick<DriverSettlement, "status" | "voboRequired">,
-): boolean {
+/** `settlementKind` y `adjustment`: un ajuste que no entrega dinero nunca espera pago. */
+type DisbursableSettlement = Pick<DriverSettlement, "status" | "voboRequired"> &
+  Partial<Pick<DriverSettlement, "settlementKind" | "adjustment">>;
+
+export function isSettlementAwaitingDisbursement(settlement: DisbursableSettlement): boolean {
+  if (!adjustmentMovesMoney(settlement)) return false;
   if (settlement.status === "approved") return true;
   if (settlement.status === "draft" && settlement.voboRequired === false) {
     return true;
@@ -119,7 +123,7 @@ export function isSettlementAwaitingDisbursement(
 }
 
 export function isSettlementDisbursable(input: {
-  settlement: Pick<DriverSettlement, "status" | "voboRequired">;
+  settlement: DisbursableSettlement;
   canExecute: boolean;
 }): boolean {
   if (!input.canExecute) return false;
@@ -127,7 +131,7 @@ export function isSettlementDisbursable(input: {
 }
 
 export function canDisburse(input: {
-  settlement: Pick<DriverSettlement, "status" | "voboRequired">;
+  settlement: DisbursableSettlement;
   canExecute: boolean;
   selfActionUi: SelfActionUi;
 }): boolean {

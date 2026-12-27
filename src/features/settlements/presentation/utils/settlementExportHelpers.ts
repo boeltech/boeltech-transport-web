@@ -1,8 +1,10 @@
 import type { DriverSettlement, DriverAdvance } from "../../domain/entities";
 import { downloadCsv } from "@shared/utils/exportCsv";
 import { getTodayString, toMexicoDayKey } from "@shared/utils/dateUtils";
-import { SETTLEMENT_STATUS_LABELS, ADVANCE_STATUS_LABELS, ADVANCE_CATEGORY_LABELS } from "../../domain/enums";
+import { SETTLEMENT_STATUS_LABELS, ADVANCE_STATUS_LABELS } from "../../domain/enums";
+import { settlementDisplayAmount } from "../../domain/settlementAdjustments";
 import { uncoveredDeductionsAmount } from "../../domain/settlementTotals";
+import { adjustmentStatusLabel, advanceCategoryLabel } from "./adjustmentLabels";
 
 export function exportSettlementsCsv(settlements: readonly DriverSettlement[]): void {
   const headers = [
@@ -27,8 +29,8 @@ export function exportSettlementsCsv(settlements: readonly DriverSettlement[]): 
     st.grossAmount,
     st.totalAdvancesDeducted,
     st.totalOtherDeductions,
-    st.netAmount,
-    SETTLEMENT_STATUS_LABELS[st.status] ?? st.status,
+    settlementDisplayAmount(st),
+    adjustmentStatusLabel(st) ?? SETTLEMENT_STATUS_LABELS[st.status] ?? st.status,
     toMexicoDayKey(st.createdAt) ?? "",
     st.uncoveredDeductionsAmount ?? uncoveredDeductionsAmount(st),
   ]);
@@ -52,7 +54,7 @@ export function exportDriverAdvancesCsv(advances: readonly DriverAdvance[]): voi
   const rows = advances.map((adv) => [
     adv.folio,
     adv.employeeFullName ?? "",
-    ADVANCE_CATEGORY_LABELS[adv.category] ?? adv.category,
+    advanceCategoryLabel(adv),
     adv.amount,
     adv.amount - adv.balanceRemaining,
     adv.balanceRemaining,

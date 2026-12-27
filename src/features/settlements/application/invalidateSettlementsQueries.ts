@@ -29,6 +29,9 @@ export function invalidateSettlementQueries(
     queryKey: settlementsQueryKeys.payRuns(),
   });
   void queryClient.invalidateQueries({
+    queryKey: [...settlementsQueryKeys.all, "adjustment-context"],
+  });
+  void queryClient.invalidateQueries({
     queryKey: settlementsQueryKeys.operators(),
   });
   void queryClient.invalidateQueries({

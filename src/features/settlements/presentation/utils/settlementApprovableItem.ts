@@ -1,5 +1,6 @@
 import type { ApprovableItem } from "@features/approvals";
 import type { DriverSettlement } from "../../domain/entities";
+import { settlementDisplayAmount } from "../../domain/settlementAdjustments";
 
 /**
  * Stub para `DecisionReasonSheet` desde el detalle de liquidación: lleva
@@ -9,7 +10,7 @@ export function settlementToApprovableItem(settlement: DriverSettlement): Approv
   return {
     approvableType: "internal_staff_compensation",
     id: settlement.id,
-    amount: settlement.netAmount,
+    amount: settlementDisplayAmount(settlement),
     currency: (settlement.currency as ApprovableItem["currency"]) ?? "MXN",
     category: "internal_staff_compensation",
     status: "pending",
@@ -30,6 +31,13 @@ export function settlementToApprovableItem(settlement: DriverSettlement): Approv
       settlementKind: settlement.settlementKind,
       motive: settlement.motive ?? null,
       createdAt: settlement.createdAt,
+      ...(settlement.adjustment
+        ? {
+            adjustmentDelta: settlement.adjustment.delta,
+            adjustmentResolution: settlement.adjustment.resolution,
+            adjustmentReason: settlement.adjustment.reason,
+          }
+        : {}),
       tripsCount: settlement.tripsCount,
       grossAmount: settlement.grossAmount,
       totalDeductions: settlement.totalAdvancesDeducted + settlement.totalOtherDeductions,

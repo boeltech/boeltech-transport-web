@@ -1,7 +1,9 @@
 import { cn } from "@shared/lib/utils/cn";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { DriverSettlement } from "../../domain/entities";
+import { adjustmentCounts } from "../../domain/settlementAdjustments";
 import { roundCents } from "../../domain/settlementTotals";
+import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { outOfCycleCopy } from "../copy/outOfCycleCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
@@ -27,12 +29,14 @@ interface SettlementPaymentFormulaProps {
 export function SettlementPaymentFormula({
   settlement,
 }: SettlementPaymentFormulaProps) {
+  // Con ajustes que cuentan, el importe que manda es el total de la tarjeta de ajustes.
+  const isCorrected = settlement.adjustments?.some(adjustmentCounts) ?? false;
   const net: FormulaTerm = {
     id: "net",
-    label: copy.netToPay,
+    label: isCorrected ? adjustmentCopy.formula.original : copy.netToPay,
     amount: settlement.netAmount,
     sub: copy.netToPaySub(settlement.employeeFullName.split(" ")[0] ?? ""),
-    result: true,
+    result: !isCorrected,
   };
   if (settlement.settlementKind === "complement") {
     return (

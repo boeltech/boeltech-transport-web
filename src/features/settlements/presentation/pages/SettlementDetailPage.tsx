@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Archive,
   Banknote,
@@ -37,7 +37,11 @@ import {
   useSettlementDetail,
 } from "../../application/hooks";
 import { useSubmitSettlement } from "../../application/hooks/useSettlements";
-import { settlementCreatePath, settlementDetailPath } from "../../application/settlementsRoutes";
+import {
+  ADJUST_PARAM,
+  settlementCreatePath,
+  settlementDetailPath,
+} from "../../application/settlementsRoutes";
 import { useAuth } from "@features/auth";
 import {
   resolveApprovalActionUi,
@@ -52,7 +56,6 @@ import {
 } from "@features/approvals/presentation/components";
 import { Alert, AlertDescription } from "@shared/ui/alert";
 import {
-  SettlementStatusBadge,
   SettlementItemsTable,
   SettlementActions,
   SettlementCorrectionSheet,
@@ -63,18 +66,26 @@ import {
   SettlementTripsRuleTable,
   SettlementDetailInspector,
 } from "../components";
+import { AdjustPaymentSheet } from "../components/adjustments/AdjustPaymentSheet";
+import { AdjustmentDetailCard } from "../components/adjustments/AdjustmentDetailCard";
+import { AdjustmentStatusBadge } from "../components/adjustments/AdjustmentStatusBadge";
+import { SettlementAdjustmentsCard } from "../components/adjustments/SettlementAdjustmentsCard";
 import { SettlementCancelDialog } from "../components/SettlementCancelDialog";
 import { MissingDataAckGate } from "../components/MissingDataAckGate";
 import { ReimbursementsAckGate } from "../components/ReimbursementsAckGate";
 import { PeriodPaidOutsideCard } from "../components/external-payments/PeriodPaidOutsideCard";
 import { DetailAlertCard } from "@shared/ui/data-display";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
+import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { outOfCycleCopy } from "../copy/outOfCycleCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { useDocumentDownload } from "../hooks/useDocumentDownload";
+import { adjustmentStatusLabel } from "../utils/adjustmentLabels";
 import {
+  isAdjustmentEditable,
   isSettlementCorrectable,
   isSettlementReturned,
+  settlementDocument,
 } from "../utils/settlementEditing";
 import {
   isSettlementAwaitingDisbursement,
@@ -92,6 +103,11 @@ import {
   type TripRouteType,
 } from "../../domain/enums";
 import type { AgreementSnapshot } from "../../domain/entities";
+import {
+  adjustmentCounts,
+  adjustmentMovesMoney,
+  isAdjustableSettlement,
+} from "../../domain/settlementAdjustments";
 import { isDeductionsExceedGrossError } from "../utils/settlementDeductionCapacity";
 import { isMissingDataAckRequiredError } from "../utils/settlementCreateConflicts";
 import { missingDataGapsFromItems } from "../utils/missingDataGapsFromItems";
@@ -151,6 +167,22 @@ export function SettlementDetailPage() {
   const canCorrect = Boolean(
     settlement && canUpdate && isSettlementCorrectable(settlement.status, settlement.settlementKind),
   );
+  /** «Sí, corrige un pago» llega aquí con la hoja ya abierta. */
+  const [searchParams, setSearchParams] = useSearchParams();
+  const canAdjust = Boolean(settlement && canCreate && isAdjustableSettlement(settlement));
+  const canEditAdjustment = Boolean(settlement && canUpdate && isAdjustmentEditable(settlement));
+  const adjustOpen = canAdjust && searchParams.has(ADJUST_PARAM);
+  const setAdjustOpen = (open: boolean) =>
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (open) next.set(ADJUST_PARAM, "1");
+        else next.delete(ADJUST_PARAM);
+        return next;
+      },
+      { replace: true, state: location.state },
+    );
+  const countedAdjustments = settlement?.adjustments?.filter(adjustmentCounts) ?? [];
   const flowCopy = copy.settlementFlow;
   const missingDataGaps = useMemo(
     () => missingDataGapsFromItems(settlement?.items),
@@ -216,9 +248,19 @@ export function SettlementDetailPage() {
 
   const handleReceipt = () => {
     if (!settlement) return;
+    const document = settlementDocument(settlement);
     void receipt.download(
       "receipt",
-      () => settlementsApi.downloadReceipt(settlement.id, settlement.settlementNumber),
+      () =>
+        settlementsApi.downloadReceipt(
+          settlement.id,
+          settlement.settlementNumber,
+          ...(document === "agreement"
+            ? [adjustmentCopy.agreementDocument]
+            : document === "notice"
+              ? [adjustmentCopy.noticeDocument]
+              : []),
+        ),
       flowCopy.header.receiptFailed,
     );
   };
@@ -238,6 +280,7 @@ export function SettlementDetailPage() {
   const isReimbursementOnly = settlement?.settlementKind === "reimbursement_only";
   const kind = settlement?.settlementKind ?? "regular";
   const isComplement = kind === "complement";
+  const isAdjustment = kind === "adjustment";
   const isFiniquito = isComplement && settlement?.motive === "finiquito";
   /** Un ajuste, o un tipo que esta versión no conoce, no se arma desde aquí. */
   const canRebuild = kind !== "adjustment" && kind !== "other";
@@ -316,10 +359,10 @@ export function SettlementDetailPage() {
           title: settlement ? (
             <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
               <span className="shrink-0 whitespace-nowrap">{settlement.settlementNumber}</span>
-              <SettlementStatusBadge
+              <AdjustmentStatusBadge
                 status={settlement.status}
+                label={adjustmentStatusLabel(settlement)}
                 showIcon
-                size="sm"
               />
               <SettlementKindBadge
                 kind={settlement.settlementKind}
@@ -345,6 +388,22 @@ export function SettlementDetailPage() {
                   </>
                 )}
               </p>
+              {countedAdjustments.length > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {adjustmentCopy.card.adjustedBy}{" "}
+                  {countedAdjustments.map((row, index) => (
+                    <span key={row.id}>
+                      {index > 0 ? ", " : null}
+                      <Link
+                        to={settlementDetailPath(row.id)}
+                        className="whitespace-nowrap font-mono text-primary underline-offset-4 hover:underline"
+                      >
+                        {row.settlementNumber}
+                      </Link>
+                    </span>
+                  ))}
+                </p>
+              ) : null}
             </div>
           ) : undefined,
           actions: settlement ? (
@@ -355,6 +414,7 @@ export function SettlementDetailPage() {
               onReceiptClick={handleReceipt}
               isReceiptDownloading={receipt.pending !== null}
               onCorrect={() => setCorrectionOpen(true)}
+              onAdjust={canAdjust ? () => setAdjustOpen(true) : undefined}
               onOpenHistory={() => setHistoryOpen(true)}
               onActionComplete={() => {
                 void refetch();
@@ -402,7 +462,7 @@ export function SettlementDetailPage() {
                   action={
                     canUpdate ? (
                       <>
-                        {canCorrect ? (
+                        {canCorrect || canEditAdjustment ? (
                           <Button size="sm" onClick={() => setCorrectionOpen(true)}>
                             <Pencil className="mr-1.5 h-3.5 w-3.5" />
                             {flowCopy.returnedAlert.correctAndResubmit}
@@ -633,79 +693,89 @@ export function SettlementDetailPage() {
                       </>
                     ) : null}
                   </li>
-                  <li className="relative sm:flex-1">
-                    <span
-                      className={cn(
-                        "absolute -left-[21px] top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border bg-card sm:static sm:mb-1",
-                        settlement.disbursedByName
-                          ? "border-success text-success"
-                          : "border-muted-foreground/40 text-muted-foreground",
-                      )}
-                    >
-                      {settlement.disbursedByName ? <Check className="h-2.5 w-2.5" /> : null}
-                    </span>
-                    <p className="text-xs font-semibold uppercase text-muted-foreground">
-                      {dCopy.workflow.step3}
-                    </p>
-                    <p className="text-xs font-semibold text-foreground truncate">
-                      {isDisbursed
-                        ? (settlement.disbursedByName ?? "—")
-                        : dCopy.workflow.notDisbursed}
-                    </p>
-                    {isDisbursed && settlement.selfSegregatedDisbursement ? (
-                      <p className="mt-0.5 text-xs italic text-muted-foreground">
-                        {settlement.executorCountAtDisburse != null
-                          ? dCopy.workflow.selfSegregatedDisbursementCount(
-                              settlement.executorCountAtDisburse,
-                            )
-                          : dCopy.workflow.selfSegregatedDisbursement}
+                  {adjustmentMovesMoney(settlement) ? (
+                    <li className="relative sm:flex-1">
+                      <span
+                        className={cn(
+                          "absolute -left-[21px] top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border bg-card sm:static sm:mb-1",
+                          settlement.disbursedByName
+                            ? "border-success text-success"
+                            : "border-muted-foreground/40 text-muted-foreground",
+                        )}
+                      >
+                        {settlement.disbursedByName ? <Check className="h-2.5 w-2.5" /> : null}
+                      </span>
+                      <p className="text-xs font-semibold uppercase text-muted-foreground">
+                        {dCopy.workflow.step3}
                       </p>
-                    ) : null}
-                  </li>
+                      <p className="text-xs font-semibold text-foreground truncate">
+                        {isDisbursed
+                          ? (settlement.disbursedByName ?? "—")
+                          : dCopy.workflow.notDisbursed}
+                      </p>
+                      {isDisbursed && settlement.selfSegregatedDisbursement ? (
+                        <p className="mt-0.5 text-xs italic text-muted-foreground">
+                          {settlement.executorCountAtDisburse != null
+                            ? dCopy.workflow.selfSegregatedDisbursementCount(
+                                settlement.executorCountAtDisburse,
+                              )
+                            : dCopy.workflow.selfSegregatedDisbursement}
+                        </p>
+                      ) : null}
+                    </li>
+                  ) : null}
                 </ol>
               </CardContent>
             </Card>
 
+            <SettlementAdjustmentsCard settlement={settlement} />
+
             {/* F4: fórmula 5 términos above-the-fold (CA F4.7) */}
-            <SettlementPaymentFormula settlement={settlement} />
+            {isAdjustment ? null : <SettlementPaymentFormula settlement={settlement} />}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-8 space-y-6">
-                <SettlementTripsRuleTable
-                  items={settlement.items ?? []}
-                  tripLinkFrom={settlementDetailPath(settlement.id)}
-                />
+                {isAdjustment ? (
+                  <AdjustmentDetailCard settlement={settlement} />
+                ) : (
+                  <>
+                    <SettlementTripsRuleTable
+                      items={settlement.items ?? []}
+                      tripLinkFrom={settlementDetailPath(settlement.id)}
+                    />
 
-                {/* D3: desglose colapsable según estado */}
-                <Collapsible defaultOpen={expandItemsByDefault} className="group">
-                  <Card>
-                    <CardHeader className="pb-3">
-                      <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 text-left">
-                        <div>
-                          <CardTitle className="text-base font-semibold">
-                            {dCopy.items.title}
-                          </CardTitle>
-                          <CardDescription>{dCopy.items.subtitle}</CardDescription>
-                        </div>
-                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground shrink-0">
-                          <span className="group-data-[state=open]:hidden">{dCopy.items.expandLabel}</span>
-                          <span className="hidden group-data-[state=open]:inline">{dCopy.items.collapseLabel}</span>
-                          <ChevronDown className="h-4 w-4 transition-transform group-data-[state=open]:rotate-180" />
-                        </span>
-                      </CollapsibleTrigger>
-                    </CardHeader>
-                    <CollapsibleContent>
-                      <CardContent>
-                        <SettlementItemsTable
-                          items={settlement.items ?? []}
-                          agreementCalculationType={settlement.agreementSnapshot.calculationType}
-                          tripLinkFrom={settlementDetailPath(settlement.id)}
-                          totals={settlement}
-                        />
-                      </CardContent>
-                    </CollapsibleContent>
-                  </Card>
-                </Collapsible>
+                    {/* D3: desglose colapsable según estado */}
+                    <Collapsible defaultOpen={expandItemsByDefault} className="group">
+                      <Card>
+                        <CardHeader className="pb-3">
+                          <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 text-left">
+                            <div>
+                              <CardTitle className="text-base font-semibold">
+                                {dCopy.items.title}
+                              </CardTitle>
+                              <CardDescription>{dCopy.items.subtitle}</CardDescription>
+                            </div>
+                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground shrink-0">
+                              <span className="group-data-[state=open]:hidden">{dCopy.items.expandLabel}</span>
+                              <span className="hidden group-data-[state=open]:inline">{dCopy.items.collapseLabel}</span>
+                              <ChevronDown className="h-4 w-4 transition-transform group-data-[state=open]:rotate-180" />
+                            </span>
+                          </CollapsibleTrigger>
+                        </CardHeader>
+                        <CollapsibleContent>
+                          <CardContent>
+                            <SettlementItemsTable
+                              items={settlement.items ?? []}
+                              agreementCalculationType={settlement.agreementSnapshot.calculationType}
+                              tripLinkFrom={settlementDetailPath(settlement.id)}
+                              totals={settlement}
+                            />
+                          </CardContent>
+                        </CollapsibleContent>
+                      </Card>
+                    </Collapsible>
+                  </>
+                )}
 
                 {settlement.motive ? (
                   <Card data-testid="settlement-motive">
@@ -895,6 +965,25 @@ export function SettlementDetailPage() {
           onSaved={() => {
             void refetch();
           }}
+        />
+      ) : null}
+
+      {settlement && adjustOpen ? (
+        <AdjustPaymentSheet
+          original={settlement}
+          operatorName={settlement.employeeFullName}
+          onClose={() => setAdjustOpen(false)}
+          onSaved={() => void refetch()}
+        />
+      ) : null}
+
+      {settlement?.adjusts && canEditAdjustment && correctionOpen ? (
+        <AdjustPaymentSheet
+          original={settlement.adjusts}
+          operatorName={settlement.employeeFullName}
+          draft={settlement}
+          onClose={() => setCorrectionOpen(false)}
+          onSaved={() => void refetch()}
         />
       ) : null}
 

@@ -380,4 +380,40 @@ describe("payRunMappers (F6)", () => {
       state: "paid",
     });
   });
+
+  it("la línea dice qué pago corrige cada ajuste que suma", () => {
+    const run = mapPayRunDetail({
+      salary_period: "weekly",
+      current_period: { period_start: "2026-12-14", period_end: "2026-12-20" },
+      groups: {
+        ready: [
+          {
+            employee_id: "emp-1",
+            lines: [
+              {
+                period_start: "2026-12-14",
+                period_end: "2026-12-20",
+                adjustment_credits: [
+                  {
+                    adjustment_id: "adj-1",
+                    settlement_number: "LIQ-9",
+                    adjusts: { id: "set-1", settlement_number: "LIQ-1" },
+                    amount: "80.00",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    } as unknown as Parameters<typeof mapPayRunDetail>[0]);
+    expect(run.groups.ready[0]!.lines[0]!.adjustmentCredits).toEqual([
+      {
+        id: "adj-1",
+        settlementNumber: "LIQ-9",
+        adjusts: { id: "set-1", settlementNumber: "LIQ-1" },
+        amount: 80,
+      },
+    ]);
+  });
 });

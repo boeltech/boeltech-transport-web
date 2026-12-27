@@ -8,7 +8,10 @@ import { ReturnedChip } from "@features/approvals/presentation/components";
 import type { DriverSettlement } from "../../domain/entities";
 import { roundCents } from "../../domain/settlementTotals";
 import { isSettlementReturned } from "../utils/settlementEditing";
-import { SettlementStatusBadge } from "./SettlementStatusBadge";
+import { adjustmentCopy } from "../copy/adjustmentCopy";
+import { adjustmentStatusLabel } from "../utils/adjustmentLabels";
+import { AdjustmentStatusBadge } from "./adjustments/AdjustmentStatusBadge";
+import { SignedMoney } from "./adjustments/SignedMoney";
 import { SettlementActions } from "./SettlementActions";
 import { SettlementKindBadge } from "./SettlementKindBadge";
 import { SettlementMotiveBadge } from "./SettlementMotiveBadge";
@@ -66,7 +69,11 @@ export function SettlementCard({
         </div>
         <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
           <div className="flex flex-col items-end gap-1">
-            <SettlementStatusBadge status={settlement.status} showIcon size="sm" />
+            <AdjustmentStatusBadge
+              status={settlement.status}
+              label={adjustmentStatusLabel(settlement)}
+              showIcon
+            />
             {isSettlementReturned(settlement) ? (
               <ReturnedChip approval={settlement.approval} />
             ) : null}
@@ -88,9 +95,15 @@ export function SettlementCard({
 
       <CardContent className="space-y-3 text-xs">
         <div className="rounded-md bg-primary/5 p-2.5 flex justify-between items-center gap-2">
-          <span className="text-muted-foreground font-medium">{copy.fields.netAmount}</span>
+          <span className="text-muted-foreground font-medium">
+            {settlement.adjustment ? adjustmentCopy.lines.difference : copy.fields.netAmount}
+          </span>
           <span className="text-lg font-extrabold tabular-nums text-primary">
-            {formatMxCurrency(settlement.netAmount)}
+            {settlement.adjustment ? (
+              <SignedMoney value={settlement.adjustment.delta} />
+            ) : (
+              formatMxCurrency(settlement.netAmount)
+            )}
           </span>
         </div>
 
@@ -102,7 +115,9 @@ export function SettlementCard({
         <div className="flex items-center justify-between gap-2 text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <Route className="h-3.5 w-3.5" />
-            {tripsCount} viajes
+            {settlement.adjusts
+              ? adjustmentCopy.adjustmentOf(settlement.adjusts.settlementNumber)
+              : `${tripsCount} viajes`}
           </span>
           {totalDiscounts > 0 ? (
             <span className="tabular-nums text-destructive">

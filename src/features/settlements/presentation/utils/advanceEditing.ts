@@ -140,7 +140,7 @@ export function diffAdvanceEdit(
     changes.push({
       field: "paymentMethod",
       label: labels.paymentMethod,
-      from: methodLabel(advance.paymentMethod),
+      from: advance.paymentMethod ? methodLabel(advance.paymentMethod) : "—",
       to: methodLabel(values.paymentMethod),
     });
   }

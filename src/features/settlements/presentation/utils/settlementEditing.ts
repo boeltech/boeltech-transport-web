@@ -59,6 +59,13 @@ export function isSettlementCorrectable(
   return CORRECTABLE_STATUSES.includes(status);
 }
 
+/** Un ajuste en borrador se corrige en su propia hoja, no en «Corregir pago». */
+export function isAdjustmentEditable(
+  settlement: Pick<DriverSettlement, "status" | "settlementKind">,
+): boolean {
+  return settlement.settlementKind === "adjustment" && settlement.status === "draft";
+}
+
 export function isSettlementReturned(
   settlement: Pick<DriverSettlement, "status" | "approval">,
 ): boolean {
@@ -67,6 +74,21 @@ export function isSettlementReturned(
 
 export function isReceiptAvailable(status: SettlementStatus): boolean {
   return RECEIPT_STATUSES.includes(status);
+}
+
+/**
+ * Qué documento da el pago. `notice`: un ajuste que no entrega dinero por sí mismo; ese dinero se
+ * firma en el recibo del pago que lo suma.
+ */
+export function settlementDocument(
+  settlement: Pick<DriverSettlement, "status"> &
+    Partial<Pick<DriverSettlement, "settlementKind" | "adjustment">>,
+): "receipt" | "agreement" | "notice" | null {
+  if (!isReceiptAvailable(settlement.status)) return null;
+  if (settlement.settlementKind !== "adjustment") return "receipt";
+  const resolution = settlement.adjustment?.resolution;
+  if (resolution === "deduct") return "agreement";
+  return resolution === "separate_payment" ? "receipt" : "notice";
 }
 
 /** Guardas ADR-0099; `undefined` si el registro no trae bloque (API previo). */

@@ -14,3 +14,4 @@ export * from "./useExternalPayments";
 export * from "./usePayRuns";
 export * from "./usePayRunPreviews";
 export * from "./usePayRunRegister";
+export * from "./useAdjustments";

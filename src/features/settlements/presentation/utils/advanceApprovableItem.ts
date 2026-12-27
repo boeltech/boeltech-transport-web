@@ -28,7 +28,7 @@ export function driverAdvanceToApprovableItem(advance: DriverAdvance): Approvabl
       category: advance.category,
       tripId: advance.tripId,
       tripCode: advance.tripCode ?? null,
-      paymentMethod: advance.paymentMethod,
+      paymentMethod: advance.paymentMethod ?? undefined,
       notes: advance.notes,
     },
     ...(advance.approval !== undefined ? { approval: advance.approval } : {}),

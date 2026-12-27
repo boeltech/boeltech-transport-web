@@ -73,12 +73,14 @@ import {
   useRejectDriverAdvance,
   useReturnDriverAdvance,
 } from "../../application/hooks/useAdvances";
+import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
-import { settlementCreatePath } from "../../application/settlementsRoutes";
+import { settlementCreatePath, settlementDetailPath } from "../../application/settlementsRoutes";
 import { DisburseAdvanceDialog } from "./DisburseAdvanceDialog";
 import { AdvanceEditSheet, type AdvanceEditMode } from "./AdvanceEditSheet";
 import { AdvanceAddNoteDialog } from "./AdvanceAddNoteDialog";
 import { AdvanceCancelDialog } from "./AdvanceCancelDialog";
+import { isOverpaymentBalance } from "../utils/adjustmentLabels";
 import { driverAdvanceToApprovableItem } from "../utils/advanceApprovableItem";
 import {
   isAdvanceDisbursed,
@@ -134,7 +136,9 @@ export function AdvanceActions({
   const isPendingApproval = advance.status === "pending_approval";
   const isPendingDisbursement = advance.status === "pending_disbursement";
   const isDisbursed = isAdvanceDisbursed(advance.status);
-  const canEdit = canUpdate && isAdvanceEditable(advance.status);
+  // Un pago de más se corrige o cancela desde su ajuste (409 BALANCE_MANAGED_BY_ADJUSTMENT).
+  const isOverpayment = isOverpaymentBalance(advance);
+  const canEdit = canUpdate && !isOverpayment && isAdvanceEditable(advance.status);
   const isOwnAdvance = isOwnRecord(user?.id, [
     advance.createdBy,
     advance.submittedBy,
@@ -407,7 +411,7 @@ export function AdvanceActions({
             </DropdownMenuItem>
           ) : null}
 
-          {canUpdate && isDisbursed ? (
+          {canUpdate && isDisbursed && !isOverpayment ? (
             <DropdownMenuItem onClick={() => setNoteDialogOpen(true)}>
               <StickyNote className="mr-2 h-4 w-4" />
               {flowCopy.menu.addNote}
@@ -432,6 +436,15 @@ export function AdvanceActions({
           ) : null}
 
           {showWorkflowSection ? <DropdownMenuSeparator /> : null}
+
+          {advance.sourceAdjustmentId ? (
+            <DropdownMenuItem asChild>
+              <Link to={settlementDetailPath(advance.sourceAdjustmentId)}>
+                <ExternalLink className="mr-2 h-4 w-4" />
+                {adjustmentCopy.advance.viewSource}
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
 
           <DropdownMenuItem asChild>
             <Link to={`/employees/${advance.employeeId}`}>

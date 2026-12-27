@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Check, ChevronsUpDown, Loader2, Search, X } from "lucide-react";
 import { cn } from "@shared/lib/utils/cn";
 import { useDebounce } from "@shared/hooks";
+import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import {
   Command,
@@ -28,6 +29,10 @@ type EmployeeAsyncComboboxBaseProps = {
   label?: string;
   error?: string;
   isActive?: boolean;
+  /** También lista a quien ya fue dado de baja, marcado como tal. */
+  includeInactive?: boolean;
+  /** Elegido que ya cargó el contenedor: `/basic` no da a los dados de baja. */
+  selected?: Pick<EmployeeListItem, "firstName" | "lastName" | "employeeNumber" | "isActive"> | null;
   limit?: number;
   className?: string;
 };
@@ -63,6 +68,8 @@ export function EmployeeAsyncCombobox(props: EmployeeAsyncComboboxProps) {
     label,
     error,
     isActive = true,
+    includeInactive = false,
+    selected = null,
     limit = 20,
     className,
   } = props;
@@ -75,7 +82,7 @@ export function EmployeeAsyncCombobox(props: EmployeeAsyncComboboxProps) {
   const { data: employeesData, isLoading, isError } = useEmployees({
     search: debouncedSearch.trim() || undefined,
     limit,
-    isActive,
+    isActive: includeInactive ? undefined : isActive,
   });
 
   const singleValue = !isMulti ? props.value : "";
@@ -91,7 +98,10 @@ export function EmployeeAsyncCombobox(props: EmployeeAsyncComboboxProps) {
     return employees.find((employee) => employee.id === singleValue) ?? null;
   }, [employees, isMulti, singleValue]);
 
-  const selectedEmployee = selectedFromList ?? selectedBasic ?? null;
+  const selectedEmployee = selectedFromList ?? selectedBasic ?? selected;
+
+  const isInactive =
+    selectedEmployee !== null && "isActive" in selectedEmployee && !selectedEmployee.isActive;
 
   const triggerLabel = useMemo(() => {
     if (isMulti) {
@@ -139,7 +149,12 @@ export function EmployeeAsyncCombobox(props: EmployeeAsyncComboboxProps) {
           {...getFieldErrorAriaProps(id, error)}
         >
           <span className="truncate">{triggerLabel}</span>
-          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          {isInactive ? (
+            <Badge variant="neutral" tone="soft" className="ml-2 shrink-0 whitespace-nowrap">
+              {copy.inactive}
+            </Badge>
+          ) : null}
+          <ChevronsUpDown className="ml-auto h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
 
@@ -208,6 +223,15 @@ export function EmployeeAsyncCombobox(props: EmployeeAsyncComboboxProps) {
                             : employee.position ?? "Operador"}
                         </p>
                       </div>
+                      {includeInactive && !employee.isActive ? (
+                        <Badge
+                          variant="neutral"
+                          tone="soft"
+                          className="ml-auto shrink-0 whitespace-nowrap"
+                        >
+                          {copy.inactive}
+                        </Badge>
+                      ) : null}
                     </CommandItem>
                   );
                 })}

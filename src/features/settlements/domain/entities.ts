@@ -22,6 +22,11 @@ import type {
 } from "./enums";
 import type { ApprovalBlock } from "@features/approvals";
 import type {
+  SettlementAdjustmentInfo,
+  SettlementAdjustmentRow,
+  SettlementRef,
+} from "./settlementAdjustments";
+import type {
   ExternalPeriodDeclarationRef,
   PeriodBlockConceptAmount,
 } from "./externalPayments";
@@ -87,7 +92,8 @@ export interface DriverAdvance {
   readonly category: AdvanceCategory;
   readonly status: AdvanceStatus;
   readonly disbursedAt: string | null;
-  readonly paymentMethod: DisbursementMethod;
+  /** `null` en un pago de más: no se entregó dinero. */
+  readonly paymentMethod: DisbursementMethod | null;
   /** Método con el que se autorizó; difiere de `paymentMethod` si se entregó por otro medio. */
   readonly authorizedPaymentMethod?: DisbursementMethod;
   readonly bankReference: string | null;
@@ -129,6 +135,8 @@ export interface DriverAdvance {
    * tope que valida la corrida. `null` = sin dato; 0 es un monto real.
    */
   readonly nextPaymentBeforeAdvances?: number | null;
+  /** Solo `overpayment`: ajuste del que nació el saldo. */
+  readonly sourceAdjustmentId?: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -161,6 +169,9 @@ export interface UpdateDriverAdvanceResult {
 // ============================================================================
 
 export interface SettlementItemCalculationDetails {
+  /** Solo en un ajuste: importe que iba y el que debió ser. */
+  readonly previousAmount?: number;
+  readonly correctedAmount?: number;
   readonly distanceKm?: number;
   readonly ratePerKm?: number;
   readonly freightRevenue?: number;
@@ -212,6 +223,8 @@ export interface SettlementItem {
   readonly tripCode?: string | null;
   readonly tripExpenseId: string | null;
   readonly advanceId: string | null;
+  /** Partida del pago original que corrige; `null` = concepto que faltó. */
+  readonly adjustsItemId?: string | null;
   readonly description: string;
   readonly quantity: number;
   readonly unitRate: number;
@@ -370,6 +383,14 @@ export interface DriverSettlement {
   readonly lateReimbursements?: LateReimbursementsSummary | null;
   /** QA-43 · solo en el detalle: sigue vigente aunque el pago se cancele. */
   readonly externalPeriodDeclaration?: ExternalPeriodDeclarationRef | null;
+  /** Solo en un ajuste: diferencia, forma de resolverla y motivo. */
+  readonly adjustment?: SettlementAdjustmentInfo | null;
+  /** Solo en un ajuste: el pago que corrige. */
+  readonly adjusts?: SettlementRef | null;
+  /** Solo en el detalle del pago original; incluye cancelados y rechazados. */
+  readonly adjustments?: readonly SettlementAdjustmentRow[];
+  /** Solo en el detalle: original más ajustes autorizados o pagados. */
+  readonly correctedNetAmount?: number | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }

@@ -29,6 +29,7 @@ import {
 } from "../validation/settlementSchemas";
 import { isSettlementStaleError } from "../utils/settlementEditing";
 import { externalPaymentsCopy } from "../copy/externalPaymentsCopy";
+import { adjustmentCancelEffect } from "../utils/adjustmentLabels";
 import { settlementsCopy } from "../copy/settlementsCopy";
 
 const copy = settlementsCopy.actionDialogs.cancelSettlement;
@@ -70,7 +71,9 @@ export function SettlementCancelDialog({
     settlement.externalPeriodDeclaration ?? detail?.externalPeriodDeclaration ?? null;
 
   const isDraft = settlement.status === "draft";
-  const isApproved = settlement.status === "approved";
+  /** Sin entrega de dinero no hay nada que confirmar como «no entregado». */
+  const adjustmentEffect = adjustmentCancelEffect(settlement);
+  const isApproved = settlement.status === "approved" && adjustmentEffect === null;
   /** Archivar un rechazado: sin motivo (ya tiene el del rechazo) ni efecto en anticipos. */
   const isArchive = settlement.status === "rejected";
   const needsReason = !isDraft && !isArchive;
@@ -189,7 +192,7 @@ export function SettlementCancelDialog({
             ) : (
               <Alert variant="warning">
                 <AlertCircle className="h-4 w-4" />
-                <AlertDescription>{copy.pendingWarning}</AlertDescription>
+                <AlertDescription>{adjustmentEffect ?? copy.pendingWarning}</AlertDescription>
               </Alert>
             )}
             <div className="space-y-1">

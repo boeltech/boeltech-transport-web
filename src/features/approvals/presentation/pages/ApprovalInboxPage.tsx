@@ -113,6 +113,10 @@ import {
 } from "../utils/mapApprovalWorkbenchBuckets";
 import { resolveApprovalInboxRelatedConfig } from "../utils/approvalInboxRelatedConfig";
 import { formatListingDateRangeLabel } from "@shared/ui/listing";
+import { useAdjustmentApproval } from "@features/settlements/application/hooks/useAdjustments";
+import { AdjustmentApprovalDetails } from "@features/settlements/presentation/components/adjustments/AdjustmentApprovalDetails";
+import { adjustmentCopy } from "@features/settlements/presentation/copy/adjustmentCopy";
+import { isDeductionNoticeError } from "@features/settlements/presentation/utils/adjustmentLabels";
 
 const copy = approvalsCopy.inbox;
 const selfCopy = approvalsCopy.selfApproval;
@@ -566,6 +570,14 @@ export function ApprovalInboxPage({
         }
       : null;
 
+  // Un ajuste se lee completo antes de autorizarlo; en un descuento, con su aviso legal.
+  const adjustmentId =
+    approveTarget?.context.approvableType === "internal_staff_compensation" &&
+    approveTarget.context.settlementKind === "adjustment"
+      ? approveTarget.id
+      : null;
+  const adjustmentApproval = useAdjustmentApproval(adjustmentId);
+  const approveBlocked = adjustmentId !== null && adjustmentApproval.status !== "ready";
   const approveConfirmDescription = useMemo(
     () => formatApprovableApproveConfirmDescription(approveTarget),
     [approveTarget],
@@ -824,7 +836,9 @@ export function ApprovalInboxPage({
       {
         type: target.approvableType,
         id: target.id,
-        guards: approvalGuardsFor(target),
+        guards: adjustmentApproval.notice
+          ? { ...approvalGuardsFor(target), deductionNoticeSeen: adjustmentApproval.notice }
+          : approvalGuardsFor(target),
       },
       {
         onSuccess: (result) => {
@@ -838,11 +852,23 @@ export function ApprovalInboxPage({
         },
         onError: (err) => {
           if (handleGuardError(err, () => setApproveTarget(null))) return;
+          if (isDeductionNoticeError(err)) {
+            adjustmentApproval.refetch();
+            toast({ title: adjustmentCopy.approve.noticeChanged, variant: "warning" });
+            return;
+          }
           toastSelfAwareError(copy.toasts.approveError(target.approvableType), err);
         },
       },
     );
-  }, [approveMutation, approveTarget, handleGuardError, toast, toastSelfAwareError]);
+  }, [
+    adjustmentApproval,
+    approveMutation,
+    approveTarget,
+    handleGuardError,
+    toast,
+    toastSelfAwareError,
+  ]);
 
   const handleReasonSubmit = useCallback(
     (input: DecisionReasonInput, targets: ApprovableItem[]) => {
@@ -1119,14 +1145,16 @@ export function ApprovalInboxPage({
           if (!open && !approveMutation.isPending) setApproveTarget(null);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="max-h-[92dvh] overflow-y-auto">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {approveTargetIsSelf
                 ? selfCopy.confirmTitle
                 : approveStep
                   ? flowCopy.stepConfirmTitle(approveStep.current, approveStep.total)
-                  : copy.actions.approveConfirmTitle(approveTarget?.approvableType)}
+                  : adjustmentId
+                    ? adjustmentCopy.approve.title
+                    : copy.actions.approveConfirmTitle(approveTarget?.approvableType)}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {approveTargetIsSelf && approveTarget
@@ -1142,6 +1170,7 @@ export function ApprovalInboxPage({
               />
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <AdjustmentApprovalDetails approval={adjustmentApproval} />
           <AlertDialogFooter>
             <AlertDialogCancel disabled={approveMutation.isPending}>
               {copy.actions.cancel}
@@ -1149,13 +1178,15 @@ export function ApprovalInboxPage({
             <Button
               type="button"
               onClick={handleApproveConfirm}
-              disabled={approveMutation.isPending}
+              disabled={approveMutation.isPending || approveBlocked}
             >
               {approveTargetIsSelf
                 ? selfCopy.confirmAction
                 : approveStep
                   ? flowCopy.stepConfirmAction
-                  : copy.actions.approveConfirmAction(approveTarget?.approvableType)}
+                  : adjustmentId
+                    ? adjustmentCopy.approve.confirm
+                    : copy.actions.approveConfirmAction(approveTarget?.approvableType)}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

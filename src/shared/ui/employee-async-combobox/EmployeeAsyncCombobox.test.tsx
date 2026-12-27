@@ -74,4 +74,22 @@ describe("EmployeeAsyncCombobox", () => {
 
     expect(onChange).toHaveBeenCalledWith("emp-1");
   });
+
+  it("solo con `includeInactive` pide también dados de baja, y los marca", async () => {
+    const { data } = await mockFetchEmployees();
+    mockFetchEmployees.mockClear();
+    mockFetchEmployees.mockResolvedValue({
+      data: [...data, { ...data[0], id: "emp-2", first_name: "Luis", is_active: false }],
+      pagination: { page: 1, limit: 20, total: 2, total_pages: 1 },
+    });
+    const user = userEvent.setup();
+    renderWithClient(
+      <EmployeeAsyncCombobox value="" onChange={vi.fn()} id="emp-picker" includeInactive />,
+    );
+
+    await user.click(screen.getByRole("combobox"));
+    expect(await screen.findByText("Luis López")).toBeInTheDocument();
+    expect(screen.getAllByText("Dado de baja")).toHaveLength(1);
+    expect(JSON.stringify(mockFetchEmployees.mock.calls)).not.toMatch(/active/i);
+  });
 });

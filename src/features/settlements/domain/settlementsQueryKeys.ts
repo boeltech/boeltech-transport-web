@@ -24,6 +24,12 @@ export const settlementsQueryKeys = {
   settlementDetail: (id: string) =>
     [...settlementsQueryKeys.settlements(), "detail", id] as const,
 
+  // Ajustar un pago ya hecho
+  adjustmentContext: (settlementId: string) =>
+    [...settlementsQueryKeys.all, "adjustment-context", settlementId] as const,
+  adjustmentPreview: (settlementId: string, params: unknown) =>
+    [...settlementsQueryKeys.all, "adjustment-preview", settlementId, params] as const,
+
   // Preview
   preview: (params: unknown) =>
     [...settlementsQueryKeys.all, "preview", params] as const,

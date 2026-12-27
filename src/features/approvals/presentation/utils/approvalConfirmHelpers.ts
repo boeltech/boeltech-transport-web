@@ -42,6 +42,10 @@ export function formatApprovableApproveConfirmDescription(
 
   if (item.context.approvableType === "internal_staff_compensation") {
     const ctx = item.context;
+    // El importe, el motivo y el aviso de un ajuste van en su propio bloque del diálogo.
+    if (ctx.settlementKind === "adjustment") {
+      return [ctx.settlementNumber ?? "Ajuste", ctx.employeeFullName ?? "Operador"].join(" · ");
+    }
     const parts = [
       ctx.settlementNumber ?? "Liquidación",
       ctx.employeeFullName ?? "Operador",

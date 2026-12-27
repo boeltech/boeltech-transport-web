@@ -39,8 +39,9 @@ import {
 } from "../validation/settlementSchemas";
 import {
   ADVANCE_CATEGORY_LABELS,
+  ADVANCE_CATEGORY_OPTIONS,
   DISBURSEMENT_METHOD_LABELS,
-  type AdvanceCategory,
+  type CapturableAdvanceCategory,
   type DisbursementMethod,
 } from "../../domain/enums";
 import { settlementsCopy } from "../copy/settlementsCopy";
@@ -55,7 +56,7 @@ interface DriverAdvanceCreateDialogProps {
   onSuccess?: () => void;
 }
 
-const CATEGORY_OPTIONS = Object.keys(ADVANCE_CATEGORY_LABELS) as AdvanceCategory[];
+const CATEGORY_OPTIONS = ADVANCE_CATEGORY_OPTIONS;
 
 export function DriverAdvanceCreateDialog({
   open,
@@ -216,7 +217,7 @@ export function DriverAdvanceCreateDialog({
               <Select
                 value={selectedCategory}
                 onValueChange={(val) =>
-                  setValue("category", val as AdvanceCategory, { shouldValidate: true })
+                  setValue("category", val as CapturableAdvanceCategory, { shouldValidate: true })
                 }
               >
                 <SelectTrigger

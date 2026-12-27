@@ -78,7 +78,9 @@ export type AdvanceCategory =
   | "per_diem"
   | "cash_advance"
   | "emergency"
-  | "loan";
+  | "loan"
+  /** Saldo de un pago de más: nace al autorizar un ajuste, no se captura. */
+  | "overpayment";
 
 export const ADVANCE_CATEGORY_LABELS: Record<AdvanceCategory, string> = {
   travel_advance: "Anticipo de viaje",
@@ -88,7 +90,14 @@ export const ADVANCE_CATEGORY_LABELS: Record<AdvanceCategory, string> = {
   cash_advance: "Efectivo",
   emergency: "Emergencia en ruta",
   loan: "Préstamo a descontar",
+  overpayment: "Pago de más",
 };
+
+/** Categorías que una persona puede capturar o usar en una regla de autorización. */
+export type CapturableAdvanceCategory = Exclude<AdvanceCategory, "overpayment">;
+export const ADVANCE_CATEGORY_OPTIONS = (
+  Object.keys(ADVANCE_CATEGORY_LABELS) as AdvanceCategory[]
+).filter((category): category is CapturableAdvanceCategory => category !== "overpayment");
 
 export type MidTripPayoutPolicy =
   | "pay_full_to_each"

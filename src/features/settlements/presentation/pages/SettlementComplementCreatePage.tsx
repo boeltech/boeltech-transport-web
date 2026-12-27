@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Info } from "lucide-react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
+import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { useToast } from "@shared/hooks";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
@@ -15,9 +15,9 @@ import { Label } from "@shared/ui/label";
 import { FormPageShell } from "@shared/ui/page-shells/FormPageShell";
 import { Textarea } from "@shared/ui/text-area/textarea";
 import { getTodayString } from "@shared/utils/dateUtils";
-import { useEmployeeBasic } from "@features/employees/application";
 import { useCreateComplementSettlement, useSettlements } from "../../application/hooks";
-import { settlementDetailPath } from "../../application/settlementsRoutes";
+import { useSelectedEmployee } from "../../application/hooks/useSelectedEmployee";
+import { settlementAdjustPath, settlementDetailPath } from "../../application/settlementsRoutes";
 import { CHOICE_GRID } from "../components/out-of-cycle/choiceGrid";
 import { ComplementItems } from "../components/out-of-cycle/ComplementItems";
 import { ComplementSummary, SummaryCard } from "../components/out-of-cycle/ComplementSummary";
@@ -35,6 +35,7 @@ import {
   complementFormSchema,
   createIdempotencyKeys,
   EMPTY_COMPLEMENT_ITEM,
+  isUncertainError,
   toComplementPayload,
   type ComplementFormValues,
 } from "../utils/complementForm";
@@ -46,11 +47,6 @@ const copy = outOfCycleCopy.complement;
 const toastCopy = settlementsCopy.createPage.toasts;
 
 type Corrects = "no" | "yes";
-
-/** El API no alcanzó a responder: el pago pudo crearse. */
-function isUncertain(error: unknown): boolean {
-  return !isApiError(error) || error.isNetworkError || error.status >= 500;
-}
 
 function salaryPeriodOf(raw: string | null | undefined): SalaryPeriodKind | null {
   return raw === "weekly" || raw === "biweekly" || raw === "monthly" ? raw : null;
@@ -88,7 +84,9 @@ export function SettlementComplementCreatePage({ motive }: { motive: "finiquito"
   const [corrects, setCorrects] = useState<Corrects>("no");
   const [chosenPaymentId, setChosenPaymentId] = useState("");
 
-  const { data: employee } = useEmployeeBasic(employeeId, Boolean(employeeId));
+  // Un finiquito puede ser de alguien ya dado de baja; los demás pagos, no.
+  const employee = useSelectedEmployee(employeeId);
+  const isInactive = employee !== null && !employee.isActive;
   const operatorName = employee ? `${employee.firstName} ${employee.lastName}`.trim() : "";
   // Sin frecuencia de pago el complemento también procede: la semana solo lo ubica.
   const salaryPeriod = salaryPeriodOf(employee?.salaryType) ?? "weekly";
@@ -131,6 +129,14 @@ export function SettlementComplementCreatePage({ motive }: { motive: "finiquito"
     );
     setChosenPaymentId("");
   };
+
+  // Al cambiar de finiquito a complemento se queda la misma pantalla con su operador.
+  useEffect(() => {
+    if (isInactive && !isFiniquito) {
+      setValue("employeeId", "");
+      setChosenPaymentId("");
+    }
+  }, [isFiniquito, isInactive, setValue]);
 
   const save = (submitForApproval: boolean) =>
     handleSubmit(async (values) => {
@@ -183,7 +189,7 @@ export function SettlementComplementCreatePage({ motive }: { motive: "finiquito"
   return (
     <FormPageShell isLoading={false} header={outOfCycleHeader}>
       <WhatToPayChooser
-        selection={employeeId ? { employeeId, periodStart, periodEnd } : {}}
+        selection={employeeId && !isInactive ? { employeeId, periodStart, periodEnd } : {}}
         disabled={isPending}
       />
       <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
@@ -214,6 +220,8 @@ export function SettlementComplementCreatePage({ motive }: { motive: "finiquito"
                         value={field.value}
                         onChange={changeEmployee}
                         placeholder={copy.employeePlaceholder}
+                        includeInactive={isFiniquito}
+                        selected={employee}
                         error={formState.errors.employeeId?.message}
                         disabled={isPending}
                       />
@@ -306,7 +314,7 @@ export function SettlementComplementCreatePage({ motive }: { motive: "finiquito"
               <div className="space-y-2">
                 {chosenPayment ? (
                   <Button className="w-full" asChild>
-                    <Link to={settlementDetailPath(chosenPayment.id)} state={linkState}>
+                    <Link to={settlementAdjustPath(chosenPayment.id)} state={linkState}>
                       {copy.corrects.open}
                     </Link>
                   </Button>
@@ -332,7 +340,7 @@ export function SettlementComplementCreatePage({ motive }: { motive: "finiquito"
               />
               {createMutation.isError && !isPending ? (
                 <Alert variant="destructive" data-testid="complement-error">
-                  {isUncertain(createMutation.error) ? (
+                  {isUncertainError(createMutation.error) ? (
                     <AlertDescription>{copy.failedUnknown}</AlertDescription>
                   ) : (
                     <>

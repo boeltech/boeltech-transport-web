@@ -48,8 +48,9 @@ import { ReturnedAlert } from "@features/approvals/presentation/components";
 import type { DriverAdvance } from "../../domain/entities";
 import {
   ADVANCE_CATEGORY_LABELS,
+  ADVANCE_CATEGORY_OPTIONS,
   DISBURSEMENT_METHOD_LABELS,
-  type AdvanceCategory,
+  type CapturableAdvanceCategory,
   type DisbursementMethod,
 } from "../../domain/enums";
 import {
@@ -88,7 +89,7 @@ export interface AdvanceEditSheetProps {
   onSaved?: () => void;
 }
 
-const CATEGORY_OPTIONS = Object.keys(ADVANCE_CATEGORY_LABELS) as AdvanceCategory[];
+const CATEGORY_OPTIONS = ADVANCE_CATEGORY_OPTIONS;
 const METHOD_OPTIONS = Object.keys(DISBURSEMENT_METHOD_LABELS) as DisbursementMethod[];
 
 function buildDefaults(advance: DriverAdvance): DriverAdvanceEditValues {
@@ -96,8 +97,9 @@ function buildDefaults(advance: DriverAdvance): DriverAdvanceEditValues {
     employeeId: advance.employeeId,
     tripId: advance.tripId ?? "",
     amount: advance.amount,
-    category: advance.category,
-    paymentMethod: advance.paymentMethod,
+    // «Pago de más» y la entrega vacía no llegan aquí: ese saldo no se edita.
+    category: advance.category as CapturableAdvanceCategory,
+    paymentMethod: advance.paymentMethod ?? "bank_transfer",
     bankReference: advance.bankReference ?? "",
     notes: advance.notes ?? "",
   };
@@ -397,7 +399,7 @@ function AdvanceEditSheetSession({
               <Select
                 value={category}
                 onValueChange={(value) =>
-                  setValue("category", value as AdvanceCategory, { shouldValidate: true })
+                  setValue("category", value as CapturableAdvanceCategory, { shouldValidate: true })
                 }
                 disabled={isSaving}
               >

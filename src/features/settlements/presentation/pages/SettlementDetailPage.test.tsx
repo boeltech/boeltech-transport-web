@@ -11,6 +11,8 @@ const mockGetSettlementById = vi.fn();
 const mockSubmitSettlement = vi.fn();
 const mockDownloadReceipt = vi.fn();
 const mockToast = vi.fn();
+const mockApproveSettlement = vi.fn();
+const mockGetAdjustmentContext = vi.fn();
 
 vi.mock("@features/auth", () => ({
   useAuth: () => mockUseAuth(),
@@ -38,7 +40,8 @@ vi.mock("../../infrastructure/settlementsApi", () => ({
     getSettlementById: (...args: unknown[]) => mockGetSettlementById(...args),
     submitSettlement: (...args: unknown[]) => mockSubmitSettlement(...args),
     downloadReceipt: (...args: unknown[]) => mockDownloadReceipt(...args),
-    approveSettlement: vi.fn(),
+    approveSettlement: (...args: unknown[]) => mockApproveSettlement(...args),
+    getAdjustmentContext: (...args: unknown[]) => mockGetAdjustmentContext(...args),
     rejectSettlement: vi.fn(),
     disburseSettlement: vi.fn(),
     listOperators: vi.fn().mockResolvedValue({
@@ -745,6 +748,126 @@ describe("SettlementDetailPage F4 fórmula 5 términos + Regla aplicada", () => 
     expect(screen.getByText("920 km × $3.00")).toBeInTheDocument();
     expect(screen.getByTestId("settlement-detail-inspector")).toHaveTextContent(
       "Por qué este monto",
+    );
+  });
+});
+
+describe("SettlementDetailPage · ajustes", () => {
+  const paid: DriverSettlement = {
+    ...pendingSettlement,
+    settlementKind: "regular",
+    status: "disbursed",
+    disbursedAt: "2026-09-16T12:00:00Z",
+    disbursementMethod: "cash",
+    correctedNetAmount: 2900,
+    adjustments: [
+      {
+        id: "adj-1",
+        settlementNumber: "LIQ-202609-0008",
+        status: "disbursed",
+        delta: 400,
+        resolution: "separate_payment",
+        reason: "Faltó la maniobra",
+        takenBy: null,
+        balanceRemaining: null,
+      },
+      {
+        id: "adj-2",
+        settlementNumber: "LIQ-202609-0009",
+        status: "rejected",
+        delta: -100,
+        resolution: "deduct",
+        reason: "No procedía",
+        takenBy: null,
+        balanceRemaining: null,
+      },
+    ],
+  };
+  const adjustment: DriverSettlement = {
+    ...pendingSettlement,
+    id: "adj-9",
+    settlementNumber: "LIQ-202609-0020",
+    settlementKind: "adjustment",
+    grossAmount: 0,
+    netAmount: 0,
+    adjusts: { id: "set-detail-1", settlementNumber: "LIQ-202609-0001" },
+    adjustment: {
+      delta: -1200,
+      resolution: "deduct",
+      reason: "Se capturó mal el sueldo",
+      periodCap: 500,
+      agreedOn: null,
+    },
+  };
+
+  const renderDetail = (search = "") =>
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter initialEntries={[`/finance/operator-payments/set-detail-1${search}`]}>
+          <Routes>
+            <Route path="/finance/operator-payments/:id" element={<SettlementDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseAuth.mockReturnValue({
+      user: { id: "user-approver-999", fullName: "Auditor", tenant: { name: "Tenant" } },
+      isAuthenticated: true,
+    });
+  });
+
+  it("muestra el total vigente y dice qué ajuste no cuenta", async () => {
+    mockGetSettlementById.mockResolvedValue(paid);
+    renderDetail();
+    const card = await screen.findByTestId("settlement-adjustments-card");
+    expect(card).toHaveTextContent("LIQ-202609-0008");
+    expect(screen.getAllByText("No cuenta en el total")).toHaveLength(1);
+    expect(screen.getByTestId("settlement-corrected-total")).toHaveTextContent("$2,900.00");
+  });
+
+  it("«Ajustar este pago» abre la hoja; `?adjust=1` la abre de entrada", async () => {
+    mockGetSettlementById.mockResolvedValue(paid);
+    mockGetAdjustmentContext.mockReturnValue(new Promise(() => {}));
+    const first = renderDetail();
+    await userEvent.click(await screen.findByRole("button", { name: "Ajustar este pago" }));
+    expect(await screen.findByTestId("adjust-payment-sheet")).toBeInTheDocument();
+    first.unmount();
+
+    renderDetail("?adjust=1");
+    expect(await screen.findByTestId("adjust-payment-sheet")).toBeInTheDocument();
+  });
+
+  it("un pago sin entregar no se ajusta, aunque la URL lo pida", async () => {
+    mockGetSettlementById.mockResolvedValue(pendingSettlement);
+    renderDetail("?adjust=1");
+    await screen.findAllByText("LIQ-202609-0001");
+    expect(screen.queryByTestId("adjust-payment-sheet")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ajustar este pago" })).not.toBeInTheDocument();
+  });
+
+  it("al autorizar un descuento se ve el aviso legal y se manda cuál se vio", async () => {
+    mockGetSettlementById.mockResolvedValue(adjustment);
+    let answer: (value: unknown) => void = () => {};
+    mockGetAdjustmentContext.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    mockApproveSettlement.mockResolvedValue({ ...adjustment, status: "approved" });
+    renderDetail();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Autorizar/ }));
+    const confirm = await screen.findByRole("button", { name: "Sí, autorizar ajuste" });
+    expect(confirm).toBeDisabled();
+    answer({ deductionNotice: { code: "contractor", version: "v2" } });
+
+    expect(await screen.findByTestId("deduction-notice")).toHaveTextContent(
+      "está registrado como contratista",
+    );
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+    await waitFor(() => expect(mockApproveSettlement).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(mockApproveSettlement.mock.calls[0])).toContain(
+      '"deductionNoticeSeen":{"code":"contractor","version":"v2"}',
     );
   });
 });

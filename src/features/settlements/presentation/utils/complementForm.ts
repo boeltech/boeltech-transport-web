@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isApiError } from "@shared/api/interceptors/error-handler";
 import { roundCents } from "../../domain/settlementTotals";
 import type { CreateComplementPayload } from "../../infrastructure/settlementsApi";
 import { outOfCycleCopy } from "../copy/outOfCycleCopy";
@@ -89,10 +90,15 @@ export function toComplementPayload(
  */
 export function createIdempotencyKeys(newKey: () => string = () => crypto.randomUUID()) {
   const keys = new Map<string, string>();
-  return (payload: CreateComplementPayload): string => {
+  return (payload: object): string => {
     const content = JSON.stringify(payload);
     const key = keys.get(content) ?? newKey();
     keys.set(content, key);
     return key;
   };
+}
+
+/** El API no alcanzó a responder: lo que se envió pudo guardarse. */
+export function isUncertainError(error: unknown): boolean {
+  return !isApiError(error) || error.isNetworkError || error.status >= 500;
 }

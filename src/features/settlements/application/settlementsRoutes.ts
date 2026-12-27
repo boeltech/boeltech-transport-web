@@ -70,6 +70,13 @@ export function settlementDetailPath(id: string): string {
   return `${SETTLEMENTS_LIST_PATH}/${id}`;
 }
 
+/** Abre el detalle con la hoja «Ajustar un pago ya hecho». */
+export const ADJUST_PARAM = "adjust";
+
+export function settlementAdjustPath(id: string): string {
+  return `${settlementDetailPath(id)}?${ADJUST_PARAM}=1`;
+}
+
 export function settlementCreatePath(params?: Record<string, string>): string {
   if (!params || Object.keys(params).length === 0) {
     return SETTLEMENTS_CREATE_PATH;

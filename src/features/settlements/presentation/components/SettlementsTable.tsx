@@ -20,11 +20,14 @@ import { formatDate } from "@shared/utils/dateUtils";
 import { ApprovalFlowLines } from "@features/approvals/presentation/components";
 import type { DriverSettlement } from "../../domain/entities";
 import { roundCents } from "../../domain/settlementTotals";
-import { SettlementStatusBadge } from "./SettlementStatusBadge";
+import { AdjustmentStatusBadge } from "./adjustments/AdjustmentStatusBadge";
+import { SignedMoney } from "./adjustments/SignedMoney";
 import { SettlementActions } from "./SettlementActions";
 import { SettlementKindBadge } from "./SettlementKindBadge";
 import { SettlementMotiveBadge } from "./SettlementMotiveBadge";
+import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
+import { adjustmentStatusLabel } from "../utils/adjustmentLabels";
 import { settlementPeriodLabel } from "../utils/reimbursementLines";
 import {
   approvalAgeDays,
@@ -60,12 +63,14 @@ interface SettlementsTableProps {
 
 function SettlementStatusCell({
   status,
+  adjustmentLabel,
   rejectionReason,
   showRejectedCorrection,
   approval,
   coveredBy,
 }: {
   status: DriverSettlement["status"];
+  adjustmentLabel: string | null;
   rejectionReason?: string | null;
   showRejectedCorrection: boolean;
   approval?: DriverSettlement["approval"];
@@ -73,7 +78,7 @@ function SettlementStatusCell({
 }) {
   return (
     <div className="flex flex-col gap-1 items-start">
-      <SettlementStatusBadge status={status} showIcon size="sm" />
+      <AdjustmentStatusBadge status={status} label={adjustmentLabel} showIcon />
       <ApprovalFlowLines approval={approval} />
       {coveredBy ? (
         <Badge variant="neutral" tone="soft" className="text-xs">
@@ -196,7 +201,9 @@ function buildColumns(
       className: "min-w-[160px]",
       accessor: (st): EntityListStackedValue => ({
         primary: settlementPeriodLabel(st),
-        secondary: `${copy.fields.tripsCount}: ${getTripsCount(st)}`,
+        secondary: st.adjusts
+          ? adjustmentCopy.adjustmentOf(st.adjusts.settlementNumber)
+          : `${copy.fields.tripsCount}: ${getTripsCount(st)}`,
       }),
     });
     columns.push({
@@ -204,7 +211,9 @@ function buildColumns(
       header: copy.fields.grossAmount,
       kind: "money",
       className: "min-w-[120px]",
-      accessor: (st) => st.grossAmount,
+      // Un ajuste solo tiene diferencia; su encabezado puede ir en ceros.
+      accessor: (st) =>
+        st.adjustment ? <span className="text-muted-foreground">—</span> : st.grossAmount,
     });
     columns.push({
       id: "totalDiscounts",
@@ -331,7 +340,8 @@ function buildColumns(
       columnMode === "payable" ? "A pagar" : copy.fields.netAmount,
     kind: "money",
     className: "min-w-[130px] font-semibold text-foreground",
-    accessor: (st) => st.netAmount,
+    accessor: (st) =>
+      st.adjustment ? <SignedMoney value={st.adjustment.delta} /> : st.netAmount,
   });
 
   if (columnMode !== "payable") {
@@ -343,6 +353,7 @@ function buildColumns(
       accessor: (st) => (
         <SettlementStatusCell
           status={st.status}
+          adjustmentLabel={adjustmentStatusLabel(st)}
           rejectionReason={st.rejectionReason}
           showRejectedCorrection={showRejectedCorrection}
           approval={st.approval}

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { SettlementCreateEntryPage } from "./SettlementCreateEntryPage";
 
@@ -45,8 +45,18 @@ vi.mock("../hooks/useOperatorTripOptions", () => ({
 }));
 vi.mock("@features/employees/application", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@features/employees/application")>()),
+  // `/basic` no da a los dados de baja; su expediente sí.
   useEmployeeBasic: (id: string) => ({
-    data: id ? { firstName: "Pedro", lastName: "Infante", salaryType: "weekly" } : undefined,
+    isError: id === "emp-baja",
+    data:
+      id && id !== "emp-baja"
+        ? { firstName: "Pedro", lastName: "Infante", salaryType: "weekly" }
+        : undefined,
+  }),
+  useEmployee: (_id: string, enabled: boolean) => ({
+    data: enabled
+      ? { data: { firstName: "Luis", lastName: "Aguilar", salaryType: "weekly", isActive: false } }
+      : undefined,
   }),
 }));
 vi.mock("@shared/hooks", async (importOriginal) => ({
@@ -54,17 +64,35 @@ vi.mock("@shared/hooks", async (importOriginal) => ({
   useToast: () => ({ toast: mockToast }),
 }));
 vi.mock("@shared/ui/employee-async-combobox", () => ({
-  EmployeeAsyncCombobox: ({ label }: { label: string }) => <span>{label}</span>,
+  EmployeeAsyncCombobox: (props: {
+    label: string;
+    value: string;
+    includeInactive?: boolean;
+    selected?: { firstName: string; isActive: boolean } | null;
+  }) => (
+    <span
+      data-testid="combobox"
+      data-value={props.value}
+      data-inactive={String(props.includeInactive)}
+      data-selected={props.selected ? `${props.selected.firstName}:${props.selected.isActive}` : ""}
+    >
+      {props.label}
+    </span>
+  ),
 }));
 
 const WEEK = "employeeId=emp-1&periodStart=2026-12-14&periodEnd=2026-12-20";
+
+function Detail() {
+  return <div data-testid="detail">{useLocation().search}</div>;
+}
 
 function renderPage(kind = "complement", query = WEEK) {
   render(
     <MemoryRouter initialEntries={[`/finance/operator-payments/new?kind=${kind}&${query}`]}>
       <Routes>
         <Route path="/finance/operator-payments/new" element={<SettlementCreateEntryPage />} />
-        <Route path="/finance/operator-payments/:id" element={<div data-testid="detail" />} />
+        <Route path="/finance/operator-payments/:id" element={<Detail />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -145,15 +173,27 @@ describe("SettlementComplementCreatePage", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("«Sí, elegir el pago» lleva al detalle del pago de esa semana y no crea otro", () => {
+  it("«Sí, corrige un pago» abre la hoja de ajuste del pago de esa semana y no crea otro", () => {
     renderPage();
-    fireEvent.click(screen.getByRole("radio", { name: /Sí, elegir el pago/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Sí, corrige un pago/ }));
 
     expect(screen.queryByTestId("complement-item")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enviar a autorización" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("link", { name: "Abrir el pago" }));
-    expect(screen.getByTestId("detail")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Ajustar este pago" }));
+    expect(screen.getByTestId("detail")).toHaveTextContent("?adjust=1");
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("solo el finiquito lista dados de baja; al cambiar a complemento se suelta al operador", async () => {
+    renderPage("finiquito", "employeeId=emp-baja");
+    expect(screen.getByTestId("combobox")).toHaveAttribute("data-inactive", "true");
+    expect(screen.getByTestId("combobox")).toHaveAttribute("data-selected", "Luis:false");
+
+    fireEvent.click(screen.getByRole("radio", { name: /Un complemento/ }));
+    await waitFor(() =>
+      expect(screen.getByTestId("combobox")).toHaveAttribute("data-value", ""),
+    );
+    expect(screen.getByTestId("combobox")).toHaveAttribute("data-inactive", "false");
   });
 
   it("al pasar a finiquito conserva lo escrito y lo manda con su motivo", async () => {

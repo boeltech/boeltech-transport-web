@@ -5,7 +5,7 @@ import { cn } from "@shared/lib/utils/cn";
 export interface ChoiceCardOption<T extends string = string> {
   readonly value: T;
   readonly title: string;
-  readonly hint?: string;
+  readonly hint?: ReactNode;
   readonly disabled?: boolean;
 }
 

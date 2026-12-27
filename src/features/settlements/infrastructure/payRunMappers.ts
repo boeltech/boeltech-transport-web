@@ -2,6 +2,7 @@
  * Mappers de la corrida del día de pago (API snake_case → dominio camelCase · F6).
  */
 
+import { mapAdjustmentCredit, type ApiAdjustmentCreditRaw } from "./adjustmentsMappers";
 import type { SettlementStatus } from "../domain/enums";
 import type {
   SettlementCutEffect,
@@ -56,6 +57,7 @@ export interface ApiPayRunLineRaw extends ApiPayRunTemplateRaw {
   primary_reason: string | null;
   /** Aditivo QA-37. */
   needs_start_date?: boolean;
+  adjustment_credits?: ApiAdjustmentCreditRaw[] | null;
 }
 
 export interface ApiPayRunOperatorRaw extends ApiPayRunTemplateRaw {
@@ -213,6 +215,9 @@ export function mapPayRunLine(raw: ApiPayRunLineRaw): PayRunLine {
     primaryReason: (raw.primary_reason as SettlementCutWarningCode | null) ?? null,
     ...(raw.needs_start_date !== undefined
       ? { needsStartDate: raw.needs_start_date === true }
+      : {}),
+    ...(raw.adjustment_credits?.length
+      ? { adjustmentCredits: raw.adjustment_credits.map(mapAdjustmentCredit) }
       : {}),
     ...mapTemplateSnapshot(raw),
   };
