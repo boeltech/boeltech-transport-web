@@ -1,7 +1,11 @@
 import * as Sentry from "@sentry/react";
 import config from "@shared/config/env";
 import { isChunkLoadError } from "@shared/lib/lazyWithRetry";
-import { scrubSentryEvent } from "./sentry-scrub";
+import {
+  redactSecretsInText,
+  scrubSentryEvent,
+  scrubSentryTransaction,
+} from "./sentry-scrub";
 
 export interface WebExceptionContext {
   componentStack?: string;
@@ -43,6 +47,7 @@ export function initSentry(): boolean {
     enabled: true,
     tracesSampleRate: parseTracesSampleRate(),
     beforeSend: scrubSentryEvent,
+    beforeSendTransaction: scrubSentryTransaction,
     denyUrls: [
       /extensions\//i,
       /^chrome:\/\//i,
@@ -72,7 +77,7 @@ export function captureWebException(
       scope.setExtra("componentStack", context.componentStack);
     }
     if (context?.apiPath) {
-      scope.setTag("api_path", context.apiPath);
+      scope.setTag("api_path", redactSecretsInText(context.apiPath));
     }
     if (context?.errorCode) {
       scope.setTag("error_code", context.errorCode);

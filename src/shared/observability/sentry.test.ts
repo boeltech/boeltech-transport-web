@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
-import type { ErrorEvent } from "@sentry/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ErrorEvent, TransactionEvent } from "@sentry/core";
 import {
+  redactSecretsInText,
   scrubSentryEvent,
+  scrubSentryTransaction,
   shouldCaptureApiStatus,
 } from "./sentry-scrub";
 import { initSentry, isSentryEnabled } from "./sentry";
@@ -32,7 +34,8 @@ describe("scrubSentryEvent (web)", () => {
 
     const scrubbed = scrubSentryEvent(event);
     expect(
-      (scrubbed?.breadcrumbs?.[0]?.data as Record<string, string>).Authorization,
+      (scrubbed?.breadcrumbs?.[0]?.data as Record<string, string>)
+        .Authorization,
     ).toBe("[Filtered]");
   });
 
@@ -89,6 +92,113 @@ describe("scrubSentryEvent (web)", () => {
     expect(
       (scrubbed?.breadcrumbs?.[0]?.data as Record<string, string>).url,
     ).toBe("/activate-tenant?token=%5BFiltered%5D");
+  });
+});
+
+describe("tokens en rutas y parámetros (T2)", () => {
+  const SECRET = "X9-secreto";
+  const places = [
+    `/reset-password?token=${SECRET}`,
+    `/invitations/verify/${SECRET}`,
+    `/auth/verify-reset-token/${SECRET}`,
+  ];
+
+  const eventWith = (url: string) => ({
+    message: `No route matches URL "${url}"`,
+    exception: { values: [{ type: "Error", value: `Falló ${url}` }] },
+    transaction: url,
+    tags: { api_path: url, intentos: 2 },
+    request: { url: `https://app.test${url}`, headers: { Referer: url } },
+    breadcrumbs: [
+      { category: "navigation", data: { from: url, to: url } },
+      { category: "xhr", data: { url, method: "GET", status_code: 503 } },
+      {
+        category: "console",
+        message: `GET ${url} 503`,
+        data: { arguments: [`GET ${url}`, { url }] },
+      },
+    ],
+    contexts: { trace: { trace_id: "a", span_id: "b", data: { url } } },
+  });
+
+  it.each(places)("no deja salir el token de %s en un error", (url) => {
+    const scrubbed = scrubSentryEvent(eventWith(url) as unknown as ErrorEvent);
+    const text = JSON.stringify(scrubbed);
+    expect(text).not.toContain(SECRET);
+    expect(text).toContain("503");
+    expect(scrubbed?.tags?.intentos).toBe(2);
+    expect(scrubbed?.tags?.api_path).toBe(url.replace(SECRET, "[Filtered]"));
+  });
+
+  it.each(places)("no deja salir el token de %s en una traza", (url) => {
+    const scrubbed = scrubSentryTransaction({
+      ...eventWith(url),
+      type: "transaction",
+      spans: [{ description: `GET ${url}`, data: { "http.url": url } }],
+    } as unknown as TransactionEvent);
+    expect(JSON.stringify(scrubbed)).not.toContain(SECRET);
+    expect(scrubbed?.spans).toHaveLength(1);
+  });
+
+  it("oculta toda clave con password, token o secret", () => {
+    const scrubbed = scrubSentryEvent({
+      extra: {
+        confirm_password: SECRET,
+        currentPassword: SECRET,
+        lista: [{ mfaChallengeToken: SECRET }],
+        client_secret: SECRET,
+        plan: "Pequeña",
+      },
+    } as unknown as ErrorEvent);
+    expect(JSON.stringify(scrubbed)).not.toContain(SECRET);
+    expect(scrubbed?.extra?.plan).toBe("Pequeña");
+  });
+
+  it.each([
+    "/auth/mfa/verify",
+    "/verify-email",
+    "/trips/550e8400-e29b-41d4-a716-446655440000?page=2",
+  ])("no toca %s", (path) => {
+    expect(redactSecretsInText(path)).toBe(path);
+  });
+});
+
+describe("Sentry encendido", () => {
+  afterEach(() => {
+    vi.doUnmock("@sentry/react");
+    vi.doUnmock("@shared/config/env");
+    vi.resetModules();
+  });
+
+  it("limpia errores y trazas, y la etiqueta api_path", async () => {
+    const init = vi.fn();
+    const setTag = vi.fn();
+    vi.resetModules();
+    vi.doMock("@sentry/react", () => ({
+      init,
+      withScope: (run: (scope: unknown) => void) => run({ setTag }),
+      captureException: vi.fn(),
+    }));
+    vi.doMock("@shared/config/env", () => ({
+      default: { observability: { enabled: true, sentryDsn: "https://dsn" } },
+    }));
+    const sentry = await import("./sentry");
+    const scrub = await import("./sentry-scrub");
+
+    expect(sentry.initSentry()).toBe(true);
+    expect(init).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        beforeSend: scrub.scrubSentryEvent,
+        beforeSendTransaction: scrub.scrubSentryTransaction,
+      }),
+    );
+    sentry.captureWebException(new Error("x"), {
+      apiPath: "/invitations/verify/X9-secreto",
+    });
+    expect(setTag).toHaveBeenCalledWith(
+      "api_path",
+      "/invitations/verify/[Filtered]",
+    );
   });
 });
 
