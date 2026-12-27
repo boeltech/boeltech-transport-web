@@ -29,14 +29,16 @@ import {
 import { createTestQueryClient } from "@/test/createTestQueryClient";
 import type { UserJSON } from "../../domain";
 import { useUpdateMyProfile } from "../../application/hooks/useUpdateMyProfile";
+import { notifyTenantUnauthorized } from "../../infrastructure/sessionHandlers";
 import { rememberSessionIdentity } from "../../infrastructure/sessionIdentity";
 import { markFreshLoginSession } from "../../infrastructure/storage/tokenStorage";
 import { AuthContext } from "./authContext";
 import { AuthProvider } from "./AuthProvider";
 
-const { getProfile, updateProfile, save } = vi.hoisted(() => ({
+const { getProfile, updateProfile, logout, save } = vi.hoisted(() => ({
   getProfile: vi.fn(),
   updateProfile: vi.fn(),
+  logout: vi.fn(),
   save: vi.fn(),
 }));
 
@@ -44,7 +46,7 @@ vi.mock("../../infrastructure/repositories/AuthRepository", () => ({
   AuthRepository: class {
     getProfile = getProfile;
     updateProfile = updateProfile;
-    logout = vi.fn().mockResolvedValue(undefined);
+    logout = logout;
   },
 }));
 
@@ -175,6 +177,7 @@ describe("AuthProvider: otra sesión en otra pestaña", () => {
     localStorage.setItem("erp_user", JSON.stringify(A));
     getProfile.mockReset().mockResolvedValue(A);
     updateProfile.mockReset();
+    logout.mockReset().mockResolvedValue(undefined);
     newQueryClient();
     queryClient.setQueryData(["clients", "detail"], "Cliente de A");
     queryClient.setQueryData(["platform", "metrics"], "Consola");
@@ -257,6 +260,29 @@ describe("AuthProvider: otra sesión en otra pestaña", () => {
       expect(router.state.location.pathname).toBe("/dashboard"),
     );
     await expectOnlyB(router);
+  });
+
+  it("con las cookies de A se cierra una vez, queda en /login y B puede entrar", async () => {
+    localStorage.setItem("erp_subdomain", "empresa-b");
+    localStorage.setItem("erp_user", JSON.stringify(B));
+    getProfile.mockResolvedValue(B);
+    rememberSessionIdentity("empresa-b:rosa");
+    const router = renderApp("/clients/new");
+    await screen.findByLabelText("Nombre");
+
+    act(() => notifyTenantUnauthorized());
+    await screen.findByRole("link", { name: "Entrar" });
+    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.state).toEqual({ sessionExpired: true });
+    // Sin sesión guardada, /login no regresa al tablero.
+    expect(localStorage.getItem("erp_user")).toBeNull();
+    expect(localStorage.getItem("erp_subdomain")).toBe("empresa-b");
+
+    silentLogin(B);
+    markFreshLoginSession();
+    await userEvent.click(screen.getByRole("link", { name: "Entrar" }));
+    expect(await screen.findByLabelText("Nombre")).toBeInTheDocument();
+    expect(logout).toHaveBeenCalledTimes(1);
   });
 
   describe("al recargar", () => {

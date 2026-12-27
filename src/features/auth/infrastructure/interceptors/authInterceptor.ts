@@ -355,6 +355,13 @@ export function setupAuthInterceptor(
         scopeState.isRefreshing = false;
       }
 
+      // Las cookies volvieron a ser de la cuenta anterior, con otra en pantalla.
+      if (scope === "tenant" && isFromOtherSession(originalRequest)) {
+        rejectPending(scope, error);
+        config.onUnauthorized();
+        return discard();
+      }
+
       if (scope === "tenant" && newToken) {
         config.onTokenRefreshed?.(newToken);
       }

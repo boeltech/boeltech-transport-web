@@ -40,6 +40,8 @@ const signOut = () => localStorage.removeItem("erp_user");
 type Reply = { status: number; data?: unknown };
 type Sent = {
   url: string;
+  /** De quién dice ser la petición. */
+  identity: unknown;
   reply: (reply: Reply) => void;
   dropConnection: () => void;
 };
@@ -51,6 +53,7 @@ const network: AxiosAdapter = (config: InternalAxiosRequestConfig) =>
   new Promise((resolve, reject) => {
     sent.push({
       url: config.url ?? "",
+      identity: config.headers.get("X-Session-Identity"),
       reply: ({ status, data = {} }) => {
         const response = {
           status,
@@ -165,33 +168,51 @@ describe("renovación con cambio de sesión (P2, P3)", () => {
     expect(fromB.then).toHaveBeenCalledWith("clientes de B");
   });
 
-  it.each([200, 401])(
-    "B entra durante la renovación de A (%s): nada de A se reenvía y B sigue",
-    async (refreshStatus) => {
-      const first = track(apiClient.post("/finance/payments", {}));
-      const queued = track(apiClient.post("/trips", {}));
-      await flush();
-      await reply(0, { status: 401 });
-      await reply(1, { status: 401 });
-      expect(sentTo("/auth/refresh")).toHaveLength(1);
-      signIn("B");
-      await reply(2, { status: refreshStatus });
+  /** Dos peticiones de A esperan la renovación cuando entra B. */
+  async function signInDuringRenewal() {
+    const first = track(apiClient.post("/finance/payments", {}));
+    const queued = track(apiClient.post("/trips", {}));
+    await flush();
+    await reply(0, { status: 401 });
+    await reply(1, { status: 401 });
+    expect(sentTo("/auth/refresh")).toHaveLength(1);
+    signIn("B");
+    return { first, queued };
+  }
 
-      expectPending(first);
-      expectPending(queued);
-      expect(sentTo("/finance/payments")).toHaveLength(1);
-      expect(sentTo("/trips")).toHaveLength(1);
-      expect(onUnauthorized).not.toHaveBeenCalled();
+  it("B entra durante la renovación de A (401): nada de A se reenvía y B sigue", async () => {
+    const { first, queued } = await signInDuringRenewal();
+    await reply(2, { status: 401 });
 
-      // La renovación quedó libre: B puede renovar la suya.
-      const fromB = track(apiClient.get("/clients"));
-      await flush();
-      await reply(3, { status: 401 });
-      await reply(4, { status: 200 });
-      await reply(5, { status: 200, data: "clientes de B" });
-      expect(fromB.then).toHaveBeenCalledWith("clientes de B");
-    },
-  );
+    expectPending(first);
+    expectPending(queued);
+    expect(sentTo("/finance/payments")).toHaveLength(1);
+    expect(sentTo("/trips")).toHaveLength(1);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+
+    // La renovación quedó libre: B puede renovar la suya.
+    const fromB = track(apiClient.get("/clients"));
+    await flush();
+    await reply(3, { status: 401 });
+    await reply(4, { status: 200 });
+    await reply(5, { status: 200, data: "clientes de B" });
+    expect(fromB.then).toHaveBeenCalledWith("clientes de B");
+  });
+
+  // Sus cookies ya son las de A: B vería y guardaría en la empresa equivocada.
+  it("B entra durante la renovación de A (200): no se reenvía nada y se cierra la sesión", async () => {
+    const { first, queued } = await signInDuringRenewal();
+    const fromB = track(apiClient.post("/clients", {}));
+    await flush();
+    await reply(3, { status: 401 });
+    await reply(2, { status: 200 });
+
+    expectPending(first);
+    expectPending(queued);
+    expect(fromB.catch).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveLength(4);
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
 
   it("un reenvío sin respuesta no detiene la siguiente renovación", async () => {
     track(apiClient.get("/slow"));
@@ -218,6 +239,78 @@ describe("renovación con cambio de sesión (P2, P3)", () => {
       expect.objectContaining({ status: 409, code: "DUP" }),
     );
     expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+});
+
+describe("de quién es la sesión, en cada escritura (R-1)", () => {
+  it.each(["post", "put", "patch", "delete"] as const)(
+    "%s la lleva, también al reenviarse",
+    async (method) => {
+      const outcome = track(apiClient[method]("/clients/1"));
+      await flush();
+      await reply(0, { status: 401 });
+      await reply(1, { status: 200 });
+      await reply(2, { status: 200, data: "ok" });
+      expect(outcome.then).toHaveBeenCalledWith("ok");
+      expect(sentTo("/clients/1").map(({ identity }) => identity)).toEqual([
+        "A:u1",
+        "A:u1",
+      ]);
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    },
+  );
+
+  it("una subida la lleva; una lectura o una descarga, no", async () => {
+    track(apiClient.uploadFile("/documents", new File(["x"], "x.pdf")));
+    track(apiClient.get("/clients"));
+    track(instance.head("/clients"));
+    track(instance.get("/invoices/1/pdf", { responseType: "blob" }));
+    await flush();
+    expect(sent.map(({ identity }) => Boolean(identity))).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it.each([
+    "/platform/tenants",
+    "/auth/login",
+    "/auth/logout",
+    "/auth/refresh",
+    "/public/sales-contact",
+    "/invitations/accept",
+    "/tenant-activations/accept",
+  ])("%s no la lleva", async (url) => {
+    track(apiClient.post(url, {}));
+    await flush();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].identity).toBeFalsy();
+  });
+
+  it("sin sesión no la lleva", async () => {
+    signOut();
+    track(apiClient.post("/clients", {}));
+    await flush();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].identity).toBeFalsy();
+  });
+
+  it("si la api la rechaza dos veces, falla y cierra la sesión una vez", async () => {
+    const mismatch = {
+      status: 401,
+      data: { error: "x", code: "SESSION_IDENTITY_MISMATCH" },
+    };
+    const outcome = track(apiClient.post("/clients", {}));
+    await flush();
+    await reply(0, mismatch);
+    await reply(1, { status: 200 });
+    await reply(2, mismatch);
+    expect(outcome.catch).toHaveBeenCalledTimes(1);
+    expect(sentTo("/clients")).toHaveLength(2);
+    expect(sent).toHaveLength(3);
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 });
 

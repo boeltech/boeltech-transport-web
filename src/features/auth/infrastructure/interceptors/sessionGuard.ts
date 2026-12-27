@@ -67,6 +67,11 @@ function isGuarded(config: InternalAxiosRequestConfig): boolean {
   );
 }
 
+function isRead(config: InternalAxiosRequestConfig): boolean {
+  const method = (config.method ?? "get").toLowerCase();
+  return method === "get" || method === "head";
+}
+
 function currentIdentity(): string | null {
   // Vitest en Node no tiene Web Storage.
   if (typeof localStorage === "undefined") return null;
@@ -93,6 +98,11 @@ export function setupSessionGuard(instance: AxiosInstance): () => void {
     if (!isGuarded(config)) return config;
     if (isFromOtherSession(config)) return discard();
     config.sessionIdentity ??= currentIdentity() ?? undefined;
+    // La api rechaza la escritura si la cookie es de otra persona (R-1). En
+    // lecturas obligaría a una consulta previa de CORS por cada dirección.
+    if (config.sessionIdentity && !isRead(config)) {
+      config.headers.set("X-Session-Identity", config.sessionIdentity);
+    }
     return config;
   });
 
