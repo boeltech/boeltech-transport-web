@@ -42,6 +42,7 @@ import { PasswordVisibilityToggle } from "../PasswordVisibilityToggle";
 import { authFunnelCopy } from "../authFunnelCopy";
 import { authFunnelCaptchaMessage } from "../authFunnelErrors";
 import { resolveInitialCompany } from "../rememberedCompany";
+import { growSign } from "../signMotion";
 import { useAuthFunnelError } from "../useAuthFunnelError";
 import { loginCopy as copy } from "./loginCopy";
 import { loginErrorMessage } from "./loginErrorMessage";
@@ -216,12 +217,13 @@ const LoginPage = () => {
     tokenStorage.setSubdomain(subdomain);
     markFreshLoginSession();
 
-    if (response.user.onboardingCompletedAt == null) {
-      navigate("/onboarding", { replace: true });
-      return;
-    }
-
-    navigate(resolvePostLoginHref(from, response.user.role), { replace: true });
+    navigate(
+      response.user.onboardingCompletedAt == null
+        ? "/onboarding"
+        : resolvePostLoginHref(from, response.user.role),
+      { replace: true },
+    );
+    growSign();
   };
 
   const onSubmit = async (data: LoginFormData) => {
@@ -338,7 +340,11 @@ const LoginPage = () => {
 
   if (mfaChallengeToken) {
     return (
-      <AuthFunnelSignpost screen="two-step" title={copy.mfa.title}>
+      <AuthFunnelSignpost
+        key="two-step"
+        screen="two-step"
+        title={copy.mfa.title}
+      >
         {/* Sin `key`, React reutilizaría los campos del otro formulario. */}
         <form key="mfa" onSubmit={onMfaSubmit} className="auth-sign-form">
           <p className="sr-only" aria-live="polite" aria-atomic="true">

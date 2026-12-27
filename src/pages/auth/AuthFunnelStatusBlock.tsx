@@ -64,15 +64,18 @@ export function AuthFunnelStatusBlock(props: AuthFunnelStatusBlockProps) {
   const company = props.variant === "done" ? props.company : undefined;
   const email = props.variant === "neutral" ? props.email : undefined;
 
+  const screen =
+    props.variant === "neutral"
+      ? props.screen
+      : company
+        ? "done-company"
+        : props.variant;
+
   return (
     <AuthFunnelGantry
-      screen={
-        props.variant === "neutral"
-          ? props.screen
-          : company
-            ? "done-company"
-            : props.variant
-      }
+      // Otra pantalla es otro letrero: así entra desde el anterior.
+      key={screen}
+      screen={screen}
       title={title}
       focusTitle={focusTitle}
       style={

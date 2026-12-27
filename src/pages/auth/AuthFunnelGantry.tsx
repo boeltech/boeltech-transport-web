@@ -4,6 +4,7 @@
  * poste, como los demás. Lo usan las pantallas a través de `AuthFunnelStatusBlock`.
  */
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { signMotionRef } from "./signMotion";
 import { signTitleStyle } from "./signNameStyle";
 
 export type AuthFunnelGantryScreen =
@@ -65,6 +66,7 @@ export function AuthFunnelGantry({
 
   return (
     <div
+      ref={signMotionRef}
       className="auth-sign-road auth-sign-gantry"
       data-screen={screen}
       style={{

@@ -981,6 +981,10 @@ letrero con dos postes (`AuthFunnelGantry`). El tamaño de un texto variable sal
 
 **Colores y contraste:** `signage.test.ts` compara contra `landing.css` y mide los pares.
 
+**Movimiento:** `signMotion.ts`. Los dos letreros lo llevan en su `ref`: la pantalla nueva está
+completa desde el primer cuadro y solo se mueve una capa detrás. Nunca espera para enviar o
+navegar, no recibe clics ni mueve campos, y no corre al recargar ni con movimiento reducido.
+
 Pedido: `2026-12-27-acceso-identidad-flete` (`ds_evolution`, D-A1 a D-A6).
 
 ---

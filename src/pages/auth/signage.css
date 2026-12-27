@@ -731,6 +731,7 @@
   font-weight: 700;
   line-height: 21px;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .auth-sign .auth-sign-label-row {
@@ -1057,6 +1058,26 @@
 .auth-sign h1:focus-visible {
   outline: none;
   box-shadow: none;
+}
+
+/* Activación en celular: un solo recuadro, para que se vea el botón. */
+@container auth-sign (max-width: 1199.98px) {
+  .auth-sign .auth-sign-facts {
+    gap: 0;
+    padding: 8px 0;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--sign-muted) 14%, var(--sign-ground));
+  }
+
+  .auth-sign .auth-sign-facts .auth-sign-data {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: 12px;
+    min-height: 0;
+    padding: 4px 18px;
+    background: none;
+  }
 }
 
 /* ── Escritorio ──────────────────────────────────────────── */
@@ -1610,6 +1631,41 @@
 
   .auth-sign [data-screen="invite"] .auth-sign-support {
     margin-top: calc(8px + var(--sign-tall) * 4);
+  }
+}
+
+/* ── Movimiento (`signMotion.ts`) ────────────────────────── */
+.auth-sign .auth-sign-post {
+  transform-origin: bottom;
+}
+
+/* Detrás del letrero y del formulario, y sobre el fondo. */
+.auth-sign .auth-sign-layer,
+.auth-sign .auth-sign-layer > i {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.auth-sign .auth-sign-layer {
+  z-index: 0;
+  overflow: hidden;
+}
+
+/* Mientras tanto, el tablero lo dibuja la capa. */
+.auth-sign [data-moving] .auth-sign-board {
+  background: none;
+}
+
+.auth-sign [data-moving] .auth-sign-board::after {
+  border-color: transparent;
+}
+
+/* El teal pasa por detrás del formulario sin tocar su texto. */
+@container auth-sign (min-width: 1200px) {
+  .auth-sign [data-moving] :is(.auth-sign-form, .auth-sign-side) {
+    background: var(--sign-ground);
+    box-shadow: 0 0 0 24px var(--sign-ground);
   }
 }
 

@@ -6,6 +6,7 @@
 import { Link } from "react-router-dom";
 import { BrandLockup } from "@shared/ui/brand";
 import { usePublicSelfServeRegister } from "@shared/commercial/usePublicSelfServeRegister";
+import { markLandingClick } from "../auth/signMotion";
 import { landingCopy } from "./landingCopy";
 import { LandingIcon } from "./LandingIcons";
 
@@ -32,6 +33,7 @@ function LoginLink({ className, twin }: { className?: string; twin?: string }) {
       data-m={twin}
       onPointerEnter={prepareLogin}
       onFocus={prepareLogin}
+      onClick={markLandingClick}
     >
       {nav.login}
     </Link>

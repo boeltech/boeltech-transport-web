@@ -5,6 +5,7 @@
  * y apoyo.
  */
 import type { ReactNode } from "react";
+import { signMotionRef } from "./signMotion";
 import { signNameStyle } from "./signNameStyle";
 
 type AuthFunnelSignpostProps = {
@@ -64,6 +65,7 @@ export function AuthFunnelSignpost({
 }: AuthFunnelSignpostProps) {
   return (
     <div
+      ref={signMotionRef}
       className="auth-sign-road"
       data-screen={screen}
       style={name ? signNameStyle(name) : undefined}

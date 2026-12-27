@@ -39,18 +39,14 @@ const VerifyEmailChangePage = () => {
         title={copy.error.title}
         description={errorMessage || copy.error.fallback}
         action={
-          <>
-            <Button asChild className="auth-sign-button">
-              <Link to="/account">{copy.error.requestAnother}</Link>
-            </Button>
-            <Button
-              asChild
-              variant="outline"
-              className="auth-sign-button auth-sign-button-outline"
-            >
-              <Link to="/login">{copy.error.goLogin}</Link>
-            </Button>
-          </>
+          <Button asChild className="auth-sign-button">
+            <Link to="/account">{copy.error.requestAnother}</Link>
+          </Button>
+        }
+        links={
+          <Link to="/login" className="auth-sign-link">
+            {copy.error.goLogin}
+          </Link>
         }
       />
     );
