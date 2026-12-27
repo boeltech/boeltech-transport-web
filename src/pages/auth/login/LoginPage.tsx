@@ -66,6 +66,8 @@ const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isVerifyingCode, setIsVerifyingCode] = useState(false);
   const [error, setError] = useAuthFunnelError();
+  /** Con el primer error el aviso ya no vuelve: cada envío limpia el error. */
+  const [expiredDismissed, setExpiredDismissed] = useState(false);
   const [showFieldSummary, setShowFieldSummary] = useState(false);
   const captcha = useTurnstileToken();
   const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(
@@ -141,6 +143,10 @@ const LoginPage = () => {
     });
     setChangingCompany(false);
   }, [inviteEmail, initialCompany.value, reset]);
+
+  useEffect(() => {
+    if (error) setExpiredDismissed(true);
+  }, [error]);
 
   // F3: al pasar al paso MFA, anunciar (aria-live) y enfocar el código.
   useEffect(() => {
@@ -302,9 +308,13 @@ const LoginPage = () => {
         setMfaCode("");
         setMfaFieldError(null);
         if (mapped.code === "ACCOUNT_LOCKED") setValue("password", "");
-      } else if (mapped.code === "MFA_INVALID") {
-        setMfaCode("");
-        setMfaFieldError(null);
+      } else {
+        if (mapped.code === "MFA_INVALID") {
+          setMfaCode("");
+          setMfaFieldError(null);
+        }
+        // «Verificar» se deshabilitó al enviar y perdió el foco.
+        mfaCodeInputRef.current?.focus();
       }
     } finally {
       setIsVerifyingCode(false);
@@ -313,14 +323,12 @@ const LoginPage = () => {
 
   if (openSession) {
     return (
-      <div className="auth-sign-plain">
-        <OpenSessionNotice
-          key={openSession.identity}
-          session={openSession}
-          onStay={() => navigate("/dashboard", { replace: true })}
-          onContinue={() => continueToCompany(openSession.target)}
-        />
-      </div>
+      <OpenSessionNotice
+        key={openSession.identity}
+        session={openSession}
+        onStay={() => navigate("/dashboard", { replace: true })}
+        onContinue={() => continueToCompany(openSession.target)}
+      />
     );
   }
 
@@ -416,7 +424,7 @@ const LoginPage = () => {
         className="auth-sign-form"
         data-testid="login-form"
       >
-        {sessionExpired ? (
+        {sessionExpired && !error && !expiredDismissed ? (
           <Alert className="auth-sign-alert auth-sign-alert-info">
             {copy.sessionExpired}
           </Alert>

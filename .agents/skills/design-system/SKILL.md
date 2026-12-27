@@ -47,6 +47,7 @@ principio, actualizar este bloque en el mismo cambio.
 - Revisar si un color, spacing o tipografía sigue las convenciones
 - Agregar un token nuevo al sistema
 - Trabajar la landing pública `/welcome` (superficie **Patio Marketing** — ver sección homónima)
+- Trabajar el acceso: iniciar sesión, recuperar, invitación (superficie **Acceso** — ver sección homónima)
 
 Fuente en vivo: ruta `/design-system` dentro de la app (light/dark). Landing: `/welcome`.
 
@@ -957,6 +958,31 @@ Pedidos: `2026-10-26-landing-profesional-mercado` (formalización) y
 
 ---
 
+## Acceso (`/login` y rutas públicas de cuenta) — «El letrero»
+
+D-M1 a D-M10 rigen solo `/welcome`; en el acceso rigen D-A1 a D-A6. Todo vive bajo
+`.auth-sign` con prefijo `auth-sign-` (`src/pages/auth/signage.css`); no contamina Operate.
+El registro por pasos sigue las reglas de Operate.
+
+| Decisión | Regla |
+|---|---|
+| **D-A1** | Anybody en títulos del letrero, identificador y correo destacado; Hanken en lo demás. Solo bajo `.auth-sign`. El ERP sigue en Inter. |
+| **D-A2** | Un letrero por pantalla. Con campos, un poste; sin campos, dos. Placa = empresa, o paso en registro cerrado. |
+| **D-A3** | Acción `#008292` con blanco en claro y oscuro (4.56:1). |
+| **D-A4** | Ámbar solo en «no sirve». Sin tarjetas, sombras ni degradados. |
+| **D-A5** | Claro por defecto, oscuro disponible (LA5). No usa `useForcedLight`. |
+| **D-A6** | Mismos archivos de letra que la landing, con precarga en las rutas del acceso. |
+
+**Piezas:** `AuthFunnelSignpost` (letrero con un poste), `AuthFunnelSignField` (campo),
+`AuthFunnelNewPasswordField`, `AuthFunnelCompanyPlate` y `AuthFunnelDataBox`. El tamaño de un
+nombre variable sale de `fitSignText`, sin medir en el navegador.
+
+**Colores y contraste:** `signage.test.ts` compara contra `landing.css` y mide los pares.
+
+Pedido: `2026-12-27-acceso-identidad-flete` (`ds_evolution`, D-A1 a D-A6).
+
+---
+
 ## Familia Location (ADR-0092)
 
 Patrón transversal **BUSCAR → ENCONTRAR → CONFIRMAR → USAR** sobre `addresses` (no inventar tabla `locations` en v1).
@@ -997,3 +1023,4 @@ README: `src/shared/ui/location/README.md` · Guía: `docs/direcciones/patron-lo
 | Tokens CSS (runtime) | `src/app/styles/index.css` |
 | Design system showcase | `src/pages/design-system/` |
 | Patio Marketing `/welcome` | `src/pages/landing/` · §Patio Marketing arriba |
+| Acceso | `src/pages/auth/` · §Acceso arriba |

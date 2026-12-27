@@ -106,6 +106,10 @@ describe("AcceptInvitationPage F1", () => {
     expect(
       screen.getByText("Entrarás con este correo, como Despachador"),
     ).toBeInTheDocument();
+    // El gestor guarda la contraseña con el correo invitado.
+    expect(document.querySelector('[autocomplete="username"]')).toHaveValue(
+      "ops@empresa.mx",
+    );
   });
 
   it("success: CTA to login with subdomain; does not auto-navigate", async () => {
@@ -240,6 +244,9 @@ describe("AcceptInvitationPage F1", () => {
     expect(
       await screen.findByText(authFunnelCopy.rateLimit),
     ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      `${copy.submitErrorTitle} ${authFunnelCopy.rateLimit}`,
+    );
     expect(mockedAccept).toHaveBeenCalledWith(
       expect.objectContaining({ firstName: "Ana", lastName: "Pérez" }),
     );

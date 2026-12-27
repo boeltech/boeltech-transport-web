@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useSearchParams } from "react-router-dom";
@@ -6,9 +6,7 @@ import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
-import { Label } from "@shared/ui/label";
 import {
-  FieldInlineError,
   FormValidationSummary,
   getRegisterFieldErrorProps,
 } from "@shared/ui/form";
@@ -21,21 +19,20 @@ import {
   type ForgotPasswordFormData,
 } from "@features/auth";
 import { cn } from "@shared/lib/utils/cn";
-import { AuthFunnelCompanyField } from "../AuthFunnelCompanyField";
+import {
+  AuthFunnelCompanyInput,
+  AuthFunnelCompanyPlate,
+} from "../AuthFunnelCompanyField";
 import { AuthFunnelError } from "../AuthFunnelError";
-import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
 import { AuthFunnelResendLink } from "../AuthFunnelResendLink";
+import { AuthFunnelSignField } from "../AuthFunnelSignField";
+import { AuthFunnelSignpost } from "../AuthFunnelSignpost";
 import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
 import { authFunnelCopy } from "../authFunnelCopy";
 import {
   authFunnelCaptchaMessage,
   authFunnelErrorMessage,
 } from "../authFunnelErrors";
-import {
-  authFunnelField,
-  authFunnelFieldError,
-  authFunnelLink,
-} from "../authFunnelStyles";
 import {
   companyFitsOnOneLine,
   resolveInitialCompany,
@@ -74,10 +71,12 @@ const ForgotPasswordPage = () => {
   const [rememberedCompany, setRememberedCompany] = useState(
     initialCompany.remembered,
   );
+  const focusCompany = useRef(false);
 
   const {
     register,
     handleSubmit,
+    setFocus,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<ForgotPasswordFormData>({
@@ -87,6 +86,13 @@ const ForgotPasswordPage = () => {
       subdomain: initialCompany.value,
     },
   });
+
+  // «Cambiar»: la placa se quita y el foco pasa al campo que la reemplaza.
+  useEffect(() => {
+    if (rememberedCompany || !focusCompany.current) return;
+    focusCompany.current = false;
+    setFocus("subdomain");
+  }, [rememberedCompany, setFocus]);
 
   const fieldSummaryMessages = [
     errors.subdomain?.message,
@@ -153,81 +159,87 @@ const ForgotPasswordPage = () => {
   }
 
   return (
-    <div className="w-full">
-      <AuthFunnelFormHeader title={copy.title} description={copy.description} />
-
-      <AuthFunnelError error={error} className="mb-6" />
-
+    <AuthFunnelSignpost
+      screen={rememberedCompany ? "request" : "request-company"}
+      title={copy.title}
+      plate={
+        rememberedCompany ? (
+          <AuthFunnelCompanyPlate
+            company={rememberedCompany}
+            onChangeCompany={() => {
+              setValue("subdomain", "");
+              focusCompany.current = true;
+              setRememberedCompany(null);
+            }}
+          />
+        ) : null
+      }
+      description={copy.description}
+      support={copy.support}
+    >
       <form
         noValidate
         onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
-        className="auth-funnel-form"
+        className="auth-sign-form"
       >
-        <AuthFunnelCompanyField
-          remembered={rememberedCompany}
-          onChangeCompany={() => {
-            setValue("subdomain", "");
-            setRememberedCompany(null);
-          }}
-          registration={register("subdomain")}
-          errorMessage={errors.subdomain?.message}
-        />
+        <AuthFunnelError error={error} plain className="auth-sign-alert" />
 
-        <div className={authFunnelField}>
-          <Label htmlFor="email">{copy.fields.email}</Label>
+        {rememberedCompany ? null : (
+          <AuthFunnelCompanyInput
+            registration={register("subdomain")}
+            errorMessage={errors.subdomain?.message}
+          />
+        )}
+
+        <AuthFunnelSignField
+          id="email"
+          label={copy.fields.email}
+          errorMessage={errors.email?.message}
+        >
           <Input
             id="email"
             type="email"
             autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
             placeholder={copy.fields.emailPlaceholder}
+            className="auth-sign-input"
             {...register("email")}
             {...getRegisterFieldErrorProps("email", errors.email?.message)}
           />
-          <FieldInlineError
-            fieldId="email"
-            message={errors.email?.message}
-            className={authFunnelFieldError}
-          />
-        </div>
+        </AuthFunnelSignField>
 
         <TurnstileWidget
           {...captcha.widgetProps}
-          size="flexible"
-          className="auth-funnel-captcha"
+          className="auth-sign-captcha"
         />
 
-        {/* Con un solo error basta el mensaje del campo (láminas). */}
+        {/* Solo para el lector de pantalla: cada campo ya muestra su mensaje. */}
         {showFieldSummary && fieldSummaryMessages.length > 1 ? (
-          <FormValidationSummary
-            title={authFunnelCopy.validationSummaryTitle}
-            messages={fieldSummaryMessages}
-            className="mb-0"
-          />
+          <div className="sr-only">
+            <FormValidationSummary
+              title={authFunnelCopy.validationSummaryTitle}
+              messages={fieldSummaryMessages}
+            />
+          </div>
         ) : null}
 
         <Button
           type="submit"
-          className="w-full"
-          size="lg"
+          className="auth-sign-button"
           disabled={isSubmitting}
           isLoading={isSubmitting}
         >
           {isSubmitting ? copy.submitting : copy.submit}
         </Button>
-      </form>
 
-      <div className="mt-1.5 text-center">
-        <Link
-          to="/login"
-          className={cn(
-            authFunnelLink,
-            "inline-flex min-h-11 items-center text-sm",
-          )}
-        >
-          {copy.backToLogin}
-        </Link>
-      </div>
-    </div>
+        <p className="auth-sign-note">
+          <Link to="/login" className="auth-sign-link">
+            {copy.backToLogin}
+          </Link>
+        </p>
+      </form>
+    </AuthFunnelSignpost>
   );
 };
 

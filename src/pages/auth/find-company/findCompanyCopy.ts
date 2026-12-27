@@ -4,6 +4,11 @@
 export const findCompanyCopy = {
   title: "Encuentra tu empresa",
   description: "Te enviamos el identificador al correo con el que entras.",
+  /** El ejemplo va entre los dos y no se parte. */
+  supportBeforeExample: "El identificador se escribe así: ",
+  supportExample: "mi-empresa",
+  supportAfterExample:
+    ". Si tu correo está en varias empresas, te llegan todas.",
   fields: {
     email: "Correo electrónico",
     emailPlaceholder: "tu@empresa.com",

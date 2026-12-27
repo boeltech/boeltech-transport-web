@@ -2,7 +2,7 @@
  * Reset password F1 — StatusBlock states + ghost back-to-login (paridad forgot).
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
@@ -65,7 +65,7 @@ describe("ResetPasswordPage F1", () => {
     });
     renderPage();
     expect(
-      screen.getByRole("heading", { name: copy.title }),
+      screen.getByRole("heading", { level: 1, name: copy.title.join(" ") }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: copy.submit }),
@@ -171,6 +171,18 @@ describe("ResetPasswordPage con #token=", () => {
       "/auth/reset-password",
       expect.objectContaining({ token: "uno" }),
     );
+  });
+
+  it("dice para qué empresa es; sin el dato, la descripción", () => {
+    open("transportes-alcantara");
+    expect(
+      screen.getByText("transportes-alcantara").closest("p"),
+    ).toHaveTextContent("Es para entrar a transportes-alcantara.");
+    expect(screen.queryByText(copy.description)).not.toBeInTheDocument();
+    cleanup();
+    open();
+    expect(screen.getByText(copy.description)).toBeInTheDocument();
+    expect(screen.queryByText(/Es para entrar a/)).not.toBeInTheDocument();
   });
 
   it("sin empresa en la respuesta abre el acceso como antes", async () => {

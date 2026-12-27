@@ -1,13 +1,12 @@
 /**
  * Registro cerrado: las cuentas nuevas se abren con ventas.
- * Lámina `Web-Acceso-Registro-Cerrado`.
+ * Letrero con los dos pasos en placas; al lado, la acción.
  */
 import { Link } from "react-router-dom";
 import { Button } from "@shared/ui/button";
 import type { SalesContactLinkState } from "@features/sales-contact";
-import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
+import { AuthFunnelSignpost } from "../AuthFunnelSignpost";
 import { authFunnelCopy } from "../authFunnelCopy";
-import { authFunnelInlineLink } from "../authFunnelStyles";
 import { registerFunnelCopy } from "./registerFunnelCopy";
 
 const copy = registerFunnelCopy.closed;
@@ -18,49 +17,34 @@ const salesLinkState: SalesContactLinkState = {
 
 export function RegisterClosed() {
   return (
-    <div className="w-full">
-      <AuthFunnelFormHeader title={copy.title} description={copy.description} />
+    <AuthFunnelSignpost screen="closed" title={copy.title}>
+      <ol className="auth-sign-steps">
+        {copy.steps.map((step) => (
+          <li key={step.title} className="auth-sign-plate">
+            <h2>{step.title}</h2>
+            <p>{step.body}</p>
+          </li>
+        ))}
+      </ol>
 
-      <div className="auth-funnel-form">
-        <ol className="grid gap-3.5">
-          {copy.steps.map((step, index) => (
-            <li key={step.title} className="flex gap-3.5">
-              <span
-                className="bg-muted flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
-                aria-hidden
-              >
-                {index + 1}
-              </span>
-              <div className="space-y-0.5">
-                <p className="text-[15px] leading-5 font-semibold">
-                  {step.title}
-                </p>
-                <p className="text-muted-foreground text-sm">{step.body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-
-        <Button asChild size="lg" className="auth-funnel-cta">
+      <div className="auth-sign-side">
+        <p className="auth-sign-text">{copy.description}</p>
+        <Button asChild className="auth-sign-button">
           <Link to={authFunnelCopy.salesHref} state={salesLinkState}>
             {copy.contact}
           </Link>
         </Button>
-
-        <div className="bg-muted space-y-0.5 rounded-lg px-4 py-3.5">
-          <h2 className="text-[15px] leading-5 font-semibold">
-            {copy.existing.title}
-          </h2>
-          <p className="text-muted-foreground text-sm">{copy.existing.body}</p>
-        </div>
-
-        <p className="text-muted-foreground text-center text-sm">
+        <p className="auth-sign-note">
           {registerFunnelCopy.loginPrompt}{" "}
-          <Link to="/login" className={authFunnelInlineLink}>
+          <Link to="/login" className="auth-sign-link">
             {registerFunnelCopy.loginLink}
           </Link>
         </p>
+        <div className="auth-sign-existing">
+          <h2>{copy.existing.title}</h2>
+          <p>{copy.existing.body}</p>
+        </div>
       </div>
-    </div>
+    </AuthFunnelSignpost>
   );
 }

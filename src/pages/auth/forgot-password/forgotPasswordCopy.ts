@@ -5,6 +5,7 @@
 export const forgotPasswordCopy = {
   title: "Recuperar contraseña",
   description: "Te enviamos un enlace para crear una nueva. Vence en 1 hora.",
+  support: "El enlace cambia solo la contraseña de esta empresa.",
   fields: {
     email: "Correo electrónico",
     emailPlaceholder: "tu@empresa.com",

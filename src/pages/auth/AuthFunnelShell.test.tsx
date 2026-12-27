@@ -41,8 +41,15 @@ describe("AuthFunnelShell", () => {
     expect(document.getElementById("auth-form")).toBeTruthy();
   });
 
-  it("/login usa el marco del letrero, sin lema ni viaje de ejemplo", () => {
-    const { container } = renderShell("/login");
+  it.each([
+    "/login",
+    "/login/find-company",
+    "/register",
+    "/forgot-password",
+    "/reset-password",
+    "/accept-invitation",
+  ])("%s usa el marco del letrero, sin lema ni viaje de ejemplo", (path) => {
+    const { container } = renderShell(path);
     expect(container.firstElementChild).toHaveAttribute("data-frame", "sign");
     expect(
       screen.queryByText(authFunnelCopy.claimTitle),
@@ -55,30 +62,26 @@ describe("AuthFunnelShell", () => {
     ).toHaveAttribute("href", "/welcome");
   });
 
-  it.each([
-    "/register",
-    "/login/find-company",
-    "/forgot-password",
-    "/reset-password",
-    "/accept-invitation",
-    "/verify-email",
-    "/activate-tenant",
-  ])("keeps the brand panel on %s until it gets its sign", (path) => {
-    renderShell(path);
-    expect(screen.getByText(authFunnelCopy.claimTitle)).toBeInTheDocument();
-    expect(
-      screen.getByText(authFunnelCopy.sampleTrip.code),
-    ).toBeInTheDocument();
-  });
+  it.each(["/verify-email", "/verify-email-change", "/activate-tenant"])(
+    "keeps the brand panel on %s until it gets its sign",
+    (path) => {
+      renderShell(path);
+      expect(screen.getByText(authFunnelCopy.claimTitle)).toBeInTheDocument();
+      expect(
+        screen.getByText(authFunnelCopy.sampleTrip.code),
+      ).toBeInTheDocument();
+    },
+  );
 
-  it("open registration replaces the claim with its stepper", () => {
-    render(
+  it("open registration keeps its stepper frame, without the sign", () => {
+    const { container } = render(
       <MemoryRouter initialEntries={["/register"]}>
         <AuthFunnelShell>
           <RegisterSlotProbe />
         </AuthFunnelShell>
       </MemoryRouter>,
     );
+    expect(container.firstElementChild).toHaveAttribute("data-frame", "wizard");
     expect(screen.getByTestId("register-stepper-slot")).toBeInTheDocument();
     expect(
       screen.queryByText(authFunnelCopy.claimTitle),
@@ -121,7 +124,7 @@ describe("AuthFunnelShell", () => {
   });
 
   it("keeps the way home in the mobile header (visibility lives in CSS)", () => {
-    const { container } = renderShell("/forgot-password");
+    const { container } = renderShell("/verify-email");
     const header = container.querySelector<HTMLElement>(
       ".auth-funnel-mobile-header",
     );

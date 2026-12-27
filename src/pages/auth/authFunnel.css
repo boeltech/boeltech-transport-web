@@ -195,24 +195,6 @@
   }
 }
 
-/* Requisitos de contraseña: palomita más gruesa y círculo de 12 px en 16. */
-.auth-funnel-requirements .lucide-check {
-  stroke-width: 2.5;
-}
-
-.auth-funnel-requirements .lucide-circle {
-  padding: 2px;
-}
-
-/* Sin recuadro (no cargó) no deja doble separación. */
-.auth-funnel-captcha {
-  width: 100%;
-}
-
-.auth-funnel-captcha:empty {
-  margin-top: -1.125rem;
-}
-
 /* Tip ámbar señal DS — no teal CTA */
 .auth-funnel-trust-tip {
   display: inline-block;

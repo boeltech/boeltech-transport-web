@@ -91,10 +91,7 @@
 /* ── Marco: cabecera, contenido y suelo ──────────────────── */
 .auth-sign .auth-sign-page {
   --sign-nav-h: 56px;
-  --sign-pad: max(
-    min(24px, (100cqw - 300px) / 2),
-    (100cqw - 520px) / 2
-  );
+  --sign-pad: max(min(24px, (100cqw - 300px) / 2), (100cqw - 520px) / 2);
 
   position: relative;
   isolation: isolate;
@@ -178,6 +175,15 @@
   visibility: hidden;
 }
 
+/* En celular el pie sigue al contenido: durante la carga saltaría igual. */
+@container auth-sign (max-width: 1199.98px) {
+  .auth-sign
+    .auth-sign-page:has([role="status"][aria-busy="true"])
+    .auth-sign-soil {
+    visibility: hidden;
+  }
+}
+
 .auth-sign .auth-sign-legal {
   display: flex;
   flex-wrap: wrap;
@@ -238,6 +244,24 @@
   --sign-title-em: 6.9;
   --sign-title-em-small: 6.9;
   --sign-title-small: 36;
+}
+
+.auth-sign .auth-sign-road[data-screen^="request"] {
+  --sign-title-em: 12.17;
+  --sign-title-em-small: 12.17;
+  --sign-title-small: 23;
+}
+
+.auth-sign .auth-sign-road[data-screen="new-password"] {
+  --sign-title-em: 7.33;
+  --sign-title-em-small: 7.33;
+  --sign-title-small: 36;
+}
+
+.auth-sign .auth-sign-road[data-screen="closed"] {
+  --sign-title-em: 7.88;
+  --sign-title-em-small: 7.88;
+  --sign-title-small: 34;
 }
 
 /* ── Letrero ─────────────────────────────────────────────── */
@@ -310,12 +334,45 @@
   white-space: nowrap;
 }
 
-.auth-sign [data-screen="two-step"] .auth-sign-board {
+.auth-sign
+  :is(
+    [data-screen="two-step"],
+    [data-screen="new-password"],
+    [data-screen="closed"]
+  )
+  .auth-sign-board {
   padding-block: 18px 20px;
 }
 
-.auth-sign [data-screen="two-step"] .auth-sign-title span {
+.auth-sign
+  :is(
+    [data-screen="two-step"],
+    [data-screen="new-password"],
+    [data-screen="closed"]
+  )
+  .auth-sign-title
+  span {
   display: block;
+}
+
+/* «Únete a» y el nombre, con las medidas de `signNameStyle`. */
+.auth-sign [data-screen="invite"] .auth-sign-board {
+  padding-block: 19px 13px;
+}
+
+.auth-sign .auth-sign-title .auth-sign-title-lead {
+  display: block;
+  margin-bottom: 6px;
+  font-size: min(40px, 100cqw * 20 / 390);
+}
+
+.auth-sign .auth-sign-title .auth-sign-title-name {
+  display: block;
+  font-stretch: var(--sign-name-face-small);
+  letter-spacing: var(--sign-name-spacing-small);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  white-space: normal;
 }
 
 /* Placa colgada del tablero. --sign-plate-em: ancho del dato en em. */
@@ -381,6 +438,48 @@
   font-size: 18px;
 }
 
+/* Placa con una frase en lugar de etiqueta y dato. */
+.auth-sign .auth-sign-plate-phrase {
+  display: flex;
+  font-size: 18px;
+  line-height: 22px;
+}
+
+.auth-sign .auth-sign-plate-phrase b {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.auth-sign .auth-sign-plate-phrase b[data-short] {
+  white-space: nowrap;
+}
+
+/* Registro cerrado: los dos pasos, cada uno en su placa. */
+.auth-sign .auth-sign-steps {
+  display: grid;
+  gap: 12px;
+  margin: 16px var(--sign-pad) 0;
+}
+
+.auth-sign .auth-sign-steps .auth-sign-plate {
+  display: block;
+  margin: 0;
+  padding: 14px 18px;
+  font-size: 18px;
+  line-height: 26px;
+  text-wrap: pretty;
+}
+
+.auth-sign .auth-sign-steps .auth-sign-plate::after {
+  display: none;
+}
+
+.auth-sign .auth-sign-steps h2 {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
 @container auth-sign (max-width: 383px) {
   .auth-sign .auth-sign-legal {
     gap: 0 16px;
@@ -405,6 +504,39 @@
 
 .auth-sign .auth-sign-form > * {
   min-width: 0;
+}
+
+/* Dos campos en un renglón */
+.auth-sign .auth-sign-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* Dato fijo de la persona: relleno, sin borde de campo. */
+.auth-sign .auth-sign-data {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 56px;
+  padding: 8px 18px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sign-muted) 14%, var(--sign-ground));
+}
+
+.auth-sign .auth-sign-data-label {
+  color: var(--sign-muted);
+  font-size: 16px;
+  line-height: 19px;
+  text-wrap: balance;
+}
+
+.auth-sign .auth-sign-data-value {
+  color: var(--sign-text);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 21px;
+  overflow-wrap: anywhere;
 }
 
 .auth-sign .auth-sign-label-row {
@@ -535,6 +667,43 @@
   line-height: 22px;
 }
 
+/* Requisitos de la contraseña */
+.auth-sign .auth-sign-requirements {
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-top: 8px;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  line-height: 22px;
+}
+
+.auth-sign .auth-sign-requirements li {
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.auth-sign .auth-sign-requirements svg {
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+
+.auth-sign .auth-sign-requirements svg:has(path) {
+  stroke-width: 2.8;
+}
+
+.auth-sign .auth-sign-requirements svg:has(circle) {
+  padding: 2.5px;
+}
+
+/* En dos columnas piden 336 px. */
+@container auth-sign (max-width: 383px) {
+  .auth-sign .auth-sign-requirements {
+    grid-template-columns: 1fr;
+  }
+}
+
 .auth-sign .auth-sign-button {
   width: 100%;
   height: auto;
@@ -578,6 +747,11 @@
   text-wrap: pretty;
 }
 
+.auth-sign .auth-sign-alert-title {
+  display: block;
+  font-weight: 700;
+}
+
 /* Aviso que informa, no que falla: sin rojo. */
 .auth-sign .auth-sign-alert-info {
   border-color: var(--sign-edge);
@@ -608,6 +782,55 @@
 
 .auth-sign .auth-sign-support {
   margin: 20px var(--sign-pad) 0;
+}
+
+.auth-sign .auth-sign-description {
+  margin: 16px var(--sign-pad) 4px;
+}
+
+/* Un dato que no se parte: «mi-empresa». */
+.auth-sign .auth-sign-nowrap {
+  white-space: nowrap;
+}
+
+/*
+ * Registro cerrado. En celular su texto sube sobre las placas; en escritorio
+ * abre la columna del botón.
+ */
+.auth-sign .auth-sign-side {
+  display: contents;
+}
+
+.auth-sign .auth-sign-side > * {
+  margin: 16px var(--sign-pad) 0;
+}
+
+.auth-sign .auth-sign-side > .auth-sign-button {
+  width: auto;
+}
+
+.auth-sign [data-screen="closed"] .auth-sign-sign {
+  order: -2;
+}
+
+.auth-sign .auth-sign-side > .auth-sign-text {
+  order: -1;
+  margin-top: 24px;
+}
+
+.auth-sign .auth-sign-existing {
+  padding-top: 16px;
+  border-top: 1px solid
+    color-mix(in srgb, var(--sign-muted) 45%, var(--sign-ground));
+  font-size: 18px;
+  line-height: 26px;
+  text-wrap: pretty;
+}
+
+.auth-sign .auth-sign-existing h2 {
+  font-size: inherit;
+  font-weight: 700;
+  line-height: inherit;
 }
 
 /* El contorno transparente se ve con los colores forzados del sistema.
@@ -689,10 +912,7 @@
       (100svh - 900px) * 0.5,
       var(--sign-tall) * 120
     );
-    --sign-top: max(
-      20px,
-      var(--sign-y) + var(--sign-dy) - var(--sign-nav-h)
-    );
+    --sign-top: max(20px, var(--sign-y) + var(--sign-dy) - var(--sign-nav-h));
     --sign-title: min(
       var(--sign-title-max),
       (var(--sign-board-w) - 2 * var(--sign-board-pad)) / var(--sign-title-em)
@@ -706,10 +926,10 @@
     flex: 1;
     display: grid;
     grid-template-columns: var(--sign-board-w) var(--sign-form-w);
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto 1fr;
     justify-content: space-between;
-    padding: var(--sign-top) var(--sign-pad)
-      calc(18px + var(--sign-tall) * 6) calc(var(--sign-pad) + 40px);
+    padding: var(--sign-top) var(--sign-pad) calc(18px + var(--sign-tall) * 6)
+      calc(var(--sign-pad) + 40px);
     border-bottom: 2px solid var(--sign-line);
   }
 
@@ -743,10 +963,53 @@
     --sign-title-max: calc(
       78px + var(--sign-tall) * 14 + var(--sign-wide) * 16
     );
-    --sign-board-h: calc(
-      2 * var(--sign-title) + 76px + var(--sign-tall) * 12
-    );
+    --sign-board-h: calc(2 * var(--sign-title) + 76px + var(--sign-tall) * 12);
     --sign-gap: calc(16px + var(--sign-tall) * 12);
+  }
+
+  .auth-sign .auth-sign-road[data-screen^="request"] {
+    --sign-y: calc(96px + var(--sign-tall) * 176);
+    --sign-title-max: calc(48px + var(--sign-tall) * 6 + var(--sign-wide) * 10);
+    --sign-board-h: calc(112px + var(--sign-tall) * 28 + var(--sign-wide) * 10);
+    --sign-gap: calc(16px + var(--sign-tall) * 20);
+  }
+
+  .auth-sign .auth-sign-road[data-screen="request-company"] {
+    --sign-y: calc(96px + var(--sign-tall) * 112);
+  }
+
+  .auth-sign .auth-sign-road[data-screen="new-password"] {
+    --sign-y: calc(96px + var(--sign-tall) * 112);
+    --sign-title-max: calc(
+      75px + var(--sign-tall) * 13 + var(--sign-wide) * 16
+    );
+    --sign-board-h: calc(2 * var(--sign-title) + 78px + var(--sign-tall) * 18);
+    --sign-gap: max(
+      16px,
+      min(
+        var(--sign-tall) * 60,
+        (var(--sign-board-h) + var(--sign-hang) + var(--sign-plate-h) - 280px) /
+          2
+      )
+    );
+  }
+
+  .auth-sign .auth-sign-road[data-screen="invite"] {
+    --sign-y: calc(96px + var(--sign-tall) * 56);
+    --sign-title-max: calc(
+      var(--sign-name-size) * (0.85px + var(--sign-tall) * 0.15) +
+        var(--sign-wide) * 14
+    );
+    --sign-board-h: 0px;
+    --sign-gap: calc(14px + var(--sign-tall) * 6);
+  }
+
+  .auth-sign .auth-sign-road[data-screen="closed"] {
+    --sign-y: calc(96px + var(--sign-tall) * 72);
+    --sign-title-max: calc(
+      71px + var(--sign-tall) * 13 + var(--sign-wide) * 16
+    );
+    --sign-board-h: calc(2 * var(--sign-title) + 80px + var(--sign-tall) * 20);
   }
 
   .auth-sign .auth-sign-post {
@@ -769,11 +1032,18 @@
     display: none;
   }
 
-  .auth-sign .auth-sign-board,
-  .auth-sign [data-screen="two-step"] .auth-sign-board {
+  .auth-sign .auth-sign-road .auth-sign-sign .auth-sign-board {
     min-height: var(--sign-board-h);
     padding: 0 var(--sign-board-pad);
     border-radius: 12px;
+  }
+
+  .auth-sign
+    .auth-sign-road[data-screen="invite"]
+    .auth-sign-sign
+    .auth-sign-board {
+    padding-block: calc(38px + var(--sign-tall) * 8)
+      calc(32px + var(--sign-tall) * 2);
   }
 
   .auth-sign .auth-sign-board::before {
@@ -792,6 +1062,16 @@
 
   .auth-sign .auth-sign-title span {
     display: block;
+  }
+
+  .auth-sign .auth-sign-title .auth-sign-title-lead {
+    margin-bottom: calc(10px + var(--sign-tall) * 4);
+    font-size: calc(38px + var(--sign-tall) * 6);
+  }
+
+  .auth-sign .auth-sign-title .auth-sign-title-name {
+    font-stretch: var(--sign-name-face);
+    letter-spacing: var(--sign-name-spacing);
   }
 
   .auth-sign .auth-sign-plate {
@@ -824,10 +1104,83 @@
     line-height: 28px;
   }
 
-  .auth-sign .auth-sign-form {
-    grid-area: 1 / 2 / 3 / 3;
+  .auth-sign .auth-sign-plate-phrase {
+    display: block;
+    align-content: center;
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .auth-sign .auth-sign-steps {
+    grid-area: 2 / 1;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-self: start;
+    margin: var(--sign-hang) 0 0;
+  }
+
+  .auth-sign .auth-sign-steps .auth-sign-plate {
+    min-height: 140px;
+    padding: 24px 24px 20px;
+  }
+
+  .auth-sign .auth-sign-steps .auth-sign-plate::after {
+    display: block;
+  }
+
+  .auth-sign .auth-sign-steps h2 {
+    margin-bottom: 4px;
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .auth-sign .auth-sign-form,
+  .auth-sign .auth-sign-side {
+    grid-area: 1 / 2 / 4 / 3;
     align-self: start;
     margin: 0;
+  }
+
+  .auth-sign .auth-sign-side {
+    display: grid;
+  }
+
+  .auth-sign .auth-sign-side > *,
+  .auth-sign .auth-sign-side > .auth-sign-text {
+    margin: 0;
+  }
+
+  .auth-sign .auth-sign-side > .auth-sign-button {
+    margin-top: calc(20px + var(--sign-tall) * 4);
+  }
+
+  .auth-sign .auth-sign-side > .auth-sign-note {
+    margin-top: calc(12px + var(--sign-tall) * 4);
+  }
+
+  .auth-sign .auth-sign-side > .auth-sign-existing {
+    margin-top: calc(24px + var(--sign-tall) * 8);
+    padding-top: calc(20px + var(--sign-tall) * 8);
+  }
+
+  .auth-sign .auth-sign-data {
+    min-height: calc(54px + var(--sign-tall) * 10);
+    padding: calc(4px + var(--sign-tall) * 4) 20px;
+  }
+
+  .auth-sign .auth-sign-data-value {
+    font-size: calc(18px + var(--sign-tall) * 2);
+  }
+
+  .auth-sign .auth-sign-requirements {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 16px;
+    font-size: 16px;
+    letter-spacing: 0;
+  }
+
+  .auth-sign .auth-sign-requirements li {
+    gap: 6px;
   }
 
   .auth-sign .auth-sign-text {
@@ -835,10 +1188,27 @@
     line-height: 30px;
   }
 
+  .auth-sign .auth-sign-description,
   .auth-sign .auth-sign-support {
     grid-area: 2 / 1;
     max-width: 560px;
     margin: calc(24px + var(--sign-tall) * 8) 0 0;
+  }
+
+  .auth-sign .auth-sign-description ~ .auth-sign-support {
+    grid-row: 3;
+    margin-top: 12px;
+  }
+
+  .auth-sign
+    [data-screen="invite"]
+    :is(.auth-sign-description, .auth-sign-support) {
+    font-size: calc(18px + var(--sign-tall) * 2);
+    line-height: calc(26px + var(--sign-tall) * 4);
+  }
+
+  .auth-sign [data-screen="invite"] .auth-sign-support {
+    margin-top: calc(8px + var(--sign-tall) * 4);
   }
 }
 

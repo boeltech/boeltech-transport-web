@@ -3,7 +3,12 @@
  * Namespace: resetPassword.copy.*
  */
 export const resetPasswordCopy = {
-  title: "Crea tu nueva contraseña",
+  /** Título del letrero, por renglón. */
+  title: ["Crea tu nueva", "contraseña"],
+  /** En la placa; el identificador va entre los dos. */
+  forCompanyBefore: "Es para entrar a ",
+  forCompanyAfter: ".",
+  /** Si el enlace no trae la empresa. */
   description: "La usarás la próxima vez que entres.",
   fields: {
     password: "Nueva contraseña",

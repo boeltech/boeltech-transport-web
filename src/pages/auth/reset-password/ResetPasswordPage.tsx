@@ -5,12 +5,8 @@ import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
-import { Input } from "@shared/ui/input";
-import { Label } from "@shared/ui/label";
 import {
-  FieldInlineError,
   FormValidationSummary,
-  getRegisterFieldErrorProps,
   PasswordRequirementsList,
 } from "@shared/ui/form";
 import { apiClient } from "@shared/api";
@@ -22,17 +18,13 @@ import {
 import { cn } from "@shared/lib/utils/cn";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { AuthFunnelError } from "../AuthFunnelError";
-import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
+import { AuthFunnelNewPasswordField } from "../AuthFunnelNewPasswordField";
+import { AuthFunnelSignpost } from "../AuthFunnelSignpost";
 import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
-import { PasswordVisibilityToggle } from "../PasswordVisibilityToggle";
 import { authFunnelCopy } from "../authFunnelCopy";
 import { authFunnelErrorMessage } from "../authFunnelErrors";
-import {
-  authFunnelField,
-  authFunnelFieldError,
-  authFunnelLink,
-  authFunnelRequirements,
-} from "../authFunnelStyles";
+import { authFunnelLink } from "../authFunnelStyles";
+import { signTextWidth } from "../signTextFit";
 import { useAuthFunnelError } from "../useAuthFunnelError";
 import { resetPasswordCopy as copy } from "./resetPasswordCopy";
 import { useVerifyResetToken } from "./useVerifyResetToken";
@@ -42,6 +34,10 @@ type PageState = "loading" | "valid" | "invalid" | "unavailable" | "success";
 /** Enlace centrado bajo el botón de un estado. */
 const statusLink =
   "-mt-3 inline-flex min-h-11 items-center self-center text-sm";
+
+/** En celular la frase mide 18 px y la placa deja unos 260 px. */
+const companyFitsOnPlate = (company: string) =>
+  signTextWidth(company, "hanken") * 18 <= 260;
 
 /** El enlace venció o se usó entre abrir la página y guardar. */
 const DEAD_LINK_CODES: ReadonlySet<string> = new Set([
@@ -70,8 +66,6 @@ const ResetPasswordContent = ({ token }: { token: string | null }) => {
 
   const [isSuccess, setIsSuccess] = useState(false);
   const [isDeadLink, setIsDeadLink] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useAuthFunnelError();
   const [showFieldSummary, setShowFieldSummary] = useState(false);
@@ -202,110 +196,81 @@ const ResetPasswordContent = ({ token }: { token: string | null }) => {
     );
   }
 
+  const company = tokenResult?.valid ? tokenResult.subdomain : undefined;
+
   return (
-    <div className="w-full">
-      <AuthFunnelFormHeader title={copy.title} description={copy.description} />
-
-      <AuthFunnelError error={error} className="mb-6" />
-
+    <AuthFunnelSignpost
+      screen="new-password"
+      title={copy.title}
+      plate={
+        company ? (
+          <p className="auth-sign-plate auth-sign-plate-phrase">
+            <span>
+              {copy.forCompanyBefore}
+              <b data-short={companyFitsOnPlate(company) || undefined}>
+                {company}
+              </b>
+              {copy.forCompanyAfter}
+            </span>
+          </p>
+        ) : null
+      }
+      description={company ? undefined : copy.description}
+    >
       <form
         onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
-        className="auth-funnel-form"
+        className="auth-sign-form"
       >
-        <div className={authFunnelField}>
-          <Label htmlFor="password">{copy.fields.password}</Label>
-          <div className="relative">
-            <Input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder={copy.fields.passwordPlaceholder}
-              className="pr-11"
-              {...register("password")}
-              {...getRegisterFieldErrorProps(
-                "password",
-                errors.password?.message,
-              )}
-            />
-            <PasswordVisibilityToggle
-              visible={showPassword}
-              onToggle={() => setShowPassword((v) => !v)}
-              showLabel={authFunnelCopy.showPassword}
-              hideLabel={authFunnelCopy.hidePassword}
-            />
-          </div>
-          <FieldInlineError
-            fieldId="password"
-            message={errors.password?.message}
-            className={authFunnelFieldError}
-          />
-          <PasswordRequirementsList
-            password={watchPassword}
-            className={authFunnelRequirements}
-          />
-        </div>
+        <AuthFunnelError error={error} plain className="auth-sign-alert" />
 
-        <div className={authFunnelField}>
-          <Label htmlFor="confirmPassword">{copy.fields.confirmPassword}</Label>
-          <div className="relative">
-            <Input
-              id="confirmPassword"
-              type={showConfirm ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder={copy.fields.confirmPasswordPlaceholder}
-              className="pr-11"
-              {...register("confirmPassword")}
-              {...getRegisterFieldErrorProps(
-                "confirmPassword",
-                errors.confirmPassword?.message,
-              )}
+        <AuthFunnelNewPasswordField
+          id="password"
+          label={copy.fields.password}
+          placeholder={copy.fields.passwordPlaceholder}
+          registration={register("password")}
+          errorMessage={errors.password?.message}
+          requirements={
+            <PasswordRequirementsList
+              password={watchPassword}
+              className="auth-sign-requirements"
             />
-            <PasswordVisibilityToggle
-              visible={showConfirm}
-              onToggle={() => setShowConfirm((v) => !v)}
-              showLabel={authFunnelCopy.showPassword}
-              hideLabel={authFunnelCopy.hidePassword}
-            />
-          </div>
-          <FieldInlineError
-            fieldId="confirmPassword"
-            message={errors.confirmPassword?.message}
-            className={authFunnelFieldError}
-          />
-        </div>
+          }
+        />
 
-        {/* Con un solo error basta el mensaje del campo (láminas). */}
+        <AuthFunnelNewPasswordField
+          id="confirmPassword"
+          label={copy.fields.confirmPassword}
+          placeholder={copy.fields.confirmPasswordPlaceholder}
+          registration={register("confirmPassword")}
+          errorMessage={errors.confirmPassword?.message}
+        />
+
+        {/* Solo para el lector de pantalla: cada campo ya muestra su mensaje. */}
         {showFieldSummary && fieldSummaryMessages.length > 1 ? (
-          <FormValidationSummary
-            title={authFunnelCopy.validationSummaryTitle}
-            messages={fieldSummaryMessages}
-            className="mb-0"
-          />
+          <div className="sr-only">
+            <FormValidationSummary
+              title={authFunnelCopy.validationSummaryTitle}
+              messages={fieldSummaryMessages}
+            />
+          </div>
         ) : null}
 
         <Button
           type="submit"
-          className="w-full"
-          size="lg"
+          className="auth-sign-button"
           disabled={isSubmitting}
           isLoading={isSubmitting}
         >
           {isSubmitting ? copy.submitting : copy.submit}
         </Button>
-      </form>
 
-      <div className="mt-1.5 text-center">
-        <Link
-          to="/login"
-          className={cn(
-            authFunnelLink,
-            "inline-flex min-h-11 items-center text-sm",
-          )}
-        >
-          {copy.backToLogin}
-        </Link>
-      </div>
-    </div>
+        <p className="auth-sign-note">
+          <Link to="/login" className="auth-sign-link">
+            {copy.backToLogin}
+          </Link>
+        </p>
+      </form>
+    </AuthFunnelSignpost>
   );
 };
 

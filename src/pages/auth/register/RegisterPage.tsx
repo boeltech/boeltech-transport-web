@@ -150,12 +150,15 @@ const RegisterPage = () => {
   const subdomainSuggestion =
     subdomainOverrideSuggestion ?? subdomainCheckSuggestion;
 
+  // Hasta saberlo, `registrationOpen` es una suposición: cerrado, el marco del
+  // stepper aparecería un instante.
+  const showStepper = registrationResolved && registrationOpen;
   useAuthFunnelBrandSlot(
     () =>
-      registrationOpen ? (
+      showStepper ? (
         <RegisterBrandStepper currentStep={step} variant="panel" />
       ) : null,
-    [step, registrationOpen],
+    [step, showStepper],
   );
 
   const moveToStep = (newStep: Step) => {

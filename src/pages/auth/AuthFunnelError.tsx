@@ -16,7 +16,7 @@ export function AuthFunnelError({
 }: {
   error: AuthFunnelErrorState;
   title?: string;
-  /** Solo el texto, sin ícono ni color de fondo: el aviso del letrero. */
+  /** Solo título y texto, sin ícono ni color de fondo: el aviso del letrero. */
   plain?: boolean;
   className?: string;
 }) {
@@ -24,7 +24,13 @@ export function AuthFunnelError({
   if (plain) {
     return (
       <Alert key={error.attempt} className={className}>
-        {error.message}
+        {title ? (
+          <div>
+            <b className="auth-sign-alert-title">{title}</b> {error.message}
+          </div>
+        ) : (
+          error.message
+        )}
       </Alert>
     );
   }

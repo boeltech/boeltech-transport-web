@@ -47,6 +47,8 @@ describe("ForgotPasswordPage", () => {
     expect(link()).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Cambiar/ }));
     expect(link()).toHaveAttribute("href", "/login/find-company");
+    expect(screen.getByLabelText("Empresa")).toHaveFocus();
+    expect(screen.getByLabelText("Empresa")).toHaveValue("");
     // Con error se conserva: es cuando más hace falta.
     await userEvent.click(
       screen.getByRole("button", { name: /Enviar enlace/i }),
@@ -140,10 +142,11 @@ describe("ForgotPasswordPage", () => {
     );
   });
 
-  it("left-aligns the form heading (F1)", () => {
+  it("tiene un solo título, el del letrero", () => {
     renderPage();
-    const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading.closest("header")).toHaveClass("text-left");
+    expect(screen.getByRole("heading")).toHaveAccessibleName(
+      "Recuperar contraseña",
+    );
   });
 
   it("usa un único h1 en el estado de éxito (F1)", async () => {

@@ -205,6 +205,61 @@ describe("LoginPage MFA challenge clear", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ["código incorrecto", new ApiError("x", 401, "MFA_INVALID"), ""],
+    ["sin conexión", new Error("red"), "000000"],
+  ])(
+    "si «Verificar» falla (%s) el foco vuelve al código",
+    async (_, err, left) => {
+      verifyMfaLogin.mockRejectedValue(err);
+      const user = userEvent.setup();
+      await reachMfaStep(user);
+      const code = screen.getByLabelText("Código");
+      await user.type(code, "000000");
+      await user.click(screen.getByRole("button", { name: "Verificar" }));
+      await screen.findByRole("alert");
+      expect(code).toHaveFocus();
+      expect(code).toHaveValue(left);
+    },
+  );
+
+  it("«Tu sesión terminó» no vuelve después del primer error", async () => {
+    render(
+      <MemoryRouter
+        initialEntries={[
+          { pathname: "/login", state: { sessionExpired: true } },
+        ]}
+      >
+        <LoginPage />
+      </MemoryRouter>,
+    );
+    const notice = () => screen.queryByText(loginCopy.sessionExpired);
+    expect(notice()).toBeInTheDocument();
+    login.mockRejectedValueOnce(new ApiError("x", 401, "INVALID_CREDENTIALS"));
+    await userEvent.type(screen.getByLabelText("Empresa"), "acme");
+    await userEvent.type(
+      screen.getByLabelText("Correo electrónico"),
+      "a@b.com",
+    );
+    await userEvent.type(screen.getByLabelText("Contraseña"), "password1");
+    const submit = () =>
+      userEvent.click(screen.getByRole("button", { name: "Entrar" }));
+    await submit();
+    await screen.findByRole("alert");
+    expect(notice()).not.toBeInTheDocument();
+
+    let fail!: (error: unknown) => void;
+    login.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    await submit();
+    expect(await screen.findByText(loginCopy.submitting)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(notice()).not.toBeInTheDocument();
+
+    fail(new ApiError("x", 401, "INVALID_CREDENTIALS"));
+    await screen.findByRole("alert");
+    expect(notice()).not.toBeInTheDocument();
+  });
+
   it("announces MFA step 2 (aria-live) and focuses the code field (F3)", async () => {
     const user = userEvent.setup();
     await reachMfaStep(user);

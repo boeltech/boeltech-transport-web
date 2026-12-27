@@ -9,6 +9,7 @@ export function AuthFunnelSignField({
   labelAction,
   errorMessage,
   help,
+  details,
   children,
 }: {
   id: string;
@@ -17,6 +18,8 @@ export function AuthFunnelSignField({
   labelAction?: ReactNode;
   errorMessage?: string;
   help?: ReactNode;
+  /** Bajo el control cuando no es un párrafo: los requisitos. */
+  details?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -32,6 +35,7 @@ export function AuthFunnelSignField({
         className="auth-sign-error"
       />
       {help ? <p className="auth-sign-help">{help}</p> : null}
+      {details}
     </div>
   );
 }

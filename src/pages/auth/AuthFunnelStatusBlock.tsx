@@ -1,6 +1,7 @@
 /**
  * Bloque de estado (éxito / error / carga) del embudo auth.
  * Homologa chrome entre Operate token (forgot, reset, verify, invite, activate).
+ * `auth-sign-plain` lo centra en el marco del letrero; en el de panel no hace nada.
  * F1: el título de la vista de estado es h1 (un heading principal por vista).
  */
 import type { ReactNode, Ref } from "react";
@@ -62,17 +63,19 @@ export function AuthFunnelStatusBlock({
 }: AuthFunnelStatusBlockProps) {
   if (variant === "loading") {
     return (
-      <div
-        className={cn("flex w-full flex-col items-start", className)}
-        role="status"
-        aria-busy="true"
-      >
-        <div className={cn(ICON_BOX, ICON_WRAP.loading)}>
-          <Loader2 className="animate-spin" aria-hidden />
+      <div className="auth-sign-plain">
+        <div
+          className={cn("flex w-full flex-col items-start", className)}
+          role="status"
+          aria-busy="true"
+        >
+          <div className={cn(ICON_BOX, ICON_WRAP.loading)}>
+            <Loader2 className="animate-spin" aria-hidden />
+          </div>
+          {loadingLabel ? (
+            <p className="text-muted-foreground text-sm">{loadingLabel}</p>
+          ) : null}
         </div>
-        {loadingLabel ? (
-          <p className="text-muted-foreground text-sm">{loadingLabel}</p>
-        ) : null}
       </div>
     );
   }
@@ -80,25 +83,27 @@ export function AuthFunnelStatusBlock({
   const shownIcon = variant === "error" ? <ErrorGlyph /> : icon;
 
   return (
-    <div className={cn("flex w-full flex-col items-start", className)}>
-      {shownIcon ? (
-        <div className={cn(ICON_BOX, ICON_WRAP[variant])}>{shownIcon}</div>
-      ) : null}
-      {title ? (
-        <h1
-          ref={titleRef}
-          tabIndex={titleRef ? -1 : undefined}
-          className="mb-1.5 text-[28px] leading-[34px] font-bold tracking-[-0.02em] text-balance outline-none"
-        >
-          {title}
-        </h1>
-      ) : null}
-      {description ? (
-        <div className="text-muted-foreground mb-6 text-base leading-6 text-pretty wrap-anywhere">
-          {description}
-        </div>
-      ) : null}
-      {children}
+    <div className="auth-sign-plain">
+      <div className={cn("flex w-full flex-col items-start", className)}>
+        {shownIcon ? (
+          <div className={cn(ICON_BOX, ICON_WRAP[variant])}>{shownIcon}</div>
+        ) : null}
+        {title ? (
+          <h1
+            ref={titleRef}
+            tabIndex={titleRef ? -1 : undefined}
+            className="mb-1.5 text-[28px] leading-[34px] font-bold tracking-[-0.02em] text-balance outline-none"
+          >
+            {title}
+          </h1>
+        ) : null}
+        {description ? (
+          <div className="text-muted-foreground mb-6 text-base leading-6 text-pretty wrap-anywhere">
+            {description}
+          </div>
+        ) : null}
+        {children}
+      </div>
     </div>
   );
 }

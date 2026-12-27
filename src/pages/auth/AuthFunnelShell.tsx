@@ -27,7 +27,8 @@ import "./authFunnel.css";
 import "./signage.css";
 
 /** Rutas que ya usan el letrero. Se borra al terminar de propagarlo (F4). */
-const SIGN_FRAME_PATH = /^\/login\/?$/;
+const SIGN_FRAME_PATH =
+  /^\/(login|login\/find-company|register|forgot-password|reset-password|accept-invitation)\/?$/;
 
 type AuthFunnelShellProps = {
   children?: ReactNode;
@@ -177,8 +178,9 @@ function SignSoil() {
 function AuthFunnelShellInner({ children }: AuthFunnelShellProps) {
   const { pathname } = useLocation();
   const { brandSlot } = useAuthFunnelShell();
-  const sign = SIGN_FRAME_PATH.test(pathname);
   const wizard = pathname.startsWith("/register") && Boolean(brandSlot);
+  // El registro cerrado lleva letrero; el abierto conserva su stepper.
+  const sign = SIGN_FRAME_PATH.test(pathname) && !wizard;
 
   useLightUnlessChosen();
 

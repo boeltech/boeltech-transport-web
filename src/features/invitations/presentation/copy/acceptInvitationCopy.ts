@@ -4,9 +4,12 @@
  * Láminas `Web-Acceso-Invitacion*`; éxito → login sin auto-nav.
  */
 export const acceptInvitationCopy = {
-  titleFallback: "Únete a tu empresa",
+  /** En el título, si la invitación no trae el nombre. */
+  companyFallback: "tu empresa",
   title: (tenantName: string) => `Únete a ${tenantName}`,
   description: "Completa tus datos para crear tu cuenta.",
+  support:
+    "Al terminar verás el identificador de tu empresa. Lo necesitas para entrar.",
   loading: "Revisando tu invitación…",
   fields: {
     email: "Entrarás con este correo",

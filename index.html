@@ -39,9 +39,10 @@
             document.documentElement.classList.remove("light", "dark");
             document.documentElement.classList.add(resolved);
           }
-          // Letra de la landing: se pide antes que la app y solo si va a verse.
+          // Letra de la landing y del acceso: se pide antes que la app y solo si va a verse.
+          // Con el registro abierto, /register usa Inter: habría que quitarlo de aquí.
           // Mismos archivos que src/shared/ui/brand-fonts/brandFonts.css.
-          if (landing) {
+          if (landing || lightFirst.test(path)) {
             [
               "anybody-1.114-latin-wdth-wght",
               "hanken-grotesk-3.013-latin-wght",

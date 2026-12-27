@@ -121,19 +121,20 @@ export const registerFunnelCopy = {
 
   /** Lámina `Web-Acceso-Registro-Cerrado`. Plazo de ventas: LA6. */
   closed: {
-    title: "Abrimos tu cuenta contigo",
+    /** Título del letrero, por renglón. */
+    title: ["Abrimos tu", "cuenta contigo"],
     description: "Las cuentas nuevas se dan de alta con el equipo de ventas.",
     steps: [
       {
         title: "Déjanos tus datos",
-        body: "Te contactamos en menos de 1 hora, en horario laboral.",
+        body: "Te llamamos en menos de 1 hora, en horario laboral.",
       },
       {
         title: "Te llega la invitación",
         body: "Por correo, para crear tu contraseña y entrar.",
       },
     ],
-    contact: "Contactar ventas",
+    contact: "Pedir una llamada",
     existing: {
       title: "¿Tu empresa ya usa tlamx?",
       body: "Pide al administrador que te invite. Si ya te invitó, abre el enlace que llegó a tu correo.",

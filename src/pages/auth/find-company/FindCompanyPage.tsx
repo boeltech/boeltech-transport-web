@@ -6,26 +6,20 @@ import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
-import { Label } from "@shared/ui/label";
-import { FieldInlineError, getRegisterFieldErrorProps } from "@shared/ui/form";
+import { getRegisterFieldErrorProps } from "@shared/ui/form";
 import { TurnstileWidget } from "@shared/ui/turnstile";
 import { useTurnstileToken } from "@shared/ui/turnstile/useTurnstileToken";
 import { apiClient } from "@shared/api";
 import { findCompanySchema, type FindCompanyFormData } from "@features/auth";
-import { cn } from "@shared/lib/utils/cn";
 import { AuthFunnelError } from "../AuthFunnelError";
-import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
 import { AuthFunnelResendLink } from "../AuthFunnelResendLink";
+import { AuthFunnelSignField } from "../AuthFunnelSignField";
+import { AuthFunnelSignpost } from "../AuthFunnelSignpost";
 import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
 import {
   authFunnelCaptchaMessage,
   authFunnelErrorMessage,
 } from "../authFunnelErrors";
-import {
-  authFunnelField,
-  authFunnelFieldError,
-  authFunnelLink,
-} from "../authFunnelStyles";
 import { useAuthFunnelError } from "../useAuthFunnelError";
 import { findCompanyCopy as copy } from "./findCompanyCopy";
 
@@ -92,62 +86,64 @@ const FindCompanyPage = () => {
   }
 
   return (
-    <div className="w-full">
-      <AuthFunnelFormHeader title={copy.title} description={copy.description} />
-
-      <AuthFunnelError error={error} className="mb-6" />
-
+    <AuthFunnelSignpost
+      screen="request"
+      title={copy.title}
+      description={copy.description}
+      support={
+        <>
+          {copy.supportBeforeExample}
+          <span className="auth-sign-nowrap">{copy.supportExample}</span>
+          {copy.supportAfterExample}
+        </>
+      }
+    >
       <form
         noValidate
         onSubmit={(event) => void handleSubmit(onSubmit)(event)}
-        className="auth-funnel-form"
+        className="auth-sign-form"
       >
-        <div className={authFunnelField}>
-          <Label htmlFor="email">{copy.fields.email}</Label>
+        <AuthFunnelError error={error} plain className="auth-sign-alert" />
+
+        <AuthFunnelSignField
+          id="email"
+          label={copy.fields.email}
+          errorMessage={errors.email?.message}
+        >
           <Input
             id="email"
             type="email"
             autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
             placeholder={copy.fields.emailPlaceholder}
+            className="auth-sign-input"
             {...register("email")}
             {...getRegisterFieldErrorProps("email", errors.email?.message)}
           />
-          <FieldInlineError
-            fieldId="email"
-            message={errors.email?.message}
-            className={authFunnelFieldError}
-          />
-        </div>
+        </AuthFunnelSignField>
 
         <TurnstileWidget
           {...captcha.widgetProps}
-          size="flexible"
-          className="auth-funnel-captcha"
+          className="auth-sign-captcha"
         />
 
         <Button
           type="submit"
-          className="w-full"
-          size="lg"
+          className="auth-sign-button"
           disabled={isSubmitting}
           isLoading={isSubmitting}
         >
           {isSubmitting ? copy.submitting : copy.submit}
         </Button>
-      </form>
 
-      <div className="mt-1.5 text-center">
-        <Link
-          to="/login"
-          className={cn(
-            authFunnelLink,
-            "inline-flex min-h-11 items-center text-sm",
-          )}
-        >
-          {copy.backToLogin}
-        </Link>
-      </div>
-    </div>
+        <p className="auth-sign-note">
+          <Link to="/login" className="auth-sign-link">
+            {copy.backToLogin}
+          </Link>
+        </p>
+      </form>
+    </AuthFunnelSignpost>
   );
 };
 

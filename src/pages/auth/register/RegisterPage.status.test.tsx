@@ -63,7 +63,10 @@ describe("RegisterPage F1 status states", () => {
     });
     renderPage();
     expect(
-      screen.getByRole("heading", { name: copy.closed.title }),
+      screen.getByRole("heading", {
+        level: 1,
+        name: copy.closed.title.join(" "),
+      }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: copy.closed.contact }),

@@ -2,7 +2,7 @@
    declaran; cada página las aplica en su raíz. */
 
 /* La versión va en el nombre: la tabla de anchos de pages/landing/landingScroll.ts se midió con Anybody 1.114.
-   index.html las pide por adelantado al entrar a la landing. Licencia OFL junto a los archivos. */
+   index.html las pide por adelantado al entrar a la landing y al acceso. Licencia OFL junto a los archivos. */
 @font-face {
   font-family: "Anybody Variable";
   src: url("/fonts/landing/anybody-1.114-latin-wdth-wght.woff2") format("woff2");
