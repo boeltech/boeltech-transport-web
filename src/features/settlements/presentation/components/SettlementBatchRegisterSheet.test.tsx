@@ -5,10 +5,8 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { DriverSettlement } from "../../domain/entities";
 import { settlementsCopy } from "../copy/settlementsCopy";
-import {
-  resolveBatchRegisterActorAlertKind,
-  SettlementBatchRegisterSheet,
-} from "./SettlementBatchRegisterSheet";
+import { resolveBatchRegisterActorAlertKind } from "../utils/batchRegisterActorAlert";
+import { SettlementBatchRegisterSheet } from "./SettlementBatchRegisterSheet";
 
 const mockMutateAsync = vi.fn();
 const mockToast = vi.fn();

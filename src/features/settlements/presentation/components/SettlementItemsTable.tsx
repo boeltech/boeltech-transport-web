@@ -52,7 +52,7 @@ interface SettlementItemsTableProps {
   totals?: SettlementItemsTableTotals;
 }
 
-export function formatItemTitleAndSubtitle(item: SettlementItem, copy: typeof settlementsCopy.detailPage.items) {
+function formatItemTitleAndSubtitle(item: SettlementItem, copy: typeof settlementsCopy.detailPage.items) {
   const details = item.calculationDetails;
 
   if (item.itemType === "base_salary") {

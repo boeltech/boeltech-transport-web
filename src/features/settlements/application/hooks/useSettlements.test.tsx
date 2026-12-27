@@ -22,14 +22,14 @@ describe("cancelar o rechazar un pago", () => {
   ])("%s vuelve a pedir los cortes: de ellos sale el aviso", async (_, useAction) => {
     const client = new QueryClient();
     client.setQueryData(settlementsQueryKeys.payRuns(), []);
-    const { result } = renderHook(useAction, {
+    const { result } = renderHook(() => useAction().mutateAsync, {
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),
     });
 
     await act(async () => {
-      await result.current.mutateAsync({ id: "stl-1", reason: "Montos incorrectos" });
+      await result.current({ id: "stl-1", reason: "Montos incorrectos" });
     });
 
     expect(client.getQueryState(settlementsQueryKeys.payRuns())?.isInvalidated).toBe(true);

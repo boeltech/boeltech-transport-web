@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Banknote, Landmark } from "lucide-react";
 import {
   Sheet,
@@ -30,6 +30,7 @@ import {
   partitionSettlementsByClabe,
   sumNetAmount,
 } from "../utils/settlementBatchOmit";
+import { resolveBatchRegisterActorAlertKind } from "../utils/batchRegisterActorAlert";
 import {
   groupSettlementsByOperator,
   type SettlementOperatorGroup,
@@ -78,37 +79,6 @@ function uniqueNames(
   return [...names].join(", ");
 }
 
-function sessionParticipatedInActors(
-  settlements: readonly DriverSettlement[],
-  userId: string | null | undefined,
-): boolean {
-  if (!userId) return false;
-  return settlements.some(
-    (s) =>
-      s.createdBy === userId ||
-      s.submittedBy === userId ||
-      s.approvedBy === userId,
-  );
-}
-
-export type BatchRegisterActorAlertKind =
-  | "separation_ok"
-  | "sole_responsible"
-  | "none";
-
-export function resolveBatchRegisterActorAlertKind(input: {
-  settlements: readonly DriverSettlement[];
-  userId: string | null | undefined;
-  armers: string;
-  approvers: string;
-}): BatchRegisterActorAlertKind {
-  if (!input.armers || !input.approvers) return "none";
-  if (sessionParticipatedInActors(input.settlements, input.userId)) {
-    return "sole_responsible";
-  }
-  return "separation_ok";
-}
-
 interface MethodBlock {
   readonly method: MethodKey;
   readonly operators: readonly SettlementOperatorGroup[];
@@ -117,6 +87,7 @@ interface MethodBlock {
 }
 
 interface SettlementBatchRegisterSheetProps {
+  /** Móntala solo al abrir: así cada apertura empieza con fecha de hoy y sin referencias. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
   settlements: readonly DriverSettlement[];
@@ -162,17 +133,6 @@ export function SettlementBatchRegisterSheet({
   }));
   const [touched, setTouched] = useState(false);
   const [expanded, setExpanded] = useState(ALL_COLLAPSED);
-
-  useEffect(() => {
-    if (!open) return;
-    setApiError(null);
-    setTouched(false);
-    setExpanded(ALL_COLLAPSED);
-    setDrafts({
-      bank_transfer: { reference: "", paidOn: getTodayString() },
-      cash: { reference: "", paidOn: getTodayString() },
-    });
-  }, [open]);
 
   const { spei, cash } = useMemo(
     () => partitionSettlementsByClabe(settlements, hasClabeByEmployeeId),
