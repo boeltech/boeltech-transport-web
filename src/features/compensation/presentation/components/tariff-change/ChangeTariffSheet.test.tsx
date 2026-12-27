@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -36,13 +36,17 @@ vi.mock("./TariffTimelineBar", () => ({
   TariffTimelineBar: () => null,
 }));
 
-const { emptyTemplates } = vi.hoisted(() => ({
-  emptyTemplates: { data: [], pagination: { total: 0 } },
-}));
+const { emptyTemplates, templatesQueryMock } = vi.hoisted(() => {
+  const emptyTemplates = { data: [] as unknown[], pagination: { total: 0 } };
+  return {
+    emptyTemplates,
+    templatesQueryMock: vi.fn((_params?: Record<string, unknown>) => emptyTemplates),
+  };
+});
 
 vi.mock("../../../application/hooks", () => ({
-  useCompensationTemplates: () => ({
-    data: emptyTemplates,
+  useCompensationTemplates: (params?: Record<string, unknown>) => ({
+    data: templatesQueryMock(params),
     isLoading: false,
     isError: false,
   }),
@@ -147,5 +151,89 @@ describe("ChangeTariffSheet — stack ficha+tarifa", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("change-tariff-sheet")).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
+  const template = (id: string, name: string, activeAssignmentsCount: number) => ({
+    id,
+    name,
+    version: 1,
+    status: "active",
+    inactiveReason: null,
+    activeAssignmentsCount,
+  });
+  const inUse = template("t-mecapa", "Foráneo-mecapa", 5);
+  const unused = template("t-estandar", "Foráneo estandar", 0);
+  const unusedToo = template("t-torres", "Tarifa Transportes Torres", 0);
+  const inUseList = { data: [inUse], pagination: { total: 1 } };
+  const activeList = { data: [unused, inUse, unusedToo], pagination: { total: 3 } };
+
+  // Igual que el API: «En uso» (`scope=current`) solo trae las que tienen operadores.
+  beforeEach(() => {
+    templatesQueryMock.mockImplementation((params) => {
+      if (params?.scope === "current") return inUseList;
+      if (params?.status === "active") return activeList;
+      return emptyTemplates;
+    });
+  });
+
+  function renderSheet(
+    operators: { employeeId: string; fullName: string; currentTemplateId?: string | null }[],
+    props: { mode?: "assign" | "change"; initialTemplateId?: string } = {},
+  ) {
+    return render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter>
+          <ChangeTariffSheet open onOpenChange={() => {}} operators={operators} {...props} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  const optionIds = () =>
+    screen
+      .getAllByTestId("change-tariff-template-option")
+      .map((option) => option.getAttribute("data-template-id"));
+
+  it("ofrece las activas sin operadores y marca la actual desde que se abre", () => {
+    renderSheet([{ employeeId: "e1", fullName: "Fernando", currentTemplateId: "t-mecapa" }]);
+
+    expect(optionIds()).toEqual(["t-estandar", "t-torres"]);
+    expect(screen.getByTestId("change-tariff-template-current")).toHaveTextContent(
+      "Es la que ya tiene.",
+    );
+  });
+
+  it("preselecciona una tarifa recién creada al asignarla desde su ficha", () => {
+    renderSheet([{ employeeId: "e1", fullName: "Fernando" }], {
+      mode: "assign",
+      initialTemplateId: "t-estandar",
+    });
+
+    expect(screen.getByRole("option", { selected: true })).toHaveAttribute(
+      "data-template-id",
+      "t-estandar",
+    );
+  });
+
+  it("a varios: quita la tarifa actual solo si todos la comparten", () => {
+    const values = () =>
+      Array.from(screen.getByTestId<HTMLSelectElement>("change-tariff-template").options)
+        .map((option) => option.value)
+        .filter(Boolean);
+
+    const shared = renderSheet([
+      { employeeId: "e1", fullName: "A", currentTemplateId: "t-mecapa" },
+      { employeeId: "e2", fullName: "B", currentTemplateId: "t-mecapa" },
+    ]);
+    expect(values()).toEqual(["t-estandar", "t-torres"]);
+    shared.unmount();
+
+    renderSheet([
+      { employeeId: "e1", fullName: "A", currentTemplateId: "t-mecapa" },
+      { employeeId: "e2", fullName: "B", currentTemplateId: "t-torres" },
+    ]);
+    expect(values()).toEqual(["t-estandar", "t-mecapa", "t-torres"]);
   });
 });

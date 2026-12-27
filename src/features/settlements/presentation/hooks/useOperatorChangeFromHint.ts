@@ -16,7 +16,7 @@ export function useOperatorChangeFromHint(
   const { enabled = true, preferredTemplateId } = options;
   const today = getTodayString();
   const templatesQuery = useCompensationTemplates(
-    { groupBy: "family", scope: "current", page: 1, pageSize: 50 },
+    { groupBy: "family", status: "active", page: 1, pageSize: 100 },
     { enabled: enabled && Boolean(employeeId) },
   );
   const activeTemplates = (templatesQuery.data?.data ?? []).filter(

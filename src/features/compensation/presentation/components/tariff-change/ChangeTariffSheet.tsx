@@ -58,6 +58,8 @@ export interface ChangeTariffOperator {
   readonly fullName: string | null;
   /** R3-1: sueldo del empleado (`base_salary`), no heurística de texto en la tarifa. */
   readonly hasSalary?: boolean;
+  /** Tarifa que ya tiene hoy, si quien abre el Sheet la conoce (evita ofrecerla como nueva). */
+  readonly currentTemplateId?: string | null;
 }
 
 export type ChangeTariffMode = "change" | "assign";
@@ -187,8 +189,9 @@ export function ChangeTariffSheet({
   const employeeIds = useMemo(() => operators.map((o) => o.employeeId), [operators]);
   const primaryOperator = operators[0] ?? null;
 
+  // Todas las activas: `scope: "current"` («En uso») deja fuera las que aún no tienen operadores.
   const templatesQuery = useCompensationTemplates(
-    { groupBy: "family", scope: "current", page: 1, pageSize: 50 },
+    { groupBy: "family", status: "active", page: 1, pageSize: 100 },
     { enabled: open },
   );
   const inactiveQuery = useCompensationTemplates(
@@ -238,14 +241,22 @@ export function ChangeTariffSheet({
     return null;
   }, [employeeIds, probeByEmployee]);
 
+  /** Conocida al abrir; en masivo solo si todos comparten la misma tarifa. */
+  const knownCurrentTemplateId = useMemo(() => {
+    const first = operators[0]?.currentTemplateId ?? null;
+    return first && operators.every((o) => o.currentTemplateId === first) ? first : null;
+  }, [operators]);
+
   const currentTemplate = useMemo(() => {
-    const fromProbe = primary?.timeline?.find(
-      (s) => s.change === "closed" || s.change === "unchanged",
-    )?.templateId;
-    const id = excludeTemplateId ?? fromProbe ?? null;
+    // Sin tarifa conocida, la sonda la revela al elegir; en masivo no: ocultaría la del primero a todos.
+    const fromProbe = isMass
+      ? null
+      : primary?.timeline?.find((s) => s.change === "closed" || s.change === "unchanged")
+          ?.templateId;
+    const id = excludeTemplateId ?? knownCurrentTemplateId ?? fromProbe ?? null;
     if (!id) return null;
     return allActiveTemplates.find((tpl) => tpl.id === id) ?? null;
-  }, [allActiveTemplates, excludeTemplateId, primary?.timeline]);
+  }, [allActiveTemplates, excludeTemplateId, isMass, knownCurrentTemplateId, primary?.timeline]);
 
   const selectableTemplates = useMemo(
     () =>

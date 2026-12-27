@@ -375,6 +375,7 @@ export function OperatorPaymentsOperatorsPage() {
         fullName: row?.fullName ?? null,
         hasSalary:
           row?.salary.amount != null && Number(row.salary.amount) > 0,
+        currentTemplateId: row?.template?.id ?? null,
       };
     });
   }, [changeEmployeeIds, filteredOperators, operators]);
