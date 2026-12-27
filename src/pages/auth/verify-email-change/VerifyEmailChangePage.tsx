@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertCircle, CheckCircle } from "lucide-react";
+import { CheckCircle } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
@@ -31,7 +31,6 @@ const VerifyEmailChangePage = () => {
     return (
       <AuthFunnelStatusBlock
         variant="error"
-        icon={<AlertCircle className="h-8 w-8" aria-hidden />}
         title={copy.error.title}
         description={errorMessage || copy.error.fallback}
       >

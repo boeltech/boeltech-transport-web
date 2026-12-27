@@ -7,12 +7,14 @@ import { resetPasswordSchema } from "@features/auth";
 export const acceptInvitationFormSchema = resetPasswordSchema.extend({
   firstName: z
     .string()
-    .min(1, "El nombre es requerido")
-    .max(100, "Máximo 100 caracteres"),
+    .trim()
+    .min(1, "Escribe tu nombre.")
+    .max(100, "Máximo 100 caracteres."),
   lastName: z
     .string()
-    .min(1, "El apellido es requerido")
-    .max(100, "Máximo 100 caracteres"),
+    .trim()
+    .min(1, "Escribe tu apellido.")
+    .max(100, "Máximo 100 caracteres."),
 });
 
 export type AcceptInvitationFormData = z.infer<typeof acceptInvitationFormSchema>;

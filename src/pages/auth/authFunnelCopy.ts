@@ -48,7 +48,15 @@ export const authFunnelCopy = {
     change: "Cambiar",
     changeAria: "Cambiar de empresa",
   },
-  captchaRequired: "Completa la verificación anti-bot.",
+  captchaRequired: "Completa la verificación de seguridad para continuar.",
+  captchaNotLoaded:
+    "No pudimos cargar la verificación de seguridad. Intenta de nuevo. Si vuelve a pasar, desactiva tu bloqueador de anuncios o prueba en otro dispositivo.",
+  captchaRejected:
+    "No se aprobó la verificación de seguridad. Intenta de nuevo.",
+  captchaVerifying: "Verificando…",
+  /** Solo `RATE_LIMIT_EXCEEDED`: la api limita por minuto y conexión. */
+  rateLimit: "Demasiados intentos. Espera 1 minuto e intenta de nuevo.",
+  validationSummaryTitle: "Revisa estos datos",
   showPassword: "Mostrar contraseña",
   hidePassword: "Ocultar contraseña",
 } as const;

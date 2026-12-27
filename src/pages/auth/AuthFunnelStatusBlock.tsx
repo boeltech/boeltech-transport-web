@@ -9,15 +9,37 @@ import { cn } from "@shared/lib/utils/cn";
 
 type AuthFunnelStatusVariant = "success" | "error" | "info" | "loading";
 
-const ICON_WRAP: Record<Exclude<AuthFunnelStatusVariant, "loading">, string> = {
+/** La misma en carga y en resultado: el ícono no cambia de lugar. */
+const ICON_BOX =
+  "mb-[18px] flex h-12 w-12 items-center justify-center rounded-full [&_svg]:size-6";
+
+const ICON_WRAP: Record<AuthFunnelStatusVariant, string> = {
   success: "bg-success-soft text-success",
-  error: "bg-destructive/10 text-destructive",
+  error: "bg-destructive-soft text-destructive",
   /** Estado neutro (p. ej. registro cerrado) — sin semántica de éxito/error. */
   info: "bg-muted text-muted-foreground",
+  loading: "bg-muted text-primary",
 };
+
+/** «!» de la lámina, sin aro: el círculo ya lo pone el bloque. */
+function ErrorGlyph() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.5}
+      strokeLinecap="round"
+      aria-hidden
+    >
+      <path d="M12 7v6M12 16.6v.4" />
+    </svg>
+  );
+}
 
 type AuthFunnelStatusBlockProps = {
   variant: AuthFunnelStatusVariant;
+  /** `error` trae el suyo. */
   icon?: ReactNode;
   title?: string;
   description?: ReactNode;
@@ -38,29 +60,26 @@ export function AuthFunnelStatusBlock({
   if (variant === "loading") {
     return (
       <div
-        className={cn("flex w-full flex-col items-center py-6", className)}
+        className={cn("flex w-full flex-col items-start", className)}
         role="status"
         aria-busy="true"
       >
-        <Loader2 className="text-primary h-8 w-8 animate-spin" aria-hidden />
+        <div className={cn(ICON_BOX, ICON_WRAP.loading)}>
+          <Loader2 className="animate-spin" aria-hidden />
+        </div>
         {loadingLabel ? (
-          <p className="text-muted-foreground mt-4 text-sm">{loadingLabel}</p>
+          <p className="text-muted-foreground text-sm">{loadingLabel}</p>
         ) : null}
       </div>
     );
   }
 
+  const shownIcon = variant === "error" ? <ErrorGlyph /> : icon;
+
   return (
     <div className={cn("flex w-full flex-col items-start", className)}>
-      {icon ? (
-        <div
-          className={cn(
-            "mb-[18px] flex h-12 w-12 items-center justify-center rounded-full [&_svg]:size-6",
-            ICON_WRAP[variant],
-          )}
-        >
-          {icon}
-        </div>
+      {shownIcon ? (
+        <div className={cn(ICON_BOX, ICON_WRAP[variant])}>{shownIcon}</div>
       ) : null}
       {title ? (
         <h1 className="mb-1.5 text-[28px] leading-[34px] font-bold tracking-[-0.02em] text-balance">

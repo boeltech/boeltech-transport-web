@@ -11,7 +11,6 @@ export const forgotPasswordCopy = {
   },
   submit: "Enviar enlace",
   submitting: "Enviando…",
-  validationSummaryTitle: "Revisa los datos del formulario",
   backToLogin: "Volver a iniciar sesión",
   success: {
     title: "Revisa tu correo",

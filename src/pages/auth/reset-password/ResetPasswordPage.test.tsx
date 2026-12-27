@@ -101,5 +101,25 @@ describe("ResetPasswordPage F1", () => {
     ).toBeInTheDocument();
     screen.getByRole("button", { name: copy.unavailable.retry }).click();
     expect(retry).toHaveBeenCalledOnce();
+    expect(
+      screen.getByRole("link", { name: copy.unavailable.backToLogin }),
+    ).toHaveAttribute("href", "/login");
+  });
+
+  it("al fallar otra vez lo anuncia y sigue ofreciendo la salida", () => {
+    useVerifyResetToken.mockReturnValue({
+      isLoading: false,
+      isMissingToken: false,
+      isError: true,
+      result: undefined,
+      errorMessage: null,
+      retry: vi.fn(),
+      retryFailed: true,
+    });
+    renderPage();
+    expect(screen.getByText(copy.unavailable.stillFailing)).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
   });
 });

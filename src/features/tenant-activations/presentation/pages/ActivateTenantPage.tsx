@@ -5,7 +5,7 @@
  */
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, CheckCircle, Building2 } from "lucide-react";
+import { ArrowLeft, CheckCircle, Building2 } from "lucide-react";
 import { Button } from "@shared/ui/button";
 import { AlertWithIcon } from "@shared/ui/alert";
 import { InfoRow } from "@shared/ui/data-display";
@@ -79,7 +79,6 @@ export function ActivateTenantPage() {
     return (
       <AuthFunnelStatusBlock
         variant="error"
-        icon={<AlertCircle className="h-8 w-8" aria-hidden />}
         title={tenantActivationCopy.invalidTitle}
         description={tokenError}
       >

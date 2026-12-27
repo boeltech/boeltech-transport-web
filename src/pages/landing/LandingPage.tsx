@@ -87,7 +87,7 @@ function LandingBar({ stuck }: { stuck: boolean }) {
   const closeMenu = () => setMenuOpen(false);
 
   return (
-    <header className={cn("landing-bar", stuck && "is-stuck")}>
+    <header className={cn("landing-bar", (stuck || menuOpen) && "is-stuck")}>
       <div className="landing-shell">
         <Link to="/welcome" aria-label={landingCopy.brand} onClick={closeMenu}>
           <BrandLockup variant="current" decorative markSize={28} />

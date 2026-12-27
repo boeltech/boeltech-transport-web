@@ -21,13 +21,17 @@ export function useVerifyInvitation(token: string | null) {
     refetchOnWindowFocus: false,
   });
 
+  // Sin datos, React Query vuelve a `pending` al reintentar: se distingue de la
+  // primera revisión para no quitar la pantalla de la persona.
+  const isRetrying = query.isPending && query.errorUpdateCount > 0;
+
   const isMissingToken = trimmed.length === 0;
   const data = query.data as InvitationVerifyPayload | undefined;
 
   return {
-    isLoading: !isMissingToken && query.isPending,
+    isLoading: !isMissingToken && query.isPending && !isRetrying,
     isMissingToken,
-    isError: query.isError,
+    isError: query.isError || isRetrying,
     data,
     isValid: Boolean(data?.valid),
     errorMessage: isMissingToken
@@ -36,6 +40,8 @@ export function useVerifyInvitation(token: string | null) {
         ? data.error || "Invitación no disponible"
         : null,
     retry: () => void query.refetch(),
-    isRetrying: query.isRefetching,
+    isRetrying,
+    /** Ya se reintentó y volvió a fallar. */
+    retryFailed: query.isError && query.errorUpdateCount > 1,
   };
 }

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "react-router-dom";
@@ -7,20 +7,26 @@ import { Check } from "lucide-react";
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
-import { AlertWithIcon } from "@shared/ui/alert";
 import { FieldInlineError, getRegisterFieldErrorProps } from "@shared/ui/form";
-import {
-  isTurnstileConfigured,
-  TurnstileWidget,
-  type TurnstileWidgetHandle,
-} from "@shared/ui/turnstile";
+import { TurnstileWidget } from "@shared/ui/turnstile";
+import { useTurnstileToken } from "@shared/ui/turnstile/useTurnstileToken";
 import { apiClient } from "@shared/api";
 import { findCompanySchema, type FindCompanyFormData } from "@features/auth";
-import { mapBackendError } from "@shared/utils/errorMapper";
+import { cn } from "@shared/lib/utils/cn";
+import { AuthFunnelError } from "../AuthFunnelError";
 import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
 import { AuthFunnelResendLink } from "../AuthFunnelResendLink";
 import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
-import { authFunnelCopy } from "../authFunnelCopy";
+import {
+  authFunnelCaptchaMessage,
+  authFunnelErrorMessage,
+} from "../authFunnelErrors";
+import {
+  authFunnelField,
+  authFunnelFieldError,
+  authFunnelLink,
+} from "../authFunnelStyles";
+import { useAuthFunnelError } from "../useAuthFunnelError";
 import { findCompanyCopy as copy } from "./findCompanyCopy";
 
 function requestCompanyReminder(email: string, captchaToken: string | null) {
@@ -31,10 +37,9 @@ function requestCompanyReminder(email: string, captchaToken: string | null) {
 }
 
 const FindCompanyPage = () => {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useAuthFunnelError();
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+  const captcha = useTurnstileToken();
 
   const {
     register,
@@ -48,17 +53,18 @@ const FindCompanyPage = () => {
   const onSubmit = async ({ email }: FindCompanyFormData) => {
     setError(null);
 
-    if (isTurnstileConfigured() && !captchaToken) {
-      setError(authFunnelCopy.captchaRequired);
+    const verification = await captcha.requestToken();
+    if (verification.problem) {
+      setError(authFunnelCaptchaMessage(verification.problem));
       return;
     }
 
     try {
-      await requestCompanyReminder(email, captchaToken);
+      await requestCompanyReminder(email, verification.token);
       setSentTo(email);
     } catch (err: unknown) {
-      setError(mapBackendError(err).message);
-      turnstileRef.current?.reset();
+      setError(authFunnelErrorMessage(err, copy.rateLimit));
+      captcha.resetToken();
     }
   };
 
@@ -66,7 +72,7 @@ const FindCompanyPage = () => {
     return (
       <AuthFunnelStatusBlock
         variant="success"
-        icon={<Check aria-hidden />}
+        icon={<Check strokeWidth={2.5} aria-hidden />}
         title={copy.success.title}
         description={copy.success.body(sentTo)}
       >
@@ -78,6 +84,7 @@ const FindCompanyPage = () => {
           <AuthFunnelResendLink
             onSend={(token) => requestCompanyReminder(sentTo, token)}
             copy={copy.success}
+            rateLimit={copy.rateLimit}
           />
         </div>
       </AuthFunnelStatusBlock>
@@ -88,18 +95,14 @@ const FindCompanyPage = () => {
     <div className="w-full">
       <AuthFunnelFormHeader title={copy.title} description={copy.description} />
 
-      {error ? (
-        <AlertWithIcon variant="destructive" className="mb-6">
-          {error}
-        </AlertWithIcon>
-      ) : null}
+      <AuthFunnelError error={error} className="mb-6" />
 
       <form
         noValidate
         onSubmit={(event) => void handleSubmit(onSubmit)(event)}
         className="auth-funnel-form"
       >
-        <div className="space-y-1.5">
+        <div className={authFunnelField}>
           <Label htmlFor="email">{copy.fields.email}</Label>
           <Input
             id="email"
@@ -109,13 +112,17 @@ const FindCompanyPage = () => {
             {...register("email")}
             {...getRegisterFieldErrorProps("email", errors.email?.message)}
           />
-          <FieldInlineError fieldId="email" message={errors.email?.message} />
+          <FieldInlineError
+            fieldId="email"
+            message={errors.email?.message}
+            className={authFunnelFieldError}
+          />
         </div>
 
         <TurnstileWidget
-          ref={turnstileRef}
-          onToken={setCaptchaToken}
-          className="flex justify-center"
+          {...captcha.widgetProps}
+          size="flexible"
+          className="auth-funnel-captcha"
         />
 
         <Button
@@ -132,7 +139,10 @@ const FindCompanyPage = () => {
       <div className="mt-1.5 text-center">
         <Link
           to="/login"
-          className="text-primary inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+          className={cn(
+            authFunnelLink,
+            "inline-flex min-h-11 items-center text-sm",
+          )}
         >
           {copy.backToLogin}
         </Link>

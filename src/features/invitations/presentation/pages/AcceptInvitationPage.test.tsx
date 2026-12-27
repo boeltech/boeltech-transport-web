@@ -199,5 +199,45 @@ describe("AcceptInvitationPage F1", () => {
     expect(
       screen.getByRole("button", { name: copy.unavailable.retry }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: copy.unavailable.loginLink }),
+    ).toHaveAttribute("href", "/login");
+  });
+
+  it("pide nombre y apellido con sus mensajes, y dice el plazo del límite", async () => {
+    useVerifyInvitation.mockReturnValue({
+      isLoading: false,
+      isMissingToken: false,
+      isValid: true,
+      data: { valid: true, email: "ops@empresa.mx", tenantName: "Acme" },
+      errorMessage: null,
+    });
+    mockedAccept.mockRejectedValue(
+      new ApiError("x", 429, "RATE_LIMIT_EXCEEDED"),
+    );
+    renderPage();
+    const firstName = screen.getByLabelText(copy.fields.firstName);
+    const lastName = screen.getByLabelText(copy.fields.lastName);
+    await userEvent.type(firstName, "  ");
+    await userEvent.click(screen.getByRole("button", { name: copy.submit }));
+    expect(firstName).toHaveAccessibleDescription("Escribe tu nombre.");
+    expect(lastName).toHaveAccessibleDescription("Escribe tu apellido.");
+    expect(
+      screen.getByText(authFunnelCopy.validationSummaryTitle),
+    ).toBeInTheDocument();
+
+    await userEvent.type(firstName, "Ana ");
+    await userEvent.type(lastName, "Pérez");
+    for (const label of [copy.fields.password, copy.fields.confirmPassword]) {
+      await userEvent.type(screen.getByLabelText(label), "SecurePass1");
+    }
+    await userEvent.click(screen.getByRole("button", { name: copy.submit }));
+    expect(
+      await screen.findByText(authFunnelCopy.rateLimit),
+    ).toBeInTheDocument();
+    expect(mockedAccept).toHaveBeenCalledWith(
+      expect.objectContaining({ firstName: "Ana", lastName: "Pérez" }),
+    );
+    expect(lastName).toHaveValue("Pérez");
   });
 });

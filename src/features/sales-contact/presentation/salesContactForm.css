@@ -9,7 +9,8 @@
   color: var(--landing-ink);
 }
 
-.sales-contact-title {
+/* Con `.landing-root` para ganarle a `.landing-root h3`. */
+.landing-root .sales-contact-title {
   font-family: var(--landing-font-display);
   font-size: 22px;
   font-weight: 700;
@@ -55,6 +56,8 @@
   background: #fff;
   color: var(--landing-ink);
   font-size: 16px;
+  /* La barra fija más la etiqueta del campo. */
+  scroll-margin-top: 112px;
 }
 
 .sales-contact-field input::placeholder {
@@ -75,12 +78,24 @@
 }
 
 .sales-contact-failure {
+  /* Al recibir el foco, el título y el aviso quedan completos bajo la barra. */
+  scroll-margin-top: 140px;
+  text-wrap: pretty;
   padding: 12px 14px;
   border-radius: 10px;
   background: oklch(0.95 0.04 27);
   color: oklch(0.38 0.16 27);
   font-size: 15px;
   line-height: 22px;
+}
+
+.sales-contact-captcha {
+  width: 100%;
+}
+
+/* Sin recuadro (no cargó) no deja doble separación. */
+.sales-contact-captcha:empty {
+  margin-top: -16px;
 }
 
 .sales-contact .landing-cta {

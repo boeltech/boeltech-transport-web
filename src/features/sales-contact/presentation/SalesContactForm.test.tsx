@@ -1,17 +1,27 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "@shared/api/interceptors/error-handler";
+import {
+  failTurnstileScript,
+  loadTurnstileScript,
+  removeFakeTurnstile,
+} from "@/test/fakeTurnstile";
 import { salesContactApi } from "../infrastructure/salesContactApi";
 import { SalesContactForm } from "./SalesContactForm";
 import { salesContactCopy as copy } from "./salesContactCopy";
 
-vi.mock("@shared/ui/turnstile/TurnstileWidget", () => ({
-  TurnstileWidget: () => null,
-  isTurnstileConfigured: () => false,
-}));
+const turnstileConfig = vi.hoisted(() => ({ siteKey: "" }));
+
+vi.mock("@shared/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shared/config/env")>();
+  return {
+    ...actual,
+    default: { ...actual.default, turnstile: turnstileConfig },
+  };
+});
 
 vi.mock("../infrastructure/salesContactApi", () => ({
   salesContactApi: { send: vi.fn() },
@@ -43,6 +53,7 @@ const submit = (name: string = copy.submit) =>
 describe("SalesContactForm", () => {
   beforeEach(() => {
     send.mockReset();
+    turnstileConfig.siteKey = "";
   });
 
   it("señala cada dato que falta y no envía", async () => {
@@ -55,6 +66,22 @@ describe("SalesContactForm", () => {
       copy.errors.phone,
     );
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("lleva a la vista el primer campo con error, con su mensaje puesto", async () => {
+    const seen: (string | null)[] = [];
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(function (this: Element) {
+        seen.push(this.textContent);
+      });
+    renderForm();
+    await userEvent.type(screen.getByLabelText("Tu nombre"), "Rosa");
+    await submit();
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce());
+    expect(screen.getByLabelText("Empresa")).toHaveFocus();
+    expect(seen).toEqual([`Empresa${copy.errors.company}`]);
+    scrollIntoView.mockRestore();
   });
 
   it("envía los datos normalizados y confirma con el teléfono", async () => {
@@ -103,6 +130,8 @@ describe("SalesContactForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       copy.failure.rateLimit,
     );
+    expect(screen.getByLabelText("Tu nombre")).toHaveValue("Rosa Alcántara");
+    expect(screen.getByRole("button", { name: copy.retry })).toBeEnabled();
   });
 
   it("sigue el contador de Precios hasta que se edita el campo", async () => {
@@ -114,5 +143,111 @@ describe("SalesContactForm", () => {
     await userEvent.type(fleetUnits, "8");
     setFleetUnits(40);
     expect(fleetUnits).toHaveValue("8");
+  });
+});
+
+describe("SalesContactForm con Cloudflare", () => {
+  beforeEach(() => {
+    send.mockReset().mockResolvedValue({ message: "ok" });
+    turnstileConfig.siteKey = "site-key";
+    removeFakeTurnstile();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const sentTokens = () => send.mock.calls.map(([, token]) => token);
+
+  it("espera el token y lo envía", async () => {
+    renderForm();
+    await fillForm();
+    const cloudflare = loadTurnstileScript();
+    await submit();
+    expect(
+      await screen.findByRole("button", { name: copy.submitting }),
+    ).toBeDisabled();
+    expect(send).not.toHaveBeenCalled();
+    cloudflare.giveToken("t-1");
+    expect(await screen.findByText(copy.success.title)).toBeInTheDocument();
+    expect(sentTokens()).toEqual(["t-1"]);
+  });
+
+  it("tras una falla usa otro token", async () => {
+    send.mockRejectedValueOnce(new ApiError("x", 400, "CAPTCHA_INVALID"));
+    renderForm();
+    await fillForm();
+    const cloudflare = loadTurnstileScript();
+    cloudflare.giveToken("t-1");
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      copy.failure.captchaRejected,
+    );
+    expect(cloudflare.reset).toHaveBeenCalledOnce();
+    await submit(copy.retry);
+    expect(send).toHaveBeenCalledOnce();
+    cloudflare.giveToken("t-2");
+    expect(await screen.findByText(copy.success.title)).toBeInTheDocument();
+    expect(sentTokens()).toEqual(["t-1", "t-2"]);
+  });
+
+  it("un doble clic envía una vez", async () => {
+    renderForm();
+    await fillForm();
+    loadTurnstileScript().giveToken("t-1");
+    await userEvent.dblClick(screen.getByRole("button", { name: copy.submit }));
+    expect(await screen.findByText(copy.success.title)).toBeInTheDocument();
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("si no cargó lo dice, conserva los datos y al reintentar sí envía", async () => {
+    renderForm();
+    await fillForm();
+    failTurnstileScript();
+    await submit();
+    // Al enviar lo volvió a pedir, y falla otra vez.
+    await screen.findByRole("button", { name: copy.submitting });
+    failTurnstileScript();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(copy.failure.captchaNotLoaded);
+    expect(alert).toHaveFocus();
+    expect(screen.getByLabelText("Empresa")).toHaveValue("Fletes Alcántara");
+    expect(send).not.toHaveBeenCalled();
+
+    await submit(copy.retry);
+    await screen.findByRole("button", { name: copy.submitting });
+    loadTurnstileScript().giveToken("t-1");
+    expect(await screen.findByText(copy.success.title)).toBeInTheDocument();
+    expect(sentTokens()).toEqual(["t-1"]);
+  });
+
+  it("sin respuesta en 8 segundos avisa que no cargó", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderForm();
+    await fillForm();
+    await submit();
+    await screen.findByRole("button", { name: copy.submitting });
+    await act(() => vi.advanceTimersByTimeAsync(8000));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      copy.failure.captchaNotLoaded,
+    );
+    expect(screen.getByRole("button", { name: copy.retry })).toBeEnabled();
+  });
+
+  it("si pide una acción avisa en ese momento y no reinicia el recuadro", async () => {
+    renderForm();
+    await fillForm();
+    const cloudflare = loadTurnstileScript();
+    await submit();
+    await screen.findByRole("button", { name: copy.submitting });
+    cloudflare.askPerson();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      copy.failure.captchaRequired,
+    );
+    await submit(copy.retry);
+    expect(cloudflare.reset).not.toHaveBeenCalled();
+    cloudflare.giveToken("t-1");
+    await submit(copy.retry);
+    expect(await screen.findByText(copy.success.title)).toBeInTheDocument();
   });
 });

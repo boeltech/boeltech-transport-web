@@ -10,6 +10,9 @@ export const findCompanyCopy = {
   },
   submit: "Enviar a mi correo",
   submitting: "Enviando…",
+  /** La api limita por conexión (10 min) y por correo (1 hora). */
+  rateLimit:
+    "Demasiados intentos. Espera hasta 1 hora para pedirlo de nuevo. Mientras, busca en correo no deseado o pregunta al administrador de tu empresa.",
   backToLogin: "Volver a iniciar sesión",
   success: {
     title: "Revisa tu correo",

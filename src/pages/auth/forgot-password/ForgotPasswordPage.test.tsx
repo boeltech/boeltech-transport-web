@@ -71,6 +71,32 @@ describe("ForgotPasswordPage", () => {
     expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
   });
 
+  it("rechaza el nombre de la empresa: pide el identificador", async () => {
+    getSubdomain.mockReturnValue("");
+    renderPage();
+    const company = screen.getByLabelText("Empresa");
+    await userEvent.type(company, "Transportes Alcántara");
+    await userEvent.type(
+      screen.getByLabelText(/Correo electrónico/i),
+      "a@b.com",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /Enviar enlace/i }),
+    );
+    expect(company).toHaveAccessibleDescription(/^Usa solo letras sin acento/);
+    expect(post).not.toHaveBeenCalled();
+
+    post.mockResolvedValue({});
+    await userEvent.clear(company);
+    await userEvent.type(company, "Mi-Empresa ");
+    await userEvent.click(
+      screen.getByRole("button", { name: /Enviar enlace/i }),
+    );
+    expect(
+      await screen.findByText(/tiene cuenta en mi-empresa/),
+    ).toBeInTheDocument();
+  });
+
   it("left-aligns the form heading (F1)", () => {
     renderPage();
     const heading = screen.getByRole("heading", { level: 1 });

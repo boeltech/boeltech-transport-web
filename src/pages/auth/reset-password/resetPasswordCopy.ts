@@ -13,7 +13,6 @@ export const resetPasswordCopy = {
   },
   submit: "Guardar contraseña",
   submitting: "Guardando…",
-  validationSummaryTitle: "Revisa tu nueva contraseña",
   loading: "Verificando enlace…",
   backToLogin: "Volver a iniciar sesión",
   invalid: {
@@ -25,8 +24,11 @@ export const resetPasswordCopy = {
   /** Falla de red o del servidor: el enlace puede seguir sirviendo. */
   unavailable: {
     title: "No pudimos revisar el enlace",
-    body: "Revisa tu conexión e intenta de nuevo.",
+    body: "Puede ser tu conexión o una falla nuestra. Intenta de nuevo en un momento.",
     retry: "Intentar de nuevo",
+    backToLogin: "Volver a iniciar sesión",
+    /** Solo para lector de pantalla. */
+    stillFailing: "Todavía no pudimos revisarlo.",
   },
   success: {
     title: "Contraseña guardada",

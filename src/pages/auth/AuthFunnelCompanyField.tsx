@@ -8,8 +8,14 @@ import type { UseFormRegisterReturn } from "react-hook-form";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
 import { FieldInlineError, getRegisterFieldErrorProps } from "@shared/ui/form";
+import { cn } from "@shared/lib/utils/cn";
 import { authFunnelCopy } from "./authFunnelCopy";
 import { AuthFunnelDataBox } from "./AuthFunnelDataBox";
+import {
+  authFunnelField,
+  authFunnelFieldError,
+  authFunnelLink,
+} from "./authFunnelStyles";
 
 const copy = authFunnelCopy.company;
 
@@ -47,7 +53,10 @@ export function AuthFunnelCompanyField({
         action={
           <button
             type="button"
-            className="text-primary focus-visible:ring-ring -my-3 inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-sm text-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+            className={cn(
+              authFunnelLink,
+              "focus-visible:ring-ring -my-3 inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-sm text-sm focus-visible:ring-2 focus-visible:outline-none",
+            )}
             aria-label={copy.changeAria}
             onClick={() => {
               focusOnShow.current = true;
@@ -64,7 +73,7 @@ export function AuthFunnelCompanyField({
   const { ref: registerRef, ...field } = registration;
 
   return (
-    <div className="space-y-1.5">
+    <div className={authFunnelField}>
       <Label htmlFor="subdomain">{copy.label}</Label>
       <Input
         id="subdomain"
@@ -74,6 +83,8 @@ export function AuthFunnelCompanyField({
         autoCapitalize="none"
         spellCheck={false}
         data-testid="login-subdomain"
+        // Encima del área para el dedo del enlace de la ayuda.
+        className="relative z-[1]"
         {...field}
         ref={(node) => {
           registerRef(node);
@@ -81,7 +92,11 @@ export function AuthFunnelCompanyField({
         }}
         {...getRegisterFieldErrorProps("subdomain", errorMessage)}
       />
-      <FieldInlineError fieldId="subdomain" message={errorMessage} />
+      <FieldInlineError
+        fieldId="subdomain"
+        message={errorMessage}
+        className={authFunnelFieldError}
+      />
       {hint ? (
         <p className="text-muted-foreground text-[13px]">{hint}</p>
       ) : null}

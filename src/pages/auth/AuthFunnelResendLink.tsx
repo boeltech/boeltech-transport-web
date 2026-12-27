@@ -3,79 +3,105 @@
  * correo se muestra de nuevo y el envío sale cuando se completa.
  */
 import { useRef, useState } from "react";
-import { AlertWithIcon } from "@shared/ui/alert";
-import { isTurnstileConfigured, TurnstileWidget } from "@shared/ui/turnstile";
-import { mapBackendError } from "@shared/utils/errorMapper";
+import { TurnstileWidget } from "@shared/ui/turnstile";
+import { useTurnstileToken } from "@shared/ui/turnstile/useTurnstileToken";
+import { cn } from "@shared/lib/utils/cn";
+import { AuthFunnelError } from "./AuthFunnelError";
+import { authFunnelCopy } from "./authFunnelCopy";
+import {
+  authFunnelCaptchaMessage,
+  authFunnelErrorMessage,
+} from "./authFunnelErrors";
+import { authFunnelLink } from "./authFunnelStyles";
+import { useAuthFunnelError } from "./useAuthFunnelError";
 
 type AuthFunnelResendLinkProps = {
   onSend: (captchaToken: string | null) => Promise<unknown>;
   copy: { resend: string; resending: string; resent: string };
+  /** Texto de demasiados intentos; por omisión, el del acceso. */
+  rateLimit?: string;
 };
 
 export function AuthFunnelResendLink({
   onSend,
   copy,
+  rateLimit,
 }: AuthFunnelResendLinkProps) {
   const [state, setState] = useState<"idle" | "verifying" | "sending" | "sent">(
     "idle",
   );
-  const [error, setError] = useState<string | null>(null);
-  /** Un solo envío por clic, aunque la verificación responda dos veces. */
+  const [error, setError] = useAuthFunnelError();
+  /** Cloudflare se carga hasta que alguien pide otro correo. */
+  const [captchaArmed, setCaptchaArmed] = useState(false);
+  const captcha = useTurnstileToken();
+  /** Un solo envío por clic. */
   const inFlight = useRef(false);
 
-  const send = async (captchaToken: string | null) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
+  const send = async () => {
+    setError(null);
+    setCaptchaArmed(true);
+    setState("verifying");
+    const verification = await captcha.requestToken({ waitForPerson: true });
+    if (verification.problem) {
+      setError(authFunnelCaptchaMessage(verification.problem));
+      setState("idle");
+      return;
+    }
+
     setState("sending");
     try {
-      await onSend(captchaToken);
+      await onSend(verification.token);
       setState("sent");
     } catch (err: unknown) {
-      setError(mapBackendError(err).message);
+      setError(authFunnelErrorMessage(err, rateLimit));
       setState("idle");
-    } finally {
-      inFlight.current = false;
+      captcha.resetToken();
     }
   };
 
-  const start = () => {
-    setError(null);
-    if (isTurnstileConfigured()) {
-      setState("verifying");
-      return;
-    }
-    void send(null);
+  const start = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    await send();
+    inFlight.current = false;
+  };
+
+  const labels = {
+    idle: copy.resend,
+    verifying: authFunnelCopy.captchaVerifying,
+    sending: copy.resending,
   };
 
   return (
     <div className="flex flex-col items-center gap-3">
-      {error ? (
-        <AlertWithIcon variant="destructive">{error}</AlertWithIcon>
-      ) : null}
-      {state === "verifying" ? (
+      <AuthFunnelError error={error} />
+      {captchaArmed && state !== "sent" ? (
         <TurnstileWidget
-          onToken={(token) => {
-            if (token) void send(token);
-          }}
-          className="flex justify-center"
+          {...captcha.widgetProps}
+          size="flexible"
+          className="peer w-full"
         />
       ) : null}
+      {state !== "sent" ? (
+        <button
+          type="button"
+          className={cn(
+            authFunnelLink,
+            "focus-visible:ring-ring -mt-3 peer-[:not(:empty)]:-mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-sm text-sm focus-visible:ring-2 focus-visible:outline-none disabled:cursor-default disabled:opacity-60",
+          )}
+          disabled={state !== "idle"}
+          onClick={() => void start()}
+        >
+          {labels[state]}
+        </button>
+      ) : null}
+      {/* Siempre montada: así el lector de pantalla anuncia el cambio. */}
       <p
         className="text-muted-foreground text-center text-sm"
         aria-live="polite"
       >
         {state === "sent" ? copy.resent : null}
       </p>
-      {state !== "sent" ? (
-        <button
-          type="button"
-          className="text-primary focus-visible:ring-ring -mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-sm text-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none disabled:cursor-default disabled:opacity-60"
-          disabled={state !== "idle"}
-          onClick={start}
-        >
-          {state === "idle" ? copy.resend : copy.resending}
-        </button>
-      ) : null}
     </div>
   );
 }

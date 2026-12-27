@@ -11,24 +11,35 @@ import { z } from "zod";
 // LOGIN SCHEMA
 // ============================================
 
+const accessEmail = z
+  .string()
+  .min(1, "Escribe tu correo.")
+  .email("Escribe un correo válido, como tu@empresa.com.");
+
+/** Misma regla en entrar y recuperar; la api exige el mismo mínimo. */
+const accessCompany = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, "Escribe el identificador de tu empresa.")
+  .min(3, "El identificador tiene al menos 3 caracteres.")
+  .regex(
+    /^[a-z0-9-]+$/,
+    "Usa solo letras sin acento, números y guiones, como mi-empresa.",
+  );
+
 /**
  * Schema de validación para el formulario de login
  */
 export const loginSchema = z.object({
-  email: z
-    .string()
-    .min(1, "El correo electrónico es requerido")
-    .email("Ingresa un correo electrónico válido"),
+  email: accessEmail,
 
   password: z
     .string()
-    .min(1, "La contraseña es requerida")
-    .min(8, "La contraseña debe tener al menos 8 caracteres"),
+    .min(1, "Escribe tu contraseña.")
+    .min(8, "Tu contraseña tiene al menos 8 caracteres."),
 
-  subdomain: z
-    .string()
-    .min(1, "La empresa es requerida")
-    .regex(/^[a-z0-9-]+$/, "Solo letras minúsculas, números y guiones"),
+  subdomain: accessCompany,
 });
 
 export type LoginFormData = z.infer<typeof loginSchema>;
@@ -41,12 +52,9 @@ export type LoginFormData = z.infer<typeof loginSchema>;
  * Schema para recuperación de contraseña
  */
 export const forgotPasswordSchema = z.object({
-  email: z
-    .string()
-    .min(1, "El correo electrónico es requerido")
-    .email("Ingresa un correo electrónico válido"),
+  email: accessEmail,
 
-  subdomain: z.string().min(1, "La empresa es requerida"),
+  subdomain: accessCompany,
 });
 
 export type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
@@ -67,17 +75,17 @@ export const resetPasswordSchema = z
   .object({
     password: z
       .string()
-      .min(1, "La contraseña es requerida")
-      .min(8, "La contraseña debe tener al menos 8 caracteres")
+      .min(1, "Escribe una contraseña.")
+      .min(8, "Usa al menos 8 caracteres.")
       .regex(
         /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
-        "La contraseña debe contener al menos una mayúscula, una minúscula y un número",
+        "Incluye una mayúscula, una minúscula y un número.",
       ),
 
-    confirmPassword: z.string().min(1, "Confirma tu contraseña"),
+    confirmPassword: z.string().min(1, "Repite la contraseña."),
   })
   .refine((data) => data.password === data.confirmPassword, {
-    message: "Las contraseñas no coinciden",
+    message: "Las contraseñas no coinciden.",
     path: ["confirmPassword"],
   });
 

@@ -44,7 +44,7 @@ vi.mock("@features/auth", async (importOriginal) => {
   };
 });
 
-vi.mock("@shared/ui/turnstile", () => ({
+vi.mock("@shared/ui/turnstile/TurnstileWidget", () => ({
   isTurnstileConfigured: () => false,
   TurnstileWidget: () => null,
 }));
@@ -129,7 +129,8 @@ describe("LoginPage remembered company (LA4)", () => {
     expect(field).toHaveFocus();
     await user.click(screen.getByRole("button", { name: /^Entrar$/i }));
     expect(
-      (await screen.findAllByText("La empresa es requerida")).length,
+      (await screen.findAllByText("Escribe el identificador de tu empresa."))
+        .length,
     ).toBeGreaterThan(0);
     expect(login).not.toHaveBeenCalled();
   });

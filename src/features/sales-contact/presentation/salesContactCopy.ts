@@ -23,9 +23,14 @@ export const salesContactCopy = {
   failure: {
     generic: "No pudimos enviar tus datos. Siguen aquí: intenta de nuevo.",
     rateLimit:
-      "Hiciste varios intentos seguidos. Tus datos siguen aquí: espera unos minutos e intenta de nuevo.",
-    captcha:
-      "Falta la verificación de seguridad. Tus datos siguen aquí: complétala e intenta de nuevo.",
+      "Demasiados intentos. Tus datos siguen aquí: espera hasta 10 minutos e intenta de nuevo.",
+    /** Con F5, la última frase ofrece WhatsApp. */
+    captchaNotLoaded:
+      "No pudimos cargar la verificación de seguridad y tus datos no se enviaron. Siguen aquí: intenta de nuevo. Si vuelve a pasar, desactiva tu bloqueador de anuncios o prueba en otro dispositivo.",
+    captchaRequired:
+      "Falta la verificación de seguridad. Tus datos siguen aquí: completa el recuadro que está arriba del botón e intenta de nuevo.",
+    captchaRejected:
+      "No se aprobó la verificación de seguridad. Tus datos siguen aquí: intenta de nuevo.",
   },
   privacy: "Usamos tus datos solo para contactarte.",
   privacyLink: "Política de privacidad",

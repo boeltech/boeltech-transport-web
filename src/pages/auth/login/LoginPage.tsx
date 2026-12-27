@@ -18,11 +18,8 @@ import {
   FormValidationSummary,
   getRegisterFieldErrorProps,
 } from "@shared/ui/form";
-import {
-  isTurnstileConfigured,
-  TurnstileWidget,
-  type TurnstileWidgetHandle,
-} from "@shared/ui/turnstile";
+import { TurnstileWidget } from "@shared/ui/turnstile";
+import { useTurnstileToken } from "@shared/ui/turnstile/useTurnstileToken";
 
 import {
   authApi,
@@ -32,14 +29,27 @@ import {
   type UserJSON,
 } from "@features/auth";
 import { loginSchema, type LoginFormData } from "@features/auth";
+import { cn } from "@shared/lib/utils/cn";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { resolvePostLoginHref } from "@shared/utils/resolvePostLoginHref";
 import { usePublicSelfServeRegister } from "@shared/commercial/usePublicSelfServeRegister";
 import { AuthFunnelCompanyField } from "../AuthFunnelCompanyField";
+import { AuthFunnelError } from "../AuthFunnelError";
 import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
 import { PasswordVisibilityToggle } from "../PasswordVisibilityToggle";
 import { authFunnelCopy } from "../authFunnelCopy";
+import {
+  authFunnelCaptchaMessage,
+  authFunnelErrorMessage,
+} from "../authFunnelErrors";
+import {
+  authFunnelField,
+  authFunnelFieldError,
+  authFunnelInlineLink,
+  authFunnelLink,
+} from "../authFunnelStyles";
 import { resolveInitialCompany } from "../rememberedCompany";
+import { useAuthFunnelError } from "../useAuthFunnelError";
 import { loginCopy as copy } from "./loginCopy";
 
 /**
@@ -52,11 +62,10 @@ const LoginPage = () => {
   const { open: registrationOpen } = usePublicSelfServeRegister();
 
   const [showPassword, setShowPassword] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [isVerifyingCode, setIsVerifyingCode] = useState(false);
+  const [error, setError] = useAuthFunnelError();
   const [showFieldSummary, setShowFieldSummary] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+  const captcha = useTurnstileToken();
   const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(
     null,
   );
@@ -88,7 +97,7 @@ const LoginPage = () => {
     handleSubmit,
     reset,
     setValue,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<LoginFormData, unknown, LoginFormData>({
     resolver: zodResolver(loginSchema) as Resolver<LoginFormData>,
     defaultValues: {
@@ -158,20 +167,19 @@ const LoginPage = () => {
     setError(null);
     setShowFieldSummary(false);
 
-    if (isTurnstileConfigured() && !captchaToken) {
-      setError(authFunnelCopy.captchaRequired);
+    const verification = await captcha.requestToken();
+    if (verification.problem) {
+      setError(authFunnelCaptchaMessage(verification.problem));
       return;
     }
 
-    setIsSubmitting(true);
-
     try {
-      const subdomain = data.subdomain.toLowerCase();
+      const { subdomain } = data;
       const response = await authApi.login({
         email: data.email,
         password: data.password,
         subdomain,
-        ...(captchaToken ? { captchaToken } : {}),
+        ...(verification.token ? { captchaToken: verification.token } : {}),
       });
 
       if (isMfaChallenge(response)) {
@@ -187,15 +195,13 @@ const LoginPage = () => {
       let message =
         mapped.code === "INVALID_CREDENTIALS"
           ? copy.invalidCredentials
-          : mapped.message;
+          : authFunnelErrorMessage(err);
       if (!navigator.onLine) {
         message = copy.offline;
       }
       setError(message);
       // Token Turnstile = un solo uso (también si el login falló por credenciales).
-      turnstileRef.current?.reset();
-    } finally {
-      setIsSubmitting(false);
+      captcha.resetToken();
     }
   };
 
@@ -208,7 +214,7 @@ const LoginPage = () => {
     }
     setMfaFieldError(null);
     setError(null);
-    setIsSubmitting(true);
+    setIsVerifyingCode(true);
     try {
       const response = await authApi.verifyMfaLogin({
         mfaChallengeToken,
@@ -217,7 +223,7 @@ const LoginPage = () => {
       finishLogin(response, pendingSubdomain);
     } catch (err: unknown) {
       const mapped = mapBackendError(err);
-      setError(!navigator.onLine ? copy.offline : mapped.message);
+      setError(!navigator.onLine ? copy.offline : authFunnelErrorMessage(err));
       if (
         mapped.code === "MFA_CHALLENGE_EXPIRED" ||
         mapped.code === "ACCOUNT_LOCKED"
@@ -230,7 +236,7 @@ const LoginPage = () => {
         setMfaFieldError(null);
       }
     } finally {
-      setIsSubmitting(false);
+      setIsVerifyingCode(false);
     }
   };
 
@@ -253,18 +259,14 @@ const LoginPage = () => {
         </AlertWithIcon>
       )}
 
-      {error && (
-        <AlertWithIcon variant="destructive" className="mb-6">
-          {error}
-        </AlertWithIcon>
-      )}
+      <AuthFunnelError error={error} className="mb-6" />
 
       {mfaChallengeToken ? (
         <form onSubmit={onMfaSubmit} className="auth-funnel-form">
           <p className="sr-only" aria-live="polite" aria-atomic="true">
             {copy.mfa.stepAnnouncement}
           </p>
-          <div className="space-y-2">
+          <div className={authFunnelField}>
             <Label htmlFor="mfa-code">{copy.mfa.codeLabel}</Label>
             <Input
               id="mfa-code"
@@ -285,23 +287,24 @@ const LoginPage = () => {
             <FieldInlineError
               fieldId="mfa-code"
               message={mfaFieldError ?? undefined}
+              className={authFunnelFieldError}
             />
           </div>
           <Button
             type="submit"
             className="w-full"
             size="lg"
-            disabled={isSubmitting}
-            isLoading={isSubmitting}
+            disabled={isVerifyingCode}
+            isLoading={isVerifyingCode}
           >
-            {!isSubmitting && <ShieldCheck className="mr-2 h-4 w-4" />}
-            {isSubmitting ? copy.mfa.submitting : copy.mfa.submit}
+            {!isVerifyingCode && <ShieldCheck className="mr-2 h-4 w-4" />}
+            {isVerifyingCode ? copy.mfa.submitting : copy.mfa.submit}
           </Button>
           <Button
             type="button"
             variant="ghost"
             className="w-full"
-            disabled={isSubmitting}
+            disabled={isVerifyingCode}
             onClick={() => {
               setMfaChallengeToken(null);
               setMfaCode("");
@@ -314,6 +317,7 @@ const LoginPage = () => {
         </form>
       ) : (
         <form
+          noValidate
           onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
           className="auth-funnel-form"
           data-testid="login-form"
@@ -329,17 +333,14 @@ const LoginPage = () => {
             hint={
               <>
                 {copy.fields.subdomainHint}{" "}
-                <Link
-                  to="/login/find-company"
-                  className="text-primary font-medium underline-offset-4 hover:underline"
-                >
+                <Link to="/login/find-company" className={authFunnelInlineLink}>
                   {copy.fields.findCompany}
                 </Link>
               </>
             }
           />
 
-          <div className="space-y-1.5">
+          <div className={authFunnelField}>
             <Label htmlFor="email">{copy.fields.email}</Label>
             <Input
               id="email"
@@ -350,10 +351,14 @@ const LoginPage = () => {
               {...register("email")}
               {...getRegisterFieldErrorProps("email", errors.email?.message)}
             />
-            <FieldInlineError fieldId="email" message={errors.email?.message} />
+            <FieldInlineError
+              fieldId="email"
+              message={errors.email?.message}
+              className={authFunnelFieldError}
+            />
           </div>
 
-          <div className="space-y-1.5">
+          <div className={authFunnelField}>
             <div className="flex items-center justify-between">
               <Label htmlFor="password">{copy.fields.password}</Label>
               <Link
@@ -363,7 +368,10 @@ const LoginPage = () => {
                     ? `?subdomain=${encodeURIComponent(subdomainFromQuery)}`
                     : "",
                 }}
-                className="text-primary -my-3 inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline sm:min-h-0"
+                className={cn(
+                  authFunnelLink,
+                  "-my-[15px] inline-flex min-h-11 items-center text-sm sm:-my-3 sm:min-h-0",
+                )}
               >
                 {copy.fields.forgotPassword}
               </Link>
@@ -392,22 +400,24 @@ const LoginPage = () => {
             <FieldInlineError
               fieldId="password"
               message={errors.password?.message}
+              className={authFunnelFieldError}
             />
           </div>
+
+          <TurnstileWidget
+            {...captcha.widgetProps}
+            size="flexible"
+            className="auth-funnel-captcha"
+          />
 
           {/* Con un solo error basta el mensaje del campo (láminas). */}
           {showFieldSummary && fieldSummaryMessages.length > 1 ? (
             <FormValidationSummary
-              title={copy.validationSummaryTitle}
+              title={authFunnelCopy.validationSummaryTitle}
               messages={fieldSummaryMessages}
+              className="mb-0"
             />
           ) : null}
-
-          <TurnstileWidget
-            ref={turnstileRef}
-            onToken={setCaptchaToken}
-            className="flex justify-center"
-          />
 
           <Button
             type="submit"
@@ -426,16 +436,13 @@ const LoginPage = () => {
         <p className="text-muted-foreground mt-[18px] text-center text-sm">
           {copy.registerPrompt}{" "}
           {registrationOpen ? (
-            <Link
-              to="/register"
-              className="text-primary font-medium underline-offset-4 hover:underline"
-            >
+            <Link to="/register" className={authFunnelInlineLink}>
               {copy.registerLink}
             </Link>
           ) : (
             <Link
               to={authFunnelCopy.salesHref}
-              className="text-primary font-medium underline-offset-4 hover:underline"
+              className={authFunnelInlineLink}
             >
               {copy.contactSales}
             </Link>

@@ -17,6 +17,7 @@ import {
   AuthFunnelShellProvider,
   useAuthFunnelShell,
 } from "./AuthFunnelShellContext";
+import { authFunnelPlainLink } from "./authFunnelStyles";
 import "./authFunnel.css";
 
 type AuthFunnelShellProps = {
@@ -71,8 +72,8 @@ function AuthFunnelShellInner({ children }: AuthFunnelShellProps) {
 
       <aside
         className={cn(
-          "auth-funnel-brand relative hidden w-full flex-col overflow-hidden lg:flex",
-          "lg:w-[min(460px,42vw)] lg:shrink-0 lg:min-h-screen",
+          "auth-funnel-brand hidden w-full flex-col overflow-hidden lg:flex",
+          "lg:sticky lg:top-0 lg:h-screen lg:w-[min(460px,42vw)] lg:shrink-0",
         )}
       >
         <div className="auth-funnel-brand-atmosphere" aria-hidden />
@@ -106,13 +107,19 @@ function AuthFunnelShellInner({ children }: AuthFunnelShellProps) {
         <div className="hidden items-center justify-between px-10 pt-7 lg:flex">
           <Link
             to={copy.backHomeHref}
-            className="text-primary inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+            className={cn(
+              authFunnelPlainLink,
+              "inline-flex min-h-11 items-center text-sm",
+            )}
           >
             {copy.backHome}
           </Link>
           <a
             href={copy.helpHref}
-            className="text-primary inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+            className={cn(
+              authFunnelPlainLink,
+              "inline-flex min-h-11 items-center text-sm",
+            )}
           >
             {copy.helpLink}
           </a>

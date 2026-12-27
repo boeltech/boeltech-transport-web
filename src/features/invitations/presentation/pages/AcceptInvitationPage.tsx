@@ -2,12 +2,11 @@ import { useEffect, useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertCircle, Check } from "lucide-react";
+import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
-import { AlertWithIcon } from "@shared/ui/alert";
 import {
   FieldInlineError,
   FormValidationSummary,
@@ -26,10 +25,19 @@ import { mapBackendError } from "@shared/utils/errorMapper";
 import { ROLE_LABELS } from "@shared/constants/roles";
 import type { UserRole } from "@shared/constants/roles";
 import { AuthFunnelDataBox } from "@pages/auth/AuthFunnelDataBox";
+import { AuthFunnelError } from "@pages/auth/AuthFunnelError";
 import { AuthFunnelFormHeader } from "@pages/auth/AuthFunnelFormHeader";
 import { AuthFunnelStatusBlock } from "@pages/auth/AuthFunnelStatusBlock";
 import { PasswordVisibilityToggle } from "@pages/auth/PasswordVisibilityToggle";
 import { authFunnelCopy } from "@pages/auth/authFunnelCopy";
+import { authFunnelErrorMessage } from "@pages/auth/authFunnelErrors";
+import {
+  authFunnelField,
+  authFunnelFieldError,
+  authFunnelInlineLink,
+  authFunnelRequirements,
+} from "@pages/auth/authFunnelStyles";
+import { useAuthFunnelError } from "@pages/auth/useAuthFunnelError";
 
 type PageState = "loading" | "valid" | "invalid" | "unavailable" | "success";
 
@@ -59,6 +67,7 @@ export function AcceptInvitationPage() {
     errorMessage: verifyErrorMessage,
     retry: retryVerify,
     isRetrying,
+    retryFailed,
   } = useVerifyInvitation(token);
 
   const [isSuccess, setIsSuccess] = useState(false);
@@ -69,7 +78,7 @@ export function AcceptInvitationPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useAuthFunnelError();
   const [showFieldSummary, setShowFieldSummary] = useState(false);
 
   const {
@@ -124,8 +133,8 @@ export function AcceptInvitationPage() {
         token,
         password: form.password,
         confirmPassword: form.confirmPassword,
-        firstName: form.firstName.trim(),
-        lastName: form.lastName.trim(),
+        firstName: form.firstName,
+        lastName: form.lastName,
       });
 
       const subdomain = acceptResult.data.tenantSubdomain?.trim() || null;
@@ -138,7 +147,7 @@ export function AcceptInvitationPage() {
         setIsDeadInvitation(true);
         return;
       }
-      setError(mapped.message);
+      setError(authFunnelErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -154,7 +163,6 @@ export function AcceptInvitationPage() {
     return (
       <AuthFunnelStatusBlock
         variant="error"
-        icon={<AlertCircle aria-hidden />}
         title={copy.invalid.title}
         description={copy.invalid.body}
       >
@@ -177,7 +185,6 @@ export function AcceptInvitationPage() {
     return (
       <AuthFunnelStatusBlock
         variant="error"
-        icon={<AlertCircle aria-hidden />}
         title={copy.unavailable.title}
         description={copy.unavailable.body}
       >
@@ -190,6 +197,15 @@ export function AcceptInvitationPage() {
           >
             {copy.unavailable.retry}
           </Button>
+          <p className="text-muted-foreground text-center text-sm">
+            {copy.unavailable.loginPrompt}{" "}
+            <Link to="/login" className={authFunnelInlineLink}>
+              {copy.unavailable.loginLink}
+            </Link>
+          </p>
+          <p className="sr-only" aria-live="polite">
+            {retryFailed ? copy.unavailable.stillFailing : null}
+          </p>
         </div>
       </AuthFunnelStatusBlock>
     );
@@ -202,7 +218,7 @@ export function AcceptInvitationPage() {
     return (
       <AuthFunnelStatusBlock
         variant="success"
-        icon={<Check aria-hidden />}
+        icon={<Check strokeWidth={2.5} aria-hidden />}
         title={copy.success.title}
         description={copy.success.body}
       >
@@ -237,15 +253,11 @@ export function AcceptInvitationPage() {
         description={copy.description}
       />
 
-      {error ? (
-        <AlertWithIcon
-          variant="destructive"
-          title={copy.submitErrorTitle}
-          className="mb-6"
-        >
-          {error}
-        </AlertWithIcon>
-      ) : null}
+      <AuthFunnelError
+        error={error}
+        title={copy.submitErrorTitle}
+        className="mb-6"
+      />
 
       <form
         onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
@@ -263,7 +275,7 @@ export function AcceptInvitationPage() {
         ) : null}
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
+          <div className={authFunnelField}>
             <Label htmlFor="firstName">{copy.fields.firstName}</Label>
             <Input
               id="firstName"
@@ -278,9 +290,10 @@ export function AcceptInvitationPage() {
             <FieldInlineError
               fieldId="firstName"
               message={errors.firstName?.message}
+              className={authFunnelFieldError}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className={authFunnelField}>
             <Label htmlFor="lastName">{copy.fields.lastName}</Label>
             <Input
               id="lastName"
@@ -295,11 +308,12 @@ export function AcceptInvitationPage() {
             <FieldInlineError
               fieldId="lastName"
               message={errors.lastName?.message}
+              className={authFunnelFieldError}
             />
           </div>
         </div>
 
-        <div className="space-y-1.5">
+        <div className={authFunnelField}>
           <Label htmlFor="password">{copy.fields.password}</Label>
           <div className="relative">
             <Input
@@ -324,11 +338,15 @@ export function AcceptInvitationPage() {
           <FieldInlineError
             fieldId="password"
             message={errors.password?.message}
+            className={authFunnelFieldError}
           />
-          <PasswordRequirementsList password={watchPassword} />
+          <PasswordRequirementsList
+            password={watchPassword}
+            className={authFunnelRequirements}
+          />
         </div>
 
-        <div className="space-y-1.5">
+        <div className={authFunnelField}>
           <Label htmlFor="confirmPassword">{copy.fields.confirmPassword}</Label>
           <div className="relative">
             <Input
@@ -353,14 +371,16 @@ export function AcceptInvitationPage() {
           <FieldInlineError
             fieldId="confirmPassword"
             message={errors.confirmPassword?.message}
+            className={authFunnelFieldError}
           />
         </div>
 
         {/* Con un solo error basta el mensaje del campo (láminas). */}
         {showFieldSummary && fieldSummaryMessages.length > 1 ? (
           <FormValidationSummary
-            title={copy.validationSummaryTitle}
+            title={authFunnelCopy.validationSummaryTitle}
             messages={fieldSummaryMessages}
+            className="mb-0"
           />
         ) : null}
 

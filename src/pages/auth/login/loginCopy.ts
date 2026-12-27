@@ -17,7 +17,6 @@ export const loginCopy = {
   },
   submit: "Entrar",
   submitting: "Entrando…",
-  validationSummaryTitle: "Revisa tus credenciales",
   registerPrompt: "¿Aún no tienes cuenta?",
   registerLink: "Crear cuenta de empresa",
   contactSales: "Contactar ventas",

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useSearchParams } from "react-router-dom";
@@ -7,30 +7,37 @@ import { Check } from "lucide-react";
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
-import { AlertWithIcon } from "@shared/ui/alert";
 import {
   FieldInlineError,
   FormValidationSummary,
   getRegisterFieldErrorProps,
 } from "@shared/ui/form";
-import {
-  isTurnstileConfigured,
-  TurnstileWidget,
-  type TurnstileWidgetHandle,
-} from "@shared/ui/turnstile";
+import { TurnstileWidget } from "@shared/ui/turnstile";
+import { useTurnstileToken } from "@shared/ui/turnstile/useTurnstileToken";
 import { apiClient } from "@shared/api";
 import { tokenStorage } from "@features/auth/infrastructure";
 import {
   forgotPasswordSchema,
   type ForgotPasswordFormData,
 } from "@features/auth";
-import { mapBackendError } from "@shared/utils/errorMapper";
+import { cn } from "@shared/lib/utils/cn";
 import { AuthFunnelCompanyField } from "../AuthFunnelCompanyField";
+import { AuthFunnelError } from "../AuthFunnelError";
 import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
 import { AuthFunnelResendLink } from "../AuthFunnelResendLink";
 import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
 import { authFunnelCopy } from "../authFunnelCopy";
+import {
+  authFunnelCaptchaMessage,
+  authFunnelErrorMessage,
+} from "../authFunnelErrors";
+import {
+  authFunnelField,
+  authFunnelFieldError,
+  authFunnelLink,
+} from "../authFunnelStyles";
 import { resolveInitialCompany } from "../rememberedCompany";
+import { useAuthFunnelError } from "../useAuthFunnelError";
 import { forgotPasswordCopy as copy } from "./forgotPasswordCopy";
 
 type ForgotPasswordRequest = { email: string; subdomain: string };
@@ -48,13 +55,11 @@ function requestResetLink(
 
 const ForgotPasswordPage = () => {
   const [searchParams] = useSearchParams();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useAuthFunnelError();
   const [sentRequest, setSentRequest] = useState<ForgotPasswordRequest | null>(
     null,
   );
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+  const captcha = useTurnstileToken();
   const [showFieldSummary, setShowFieldSummary] = useState(false);
 
   const [initialCompany] = useState(() =>
@@ -71,7 +76,7 @@ const ForgotPasswordPage = () => {
     register,
     handleSubmit,
     setValue,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<ForgotPasswordFormData>({
     resolver: zodResolver(forgotPasswordSchema),
     defaultValues: {
@@ -89,25 +94,18 @@ const ForgotPasswordPage = () => {
     setError(null);
     setShowFieldSummary(false);
 
-    if (isTurnstileConfigured() && !captchaToken) {
-      setError(authFunnelCopy.captchaRequired);
+    const verification = await captcha.requestToken();
+    if (verification.problem) {
+      setError(authFunnelCaptchaMessage(verification.problem));
       return;
     }
 
-    setIsSubmitting(true);
-
     try {
-      const request = {
-        email: data.email,
-        subdomain: data.subdomain.trim().toLowerCase(),
-      };
-      await requestResetLink(request, captchaToken);
-      setSentRequest(request);
+      await requestResetLink(data, verification.token);
+      setSentRequest(data);
     } catch (err: unknown) {
-      setError(mapBackendError(err).message);
-      turnstileRef.current?.reset();
-    } finally {
-      setIsSubmitting(false);
+      setError(authFunnelErrorMessage(err));
+      captcha.resetToken();
     }
   };
 
@@ -115,7 +113,7 @@ const ForgotPasswordPage = () => {
     return (
       <AuthFunnelStatusBlock
         variant="success"
-        icon={<Check aria-hidden />}
+        icon={<Check strokeWidth={2.5} aria-hidden />}
         title={copy.success.title}
         description={copy.success.body(
           sentRequest.email,
@@ -145,13 +143,10 @@ const ForgotPasswordPage = () => {
     <div className="w-full">
       <AuthFunnelFormHeader title={copy.title} description={copy.description} />
 
-      {error && (
-        <AlertWithIcon variant="destructive" className="mb-6">
-          {error}
-        </AlertWithIcon>
-      )}
+      <AuthFunnelError error={error} className="mb-6" />
 
       <form
+        noValidate
         onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
         className="auth-funnel-form"
       >
@@ -165,7 +160,7 @@ const ForgotPasswordPage = () => {
           errorMessage={errors.subdomain?.message}
         />
 
-        <div className="space-y-1.5">
+        <div className={authFunnelField}>
           <Label htmlFor="email">{copy.fields.email}</Label>
           <Input
             id="email"
@@ -175,20 +170,25 @@ const ForgotPasswordPage = () => {
             {...register("email")}
             {...getRegisterFieldErrorProps("email", errors.email?.message)}
           />
-          <FieldInlineError fieldId="email" message={errors.email?.message} />
+          <FieldInlineError
+            fieldId="email"
+            message={errors.email?.message}
+            className={authFunnelFieldError}
+          />
         </div>
 
         <TurnstileWidget
-          ref={turnstileRef}
-          onToken={setCaptchaToken}
-          className="flex justify-center"
+          {...captcha.widgetProps}
+          size="flexible"
+          className="auth-funnel-captcha"
         />
 
         {/* Con un solo error basta el mensaje del campo (láminas). */}
         {showFieldSummary && fieldSummaryMessages.length > 1 ? (
           <FormValidationSummary
-            title={copy.validationSummaryTitle}
+            title={authFunnelCopy.validationSummaryTitle}
             messages={fieldSummaryMessages}
+            className="mb-0"
           />
         ) : null}
 
@@ -206,7 +206,10 @@ const ForgotPasswordPage = () => {
       <div className="mt-1.5 text-center">
         <Link
           to="/login"
-          className="text-primary inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+          className={cn(
+            authFunnelLink,
+            "inline-flex min-h-11 items-center text-sm",
+          )}
         >
           {copy.backToLogin}
         </Link>

@@ -2,12 +2,11 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertCircle, Check } from "lucide-react";
+import { Check } from "lucide-react";
 
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
-import { AlertWithIcon } from "@shared/ui/alert";
 import {
   FieldInlineError,
   FormValidationSummary,
@@ -19,15 +18,29 @@ import {
   resetPasswordSchema,
   type ResetPasswordFormData,
 } from "@features/auth";
+import { cn } from "@shared/lib/utils/cn";
 import { mapBackendError } from "@shared/utils/errorMapper";
+import { AuthFunnelError } from "../AuthFunnelError";
 import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
 import { AuthFunnelStatusBlock } from "../AuthFunnelStatusBlock";
 import { PasswordVisibilityToggle } from "../PasswordVisibilityToggle";
 import { authFunnelCopy } from "../authFunnelCopy";
+import { authFunnelErrorMessage } from "../authFunnelErrors";
+import {
+  authFunnelField,
+  authFunnelFieldError,
+  authFunnelLink,
+  authFunnelRequirements,
+} from "../authFunnelStyles";
+import { useAuthFunnelError } from "../useAuthFunnelError";
 import { resetPasswordCopy as copy } from "./resetPasswordCopy";
 import { useVerifyResetToken } from "./useVerifyResetToken";
 
 type PageState = "loading" | "valid" | "invalid" | "unavailable" | "success";
+
+/** Enlace centrado bajo el botón de un estado. */
+const statusLink =
+  "-mt-3 inline-flex min-h-11 items-center self-center text-sm";
 
 /** El enlace venció o se usó entre abrir la página y guardar. */
 const DEAD_LINK_CODES: ReadonlySet<string> = new Set([
@@ -48,6 +61,7 @@ const ResetPasswordPage = () => {
     errorMessage: verifyErrorMessage,
     retry: retryVerify,
     isRetrying,
+    retryFailed,
   } = useVerifyResetToken(token);
 
   const [isSuccess, setIsSuccess] = useState(false);
@@ -55,7 +69,7 @@ const ResetPasswordPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useAuthFunnelError();
   const [showFieldSummary, setShowFieldSummary] = useState(false);
 
   const {
@@ -103,7 +117,7 @@ const ResetPasswordPage = () => {
         setIsDeadLink(true);
         return;
       }
-      setError(mapped.message);
+      setError(authFunnelErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -119,7 +133,6 @@ const ResetPasswordPage = () => {
     return (
       <AuthFunnelStatusBlock
         variant="error"
-        icon={<AlertCircle aria-hidden />}
         title={copy.invalid.title}
         description={copy.invalid.body}
       >
@@ -127,10 +140,7 @@ const ResetPasswordPage = () => {
           <Button asChild size="lg" className="auth-funnel-cta">
             <Link to="/forgot-password">{copy.invalid.requestNew}</Link>
           </Button>
-          <Link
-            to="/login"
-            className="text-primary -mt-3 inline-flex min-h-11 items-center self-center text-sm font-medium underline-offset-4 hover:underline"
-          >
+          <Link to="/login" className={cn(authFunnelLink, statusLink)}>
             {copy.invalid.backToLogin}
           </Link>
         </div>
@@ -142,7 +152,6 @@ const ResetPasswordPage = () => {
     return (
       <AuthFunnelStatusBlock
         variant="error"
-        icon={<AlertCircle aria-hidden />}
         title={copy.unavailable.title}
         description={copy.unavailable.body}
       >
@@ -155,6 +164,12 @@ const ResetPasswordPage = () => {
           >
             {copy.unavailable.retry}
           </Button>
+          <Link to="/login" className={cn(authFunnelLink, statusLink)}>
+            {copy.unavailable.backToLogin}
+          </Link>
+          <p className="sr-only" aria-live="polite">
+            {retryFailed ? copy.unavailable.stillFailing : null}
+          </p>
         </div>
       </AuthFunnelStatusBlock>
     );
@@ -164,7 +179,7 @@ const ResetPasswordPage = () => {
     return (
       <AuthFunnelStatusBlock
         variant="success"
-        icon={<Check aria-hidden />}
+        icon={<Check strokeWidth={2.5} aria-hidden />}
         title={copy.success.title}
         description={copy.success.body}
       >
@@ -181,17 +196,13 @@ const ResetPasswordPage = () => {
     <div className="w-full">
       <AuthFunnelFormHeader title={copy.title} description={copy.description} />
 
-      {error && (
-        <AlertWithIcon variant="destructive" className="mb-6">
-          {error}
-        </AlertWithIcon>
-      )}
+      <AuthFunnelError error={error} className="mb-6" />
 
       <form
         onSubmit={handleSubmit(onSubmit, () => setShowFieldSummary(true))}
         className="auth-funnel-form"
       >
-        <div className="space-y-1.5">
+        <div className={authFunnelField}>
           <Label htmlFor="password">{copy.fields.password}</Label>
           <div className="relative">
             <Input
@@ -216,11 +227,15 @@ const ResetPasswordPage = () => {
           <FieldInlineError
             fieldId="password"
             message={errors.password?.message}
+            className={authFunnelFieldError}
           />
-          <PasswordRequirementsList password={watchPassword} />
+          <PasswordRequirementsList
+            password={watchPassword}
+            className={authFunnelRequirements}
+          />
         </div>
 
-        <div className="space-y-1.5">
+        <div className={authFunnelField}>
           <Label htmlFor="confirmPassword">{copy.fields.confirmPassword}</Label>
           <div className="relative">
             <Input
@@ -245,14 +260,16 @@ const ResetPasswordPage = () => {
           <FieldInlineError
             fieldId="confirmPassword"
             message={errors.confirmPassword?.message}
+            className={authFunnelFieldError}
           />
         </div>
 
         {/* Con un solo error basta el mensaje del campo (láminas). */}
         {showFieldSummary && fieldSummaryMessages.length > 1 ? (
           <FormValidationSummary
-            title={copy.validationSummaryTitle}
+            title={authFunnelCopy.validationSummaryTitle}
             messages={fieldSummaryMessages}
+            className="mb-0"
           />
         ) : null}
 
@@ -270,7 +287,10 @@ const ResetPasswordPage = () => {
       <div className="mt-1.5 text-center">
         <Link
           to="/login"
-          className="text-primary inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+          className={cn(
+            authFunnelLink,
+            "inline-flex min-h-11 items-center text-sm",
+          )}
         >
           {copy.backToLogin}
         </Link>

@@ -6,15 +6,12 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check } from "lucide-react";
 import { ApiError } from "@shared/api/interceptors/error-handler";
-import {
-  TurnstileWidget,
-  isTurnstileConfigured,
-  type TurnstileWidgetHandle,
-} from "@shared/ui/turnstile/TurnstileWidget";
+import { TurnstileWidget } from "@shared/ui/turnstile/TurnstileWidget";
+import { useTurnstileToken } from "@shared/ui/turnstile/useTurnstileToken";
 import type { SalesContactSource } from "../domain/entities";
 import { useSendSalesContact } from "../application/useSendSalesContact";
 import { salesContactCopy as copy } from "./salesContactCopy";
@@ -25,9 +22,6 @@ import {
   type SalesContactFormOutput,
 } from "./salesContactSchema";
 import "./salesContactForm.css";
-
-/** Espera máxima por la verificación, que corre sola en segundo plano. */
-const CAPTCHA_WAIT_MS = 8000;
 
 const FIELDS = [
   { name: "name", type: "text", autoComplete: "name" },
@@ -45,7 +39,7 @@ function failureMessage(error: unknown): string {
   const code = error instanceof ApiError ? error.code : undefined;
   if (code === "RATE_LIMIT_EXCEEDED") return copy.failure.rateLimit;
   if (code === "CAPTCHA_REQUIRED" || code === "CAPTCHA_INVALID") {
-    return copy.failure.captcha;
+    return copy.failure.captchaRejected;
   }
   return copy.failure.generic;
 }
@@ -61,13 +55,13 @@ export function SalesContactForm({
   source,
 }: SalesContactFormProps) {
   const baseId = useId();
-  const [failure, setFailure] = useState<string | null>(null);
+  /** Un objeto por intento: el foco vuelve al aviso aunque el texto se repita. */
+  const [failure, setFailure] = useState<{ message: string } | null>(null);
+  const [invalidField, setInvalidField] = useState<{ id: string } | null>(null);
   const [sentPhone, setSentPhone] = useState<string | null>(null);
   /** Cloudflare se carga hasta que alguien usa el formulario. */
   const [captchaArmed, setCaptchaArmed] = useState(false);
-  const captchaRef = useRef<TurnstileWidgetHandle>(null);
-  const captchaToken = useRef<string | null>(null);
-  const captchaWaiter = useRef<((token: string | null) => void) | null>(null);
+  const captcha = useTurnstileToken();
   const failureRef = useRef<HTMLParagraphElement>(null);
   const successRef = useRef<HTMLHeadingElement>(null);
   const sendContact = useSendSalesContact();
@@ -100,47 +94,51 @@ export function SalesContactForm({
     if (sentPhone) successRef.current?.focus();
   }, [sentPhone]);
 
-  const handleCaptchaToken = (token: string | null) => {
-    captchaToken.current = token;
-    if (token) captchaWaiter.current?.(token);
-  };
+  // La barra fija tapa el campo que enfoca react-hook-form: con el mensaje ya
+  // pintado se centra el campo completo (etiqueta, control y mensaje).
+  useEffect(() => {
+    if (!invalidField) return;
+    document
+      .getElementById(invalidField.id)
+      ?.closest(".sales-contact-field")
+      ?.scrollIntoView({
+        block: "center",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+      });
+  }, [invalidField]);
 
-  const waitForCaptcha = (): Promise<string | null> => {
-    if (captchaToken.current) return Promise.resolve(captchaToken.current);
-    return new Promise((resolve) => {
-      const finish = (token: string | null) => {
-        clearTimeout(timer);
-        captchaWaiter.current = null;
-        resolve(token);
-      };
-      const timer = setTimeout(() => finish(null), CAPTCHA_WAIT_MS);
-      captchaWaiter.current = finish;
-    });
+  const onInvalid = (invalid: FieldErrors<SalesContactFormInput>) => {
+    const first = FIELDS.find(({ name }) => invalid[name]);
+    if (first) setInvalidField({ id: `${baseId}-${first.name}` });
   };
 
   const onSubmit = async (values: SalesContactFormOutput) => {
     setFailure(null);
     setCaptchaArmed(true);
 
-    let token: string | null = null;
-    if (isTurnstileConfigured()) {
-      token = await waitForCaptcha();
-      if (!token) {
-        setFailure(copy.failure.captcha);
-        return;
-      }
+    const verification = await captcha.requestToken();
+    if (verification.problem) {
+      setFailure({
+        message:
+          verification.problem === "interactive"
+            ? copy.failure.captchaRequired
+            : copy.failure.captchaNotLoaded,
+      });
+      return;
     }
 
     try {
       await sendContact.mutateAsync({
         contact: { ...values, source },
-        captchaToken: token,
+        captchaToken: verification.token,
       });
       setSentPhone(formatMexicanPhone(values.phone));
     } catch (error) {
-      setFailure(failureMessage(error));
+      setFailure({ message: failureMessage(error) });
       // El token es de un solo uso: el siguiente intento necesita otro.
-      captchaRef.current?.reset();
+      captcha.resetToken();
     }
   };
 
@@ -163,7 +161,7 @@ export function SalesContactForm({
       className="sales-contact"
       noValidate
       aria-labelledby={`${baseId}-title`}
-      onSubmit={(event) => void handleSubmit(onSubmit)(event)}
+      onSubmit={(event) => void handleSubmit(onSubmit, onInvalid)(event)}
       onFocusCapture={() => setCaptchaArmed(true)}
     >
       <h3 id={`${baseId}-title`} className="sales-contact-title">
@@ -177,7 +175,7 @@ export function SalesContactForm({
           role="alert"
           className="sales-contact-failure"
         >
-          {failure}
+          {failure.message}
         </p>
       ) : null}
 
@@ -205,8 +203,9 @@ export function SalesContactForm({
 
       {captchaArmed ? (
         <TurnstileWidget
-          ref={captchaRef}
-          onToken={handleCaptchaToken}
+          {...captcha.widgetProps}
+          size="flexible"
+          className="sales-contact-captcha"
           appearance="interaction-only"
           theme="light"
         />

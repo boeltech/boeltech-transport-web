@@ -7,6 +7,7 @@ import { Button } from "@shared/ui/button";
 import type { SalesContactLinkState } from "@features/sales-contact";
 import { AuthFunnelFormHeader } from "../AuthFunnelFormHeader";
 import { authFunnelCopy } from "../authFunnelCopy";
+import { authFunnelInlineLink } from "../authFunnelStyles";
 import { registerFunnelCopy } from "./registerFunnelCopy";
 
 const copy = registerFunnelCopy.closed;
@@ -55,10 +56,7 @@ export function RegisterClosed() {
 
         <p className="text-muted-foreground text-center text-sm">
           {registerFunnelCopy.loginPrompt}{" "}
-          <Link
-            to="/login"
-            className="text-primary font-medium underline-offset-4 hover:underline"
-          >
+          <Link to="/login" className={authFunnelInlineLink}>
             {registerFunnelCopy.loginLink}
           </Link>
         </p>

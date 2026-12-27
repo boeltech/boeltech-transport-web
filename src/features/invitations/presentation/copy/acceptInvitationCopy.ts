@@ -22,7 +22,6 @@ export const acceptInvitationCopy = {
   },
   submit: "Crear mi cuenta",
   submitting: "Creando cuenta…",
-  validationSummaryTitle: "Revisa tus datos",
   submitErrorTitle: "No se pudo crear la cuenta",
   invalid: {
     title: "Esta invitación ya no sirve",
@@ -33,8 +32,12 @@ export const acceptInvitationCopy = {
   /** Falla de red o del servidor: la invitación puede seguir sirviendo. */
   unavailable: {
     title: "No pudimos revisar tu invitación",
-    body: "Revisa tu conexión e intenta de nuevo.",
+    body: "Puede ser tu conexión o una falla nuestra. Intenta de nuevo en un momento.",
     retry: "Intentar de nuevo",
+    loginPrompt: "¿Ya tienes cuenta?",
+    loginLink: "Iniciar sesión",
+    /** Solo para lector de pantalla. */
+    stillFailing: "Todavía no pudimos revisarlo.",
   },
   success: {
     title: "Tu cuenta está lista",
