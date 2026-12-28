@@ -7,6 +7,7 @@ import type { PayRunAdvanceDeduction } from "../../domain/payRunAdvances";
 import {
   blockingReasons,
   isProblemLine,
+  payRunTrips,
   type PayRunOperatorView,
 } from "../../domain/payRunGroups";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
@@ -228,7 +229,7 @@ function tariffTransitionInMessage(
  * Prefiere `template_name` del pay-run; si es null, parsea avisos / periodos · viajes.
  */
 export function payRunOperatorSublabel(operator: PayRunOperator): string {
-  const trips = new Set(operator.lines.flatMap((line) => line.tripIds)).size;
+  const trips = payRunTrips(operator.lines);
   const code = primaryReasonCode(operator);
   const salaryPeriod =
     operator.salaryType === "biweekly"
@@ -248,7 +249,7 @@ export function payRunOperatorSublabel(operator: PayRunOperator): string {
   );
 
   if (code === "no_payable_template") {
-    return trips > 0 ? `Sin tarifa · ${tripsLabel(trips)}` : "Sin tarifa";
+    return trips ? `Sin tarifa · ${tripsLabel(trips)}` : "Sin tarifa";
   }
 
   if (previous && current) {
@@ -257,14 +258,14 @@ export function payRunOperatorSublabel(operator: PayRunOperator): string {
 
   if (current) {
     if (operator.lines.length > 1) return `${current} · ${periods}`;
-    return trips > 0 ? `${current} · ${tripsLabel(trips)}` : current;
+    return trips ? `${current} · ${tripsLabel(trips)}` : current;
   }
 
   if (code === "template_change_in_period" || code === "template_version_superseded") {
     const transition = tariffTransitionInMessage(operator, code);
     if (transition) return transition;
     const tariff = tariffInMessage(operator, code);
-    if (tariff) return trips > 0 ? `${tariff} · ${tripsLabel(trips)}` : tariff;
+    if (tariff) return trips ? `${tariff} · ${tripsLabel(trips)}` : tariff;
   }
 
   for (const warning of [
@@ -277,12 +278,12 @@ export function payRunOperatorSublabel(operator: PayRunOperator): string {
     const tariff = match?.[1]?.trim();
     if (!tariff) continue;
     if (operator.lines.length > 1) return `${tariff} · ${periods}`;
-    return trips > 0 ? `${tariff} · ${tripsLabel(trips)}` : tariff;
+    return trips ? `${tariff} · ${tripsLabel(trips)}` : tariff;
   }
 
   if (operator.lines.length === 0) return "";
   if (operator.lines.length > 1) {
-    return `${periods} · ${tripsLabel(trips)}`;
+    return trips ? `${periods} · ${tripsLabel(trips)}` : periods;
   }
-  return trips > 0 ? tripsLabel(trips) : periods;
+  return trips ? tripsLabel(trips) : periods;
 }

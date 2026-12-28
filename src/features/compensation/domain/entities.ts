@@ -231,11 +231,6 @@ export interface TemplateAssignment {
    * `null` = sin cambio programado; `undefined` = API aún no envía el campo.
    */
   nextChange?: AssignmentNextChange | null;
-  /**
-   * TEC-B F5 · columna «Próximo pago» (`YYYY-MM-DD`).
-   * `null` = asignación no vigente hoy o sin día; `undefined` = API aún no envía el campo.
-   */
-  nextPayDate?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }

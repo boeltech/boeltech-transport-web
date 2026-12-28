@@ -18,9 +18,12 @@ import {
   needsStartDateToWrite,
   operatorsToWrite,
   payRunCutTotals,
+  payRunLineTrips,
   payRunOperatorAmounts,
+  payRunPaymentKeys,
   payRunStartDateArrears,
   payRunStages,
+  payRunTrips,
   pendingAckCodes,
 } from "./payRunGroups";
 
@@ -107,6 +110,46 @@ function detail(groups: Partial<PayRunDetail["groups"]>): PayRunDetail {
     },
   };
 }
+
+describe("viajes de la línea (ST-10)", () => {
+  const paid = { settlementId: "s1", effect: "created" } as const;
+
+  it("usa el conteo del API, con y sin pago creado", () => {
+    expect(payRunLineTrips(line({ tripIds: ["t1", "t2"], tripsCount: 2 }))).toBe(2);
+    expect(payRunLineTrips(line({ ...paid, tripsCount: 2 }))).toBe(2);
+    expect(payRunLineTrips(line({ ...paid, tripsCount: null }))).toBeNull();
+  });
+
+  it("sin el campo cuenta lo que falta crear; con pago no se sabe", () => {
+    expect(payRunLineTrips(line({ tripIds: ["t1", "t2"] }))).toBe(2);
+    expect(payRunLineTrips(line(paid))).toBeNull();
+  });
+
+  it("suma los periodos; si de uno no se sabe, tampoco la suma", () => {
+    expect(payRunTrips([line({ ...paid, tripsCount: 3 }), line({ tripIds: ["t1"] })])).toBe(4);
+    expect(payRunTrips([line(paid), line({ tripIds: ["t1"] })])).toBeNull();
+  });
+
+  it("las claves de confirmación siguen con los viajes, no con el conteo", () => {
+    const keys = (tripsCount?: number | null) => [
+      ...payRunPaymentKeys(
+        detail({
+          ready: [
+            operator("a", {
+              lines: [
+                line({ tripIds: ["t2", "t1"], tripsCount }),
+                line({ ...paid, periodStart: "2026-11-23", tripsCount: 3 }),
+              ],
+            }),
+          ],
+        }),
+      ),
+    ];
+    expect(keys()).toEqual(["a|2026-11-30|2026-12-06|t1,t2"]);
+    expect(keys(2)).toEqual(keys());
+    expect(keys(null)).toEqual(keys());
+  });
+});
 
 describe("payRunGroups (F6)", () => {
   it("solo viajes por confirmar → se resuelve con «Confirmar viajes»; sin tarifa no", () => {

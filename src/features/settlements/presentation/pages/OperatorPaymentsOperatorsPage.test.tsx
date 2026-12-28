@@ -143,7 +143,7 @@ const mockPaySchedule = vi.hoisted(() => ({
   refresh: vi.fn(),
   schedule: new Map<
     string,
-    { nextPay: string | null; blockedByTariff: boolean; owedSince: string | null }
+    { nextPay: string | null; withoutPay: boolean; owedSince: string | null }
   >(),
 }));
 
@@ -490,7 +490,7 @@ describe("OperatorPaymentsOperatorsPage F8 (D15)", () => {
 
   it("con datos de corrida muestra el próximo pago", async () => {
     mockPaySchedule.enabled = true;
-    mockPaySchedule.schedule = new Map([["emp-m", { nextPay: "2026-12-11", blockedByTariff: false, owedSince: "2026-11-23" }]]);
+    mockPaySchedule.schedule = new Map([["emp-m", { nextPay: "2026-12-11", withoutPay: false, owedSince: "2026-11-23" }]]);
     renderWithTheme(<OperatorPaymentsOperatorsPage />);
     await screen.findByTestId("operators-row-emp-m");
     const table = screen.getByTestId("operators-table");

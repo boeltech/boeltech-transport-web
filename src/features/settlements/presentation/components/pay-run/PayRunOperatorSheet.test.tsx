@@ -10,7 +10,7 @@ vi.mock("@features/compensation/application/hooks", () => ({
 
 const DAYS = "Ingresó el 23 nov 2026: se pagan 8 de 15 días.";
 
-function renderSheet(warnings: PayRunLine["warnings"]) {
+function renderSheet(warnings: PayRunLine["warnings"], line: Partial<PayRunLine> = {}) {
   render(
     <MemoryRouter>
       <PayRunOperatorSheet
@@ -39,6 +39,7 @@ function renderSheet(warnings: PayRunLine["warnings"]) {
               warnings,
               effect: "created",
               primaryReason: null,
+              ...line,
             },
           ],
           arrearsPeriods: 0,
@@ -81,5 +82,24 @@ describe("PayRunOperatorSheet · ST-1: fecha de ingreso", () => {
     renderSheet([]);
 
     expect(screen.queryByText(/Si la fecha no es correcta/)).not.toBeInTheDocument();
+  });
+});
+
+describe("PayRunOperatorSheet · ST-10: viajes del periodo", () => {
+  it.each([
+    ["por crear", { tripIds: ["t1", "t2"], tripsCount: 2 }, "16 – 30 nov · 2 viajes"],
+    ["con pago creado", { settlementId: "s1", tripsCount: 2 }, "16 – 30 nov · 2 viajes"],
+  ])("%s", (_case, line, text) => {
+    renderSheet([], line);
+    expect(screen.getByText(/16 – 30 nov/).closest("li")).toHaveTextContent(text);
+  });
+
+  it.each([
+    ["solo sueldo", { tripsCount: 0 }],
+    ["con pago y sin el dato", { settlementId: "s1" }],
+    ["no se pudo leer", { tripsCount: null }],
+  ])("%s: no escribe conteo", (_case, line) => {
+    renderSheet([], line);
+    expect(screen.getByText(/16 – 30 nov/).closest("li")).not.toHaveTextContent("viaje");
   });
 });

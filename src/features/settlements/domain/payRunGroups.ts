@@ -348,6 +348,24 @@ export function isPayRunSent(detail: PayRunDetail): boolean {
   );
 }
 
+/** Viajes que paga la línea; `null` si no se saben: nunca un cero por falta de dato. */
+export function payRunLineTrips(
+  line: Pick<PayRunLine, "tripsCount" | "tripIds" | "settlementId">,
+): number | null {
+  if (line.tripsCount !== undefined) return line.tripsCount;
+  return line.settlementId === null ? line.tripIds.length : null;
+}
+
+/** Viajes de varias líneas; si de una no se saben, tampoco la suma. */
+export function payRunTrips(
+  lines: readonly Parameters<typeof payRunLineTrips>[0][],
+): number | null {
+  return lines.reduce<number | null>((sum, line) => {
+    const trips = payRunLineTrips(line);
+    return sum === null || trips === null ? null : sum + trips;
+  }, 0);
+}
+
 /** Pagos que el corte crearía, con sus viajes: lo que la persona tiene a la vista. */
 export function payRunPaymentKeys(detail: PayRunDetail): ReadonlySet<string> {
   return new Set(

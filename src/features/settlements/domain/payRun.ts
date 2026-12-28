@@ -71,7 +71,10 @@ export interface PayRunLine extends PayRunTemplateSnapshot {
   readonly estimatedNet: number | null;
   readonly estimatedGross: number | null;
   readonly suggestedAdvanceDeduction: number | null;
+  /** Viajes por crear; vacío si ya tiene pago. Con ellos se arman las claves de confirmación. */
   readonly tripIds: readonly string[];
+  /** Viajes que paga la línea, también con el pago creado; `null` si no se saben. */
+  readonly tripsCount?: number | null;
   readonly warnings: readonly SettlementCutWarning[];
   readonly effect: SettlementCutEffect | "created";
   readonly primaryReason: SettlementCutWarningCode | null;
@@ -92,6 +95,11 @@ export interface PayRunOperator extends PayRunTemplateSnapshot {
   readonly paymentMethod: PayRunPaymentMethod;
   readonly group: PayRunGroup;
   readonly lines: readonly PayRunLine[];
+  /**
+   * Día en que se le paga, en este corte o en el siguiente; `null` si ninguno le paga.
+   * `undefined` = API aún no envía el campo.
+   */
+  readonly nextPayDate?: string | null;
   readonly arrearsPeriods: number;
   readonly estimatedNet: number;
   readonly suggestedAdvanceDeduction: number;
@@ -250,6 +258,9 @@ export interface PayRunHistoryRow {
   readonly periodEnd: string;
   readonly operatorsCount: number;
   readonly settlementsCount: number;
+  /** Solo lo pagado, como `paidTotal`. `undefined` = API aún no envía el campo. */
+  readonly paidCount?: number;
+  readonly paidOperatorsCount?: number;
   readonly totalNet: number;
   readonly paidTotal: number;
   /** Fecha real de pago; solo cuando todo está pagado. */

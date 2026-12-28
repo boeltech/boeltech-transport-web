@@ -47,6 +47,23 @@ function operator(lines: Partial<PayRunLine>[], overrides: Partial<PayRunOperato
   };
 }
 
+describe("payRunOperatorSublabel · viajes (ST-10)", () => {
+  const label = (...lines: Partial<PayRunLine>[]) =>
+    payRunOperatorSublabel(operator(lines, { group: "ready", templateName: "Foráneo", templateVersion: 2 }));
+
+  it("dice lo mismo antes y después de crear el pago", () => {
+    expect(label({ tripIds: ["t1", "t2"], tripsCount: 2 })).toBe("Foráneo v2 · 2 viajes");
+    expect(label({ settlementId: "s1", tripsCount: 2 })).toBe("Foráneo v2 · 2 viajes");
+  });
+
+  it("solo sueldo o sin el dato: sin conteo", () => {
+    expect(label({ tripsCount: 0 })).toBe("Foráneo v2");
+    expect(label({ settlementId: "s1" })).toBe("Foráneo v2");
+    const old = [{ settlementId: "s1" }, { settlementId: "s2", periodStart: "2026-11-23" }];
+    expect(payRunOperatorSublabel(operator(old, { group: "ready" }))).toBe("2 semanas");
+  });
+});
+
 describe("payRunReasons (V4 R6)", () => {
   it("dice el problema en frase propia, no el mensaje de la mesa de corte", () => {
     const op = operator([

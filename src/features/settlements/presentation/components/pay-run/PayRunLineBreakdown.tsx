@@ -3,6 +3,7 @@ import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useSettlementPreview } from "../../../application/hooks/useSettlementPreview";
 import type { SettlementPreview } from "../../../domain/entities";
 import type { PayRunLine } from "../../../domain/payRun";
+import { payRunLineTrips } from "../../../domain/payRunGroups";
 import { payRunCopy } from "../../copy/payRunCopy";
 import { payRunCreditLabel } from "../../utils/adjustmentLabels";
 import { withPaidDays } from "../../utils/hirePeriod";
@@ -33,7 +34,7 @@ function breakdownRows(
   const pay = [
     ...credits,
     { label: withPaidDays(copy.concepts.baseSalary, periodicBlock), amount: summary.totalBaseSalary },
-    { label: copy.concepts.trips(line.tripIds.length), amount: summary.totalCommissions },
+    { label: copy.concepts.trips(payRunLineTrips(line)), amount: summary.totalCommissions },
     { label: withPaidDays(copy.concepts.fixed, periodicBlock), amount: summary.totalFixedAllowances ?? 0 },
   ];
   const withReimbursements = [
@@ -80,7 +81,7 @@ export function PayRunLineBreakdown({
           rows.map((row, index) => <Row key={`${index}-${row.label}`} label={row.label} amount={row.amount} />)
         ) : (
           <Row
-            label={copy.concepts.total(line.tripIds.length)}
+            label={copy.concepts.total(payRunLineTrips(line))}
             amount={line.estimatedGross ?? undefined}
           />
         )}

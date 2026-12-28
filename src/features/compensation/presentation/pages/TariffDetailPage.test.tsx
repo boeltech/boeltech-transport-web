@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  buildOperatorPaySchedule,
+  formatOperatorNextPay,
+} from "@features/settlements/presentation/utils/operatorPaySchedule";
 import { makeCompensationTemplate } from "../utils/makeCompensationTemplate";
 import { TariffDetailPage } from "./TariffDetailPage";
 
@@ -12,13 +16,19 @@ const {
   mockUseTemplateVersions,
   mockUseTemplateActivity,
   mockUseOperatorPaymentReadiness,
+  settlementsApi,
+  permissions,
 } = vi.hoisted(() => ({
   mockUseCompensationTemplate: vi.fn(),
   mockUseTemplateAssignments: vi.fn(),
   mockUseTemplateVersions: vi.fn(),
   mockUseTemplateActivity: vi.fn(),
   mockUseOperatorPaymentReadiness: vi.fn(),
+  settlementsApi: { getSettings: vi.fn(), listPayRuns: vi.fn(), getPayRun: vi.fn() },
+  permissions: { canRead: true },
 }));
+
+vi.mock("@features/settlements/infrastructure/settlementsApi", () => ({ settlementsApi }));
 
 vi.mock("../../application/hooks", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../application/hooks")>();
@@ -51,7 +61,8 @@ vi.mock("@features/settlements/application", async (importOriginal) => {
 });
 
 vi.mock("@shared/permissions", () => ({
-  usePermissions: () => ({ hasPermission: () => true, role: "admin" }),
+  usePermissions: () => ({ hasPermission: (_module: string, action: string) => action !== "read" || permissions.canRead,
+    role: "admin" }),
 }));
 
 vi.mock("@shared/hooks", async (importOriginal) => {
@@ -105,7 +116,21 @@ function renderPage() {
 }
 
 describe("TariffDetailPage (TEC-B F5)", () => {
+  const run = {
+    payDate: "2026-12-15",
+    groups: {
+      attention: [],
+      ready: [{ employeeId: "e1", nextPayDate: "2026-12-31", lines: [] }],
+      excluded: [{ employeeId: "e2", nextPayDate: null, lines: [] }],
+    },
+  };
+
   beforeEach(() => {
+    vi.clearAllMocks();
+    permissions.canRead = true;
+    settlementsApi.getSettings.mockResolvedValue({ paySchedule: null });
+    settlementsApi.listPayRuns.mockResolvedValue([{ salaryPeriod: "biweekly" }]);
+    settlementsApi.getPayRun.mockResolvedValue(run);
     mockUseCompensationTemplate.mockReturnValue({
       data: template,
       isLoading: false,
@@ -138,7 +163,15 @@ describe("TariffDetailPage (TEC-B F5)", () => {
               templateVersion: 3,
               effectiveFrom: "2026-01-04",
             },
-            nextPayDate: "2026-12-14",
+          },
+          {
+            id: "a4",
+            employeeId: "e1",
+            employeeFullName: "Luis Programado",
+            templateId: "tpl-active",
+            effectiveFrom: "2099-01-01",
+            effectiveTo: null,
+            isActive: true,
           },
         ],
       },
@@ -205,6 +238,29 @@ describe("TariffDetailPage (TEC-B F5)", () => {
     expect(screen.getByTestId("change-tariff-sheet")).toHaveTextContent(
       "assign:tpl-active:e-new",
     );
+  });
+
+  const nextPayOf = (name: string) =>
+    within(screen.getByText(name).closest("tr")!).getAllByRole("cell")[3]!;
+
+  it("ST-16: «Próximo pago» es el mismo de Operadores; programada o sin pago, «—»", async () => {
+    renderPage();
+    const schedule = buildOperatorPaySchedule([
+      run as unknown as Parameters<typeof buildOperatorPaySchedule>[0][number],
+    ]);
+
+    expect(await screen.findByText("Jue 31 dic")).toBe(
+      within(nextPayOf("Juan Pérez")).getByText(formatOperatorNextPay(schedule.get("e1")).text),
+    );
+    expect(nextPayOf("Ana Méndez")).toHaveTextContent(/^—$/);
+    expect(nextPayOf("Luis Programado")).toHaveTextContent(/^—$/);
+  });
+
+  it("ST-16: sin permiso de ver pagos no los pide y dice «—»", () => {
+    permissions.canRead = false;
+    renderPage();
+    expect(nextPayOf("Juan Pérez")).toHaveTextContent(/^—$/);
+    expect(settlementsApi.getSettings).not.toHaveBeenCalled();
   });
 
   it("no navega a Operadores desde el primario de asignar", () => {

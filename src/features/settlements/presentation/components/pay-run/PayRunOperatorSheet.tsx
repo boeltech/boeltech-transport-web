@@ -26,6 +26,7 @@ import {
 import {
   isAdjustmentUnresolved,
   isUncalculated,
+  payRunLineTrips,
   payRunOperatorAmounts,
   pendingAckCodes,
   type PayRunOperatorView,
@@ -317,7 +318,7 @@ function OperatorPanelBody({
             <li key={line.periodStart} className="flex items-start justify-between gap-3 py-2">
               <div className="min-w-0">
                 {formatPeriodShort(line.periodStart, line.periodEnd)}
-                <span className="text-muted-foreground"> · {copy.trips(line.tripIds.length)}</span>
+                <LineTrips line={line} />
                 {hireMessages(line).map((message) => (
                   <p key={message} className="text-xs text-muted-foreground">
                     {message}
@@ -489,4 +490,9 @@ function advanceNotes(advance: PayRunAdvanceDeduction): string[] {
       ? [copy.advanceOthers(advance.others.count, formatMxCurrency(advance.others.total))]
       : []),
   ];
+}
+
+function LineTrips({ line }: { line: PayRunLine }) {
+  const trips = payRunLineTrips(line);
+  return trips ? <span className="text-muted-foreground"> · {copy.trips(trips)}</span> : null;
 }

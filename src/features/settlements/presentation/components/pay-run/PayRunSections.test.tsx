@@ -179,10 +179,33 @@ describe("PayRunCutTable · F3 Armar corte", () => {
 
     await user.click(
       within(row).getByRole("button", {
-        name: "Félix Andrade 3 semanas · 0 viajes",
+        name: "Félix Andrade 3 semanas",
       }),
     );
     expect(onOpen).toHaveBeenCalledWith(felix);
+  });
+
+  it("ST-10: el periodo dice sus viajes antes y después de crear el pago; sin el dato, no", async () => {
+    const user = userEvent.setup();
+    const [first, second, third] = felix.lines;
+    renderTable({
+      ready: [
+        {
+          ...felix,
+          lines: [
+            { ...first!, tripIds: ["t1", "t2"], tripsCount: 2 },
+            { ...second!, settlementId: "s2", tripsCount: 2 },
+            { ...third!, settlementId: "s3" },
+          ],
+        },
+      ],
+    });
+    await user.click(screen.getByRole("button", { name: "Mostrar periodos de Félix Andrade" }));
+
+    const [toCreate, created, unknown] = screen.getAllByTestId("pay-run-period-row");
+    expect(toCreate).toHaveTextContent("2 viajes · atrasado");
+    expect(created).toHaveTextContent("2 viajes · atrasado");
+    expect(unknown).not.toHaveTextContent("viaje");
   });
 
   it("explica cada aviso de Revisa y muestra una acción concreta", () => {

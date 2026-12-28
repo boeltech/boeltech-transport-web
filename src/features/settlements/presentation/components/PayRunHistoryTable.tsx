@@ -94,6 +94,22 @@ function ExportMenu({ row }: { row: PayRunHistoryRow }) {
   );
 }
 
+function operatorsText({
+  operatorsCount,
+  settlementsCount,
+  paidCount,
+  paidOperatorsCount,
+}: PayRunHistoryRow): string {
+  if (
+    paidCount === undefined ||
+    paidOperatorsCount === undefined ||
+    paidCount === settlementsCount
+  ) {
+    return copy.operatorsCell(operatorsCount, settlementsCount);
+  }
+  return copy.operatorsPartialCell(paidOperatorsCount, paidCount, settlementsCount);
+}
+
 const COLUMNS: EntityListColumnDef<PayRunHistoryRow>[] = [
   {
     id: "cut",
@@ -119,8 +135,7 @@ const COLUMNS: EntityListColumnDef<PayRunHistoryRow>[] = [
     id: "operators",
     header: copy.operators,
     kind: "text",
-    accessor: (row) =>
-      copy.operatorsCell(row.operatorsCount, row.settlementsCount),
+    accessor: operatorsText,
   },
   {
     id: "paidTotal",

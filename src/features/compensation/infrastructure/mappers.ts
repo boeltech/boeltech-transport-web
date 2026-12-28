@@ -177,8 +177,6 @@ export interface ApiTemplateAssignmentRaw {
   settlements_count?: number;
   /** TEC-B F5 aditivo. */
   next_change?: ApiAssignmentNextChangeRaw | null;
-  /** YYYY-MM-DD; TEC-B F5 aditivo. */
-  next_pay_date?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -498,13 +496,6 @@ export function mapAssignment(raw: ApiTemplateAssignmentRaw): TemplateAssignment
     ...(raw.next_change !== undefined
       ? { nextChange: mapAssignmentNextChange(raw.next_change) }
       : {}),
-    ...(raw.next_pay_date !== undefined
-      ? {
-          nextPayDate: raw.next_pay_date
-            ? String(raw.next_pay_date).slice(0, 10)
-            : null,
-        }
-      : {}),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
   };
@@ -697,7 +688,6 @@ export interface ApiTemplateAssignmentCamel {
     templateVersion: number | string;
     effectiveFrom: string;
   } | null;
-  nextPayDate?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -989,13 +979,6 @@ export function mapAssignmentFromApi(raw: ApiTemplateAssignmentCamel): TemplateA
                   templateVersion: Number(raw.nextChange.templateVersion) || 0,
                   effectiveFrom: String(raw.nextChange.effectiveFrom).slice(0, 10),
                 },
-        }
-      : {}),
-    ...(raw.nextPayDate !== undefined
-      ? {
-          nextPayDate: raw.nextPayDate
-            ? String(raw.nextPayDate).slice(0, 10)
-            : null,
         }
       : {}),
     createdAt: raw.createdAt,

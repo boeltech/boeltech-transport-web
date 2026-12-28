@@ -24,6 +24,7 @@ import {
   isAdjustmentUnresolved,
   isUncalculated,
   payRunCutTotals,
+  payRunLineTrips,
   payRunOperatorAmounts,
   pendingAckCodes,
   type PayRunOperatorView,
@@ -836,6 +837,7 @@ function CutReadyRows({
       {multi && expanded
         ? weeks.map((line) => {
             const adjustment = adjustmentOfLine(operator, line);
+            const trips = payRunLineTrips(line);
             return (
               <tr
                 key={`${operator.employeeId}-${line.periodStart}-${line.periodEnd}`}
@@ -850,7 +852,7 @@ function CutReadyRows({
                     copy.adjust.removed
                   ) : (
                     <span className="inline-flex flex-wrap items-center gap-2">
-                      {`${copy.panel.trips(line.tripIds.length)} · ${line.isArrears ? "atrasado" : "actual"}`}
+                      {`${trips ? `${copy.panel.trips(trips)} · ` : ""}${line.isArrears ? "atrasado" : "actual"}`}
                       {adjustment ? (
                         <Badge variant="info" tone="soft">
                           {copy.adjust.adjustedBadge}

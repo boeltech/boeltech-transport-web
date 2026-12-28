@@ -104,11 +104,14 @@ export const payRunCopy = {
     calculated: "Calculado por la tarifa",
     concepts: {
       baseSalary: "Sueldo base",
-      trips: (n: number) => `Pago por viajes (${n})`,
+      trips: (n: number | null) => (n ? `Pago por viajes (${n})` : "Pago por viajes"),
       fixed: "Pagos fijos",
       reimbursements: "Reembolsos",
       deductions: "Descuentos de la tarifa",
-      total: (n: number) => (n > 0 ? `Sueldo, viajes y fijos (${n === 1 ? "1 viaje" : `${n} viajes`})` : "Sueldo y fijos"),
+      total: (n: number | null) => {
+        if (n === null) return "Sueldo, viajes y fijos";
+        return n > 0 ? `Sueldo, viajes y fijos (${n === 1 ? "1 viaje" : `${n} viajes`})` : "Sueldo y fijos";
+      },
       loading: "Cargando el detalle…",
     },
     itemsTitle: (period: string) => `Ajuste solo a ${period}`,
@@ -294,8 +297,13 @@ export const payRunCopy = {
   },
   directTariff: {
     contextTitle: "En este corte",
-    context: (period: string, trips: number, estimate: string | null) =>
-      `Al guardar, entra al corte con el periodo ${period}: ${trips} ${trips === 1 ? "viaje" : "viajes"}${estimate ? ` y un estimado de ${estimate}` : ""}.`,
+    context: (period: string, trips: number | null, estimate: string | null) => {
+      const facts = [
+        trips ? (trips === 1 ? "1 viaje" : `${trips} viajes`) : null,
+        estimate ? `un estimado de ${estimate}` : null,
+      ].filter(Boolean);
+      return `Al guardar, entra al corte con el periodo ${period}${facts.length ? `: ${facts.join(" y ")}` : ""}.`;
+    },
     submit: "Asignar y volver al corte",
   },
   scheduleNotice: {
@@ -404,6 +412,11 @@ export const payRunCopy = {
     pending: "Falta registrar",
     operatorsCell: (operators: number, payments: number) =>
       `${operators === 1 ? "1 operador" : `${operators} operadores`} · ${
+        payments === 1 ? "1 pago" : `${payments} pagos`
+      }`,
+    /** Pagado en parte: los conteos son de lo pagado, como el total en pesos. */
+    operatorsPartialCell: (paidOperators: number, paid: number, payments: number) =>
+      `${paidOperators === 1 ? "1 operador" : `${paidOperators} operadores`} · ${paid} de ${
         payments === 1 ? "1 pago" : `${payments} pagos`
       }`,
     footerOnTime:

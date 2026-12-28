@@ -1,6 +1,7 @@
 import { ChangeTariffSheet } from "@features/compensation/presentation/components/tariff-change/ChangeTariffSheet";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { PayRunLine } from "../../../domain/payRun";
+import { payRunTrips } from "../../../domain/payRunGroups";
 import { payRunCopy } from "../../copy/payRunCopy";
 import { formatPeriodShort } from "../../utils/payRunFormat";
 
@@ -29,7 +30,7 @@ export function PayRunChangeTariff({
   onDone: () => void;
   onCancel: () => void;
 }) {
-  const trips = new Set(lines.flatMap((line) => line.tripIds)).size;
+  const trips = payRunTrips(lines);
   const estimatedLines = lines.filter(
     (line): line is PayRunLine & { estimatedNet: number } =>
       line.settlementId === null && line.estimatedNet !== null,
