@@ -230,7 +230,11 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex shrink-0 items-center justify-end gap-1">
-        {showStateChip ? <ApprovalActionStateChip actionUi={actionUi} /> : null}
+        {showStateChip ? (
+          <span className="min-w-0 text-left [&_div]:whitespace-normal">
+            <ApprovalActionStateChip actionUi={actionUi} />
+          </span>
+        ) : null}
         {canAct ? (
           <Button
             type="button"
@@ -274,6 +278,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
+                className="shrink-0"
                 disabled={actionsDisabled}
                 aria-label={copy.action.moreFor(expense.description)}
               >
@@ -321,7 +326,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
       </div>
       {returned ? (
         <ReturnedAlert
-          className="max-w-xs text-left"
+          className="max-w-xs text-left [&>div]:gap-2 [&>div]:px-3"
           approval={expense.approval}
           action={
             showCorrect ? (
@@ -329,6 +334,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-auto min-h-8 whitespace-normal px-2 text-left"
                 disabled={actionsDisabled}
                 onClick={() => onCorrectReturned?.(expense.id)}
               >
@@ -377,6 +383,7 @@ function buildExpenseColumns(
   ctxForRow: (item: TripExpenseListItem) => RowActionCtx,
   showDetailMeta: boolean,
   folded: boolean,
+  hasNotices: boolean,
 ): EntityListColumnDef<TripExpenseListItem>[] {
   const dateAndFundedBy: EntityListColumnDef<TripExpenseListItem>[] = [
     {
@@ -502,7 +509,8 @@ function buildExpenseColumns(
       id: "actions",
       header: "",
       kind: "actions",
-      className: showDetailMeta ? "w-[8rem]" : "w-[12rem]",
+      // Con avisos pide más ancho; si no lo hay, el texto baja de renglón.
+      className: showDetailMeta && !hasNotices ? "w-[8rem]" : "w-[12rem]",
       accessor: (expense) => (
         <TripExpenseRowActions expense={expense} ctx={ctxForRow(expense)} />
       ),
@@ -583,9 +591,14 @@ export function TripExpenseEditableList({
 
   const isWide = useMediaQuery("(min-width: 1440px)");
   const folded = showDetailMeta && !isWide;
+  const hasNotices = items.some(
+    (item) =>
+      isReturnedExpense(item) ||
+      (onApprove != null && item.status === "pending" && item.approval?.canAct === false),
+  );
   const columns = useMemo(
-    () => buildExpenseColumns(ctxForRow, showDetailMeta, folded),
-    [ctxForRow, showDetailMeta, folded],
+    () => buildExpenseColumns(ctxForRow, showDetailMeta, folded, hasNotices),
+    [ctxForRow, showDetailMeta, folded, hasNotices],
   );
 
   if (items.length === 0) {
