@@ -102,6 +102,11 @@ const sendCopy = invoicingCopy.send;
 // TYPES
 // ============================================================================
 
+/*
+ * HS-43: los menús van con `modal={false}`. El modo modal bloquea el
+ * desplazamiento y, si la página desborda en celular, el menú queda fuera de vista.
+ */
+
 interface InvoiceActionsProps {
   /** Variante de visualización: dropdown (default) o buttons */
   variant?: "dropdown" | "buttons";
@@ -199,6 +204,7 @@ export function InvoiceActions({
 
   // ── Dialog states ─────────────────────────────────────────────────────────
 
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancelBlockedDialogOpen, setCancelBlockedDialogOpen] = useState(false);
@@ -698,7 +704,7 @@ export function InvoiceActions({
   if (variant === "dropdown") {
     return (
       <>
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="h-8 w-8">
               <MoreHorizontal className="h-4 w-4" />
@@ -808,6 +814,8 @@ export function InvoiceActions({
   if (!hasToolbar) return null;
 
   const serieFolio = folioCombined;
+  /** El toque que cierra «Más» no debe timbrar (el menú ya no bloquea la página). */
+  const stampButtonClass = moreMenuOpen ? "pointer-events-none" : undefined;
   const moreHasMobileOverflow = paymentIsSecondary;
   const moreHasSubstituteItem =
     (showBlockedSubstitute ||
@@ -826,6 +834,7 @@ export function InvoiceActions({
           <Button
             variant="outline"
             size="sm"
+            className={stampButtonClass}
             onClick={() => void fiscal.requestStamp(invoiceId)}
             disabled={isLoading}
           >
@@ -842,6 +851,7 @@ export function InvoiceActions({
           <Button
             variant="outline"
             size="sm"
+            className={stampButtonClass}
             onClick={() => fiscal.retryStamp(invoiceId)}
             disabled={isLoading}
           >
@@ -956,7 +966,7 @@ export function InvoiceActions({
         ) : null}
 
         {hasDownloadMenu && fullInvoice ? (
-          <DropdownMenu>
+          <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="outline"
@@ -1044,14 +1054,14 @@ export function InvoiceActions({
         ) : null}
 
         {hasMoreMenu ? (
-          <DropdownMenu>
+          <DropdownMenu
+            modal={false}
+            open={moreMenuOpen}
+            onOpenChange={setMoreMenuOpen}
+          >
+            {/* HS-43: siempre abre; durante un timbrado se apagan sus opciones. */}
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1"
-                disabled={isLoading}
-              >
+              <Button variant="outline" size="sm" className="gap-1">
                 <MoreHorizontal className="h-4 w-4" />
                 <span>{actionsCopy.moreActions}</span>
                 <ChevronDown className="h-4 w-4 opacity-70" />

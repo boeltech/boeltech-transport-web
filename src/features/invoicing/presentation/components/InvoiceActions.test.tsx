@@ -1950,6 +1950,40 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
     expect(screen.getByRole("button", { name: /Timbrar/i })).toBeDisabled();
   });
+
+  it("HS-43: con «Más» abierto, el toque que lo cierra no llega a Timbrar", async () => {
+    mockHasPermission.mockReturnValue(true);
+    renderActions(buildInvoice({ status: "draft", cfdiUuid: null }));
+    const user = userEvent.setup();
+    const stamp = screen.getByRole("button", { name: /Timbrar/i });
+
+    await openMoreMenu(user);
+    expect(stamp).toHaveClass("pointer-events-none");
+
+    await user.keyboard("{Escape}");
+    expect(stamp).not.toHaveClass("pointer-events-none");
+  });
+
+  it.each([
+    ["borrador", { status: "draft", cfdiUuid: null }, 2],
+    ["timbrada", { canSubstituteInvoice: true, canCancelInvoice: true }, 3],
+  ] as [string, Partial<Invoice>, number][])(
+    "HS-43: «Más» abre durante un timbrado y no deja nada activo (%s)",
+    async (_name, overrides, options) => {
+      mockUseRole.mockReturnValue("admin");
+      mockHasPermission.mockReturnValue(true);
+      fiscalSheetsMock.isStampBusy = true;
+
+      renderActions(buildInvoice(overrides));
+      await openMoreMenu(userEvent.setup());
+
+      const items = screen.getAllByRole("menuitem");
+      expect(items).toHaveLength(options);
+      for (const item of items) {
+        expect(item).toHaveAttribute("aria-disabled", "true");
+      }
+    },
+  );
 });
 
 describe("InvoiceActions M2-0 Reintentar timbrado", () => {
