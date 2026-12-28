@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
+import { Checkbox } from "@shared/ui/checkbox";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
 import { Skeleton } from "@shared/ui/skeleton";
@@ -27,7 +28,7 @@ import {
 } from "../../../application/hooks";
 import { COMPENSATION_TEMPLATES_ALL_HREF } from "../../../application/compensationRoutes";
 import { compensationApi } from "../../../infrastructure/compensationApi";
-import { compensationQueryKeys, COMPENSATION_ERROR_CODES } from "../../../domain";
+import { BATCH_PREVIEW_FRESHNESS, compensationQueryKeys, COMPENSATION_ERROR_CODES } from "../../../domain";
 import type {
   AssignmentPayRhythm,
   BatchAssignmentConflict,
@@ -45,8 +46,11 @@ import {
   currentTariffSegment,
   hasPriorTariffSegment,
   isFirstTariffAssignment,
+  laterTariffConflictKind,
+  latestMinEffectiveFrom,
   lastEndedTariffSegment,
   midPeriodForDate,
+  nextStartAfterTariff,
   overrideTooEarly,
   periodContainingDate,
   planTariffChange,
@@ -79,7 +83,7 @@ function conflictMessage(conflict: BatchAssignmentConflict): string {
     conflict.code === COMPENSATION_ERROR_CODES.COMPENSATION_PERIOD_MISMATCH
   ) {
     const rhythm = conflict.employeeSalaryType;
-    return rhythm ? copy.periodMismatch(rhythm) : copy.periodMismatchGeneric;
+    return rhythm ? copy.periodMismatch(copy.rhythm[rhythm]) : copy.periodMismatchGeneric;
   }
   if (conflict.code === COMPENSATION_ERROR_CODES.TEMPLATE_NOT_PAYABLE) {
     return copy.notPayable;
@@ -87,8 +91,57 @@ function conflictMessage(conflict: BatchAssignmentConflict): string {
   return conflict.message ?? copy.skipped;
 }
 
-function isScheduledConflict(conflict: BatchAssignmentConflict | undefined): boolean {
-  return conflict?.reason === "previous_starts_on_or_after";
+function existingTariffLabel(conflict: BatchAssignmentConflict): string | null {
+  return conflict.existingTemplateName && conflict.existingTemplateVersion != null
+    ? copy.version(conflict.existingTemplateName, conflict.existingTemplateVersion)
+    : null;
+}
+
+/** Tarifa y fecha del choque; `null` si el API no las mandó (queda su mensaje). */
+function existingTariff(conflict: BatchAssignmentConflict): { label: string; from: string } | null {
+  const label = existingTariffLabel(conflict);
+  return label && conflict.existingEffectiveFrom
+    ? { label, from: formatTariffDay(conflict.existingEffectiveFrom) }
+    : null;
+}
+
+function ReplaceScheduledCheckbox({
+  id,
+  checked,
+  disabled,
+  describedBy,
+  operatorName,
+  onChange,
+}: {
+  id: string;
+  checked: boolean;
+  disabled: boolean;
+  describedBy: string;
+  /** En un lote hay varias casillas iguales: distingue de quién es. */
+  operatorName?: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <span className="flex items-center gap-2">
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={describedBy}
+        data-testid="change-tariff-replace-scheduled"
+        onCheckedChange={(value) => onChange(value === true)}
+      />
+      <Label htmlFor={id} className="text-xs font-medium">
+        {copy.replaceScheduled}
+        {operatorName ? (
+          <>
+            {" "}
+            <span className="sr-only">de {operatorName}</span>
+          </>
+        ) : null}
+      </Label>
+    </span>
+  );
 }
 
 function currentTariffLabel(template: ChangeTariffCurrentTemplate): string {
@@ -183,6 +236,12 @@ export function ChangeTariffSheet({
   onDone?: () => void;
 }) {
   const { toast } = useToast();
+  const uid = useId();
+  const fromHintId = `${uid}-from-hint`;
+  const conflictId = `${uid}-conflict`;
+  const conflictTextId = `${uid}-conflict-text`;
+  const previewErrorId = `${uid}-preview-error`;
+  const saveReasonId = `${uid}-save-reason`;
   const today = getTodayString();
   const isAssign = mode === "assign";
   const isMass = operators.length > 1;
@@ -280,6 +339,15 @@ export function ChangeTariffSheet({
   useEffect(() => {
     if (choseCurrent && document.activeElement === document.body) pickerRef.current?.focus();
   }, [choseCurrent]);
+
+  // «Empezar el …» se desmonta al aplicar su fecha: el foco pasa al campo que la muestra.
+  const focusDateRef = useRef(false);
+  const dateInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!focusDateRef.current) return;
+    focusDateRef.current = false;
+    dateInputRef.current?.focus();
+  }, [fromChoice, otherDate]);
 
   const selectableTemplates = useMemo(
     () =>
@@ -425,6 +493,8 @@ export function ChangeTariffSheet({
   );
 
   const tooEarly = overrideTooEarly(override, minEffective);
+  const latestMin = useMemo(() => latestMinEffectiveFrom(minEffective), [minEffective]);
+  const tooEarlyText = latestMin ? copy.chooseFrom(formatTariffDay(latestMin)) : null;
 
   const groups = useMemo(
     () => (templateId && probe.data ? planTariffChange(employeeIds, suggested, override, today) : []),
@@ -445,6 +515,7 @@ export function ChangeTariffSheet({
         queryFn: () => compensationApi.previewBatchAssignments(params),
         enabled: open && !tooEarly,
         retry: false,
+        ...BATCH_PREVIEW_FRESHNESS,
       };
     }),
   });
@@ -496,22 +567,41 @@ export function ChangeTariffSheet({
     return { start: shiftTariffDay(froms[0]!, -28), end: shiftTariffDay(froms[froms.length - 1]!, 27) };
   }, [rows]);
 
-  const willChange = rows.filter((row) => {
-    if (row.employee?.outcome !== "create") return false;
-    if (!isScheduledConflict(row.conflict)) return true;
-    const scheduledId =
-      row.employee.scheduled?.assignmentId ?? row.conflict?.existingAssignmentId ?? null;
-    return scheduledId != null && replaceIds.has(scheduledId);
-  }).length;
+  /** Programadas que estorban con la fecha elegida: solo esas se pueden reemplazar. */
+  const replaceableIds = rows.flatMap(({ conflict }) =>
+    conflict?.existingAssignmentId && laterTariffConflictKind(conflict, today) === "scheduled"
+      ? [conflict.existingAssignmentId]
+      : [],
+  );
+  // Al cambiar de fecha, una marcada puede dejar de estorbar: ya no se cancela.
+  const activeReplaceIds = replaceableIds.filter((id) => replaceIds.has(id));
+  const toggleReplace = (id: string, checked: boolean) =>
+    setReplaceIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
-  const hasBlockingConflict = rows.some((row) => {
-    if (isScheduledConflict(row.conflict)) return false;
-    return conflictBlocksConfirm(row.conflict);
-  });
+  // El API omite a quien tiene una programada: al reemplazarla sí cambia.
+  const willChange =
+    rows.filter((row) => row.employee?.outcome === "create" && !row.conflict).length +
+    activeReplaceIds.length;
+
+  const blockingRow = rows.find((row) => conflictBlocksConfirm(row.conflict));
+  const hasBlockingConflict = Boolean(blockingRow);
+
+  /** Sin datos no se sabe si se puede guardar; con datos previos, un refresco fallido no estorba. */
+  const failedPreviews = [probe, ...groupPreviews].filter((q) => q.isError && !q.data);
+  const previewFailed = Boolean(templateId) && failedPreviews.length > 0;
 
   // Datos conservados = sonda de otra elección u otro operador: su «Desde» aún no aplica.
   const previewsLoading =
-    probe.isFetching || probe.isPlaceholderData || groupPreviews.some((q) => q.isFetching);
+    probe.isFetching ||
+    probe.isPlaceholderData ||
+    // Recién elegida: la consulta espera un momento antes de salir.
+    (Boolean(templateId) && !probe.data && !previewFailed) ||
+    groupPreviews.some((q) => q.isFetching);
   const create = useBatchCreateTemplateAssignments();
   const cancelScheduled = useCancelScheduledAssignment({ beforeReplace: true });
   const emptyTariffsCopy =
@@ -602,7 +692,7 @@ export function ChangeTariffSheet({
   const save = async () => {
     if (!templateId || tooEarly || groups.length === 0) return;
     if (midPeriod && !midPeriodChoice) return;
-    if (hasBlockingConflict) return;
+    if (hasBlockingConflict || willChange === 0) return;
     setConcurrentNames([]);
 
     const note = reason.trim() ? reason.trim() : null;
@@ -611,7 +701,7 @@ export function ChangeTariffSheet({
     const unexpected: string[] = [];
 
     try {
-      for (const id of replaceIds) {
+      for (const id of activeReplaceIds) {
         await cancelScheduled.mutateAsync({ id, reason: note });
       }
 
@@ -706,6 +796,94 @@ export function ChangeTariffSheet({
       </Button>
     </div>
   ) : null;
+
+  const singleConflict = !isMass ? rows[0]?.conflict : undefined;
+  const singleLaterKind = laterTariffConflictKind(singleConflict, today);
+  const singleExisting = singleConflict && singleLaterKind ? existingTariff(singleConflict) : null;
+  /** Salida del caso «en uso»: el siguiente inicio de periodo que sí se puede usar. */
+  const singleNextStart =
+    singleLaterKind === "in_use" && singleConflict?.existingEffectiveFrom
+      ? nextStartAfterTariff(
+          singleConflict.existingEffectiveFrom,
+          previewEmployee?.payRhythm ?? primary?.payRhythm,
+          latestMin,
+        )
+      : null;
+
+  const singleConflictBlock = singleConflict ? (
+    <div className="space-y-2" id={conflictId}>
+      <p
+        id={conflictTextId}
+        className="text-sm text-warning"
+        data-testid="change-tariff-conflict"
+        data-conflict-code={singleConflict.code}
+      >
+        {singleExisting
+          ? singleLaterKind === "scheduled"
+            ? copy.replaceScheduledHint(singleExisting.label, singleExisting.from)
+            : copy.inUseBlocks(singleExisting.label, singleExisting.from)
+          : conflictMessage(singleConflict)}
+      </p>
+      {singleLaterKind === "in_use" ? (
+        <>
+          {singleExisting ? (
+            <p className="text-sm text-muted-foreground">
+              {copy.inUseBlocksHint(singleExisting.label)}
+            </p>
+          ) : null}
+          {singleNextStart ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={pending}
+              data-testid="change-tariff-start-next"
+              onClick={() => {
+                setFromChoice("other");
+                setOtherDate(singleNextStart);
+                focusDateRef.current = true;
+                setMidPeriodChoice("next");
+              }}
+            >
+              {copy.startOn(formatTariffDay(singleNextStart))}
+            </Button>
+          ) : null}
+        </>
+      ) : null}
+      {singleLaterKind === "scheduled" && singleConflict.existingAssignmentId ? (
+        <ReplaceScheduledCheckbox
+          id={`${uid}-replace`}
+          checked={replaceIds.has(singleConflict.existingAssignmentId)}
+          disabled={pending}
+          describedBy={conflictTextId}
+          onChange={(checked) => toggleReplace(singleConflict.existingAssignmentId!, checked)}
+        />
+      ) : null}
+    </div>
+  ) : null;
+
+  /** ST-3: texto junto al botón cuando el motivo no está ya en el formulario. */
+  const saveReason = (() => {
+    if (tariffsUnavailable || templatesQuery.isLoading) return null;
+    if (!templateId) return copy.chooseTariff;
+    if (tooEarly || previewFailed || previewsLoading) return null;
+    if (isMass && blockingRow?.conflict) {
+      const name = blockingRow.operator.fullName ?? blockingRow.employee?.employeeFullName;
+      const message = conflictMessage(blockingRow.conflict);
+      return name ? `${name}: ${message}` : message;
+    }
+    if (willChange > 0 || singleConflict) return null;
+    return copy.nobodyChanges(replaceableIds.length > 0);
+  })();
+  const saveDescribedBy = saveReason
+    ? saveReasonId
+    : tooEarly
+      ? fromHintId
+      : previewFailed
+        ? previewErrorId
+        : singleConflict && willChange === 0
+          ? conflictId
+          : undefined;
 
   const templatePicker = isMass && tariffsUnavailable && !templatesQuery.isLoading ? (
     // Sin tarifas que elegir, «Desde» no aplica y el aviso necesita el ancho completo.
@@ -932,6 +1110,7 @@ export function ChangeTariffSheet({
 
         {fromChoice === "other" ? (
           <Input
+            ref={dateInputRef}
             id="change-tariff-from"
             type="date"
             className="w-44"
@@ -947,11 +1126,13 @@ export function ChangeTariffSheet({
         ) : null}
 
         <p
+          id={fromHintId}
+          aria-live="polite"
           className={tooEarly ? "text-xs text-destructive" : "text-xs text-muted-foreground"}
           data-testid="change-tariff-from-hint"
         >
           {tooEarly
-            ? copy.tooEarly
+            ? tooEarlyText
             : midPeriod
               ? copy.fromHintMid
               : isFirstTariff
@@ -1047,10 +1228,12 @@ export function ChangeTariffSheet({
           data-testid="change-tariff-from"
         />
         <p
+          id={fromHintId}
+          aria-live="polite"
           className={tooEarly ? "text-xs text-destructive" : "text-xs text-muted-foreground"}
           data-testid="change-tariff-from-hint"
         >
-          {tooEarly ? copy.tooEarly : midPeriod ? copy.fromHintMid : copy.fromHintMass}
+          {tooEarly ? tooEarlyText : midPeriod ? copy.fromHintMid : copy.fromHintMass}
         </p>
         {midPeriod && otherDate && midPeriodBounds ? (
           <div
@@ -1115,7 +1298,7 @@ export function ChangeTariffSheet({
     ) : null;
 
   const whatHappens =
-    templateId && !isMass && fromDate && !previewsLoading ? (
+    templateId && !isMass && fromDate && !previewsLoading && willChange > 0 ? (
       <div className="space-y-2 rounded-md border border-border bg-background p-3" data-testid="change-tariff-what-happens">
         <p className="text-sm font-semibold">{copy.whatHappens}</p>
         {(previewEmployee?.timeline?.length ?? 0) > 0 ? (
@@ -1250,21 +1433,13 @@ export function ChangeTariffSheet({
           {(["create", "conflict", "skip"] as const).map((bucket) => {
             const bucketRows = rows.filter((row) => {
               if (bucket === "create") {
-                return (
-                  row.employee?.outcome === "create" &&
-                  !isScheduledConflict(row.conflict) &&
-                  !conflictBlocksConfirm(row.conflict)
-                );
+                return row.employee?.outcome === "create" && !row.conflict;
               }
-              if (bucket === "conflict") {
-                return isScheduledConflict(row.conflict) || conflictBlocksConfirm(row.conflict);
-              }
-              return Boolean(
-                (row.conflict &&
-                  !isScheduledConflict(row.conflict) &&
-                  !conflictBlocksConfirm(row.conflict)) ||
-                  (row.employee?.outcome === "skip" && !row.conflict),
-              );
+              const reviewable =
+                laterTariffConflictKind(row.conflict, today) === "scheduled" ||
+                conflictBlocksConfirm(row.conflict);
+              if (bucket === "conflict") return reviewable;
+              return !reviewable && Boolean(row.conflict || row.employee?.outcome === "skip");
             });
             if (bucketRows.length === 0) return null;
             const title =
@@ -1286,20 +1461,16 @@ export function ChangeTariffSheet({
                 <ul className="divide-y divide-border rounded-md border border-border">
                   {bucketRows.map((row) => {
                     const conflict = row.conflict;
-                    const scheduled =
-                      row.employee?.scheduled ??
-                      (conflict &&
-                      isScheduledConflict(conflict) &&
-                      conflict.existingAssignmentId
-                        ? {
-                            assignmentId: conflict.existingAssignmentId,
-                            templateName: conflict.existingTemplateName ?? "Tarifa programada",
-                            templateVersion: conflict.existingTemplateVersion ?? 1,
-                            effectiveFrom: conflict.existingEffectiveFrom ?? "",
-                          }
-                        : null);
-                    const replacing =
-                      scheduled != null && replaceIds.has(scheduled.assignmentId);
+                    const laterKind = laterTariffConflictKind(conflict, today);
+                    const existing = conflict && laterKind ? existingTariff(conflict) : null;
+                    const scheduledId =
+                      laterKind === "scheduled" ? (conflict?.existingAssignmentId ?? null) : null;
+                    const replacing = scheduledId != null && replaceIds.has(scheduledId);
+                    const operatorName =
+                      row.operator.fullName ??
+                      row.employee?.employeeFullName ??
+                      row.operator.employeeId;
+                    const rowTextId = `${uid}-row-${row.operator.employeeId}`;
                     const rowFirst = isFirstTariffAssignment({
                       timeline: row.employee?.timeline,
                       modeAssign: false,
@@ -1313,38 +1484,22 @@ export function ChangeTariffSheet({
                       >
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                           <span className="text-sm font-medium">
-                            {row.operator.fullName ??
-                              row.employee?.employeeFullName ??
-                              row.operator.employeeId}
+                            {operatorName}
                           </span>
                           {row.from && bucket === "create" ? (
                             <span className="text-xs text-muted-foreground">
                               {copy.fromSuggested(formatTariffDay(row.from))}
                             </span>
                           ) : null}
-                          {bucket === "conflict" && scheduled ? (
-                            <Button
-                              type="button"
-                              variant="link"
-                              size="sm"
-                              className="h-auto p-0"
+                          {scheduledId ? (
+                            <ReplaceScheduledCheckbox
+                              id={`${rowTextId}-replace`}
+                              checked={replacing}
                               disabled={pending}
-                              data-testid="change-tariff-replace-scheduled"
-                              onClick={() => {
-                                setReplaceIds((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(scheduled.assignmentId)) {
-                                    next.delete(scheduled.assignmentId);
-                                  } else {
-                                    next.add(scheduled.assignmentId);
-                                  }
-                                  return next;
-                                });
-                              }}
-                            >
-                              {replacing ? "✓ " : ""}
-                              {copy.replaceScheduled}
-                            </Button>
+                              describedBy={rowTextId}
+                              operatorName={operatorName}
+                              onChange={(checked) => toggleReplace(scheduledId, checked)}
+                            />
                           ) : null}
                         </div>
                         {bucket === "create" && rowFirst && row.employee?.firstUnpaidTripDay ? (
@@ -1352,18 +1507,19 @@ export function ChangeTariffSheet({
                             {copy.firstTariffRow(formatTariffDay(row.employee.firstUnpaidTripDay))}
                           </p>
                         ) : null}
-                        {bucket === "conflict" && scheduled ? (
-                          <p className="text-xs text-muted-foreground">
+                        {laterKind === "scheduled" && conflict ? (
+                          <p id={rowTextId} className="text-xs text-muted-foreground">
                             {replacing
-                              ? "Se cancela el programado y se aplica el cambio."
-                              : copy.replaceScheduledHint(
-                                  copy.version(scheduled.templateName, scheduled.templateVersion),
-                                  formatTariffDay(scheduled.effectiveFrom),
-                                )}
+                              ? copy.replaceScheduledDone
+                              : existing
+                                ? copy.replaceScheduledHint(existing.label, existing.from)
+                                : conflictMessage(conflict)}
                           </p>
-                        ) : row.conflict && !isScheduledConflict(row.conflict) ? (
+                        ) : conflict ? (
                           <p className="text-sm text-warning" data-testid="change-tariff-conflict">
-                            {conflictMessage(row.conflict)}
+                            {existing
+                              ? copy.inUseRow(existing.label, existing.from)
+                              : conflictMessage(conflict)}
                           </p>
                         ) : null}
                       </li>
@@ -1378,26 +1534,27 @@ export function ChangeTariffSheet({
       ) : null}
 
       {templateId && !isMass ? (
-        <ul className="space-y-2" aria-busy={previewsLoading}>
-          {rows.map((row) =>
-            row.conflict && !isScheduledConflict(row.conflict) ? (
-              <li key={row.operator.employeeId}>
-                <p
-                  className="text-sm text-warning"
-                  data-testid="change-tariff-conflict"
-                  data-conflict-code={row.conflict.code}
-                >
-                  {conflictMessage(row.conflict)}
-                </p>
-              </li>
-            ) : null,
-          )}
-          {previewsLoading ? (
-            <li>
-              <Skeleton className="h-8 w-full" />
-            </li>
-          ) : null}
-        </ul>
+        <div className="space-y-2" aria-live="polite" aria-busy={previewsLoading}>
+          {singleConflictBlock}
+          {previewsLoading ? <Skeleton className="h-8 w-full" /> : null}
+        </div>
+      ) : null}
+
+      {previewFailed ? (
+        <Alert variant="destructive" data-testid="change-tariff-preview-error">
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span id={previewErrorId}>{copy.previewFailed}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={previewsLoading}
+              onClick={() => failedPreviews.forEach((q) => void q.refetch())}
+            >
+              {copy.retry}
+            </Button>
+          </AlertDescription>
+        </Alert>
       ) : null}
 
       {templateId ? (
@@ -1421,9 +1578,18 @@ export function ChangeTariffSheet({
 
   const formActions = (
     <>
-      {isMass ? (
-        <p className="mr-auto text-xs text-muted-foreground">{copy.massPartialNote}</p>
-      ) : null}
+      <div className="mr-auto min-w-0 space-y-1 text-xs">
+        {/* Siempre montado: al cambiar el motivo, se anuncia. */}
+        <p
+          id={saveReasonId}
+          aria-live="polite"
+          className="text-foreground"
+          data-testid="change-tariff-save-reason"
+        >
+          {saveReason}
+        </p>
+        {isMass ? <p className="text-muted-foreground">{copy.massPartialNote}</p> : null}
+      </div>
       <Button
         variant={variant === "panel" ? "ghost" : "outline"}
         size={variant === "panel" ? "sm" : "default"}
@@ -1435,6 +1601,8 @@ export function ChangeTariffSheet({
       <Button
         size={variant === "panel" ? "sm" : "default"}
         onClick={() => void save()}
+        isLoading={Boolean(templateId) && previewsLoading && !tooEarly}
+        aria-describedby={saveDescribedBy}
         disabled={
           !templateId ||
           tooEarly ||

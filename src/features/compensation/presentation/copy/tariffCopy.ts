@@ -88,7 +88,22 @@ export const tariffCopy = {
     fromSuggested: (date: string) => `desde ${date}`,
     fromTyped: (date: string) => `Desde ${date}`,
     useSuggested: "Usar la sugerida de cada uno",
-    tooEarly: "Esa fecha cae en días ya pagados de algún operador.",
+    /** ST-3: por qué el botón está apagado. */
+    chooseTariff: "Elige una tarifa.",
+    chooseFrom: (date: string) => `Elige una fecha desde el ${date}.`,
+    inUseBlocks: (tariff: string, date: string) =>
+      `${tariff} ya empieza el ${date}. La nueva debe empezar después de ese día.`,
+    inUseBlocksHint: (tariff: string) =>
+      `El periodo actual se paga con ${tariff}. Si esa tarifa todavía no se ha usado en ningún pago, también puedes editarla en Tarifas; el cambio aplica a todos los que la tienen.`,
+    startOn: (date: string) => `Empezar el ${date}`,
+    /** ST-21: la misma causa en la fila de un lote. */
+    inUseRow: (tariff: string, date: string) =>
+      `Ya usa ${tariff} desde el ${date}. Elige una fecha posterior.`,
+    nobodyChanges: (hasScheduled: boolean) =>
+      hasScheduled
+        ? "Nadie cambia con esta fecha. Elige otra fecha o reemplaza los cambios programados."
+        : "Nadie cambia con esta fecha. Elige otra fecha.",
+    previewFailed: "No se pudo revisar el cambio.",
     midPeriodTitle: (date: string, start: string, end: string) =>
       `El ${date} cae a mitad de su periodo (${start} al ${end})`,
     midPeriodBody:
@@ -143,15 +158,16 @@ export const tariffCopy = {
     massPartialNote: "Si uno falla al guardar, los demás se guardan igual.",
     replaceScheduled: "Reemplazar el programado",
     replaceScheduledHint: (name: string, date: string) =>
-      `Ya tiene ${name} programada desde el ${date}. Se deja como está.`,
+      `Ya tiene ${name} programada desde el ${date}.`,
+    replaceScheduledDone: "Se cancela el programado y se aplica el cambio.",
     replacingScheduled: "Reemplazando…",
     concurrentTitle: (name: string) => `La tarifa de ${name} cambió mientras revisabas`,
     concurrentBody:
       "Alguien más guardó un cambio para esta persona hace un momento. Revisa cómo quedó antes de guardar el tuyo.",
     concurrentRefresh: "Ver cómo quedó",
     periodMismatch: (rhythm: string) =>
-      `No coincide con el ritmo ${rhythm}. Elige otra tarifa o ajusta el ritmo en Empleados.`,
-    periodMismatchGeneric: "No coincide con el ritmo del operador.",
+      `Esta tarifa tiene conceptos de otro ritmo de pago. El operador cobra ${rhythm}.`,
+    periodMismatchGeneric: "Esta tarifa tiene conceptos de otro ritmo de pago.",
     notPayable:
       "Esa tarifa no es pagable. Actívala en Tarifas o elige otra activa.",
     timeline: "Así queda",

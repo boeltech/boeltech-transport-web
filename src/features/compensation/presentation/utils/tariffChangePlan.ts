@@ -81,6 +81,45 @@ export function currentTariffFromConflict(
   };
 }
 
+/**
+ * Choque con una tarifa que empieza el mismo día o después de la fecha elegida (ST-3, ST-21):
+ * `scheduled` si aún no empieza (se puede reemplazar) o `in_use` si ya empezó (hoy cuenta).
+ * Sin su fecha no se puede saber: se trata como en uso, que nunca cancela nada.
+ */
+export function laterTariffConflictKind(
+  conflict: Pick<BatchAssignmentConflict, "reason" | "existingEffectiveFrom"> | null | undefined,
+  today: string,
+): "scheduled" | "in_use" | null {
+  if (conflict?.reason !== "previous_starts_on_or_after") return null;
+  return conflict.existingEffectiveFrom && conflict.existingEffectiveFrom > today
+    ? "scheduled"
+    : "in_use";
+}
+
+/** Primer inicio de periodo posterior a la tarifa en uso y no anterior al mínimo sin pagar. */
+export function nextStartAfterTariff(
+  inUseFrom: string,
+  payRhythm: AssignmentPayRhythm | SalaryPeriodKind | null | undefined,
+  minEffectiveFrom: string | null | undefined,
+): string | null {
+  const next = nextPeriodStartAfter(inUseFrom, payRhythm);
+  if (!next || !minEffectiveFrom || next >= minEffectiveFrom) return next;
+  const period = periodContainingDate(minEffectiveFrom, payRhythm);
+  if (!period) return null;
+  return period.start === minEffectiveFrom ? minEffectiveFrom : shiftTariffDay(period.end, 1);
+}
+
+/** Primera fecha que sirve para todos: el mínimo más tardío. */
+export function latestMinEffectiveFrom(
+  minEffectiveFrom: ReadonlyMap<string, string | null>,
+): string | null {
+  let latest: string | null = null;
+  for (const date of minEffectiveFrom.values()) {
+    if (date && (latest === null || date > latest)) latest = date;
+  }
+  return latest;
+}
+
 /** Última tarifa que terminó antes de hoy (Reasignar: «tuvo … hasta …»). */
 export function lastEndedTariffSegment<T extends TimelineSegment>(
   timeline: readonly T[] | null | undefined,

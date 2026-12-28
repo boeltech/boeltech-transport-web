@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useDebounce } from "@shared/hooks";
 import { compensationApi } from "../../infrastructure/compensationApi";
-import { compensationQueryKeys } from "../../domain";
+import { BATCH_PREVIEW_FRESHNESS, compensationQueryKeys } from "../../domain";
 import { BATCH_ASSIGNMENT_MAX_EMPLOYEES } from "../../domain/enums";
 import type {
   BatchTemplateAssignmentPayload,
@@ -134,6 +134,7 @@ export function useBatchAssignmentPreview(
     enabled: enabled && ready,
     placeholderData: keepPreviousData,
     retry: false,
+    ...BATCH_PREVIEW_FRESHNESS,
   });
 }
 

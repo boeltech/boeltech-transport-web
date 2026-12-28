@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import {
   Sheet,
@@ -44,6 +44,8 @@ const {
   refetchMock,
   probeMock,
   probePlaceholderMock,
+  probeErrorMock,
+  probeRefetchMock,
   useQueriesMock,
   createMock,
   cancelScheduledMock,
@@ -54,6 +56,8 @@ const {
     templatesErrorMock: vi.fn(() => false),
     refetchMock: vi.fn(),
     probePlaceholderMock: vi.fn(() => false),
+    probeErrorMock: vi.fn(() => false),
+    probeRefetchMock: vi.fn(),
     useQueriesMock: vi.fn((_options: unknown): unknown[] => []),
     createMock: vi.fn(),
     cancelScheduledMock: vi.fn(),
@@ -77,6 +81,8 @@ vi.mock("../../../application/hooks", () => ({
     isPlaceholderData: probePlaceholderMock(),
     isFetching: false,
     isSuccess: false,
+    isError: probeErrorMock(),
+    refetch: probeRefetchMock,
   }),
   useBatchCreateTemplateAssignments: () => ({
     mutateAsync: createMock,
@@ -203,6 +209,8 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
     templatesErrorMock.mockReturnValue(false);
     probeMock.mockReset();
     probePlaceholderMock.mockReturnValue(false);
+    probeErrorMock.mockReturnValue(false);
+    probeRefetchMock.mockClear();
     refetchMock.mockClear();
   });
 
@@ -578,6 +586,278 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
       expect(createMock).toHaveBeenCalledWith(
         expect.objectContaining({ employeeIds: ["e1"], effectiveFrom: "2026-12-21" }),
       );
+    });
+
+    describe("el botón apagado siempre dice por qué (ST-3, ST-21)", () => {
+      type Existing = { id: string; from: string };
+
+      /** Como el API: choca con la tarifa que empieza el día pedido o después, y no trae timeline. */
+      const previewFor = (existing: Record<string, Existing | null>) => (effectiveFrom: string) => {
+        const ids = Object.keys(existing);
+        const blocks = (id: string) => (existing[id] && existing[id].from >= effectiveFrom ? existing[id] : null);
+        return {
+          employees: ids.map((id) => ({
+            ...employee,
+            employeeId: id,
+            employeeFullName: id,
+            ...(blocks(id) ? { outcome: "skip", timeline: [] } : {}),
+          })),
+          conflicts: ids.flatMap((id) => {
+            const block = blocks(id);
+            return block
+              ? [
+                  {
+                    employeeId: id,
+                    code: "OVERLAPPING_ACTIVE_ASSIGNMENT",
+                    reason: "previous_starts_on_or_after",
+                    existingAssignmentId: block.id,
+                    existingTemplateId: "t-mecapa",
+                    existingTemplateName: "Foráneo-mecapa",
+                    existingTemplateVersion: 1,
+                    existingEffectiveFrom: block.from,
+                    existingEffectiveTo: null,
+                  },
+                ]
+              : [];
+          }),
+        };
+      };
+
+      const mockScenario = (existing: Record<string, Existing | null>) => {
+        const preview = previewFor(existing);
+        probeMock.mockImplementation((payload) => (payload ? preview("2026-12-26") : undefined));
+        previewApi.mockImplementation((payload) =>
+          Promise.resolve(preview(payload.effectiveFrom) as unknown as Preview),
+        );
+      };
+
+      const inUse = { id: "a2", from: "2026-12-21" };
+      const programmed = (id: string) => ({ id, from: "2027-01-04" });
+      const saveButton = () => screen.getByTestId("change-tariff-save");
+      const chooseOne = async (user: ReturnType<typeof userEvent.setup>) =>
+        user.click(screen.getByRole("option", { name: /Torres/ }));
+
+      it("sin tarifa elegida pide elegirla", () => {
+        renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+
+        expect(saveButton()).toBeDisabled();
+        expect(saveButton()).toHaveAccessibleDescription("Elige una tarifa.");
+      });
+
+      it("en uso desde la fecha elegida: lo explica y «Empezar el …» deja guardar", async () => {
+        const user = userEvent.setup();
+        mockScenario({ e1: inUse });
+        renderSheet([{ employeeId: "e1", fullName: "Adriana", currentTemplate: mecapa }]);
+        await chooseOne(user);
+
+        expect(
+          await screen.findByText(
+            "Foráneo-mecapa v1 ya empieza el 21 dic. La nueva debe empezar después de ese día.",
+          ),
+        ).toBeInTheDocument();
+        expect(
+          screen.getByText(
+            "El periodo actual se paga con Foráneo-mecapa v1. Si esa tarifa todavía no se ha usado en ningún pago, también puedes editarla en Tarifas; el cambio aplica a todos los que la tienen.",
+          ),
+        ).toBeInTheDocument();
+        expect(saveButton()).toBeDisabled();
+        expect(saveButton()).toHaveAccessibleDescription(/ya empieza el 21 dic/);
+        expect(screen.queryByTestId("change-tariff-replace-scheduled")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("change-tariff-what-happens")).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "Empezar el 28 dic" }));
+
+        await waitFor(() => expect(saveButton()).toBeEnabled());
+        expect(screen.getByTestId("change-tariff-from")).toHaveValue("2026-12-28");
+        expect(screen.getByTestId("change-tariff-from")).toHaveFocus();
+        await user.click(saveButton());
+        expect(createMock).toHaveBeenCalledWith(
+          expect.objectContaining({ employeeIds: ["e1"], effectiveFrom: "2026-12-28" }),
+        );
+        expect(cancelScheduledMock).not.toHaveBeenCalled();
+      });
+
+      it("un solo operador con programado: la casilla enciende el botón y lo reemplaza", async () => {
+        const user = userEvent.setup();
+        mockScenario({ e1: programmed("prog-1") });
+        renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+        await chooseOne(user);
+
+        expect(
+          await screen.findByText("Ya tiene Foráneo-mecapa v1 programada desde el 4 ene."),
+        ).toBeInTheDocument();
+        expect(saveButton()).toBeDisabled();
+
+        await user.click(screen.getByRole("checkbox", { name: "Reemplazar el programado" }));
+
+        expect(saveButton()).toBeEnabled();
+        await user.click(saveButton());
+        await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+        expect(cancelScheduledMock.mock.calls).toEqual([[{ id: "prog-1", reason: null }]]);
+      });
+
+      it("una marcada que ya no estorba con otra fecha no se cancela", async () => {
+        const user = userEvent.setup();
+        mockScenario({ e1: programmed("prog-1") });
+        renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+        await chooseOne(user);
+        await user.click(await screen.findByTestId("change-tariff-replace-scheduled"));
+
+        await user.click(screen.getByTestId("change-tariff-from-other"));
+        await user.type(screen.getByTestId("change-tariff-from"), "2027-01-11");
+        await waitFor(() => expect(saveButton()).toHaveTextContent("desde el 11 ene"));
+        await waitFor(() => expect(saveButton()).toBeEnabled());
+        await user.click(saveButton());
+
+        await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+        expect(cancelScheduledMock).not.toHaveBeenCalled();
+      });
+
+      it("lote con todos programados: dice por qué y al marcar dice cuántos cambia", async () => {
+        const user = userEvent.setup();
+        mockScenario({ e1: programmed("prog-1"), e2: programmed("prog-2") });
+        // Prefijada como en «Pasarlos a la v2».
+        renderSheet(
+          [
+            { employeeId: "e1", fullName: "Adriana" },
+            { employeeId: "e2", fullName: "Beto" },
+          ],
+          { initialTemplateId: "t-torres" },
+        );
+
+        await waitFor(() =>
+          expect(saveButton()).toHaveAccessibleDescription(
+            "Nadie cambia con esta fecha. Elige otra fecha o reemplaza los cambios programados.",
+          ),
+        );
+        expect(saveButton()).toBeDisabled();
+
+        await user.click(
+          screen.getByRole("checkbox", { name: "Reemplazar el programado de Adriana" }),
+        );
+        expect(saveButton()).toBeEnabled();
+        expect(saveButton()).toHaveTextContent("Cambiar tarifa");
+        await user.click(screen.getByRole("checkbox", { name: "Reemplazar el programado de Beto" }));
+        expect(saveButton()).toHaveTextContent("Cambiar 2 operadores");
+      });
+
+      it("lote con todos en uso: no ofrece reemplazar programados", async () => {
+        mockScenario({ e1: inUse, e2: inUse });
+        renderSheet(
+          [
+            { employeeId: "e1", fullName: "Adriana" },
+            { employeeId: "e2", fullName: "Beto" },
+          ],
+          { initialTemplateId: "t-torres" },
+        );
+
+        await waitFor(() =>
+          expect(screen.getByTestId("change-tariff-save-reason")).toHaveTextContent(
+            /^Nadie cambia con esta fecha\. Elige otra fecha\.$/,
+          ),
+        );
+        expect(screen.queryByTestId("change-tariff-replace-scheduled")).not.toBeInTheDocument();
+      });
+
+      it("lote mixto: cada operador en su grupo", async () => {
+        mockScenario({ e1: null, e2: inUse, e3: programmed("prog-3") });
+        renderSheet(
+          [
+            { employeeId: "e1", fullName: "Adriana" },
+            { employeeId: "e2", fullName: "Beto" },
+            { employeeId: "e3", fullName: "Carla" },
+          ],
+          { initialTemplateId: "t-torres" },
+        );
+        const row = async (name: string) =>
+          (await screen.findByText(name)).closest<HTMLElement>("[data-testid=change-tariff-row]")!;
+
+        const group = async (name: string) => (await row(name)).closest("section")!;
+        await waitFor(async () => expect(await group("Adriana")).toHaveTextContent(/^Se cambian 1/));
+        expect(await group("Beto")).toHaveTextContent(/^No se cambian 1/);
+        expect(await group("Carla")).toHaveTextContent(/^Con conflicto 1/);
+        expect(await row("Beto")).toHaveTextContent(
+          "Ya usa Foráneo-mecapa v1 desde el 21 dic. Elige una fecha posterior.",
+        );
+        expect(within(await row("Beto")).queryByRole("checkbox")).not.toBeInTheDocument();
+        expect(within(await row("Carla")).getByRole("checkbox")).toBeInTheDocument();
+        expect(saveButton()).toBeEnabled();
+      });
+
+      it("fecha antes de la permitida: dice desde cuál", async () => {
+        const user = userEvent.setup();
+        mockScenario({ e1: null });
+        renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+        await chooseOne(user);
+        await user.click(screen.getByTestId("change-tariff-from-other"));
+        await user.type(screen.getByTestId("change-tariff-from"), "2026-12-14");
+
+        expect(saveButton()).toBeDisabled();
+        expect(saveButton()).toHaveAccessibleDescription("Elige una fecha desde el 21 dic.");
+      });
+
+      it.each([
+        ["weekly", "semanal"],
+        ["biweekly", "quincenal"],
+        ["monthly", "mensual"],
+      ])("tarifa de otro ritmo (%s): lo dice en español", async (rhythm, label) => {
+        const user = userEvent.setup();
+        const mismatch = {
+          employees: [{ ...employee, outcome: "skip", timeline: [] }],
+          conflicts: [
+            {
+              employeeId: "e1",
+              code: "COMPENSATION_PERIOD_MISMATCH",
+              reason: "period_mismatch",
+              employeeSalaryType: rhythm,
+            },
+          ],
+        };
+        probeMock.mockImplementation((payload) => (payload ? mismatch : undefined));
+        previewApi.mockResolvedValue(mismatch as unknown as Preview);
+        renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+        await chooseOne(user);
+
+        expect(
+          await screen.findByText(
+            `Esta tarifa tiene conceptos de otro ritmo de pago. El operador cobra ${label}.`,
+          ),
+        ).toBeInTheDocument();
+        expect(saveButton()).toBeDisabled();
+      });
+
+      it("mientras se calcula muestra carga; si falla, permite reintentar", async () => {
+        const user = userEvent.setup();
+        const view = renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+        await chooseOne(user);
+        expect(saveButton()).toBeDisabled();
+        expect(saveButton().querySelector(".animate-spin")).not.toBeNull();
+        view.unmount();
+
+        probeErrorMock.mockReturnValue(true);
+        renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+        await chooseOne(user);
+        expect(saveButton()).toBeDisabled();
+        expect(saveButton()).toHaveAccessibleDescription("No se pudo revisar el cambio.");
+        await user.click(screen.getByRole("button", { name: "Reintentar" }));
+        expect(probeRefetchMock).toHaveBeenCalledTimes(1);
+      });
+
+      it("cancelar en otra ventana y volver enciende el botón sin recargar (ST-15)", async () => {
+        const user = userEvent.setup();
+        mockScenario({ e1: programmed("prog-1") });
+        renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+        await chooseOne(user);
+        await screen.findByTestId("change-tariff-replace-scheduled");
+        expect(saveButton()).toBeDisabled();
+
+        mockScenario({ e1: null });
+        act(() => focusManager.setFocused(false));
+        act(() => focusManager.setFocused(true));
+
+        await waitFor(() => expect(saveButton()).toBeEnabled());
+        focusManager.setFocused(undefined);
+      });
     });
   });
 

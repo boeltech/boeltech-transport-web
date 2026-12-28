@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { BatchTemplateAssignmentPayload } from "../../domain/entities";
 import { compensationQueryKeys } from "../../domain";
 import {
@@ -206,6 +206,21 @@ describe("useBatchAssignmentPreview (api#63 G)", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(mockApi.previewBatchAssignments).not.toHaveBeenCalled();
+  });
+
+  it("al volver a abrir y al volver a la ventana la pide de nuevo (ST-15)", async () => {
+    const { wrapper } = createWrapper({ staleTime: 5 * 60 * 1000 });
+    const first = renderHook(() => useBatchAssignmentPreview(base), { wrapper });
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    first.unmount();
+
+    renderHook(() => useBatchAssignmentPreview(base), { wrapper });
+    await waitFor(() => expect(mockApi.previewBatchAssignments).toHaveBeenCalledTimes(2));
+
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(mockApi.previewBatchAssignments).toHaveBeenCalledTimes(3));
+    focusManager.setFocused(undefined);
   });
 
   it("no la pide con el sheet cerrado (enabled = false)", async () => {

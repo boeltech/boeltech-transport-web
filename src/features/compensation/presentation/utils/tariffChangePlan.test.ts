@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   currentTariffSegment,
   lastEndedTariffSegment,
+  laterTariffConflictKind,
+  latestMinEffectiveFrom,
+  nextStartAfterTariff,
   hasPriorTariffSegment,
   isFirstTariffAssignment,
   isMidPeriod,
@@ -27,6 +30,38 @@ const minEffective = new Map<string, string | null>([
   ["c", "2026-12-01"],
   ["d", null],
 ]);
+
+describe("choque con una tarifa que empieza después (ST-3, ST-21)", () => {
+  const reason = "previous_starts_on_or_after" as const;
+
+  it.each([
+    ["ayer", "2026-12-27", "in_use"],
+    ["hoy", "2026-12-28", "in_use"],
+    ["mañana", "2026-12-29", "scheduled"],
+    ["sin fecha", null, "in_use"],
+  ])("empieza %s", (_case, existingEffectiveFrom, kind) => {
+    expect(laterTariffConflictKind({ reason, existingEffectiveFrom }, "2026-12-28")).toBe(kind);
+  });
+
+  it("otro choque no es de este tipo", () => {
+    expect(laterTariffConflictKind({ reason: "period_settled" }, "2026-12-28")).toBeNull();
+    expect(laterTariffConflictKind(undefined, "2026-12-28")).toBeNull();
+  });
+
+  it("la salida es el siguiente periodo de su ritmo, sin caer en lo ya pagado", () => {
+    expect(nextStartAfterTariff("2026-12-28", "weekly", null)).toBe("2027-01-04");
+    expect(nextStartAfterTariff("2026-12-16", "biweekly", "2026-12-16")).toBe("2027-01-01");
+    expect(nextStartAfterTariff("2026-12-01", "monthly", null)).toBe("2027-01-01");
+    expect(nextStartAfterTariff("2026-12-07", "weekly", "2026-12-21")).toBe("2026-12-21");
+    expect(nextStartAfterTariff("2026-12-07", "weekly", "2026-12-23")).toBe("2026-12-28");
+    expect(nextStartAfterTariff("2026-12-07", null, null)).toBeNull();
+  });
+
+  it("la fecha que sirve a todos es el mínimo más tardío", () => {
+    expect(latestMinEffectiveFrom(minEffective)).toBe("2026-12-08");
+    expect(latestMinEffectiveFrom(new Map())).toBeNull();
+  });
+});
 
 describe("planTariffChange (F8, D12)", () => {
   it("cada operador conserva su «Desde» sugerido: un lote por fecha", () => {
