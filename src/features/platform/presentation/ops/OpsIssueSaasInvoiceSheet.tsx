@@ -219,7 +219,7 @@ export function OpsIssueSaasInvoiceSheet({
     });
   }, [open, resolvedDefault, form]);
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const onSubmit = form.handleSubmit((values) => {
     if (!tenantId || issueBlocked) return;
     const reason = canAdjust ? (values.adjustmentReason?.trim() ?? "") : "";
     if (adjustment?.ok === false) {
@@ -230,7 +230,7 @@ export function OpsIssueSaasInvoiceSheet({
       form.setError("adjustmentReason", { message: copy.adjustment.errors.noEffect });
       return;
     }
-    await issueMutation.mutateAsync({
+    issueMutation.mutate({
       tenantId,
       payload: {
         periodKey: values.periodKey,

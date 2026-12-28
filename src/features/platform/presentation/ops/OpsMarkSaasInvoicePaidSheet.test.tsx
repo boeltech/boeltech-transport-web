@@ -5,10 +5,10 @@ import { renderWithTheme } from "@/test/renderWithTheme";
 import type { PlatformSaasInvoice } from "../../domain/entities";
 import { OpsMarkSaasInvoicePaidSheet } from "./OpsMarkSaasInvoicePaidSheet";
 
-const mutateAsync = vi.fn();
+const mutate = vi.fn();
 
 vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
-  useMarkSaasInvoicePaid: () => ({ mutateAsync, isPending: false }),
+  useMarkSaasInvoicePaid: () => ({ mutate, isPending: false }),
 }));
 
 const invoice = {
@@ -42,6 +42,6 @@ describe("OpsMarkSaasInvoicePaidSheet", () => {
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAttribute("aria-describedby", "ops-paidAt-error");
     expect(input.parentElement).toContainElement(fieldError);
-    expect(mutateAsync).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
   });
 });

@@ -160,7 +160,7 @@ function buildSteps(s: PlatformArCloseSummary, onView: (v: PlatformArView) => vo
       tone: !s.issuance.ran || ex.length > 0 ? "warn" : "ok",
       line: !s.issuance.ran && s.issuance.issued === 0
         ? c.issuance.notRan
-        : c.issuance.line(s.issuance.issued, s.issuance.issuedAt, s.issuance.ran),
+        : c.issuance.line(s.issuance.issued, s.issuance.firstIssuedAt, s.issuance.lastIssuedAt),
       meta: first
         ? c.issuance.exceptionMeta(first.account.name, closeExceptionReason(first, reasons), ex.length - 1)
         : c.issuance.noExceptions,
@@ -955,7 +955,7 @@ export function PlatformCobranzaPage() {
             onCharge={() => setChargeRow(row)}
             onIssue={() => {
               setIssuingId(row.id);
-              void issueDraft.mutateAsync({ tenantId: row.tenantId, invoiceId: row.id });
+              issueDraft.mutate({ tenantId: row.tenantId, invoiceId: row.id });
             }}
             onNotice={() => void handleSendNotice(row)}
           />

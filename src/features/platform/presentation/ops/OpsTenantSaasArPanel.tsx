@@ -302,7 +302,7 @@ export function OpsTenantSaasArPanel({
 
   const handleIssueDraft = (invoice: PlatformSaasInvoice) => {
     setIssuingDraftId(invoice.id);
-    void issueDraftMutation.mutateAsync({
+    issueDraftMutation.mutate({
       tenantId: invoice.tenantId,
       invoiceId: invoice.id,
     });

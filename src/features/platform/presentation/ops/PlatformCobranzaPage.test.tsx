@@ -52,7 +52,7 @@ vi.mock("../../application/hooks/usePlatformSaasCfdi", async (importOriginal) =>
 }));
 
 vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
-  useIssueSaasInvoiceDraft: () => ({ mutateAsync: mocks.issueDraft, isPending: false }),
+  useIssueSaasInvoiceDraft: () => ({ mutate: mocks.issueDraft, isPending: false }),
 }));
 
 vi.mock("@features/billing", () => ({
@@ -240,7 +240,8 @@ const CLOSE: PlatformArCloseSummary = {
   issuance: {
     ran: true,
     issued: 28,
-    issuedAt: "2026-11-01T12:00:00.000Z",
+    firstIssuedAt: "2026-11-01T12:00:00.000Z",
+    lastIssuedAt: "2026-11-01T12:00:00.000Z",
     exceptions: [
       {
         account: { id: "acc-sg", name: "Transportes Sierra Gorda" },
@@ -297,7 +298,7 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     expect(within(close).getByRole("heading", { name: "Cierre de octubre 2026" })).toBeInTheDocument();
     const issuance = screen.getByTestId("ops-close-step-issuance");
     expect(issuance).toHaveTextContent("1 excepción");
-    expect(issuance).toHaveTextContent("28 cobros emitidos solos el 01 nov");
+    expect(issuance).toHaveTextContent("28 cobros emitidos el 01 nov 2026.");
     // F-14 (F3): el caso exacto de la excepción.
     expect(issuance).toHaveTextContent("Transportes Sierra Gorda no se emitió: la suscripción está en prueba.");
     const auto = screen.getByTestId("ops-close-step-auto_charge");
@@ -574,6 +575,35 @@ describe("resolveCollectionsView", () => {
 describe("opsCollectionsCopy", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("HS-20: fecha del cierre con la primera y la última emisión, en días de CDMX", () => {
+    const { line } = opsCollectionsCopy.close.issuance;
+    expect(line(3, "2026-12-01T12:00:00.000Z", "2026-12-01T12:00:00.000Z")).toBe("3 cobros emitidos el 01 dic 2026.");
+    expect(line(1, "2026-12-01T12:00:00.000Z", "2026-12-01T12:00:00.000Z")).toBe("1 cobro emitido el 01 dic 2026.");
+    expect(line(3, "2026-11-01T12:00:00.000Z", "2026-12-15T18:00:00.000Z")).toBe(
+      "3 cobros emitidos entre el 01 nov 2026 y el 15 dic 2026.",
+    );
+    // Mismo día en CDMX (1 dic, 08:00 y 20:00), distinto en UTC.
+    expect(line(2, "2026-12-01T14:00:00.000Z", "2026-12-02T02:00:00.000Z")).toBe("2 cobros emitidos el 01 dic 2026.");
+    expect(line(0, null, null)).toBe("No se emitió ningún cobro.");
+    expect(line(3, null, null)).toBe("3 cobros emitidos.");
+  });
+
+  it("HS-38: «Cómo se cobra» sin tarjeta, con tarjeta no habilitada y con tarjeta habilitada", () => {
+    const cell = (over: Partial<PlatformCollectionRow["collection"]>) =>
+      collectionCell(
+        row({ collection: { mode: "manual", hasPaymentMethod: false, manualMethod: null, lastAttempt: null, ...over } }),
+      );
+    const off = { method: "Manual · transferencia", note: "tarjeta guardada, cobro automático apagado", tone: "muted" };
+    expect(cell({ cardRailEnabled: false })).toEqual({ method: "Manual", note: "sin tarjeta guardada", tone: "muted" });
+    expect(cell({ hasPaymentMethod: true, cardRailEnabled: false })).toEqual(off);
+    expect(cell({ hasPaymentMethod: true, cardRailEnabled: false, state: "none" })).toEqual(off);
+    expect(cell({ mode: "auto_stripe", hasPaymentMethod: true, cardRailEnabled: true })).toEqual({
+      method: "Automático · Stripe",
+      note: "tarjeta guardada",
+      tone: "muted",
+    });
   });
 
   it("concepto y «Cómo se cobra»", () => {

@@ -42,7 +42,7 @@ vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
     isLoading: false,
   }),
   usePlatformTenantPaymentMethods: () => ({ data: [], isLoading: false, isError: false }),
-  useIssueSaasInvoiceDraft: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useIssueSaasInvoiceDraft: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock("../utils/autoChargeChip", () => ({

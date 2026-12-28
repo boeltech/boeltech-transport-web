@@ -92,9 +92,9 @@ export function OpsMarkSaasInvoicePaidSheet({
     });
   }, [open, form]);
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const onSubmit = form.handleSubmit((values) => {
     if (!invoice) return;
-    await markMutation.mutateAsync({
+    markMutation.mutate({
       tenantId: invoice.tenantId,
       invoiceId: invoice.id,
       payload: {

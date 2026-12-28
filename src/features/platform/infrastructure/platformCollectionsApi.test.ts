@@ -3,6 +3,7 @@ import {
   mapPlatformArCloseSummary,
   mapPlatformArCounts,
   mapPlatformCollectionRow,
+  type ApiPlatformArCloseSummary,
   type ApiPlatformCollectionRow,
 } from "./platformCollectionsApi";
 
@@ -134,7 +135,7 @@ describe("platformCollectionsApi mappers (consola Cobranza F2)", () => {
   });
 
   it("maps close-summary and counts", () => {
-    const s = mapPlatformArCloseSummary({
+    const raw: ApiPlatformArCloseSummary = {
       period_key: "2026-10",
       issuance: {
         ran: true,
@@ -145,7 +146,20 @@ describe("platformCollectionsApi mappers (consola Cobranza F2)", () => {
       auto_charge: { charged: 24, charged_cents: 2705000, failed: 1, requires_action: 1, processing: 0 },
       manual: { open: 1, open_cents: 348000, accounts: [{ id: "f", name: "Fletes" }] },
       carry_over_overdue: { invoices: 2, cents: 824000, accounts: 1 },
-    });
+    };
+    const s = mapPlatformArCloseSummary(raw);
+    // HS-20: un API anterior no manda las fechas; `issued_at` (la corrida) no las sustituye.
+    expect(s.issuance).toMatchObject({ firstIssuedAt: null, lastIssuedAt: null });
+    expect(
+      mapPlatformArCloseSummary({
+        ...raw,
+        issuance: {
+          ...raw.issuance,
+          first_issued_at: "2026-11-01T12:00:00.000Z",
+          last_issued_at: "2026-12-15T18:00:00.000Z",
+        },
+      }).issuance,
+    ).toMatchObject({ firstIssuedAt: "2026-11-01T12:00:00.000Z", lastIssuedAt: "2026-12-15T18:00:00.000Z" });
     expect(s.issuance.exceptions[0]).toEqual({
       account: { id: "a", name: "SG" },
       tenantId: "t",
