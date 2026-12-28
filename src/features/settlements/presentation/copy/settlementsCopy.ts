@@ -105,6 +105,11 @@ export const settlementsCopy = {
     salaryMissing: "Sin sueldo",
     advancesNone: "—",
     readyGroup: (count: number) => `Listos · ${count}`,
+    /** ST-22: la búsqueda no llega al API; solo filtra la página cargada. */
+    searchOnlyThisPage: (n: number) =>
+      n === 1
+        ? "La búsqueda revisa solo el operador de esta página."
+        : `La búsqueda revisa solo los ${n} operadores de esta página.`,
     loadErrorTitle: "No se pudieron cargar los operadores",
     loadError: "Intenta de nuevo. Si persiste, vuelve más tarde.",
     retry: "Reintentar",
@@ -677,6 +682,9 @@ export const settlementsCopy = {
       branchLabel: "Sucursal",
       branchAll: "Todas las sucursales",
       branchPlaceholder: "Sucursal",
+      /** ST-12: el corte no se filtra por sucursal; `null` si aún no se conoce su nombre. */
+      cutIncludesAllBranches: (branch: string | null) =>
+        `El corte incluye todas las sucursales, no solo ${branch ?? "la elegida"}.`,
     },
     chip: {
       branch: (label: string) => `Sucursal: ${label}`,
@@ -1248,6 +1256,9 @@ export const settlementsCopy = {
       baseSalary: "Sueldo base",
       account: "Cuenta",
       accountMissing: "Sin CLABE",
+      paymentMethod: "Forma de pago",
+      speiReference: (last4: string) => `SPEI ·· ${last4}`,
+      cashReceipt: (last4: string) => `Efectivo · recibo ·· ${last4}`,
       whyTripFixed: (count: number, amount: string) =>
         count === 1
           ? `1 viaje fue ruta con tarifa fija (${amount}).`

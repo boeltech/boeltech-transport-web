@@ -42,6 +42,14 @@ describe("formatTemplateActivityPhrase (TB5-P3-2)", () => {
     ).toBe("Sofía Ruiz creó la v3 (borrador)");
   });
 
+  it("creada el 27 dic a las 22:00 de México dice «27 dic», no el día UTC (ST-14)", () => {
+    expect(
+      formatTemplateActivityPhrase(
+        event({ action: "created", createdAt: "2026-12-28T04:00:00.000Z" }),
+      ).dateLabel,
+    ).toBe("27 dic");
+  });
+
   it("sin actor cae a etiqueta", () => {
     expect(
       formatTemplateActivityPhrase(

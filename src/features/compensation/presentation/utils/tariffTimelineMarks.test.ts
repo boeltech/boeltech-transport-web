@@ -32,6 +32,16 @@ describe("buildTimelineMarkPlacements", () => {
     expect(marks[1]!.pct).toBeLessThan(80);
   });
 
+  it("un cambio del 1 ene marca «1 ene» y el cierre anterior «31 dic» (ST-14)", () => {
+    const marks = buildTimelineMarkPlacements({
+      rangeStart: "2026-12-04",
+      rangeEnd: "2027-01-28",
+      endLabel: "sin fin",
+      marks: [{ at: "2026-12-31" }, { at: "2027-01-01" }],
+    });
+    expect(marks.map((m) => m.label)).toEqual(["4 dic", "31 dic · 1 ene", "sin fin"]);
+  });
+
   it("ignora marks fuera del rango y deduplica el extremo", () => {
     const marks = buildTimelineMarkPlacements({
       rangeStart: "2026-09-01",

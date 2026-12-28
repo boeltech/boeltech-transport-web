@@ -160,7 +160,7 @@ describe("PayRunCutTable · F3 Armar corte", () => {
     const rows = screen.getAllByTestId("pay-run-ready-row");
     expect(rows).toHaveLength(1);
     const row = rows[0]!;
-    expect(within(row).getByText(/Atrasado 3 semanas/)).toBeInTheDocument();
+    expect(within(row).getByText(/3 semanas atrasadas/)).toBeInTheDocument();
     expect(within(row).getByText("$8,400.00")).toBeInTheDocument();
     expect(screen.queryByText("$2,800.00")).not.toBeInTheDocument();
 

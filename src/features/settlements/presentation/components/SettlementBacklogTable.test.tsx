@@ -219,7 +219,7 @@ describe("SettlementBacklogTable density and warnings", () => {
 
     expect(screen.getAllByText("Xaime Weir Rojo")).toHaveLength(1);
     expect(screen.getByText("2 semanas · desde 10 ago")).toBeInTheDocument();
-    expect(screen.getByText("Atrasado 1 semana")).toBeInTheDocument();
+    expect(screen.getByText("1 semana atrasada")).toBeInTheDocument();
     expect(screen.getByText("$4,500.00")).toBeInTheDocument();
   });
 

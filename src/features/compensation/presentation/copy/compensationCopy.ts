@@ -63,6 +63,12 @@ export const compensationCopy = {
       enUsoHint:
         "«En uso» = tiene operadores hoy, sea activa o reemplazada. La fila abre la ficha.",
     },
+    /** ST-19: hay tarifas, pero ninguna con el filtro o la búsqueda. */
+    filteredEmpty: {
+      title: "No hay tarifas con estos filtros",
+      description: "Cambia la búsqueda o el estado, o míralas todas.",
+      viewAll: "Ver todas",
+    },
     currentEmpty: {
       title: "No hay tarifas en uso",
       description:
@@ -393,7 +399,11 @@ export const compensationCopy = {
         count === 0 ? "opcional" : count === 1 ? "1 concepto" : `${count} conceptos`,
       resultLabel: "Recibe el operador",
       resultEmpty: "—",
-      resultSummary: "en la semana de ejemplo",
+      resultSummary: {
+        weekly: "en la semana de ejemplo",
+        biweekly: "en la quincena de ejemplo",
+        monthly: "en el mes de ejemplo",
+      },
       resultSummaryEmpty: "completa la fórmula",
     },
     tripsDescription:
@@ -440,7 +450,11 @@ export const compensationCopy = {
     },
     paysHowTitle: "Así le pagas",
     paysHowSubtitle: "Lo que esta tarifa dice, en palabras.",
-    weekExampleTitle: "Semana de ejemplo",
+    weekExampleTitle: {
+      weekly: "Semana de ejemplo",
+      biweekly: "Quincena de ejemplo",
+      monthly: "Mes de ejemplo",
+    },
     weekExampleSubtitle: "Viajes de muestra · se recalcula al editar",
     weekExampleSubtitleLocked: "Viajes de muestra",
     /** Toggle de la semana de ejemplo: lista corta ↔ lista completa (no edita viajes reales). */

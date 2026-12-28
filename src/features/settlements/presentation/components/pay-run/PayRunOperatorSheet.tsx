@@ -294,7 +294,7 @@ function OperatorPanelBody({
 
       <Separator />
 
-      <section className="space-y-2" aria-label={copy.periodsPaid}>
+      <section className="space-y-2" aria-label={copy.periodsPaid[salaryPeriod]}>
         <p className="text-sm font-semibold">{copy.whyAmount}</p>
         <ul className="divide-y divide-border text-sm">
           {weeks.map((line) => (

@@ -164,6 +164,12 @@ export const approvalsCopy = {
         `Deuda abierta: ${amount}${typeof count === "number" && count > 0 ? ` (${count} anticipo${count > 1 ? "s" : ""})` : ""}`,
       noOpenDebt: "Sin anticipos abiertos",
       /** Anticipo sin etiqueta de viaje (cuenta del operador; no es gasto de Costos). */
+      advancePaymentMethods: {
+        bank_transfer: "Transferencia",
+        cash: "Efectivo",
+        check: "Cheque",
+        electronic_wallet: "Monedero / Tarjeta",
+      },
       advanceNoTrip: "Sin viaje (cuenta del operador)",
     },
     actions: {

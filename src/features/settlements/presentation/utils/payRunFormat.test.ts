@@ -7,6 +7,7 @@ import {
   formatPeriodShort,
   isPayRunPeriod,
 } from "./payRunFormat";
+import { payRunCopy } from "../copy/payRunCopy";
 import {
   payRunSteps,
   resolvePayRunActions,
@@ -33,10 +34,26 @@ describe("payRunFormat (F6)", () => {
   });
 
   it("atraso por ritmo y ritmo válido", () => {
-    expect(formatArrears("weekly", 2)).toBe("Atrasado 2 semanas");
-    expect(formatArrears("biweekly", 1)).toBe("Atrasado 1 quincena");
+    expect(formatArrears("weekly", 1)).toBe("1 semana atrasada");
+    expect(formatArrears("weekly", 2)).toBe("2 semanas atrasadas");
+    expect(formatArrears("biweekly", 1)).toBe("1 quincena atrasada");
+    expect(formatArrears("biweekly", 3)).toBe("3 quincenas atrasadas");
+    expect(formatArrears("monthly", 1)).toBe("1 mes atrasado");
+    expect(formatArrears("monthly", 2)).toBe("2 meses atrasados");
     expect(isPayRunPeriod("weekly")).toBe(true);
     expect(isPayRunPeriod("none")).toBe(false);
+  });
+});
+
+describe("texto del corte por ritmo (ST-13)", () => {
+  it.each([
+    ["weekly", "semanales, con sus semanas atrasadas", "Semanas"],
+    ["biweekly", "quincenales, con sus quincenas atrasadas", "Quincenas"],
+    ["monthly", "mensuales, con sus meses atrasados", "Meses"],
+  ] as const)("%s", (rhythm, subtitle, column) => {
+    expect(payRunCopy.header.subtitle("viernes 11 dic", rhythm)).toContain(subtitle);
+    expect(payRunCopy.columns.periodsByRhythm[rhythm]).toBe(column);
+    expect(payRunCopy.panel.periodsPaid[rhythm]).toBe(`${column} que se le pagan`);
   });
 });
 

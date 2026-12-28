@@ -107,9 +107,10 @@ export function formatPeriodCount(salaryPeriod: PayRunPeriod, count: number): st
   return `${count} ${count === 1 ? noun.one : noun.many}`;
 }
 
-/** `Atrasado 2 semanas` */
+/** `2 semanas atrasadas` · `1 quincena atrasada` · `2 meses atrasados` */
 export function formatArrears(salaryPeriod: PayRunPeriod, arrears: number): string {
-  return `Atrasado ${formatPeriodCount(salaryPeriod, arrears)}`;
+  const late = salaryPeriod === "monthly" ? "atrasado" : "atrasada";
+  return `${formatPeriodCount(salaryPeriod, arrears)} ${late}${arrears === 1 ? "" : "s"}`;
 }
 
 export function isPayRunPeriod(value: string | undefined): value is PayRunPeriod {

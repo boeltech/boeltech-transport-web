@@ -551,6 +551,23 @@ describe("OperatorPaymentsOperatorsPage workbench", () => {
     expect(screen.getByTestId("operators-row-emp-j")).toBeInTheDocument();
   });
 
+  it("ST-22: la búsqueda avisa que solo revisa esta página, si hay más de una", async () => {
+    const view = renderPage("?bucket=all&search=juan");
+    expect(
+      await screen.findByText("La búsqueda revisa solo los 3 operadores de esta página."),
+    ).toBeInTheDocument();
+    view.unmount();
+
+    const noSearch = renderPage("?bucket=all");
+    await screen.findByTestId("operators-row-emp-j");
+    expect(screen.queryByTestId("operators-search-scope")).not.toBeInTheDocument();
+    noSearch.unmount();
+
+    renderPage("?bucket=needs_attention&search=salas");
+    await screen.findByTestId("operators-row-emp-m");
+    expect(screen.queryByTestId("operators-search-scope")).not.toBeInTheDocument();
+  });
+
   it("filtro sin coincidencias con una sola página no habla de otras", async () => {
     renderPage("?bucket=needs_attention&search=zzz");
     expect(await screen.findByText(copy.emptyFiltered.title)).toBeInTheDocument();

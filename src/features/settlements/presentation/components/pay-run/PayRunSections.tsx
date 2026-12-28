@@ -231,7 +231,7 @@ export function PayRunReadyGroup({
   action: ReactNode;
   onOpen: (operator: PayRunOperator) => void;
 }) {
-  const periodsLabel = salaryPeriod === "weekly" ? copy.columns.periods : "Periodos";
+  const periodsLabel = copy.columns.periodsByRhythm[salaryPeriod];
   const [expandedEmployees, setExpandedEmployees] = useState<Set<string>>(
     () => new Set(),
   );

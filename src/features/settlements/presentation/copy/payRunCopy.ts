@@ -55,7 +55,7 @@ export const payRunCopy = {
     operator: "Operador",
     outcome: "Qué pasa",
     action: "Acción",
-    periods: "Semanas",
+    periodsByRhythm: { weekly: "Semanas", biweekly: "Quincenas", monthly: "Meses" },
     method: "Cómo se paga",
     amount: "A pagar",
   },
@@ -209,8 +209,14 @@ export const payRunCopy = {
     /** A1-4: «Configurar días de pago» va en «Más» para que el encabezado quepa en un renglón. */
     more: "Más",
     moreSr: "Más acciones de la corrida",
-    subtitle: (payDay: string, rhythm: string) =>
-      `Se pagaba el ${payDay}. Tlamx calculó a todos los ${rhythm}, con sus semanas atrasadas; revisa solo lo que tiene aviso.`,
+    subtitle: (payDay: string, rhythm: "weekly" | "biweekly" | "monthly") => {
+      const { operators, arrears } = {
+        weekly: { operators: "semanales", arrears: "semanas atrasadas" },
+        biweekly: { operators: "quincenales", arrears: "quincenas atrasadas" },
+        monthly: { operators: "mensuales", arrears: "meses atrasados" },
+      }[rhythm];
+      return `Se pagaba el ${payDay}. Tlamx calculó a todos los ${operators}, con sus ${arrears}; revisa solo lo que tiene aviso.`;
+    },
   },
   toolbar: {
     weekly: "Semanal",
@@ -433,7 +439,11 @@ export const payRunCopy = {
   },
   panel: {
     whyAmount: "Por qué este monto",
-    periodsPaid: "Semanas que se le pagan",
+    periodsPaid: {
+      weekly: "Semanas que se le pagan",
+      biweekly: "Quincenas que se le pagan",
+      monthly: "Meses que se le pagan",
+    },
     trips: (n: number) => (n === 1 ? "1 viaje" : `${n} viajes`),
     advanceLine: (amount: string) => `Anticipo −${amount}`,
     advanceDeducted: (amount: string, folio: string, period: string) =>

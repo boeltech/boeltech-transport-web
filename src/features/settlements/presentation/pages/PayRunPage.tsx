@@ -728,7 +728,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           subtitle: run
             ? copy.header.subtitle(
                 formatPayDayLong(run.payDate),
-                rhythmPlural(salaryPeriod),
+                salaryPeriod,
               )
             : undefined,
           actions: (
@@ -1203,12 +1203,6 @@ function periodLabel(period: "weekly" | "biweekly" | "monthly"): string {
   if (period === "weekly") return "Semana";
   if (period === "biweekly") return "Quincena";
   return "Mes";
-}
-
-function rhythmPlural(period: "weekly" | "biweekly" | "monthly"): string {
-  if (period === "weekly") return "semanales";
-  if (period === "biweekly") return "quincenales";
-  return "mensuales";
 }
 
 function primaryText(

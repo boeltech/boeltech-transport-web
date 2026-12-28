@@ -37,6 +37,8 @@ interface SettlementClosedPeriodBannerProps {
   onArmCut: () => void;
   canArmCut: boolean;
   armCutDisabledReason?: string;
+  /** ST-12: con filtro de sucursal activo, avisa que el corte no se filtra. */
+  branchNote?: string;
 }
 
 /**
@@ -48,6 +50,7 @@ export function SettlementClosedPeriodBanner({
   onArmCut,
   canArmCut,
   armCutDisabledReason,
+  branchNote,
 }: SettlementClosedPeriodBannerProps) {
   const periodLabel = formatPeriodShort(model.periodStart, model.periodEnd);
   const startDay = formatDayShort(model.periodStart).split(" ")[0];
@@ -93,6 +96,7 @@ export function SettlementClosedPeriodBanner({
           <p className="text-sm text-warning">{copy.needsStartDate}</p>
         ) : null}
         <p className="text-sm text-muted-foreground">{metaParts.join(" · ")}</p>
+        {branchNote ? <p className="text-sm text-foreground">{branchNote}</p> : null}
         {model.otherPendingPeriods.map((period) => (
           <p key={period} className="text-sm text-muted-foreground">
             {copy.otherCut[period]}

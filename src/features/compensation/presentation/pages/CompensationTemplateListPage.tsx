@@ -127,6 +127,19 @@ export function CompensationTemplateListPage() {
     [setSearchParams],
   );
 
+  const { setSearchInput } = filters;
+  /** «Ver todas»: estado y búsqueda en un solo cambio de URL. */
+  const viewAll = useCallback(() => {
+    setSearchInput("");
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("status", "all");
+      next.set("page", "1");
+      next.delete("search");
+      return next;
+    });
+  }, [setSearchInput, setSearchParams]);
+
   /** Un valor de `?status=` desconocido equivale a «En uso»: sin chip. */
   const activeFilterChips = useMemo(
     () =>
@@ -154,14 +167,16 @@ export function CompensationTemplateListPage() {
   const templates = useMemo(() => data?.data ?? [], [data?.data]);
   const showLoadError = isError && !isLoading;
 
-  /** PRD D23: «En uso» vacío, pero el tenant sí tiene tarifas (desactivadas o reemplazadas). */
-  const isCurrentEmpty =
-    statusFilter === "current" && !searchTerm && data !== undefined && templates.length === 0;
+  /** Lista vacía por el estado o la búsqueda: «Aún no hay tarifas» solo si no existe ninguna (ST-19). */
+  const mayHideTemplates = statusFilter !== "all" || Boolean(searchTerm);
+  const isFilteredEmpty = mayHideTemplates && data !== undefined && templates.length === 0;
   const { data: anyTemplatesData, isLoading: isAnyTemplatesLoading } = useCompensationTemplates(
     { page: 1, pageSize: 1 },
-    { enabled: isCurrentEmpty },
+    { enabled: isFilteredEmpty },
   );
-  const showCurrentEmpty = isCurrentEmpty && (anyTemplatesData?.pagination.total ?? 0) > 0;
+  const showFilteredEmpty = isFilteredEmpty && (anyTemplatesData?.pagination.total ?? 0) > 0;
+  /** PRD D23: sin búsqueda, «En uso» explica dónde están las demás. */
+  const filteredEmptyCopy = hasFilters ? copy.filteredEmpty : copy.currentEmpty;
 
   const expansionContextKey = `${searchTerm}|${statusFilter}|${filters.page}`;
   const [expansion, setExpansion] = useState<FamilyExpansion>(() => ({
@@ -376,7 +391,7 @@ export function CompensationTemplateListPage() {
         isLoading={
           isLoading ||
           showLoadError ||
-          (isCurrentEmpty && isAnyTemplatesLoading)
+          (isFilteredEmpty && isAnyTemplatesLoading)
         }
         entityLabelPlural="tarifas"
         pagination={
@@ -457,14 +472,14 @@ export function CompensationTemplateListPage() {
           </>
         }
         emptyState={
-          showCurrentEmpty
+          showFilteredEmpty
             ? {
                 icon: <ListFilter className="h-8 w-8 text-muted-foreground" />,
-                title: copy.currentEmpty.title,
-                description: copy.currentEmpty.description,
+                title: filteredEmptyCopy.title,
+                description: filteredEmptyCopy.description,
                 cta: {
-                  label: copy.currentEmpty.viewAll,
-                  onClick: () => setStatusFilter("all"),
+                  label: filteredEmptyCopy.viewAll,
+                  onClick: viewAll,
                 },
                 secondaryCta: canCreate
                   ? { label: copy.create, onClick: openCreate }
