@@ -1585,6 +1585,7 @@ export function CreateInvoicePage() {
         {isEditMode && editableInvoice?.lastStampError ? (
           <InvoiceStampErrorPanel
             error={editableInvoice.lastStampError}
+            invoice={editableInvoice}
             onCorrectDraft={() => openReceiverSheet()}
             onCorrectReceptor={() =>
               openReceiverSheet({ focusField: "receiver_rfc" })

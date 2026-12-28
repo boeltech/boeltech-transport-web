@@ -79,7 +79,7 @@ export function InvoiceWhatNextAlert({
         ) : null
       }
     >
-      <p>{whatNext.body}</p>
+      <p className="break-words">{whatNext.body}</p>
       {!showCta && whatNext.ownerHint ? (
         <p className="mt-1 text-sm text-muted-foreground">{whatNext.ownerHint}</p>
       ) : null}

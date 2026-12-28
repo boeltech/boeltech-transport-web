@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Invoice } from "@features/invoicing/domain";
+import type { Invoice, StampingReadiness } from "@features/invoicing/domain";
 import {
   resolveInvoiceWhatNext,
   type InvoiceWhatNextSendRecipients,
@@ -221,6 +221,89 @@ describe("resolveInvoiceWhatNext", () => {
     expect(next.ctaLabel).toBe(invoicingCopy.detail.whatNext.stampCta);
     expect(next.title).not.toMatch(/Corregir y timbrar/i);
     expect(next.body).not.toMatch(/rechazo/i);
+  });
+
+  describe("HS-45: el texto y la acción dependen del origen del error", () => {
+    const withError = (
+      code: string | null,
+      message: string | null,
+      trips: { tripId: string }[] = [{ tripId: "trip-1" }],
+    ) =>
+      baseInvoice({
+        status: "draft",
+        trips: trips as unknown as Invoice["trips"],
+        lastStampError: { code, message, pacCode: null, hint: null, at: null },
+      });
+
+    it.each([
+      [
+        "Carta Porte con viaje",
+        withError("CP_ROUTE_VALIDATION_FAILED", "Faltan datos de Carta Porte."),
+        {
+          title: "Qué sigue · Corregir y timbrar",
+          body: "Faltan datos de Carta Porte. No se envió al SAT ni se gastó un timbre.",
+          action: "open_trip",
+          ctaLabel: "Corregir en el viaje",
+          tripId: "trip-1",
+        },
+      ],
+      [
+        "Carta Porte sin viaje",
+        withError("CP_ROUTE_VALIDATION_FAILED", "Faltan datos", []),
+        { action: "edit_draft" },
+      ],
+      [
+        "dato de la factura",
+        withError("PERSONA_MORAL_RETENTION_REQUIRED", "Falta la retención"),
+        { action: "edit_draft", ctaLabel: "Corregir y timbrar" },
+      ],
+      [
+        "servicio",
+        withError("PAC_CONFIG_ERROR", "La cuenta no está lista."),
+        {
+          title: "Qué sigue · Volver a timbrar",
+          body: "La cuenta no está lista. No fue un rechazo del SAT.",
+          action: "stamp",
+        },
+      ],
+      [
+        "sin clasificar",
+        withError("CODIGO_NUEVO", "Algo falló."),
+        {
+          title: "Qué sigue · Volver a timbrar",
+          body: "Algo falló.",
+          action: "stamp",
+        },
+      ],
+      [
+        "sin clasificar y sin mensaje",
+        withError("CODIGO_NUEVO", null),
+        { body: "No se pudo completar el timbrado." },
+      ],
+    ])("%s", (_name, invoice, expected) => {
+      expect(resolveInvoiceWhatNext({ ...staff, invoice })).toMatchObject({
+        kind: "stamp_error",
+        ...expected,
+      });
+    });
+
+    it("servicio: si la revisión previa no deja timbrar, gana el bloqueo", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        invoice: withError("PAC_CONFIG_ERROR", "La cuenta no está lista."),
+        stampingReadiness: { canStamp: false } as unknown as StampingReadiness,
+      });
+      expect(next.kind).toBe("stamp_blocked");
+    });
+
+    it("INVOICE_STAMP_UNCONFIRMED no dice que no se envió", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        invoice: withError("INVOICE_STAMP_UNCONFIRMED", "Sin confirmar"),
+      });
+      expect(next.kind).toBe("stamp");
+      expect(next.body).not.toMatch(/no se envió/i);
+    });
   });
 
   it("uses consult_pac while stamping (X8)", () => {

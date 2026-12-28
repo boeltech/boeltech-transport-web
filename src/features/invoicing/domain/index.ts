@@ -120,8 +120,12 @@ export {
   type StampUnconfirmedInfo,
 } from "./consultPacDecision";
 export {
+  hasVisibleStampError,
   isSatRejectionStampError,
   isStampTransportOrConnectionError,
+  isTripDataStampError,
+  resolveStampErrorOrigin,
+  type StampErrorOrigin,
 } from "./isStampTransportError";
 export {
   resolveGenericReceiverAdjustment,

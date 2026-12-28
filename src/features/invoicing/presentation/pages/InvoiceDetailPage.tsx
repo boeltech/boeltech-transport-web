@@ -31,7 +31,7 @@ import {
 import { StampingReadinessAlert } from "@features/finance/presentation/components/StampingReadinessAlert";
 import {
   getInvoiceDisplayAmounts,
-  isSatRejectionStampError,
+  hasVisibleStampError,
   parseInvoiceBillingScope,
   resolveConsultPacFeedback,
   type Invoice,
@@ -569,7 +569,7 @@ export function InvoiceDetailPage() {
             : null,
       });
 
-  /** D3 — al abrir la ficha, regreso a esta factura por las migas. */
+  /** D3 — al abrir la ficha o el viaje, regreso a esta factura por las migas. */
   const clientLinkState = {
     from: `/invoices/${invoice.id}`,
     fromLabel: `${invoice.serie}-${invoice.folio}`,
@@ -639,6 +639,11 @@ export function InvoiceDetailPage() {
       case "open_client":
         if (whatNext?.clientId) {
           navigate(`/clients/${whatNext.clientId}`, { state: clientLinkState });
+        }
+        break;
+      case "open_trip":
+        if (whatNext?.tripId) {
+          navigate(`/trips/${whatNext.tripId}`, { state: clientLinkState });
         }
         break;
       case "download_receipt":
@@ -764,10 +769,10 @@ export function InvoiceDetailPage() {
             ) : (
               <InvoiceStatusBadge status={invoice.status} showIcon size="sm" />
             )}
-            {/* Q-12: chip «No se timbró» solo con rechazo SAT (no transporte/conexión). */}
+            {/* Q-12: chip «No se timbró» con cualquier error visible (no transporte/conexión). */}
             {!isClientPortal &&
             invoice.status === "draft" &&
-            isSatRejectionStampError(invoice.lastStampError) ? (
+            hasVisibleStampError(invoice.lastStampError) ? (
               <Badge
                 variant="destructive"
                 tone="soft"
@@ -860,7 +865,7 @@ export function InvoiceDetailPage() {
             content: (
               <section className="space-y-4" aria-label={copy.section.billed}>
                 {invoice.status === "draft" &&
-                isSatRejectionStampError(invoice.lastStampError) ? (
+                hasVisibleStampError(invoice.lastStampError) ? (
                   <InvoiceStampErrorPanel
                     error={invoice.lastStampError}
                     invoice={invoice}

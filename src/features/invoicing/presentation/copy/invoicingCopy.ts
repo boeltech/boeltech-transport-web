@@ -7,6 +7,10 @@ import {
 const genericAudience = (kind: GenericRfcKind) =>
   kind === "foreign" ? "residentes en el extranjero" : "público en general";
 
+/** HS-45: mensaje del API sin punto final, para seguir la frase; nunca vacío. */
+const stampErrorSentence = (message: string) =>
+  message.trim().replace(/[.\s]+$/, "") || "No se pudo completar el timbrado";
+
 /**
  * Namespace: invoicing.copy.*
  */
@@ -729,6 +733,15 @@ export const invoicingCopy = {
         return "El SAT rechazó el timbrado. Corrige y vuelve a intentar.";
       },
       stampErrorCta: "Corregir y timbrar",
+      /** HS-45: el error no fue un rechazo del SAT. */
+      stampErrorTripCta: "Corregir en el viaje",
+      stampErrorRetryTitle: "Qué sigue · Volver a timbrar",
+      stampErrorAppBody: (message: string) =>
+        `${stampErrorSentence(message)}. No se envió al SAT ni se gastó un timbre.`,
+      stampErrorServiceBody: (message: string) =>
+        `${stampErrorSentence(message)}. No fue un rechazo del SAT.`,
+      stampErrorUnknownBody: (message: string) =>
+        `${stampErrorSentence(message)}.`,
       consultPacTitle: "Qué sigue · Consultar en el PAC",
       consultPacBody:
         "Sin respuesta del PAC. Consulta antes de volver a timbrar: si ya se timbró, se recupera su folio fiscal.",
@@ -911,12 +924,31 @@ export const invoicingCopy = {
       attemptNoResponse: "Sin respuesta",
       attemptStamped: "Timbrado",
       noStampCost: "Un rechazo no gasta timbre.",
+      /** HS-45: lo que no rechazó el SAT. */
+      notSat: {
+        panelTitle: "Por qué no se timbró",
+        bannerTitle: "La factura no se timbró",
+        subtitle: {
+          app: "tlamx encontró un dato por corregir y no envió la factura al SAT.",
+          service:
+            "No fue un rechazo del SAT. Vuelve a intentar; si se repite, contacta a soporte.",
+          unknown:
+            "No se pudo completar el timbrado. Vuelve a intentar; si se repite, contacta a soporte.",
+        },
+        actionCorrectTrip: "Corregir en el viaje",
+        supportTitle: "Detalle para soporte",
+        attemptNotSent: "No se envió",
+        attemptIncomplete: "No se completó",
+        noStampCost: "No se gastó ningún timbre.",
+      },
       emptyAttempts: "Sin intentos registrados todavía.",
     },
     timeline: {
       empty: "Todavía no hay eventos con fuente en esta factura.",
       draftCreated: "Borrador creado",
       stampAttemptRejected: "Intento de timbrado rechazado",
+      stampAttemptNotSent: "Timbrado detenido antes de enviarse",
+      stampAttemptIncomplete: "Intento de timbrado sin completar",
       stampAttemptNoResponse: "Intento de timbrado sin respuesta",
       stampAttemptStamped: "Intento de timbrado exitoso",
       stamped: "Timbrada",

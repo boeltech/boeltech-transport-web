@@ -18,7 +18,11 @@ import type {
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import { describeConsultPacFeedback } from "./describeConsultPacFeedback";
-import { isSatRejectionStampError } from "../../domain/isStampTransportError";
+import {
+  hasVisibleStampError,
+  isTripDataStampError,
+  resolveStampErrorOrigin,
+} from "../../domain/isStampTransportError";
 import { isStampsBagLow } from "../../domain/stampingReadiness";
 import {
   canOfferResendFromPending,
@@ -62,6 +66,7 @@ export type InvoiceWhatNextAction =
   | "download_receipt"
   | "resolve_stamping"
   | "open_client"
+  | "open_trip"
   | "none";
 
 export interface InvoiceWhatNext {
@@ -84,6 +89,8 @@ export interface InvoiceWhatNext {
   readonly stampWarning?: boolean;
   /** R9 — razón para deshabilitar Timbrar. */
   readonly stampDisabledReason?: string | null;
+  /** HS-45 — viaje que abre la acción `open_trip`. */
+  readonly tripId?: string | null;
   /** D3 — cliente cuya ficha abre la acción `open_client` / el enlace secundario. */
   readonly clientId?: string | null;
   /** D3 — enlace secundario (contador: «Ver ficha del cliente»). */
@@ -218,23 +225,57 @@ export function resolveInvoiceWhatNext(
   const isClientFacingBlocked =
     !input.canAdminManagerFiscal && !input.canExecute;
 
-  // 1a — rechazo de timbrado (SAT/PAC de validación).
+  // 1a — error de timbrado con algo que contar (HS-45: el texto depende del origen).
   // M2-0 O-2: errores de transporte/conexión no son rechazo; caen a «Timbrar».
   if (
     invoice.status === "draft" &&
-    isSatRejectionStampError(invoice.lastStampError)
+    hasVisibleStampError(invoice.lastStampError)
   ) {
     const err = invoice.lastStampError;
-    const code = err.code ?? err.pacCode ?? "";
-    return {
-      kind: "stamp_error",
-      tone: "critical",
-      title: copy.stampErrorTitle,
-      // Preferir hint operativo (p. ej. CFDI40143) sobre message client-safe genérico.
-      body: copy.stampErrorBody(code, err.hint ?? err.message ?? ""),
-      action: input.canEditDraft ? "edit_draft" : "none",
-      ctaLabel: input.canEditDraft ? copy.stampErrorCta : null,
-    };
+    const origin = resolveStampErrorOrigin(err);
+    // Preferir hint operativo (p. ej. CFDI40143) sobre message client-safe genérico.
+    const message = err.hint ?? err.message ?? "";
+
+    if (origin === "sat" || origin === "app") {
+      const tripId = isTripDataStampError(err)
+        ? invoice.trips[0]?.tripId
+        : undefined;
+      const correction = tripId
+        ? ({
+            action: "open_trip",
+            ctaLabel: copy.stampErrorTripCta,
+            tripId,
+          } as const)
+        : ({
+            action: input.canEditDraft ? "edit_draft" : "none",
+            ctaLabel: input.canEditDraft ? copy.stampErrorCta : null,
+          } as const);
+      return {
+        kind: "stamp_error",
+        tone: "critical",
+        title: copy.stampErrorTitle,
+        body:
+          origin === "sat"
+            ? copy.stampErrorBody(err.code ?? err.pacCode ?? "", message)
+            : copy.stampErrorAppBody(message),
+        ...correction,
+      };
+    }
+
+    // Servicio o sin clasificar: se vuelve a timbrar, salvo que 1c lo bloquee.
+    if (input.stampingReadiness?.canStamp !== false) {
+      return {
+        kind: "stamp_error",
+        tone: "critical",
+        title: copy.stampErrorRetryTitle,
+        body:
+          origin === "service"
+            ? copy.stampErrorServiceBody(message)
+            : copy.stampErrorUnknownBody(message),
+        action: input.canExecute ? "stamp" : "none",
+        ctaLabel: input.canExecute ? copy.stampCta : null,
+      };
+    }
   }
 
   // 1b — PAC sin respuesta. «Reintentar timbrado» vive en `InvoiceActions`;

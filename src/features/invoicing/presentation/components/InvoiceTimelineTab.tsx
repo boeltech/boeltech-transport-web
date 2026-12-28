@@ -1,8 +1,13 @@
 import { formatDateTime } from "@shared/utils/dateUtils";
-import type { InvoiceTimelineEvent } from "@features/invoicing/domain";
+import {
+  resolveStampErrorOrigin,
+  type InvoiceTimelineEvent,
+} from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
 
 const copy = invoicingCopy.detail.timeline;
+
+const asCode = (value: unknown) => (typeof value === "string" ? value : null);
 
 function titleFor(event: InvoiceTimelineEvent): string {
   switch (event.type) {
@@ -12,7 +17,14 @@ function titleFor(event: InvoiceTimelineEvent): string {
       const outcome = String(event.detail?.outcome ?? "");
       if (outcome === "stamped") return copy.stampAttemptStamped;
       if (outcome === "no_response") return copy.stampAttemptNoResponse;
-      return copy.stampAttemptRejected;
+      const origin = resolveStampErrorOrigin({
+        code: asCode(event.detail?.sat_code),
+        pacCode: asCode(event.detail?.pac_code),
+      });
+      if (origin === "sat") return copy.stampAttemptRejected;
+      return origin === "app"
+        ? copy.stampAttemptNotSent
+        : copy.stampAttemptIncomplete;
     }
     case "stamped":
       return copy.stamped;

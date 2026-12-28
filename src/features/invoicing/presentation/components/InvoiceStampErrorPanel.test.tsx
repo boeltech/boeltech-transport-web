@@ -2,7 +2,8 @@ import type { FormEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { InvoiceLastStampError } from "@features/invoicing/domain";
+import { MemoryRouter } from "react-router-dom";
+import type { Invoice, InvoiceLastStampError, InvoiceStampAttempt } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import { InvoiceStampErrorPanel } from "./InvoiceStampErrorPanel";
 
@@ -182,5 +183,101 @@ describe("InvoiceStampErrorPanel (F1 sat_message_safe)", () => {
     expect(body.textContent).toContain(
       "El PAC rechazó el CFDI por validación fiscal/XSD.",
     );
+  });
+});
+
+describe("InvoiceStampErrorPanel (HS-45 origen del error)", () => {
+  const attempt = (
+    satCode: string | null,
+    outcome: InvoiceStampAttempt["outcome"] = "rejected",
+  ): InvoiceStampAttempt => ({
+    id: `${satCode}-${outcome}`,
+    attemptedAt: "2026-12-28T18:00:00.000Z",
+    attemptedBy: null,
+    attemptedByName: null,
+    outcome,
+    satCode,
+    pacCode: null,
+    pacMessage: null,
+    fieldRef: null,
+  });
+
+  function renderPanel(
+    error: Partial<InvoiceLastStampError>,
+    stampAttempts: InvoiceStampAttempt[] = [],
+  ) {
+    const invoice = {
+      trips: [{ tripId: "trip-1" }],
+      stampAttempts,
+    } as unknown as Invoice;
+    return render(
+      <MemoryRouter>
+        <InvoiceStampErrorPanel
+          error={stampError({ pacCode: null, hint: null, fieldRef: null, ...error })}
+          invoice={invoice}
+        />
+      </MemoryRouter>,
+    ).container;
+  }
+
+  it("dato de Carta Porte: no culpa al SAT y lleva al viaje", () => {
+    const container = renderPanel(
+      {
+        code: "CP_ROUTE_VALIDATION_FAILED",
+        message: "Faltan datos de Carta Porte en el viaje",
+      },
+      [attempt("CP_ROUTE_VALIDATION_FAILED")],
+    );
+    expect(screen.getByText("Por qué no se timbró")).toBeInTheDocument();
+    expect(screen.getByText("La factura no se timbró")).toBeInTheDocument();
+    expect(screen.getByText("No se gastó ningún timbre.")).toBeInTheDocument();
+    expect(screen.getByText("No se envió")).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/rechazó|rechazado/i);
+    expect(screen.queryByText(`${copy.ruleLabel}:`)).toBeNull();
+    expect(screen.queryByText(copy.reviewTitle)).toBeNull();
+    expect(screen.queryByText(copy.pacOriginalTitle)).toBeNull();
+    expect(
+      screen.getByText(copy.notSat.supportTitle).closest("details"),
+    ).toHaveTextContent("CP_ROUTE_VALIDATION_FAILED");
+    expect(
+      screen.getByRole("link", { name: "Corregir en el viaje" }),
+    ).toHaveAttribute("href", "/trips/trip-1");
+  });
+
+  it("servicio: dice que no fue un rechazo y no habla del timbre", () => {
+    const container = renderPanel({ code: "PAC_CONFIG_ERROR" });
+    expect(container).toHaveTextContent("No fue un rechazo del SAT.");
+    expect(container).not.toHaveTextContent(/no se envió|no se gastó/i);
+  });
+
+  it.each(["CODIGO_NUEVO", "PAC_UNEXPECTED_ERROR", null])(
+    "sin clasificar (%s): ni SAT, ni envío, ni timbre",
+    (code) => {
+      const container = renderPanel(
+        { code, message: "No se pudo timbrar" },
+        [attempt(code)],
+      );
+      expect(container).toHaveTextContent("No se pudo completar el timbrado.");
+      expect(screen.getByText("No se completó")).toBeInTheDocument();
+      expect(container).not.toHaveTextContent(/SAT|no se envió|no se gastó/i);
+    },
+  );
+
+  it("sin confirmar: sin panel", () => {
+    expect(renderPanel({ code: "INVOICE_STAMP_UNCONFIRMED" })).toBeEmptyDOMElement();
+  });
+
+  it("CFDI40143 conserva el rechazo, y cada intento su propio origen", () => {
+    renderPanel({ pacCode: "CFDI40143" }, [
+      attempt("CFDI40143"),
+      attempt("CP31_VEHICLE_INCOMPLETE"),
+      attempt("PAC_TIMEOUT", "no_response"),
+    ]);
+    expect(screen.getByText(copy.panelTitle)).toBeInTheDocument();
+    expect(screen.getByText(`${copy.ruleLabel}:`)).toBeInTheDocument();
+    expect(screen.getByText(copy.pacOriginalTitle)).toBeInTheDocument();
+    expect(screen.getByText("Rechazado · CFDI40143")).toBeInTheDocument();
+    expect(screen.getByText("No se envió")).toBeInTheDocument();
+    expect(screen.getByText("Sin respuesta · PAC_TIMEOUT")).toBeInTheDocument();
   });
 });
