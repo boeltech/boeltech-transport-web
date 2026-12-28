@@ -79,6 +79,7 @@ import {
 import { shouldShowFalseTripCancelCfdiBanner } from "@features/trips/presentation/helpers/shouldShowFalseTripCancelCfdiBanner";
 import { buildRegisterCollectionPath } from "@features/finance/application";
 import { FinanceDispatchConfirmSheet } from "@features/finance/presentation/components";
+import { DraftDeleteRateNotice } from "./DraftDeleteRateNotice";
 import { CancelInvoiceDialog } from "./CancelInvoiceDialog";
 import { ResumeSubstitutionCancelDialog } from "./ResumeSubstitutionCancelDialog";
 import { SubstituteInvoiceSheet } from "./SubstituteInvoiceSheet";
@@ -750,6 +751,7 @@ export function InvoiceActions({
                 permanentemente. Esta acción no se puede deshacer.
               </AlertDialogDescription>
             </AlertDialogHeader>
+            <DraftDeleteRateNotice invoiceId={invoiceId} />
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
               <AlertDialogAction
@@ -1233,6 +1235,7 @@ export function InvoiceActions({
               permanentemente. Esta acción no se puede deshacer.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <DraftDeleteRateNotice invoiceId={invoiceId} />
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction

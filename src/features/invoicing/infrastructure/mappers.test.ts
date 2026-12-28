@@ -560,6 +560,28 @@ describe("invoicing mappers can_cancel_invoice", () => {
     expect(invoice.id).toBe("inv-cancel-flag");
   });
 
+  it("HS-18: mapInvoice maps trip_rate_on_delete; null si el API es anterior", () => {
+    expect(mapInvoice(baseRaw).tripRateOnDelete).toBeNull();
+    expect(
+      mapInvoice({
+        ...baseRaw,
+        trip_rate_on_delete: {
+          trip_id: "trip-1",
+          current_rate: 2000,
+          previous_rate: 20000,
+          will_restore: true,
+          reason: "restored",
+        },
+      }).tripRateOnDelete,
+    ).toEqual({
+      tripId: "trip-1",
+      currentRate: 2000,
+      previousRate: 20000,
+      willRestore: true,
+      reason: "restored",
+    });
+  });
+
   it("mapInvoice maps active_replacement object and null", () => {
     expect(mapInvoice(baseRaw).activeReplacement).toBeNull();
     const withReplacement = mapInvoice({

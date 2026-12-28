@@ -8,6 +8,7 @@
 import {
   parseInvoiceBillingScope,
   type Invoice,
+  type TripRateOnDelete,
   type InvoiceListItem,
   type InvoiceTripRef,
   type Payment,
@@ -189,6 +190,13 @@ interface ApiInvoice {
     folio: number;
     cfdi_uuid: string | null;
     status?: Invoice["status"];
+  } | null;
+  trip_rate_on_delete?: {
+    trip_id: string;
+    current_rate: number;
+    previous_rate: number | null;
+    will_restore: boolean;
+    reason: TripRateOnDelete["reason"];
   } | null;
   pue_collection?: unknown;
   last_stamp_error?: unknown;
@@ -556,6 +564,15 @@ export function mapInvoice(raw: unknown): Invoice {
           cfdiUuid: invoice.active_replacement.cfdi_uuid,
           // Sin `status` no se asume timbrada: un hijo en `stamping` no es cancelación fallida.
           status: (invoice.active_replacement.status ?? "stamping") as Invoice["status"],
+        }
+      : null,
+    tripRateOnDelete: invoice.trip_rate_on_delete
+      ? {
+          tripId: invoice.trip_rate_on_delete.trip_id,
+          currentRate: invoice.trip_rate_on_delete.current_rate,
+          previousRate: invoice.trip_rate_on_delete.previous_rate,
+          willRestore: invoice.trip_rate_on_delete.will_restore,
+          reason: invoice.trip_rate_on_delete.reason,
         }
       : null,
     issuerRfc: invoice.issuer_rfc,

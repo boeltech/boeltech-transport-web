@@ -1,6 +1,7 @@
 /** HS-18: guardar el borrador cambia la tarifa del viaje; la pantalla lo dice antes. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 
@@ -33,6 +34,13 @@ vi.mock("@features/invoicing/application", () => {
     useCartaPorteReadiness: idle,
     useCreateInvoice: mutation,
     useDeleteInvoice: mutation,
+    useTripRateOnDelete: () => ({
+      tripId: "trip-1",
+      currentRate: 18_000,
+      previousRate: 20_000,
+      willRestore: true,
+      reason: "restored",
+    }),
     useInvoice: (id: string) => ({ ...idle(), data: id ? state.invoice : undefined, refetch: vi.fn() }),
     useInvoicePrefill: (tripId: string) => ({ ...idle(), data: tripId ? state.prefill : undefined }),
     useInvoiceReceiverClientType: () => ({ clientType: undefined, isResolving: state.resolvingReceiver }),
@@ -170,6 +178,20 @@ describe("CreateInvoicePage · aviso de tarifa del viaje", () => {
     expect(
       await screen.findByText(willUpdate("$20,000.00", "$18,000.00")),
     ).toBeInTheDocument();
+  });
+
+  it("al eliminar el borrador, el diálogo dice que la tarifa regresa", async () => {
+    const user = userEvent.setup();
+    state.invoice = draft("primary_transport", 18_000);
+    state.trip = trip(18_000);
+    renderAt(EDIT);
+    await formReady();
+    await user.click(
+      screen.getByRole("button", { name: invoicingCopy.edit.deleteDraft }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("La tarifa del viaje volverá a $20,000.00.");
+    expect(dialog).toHaveTextContent(invoicingCopy.edit.deleteBody);
   });
 
   it("al editar el borrador de una sustituta", async () => {

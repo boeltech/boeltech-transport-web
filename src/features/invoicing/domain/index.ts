@@ -2,6 +2,7 @@ export type {
   InvoiceStatus,
   Invoice,
   ActiveReplacementSummary,
+  TripRateOnDelete,
   InvoiceListItem,
   InvoiceBillingScope,
   InvoiceTripRef,

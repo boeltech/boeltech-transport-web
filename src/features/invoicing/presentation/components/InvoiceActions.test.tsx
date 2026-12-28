@@ -38,6 +38,13 @@ const mockUseInvoice = vi.fn(() => ({
 
 vi.mock("@features/invoicing/application", () => ({
   useDeleteInvoice: () => ({ mutate: vi.fn(), isPending: false }),
+  useTripRateOnDelete: () => ({
+    tripId: "trip-1",
+    currentRate: 2_000,
+    previousRate: 20_000,
+    willRestore: true,
+    reason: "restored",
+  }),
   useRegisterPayment: () => ({ mutate: vi.fn(), isPending: false }),
   useCancelInvoice: () => ({ mutate: vi.fn(), isPending: false }),
   useSubstituteStampedInvoice: () => ({ mutate: vi.fn(), isPending: false }),
@@ -1875,6 +1882,38 @@ describe("InvoiceActions RBAC execute/delete", () => {
       screen.getByRole("menuitem", { name: actionsCopy.deleteDraft }),
     ).toBeInTheDocument();
   });
+
+  it.each(["buttons", "dropdown"] as const)(
+    "HS-18: el diálogo de eliminar (%s) dice qué pasa con la tarifa del viaje",
+    async (variant) => {
+      mockHasPermission.mockReturnValue(true);
+      const user = userEvent.setup();
+      if (variant === "buttons") {
+        renderActions(buildInvoice({ status: "draft", cfdiUuid: null }));
+        await openMoreMenu(user);
+      } else {
+        render(
+          <MemoryRouter>
+            <InvoiceActions
+              variant="dropdown"
+              invoiceId="inv-1"
+              invoiceSerie="A"
+              invoiceFolio={1}
+              invoiceStatus="draft"
+            />
+          </MemoryRouter>,
+        );
+        await user.click(screen.getByRole("button"));
+      }
+      await user.click(
+        await screen.findByRole("menuitem", { name: actionsCopy.deleteDraft }),
+      );
+
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).toHaveTextContent("La tarifa del viaje volverá a $20,000.00.");
+      expect(dialog).toHaveTextContent("Esta acción no se puede deshacer.");
+    },
+  );
 
   it("Timbrar requires invoices.create and invoices.execute", () => {
     mockHasPermission.mockImplementation(

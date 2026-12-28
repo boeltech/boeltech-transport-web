@@ -585,6 +585,9 @@ describe("useDeleteInvoice cache eviction", () => {
       queryKey: ["finance"],
     });
     expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ["dashboard"],
+    });
+    expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: tripQueryKeys.all,
     });
     expect(onSuccessSpy).toHaveBeenCalled();

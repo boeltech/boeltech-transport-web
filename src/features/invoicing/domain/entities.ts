@@ -175,6 +175,20 @@ export interface InvoiceCfdiMeta {
   readonly cfdiRelacionados: readonly InvoiceCfdiMetaRelacionados[];
 }
 
+/** HS-18: qué pasará con la tarifa del viaje si se elimina el borrador. */
+export interface TripRateOnDelete {
+  readonly tripId: string;
+  readonly currentRate: number;
+  readonly previousRate: number | null;
+  readonly willRestore: boolean;
+  readonly reason:
+    | "restored"
+    | "not_changed"
+    | "trip_cancelled"
+    | "changed_later"
+    | "closed_with_rate";
+}
+
 export interface Invoice {
   readonly id: string;
   readonly tenantId: string;
@@ -194,6 +208,8 @@ export interface Invoice {
    * Señal de sustitución parcial (sustituta OK / original sin cancelar).
    */
   readonly activeReplacement: ActiveReplacementSummary | null;
+  /** Solo en el detalle de un borrador; `null` si no aplica o el API es anterior. */
+  readonly tripRateOnDelete?: TripRateOnDelete | null;
   // Emisor
   readonly issuerRfc: string;
   readonly issuerName: string;

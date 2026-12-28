@@ -15,6 +15,7 @@ import {
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { usePermissions } from "@shared/permissions";
+import { DraftDeleteRateNotice } from "../components/DraftDeleteRateNotice";
 import { InvoiceFormPageShell } from "../components/InvoiceFormPageShell";
 import { InvoiceCreateContextCards } from "../components/InvoiceCreateContextCards";
 import { InvoiceCreateTripSubline } from "../components/InvoiceCreateTripSubline";
@@ -1862,6 +1863,7 @@ export function CreateInvoicePage() {
                 <span>{copy.edit.deleteCannotUndo}</span>
               </li>
             </ul>
+            <DraftDeleteRateNotice invoiceId={editableInvoice.id} />
             <AlertDialogFooter>
               <AlertDialogCancel disabled={isDeleting}>
                 {copy.label.cancel}

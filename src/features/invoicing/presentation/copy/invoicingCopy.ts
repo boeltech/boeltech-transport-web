@@ -94,6 +94,12 @@ export const invoicingCopy = {
     deleteReturnsToInvoiceable: (tripCode: string) =>
       `${tripCode} vuelve a Por facturar.`,
     deleteCannotUndo: "No se puede deshacer.",
+    /** HS-18: qué pasa con la tarifa del viaje al eliminar. */
+    deleteRateRestored: (rate: string) => `La tarifa del viaje volverá a ${rate}.`,
+    deleteRateChangedLater: (rate: string) =>
+      `La tarifa del viaje se queda en ${rate} porque se cambió después de guardar este borrador.`,
+    deleteRateTripCompleted: (rate: string) =>
+      `La tarifa del viaje se queda en ${rate} porque el viaje ya está completado.`,
     deleteConfirm: "Eliminar borrador",
     deleteSuccessToast: "Borrador eliminado",
   },
