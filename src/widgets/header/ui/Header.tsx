@@ -35,6 +35,7 @@ import { ThemeCycleButton } from "@/shared/ui/theme";
 
 import { useAuth } from "@/shared/hooks/useAuth";
 import { usePermissions } from "@shared/permissions";
+import { getRoleLabel, isValidRole } from "@shared/constants/roles";
 import { useSidebar } from "@/app/providers/SidebarProvider";
 import { getUserFullName, getUserInitials } from "@/shared/lib/userHelpers";
 import {
@@ -178,6 +179,9 @@ const UserMenu = memo(function UserMenu({ user, onLogout }: UserMenuProps) {
   const { hasPermission } = usePermissions();
   /** Sin el módulo settings, /settings responde con /forbidden. */
   const canOpenSettings = hasPermission("settings", "read");
+  const role = user?.role;
+  const roleLabel =
+    role && isValidRole(role) ? getRoleLabel(role) : menuCopy.userFallback;
 
   return (
       <DropdownMenu>
@@ -195,8 +199,8 @@ const UserMenu = memo(function UserMenu({ user, onLogout }: UserMenuProps) {
             {/* Info (solo desktop amplio) */}
             <div className="hidden flex-col items-start text-left leading-tight lg:flex">
               <span className="text-sm font-medium">{getUserFullName(user)}</span>
-              <span className="text-xs text-muted-foreground capitalize">
-                {user?.role || menuCopy.userFallback}
+              <span className="text-xs text-muted-foreground">
+                {roleLabel}
               </span>
             </div>
           </Button>
