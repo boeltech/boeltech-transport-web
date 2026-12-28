@@ -1618,7 +1618,7 @@ export function CreateInvoicePage() {
           cartaPorteAlreadyAttached={cartaPorteAlreadyAttached}
         />
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-start">
           <div className="order-2 space-y-6 lg:order-1">
             <FormSectionCard
               title={copy.section.concepts}

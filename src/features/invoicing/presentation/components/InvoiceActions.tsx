@@ -821,7 +821,7 @@ export function InvoiceActions({
 
   return (
     <>
-      <div className="flex max-w-full flex-nowrap items-center justify-end gap-2">
+      <div className="flex max-w-full flex-wrap items-center justify-end gap-2 xl:flex-nowrap">
         {primaryIsStamp ? (
           <Button
             variant="outline"
