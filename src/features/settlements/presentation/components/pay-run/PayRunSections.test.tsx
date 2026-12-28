@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import type { PayRunDetail, PayRunLine } from "../../../domain/payRun";
 import { EMPTY_PAY_RUN_TEMPLATE } from "../../../domain/payRun";
 import type { PayRunAdvanceDeduction } from "../../../domain/payRunAdvances";
@@ -148,7 +149,11 @@ function renderTable(
     onAssignTariff: vi.fn(),
     ...overrides,
   };
-  render(<PayRunCutTable {...props} />);
+  render(
+    <MemoryRouter>
+      <PayRunCutTable {...props} />
+    </MemoryRouter>,
+  );
   return props;
 }
 
@@ -476,5 +481,71 @@ describe("PayRunCutTable · QA-38: periodos más antiguos que no caben", () => {
   it("sin ese aviso no aparece", () => {
     renderTable({ ready: [felix] });
     expect(screen.queryByText(OLDER)).not.toBeInTheDocument();
+  });
+});
+
+describe("PayRunCutTable · ST-1: fecha de ingreso", () => {
+  const single = (warnings: PayRunLine["warnings"]): PayRunOperatorView => ({
+    ...felix,
+    paymentMethod: "bank_transfer",
+    lines: [{ ...line("2026-11-16", "2026-11-30", 3200), isArrears: false, warnings }],
+    arrearsPeriods: 0,
+    estimatedNet: 3200,
+  });
+  const prorated = {
+    code: "period_prorated_hire" as const,
+    message: "Ingresó el 23 nov 2026: se pagan 8 de 15 días.",
+  };
+
+  it("«Quedan fuera»: el motivo del ingreso y el enlace a su ficha", () => {
+    const beforeHire = {
+      code: "period_before_hire" as const,
+      message:
+        "Ingresó el 16 nov 2026, después de este periodo: no lleva sueldo, pagos fijos ni descuentos de la tarifa.",
+    };
+    const operator = single([
+      { code: "nothing_to_pay", message: "Sin nada que pagar" },
+      beforeHire,
+    ]);
+    renderTable({
+      excluded: [
+        {
+          ...operator,
+          group: "excluded",
+          primaryReason: "nothing_to_pay",
+          lines: [
+            { ...operator.lines[0]!, effect: "excluded", primaryReason: "nothing_to_pay" },
+          ],
+        },
+      ],
+    });
+
+    const row = screen.getByTestId("pay-run-excluded-row");
+    expect(within(row).getByText(beforeHire.message)).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "Abrir en Empleados" })).toHaveAttribute(
+      "href",
+      "/employees/e1",
+    );
+    expect(within(row).queryByText("Pago fuera de ciclo")).not.toBeInTheDocument();
+  });
+
+  it("«Entran»: los días pagados en lugar de «Sin avisos»", () => {
+    renderTable({ ready: [single([prorated])] });
+
+    const row = screen.getByTestId("pay-run-ready-row");
+    expect(within(row).getByText(prorated.message)).toBeInTheDocument();
+    expect(within(row).queryByText("Sin avisos")).not.toBeInTheDocument();
+  });
+
+  it("con varios periodos, el motivo va en el suyo", async () => {
+    const [first, ...rest] = felix.lines;
+    renderTable({ ready: [{ ...felix, lines: [{ ...first!, warnings: [prorated] }, ...rest] }] });
+    expect(screen.queryByText(prorated.message)).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: /^Mostrar periodos/ }));
+
+    const rows = screen.getAllByTestId("pay-run-period-row");
+    expect(rows[0]).toHaveTextContent(prorated.message);
+    expect(rows[1]).not.toHaveTextContent("Ingresó");
   });
 });

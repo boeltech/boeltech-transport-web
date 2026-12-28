@@ -23,6 +23,7 @@ export interface ApiExternalPeriodDeclarationRaw {
 export interface ApiPeriodBlockConceptRaw {
   concept: PeriodBlockConcept;
   amount: number;
+  full_amount?: number;
   included: boolean;
 }
 
@@ -85,6 +86,7 @@ export function mapPeriodBlockConcepts(
   return raw.map((row) => ({
     concept: row.concept,
     amount: Number(row.amount),
+    ...(row.full_amount !== undefined ? { fullAmount: Number(row.full_amount) } : {}),
     included: row.included,
   }));
 }

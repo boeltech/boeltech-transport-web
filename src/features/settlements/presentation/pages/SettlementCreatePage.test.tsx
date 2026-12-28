@@ -2099,6 +2099,62 @@ describe("SettlementCreatePage Component", () => {
         expect(within(notice).getByRole("link", { name: "Abrir ese pago" })).toBeInTheDocument();
       });
 
+      const beforeHire = {
+        periodicBlock: {
+          status: "not_applicable",
+          settlement: null,
+          suggestedPeriodStart: null,
+          canPayTripOnly: false,
+          concepts: [{ concept: "base_salary", amount: 0, fullAmount: 3500, included: false }],
+          hireDate: "2026-08-20",
+          notOwedReason: "before_hire",
+          proration: null,
+        },
+      };
+
+      it("ST-1: anterior al ingreso y sin viajes: dice por qué, sin formulario ni «falta tarifa»", async () => {
+        mockPreviewSettlement.mockResolvedValue({ ...mockPreview, ...beforeHire, ...nothingLeft });
+        renderPage();
+
+        const notice = await screen.findByTestId("settlement-period-hire");
+        expect(notice).toHaveTextContent(
+          "Ingresó el 20 ago 2026, después de este periodo: no lleva sueldo, pagos fijos ni descuentos de la tarifa. Si la fecha no es correcta, corrígela en Empleados.",
+        );
+        expect(within(notice).getByRole("link", { name: "Abrir en Empleados" })).toHaveAttribute(
+          "href",
+          "/employees/emp-1",
+        );
+        expect(screen.getByTestId("nothing-to-pay")).toBeInTheDocument();
+        expect(screen.getAllByTestId("period-notice")).toHaveLength(1);
+        expect(screen.queryByRole("button", { name: /Guardar borrador/i })).not.toBeInTheDocument();
+      });
+
+      it("ST-1: anterior al ingreso con viajes: solo se pagan esos y se puede guardar", async () => {
+        mockPreviewSettlement.mockResolvedValue({
+          ...mockPreview,
+          ...beforeHire,
+          summary: { ...mockPreview.summary, totalBaseSalary: 0 },
+        });
+        renderPage();
+
+        expect(await screen.findByTestId("settlement-period-hire")).toHaveTextContent(
+          "solo se pagan sus viajes y gastos.",
+        );
+        expect(screen.getByRole("button", { name: /Guardar borrador/i })).toBeEnabled();
+      });
+
+      it("ST-1: el aviso de pagado le gana al del ingreso", async () => {
+        const settled = settledPreview();
+        mockPreviewSettlement.mockResolvedValue({
+          ...settled,
+          periodicBlock: { ...beforeHire.periodicBlock, ...settled.periodicBlock },
+        });
+        renderPage();
+
+        await screen.findByTestId("settlement-period-settled");
+        expect(screen.queryByTestId("settlement-period-hire")).not.toBeInTheDocument();
+      });
+
       it("ya pagada le gana a tarifa reemplazada: un solo aviso", async () => {
         mockPreviewSettlement.mockResolvedValue(
           settledPreview({

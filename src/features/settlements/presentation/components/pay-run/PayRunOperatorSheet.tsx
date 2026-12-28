@@ -31,7 +31,9 @@ import {
   type PayRunOperatorView,
 } from "../../../domain/payRunGroups";
 import { settlementDetailPath, settlementsWorkbenchBucketPath } from "../../../application/settlementsRoutes";
+import { hirePeriodCopy } from "../../copy/hirePeriodCopy";
 import { payRunCopy } from "../../copy/payRunCopy";
+import { hireMessages } from "../../utils/hirePeriod";
 import {
   formatArrears,
   formatCreatedAmounts,
@@ -123,6 +125,7 @@ function OperatorPanelBody({
   const lines = operator.lines;
   const weeks = operatorWeeks(operator);
   const canAdjust = onAdjustLine !== undefined && canAdjustOperator(operator);
+  const hasHireReason = weeks.some((line) => hireMessages(line).length > 0);
   const adjustmentStatus = operator.adjustment?.status;
   const rangeStart = weeks[0]?.periodStart ?? "";
   const rangeEnd = weeks[weeks.length - 1]?.periodEnd ?? rangeStart;
@@ -315,6 +318,11 @@ function OperatorPanelBody({
               <div className="min-w-0">
                 {formatPeriodShort(line.periodStart, line.periodEnd)}
                 <span className="text-muted-foreground"> · {copy.trips(line.tripIds.length)}</span>
+                {hireMessages(line).map((message) => (
+                  <p key={message} className="text-xs text-muted-foreground">
+                    {message}
+                  </p>
+                ))}
                 <PayRunCredits line={line} />
                 <LineAdjustment operator={operator} line={line} />
                 {canAdjust && isAdjustableLine(line) ? (
@@ -360,6 +368,17 @@ function OperatorPanelBody({
             )}
           </li>
         </ul>
+        {hasHireReason ? (
+          <p className="text-xs text-muted-foreground">
+            {hirePeriodCopy.fixDate}{" "}
+            <Link
+              to={`/employees/${operator.employeeId}`}
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {copy.seeEmployee}
+            </Link>
+          </p>
+        ) : null}
         {deduction?.kind === "fits" ? (
           <div className="mt-2 flex items-start justify-between gap-3">
             <p className="text-xs text-muted-foreground">

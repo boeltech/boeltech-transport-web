@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "@shared/api/interceptors/error-handler";
 import type { PeriodicBlockPreview, SettlementPreview } from "../../domain/entities";
 import type { PeriodBlockConcept, PeriodBlockConceptAmount } from "../../domain/externalPayments";
 import { paidDateRange } from "./externalPaymentsFormat";
 import {
   estimateNet,
+  externalPaymentCreateError,
   previewConfirmsPayment,
   shouldAskSalary,
   toExternalPeriodPayment,
@@ -122,5 +124,15 @@ describe("salaryPaidOutside", () => {
       paidFrom: "2026-11-01",
       paidTo: "2027-01-05",
     });
+  });
+});
+
+describe("externalPaymentCreateError", () => {
+  it("ST-1: el alta de un periodo anterior al ingreso muestra el motivo del API", () => {
+    const message = "No hay nada que pagar en este periodo.";
+    expect(externalPaymentCreateError(new ApiError(message, 422, "PERIOD_BEFORE_HIRE"))).toBe(
+      message,
+    );
+    expect(externalPaymentCreateError(new ApiError(message, 422, "OTRO"))).toBeNull();
   });
 });

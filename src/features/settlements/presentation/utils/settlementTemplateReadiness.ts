@@ -25,6 +25,8 @@ export function resolveSettlementCompensationReadiness(
   }
 
   if (preview?.template?.id) {
+    // Antes del ingreso los fijos van en $0 aunque la tarifa esté completa (ST-1).
+    if (preview.periodicBlock?.notOwedReason === "before_hire") return "ready";
     const hasBaseSalary = (preview.summary.totalBaseSalary ?? 0) > 0;
     const hasCommissions = (preview.summary.totalCommissions ?? 0) > 0;
     const hasAllowances = (preview.summary.totalFixedAllowances ?? 0) > 0;

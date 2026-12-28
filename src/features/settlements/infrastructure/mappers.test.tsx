@@ -1126,6 +1126,16 @@ describe("Settlements Infrastructure Mappers", () => {
       expect(mapBacklogRow({ ...rawRow, template_change: null }).templateChange).toBeNull();
     });
 
+    it("ST-1: pasa el aviso de ingreso tal como llega", () => {
+      const notice = {
+        code: "period_prorated_hire" as const,
+        message: "Ingresó el 23 nov 2026: se pagan 8 de 15 días.",
+      };
+      expect(mapBacklogRow({ ...rawRow, hire_notice: notice }).hireNotice).toEqual(notice);
+      expect(mapBacklogRow({ ...rawRow, hire_notice: null }).hireNotice).toBeNull();
+      expect(mapBacklogRow(rawRow).hireNotice).toBeUndefined();
+    });
+
     it("preliquidación: snake→camel", () => {
       const preview = mapSettlementPreview({ ...rawPreview, template_change: rawChange });
       expect(preview.templateChange).toEqual({

@@ -11,6 +11,7 @@ import {
 } from "../../domain/payRunGroups";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { payRunCopy } from "../copy/payRunCopy";
+import { isHireWarning } from "./hirePeriod";
 import { formatPeriodCount, formatPeriodShort } from "./payRunFormat";
 
 /** La corrida pasa la vista (con lo pendiente y el anticipo); otras superficies, el operador. */
@@ -87,7 +88,15 @@ function reasonCodes(operator: ReasonOperator): PayRunWarningCode[] {
     if (isProblemLine(line) && line.primaryReason) codes.add(line.primaryReason);
   }
   if (codes.size === 0) for (const warning of operator.warnings) codes.add(warning.code);
-  return [...codes];
+  // El ingreso explica por qué no hay nada que pagar: va antes (ST-1).
+  return codes.has("nothing_to_pay") && apiMessageFor(operator, "period_before_hire")
+    ? ["period_before_hire", ...codes]
+    : [...codes];
+}
+
+/** No entra al corte porque ingresó después: la salida es revisar su ficha. */
+export function isExcludedByHire(operator: ReasonOperator): boolean {
+  return reasonCodes(operator)[0] === "period_before_hire";
 }
 
 /** Todas las frases de lo que falta (panel «Qué falta»); el anticipo tiene la suya. */
@@ -262,6 +271,8 @@ export function payRunOperatorSublabel(operator: PayRunOperator): string {
     ...operator.warnings,
     ...operator.lines.flatMap((line) => line.warnings),
   ]) {
+    // Su mensaje menciona «la tarifa» sin nombrar ninguna.
+    if (isHireWarning(warning.code)) continue;
     const match = warning.message.match(/(?:tarifa|con)\s+([^.;]+)/i);
     const tariff = match?.[1]?.trim();
     if (!tariff) continue;

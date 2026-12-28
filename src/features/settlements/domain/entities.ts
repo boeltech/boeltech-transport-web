@@ -21,6 +21,7 @@ import type {
   TripRouteType,
 } from "./enums";
 import type { ApprovalBlock } from "@features/approvals";
+import type { SettlementCutWarning } from "./settlementCut";
 import type {
   SettlementAdjustmentInfo,
   SettlementAdjustmentRow,
@@ -485,6 +486,12 @@ export interface PeriodicBlockPreview {
   readonly canPayTripOnly?: boolean;
   /** QA-43: `undefined` = API anterior; `null` = sin bloque. */
   readonly concepts?: readonly PeriodBlockConceptAmount[] | null;
+  /** ST-1 · fecha de ingreso; ausente en un API anterior. */
+  readonly hireDate?: string | null;
+  /** ST-1 · `before_hire`: el periodo termina antes del ingreso y no debe nada fijo. */
+  readonly notOwedReason?: "before_hire" | null;
+  /** ST-1 · periodo del ingreso pagado por días; `null` si va completo. */
+  readonly proration?: { readonly workedDays: number; readonly divisorDays: number } | null;
 }
 
 export interface OpenAdvancePreview {
@@ -752,6 +759,8 @@ export interface SettlementBacklogRow {
   readonly includesSalary?: boolean;
   /** Distingue «sin tarifa» de «no se calculó»; `undefined` = API anterior. */
   readonly estimateStatus?: "calculated" | "no_template" | "not_estimated";
+  /** ST-1 · mismo aviso de ingreso que la línea del corte. */
+  readonly hireNotice?: SettlementCutWarning | null;
 }
 
 /** KPI del workbench F4: conteo + monto (Operate-Pagos-Workbench). */
