@@ -131,7 +131,12 @@ export interface AdjustmentPreview {
   /** Parte de lo que faltó que baja un pago de más pendiente. */
   readonly offsetAmount: number;
   readonly resolution: AdjustmentResolution | null;
+  /** Solo los cortes en que toca este ajuste: pueden no ser seguidos, o no haber ninguno. */
   readonly deductionPlan: readonly AdjustmentPlanStep[];
+  /** Otros saldos abiertos: cada corte descuenta uno solo, el mayor. */
+  readonly otherOpenBalances: { readonly count: number; readonly total: number };
+  /** El primer descuento no es el del siguiente corte. */
+  readonly startsInLaterCut: boolean;
 }
 
 /** Ajuste autorizado que un corte suma: a qué pago corrige y por cuánto. */

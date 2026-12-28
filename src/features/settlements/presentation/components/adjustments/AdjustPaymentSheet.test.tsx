@@ -70,6 +70,8 @@ function answer(amounts: AdjustmentAmounts): AdjustmentPreview {
     offsetAmount: 0,
     resolution: amounts.resolution,
     deductionPlan: [],
+    otherOpenBalances: { count: 0, total: 0 },
+    startsInLaterCut: false,
   };
 }
 
@@ -160,6 +162,76 @@ describe("AdjustPaymentSheet", () => {
       periodDeductionCap: 500,
       deductionNoticeSeen: { code: "employee_110_I", version: "v1" },
       submitForApproval: true,
+    });
+  });
+
+  describe("un solo saldo por corte (ST-8)", () => {
+    const step = (periodStart: string, periodEnd: string, amount: number) => ({
+      periodStart,
+      periodEnd,
+      amount,
+      estimatedNetBefore: null,
+      estimatedNetAfter: null,
+    });
+    const mockPlan = (plan: Partial<AdjustmentPreview>) =>
+      preview.mockImplementation((_id: string, amounts: AdjustmentAmounts) =>
+        Promise.resolve({ ...answer(amounts), ...plan }),
+      );
+    const openWith = async (plan: Partial<AdjustmentPreview>) => {
+      mockPlan(plan);
+      renderSheet();
+      await write("1800");
+      await waitFor(() => expect(result()).toHaveTextContent("$1,200.00 de más"));
+    };
+
+    it("con un anticipo abierto lo avisa y no promete el siguiente corte", async () => {
+      await openWith({
+        otherOpenBalances: { count: 1, total: 1500 },
+        startsInLaterCut: true,
+        deductionPlan: [step("2026-12-21", "2026-12-27", 1200)],
+      });
+      expect(screen.getByText(adjustmentCopy.deduct.singleBalance)).toBeInTheDocument();
+      expect(
+        screen.getByRole("radio", { name: /Todo en un corte siguiente, 21 – 27 dic/ }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/siguiente corte, /)).not.toBeInTheDocument();
+    });
+
+    it("sin otro saldo no aparece el aviso", async () => {
+      await openWith({ deductionPlan: [step("2026-12-14", "2026-12-20", 1200)] });
+      expect(
+        screen.getByRole("radio", { name: /Todo en su siguiente corte, 14 – 20 dic/ }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(adjustmentCopy.deduct.singleBalance)).not.toBeInTheDocument();
+    });
+
+    it("un corte en $0.00 no cuenta como descuento", async () => {
+      await openWith({
+        startsInLaterCut: true,
+        deductionPlan: [
+          step("2026-12-14", "2026-12-20", 0),
+          step("2026-12-21", "2026-12-27", 500),
+          step("2027-01-04", "2027-01-10", 500),
+        ],
+      });
+      expect(screen.getByRole("radio", { name: /corte siguiente, 21 – 27 dic/ })).toBeInTheDocument();
+      expect(screen.getByText(adjustmentCopy.deduct.fullSplit(2))).toBeInTheDocument();
+
+      const cap = screen.getByLabelText(adjustmentCopy.deduct.cap);
+      fireEvent.focus(cap);
+      fireEvent.change(cap, { target: { value: "500" } });
+      fireEvent.blur(cap);
+      await waitFor(() =>
+        expect(screen.getByTestId("adjust-plan")).toHaveTextContent(
+          "2 pagos: 21 – 27 dic y 4 – 10 ene. Quedan $200.00 para los siguientes.",
+        ),
+      );
+    });
+
+    it("sin ningún corte que le toque, no pone fecha", async () => {
+      await openWith({ otherOpenBalances: { count: 1, total: 90000 }, startsInLaterCut: true });
+      expect(screen.getByRole("radio", { name: /^Todo en un corte siguiente(?!,)/ })).toBeInTheDocument();
+      expect(screen.getByText(adjustmentCopy.deduct.fullUnknown)).toBeInTheDocument();
     });
   });
 
