@@ -27,12 +27,14 @@ import {
   isAdjustmentUnresolved,
   isUncalculated,
   payRunCutTotals,
+  payRunOperatorAmounts,
   pendingAckCodes,
   type PayRunOperatorView,
 } from "../../../domain/payRunGroups";
 import { payRunCopy } from "../../copy/payRunCopy";
 import {
   formatArrears,
+  formatCreatedAmounts,
   formatDaysToPay,
   formatPayDay,
   formatPeriodCount,
@@ -476,29 +478,8 @@ export function PayRunCutSummary({
   const calculable = candidates.filter((operator) =>
     operator.lines.some((line) => line.estimatedNet !== null),
   );
-  const payments = calculable.reduce(
-    (total, operator) =>
-      total +
-      operator.lines.filter((line) => line.estimatedNet !== null).length,
-    0,
-  );
-  const grossLines = candidates
-    .flatMap((operator) => operator.lines)
-    .filter(
-      (line): line is PayRunOperatorView["lines"][number] & {
-        estimatedGross: number;
-      } => line.estimatedGross !== null,
-    );
-  const gross =
-    grossLines.length > 0
-      ? grossLines.reduce((total, line) => total + line.estimatedGross, 0)
-      : null;
-  const totals = payRunCutTotals(candidates);
+  const totals = payRunCutTotals({ ready, attention });
   const deductions = totals.deductions + totals.lineDeductions;
-  // Los ya creados suman en «A pagar», pero el corte no trae su bruto.
-  const createdWithoutGross = calculable
-    .flatMap((operator) => operator.lines)
-    .filter((line) => line.settlementId !== null && line.estimatedGross === null).length;
   const deductionsLabel = totals.calculating
     ? copy.advance.calculating
     : deductions > 0.005
@@ -514,15 +495,12 @@ export function PayRunCutSummary({
       <dl className="grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-5">
         <CutSummaryCell label={copy.summary.operators}>
           <strong>{`${calculable.length} de ${run.operatorsCount}`}</strong>
-          <span>{copy.summary.payments(payments)}</span>
+          <span>{copy.summary.payments(totals.payments)}</span>
         </CutSummaryCell>
         <CutSummaryCell label={copy.summary.gross}>
           <strong className="font-mono tabular-nums">
-            {gross === null ? "—" : formatMxCurrency(gross)}
+            {totals.gross === null ? "—" : formatMxCurrency(totals.gross)}
           </strong>
-          {createdWithoutGross > 0 ? (
-            <span>{copy.summary.withoutCreated(createdWithoutGross)}</span>
-          ) : null}
         </CutSummaryCell>
         <CutSummaryCell label={copy.summary.reimbursements}>
           <strong className="font-mono tabular-nums">—</strong>
@@ -549,9 +527,20 @@ export function PayRunCutSummary({
               : formatMxCurrency(totals.toPay.total)}
           </strong>
           {totals.calculating ? null : (
-            <span>
-              {`${copy.summary.spei} ${formatMxCurrency(totals.toPay.bank_transfer)} · ${copy.summary.cash} ${formatMxCurrency(totals.toPay.cash)}`}
-            </span>
+            <>
+              <span>
+                {`${copy.summary.spei} ${formatMxCurrency(totals.toPay.bank_transfer)} · ${copy.summary.cash} ${formatMxCurrency(totals.toPay.cash)}`}
+              </span>
+              {totals.alreadyPaid.total > 0 ? (
+                <span>{copy.summary.alreadyPaid(formatMxCurrency(totals.alreadyPaid.total))}</span>
+              ) : null}
+              {totals.inProgress.total > 0 ? (
+                <span>{copy.summary.inProgress(formatMxCurrency(totals.inProgress.total))}</span>
+              ) : null}
+              {totals.attention.total > 0 ? (
+                <span>{copy.summary.toReview(formatMxCurrency(totals.attention.total))}</span>
+              ) : null}
+            </>
           )}
         </CutSummaryCell>
       </dl>
@@ -866,32 +855,39 @@ function OperatorCell({ operator }: { operator: PayRunOperatorView }) {
   );
 }
 
-/** «A pagar» de la fila: sin monto mientras no se sabe cuánto se descuenta. */
+/** Texto en lugar del monto mientras no se sabe cuánto se descuenta o no se calculó. */
+function amountNotice(operator: PayRunOperatorView): string | null {
+  if (operator.adjustment?.status === "loading" || operator.advance.kind === "loading") {
+    return copy.advance.calculating;
+  }
+  return isAdjustmentUnresolved(operator) ||
+    operator.advance.kind === "unavailable" ||
+    isUncalculated(operator)
+    ? copy.uncalculated
+    : null;
+}
+
+/** «A pagar» de la fila: lo que falta crear y, debajo, lo ya creado (ST-2). */
 function CutAmount({ operator }: { operator: PayRunOperatorView }) {
-  if (isAdjustmentUnresolved(operator)) {
+  const amounts = payRunOperatorAmounts(operator);
+  const notice = amountNotice(operator);
+  const created = formatCreatedAmounts(amounts);
+  if (!notice && created && amounts.toCreate.count === 0) {
     return (
-      <span className="text-sm text-muted-foreground">
-        {operator.adjustment?.status === "loading"
-          ? copy.advance.calculating
-          : copy.uncalculated}
-      </span>
+      <span className="block text-xs text-muted-foreground first-letter:uppercase">{created}</span>
     );
   }
-  if (operator.advance.kind === "loading" || operator.advance.kind === "unavailable") {
-    return (
-      <span className="text-sm text-muted-foreground">
-        {operator.advance.kind === "loading"
-          ? copy.advance.calculating
-          : copy.uncalculated}
-      </span>
-    );
-  }
-  return isUncalculated(operator) ? (
-    <span className="text-sm text-muted-foreground">{copy.uncalculated}</span>
-  ) : (
-    <span className="font-mono text-sm tabular-nums">
-      {formatMxCurrency(operator.estimatedNet)}
-    </span>
+  return (
+    <>
+      {notice ? (
+        <span className="text-sm text-muted-foreground">{notice}</span>
+      ) : (
+        <span className="font-mono text-sm tabular-nums">
+          {formatMxCurrency(amounts.toCreate.total)}
+        </span>
+      )}
+      {created ? <span className="block text-xs text-muted-foreground">{created}</span> : null}
+    </>
   );
 }
 

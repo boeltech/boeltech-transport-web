@@ -22,8 +22,10 @@ export const payRunCopy = {
     gross: "Viajes, sueldo y fijos",
     reimbursements: "Reembolsos",
     deductions: "Anticipos y descuentos",
-    withoutCreated: (n: number) => (n === 1 ? "sin contar 1 ya creado" : `sin contar ${n} ya creados`),
     toPay: "A pagar",
+    alreadyPaid: (amount: string) => `Ya pagado: ${amount}`,
+    inProgress: (amount: string) => `En camino: ${amount}`,
+    toReview: (amount: string) => `Por revisar: ${amount}`,
     spei: "SPEI",
     cash: "efectivo",
     toResolve: (n: number) => (n === 1 ? "1 por resolver" : `${n} por resolver`),
@@ -64,6 +66,11 @@ export const payRunCopy = {
     cash: "Efectivo · sin CLABE",
   },
   uncalculated: "Sin calcular",
+  /** Lo que el operador ya tiene creado, aparte de lo que falta crear (ST-2). */
+  created: {
+    paid: (amount: string) => `ya pagado ${amount}`,
+    inProgress: (amount: string) => `en camino ${amount}`,
+  },
   advanceDeducted: (amount: string) => `Anticipo ${amount}`,
   /** QA-16 / QA-12: el anticipo anunciado es el que se descuenta. */
   advance: {

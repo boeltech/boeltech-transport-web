@@ -155,9 +155,6 @@ export function toOperatorView(
 
 export interface PayRunView {
   readonly groups: Readonly<Record<PayRunGroup, readonly PayRunOperatorView[]>>;
-  /** Total de «Listos» (incluye los confirmados en esta sesión). */
-  readonly readyTotal: number;
-  readonly readyByMethod: Readonly<Record<"bank_transfer" | "cash", number>>;
   /** Montos sin calcular en «Necesitan atención». */
   readonly uncalculatedCount: number;
 }
@@ -194,33 +191,70 @@ export function buildPayRunView(
     .filter((operator) => !isReady(operator))
     .map((operator) => ({ ...operator, group: "attention" as const }));
 
-  const readyTotals = payRunNetByMethod(ready);
   return {
     groups: { attention, ready, excluded: detail.groups.excluded.map(toView) },
-    readyTotal: readyTotals.total,
-    readyByMethod: {
-      bank_transfer: readyTotals.bank_transfer,
-      cash: readyTotals.cash,
-    },
     uncalculatedCount: attention.filter((operator) =>
       operator.lines.some((line) => line.estimatedNet === null),
     ).length,
   };
 }
 
-function payRunNetByMethod(operators: readonly PayRunOperator[]) {
-  const totals = { bank_transfer: 0, cash: 0 };
-  for (const operator of operators) totals[operator.paymentMethod] += operator.estimatedNet;
+/** Cuántos pagos son y cuánto suman. */
+export interface PayRunAmount {
+  readonly count: number;
+  readonly total: number;
+}
+
+export interface PayRunOperatorAmounts {
+  /** Lo que el botón va a crear. */
+  readonly toCreate: PayRunAmount;
+  readonly alreadyPaid: PayRunAmount;
+  /** Con folio y sin registrar: borrador, por autorizar o por registrar. */
+  readonly inProgress: PayRunAmount;
+}
+
+function amountOf(lines: readonly PayRunLine[]): PayRunAmount {
   return {
-    bank_transfer: roundCents(totals.bank_transfer),
-    cash: roundCents(totals.cash),
-    total: roundCents(totals.bank_transfer + totals.cash),
+    count: lines.length,
+    total: roundCents(lines.reduce((sum, line) => sum + roundCents(line.estimatedNet ?? 0), 0)),
+  };
+}
+
+/**
+ * Única suma de lo que falta crear de un operador: la usan su fila, su panel, el resumen y
+ * el botón (ST-2). `estimatedNet` del operador es todo el corte, también lo ya pagado.
+ */
+export function payRunOperatorAmounts(operator: PayRunOperator): PayRunOperatorAmounts {
+  const withFolio = operator.lines.filter((line) => line.settlementId !== null);
+  return {
+    toCreate: amountOf(linesToCreate(operator)),
+    alreadyPaid: amountOf(withFolio.filter((line) => line.status === "disbursed")),
+    inProgress: amountOf(
+      withFolio.filter((line) => line.status !== "disbursed" && line.effect !== "excluded"),
+    ),
+  };
+}
+
+function sumAmounts(amounts: readonly PayRunAmount[]): PayRunAmount {
+  return {
+    count: amounts.reduce((sum, { count }) => sum + count, 0),
+    total: roundCents(amounts.reduce((sum, { total }) => sum + total, 0)),
   };
 }
 
 export interface PayRunCutTotals {
-  /** «A pagar» de las filas; sin los que tienen el anticipo sin cargar. */
+  /** «A pagar»: lo que el botón va a crear de los que entran. */
   readonly toPay: Readonly<Record<"bank_transfer" | "cash" | "total", number>>;
+  /** Pagos que suma `toPay`. */
+  readonly payments: number;
+  /** Bruto de esos pagos; `null` si ninguno lo trae. */
+  readonly gross: number | null;
+  /** «Ya pagado», de todos los operadores. */
+  readonly alreadyPaid: PayRunAmount;
+  /** «En camino», de todos los operadores. */
+  readonly inProgress: PayRunAmount;
+  /** «Por revisar»: lo que falta crear de «Revisa»; el botón no lo crea. */
+  readonly attention: PayRunAmount;
   /** Solo anticipos ya decididos, los que caben. */
   readonly deductions: number;
   /** Descuentos de la tarifa y del ajuste: del bruto al neto antes del anticipo. */
@@ -233,10 +267,11 @@ export interface PayRunCutTotals {
 }
 
 /** En el pago destino el neto ya trae el anticipo; sin él, vale su capacidad. */
-function lineDeductionsOf({ advance, lines }: PayRunOperatorView): number {
+function lineDeductionsOf(operator: PayRunOperatorView): number {
+  const { advance, lines } = operator;
   const target =
     advance.kind === "fits" || advance.kind === "exceeds" ? pickAdvanceTargetLine(lines) : null;
-  return lines.reduce((sum, line) => {
+  return linesToCreate(operator).reduce((sum, line) => {
     const net =
       line === target && "capacity" in advance ? advance.capacity : line.estimatedNet;
     return line.estimatedGross === null || net === null
@@ -245,32 +280,44 @@ function lineDeductionsOf({ advance, lines }: PayRunOperatorView): number {
   }, 0);
 }
 
-/** Sumas del resumen y del diálogo, a partir de las mismas filas que se muestran. */
-export function payRunCutTotals(
-  operators: readonly PayRunOperatorView[],
-): PayRunCutTotals {
+/** Sumas del resumen, del botón y del diálogo, a partir de las mismas filas que se muestran. */
+export function payRunCutTotals({
+  ready,
+  attention,
+}: Pick<PayRunView["groups"], "ready" | "attention">): PayRunCutTotals {
+  const all = [...attention, ...ready];
   const count = (kind: PayRunAdvanceDecision["kind"]) =>
-    operators.filter((operator) => operator.advance.kind === kind).length;
-  const deducted = operators.flatMap((operator) =>
-    operator.advance.kind === "fits" && !isAdjustmentUnresolved(operator)
-      ? [operator.advance]
-      : [],
-  );
+    all.filter((operator) => operator.advance.kind === kind).length;
+  const hasAmount = (operator: PayRunOperatorView) =>
+    operator.advance.kind !== "unavailable" && !isAdjustmentUnresolved(operator);
+  const amounts = all.map(payRunOperatorAmounts);
+  const toCreate = (operators: readonly PayRunOperatorView[]) =>
+    sumAmounts(operators.map((operator) => payRunOperatorAmounts(operator).toCreate));
+
+  const payable = ready.filter(hasAmount);
+  const byMethod = (method: PayRunPaymentMethod) =>
+    toCreate(payable.filter((operator) => operator.paymentMethod === method)).total;
+  const grossAmounts = payable
+    .flatMap(linesToCreate)
+    .flatMap((line) => (line.estimatedGross === null ? [] : [line.estimatedGross]));
+  const deducted = payable.flatMap(({ advance }) => (advance.kind === "fits" ? [advance] : []));
   return {
-    toPay: payRunNetByMethod(
-      operators.filter(
-        (operator) =>
-          operator.advance.kind !== "unavailable" && !isAdjustmentUnresolved(operator),
-      ),
-    ),
+    toPay: {
+      bank_transfer: byMethod("bank_transfer"),
+      cash: byMethod("cash"),
+      total: toCreate(payable).total,
+    },
+    payments: toCreate(ready).count,
+    gross:
+      grossAmounts.length > 0
+        ? roundCents(grossAmounts.reduce((sum, amount) => sum + amount, 0))
+        : null,
+    alreadyPaid: sumAmounts(amounts.map(({ alreadyPaid }) => alreadyPaid)),
+    inProgress: sumAmounts(amounts.map(({ inProgress }) => inProgress)),
+    attention: toCreate(attention.filter(hasAmount)),
     deductions: roundCents(deducted.reduce((sum, advance) => sum + advance.amount, 0)),
     lineDeductions: roundCents(
-      operators
-        .filter(
-          (operator) =>
-            operator.advance.kind !== "unavailable" && !isAdjustmentUnresolved(operator),
-        )
-        .reduce((sum, operator) => sum + lineDeductionsOf(operator), 0),
+      payable.reduce((sum, operator) => sum + lineDeductionsOf(operator), 0),
     ),
     deductedOperators: deducted.length,
     zeroPayments: deducted.filter((advance) => advance.leavesZero).length,
@@ -278,7 +325,7 @@ export function payRunCutTotals(
     unavailableCount: count("unavailable"),
     calculating:
       count("loading") > 0 ||
-      operators.some((operator) => operator.adjustment?.status === "loading"),
+      all.some((operator) => operator.adjustment?.status === "loading"),
   };
 }
 

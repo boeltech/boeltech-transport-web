@@ -2,7 +2,10 @@
  * Formato es-MX de la corrida del día de pago (F6). Fechas ISO `YYYY-MM-DD` sin zona.
  */
 
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { PayRunPeriod } from "../../domain/payRun";
+import type { PayRunOperatorAmounts } from "../../domain/payRunGroups";
+import { payRunCopy } from "../copy/payRunCopy";
 
 const SHORT_MONTH = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const SHORT_WEEKDAY = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
@@ -11,6 +14,23 @@ function parts(iso: string): { year: number; month: number; day: number; weekday
   const [year, month, day] = iso.slice(0, 10).split("-").map(Number) as [number, number, number];
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
   return { year, month: month - 1, day, weekday };
+}
+
+/** `ya pagado $14,400.00 · en camino $500.00`; `null` si no tiene pagos creados. */
+export function formatCreatedAmounts({
+  alreadyPaid,
+  inProgress,
+}: PayRunOperatorAmounts): string | null {
+  return (
+    [
+      alreadyPaid.total > 0 ? payRunCopy.created.paid(formatMxCurrency(alreadyPaid.total)) : null,
+      inProgress.total > 0
+        ? payRunCopy.created.inProgress(formatMxCurrency(inProgress.total))
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || null
+  );
 }
 
 /** `Vie 11 dic` */

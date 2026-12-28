@@ -32,7 +32,7 @@ export function PayRunChangeTariff({
   const trips = new Set(lines.flatMap((line) => line.tripIds)).size;
   const estimatedLines = lines.filter(
     (line): line is PayRunLine & { estimatedNet: number } =>
-      line.estimatedNet !== null,
+      line.settlementId === null && line.estimatedNet !== null,
   );
   const estimate =
     estimatedLines.length > 0

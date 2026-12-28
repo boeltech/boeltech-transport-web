@@ -46,6 +46,7 @@ import {
 import { pickAdvanceTargetLine, type PayRunAdvancesSource } from "../../../domain/payRunAdvances";
 import {
   isAdjustmentUnresolved,
+  payRunOperatorAmounts,
   toOperatorView,
   type PayRunOperatorView,
 } from "../../../domain/payRunGroups";
@@ -518,11 +519,13 @@ function AdjustResult({
   const after = draft ? lineNet(draft, line) : null;
   const calculating = state === "calculating" || (ready && draft?.advance.kind === "loading");
   const comparable = !isAdjustmentUnresolved(current);
-  const total = draft?.estimatedNet ?? null;
+  // Lo que falta crear del operador, igual que en su fila del corte (ST-2).
+  const total = draft ? payRunOperatorAmounts(draft).toCreate.total : null;
+  const currentTotal = payRunOperatorAmounts(current).toCreate.total;
   const direction =
-    total === null || !comparable || total === current.estimatedNet
+    total === null || !comparable || total === currentTotal
       ? copy.totalSame
-      : total > current.estimatedNet
+      : total > currentTotal
         ? copy.totalUp
         : copy.totalDown;
   // Reembolsos o anticipo que cambian de semana: se ven antes de guardar.

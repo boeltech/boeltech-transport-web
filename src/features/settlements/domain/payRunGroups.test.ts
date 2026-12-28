@@ -14,9 +14,11 @@ import {
   blockingReasons,
   buildAcknowledgement,
   buildPayRunView,
+  linesToCreate,
   needsStartDateToWrite,
   operatorsToWrite,
   payRunCutTotals,
+  payRunOperatorAmounts,
   payRunStartDateArrears,
   payRunStages,
   pendingAckCodes,
@@ -124,7 +126,7 @@ describe("payRunGroups (F6)", () => {
   });
 
   it("la confirmación mueve al operador a «Listos» y suma por método", () => {
-    const cash = operator("cash", { paymentMethod: "cash", estimatedNet: 700 });
+    const cash = operator("cash", { paymentMethod: "cash", lines: [line({ estimatedNet: 700 })] });
     const acks = new Map([["km", buildAcknowledgement("km", ["missing_ack_zero_km"])]]);
     const view = buildPayRunView(
       detail({ attention: [zeroKm, noTariff], ready: [operator("a"), cash] }),
@@ -134,8 +136,7 @@ describe("payRunGroups (F6)", () => {
 
     expect(view.groups.attention.map((o) => o.employeeId)).toEqual(["tpl"]);
     expect(view.groups.ready.map((o) => o.employeeId)).toEqual(["a", "cash", "km"]);
-    expect(view.readyByMethod).toEqual({ bank_transfer: 1500, cash: 700 });
-    expect(view.readyTotal).toBe(2200);
+    expect(payRunCutTotals(view.groups).toPay).toEqual({ bank_transfer: 2000, cash: 700, total: 2700 });
     expect(view.uncalculatedCount).toBe(1);
     expect(acknowledgementsFor(view.groups.ready, acks)).toEqual([
       { employeeId: "km", acknowledgeZeroKmTrips: true },
@@ -261,7 +262,7 @@ describe("buildPayRunView · el anticipo mostrado es el que se descuenta (QA-16 
       net: row.estimatedNet,
       lineNets: row.lines.map((l) => l.estimatedNet),
       sent: payRunAdvancesToApply(view.groups.ready).map((a) => [a.advanceId, a.amountToDeduct]),
-      totals: payRunCutTotals([...view.groups.attention, ...view.groups.ready]),
+      totals: payRunCutTotals(view.groups),
     };
   }
 
@@ -368,6 +369,71 @@ describe("buildPayRunView · el anticipo mostrado es el que se descuenta (QA-16 
       line({ ...RECENT, effect: "excluded", primaryReason: "nothing_to_pay" }),
     ], 0);
     expect(operatorsToWrite([op])).toEqual([]);
+  });
+});
+
+describe("payRunCutTotals · ST-2: «A pagar» es lo que el botón va a crear", () => {
+  const paid = (net: number) =>
+    line({ settlementId: "s-paid", status: "disbursed", effect: "created", estimatedNet: net, estimatedGross: null });
+  const totalsOf = (groups: Partial<PayRunDetail["groups"]>) => {
+    const { groups: view } = buildPayRunView(detail(groups), new Map(), { status: "ready", advances: [] });
+    return { totals: payRunCutTotals(view), toCreate: view.ready.flatMap(linesToCreate) };
+  };
+
+  it("caso Alba: 48,669 en el corte y 14,400 ya pagados → 34,269 por crear", () => {
+    const alba = operator("alba", {
+      estimatedNet: 48_669,
+      lines: [
+        paid(14_400),
+        line({ estimatedNet: 20_000, estimatedGross: 21_000 }),
+        line({ periodStart: "2026-12-07", estimatedNet: 14_269, estimatedGross: 14_269 }),
+      ],
+    });
+    expect(payRunOperatorAmounts(alba)).toEqual({
+      toCreate: { count: 2, total: 34_269 },
+      alreadyPaid: { count: 1, total: 14_400 },
+      inProgress: { count: 0, total: 0 },
+    });
+    const { totals, toCreate } = totalsOf({ ready: [alba] });
+    expect(totals).toMatchObject({
+      toPay: { bank_transfer: 34_269, cash: 0, total: 34_269 },
+      payments: 2,
+      gross: 35_269,
+      lineDeductions: 1_000,
+      alreadyPaid: { count: 1, total: 14_400 },
+    });
+    expect(totals.toPay.total).toBe(toCreate.reduce((sum, l) => sum + (l.estimatedNet ?? 0), 0));
+    expect(totals.gross! - totals.deductions - totals.lineDeductions).toBe(totals.toPay.total);
+  });
+
+  it.each(["draft", "pending_approval", "approved"] as const)(
+    "un pago creado en %s va en camino, no como pagado ni por crear",
+    (status) => {
+      const { totals } = totalsOf({
+        ready: [operator("a", { lines: [line({ settlementId: "s", status, effect: "created" })] })],
+      });
+      expect(totals).toMatchObject({
+        toPay: { total: 0 },
+        payments: 0,
+        gross: null,
+        alreadyPaid: { count: 0, total: 0 },
+        inProgress: { count: 1, total: 1000 },
+      });
+    },
+  );
+
+  it("«Revisa» va aparte, pero lo que ya se le pagó sí cuenta", () => {
+    const review = operator("km", {
+      group: "attention",
+      lines: [paid(300), { ...zeroKm.lines[0]!, estimatedNet: 500 }],
+    });
+    const { totals } = totalsOf({ attention: [review], ready: [operator("a")] });
+    expect(totals).toMatchObject({
+      toPay: { total: 1000 },
+      payments: 1,
+      attention: { count: 1, total: 500 },
+      alreadyPaid: { count: 1, total: 300 },
+    });
   });
 });
 

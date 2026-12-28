@@ -26,6 +26,7 @@ import {
 import {
   isAdjustmentUnresolved,
   isUncalculated,
+  payRunOperatorAmounts,
   pendingAckCodes,
   type PayRunOperatorView,
 } from "../../../domain/payRunGroups";
@@ -33,6 +34,7 @@ import { settlementDetailPath, settlementsWorkbenchBucketPath } from "../../../a
 import { payRunCopy } from "../../copy/payRunCopy";
 import {
   formatArrears,
+  formatCreatedAmounts,
   formatDayShort,
   formatPeriodShort,
 } from "../../utils/payRunFormat";
@@ -150,6 +152,10 @@ function OperatorPanelBody({
           isUncalculated(operator)
         ? payRunCopy.uncalculated
         : null;
+  // Lo que falta crear; lo que ya tiene folio va aparte (ST-2).
+  const amounts = payRunOperatorAmounts(operator);
+  const created = formatCreatedAmounts(amounts);
+  const onlyCreated = created !== null && amounts.toCreate.count === 0;
   const lineWithoutAmount = (line: PayRunLine) =>
     isAdjustmentUnresolved(operator) ||
     (line === targetLine && (advance.kind === "loading" || advance.kind === "unavailable"))
@@ -175,10 +181,17 @@ function OperatorPanelBody({
             <span className="font-sans text-base font-normal text-muted-foreground">
               {withoutAmount}
             </span>
+          ) : onlyCreated ? (
+            <span className="block font-sans text-base font-normal text-muted-foreground first-letter:uppercase">
+              {created}
+            </span>
           ) : (
-            formatMxCurrency(operator.estimatedNet)
+            formatMxCurrency(amounts.toCreate.total)
           )}
         </p>
+        {created && (withoutAmount || !onlyCreated) ? (
+          <p className="text-xs text-muted-foreground">{created}</p>
+        ) : null}
       </SheetHeader>
 
       {adjustmentStatus === "error" ? (
@@ -343,7 +356,7 @@ function OperatorPanelBody({
             {withoutAmount ? (
               <span className="font-normal text-muted-foreground">{withoutAmount}</span>
             ) : (
-              <span className="font-mono tabular-nums">{formatMxCurrency(operator.estimatedNet)}</span>
+              <span className="font-mono tabular-nums">{formatMxCurrency(amounts.toCreate.total)}</span>
             )}
           </li>
         </ul>

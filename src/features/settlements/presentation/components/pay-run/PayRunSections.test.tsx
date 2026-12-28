@@ -382,17 +382,80 @@ describe("PayRunCutSummary · TB3R2-P3-4", () => {
     expect(screen.getByText("$2,050.00")).toBeInTheDocument();
   });
 
-  it("H6: los ya creados no traen bruto y lo dice", () => {
+  it("ST-2: muestra lo que falta crear y, aparte, lo pagado, lo que va en camino y lo de «Revisa»", () => {
     const operator: PayRunOperatorView = {
       ...felix,
       lines: [
-        { ...line("2026-11-23", "2026-11-29", 900), estimatedGross: null, settlementId: "s1" },
-        line("2026-11-30", "2026-12-06", 1000),
+        {
+          ...line("2026-11-16", "2026-11-22", 900),
+          estimatedGross: null,
+          settlementId: "s1",
+          status: "disbursed",
+        },
+        {
+          ...line("2026-11-23", "2026-11-29", 700),
+          estimatedGross: null,
+          settlementId: "s2",
+          status: "approved",
+        },
+        { ...line("2026-11-30", "2026-12-06", 1000), estimatedGross: 1100 },
       ],
-      estimatedNet: 1900,
+      estimatedNet: 2600,
     };
-    render(<PayRunCutSummary run={cutRun()} attention={[]} ready={[operator]} />);
-    expect(screen.getByText("sin contar 1 ya creado")).toBeInTheDocument();
+    render(
+      <PayRunCutSummary
+        run={cutRun()}
+        attention={[attentionOperator("x", "missing_ack_zero_km")]}
+        ready={[operator]}
+      />,
+    );
+    const summary = screen.getByTestId("pay-run-cut-summary");
+    for (const text of [
+      "1 pago",
+      "$1,100.00",
+      "-$100.00",
+      "$1,000.00",
+      "SPEI $0.00 · efectivo $1,000.00",
+      "Ya pagado: $900.00",
+      "En camino: $700.00",
+      "Por revisar: $1,200.00",
+    ]) {
+      expect(within(summary).getByText(text)).toBeInTheDocument();
+    }
+    expect(summary).not.toHaveTextContent("2,600");
+  });
+
+  it("ST-2: sin pagos creados no agrega renglones; con todo pagado queda en $0.00", () => {
+    const { rerender } = render(<PayRunCutSummary run={cutRun()} attention={[]} ready={[felix]} />);
+    expect(screen.queryByText(/Ya pagado|En camino|Por revisar/)).not.toBeInTheDocument();
+
+    const paid: PayRunOperatorView = {
+      ...felix,
+      lines: felix.lines.map((item, index) => ({
+        ...item,
+        settlementId: `s${index}`,
+        status: "disbursed",
+      })),
+    };
+    rerender(<PayRunCutSummary run={cutRun()} attention={[]} ready={[paid]} />);
+    expect(screen.getByText("$0.00")).toBeInTheDocument();
+    expect(screen.getByText("Ya pagado: $8,400.00")).toBeInTheDocument();
+  });
+
+  it("ST-2: la fila dice lo que falta crear y debajo lo pagado; con todo pagado, solo eso", () => {
+    const pay = (item: PayRunLine): PayRunLine => ({ ...item, settlementId: "s", status: "disbursed" });
+    const [first, ...rest] = felix.lines;
+    renderTable({
+      ready: [
+        { ...felix, lines: [pay(first!), ...rest] },
+        { ...felix, employeeId: "e2", lines: felix.lines.map(pay) },
+      ],
+    });
+    const [partial, all] = screen.getAllByTestId("pay-run-ready-row");
+    expect(within(partial!).getByText("$5,600.00")).toBeInTheDocument();
+    expect(within(partial!).getByText("ya pagado $2,800.00")).toBeInTheDocument();
+    expect(within(all!).getByText("ya pagado $8,400.00")).toHaveClass("first-letter:uppercase");
+    expect(all).not.toHaveTextContent("$0.00");
   });
 });
 

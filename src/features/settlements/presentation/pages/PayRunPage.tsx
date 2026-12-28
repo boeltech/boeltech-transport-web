@@ -440,31 +440,15 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       employeeIds.has(operator.employeeId),
     );
   }, [toWrite, view?.groups.ready]);
-  const paymentsToCreate = useMemo(
-    () => toWriteOperators.flatMap(linesToCreate),
-    [toWriteOperators],
-  );
-  const toWritePaymentCount = paymentsToCreate.length;
-  const toWriteTotal = useMemo(
-    () =>
-      Math.round(
-        paymentsToCreate.reduce(
-          (total, line) => total + (line.estimatedNet ?? 0),
-          0,
-        ) * 100,
-      ) / 100,
-    [paymentsToCreate],
-  );
+  // ST-2: el botón, el diálogo y el resumen del corte salen de la misma suma.
+  const cutTotals = useMemo(() => (view ? payRunCutTotals(view.groups) : null), [view]);
+  const toWritePaymentCount = cutTotals?.payments ?? 0;
   const startDateMissing = needsStartDateToWrite(toWriteOperators);
   const startDateArrears = cut ? payRunStartDateArrears(cut.run) : null;
   const olderPeriodsCount = toWriteOperators.filter(hasOlderPeriods).length;
   const adjustmentsToSend = useMemo(
     () => lineAdjustmentsToSend(active, toWrite),
     [active, toWrite],
-  );
-  const toWriteAdvances = useMemo(
-    () => payRunCutTotals(toWriteOperators),
-    [toWriteOperators],
   );
 
   const handleAcknowledge = useCallback((operator: PayRunOperatorView) => {
@@ -922,7 +906,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
         ) : null}
       </DetailPageShell>
 
-      {run ? (
+      {run && cutTotals ? (
         <Dialog
           open={reviewAndPayOpen}
           onOpenChange={(open) => {
@@ -936,7 +920,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             <DialogHeader>
               <DialogTitle>{copy.reviewAndPayDialog.title}</DialogTitle>
               <DialogDescription>
-                {`${periodLabel(salaryPeriod)} ${formatPeriodShort(run.currentPeriod.periodStart, run.currentPeriod.periodEnd)} · ${toWriteOperators.length} ${toWriteOperators.length === 1 ? "operador" : "operadores"} · ${copy.summary.payments(toWritePaymentCount)} · ${formatMxCurrency(toWriteTotal)}`}
+                {`${periodLabel(salaryPeriod)} ${formatPeriodShort(run.currentPeriod.periodStart, run.currentPeriod.periodEnd)} · ${toWriteOperators.length} ${toWriteOperators.length === 1 ? "operador" : "operadores"} · ${copy.summary.payments(toWritePaymentCount)} · ${cutTotals.calculating ? copy.advance.calculating : formatMxCurrency(cutTotals.toPay.total)}`}
               </DialogDescription>
             </DialogHeader>
             {/* Tras el 409 nada se crea desde aquí: solo queda revisar el corte. */}
@@ -945,18 +929,18 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
                 <ul className="list-disc space-y-1.5 pl-5 text-sm">
                   <li>{copy.reviewAndPayDialog.creates(toWritePaymentCount)}</li>
                   {sent ? <li>{copy.leftOutDialog.inPayDialog(toWritePaymentCount)}</li> : null}
-                  {toWriteAdvances.deductions > 0 ? (
+                  {cutTotals.deductions > 0 ? (
                     <li>
                       {copy.reviewAndPayDialog.deducts(
-                        formatMxCurrency(toWriteAdvances.deductions),
-                        toWriteAdvances.deductedOperators,
+                        formatMxCurrency(cutTotals.deductions),
+                        cutTotals.deductedOperators,
                       )}
                     </li>
                   ) : null}
-                  {toWriteAdvances.zeroPayments > 0 ? (
+                  {cutTotals.zeroPayments > 0 ? (
                     <li>
                       {copy.reviewAndPayDialog.zeroPayments(
-                        toWriteAdvances.zeroPayments,
+                        cutTotals.zeroPayments,
                       )}
                     </li>
                   ) : null}
