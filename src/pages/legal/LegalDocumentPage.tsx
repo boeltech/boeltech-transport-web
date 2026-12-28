@@ -10,6 +10,7 @@ type LegalSection = {
 
 type LegalDocumentPageProps = {
   title: string;
+  updatedAt: string;
   description: string;
   sections: readonly LegalSection[];
 };
@@ -19,6 +20,7 @@ type LegalDocumentPageProps = {
  */
 export function LegalDocumentPage({
   title,
+  updatedAt,
   description,
   sections,
 }: LegalDocumentPageProps) {
@@ -43,7 +45,7 @@ export function LegalDocumentPage({
 
       <main className="container mx-auto max-w-3xl px-4 py-12 md:py-16">
         <p className="text-muted-foreground text-xs">
-          Actualizado: {legalCopy.updatedAt}
+          Actualizado: {updatedAt}
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">
           {title}

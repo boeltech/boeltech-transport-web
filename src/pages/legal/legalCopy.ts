@@ -9,10 +9,10 @@ export const legalCopy = {
   brand: BRAND.productName,
   backHome: "Volver al inicio",
   contact: "soporte@boeltech.com",
-  updatedAt: "26 de julio de 2026",
 
   terms: {
     title: "Términos de servicio",
+    updatedAt: "26 de julio de 2026",
     description: `Condiciones de uso del servicio ${BRAND.productName} para empresas de transporte.`,
     sections: [
       {
@@ -52,6 +52,7 @@ export const legalCopy = {
 
   privacy: {
     title: "Política de privacidad",
+    updatedAt: "27 de diciembre de 2026",
     description: `Cómo tratamos datos personales y de uso en ${BRAND.productName}.`,
     sections: [
       {
