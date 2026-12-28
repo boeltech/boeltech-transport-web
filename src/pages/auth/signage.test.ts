@@ -72,6 +72,32 @@ describe("signage.css", () => {
     }
   });
 
+  // Alturas del letrero con 620, 700 y 900 px de ventana, en cada pantalla.
+  it("al cambiar el alto de la ventana, el letrero no salta ni sube", () => {
+    const screens = [
+      ...css.matchAll(
+        /--sign-y-620: (\d+);\s*--sign-y-700: (\d+);\s*--sign-y-900: (\d+);/g,
+      ),
+    ].map((match) => match.slice(1).map(Number));
+    expect(screens).toHaveLength(13);
+    // Las rampas son graduales: 1px repartido entre 80 y 200 px de ventana.
+    expect(css).toContain(
+      "--sign-air: clamp(0px, (100svh - 620px) / 80, 1px);",
+    );
+    expect(css).toContain(
+      "--sign-tall: clamp(0px, (100svh - 700px) / 200, 1px);",
+    );
+    expect(css).toContain(
+      "--sign-dy: clamp(0px, (100svh - 900px) * 0.5, 120px);",
+    );
+    for (const [at620, at700, at900] of screens) {
+      expect(at700).toBeGreaterThanOrEqual(at620);
+      expect(at700 - at620).toBeLessThanOrEqual(80);
+      expect(at900).toBeGreaterThanOrEqual(at700);
+      expect(at900 - at700).toBeLessThanOrEqual(200);
+    }
+  });
+
   it("no alcanza nada fuera del acceso", () => {
     const selectors = [...css.matchAll(/([^{};]+)\{/g)]
       .map((match) => match[1].trim())

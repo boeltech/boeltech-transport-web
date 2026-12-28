@@ -5,9 +5,10 @@
  * Todo selector va bajo .auth-sign y toda clase y variable lleva su prefijo:
  * esta hoja sigue cargada al entrar al ERP.
  *
- * --sign-tall vale 1px con 760 px o más de alto y 0px por debajo, así que
- * calc(48px + var(--sign-tall)*8) da 56 o 48. --sign-wide va de 0px (1440 de
- * ancho) a 1px (1920). Con menos de 1200 px rige la composición de celular.
+ * --sign-tall va de 0px (700 de alto) a 1px (900), así que
+ * calc(48px + var(--sign-tall)*8) va de 48 a 56. --sign-wide va de 0px (1440 de
+ * ancho) a 1px (1920), sin pasar de --sign-tall. Con menos de 1200 px rige la
+ * composición de celular.
  */
 
 .auth-sign {
@@ -1083,7 +1084,7 @@
 /* ── Escritorio ──────────────────────────────────────────── */
 @container auth-sign (min-width: 1200px) {
   .auth-sign .auth-sign-page {
-    --sign-tall: clamp(0px, (100svh - 759.5px) * 1000, 1px);
+    --sign-tall: clamp(0px, (100svh - 700px) / 200, 1px);
     --sign-wide: clamp(0px, (100cqw - 1440px) / 480, var(--sign-tall));
     --sign-nav-h: calc(60px + var(--sign-tall) * 12);
     --sign-pad: max(68px + var(--sign-tall) * 4, (100cqw - 1600px) / 2);
@@ -1134,11 +1135,19 @@
       (var(--sign-board-w) - 560px) * 0.0556 + 40px,
       44px + var(--sign-tall) * 8
     );
-    --sign-dy: clamp(
-      var(--sign-tall) * -70,
-      (100svh - 900px) * 0.5,
-      var(--sign-tall) * 120
+    /* Dónde queda el letrero: depende de la pantalla y del alto de la ventana,
+       no del contenido, para que un error no lo mueva. Cada pantalla da su
+       altura, sin unidad, con 620, 700 y 900 px de alto. Al crecer la ventana
+       primero baja el conjunto (--sign-air) y después crecen las medidas. */
+    --sign-air: clamp(0px, (100svh - 620px) / 80, 1px);
+    --sign-y-min: 96px;
+    --sign-y: max(
+      var(--sign-y-min),
+      var(--sign-y-620) * 1px + min(0px, (100svh - 620px) * 0.6) +
+        var(--sign-air) * (var(--sign-y-700) - var(--sign-y-620)) +
+        var(--sign-tall) * (var(--sign-y-900) - var(--sign-y-700))
     );
+    --sign-dy: clamp(0px, (100svh - 900px) * 0.5, 120px);
     --sign-top: max(20px, var(--sign-y) + var(--sign-dy) - var(--sign-nav-h));
     --sign-title: min(
       var(--sign-title-max),
@@ -1160,9 +1169,12 @@
     border-bottom: 2px solid var(--sign-line);
   }
 
-  /* La separación hace que la placa y «Entrar» terminen a la misma altura. */
+  /* Desde 900 px de alto, la separación hace que la placa y «Entrar» terminen
+     a la misma altura. */
   .auth-sign .auth-sign-road[data-screen^="enter"] {
-    --sign-y: calc(96px + var(--sign-tall) * 112);
+    --sign-y-620: 120;
+    --sign-y-700: 160;
+    --sign-y-900: 208;
     --sign-title-max: calc(
       92px + var(--sign-tall) * 16 + var(--sign-wide) * 22
     );
@@ -1181,12 +1193,16 @@
   }
 
   .auth-sign .auth-sign-road[data-screen="enter-company"] {
-    --sign-y: calc(96px + var(--sign-tall) * 72);
+    --sign-y-620: 112;
+    --sign-y-700: 144;
+    --sign-y-900: 168;
     --sign-gap: calc(12px + var(--sign-tall) * 16);
   }
 
   .auth-sign .auth-sign-road[data-screen="two-step"] {
-    --sign-y: calc(96px + var(--sign-tall) * 168);
+    --sign-y-620: 152;
+    --sign-y-700: 188;
+    --sign-y-900: 264;
     --sign-title-max: calc(
       78px + var(--sign-tall) * 14 + var(--sign-wide) * 16
     );
@@ -1195,18 +1211,24 @@
   }
 
   .auth-sign .auth-sign-road[data-screen^="request"] {
-    --sign-y: calc(96px + var(--sign-tall) * 176);
+    --sign-y-620: 156;
+    --sign-y-700: 192;
+    --sign-y-900: 272;
     --sign-title-max: calc(48px + var(--sign-tall) * 6 + var(--sign-wide) * 10);
     --sign-board-h: calc(112px + var(--sign-tall) * 28 + var(--sign-wide) * 10);
     --sign-gap: calc(16px + var(--sign-tall) * 20);
   }
 
   .auth-sign .auth-sign-road[data-screen="request-company"] {
-    --sign-y: calc(96px + var(--sign-tall) * 112);
+    --sign-y-620: 136;
+    --sign-y-700: 172;
+    --sign-y-900: 208;
   }
 
   .auth-sign .auth-sign-road[data-screen="new-password"] {
-    --sign-y: calc(96px + var(--sign-tall) * 112);
+    --sign-y-620: 136;
+    --sign-y-700: 172;
+    --sign-y-900: 208;
     --sign-title-max: calc(
       75px + var(--sign-tall) * 13 + var(--sign-wide) * 16
     );
@@ -1222,7 +1244,9 @@
   }
 
   .auth-sign .auth-sign-road[data-screen="invite"] {
-    --sign-y: calc(96px + var(--sign-tall) * 56);
+    --sign-y-620: 96;
+    --sign-y-700: 116;
+    --sign-y-900: 152;
     --sign-title-max: calc(
       var(--sign-name-size) * (0.85px + var(--sign-tall) * 0.15) +
         var(--sign-wide) * 14
@@ -1232,7 +1256,9 @@
   }
 
   .auth-sign .auth-sign-road[data-screen="closed"] {
-    --sign-y: calc(96px + var(--sign-tall) * 72);
+    --sign-y-620: 112;
+    --sign-y-700: 148;
+    --sign-y-900: 168;
     --sign-title-max: calc(
       71px + var(--sign-tall) * 13 + var(--sign-wide) * 16
     );
@@ -1242,7 +1268,10 @@
   .auth-sign .auth-sign-gantry {
     --sign-board-w: calc(100cqw - 2 * var(--sign-pad) - 80px);
     --sign-board-pad: calc(48px + var(--sign-tall) * 8);
-    --sign-y: calc(84px + var(--sign-tall) * 148);
+    --sign-y-min: 84px;
+    --sign-y-620: 148;
+    --sign-y-700: 180;
+    --sign-y-900: 232;
     --sign-board-h: calc(204px + var(--sign-tall) * 76);
     --sign-lead: 0px;
     --sign-top: calc(
@@ -1256,7 +1285,9 @@
   }
 
   .auth-sign .auth-sign-gantry[data-screen="check-email"] {
-    --sign-y: calc(84px + var(--sign-tall) * 100);
+    --sign-y-620: 108;
+    --sign-y-700: 144;
+    --sign-y-900: 184;
     --sign-title-max: calc(
       72px + var(--sign-tall) * 24 + var(--sign-wide) * 24
     );
@@ -1268,15 +1299,20 @@
       [data-screen="open-session"],
       [data-screen="activate"]
     ) {
-    --sign-y: calc(84px + var(--sign-tall) * 100);
+    --sign-y-620: 108;
+    --sign-y-700: 144;
+    --sign-y-900: 184;
     --sign-title-max: calc(
       60px + var(--sign-tall) * 12 + var(--sign-wide) * 20
     );
     --sign-board-h: calc(260px + var(--sign-tall) * 60);
   }
 
-  /* Lleva más debajo: el tablero es más bajo. */
+  /* Lleva más debajo: el tablero es más bajo y empieza más arriba. */
   .auth-sign .auth-sign-gantry[data-screen="activate"] {
+    --sign-y-620: 84;
+    --sign-y-700: 112;
+    --sign-y-900: 184;
     --sign-board-h: calc(204px + var(--sign-tall) * 76);
   }
 
@@ -1295,7 +1331,9 @@
   }
 
   .auth-sign .auth-sign-gantry[data-screen="done-company"] {
-    --sign-y: calc(76px + var(--sign-tall) * 52);
+    --sign-y-620: 104;
+    --sign-y-700: 124;
+    --sign-y-900: 128;
     --sign-lead: calc(72px + var(--sign-tall) * 32);
     --sign-title: calc(52px + var(--sign-tall) * 20);
     --sign-board-h: calc(224px + var(--sign-tall) * 76);
