@@ -2024,7 +2024,7 @@ export function SettlementCreatePage() {
                     {totalTemplateDeductions > 0 || omittedTemplateLines.length > 0 ? (
                       <div className="pt-1 border-t border-dashed space-y-1">
                         <div className="flex justify-between items-center text-destructive">
-                          <span>{createCopy.summary.deductionsLabel}</span>
+                          <span>{withPaidDays(createCopy.summary.deductionsLabel, periodicBlock)}</span>
                           <span className="tabular-nums font-semibold">
                             {totalTemplateDeductions > 0
                               ? `-${formatMxCurrency(totalTemplateDeductions)}`

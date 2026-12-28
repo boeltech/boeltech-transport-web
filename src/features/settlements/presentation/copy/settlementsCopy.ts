@@ -1500,7 +1500,7 @@ export const settlementsCopy = {
       fixedAllowancesLabel: "Prestaciones fijas",
       fixedAllowancesLabelWithPeriod: (periodLabel: string) =>
         `Prestaciones fijas (${periodLabel.toLowerCase()})`,
-      deductionsLabel: "Deducciones de tarifa",
+      deductionsLabel: "Descuentos de la tarifa",
       commissionsLabel: "Pago por viajes",
       reimbursementsLabel: "Reembolsos",
       reimbursementsHint:

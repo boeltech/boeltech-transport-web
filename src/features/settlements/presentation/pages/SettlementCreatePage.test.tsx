@@ -2563,6 +2563,22 @@ describe("SettlementCreatePage — tope de descuentos contra el bruto", () => {
     expect(amountInput("ANT-10")).toHaveValue("500.00");
   });
 
+  it.each([
+    ["por días", { workedDays: 8, divisorDays: 15 }, "Descuentos de la tarifa · 8 de 15 días"],
+    ["completo", null, "Descuentos de la tarifa"],
+  ])("ST-1: periodo %s, los días van solo en los descuentos de la tarifa", async (_case, proration, label) => {
+    mockPreviewSettlement.mockResolvedValue(
+      previewWithGross(2000, {
+        deductions: [fund(300)],
+        periodicBlock: { status: "included", hireDate: "2026-08-08", proration, concepts: [] },
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.queryAllByText(/8 de 15 días/)).toHaveLength(proration ? 1 : 0);
+  });
+
   it("bruto 0 + fondo 300: deja crear y muestra el fondo no aplicado", async () => {
     const user = userEvent.setup();
     mockPreviewSettlement.mockResolvedValue(
