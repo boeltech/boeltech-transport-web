@@ -31,6 +31,33 @@ function renderList(items: TripExpenseListItem[]) {
   );
 }
 
+describe("TripExpenseEditableList — importe y fecha", () => {
+  it.each(["driver", "company", "advance"] as const)(
+    "%s: el importe va sin signo en la fila y en el total",
+    (paymentSource) => {
+      render(
+        <TripExpenseEditableList
+          items={[makeItem({ paymentSource, amount: 1500.25 })]}
+          emptyTitle="Sin gastos"
+          emptyDescription="—"
+          footerLabel="Ruta y unidad"
+          footerTotal={1500.25}
+        />,
+      );
+      expect(screen.getAllByText("$1,500.25")).toHaveLength(2);
+      expect(screen.queryByText(/[−-]\s*\$/)).not.toBeInTheDocument();
+    },
+  );
+
+  it("la fecha va en dos renglones: día y hora de 24 horas", () => {
+    renderList([
+      makeItem({ expenseDate: new Date("2026-12-28T19:11:00.000Z") }),
+    ]);
+    expect(screen.getByText("28 dic 2026")).toBeInTheDocument();
+    expect(screen.getByText("13:11")).toBeInTheDocument();
+  });
+});
+
 describe("TripExpenseEditableList — badge «Quién pagó»", () => {
   it("company: muestra badge «Empresa»", () => {
     renderList([makeItem({ paymentSource: "company" })]);

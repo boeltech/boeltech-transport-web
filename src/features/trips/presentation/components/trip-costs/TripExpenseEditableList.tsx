@@ -35,7 +35,7 @@ import {
   type ExpenseStatusType,
   type PaymentSource,
 } from "@features/trips/domain";
-import { formatDateTime } from "@shared/utils/dateUtils";
+import { formatDate, formatTime24h } from "@shared/utils/dateUtils";
 
 import { EXPENSE_CATEGORY_MAP, formatMxCurrency } from "../trip-financial";
 import type { TripExpenseFormValues } from "../../pages/create/components/validation";
@@ -315,6 +315,19 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
   );
 });
 
+/** Dos renglones: día y hora 24 h (sin segundos), ninguno partido. */
+function expenseDateValue(date: Date): EntityListStackedValue {
+  const iso = date.toISOString();
+  return {
+    primary: formatDate(iso),
+    secondary: formatTime24h(iso).slice(0, 5),
+  };
+}
+
+/**
+ * Los anchos dejan completos «Importe» y las acciones: el texto de concepto y
+ * de quién fondeó se parte en renglones antes que empujar la tabla.
+ */
 function buildExpenseColumns(
   ctxForRow: (item: TripExpenseListItem) => RowActionCtx,
   showDetailMeta: boolean,
@@ -324,6 +337,7 @@ function buildExpenseColumns(
       id: "concept",
       header: copy.table.concept,
       kind: "stacked",
+      className: "min-w-[9rem]",
       accessor: (expense): EntityListStackedValue => {
         const category = EXPENSE_CATEGORY_MAP.get(
           expense.category as TripExpenseFormValues["category"],
@@ -338,7 +352,7 @@ function buildExpenseColumns(
         ].filter(Boolean);
         return {
           primary: (
-            <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex flex-wrap items-center gap-1.5 whitespace-normal">
               <span>{expense.description}</span>
               {expense.isEmptyReturn ? (
                 <Badge variant="neutral" tone="soft">
@@ -347,38 +361,47 @@ function buildExpenseColumns(
               ) : null}
             </span>
           ),
-          secondary: secondaryBits.join(" · "),
+          secondary: (
+            <span className="whitespace-normal">
+              {secondaryBits.join(" · ")}
+            </span>
+          ),
         };
       },
     },
     {
       id: "date",
       header: copy.table.date,
-      kind: "meta",
-      className: "w-[9rem]",
+      kind: "stacked",
+      stackedWeight: "normal",
+      className: "w-[6.5rem]",
       accessor: (expense) =>
-        expense.expenseDate
-          ? formatDateTime(expense.expenseDate.toISOString())
-          : null,
+        expense.expenseDate ? expenseDateValue(expense.expenseDate) : null,
     },
     {
       id: "fundedBy",
       header: copy.table.fundedBy,
       kind: "stacked",
-      className: "w-[10rem]",
+      className: "w-[8rem]",
       accessor: (expense): EntityListStackedValue => ({
-        primary: paymentSourceLabel(expense.paymentSource),
+        primary: (
+          <span className="whitespace-normal">
+            {paymentSourceLabel(expense.paymentSource)}
+          </span>
+        ),
         secondary:
-          expense.paymentSource === "driver"
-            ? copy.paymentSource.hintDriverShort
-            : undefined,
+          expense.paymentSource === "driver" ? (
+            <span className="whitespace-normal">
+              {copy.paymentSource.hintDriverShort}
+            </span>
+          ) : undefined,
       }),
     },
     {
       id: "status",
       header: copy.table.status,
       kind: "status",
-      className: "w-[9rem]",
+      className: "w-[7.5rem]",
       accessor: (expense) => {
         if (!showDetailMeta || !expense.status) return null;
         const financeHint = statusFinanceHint(expense.status);
@@ -410,7 +433,7 @@ function buildExpenseColumns(
       header: copy.table.amount,
       kind: "text",
       className: "w-[7.5rem] text-right font-semibold tabular-nums",
-      accessor: (expense) => `−${formatMxCurrency(expense.amount)}`,
+      accessor: (expense) => formatMxCurrency(expense.amount),
     },
     {
       id: "actions",
