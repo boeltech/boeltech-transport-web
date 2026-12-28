@@ -192,7 +192,7 @@ describe("AdjustPaymentSheet", () => {
       });
       expect(screen.getByText(adjustmentCopy.deduct.singleBalance)).toBeInTheDocument();
       expect(
-        screen.getByRole("radio", { name: /Todo en un corte siguiente, 21 – 27 dic/ }),
+        screen.getByRole("radio", { name: /Todo en un corte posterior, 21 – 27 dic/ }),
       ).toBeInTheDocument();
       expect(screen.queryByText(/siguiente corte, /)).not.toBeInTheDocument();
     });
@@ -214,7 +214,7 @@ describe("AdjustPaymentSheet", () => {
           step("2027-01-04", "2027-01-10", 500),
         ],
       });
-      expect(screen.getByRole("radio", { name: /corte siguiente, 21 – 27 dic/ })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: /corte posterior, 21 – 27 dic/ })).toBeInTheDocument();
       expect(screen.getByText(adjustmentCopy.deduct.fullSplit(2))).toBeInTheDocument();
 
       const cap = screen.getByLabelText(adjustmentCopy.deduct.cap);
@@ -230,7 +230,7 @@ describe("AdjustPaymentSheet", () => {
 
     it("sin ningún corte que le toque, no pone fecha", async () => {
       await openWith({ otherOpenBalances: { count: 1, total: 90000 }, startsInLaterCut: true });
-      expect(screen.getByRole("radio", { name: /^Todo en un corte siguiente(?!,)/ })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: /^Todo en un corte posterior(?!,)/ })).toBeInTheDocument();
       expect(screen.getByText(adjustmentCopy.deduct.fullUnknown)).toBeInTheDocument();
     });
   });

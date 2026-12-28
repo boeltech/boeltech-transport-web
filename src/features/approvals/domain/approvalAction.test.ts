@@ -77,7 +77,7 @@ describe("resolveApprovalActionUi", () => {
     });
   });
 
-  it("Devuelta gana incluso sobre «Enviada por ti»", () => {
+  it("Devuelta gana incluso sobre «Participaste»", () => {
     const approval = makeApproval({
       flowStatus: "returned",
       canAct: false,
@@ -104,7 +104,7 @@ describe("resolveApprovalActionUi", () => {
     }
   });
 
-  it("propia que la regla no le deja firmar → a quién espera, no «Enviada por ti»", () => {
+  it("propia que la regla no le deja firmar → a quién espera, no «Participaste»", () => {
     const pendingFor = { roles: ["admin", "manager"], users: [] };
     expect(
       resolveApprovalActionUi(

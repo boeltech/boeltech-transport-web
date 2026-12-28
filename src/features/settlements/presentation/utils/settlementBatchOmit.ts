@@ -58,7 +58,10 @@ function decisionOmit(actionUi: ApprovalActionUi): OmitReason | null {
     case "act":
       return null;
     case "own_blocked":
-      return { reasonCode: "self_actor", reason: "Lo armaste tú: no puedes autorizarlo" };
+      return {
+        reasonCode: "self_actor",
+        reason: "Participaste en este pago: lo autoriza o rechaza otra persona",
+      };
     case "already_signed":
     case "waiting":
     case "no_active_eligible": {

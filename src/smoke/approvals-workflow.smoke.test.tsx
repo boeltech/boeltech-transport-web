@@ -272,7 +272,7 @@ describe("smoke approvals ADR-0098 autoaprobación", () => {
     });
   });
 
-  it("a) admin único: Aprobar lo propio abre «¿Autorizar tu propia solicitud?» y aprueba", async () => {
+  it("a) admin único: Aprobar lo propio abre «¿Autorizar una solicitud en la que participaste?» y aprueba", async () => {
     const user = userEvent.setup();
     mockGetSelfApprovalPolicy.mockResolvedValue(makePolicy("admin_solo"));
     renderInbox();
@@ -283,7 +283,7 @@ describe("smoke approvals ADR-0098 autoaprobación", () => {
     await user.click(screen.getByRole("button", { name: "Aprobar" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText(selfCopy.confirmTitle)).toBeInTheDocument();
-    expect(within(dialog).getByText(/Tú enviaste este gasto/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Participaste en este gasto/i)).toBeInTheDocument();
     expect(mockApprove).not.toHaveBeenCalled();
 
     await user.click(
@@ -298,7 +298,7 @@ describe("smoke approvals ADR-0098 autoaprobación", () => {
     ["admin con contador activo", "admin", "admin_with_accountant"],
     ["gerente único autorizador", "manager", "manager_solo"],
   ] as const)(
-    "b) allowed:false (%s): «Enviada por ti», sin Aprobar ni selección",
+    "b) allowed:false (%s): «Participaste», sin Aprobar ni selección",
     async (_label, role, scenario) => {
       setUser(ADMIN_ID, role);
       mockGetSelfApprovalPolicy.mockResolvedValue(makePolicy(scenario));
@@ -317,7 +317,7 @@ describe("smoke approvals ADR-0098 autoaprobación", () => {
     },
   );
 
-  it("c) masiva mixta con allowed:true: el diálogo avisa «Incluye 1 solicitud(es) enviadas por ti…»", async () => {
+  it("c) masiva mixta con allowed:true: el diálogo avisa «Incluye 1 solicitud en la que participaste…»", async () => {
     const user = userEvent.setup();
     mockGetSelfApprovalPolicy.mockResolvedValue(makePolicy("admin_solo"));
     mockList.mockResolvedValue(listResponse([ownItem, otherItem]));
@@ -450,7 +450,7 @@ describe("smoke approvals ADR-0098 autoaprobación", () => {
     });
   });
 
-  it("e) 403 de respaldo: política obsoleta, toast con el mensaje del API y la fila pasa a «Enviada por ti»", async () => {
+  it("e) 403 de respaldo: política obsoleta, toast con el mensaje del API y la fila pasa a «Participaste»", async () => {
     const user = userEvent.setup();
     const apiMessage =
       "Hay otro autorizador activo en la empresa; pídele que lo autorice";

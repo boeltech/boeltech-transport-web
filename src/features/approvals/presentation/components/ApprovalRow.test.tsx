@@ -376,7 +376,7 @@ describe("ApprovalRow", () => {
     expect(screen.getByText(/Tipo no soportado/i)).toBeInTheDocument();
   });
 
-  it("ADR-0098 blocked_own: muestra «Enviada por ti» en lugar de aprobar/rechazar", () => {
+  it("ADR-0098 blocked_own: muestra «Participaste» en lugar de aprobar/rechazar", () => {
     render(
       <MemoryRouter>
         <table>
@@ -396,7 +396,7 @@ describe("ApprovalRow", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("Enviada por ti")).toBeInTheDocument();
+    expect(screen.getByText("Participaste")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aprobar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Rechazar" })).not.toBeInTheDocument();
   });
@@ -422,7 +422,7 @@ describe("ApprovalRow", () => {
     );
 
     expect(screen.getByRole("button", { name: "Aprobar" })).toBeInTheDocument();
-    expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
+    expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
   });
 
   it("ADR-0098: badge «Autoaprobado» cuando el API marca self_approved", () => {

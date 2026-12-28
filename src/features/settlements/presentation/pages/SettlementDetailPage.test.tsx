@@ -215,7 +215,7 @@ describe("SettlementDetailPage self-approval (H9)", () => {
       expect(screen.getAllByText("LIQ-202609-0001").length).toBeGreaterThan(0);
     });
 
-    expect(screen.getByText("Enviada por ti")).toBeInTheDocument();
+    expect(screen.getByText("Participaste")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Autorizar/i })).not.toBeInTheDocument();
   });
 
@@ -306,7 +306,7 @@ describe("SettlementDetailPage self-approval (H9)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Autorregistrado")).toBeInTheDocument();
     expect(screen.getByText("Autoaprobado")).toBeInTheDocument();
-    expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
+    expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
   });
 
   it("P2-2: una liquidación autorrechazada no muestra «Autoaprobado»", async () => {

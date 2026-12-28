@@ -50,17 +50,19 @@ export const approvalsCopy = {
     badge: "Autoaprobado",
     badgeTooltip:
       "Lo autorizó alguien que lo armó o lo envió, porque en ese momento nadie más podía hacerlo.",
-    confirmTitle: "¿Autorizar tu propia solicitud?",
+    confirmTitle: "¿Autorizar una solicitud en la que participaste?",
     confirmBody: (subject: SelfApprovalSubject) =>
-      `Tú enviaste este ${SELF_APPROVAL_SUBJECT_NOUN[subject]}. Nadie más puede autorizarlo, así que puedes hacerlo tú. Quedará marcado como «Autoaprobado».`,
+      `Participaste en este ${SELF_APPROVAL_SUBJECT_NOUN[subject]} y nadie más puede autorizarlo, así que puedes hacerlo tú. Quedará marcado como «Autoaprobado».`,
     confirmAction: "Sí, autorizar",
     cancel: "Cancelar",
     bulkWarning: (count: number) =>
-      `Incluye ${count} solicitud(es) enviadas por ti; quedarán marcadas como autoaprobadas.`,
-    ownChip: "Enviada por ti",
-    ownTooltip: "Lo enviaste tú. Pídele a otra persona que pueda autorizarlo.",
+      count === 1
+        ? "Incluye 1 solicitud en la que participaste. Quedará marcada como «Autoaprobado»."
+        : `Incluye ${count} solicitudes en las que participaste. Quedarán marcadas como «Autoaprobado».`,
+    ownChip: "Participaste",
+    ownTooltip: "Participaste en esta solicitud. Pídele a otra persona que pueda autorizarla.",
     serverRejected:
-      "No puedes autorizar esta solicitud: la enviaste tú y otra persona puede autorizarla.",
+      "No puedes autorizar esta solicitud: participaste en ella y otra persona puede autorizarla.",
     filterChip: "Autoaprobadas",
   },
   inbox: {

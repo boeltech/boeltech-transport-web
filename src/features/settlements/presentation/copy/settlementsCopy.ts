@@ -1209,7 +1209,7 @@ export const settlementsCopy = {
     selfConfirmNotice:
       "Nadie más puede autorizarlo. Quedará como «Autoaprobado».",
     ownBlockedNotice:
-      "Lo enviaste tú. Pídele a otra persona que pueda autorizarlo.",
+      "Participaste en este pago. Pídele a otra persona que pueda autorizarlo.",
     fallbacks: {
       paymentTitle: "Pago",
       noAgreement: "Sin tarifa",
@@ -1517,11 +1517,11 @@ export const settlementsCopy = {
       bypassDraftHint: (thresholdLabel: string) =>
         `El neto es menor a ${thresholdLabel} (monto mínimo para pedir autorización) y no hay correcciones manuales: se guarda en borrador. Debe registrar el pago otra persona; pídeselo a un contador o administrador.`,
       bypassDraftHintSingle: (thresholdLabel: string) =>
-        `El neto es menor a ${thresholdLabel} (monto mínimo para pedir autorización) y no hay correcciones manuales: se guarda en borrador. Nadie más puede registrarlo, así que puedes hacerlo tú. Quedará marcado como «Autorregistrado».`,
+        `El neto es menor a ${thresholdLabel} (monto mínimo para pedir autorización) y no hay correcciones manuales: se guarda en borrador. Nadie más puede registrar el pago, así que puedes hacerlo tú. Quedará marcado como «Autorregistrado».`,
       bypassDraftHintNoAmount:
         "La regla no pide autorización por monto y no hay correcciones manuales: se guarda en borrador. Debe registrar el pago otra persona; pídeselo a un contador o administrador.",
       bypassDraftHintNoAmountSingle:
-        "La regla no pide autorización por monto y no hay correcciones manuales: se guarda en borrador. Nadie más puede registrarlo, así que puedes hacerlo tú. Quedará marcado como «Autorregistrado».",
+        "La regla no pide autorización por monto y no hay correcciones manuales: se guarda en borrador. Nadie más puede registrar el pago, así que puedes hacerlo tú. Quedará marcado como «Autorregistrado».",
       commercialFreightHint:
         "El % del flete usa el monto comercial al completar el viaje, no el monto de la factura timbrada.",
       reservedAdvanceHint: "Reservado en un pago pendiente; se aplica al registrar el pago.",

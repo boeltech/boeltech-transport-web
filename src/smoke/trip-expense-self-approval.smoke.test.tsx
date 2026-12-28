@@ -3,7 +3,7 @@
  * Mock de API; no requiere backend.
  *
  * Misma política (`trip_expense_approve`) que la bandeja: `allowed:false` →
- * chip «Enviada por ti» sin Aprobar; `allowed:true` → diálogo de autoaprobación.
+ * chip «Participaste» sin Aprobar; `allowed:true` → diálogo de autoaprobación.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { ReactNode } from "react";
@@ -210,7 +210,7 @@ describe("smoke ADR-0098 Costos: gasto propio", () => {
     ["admin con otro autorizador activo", "admin"],
     ["gerente único autorizador", "manager"],
   ])(
-    "allowed:false (%s): chip «Enviada por ti» y sin Aprobar",
+    "allowed:false (%s): chip «Participaste» y sin Aprobar",
     async (_label, role) => {
       mockAuthUser.current = {
         id: "user-admin-1",
@@ -241,7 +241,7 @@ describe("smoke ADR-0098 Costos: gasto propio", () => {
     expect(
       await screen.findByText(approvalsCopy.selfApproval.confirmTitle),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Tú enviaste este gasto/i)).toBeInTheDocument();
+    expect(screen.getByText(/Participaste en este gasto/i)).toBeInTheDocument();
     expect(mockApproveExpense).not.toHaveBeenCalled();
 
     await user.click(

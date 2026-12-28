@@ -198,7 +198,7 @@ describe("SettlementActions", () => {
     expect(screen.getByText(/Espera a/i)).toBeInTheDocument();
   });
 
-  it("ADR-0098 blocked_own: el solicitante ve «Enviada por ti» deshabilitado en el menú", async () => {
+  it("ADR-0098 blocked_own: el solicitante ve «Participaste» deshabilitado en el menú", async () => {
     setMockAuthUser({ id: "user-creator-123" });
     const user = userEvent.setup();
     renderWithProviders(
@@ -206,9 +206,9 @@ describe("SettlementActions", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /abrir menú de acciones/i }));
-    const ownRow = screen.getByRole("menuitem", { name: /Enviada por ti/i });
+    const ownRow = screen.getByRole("menuitem", { name: /Participaste/i });
     expect(ownRow).toHaveAttribute("aria-disabled", "true");
-    expect(ownRow).toHaveTextContent("Lo enviaste tú. Pídele a otra persona que pueda autorizarlo.");
+    expect(ownRow).toHaveTextContent("Participaste en esta solicitud. Pídele a otra persona que pueda autorizarla.");
     expect(screen.queryByText("Autorizar")).not.toBeInTheDocument();
     expect(screen.queryByText("Rechazar")).not.toBeInTheDocument();
   });
@@ -220,7 +220,7 @@ describe("SettlementActions", () => {
       <SettlementActions variant="buttons" settlement={sampleSettlement} />,
     );
 
-    expect(screen.getByText("Enviada por ti")).toBeInTheDocument();
+    expect(screen.getByText("Participaste")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Autorizar$/i })).not.toBeInTheDocument();
   });
 
@@ -234,13 +234,13 @@ describe("SettlementActions", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /abrir menú de acciones/i }));
-    expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
+    expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
     await user.click(screen.getByText("Autorizar"));
     expect(
-      await screen.findByText("¿Autorizar tu propia solicitud?"),
+      await screen.findByText("¿Autorizar una solicitud en la que participaste?"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Tú enviaste este pago\. Nadie más puede autorizarlo/i),
+      screen.getByText(/Participaste en este pago y nadie más puede autorizarlo/i),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sí, autorizar" }));
     expect(mockApproveSettlement).toHaveBeenCalledWith("set-1");
@@ -263,7 +263,7 @@ describe("SettlementActions", () => {
       />,
     );
 
-    expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
+    expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Registrar pago/i }));
     expect(
       await screen.findByText("¿Registrar un pago en el que participaste?"),
@@ -360,7 +360,7 @@ describe("SettlementActions", () => {
       <SettlementActions variant="buttons" settlement={sampleSettlement} />,
     );
 
-    expect(screen.getByText("Enviada por ti")).toBeInTheDocument();
+    expect(screen.getByText("Participaste")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Autorizar$/i })).not.toBeInTheDocument();
   });
 

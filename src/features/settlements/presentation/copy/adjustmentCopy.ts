@@ -79,7 +79,7 @@ export const adjustmentCopy = {
     full: (period: string | null) =>
       period ? `Todo en su siguiente corte, ${period}` : "Todo en su siguiente corte",
     fullLater: (period: string | null) =>
-      period ? `Todo en un corte siguiente, ${period}` : "Todo en un corte siguiente",
+      period ? `Todo en un corte posterior, ${period}` : "Todo en un corte posterior",
     fullHint: (before: string, after: string) => `Ese pago estimado baja de ${before} a ${after}.`,
     fullSplit: (count: number) =>
       `No cabe en un solo pago: se descuenta lo que alcance en ${count} cortes.`,
@@ -91,7 +91,7 @@ export const adjustmentCopy = {
     rest: (amount: string) => `Quedan ${amount} para los siguientes.`,
     noPlan: "Todavía no hay cortes estimados. Queda por descontar.",
     singleBalance:
-      "En cada corte se descuenta un solo saldo, el mayor. Tiene un anticipo abierto, así que este descuento puede quedar para un corte siguiente.",
+      "En cada corte se descuenta un solo saldo, el mayor. Ya tiene otro saldo por descontar, así que este descuento puede quedar para un corte posterior.",
     agreedOn: "Fecha del acuerdo (opcional)",
     noAgreement: "Sin fecha de acuerdo. Puedes enviarlo; quien autoriza lo verá así.",
   },

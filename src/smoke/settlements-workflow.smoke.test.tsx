@@ -1128,7 +1128,7 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
       await user.click(await screen.findByRole("button", { name: "Autorizar" }));
       const dialog = await screen.findByRole("alertdialog");
       expect(within(dialog).getByText(selfCopy.confirmTitle)).toBeInTheDocument();
-      expect(within(dialog).getByText(/Tú enviaste este pago/i)).toBeInTheDocument();
+      expect(within(dialog).getByText(/Participaste en este pago/i)).toBeInTheDocument();
       expect(mockApproveSettlement).not.toHaveBeenCalled();
 
       await user.click(
@@ -1147,7 +1147,7 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
       });
     });
 
-    it("11b. Contador con política allowed:false ve «Enviada por ti» y no puede autorizar", async () => {
+    it("11b. Contador con política allowed:false ve «Participaste» y no puede autorizar", async () => {
       setUser(ACCOUNTANT_ID, "accountant", "Contador General");
       mockGetSelfApprovalPolicy.mockResolvedValue(makePolicy());
       mockGetSettlementById.mockResolvedValue({

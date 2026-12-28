@@ -75,7 +75,7 @@ export const approvalPoliciesCopy = {
   },
   floorNote: {
     title: "Regla que siempre aplica",
-    text: "Nadie autoriza lo que envió, salvo un administrador cuando nadie más puede autorizarlo.",
+    text: "Nadie autoriza lo que armó o envió, salvo un administrador cuando nadie más puede autorizarlo.",
   },
   card: {
     standardBadge: "Estándar",

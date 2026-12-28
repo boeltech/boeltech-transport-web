@@ -252,17 +252,17 @@ describe("summarizeBatchOmits", () => {
         settlementNumber: "PAG-1",
         employeeFullName: "A",
         reasonCode: "self_actor",
-        reason: "Lo armaste tú: no puedes autorizarlo",
+        reason: "Participaste en este pago: lo autoriza o rechaza otra persona",
       },
       {
         settlementId: "b",
         settlementNumber: "PAG-2",
         employeeFullName: "B",
         reasonCode: "self_actor",
-        reason: "Lo armaste tú: no puedes autorizarlo",
+        reason: "Participaste en este pago: lo autoriza o rechaza otra persona",
       },
     ]);
-    expect(text).toContain("Lo armaste tú");
+    expect(text).toContain("Participaste en este pago");
     expect(text).toContain("(2)");
   });
 });
