@@ -1243,6 +1243,36 @@ describe("InvoiceDetailPage", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ["PAC_CONFIG_ERROR", 0],
+    ["CODIGO_NUEVO", 0],
+    ["PERSONA_MORAL_RETENTION_REQUIRED", 1],
+  ])("HS-45: el panel con %s ofrece «Corregir y timbrar» %i veces", (code, times) => {
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        status: "draft",
+        stampedAt: null,
+        cfdiUuid: null,
+        lastStampError: { code, message: "Falló", pacCode: null, hint: null, at: null },
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+
+    renderPage();
+
+    const panel = screen
+      .getByText(invoicingCopy.detail.stampError.notSat.panelTitle)
+      .closest("section")!;
+    expect(
+      within(panel).queryAllByRole("button", {
+        name: invoicingCopy.detail.stampError.actionCorrectGeneric,
+      }),
+    ).toHaveLength(times);
+  });
+
   it("M2-0 O-2: borrador con PAC_TRANSPORT_ERROR no muestra rechazo SAT; sí Timbrar", () => {
     mockHasPermission.mockImplementation(
       (resource?: string, action?: string) =>

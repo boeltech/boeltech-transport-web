@@ -34,6 +34,7 @@ import {
   hasVisibleStampError,
   parseInvoiceBillingScope,
   resolveConsultPacFeedback,
+  resolveStampErrorOrigin,
   type Invoice,
 } from "@features/invoicing/domain";
 import { useTrip } from "@features/trips/application";
@@ -871,8 +872,13 @@ export function InvoiceDetailPage() {
                     invoice={invoice}
                     // Q-12: el rechazo ya va en «Qué sigue»; sin banner duplicado.
                     hideBanner={whatNext?.kind === "stamp_error"}
-                    onCorrectDraft={() =>
-                      navigate(`/invoices/${invoice.id}/edit`)
+                    // HS-45: con error de servicio o sin clasificar no hay nada que corregir.
+                    onCorrectDraft={
+                      ["sat", "app"].includes(
+                        resolveStampErrorOrigin(invoice.lastStampError),
+                      )
+                        ? () => navigate(`/invoices/${invoice.id}/edit`)
+                        : undefined
                     }
                     onCorrectReceptor={() =>
                       navigate(`/invoices/${invoice.id}/edit`, {

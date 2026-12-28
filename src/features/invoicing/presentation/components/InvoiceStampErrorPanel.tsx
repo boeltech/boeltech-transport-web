@@ -18,6 +18,7 @@ const copy = invoicingCopy.detail.stampError;
 export interface InvoiceStampErrorPanelProps {
   error: InvoiceLastStampError;
   invoice?: Invoice;
+  /** Sin esta acción no se ofrece «Corregir y timbrar». */
   onCorrectDraft?: () => void;
   onCorrectReceptor?: () => void;
   /** Q-12 — no repetir el banner si «Qué sigue» ya cuenta el rechazo. */
@@ -80,6 +81,7 @@ function fieldRefActions(
       </Button>
     );
   }
+  if (!onCorrectDraft) return null;
   return (
     <Button
       type="button"
