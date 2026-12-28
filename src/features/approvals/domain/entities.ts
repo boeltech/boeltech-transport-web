@@ -233,7 +233,7 @@ export interface ApprovableItem {
   approvedBy: string | null;
   rejectedAt: string | null;
   rejectionReason: string | null;
-  /** ADR-0098: autorizado por quien lo envió (único autorizador activo). */
+  /** ADR-0098: autorizado por quien lo envió porque nadie más podía. */
   selfApproved?: boolean;
   context: ApprovableContext;
   /** ADR-0099: versión material que se reenvía como `expected_revision`. */

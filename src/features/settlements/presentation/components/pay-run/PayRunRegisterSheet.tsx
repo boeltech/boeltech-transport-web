@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Banknote, Landmark } from "lucide-react";
+import { Alert, AlertDescription } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
@@ -22,6 +23,7 @@ import {
 } from "../../../application/hooks/usePayRunRegister";
 import type { PayRunPaymentMethod } from "../../../domain/payRun";
 import type { PayRunRegisterOperator } from "../../../domain/payRunGroups";
+import { disbursementCopy } from "../../copy/disbursementCopy";
 import { payRunCopy } from "../../copy/payRunCopy";
 import { disbursedAtFor } from "../../utils/payRunSheetRules";
 
@@ -44,11 +46,14 @@ export function PayRunRegisterSheet({
   onOpenChange,
   payDate,
   operators,
+  selfRegisteredCount = 0,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   payDate: string;
   operators: readonly PayRunRegisterOperator[];
+  /** Pagos del corte que quedarían «Autorregistrado»; lo cuenta el API. */
+  selfRegisteredCount?: number;
 }) {
   const { toast } = useToast();
   const register = usePayRunRegister();
@@ -193,6 +198,11 @@ export function PayRunRegisterSheet({
               </section>
             );
           })}
+          {selfRegisteredCount > 0 ? (
+            <Alert data-testid="pay-run-register-self-notice">
+              <AlertDescription>{disbursementCopy.batchNotice(selfRegisteredCount)}</AlertDescription>
+            </Alert>
+          ) : null}
         </div>
 
         <SheetFooter className="mt-6 flex-row items-center gap-2 border-t border-border pt-4 sm:justify-between">

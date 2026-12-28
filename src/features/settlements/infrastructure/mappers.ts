@@ -1,6 +1,7 @@
 import { deepToCamel } from "@shared/api";
 import type { MappedPaginatedResult } from "@shared/api";
 import { mapApprovalBlock, type ApiApprovalBlockRaw } from "@features/approvals/infrastructure";
+import type { DisbursementBlock } from "../domain/disbursement";
 import type {
   CommissionCalculationGap,
   CompensationAgreement,
@@ -138,12 +139,28 @@ export interface ApiDriverAdvanceRaw {
   executor_count_at_disburse?: number | null;
   approval_revision?: string | null;
   approval?: ApiApprovalBlockRaw | null;
+  disbursement?: ApiDisbursementBlockRaw | null;
   period_deduction_cap?: number | null;
   next_deduction_period?: { start: string; end: string } | null;
   next_payment_before_advances?: number | null;
   source_adjustment_id?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+interface ApiDisbursementBlockRaw {
+  can_act: boolean;
+  self_action: boolean;
+  reason: string | null;
+}
+
+function mapDisbursementBlock(raw: ApiDisbursementBlockRaw | null): DisbursementBlock | null {
+  if (!raw) return null;
+  return {
+    canAct: raw.can_act === true,
+    selfAction: raw.self_action === true,
+    reason: raw.reason ?? null,
+  };
 }
 
 export interface ApiSettlementItemRaw {
@@ -224,6 +241,7 @@ export interface ApiDriverSettlementRaw extends ApiAdjustmentInfoRaw {
   advances_deducted_at_create?: boolean;
   approval_revision?: string | null;
   approval?: ApiApprovalBlockRaw | null;
+  disbursement?: ApiDisbursementBlockRaw | null;
   created_by?: string | null;
   created_by_name?: string | null;
   settlement_kind?: string;
@@ -578,6 +596,9 @@ export function mapAdvance(raw: ApiDriverAdvanceRaw): DriverAdvance {
     ...(raw.approval !== undefined
       ? { approval: raw.approval ? mapApprovalBlock(raw.approval) : null }
       : {}),
+    ...(raw.disbursement !== undefined
+      ? { disbursement: mapDisbursementBlock(raw.disbursement) }
+      : {}),
     periodDeductionCap:
       raw.period_deduction_cap === undefined
         ? undefined
@@ -873,6 +894,9 @@ export function mapSettlement(raw: ApiDriverSettlementRaw): DriverSettlement {
       : {}),
     ...(raw.approval !== undefined
       ? { approval: raw.approval ? mapApprovalBlock(raw.approval) : null }
+      : {}),
+    ...(raw.disbursement !== undefined
+      ? { disbursement: mapDisbursementBlock(raw.disbursement) }
       : {}),
     createdBy: raw.created_by ?? null,
     createdByName: raw.created_by_name ?? null,

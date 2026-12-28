@@ -112,7 +112,7 @@ export interface ApiPayRunDetailRaw extends ApiPayRunSummaryRaw {
     single_step: ApiActionCheckRaw;
     submit: ApiActionCheckRaw;
     approve: ApiActionCheckRaw;
-    disburse: ApiActionCheckRaw;
+    disburse: ApiActionCheckRaw & { self_registered_count?: number };
   };
   /** Aditivo QA-37. */
   pay_runs_start_date?: string | null;
@@ -305,7 +305,10 @@ export function mapPayRunDetail(raw: ApiPayRunDetailRaw): PayRunDetail {
       singleStep: mapCheck(raw.actions?.single_step),
       submit: mapCheck(raw.actions?.submit),
       approve: mapCheck(raw.actions?.approve),
-      disburse: mapCheck(raw.actions?.disburse),
+      disburse: {
+        ...mapCheck(raw.actions?.disburse),
+        selfRegisteredCount: Number(raw.actions?.disburse?.self_registered_count) || 0,
+      },
     },
     ...(raw.pay_runs_start_date !== undefined
       ? { payRunsStartDate: raw.pay_runs_start_date }

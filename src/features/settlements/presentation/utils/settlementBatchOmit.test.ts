@@ -1,10 +1,34 @@
 import { describe, expect, it } from "vitest";
+import type { ApprovalBlock } from "@features/approvals/domain";
 import type { DriverSettlement } from "../../domain/entities";
 import {
   partitionSettlementsByClabe,
   partitionSettlementsForBatch,
   summarizeBatchOmits,
 } from "./settlementBatchOmit";
+
+function makeApproval(overrides: Partial<ApprovalBlock> = {}): ApprovalBlock {
+  return {
+    flowStatus: "in_progress",
+    stepCurrent: 1,
+    stepsTotal: 1,
+    pendingFor: { roles: ["manager"], users: [] },
+    signedSteps: [],
+    routedBy: {
+      tierIndex: null,
+      minAmount: null,
+      matchedConditions: [],
+      policyVersion: null,
+      lazy: false,
+    },
+    canAct: true,
+    cannotActReason: null,
+    escalated: false,
+    reapproval: null,
+    returned: null,
+    ...overrides,
+  };
+}
 
 function makeSettlement(
   overrides: Partial<DriverSettlement> & Pick<DriverSettlement, "id">,
@@ -124,6 +148,78 @@ describe("partitionSettlementsForBatch R6", () => {
 
     expect(result.eligible).toHaveLength(0);
     expect(result.omitted[0]?.reasonCode).toBe("concurrency");
+  });
+});
+
+describe("partitionSettlementsForBatch · la regla de cada pago manda", () => {
+  const partition = (
+    settlements: DriverSettlement[],
+    kind: "approve" | "reject" | "disburse",
+    userId = "me",
+  ) =>
+    partitionSettlementsForBatch({
+      settlements,
+      kind,
+      userId,
+      selfApprovalPolicy: blockedSelfPolicy,
+      canUpdate: true,
+      canExecute: true,
+    });
+  const own = { createdBy: "me", submittedBy: "me" };
+
+  it.each(["approve", "reject"] as const)(
+    "%s: entra lo propio si el API deja decidirlo, y sale lo que no le toca",
+    (kind) => {
+      const result = partition(
+        [
+          makeSettlement({ id: "a", ...own, approval: makeApproval({ canAct: true }) }),
+          makeSettlement({
+            id: "b",
+            approval: makeApproval({
+              canAct: false,
+              cannotActReason: "not_eligible",
+              pendingFor: { roles: ["admin", "manager"], users: [] },
+            }),
+          }),
+        ],
+        kind,
+      );
+      expect(result.eligible.map((s) => s.id)).toEqual(["a"]);
+      expect(result.omitted[0]).toMatchObject({
+        settlementId: "b",
+        reasonCode: "not_eligible",
+        reason: "Con la regla actual, lo autoriza un administrador o gerente",
+      });
+    },
+  );
+
+  it("registrar: entra lo propio que el API permite; el resto sale con su motivo", () => {
+    const approved = { ...own, status: "approved" as const };
+    const result = partition(
+      [
+        makeSettlement({
+          id: "a",
+          ...approved,
+          disbursement: { canAct: true, selfAction: true, reason: null },
+        }),
+        makeSettlement({
+          id: "b",
+          ...approved,
+          disbursement: { canAct: false, selfAction: false, reason: "other_can_register" },
+        }),
+        makeSettlement({
+          id: "c",
+          ...approved,
+          disbursement: { canAct: false, selfAction: false, reason: "no_one_can_register" },
+        }),
+      ],
+      "disburse",
+    );
+    expect(result.eligible.map((s) => s.id)).toEqual(["a"]);
+    expect(result.omitted.map((o) => o.reason)).toEqual([
+      "Participaste en este pago: lo registra otra persona",
+      "Participaste en este pago y nadie más puede registrarlo. Hace falta un administrador activo u otra persona con permiso para registrar pagos",
+    ]);
   });
 });
 

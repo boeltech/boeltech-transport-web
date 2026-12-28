@@ -208,7 +208,7 @@ describe("SettlementActions", () => {
     await user.click(screen.getByRole("button", { name: /abrir menú de acciones/i }));
     const ownRow = screen.getByRole("menuitem", { name: /Enviada por ti/i });
     expect(ownRow).toHaveAttribute("aria-disabled", "true");
-    expect(ownRow).toHaveTextContent(/Debe autorizarla otra persona/i);
+    expect(ownRow).toHaveTextContent("Lo enviaste tú. Pídele a otra persona que pueda autorizarlo.");
     expect(screen.queryByText("Autorizar")).not.toBeInTheDocument();
     expect(screen.queryByText("Rechazar")).not.toBeInTheDocument();
   });
@@ -239,12 +239,14 @@ describe("SettlementActions", () => {
     expect(
       await screen.findByText("¿Autorizar tu propia solicitud?"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Tú enviaste este pago/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Tú enviaste este pago\. Nadie más puede autorizarlo/i),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sí, autorizar" }));
     expect(mockApproveSettlement).toHaveBeenCalledWith("set-1");
   });
 
-  it("ADR-0098 self_confirm: el ejecutor único ve Registrar pago con aviso de autoacción", async () => {
+  it("ADR-0098 self_confirm: quien puede registrar lo suyo ve Registrar pago con aviso de autoacción", async () => {
     mockSelfApprovalPolicy.mockReturnValue(makePolicy({ settlementDisburse: true }));
     setMockAuthUser({ id: "user-creator-123" });
     const user = userEvent.setup();
@@ -264,9 +266,59 @@ describe("SettlementActions", () => {
     expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Registrar pago/i }));
     expect(
-      await screen.findByText("¿Registrar el pago de tu propia solicitud?"),
+      await screen.findByText("¿Registrar un pago en el que participaste?"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Tú registraste este pago/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Nadie más puede registrarlo, así que puedes hacerlo tú. Quedará marcado como «Autorregistrado».",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  describe("registrar: manda el bloque `disbursement` del pago", () => {
+    const approved: DriverSettlement = {
+      ...sampleSettlement,
+      status: "approved",
+      createdBy: "user-creator-123",
+    };
+    const renderButtons = (disbursement: DriverSettlement["disbursement"]) =>
+      renderWithProviders(
+        <SettlementActions variant="buttons" settlement={{ ...approved, disbursement }} />,
+      );
+
+    it("self_action: pide confirmación aunque la capacidad general diga que no", async () => {
+      setMockAuthUser({ id: "user-creator-123" });
+      const user = userEvent.setup();
+      renderButtons({ canAct: true, selfAction: true, reason: null });
+      await user.click(screen.getByRole("button", { name: /Registrar pago/i }));
+      expect(
+        await screen.findByText("¿Registrar un pago en el que participaste?"),
+      ).toBeInTheDocument();
+    });
+
+    it("lo que hizo otro se registra sin confirmación", async () => {
+      const user = userEvent.setup();
+      renderButtons({ canAct: true, selfAction: false, reason: null });
+      await user.click(screen.getByRole("button", { name: /Registrar pago/i }));
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      expect(screen.queryByText(/en el que participaste/i)).not.toBeInTheDocument();
+    });
+
+    it("lo registra otra persona: «Participaste» y sin botón", () => {
+      renderButtons({ canAct: false, selfAction: false, reason: "other_can_register" });
+      expect(screen.getByText("Participaste")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Registrar pago/i })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["maker_unknown", /No se sabe quién armó este pago/],
+      ["no_one_can_register", /nadie más puede registrarlo/],
+    ])("%s: botón apagado con el motivo a la vista", (reason, text) => {
+      renderButtons({ canAct: false, selfAction: false, reason });
+      expect(screen.getByRole("button", { name: /Registrar pago/i })).toBeDisabled();
+      expect(screen.getByText(text)).toBeInTheDocument();
+      expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
+    });
   });
 
   it("D1 cableado: hasClabe=false abre Registrar pago en Efectivo", async () => {
@@ -480,7 +532,7 @@ describe("SettlementActions", () => {
       />,
     );
 
-    expect(screen.getByText("Enviada por ti")).toBeInTheDocument();
+    expect(screen.getByText("Participaste")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Registrar pago/i }),
     ).not.toBeInTheDocument();
@@ -517,7 +569,7 @@ describe("SettlementActions", () => {
       />,
     );
 
-    expect(screen.getByText("Enviada por ti")).toBeInTheDocument();
+    expect(screen.getByText("Participaste")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Registrar pago/i }),
     ).not.toBeInTheDocument();

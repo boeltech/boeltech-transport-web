@@ -113,7 +113,8 @@ export interface PayRunActions {
   readonly singleStep: PayRunActionCheck;
   readonly submit: PayRunActionCheck;
   readonly approve: PayRunActionCheck;
-  readonly disburse: PayRunActionCheck;
+  /** `selfRegisteredCount`: pagos (no operadores) que quedarían «Autorregistrado». */
+  readonly disburse: PayRunActionCheck & { readonly selfRegisteredCount?: number };
 }
 
 /** Lo que falta crear al armar el corte (sin contar lo que ya tiene folio). */

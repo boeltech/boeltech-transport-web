@@ -17,6 +17,7 @@ import {
 } from "../../domain";
 import { approvalsCopy } from "../copy/approvalsCopy";
 import {
+  approvalWaitingReason,
   formatPendingFor,
   formatReapprovalConfirmLine,
   formatReapprovalTooltip,
@@ -185,7 +186,10 @@ export function ApprovalActionStateChip({ actionUi }: { actionUi: ApprovalAction
     case "waiting":
       return (
         <TooltipProvider delayDuration={200}>
-          <FlowChip label={copy.waitingChip(formatPendingFor(actionUi.pendingFor))} />
+          <FlowChip
+            label={copy.waitingChip(formatPendingFor(actionUi.pendingFor))}
+            tooltip={approvalWaitingReason(actionUi) ?? undefined}
+          />
         </TooltipProvider>
       );
     case "no_active_eligible":

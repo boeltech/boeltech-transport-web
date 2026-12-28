@@ -1243,15 +1243,15 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
         await waitFor(() => expect(mockGetSelfApprovalPolicy).toHaveBeenCalled());
         await openRowMenu(user, "ANT-OWN-001");
 
-        const ownRow = await screen.findByRole("menuitem", {
-          name: new RegExp(selfCopy.ownChip),
-        });
+        const ownRow = await screen.findByRole("menuitem", { name: /Participaste/ });
         expect(ownRow).toHaveAttribute("aria-disabled", "true");
-        expect(ownRow).toHaveTextContent(selfCopy.ownDisburseTooltip);
+        expect(ownRow).toHaveTextContent(
+          "Participaste en este anticipo: lo registra otra persona.",
+        );
         expect(screen.queryByText("Registrar entrega / pago")).not.toBeInTheDocument();
       });
 
-      it("con advance_disburse.allowed:true pide «¿Registrar el pago de tu propia solicitud?»", async () => {
+      it("con advance_disburse.allowed:true pide confirmar que participó", async () => {
         const user = userEvent.setup();
         mockGetSelfApprovalPolicy.mockResolvedValue(ADMIN_SOLO_POLICY);
         renderAdvances();
@@ -1262,9 +1262,11 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
         await user.click(await screen.findByText("Registrar entrega / pago"));
 
         expect(
-          await screen.findByRole("heading", { name: selfCopy.confirmDisburseTitle }),
+          await screen.findByRole("heading", {
+            name: "¿Registrar un anticipo en el que participaste?",
+          }),
         ).toBeInTheDocument();
-        expect(screen.getByText(/Tú registraste este anticipo/i)).toBeInTheDocument();
+        expect(screen.getByText(/Nadie más puede registrarlo/i)).toBeInTheDocument();
       });
 
       it("«Autoaprobado» solo en el anticipo autorizado, no en el autorrechazado", async () => {
@@ -1306,12 +1308,14 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
       );
       const dialog = await screen.findByRole("dialog");
       expect(
-        within(dialog).getByRole("heading", { name: selfCopy.confirmDisburseTitle }),
+        within(dialog).getByRole("heading", {
+          name: "¿Registrar un pago en el que participaste?",
+        }),
       ).toBeInTheDocument();
-      expect(within(dialog).getByText(/Tú registraste este pago/i)).toBeInTheDocument();
+      expect(within(dialog).getByText(/Nadie más puede registrarlo/i)).toBeInTheDocument();
     });
 
-    it("11d-bis. Pago de liquidación propia bloqueado: «Enviada por ti» en lugar de Registrar pago", async () => {
+    it("11d-bis. Pago de liquidación propia bloqueado: «Participaste» en lugar de Registrar pago", async () => {
       setUser(ADMIN_ID, "admin", "Admin Único");
       mockGetSelfApprovalPolicy.mockResolvedValue(makePolicy());
       mockGetSettlementById.mockResolvedValue({
@@ -1326,7 +1330,7 @@ describe("Smoke ADR-0085: Settlements Workflow", () => {
       await screen.findAllByText("LIQ-202608-0001");
       await waitFor(() => expect(mockGetSelfApprovalPolicy).toHaveBeenCalled());
 
-      expect(screen.getByText(selfCopy.ownChip)).toBeInTheDocument();
+      expect(screen.getByText("Participaste")).toBeInTheDocument();
       expect(
         screen.queryByRole("button", { name: "Registrar pago al operador" }),
       ).not.toBeInTheDocument();

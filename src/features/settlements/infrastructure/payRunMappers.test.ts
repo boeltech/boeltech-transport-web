@@ -60,10 +60,11 @@ describe("payRunMappers (F6)", () => {
         single_step: { allowed: false, reason: "counterpart_available" },
         submit: { allowed: true, reason: null },
         approve: { allowed: false, reason: "missing_permission" },
-        disburse: { allowed: true, reason: null },
+        disburse: { allowed: true, reason: null, self_registered_count: 2 },
       },
     });
 
+    expect(run.actions.disburse).toEqual({ allowed: true, reason: null, selfRegisteredCount: 2 });
     expect(run.daysToPay).toBe(-1);
     expect(run.estimatedTotal).toBe(16720);
     expect(run.groups.attention).toEqual([]);

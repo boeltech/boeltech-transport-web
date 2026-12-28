@@ -371,6 +371,21 @@ export function approvalActionStateLabel(actionUi: ApprovalActionUi): string | n
   }
 }
 
+/**
+ * «Con la regla actual, lo autoriza un administrador o gerente.» Nombra los roles y
+ * las personas de la regla; `null` si no hay espera o el API no dice a quién.
+ */
+export function approvalWaitingReason(actionUi: ApprovalActionUi): string | null {
+  if (actionUi.kind !== "waiting") return null;
+  const { roles, users } = actionUi.pendingFor;
+  const roleNames = roles.map((role) => (formatApprovalRole(role) ?? role).toLowerCase());
+  const who = [
+    ...(roleNames.length > 0 ? [`un ${roleNames.join(flowCopy.pendingForJoin)}`] : []),
+    ...users.map((user) => user.fullName?.trim()).filter((name): name is string => Boolean(name)),
+  ].join(flowCopy.pendingForJoin);
+  return who ? flowCopy.waitingReason(who) : null;
+}
+
 /** Guardas que se envían con cada decisión (handoff F6 §6). */
 export function approvalGuardsFor(
   item: Pick<ApprovableItem, "approval" | "approvalRevision">,

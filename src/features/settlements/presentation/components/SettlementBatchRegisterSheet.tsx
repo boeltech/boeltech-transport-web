@@ -24,13 +24,15 @@ import type { DriverSettlement } from "../../domain/entities";
 import { useBatchDisburseSettlements } from "../../application/hooks";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
 import type { PayRunPeriod } from "../../domain/payRun";
+import { disbursementCopy } from "../copy/disbursementCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { useDocumentDownload } from "../hooks/useDocumentDownload";
 import {
   partitionSettlementsByClabe,
   sumNetAmount,
 } from "../utils/settlementBatchOmit";
-import { resolveBatchRegisterActorAlertKind } from "../utils/batchRegisterActorAlert";
+import { showsBatchSeparationNotice } from "../utils/batchRegisterActorAlert";
+import { countSelfRegistered } from "../utils/disbursementUi";
 import {
   groupSettlementsByOperator,
   type SettlementOperatorGroup,
@@ -184,16 +186,13 @@ export function SettlementBatchRegisterSheet({
     () => uniqueNames(settlements, (s) => s.approvedByName),
     [settlements],
   );
-  const actorAlertKind = useMemo(
-    () =>
-      resolveBatchRegisterActorAlertKind({
-        settlements,
-        userId: currentUserId,
-        armers,
-        approvers,
-      }),
-    [approvers, armers, currentUserId, settlements],
-  );
+  const showSeparationNotice = showsBatchSeparationNotice({
+    settlements,
+    userId: currentUserId,
+    armers,
+    approvers,
+  });
+  const selfRegisteredCount = countSelfRegistered(settlements, currentUserId);
 
   const isPending = mutation.isPending;
   const paymentCount = settlements.length;
@@ -556,7 +555,7 @@ export function SettlementBatchRegisterSheet({
             );
           })}
 
-          {actorAlertKind === "separation_ok" ? (
+          {showSeparationNotice ? (
             <Alert data-testid="batch-register-actor-alert">
               <AlertTitle>{copy.canRegisterAlertTitle}</AlertTitle>
               <AlertDescription>
@@ -564,10 +563,11 @@ export function SettlementBatchRegisterSheet({
               </AlertDescription>
             </Alert>
           ) : null}
-          {actorAlertKind === "sole_responsible" ? (
-            <Alert data-testid="batch-register-actor-alert">
-              <AlertTitle>{copy.soleResponsibleAlertTitle}</AlertTitle>
-              <AlertDescription>{copy.soleResponsibleAlertBody}</AlertDescription>
+          {selfRegisteredCount > 0 ? (
+            <Alert data-testid="batch-register-self-notice">
+              <AlertDescription>
+                {disbursementCopy.batchNotice(selfRegisteredCount)}
+              </AlertDescription>
             </Alert>
           ) : null}
 

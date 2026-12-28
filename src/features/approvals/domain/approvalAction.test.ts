@@ -92,14 +92,26 @@ describe("resolveApprovalActionUi", () => {
     ).toEqual({ kind: "returned" });
   });
 
-  it("«Enviada por ti» gana sobre canAct (fail-closed sin política)", () => {
+  it("canAct del API gana sobre la capacidad general: lo propio se autoriza con confirmación", () => {
+    for (const selfPolicy of [undefined, { allowed: false }]) {
+      expect(
+        resolveApprovalActionUi(makeApproval({ canAct: true }), {
+          ...baseCtx,
+          isOwn: true,
+          selfPolicy,
+        }),
+      ).toEqual({ kind: "act", selfConfirm: true });
+    }
+  });
+
+  it("propia que la regla no le deja firmar → a quién espera, no «Enviada por ti»", () => {
+    const pendingFor = { roles: ["admin", "manager"], users: [] };
     expect(
-      resolveApprovalActionUi(makeApproval({ canAct: true }), {
-        ...baseCtx,
-        isOwn: true,
-        selfPolicy: undefined,
-      }),
-    ).toEqual({ kind: "own_blocked" });
+      resolveApprovalActionUi(
+        makeApproval({ canAct: false, cannotActReason: "not_eligible", pendingFor }),
+        { ...baseCtx, isOwn: true, selfPolicy: { allowed: false } },
+      ),
+    ).toEqual({ kind: "waiting", pendingFor });
   });
 
   it("cannot_act self_action del API → own_blocked aunque el web no lo detecte", () => {
@@ -222,9 +234,9 @@ describe("resolveApprovableActionUi", () => {
         true,
       ),
     ).toEqual({ kind: "act", selfConfirm: true });
-    expect(resolveApprovableActionUi(item, "user-1", null, true)).toEqual({
-      kind: "own_blocked",
-    });
+    expect(
+      resolveApprovableActionUi({ ...item, approval: undefined }, "user-1", null, true),
+    ).toEqual({ kind: "own_blocked" });
   });
 });
 

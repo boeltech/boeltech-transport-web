@@ -419,6 +419,10 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             toWrite: stages.toWrite.length,
             toApprove: stages.toApprove.length,
             toRegister: stages.toRegister.length,
+            paymentsToRegister: stages.toRegister.reduce(
+              (sum, operator) => sum + operator.settlementIds.length,
+              0,
+            ),
             paid: stages.paidCount,
           }
         : null,
@@ -1083,6 +1087,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           }}
           payDate={run.payDate}
           operators={stages.toRegister}
+          selfRegisteredCount={run.actions.disburse.selfRegisteredCount}
         />
       ) : null}
 

@@ -85,6 +85,7 @@ export {
   isApprovalsInboxHref,
   selfApprovalSubjectForType,
   approvalActionStateLabel,
+  approvalWaitingReason,
   approvalGuardsFor,
   formatApprovalRole,
   formatNextStepLabel,

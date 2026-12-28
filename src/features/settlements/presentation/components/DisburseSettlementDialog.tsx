@@ -28,12 +28,12 @@ import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import { localInputToUtcIso, utcIsoToLocalInput } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useSelfActionForbiddenHandler } from "@features/approvals/application";
-import { approvalsCopy } from "@features/approvals/presentation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   invalidateSettlementQueries,
   useDisburseSettlement,
 } from "../../application/hooks/useSettlements";
+import { disbursementCopy } from "../copy/disbursementCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { isSettlementRevisionChangedError } from "../utils/settlementEditing";
 import { isDeductionsExceedGrossError } from "../utils/settlementDeductionCapacity";
@@ -56,7 +56,7 @@ interface DisburseSettlementDialogProps {
   onOpenChange: (open: boolean) => void;
   settlement: DriverSettlement | null;
   onSuccess?: () => void;
-  /** ADR-0098: quien armó el pago lo registra (único usuario que puede). */
+  /** ADR-0098: lo registra quien lo armó o envió, porque nadie más puede. */
   selfConfirm?: boolean;
   /**
    * HB-T5: solo boolean (nunca CLABE).
@@ -215,7 +215,7 @@ export function DisburseSettlementDialog({
         <DialogHeader>
           <DialogTitle>
             {selfConfirm
-              ? approvalsCopy.selfApproval.confirmDisburseTitle
+              ? disbursementCopy.confirmTitle("settlement")
               : disburseCopy.title}
           </DialogTitle>
           <DialogDescription>
@@ -229,7 +229,7 @@ export function DisburseSettlementDialog({
 
         {selfConfirm && (
           <AlertWithIcon variant="warning">
-            {approvalsCopy.selfApproval.confirmDisburseBody("settlement")}
+            {disbursementCopy.confirmBody}
           </AlertWithIcon>
         )}
 

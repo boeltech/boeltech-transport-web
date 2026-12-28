@@ -299,11 +299,12 @@ describe("SettlementDetailPage self-approval (H9)", () => {
     });
 
     expect(
-      screen.getByText(/Autorizado en modo un solo responsable/i),
+      screen.getByText("Nadie más podía autorizarlo."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Pago registrado en modo un solo responsable/i),
+      screen.getByText("Nadie más podía registrarlo."),
     ).toBeInTheDocument();
+    expect(screen.getByText("Autorregistrado")).toBeInTheDocument();
     expect(screen.getByText("Autoaprobado")).toBeInTheDocument();
     expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
   });
@@ -334,7 +335,7 @@ describe("SettlementDetailPage self-approval (H9)", () => {
 
     expect(screen.queryByText("Autoaprobado")).not.toBeInTheDocument();
     expect(
-      screen.queryByText(/Autorizado en modo un solo responsable/i),
+      screen.queryByText("Nadie más podía autorizarlo."),
     ).not.toBeInTheDocument();
   });
 });

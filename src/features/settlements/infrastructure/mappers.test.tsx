@@ -166,10 +166,12 @@ describe("Settlements Infrastructure Mappers", () => {
       approver_count_at_approve: 1,
       self_segregated_disbursement: true,
       executor_count_at_disburse: 1,
+      disbursement: null,
       created_at: "2026-10-01T10:00:00Z",
       updated_at: "2026-10-01T12:00:00Z",
     });
 
+    expect(mapped.disbursement).toBeNull();
     expect(mapped.createdBy).toBe("admin-solo");
     expect(mapped.disbursedBy).toBe("admin-solo");
     expect(mapped.selfSegregatedApproval).toBe(true);
@@ -476,6 +478,13 @@ describe("Settlements Infrastructure Mappers", () => {
     };
 
     const mapped = mapSettlement(raw);
+    expect(mapped).not.toHaveProperty("disbursement");
+    expect(
+      mapSettlement({
+        ...raw,
+        disbursement: { can_act: false, self_action: false, reason: "maker_unknown" },
+      }).disbursement,
+    ).toEqual({ canAct: false, selfAction: false, reason: "maker_unknown" });
     expect(mapped.selfSegregatedApproval).toBe(true);
     expect(mapped.approverCountAtApprove).toBe(1);
     expect(mapped.selfSegregatedDisbursement).toBe(true);

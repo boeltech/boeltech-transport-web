@@ -63,6 +63,7 @@ describe("payRunPrimaryAction (D5, VP-3; P1-4 por etapas en F7)", () => {
     toWrite: 0,
     toApprove: 0,
     toRegister: 0,
+    paymentsToRegister: over.toRegister ?? 0,
     paid: 0,
     ...over,
   });
@@ -109,6 +110,25 @@ describe("payRunPrimaryAction (D5, VP-3; P1-4 por etapas en F7)", () => {
       enabled: false,
       disabledReason: "Sin operadores listos.",
     });
+  });
+
+  it("registrar sin poder → el motivo habla de registrar, no de autorizar", () => {
+    const reasonFor = (reason: string, toRegister = 2) =>
+      resolvePayRunPrimaryAction({
+        actions: { ...actions, disburse: denied(reason) },
+        stages: stages({ toRegister }),
+      });
+    expect(reasonFor("other_can_register")).toEqual({
+      kind: "register",
+      enabled: false,
+      disabledReason: "Participaste en estos pagos: los registra otra persona.",
+    });
+    expect(reasonFor("other_can_register", 1).disabledReason).toBe(
+      "Participaste en este pago: lo registra otra persona.",
+    );
+    expect(reasonFor("missing_permission").disabledReason).toBe(
+      "Tu rol no tiene permiso para este paso.",
+    );
   });
 
   it("con pagos por armar y otros en camino, avanzar los que van en camino es lo primero", () => {

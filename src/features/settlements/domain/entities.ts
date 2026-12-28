@@ -21,6 +21,7 @@ import type {
   TripRouteType,
 } from "./enums";
 import type { ApprovalBlock } from "@features/approvals";
+import type { DisbursementBlock } from "./disbursement";
 import type { SettlementCutWarning } from "./settlementCut";
 import type {
   SettlementAdjustmentInfo,
@@ -111,16 +112,18 @@ export interface DriverAdvance {
   readonly notes: string | null;
   readonly createdBy?: string | null;
   readonly disbursedBy?: string | null;
-  /** ADR-0098: autorizado por quien lo creó/envió (único autorizador activo). */
+  /** ADR-0098: lo autorizó quien lo creó o envió, porque nadie más podía. */
   readonly selfSegregatedApproval?: boolean;
   readonly approverCountAtApprove?: number | null;
-  /** ADR-0098: entregado por quien lo creó/envió (único ejecutor activo). */
+  /** ADR-0098: lo entregó quien lo creó o envió, porque nadie más podía. */
   readonly selfSegregatedDisbursement?: boolean;
   readonly executorCountAtDisburse?: number | null;
   /** ADR-0099: guarda `expected_revision`. */
   readonly approvalRevision?: string | null;
   /** ADR-0099: `undefined` = API sin bloque; `null` = registro previo al motor. */
   readonly approval?: ApprovalBlock | null;
+  /** Quién puede registrar la entrega; `null` = no la espera; `undefined` = API anterior. */
+  readonly disbursement?: DisbursementBlock | null;
   /**
    * P10 — tope de descuento por periodo (`period_deduction_cap`).
    * `null` = sin plan (se descuenta todo lo que quepa en el pago).
@@ -368,10 +371,10 @@ export interface DriverSettlement {
   readonly voboRequired?: boolean;
   readonly advancesReserved?: boolean;
   readonly advancesApplied?: boolean;
-  /** D3′: true si se autorizó con un solo autorizador activo. */
+  /** D3′: lo autorizó quien lo armó o envió, porque nadie más podía. */
   readonly selfSegregatedApproval?: boolean;
   readonly approverCountAtApprove?: number | null;
-  /** D3′: true si se registró el pago con un solo ejecutor activo. */
+  /** D3′: lo registró quien lo armó o envió, porque nadie más podía. */
   readonly selfSegregatedDisbursement?: boolean;
   readonly executorCountAtDisburse?: number | null;
   /** E10: los anticipos se descontaron al crear (no se cambian al corregir). */
@@ -380,6 +383,8 @@ export interface DriverSettlement {
   readonly approvalRevision?: string | null;
   /** ADR-0099: `undefined` = API sin bloque; `null` = registro previo al motor. */
   readonly approval?: ApprovalBlock | null;
+  /** Quién puede registrar el pago; `null` = no lo espera; `undefined` = API anterior. */
+  readonly disbursement?: DisbursementBlock | null;
   /** Solo en el detalle de `draft` / `pending_approval` / `approved`. */
   readonly lateReimbursements?: LateReimbursementsSummary | null;
   /** QA-43 · solo en el detalle: sigue vigente aunque el pago se cancele. */

@@ -183,7 +183,7 @@ describe("AdvanceActions", () => {
 
     const ownRow = screen.getByRole("menuitem", { name: /Enviada por ti/i });
     expect(ownRow).toHaveAttribute("aria-disabled", "true");
-    expect(ownRow).toHaveTextContent(/Debe autorizarla otra persona/i);
+    expect(ownRow).toHaveTextContent("Lo enviaste tú. Pídele a otra persona que pueda autorizarlo.");
     expect(screen.queryByText("Autorizar anticipo")).not.toBeInTheDocument();
     expect(screen.queryByText("Rechazar anticipo")).not.toBeInTheDocument();
   });
@@ -620,9 +620,34 @@ describe("AdvanceActions", () => {
 
     await user.click(screen.getByRole("button", { name: /abrir menú de acciones/i }));
     expect(screen.queryByText("Registrar entrega / pago")).not.toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /Enviada por ti/i })).toHaveTextContent(
-      /Quien arma un pago no lo registra/i,
+    expect(screen.getByRole("menuitem", { name: /Participaste/i })).toHaveTextContent(
+      "Participaste en este anticipo: lo registra otra persona.",
     );
+  });
+
+  it("6b. el bloque del anticipo manda y el caso sin salida dice su motivo", async () => {
+    const user = userEvent.setup();
+    mockSelfApprovalPolicy.mockReturnValue(makePolicy({ advanceDisburse: true }));
+    mockUseAuth.mockReturnValue({ user: { id: "user-creator-123", name: "Creador" } });
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter>
+          <AdvanceActions
+            advance={{
+              ...sampleAdvance,
+              status: "pending_disbursement",
+              disbursement: { canAct: false, selfAction: false, reason: "no_one_can_register" },
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /abrir menú de acciones/i }));
+    const row = screen.getByRole("menuitem", { name: /Registrar entrega \/ pago/i });
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    expect(row).toHaveTextContent(/nadie más puede registrarlo.*registrar anticipos/i);
   });
 
   it("7. ADR-0098 self_confirm: la entrega propia muestra el aviso de autoacción", async () => {
@@ -643,9 +668,9 @@ describe("AdvanceActions", () => {
     await user.click(screen.getByText("Registrar entrega / pago"));
 
     expect(
-      await screen.findByText("¿Registrar el pago de tu propia solicitud?"),
+      await screen.findByText("¿Registrar un anticipo en el que participaste?"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Tú registraste este anticipo/i)).toBeInTheDocument();
+    expect(screen.getByText(/Nadie más puede registrarlo/i)).toBeInTheDocument();
   });
 
   it("8. ADR-0099 D15: borrador devuelto ofrece corregir y reenviar", async () => {

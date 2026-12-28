@@ -3,15 +3,19 @@
  * Los omitidos no bloquean el resto; se muestran con motivo.
  */
 
-import type { SelfApprovalPolicy } from "@features/approvals/domain";
+import {
+  resolveApprovalActionUi,
+  type ApprovalActionUi,
+  type SelfApprovalPolicy,
+} from "@features/approvals/domain";
+import {
+  approvalActionStateLabel,
+  approvalWaitingReason,
+} from "@features/approvals/presentation";
 import type { DriverSettlement } from "../../domain/entities";
 import type { SettlementBatchLocalOmit } from "../../domain/settlementBatch";
-import {
-  canApproveSettlement,
-  canDisburse,
-  resolveSettlementApproveUi,
-  resolveSettlementDisburseUi,
-} from "./settlementCta";
+import { resolveSettlementDisbursementUi } from "./disbursementUi";
+import { isSettlementMaker } from "./settlementCta";
 
 export type SettlementBatchActionKind = "approve" | "reject" | "disburse";
 
@@ -20,121 +24,120 @@ export interface SettlementBatchPartition {
   readonly omitted: readonly SettlementBatchLocalOmit[];
 }
 
-function selfActorReason(kind: SettlementBatchActionKind): string {
-  if (kind === "disburse") {
-    return "Lo armaste tú: no puedes registrar este pago";
-  }
-  return "Lo armaste tú: no puedes autorizarlo";
-}
+type OmitReason = Pick<SettlementBatchLocalOmit, "reasonCode" | "reason">;
 
-function wrongStatusReason(kind: SettlementBatchActionKind): string {
-  if (kind === "disburse") {
-    return "Este pago aún no está listo para registrar";
-  }
-  return "Este pago no está en autorización";
-}
+const NOT_IN_APPROVAL: OmitReason = {
+  reasonCode: "wrong_status",
+  reason: "Este pago no está en autorización",
+};
 
-function missingRevisionReason(): string {
-  return "Falta la revisión de autorización; recarga el listado";
-}
+const NOT_READY_TO_REGISTER: OmitReason = {
+  reasonCode: "wrong_status",
+  reason: "Este pago aún no está listo para registrar",
+};
 
-/**
- * Parte la selección en elegibles vs omitidos (R6).
- * - self_actor: maker-checker UI (`blocked_own`)
- * - wrong_status: estado / permiso no permiten la acción
- * - concurrency (disburse): sin `approvalRevision` no se puede registrar
- */
-export function partitionSettlementsForBatch(input: {
-  settlements: readonly DriverSettlement[];
-  kind: SettlementBatchActionKind;
+const MISSING_REVISION: OmitReason = {
+  reasonCode: "concurrency",
+  reason: "Falta la revisión de autorización; recarga el listado",
+};
+
+interface BatchContext {
   userId: string | null | undefined;
   selfApprovalPolicy: SelfApprovalPolicy | null | undefined;
   canUpdate: boolean;
   canExecute: boolean;
-}): SettlementBatchPartition {
+}
+
+/** El motivo cierra una lista separada por «;»: va sin punto final. */
+function withoutFinalPeriod(text: string): string {
+  return text.replace(/\.$/, "");
+}
+
+function decisionOmit(actionUi: ApprovalActionUi): OmitReason | null {
+  switch (actionUi.kind) {
+    case "act":
+      return null;
+    case "own_blocked":
+      return { reasonCode: "self_actor", reason: "Lo armaste tú: no puedes autorizarlo" };
+    case "already_signed":
+    case "waiting":
+    case "no_active_eligible": {
+      const reason = approvalWaitingReason(actionUi) ?? approvalActionStateLabel(actionUi);
+      return reason
+        ? { reasonCode: "not_eligible", reason: withoutFinalPeriod(reason) }
+        : NOT_IN_APPROVAL;
+    }
+    default:
+      return NOT_IN_APPROVAL;
+  }
+}
+
+function omitReasonFor(
+  settlement: DriverSettlement,
+  kind: SettlementBatchActionKind,
+  ctx: BatchContext,
+): OmitReason | null {
+  if (kind !== "disburse") {
+    const isPending = settlement.status === "pending_approval";
+    if (!ctx.canUpdate || !isPending) return NOT_IN_APPROVAL;
+    return decisionOmit(
+      resolveApprovalActionUi(settlement.approval, {
+        isOwn: isSettlementMaker(settlement, ctx.userId),
+        selfPolicy: ctx.selfApprovalPolicy?.settlementApprove,
+        canDecide: ctx.canUpdate,
+        isPending,
+        userId: ctx.userId,
+      }),
+    );
+  }
+
+  const ui = resolveSettlementDisbursementUi({
+    settlement,
+    userId: ctx.userId,
+    policy: ctx.selfApprovalPolicy,
+    canExecute: ctx.canExecute,
+  });
+  switch (ui.kind) {
+    case "none":
+      return NOT_READY_TO_REGISTER;
+    case "participated":
+      return { reasonCode: "self_actor", reason: withoutFinalPeriod(ui.reason) };
+    case "blocked":
+      return { reasonCode: "not_eligible", reason: withoutFinalPeriod(ui.reason) };
+    case "register":
+      return settlement.approvalRevision ? null : MISSING_REVISION;
+  }
+}
+
+/**
+ * Parte la selección en elegibles vs omitidos (R6), con la misma regla por pago que el
+ * detalle:
+ * - self_actor: participó y lo hace otra persona
+ * - not_eligible: la regla u otro motivo no lo deja decidir o registrar
+ * - wrong_status: el estado o el permiso no admiten la acción
+ * - concurrency (disburse): sin `approvalRevision` no se puede registrar
+ */
+export function partitionSettlementsForBatch(
+  input: BatchContext & {
+    settlements: readonly DriverSettlement[];
+    kind: SettlementBatchActionKind;
+  },
+): SettlementBatchPartition {
   const eligible: DriverSettlement[] = [];
   const omitted: SettlementBatchLocalOmit[] = [];
 
   for (const settlement of input.settlements) {
-    if (input.kind === "approve" || input.kind === "reject") {
-      const selfActionUi = resolveSettlementApproveUi(
-        settlement,
-        input.userId,
-        input.selfApprovalPolicy,
-      );
-      if (selfActionUi === "blocked_own") {
-        omitted.push({
-          settlementId: settlement.id,
-          settlementNumber: settlement.settlementNumber,
-          employeeFullName: settlement.employeeFullName,
-          reasonCode: "self_actor",
-          reason: selfActorReason(input.kind),
-        });
-        continue;
-      }
-      if (
-        !canApproveSettlement({
-          settlement,
-          canUpdate: input.canUpdate,
-          selfActionUi,
-        })
-      ) {
-        omitted.push({
-          settlementId: settlement.id,
-          settlementNumber: settlement.settlementNumber,
-          employeeFullName: settlement.employeeFullName,
-          reasonCode: "wrong_status",
-          reason: wrongStatusReason(input.kind),
-        });
-        continue;
-      }
+    const omit = omitReasonFor(settlement, input.kind, input);
+    if (!omit) {
       eligible.push(settlement);
       continue;
     }
-
-    // disburse
-    const selfActionUi = resolveSettlementDisburseUi(
-      settlement,
-      input.userId,
-      input.selfApprovalPolicy,
-    );
-    if (selfActionUi === "blocked_own") {
-      omitted.push({
-        settlementId: settlement.id,
-        settlementNumber: settlement.settlementNumber,
-        employeeFullName: settlement.employeeFullName,
-        reasonCode: "self_actor",
-        reason: selfActorReason("disburse"),
-      });
-      continue;
-    }
-    if (
-      !canDisburse({
-        settlement,
-        canExecute: input.canExecute,
-        selfActionUi,
-      })
-    ) {
-      omitted.push({
-        settlementId: settlement.id,
-        settlementNumber: settlement.settlementNumber,
-        employeeFullName: settlement.employeeFullName,
-        reasonCode: "wrong_status",
-        reason: wrongStatusReason("disburse"),
-      });
-      continue;
-    }
-    if (!settlement.approvalRevision) {
-      omitted.push({
-        settlementId: settlement.id,
-        settlementNumber: settlement.settlementNumber,
-        employeeFullName: settlement.employeeFullName,
-        reasonCode: "concurrency",
-        reason: missingRevisionReason(),
-      });
-      continue;
-    }
-    eligible.push(settlement);
+    omitted.push({
+      settlementId: settlement.id,
+      settlementNumber: settlement.settlementNumber,
+      employeeFullName: settlement.employeeFullName,
+      ...omit,
+    });
   }
 
   return { eligible, omitted };
