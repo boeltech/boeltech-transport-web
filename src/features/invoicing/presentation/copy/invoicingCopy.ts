@@ -1608,6 +1608,9 @@ export const invoicingCopy = {
     amount: "Importe",
     typeFlete: "Flete",
     typeService: "Servicio",
+    tripRateWillUpdate: (currentRate: number, newRate: number) =>
+      `Al guardar, la tarifa del viaje cambiará de ${currentRate.toLocaleString("es-MX", { style: "currency", currency: "MXN" })} a ${newRate.toLocaleString("es-MX", { style: "currency", currency: "MXN" })}.`,
+    /** Solo reparto: ahí guardar no cambia la tarifa. */
     fleteBaseRateWarning: (baseRate: number, fleteAmount: number) =>
       `El importe de flete (${fleteAmount.toLocaleString("es-MX", { style: "currency", currency: "MXN" })}) difiere de la tarifa base del viaje (${baseRate.toLocaleString("es-MX", { style: "currency", currency: "MXN" })}).`,
     detailTable: {

@@ -275,9 +275,9 @@ export function CreateInvoicePage() {
     refetch: refetchEditableInvoice,
   } = useInvoice(invoiceId ?? "");
 
-  /** H-4: InvoiceTripRef no trae actualArrival; se lee del viaje ligado. */
+  /** InvoiceTripRef no trae llegada (H-4) ni estado (HS-18): se leen del viaje ligado. */
   const editLinkedTripId = editableInvoice?.trips[0]?.tripId ?? "";
-  const { data: editTripForCompletedAt } = useTrip(editLinkedTripId, {
+  const { data: editTrip } = useTrip(editLinkedTripId, {
     enabled: isEditMode && Boolean(editLinkedTripId),
   });
 
@@ -299,6 +299,19 @@ export function CreateInvoicePage() {
   const editBillingScope =
     editableInvoice?.trips[0]?.billingScope ?? "primary_transport";
   const formBillingScope = isEditMode ? editBillingScope : billingScope;
+  /**
+   * Viaje cuya tarifa cambia al guardar (HS-18). Al editar se espera a que el
+   * formulario tenga los conceptos del borrador; un reparto en edición no avisa.
+   */
+  const rateTripSource = !isEditMode
+    ? tripContext
+    : isResolvingReceiverClientType || editBillingScope === "split_share"
+      ? undefined
+      : editTrip;
+  const rateTrip = rateTripSource && {
+    status: rateTripSource.status,
+    baseRate: rateTripSource.costs.baseRate,
+  };
   const linkedTripIdForCartaPorte = isEditMode
     ? (editableInvoice?.trips[0]?.tripId ?? null)
     : tripId || null;
@@ -1150,7 +1163,7 @@ export function CreateInvoicePage() {
       completedAt={resolveInvoiceCreateTripCompletedAt({
         mode: isEditMode ? "edit" : "create",
         createActualArrival: tripContext?.actualArrival,
-        editActualArrival: editTripForCompletedAt?.actualArrival,
+        editActualArrival: editTrip?.actualArrival,
       })}
       tripReturnFrom={isEditMode ? undefined : tripReturnFrom}
     />
@@ -1616,10 +1629,9 @@ export function CreateInvoicePage() {
                   control={control}
                   setValue={form.setValue}
                   taxRate={taxRate}
-                  tripBaseRate={
-                    isServiceOnlyBillingScope(formBillingScope)
-                      ? undefined
-                      : (tripContext?.costs?.baseRate ?? prefill?.subtotal)
+                  rateTrip={rateTrip}
+                  tripCount={
+                    isEditMode ? (editableInvoice?.trips.length ?? 0) : 1
                   }
                   retentionRequired={retentionRequired}
                   billingScope={formBillingScope}

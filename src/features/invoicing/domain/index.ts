@@ -101,6 +101,12 @@ export {
   isServiceOnlyBillingScope,
   parseInvoiceBillingScope,
 } from "./entities";
+export {
+  resolveFreightRateNotice,
+  type FreightNoticeTrip,
+  type FreightRateNotice,
+  type FreightRateNoticeInput,
+} from "./freightRateNotice";
 export { toInvoiceLike, toInvoiceLikeFromListItem } from "./invoiceLike";
 export {
   INVOICE_STAMP_UNCONFIRMED_CODE,
