@@ -58,7 +58,7 @@ export interface BillingSubscription {
   bandQMax: number | null;
   /** Overage unitario de la banda (¢ / timbre extra). */
   overagePriceCents: number;
-  /** Motrizes facturables del periodo CDMX actual. */
+  /** Motrices facturables del periodo CDMX actual. */
   qFact: number | null;
 }
 

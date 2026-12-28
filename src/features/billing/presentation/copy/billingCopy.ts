@@ -286,7 +286,7 @@ export const billingCopy = {
     bolsaHint: (stampsPerMotriz: number, qFact: number) =>
       qFact === 1
         ? `Bolsa = ${stampsPerMotriz} × 1 motriz`
-        : `Bolsa = ${stampsPerMotriz} × ${qFact} motrizes`,
+        : `Bolsa = ${stampsPerMotriz} × ${qFact} motrices`,
     remaining: (count: number) =>
       count === 1
         ? "Te queda 1 timbre en la bolsa este mes"
@@ -353,7 +353,7 @@ export const billingCopy = {
     pricePerMotriz: (amount: string) => `${amount} / motriz / mes`,
     pricePerMotrizQuote: "Cotización por flota",
     pricePerMotrizQuoteHint:
-      "Flotas de más de 100 motrizes se cotizan deal a deal.",
+      "Flotas de más de 100 motrices se cotizan deal a deal.",
     noFeeNote: "Sin fee de plataforma ni mínimo de cuenta.",
     bandLabels: {
       micro: "Micro",
@@ -364,7 +364,7 @@ export const billingCopy = {
     fields: {
       band: "Banda",
       /** Glosa humana; la fórmula 30×Q vive en Bolsa de timbres. */
-      qFact: "Motrizes cobrables",
+      qFact: "Motrices cobrables",
       bolsa: "Bolsa de timbres",
       overageUnit: "Timbre extra",
       users: "Usuarios",
@@ -378,10 +378,10 @@ export const billingCopy = {
     usageGranted: (usage: number, grantedLabel: string) =>
       `${usage} / ${grantedLabel}`,
     overLimitHint: "Por encima del cupo — no puedes crecer hasta ajustar.",
-    bandRange: (range: string) => `${range} motrizes`,
+    bandRange: (range: string) => `${range} motrices`,
     qFactValue: (q: number) =>
-      q === 1 ? "1 motriz este periodo" : `${q} motrizes este periodo`,
-    qFactPending: "Aún no hay conteo de motrizes para este periodo.",
+      q === 1 ? "1 motriz este periodo" : `${q} motrices este periodo`,
+    qFactPending: "Aún no hay conteo de motrices para este periodo.",
     /** Cupo en claro; el desglose 30× vive en Bolsa de timbres. */
     bolsaValue: (bolsa: number, _stampsPer?: number, _q?: number | null) =>
       `${bolsa} timbres`,
@@ -389,7 +389,7 @@ export const billingCopy = {
     cargoEstimate: (q: number, unit: string, total: string) =>
       q === 1
         ? `1 motriz × ${unit} = ${total}`
-        : `${q} motrizes × ${unit} = ${total}`,
+        : `${q} motrices × ${unit} = ${total}`,
     statusLabels: {
       trialing: "En prueba",
       active: "Activa",
@@ -420,7 +420,7 @@ export const billingCopy = {
   costs: {
     title: "Este mes",
     description:
-      "Estimación del mes en curso (motrizes × precio de banda + extras).",
+      "Estimación del mes en curso (motrices × precio de banda + extras).",
     periodLabel: (period: string) => `Mes en curso: ${period}`,
     loading: "Cargando el estimado…",
     unavailable: "No pudimos mostrar el estimado de tu mes.",
@@ -429,15 +429,15 @@ export const billingCopy = {
     cycleHint: (cycle: string) => `Se cobra ${cycle}`,
     rows: {
       plan: "Precio del plan",
-      motrizCargo: "Cargo por motrizes",
-      motrizQuote: "Cargo por motrizes (cotización)",
+      motrizCargo: "Cargo por motrices",
+      motrizQuote: "Cargo por motrices (cotización)",
       modules: "Módulos adicionales",
       overage: "Timbres extra (fuera de bolsa)",
       subtotal: "Subtotal",
       iva: "Impuestos",
     },
     motrizCargoHint: (q: number, unit: string) =>
-      q === 1 ? `1 motriz × ${unit}` : `${q} motrizes × ${unit}`,
+      q === 1 ? `1 motriz × ${unit}` : `${q} motrices × ${unit}`,
     quotePending: "Pendiente de cotización Boeltech",
     breakdownToggle: {
       show: "Ver desglose",
@@ -726,6 +726,6 @@ export const billingCopy = {
     /** @deprecated Retenido por compat de tests; la UI usa prompt + cta. */
     title: "¿Necesitas ajustar tu flota o banda?",
     description:
-      "Escríbenos para revisar motrizes cobrables, módulos adicionales o dudas de cobro.",
+      "Escríbenos para revisar motrices cobrables, módulos adicionales o dudas de cobro.",
   },
 } as const;
