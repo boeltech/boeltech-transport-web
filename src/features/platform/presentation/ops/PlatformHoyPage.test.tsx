@@ -220,7 +220,7 @@ describe("PlatformHoyPage (consola Hoy F1)", () => {
     const overdue = screen.getByTestId("ops-today-queue-overdue");
     expect(
       within(overdue).getByText(
-        "2 cobros de septiembre vencidos hace 34 días · acceso a Tlamx suspendido el 22 nov",
+        "2 cobros de septiembre 2026 vencidos hace 34 días · acceso a Tlamx suspendido el 22 nov",
       ),
     ).toBeInTheDocument();
     const failed = screen.getByTestId("ops-today-queue-auto_charge_failed");
@@ -500,7 +500,26 @@ describe("todayItemReason", () => {
         }),
         name,
       ),
-    ).toBe("2 cobros de septiembre vencidos hace 34 días (Tlamx y Producto B)");
+    ).toBe("2 cobros de septiembre 2026 vencidos hace 34 días (Tlamx y Producto B)");
+  });
+  it("vencidos y borradores llevan mes y año, también con años distintos (HS-21)", () => {
+    expect(
+      todayItemReason(
+        "overdue",
+        item({ facts: { invoiceCount: 1, periodKeys: ["2026-11"], daysOverdue: 35 } }),
+        name,
+      ),
+    ).toBe("Cobro de noviembre 2026 vencido hace 35 días");
+    expect(
+      todayItemReason(
+        "overdue",
+        item({ facts: { invoiceCount: 2, periodKeys: ["2026-12", "2027-01"], daysOverdue: 62 } }),
+        name,
+      ),
+    ).toBe("2 cobros de diciembre 2026 y enero 2027 vencidos hace 62 días");
+    expect(todayItemReason("to_issue", item({ facts: { periodKeys: ["2026-12"] } }), name)).toBe(
+      "Cobro de diciembre 2026 en borrador",
+    );
   });
   it("uso solo en porcentaje (3A)", () => {
     expect(todayItemReason("usage_near_limit", item({ facts: { quotaPct: 92 } }), name)).toBe("Timbres CFDI al 92 %");

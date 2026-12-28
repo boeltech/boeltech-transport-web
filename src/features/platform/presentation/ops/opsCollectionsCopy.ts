@@ -13,7 +13,9 @@ import type {
   PlatformCollectionRow,
   SendSaasChargeNoticeResult,
 } from "../../domain/collections";
-import { failureReasonLabel, formatTodayTime } from "./opsTodayCopy";
+import { failureReasonLabel, formatPeriodLong, formatTodayTime } from "./opsTodayCopy";
+
+export { formatPeriodLong };
 
 const TZ = "America/Mexico_City";
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -64,15 +66,6 @@ export function formatCollectionsNoticeDay(iso: string | null | undefined): stri
 export function formatCollectionsNoticeAt(iso: string | null | undefined): string {
   if (!iso) return "—";
   return `${formatCollectionsNoticeDay(iso)} ${formatTodayTime(iso)}`;
-}
-
-/** «2026-10» → «octubre 2026» */
-export function formatPeriodLong(periodKey: string): string {
-  const [y, m] = periodKey.split("-").map(Number);
-  if (!y || !m) return periodKey;
-  return new Intl.DateTimeFormat("es-MX", { month: "long", year: "numeric", timeZone: "UTC" })
-    .format(new Date(Date.UTC(y, m - 1, 15)))
-    .replace(" de ", " ");
 }
 
 function capitalize(s: string): string {
