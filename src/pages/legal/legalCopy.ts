@@ -60,11 +60,11 @@ export const legalCopy = {
       },
       {
         heading: "2. Datos que tratamos",
-        body: "Datos de cuenta (nombre, correo, rol), datos de la empresa (nombre comercial, identificador/subdominio, datos fiscales que captures), datos operativos que ingreses (viajes, clientes, flota, facturación) y datos técnicos de sesión (dirección IP, identificadores de dispositivo/navegador, registros de acceso) necesarios para prestar y asegurar el Servicio.",
+        body: "Datos de cuenta (nombre, correo, rol), datos de la empresa (nombre comercial, identificador/subdominio, datos fiscales que captures), datos operativos que ingreses (viajes, clientes, flota, facturación) y datos técnicos de sesión (dirección IP, identificadores de dispositivo/navegador, registros de acceso) necesarios para prestar y asegurar el Servicio. Si nos dejas tus datos para que ventas te contacte: nombre, empresa, teléfono y número de motrices.",
       },
       {
         heading: "3. Finalidades",
-        body: "Prestar el Servicio, autenticar usuarios, facturar el uso comercial cuando aplique, cumplir obligaciones legales, prevenir fraude y mejorar la estabilidad del producto. No vendemos datos personales.",
+        body: "Prestar el Servicio, autenticar usuarios, facturar el uso comercial cuando aplique, cumplir obligaciones legales, prevenir fraude y mejorar la estabilidad del producto. Contactarte sobre el alta en el servicio cuando lo solicites. No vendemos datos personales.",
       },
       {
         heading: "4. Encargados y terceros",
