@@ -17,6 +17,7 @@ export {
   useAgingByClient,
   useAgingClientInvoices,
   useProfitabilityTrips,
+  useFetchProfitabilityTrips,
   useProfitabilityAggregate,
   useExpensesByCategory,
   useExpensesByDimension,
@@ -30,6 +31,7 @@ export { usePendingRelationCount } from "./hooks/usePendingRelationCount";
 export { useDownloadPendingRelation } from "./hooks/useDownloadPendingRelation";
 export {
   MONTHLY_PERFORMANCE_MONTH_OPTIONS,
+  MONTHLY_PERFORMANCE_REQUEST_MONTHS,
   DEFAULT_MONTHLY_PERFORMANCE_MONTHS,
   YEAR_OVER_YEAR_OFFSET_MONTHS,
   alignPerformanceMonths,
@@ -38,7 +40,6 @@ export {
   getInProgressPeriod,
   hasAnyPeriodActivity,
   hasPeriodActivity,
-  monthlyPerformanceRequestMonths,
   shiftPeriod,
   splitCompletedMonths,
   summarizePerformanceWindow,

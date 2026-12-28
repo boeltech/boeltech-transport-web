@@ -18,6 +18,7 @@ import type {
   OperationalAgingBucket,
   PeriodFinancials,
   ProfitabilityAggregateItem,
+  ProfitabilityAggregateResponse,
   ProfitabilityStatus,
   ProfitabilityTripItem,
   ProfitabilityTripsResponse,
@@ -270,16 +271,25 @@ function mapProfitabilityTripItem(
   };
 }
 
+function mapProfitabilityStatusCounts(
+  raw: unknown,
+): Record<ProfitabilityStatus, number> {
+  const counts = (raw ?? {}) as Record<string, unknown>;
+  return {
+    high: asNumber(counts.high),
+    medium: asNumber(counts.medium),
+    low: asNumber(counts.low),
+    breakeven: asNumber(counts.breakeven),
+    loss: asNumber(counts.loss),
+  };
+}
+
 export function mapProfitabilityTripsResponse(
   raw: Record<string, unknown>,
 ): ProfitabilityTripsResponse {
   const rows = Array.isArray(raw.data) ? raw.data : [];
   const pagination = (raw.pagination ?? {}) as Record<string, unknown>;
   const aggregates = (raw.aggregates ?? {}) as Record<string, unknown>;
-  const byStatus = (aggregates.by_profitability_status ?? {}) as Record<
-    string,
-    unknown
-  >;
   const meta = (raw.meta ?? {}) as Record<string, unknown>;
   const marginBasis = parseMarginBasis(meta.margin_basis);
   const hasOperationalAgg = aggregates.total_operational_cost != null;
@@ -322,15 +332,26 @@ export function mapProfitabilityTripsResponse(
       totalCancelledInvoiceRevenue: asNumber(
         aggregates.total_cancelled_invoice_revenue,
       ),
-      byProfitabilityStatus: {
-        high: asNumber(byStatus.high),
-        medium: asNumber(byStatus.medium),
-        low: asNumber(byStatus.low),
-        breakeven: asNumber(byStatus.breakeven),
-        loss: asNumber(byStatus.loss),
-      },
+      byProfitabilityStatus: mapProfitabilityStatusCounts(
+        aggregates.by_profitability_status,
+      ),
+      byOperationalProfitabilityStatus:
+        aggregates.by_operational_profitability_status == null
+          ? undefined
+          : mapProfitabilityStatusCounts(
+              aggregates.by_operational_profitability_status,
+            ),
+      unrealizedActualTotal:
+        aggregates.unrealized_actual_total == null
+          ? undefined
+          : asNumber(aggregates.unrealized_actual_total),
+      unrealizedOperationalCost:
+        aggregates.unrealized_operational_cost == null
+          ? undefined
+          : asNumber(aggregates.unrealized_operational_cost),
     },
     marginBasis,
+    snapshotRefreshedAt: asNullableString(meta.snapshot_refreshed_at) ?? undefined,
   };
 }
 
@@ -365,6 +386,19 @@ export function mapProfitabilityAggregateItem(
         : raw.blended_operational_margin_pct == null
           ? null
           : asNumber(raw.blended_operational_margin_pct),
+  };
+}
+
+export function mapProfitabilityAggregateResponse(
+  raw: Record<string, unknown>,
+): ProfitabilityAggregateResponse {
+  const rows = Array.isArray(raw.data) ? raw.data : [];
+  const meta = (raw.meta ?? {}) as Record<string, unknown>;
+  return {
+    items: rows.map((item) =>
+      mapProfitabilityAggregateItem(item as Record<string, unknown>),
+    ),
+    marginBasis: parseMarginBasis(meta.margin_basis),
   };
 }
 

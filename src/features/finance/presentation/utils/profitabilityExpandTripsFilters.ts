@@ -12,19 +12,29 @@ export interface ProfitabilityExpandContext {
   to?: string;
   /** Solo viajes con pérdida al abrir el grupo (no cambia totales ni la tabla). */
   lossOnly?: boolean;
+  /** Base operativa: ordena y filtra con el margen que se ve en la tabla. */
+  operational?: boolean;
 }
 
 export function buildProfitabilityTripsFiltersForExpand(
   dimension: MarginAnalysisDimension,
   key: string,
-  { scope, from, to, lossOnly = false }: ProfitabilityExpandContext = {},
+  {
+    scope,
+    from,
+    to,
+    lossOnly = false,
+    operational = false,
+  }: ProfitabilityExpandContext = {},
 ): ProfitabilityTripsFilters | null {
   const base: ProfitabilityTripsFilters = {
     page: 1,
     limit: DETAIL_TRIPS_LIMIT,
-    sortBy: "grossMarginPct",
+    sortBy: operational ? "operationalMarginPct" : "grossMarginPct",
     sortOrder: lossOnly ? "asc" : "desc",
+    // Los dos juegos: un API anterior solo entiende `profitabilityStatus`.
     profitabilityStatus: lossOnly ? ["loss"] : undefined,
+    operationalProfitabilityStatus: lossOnly && operational ? ["loss"] : undefined,
     scope,
     from,
     to,
@@ -33,7 +43,7 @@ export function buildProfitabilityTripsFiltersForExpand(
   switch (dimension) {
     case "client":
       if (key === "unassigned") {
-        return base;
+        return { ...base, clientUnassigned: true };
       }
       return { ...base, clientId: key };
     case "vehicle":
@@ -46,6 +56,8 @@ export function buildProfitabilityTripsFiltersForExpand(
       if (splitAt < 0) return null;
       return {
         ...base,
+        routeKey: key,
+        // Un API anterior ignora `routeKey` y filtra por origen y destino.
         origin: key.slice(0, splitAt),
         destination: key.slice(splitAt + separator.length),
       };

@@ -15,7 +15,7 @@ import { FINANCE_EFECTIVO_CLIENT_ID_PARAM } from "../domain/operationalCashPendi
 
 /** Parámetros que cada vista aplica; el resto se quita de la URL al cambiar de vista. */
 const FINANCE_ANALYSIS_VIEW_PARAMS: Record<FinanceAnalysisView, readonly string[]> = {
-  performance: [],
+  performance: ["from", "to"],
   margin: ["from", "to", "scope", "dimension", "status"],
   expenses: ["from", "to", "vehicleId", "dimension", "granularity"],
 };

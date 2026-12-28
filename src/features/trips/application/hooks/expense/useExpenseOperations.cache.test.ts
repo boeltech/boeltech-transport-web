@@ -1,5 +1,9 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 
+import {
+  FINANCE_ANALYSIS_REFRESH_DELAY_MS,
+  cancelFinanceAnalysisRefresh,
+} from "@features/finance/application/invalidateFinanceAnalysisQueries";
 import { financeQueryKeys } from "@features/finance/domain";
 import { tripQueryKeys } from "@features/trips/domain";
 import {
@@ -45,6 +49,36 @@ describe("expense mutation cache invalidation", () => {
     invalidateQueries.mockReset();
     invalidateQueries.mockResolvedValue(undefined);
     useMutationMock.mockClear();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cancelFinanceAnalysisRefresh();
+    vi.useRealTimers();
+  });
+
+  it("asks for Análisis once more 70 s after the last of several expense operations", async () => {
+    const run = async (config: unknown) =>
+      (config as { onSuccess: (...args: unknown[]) => Promise<void> }).onSuccess(
+        {},
+        {},
+        {},
+        {},
+      );
+    await run(useAddExpense(tripId));
+    await run(useDeleteExpense(tripId));
+    invalidateQueries.mockClear();
+
+    vi.advanceTimersByTime(FINANCE_ANALYSIS_REFRESH_DELAY_MS - 1);
+    expect(invalidateQueries).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    vi.advanceTimersByTime(FINANCE_ANALYSIS_REFRESH_DELAY_MS * 2);
+
+    expect(invalidateQueries.mock.calls.map(([filters]) => filters)).toEqual([
+      { queryKey: [...financeQueryKeys.all, "profitability-trips"] },
+      { queryKey: [...financeQueryKeys.all, "profitability-aggregate"] },
+      { queryKey: [...financeQueryKeys.all, "monthly-performance"] },
+    ]);
   });
 
   it.each([

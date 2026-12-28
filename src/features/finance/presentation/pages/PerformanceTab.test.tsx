@@ -3,6 +3,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
 import type { MonthlyPerformance, PeriodFinancials } from "@features/finance/domain";
+import { shiftMonthPeriod } from "@shared/utils/monthPeriod";
 import { financeCopy } from "../copy";
 import { PerformanceTab } from "./PerformanceTab";
 
@@ -11,6 +12,7 @@ const performanceQuery = vi.hoisted(() => ({
   isLoading: false,
   isError: false,
   refetch: vi.fn(),
+  requestedMonths: [] as number[],
 }));
 
 vi.mock("@shared/hooks", async (importOriginal) => ({
@@ -23,12 +25,15 @@ vi.mock("@features/finance/application", async (importOriginal) => {
     await importOriginal<typeof import("@features/finance/application")>();
   return {
     ...actual,
-    useMonthlyPerformance: () => ({
-      data: performanceQuery.data,
-      isLoading: performanceQuery.isLoading,
-      isError: performanceQuery.isError,
-      refetch: performanceQuery.refetch,
-    }),
+    useMonthlyPerformance: (months: number) => {
+      performanceQuery.requestedMonths.push(months);
+      return {
+        data: performanceQuery.data,
+        isLoading: performanceQuery.isLoading,
+        isError: performanceQuery.isError,
+        refetch: performanceQuery.refetch,
+      };
+    },
   };
 });
 
@@ -38,7 +43,11 @@ vi.mock("../components", async (importOriginal) => {
     ...actual,
     PerformanceKpiCards: () => <div data-testid="performance-kpis" />,
     PerformanceComparisonChart: () => <div data-testid="performance-chart" />,
-    PerformanceMonthlyTable: () => <div data-testid="performance-table" />,
+    PerformanceMonthlyTable: ({ months }: { months: { period: string }[] }) => (
+      <div data-testid="performance-table">
+        {months.map((item) => item.period).join(",")}
+      </div>
+    ),
   };
 });
 
@@ -101,6 +110,36 @@ describe("PerformanceTab — D7 KPI vs Resultado operativo", () => {
       resolvedTheme: "light",
     });
     expect(screen.getByTestId("performance-kpis")).toBeInTheDocument();
+  });
+});
+
+describe("PerformanceTab — R4 una sola serie de 13 meses", () => {
+  it("6 y 12 meses recortan la misma petición", async () => {
+    const user = userEvent.setup();
+    const periods = Array.from({ length: 13 }, (_, index) =>
+      shiftMonthPeriod("2026-10", index - 12),
+    );
+    performanceQuery.isLoading = false;
+    performanceQuery.isError = false;
+    performanceQuery.requestedMonths = [];
+    performanceQuery.data = {
+      periods,
+      current: periods.map((period) => month(period, true)),
+      previous: [],
+      marginBasis: "operational",
+    };
+    renderWithTheme(<PerformanceTab />, {
+      route: ["/finance/analysis?view=performance"],
+      resolvedTheme: "light",
+    });
+    const table = screen.getByTestId("performance-table");
+    expect(table).toHaveTextContent(periods.join(","));
+
+    await user.click(
+      screen.getByRole("button", { name: copy.controls.monthsOption(6) }),
+    );
+    expect(table.textContent).toBe(periods.slice(-7).join(","));
+    expect(new Set(performanceQuery.requestedMonths)).toEqual(new Set([13]));
   });
 });
 

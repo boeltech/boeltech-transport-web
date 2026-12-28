@@ -1,9 +1,22 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { mockToast } from "@/test/mocks/toast";
 import { renderWithTheme } from "@/test/renderWithTheme";
 import { ReportsPage } from "./ReportsPage";
 
-const { permissionsState } = vi.hoisted(() => ({
+const { permissionsState, financeQueries, downloadCsv } = vi.hoisted(() => ({
+  downloadCsv: vi.fn(),
+  financeQueries: {
+    aging: { refetch: vi.fn(), fetchStatus: "idle", enabled: undefined as unknown },
+    margin: {
+      refetch: vi.fn(),
+      fetchStatus: "idle",
+      enabled: undefined as unknown,
+      filters: undefined as unknown,
+    },
+    expenses: { refetch: vi.fn(), fetchStatus: "idle", enabled: undefined as unknown },
+  },
   permissionsState: {
     hasPermission: (_module: string, _action?: string): boolean => true,
   },
@@ -17,14 +30,31 @@ vi.mock("@features/finance", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@features/finance")>();
   return {
     ...actual,
-    useAgingByClient: () => ({ data: [] }),
-    useProfitabilityTrips: () => ({
-      data: { data: [], pagination: { total: 0 } },
-      isLoading: false,
-    }),
-    useExpensesByDimension: () => ({ data: [], isLoading: false }),
+    useAgingByClient: (options?: { enabled?: boolean }) => {
+      financeQueries.aging.enabled = options?.enabled;
+      return financeQueries.aging;
+    },
+    useProfitabilityTrips: (filters: unknown, options?: { enabled?: boolean }) => {
+      financeQueries.margin.enabled = options?.enabled;
+      financeQueries.margin.filters = filters;
+      return financeQueries.margin;
+    },
+    useExpensesByDimension: (_filters: unknown, options?: { enabled?: boolean }) => {
+      financeQueries.expenses.enabled = options?.enabled;
+      return financeQueries.expenses;
+    },
   };
 });
+
+vi.mock("@shared/hooks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@shared/hooks")>()),
+  ...(await import("@/test/mocks/toast")).toastHooksMock(),
+}));
+
+vi.mock("@shared/utils/exportCsv", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@shared/utils/exportCsv")>()),
+  downloadCsv,
+}));
 
 vi.mock("../hooks/useExportTrips", () => ({
   useExportTrips: () => ({
@@ -36,6 +66,110 @@ vi.mock("../hooks/useExportTrips", () => ({
 describe("ReportsPage", () => {
   beforeEach(() => {
     permissionsState.hasPermission = () => true;
+    for (const query of Object.values(financeQueries)) {
+      query.refetch.mockReset();
+      query.fetchStatus = "idle";
+      query.enabled = undefined;
+    }
+    downloadCsv.mockClear();
+    mockToast.toast.mockClear();
+  });
+
+  const EXPORT_BUTTONS = [
+    ["aging", "Antigüedad de saldos por cliente", "No hay saldos pendientes para exportar.", []],
+    [
+      "margin",
+      "Viajes del mes con su margen (máx. 100, los más recientes)",
+      "No hay viajes completados con salida este mes.",
+      { data: [], pagination: { total: 0 }, aggregates: {} },
+    ],
+    [
+      "expenses",
+      "Gastos por unidad (mes en curso)",
+      "No hay gastos aprobados en el mes en curso.",
+      [],
+    ],
+  ] as const;
+
+  it("opening Reportes runs no finance query (R3)", () => {
+    renderWithTheme(<ReportsPage />, { route: ["/reports"] });
+    for (const query of Object.values(financeQueries)) {
+      expect(query.enabled).toBe(false);
+      expect(query.refetch).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each(EXPORT_BUTTONS)(
+    "%s: a failure is never read as «sin datos» (H8)",
+    async (key, name, emptyText, emptyData) => {
+      const user = userEvent.setup();
+      renderWithTheme(<ReportsPage />, { route: ["/reports"] });
+
+      // Falla con datos vacíos en caché: manda el error.
+      financeQueries[key].refetch.mockResolvedValue({ data: emptyData, isError: true });
+      await user.click(screen.getByRole("button", { name }));
+      await waitFor(() => expect(mockToast.toast).toHaveBeenCalledTimes(1));
+      expect(mockToast.toast).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          title: "No se pudo preparar el archivo",
+          description: "Revisa tu conexión e intenta de nuevo.",
+        }),
+      );
+
+      financeQueries[key].refetch.mockResolvedValue({ data: emptyData, isError: false });
+      await user.click(screen.getByRole("button", { name }));
+      await waitFor(() => expect(mockToast.toast).toHaveBeenCalledTimes(2));
+      expect(mockToast.toast).toHaveBeenLastCalledWith(
+        expect.objectContaining({ description: emptyText }),
+      );
+      expect(downloadCsv).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(EXPORT_BUTTONS)("%s: disabled while its file loads", (key, name) => {
+    financeQueries[key].fetchStatus = "fetching";
+    renderWithTheme(<ReportsPage />, { route: ["/reports"] });
+    for (const [otherKey, otherName] of EXPORT_BUTTONS) {
+      const button = screen.getByRole("button", { name: otherName });
+      if (otherKey === key) expect(button).toBeDisabled();
+      else expect(button).toBeEnabled();
+    }
+    expect(
+      screen.getByRole("button", { name }).querySelector(".animate-spin"),
+    ).not.toBeNull();
+  });
+
+  it("the margin CSV asks for the current month, most recent departures first (H6)", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-06T18:00:00Z"));
+    try {
+      renderWithTheme(<ReportsPage />, { route: ["/reports"] });
+      expect(financeQueries.margin.filters).toMatchObject({
+        limit: 100,
+        from: "2026-10-01",
+        to: "2026-10-31",
+        sortBy: "scheduledDeparture",
+        sortOrder: "desc",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["finance.read", "reports", "export"],
+    ["reports.export", "finance", "read"],
+  ])("only %s is not enough for the finance CSV (C11)", (_has, deniedModule, deniedAction) => {
+    permissionsState.hasPermission = (module: string, action?: string) =>
+      !(module === deniedModule && action === deniedAction);
+    renderWithTheme(<ReportsPage />, { route: ["/reports"] });
+    for (const [, name] of EXPORT_BUTTONS) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    // Las tarjetas siguen dependiendo solo de finance.read.
+    expect(screen.queryAllByText("Cartera y cobranza")).toHaveLength(
+      deniedModule === "finance" ? 0 : 1,
+    );
   });
 
   it("renders business intelligence catalog entries for finance roles", () => {

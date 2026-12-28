@@ -41,6 +41,7 @@ import {
 } from "@features/finance/application";
 import type {
   FinancialBucket,
+  MarginBasis,
   ProfitabilityAggregateItem,
   ProfitabilityScope,
   ProfitabilityTripItem,
@@ -64,6 +65,7 @@ import {
   tripDisplayStatus,
   tripsUseOperationalBasis,
 } from "../utils/operationalMarginDisplay";
+import { showsMarginForScope } from "../utils/profitabilityScopeHelpers";
 
 const DIMENSION_LABELS = financeCopy.profitability.filters.dimensions;
 
@@ -114,6 +116,8 @@ interface ProfitabilityMasterDetailTableProps {
   lossOnly?: boolean;
   aggregate: ProfitabilityAggregateItem[] | undefined;
   aggregateLoading: boolean;
+  /** Base informada por el API; sin ella se deduce de los campos. */
+  marginBasis?: MarginBasis;
   /** Estado vacío del periodo (lo arma la vista, que conoce periodo y alcance). */
   emptyState: ReactNode;
   expandedKey: string | null;
@@ -279,7 +283,7 @@ function ProfitabilityTripDetailPanel({
 }) {
   const location = useLocation();
   const tripReturnFrom = `${location.pathname}${location.search}`;
-  const { data, isLoading } = useProfitabilityTrips(filters, {
+  const { data, isLoading, isError, refetch } = useProfitabilityTrips(filters, {
     enabled: queriesEnabled,
   });
 
@@ -298,6 +302,30 @@ function ProfitabilityTripDetailPanel({
     );
   }
 
+  // Si falla una recarga, los viajes ya visibles se quedan.
+  if (isError && !data) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm"
+      >
+        <p className="text-destructive">
+          {financeCopy.profitability.masterDetail.detailError}
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            void refetch();
+          }}
+        >
+          {financeCopy.profitability.error.retry}
+        </Button>
+      </div>
+    );
+  }
+
   if (rows.length === 0) {
     return (
       <p className="px-4 py-3 text-sm text-muted-foreground">
@@ -309,9 +337,24 @@ function ProfitabilityTripDetailPanel({
   }
 
   const operational = tripsUseOperationalBasis(data);
+  const received = data?.data.length ?? 0;
+  const total = data?.pagination.total ?? 0;
+  // Si el filtro local quitó renglones (API anterior), `total` no es el del grupo.
+  const isTruncated = total > received && rows.length === received;
+  const detailCopy = financeCopy.profitability.masterDetail;
+  const truncatedNote = !showsMarginForScope(scope)
+    ? detailCopy.truncatedRecent
+    : lossOnly
+      ? detailCopy.truncatedLoss
+      : detailCopy.truncated;
 
   return (
     <div className="overflow-x-auto border-t bg-muted/20 px-2 py-2 md:px-4">
+      {isTruncated ? (
+        <p role="status" className="px-2 pb-2 text-xs text-muted-foreground">
+          {truncatedNote(received, total)}
+        </p>
+      ) : null}
       <EntityListTable
         framed={false}
         density="compact"
@@ -437,14 +480,16 @@ export function ProfitabilityMasterDetailTable({
   lossOnly = false,
   aggregate,
   aggregateLoading,
+  marginBasis,
   emptyState,
   expandedKey,
   onExpandedKeyChange,
   queriesEnabled = true,
 }: ProfitabilityMasterDetailTableProps) {
+  const operational = aggregateUsesOperationalBasis(aggregate, marginBasis);
   const expandContext = useMemo(
-    () => ({ scope, from, to, lossOnly }),
-    [from, lossOnly, scope, to],
+    () => ({ scope, from, to, lossOnly, operational }),
+    [from, lossOnly, operational, scope, to],
   );
   const expandedFilters = useMemo(() => {
     if (!expandedKey) return null;
@@ -457,7 +502,6 @@ export function ProfitabilityMasterDetailTable({
 
   const items = aggregate ?? [];
   const showEmpty = !aggregateLoading && items.length === 0;
-  const operational = aggregateUsesOperationalBasis(items);
 
   const toggleRow = (key: string) => {
     onExpandedKeyChange(expandedKey === key ? null : key);

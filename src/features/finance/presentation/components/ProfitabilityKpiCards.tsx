@@ -107,14 +107,27 @@ export function ProfitabilityKpiCards({
   const tripCount = trips?.pagination.total ?? trips?.data.length ?? 0;
   const agg = trips?.aggregates;
   const showMargin = showsMarginForScope(scope);
-  const lossCount = agg?.byProfitabilityStatus.loss ?? 0;
   const operational = tripsUseOperationalBasis(trips);
+  const lossCount =
+    (operational ? agg?.byOperationalProfitabilityStatus?.loss : undefined) ??
+    agg?.byProfitabilityStatus.loss ??
+    0;
   const costTitle = operational
     ? copy.metrics.operationalCost
     : copy.metrics.totalActual;
-  const costHint = operational
-    ? copy.metrics.operationalCostHint
-    : copy.metrics.totalActualHint;
+  /** Costo de viajes sin completar: está en el total, pero no se resta del margen. */
+  const unrealizedCost =
+    scope === "with_in_progress" || scope === "all"
+      ? ((operational
+          ? agg?.unrealizedOperationalCost
+          : agg?.unrealizedActualTotal) ?? 0)
+      : 0;
+  const costHint =
+    unrealizedCost > 0
+      ? copy.metrics.unrealizedCostHint(formatMxCurrency(unrealizedCost))
+      : operational
+        ? copy.metrics.operationalCostHint
+        : copy.metrics.totalActualHint;
   const costValue = operational
     ? (agg?.totalOperationalCost ?? agg?.totalActual ?? 0)
     : (agg?.totalActual ?? 0);

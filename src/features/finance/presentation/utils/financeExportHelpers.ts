@@ -13,6 +13,11 @@ import { getTodayString } from "@shared/utils/dateUtils";
 import { downloadCsv } from "@shared/utils/exportCsv";
 import { financeCopy } from "../copy";
 import { buildMonthlyPerformanceCsv } from "./monthlyPerformanceFormat";
+import {
+  aggregateDisplayCost,
+  aggregateDisplayMargin,
+  aggregateDisplayMarginPct,
+} from "./operationalMarginDisplay";
 
 function nowDateKey(): string {
   return getTodayString();
@@ -23,13 +28,55 @@ export interface ProfitabilityAggregateCsvContext {
   scope: ProfitabilityScope;
   from?: string;
   to?: string;
+  /** Base de la tabla en pantalla: el CSV usa el mismo costo y margen. */
+  operational: boolean;
 }
 
 /** Tabla agrupada visible (dimensión + periodo), completa y en el orden de pantalla. */
 export function buildProfitabilityAggregateCsv(
   items: readonly ProfitabilityAggregateItem[],
-  { dimension, scope, from = "", to = "" }: ProfitabilityAggregateCsvContext,
+  {
+    dimension,
+    scope,
+    from = "",
+    to = "",
+    operational,
+  }: ProfitabilityAggregateCsvContext,
 ): { headers: string[]; rows: (string | number | null)[][] } {
+  if (operational) {
+    return {
+      headers: [
+        "dimension",
+        "scope",
+        "from",
+        "to",
+        "key",
+        "label",
+        "trip_count",
+        "total_revenue",
+        "total_actual",
+        "total_trip_commission",
+        "total_operational_cost",
+        "blended_operational_margin",
+        "blended_operational_margin_pct",
+      ],
+      rows: items.map((item) => [
+        dimension,
+        scope,
+        from,
+        to,
+        item.key,
+        item.label,
+        item.tripCount,
+        item.totalRevenue,
+        item.totalActual,
+        item.totalTripCommission ?? null,
+        aggregateDisplayCost(item, true),
+        aggregateDisplayMargin(item, true),
+        aggregateDisplayMarginPct(item, true),
+      ]),
+    };
+  }
   return {
     headers: [
       "dimension",
@@ -75,22 +122,24 @@ export function exportProfitabilityAggregateCsv(
   );
 }
 
+/** Mismas columnas en ambas bases; sin base operativa, las que incluyen comisión van vacías. */
 export function exportProfitabilityTripsCsv(
   trips: readonly ProfitabilityTripItem[],
+  { operational }: { operational: boolean },
 ): void {
   const rows = trips.map((row) => [
     row.tripCode,
     row.clientName ?? "",
     row.revenue,
     row.actualTotal,
-    row.tripCommissionTotal ?? "",
-    row.operationalCost ?? "",
+    operational ? (row.tripCommissionTotal ?? "") : "",
+    operational ? (row.operationalCost ?? "") : "",
     row.grossMargin,
-    row.operationalMargin ?? "",
+    operational ? (row.operationalMargin ?? "") : "",
     row.grossMarginPct,
-    row.operationalMarginPct ?? "",
+    operational ? (row.operationalMarginPct ?? "") : "",
     row.profitabilityStatus,
-    row.operationalProfitabilityStatus ?? "",
+    operational ? (row.operationalProfitabilityStatus ?? "") : "",
   ]);
   downloadCsv(
     `${financeCopy.exports.files.profitability}-${nowDateKey()}.csv`,

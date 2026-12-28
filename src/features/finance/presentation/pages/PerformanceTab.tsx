@@ -3,8 +3,8 @@ import { AlertCircle, ChevronDown, Download, Info, TrendingUp } from "lucide-rea
 import {
   DEFAULT_MONTHLY_PERFORMANCE_MONTHS,
   MONTHLY_PERFORMANCE_MONTH_OPTIONS,
+  MONTHLY_PERFORMANCE_REQUEST_MONTHS,
   alignPerformanceMonths,
-  monthlyPerformanceRequestMonths,
   summarizePerformanceWindow,
   summarizePeriodPersonnelCost,
   supportsOperatingResult,
@@ -140,10 +140,14 @@ export function PerformanceTab() {
   );
 
   const { data, isLoading, isError, refetch } = useMonthlyPerformance(
-    monthlyPerformanceRequestMonths(months),
+    MONTHLY_PERFORMANCE_REQUEST_MONTHS,
   );
 
-  const aligned = useMemo(() => (data ? alignPerformanceMonths(data) : []), [data]);
+  /** Ventana elegida (N completos + mes en curso), recortada de la serie ya pedida. */
+  const aligned = useMemo(
+    () => (data ? alignPerformanceMonths(data).slice(-(months + 1)) : []),
+    [data, months],
+  );
   /** KPI, totales y comparación solo sobre meses completos (N5). */
   const summary = useMemo(() => summarizePerformanceWindow(aligned), [aligned]);
   const { hasCurrent, canCompare } = summary;

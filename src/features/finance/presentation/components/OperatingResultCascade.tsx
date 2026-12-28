@@ -1,6 +1,7 @@
 import { useId, useMemo } from "react";
 import { AlertCircle, Info } from "lucide-react";
 import {
+  MONTHLY_PERFORMANCE_REQUEST_MONTHS,
   analysisPeriodIncludesCurrentMonth,
   previousMonthDateRange,
   resolveOperatingResultWindow,
@@ -258,7 +259,9 @@ export function OperatingResultSection({
     [period.from, period.to, today],
   );
   const { data, isLoading, isPlaceholderData, isError, refetch } =
-    useMonthlyPerformance(resultWindow.requestMonths);
+    useMonthlyPerformance(
+      Math.max(MONTHLY_PERFORMANCE_REQUEST_MONTHS, resultWindow.requestMonths),
+    );
   const result = useMemo(
     () => summarizeOperatingResult(data, resultWindow.months),
     [data, resultWindow.months],

@@ -35,7 +35,7 @@ export const reportsCopy = {
       margin: {
         title: "Margen",
         description:
-          "Qué clientes, rutas, unidades y operadores te dejan margen en el periodo que elijas (por defecto, los últimos 12 meses completos).",
+          "Qué clientes, rutas, unidades y operadores te dejan margen en el periodo que elijas (por defecto, este mes).",
       },
       receivables: {
         title: "Cartera y cobranza",
@@ -71,14 +71,14 @@ export const reportsCopy = {
     finance: {
       title: "Finanzas",
       description:
-        "Exportaciones rápidas con criterios predeterminados del mes en curso o cartera actual.",
+        "Margen y gastos del mes en curso, y saldos pendientes de hoy.",
       aging: "Antigüedad de saldos por cliente",
-      margin: "Muestra de margen por viaje (top 100)",
+      margin: "Viajes del mes con su margen (máx. 100, los más recientes)",
       expenses: "Gastos por unidad (mes en curso)",
       advancedFiltersLink: "Filtros avanzados en Finanzas → Análisis",
       emptyTitle: "Sin datos para exportar",
       agingEmpty: "No hay saldos pendientes para exportar.",
-      marginEmpty: "No hay viajes con margen para los criterios actuales.",
+      marginEmpty: "No hay viajes completados con salida este mes.",
       expensesEmpty: "No hay gastos aprobados en el mes en curso.",
     },
   },

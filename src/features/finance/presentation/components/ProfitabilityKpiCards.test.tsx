@@ -40,6 +40,87 @@ describe("ProfitabilityKpiCards", () => {
     expect(within(lossCard).getByText("7 de 120")).toBeInTheDocument();
   });
 
+  it("counts the loss trips of the operational basis (losses caused only by the commission)", () => {
+    const trips = buildTrips(1);
+    trips.marginBasis = "operational";
+    trips.aggregates.totalOperationalCost = 1500;
+    trips.aggregates.byOperationalProfitabilityStatus = {
+      high: 0,
+      medium: 0,
+      low: 0,
+      breakeven: 0,
+      loss: 4,
+    };
+    const { rerender } = render(<ProfitabilityKpiCards scope="operational" trips={trips} />);
+    const lossCard = screen.getByTestId("profitability-loss-card");
+    expect(within(lossCard).getByText("4 de 120")).toBeInTheDocument();
+
+    // API anterior: sin el conteo nuevo se usa el actual.
+    rerender(
+      <ProfitabilityKpiCards
+        scope="operational"
+        trips={{
+          ...trips,
+          aggregates: { ...trips.aggregates, byOperationalProfitabilityStatus: undefined },
+        }}
+      />,
+    );
+    expect(within(lossCard).getByText("1 de 120")).toBeInTheDocument();
+  });
+
+  it("shows no figure with commission when the API reports trip_expenses", () => {
+    const trips = buildTrips(1);
+    trips.marginBasis = "trip_expenses";
+    trips.aggregates.totalOperationalCost = 1500;
+    trips.aggregates.blendedOperationalMargin = 2500;
+    trips.aggregates.blendedOperationalMarginPct = 62.5;
+    trips.aggregates.unrealizedActualTotal = 300;
+    trips.aggregates.unrealizedOperationalCost = 450;
+    trips.aggregates.byOperationalProfitabilityStatus = {
+      high: 0,
+      medium: 0,
+      low: 0,
+      breakeven: 0,
+      loss: 4,
+    };
+    render(<ProfitabilityKpiCards scope="with_in_progress" trips={trips} />);
+    expect(screen.getByText("$1,000.00")).toBeInTheDocument();
+    expect(screen.getByText("$3,000.00")).toBeInTheDocument();
+    expect(screen.getByText("1 de 120")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Incluye $300.00 de viajes sin completar, que no se restan del margen.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("$1,500.00")).not.toBeInTheDocument();
+    expect(screen.queryByText("$2,500.00")).not.toBeInTheDocument();
+  });
+
+  it("says how much cost comes from trips not completed, only in the scopes that include them", () => {
+    const trips = buildTrips(0);
+    trips.marginBasis = "operational";
+    trips.aggregates.totalOperationalCost = 1500;
+    trips.aggregates.unrealizedActualTotal = 300;
+    trips.aggregates.unrealizedOperationalCost = 450;
+    const note = "Incluye $450.00 de viajes sin completar, que no se restan del margen.";
+    const { rerender } = render(<ProfitabilityKpiCards scope="all" trips={trips} />);
+    expect(screen.getByText(note)).toBeInTheDocument();
+
+    rerender(<ProfitabilityKpiCards scope="operational" trips={trips} />);
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+
+    rerender(
+      <ProfitabilityKpiCards
+        scope="all"
+        trips={{
+          ...trips,
+          aggregates: { ...trips.aggregates, unrealizedOperationalCost: 0 },
+        }}
+      />,
+    );
+    expect(screen.queryByText(/viajes sin completar/)).not.toBeInTheDocument();
+  });
+
   it("uses destructive tone when blended margin is negative", () => {
     const trips = buildTrips(3);
     trips.aggregates.blendedMargin = -200;

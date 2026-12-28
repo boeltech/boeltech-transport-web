@@ -147,9 +147,17 @@ export interface ProfitabilityTripsResponse {
     totalCancellationLoss: number;
     totalCancelledInvoiceRevenue: number;
     byProfitabilityStatus: Record<ProfitabilityStatus, number>;
+    /** Conteo por estado con base operativa; ausente en API anterior. */
+    byOperationalProfitabilityStatus?: Record<ProfitabilityStatus, number>;
+    /** Gasto aprobado de viajes sin completar (no se resta del margen). */
+    unrealizedActualTotal?: number;
+    /** Lo mismo más comisión. */
+    unrealizedOperationalCost?: number;
   };
   /** ADR-0108 — si el API lo envía. */
   marginBasis?: MarginBasis;
+  /** ISO de la última actualización de las cifras (`meta.snapshot_refreshed_at`). */
+  snapshotRefreshedAt?: string;
 }
 
 export interface ProfitabilityAggregateItem {
@@ -165,6 +173,12 @@ export interface ProfitabilityAggregateItem {
   totalOperationalCost?: number;
   blendedOperationalMargin?: number;
   blendedOperationalMarginPct?: number | null;
+}
+
+export interface ProfitabilityAggregateResponse {
+  items: ProfitabilityAggregateItem[];
+  /** Ausente en API anterior. */
+  marginBasis?: MarginBasis;
 }
 
 export type AgingBucket = "0-30" | "31-60" | "61-90" | "90+";
@@ -248,8 +262,19 @@ export interface ProfitabilityTripsFilters {
   driverId?: string;
   origin?: string;
   destination?: string;
+  /** `key` de la agrupación por ruta, sin interpretar; el API ignora origin/destination si viene. */
+  routeKey?: string;
+  /** Solo viajes sin cliente; no se combina con `clientId`. */
+  clientUnassigned?: boolean;
   profitabilityStatus?: ProfitabilityStatus[];
-  sortBy?: "scheduledDeparture" | "revenue" | "actualTotal" | "grossMarginPct";
+  /** Si viene, el API la usa en lugar de `profitabilityStatus`. */
+  operationalProfitabilityStatus?: ProfitabilityStatus[];
+  sortBy?:
+    | "scheduledDeparture"
+    | "revenue"
+    | "actualTotal"
+    | "grossMarginPct"
+    | "operationalMarginPct";
   sortOrder?: "asc" | "desc";
   page?: number;
   limit?: number;

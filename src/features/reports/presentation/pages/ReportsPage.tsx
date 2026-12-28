@@ -28,7 +28,7 @@ export function ReportsPage() {
     [access],
   );
 
-  const canExportTrips = hasPermission("reports", "export");
+  const canExport = hasPermission("reports", "export");
 
   return (
     <DetailPageShell
@@ -53,8 +53,8 @@ export function ReportsPage() {
         />
 
         <ReportsExportsSection
-          canExportTrips={canExportTrips}
-          canFinanceAnalytics={access.canFinanceAnalytics}
+          canExportTrips={canExport}
+          canExportFinance={canExport && access.canFinanceAnalytics}
         />
       </div>
     </DetailPageShell>

@@ -29,18 +29,20 @@ import {
   exportExpensesByDimensionCsv,
   exportProfitabilityTripsCsv,
 } from "@features/finance/presentation/utils/financeExportHelpers";
+import { tripsUseOperationalBasis } from "@features/finance/presentation/utils/operationalMarginDisplay";
 import { reportsCopy } from "../copy/reportsCopy";
 import { useExportTrips } from "../hooks/useExportTrips";
 import type { TripExportFilters } from "../hooks/tripExportHelpers";
 
 interface ReportsExportsSectionProps {
   canExportTrips: boolean;
-  canFinanceAnalytics: boolean;
+  /** `finance.read` y `reports.export`. */
+  canExportFinance: boolean;
 }
 
 export function ReportsExportsSection({
   canExportTrips,
-  canFinanceAnalytics,
+  canExportFinance,
 }: ReportsExportsSectionProps) {
   const { toast } = useToast();
   const { exportTrips, isExporting } = useExportTrips();
@@ -52,25 +54,28 @@ export function ReportsExportsSection({
 
   const monthRange = useMemo(() => getCurrentMonthExpenseRange(), []);
 
-  const { data: agingByClient } = useAgingByClient({
-    enabled: canFinanceAnalytics,
+  /** Las tres consultas de finanzas se piden al pulsar su botón, no al abrir Reportes. */
+  const { refetch: fetchAging, fetchStatus: agingStatus } = useAgingByClient({
+    enabled: false,
   });
+  const agingLoading = agingStatus !== "idle";
 
   const profitabilityFilters = useMemo(
     () => ({
       limit: 100,
       page: 1,
       scope: DEFAULT_PROFITABILITY_SCOPE,
-      sortBy: "grossMarginPct" as const,
+      from: monthRange.from,
+      to: monthRange.to,
+      sortBy: "scheduledDeparture" as const,
       sortOrder: "desc" as const,
     }),
-    [],
+    [monthRange.from, monthRange.to],
   );
 
-  const { data: profitabilityTrips, isLoading: profitabilityLoading } =
-    useProfitabilityTrips(profitabilityFilters, {
-      enabled: canFinanceAnalytics,
-    });
+  const { refetch: fetchProfitability, fetchStatus: profitabilityStatus } =
+    useProfitabilityTrips(profitabilityFilters, { enabled: false });
+  const profitabilityLoading = profitabilityStatus !== "idle";
 
   const expensesFilters = useMemo(
     () => ({
@@ -83,10 +88,17 @@ export function ReportsExportsSection({
     [monthRange.from, monthRange.to],
   );
 
-  const { data: expensesByDimension, isLoading: expensesLoading } =
-    useExpensesByDimension(expensesFilters, {
-      enabled: canFinanceAnalytics,
+  const { refetch: fetchExpenses, fetchStatus: expensesStatus } =
+    useExpensesByDimension(expensesFilters, { enabled: false });
+  const expensesLoading = expensesStatus !== "idle";
+
+  const notifyExportFailed = useCallback(() => {
+    toast({
+      title: financeCopy.exports.toasts.failedTitle,
+      description: financeCopy.exports.toasts.failedDescription,
+      variant: "destructive",
     });
+  }, [toast]);
 
   const buildTripFilters = useCallback(
     (): TripExportFilters => ({
@@ -116,8 +128,12 @@ export function ReportsExportsSection({
     await exportTrips(buildTripFilters());
   }, [buildTripFilters, canExportTrips, exportTrips, toast]);
 
-  const handleExportAging = useCallback(() => {
-    const rows = agingByClient ?? [];
+  const handleExportAging = useCallback(async () => {
+    const { data: rows, isError } = await fetchAging();
+    if (isError || !rows) {
+      notifyExportFailed();
+      return;
+    }
     if (rows.length === 0) {
       toast({
         title: reportsCopy.exports.finance.emptyTitle,
@@ -131,10 +147,15 @@ export function ReportsExportsSection({
       title: financeCopy.exports.toasts.exportedTitle,
       description: financeCopy.exports.toasts.aging,
     });
-  }, [agingByClient, toast]);
+  }, [fetchAging, notifyExportFailed, toast]);
 
-  const handleExportProfitability = useCallback(() => {
-    const rows = profitabilityTrips?.data ?? [];
+  const handleExportProfitability = useCallback(async () => {
+    const { data: response, isError } = await fetchProfitability();
+    if (isError || !response) {
+      notifyExportFailed();
+      return;
+    }
+    const rows = response.data;
     if (rows.length === 0) {
       toast({
         title: reportsCopy.exports.finance.emptyTitle,
@@ -143,8 +164,10 @@ export function ReportsExportsSection({
       });
       return;
     }
-    exportProfitabilityTripsCsv(rows);
-    const total = profitabilityTrips?.pagination.total ?? rows.length;
+    exportProfitabilityTripsCsv(rows, {
+      operational: tripsUseOperationalBasis(response),
+    });
+    const { total } = response.pagination;
     toast({
       title: financeCopy.exports.toasts.exportedTitle,
       description:
@@ -152,10 +175,14 @@ export function ReportsExportsSection({
           ? financeCopy.exports.toasts.profitabilityTruncated(rows.length, total)
           : financeCopy.exports.toasts.profitability,
     });
-  }, [profitabilityTrips, toast]);
+  }, [fetchProfitability, notifyExportFailed, toast]);
 
-  const handleExportExpenses = useCallback(() => {
-    const rows = expensesByDimension ?? [];
+  const handleExportExpenses = useCallback(async () => {
+    const { data: rows, isError } = await fetchExpenses();
+    if (isError || !rows) {
+      notifyExportFailed();
+      return;
+    }
     if (rows.length === 0) {
       toast({
         title: reportsCopy.exports.finance.emptyTitle,
@@ -169,10 +196,10 @@ export function ReportsExportsSection({
       title: financeCopy.exports.toasts.exportedTitle,
       description: financeCopy.exports.toasts.expenses("Unidad"),
     });
-  }, [expensesByDimension, toast]);
+  }, [fetchExpenses, notifyExportFailed, toast]);
 
   const hasTripFilters = Boolean(status || dateFrom || dateTo || search.trim());
-  const showSection = canExportTrips || canFinanceAnalytics;
+  const showSection = canExportTrips || canExportFinance;
 
   if (!showSection) {
     return (
@@ -308,7 +335,7 @@ export function ReportsExportsSection({
           </Card>
         ) : null}
 
-        {canFinanceAnalytics ? (
+        {canExportFinance ? (
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
@@ -325,9 +352,14 @@ export function ReportsExportsSection({
                   type="button"
                   variant="outline"
                   className="justify-start"
-                  onClick={handleExportAging}
+                  disabled={agingLoading}
+                  onClick={() => void handleExportAging()}
                 >
-                  <Download className="mr-2 h-4 w-4" />
+                  {agingLoading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="mr-2 h-4 w-4" />
+                  )}
                   {reportsCopy.exports.finance.aging}
                 </Button>
 
@@ -336,7 +368,7 @@ export function ReportsExportsSection({
                   variant="outline"
                   className="justify-start"
                   disabled={profitabilityLoading}
-                  onClick={handleExportProfitability}
+                  onClick={() => void handleExportProfitability()}
                 >
                   {profitabilityLoading ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -351,7 +383,7 @@ export function ReportsExportsSection({
                   variant="outline"
                   className="justify-start"
                   disabled={expensesLoading}
-                  onClick={handleExportExpenses}
+                  onClick={() => void handleExportExpenses()}
                 >
                   {expensesLoading ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

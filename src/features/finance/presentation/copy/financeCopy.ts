@@ -2,6 +2,8 @@ const exportCopy = {
   exportCsv: "Exportar CSV",
   toasts: {
     exportedTitle: "Archivo exportado",
+    failedTitle: "No se pudo preparar el archivo",
+    failedDescription: "Revisa tu conexión e intenta de nuevo.",
     profitability: "Muestra de viajes con su margen (CSV).",
     profitabilityTruncated: (exported: number, total: number) =>
       `Muestra de ${exported} de ${total} viajes (CSV).`,
@@ -1152,6 +1154,9 @@ export const financeCopy = {
   profitability: {
     /** Base de fecha de la vista (D6 / DOM C1). */
     dateBasis: "Viajes por fecha de salida programada.",
+    /** La hora ya puede terminar en punto («p.m.»): no se duplica. */
+    refreshedAt: (dateTime: string) =>
+      `Cifras actualizadas: ${dateTime.replace(/\.$/, "")}.`,
     scope: {
       label: "Alcance",
       operational: "Operativo",
@@ -1189,6 +1194,8 @@ export const financeCopy = {
         "Gasto de viaje aprobado + comisión de liquidación autorizada",
       operationalMargin: "Margen operativo",
       operationalMarginHint: "Ingreso menos costo operativo",
+      unrealizedCostHint: (amount: string) =>
+        `Incluye ${amount} de viajes sin completar, que no se restan del margen.`,
       missingCommissionHint:
         "Algunos viajes aún no tienen comisión liquidada; el margen puede bajar al autorizar la liquidación.",
       shareOfRevenue: (pct: string) => `${pct} del ingreso`,
@@ -1255,6 +1262,14 @@ export const financeCopy = {
       collapseRow: "Ocultar viajes del grupo",
       detailEmpty: "Sin viajes en este grupo para los filtros actuales.",
       detailEmptyLoss: "Este grupo no tiene viajes con pérdida en el periodo.",
+      detailError: "No se pudieron cargar los viajes de este grupo.",
+      truncated: (shown: number, total: number) =>
+        `Mostramos ${shown.toLocaleString("es-MX")} de ${total.toLocaleString("es-MX")} viajes, los de mayor margen %.`,
+      /** Alcances sin margen (Estimado, Cancelados). */
+      truncatedRecent: (shown: number, total: number) =>
+        `Mostramos ${shown.toLocaleString("es-MX")} de ${total.toLocaleString("es-MX")} viajes, los de salida más reciente.`,
+      truncatedLoss: (shown: number, total: number) =>
+        `Mostramos ${shown.toLocaleString("es-MX")} de ${total.toLocaleString("es-MX")} viajes, los de mayor pérdida %.`,
       viewTrip: (tripCode: string) => `Ver detalle del viaje ${tripCode}`,
     },
     empty: {

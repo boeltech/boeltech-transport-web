@@ -1,6 +1,12 @@
 import { useCallback, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { AlertCircle, ChevronDown, Download, TrendingUp } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import {
+  AlertCircle,
+  ChevronDown,
+  Download,
+  Loader2,
+  TrendingUp,
+} from "lucide-react";
 import {
   ANALYSIS_PERIOD_URL_PARAMS,
   DEFAULT_MARGIN_DIMENSION,
@@ -8,18 +14,23 @@ import {
   PROFITABILITY_LOSS_FILTER,
   WIDEST_ANALYSIS_PERIOD_PRESET,
   analysisPeriodUrlRange,
+  buildFinanceAnalysisHref,
   parseProfitabilityDimension,
   parseProfitabilityLossFilter,
   parseProfitabilityScope,
   previousMonthDateRange,
   useAnalysisPeriod,
+  useFetchProfitabilityTrips,
   useFinanceListingFilters,
   useProfitabilityAggregate,
   useProfitabilityTrips,
   type MarginAnalysisDimension,
   type ResolvedAnalysisPeriod,
 } from "@features/finance/application";
-import type { ProfitabilityScope } from "@features/finance/domain";
+import type {
+  ProfitabilityScope,
+  ProfitabilityTripsResponse,
+} from "@features/finance/domain";
 import { Button } from "@shared/ui/button";
 import { DetailAlertCard } from "@shared/ui/data-display";
 import {
@@ -31,7 +42,7 @@ import {
 import { EmptyState } from "@shared/ui/feedback-states";
 import { ActiveFilterChips } from "@shared/ui/listing";
 import { useToast } from "@shared/hooks";
-import { formatDate } from "@shared/utils/dateUtils";
+import { formatDate, formatDateTime } from "@shared/utils/dateUtils";
 import {
   ProfitabilityKpiCards,
   ProfitabilityMasterDetailTable,
@@ -42,6 +53,10 @@ import {
   exportProfitabilityAggregateCsv,
   exportProfitabilityTripsCsv,
 } from "../utils/financeExportHelpers";
+import {
+  aggregateUsesOperationalBasis,
+  tripsUseOperationalBasis,
+} from "../utils/operationalMarginDisplay";
 import { DETAIL_TRIPS_LIMIT } from "../utils/profitabilityExpandTripsFilters";
 import { showsMarginForScope } from "../utils/profitabilityScopeHelpers";
 
@@ -58,6 +73,7 @@ function ProfitabilityEmptyState({
   onWidenPeriod: () => void;
   onViewPreviousMonth: () => void;
 }) {
+  const [searchParams] = useSearchParams();
   const isWidestPeriod = period.choice === WIDEST_ANALYSIS_PERIOD_PRESET;
   const isCurrentMonth = period.choice === "this_month";
   const operational = scope === "operational" || scope === "with_in_progress";
@@ -107,7 +123,11 @@ function ProfitabilityEmptyState({
         ) : null}
         {operational ? (
           <Button type="button" size="sm" variant="ghost" asChild>
-            <Link to="/finance/analysis?view=performance">
+            <Link
+              to={buildFinanceAnalysisHref("performance", {
+                preserveFrom: searchParams,
+              })}
+            >
               {copy.empty.viewPerformance}
             </Link>
           </Button>
@@ -196,16 +216,9 @@ export function ProfitabilityTab() {
     setExpandedKey(null);
   }, [filters, setExpandedKey]);
 
+  /** Las tarjetas solo usan totales: un renglón basta. */
   const tripFilters = useMemo(
-    () => ({
-      limit: DETAIL_TRIPS_LIMIT,
-      page: 1,
-      scope,
-      from,
-      to,
-      sortBy: "grossMarginPct" as const,
-      sortOrder: "desc" as const,
-    }),
+    () => ({ limit: 1, page: 1, scope, from, to }),
     [from, scope, to],
   );
 
@@ -216,15 +229,13 @@ export function ProfitabilityTab() {
     refetch: refetchTrips,
   } = useProfitabilityTrips(tripFilters);
 
+  /** Muestra para CSV: se pide al pulsar, no al abrir la vista. */
+  const fetchTrips = useFetchProfitabilityTrips();
+  const [sampleLoading, setSampleLoading] = useState(false);
+
+  /** Sin `sortBy`: el API ordena por el margen de la base activa. */
   const aggregateFilters = useMemo(
-    () => ({
-      dimension,
-      scope,
-      from,
-      to,
-      sortBy: "blendedMargin" as const,
-      sortOrder: "desc" as const,
-    }),
+    () => ({ dimension, scope, from, to, sortOrder: "desc" as const }),
     [dimension, from, scope, to],
   );
 
@@ -242,19 +253,54 @@ export function ProfitabilityTab() {
   }, [refetchAggregate, refetchTrips]);
 
   const dimensionLabel = copy.filters.dimensions[dimension];
+  const aggregateItems = aggregate?.items;
+  const hasTrips = (trips?.pagination.total ?? 0) > 0;
 
   const handleExportGrouped = () => {
-    exportProfitabilityAggregateCsv(aggregate ?? [], { dimension, scope, from, to });
+    exportProfitabilityAggregateCsv(aggregateItems ?? [], {
+      dimension,
+      scope,
+      from,
+      to,
+      operational: aggregateUsesOperationalBasis(
+        aggregateItems,
+        aggregate?.marginBasis,
+      ),
+    });
     toast({
       title: financeCopy.exports.toasts.exportedTitle,
       description: financeCopy.exports.toasts.profitabilityGrouped(dimensionLabel),
     });
   };
 
-  const handleExportTrips = () => {
-    const rows = trips?.data ?? [];
-    exportProfitabilityTripsCsv(rows);
-    const total = trips?.pagination.total ?? rows.length;
+  const handleExportTrips = async () => {
+    // Filtros y base del momento del clic, aunque la vista cambie mientras se prepara.
+    const operational = tripsUseOperationalBasis(trips);
+    let sample: ProfitabilityTripsResponse;
+    setSampleLoading(true);
+    try {
+      sample = await fetchTrips({
+        limit: DETAIL_TRIPS_LIMIT,
+        page: 1,
+        scope,
+        from,
+        to,
+        sortBy: operational ? "operationalMarginPct" : "grossMarginPct",
+        sortOrder: "desc",
+      });
+    } catch {
+      toast({
+        title: financeCopy.exports.toasts.failedTitle,
+        description: financeCopy.exports.toasts.failedDescription,
+        variant: "destructive",
+      });
+      return;
+    } finally {
+      setSampleLoading(false);
+    }
+    const rows = sample.data;
+    exportProfitabilityTripsCsv(rows, { operational });
+    const { total } = sample.pagination;
     toast({
       title: financeCopy.exports.toasts.exportedTitle,
       description:
@@ -277,23 +323,27 @@ export function ProfitabilityTab() {
               size="sm"
               variant="outline"
               className="self-start lg:self-auto"
-              disabled={!aggregate?.length && !trips?.data.length}
+              disabled={sampleLoading || (!aggregateItems?.length && !hasTrips)}
             >
-              <Download className="mr-2 h-4 w-4" />
+              {sampleLoading ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="mr-2 h-4 w-4" />
+              )}
               {copy.exportMenu.trigger}
               <ChevronDown className="ml-1.5 h-3.5 w-3.5" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem
-              disabled={!aggregate?.length}
+              disabled={!aggregateItems?.length}
               onSelect={handleExportGrouped}
             >
               {copy.exportMenu.grouped(dimensionLabel)}
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={!trips?.data.length}
-              onSelect={handleExportTrips}
+              disabled={!hasTrips}
+              onSelect={() => void handleExportTrips()}
             >
               {copy.exportMenu.trips(DETAIL_TRIPS_LIMIT)}
             </DropdownMenuItem>
@@ -315,7 +365,12 @@ export function ProfitabilityTab() {
         </div>
       ) : null}
 
-      <p className="text-xs text-muted-foreground">{copy.dateBasis}</p>
+      <p className="text-xs text-muted-foreground">
+        {copy.dateBasis}
+        {trips?.snapshotRefreshedAt ? (
+          <> {copy.refreshedAt(formatDateTime(trips.snapshotRefreshedAt))}</>
+        ) : null}
+      </p>
 
       {isLoadError ? (
         <DetailAlertCard
@@ -351,7 +406,8 @@ export function ProfitabilityTab() {
             from={from}
             to={to}
             lossOnly={lossOnly}
-            aggregate={aggregate}
+            aggregate={aggregateItems}
+            marginBasis={aggregate?.marginBasis}
             aggregateLoading={aggregateLoading}
             emptyState={
               <ProfitabilityEmptyState

@@ -1,4 +1,5 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { financeApi } from "@features/finance/infrastructure";
 import type {
   ExpensesByCategoryFilters,
@@ -84,6 +85,23 @@ export const useProfitabilityTrips = (
     enabled: options?.enabled ?? true,
     staleTime: 15_000,
   });
+
+/**
+ * Pide viajes una vez (p. ej. al exportar) y responde siempre a los filtros recibidos,
+ * aunque la vista cambie de filtros mientras tanto. Rechaza si la consulta falla.
+ */
+export const useFetchProfitabilityTrips = () => {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (filters: ProfitabilityTripsFilters) =>
+      queryClient.fetchQuery({
+        queryKey: financeQueryKeys.profitabilityTrips(filters),
+        queryFn: () => financeApi.getProfitabilityTrips(filters),
+        staleTime: 0,
+      }),
+    [queryClient],
+  );
+};
 
 export const useProfitabilityAggregate = (
   filters: ProfitabilityAggregateFilters,

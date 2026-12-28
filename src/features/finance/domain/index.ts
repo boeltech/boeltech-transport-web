@@ -53,6 +53,7 @@ export type {
   ProfitabilityTripItem,
   ProfitabilityTripsResponse,
   ProfitabilityAggregateItem,
+  ProfitabilityAggregateResponse,
   AgingBucket,
   OperationalAgingBucket,
   AgingBucketTotals,
