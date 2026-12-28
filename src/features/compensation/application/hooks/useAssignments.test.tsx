@@ -79,6 +79,24 @@ describe("useBatchCreateTemplateAssignments — invalidación (api#63 C15)", () 
     expect(queryClient.getQueryState(templatesKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(SETTLEMENTS_OPERATORS_KEY)?.isInvalidated).toBe(true);
   });
+
+  it("si el lote falla también invalida la vista previa y el corte (ST-6)", async () => {
+    mockApi.batchCreateAssignments.mockRejectedValue(new Error("Network Error"));
+    const payRunsKey = ["settlements", "pay-runs", "weekly"];
+    const { queryClient, wrapper } = createWrapper();
+    seed(queryClient);
+    queryClient.setQueryData(payRunsKey, {});
+    const { result } = renderHook(() => useBatchCreateTemplateAssignments(), { wrapper });
+
+    await act(async () => {
+      await result.current
+        .mutateAsync({ templateId: "tpl-v2", employeeIds: ["emp-1"], effectiveFrom: "2026-09-01" })
+        .catch(() => {});
+    });
+
+    expect(queryClient.getQueryState(previewKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(payRunsKey)?.isInvalidated).toBe(true);
+  });
 });
 
 describe("useUpsertFixedAllowanceOverride — Comp→Set (H-U07-Q02)", () => {

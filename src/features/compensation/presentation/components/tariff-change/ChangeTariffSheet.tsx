@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import { Checkbox } from "@shared/ui/checkbox";
@@ -23,7 +23,6 @@ import { getTodayString } from "@shared/utils/dateUtils";
 import {
   useBatchAssignmentPreview,
   useBatchCreateTemplateAssignments,
-  useCancelScheduledAssignment,
   useCompensationTemplates,
 } from "../../../application/hooks";
 import { COMPENSATION_TEMPLATES_ALL_HREF } from "../../../application/compensationRoutes";
@@ -103,6 +102,20 @@ function existingTariff(conflict: BatchAssignmentConflict): { label: string; fro
   return label && conflict.existingEffectiveFrom
     ? { label, from: formatTariffDay(conflict.existingEffectiveFrom) }
     : null;
+}
+
+const savedKey = (templateId: string, from: string, employeeId: string) =>
+  `${templateId}|${from}|${employeeId}`;
+
+/** El operador ya tiene justo lo que se pidió guardar. */
+function isRequestedTariff(
+  conflict: BatchAssignmentConflict,
+  templateId: string,
+  effectiveFrom: string,
+): boolean {
+  return (
+    conflict.existingTemplateId === templateId && conflict.existingEffectiveFrom === effectiveFrom
+  );
 }
 
 function ReplaceScheduledCheckbox({
@@ -263,7 +276,16 @@ export function ChangeTariffSheet({
   const [otherDate, setOtherDate] = useState<string | null>(null);
   const [midPeriodChoice, setMidPeriodChoice] = useState<MidPeriodChoice | null>("next");
   const [reason, setReason] = useState("");
-  const [replaceIds, setReplaceIds] = useState<Set<string>>(() => new Set());
+  /**
+   * Programadas marcadas para reemplazar, por id. Se guarda el choque completo: al mandarla en la
+   * vista previa deja de venir en `conflicts` y la casilla debe seguir ahí.
+   */
+  const [replacements, setReplacements] = useState<ReadonlyMap<string, BatchAssignmentConflict>>(
+    () => new Map(),
+  );
+  /** Lo que ya se guardó antes de un fallo: al reintentar no se vuelve a mandar. */
+  const [savedKeys, setSavedKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [saving, setSaving] = useState(false);
   const [concurrentNames, setConcurrentNames] = useState<string[]>([]);
 
   const probe = useBatchAssignmentPreview(
@@ -364,7 +386,8 @@ export function ChangeTariffSheet({
       setOtherDate(null);
       setMidPeriodChoice("next");
       setReason("");
-      setReplaceIds(new Set());
+      setReplacements(new Map());
+      setSavedKeys(new Set());
       setConcurrentNames([]);
       return;
     }
@@ -496,28 +519,58 @@ export function ChangeTariffSheet({
   const latestMin = useMemo(() => latestMinEffectiveFrom(minEffective), [minEffective]);
   const tooEarlyText = latestMin ? copy.chooseFrom(formatTariffDay(latestMin)) : null;
 
-  const groups = useMemo(
-    () => (templateId && probe.data ? planTariffChange(employeeIds, suggested, override, today) : []),
-    [employeeIds, override, probe.data, suggested, templateId, today],
-  );
+  const groups = useMemo(() => {
+    if (!templateId || !probe.data) return [];
+    return planTariffChange(employeeIds, suggested, override, today)
+      .map((group) => {
+        const pendingIds = group.employeeIds.filter(
+          (id) => !savedKeys.has(savedKey(templateId, group.effectiveFrom, id)),
+        );
+        return {
+          effectiveFrom: group.effectiveFrom,
+          employeeIds: pendingIds,
+          // Al cambiar de fecha, una marcada puede dejar de estorbar: ya no se reemplaza.
+          replacing: [...replacements.values()].filter(
+            (c) =>
+              pendingIds.includes(c.employeeId) &&
+              (c.existingEffectiveFrom ?? "") >= group.effectiveFrom,
+          ),
+        };
+      })
+      .filter((group) => group.employeeIds.length > 0);
+  }, [employeeIds, override, probe.data, replacements, savedKeys, suggested, templateId, today]);
+
+  const previewQuery = (group: (typeof groups)[number], replaceScheduledIds: string[]) => {
+    const params = {
+      templateId,
+      employeeIds: [...group.employeeIds],
+      effectiveFrom: group.effectiveFrom,
+      effectiveTo: null,
+      closePreviousAssignment: true,
+      ...(replaceScheduledIds.length > 0 ? { replaceScheduledIds } : {}),
+    };
+    return {
+      queryKey: compensationQueryKeys.assignmentBatchPreview(params),
+      queryFn: () => compensationApi.previewBatchAssignments(params),
+      retry: false,
+      ...BATCH_PREVIEW_FRESHNESS,
+    };
+  };
+  const replacingIds = (group: (typeof groups)[number]) =>
+    group.replacing.map((c) => c.existingAssignmentId!);
 
   const groupPreviews = useQueries({
-    queries: groups.map((group) => {
-      const params = {
-        templateId,
-        employeeIds: [...group.employeeIds],
-        effectiveFrom: group.effectiveFrom,
-        effectiveTo: null,
-        closePreviousAssignment: true,
-      };
-      return {
-        queryKey: compensationQueryKeys.assignmentBatchPreview(params),
-        queryFn: () => compensationApi.previewBatchAssignments(params),
-        enabled: open && !tooEarly,
-        retry: false,
-        ...BATCH_PREVIEW_FRESHNESS,
-      };
-    }),
+    queries: groups.map((group) => ({
+      ...previewQuery(group, replacingIds(group)),
+      enabled: open && !tooEarly,
+    })),
+  });
+  /** Sin reemplazos: sostiene la lista (y el foco) mientras llega la vista previa con ellos. */
+  const basePreviews = useQueries({
+    queries: groups.map((group) => ({
+      ...previewQuery(group, []),
+      enabled: open && !tooEarly,
+    })),
   });
 
   const previewConflictIds = useMemo(() => {
@@ -531,20 +584,45 @@ export function ChangeTariffSheet({
   const rows = useMemo(() => {
     const byEmployee = new Map<
       string,
-      { from: string; employee?: BatchAssignmentPreviewEmployee; conflict?: BatchAssignmentConflict }
+      {
+        from: string;
+        employee?: BatchAssignmentPreviewEmployee;
+        conflict?: BatchAssignmentConflict;
+        /** Programadas que estorban con esta fecha, marcadas o no, de la más próxima a la última. */
+        scheduled: BatchAssignmentConflict[];
+      }
     >();
     groups.forEach((group, index) => {
-      const data = groupPreviews[index]?.data;
+      const data = groupPreviews[index]?.data ?? basePreviews[index]?.data;
       for (const id of group.employeeIds) {
+        const conflict = data?.conflicts.find((c) => c.employeeId === id);
+        const kind = laterTariffConflictKind(conflict, today);
+        const sameAsConflict = (c: BatchAssignmentConflict) =>
+          c.existingAssignmentId === conflict?.existingAssignmentId;
+        // Si resultó que ya empezó o ya se usó, no se ofrece reemplazarla.
+        const scheduled = group.replacing.filter(
+          (c) => c.employeeId === id && !(kind === "in_use" && sameAsConflict(c)),
+        );
+        if (conflict?.existingAssignmentId && kind === "scheduled" && !scheduled.some(sameAsConflict)) {
+          scheduled.push(conflict);
+        }
+        scheduled.sort((a, b) =>
+          (a.existingEffectiveFrom ?? "").localeCompare(b.existingEffectiveFrom ?? ""),
+        );
         byEmployee.set(id, {
           from: group.effectiveFrom,
           employee: data?.employees.find((e) => e.employeeId === id),
-          conflict: data?.conflicts.find((c) => c.employeeId === id),
+          conflict,
+          scheduled,
         });
       }
     });
-    return operators.map((operator) => ({ operator, ...byEmployee.get(operator.employeeId) }));
-  }, [groupPreviews, groups, operators]);
+    return operators.map((operator) => ({
+      operator,
+      scheduled: [] as BatchAssignmentConflict[],
+      ...byEmployee.get(operator.employeeId),
+    }));
+  }, [basePreviews, groupPreviews, groups, operators, today]);
 
   /** Preview con la fecha elegida (no la sonda con hoy). */
   const previewEmployee = rows[0]?.employee ?? null;
@@ -567,26 +645,19 @@ export function ChangeTariffSheet({
     return { start: shiftTariffDay(froms[0]!, -28), end: shiftTariffDay(froms[froms.length - 1]!, 27) };
   }, [rows]);
 
-  /** Programadas que estorban con la fecha elegida: solo esas se pueden reemplazar. */
-  const replaceableIds = rows.flatMap(({ conflict }) =>
-    conflict?.existingAssignmentId && laterTariffConflictKind(conflict, today) === "scheduled"
-      ? [conflict.existingAssignmentId]
-      : [],
-  );
-  // Al cambiar de fecha, una marcada puede dejar de estorbar: ya no se cancela.
-  const activeReplaceIds = replaceableIds.filter((id) => replaceIds.has(id));
-  const toggleReplace = (id: string, checked: boolean) =>
-    setReplaceIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(id);
-      else next.delete(id);
+  const isReplacing = (scheduled: BatchAssignmentConflict) =>
+    replacements.has(scheduled.existingAssignmentId!);
+  const toggleReplace = (scheduled: BatchAssignmentConflict, checked: boolean) =>
+    setReplacements((prev) => {
+      const next = new Map(prev);
+      if (checked) next.set(scheduled.existingAssignmentId!, scheduled);
+      else next.delete(scheduled.existingAssignmentId!);
       return next;
     });
 
-  // El API omite a quien tiene una programada: al reemplazarla sí cambia.
-  const willChange =
-    rows.filter((row) => row.employee?.outcome === "create" && !row.conflict).length +
-    activeReplaceIds.length;
+  // La vista previa ya cuenta los reemplazos marcados.
+  const changingRows = rows.filter((row) => row.employee?.outcome === "create" && !row.conflict);
+  const willChange = changingRows.length;
 
   const blockingRow = rows.find((row) => conflictBlocksConfirm(row.conflict));
   const hasBlockingConflict = Boolean(blockingRow);
@@ -602,12 +673,12 @@ export function ChangeTariffSheet({
     // Recién elegida: la consulta espera un momento antes de salir.
     (Boolean(templateId) && !probe.data && !previewFailed) ||
     groupPreviews.some((q) => q.isFetching);
+  const queryClient = useQueryClient();
   const create = useBatchCreateTemplateAssignments();
-  const cancelScheduled = useCancelScheduledAssignment({ beforeReplace: true });
   const emptyTariffsCopy =
     isAssign && allActiveTemplates.length === 0 ? copy.noTariffsAssign : copy.noTariffs;
   const selectedTemplate = selectableTemplates.find((t) => t.id === templateId);
-  const pending = create.isPending || cancelScheduled.isPending;
+  const pending = saving || create.isPending;
 
   const minHintDate = useMemo(() => {
     let min: string | null = null;
@@ -694,35 +765,95 @@ export function ChangeTariffSheet({
     if (midPeriod && !midPeriodChoice) return;
     if (hasBlockingConflict || willChange === 0) return;
     setConcurrentNames([]);
+    setSaving(true);
 
     const note = reason.trim() ? reason.trim() : null;
     let created = 0;
+    const saved = new Set(savedKeys);
     const skipped: BatchAssignmentConflict[] = [];
     const unexpected: string[] = [];
+    const nameOf = (employeeId: string) => {
+      const row = rows.find((r) => r.operator.employeeId === employeeId);
+      return row?.operator.fullName ?? row?.employee?.employeeFullName ?? employeeId;
+    };
+    /** Tras un fallo: quiénes sí quedaron guardados según el servidor; `null` si no responde. */
+    const confirmSaved = async (group: (typeof groups)[number]) => {
+      try {
+        const { conflicts } = await queryClient.fetchQuery(previewQuery(group, []));
+        return conflicts
+          .filter((c) => isRequestedTariff(c, templateId, group.effectiveFrom))
+          .map((c) => c.employeeId);
+      } catch {
+        return null;
+      }
+    };
 
     try {
-      for (const id of activeReplaceIds) {
-        await cancelScheduled.mutateAsync({ id, reason: note });
-      }
-
       for (const group of groups) {
-        const result = await create.mutateAsync({
-          templateId,
-          employeeIds: [...group.employeeIds],
-          effectiveFrom: group.effectiveFrom,
-          closePreviousAssignment: true,
-          reason: note,
-        });
-        created += result.createdCount;
-        skipped.push(...result.conflicts);
-        for (const conflict of result.conflicts) {
-          if (!previewConflictIds.has(conflict.employeeId)) {
-            unexpected.push(
-              conflict.employeeFullName ??
-                operators.find((o) => o.employeeId === conflict.employeeId)?.fullName ??
-                conflict.employeeId,
-            );
+        const markSaved = (ids: readonly string[]) =>
+          ids.forEach((id) => saved.add(savedKey(templateId, group.effectiveFrom, id)));
+        const replaceScheduledIds = replacingIds(group);
+        try {
+          const result = await create.mutateAsync({
+            templateId,
+            employeeIds: [...group.employeeIds],
+            effectiveFrom: group.effectiveFrom,
+            closePreviousAssignment: true,
+            ...(replaceScheduledIds.length > 0 ? { replaceScheduledIds } : {}),
+            reason: note,
+          });
+          // Un intento anterior sí se había guardado: no es un choque.
+          const conflicts = result.conflicts.filter(
+            (c) =>
+              previewConflictIds.has(c.employeeId) ||
+              !isRequestedTariff(c, templateId, group.effectiveFrom),
+          );
+          created += result.createdCount + (result.conflicts.length - conflicts.length);
+          markSaved(
+            group.employeeIds.filter((id) => !conflicts.some((c) => c.employeeId === id)),
+          );
+          skipped.push(...conflicts);
+          for (const conflict of conflicts) {
+            if (!previewConflictIds.has(conflict.employeeId)) {
+              unexpected.push(conflict.employeeFullName ?? nameOf(conflict.employeeId));
+            }
           }
+        } catch (error) {
+          const expected = changingRows
+            .map((row) => row.operator.employeeId)
+            .filter((id) => group.employeeIds.includes(id));
+          const confirmed = await confirmSaved(group);
+          const savedNow = expected.filter((id) => confirmed?.includes(id));
+          markSaved(savedNow);
+          created += savedNow.length;
+          // Se cortó la respuesta, pero todos quedaron guardados: se sigue como si nada.
+          if (confirmed && savedNow.length === expected.length) continue;
+
+          setSavedKeys(saved);
+          const missing = changingRows.filter(
+            (row) => !row.from || !saved.has(savedKey(templateId, row.from, row.operator.employeeId)),
+          );
+          const notPayable =
+            isApiError(error) && error.code === COMPENSATION_ERROR_CODES.TEMPLATE_NOT_PAYABLE;
+          const replacing = groups.some((g) => g.replacing.length > 0);
+          toast({
+            title: confirmed || notPayable ? copy.failed : copy.unconfirmedTitle,
+            description: notPayable
+              ? copy.notPayable
+              : !confirmed
+                ? copy.unconfirmed
+                : changingRows.length > 1 && (created > 0 || replacing)
+                  ? copy.savedSome(
+                      changingRows.length - missing.length,
+                      changingRows.length,
+                      missing.map((row) => nameOf(row.operator.employeeId)).join(", "),
+                    )
+                  : replacing
+                    ? copy.scheduledKept(nameOf(missing[0]!.operator.employeeId))
+                    : getErrorMessage(error),
+            variant: "destructive",
+          });
+          return;
         }
       }
 
@@ -748,21 +879,13 @@ export function ChangeTariffSheet({
       } else if (unexpected.length > 0) {
         setConcurrentNames(unexpected);
       }
-    } catch (error) {
-      const notPayable =
-        isApiError(error) && error.code === COMPENSATION_ERROR_CODES.TEMPLATE_NOT_PAYABLE;
-      toast({
-        title: copy.failed,
-        description: notPayable ? copy.notPayable : getErrorMessage(error),
-        variant: "destructive",
-      });
+    } finally {
+      setSaving(false);
     }
   };
 
   const saveLabel = (() => {
-    if (pending) {
-      return cancelScheduled.isPending ? copy.replacingScheduled : copy.saving;
-    }
+    if (pending) return copy.saving;
     if (confirmLabel) return confirmLabel;
     if (isAssign) return copy.saveAssign(Math.max(willChange, 1));
     if (isMass) return copy.save(Math.max(willChange, 1));
@@ -797,6 +920,7 @@ export function ChangeTariffSheet({
     </div>
   ) : null;
 
+  const singleScheduled = !isMass ? (rows[0]?.scheduled ?? []) : [];
   const singleConflict = !isMass ? rows[0]?.conflict : undefined;
   const singleLaterKind = laterTariffConflictKind(singleConflict, today);
   const singleExisting = singleConflict && singleLaterKind ? existingTariff(singleConflict) : null;
@@ -810,20 +934,44 @@ export function ChangeTariffSheet({
         )
       : null;
 
-  const singleConflictBlock = singleConflict ? (
+  const singleConflictBlock = singleConflict || singleScheduled.length > 0 ? (
     <div className="space-y-2" id={conflictId}>
-      <p
-        id={conflictTextId}
-        className="text-sm text-warning"
-        data-testid="change-tariff-conflict"
-        data-conflict-code={singleConflict.code}
-      >
-        {singleExisting
-          ? singleLaterKind === "scheduled"
-            ? copy.replaceScheduledHint(singleExisting.label, singleExisting.from)
-            : copy.inUseBlocks(singleExisting.label, singleExisting.from)
-          : conflictMessage(singleConflict)}
-      </p>
+      {singleScheduled.map((scheduled) => {
+        const existing = existingTariff(scheduled);
+        const textId = `${conflictTextId}-${scheduled.existingAssignmentId}`;
+        return (
+          <div key={scheduled.existingAssignmentId} className="space-y-2">
+            <p
+              id={textId}
+              className="text-sm text-warning"
+              data-testid="change-tariff-conflict"
+              data-conflict-code={scheduled.code}
+            >
+              {existing
+                ? copy.replaceScheduledHint(existing.label, existing.from)
+                : conflictMessage(scheduled)}
+            </p>
+            <ReplaceScheduledCheckbox
+              id={`${textId}-replace`}
+              checked={isReplacing(scheduled)}
+              disabled={pending}
+              describedBy={textId}
+              onChange={(checked) => toggleReplace(scheduled, checked)}
+            />
+          </div>
+        );
+      })}
+      {singleConflict && singleLaterKind !== "scheduled" ? (
+        <p
+          className="text-sm text-warning"
+          data-testid="change-tariff-conflict"
+          data-conflict-code={singleConflict.code}
+        >
+          {singleExisting
+            ? copy.inUseBlocks(singleExisting.label, singleExisting.from)
+            : conflictMessage(singleConflict)}
+        </p>
+      ) : null}
       {singleLaterKind === "in_use" ? (
         <>
           {singleExisting ? (
@@ -850,15 +998,6 @@ export function ChangeTariffSheet({
           ) : null}
         </>
       ) : null}
-      {singleLaterKind === "scheduled" && singleConflict.existingAssignmentId ? (
-        <ReplaceScheduledCheckbox
-          id={`${uid}-replace`}
-          checked={replaceIds.has(singleConflict.existingAssignmentId)}
-          disabled={pending}
-          describedBy={conflictTextId}
-          onChange={(checked) => toggleReplace(singleConflict.existingAssignmentId!, checked)}
-        />
-      ) : null}
     </div>
   ) : null;
 
@@ -873,7 +1012,7 @@ export function ChangeTariffSheet({
       return name ? `${name}: ${message}` : message;
     }
     if (willChange > 0 || singleConflict) return null;
-    return copy.nobodyChanges(replaceableIds.length > 0);
+    return copy.nobodyChanges(rows.some((row) => row.scheduled.length > 0));
   })();
   const saveDescribedBy = saveReason
     ? saveReasonId
@@ -1432,12 +1571,11 @@ export function ChangeTariffSheet({
         <div className="space-y-4" aria-busy={previewsLoading} data-testid="change-tariff-mass-groups">
           {(["create", "conflict", "skip"] as const).map((bucket) => {
             const bucketRows = rows.filter((row) => {
+              // Marcada, la fila se queda en su grupo: ahí está la casilla para desmarcarla.
+              const reviewable = row.scheduled.length > 0 || conflictBlocksConfirm(row.conflict);
               if (bucket === "create") {
-                return row.employee?.outcome === "create" && !row.conflict;
+                return !reviewable && row.employee?.outcome === "create" && !row.conflict;
               }
-              const reviewable =
-                laterTariffConflictKind(row.conflict, today) === "scheduled" ||
-                conflictBlocksConfirm(row.conflict);
               if (bucket === "conflict") return reviewable;
               return !reviewable && Boolean(row.conflict || row.employee?.outcome === "skip");
             });
@@ -1463,9 +1601,6 @@ export function ChangeTariffSheet({
                     const conflict = row.conflict;
                     const laterKind = laterTariffConflictKind(conflict, today);
                     const existing = conflict && laterKind ? existingTariff(conflict) : null;
-                    const scheduledId =
-                      laterKind === "scheduled" ? (conflict?.existingAssignmentId ?? null) : null;
-                    const replacing = scheduledId != null && replaceIds.has(scheduledId);
                     const operatorName =
                       row.operator.fullName ??
                       row.employee?.employeeFullName ??
@@ -1491,31 +1626,38 @@ export function ChangeTariffSheet({
                               {copy.fromSuggested(formatTariffDay(row.from))}
                             </span>
                           ) : null}
-                          {scheduledId ? (
-                            <ReplaceScheduledCheckbox
-                              id={`${rowTextId}-replace`}
-                              checked={replacing}
-                              disabled={pending}
-                              describedBy={rowTextId}
-                              operatorName={operatorName}
-                              onChange={(checked) => toggleReplace(scheduledId, checked)}
-                            />
-                          ) : null}
                         </div>
                         {bucket === "create" && rowFirst && row.employee?.firstUnpaidTripDay ? (
                           <p className="text-xs text-muted-foreground">
                             {copy.firstTariffRow(formatTariffDay(row.employee.firstUnpaidTripDay))}
                           </p>
                         ) : null}
-                        {laterKind === "scheduled" && conflict ? (
-                          <p id={rowTextId} className="text-xs text-muted-foreground">
-                            {replacing
-                              ? copy.replaceScheduledDone
-                              : existing
-                                ? copy.replaceScheduledHint(existing.label, existing.from)
-                                : conflictMessage(conflict)}
-                          </p>
-                        ) : conflict ? (
+                        {row.scheduled.map((scheduled) => {
+                          const programmed = existingTariff(scheduled);
+                          const textId = `${rowTextId}-${scheduled.existingAssignmentId}`;
+                          return (
+                            <div
+                              key={scheduled.existingAssignmentId}
+                              className="flex flex-wrap items-baseline justify-between gap-2"
+                            >
+                              <p id={textId} className="text-xs text-muted-foreground">
+                                {programmed
+                                  ? copy.replaceScheduledHint(programmed.label, programmed.from)
+                                  : conflictMessage(scheduled)}
+                                {isReplacing(scheduled) ? ` ${copy.replaceScheduledDone}` : null}
+                              </p>
+                              <ReplaceScheduledCheckbox
+                                id={`${textId}-replace`}
+                                checked={isReplacing(scheduled)}
+                                disabled={pending}
+                                describedBy={textId}
+                                operatorName={operatorName}
+                                onChange={(checked) => toggleReplace(scheduled, checked)}
+                              />
+                            </div>
+                          );
+                        })}
+                        {conflict && laterKind !== "scheduled" ? (
                           <p className="text-sm text-warning" data-testid="change-tariff-conflict">
                             {existing
                               ? copy.inUseRow(existing.label, existing.from)

@@ -396,6 +396,17 @@ describe("compensationApi", () => {
       );
     });
 
+    it("manda las programadas a reemplazar en la vista previa y en el lote (ST-6)", async () => {
+      postMock.mockResolvedValue({ data: { employees: [], conflicts: [], closures: [], created: [] } });
+      const replacing = { ...payload, replaceScheduledIds: ["prog-1"] };
+
+      await compensationApi.previewBatchAssignments(replacing);
+      await compensationApi.batchCreateAssignments(replacing);
+
+      const body = { ...expectedBody, replaceScheduledIds: ["prog-1"] };
+      expect(postMock.mock.calls.map((call) => call[1])).toEqual([body, body]);
+    });
+
     it("conserva la casilla desmarcada y el «hasta»", async () => {
       postMock.mockResolvedValue({
         data: { would_create_count: 0, would_skip_count: 0, employees: [], conflicts: [], closures: [] },

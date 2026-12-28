@@ -96,7 +96,6 @@ function setup() {
       pay: useOperatorPaySchedule(),
       assign: useBatchCreateTemplateAssignments(),
       cancel: useCancelScheduledAssignment(),
-      cancelToReplace: useCancelScheduledAssignment({ beforeReplace: true }),
       reschedule: useRescheduleAssignment(),
       activate: useActivateCompensationTemplate(),
       deactivate: useDeactivateCompensationTemplate(),
@@ -156,25 +155,6 @@ describe("useOperatorPaySchedule · se actualiza con cada cambio (QA-64)", () =>
     await waitFor(() => expect(label(result.current)).toBe("—"));
   });
 
-  it("cancelar para reemplazar no recarga hasta crear la nueva", async () => {
-    const { result } = setup();
-    await waitFor(() => expect(result.current.pay.isLoading).toBe(false));
-    compensation.cancelScheduledAssignment.mockResolvedValue(undefined);
-    await act(async () => {
-      await result.current.cancelToReplace.mutateAsync({ id: "asg-1" });
-    });
-    expect(settlements.getPayRun).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      await result.current.assign.mutateAsync({
-        templateId: "tpl-1",
-        employeeIds: ["emp-1"],
-        effectiveFrom: "2026-12-21",
-      });
-    });
-    await waitFor(() => expect(label(result.current)).toBe("Lun 28 dic"));
-    expect(settlements.getPayRun).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe("useOperatorPaySchedule · carga (QA-65)", () => {

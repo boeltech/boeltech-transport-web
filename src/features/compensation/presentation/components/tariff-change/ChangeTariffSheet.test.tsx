@@ -16,7 +16,7 @@ import { compensationApi } from "../../../infrastructure/compensationApi";
 import { ChangeTariffSheet, type ChangeTariffOperator } from "./ChangeTariffSheet";
 
 vi.mock("@shared/hooks", () => ({
-  useToast: () => ({ toast: vi.fn() }),
+  useToast: () => ({ toast: toastMock }),
 }));
 
 vi.mock("@tanstack/react-query", async (importOriginal) => {
@@ -48,7 +48,7 @@ const {
   probeRefetchMock,
   useQueriesMock,
   createMock,
-  cancelScheduledMock,
+  toastMock,
 } = vi.hoisted(() => {
   const emptyTemplates = { data: [] as unknown[], pagination: { total: 0 } };
   return {
@@ -60,7 +60,7 @@ const {
     probeRefetchMock: vi.fn(),
     useQueriesMock: vi.fn((_options: unknown): unknown[] => []),
     createMock: vi.fn(),
-    cancelScheduledMock: vi.fn(),
+    toastMock: vi.fn(),
     probeMock: vi.fn((_payload?: { templateId: string } | null): unknown => undefined),
     templatesQueryMock: vi.fn(
       (_params?: Record<string, unknown>): typeof emptyTemplates | undefined => emptyTemplates,
@@ -86,10 +86,6 @@ vi.mock("../../../application/hooks", () => ({
   }),
   useBatchCreateTemplateAssignments: () => ({
     mutateAsync: createMock,
-    isPending: false,
-  }),
-  useCancelScheduledAssignment: () => ({
-    mutateAsync: cancelScheduledMock,
     isPending: false,
   }),
 }));
@@ -493,17 +489,16 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
         actual.useQueries(options as Parameters<typeof actual.useQueries>[0]) as unknown[],
       );
       createMock.mockResolvedValue({ createdCount: 2, conflicts: [] });
-      cancelScheduledMock.mockResolvedValue(undefined);
+      toastMock.mockReset();
     });
 
     afterEach(() => {
       useQueriesMock.mockImplementation(() => []);
       previewApi.mockReset();
       createMock.mockReset();
-      cancelScheduledMock.mockReset();
     });
 
-    it("reemplazar la programada la cancela antes de crear el cambio", async () => {
+    it("reemplazar la programada va en la misma petición que crea el cambio (ST-6)", async () => {
       const user = userEvent.setup();
       const preview = {
         employees: [
@@ -525,7 +520,13 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
         ],
       };
       probeMock.mockImplementation((payload) => (payload ? preview : undefined));
-      previewApi.mockResolvedValue(preview as unknown as Preview);
+      previewApi.mockImplementation((payload) =>
+        Promise.resolve(
+          (payload.replaceScheduledIds?.includes("prog-2")
+            ? { employees: [employee, { ...employee, employeeId: "e2" }], conflicts: [] }
+            : preview) as unknown as Preview,
+        ),
+      );
       renderSheet([
         { employeeId: "e1", fullName: "Adriana" },
         { employeeId: "e2", fullName: "Beto" },
@@ -533,20 +534,21 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
 
       await user.selectOptions(screen.getByTestId("change-tariff-template"), "t-torres");
       await user.click(await screen.findByTestId("change-tariff-replace-scheduled"));
+      await waitFor(() =>
+        expect(screen.getByTestId("change-tariff-save")).toHaveTextContent("Cambiar 2 operadores"),
+      );
+      await waitFor(() => expect(screen.getByTestId("change-tariff-save")).toBeEnabled());
       await user.click(screen.getByTestId("change-tariff-save"));
 
       await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
-      expect(cancelScheduledMock.mock.calls).toEqual([[{ id: "prog-2", reason: null }]]);
       expect(createMock).toHaveBeenCalledWith({
         templateId: "t-torres",
         employeeIds: ["e1", "e2"],
         effectiveFrom: "2026-12-21",
         closePreviousAssignment: true,
+        replaceScheduledIds: ["prog-2"],
         reason: null,
       });
-      expect(cancelScheduledMock.mock.invocationCallOrder[0]!).toBeLessThan(
-        createMock.mock.invocationCallOrder[0]!,
-      );
     });
 
     it("no deja guardar con la sonda de otro operador; al llegar la suya, usa su fecha", async () => {
@@ -589,12 +591,19 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
     });
 
     describe("el botón apagado siempre dice por qué (ST-3, ST-21)", () => {
-      type Existing = { id: string; from: string };
+      type Existing = { id: string; from: string; templateId?: string };
+      type Scenario = Record<string, Existing | Existing[] | null>;
 
       /** Como el API: choca con la tarifa que empieza el día pedido o después, y no trae timeline. */
-      const previewFor = (existing: Record<string, Existing | null>) => (effectiveFrom: string) => {
-        const ids = Object.keys(existing);
-        const blocks = (id: string) => (existing[id] && existing[id].from >= effectiveFrom ? existing[id] : null);
+      const previewFor = (existing: Scenario) => (
+        effectiveFrom: string,
+        ids = Object.keys(existing),
+        replaceIds: string[] = [],
+      ) => {
+        const blocks = (id: string) =>
+          [existing[id] ?? []]
+            .flat()
+            .find((item) => item.from >= effectiveFrom && !replaceIds.includes(item.id)) ?? null;
         return {
           employees: ids.map((id) => ({
             ...employee,
@@ -611,7 +620,7 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
                     code: "OVERLAPPING_ACTIVE_ASSIGNMENT",
                     reason: "previous_starts_on_or_after",
                     existingAssignmentId: block.id,
-                    existingTemplateId: "t-mecapa",
+                    existingTemplateId: block.templateId ?? "t-mecapa",
                     existingTemplateName: "Foráneo-mecapa",
                     existingTemplateVersion: 1,
                     existingEffectiveFrom: block.from,
@@ -623,11 +632,17 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
         };
       };
 
-      const mockScenario = (existing: Record<string, Existing | null>) => {
+      const mockScenario = (existing: Scenario) => {
         const preview = previewFor(existing);
         probeMock.mockImplementation((payload) => (payload ? preview("2026-12-26") : undefined));
         previewApi.mockImplementation((payload) =>
-          Promise.resolve(preview(payload.effectiveFrom) as unknown as Preview),
+          Promise.resolve(
+            preview(
+              payload.effectiveFrom,
+              payload.employeeIds,
+              payload.replaceScheduledIds,
+            ) as unknown as Preview,
+          ),
         );
       };
 
@@ -674,7 +689,7 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
         expect(createMock).toHaveBeenCalledWith(
           expect.objectContaining({ employeeIds: ["e1"], effectiveFrom: "2026-12-28" }),
         );
-        expect(cancelScheduledMock).not.toHaveBeenCalled();
+        expect(createMock.mock.calls[0]![0]).not.toHaveProperty("replaceScheduledIds");
       });
 
       it("un solo operador con programado: la casilla enciende el botón y lo reemplaza", async () => {
@@ -690,10 +705,11 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
 
         await user.click(screen.getByRole("checkbox", { name: "Reemplazar el programado" }));
 
-        expect(saveButton()).toBeEnabled();
+        await waitFor(() => expect(saveButton()).toBeEnabled());
+        expect(screen.getByRole("checkbox", { name: "Reemplazar el programado" })).toBeChecked();
         await user.click(saveButton());
         await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
-        expect(cancelScheduledMock.mock.calls).toEqual([[{ id: "prog-1", reason: null }]]);
+        expect(createMock.mock.calls[0]![0]).toMatchObject({ replaceScheduledIds: ["prog-1"] });
       });
 
       it("una marcada que ya no estorba con otra fecha no se cancela", async () => {
@@ -710,7 +726,167 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
         await user.click(saveButton());
 
         await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
-        expect(cancelScheduledMock).not.toHaveBeenCalled();
+        expect(createMock.mock.calls[0]![0]).not.toHaveProperty("replaceScheduledIds");
+      });
+
+      it("con dos programadas pide confirmar cada una y manda las dos", async () => {
+        const user = userEvent.setup();
+        mockScenario({ e1: [programmed("prog-1"), { id: "prog-2", from: "2027-01-18" }] });
+        renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+        await chooseOne(user);
+        await user.click(await screen.findByTestId("change-tariff-replace-scheduled"));
+
+        expect(
+          await screen.findByText("Ya tiene Foráneo-mecapa v1 programada desde el 18 ene."),
+        ).toBeInTheDocument();
+        expect(saveButton()).toBeDisabled();
+        const [first, second] = screen.getAllByTestId("change-tariff-replace-scheduled");
+        expect(first).toBeChecked();
+        expect(second).not.toBeChecked();
+        await user.click(second!);
+
+        await waitFor(() => expect(saveButton()).toBeEnabled());
+        await user.click(saveButton());
+        await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+        expect(createMock.mock.calls[0]![0]).toMatchObject({
+          replaceScheduledIds: ["prog-1", "prog-2"],
+        });
+      });
+
+      it("si la programada ya se usó, lo dice y ya no ofrece reemplazarla", async () => {
+        const user = userEvent.setup();
+        mockScenario({ e1: programmed("prog-1") });
+        const base = previewFor({ e1: programmed("prog-1") })("2026-12-21");
+        previewApi.mockImplementation((payload) =>
+          Promise.resolve(
+            (payload.replaceScheduledIds
+              ? {
+                  ...base,
+                  conflicts: [
+                    { ...base.conflicts[0], reason: undefined, code: "ASSIGNMENT_IN_USE" },
+                  ],
+                }
+              : base) as unknown as Preview,
+          ),
+        );
+        renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+        await chooseOne(user);
+        await user.click(await screen.findByTestId("change-tariff-replace-scheduled"));
+
+        expect(
+          await screen.findByText(
+            "Foráneo-mecapa v1 ya empieza el 4 ene. La nueva debe empezar después de ese día.",
+          ),
+        ).toBeInTheDocument();
+        expect(screen.queryByTestId("change-tariff-replace-scheduled")).not.toBeInTheDocument();
+        expect(saveButton()).toBeDisabled();
+      });
+
+      describe("si falla al guardar (ST-6)", () => {
+        const networkError = new Error("Network Error");
+        const lastToast = () => toastMock.mock.calls.at(-1)![0];
+        const markAndSave = async (user: ReturnType<typeof userEvent.setup>) => {
+          await user.click(await screen.findByTestId("change-tariff-replace-scheduled"));
+          await waitFor(() => expect(saveButton()).toBeEnabled());
+          await user.click(saveButton());
+        };
+
+        it("el programado sigue y volver a guardar termina bien", async () => {
+          const user = userEvent.setup();
+          mockScenario({ e1: programmed("prog-1") });
+          createMock.mockRejectedValueOnce(networkError);
+          renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+          await chooseOne(user);
+          await markAndSave(user);
+
+          await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1));
+          expect(lastToast()).toMatchObject({
+            title: "No se guardó la tarifa nueva",
+            description:
+              "El cambio programado de Adriana sigue como estaba. Vuelve a intentarlo.",
+          });
+          await waitFor(() => expect(saveButton()).toBeEnabled());
+          createMock.mockResolvedValueOnce({ createdCount: 1, conflicts: [] });
+          await user.click(saveButton());
+
+          await waitFor(() => expect(createMock).toHaveBeenCalledTimes(2));
+          expect(createMock.mock.calls[1]![0]).toEqual(createMock.mock.calls[0]![0]);
+          await waitFor(() =>
+            expect(lastToast()).toMatchObject({ title: "Tarifa cambiada a 1 operador" }),
+          );
+        });
+
+        it("se cortó la respuesta pero sí se guardó: cuenta como hecho", async () => {
+          const user = userEvent.setup();
+          mockScenario({ e1: programmed("prog-1") });
+          createMock.mockImplementationOnce(async () => {
+            mockScenario({ e1: { id: "new-1", from: "2026-12-21", templateId: "t-torres" } });
+            throw networkError;
+          });
+          renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+          await chooseOne(user);
+          await markAndSave(user);
+
+          await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1));
+          expect(lastToast()).toMatchObject({
+            title: "Tarifa cambiada a 1 operador",
+            variant: "success",
+          });
+          expect(createMock).toHaveBeenCalledTimes(1);
+        });
+
+        it("sin poder confirmarlo no afirma cómo quedó", async () => {
+          const user = userEvent.setup();
+          mockScenario({ e1: programmed("prog-1") });
+          createMock.mockImplementationOnce(async () => {
+            previewApi.mockRejectedValue(networkError);
+            throw networkError;
+          });
+          renderSheet([{ employeeId: "e1", fullName: "Adriana" }]);
+          await chooseOne(user);
+          await markAndSave(user);
+
+          await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1));
+          expect(lastToast()).toMatchObject({ title: "No pudimos confirmar si se guardó" });
+        });
+
+        it("falla la segunda fecha: dice quién falta y el reintento solo lo manda a él", async () => {
+          const user = userEvent.setup();
+          mockScenario({ e1: null, e2: null, e3: programmed("prog-3") });
+          const probe = previewFor({ e1: null, e2: null, e3: programmed("prog-3") })("2026-12-26");
+          probe.employees[2] = { ...probe.employees[2]!, suggestedEffectiveFrom: "2026-12-28" };
+          probeMock.mockImplementation((payload) => (payload ? probe : undefined));
+          createMock
+            .mockResolvedValueOnce({ createdCount: 2, conflicts: [] })
+            .mockRejectedValueOnce(networkError)
+            .mockResolvedValueOnce({ createdCount: 1, conflicts: [] });
+          renderSheet(
+            [
+              { employeeId: "e1", fullName: "Adriana" },
+              { employeeId: "e2", fullName: "Beto" },
+              { employeeId: "e3", fullName: "Carla" },
+            ],
+            { initialTemplateId: "t-torres" },
+          );
+          await markAndSave(user);
+
+          await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1));
+          expect(lastToast()).toMatchObject({
+            title: "No se guardó la tarifa nueva",
+            description:
+              "Se cambió a 2 de 3 operadores. Faltan: Carla. Vuelve a guardar para terminar.",
+          });
+          expect(createMock.mock.calls[0]![0]).not.toHaveProperty("replaceScheduledIds");
+          await waitFor(() => expect(saveButton()).toBeEnabled());
+          await user.click(saveButton());
+
+          await waitFor(() => expect(createMock).toHaveBeenCalledTimes(3));
+          expect(createMock.mock.calls[2]![0]).toMatchObject({
+            employeeIds: ["e3"],
+            effectiveFrom: "2026-12-28",
+            replaceScheduledIds: ["prog-3"],
+          });
+        });
       });
 
       it("lote con todos programados: dice por qué y al marcar dice cuántos cambia", async () => {
@@ -735,10 +911,10 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
         await user.click(
           screen.getByRole("checkbox", { name: "Reemplazar el programado de Adriana" }),
         );
-        expect(saveButton()).toBeEnabled();
+        await waitFor(() => expect(saveButton()).toBeEnabled());
         expect(saveButton()).toHaveTextContent("Cambiar tarifa");
         await user.click(screen.getByRole("checkbox", { name: "Reemplazar el programado de Beto" }));
-        expect(saveButton()).toHaveTextContent("Cambiar 2 operadores");
+        await waitFor(() => expect(saveButton()).toHaveTextContent("Cambiar 2 operadores"));
       });
 
       it("lote con todos en uso: no ofrece reemplazar programados", async () => {

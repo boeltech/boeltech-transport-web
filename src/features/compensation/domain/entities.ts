@@ -462,6 +462,8 @@ export interface BatchTemplateAssignmentPayload {
   effectiveFrom: string;
   effectiveTo?: string | null;
   closePreviousAssignment?: boolean;
+  /** Programadas que se quitan al crear la nueva; por operador, todo o nada (ST-6). */
+  replaceScheduledIds?: string[];
   reason?: string | null;
 }
 

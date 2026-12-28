@@ -5,6 +5,7 @@ import type {
   BatchAssignmentConflict,
   TemplateDeactivationImpact,
 } from "../../domain/entities";
+import { COMPENSATION_ERROR_CODES } from "../../domain/enums";
 import { shiftTariffDay } from "./tariffDates";
 
 /**
@@ -87,9 +88,21 @@ export function currentTariffFromConflict(
  * Sin su fecha no se puede saber: se trata como en uso, que nunca cancela nada.
  */
 export function laterTariffConflictKind(
-  conflict: Pick<BatchAssignmentConflict, "reason" | "existingEffectiveFrom"> | null | undefined,
+  conflict:
+    | (Pick<BatchAssignmentConflict, "reason" | "existingEffectiveFrom"> & { code?: string })
+    | null
+    | undefined,
   today: string,
 ): "scheduled" | "in_use" | null {
+  // Se pidió reemplazarla y el API dice que ya empezó o ya se usó: manda `code` sin `reason`.
+  if (
+    conflict &&
+    !conflict.reason &&
+    (conflict.code === COMPENSATION_ERROR_CODES.ASSIGNMENT_NOT_SCHEDULED ||
+      conflict.code === COMPENSATION_ERROR_CODES.ASSIGNMENT_IN_USE)
+  ) {
+    return "in_use";
+  }
   if (conflict?.reason !== "previous_starts_on_or_after") return null;
   return conflict.existingEffectiveFrom && conflict.existingEffectiveFrom > today
     ? "scheduled"

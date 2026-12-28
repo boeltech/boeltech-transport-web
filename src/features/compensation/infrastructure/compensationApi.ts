@@ -201,6 +201,9 @@ function toBatchAssignmentBody(payload: BatchTemplateAssignmentPayload) {
     effectiveFrom: payload.effectiveFrom,
     effectiveTo: payload.effectiveTo ?? null,
     closePreviousAssignment: payload.closePreviousAssignment ?? true,
+    ...(payload.replaceScheduledIds?.length
+      ? { replaceScheduledIds: payload.replaceScheduledIds }
+      : {}),
     reason: payload.reason ?? null,
   };
 }

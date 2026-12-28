@@ -43,6 +43,15 @@ describe("choque con una tarifa que empieza después (ST-3, ST-21)", () => {
     expect(laterTariffConflictKind({ reason, existingEffectiveFrom }, "2026-12-28")).toBe(kind);
   });
 
+  it.each(["ASSIGNMENT_NOT_SCHEDULED", "ASSIGNMENT_IN_USE"])(
+    "%s sin motivo: ya no se puede reemplazar",
+    (code) => {
+      expect(
+        laterTariffConflictKind({ code, existingEffectiveFrom: "2027-01-04" }, "2026-12-28"),
+      ).toBe("in_use");
+    },
+  );
+
   it("otro choque no es de este tipo", () => {
     expect(laterTariffConflictKind({ reason: "period_settled" }, "2026-12-28")).toBeNull();
     expect(laterTariffConflictKind(undefined, "2026-12-28")).toBeNull();

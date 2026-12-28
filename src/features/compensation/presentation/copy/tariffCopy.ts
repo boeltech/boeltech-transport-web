@@ -160,7 +160,6 @@ export const tariffCopy = {
     replaceScheduledHint: (name: string, date: string) =>
       `Ya tiene ${name} programada desde el ${date}.`,
     replaceScheduledDone: "Se cancela el programado y se aplica el cambio.",
-    replacingScheduled: "Reemplazando…",
     concurrentTitle: (name: string) => `La tarifa de ${name} cambió mientras revisabas`,
     concurrentBody:
       "Alguien más guardó un cambio para esta persona hace un momento. Revisa cómo quedó antes de guardar el tuyo.",
@@ -182,7 +181,14 @@ export const tariffCopy = {
     savedAssign: (n: number) =>
       plural(n, "Tarifa asignada a 1 operador", `Tarifa asignada a ${n} operadores`),
     partial: (n: number) => plural(n, "1 operador no cambió", `${n} operadores no cambiaron`),
-    failed: "No se pudo cambiar la tarifa",
+    failed: "No se guardó la tarifa nueva",
+    /** ST-6: el reemplazo es todo o nada por operador; se muestra ya confirmado con el servidor. */
+    scheduledKept: (name: string) =>
+      `El cambio programado de ${name} sigue como estaba. Vuelve a intentarlo.`,
+    savedSome: (changed: number, total: number, names: string) =>
+      `Se cambió a ${changed} de ${total} operadores. Faltan: ${names}. Vuelve a guardar para terminar.`,
+    unconfirmedTitle: "No pudimos confirmar si se guardó",
+    unconfirmed: "Revisa tu conexión y vuelve a intentarlo. Lo que ya se guardó no se repite.",
     /** R2-4: siempre mostrar versión en etiquetas de tarifa. */
     version: (name: string, version: number) => `${name} v${version}`,
     /** R2-5: etiqueta corta para tramos estrechos de timeline. */

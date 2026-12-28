@@ -143,24 +143,18 @@ export function useBatchCreateTemplateAssignments() {
   return useMutation({
     mutationFn: (payload: BatchTemplateAssignmentPayload) =>
       compensationApi.batchCreateAssignments(payload),
-    onSuccess: () => invalidateAfterAssignmentChange(queryClient),
+    // También si falla: con la red cortada pudo haberse guardado.
+    onSettled: () => invalidateAfterAssignmentChange(queryClient),
   });
 }
 
-/** TEC-A C3 — Sheet F2 «Reemplazar el programado» (antes del lote). */
-export function useCancelScheduledAssignment(
-  /** `beforeReplace`: enseguida se crea la que la sustituye; el corte se recarga hasta entonces. */
-  options: { beforeReplace?: boolean } = {},
-) {
+/** TEC-A C3 — cancelar el cambio programado. Reemplazarlo va en el lote (`replaceScheduledIds`). */
+export function useCancelScheduledAssignment() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason?: string | null }) =>
       compensationApi.cancelScheduledAssignment(id, { reason }),
-    onSuccess: () =>
-      invalidateAfterAssignmentChange(queryClient, {
-        // Recargarlo a medio guardado daría un aviso falso de «el corte cambió» en «Armar corte».
-        payRunsRefetchType: options.beforeReplace ? "none" : "active",
-      }),
+    onSuccess: () => invalidateAfterAssignmentChange(queryClient),
   });
 }
 
@@ -182,20 +176,14 @@ export function useRescheduleAssignment() {
 }
 
 /** Lista, detalle y vista previa cuelgan de `assignments()`; los conteos, de `templates()`. */
-function invalidateAfterAssignmentChange(
-  queryClient: ReturnType<typeof useQueryClient>,
-  { payRunsRefetchType = "active" }: { payRunsRefetchType?: "active" | "none" } = {},
-) {
+function invalidateAfterAssignmentChange(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: compensationQueryKeys.assignments() });
   queryClient.invalidateQueries({ queryKey: compensationQueryKeys.templates() });
   // F2+F3: delete/update/batch de asignación afecta preview, workbench y Operadores
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_PREVIEW_KEY });
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_WORKBENCH_KEY });
   queryClient.invalidateQueries({ queryKey: SETTLEMENTS_OPERATORS_KEY });
-  queryClient.invalidateQueries({
-    queryKey: SETTLEMENTS_PAY_RUNS_KEY,
-    refetchType: payRunsRefetchType,
-  });
+  queryClient.invalidateQueries({ queryKey: SETTLEMENTS_PAY_RUNS_KEY });
 }
 
 export function useFixedAllowanceOverrides(params?: {
