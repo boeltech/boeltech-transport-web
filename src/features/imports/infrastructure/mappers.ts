@@ -63,6 +63,8 @@ export interface ApiImportJobErrorItem {
 export interface ApiImportPreviewData extends ApiImportJob {
   preview_rows: ApiImportPreviewRow[];
   errors: ApiImportJobErrorItem[];
+  /** Ausente en un API anterior. */
+  notices?: Array<{ code: string; count: number }>;
   options_defaults: ApiImportOptions;
 }
 
@@ -157,6 +159,7 @@ export function mapImportPreviewResult(
     ...mapImportJob(raw),
     previewRows: (raw.preview_rows ?? []).map(mapImportPreviewRow),
     errors: (raw.errors ?? []).map(mapImportJobErrorItem),
+    notices: (raw.notices ?? []).map(({ code, count }) => ({ code, count })),
     optionsDefaults: mapImportOptions(raw.options_defaults),
   };
 }

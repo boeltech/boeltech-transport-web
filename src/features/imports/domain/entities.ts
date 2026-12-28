@@ -116,9 +116,17 @@ export interface ImportJobErrorItem {
   raw?: Record<string, unknown> | null;
 }
 
+/** Aviso de la revisión que no impide importar. */
+export interface ImportNotice {
+  code: string;
+  count: number;
+}
+
 export interface ImportPreviewResult extends ImportJob {
   previewRows: ImportPreviewRow[];
   errors: ImportJobErrorItem[];
+  /** Vacío si no hay avisos o si el API es anterior. */
+  notices: ImportNotice[];
   optionsDefaults: ImportOptions;
 }
 

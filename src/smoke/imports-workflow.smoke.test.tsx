@@ -96,6 +96,7 @@ const previewResult: ImportPreviewResult = {
     },
   ],
   errors: [],
+  notices: [],
   optionsDefaults: { updateExisting: true, skipErrors: true },
 };
 
