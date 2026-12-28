@@ -4,6 +4,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient, UseMutationOptions } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { isApiError } from "@shared/api/interceptors/error-handler";
 import type { RepCorrectionActionResult } from "@shared/rep-correction";
 import { collectionDetailApi } from "@features/finance/infrastructure/collectionDetailApi";
@@ -86,6 +87,7 @@ function useRepCorrectionMutation(
   return useMutation({
     mutationFn: run,
     ...options,
+    ...SEND_ONCE,
     // También tras un error: el estado pudo cambiar en el SAT o por el sistema.
     onSettled: (data, error, variables, context, mutation) => {
       invalidatePaymentRep(queryClient, variables.paymentId);
@@ -119,6 +121,7 @@ export function useRetryPaymentRep(
     mutationFn: ({ paymentId }: { paymentId: string }) =>
       collectionDetailApi.retryRep(paymentId),
     ...options,
+    ...SEND_ONCE,
     onSuccess: (data, variables, context, mutation) => {
       invalidatePaymentRep(queryClient, variables.paymentId);
       options?.onSuccess?.(data, variables, context, mutation);
@@ -199,6 +202,7 @@ export function useVoidOperationalCashReceiptFromCollection(
       reason: string;
     }) => collectionDetailApi.voidReceipt(tripId, receiptId, reason),
     ...options,
+    ...SEND_ONCE,
     onSuccess: (data, variables, context, mutation) => {
       void queryClient.invalidateQueries({
         queryKey: financeQueryKeys.receiptCollectionDetail(variables.receiptId),

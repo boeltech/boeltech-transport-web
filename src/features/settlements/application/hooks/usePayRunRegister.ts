@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { invalidateApprovalsRelatedQueries } from "@features/approvals/application";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
 import type { PayRunPaymentMethod } from "../../domain/payRun";
@@ -63,6 +64,7 @@ async function collectRevisions(payDate: string, revisions: Map<string, string>)
 export function usePayRunRegister() {
   const queryClient = useQueryClient();
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: async (input: {
       payDate: string;
       /** Fechas guardadas en los pagos a registrar (A1-T). */

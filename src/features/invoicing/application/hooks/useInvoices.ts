@@ -13,6 +13,7 @@ import {
 import { useRef } from "react";
 import { devRefetchIntervalFn } from "@/shared/config/devPolling";
 import { useToast } from "@shared/hooks";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { invoicingApi } from "@features/invoicing/infrastructure";
 import { clientQueryKeys } from "@features/clients/domain";
 import { tripQueryKeys } from "@features/trips/application/tripsQueryKeys";
@@ -313,6 +314,7 @@ export function useCreateInvoice(
   return useMutation({
     mutationFn: (payload: CreateInvoicePayload) => invoicingApi.create(payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
       queryClient.invalidateQueries({ queryKey: financeQueryKeys.all });
@@ -352,6 +354,7 @@ export function useUpdateInvoice(
       payload: UpdateInvoicePayload;
     }) => invoicingApi.update(id, payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
       queryClient.invalidateQueries({
@@ -439,6 +442,7 @@ export function useStampInvoice(
   return useMutation({
     mutationFn: (id: string) => invoicingApi.stamp(id),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.setQueryData(invoiceQueryKeys.detail(variables), data);
       queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
@@ -476,6 +480,7 @@ export function useCancelInvoice(
       payload: CancelInvoicePayload;
     }) => invoicingApi.cancel(id, payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
       queryClient.invalidateQueries({
@@ -504,6 +509,7 @@ export function useRegisterPayment(
     mutationFn: (payload: CreatePaymentPayload) =>
       invoicingApi.registerPayment(invoiceId, payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: (data, variables, context, mutation) => {
       queryClient.invalidateQueries({
         queryKey: invoiceQueryKeys.payments(invoiceId),
@@ -531,6 +537,7 @@ export function useRetryRepStamp(
     mutationFn: (paymentId: string) =>
       invoicingApi.retryRepStamp(invoiceId, paymentId),
     ...options,
+    ...SEND_ONCE,
     onSuccess: (data, variables, context, mutation) => {
       queryClient.invalidateQueries({
         queryKey: invoiceQueryKeys.detail(invoiceId),
@@ -559,6 +566,7 @@ export function useSubstituteStampedInvoice(
     mutationFn: (payload: SubstituteStampedInvoicePayload) =>
       invoicingApi.substituteStampedInvoice(invoiceId, payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.invalidateQueries({
         queryKey: invoiceQueryKeys.detail(invoiceId),
@@ -604,6 +612,7 @@ export function useResumeSubstitutionCancel(
     mutationFn: (payload: { cancellationReason: string }) =>
       invoicingApi.resumeSubstitutionCancel(invoiceId, payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.invalidateQueries({
         queryKey: invoiceQueryKeys.detail(invoiceId),

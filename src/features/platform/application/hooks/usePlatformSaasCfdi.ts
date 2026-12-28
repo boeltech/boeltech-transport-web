@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationOptions } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { isApiError } from "@shared/api/interceptors/error-handler";
 import { platformAccountQueryKeys } from "../../domain/accounts";
 import {
@@ -85,6 +86,7 @@ export const useRetryPlatformSaasCfdi = (
       onSuccess?.(data, vars, ...more);
     },
     ...rest,
+    ...SEND_ONCE,
   });
 };
 
@@ -113,6 +115,7 @@ export const useRetryPlatformSaasCfdiCancellation = (
       onError?.(error, vars, ...more);
     },
     ...rest,
+    ...SEND_ONCE,
   });
 };
 
@@ -130,6 +133,7 @@ export const useRequeuePlatformSaasCfdiAfterOps = (
       onSuccess?.(data, vars, ...more);
     },
     ...rest,
+    ...SEND_ONCE,
   });
 };
 
@@ -142,6 +146,7 @@ export const useClosePlatformSaasCfdiExternally = () => {
     void queryClient.invalidateQueries({ queryKey: ["platform", "accounts"] });
   };
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({ cfdiId, input }: { cfdiId: string; input: PlatformSaasCfdiCloseExternalInput }) =>
       platformSaasCfdiApi.closeExternal(cfdiId, input),
     onSuccess: refresh,

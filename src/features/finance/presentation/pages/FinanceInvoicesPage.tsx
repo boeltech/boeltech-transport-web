@@ -98,6 +98,7 @@ import {
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { isApiError } from "@shared/api/interceptors/error-handler";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { SEND_ONCE, describeSendOnceError } from "@shared/api/sendOnce";
 
 const DOWNLOAD_PARAM = "download";
 const COBRO_PARAM = "cobro";
@@ -538,8 +539,7 @@ export function FinanceInvoicesPage() {
         });
       } else {
         toast({
-          title: copy.attention.toasts.retryStampError,
-          description: getErrorMessage(err),
+          ...describeSendOnceError(err, copy.attention.toasts.retryStampError),
           variant: "destructive",
         });
       }
@@ -553,6 +553,7 @@ export function FinanceInvoicesPage() {
         cancellationReason:
           invoicingCopy.detail.substitute.resumeCancelDefaultReason,
       }),
+    ...SEND_ONCE,
     onSuccess: async () => {
       toast({
         title: copy.attention.toasts.resumeCancelOk,
@@ -565,8 +566,7 @@ export function FinanceInvoicesPage() {
     },
     onError: (err: Error) => {
       toast({
-        title: copy.attention.toasts.resumeCancelError,
-        description: getErrorMessage(err),
+        ...describeSendOnceError(err, copy.attention.toasts.resumeCancelError),
         variant: "destructive",
       });
       setRowActionBusyId(null);

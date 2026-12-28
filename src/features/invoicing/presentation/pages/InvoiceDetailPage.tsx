@@ -129,6 +129,7 @@ export function InvoiceDetailPage() {
   const fromState = incoming?.from ?? (location.state?.from as string | undefined);
   const fromLabel = incoming?.fromLabel;
   const [interactionBusy, setInteractionBusy] = useState(false);
+  const [isStamping, setIsStamping] = useState(false);
   const [openSubstituteRequestKey, setOpenSubstituteRequestKey] = useState(0);
   const [substituteFocus, setSubstituteFocus] = useState<
     "cargo" | "amount" | null
@@ -730,7 +731,12 @@ export function InvoiceDetailPage() {
             <div className="space-y-2">
               <InvoiceWhatNextAlert
                 whatNext={whatNext}
-                busy={consultingPac || consultingSat || downloadingReceipt}
+                busy={
+                  isStamping ||
+                  consultingPac ||
+                  consultingSat ||
+                  downloadingReceipt
+                }
                 onAction={handleWhatNextAction}
                 clientLinkState={clientLinkState}
               />
@@ -832,6 +838,7 @@ export function InvoiceDetailPage() {
             invoiceStatus={invoice.status}
             fullInvoice={invoice}
             onBusyChange={setInteractionBusy}
+            onStampingChange={setIsStamping}
             openSubstituteRequestKey={openSubstituteRequestKey}
             openSubstitutePueToPpdRequestKey={openSubstitutePueToPpdRequestKey}
             openCancelRequestKey={openCancelRequestKey}

@@ -85,6 +85,10 @@ import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import { useToast, useUnsavedChangesGuard } from "@shared/hooks";
 import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
 import {
+  UNCONFIRMED_REQUEST_COPY,
+  isUnconfirmedRequest,
+} from "@shared/api/sendOnce";
+import {
   armCartaPorteReadinessRefreshOnReturn,
   invalidateCartaPorteReadinessQueries,
   useCartaPorteReadiness,
@@ -865,12 +869,16 @@ export function CreateInvoicePage() {
   };
 
   const recoverDraftAfterStampFailure = async (err: unknown) => {
-    const messages = formatInvoiceApiErrorMessages(err);
+    const messages = isUnconfirmedRequest(err)
+      ? [UNCONFIRMED_REQUEST_COPY.description]
+      : formatInvoiceApiErrorMessages(err);
     setApiErrorMessages(messages);
     setShowValidationSummary(messages.length > 0);
     toast({
       variant: "destructive",
-      title: copy.create.stampErrorToast,
+      title: isUnconfirmedRequest(err)
+        ? UNCONFIRMED_REQUEST_COPY.title
+        : copy.create.stampErrorToast,
       description: messages[0] ?? copy.create.stampErrorDraftSaved,
     });
 

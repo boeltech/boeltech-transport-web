@@ -35,7 +35,8 @@ import {
 } from "@features/finance/application";
 import type { FinanceInvoiceListItem } from "@features/finance/domain";
 import type { RegisterFinancePaymentPayload } from "@features/finance/infrastructure/financePaymentsApi";
-import { ApiError, getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { ApiError } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { useToast, useUnsavedChangesGuard } from "@shared/hooks";
 import { Alert, AlertDescription } from "@shared/ui/alert";
 import { Badge } from "@shared/ui/badge";
@@ -552,7 +553,7 @@ export function WithInvoiceCollectionForm({
           : err instanceof ApiError &&
               err.code === "PAYMENT_IDEMPOTENCY_CONFLICT"
             ? copy.paymentIdempotencyConflict
-            : getErrorMessage(err);
+            : describeSendOnceError(err, copy.toast.error).description;
       if (fromChainDialog) {
         setChainRepairError(message);
         return;

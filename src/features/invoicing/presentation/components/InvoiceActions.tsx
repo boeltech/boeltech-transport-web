@@ -44,6 +44,10 @@ import { ROLES } from "@shared/constants/roles";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import {
+  UNCONFIRMED_REQUEST_COPY,
+  isUnconfirmedRequest,
+} from "@shared/api/sendOnce";
+import {
   MoreHorizontal,
   Eye,
   Pencil,
@@ -107,6 +111,11 @@ const sendCopy = invoicingCopy.send;
  * desplazamiento y, si la página desborda en celular, el menú queda fuera de vista.
  */
 
+const describeStampError = (error: unknown): string =>
+  isUnconfirmedRequest(error)
+    ? UNCONFIRMED_REQUEST_COPY.description
+    : describeStampApiError(error);
+
 interface InvoiceActionsProps {
   /** Variante de visualización: dropdown (default) o buttons */
   variant?: "dropdown" | "buttons";
@@ -129,6 +138,8 @@ interface InvoiceActionsProps {
    * Notifica cuando hay overlay o flujo de timbrado activo (pausar poll del detalle).
    */
   onBusyChange?: (busy: boolean) => void;
+  /** Solo el timbrado en curso: apaga el botón de «Qué sigue». */
+  onStampingChange?: (stamping: boolean) => void;
   /**
    * Incrementar desde el banner de atención fiscal (ADR-0093) para abrir
    * SubstituteInvoiceSheet cuando la acción está permitida.
@@ -186,6 +197,7 @@ export function InvoiceActions({
   onDelete,
   onActionComplete,
   onBusyChange,
+  onStampingChange,
   openSubstituteRequestKey = 0,
   openCancelRequestKey = 0,
   openSendRequestKey = 0,
@@ -503,7 +515,7 @@ export function InvoiceActions({
             });
           }
         : undefined,
-    getStampErrorDescription: describeStampApiError,
+    getStampErrorDescription: describeStampError,
     invoiceReceiver: fullInvoice ?? null,
   });
 
@@ -549,6 +561,10 @@ export function InvoiceActions({
       onActionComplete?.();
     }
   };
+
+  useEffect(() => {
+    onStampingChange?.(fiscal.isStampBusy);
+  }, [onStampingChange, fiscal.isStampBusy]);
 
   useEffect(() => {
     if (variant !== "buttons" || !onBusyChange) return;

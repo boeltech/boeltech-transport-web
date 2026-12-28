@@ -3,6 +3,7 @@ import {
   useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import type {
   ApprovableType,
   ApprovalDecisionResult,
@@ -30,6 +31,7 @@ export function useApproveApprovable(
     mutationFn: ({ type, id, guards }: ApproveApprovableInput) =>
       approvalsApi.approve(type, id, guards),
     ...options,
+    ...SEND_ONCE,
     onSuccess: (data, variables, context, mutation) => {
       invalidateApprovalsRelatedQueries(queryClient);
       options?.onSuccess?.(data, variables, context, mutation);

@@ -3,6 +3,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ApiError } from "@shared/api/interceptors/error-handler";
+import { UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { TooltipProvider } from "@shared/ui/tooltip";
 import type { ConsultPacResult, Invoice } from "@features/invoicing/domain";
 import { tripInvoicingFixture } from "@features/trips/test/tripInvoicingFixture";
@@ -26,8 +28,13 @@ vi.mock("@shared/permissions", () => ({
   useRole: () => mockUseRole(),
 }));
 
+let fiscalOptions: { getStampErrorDescription?: (error: unknown) => string } = {};
+
 vi.mock("@features/trips/presentation/components/trip-fiscal", () => ({
-  useTripFiscalSheets: () => fiscalSheetsMock,
+  useTripFiscalSheets: (options: typeof fiscalOptions) => {
+    fiscalOptions = options;
+    return fiscalSheetsMock;
+  },
   describeStampApiError: (error: unknown) =>
     error instanceof Error ? error.message : String(error),
 }));
@@ -238,6 +245,7 @@ function renderActions(
     openResumeCancelRequestKey?: number;
     omitSubstituteFromHeader?: boolean;
     consultPacResult?: ConsultPacResult | null;
+    onStampingChange?: (stamping: boolean) => void;
   },
 ) {
   const queryClient = new QueryClient({
@@ -258,6 +266,7 @@ function renderActions(
             openResumeCancelRequestKey={options?.openResumeCancelRequestKey}
             omitSubstituteFromHeader={options?.omitSubstituteFromHeader}
             consultPacResult={options?.consultPacResult}
+            onStampingChange={options?.onStampingChange}
           />
         </MemoryRouter>
       </TooltipProvider>
@@ -1949,6 +1958,26 @@ describe("InvoiceActions RBAC execute/delete", () => {
     renderActions(buildInvoice({ status: "draft", cfdiUuid: null }));
 
     expect(screen.getByRole("button", { name: /Timbrar/i })).toBeDisabled();
+  });
+
+  it("avisa a la página solo mientras se timbra", () => {
+    const onStampingChange = vi.fn();
+    fiscalSheetsMock.isStampBusy = true;
+    renderActions(buildInvoice({ status: "draft" }), { onStampingChange });
+    expect(onStampingChange).toHaveBeenLastCalledWith(true);
+    fiscalSheetsMock.isStampBusy = false;
+  });
+
+  it("sin respuesta al timbrar no afirma si llegó", () => {
+    renderActions(buildInvoice({ status: "draft" }));
+    expect(
+      fiscalOptions.getStampErrorDescription?.(
+        new ApiError("Error de conexión.", 0, "NETWORK_ERROR"),
+      ),
+    ).toBe(UNCONFIRMED_REQUEST_COPY.description);
+    expect(
+      fiscalOptions.getStampErrorDescription?.(new Error("RFC inválido")),
+    ).toBe("RFC inválido");
   });
 
   it("HS-43: con «Más» abierto, el toque que lo cierra no llega a Timbrar", async () => {

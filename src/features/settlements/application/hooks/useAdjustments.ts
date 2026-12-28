@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { settlementsQueryKeys } from "../../domain";
 import {
   needsDeductionNotice,
@@ -44,6 +45,7 @@ export function useAdjustmentPreview(settlementId: string, amounts: AdjustmentAm
 export function useSaveAdjustment(settlementId: string, adjustmentId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({
       payload,
       idempotencyKey,

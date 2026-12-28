@@ -109,6 +109,7 @@ vi.mock("@shared/permissions", () => ({
 
 vi.mock("../components/InvoiceActions", () => ({
   InvoiceActions: (props: {
+    onStampingChange?: (stamping: boolean) => void;
     openSendRequestKey?: number;
     openPaymentRequestKey?: number;
     openSubstituteRequestKey?: number;
@@ -126,7 +127,14 @@ vi.mock("../components/InvoiceActions", () => ({
       data-open-cancel={String(props.openCancelRequestKey ?? 0)}
       data-open-resume-cancel={String(props.openResumeCancelRequestKey ?? 0)}
       data-omit-substitute={String(Boolean(props.omitSubstituteFromHeader))}
-    />
+    >
+      <button type="button" onClick={() => props.onStampingChange?.(true)}>
+        simular timbrado
+      </button>
+      <button type="button" onClick={() => props.onStampingChange?.(false)}>
+        simular fin
+      </button>
+    </div>
   ),
 }));
 
@@ -536,6 +544,27 @@ describe("InvoiceDetailPage", () => {
     expect(
       screen.getByText(invoicingCopy.detail.whatNext.stampBlockedOwnerHint),
     ).toBeInTheDocument();
+  });
+
+  it("«Qué sigue» se apaga mientras se timbra y vuelve al terminar", async () => {
+    const user = userEvent.setup();
+    mockHasPermission.mockReturnValue(true);
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({ status: "draft", stampedAt: null, cfdiUuid: null }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+    renderPage();
+    const next = screen.getByRole("button", {
+      name: invoicingCopy.detail.whatNext.stampCta,
+    });
+    expect(next).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "simular timbrado" }));
+    expect(next).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "simular fin" }));
+    expect(next).toBeEnabled();
   });
 
   it("shows PUE settled hint in balance stat when fully paid at stamp", () => {

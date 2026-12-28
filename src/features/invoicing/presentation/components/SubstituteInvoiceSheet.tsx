@@ -36,6 +36,7 @@ import {
   getErrorMessage,
   isApiError,
 } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { resolveCancelMutationError } from "../helpers/resolveCancelMutationError";
 import type { Invoice } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
@@ -363,8 +364,9 @@ function SubstituteInvoiceSheetForm({
       setCancelFailedRecovery(null);
       setStampUnconfirmed(null);
       setCanResumeSubstitution(false);
-      setErrorAlertTitle(copy.errorTitle);
-      showOverlayError(getErrorMessage(err));
+      const feedback = describeSendOnceError(err, copy.errorTitle);
+      setErrorAlertTitle(feedback.title);
+      showOverlayError(feedback.description);
     },
   });
 

@@ -4,6 +4,7 @@ import {
   useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import {
   platformQueryKeys,
   type GrantPlatformStampPackPayload,
@@ -164,5 +165,6 @@ export const useGrantPlatformStampPack = (
       onSuccess?.(result, variables, ...rest);
     },
     ...restOptions,
+    ...SEND_ONCE,
   });
 };
