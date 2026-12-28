@@ -196,7 +196,7 @@ export const usePutPlatformFiscalReceiver = (
     mutationFn: ({ accountId, input }) => platformSaasCfdiApi.putFiscalReceiver(accountId, input),
     onSuccess: (data, vars, ...more) => {
       void queryClient.invalidateQueries({
-        queryKey: platformAccountQueryKeys.detail(vars.accountId),
+        queryKey: platformAccountQueryKeys.detailAll(vars.accountId),
       });
       void queryClient.invalidateQueries({ queryKey: ["platform", "ar"] });
       void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
