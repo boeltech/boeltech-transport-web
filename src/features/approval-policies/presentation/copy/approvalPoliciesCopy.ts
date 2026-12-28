@@ -75,14 +75,15 @@ export const approvalPoliciesCopy = {
   },
   floorNote: {
     title: "Regla que siempre aplica",
-    text: "Nadie autoriza lo que envió, salvo un administrador que sea el único autorizador activo",
+    text: "Nadie autoriza lo que envió, salvo un administrador cuando nadie más puede autorizarlo.",
   },
   card: {
     standardBadge: "Estándar",
     customBadge: "Personalizada",
     standardText: "Usando la regla estándar: cualquier autorizador activo",
-    standardTextWithThreshold: (amount: string) =>
-      `Usando la regla estándar: cualquier autorizador activo, desde ${amount}`,
+    standardTextSettlement: "Usando la regla estándar: un administrador o gerente activo",
+    standardTextSettlementWithThreshold: (amount: string) =>
+      `Usando la regla estándar: un administrador o gerente activo, desde ${amount}`,
     settlementThreshold: (amount: string) => `Piden autorización los pagos desde ${amount}.`,
     settlementThresholdZero: "Todos los pagos piden autorización.",
     settlementThresholdNone: "Ningún pago pide autorización por monto; solo las correcciones manuales.",
@@ -172,9 +173,10 @@ export const approvalPoliciesCopy = {
     cancel: "Seguir editando",
     resetTitle: "¿Restablecer la regla estándar?",
     resetDescription: "Cualquier autorizador activo podrá firmar las solicitudes nuevas de este concepto.",
-    resetDescriptionSettlement: (amount: string) =>
-      `Cualquier autorizador activo firmará los pagos nuevos desde ${amount}.`,
-    resetDescriptionSettlementZero: "Cualquier autorizador activo firmará todos los pagos nuevos.",
+    resetDescriptionSettlement: "Un administrador o gerente activo firmará los pagos nuevos.",
+    resetDescriptionSettlementFrom: (amount: string) =>
+      `Un administrador o gerente activo firmará los pagos nuevos desde ${amount}.`,
+    resetDescriptionSettlementZero: "Un administrador o gerente activo firmará todos los pagos nuevos.",
     resetConfirm: "Restablecer",
   },
   toasts: {
