@@ -393,6 +393,7 @@ export {
   canCancelTrip,
   canDeleteTrip,
   canEditTrip,
+  canUpdateOnlyTripRouteType,
   canAppendTripCargo,
   canAppendTripStops,
   canReplanPendingTripStops,

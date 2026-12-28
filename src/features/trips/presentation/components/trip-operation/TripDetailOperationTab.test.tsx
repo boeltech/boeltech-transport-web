@@ -811,6 +811,20 @@ describe("TripDetailOperationTab — Resumen 2 col + riel (F2 / D6)", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("HS-34: cancelado no ofrece cambiar la clase de ruta; completado sí", () => {
+    const change = { name: copy.action.changeRouteType };
+    const { unmount } = renderTab(makeTrip({ status: TripStatus.CANCELLED }), {
+      canEditRouteType: true,
+    });
+    expect(screen.queryByRole("button", change)).not.toBeInTheDocument();
+    unmount();
+
+    renderTab(makeTrip({ status: TripStatus.COMPLETED }), {
+      canEditRouteType: true,
+    });
+    expect(screen.getByRole("button", change)).toBeEnabled();
+  });
+
   it("F-3: Completado sin changePolicy no muestra la frase de ruta", () => {
     renderTab(makeTrip({ status: TripStatus.COMPLETED }), {
       canEditStructural: false,
