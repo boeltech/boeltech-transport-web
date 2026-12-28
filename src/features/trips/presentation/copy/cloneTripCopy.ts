@@ -17,6 +17,11 @@ export const cloneTripCopy = {
   label: {
     scheduledDeparture: "Salida programada",
     scheduledArrival: "Llegada estimada",
+    allowExpiredDocs: "Permitir documentación vencida",
+  },
+  hint: {
+    allowExpiredDocs:
+      "El viaje nuevo usará la misma unidad y el mismo operador aunque tengan vencido el seguro, el permiso SCT o la licencia. Si falta la fecha de vigencia del seguro o del permiso SCT, no se podrá clonar.",
   },
   validation: {
     departureRequired: "Indica la salida programada.",

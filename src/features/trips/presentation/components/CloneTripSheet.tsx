@@ -3,7 +3,7 @@
  * POST /trips/:tripId/clone con fechas obligatorias en UX.
  */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,6 +20,8 @@ import {
 } from "@shared/ui/sheet";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
+import { Checkbox } from "@shared/ui/checkbox";
+import { Label } from "@shared/ui/label";
 import {
   FormValidationSummary,
   RHFDateTimeField,
@@ -30,8 +32,16 @@ import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import { formatGroupedWarningDescription } from "@shared/utils/overlayErrorFeedback";
 import { localInputToUtcIso } from "@shared/utils/dateUtils";
 
+import { useAuth } from "@features/auth";
+import { useDriver } from "@features/drivers/application";
+import {
+  classifyVehicleDocumentationBlock,
+  useVehicle,
+} from "@features/vehicles/application";
 import { useCloneTrip } from "@features/trips/application";
+import { canAllowExpiredDocs } from "@features/trips/domain";
 import { cloneTripCopy } from "../copy/cloneTripCopy";
+import { classifyDriverDocumentationBlock } from "../pages/create/tripAssignmentDrivers";
 import { tripScheduleDateTimeFieldProps } from "../scheduleDateTimeField";
 
 const SHEET_CONTENT_CLASS =
@@ -75,14 +85,41 @@ export interface CloneTripSheetProps {
   tripCode: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Unidad y operador del viaje origen: dicen si hay documentación vencida. */
+  vehicleId?: string;
+  driverId?: string;
   /** Fechas del viaje origen (local input) para precargar el formulario. */
   defaultDepartureLocal?: string;
   defaultArrivalLocal?: string;
 }
 
+/**
+ * La casilla solo aparece si el rol puede y algo está vencido. Sin respuesta de las consultas no
+ * aparece y se puede clonar: el API rechaza con su motivo.
+ */
+function useHasExpiredDocs(vehicleId = "", driverId = ""): boolean {
+  const { user } = useAuth();
+  const allowed = canAllowExpiredDocs(user?.role);
+  const { data: vehicle } = useVehicle(vehicleId, {
+    enabled: allowed && !!vehicleId,
+  });
+  const { data: driver } = useDriver(driverId, {
+    enabled: allowed && !!driverId,
+  });
+  if (!allowed) return false;
+
+  const blocks = [
+    vehicle ? classifyVehicleDocumentationBlock(vehicle.documentation) : null,
+    driver ? classifyDriverDocumentationBlock(driver) : null,
+  ];
+  return blocks.some((block) => block?.expiredDocsOverridable === true);
+}
+
 function CloneTripSheetBody({
   tripId,
   onOpenChange,
+  vehicleId,
+  driverId,
   defaultDepartureLocal,
   defaultArrivalLocal,
 }: Omit<CloneTripSheetProps, "open" | "tripCode">) {
@@ -115,6 +152,10 @@ function CloneTripSheetBody({
 
   const mutation = useCloneTrip();
 
+  // El cuerpo se monta al abrir: la casilla siempre nace apagada.
+  const [allowExpiredDocs, setAllowExpiredDocs] = useState(false);
+  const hasExpiredDocs = useHasExpiredDocs(vehicleId, driverId);
+
   const onValid = async (values: CloneFormValues) => {
     clearOverlayError();
     try {
@@ -123,6 +164,9 @@ function CloneTripSheetBody({
         input: {
           scheduledDeparture: localInputToUtcIso(values.scheduledDeparture),
           scheduledArrival: localInputToUtcIso(values.scheduledArrival),
+          ...(hasExpiredDocs && allowExpiredDocs
+            ? { allowExpiredDocs: true as const }
+            : {}),
         },
       });
 
@@ -193,6 +237,35 @@ function CloneTripSheetBody({
           disabled={isPending}
           {...scheduleFieldProps}
         />
+
+        {hasExpiredDocs ? (
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="clone-allow-expired-docs"
+              className="mt-0.5"
+              checked={allowExpiredDocs}
+              disabled={isPending}
+              aria-describedby="clone-allow-expired-docs-hint"
+              onCheckedChange={(checked) =>
+                setAllowExpiredDocs(checked === true)
+              }
+            />
+            <div className="space-y-1">
+              <Label
+                htmlFor="clone-allow-expired-docs"
+                className="cursor-pointer text-sm font-normal"
+              >
+                {copy.label.allowExpiredDocs}
+              </Label>
+              <p
+                id="clone-allow-expired-docs-hint"
+                className="text-xs text-muted-foreground"
+              >
+                {copy.hint.allowExpiredDocs}
+              </p>
+            </div>
+          </div>
+        ) : null}
       </form>
 
       <SheetFooter className={SHEET_FOOTER_CLASS}>
@@ -221,6 +294,8 @@ export function CloneTripSheet({
   tripCode,
   open,
   onOpenChange,
+  vehicleId,
+  driverId,
   defaultDepartureLocal,
   defaultArrivalLocal,
 }: CloneTripSheetProps) {
@@ -245,6 +320,8 @@ export function CloneTripSheet({
             key={tripId}
             tripId={tripId}
             onOpenChange={onOpenChange}
+            vehicleId={vehicleId}
+            driverId={driverId}
             defaultDepartureLocal={defaultDepartureLocal}
             defaultArrivalLocal={defaultArrivalLocal}
           />

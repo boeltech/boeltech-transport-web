@@ -19,7 +19,6 @@ import {
 } from "@shared/api/errors/fleetAvailabilityConflictError";
 import { useToast } from "@shared/hooks";
 import { useAuth } from "@features/auth";
-import { ROLES, type UserRole } from "@shared/constants/roles";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
 import { Checkbox } from "@shared/ui/checkbox";
@@ -77,6 +76,7 @@ import {
 import {
   TripStatus,
   isTripChangeBlockedError,
+  canAllowExpiredDocs as canRoleAllowExpiredDocs,
   isTripChangeEngineOn,
   type Trip,
   type TripChangeMutationMeta,
@@ -129,12 +129,6 @@ import {
   FLEET_ASSIGNMENT_SHEET_PRIMARY_BUTTON_CLASS,
 } from "./fleetAssignmentSheetLayout";
 
-const ALLOW_EXPIRED_DOCS_ROLES: ReadonlySet<UserRole> = new Set([
-  ROLES.ADMIN,
-  ROLES.MANAGER,
-  ROLES.DISPATCHER,
-]);
-
 const copy = tripDetailCopy.operation.fleetAssignment;
 
 export interface TripFleetAssignmentSheetProps {
@@ -169,9 +163,7 @@ export function TripFleetAssignmentSheet({
   const [draftStaffEmployeeId, setDraftStaffEmployeeId] = useState("");
   const [staffAddError, setStaffAddError] = useState<string | null>(null);
 
-  const canAllowExpiredDocs = user
-    ? ALLOW_EXPIRED_DOCS_ROLES.has(user.role as UserRole)
-    : false;
+  const canAllowExpiredDocs = canRoleAllowExpiredDocs(user?.role);
 
   const originalVehicleId = trip.vehicle?.id ?? trip.vehicleId ?? "";
   /** Política B: odómetro obligatorio al cambiar unidad si in_progress o ya había km. */

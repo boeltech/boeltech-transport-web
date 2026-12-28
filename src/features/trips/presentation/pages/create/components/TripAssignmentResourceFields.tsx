@@ -31,15 +31,9 @@ import { cn } from "@shared/lib/utils/cn";
 
 import { useToast } from "@shared/hooks";
 import { useAuth } from "@features/auth";
-import { ROLES, type UserRole } from "@shared/constants/roles";
+import { canAllowExpiredDocs as canRoleAllowExpiredDocs } from "@features/trips/domain";
 
 import type { AssignableVehicleItem } from "@features/vehicles/domain";
-
-const ALLOW_EXPIRED_DOCS_ROLES: ReadonlySet<UserRole> = new Set([
-  ROLES.ADMIN,
-  ROLES.MANAGER,
-  ROLES.DISPATCHER,
-]);
 
 import { wizardCopy } from "../../../copy";
 import type { AssignableDriverItem } from "../tripAssignmentDrivers";
@@ -111,8 +105,7 @@ export function TripAssignmentResourceFields({
 
   const { toast } = useToast();
   const { user } = useAuth();
-  const canAllowExpiredDocs =
-    user?.role != null && ALLOW_EXPIRED_DOCS_ROLES.has(user.role);
+  const canAllowExpiredDocs = canRoleAllowExpiredDocs(user?.role);
 
   const [showAllFleet, setShowAllFleet] = useState(false);
   const [fleetOptionsOpen, setFleetOptionsOpen] = useState(!isReserveDensity);

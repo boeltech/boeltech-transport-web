@@ -418,4 +418,5 @@ export {
   validateMileageRange,
   validateStatusTransition,
 } from "./rules";
+export { canAllowExpiredDocs } from "./allowExpiredDocs";
 export { EXPENSE_NOT_MUTABLE_CODE, isExpenseNotMutableError } from "./expenseErrors";
