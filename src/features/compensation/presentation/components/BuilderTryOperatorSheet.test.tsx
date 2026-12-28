@@ -158,6 +158,8 @@ describe("BuilderTryOperatorSheet", () => {
     const PAID = "El periodo 14 – 20 dic ya se le pagó, por eso el cálculo sale en ceros.";
     const UNREGISTERED =
       "El periodo 14 – 20 dic ya tiene un pago creado sin registrar, por eso el cálculo sale en ceros.";
+    const ONLY_TRIPS =
+      "Ingresó el 21 dic 2026, después de este periodo: solo se pagan sus viajes y gastos.";
     const beforeHire = {
       status: "not_applicable",
       hireDate: "2026-12-21",
@@ -181,6 +183,20 @@ describe("BuilderTryOperatorSheet", () => {
         beforeHire,
         null,
         "Ingresó el 21 dic 2026, después del periodo 14 – 20 dic, por eso el cálculo sale en ceros.",
+      ],
+      [
+        "anterior al ingreso, con un viaje",
+        { ...ZERO, totalCommissions: 900, grossAmount: 900, netAmount: 900 },
+        beforeHire,
+        null,
+        ONLY_TRIPS,
+      ],
+      [
+        "anterior al ingreso, con gastos",
+        { ...ZERO, totalReimbursements: 120, netAmount: 120 },
+        beforeHire,
+        null,
+        ONLY_TRIPS,
       ],
       [
         "periodo del ingreso",

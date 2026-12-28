@@ -96,7 +96,7 @@ export const tariffCopy = {
         paidUntil ? `: ya tiene pagos hasta el ${paidUntil} y eso no cambia` : ""
       }.`,
     /** Sin pagos en Tlamx. */
-    fromHintNoPayments: "Puede empezar en cualquier periodo desde su alta.",
+    fromHintNoPayments: "Puede empezar en cualquier periodo desde su ingreso.",
     fromHintFirstTrip: "Sugerimos el del primer viaje sin pagar.",
     fromHintMid: "Elegiste una fecha que no es inicio de periodo.",
     fromHintMass: "Cada operador usa el inicio de su periodo sin pagar, salvo que elijas una misma fecha.",
@@ -144,14 +144,14 @@ export const tariffCopy = {
     impactBackwardDays: (days: number, from: string, to: string, tariff: string) =>
       `Aplica hacia atrás ${days} día${days === 1 ? "" : "s"}: lo que haya trabajado del ${from} al ${to}, aún sin pagar, se paga con ${tariff}.`,
     impactNextPay: (tariff: string) =>
-      `El pago del periodo se calcula completo con ${tariff}.`,
+      `Todo el periodo se calcula con ${tariff}.`,
     impactCoverTrips: (detail: string) => `Se cubren sus ${detail}.`,
     impactPendingPeriod: (
       period: string,
       opts: { hasSalary?: boolean; periodClosed?: boolean } = {},
     ) => {
       const closed = opts.periodClosed ? " que ya cerró" : "";
-      const salary = opts.hasSalary ? ", con su sueldo completo" : "";
+      const salary = opts.hasSalary ? ", con el sueldo que le corresponda" : "";
       return `El periodo ${period}${closed} aparece en Pagos como pendiente${salary}.`;
     },
     impactNote: "La nota queda en el historial de la asignación.",

@@ -503,7 +503,7 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
         "Desde el inicio del periodo, 21 dic",
       );
       expect(screen.getByTestId("change-tariff-from-hint")).toHaveTextContent(
-        /^Puede empezar en cualquier periodo desde su alta\.$/,
+        /^Puede empezar en cualquier periodo desde su ingreso\.$/,
       );
       expect(screen.queryByText(/primer viaje|ya cobró|ya tiene pagos/)).not.toBeInTheDocument();
     });
