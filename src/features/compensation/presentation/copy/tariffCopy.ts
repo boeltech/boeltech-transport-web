@@ -5,6 +5,10 @@
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
+/** Fecha ya con formato; `null` = sin pagos; `undefined` = no se sabe y no se dice nada. */
+type PaidUntil = string | null | undefined;
+const NO_PAYMENTS = "Todavía no tiene pagos en Tlamx.";
+
 export const tariffCopy = {
   usage: {
     usedInPayments: (n: number) => plural(n, "Se usó en 1 pago", `Se usó en ${n} pagos`),
@@ -40,14 +44,21 @@ export const tariffCopy = {
         `Elige la tarifa para ${n} operadores y desde cuándo aplica.`,
       ),
     descriptionMass: "Cada uno se revisa por separado antes de guardar.",
-    descriptionCurrent: (name: string, since: string, rhythm: string, paidUntil: string) =>
-      `Hoy usa ${name} desde el ${since}. Cobra ${rhythm}; ya cobró hasta el ${paidUntil}.`,
+    descriptionCurrent: (name: string, since: string, rhythm: string, paidUntil: PaidUntil) =>
+      `Hoy usa ${name} desde el ${since}. Cobra ${rhythm}${
+        paidUntil ? `; ya tiene pagos hasta el ${paidUntil}` : ""
+      }.${paidUntil === null ? ` ${NO_PAYMENTS}` : ""}`,
     descriptionFirst: (trips: number, hire: string) =>
       `Nunca ha tenido tarifa. Alta el ${hire}. Tiene ${trips} viaje${trips === 1 ? "" : "s"} sin pagar.`,
-    descriptionFirstOpen: (rhythm: string, firstUnpaid: string | null) =>
-      firstUnpaid
-        ? `Nunca ha tenido tarifa. Cobra ${rhythm}; tiene viajes sin pagar desde el ${firstUnpaid}.`
-        : `Nunca ha tenido tarifa. Cobra ${rhythm}.`,
+    descriptionFirstOpen: (rhythm: string, firstUnpaid: string | null, paidUntil: PaidUntil) => {
+      const facts = [
+        paidUntil ? `ya tiene pagos hasta el ${paidUntil}` : null,
+        firstUnpaid ? `tiene viajes sin pagar desde el ${firstUnpaid}` : null,
+      ].filter(Boolean);
+      return `Nunca ha tenido tarifa. Cobra ${rhythm}${
+        facts.length > 0 ? `; ${facts.join(" y ")}` : ""
+      }.${paidUntil === null ? ` ${NO_PAYMENTS}` : ""}`;
+    },
     /** Sin vigente con historial (Reasignar): no usar «Nunca ha tenido tarifa». */
     descriptionReassign: (name: string, until: string | null, rhythm: string) =>
       until
@@ -74,15 +85,19 @@ export const tariffCopy = {
     fromOther: "Otra fecha",
     fromOtherWithDate: (date: string) => `Otra fecha: ${date}`,
     fromFirstTrip: (date: string) => `${date} · su primer viaje`,
+    fromPeriodStart: (date: string) => `Desde el inicio del periodo, ${date}`,
     fromCurrentPeriod: (date: string) => `${date} · periodo actual`,
     fromEachUnpaid: "Su periodo sin pagar",
     fromSameDate: "Una misma fecha",
     fromHint:
       "Los cambios empiezan al inicio de un periodo de pago. No puede ser antes del día mínimo: los días ya pagados no cambian.",
-    fromHintMin: (date: string) =>
-      `Los cambios empiezan al inicio de un periodo de pago. No puede ser antes del ${date}: hasta el día previo ya se le pagó y eso no cambia.`,
-    fromHintFirst:
-      "Como nunca ha cobrado, puede empezar en cualquier periodo desde su alta. Sugerimos el del primer viaje sin pagar.",
+    fromHintMin: (date: string, paidUntil: PaidUntil) =>
+      `Los cambios empiezan al inicio de un periodo de pago. No puede ser antes del ${date}${
+        paidUntil ? `: ya tiene pagos hasta el ${paidUntil} y eso no cambia` : ""
+      }.`,
+    /** Sin pagos en Tlamx. */
+    fromHintNoPayments: "Puede empezar en cualquier periodo desde su alta.",
+    fromHintFirstTrip: "Sugerimos el del primer viaje sin pagar.",
     fromHintMid: "Elegiste una fecha que no es inicio de periodo.",
     fromHintMass: "Cada operador usa el inicio de su periodo sin pagar, salvo que elijas una misma fecha.",
     fromSuggested: (date: string) => `desde ${date}`,

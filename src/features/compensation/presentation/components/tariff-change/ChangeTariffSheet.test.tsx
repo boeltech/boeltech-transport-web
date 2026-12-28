@@ -477,6 +477,60 @@ describe("ChangeTariffSheet — tarifas que se pueden elegir", () => {
     });
   });
 
+  describe("ST-20: viajes y pagos previos solo si el API los confirma", () => {
+    const employee = probeWithHistory.employees[0]!;
+    const render20 = async (extra: object, firstTariff: boolean) => {
+      const timeline = firstTariff
+        ? [{ assignmentId: null, templateId: "t-estandar", templateName: "Foráneo estandar", templateVersion: 1, effectiveFrom: "2026-12-21", effectiveTo: null, change: "new" }]
+        : [{ assignmentId: "a2", templateId: "t-mecapa", templateName: "Foráneo-mecapa", templateVersion: 1, effectiveFrom: "2026-09-29", effectiveTo: null, change: "unchanged" }];
+      const data = { employees: [{ ...employee, timeline, ...extra }], conflicts: [] };
+      probeMock.mockImplementation((payload) => (payload ? data : undefined));
+      renderSheet([{ employeeId: "e1", fullName: "Adriana" }], {
+        mode: firstTariff ? "assign" : "change",
+      });
+      await userEvent.setup().click(screen.getByRole("option", { name: /Foráneo estandar/ }));
+    };
+
+    it("sin viajes ni pagos: ni «su primer viaje» ni pagos", async () => {
+      await render20({ lastSettledDay: null }, true);
+
+      expect(
+        screen.getByText(
+          "Nunca ha tenido tarifa. Cobra semanal. Todavía no tiene pagos en Tlamx.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("change-tariff-from-suggested")).toHaveTextContent(
+        "Desde el inicio del periodo, 21 dic",
+      );
+      expect(screen.getByTestId("change-tariff-from-hint")).toHaveTextContent(
+        /^Puede empezar en cualquier periodo desde su alta\.$/,
+      );
+      expect(screen.queryByText(/primer viaje|ya cobró|ya tiene pagos/)).not.toBeInTheDocument();
+    });
+
+    it("con viajes sin pagar sugiere el del primero", async () => {
+      await render20({ lastSettledDay: null, firstUnpaidTripDay: "2026-12-22" }, true);
+
+      expect(screen.getByTestId("change-tariff-from-suggested")).toHaveTextContent(
+        /su primer viaje$/,
+      );
+      expect(screen.getByTestId("change-tariff-from-hint")).toHaveTextContent(
+        "Sugerimos el del primer viaje sin pagar.",
+      );
+    });
+
+    it.each([
+      ["con pagos", { lastSettledDay: "2026-12-13" }, /Cobra semanal; ya tiene pagos hasta el 13 dic/],
+      ["sin pagos", { lastSettledDay: null }, /Cobra semanal\. Todavía no tiene pagos en Tlamx\.$/],
+      ["sin el dato", {}, /Cobra semanal\.$/],
+    ])("con tarifa en uso, %s", async (_case, extra, expected) => {
+      await render20(extra, false);
+
+      expect(screen.getByText(/^Hoy usa Foráneo-mecapa v1/)).toHaveTextContent(expected);
+      expect(screen.queryByText(/ya se le pagó|ya cobró/)).not.toBeInTheDocument();
+    });
+  });
+
   describe("al guardar, con la vista previa por fecha", () => {
     const employee = probeWithHistory.employees[0]!;
     const previewApi = vi.mocked(compensationApi.previewBatchAssignments);

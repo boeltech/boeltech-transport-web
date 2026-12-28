@@ -337,6 +337,12 @@ export const compensationCopy = {
       advancesLabel: "Anticipos",
       salaryLabel: "Sueldo",
       operatorsNote: "Solo muestra operadores que cobran con esta tarifa.",
+      zeroPaid: (period: string) =>
+        `El periodo ${period} ya se le pagó, por eso el cálculo sale en ceros.`,
+      zeroUnregistered: (period: string) =>
+        `El periodo ${period} ya tiene un pago creado sin registrar, por eso el cálculo sale en ceros.`,
+      zeroBeforeHire: (hireDate: string, period: string) =>
+        `Ingresó el ${hireDate}, después del periodo ${period}, por eso el cálculo sale en ceros.`,
       deltaHint: (amount: string) => `${amount} en el periodo.`,
       tryAnother: "Probar con otro",
       done: "Listo",

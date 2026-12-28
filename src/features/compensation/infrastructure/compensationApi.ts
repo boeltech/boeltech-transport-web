@@ -30,6 +30,7 @@ import type {
   TemplateAssignment,
   TemplateDeactivationImpact,
   TemplateDeduction,
+  TemplatePreviewPeriodPayment,
   TemplateVersionPreview,
   TemplateVersionPreviewPayload,
   UpdateCompensationTemplatePayload,
@@ -61,6 +62,14 @@ import {
 } from "./mappers";
 
 const BASE = "/compensation";
+
+interface ApiTemplatePreviewPeriodPaymentRaw {
+  settlement_id: string;
+  settlement_number: string;
+  status: TemplatePreviewPeriodPayment["status"];
+  period_start: string;
+  period_end: string;
+}
 
 export type ListTemplatesParams = CompensationTemplateListQuery;
 
@@ -346,15 +355,24 @@ export const compensationApi = {
       ApiSingleResponse<{
         current: ApiSettlementPreviewRaw | null;
         candidate: ApiSettlementPreviewRaw;
+        period_payment?: ApiTemplatePreviewPeriodPaymentRaw | null;
       }>
     >(`${BASE}/templates/${id}/preview`, {
       employeeId: payload.employeeId,
       periodStart: payload.periodStart,
       periodEnd: payload.periodEnd,
     });
+    const payment = response.data.period_payment;
     return {
       current: response.data.current ? mapSettlementPreview(response.data.current) : null,
       candidate: mapSettlementPreview(response.data.candidate),
+      periodPayment: payment && {
+        settlementId: payment.settlement_id,
+        settlementNumber: payment.settlement_number,
+        status: payment.status,
+        periodStart: payment.period_start,
+        periodEnd: payment.period_end,
+      },
     };
   },
 

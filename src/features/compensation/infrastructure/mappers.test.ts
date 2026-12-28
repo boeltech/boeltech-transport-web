@@ -778,6 +778,19 @@ describe("compensation mappers", () => {
       });
     });
 
+    it("mapBatchPreviewFromApi distingue sin pagos de un API sin el dato (ST-20)", () => {
+      const settledOf = (extra: { lastSettledDay?: string | null }) =>
+        mapBatchPreviewFromApi({
+          wouldCreateCount: 1,
+          wouldSkipCount: 0,
+          employees: [{ employeeId: "emp-juan", outcome: "create", ...extra }],
+        }).employees[0]?.lastSettledDay;
+
+      expect(settledOf({ lastSettledDay: "2026-12-06" })).toBe("2026-12-06");
+      expect(settledOf({ lastSettledDay: null })).toBeNull();
+      expect(settledOf({})).toBeUndefined();
+    });
+
     it("vista previa sin listas → arreglos vacíos", () => {
       expect(mapBatchPreviewFromApi({ wouldCreateCount: 0, wouldSkipCount: 0 })).toEqual({
         wouldCreateCount: 0,

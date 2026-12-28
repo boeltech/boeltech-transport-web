@@ -688,11 +688,9 @@ export function ChangeTariffSheet({
     return min;
   }, [minEffective]);
 
-  const paidThrough = useMemo(() => {
-    const min = primary?.minEffectiveFrom;
-    if (!min || isFirstTariff) return null;
-    return shiftTariffDay(min, -1);
-  }, [isFirstTariff, primary?.minEffectiveFrom]);
+  // Lo dice el API; sin el dato no se afirma ni que tiene pagos ni que no (ST-20).
+  const paidThrough = primary?.lastSettledDay;
+  const paidUntil = paidThrough ? formatTariffDay(paidThrough) : paidThrough;
 
   /** Solo si el tramo es el de la fila «Es la que ya tiene»: nunca nombrar dos tarifas actuales. */
   const headerCurrent =
@@ -730,13 +728,14 @@ export function ChangeTariffSheet({
       ? copy.descriptionFirstOpen(
           rhythmLabel(primary?.payRhythm),
           primary?.firstUnpaidTripDay ? formatTariffDay(primary.firstUnpaidTripDay) : null,
+          paidUntil,
         )
-      : headerCurrent && paidThrough
+      : headerCurrent
         ? copy.descriptionCurrent(
             headerCurrent.name,
             headerCurrent.since,
             rhythmLabel(primary?.payRhythm),
-            formatTariffDay(paidThrough),
+            paidUntil,
           )
         : isReassign && !headerCurrent && headerPrevious
           ? copy.descriptionReassign(
@@ -1170,6 +1169,17 @@ export function ChangeTariffSheet({
     </div>
   );
 
+  const startHint =
+    isFirstTariff && paidUntil === null
+      ? copy.fromHintNoPayments
+      : minHintDate
+        ? copy.fromHintMin(formatTariffDay(minHintDate), paidUntil)
+        : copy.fromHint;
+  const fromHint =
+    isFirstTariff && primary?.firstUnpaidTripDay
+      ? `${startHint} ${copy.fromHintFirstTrip}`
+      : startHint;
+
   const fromControls =
     templateId && !isMass ? (
       <div className="space-y-2">
@@ -1190,7 +1200,9 @@ export function ChangeTariffSheet({
                   setOtherDate(null);
                 }}
               >
-                {copy.fromFirstTrip(formatTariffDay(primary?.suggestedEffectiveFrom ?? today))}
+                {(primary?.firstUnpaidTripDay ? copy.fromFirstTrip : copy.fromPeriodStart)(
+                  formatTariffDay(primary?.suggestedEffectiveFrom ?? today),
+                )}
               </SegButton>
               {todayPeriodStart ? (
                 <SegButton
@@ -1274,11 +1286,7 @@ export function ChangeTariffSheet({
             ? tooEarlyText
             : midPeriod
               ? copy.fromHintMid
-              : isFirstTariff
-                ? copy.fromHintFirst
-                : minHintDate
-                  ? copy.fromHintMin(formatTariffDay(minHintDate))
-                  : copy.fromHint}
+              : fromHint}
         </p>
 
         {midPeriod && otherDate && midPeriodBounds ? (
@@ -1450,7 +1458,7 @@ export function ChangeTariffSheet({
               emphasis: segment.change === "new",
               paidThrough:
                 segment.change === "closed" || segment.change === "unchanged"
-                  ? paidThrough
+                  ? (paidThrough ?? null)
                   : null,
               paidLabel: copy.paidLabel,
             }))}

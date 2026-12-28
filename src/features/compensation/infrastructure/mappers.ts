@@ -788,6 +788,7 @@ export interface ApiBatchAssignmentPreviewEmployeeCamel {
   currentPeriod?: { start: string; end: string } | null;
   nextPeriodStart?: string | null;
   firstUnpaidTripDay?: string | null;
+  lastSettledDay?: string | null;
   scheduled?: ApiScheduledAssignmentPreviewCamel | null;
   timeline?: Array<{
     assignmentId: string | null;
@@ -1175,6 +1176,7 @@ export function mapBatchPreviewFromApi(
           period?.start && period.end ? { start: period.start, end: period.end } : null,
         nextPeriodStart: employee.nextPeriodStart ?? null,
         firstUnpaidTripDay: employee.firstUnpaidTripDay ?? null,
+        lastSettledDay: employee.lastSettledDay,
         scheduled: mapScheduledPreviewFromApi(employee.scheduled),
         timeline: (employee.timeline ?? []).map((segment) => ({
           assignmentId: segment.assignmentId ?? null,
