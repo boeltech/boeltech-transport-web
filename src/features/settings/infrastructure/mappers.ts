@@ -366,7 +366,6 @@ export function toApiUpdateBillingSettings(
     apiData.default_metodo_pago = dto.defaultMetodoPago;
   if (dto.serieFactura !== undefined) apiData.serie_factura = dto.serieFactura;
   if (dto.folioInicial !== undefined) apiData.folio_inicial = dto.folioInicial;
-  if (dto.testMode !== undefined) apiData.test_mode = dto.testMode;
   if (dto.claveProductoServicio !== undefined)
     apiData.clave_producto_servicio = dto.claveProductoServicio;
   if (dto.claveUnidad !== undefined) apiData.clave_unidad = dto.claveUnidad;

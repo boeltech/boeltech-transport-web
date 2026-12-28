@@ -48,7 +48,6 @@ export interface UpdateBillingSettingsDTO {
   defaultMetodoPago?: string;
   serieFactura?: string;
   folioInicial?: number;
-  testMode?: boolean;
   // Claves SAT por defecto
   claveProductoServicio?: string;
   claveUnidad?: string;
