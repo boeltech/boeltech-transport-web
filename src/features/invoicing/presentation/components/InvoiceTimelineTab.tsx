@@ -22,7 +22,7 @@ function titleFor(event: InvoiceTimelineEvent): string {
         pacCode: asCode(event.detail?.pac_code),
       });
       if (origin === "sat") return copy.stampAttemptRejected;
-      return origin === "app"
+      return origin === "app" || origin === "plan"
         ? copy.stampAttemptNotSent
         : copy.stampAttemptIncomplete;
     }

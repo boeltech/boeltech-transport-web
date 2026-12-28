@@ -37,7 +37,7 @@ function attemptLabel(attempt: InvoiceStampAttempt): string {
     pacCode: attempt.pacCode,
   });
   if (origin === "sat") return withCode(copy.attemptRejected);
-  return origin === "app"
+  return origin === "app" || origin === "plan"
     ? copy.notSat.attemptNotSent
     : copy.notSat.attemptIncomplete;
 }
@@ -48,6 +48,8 @@ function fieldRefActions(
   onCorrectDraft?: () => void,
   onCorrectReceptor?: () => void,
 ) {
+  // El plan se resuelve en «Tu plan», no en la factura.
+  if (resolveStampErrorOrigin(error) === "plan") return null;
   const fieldRef = error.fieldRef;
   const tripId = invoice?.trips?.[0]?.tripId;
   if (tripId && isTripDataStampError(error)) {
@@ -111,10 +113,11 @@ export function InvoiceStampErrorPanel({
     return null;
   }
   const isSat = origin === "sat";
+  const wasNotSent = origin === "app" || origin === "plan";
   const bannerTitle = isSat ? copy.bannerTitle : copy.notSat.bannerTitle;
   const footer = isSat
     ? copy.noStampCost
-    : origin === "app"
+    : wasNotSent
       ? copy.notSat.noStampCost
       : null;
 

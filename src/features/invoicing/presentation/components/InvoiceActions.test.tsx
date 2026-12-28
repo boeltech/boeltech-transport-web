@@ -246,6 +246,7 @@ function renderActions(
     omitSubstituteFromHeader?: boolean;
     consultPacResult?: ConsultPacResult | null;
     onStampingChange?: (stamping: boolean) => void;
+    stampDisabledReason?: string | null;
   },
 ) {
   const queryClient = new QueryClient({
@@ -267,6 +268,7 @@ function renderActions(
             omitSubstituteFromHeader={options?.omitSubstituteFromHeader}
             consultPacResult={options?.consultPacResult}
             onStampingChange={options?.onStampingChange}
+            stampDisabledReason={options?.stampDisabledReason}
           />
         </MemoryRouter>
       </TooltipProvider>
@@ -1960,6 +1962,16 @@ describe("InvoiceActions RBAC execute/delete", () => {
     expect(screen.getByRole("button", { name: /Timbrar/i })).toBeDisabled();
   });
 
+  it("HS-47: con la revisión previa bloqueada, Timbrar se apaga y dice por qué", async () => {
+    const reason = invoicingCopy.detail.whatNext.stampDisabledReason;
+    const user = userEvent.setup();
+    renderActions(buildInvoice({ status: "draft" }), { stampDisabledReason: reason });
+    const button = screen.getByRole("button", { name: `Timbrar: ${reason}` });
+    expect(button).toBeDisabled();
+    await user.hover(button.parentElement!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(reason);
+  });
+
   it("avisa a la página solo mientras se timbra", () => {
     const onStampingChange = vi.fn();
     fiscalSheetsMock.isStampBusy = true;
@@ -2061,6 +2073,16 @@ describe("InvoiceActions M2-0 Reintentar timbrado", () => {
 
     expect(fiscalSheetsMock.retryStamp).toHaveBeenCalledWith("inv-1");
     expect(fiscalSheetsMock.requestStamp).not.toHaveBeenCalled();
+  });
+
+  it("HS-47: el motivo que apaga Timbrar no apaga el reintento", () => {
+    renderActions(buildInvoice({ status: "stamping", stampedAt: null }), {
+      consultPacResult: consultResult(),
+      stampDisabledReason: "No puedes timbrar hasta resolver el aviso",
+    });
+    expect(
+      screen.getByRole("button", { name: retryLabel }),
+    ).toBeEnabled();
   });
 
   it("sin invoices.execute no se ofrece", () => {

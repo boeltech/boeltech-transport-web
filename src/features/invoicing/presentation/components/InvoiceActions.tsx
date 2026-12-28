@@ -140,6 +140,8 @@ interface InvoiceActionsProps {
   onBusyChange?: (busy: boolean) => void;
   /** Solo el timbrado en curso: apaga el botón de «Qué sigue». */
   onStampingChange?: (stamping: boolean) => void;
+  /** La revisión previa no deja timbrar: apaga «Timbrar» y dice por qué. */
+  stampDisabledReason?: string | null;
   /**
    * Incrementar desde el banner de atención fiscal (ADR-0093) para abrir
    * SubstituteInvoiceSheet cuando la acción está permitida.
@@ -198,6 +200,7 @@ export function InvoiceActions({
   onActionComplete,
   onBusyChange,
   onStampingChange,
+  stampDisabledReason = null,
   openSubstituteRequestKey = 0,
   openCancelRequestKey = 0,
   openSendRequestKey = 0,
@@ -846,7 +849,26 @@ export function InvoiceActions({
   return (
     <>
       <div className="flex max-w-full flex-wrap items-center justify-end gap-2 xl:flex-nowrap">
-        {primaryIsStamp ? (
+        {primaryIsStamp && stampDisabledReason ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled
+                  aria-label={`${actionsCopy.stamp}: ${stampDisabledReason}`}
+                >
+                  <Stamp className="mr-2 h-4 w-4" />
+                  {actionsCopy.stamp}
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs text-left">
+              {stampDisabledReason}
+            </TooltipContent>
+          </Tooltip>
+        ) : primaryIsStamp ? (
           <Button
             variant="outline"
             size="sm"

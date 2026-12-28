@@ -263,7 +263,8 @@ export function resolveInvoiceWhatNext(
     }
 
     // Servicio o sin clasificar: se vuelve a timbrar, salvo que 1c lo bloquee.
-    if (input.stampingReadiness?.canStamp !== false) {
+    // Plan (HS-47): bloqueado lo cuenta 1c; ya resuelto, queda el «Timbrar» normal.
+    if (origin !== "plan" && input.stampingReadiness?.canStamp !== false) {
       return {
         kind: "stamp_error",
         tone: "critical",

@@ -296,6 +296,23 @@ describe("resolveInvoiceWhatNext", () => {
       expect(next.kind).toBe("stamp_blocked");
     });
 
+    it.each([
+      [false, "stamp_blocked"],
+      [true, "stamp"],
+    ])("plan (HS-47) con canStamp=%s: %s", (canStamp, kind) => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        invoice: withError("TRIAL_ENDED", "No se envió a timbrar."),
+        stampingReadiness: {
+          canStamp,
+          preparation: { certificate: "ready" },
+          stamps: null,
+          blockReasons: canStamp ? [] : ["STAMP_QUOTA_BLOCKED", "TRIAL_ENDED"],
+        } as unknown as StampingReadiness,
+      });
+      expect(next.kind).toBe(kind);
+    });
+
     it("INVOICE_STAMP_UNCONFIRMED no dice que no se envió", () => {
       const next = resolveInvoiceWhatNext({
         ...staff,

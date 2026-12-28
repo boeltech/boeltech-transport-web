@@ -110,6 +110,7 @@ vi.mock("@shared/permissions", () => ({
 vi.mock("../components/InvoiceActions", () => ({
   InvoiceActions: (props: {
     onStampingChange?: (stamping: boolean) => void;
+    stampDisabledReason?: string | null;
     openSendRequestKey?: number;
     openPaymentRequestKey?: number;
     openSubstituteRequestKey?: number;
@@ -126,6 +127,7 @@ vi.mock("../components/InvoiceActions", () => ({
       data-open-substitute={String(props.openSubstituteRequestKey ?? 0)}
       data-open-cancel={String(props.openCancelRequestKey ?? 0)}
       data-open-resume-cancel={String(props.openResumeCancelRequestKey ?? 0)}
+      data-stamp-disabled={props.stampDisabledReason ?? ""}
       data-omit-substitute={String(Boolean(props.omitSubstituteFromHeader))}
     >
       <button type="button" onClick={() => props.onStampingChange?.(true)}>
@@ -262,6 +264,8 @@ function renderPage(
             path="/invoices/:id/edit"
             element={<div data-testid="invoice-edit-page" />}
           />
+          <Route path="/settings/subscription" element={<div>Tu plan</div>} />
+          <Route path="/settings/billing" element={<div>Datos para facturar</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -544,6 +548,43 @@ describe("InvoiceDetailPage", () => {
     expect(
       screen.getByText(invoicingCopy.detail.whatNext.stampBlockedOwnerHint),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    [["STAMP_QUOTA_BLOCKED", "TRIAL_ENDED"], "Tu plan"],
+    [["STAMP_QUOTA_BLOCKED", "CERTIFICATE_MISSING"], "Datos para facturar"],
+  ])("HS-47: bloqueado por %j apaga Timbrar y resuelve en %s", async (blockReasons, destination) => {
+    const user = userEvent.setup();
+    mockUseRole.mockReturnValue("admin");
+    mockHasPermission.mockReturnValue(true);
+    useStampingReadinessMock.mockReturnValue({
+      data: {
+        ...defaultStampingReadiness,
+        stamps: null,
+        canStamp: false,
+        blockReasons,
+      },
+      isLoading: false,
+      isError: false,
+    } as never);
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({ status: "draft", stampedAt: null, cfdiUuid: null }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+    renderPage();
+    expect(screen.getByTestId("invoice-actions")).toHaveAttribute(
+      "data-stamp-disabled",
+      invoicingCopy.detail.whatNext.stampDisabledReason,
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: invoicingCopy.detail.whatNext.stampBlockedCtaAdmin,
+      }),
+    );
+    expect(screen.getByText(destination)).toBeInTheDocument();
   });
 
   it("«Qué sigue» se apaga mientras se timbra y vuelve al terminar", async () => {

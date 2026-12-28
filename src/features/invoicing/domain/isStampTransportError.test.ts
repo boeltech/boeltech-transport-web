@@ -55,6 +55,7 @@ const CODES_BY_ORIGIN: Record<StampErrorOrigin, (string | null)[]> = {
     "SPLIT_MULTIPLE_CARTA_PORTE_BEARERS",
     "SUBSTITUTION_ORIGINAL_UUID_MISSING",
   ],
+  plan: ["STAMP_QUOTA_EXCEEDED", "TRIAL_ENDED", "SUBSCRIPTION_INACTIVE"],
   unknown: ["PAC_UNEXPECTED_ERROR", "CODIGO_NUEVO", "CP31_CODIGO_NUEVO", "", null],
 };
 
@@ -87,6 +88,7 @@ describe("resolveStampErrorOrigin (HS-45)", () => {
     expect(isTripDataStampError({ code: "CP31_VEHICLE_INCOMPLETE" })).toBe(true);
     expect(isTripDataStampError({ code: "CSD_PASSWORD_NOT_CONFIGURED" })).toBe(false);
     expect(isTripDataStampError({ code: "CP140" })).toBe(false);
+    expect(isTripDataStampError({ code: "TRIAL_ENDED" })).toBe(false);
   });
 
   it("un error de la app se muestra, pero no como rechazo del SAT", () => {

@@ -75,7 +75,12 @@ export type {
   StampingPreparationFinkokEmitterStatus,
   StampingPreparationPacPingStatus,
 } from "./stampingReadiness";
-export { stampsRemainingInBag, isStampsBagLow } from "./stampingReadiness";
+export {
+  isStampsBagLow,
+  resolveStampPlanBlock,
+  stampsRemainingInBag,
+} from "./stampingReadiness";
+export type { StampPlanDenyCode } from "./stampingReadiness";
 
 export type {
   CartaPorteReadiness,

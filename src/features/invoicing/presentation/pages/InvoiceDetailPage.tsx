@@ -35,6 +35,7 @@ import {
   parseInvoiceBillingScope,
   resolveConsultPacFeedback,
   resolveStampErrorOrigin,
+  resolveStampPlanBlock,
   type Invoice,
 } from "@features/invoicing/domain";
 import { useTrip } from "@features/trips/application";
@@ -587,7 +588,12 @@ export function InvoiceDetailPage() {
         navigate(`/invoices/${invoice.id}/edit`);
         break;
       case "resolve_stamping":
-        navigate("/settings/billing");
+        navigate(
+          stampingReadiness &&
+            resolveStampPlanBlock(stampingReadiness)?.isOnlyReason
+            ? "/settings/subscription"
+            : "/settings/billing",
+        );
         break;
       case "consult_pac":
         consultPac(invoice.id);
@@ -839,6 +845,11 @@ export function InvoiceDetailPage() {
             fullInvoice={invoice}
             onBusyChange={setInteractionBusy}
             onStampingChange={setIsStamping}
+            stampDisabledReason={
+              stampingReadiness?.canStamp === false
+                ? copy.whatNext.stampDisabledReason
+                : null
+            }
             openSubstituteRequestKey={openSubstituteRequestKey}
             openSubstitutePueToPpdRequestKey={openSubstitutePueToPpdRequestKey}
             openCancelRequestKey={openCancelRequestKey}

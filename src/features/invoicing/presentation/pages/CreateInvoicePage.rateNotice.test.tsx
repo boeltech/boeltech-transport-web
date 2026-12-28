@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   prefill: undefined as unknown,
   trip: undefined as unknown,
   resolvingReceiver: false,
+  readiness: undefined as unknown,
 }));
 
 vi.mock("@shared/permissions", async () =>
@@ -46,7 +47,7 @@ vi.mock("@features/invoicing/application", () => {
     useInvoiceReceiverClientType: () => ({ clientType: undefined, isResolving: state.resolvingReceiver }),
     useRefreshCartaPorteReadinessOnReturn: vi.fn(),
     useStampInvoice: mutation,
-    useStampingReadiness: idle,
+    useStampingReadiness: () => ({ ...idle(), data: state.readiness }),
     useUpdateInvoice: mutation,
   };
 });
@@ -169,6 +170,31 @@ describe("CreateInvoicePage · aviso de tarifa del viaje", () => {
     state.prefill = undefined;
     state.trip = undefined;
     state.resolvingReceiver = false;
+    state.readiness = undefined;
+  });
+
+  it("HS-47: bloqueado por el plan dice la causa y no manda a Datos para facturar", async () => {
+    state.invoice = draft("primary_transport", 18_000);
+    state.readiness = {
+      preparation: {
+        identity: "ready",
+        certificate: "ready",
+        certificateDaysRemaining: 200,
+        numbering: "ready",
+        finkokEmitter: "ready",
+        pacPing: "ok",
+      },
+      stamps: null,
+      canStamp: false,
+      blockReasons: ["STAMP_QUOTA_BLOCKED", "TRIAL_ENDED"],
+    };
+    renderAt(EDIT);
+    expect(
+      await screen.findByText("Tu prueba llegó a su fecha de fin"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: invoicingCopy.createReadiness.goBilling }),
+    ).not.toBeInTheDocument();
   });
 
   it("al editar un borrador, con la tarifa actual y la nueva", async () => {

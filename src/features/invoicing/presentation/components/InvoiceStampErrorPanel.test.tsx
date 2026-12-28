@@ -244,6 +244,34 @@ describe("InvoiceStampErrorPanel (HS-45 origen del error)", () => {
     ).toHaveAttribute("href", "/trips/trip-1");
   });
 
+  it("plan (HS-47): no se envió y no ofrece corregir la factura", () => {
+    const message = "No se envió a timbrar: tu empresa no tiene un plan activo.";
+    const { container } = render(
+      <InvoiceStampErrorPanel
+        error={stampError({
+          code: "SUBSCRIPTION_INACTIVE",
+          message,
+          pacCode: null,
+          hint: null,
+          fieldRef: null,
+        })}
+        invoice={
+          { trips: [], stampAttempts: [attempt("SUBSCRIPTION_INACTIVE")] } as unknown as Invoice
+        }
+        onCorrectDraft={vi.fn()}
+        onCorrectReceptor={vi.fn()}
+      />,
+    );
+    expect(container).toHaveTextContent("La factura no se timbró");
+    expect(container).toHaveTextContent(
+      "La factura no se envió al SAT. Para timbrarla se necesita un plan activo.",
+    );
+    expect(container).toHaveTextContent(message);
+    expect(container).toHaveTextContent("No se gastó ningún timbre.");
+    expect(screen.getByText("No se envió")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("servicio: dice que no fue un rechazo y no habla del timbre", () => {
     const container = renderPanel({ code: "PAC_CONFIG_ERROR" });
     expect(container).toHaveTextContent("No fue un rechazo del SAT.");

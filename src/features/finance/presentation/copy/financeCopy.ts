@@ -995,6 +995,21 @@ export const financeCopy = {
       stampsBlockedTitle: "No puedes timbrar: tu periodo de prueba terminó",
       stampsBlockedBody:
         "Usaste los timbres de la prueba o venció su fecha. Activa tu plan para seguir facturando.",
+      /** HS-47: la causa exacta, con el código del API. */
+      planBlocked: {
+        STAMP_QUOTA_EXCEEDED: {
+          title: "Se acabaron los timbres de tu prueba",
+          body: "Activa tu plan para seguir facturando. Tus borradores se conservan.",
+        },
+        TRIAL_ENDED: {
+          title: "Tu prueba llegó a su fecha de fin",
+          body: "Activa tu plan para seguir facturando. Tus borradores se conservan.",
+        },
+        SUBSCRIPTION_INACTIVE: {
+          title: "No puedes timbrar: tu empresa no tiene un plan activo",
+          body: "Para volver a timbrar hay que activar el plan. Tus borradores se conservan.",
+        },
+      },
     },
     fromTripCta: {
       label: "Facturar desde viaje",

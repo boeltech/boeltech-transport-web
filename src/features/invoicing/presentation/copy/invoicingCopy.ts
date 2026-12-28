@@ -929,6 +929,7 @@ export const invoicingCopy = {
         panelTitle: "Por qué no se timbró",
         bannerTitle: "La factura no se timbró",
         subtitle: {
+          plan: "La factura no se envió al SAT. Para timbrarla se necesita un plan activo.",
           app: "tlamx encontró un dato por corregir y no envió la factura al SAT.",
           service:
             "No fue un rechazo del SAT. Vuelve a intentar; si se repite, contacta a soporte.",

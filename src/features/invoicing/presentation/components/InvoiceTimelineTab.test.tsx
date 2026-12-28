@@ -5,6 +5,7 @@ import { InvoiceTimelineTab } from "./InvoiceTimelineTab";
 describe("InvoiceTimelineTab · intento sin timbrar (HS-45)", () => {
   it.each([
     ["CP_ROUTE_VALIDATION_FAILED", null, "Timbrado detenido antes de enviarse"],
+    ["SUBSCRIPTION_INACTIVE", null, "Timbrado detenido antes de enviarse"],
     ["PAC_VALIDATION_ERROR", "CFDI40143", "Intento de timbrado rechazado"],
     ["PAC_CONFIG_ERROR", null, "Intento de timbrado sin completar"],
     [null, null, "Intento de timbrado sin completar"],

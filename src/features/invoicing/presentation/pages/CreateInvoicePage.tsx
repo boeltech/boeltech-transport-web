@@ -119,6 +119,7 @@ import {
   resolveCartaPorteFixCorrectionKind,
   resolveCartaPorteIssueAction,
   resolveGenericReceiverAdjustment,
+  resolveStampPlanBlock,
 } from "@features/invoicing/domain";
 import {
   invoiceCreateHydrationKey,
@@ -244,6 +245,9 @@ export function CreateInvoicePage() {
   });
   const stampingBlocked =
     stampingReadiness != null && stampingReadiness.canStamp === false;
+  /** El aviso genérico manda a Datos para facturar; el plan se resuelve en «Tu plan». */
+  const planBlocksStamping =
+    stampingReadiness != null && resolveStampPlanBlock(stampingReadiness) !== null;
   useRefreshCartaPorteReadinessOnReturn();
   const { data: revenueSplit, isLoading: isRevenueSplitLoading } =
     useTripRevenueSplit(tripId, {
@@ -1569,7 +1573,7 @@ export function CreateInvoicePage() {
         }}
         className="space-y-6"
       >
-        {stampingBlocked ? (
+        {stampingBlocked && !planBlocksStamping ? (
           <AlertWithIcon variant="destructive">
             <div className="space-y-2">
               <p className="font-medium">{copy.createReadiness.blockedTitle}</p>

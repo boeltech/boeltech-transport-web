@@ -11,6 +11,7 @@ export type StampErrorOrigin =
   | "connection"
   | "service"
   | "app"
+  | "plan"
   | "unknown";
 
 type StampErrorCodes = {
@@ -78,6 +79,11 @@ const ORIGIN_CODES: ReadonlyArray<
       "SPLIT_MULTIPLE_CARTA_PORTE_BEARERS",
       "SUBSTITUTION_ORIGINAL_UUID_MISSING",
     ]),
+  ],
+  // HS-47: el plan no deja timbrar; tampoco se envió, y no hay dato que corregir.
+  [
+    "plan",
+    new Set(["STAMP_QUOTA_EXCEEDED", "TRIAL_ENDED", "SUBSCRIPTION_INACTIVE"]),
   ],
 ];
 

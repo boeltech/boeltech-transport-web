@@ -457,6 +457,26 @@ export function useStampInvoice(
       await invalidateInvoiceLinkedTripCaches(queryClient, data);
       options?.onSuccess?.(data, variables, context, mutation);
     },
+    // Un timbrado que no salió la regresa a borrador con su error; sin respuesta, quizá avanzó.
+    onError: async (error, variables, context, mutation) => {
+      options?.onError?.(error, variables, context, mutation);
+      const cached = queryClient.getQueryData<Invoice>(
+        invoiceQueryKeys.detail(variables),
+      );
+      for (const queryKey of [
+        invoiceQueryKeys.detail(variables),
+        invoiceQueryKeys.lists(),
+        invoiceQueryKeys.stampingReadiness(),
+        financeQueryKeys.all,
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+      if (cached?.trips?.length) {
+        await invalidateInvoiceLinkedTripCaches(queryClient, cached);
+      } else {
+        void queryClient.invalidateQueries({ queryKey: tripQueryKeys.all });
+      }
+    },
   });
 }
 
