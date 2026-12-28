@@ -35,9 +35,14 @@ import {
   type ExpenseStatusType,
   type PaymentSource,
 } from "@features/trips/domain";
+import { useMediaQuery } from "@shared/hooks";
 import { formatDate, formatTime24h } from "@shared/utils/dateUtils";
 
-import { EXPENSE_CATEGORY_MAP, formatMxCurrency } from "../trip-financial";
+import {
+  EXPENSE_CATEGORY_MAP,
+  countsInTripTotals,
+  formatMxCurrency,
+} from "../trip-financial";
 import type { TripExpenseFormValues } from "../../pages/create/components/validation";
 import { tripDetailCopy } from "../../copy";
 import { isReturnedExpense } from "./tripExpenseMutability";
@@ -90,6 +95,11 @@ export interface TripExpenseEditableListProps {
   /** ADR-0098: resultado de `resolveSelfActionUi` por gasto (default `normal`). */
   getSelfActionUi?: (item: TripExpenseListItem) => SelfActionUi;
   readOnly?: boolean;
+  /**
+   * Tabla del detalle del viaje: estado, Editar y Eliminar dentro de «⋯», y
+   * fecha y quién fondeó dentro del concepto en ventanas de menos de 1440 px.
+   * El alta la omite y conserva sus iconos a la vista.
+   */
   showDetailMeta?: boolean;
   /** Deshabilita acciones mientras hay una mutación en curso. */
   actionsDisabled?: boolean;
@@ -179,6 +189,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
   ctx: RowActionCtx;
 }) {
   const {
+    showDetailMeta,
     canEdit,
     canRemove,
     canCorrect,
@@ -206,10 +217,15 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
   const openReject = canAct && onReject ? deferOpen(() => onReject(expense.id)) : undefined;
   const openHistory =
     onHistory && expense.approval ? deferOpen(() => onHistory(expense.id)) : undefined;
-  const hasMenu = Boolean(openReturn || openReject || openHistory);
   const showCorrect = returned && canCorrect && onCorrectReturned != null;
   const showEdit = canEdit && onEdit != null && !showCorrect;
   const showRemove = canRemove && onRemove != null;
+  const openEdit =
+    showDetailMeta && showEdit ? deferOpen(() => onEdit?.(expense.id)) : undefined;
+  const openRemove =
+    showDetailMeta && showRemove ? deferOpen(() => onRemove?.(expense.id)) : undefined;
+  const hasNeutralItems = Boolean(openEdit || openReturn || openHistory);
+  const hasDestructiveItems = Boolean(openReject || openRemove);
 
   return (
     <div className="flex flex-col items-end gap-1">
@@ -226,7 +242,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
             {copy.action.approve}
           </Button>
         ) : null}
-        {showEdit ? (
+        {showEdit && !showDetailMeta ? (
           <Button
             type="button"
             variant="ghost"
@@ -238,7 +254,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
             <Edit2 className="h-3.5 w-3.5" />
           </Button>
         ) : null}
-        {showRemove ? (
+        {showRemove && !showDetailMeta ? (
           <Button
             type="button"
             variant="ghost"
@@ -251,22 +267,25 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
         ) : null}
-        {hasMenu ? (
+        {hasNeutralItems || hasDestructiveItems ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
                 disabled={actionsDisabled}
-                aria-label={copy.action.more}
-                title={copy.action.more}
+                aria-label={copy.action.moreFor(expense.description)}
               >
-                {copy.action.more}
-                <MoreHorizontal className="ml-1 h-3.5 w-3.5" aria-hidden />
+                <MoreHorizontal className="h-4 w-4" aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {openEdit ? (
+                <DropdownMenuItem onSelect={openEdit}>
+                  {copy.action.edit}
+                </DropdownMenuItem>
+              ) : null}
               {openReturn ? (
                 <DropdownMenuItem onSelect={openReturn}>
                   {approvalsCopy.flow.menu.return}
@@ -277,7 +296,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
                   {approvalsCopy.flow.menu.history}
                 </DropdownMenuItem>
               ) : null}
-              {(openReturn || openHistory) && openReject ? (
+              {hasNeutralItems && hasDestructiveItems ? (
                 <DropdownMenuSeparator />
               ) : null}
               {openReject ? (
@@ -286,6 +305,14 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
                   className="text-destructive focus:text-destructive"
                 >
                   {copy.action.reject}
+                </DropdownMenuItem>
+              ) : null}
+              {openRemove ? (
+                <DropdownMenuItem
+                  onSelect={openRemove}
+                  className="text-destructive focus:text-destructive"
+                >
+                  {copy.action.remove}
                 </DropdownMenuItem>
               ) : null}
             </DropdownMenuContent>
@@ -316,12 +343,30 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
 });
 
 /** Dos renglones: día y hora 24 h (sin segundos), ninguno partido. */
-function expenseDateValue(date: Date): EntityListStackedValue {
+function expenseDateValue(date: Date): { primary: string; secondary: string } {
   const iso = date.toISOString();
   return {
     primary: formatDate(iso),
     secondary: formatTime24h(iso).slice(0, 5),
   };
+}
+
+/** Fecha y quién fondeó como renglones del concepto (menos de 1440 px). */
+function foldedMetaLines(expense: TripExpenseListItem): string[] {
+  const lines: string[] = [];
+  if (expense.expenseDate) {
+    const { primary, secondary } = expenseDateValue(expense.expenseDate);
+    lines.push(`${primary}, ${secondary}`);
+  }
+  if (expense.paymentSource) {
+    const fundedBy = paymentSourceLabel(expense.paymentSource);
+    lines.push(
+      expense.paymentSource === "driver"
+        ? `${fundedBy} · ${copy.paymentSource.hintDriverShort}`
+        : fundedBy,
+    );
+  }
+  return lines;
 }
 
 /**
@@ -331,44 +376,9 @@ function expenseDateValue(date: Date): EntityListStackedValue {
 function buildExpenseColumns(
   ctxForRow: (item: TripExpenseListItem) => RowActionCtx,
   showDetailMeta: boolean,
+  folded: boolean,
 ): EntityListColumnDef<TripExpenseListItem>[] {
-  return [
-    {
-      id: "concept",
-      header: copy.table.concept,
-      kind: "stacked",
-      className: "min-w-[9rem]",
-      accessor: (expense): EntityListStackedValue => {
-        const category = EXPENSE_CATEGORY_MAP.get(
-          expense.category as TripExpenseFormValues["category"],
-        );
-        const categoryLabel =
-          category?.label ||
-          EXPENSE_CATEGORY_LABELS[expense.category as ExpenseCategoryType] ||
-          copy.state.noCategory;
-        const secondaryBits = [
-          categoryLabel,
-          expense.vendorName?.trim() || null,
-        ].filter(Boolean);
-        return {
-          primary: (
-            <span className="inline-flex flex-wrap items-center gap-1.5 whitespace-normal">
-              <span>{expense.description}</span>
-              {expense.isEmptyReturn ? (
-                <Badge variant="neutral" tone="soft">
-                  {copy.emptyReturn.badge}
-                </Badge>
-              ) : null}
-            </span>
-          ),
-          secondary: (
-            <span className="whitespace-normal">
-              {secondaryBits.join(" · ")}
-            </span>
-          ),
-        };
-      },
-    },
+  const dateAndFundedBy: EntityListColumnDef<TripExpenseListItem>[] = [
     {
       id: "date",
       header: copy.table.date,
@@ -397,6 +407,52 @@ function buildExpenseColumns(
           ) : undefined,
       }),
     },
+  ];
+  return [
+    {
+      id: "concept",
+      header: folded ? copy.table.conceptFolded : copy.table.concept,
+      kind: "stacked",
+      className: "min-w-[9rem]",
+      accessor: (expense): EntityListStackedValue => {
+        const category = EXPENSE_CATEGORY_MAP.get(
+          expense.category as TripExpenseFormValues["category"],
+        );
+        const categoryLabel =
+          category?.label ||
+          EXPENSE_CATEGORY_LABELS[expense.category as ExpenseCategoryType] ||
+          copy.state.noCategory;
+        const secondaryBits = [
+          categoryLabel,
+          expense.vendorName?.trim() || null,
+        ].filter(Boolean);
+        return {
+          primary: (
+            <span className="inline-flex flex-wrap items-center gap-1.5 whitespace-normal">
+              <span>{expense.description}</span>
+              {expense.isEmptyReturn ? (
+                <Badge variant="neutral" tone="soft">
+                  {copy.emptyReturn.badge}
+                </Badge>
+              ) : null}
+            </span>
+          ),
+          secondary: (
+            <span className="whitespace-normal">
+              {secondaryBits.join(" · ")}
+              {folded
+                ? foldedMetaLines(expense).map((line) => (
+                    <span key={line} className="block">
+                      {line}
+                    </span>
+                  ))
+                : null}
+            </span>
+          ),
+        };
+      },
+    },
+    ...(folded ? [] : dateAndFundedBy),
     {
       id: "status",
       header: copy.table.status,
@@ -410,6 +466,7 @@ function buildExpenseColumns(
             <Badge
               variant={getExpenseStatusVariant(expense.status)}
               tone="soft"
+              className="whitespace-nowrap"
               title={financeHint ?? undefined}
             >
               {statusBadgeLabel(expense.status)}
@@ -431,16 +488,21 @@ function buildExpenseColumns(
     {
       id: "amount",
       header: copy.table.amount,
-      kind: "text",
-      className: "w-[7.5rem] text-right font-semibold tabular-nums",
-      accessor: (expense) => formatMxCurrency(expense.amount),
+      kind: "stacked",
+      className: "w-[7.5rem] text-right tabular-nums",
+      headerClassName: "text-right",
+      accessor: (expense): EntityListStackedValue => ({
+        primary: (
+          <span className="font-semibold">{formatMxCurrency(expense.amount)}</span>
+        ),
+        secondary: countsInTripTotals(expense) ? undefined : copy.state.notCounted,
+      }),
     },
     {
       id: "actions",
       header: "",
       kind: "actions",
-      className: "w-[12rem]",
-      headerClassName: "w-[12rem] text-right",
+      className: showDetailMeta ? "w-[8rem]" : "w-[12rem]",
       accessor: (expense) => (
         <TripExpenseRowActions expense={expense} ctx={ctxForRow(expense)} />
       ),
@@ -519,9 +581,11 @@ export function TripExpenseEditableList({
     showDetailMeta,
   ]);
 
+  const isWide = useMediaQuery("(min-width: 1440px)");
+  const folded = showDetailMeta && !isWide;
   const columns = useMemo(
-    () => buildExpenseColumns(ctxForRow, showDetailMeta),
-    [ctxForRow, showDetailMeta],
+    () => buildExpenseColumns(ctxForRow, showDetailMeta, folded),
+    [ctxForRow, showDetailMeta, folded],
   );
 
   if (items.length === 0) {

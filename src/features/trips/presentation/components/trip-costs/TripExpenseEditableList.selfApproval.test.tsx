@@ -40,7 +40,7 @@ describe("TripExpenseEditableList autoaprobación (ADR-0098)", () => {
     renderList([pendingExpense], () => "normal");
 
     expect(screen.getByRole("button", { name: "Aprobar" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Más" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Más acciones de Diesel Querétaro" })).toBeInTheDocument();
     expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
   });
 
@@ -49,7 +49,7 @@ describe("TripExpenseEditableList autoaprobación (ADR-0098)", () => {
 
     expect(screen.getByText("Participaste")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aprobar" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Más" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Más acciones de Diesel Querétaro" })).not.toBeInTheDocument();
   });
 
   it("self_confirm: conserva las acciones (la confirmación vive en el tab)", () => {
