@@ -1,35 +1,54 @@
 type Offset = readonly [number, number];
 
-/** Punto en el lugar real y línea hasta cada marcador que se dibuja recorrido. */
-function leaderSvg(offsets: readonly Offset[]): string {
+function svg(content: string): string {
+  return `<svg width="1" height="1" class="absolute left-0 top-0 overflow-visible">${content}</svg>`;
+}
+
+function linesSvg(offsets: readonly Offset[]): string {
   const lines = (stroke: string) =>
     offsets
-      .map(
-        ([x, y]) => `<line x1="0" y1="0" x2="${x}" y2="${y}" ${stroke}/>`,
-      )
+      .map(([x, y]) => `<line x1="0" y1="0" x2="${x}" y2="${y}" ${stroke}/>`)
       .join("");
-  return `<svg width="1" height="1" class="absolute left-0 top-0 overflow-visible">${lines('stroke="var(--card)" stroke-width="5"')}<circle r="5" fill="var(--card)"/>${lines('stroke="var(--foreground)" stroke-width="1"')}<circle r="3" fill="var(--foreground)"/></svg>`;
+  return svg(
+    lines('stroke="var(--card)" stroke-width="5"') +
+      lines('stroke="var(--foreground)" stroke-width="1"'),
+  );
+}
+
+/** Decorativo: no recibe foco ni clics. */
+function createDecoration(className: string, zIndex: string): HTMLDivElement {
+  const el = document.createElement("div");
+  // `!`: Mapbox escribe pointer-events: auto en línea sobre cada marcador.
+  el.className = `${className} pointer-events-none! size-0`;
+  el.style.zIndex = zIndex;
+  el.setAttribute("aria-hidden", "true");
+  // Sin estos dos, Mapbox agrega role="img" y «Map marker».
+  el.setAttribute("role", "presentation");
+  el.setAttribute("aria-label", "");
+  return el;
 }
 
 export function paintFleetLeader(
   el: HTMLElement,
   offsets: readonly Offset[],
 ): void {
-  el.innerHTML = leaderSvg(offsets);
+  el.innerHTML = linesSvg(offsets);
 }
 
-/** Decorativo: no recibe foco ni clics, y va debajo de los marcadores. */
+/** Líneas desde el lugar real hasta cada marcador recorrido; debajo de los marcadores. */
 export function createFleetLeaderElement(
   offsets: readonly Offset[],
 ): HTMLDivElement {
-  const el = document.createElement("div");
-  // `!`: Mapbox escribe pointer-events: auto en línea sobre cada marcador.
-  el.className = "fleet-map-leader pointer-events-none! size-0";
-  el.style.zIndex = "0";
-  el.setAttribute("aria-hidden", "true");
-  // Sin estos dos, Mapbox agrega role="img" y «Map marker».
-  el.setAttribute("role", "presentation");
-  el.setAttribute("aria-label", "");
+  const el = createDecoration("fleet-map-leader", "0");
   paintFleetLeader(el, offsets);
+  return el;
+}
+
+/** Punto del lugar real; encima de todo, para que la unidad elegida no lo tape. */
+export function createFleetPlaceElement(): HTMLDivElement {
+  const el = createDecoration("fleet-map-place", "4");
+  el.innerHTML = svg(
+    '<circle r="5" fill="var(--card)"/><circle r="3" fill="var(--foreground)"/>',
+  );
   return el;
 }

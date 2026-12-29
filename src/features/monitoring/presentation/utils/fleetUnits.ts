@@ -70,13 +70,14 @@ export function latestAlertByVehicle(
 
 /**
  * Motivo de la alerta. La cifra solo acompaña a un episodio abierto con la unidad en
- * línea: si ya cerró o no hay señal, no describe lo que pasa ahora.
+ * línea: si ya cerró o no hay señal, no describe lo que pasa ahora. La duración llega al
+ * último reporte: una detenida en línea puede llevar hasta 150 min sin reportar.
  */
 function alertReason(
   alert: GpsAlert | undefined,
   count: number,
   isOnline: boolean,
-  nowMs: number,
+  recordedAt: string | null,
 ): string {
   const copy = monitoringCopy.fleet;
   if (!alert) return copy.unreadAlerts(count);
@@ -85,7 +86,7 @@ function alertReason(
 
   if (alert.alertType === "long_stop") {
     const minutes = Math.floor(
-      (nowMs - Date.parse(alert.occurredAt)) / MINUTE_MS,
+      (Date.parse(recordedAt ?? "") - Date.parse(alert.occurredAt)) / MINUTE_MS,
     );
     return minutes > 0 ? `${type} · ${copy.duration(minutes)}` : type;
   }
@@ -115,13 +116,16 @@ function resolveDetail(params: {
   }
   if (alertCount > 0) {
     const isOnline = signal !== "offline" && signal !== "waiting";
-    return alertReason(alert, alertCount, isOnline, nowMs);
+    return alertReason(alert, alertCount, isOnline, position.recordedAt);
   }
   if (signal === "offline") {
     return copy.lastReport(formatShortDateTime(position.recordedAt));
   }
   if (signal === "moving" && position.speedKmh != null) {
     return `${fleetSignalLabel(signal)} · ${copy.speed(position.speedKmh)}`;
+  }
+  if (signal === "stopped") {
+    return copy.stoppedDetail(formatClockTime(position.recordedAt, nowMs));
   }
   return fleetSignalLabel(signal);
 }

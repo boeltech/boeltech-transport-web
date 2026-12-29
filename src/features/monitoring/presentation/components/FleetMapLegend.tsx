@@ -15,9 +15,18 @@ const ITEMS: ReadonlyArray<{ kind: FleetGlyphProps["kind"]; label: string }> = [
   { kind: "group", label: copy.legend.group },
 ];
 
+const PLACE_ITEM = { kind: "place", label: copy.legend.place } as const;
+
 const LEGEND_COURSE_DEG = 45;
 
-function LegendCard({ className }: { readonly className?: string }) {
+function LegendCard({
+  showPlace,
+  className,
+}: {
+  readonly showPlace: boolean;
+  readonly className?: string;
+}) {
+  const items = showPlace ? [...ITEMS, PLACE_ITEM] : ITEMS;
   return (
     <section
       id="fleet-map-legend"
@@ -30,7 +39,7 @@ function LegendCard({ className }: { readonly className?: string }) {
     >
       <h2 className="mb-2 text-xs font-semibold">{copy.legendTitle}</h2>
       <ul className="grid grid-cols-[max-content_max-content] gap-x-4 gap-y-1.5">
-        {ITEMS.map(({ kind, label }) => (
+        {items.map(({ kind, label }) => (
           <li key={kind} className="flex items-center gap-2 text-xs leading-5">
             <FleetGlyph kind={kind} courseDeg={LEGEND_COURSE_DEG} />
             {label}
@@ -42,11 +51,18 @@ function LegendCard({ className }: { readonly className?: string }) {
 }
 
 /** Fija en escritorio y tableta; en celular se abre con un botón. */
-export function FleetMapLegend({ compact }: { readonly compact: boolean }) {
+export function FleetMapLegend({
+  compact,
+  showPlace,
+}: {
+  readonly compact: boolean;
+  /** Hay al menos un marcador recorrido con su trazo al lugar real. */
+  readonly showPlace: boolean;
+}) {
   const [open, setOpen] = useState(false);
 
   // Por encima del logotipo de Mapbox.
-  if (!compact) return <LegendCard className="bottom-11" />;
+  if (!compact) return <LegendCard showPlace={showPlace} className="bottom-11" />;
 
   return (
     <>
@@ -60,7 +76,12 @@ export function FleetMapLegend({ compact }: { readonly compact: boolean }) {
         <Layers className="h-4 w-4" aria-hidden />
         {copy.legendTitle}
       </button>
-      {open ? <LegendCard className="left-3 top-[3.75rem] z-30" /> : null}
+      {open ? (
+        <LegendCard
+          showPlace={showPlace}
+          className="left-3 top-[3.75rem] z-30"
+        />
+      ) : null}
     </>
   );
 }

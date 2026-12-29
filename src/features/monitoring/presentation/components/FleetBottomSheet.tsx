@@ -88,13 +88,16 @@ export function FleetBottomSheet({
           dragStartRef.current = null;
         }}
         className={cn(
-          "relative flex h-5 w-full shrink-0 cursor-grab touch-none items-center justify-center",
+          "group/handle relative flex h-5 w-full shrink-0 cursor-grab touch-none items-center justify-center outline-none",
           // Área táctil de 44 px sin ocupar más alto.
           "after:absolute after:inset-x-0 after:top-0 after:z-10 after:h-11 after:content-['']",
-          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         )}
       >
-        <span className="h-1 w-9 rounded-full bg-muted-foreground" aria-hidden />
+        {/* El foco va en la barra: en el botón lo cortan las esquinas redondas. */}
+        <span
+          className="h-1 w-9 rounded-full bg-muted-foreground group-focus-visible/handle:outline-2 group-focus-visible/handle:outline-offset-4 group-focus-visible/handle:outline-ring"
+          aria-hidden
+        />
       </button>
       {children}
     </aside>

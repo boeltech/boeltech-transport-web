@@ -16,6 +16,15 @@ describe("formatRelativeTime", () => {
     );
   });
 
+  it("por debajo de 3 h dice horas y minutos", () => {
+    const ago = (minutes: number) =>
+      formatRelativeTime(new Date(now - minutes * 60_000).toISOString(), now);
+    expect(ago(60)).toBe("Hace 1 h");
+    expect(ago(119)).toBe("Hace 1 h 59 min");
+    expect(ago(179)).toBe("Hace 2 h 59 min");
+    expect(ago(200)).toBe("Hace 3 h");
+  });
+
   it("handles null", () => {
     expect(formatRelativeTime(null, now)).toBe("—");
   });

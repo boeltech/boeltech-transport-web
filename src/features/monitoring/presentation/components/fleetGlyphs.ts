@@ -84,6 +84,15 @@ export const FLEET_ALERT_BADGE_SVG =
   triangle("warning", 1.6) +
   '<path d="M0 -3v4" stroke="var(--warning-foreground)" stroke-width="2" stroke-linecap="round"/><circle cx="0" cy="3.7" r="1.15" fill="var(--warning-foreground)"/>';
 
+/** Grupo para la leyenda, en caja 0 0 18 18: sin contorno exterior y con número de 12 px. */
+export function fleetLegendGroupSvg(count: number): string {
+  return `<circle cx="9" cy="9" r="8" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/><text x="9" y="13.2" text-anchor="middle" class="font-mono" font-size="12" font-weight="600" fill="var(--foreground)">${count}</text>`;
+}
+
+/** Punto y línea del lugar real, en caja 0 0 18 18. */
+export const FLEET_LEGEND_PLACE_SVG =
+  '<path d="M5 13 16 2" stroke="var(--foreground)" stroke-width="1"/><circle cx="5" cy="13" r="3" fill="var(--foreground)"/>';
+
 /** Grupo con número, en caja 0 0 36 36. */
 export function fleetGroupSvg(count: number, hasAlert: boolean): string {
   const alertDot = hasAlert

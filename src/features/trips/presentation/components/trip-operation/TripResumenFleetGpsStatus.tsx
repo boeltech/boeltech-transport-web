@@ -47,7 +47,12 @@ export function TripResumenFleetGpsStatus({
     );
   }
 
-  const statusLabel = monitoringCopy.fleet.status[pos.status];
+  // Detenida puede seguir en línea hasta 150 min: se dice de cuándo es el reporte.
+  const isStoppedOnline =
+    pos.status === "online" && pos.movementStatus === "stopped";
+  const statusLabel = isStoppedOnline
+    ? monitoringCopy.fleet.signal.stopped
+    : monitoringCopy.fleet.status[pos.status];
   const statusClass = GPS_STATUS_COLOR[pos.status].labelClass;
 
   return (
@@ -58,7 +63,8 @@ export function TripResumenFleetGpsStatus({
       <span className={statusClass}>GPS {statusLabel}</span>
       <span className="text-muted-foreground">·</span>
       <span className="text-muted-foreground">
-        <RelativeTime iso={pos.recordedAt} />
+        {isStoppedOnline ? `${monitoringCopy.relativeTime.lastReport} ` : null}
+        <RelativeTime iso={pos.recordedAt} inline={isStoppedOnline} />
       </span>
       <Link
         to={fleetMapFocusPath(vehicleId)}

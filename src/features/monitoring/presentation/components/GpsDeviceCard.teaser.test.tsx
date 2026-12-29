@@ -120,6 +120,33 @@ describe("GpsDeviceCard — teaser F3 (X11)", () => {
     expect(mockGetDevice).toHaveBeenCalledWith("v-1");
   });
 
+  it.each([
+    ["stopped", true],
+    ["moving", false],
+  ])("en línea y %s: hora del reporte junto al estado: %s", async (movementStatus, shown) => {
+    mockUseEntitlement.mockReturnValue(entitlement("active"));
+    grantPermissions(["gps_tracking.read"]);
+    mockGetDevice.mockResolvedValue({
+      linked: true,
+      imei: "000000000000000",
+      linkedAt: new Date().toISOString(),
+      linkedByName: null,
+      lastPosition: {
+        latitude: 19.5,
+        longitude: -99.1,
+        status: "online",
+        movementStatus,
+        recordedAt: new Date().toISOString(),
+      },
+    });
+
+    renderCard();
+    await screen.findByText("En línea");
+    const report = screen.queryByTestId("gps-device-status-report");
+    if (shown) expect(report).toHaveTextContent(/^último reporte \d{2}:\d{2}$/);
+    else expect(report).toBeNull();
+  });
+
   it("unavailable → section hidden", () => {
     mockUseEntitlement.mockReturnValue(entitlement("unavailable"));
     grantPermissions(

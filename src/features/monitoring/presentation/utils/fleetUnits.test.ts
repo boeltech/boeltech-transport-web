@@ -136,7 +136,7 @@ describe("motivo de atención", () => {
       .detail;
 
   it("episodio abierto: tipo y cifra", () => {
-    expect(detail({}, [alert("A")])).toBe("Parada prolongada · 52 min");
+    expect(detail({}, [alert("A")])).toBe("Parada prolongada · 50 min");
     expect(
       detail({}, [
         alert("A", { alertType: "overspeed", payload: { speed_kmh: 96.4 } }),
@@ -152,6 +152,17 @@ describe("motivo de atención", () => {
       );
     },
   );
+
+  it("la parada se mide hasta el último reporte, no hasta ahora", () => {
+    const stopped = { movementStatus: "stopped" } as const;
+    const longStop = alert("A", { occurredAt: minutesAgo(180) });
+    expect(
+      detail({ ...stopped, recordedAt: minutesAgo(120) }, [longStop]),
+    ).toBe("Parada prolongada · 1 h");
+    expect(
+      detail({ ...stopped, recordedAt: minutesAgo(180) }, [longStop]),
+    ).toBe("Parada prolongada");
+  });
 
   it("sin señal no afirma cuánto lleva detenida", () => {
     expect(detail(offline, [alert("A")])).toBe("Parada prolongada");
@@ -190,6 +201,16 @@ describe("dato viejo", () => {
     expect(unit.detail).toBe("En movimiento · 78 km/h");
     expect(unit.courseDeg).toBe(90);
     expect(fleetMarkerLabel(unit)).toBe("A, En movimiento, 78 km/h, hace 2 min");
+  });
+
+  it("detenida en línea: dice la hora de su último reporte, con fecha si no es de hoy", () => {
+    const detailOf = (recordedAt: string) =>
+      build([position("A", { movementStatus: "stopped", recordedAt })])[0]
+        .detail;
+    expect(detailOf(minutesAgo(42))).toBe("Detenida · último reporte 13:38");
+    expect(detailOf(new Date(2027, 0, 11, 23, 50).toISOString())).toMatch(
+      /^Detenida · último reporte 11 ene.?, 23:50$/,
+    );
   });
 
   it.each([

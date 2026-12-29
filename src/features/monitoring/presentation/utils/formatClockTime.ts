@@ -20,6 +20,13 @@ export function formatShortDateTime(iso: string | null | undefined): string {
   return date ? `${SHORT_DATE.format(date)}, ${CLOCK.format(date)}` : "—";
 }
 
+export function isSameDay(
+  iso: string | null | undefined,
+  nowMs: number,
+): boolean {
+  return parse(iso)?.toDateString() === new Date(nowMs).toDateString();
+}
+
 /** «13:38»; agrega la fecha si no es del mismo día, para no leer ayer como hoy. */
 export function formatClockTime(
   iso: string | null | undefined,
@@ -27,7 +34,7 @@ export function formatClockTime(
 ): string {
   const date = parse(iso);
   if (!date) return "—";
-  return date.toDateString() === new Date(nowMs).toDateString()
+  return isSameDay(iso, nowMs)
     ? CLOCK.format(date)
     : formatShortDateTime(iso);
 }

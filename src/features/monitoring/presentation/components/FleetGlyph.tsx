@@ -1,12 +1,13 @@
 import {
   FLEET_ALERT_BADGE_SVG,
+  FLEET_LEGEND_PLACE_SVG,
   fleetGlyphSvg,
-  fleetGroupSvg,
+  fleetLegendGroupSvg,
 } from "./fleetGlyphs";
 import type { FleetUnitSignal } from "../utils/fleetUnits";
 
 export interface FleetGlyphProps {
-  readonly kind: FleetUnitSignal | "alert" | "group";
+  readonly kind: FleetUnitSignal | "alert" | "group" | "place";
   readonly courseDeg?: number | null;
   /** Con nombre es imagen; sin él, decorativa. */
   readonly label?: string;
@@ -21,9 +22,12 @@ function resolveSvg(kind: FleetGlyphProps["kind"], courseDeg: number | null) {
   }
   if (kind === "group") {
     return {
-      viewBox: "0 0 36 36",
-      html: fleetGroupSvg(LEGEND_GROUP_COUNT, false),
+      viewBox: "0 0 18 18",
+      html: fleetLegendGroupSvg(LEGEND_GROUP_COUNT),
     };
+  }
+  if (kind === "place") {
+    return { viewBox: "0 0 18 18", html: FLEET_LEGEND_PLACE_SVG };
   }
   return { viewBox: "2 2 24 24", html: fleetGlyphSvg(kind, courseDeg) };
 }

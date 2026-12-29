@@ -14,8 +14,9 @@ const GLYPH_CLASS =
 /** Foco cuadrado (la selección es circular): ring + franja card + filo foreground. */
 const FOCUS_CLASS =
   "pointer-events-none absolute hidden rounded-lg border-[2.5px] border-ring group-focus-visible/marker:block shadow-[0_0_0_2px_var(--card),0_0_0_3px_var(--foreground),inset_0_0_0_2px_var(--card),inset_0_0_0_3px_var(--foreground)]";
+/** Con foco se separa 8 px más, para no tapar el anillo. */
 const TAG_CLASS =
-  "pointer-events-none absolute left-full top-1/2 ml-1.5 -translate-y-1/2 whitespace-nowrap rounded-sm border border-foreground bg-card px-1.5 font-sans text-xs font-semibold leading-[18px] text-foreground";
+  "pointer-events-none absolute left-full top-1/2 ml-1.5 group-focus-visible/marker:ml-3.5 -translate-y-1/2 whitespace-nowrap rounded-sm border border-foreground bg-card px-1.5 font-sans text-xs font-semibold leading-[18px] text-foreground";
 const TAG_ON_DEMAND_CLASS =
   "hidden group-hover/marker:block group-focus-visible/marker:block";
 

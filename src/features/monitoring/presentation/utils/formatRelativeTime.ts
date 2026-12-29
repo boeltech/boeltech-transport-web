@@ -13,6 +13,10 @@ export function formatRelativeTime(
   const minutes = Math.floor(diffSec / 60);
   if (minutes < 60) return monitoringCopy.relativeTime.minutes(minutes);
   const hours = Math.floor(minutes / 60);
+  // Bajo 3 h los minutos importan: 119 min no es «1 h».
+  if (hours < 3 && minutes % 60 > 0) {
+    return monitoringCopy.relativeTime.hoursMinutes(hours, minutes % 60);
+  }
   if (hours < 48) return monitoringCopy.relativeTime.hours(hours);
   const days = Math.floor(hours / 24);
   return monitoringCopy.relativeTime.days(days);

@@ -60,8 +60,10 @@ export const monitoringCopy = {
       stale: (n: number) => `${n} intermitente${n === 1 ? "" : "s"}`,
       offline: (n: number) => `${n} sin señal`,
       waiting: (n: number) => `${n} sin primera señal`,
-      updated: (relative: string) => `Actualizado ${relative}`,
+      /** Hora de la consulta, no de los datos de las unidades. */
+      fetched: (relative: string) => `Consultado ${relative}`,
       loading: "Cargando…",
+      noConnection: "Sin conexión con el rastreo",
       noNewDataSince: (time: string) => `Sin datos nuevos desde las ${time}`,
     },
     searchPlaceholder: "Buscar unidad o placa…",
@@ -86,6 +88,7 @@ export const monitoringCopy = {
     unreadAlerts: (n: number) =>
       n === 1 ? "1 alerta sin leer" : `${n} alertas sin leer`,
     staleDetail: (time: string) => `Señal intermitente · última ${time}`,
+    stoppedDetail: (time: string) => `Detenida · último reporte ${time}`,
     lastPosition: (time: string) => `Última posición · ${time}`,
     lastReport: (time: string) => `Último reporte: ${time}`,
     maxSpeed: (kmh: number) => `máx. ${Math.round(kmh)} km/h`,
@@ -94,7 +97,8 @@ export const monitoringCopy = {
       const rest = minutes % 60;
       return `${Math.floor(minutes / 60)} h${rest > 0 ? ` ${rest} min` : ""}`;
     },
-    noResultsTitle: (query: string) => `Ninguna unidad coincide con «${query}»`,
+    /** Le sigue el término buscado. */
+    noResultsTitle: "Ninguna unidad coincide con",
     noResultsHint: "Revisa el número o la placa.",
     clearSearch: "Limpiar",
     noOfflineTitle: "Ninguna unidad sin señal",
@@ -104,6 +108,7 @@ export const monitoringCopy = {
       "Vincula un equipo desde la ficha de cada vehículo para verlo aquí.",
     emptyCta: "Ir a Vehículos",
     errorTitle: "No se pudo conectar al servicio de rastreo",
+    errorBody: "No hay posiciones para mostrar.",
     trackingDownTitle: "El rastreo no responde",
     trackingDownBody: (time: string, relative: string) =>
       `Ves la última posición conocida. Sin datos nuevos desde las ${time}, ${relative}.`,
@@ -116,6 +121,43 @@ export const monitoringCopy = {
     speed: (kmh: number) => `${Math.round(kmh)} km/h`,
     viewVehicle: "Ver vehículo",
     viewHistory: "Ver historial",
+    /** Ficha de la unidad elegida. */
+    detail: {
+      title: (unit: string) => `Detalle de ${unit}`,
+      close: "Cerrar detalle",
+      atTime: (time: string) => `de las ${time}`,
+      onDate: (date: string) => `del ${date}`,
+      currentData: (when: string, age: string) => `Datos ${when} · ${age}`,
+      lastReport: (time: string, age: string) =>
+        `Último reporte: ${time} · ${age}`,
+      lastSignal: (time: string, age: string) =>
+        `Última señal: ${time} · ${age}`,
+      lastData: (time: string, age: string) => `Último dato: ${time} · ${age}`,
+      notCurrent: "No son datos actuales.",
+      trackingDown: "El rastreo no responde.",
+      noLocation:
+        "Sin ubicación por ahora. Aparecerá cuando el equipo envíe su primera posición.",
+      address: "Dirección aproximada",
+      lastAddress: "Última dirección aproximada",
+      addressSearching: "Buscando dirección…",
+      addressNotFound: "No se encontró la dirección. Usa las coordenadas.",
+      coordinates: "Coordenadas",
+      lastCoordinates: "Últimas coordenadas",
+      copy: "Copiar",
+      copied: "Coordenadas copiadas",
+      copiedOld: (when: string, age: string) =>
+        `Coordenadas copiadas. Son ${when}, ${age}.`,
+      copyFailed: "No se pudieron copiar",
+      battery: "Batería del GPS",
+      odometer: "Odómetro GPS",
+      odometerNote: "No es el del tablero",
+      odometerHintLabel: "Por qué puede faltar el odómetro",
+      odometerHint:
+        "Si el equipo estuvo antes en otra unidad, sus kilómetros no se muestran.",
+      unavailable: "No disponible",
+      batteryAndOdometer: "Batería y odómetro",
+      noSignalData: "Sin datos por falta de señal",
+    },
     mapLoading: "Cargando el mapa…",
     mapUnavailableTitle: "No se pudo cargar el mapa",
     mapUnavailableBody: "La lista de unidades sigue al día.",
@@ -123,7 +165,11 @@ export const monitoringCopy = {
     zoomOut: "Alejar",
     center: "Centrar la flota",
     legendTitle: "Leyenda",
-    legend: { alert: "Con alerta", group: "Grupo de unidades" },
+    legend: {
+      alert: "Con alerta",
+      group: "Grupo de unidades",
+      place: "Lugar real",
+    },
     groupTag: (n: number) => `${n} unidades`,
     groupLabel: (n: number, withAlert: number) =>
       `Grupo de ${n} unidades${withAlert > 0 ? `, ${withAlert} con alerta` : ""}. Acercar`,
@@ -159,6 +205,9 @@ export const monitoringCopy = {
     justNow: "Hace un momento",
     minutes: (n: number) => (n === 1 ? "Hace 1 min" : `Hace ${n} min`),
     hours: (n: number) => (n === 1 ? "Hace 1 h" : `Hace ${n} h`),
+    hoursMinutes: (h: number, min: number) => `Hace ${h} h ${min} min`,
+    /** Junto al estado de una unidad detenida: su dato puede no ser reciente. */
+    lastReport: "último reporte",
     days: (n: number) => (n === 1 ? "Hace 1 día" : `Hace ${n} días`),
     unknown: "—",
   },

@@ -38,6 +38,7 @@ import { GPS_STATUS_COLOR } from "../config/gpsStatusStyles";
 import { monitoringCopy } from "../copy/monitoringCopy";
 import { addressDisplay } from "../utils/addressDisplay";
 import { formatAbsoluteTime } from "../utils/formatAbsoluteTime";
+import { formatClockTime } from "../utils/formatClockTime";
 import { formatCardinalHeading } from "../utils/cardinalHeading";
 import { isModuleNotEntitledError } from "../utils/isModuleNotEntitledError";
 import { movementLabel } from "../utils/movementLabel";
@@ -305,6 +306,10 @@ function LinkedBody({
   const status: GpsPositionStatusType = lastPosition?.status ?? "offline";
   const colors = GPS_STATUS_COLOR[status];
   const hasFix = lastPosition != null;
+  const [mountedAt] = useState(() => Date.now());
+  // Detenida puede seguir en línea hasta 150 min: el estado lleva la hora de su reporte.
+  const isStoppedOnline =
+    status === "online" && lastPosition?.movementStatus === "stopped";
   const heading = hasFix
     ? formatCardinalHeading(lastPosition.courseDeg)
     : null;
@@ -338,12 +343,21 @@ function LinkedBody({
           variant="inline"
           label={copy.label.status}
           value={
-            <span className="inline-flex items-center gap-2">
+            <span className="inline-flex flex-wrap items-center gap-x-2">
               <span
                 className={cn("h-2 w-2 rounded-full", colors.fill)}
                 aria-hidden
               />
               <span className={colors.labelClass}>{copy.status[status]}</span>
+              {isStoppedOnline ? (
+                <span
+                  className="text-xs tabular-nums text-muted-foreground"
+                  data-testid="gps-device-status-report"
+                >
+                  {monitoringCopy.relativeTime.lastReport}{" "}
+                  {formatClockTime(lastPosition?.recordedAt, mountedAt)}
+                </span>
+              ) : null}
             </span>
           }
         />

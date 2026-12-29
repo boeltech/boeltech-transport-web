@@ -97,7 +97,9 @@ describe("FleetMapPage — estados", () => {
     const row = await screen.findByTestId("fleet-panel-row-ECO-1");
     expect(screen.getByTestId("fleet-map-unavailable")).toBeInTheDocument();
     expect(
-      screen.getByText(/1 en línea · 0 intermitentes · 1 sin señal/),
+      screen.getByText(
+        /1 en línea · 0 intermitentes · 1 sin señal · Consultado hace un momento/,
+      ),
     ).toBeInTheDocument();
     expect(getAlerts).not.toHaveBeenCalled();
 
@@ -146,7 +148,9 @@ describe("FleetMapPage — estados", () => {
 
     await user.type(screen.getByTestId("fleet-panel-search"), "ECO-300");
     expect(
-      screen.getByText("Ninguna unidad coincide con «ECO-300»"),
+      screen.getByRole("heading", {
+        name: "Ninguna unidad coincide con «ECO-300»",
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText("0 de 1")).toBeInTheDocument();
 
@@ -187,5 +191,10 @@ describe("FleetMapPage — estados", () => {
     );
     expect(screen.queryByTestId(/fleet-panel-row-/)).toBeNull();
     expect(screen.queryByTestId("fleet-map-empty")).toBeNull();
+    expect(screen.getByText("Sin conexión con el rastreo")).toBeInTheDocument();
+    expect(
+      screen.getByText("No hay posiciones para mostrar."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Unidades" })).toBeNull();
   });
 });

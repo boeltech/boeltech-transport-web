@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import { config } from "@shared/config";
 import { isApiError } from "@shared/api/interceptors/error-handler";
@@ -33,6 +39,34 @@ const TICK_MS = 30_000;
 const NO_POSITIONS: FleetVehiclePosition[] = [];
 const NO_ALERTS: GpsAlert[] = [];
 const PANEL_ID = "fleet-panel";
+const TEXT_FIELD = "input, textarea, select, [contenteditable]";
+
+type UnitElement = "row" | "marker" | "detail";
+
+/** Los marcadores los crea Mapbox fuera de React: se buscan por su atributo. */
+const UNIT_ATTRIBUTE: Record<UnitElement, string> = {
+  row: "data-fleet-row",
+  marker: "data-fleet-marker-unit",
+  detail: "data-fleet-detail",
+};
+
+function focusUnitElement(
+  root: HTMLElement | null,
+  kind: UnitElement,
+  vehicleId: string,
+): boolean {
+  const attribute = UNIT_ATTRIBUTE[kind];
+  const element = Array.from(
+    root?.querySelectorAll<HTMLElement>(`[${attribute}]`) ?? [],
+  ).find((el) => el.getAttribute(attribute) === vehicleId);
+  element?.focus({ preventScroll: kind === "marker" });
+  return element != null;
+}
+
+/** «hace 15 min» no se parte entre renglones. */
+function withoutBreaks(text: string): string {
+  return text.replaceAll(" ", "\u00a0");
+}
 
 function isDisabledError(error: unknown): boolean {
   return isApiError(error) && error.code === "GPS_TRACKING_DISABLED";
@@ -53,7 +87,7 @@ export function FleetMapPage() {
   const mapboxToken = config.geolocation.mapboxPublicToken;
   const entitlement = useGpsTrackingEntitlement();
   const query = useFleetPositions({ enabled: entitlement.canUseModule });
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const entryVehicleId = searchParams.get("vehicleId");
 
   const isMobile = useMediaQuery("(max-width: 767px)");
@@ -62,18 +96,30 @@ export function FleetMapPage() {
   // Un dato recién llegado puede ser posterior al último tic.
   const nowMs = Math.max(tickMs, query.dataUpdatedAt);
 
-  const [picked, setPicked] = useState<FleetSelection | null>(null);
+  /** `undefined`: aún manda la unidad de la dirección; `null`: se cerró la ficha. */
+  const [picked, setPicked] = useState<FleetSelection | null>();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FleetFilter>("all");
   const [panelOpen, setPanelOpen] = useState(true);
   const [sheetSize, setSheetSize] = useState<FleetSheetSize>("half");
   const [mapFailed, setMapFailed] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const pickedOnMapRef = useRef(false);
+  /** Elemento que recibe el foco cuando termine de pintarse. */
+  const pendingFocusRef = useRef<{ kind: UnitElement; id: string } | null>(null);
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    pendingFocusRef.current = null;
+    focusUnitElement(rootRef.current, pending.kind, pending.id);
+  });
 
   const entrySelection = useMemo(
     () => (entryVehicleId ? { vehicleId: entryVehicleId } : null),
     [entryVehicleId],
   );
-  const selection = picked ?? entrySelection;
+  const selection = picked === undefined ? entrySelection : picked;
 
   /** Fallback si unknown dejó pasar y la API respondió MODULE_NOT_ENTITLED. */
   const notEntitled = query.isError && isModuleNotEntitledError(query.error);
@@ -109,7 +155,52 @@ export function FleetMapPage() {
     void query.refetch();
     if (alertsQuery.isEnabled) void alertsQuery.refetch();
   };
-  const select = (vehicleId: string) => setPicked({ vehicleId });
+  const select = (vehicleId: string, onMap: boolean) => {
+    pickedOnMapRef.current = onMap;
+    setPicked({ vehicleId });
+    if (onMap) setPanelOpen(true);
+    if (!isMobile) return;
+    if (sheetSize === "full") setSheetSize("half");
+    // En celular la fila elegida cambia de lugar y perdería el foco.
+    if (!onMap) pendingFocusRef.current = { kind: "row", id: vehicleId };
+  };
+  const openDetail = (vehicleId: string) => {
+    if (isMobile && sheetSize !== "half") {
+      pendingFocusRef.current = { kind: "detail", id: vehicleId };
+      setSheetSize("half");
+    } else {
+      focusUnitElement(rootRef.current, "detail", vehicleId);
+    }
+  };
+  const closeDetail = () => {
+    if (!selection) return;
+    const { vehicleId } = selection;
+    // El marcador se enfoca antes: si vuelve a un grupo, el mapa pasa el foco al grupo.
+    const isBackOnMap =
+      pickedOnMapRef.current &&
+      focusUnitElement(rootRef.current, "marker", vehicleId);
+    if (!isBackOnMap) pendingFocusRef.current = { kind: "row", id: vehicleId };
+    setPicked(null);
+    if (searchParams.has("vehicleId")) {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete("vehicleId");
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  };
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !selection) return;
+    // Ya lo usó otro overlay (menú, ayuda) o es de un campo de texto.
+    if (event.defaultPrevented) return;
+    if (event.target instanceof Element && event.target.closest(TEXT_FIELD)) {
+      return;
+    }
+    closeDetail();
+  };
 
   const lastData = data
     ? {
@@ -124,11 +215,18 @@ export function FleetMapPage() {
   else if (trackingDown && lastData) {
     notice = {
       title: copy.trackingDownTitle,
-      body: copy.trackingDownBody(lastData.clock, lastData.relative),
+      body: copy.trackingDownBody(
+        lastData.clock,
+        withoutBreaks(lastData.relative),
+      ),
       onRetry: refresh,
     };
   } else if (query.isError) {
-    notice = { title: copy.errorTitle, onRetry: refresh };
+    notice = {
+      title: copy.errorTitle,
+      body: copy.errorBody,
+      onRetry: refresh,
+    };
   }
 
   const panelState: FleetPanelProps["state"] = data
@@ -152,12 +250,14 @@ export function FleetMapPage() {
       copy.context.stale(counts.stale),
       copy.context.offline(counts.offline),
       counts.waiting > 0 ? copy.context.waiting(counts.waiting) : null,
-      isMobile ? lastData.relative : copy.context.updated(lastData.relative),
+      withoutBreaks(copy.context.fetched(lastData.relative)),
     ]
       .filter(Boolean)
       .join(" · ");
   } else if (!query.isError) {
     context = copy.context.loading;
+  } else if (!notEntitled && !disabled) {
+    context = copy.context.noConnection;
   }
 
   const panel = (size: FleetPanelProps["size"]) => (
@@ -171,15 +271,20 @@ export function FleetMapPage() {
       selectedId={selection?.vehicleId ?? null}
       notice={notice}
       trackingDown={trackingDown}
+      nowMs={nowMs}
       onSearchChange={setSearch}
       onFilterChange={setFilter}
-      onSelect={select}
+      onSelect={(vehicleId) => select(vehicleId, false)}
+      onOpenDetail={openDetail}
+      onCloseDetail={closeDetail}
     />
   );
   const showSidePanel = !isMobile && (isDesktop || panelOpen);
 
   return (
     <div
+      ref={rootRef}
+      onKeyDown={handleKeyDown}
       className="flex h-full flex-col overflow-hidden bg-background text-foreground"
       data-testid="fleet-map-page"
     >
@@ -224,7 +329,7 @@ export function FleetMapPage() {
               units={mapUnits}
               selection={selection}
               compact={isMobile}
-              onSelect={select}
+              onSelect={(vehicleId) => select(vehicleId, true)}
               onUnavailable={() => setMapFailed(true)}
             />
           ) : (

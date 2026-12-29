@@ -191,6 +191,28 @@ describe("FleetMarkerLayer", () => {
       expect(leaders()).toHaveLength(0);
     });
 
+    it("el punto va encima de la elegida, sin clics, y avisa a la leyenda", () => {
+      const onLeadersChange = vi.fn();
+      const layer = new FleetMarkerLayer(map, vi.fn(), onLeadersChange);
+      layer.update({ units: yard, selectedId: "A", touch: false });
+
+      const places = document.querySelectorAll<HTMLElement>(".fleet-map-place");
+      expect(places).toHaveLength(1);
+      expect(places[0]).toHaveClass("pointer-events-none!");
+      expect(places[0]).toHaveAttribute("aria-hidden", "true");
+      for (const marker of buttons()) {
+        expect(Number(places[0].style.zIndex)).toBeGreaterThan(
+          Number(marker.style.zIndex),
+        );
+      }
+      layer.update({ units: yard, selectedId: "A", touch: false });
+      expect(onLeadersChange.mock.calls).toEqual([[true]]);
+
+      layer.update({ units: yard, selectedId: null, touch: false });
+      expect(document.querySelector(".fleet-map-place")).toBeNull();
+      expect(onLeadersChange.mock.calls).toEqual([[true], [false]]);
+    });
+
     it("se quita la línea de la unidad que sale por búsqueda, y todo en destroy", () => {
       const layer = new FleetMarkerLayer(map, vi.fn());
       layer.update({ units: yard, selectedId: null, touch: false });

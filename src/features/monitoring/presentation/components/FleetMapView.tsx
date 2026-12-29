@@ -111,6 +111,7 @@ export function FleetMapView({
   const copy = monitoringCopy.fleet;
   const mapboxStyle = useMapboxStyle();
   const [loaded, setLoaded] = useState(false);
+  const [hasLeaders, setHasLeaders] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const layerRef = useRef<FleetMarkerLayer | null>(null);
@@ -151,8 +152,10 @@ export function FleetMapView({
     map.touchZoomRotate.disableRotation();
     map.addControl(new mapboxgl.AttributionControl({ compact: false }));
     mapRef.current = map;
-    layerRef.current = new FleetMarkerLayer(map, (vehicleId) =>
-      latestRef.current.onSelect(vehicleId),
+    layerRef.current = new FleetMarkerLayer(
+      map,
+      (vehicleId) => latestRef.current.onSelect(vehicleId),
+      setHasLeaders,
     );
     framedRef.current = false;
 
@@ -244,7 +247,7 @@ export function FleetMapView({
           "h-full w-full font-sans!",
           // El CSS de Mapbox no está en capas: solo `!` lo sustituye.
           "[&_.mapboxgl-ctrl-attrib]:bg-card! [&_.mapboxgl-ctrl-attrib]:text-foreground!",
-          "[&_.mapboxgl-ctrl-attrib_a]:text-foreground! [&_.mapboxgl-ctrl-attrib_a]:underline!",
+          "[&_.mapboxgl-ctrl-attrib_a]:text-foreground! [&_.mapboxgl-ctrl-attrib_a]:underline! [&_.mapbox-improve-map]:font-normal!",
         )}
       />
       {loaded ? null : (
@@ -278,7 +281,7 @@ export function FleetMapView({
           {center}
         </div>
       )}
-      <FleetMapLegend compact={compact} />
+      <FleetMapLegend compact={compact} showPlace={hasLeaders} />
     </div>
   );
 }
