@@ -454,6 +454,37 @@ describe("TripDetailOperationTab — Resumen 2 col + riel (F2 / D6)", () => {
     expect(screen.queryByText("Ayudante Interno")).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["oficina", {}, true],
+    ["conductor", { isDriverPortalView: true }, false],
+    ["cliente", { isClientPortalView: true }, false],
+  ])(
+    "HS-61: Resultado y Facturación y cobro, vista de %s",
+    (_view, portal, visible) => {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>
+            <TripDetailOperationTab
+              trip={makeTrip()}
+              canEditStructural={false}
+              {...portal}
+            />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      expect(screen.queryAllByTestId("trip-resumen-result-rail")).toHaveLength(
+        visible ? 1 : 0,
+      );
+      expect(screen.queryAllByTestId("trip-resumen-billing-rail")).toHaveLength(
+        visible ? 1 : 0,
+      );
+      expect(
+        screen.getByTestId("trip-resumen-activity-rail"),
+      ).toBeInTheDocument();
+      if (!visible) expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+    },
+  );
+
   it("shows notes from trip prop (raw trip, not timeline merge)", () => {
     renderTab(
       makeTrip({
