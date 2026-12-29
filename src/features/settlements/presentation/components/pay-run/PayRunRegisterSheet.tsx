@@ -13,7 +13,7 @@ import {
   SheetTitle,
 } from "@shared/ui/sheet";
 import { useToast } from "@shared/hooks";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { getTodayString } from "@shared/utils/dateUtils";
 import {
@@ -121,9 +121,9 @@ export function PayRunRegisterSheet({
       onOpenChange(false);
     } catch (error) {
       toast({
-        title: copy.failed,
-        description:
-          error instanceof PayRunRevisionMissingError ? copy.missingRevision : getErrorMessage(error),
+        ...(error instanceof PayRunRevisionMissingError
+          ? { title: copy.failed, description: copy.missingRevision }
+          : describeSendOnceError(error, copy.failed)),
         variant: "destructive",
       });
     }

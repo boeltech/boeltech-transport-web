@@ -30,6 +30,7 @@ import {
   getErrorMessage,
   getValidationErrors,
 } from "@shared/api/interceptors/error-handler";
+import { isUnconfirmedRequest, UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useSelfActionForbiddenHandler } from "@features/approvals/application";
 import { useDisburseDriverAdvance } from "../../application/hooks/useAdvances";
@@ -145,13 +146,11 @@ export function DisburseAdvanceDialog({
       onOpenChange(false);
       onSuccess?.();
     } catch (error) {
-      const message = describeError(error);
-      setApiError(message);
-      toast({
-        title: copy.toasts.disburseAdvanceError,
-        description: message,
-        variant: "destructive",
-      });
+      const notice = isUnconfirmedRequest(error)
+        ? UNCONFIRMED_REQUEST_COPY
+        : { title: copy.toasts.disburseAdvanceError, description: describeError(error) };
+      setApiError(notice.description);
+      toast({ ...notice, variant: "destructive" });
     }
   };
 

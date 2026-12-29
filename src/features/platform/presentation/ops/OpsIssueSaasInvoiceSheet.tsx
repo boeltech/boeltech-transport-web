@@ -3,6 +3,7 @@ import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getRegisterFieldErrorProps } from "@shared/ui/form";
 import { isApiError } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { useToast } from "@shared/hooks";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import {
@@ -200,8 +201,7 @@ export function OpsIssueSaasInvoiceSheet({
       }
       const asDraft = variables.payload.status === "draft";
       toast({
-        title: asDraft ? copy.errorDraft : copy.error,
-        description: error.message,
+        ...describeSendOnceError(error, asDraft ? copy.errorDraft : copy.error),
         variant: "error",
       });
     },

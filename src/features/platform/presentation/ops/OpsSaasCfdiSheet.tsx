@@ -4,6 +4,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { formatTime24h } from "@shared/utils/dateUtils";
 import {
@@ -393,10 +394,8 @@ export function OpsSaasCfdiSheet({
       void query.refetch();
     },
     onError: (error) => {
-      const mapped = mapBackendError(error);
       toast({
-        title: "No se pudo reintentar",
-        description: mapped.message,
+        ...describeSendOnceError(error, "No se pudo reintentar"),
         variant: "error",
       });
     },
@@ -410,10 +409,8 @@ export function OpsSaasCfdiSheet({
       void query.refetch();
     },
     onError: (error) => {
-      const mapped = mapBackendError(error);
       toast({
-        title: "No se pudo solicitar la cancelación",
-        description: mapped.message,
+        ...describeSendOnceError(error, "No se pudo solicitar la cancelación"),
         variant: "error",
       });
     },
@@ -424,10 +421,8 @@ export function OpsSaasCfdiSheet({
       void query.refetch();
     },
     onError: (error) => {
-      const mapped = mapBackendError(error);
       toast({
-        title: "No se pudo reencolar",
-        description: mapped.message,
+        ...describeSendOnceError(error, "No se pudo reencolar"),
         variant: "error",
       });
     },

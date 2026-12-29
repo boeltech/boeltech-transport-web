@@ -25,6 +25,7 @@ import { useToast, useUnsavedChangesGuard } from "@shared/hooks";
 import { UnsavedChangesDialog } from "@shared/ui/form";
 import { usePermissions } from "@shared/permissions";
 import { ApiError, getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import {
   usePayRun,
@@ -158,7 +159,10 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   const [reviewAndPayOpen, setReviewAndPayOpen] = useState(false);
   /** Con el corte ya enviado, lo que falta por armar se confirma antes de enviarlo. */
   const [confirmLeftOut, setConfirmLeftOut] = useState<"submit" | "drafts" | null>(null);
-  const [reviewAndPayError, setReviewAndPayError] = useState<string | null>(null);
+  const [reviewAndPayError, setReviewAndPayError] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
   /** El corte trae pagos no revisados (409 del envío o refresco solo, QA-41): se avisa en el diálogo si está abierto; si no, en la página. */
   const [cutChanged, setCutChanged] = useState(false);
   /** Copia fija al abrir «Repartir»: un refresco no debe borrar lo escrito. */
@@ -557,17 +561,15 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
         refreshCut();
         return false;
       }
-      const description = getErrorMessage(error);
       if (error instanceof ApiError && error.code === PAY_RUNS_START_DATE_REQUIRED_CODE) {
         setAwaitsRecalculation(true);
         void refetchRun();
       }
       if (keepErrorInDialog) {
-        setReviewAndPayError(description);
+        setReviewAndPayError(describeSendOnceError(error, copy.reviewAndPayDialog.failed));
       } else {
         toast({
-          title: payRunTitle(salaryPeriod),
-          description,
+          ...describeSendOnceError(error, payRunTitle(salaryPeriod)),
           variant: "destructive",
         });
       }
@@ -608,7 +610,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           variant: result.omitted.length > 0 ? "warning" : "success",
         });
       } catch (error) {
-        toast({ title: payRunTitle(salaryPeriod), description: getErrorMessage(error), variant: "destructive" });
+        toast({ ...describeSendOnceError(error, payRunTitle(salaryPeriod)), variant: "destructive" });
       }
       return;
     }
@@ -969,8 +971,8 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             )}
             {reviewAndPayError ? (
               <Alert variant="destructive">
-                <AlertTitle>{copy.reviewAndPayDialog.failed}</AlertTitle>
-                <AlertDescription>{reviewAndPayError}</AlertDescription>
+                <AlertTitle>{reviewAndPayError.title}</AlertTitle>
+                <AlertDescription>{reviewAndPayError.description}</AlertDescription>
               </Alert>
             ) : null}
             {cutChanged ? (

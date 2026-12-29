@@ -25,6 +25,7 @@ import { FieldInlineError, RHFDateTimeField } from "@shared/ui/form";
 import { AlertWithIcon } from "@shared/ui/alert";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { localInputToUtcIso, utcIsoToLocalInput } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useSelfActionForbiddenHandler } from "@features/approvals/application";
@@ -186,11 +187,14 @@ export function DisburseSettlementDialog({
         return;
       }
       const forbidden = handleSelfActionForbidden(error);
-      const errorMsg = forbidden
-        ? (forbidden.message ?? settlementsCopy.toasts.selfDisburseRejected)
-        : getErrorMessage(error);
+      const notice = describeSendOnceError(error, disburseCopy.errorAlertTitle);
       // Dialog: error solo inline (sin toast duplicado).
-      setApiError({ title: disburseCopy.errorAlertTitle, message: errorMsg });
+      setApiError({
+        title: notice.title,
+        message: forbidden
+          ? (forbidden.message ?? settlementsCopy.toasts.selfDisburseRejected)
+          : notice.description,
+      });
     }
   };
 

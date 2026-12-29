@@ -28,6 +28,7 @@ import {
 } from "@shared/ui/table";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
+import { isUnconfirmedRequest, UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { getTodayString } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { MARK_TRIPS_MAX, type ExternalTripCandidate } from "../../../domain/externalPayments";
@@ -61,8 +62,11 @@ export interface MarkTripsPaidOutsideDialogProps {
 }
 
 function describeMarkError(error: unknown): { title?: string; message: string } {
-  if (isApiError(error) && error.isNetworkError) {
-    return { message: externalPaymentsCopy.connectionError };
+  if (isUnconfirmedRequest(error)) {
+    return {
+      title: UNCONFIRMED_REQUEST_COPY.title,
+      message: UNCONFIRMED_REQUEST_COPY.description,
+    };
   }
   const conflicts = parseTripInActiveSettlementError(error);
   return {

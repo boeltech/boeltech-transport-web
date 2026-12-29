@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
 import { isApiError } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { toMexicoDayKey } from "@shared/utils/dateUtils";
 import { isStripePublishableConfigured } from "@features/billing";
 import { isPlatformOwner } from "../../domain/entities";
@@ -773,7 +774,10 @@ export function PlatformCobranzaPage() {
       setIssuingId(null);
     },
     onError: (error) => {
-      toast({ title: platformCopy.ar.actions.issueDraftError, description: error.message, variant: "error" });
+      toast({
+        ...describeSendOnceError(error, platformCopy.ar.actions.issueDraftError),
+        variant: "error",
+      });
       setIssuingId(null);
     },
   });

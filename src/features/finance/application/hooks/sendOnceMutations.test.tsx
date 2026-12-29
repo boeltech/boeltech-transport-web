@@ -15,6 +15,8 @@ import {
 } from "@features/invoicing/application/hooks/useInvoices";
 import { usePayRunWrite } from "@features/settlements/application/hooks/usePayRuns";
 import { useDisburseSettlement } from "@features/settlements/application/hooks/useSettlements";
+import { usePatchStopFiscal } from "@features/trips/application/hooks/usePatchStopFiscal";
+import { useCreateOperationalCashReceipt } from "@features/trips/application/hooks/trip/useCreateOperationalCashReceipt";
 import { useRegisterFinancePayment } from "./useFinancePayments";
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
@@ -29,6 +31,12 @@ vi.mock("@features/finance/infrastructure/financePaymentsApi", () => ({
 vi.mock("@features/settlements/infrastructure/settlementsApi", () => ({
   settlementsApi: { reviewAndPayPayRun: send, disburseSettlement: send },
 }));
+vi.mock("@features/trips/infrastructure/api/tripsApi", () => ({
+  tripsApi: { createOperationalCashReceipt: send },
+}));
+vi.mock("@features/trips/infrastructure/tripStopFiscalApi", () => ({
+  tripStopFiscalApi: { patch: send },
+}));
 
 type AnyMutation = { mutate: (variables: never) => void; isError: boolean };
 
@@ -40,6 +48,9 @@ const HOOKS: [string, () => AnyMutation, object | string][] = [
   ["registrar un cobro", () => useRegisterFinancePayment(), { allocations: [] }],
   ["pagar el corte", () => usePayRunWrite(), { mode: "review_and_pay" }],
   ["pagar a un operador", () => useDisburseSettlement(), { id: "pay-1" }],
+  ["registrar efectivo del viaje", () => useCreateOperationalCashReceipt("trip-1"), { amount: 100 }],
+  // Al corregir la parada, la factura se timbra.
+  ["corregir una parada", () => usePatchStopFiscal("trip-1", "stop-1"), { reason: "RFC" }],
 ];
 
 describe("timbrar, cobrar y pagar se envían una sola vez", () => {

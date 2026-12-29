@@ -13,7 +13,7 @@ import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
 import { useToast } from "@shared/hooks";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import {
   getTodayString,
   localInputToUtcIso,
@@ -308,13 +308,9 @@ export function SettlementBatchRegisterSheet({
       onOpenChange(false);
       onSuccess?.();
     } catch (error) {
-      const message = getErrorMessage(error);
-      setApiError(message);
-      toast({
-        title: copy.errorTitle,
-        description: message,
-        variant: "destructive",
-      });
+      const notice = describeSendOnceError(error, copy.errorTitle);
+      setApiError(notice.description);
+      toast({ ...notice, variant: "destructive" });
     }
   };
 

@@ -56,6 +56,7 @@ import { useToast } from "@shared/hooks";
 import { formatDate, getTodayString } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { useEmployeeBasic } from "@features/employees/application";
 import { resolveSelfActionUi } from "@features/approvals/domain";
 import { useSelfApprovalPolicy } from "@features/approvals/application";
@@ -1142,8 +1143,7 @@ export function SettlementCreatePage() {
         return;
       }
       toast({
-        title: createCopy.toasts.createError,
-        description: getErrorMessage(error),
+        ...describeSendOnceError(error, createCopy.toasts.createError),
         variant: "destructive",
       });
     }

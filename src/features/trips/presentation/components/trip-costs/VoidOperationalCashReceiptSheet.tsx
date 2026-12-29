@@ -24,6 +24,7 @@ import {
 } from "@shared/ui/form";
 import { InfoRow } from "@shared/ui/data-display";
 import { isApiError } from "@shared/api/interceptors/error-handler";
+import { isUnconfirmedRequest, UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { useToast } from "@shared/hooks";
 
 import { useVoidOperationalCashReceipt } from "@features/trips/application";
@@ -90,12 +91,14 @@ function VoidOperationalCashReceiptSheetBody({
       onOpenChange(false);
     },
     onError: (error) => {
-      const payload = operationalCashErrorToast(
-        isApiError(error)
-          ? { code: error.code, message: error.message }
-          : { message: error.message },
-        "void",
-      );
+      const payload = isUnconfirmedRequest(error)
+        ? UNCONFIRMED_REQUEST_COPY
+        : operationalCashErrorToast(
+            isApiError(error)
+              ? { code: error.code, message: error.message }
+              : { message: error.message },
+            "void",
+          );
       toast({
         title: payload.title,
         description: payload.description,
