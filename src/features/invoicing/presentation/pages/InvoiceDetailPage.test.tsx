@@ -112,8 +112,8 @@ vi.mock("../components/InvoiceActions", () => ({
     onStampingChange?: (stamping: boolean) => void;
     stampDisabledReason?: string | null;
     openSendRequestKey?: number;
-    openPaymentRequestKey?: number;
     openSubstituteRequestKey?: number;
+    openSubstituteRealFormRequestKey?: number;
     openCancelRequestKey?: number;
     openResumeCancelRequestKey?: number;
     omitSubstituteFromHeader?: boolean;
@@ -123,8 +123,8 @@ vi.mock("../components/InvoiceActions", () => ({
       data-testid="invoice-actions"
       data-consult-outcome={props.consultPacResult?.outcome ?? ""}
       data-open-send={String(props.openSendRequestKey ?? 0)}
-      data-open-payment={String(props.openPaymentRequestKey ?? 0)}
       data-open-substitute={String(props.openSubstituteRequestKey ?? 0)}
+      data-open-real-form={String(props.openSubstituteRealFormRequestKey ?? 0)}
       data-open-cancel={String(props.openCancelRequestKey ?? 0)}
       data-open-resume-cancel={String(props.openResumeCancelRequestKey ?? 0)}
       data-stamp-disabled={props.stampDisabledReason ?? ""}
@@ -242,7 +242,7 @@ function buildInvoice(overrides: Partial<Invoice> = {}): Invoice {
 
 function renderPage(
   invoiceId = "inv-1",
-  locationState?: { from?: string },
+  locationState?: { from?: string; openSubstituteRealForm?: boolean },
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -476,6 +476,49 @@ describe("InvoiceDetailPage", () => {
 
     const actions = screen.getByTestId("invoice-actions");
     expect(actions).toHaveAttribute("data-omit-substitute", "true");
+  });
+
+  it("HS-51: en enero el contador registra el cobro de diciembre desde el detalle", async () => {
+    const user = userEvent.setup();
+    mockUseRole.mockReturnValue("accountant");
+    mockHasPermission.mockReturnValue(true);
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        paymentForm: "03",
+        totalPaid: 0,
+        balanceDue: 1160,
+        payments: [],
+        pueCollection: { phase: "overdue_unpaid", deadline: "2026-12-31" },
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    renderPage();
+
+    expect(screen.getByText("PUE sin cobro")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sustituir por PPD" }),
+    ).not.toBeInTheDocument();
+    const register = screen.getByRole("button", {
+      name: "Registrar cobro de diciembre",
+    });
+    expect(register).toBeEnabled();
+    await user.click(register);
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("invoice-actions")).not.toBeInTheDocument();
+  });
+
+  it("HS-51: abre la sustitución con la forma real desde el formulario de cobro", () => {
+    mockUseRole.mockReturnValue("admin");
+    mockHasPermission.mockReturnValue(true);
+    renderPage("inv-1", { openSubstituteRealForm: true });
+
+    expect(screen.getByTestId("invoice-actions")).toHaveAttribute(
+      "data-open-real-form",
+      "1",
+    );
   });
 
   it("accountant on stamped invoice sees Qué sigue · Enviar without trip banners", () => {

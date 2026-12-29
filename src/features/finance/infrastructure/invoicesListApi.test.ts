@@ -216,7 +216,24 @@ describe("financeInvoicesListApi", () => {
     expect(result.data[0]?.pueCollection).toEqual({
       phase: "overdue_unpaid",
       deadline: "2026-11-30",
+      deadlineFromOriginal: false,
     });
+  });
+
+  it.each([
+    [
+      { phase: "in_term", deadline: "2026-12-31", deadline_from_original: true },
+      { phase: "in_term", deadline: "2026-12-31", deadlineFromOriginal: true },
+    ],
+    [{ phase: "in_term" }, { phase: "in_term" }],
+  ])("lee el límite de la cadena, o no lo afirma si falta (%#)", async (raw, expected) => {
+    getMock.mockResolvedValue({
+      data: [{ id: "inv-pue", payment_method: "PUE", pue_collection: raw }],
+      pagination: { page: 1, limit: 10, total: 1, total_pages: 1 },
+    });
+
+    const result = await financeInvoicesListApi.getAll({ page: 1, limit: 10 });
+    expect(result.data[0]?.pueCollection).toEqual(expected);
   });
 
   it("computes last-page range without NaN when totalPages is mapped", async () => {

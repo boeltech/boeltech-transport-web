@@ -81,6 +81,13 @@ export {
   stampsRemainingInBag,
 } from "./stampingReadiness";
 export type { StampPlanDenyCode } from "./stampingReadiness";
+export {
+  closedPueDeadline,
+  isCorrectedPueToCollect,
+  isPuePartiallyPaid,
+  PAYMENT_FORM_TO_BE_DEFINED,
+  pueDeadlineMonth,
+} from "./pueCollection";
 
 export type {
   CartaPorteReadiness,

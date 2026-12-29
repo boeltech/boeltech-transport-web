@@ -26,16 +26,30 @@ export const InvoiceStatusLabels: Record<InvoiceStatus, string> = {
   cancelled: "Cancelada ante el SAT",
 };
 
-/** F0 D.8 — fase de cobranza PUE (`pue_collection`). */
+/**
+ * F0 D.8 — fase de cobranza PUE (`pue_collection`).
+ * `deadline` es el límite de la primera PUE de la cadena; `deadlineFromOriginal`, si viene de una
+ * factura a la que esta sustituye (HS-51).
+ */
 export type PueCollectionPhase =
   | { readonly phase: "ok" }
-  | { readonly phase: "in_term" }
+  | {
+      readonly phase: "in_term";
+      /** Ausente si el API es anterior a HS-51: no se afirma plazo. */
+      readonly deadline?: string;
+      readonly deadlineFromOriginal?: boolean;
+    }
   | {
       readonly phase: "approaching";
       readonly deadline: string;
+      readonly deadlineFromOriginal?: boolean;
       readonly daysRemaining: number;
     }
-  | { readonly phase: "overdue_unpaid"; readonly deadline: string };
+  | {
+      readonly phase: "overdue_unpaid";
+      readonly deadline: string;
+      readonly deadlineFromOriginal?: boolean;
+    };
 
 /** R4 — lugar del dato rechazado. */
 export type InvoiceStampFieldRef =

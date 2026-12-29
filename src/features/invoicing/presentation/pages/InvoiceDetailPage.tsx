@@ -77,7 +77,13 @@ import {
   resolveInvoiceWayfindingBackLabel,
 } from "../utils/invoiceWayfinding";
 import { buildRegisterCollectionPath } from "@features/finance/application";
-import { toInvoiceLike } from "@features/invoicing/domain";
+import {
+  closedPueDeadline,
+  isCorrectedPueToCollect,
+  isPuePartiallyPaid,
+  pueDeadlineMonth,
+  toInvoiceLike,
+} from "@features/invoicing/domain";
 import { InvoiceCobrosSection } from "../components/InvoiceCobrosSection";
 import { InvoiceInternalNotesSheet } from "../components/InvoiceInternalNotesSheet";
 
@@ -117,6 +123,7 @@ export function InvoiceDetailPage() {
     role === ROLES.ADMIN || role === ROLES.MANAGER;
   const canExecuteInvoice = hasPermission("invoices", "execute");
   const canEditInvoice = hasPermission("invoices", "update");
+  const canCreatePayment = hasPermission("finance", "create");
   /**
    * F6 / X19 · L9: sin montos para despachador.
    * Condición = permiso (finance.read); invoices.execute cubre el mismo conjunto
@@ -137,11 +144,12 @@ export function InvoiceDetailPage() {
   >(null);
   const [openSubstitutePueToPpdRequestKey, setOpenSubstitutePueToPpdRequestKey] =
     useState(0);
+  const [openSubstituteRealFormRequestKey, setOpenSubstituteRealFormRequestKey] =
+    useState(0);
   const [openCancelRequestKey, setOpenCancelRequestKey] = useState(0);
   const [openSendRequestKey, setOpenSendRequestKey] = useState(0);
   const [openResumeCancelRequestKey, setOpenResumeCancelRequestKey] =
     useState(0);
-  const [openPaymentRequestKey, setOpenPaymentRequestKey] = useState(0);
   const [internalNotesOpen, setInternalNotesOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(TAB.summary);
   const deepLinkHandledRef = useRef(false);
@@ -152,6 +160,7 @@ export function InvoiceDetailPage() {
       | {
           openSubstitute?: boolean;
           openSubstitutePueToPpd?: boolean;
+          openSubstituteRealForm?: boolean;
           openStampError?: boolean;
           openResumeCancel?: boolean;
           openCobrosTab?: boolean;
@@ -161,7 +170,9 @@ export function InvoiceDetailPage() {
       | undefined;
     if (!state || deepLinkHandledRef.current) return;
     deepLinkHandledRef.current = true;
-    if (state.openSubstitutePueToPpd) {
+    if (state.openSubstituteRealForm) {
+      setOpenSubstituteRealFormRequestKey((k) => k + 1);
+    } else if (state.openSubstitutePueToPpd) {
       setOpenSubstitutePueToPpdRequestKey((k) => k + 1);
     } else if (state.openSubstitute) {
       if (state.substituteFocus === "cargo" || state.substituteFocus === "amount") {
@@ -552,6 +563,7 @@ export function InvoiceDetailPage() {
     : resolveInvoiceWhatNext({
         invoice,
         canExecute: canExecuteInvoice,
+        canRegisterPayment: canCreatePayment,
         canAdminManagerFiscal,
         canEditDraft: canEditInvoice,
         showAmounts,
@@ -619,16 +631,10 @@ export function InvoiceDetailPage() {
           setOpenSubstituteRequestKey((k) => k + 1);
         }
         break;
+      case "substitute_real_form":
+        setOpenSubstituteRealFormRequestKey((k) => k + 1);
+        break;
       case "register_payment":
-        if (invoice.pueCollection?.phase === "overdue_unpaid") {
-          toast({
-            variant: "destructive",
-            title: actionsBlockedTitle(),
-            description: copy.puePhaseB.registerDisabledReason,
-          });
-          return;
-        }
-        setOpenPaymentRequestKey((k) => k + 1);
         navigate(
           buildRegisterCollectionPath({
             channel: "with_invoice",
@@ -666,8 +672,11 @@ export function InvoiceDetailPage() {
   const canShowCobros =
     isClientPortal ||
     invoice.payments.length > 0 ||
-    (canExecuteInvoice &&
+    (canCreatePayment &&
       canRegisterFinancialPayment(toInvoiceLike(invoice)));
+
+  /** HS-51 — PUE sin cobros y con el plazo vencido. */
+  const closedDeadline = isClientPortal ? null : closedPueDeadline(invoice);
 
   const portalPaymentStatus = invoice.portalPaymentStatus ?? null;
   const portalCancelRequested =
@@ -808,6 +817,19 @@ export function InvoiceDetailPage() {
                 Crédito · PPD
               </Badge>
             ) : null}
+            {closedDeadline && invoice.status === "stamped" ? (
+              <Badge
+                variant="warning"
+                tone="soft"
+                className="text-xs font-normal"
+              >
+                {isCorrectedPueToCollect(invoice)
+                  ? copy.pueCollection.chipMonthUnregistered(
+                      pueDeadlineMonth(closedDeadline),
+                    )
+                  : copy.pueCollection.chipUnpaid}
+              </Badge>
+            ) : null}
             {isClientPortal ? null : (
               <InvoiceEmailDispatchBadge
                 status={invoice.status}
@@ -852,13 +874,16 @@ export function InvoiceDetailPage() {
             }
             openSubstituteRequestKey={openSubstituteRequestKey}
             openSubstitutePueToPpdRequestKey={openSubstitutePueToPpdRequestKey}
+            openSubstituteRealFormRequestKey={openSubstituteRealFormRequestKey}
             openCancelRequestKey={openCancelRequestKey}
             openSendRequestKey={openSendRequestKey}
             openResumeCancelRequestKey={openResumeCancelRequestKey}
-            openPaymentRequestKey={openPaymentRequestKey}
             substitutePueToPpd={Boolean(whatNext?.substitutePueToPpd)}
             substituteFocus={substituteFocus}
-            omitSubstituteFromHeader={whatNext?.action === "substitute"}
+            omitSubstituteFromHeader={
+              whatNext?.action === "substitute" &&
+              whatNext.kind !== "pue_overdue_substitute"
+            }
             consultPacResult={consultPacResult}
           />
         ),
@@ -1054,9 +1079,9 @@ export function InvoiceDetailPage() {
                 <InvoiceCobrosBlock
                   invoice={invoice}
                   canRegister={
-                    canExecuteInvoice &&
+                    canCreatePayment &&
                     canRegisterFinancialPayment(toInvoiceLike(invoice)) &&
-                    invoice.pueCollection?.phase !== "overdue_unpaid"
+                    !isPuePartiallyPaid(invoice)
                   }
                   fromPath={location.pathname}
                 />
@@ -1129,10 +1154,6 @@ export function InvoiceDetailPage() {
     ) : null}
     </>
   );
-}
-
-function actionsBlockedTitle(): string {
-  return "No se puede registrar el cobro";
 }
 
 export default InvoiceDetailPage;

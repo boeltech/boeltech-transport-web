@@ -1,7 +1,8 @@
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Invoice } from "@features/invoicing/domain";
 import { tripQueryKeys, type Trip, type TripStop } from "@features/trips/domain";
@@ -24,6 +25,40 @@ type SubstituteOpts = {
 };
 
 let substituteOpts: SubstituteOpts | undefined;
+let receiverClientType: { clientType: string | null; isResolving: boolean } = {
+  clientType: null,
+  isResolving: false,
+};
+
+/** El Select de Radix consulta catálogos; aquí basta uno nativo. */
+vi.mock("@features/catalogs/presentation/components", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@features/catalogs/presentation/components")
+    >();
+  return {
+    ...actual,
+    FormaPagoSelect: ({
+      triggerId,
+      value,
+      onValueChange,
+    }: {
+      triggerId?: string;
+      value?: string;
+      onValueChange?: (value: string) => void;
+    }) => (
+      <select
+        id={triggerId}
+        value={value}
+        onChange={(event) => onValueChange?.(event.target.value)}
+      >
+        <option value="" />
+        <option value="03">03</option>
+        <option value="99">99</option>
+      </select>
+    ),
+  };
+});
 
 vi.mock("@features/invoicing/application", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@features/invoicing/application")>();
@@ -45,10 +80,7 @@ vi.mock("@features/invoicing/application", async (importOriginal) => {
     }),
     useInvoiceLinkedTripsLoading: () => false,
     /** Evita reset del form cuando resuelve el tipo de cliente (carrera bajo carga). */
-    useInvoiceReceiverClientType: () => ({
-      clientType: null,
-      isResolving: false,
-    }),
+    useInvoiceReceiverClientType: () => receiverClientType,
     prefetchInvoiceLinkedTrips: vi.fn(
       async (
         queryClient: import("@tanstack/react-query").QueryClient,
@@ -231,6 +263,7 @@ describe("SubstituteInvoiceSheet", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     substituteOpts = undefined;
+    receiverClientType = { clientType: null, isResolving: false };
   });
 
   it("after SUBSTITUTION_CANCEL_FAILED shows resume cancel CTA and blocks re-substitute", () => {
@@ -603,4 +636,178 @@ describe("SubstituteInvoiceSheet", () => {
     },
     15_000,
   );
+});
+
+describe("SubstituteInvoiceSheet — PUE sin cobros (HS-51)", () => {
+  const REAL_FORM_LABEL = /Forma de pago de la nueva factura/;
+  const overdue = { phase: "overdue_unpaid", deadline: "2026-12-31" } as const;
+
+  function Location() {
+    const { pathname, search } = useLocation();
+    return <output data-testid="location">{pathname + search}</output>;
+  }
+
+  function sheet(
+    invoice: Invoice,
+    props: Partial<ComponentProps<typeof SubstituteInvoiceSheet>> = {},
+  ) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/invoices/inv-1"]}>
+          <TooltipProvider>
+            <Location />
+            <SubstituteInvoiceSheet
+              invoice={invoice}
+              open
+              onOpenChange={vi.fn()}
+              {...props}
+            />
+          </TooltipProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+  }
+
+  let queryClient: QueryClient;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    receiverClientType = { clientType: null, isResolving: false };
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(tripQueryKeys.detail(TRIP_ID), buildTripWithStop());
+  });
+
+  const pue = (overrides: Partial<Invoice> = {}): Invoice => ({
+    ...buildInvoice(),
+    paymentForm: "03",
+    pueCollection: { phase: "in_term", deadline: "2026-12-31" },
+    ...overrides,
+  });
+
+  it("en plazo advierte y lleva a registrar el cobro", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onOpenChange = vi.fn();
+    render(sheet(pue(), { onOpenChange }));
+
+    expect(
+      screen.getByText(
+        "Si el cliente ya pagó el total a más tardar el 31 dic, y en la forma que dice la factura, no la sustituyas: registra el cobro.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Registrar cobro" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.getByTestId("location")).toHaveTextContent(/invoiceId=inv-1/);
+  });
+
+  it("con el mes cerrado nombra el mes y, si ya se capturó algo, pregunta antes de salir", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(sheet(pue({ pueCollection: overdue })));
+
+    await user.type(screen.getByLabelText(/Motivo de la corrección/i), "Algo");
+    await user.click(
+      screen.getByRole("button", { name: "Registrar cobro de diciembre" }),
+    );
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent("/invoices/inv-1");
+  });
+
+  it.each([
+    ["PPD", { paymentMethod: "PPD", pueCollection: null }],
+    ["PUE con cobros", { totalPaid: 100 }],
+  ] as const)("no advierte en %s", (_name, overrides) => {
+    render(sheet(pue(overrides)));
+    expect(screen.queryByText("Antes de sustituir")).not.toBeInTheDocument();
+  });
+
+  it("en una «99» el enlace pasa a la forma real sin borrar lo capturado y envía la forma elegida", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(sheet(pue({ paymentForm: "99", pueCollection: overdue })));
+
+    const reason = screen.getByLabelText(/Motivo de la corrección/i);
+    await user.type(reason, "Forma de pago real");
+    await user.click(
+      screen.getByRole("button", { name: "Sustituir con la forma real" }),
+    );
+
+    expect(reason).toHaveValue("Forma de pago real");
+    expect(
+      screen.getByRole("heading", { name: "A-15 por otra factura PUE" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Úsala solo si el cliente pagó el total/),
+    ).toBeInTheDocument();
+    const submit = screen.getByRole("button", {
+      name: "Timbrar PUE y cancelar A-15",
+    });
+    expect(submit).toBeDisabled();
+
+    await user.selectOptions(screen.getByLabelText(REAL_FORM_LABEL), "99");
+    expect(submit).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText(REAL_FORM_LABEL), "03");
+    await user.click(submit);
+
+    await vi.waitFor(() => expect(mutateMock).toHaveBeenCalledTimes(1), {
+      timeout: UI_TIMEOUT_MS,
+    });
+    const { corrections } = mutateMock.mock.calls[0][0];
+    expect(corrections).toMatchObject({ paymentForm: "03" });
+    expect(corrections.paymentMethod).not.toBe("PPD");
+  });
+
+  it("por PPD muestra qué cambia y lo que pasa al confirmar", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(sheet(pue({ pueCollection: overdue })));
+
+    expect(
+      screen.getByRole("heading", { name: "A-15 por una factura PPD" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/diciembre cerró sin cobro\. Lo que pide el SAT/),
+    ).toBeInTheDocument();
+    const table = within(screen.getByRole("table"));
+    expect(
+      table.getByRole("row", { name: "Cómo se cobra Contado · PUE Crédito · PPD" }),
+    ).toBeInTheDocument();
+    expect(
+      table.getByRole("row", {
+        name: "Forma de pago 03 · Transferencia 99 · Por definir",
+      }),
+    ).toBeInTheDocument();
+    expect(table.getByText(/Sin cambio · \$1,160\.00/)).toBeInTheDocument();
+    expect(screen.getByText("Timbrar la nueva factura PPD")).toBeInTheDocument();
+    expect(screen.queryByText("Qué va a pasar")).not.toBeInTheDocument();
+
+    expect(screen.getByText("Qué corriges")).not.toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Corregir algo más" }));
+    expect(screen.getByText("Qué corriges")).toBeVisible();
+  });
+
+  it("si falta algo al confirmar, muestra también las correcciones", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(sheet(pue({ pueCollection: overdue })));
+
+    await user.click(
+      screen.getByRole("button", { name: "Timbrar PPD y cancelar A-15" }),
+    );
+    await vi.waitFor(() =>
+      expect(screen.getByText("Qué corriges")).toBeVisible(),
+    );
+    expect(mutateMock).not.toHaveBeenCalled();
+  });
+
+  it("una PUE en plazo que solo se corrige conserva el panel actual", () => {
+    render(sheet(pue()));
+    expect(screen.getByText("Qué va a pasar")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("conserva el modo cuando llega el tipo de cliente", () => {
+    receiverClientType = { clientType: null, isResolving: true };
+    const invoice = pue({ pueCollection: overdue });
+    const { rerender } = render(sheet(invoice, { mode: "pue_real_form" }));
+
+    receiverClientType = { clientType: "persona_moral", isResolving: false };
+    rerender(sheet(invoice, { mode: "pue_real_form" }));
+
+    expect(screen.getByLabelText(REAL_FORM_LABEL)).toHaveValue("");
+  });
 });

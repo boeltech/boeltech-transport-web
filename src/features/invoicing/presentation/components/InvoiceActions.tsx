@@ -71,7 +71,10 @@ import {
 } from "@features/invoicing/application";
 import {
   canOfferRetryStamp,
+  closedPueDeadline,
+  isPuePartiallyPaid,
   parseInvoiceBillingScope,
+  pueDeadlineMonth,
   toInvoiceLike,
   type ConsultPacResult,
 } from "@features/invoicing/domain";
@@ -93,6 +96,7 @@ import type {
   DispatchDocumentItem,
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
+import type { SubstituteInvoiceMode } from "../validation/substitutionCorrectionsSchema";
 import {
   canOfferResendFromPending,
   hasCancellationSatSubState,
@@ -158,23 +162,20 @@ interface InvoiceActionsProps {
    */
   openSendRequestKey?: number;
   /**
-   * Incrementar desde follow-through para abrir el formulario único de cobro
-   * (misma precarga que la toolbar).
-   */
-  openPaymentRequestKey?: number;
-  /**
    * Incrementar desde el banner de sustitución parcial para abrir
    * ResumeSubstitutionCancelDialog (reintento cancel original · solo paso 2).
    */
   openResumeCancelRequestKey?: number;
   /**
-   * F3 FA9 — abrir Sustituir con defaults PUE→PPD.
+   * F3 — «Qué sigue» sugiere PUE→PPD: Sustituir abre en PPD · 99 si la entrada no pide otro modo.
    */
   substitutePueToPpd?: boolean;
   /**
    * Incrementar desde Qué sigue para abrir Sustituir con defaults PUE→PPD.
    */
   openSubstitutePueToPpdRequestKey?: number;
+  /** HS-51 — incrementar para abrir Sustituir en PUE con la forma vacía. */
+  openSubstituteRealFormRequestKey?: number;
   /**
    * A1-10 — cuando «Qué sigue» ya es Sustituir, no repetir en el header ni en Más.
    */
@@ -204,10 +205,10 @@ export function InvoiceActions({
   openSubstituteRequestKey = 0,
   openCancelRequestKey = 0,
   openSendRequestKey = 0,
-  openPaymentRequestKey = 0,
   openResumeCancelRequestKey = 0,
   substitutePueToPpd = false,
   openSubstitutePueToPpdRequestKey = 0,
+  openSubstituteRealFormRequestKey = 0,
   omitSubstituteFromHeader = false,
   substituteFocus = null,
   consultPacResult = null,
@@ -224,8 +225,8 @@ export function InvoiceActions({
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancelBlockedDialogOpen, setCancelBlockedDialogOpen] = useState(false);
   const [substituteSheetOpen, setSubstituteSheetOpen] = useState(false);
-  const [substitutePueToPpdActive, setSubstitutePueToPpdActive] =
-    useState(false);
+  const [substituteMode, setSubstituteMode] =
+    useState<SubstituteInvoiceMode>("default");
   const [resumeCancelDialogOpen, setResumeCancelDialogOpen] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
   const openSendDialogRef = useRef<() => void>(() => {});
@@ -235,9 +236,9 @@ export function InvoiceActions({
   const lastOpenResumeCancelKeyRef = useRef(0);
   const lastOpenSubstituteKeyRef = useRef(0);
   const lastOpenSubstitutePueKeyRef = useRef(0);
+  const lastOpenSubstituteRealFormKeyRef = useRef(0);
   const lastOpenCancelKeyRef = useRef(0);
   const lastOpenSendKeyRef = useRef(0);
-  const lastOpenPaymentKeyRef = useRef(0);
 
   // ── Mutations (solo usadas en variant="buttons") ──────────────────────────
 
@@ -316,8 +317,9 @@ export function InvoiceActions({
 
   const canShowRegisterPayment =
     Boolean(fullInvoice) &&
-    canExecute &&
-    canRegisterFinancialPayment(toInvoiceLike(fullInvoice!));
+    hasPermission("finance", "create") &&
+    canRegisterFinancialPayment(toInvoiceLike(fullInvoice!)) &&
+    !isPuePartiallyPaid(fullInvoice!);
 
   const linkedTripId = fullInvoice?.trips[0]?.tripId;
   const linkedBillingScope = parseInvoiceBillingScope(
@@ -468,12 +470,13 @@ export function InvoiceActions({
     fullInvoice.cancellationReclaimAllowed !== true;
   const resumeCancelCtaLabel = hintCopy.substitutionCancelPendingCta;
 
-  /** Q35 / fase B: deshabilitar Registrar cobro en Más (salvo path Sustituir). */
-  const pueOverdueBlocksPayment =
-    fullInvoice?.pueCollection?.phase === "overdue_unpaid";
-  const paymentDisabledReason = pueOverdueBlocksPayment
-    ? invoicingCopy.detail.puePhaseB.registerDisabledReason
-    : null;
+  /** HS-51 — PUE sin cobros con el mes cerrado: las opciones de «Más» lo dicen. */
+  const closedDeadline = fullInvoice ? closedPueDeadline(fullInvoice) : null;
+  const registerPaymentLabel = closedDeadline
+    ? invoicingCopy.detail.pueCollection.registerMonthCta(
+        pueDeadlineMonth(closedDeadline),
+      )
+    : actionsCopy.registerPayment;
 
   const openCancelBlockedFeedback = () => {
     setCancelBlockedDialogOpen(true);
@@ -541,13 +544,13 @@ export function InvoiceActions({
   const openOverlayWithSnapshot = (
     invoice: Invoice,
     kind: "cancel" | "substitute",
-    options?: { pueToPpd?: boolean },
+    options?: { mode?: SubstituteInvoiceMode },
   ) => {
     setOverlayInvoice(invoice);
     if (kind === "cancel") setCancelDialogOpen(true);
     if (kind === "substitute") {
-      setSubstitutePueToPpdActive(
-        Boolean(options?.pueToPpd || substitutePueToPpd),
+      setSubstituteMode(
+        options?.mode ?? (substitutePueToPpd ? "pue_to_ppd" : "default"),
       );
       setSubstituteSheetOpen(true);
     }
@@ -616,9 +619,7 @@ export function InvoiceActions({
     }
     lastOpenSubstituteKeyRef.current = openSubstituteRequestKey;
     if (canShowSubstitute && fullInvoice) {
-      openOverlayWithSnapshot(fullInvoice, "substitute", {
-        pueToPpd: substitutePueToPpd,
-      });
+      openOverlayWithSnapshot(fullInvoice, "substitute");
       return;
     }
     if (showBlockedSubstitute) {
@@ -648,7 +649,9 @@ export function InvoiceActions({
     }
     lastOpenSubstitutePueKeyRef.current = openSubstitutePueToPpdRequestKey;
     if (canShowSubstitute && fullInvoice) {
-      openOverlayWithSnapshot(fullInvoice, "substitute", { pueToPpd: true });
+      openOverlayWithSnapshot(fullInvoice, "substitute", {
+        mode: "pue_to_ppd",
+      });
       return;
     }
     if (showBlockedSubstitute) {
@@ -661,6 +664,38 @@ export function InvoiceActions({
   }, [
     variant,
     openSubstitutePueToPpdRequestKey,
+    canShowSubstitute,
+    showBlockedSubstitute,
+    fullInvoice,
+    toast,
+  ]);
+
+  useEffect(() => {
+    if (variant !== "buttons") return;
+    if (
+      !openSubstituteRealFormRequestKey ||
+      openSubstituteRealFormRequestKey ===
+        lastOpenSubstituteRealFormKeyRef.current
+    ) {
+      return;
+    }
+    lastOpenSubstituteRealFormKeyRef.current = openSubstituteRealFormRequestKey;
+    if (canShowSubstitute && fullInvoice) {
+      openOverlayWithSnapshot(fullInvoice, "substitute", {
+        mode: "pue_real_form",
+      });
+      return;
+    }
+    if (showBlockedSubstitute) {
+      toast({
+        variant: "destructive",
+        title: actionsCopy.substituteBlockedTitle,
+        description: actionsCopy.substituteBlocked,
+      });
+    }
+  }, [
+    variant,
+    openSubstituteRealFormRequestKey,
     canShowSubstitute,
     showBlockedSubstitute,
     fullInvoice,
@@ -699,20 +734,6 @@ export function InvoiceActions({
       setSendDialogOpen(true);
     }
   }, [variant, openSendRequestKey, canShowSendByEmail]);
-
-  useEffect(() => {
-    if (variant !== "buttons") return;
-    if (
-      !openPaymentRequestKey ||
-      openPaymentRequestKey === lastOpenPaymentKeyRef.current
-    ) {
-      return;
-    }
-    lastOpenPaymentKeyRef.current = openPaymentRequestKey;
-    if (canShowRegisterPayment && fullInvoice) {
-      navigateToRegisterCollection(fullInvoice);
-    }
-  }, [variant, openPaymentRequestKey, canShowRegisterPayment, fullInvoice]);
 
   const folioCombined = `${invoiceSerie}-${invoiceFolio}`;
 
@@ -845,6 +866,17 @@ export function InvoiceActions({
   const moreHasEditDraft = isDraft && canUpdate;
   const moreHasItemsBeforeCancel =
     moreHasMobileOverflow || moreHasEditDraft || moreHasSubstituteItem;
+
+  const registerPaymentItem =
+    paymentIsSecondary && fullInvoice ? (
+      <DropdownMenuItem
+        disabled={isLoading}
+        onSelect={() => navigateToRegisterCollection(fullInvoice)}
+      >
+        <DollarSign className="mr-2 h-4 w-4" />
+        {registerPaymentLabel}
+      </DropdownMenuItem>
+    ) : null;
 
   return (
     <>
@@ -1106,32 +1138,8 @@ export function InvoiceActions({
                 <span className="sr-only">{actionsCopy.moreActionsSrOnly}</span>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              {paymentIsSecondary && fullInvoice ? (
-                paymentDisabledReason ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="block w-full">
-                        <DropdownMenuItem disabled>
-                          <DollarSign className="mr-2 h-4 w-4" />
-                          {actionsCopy.registerPayment}
-                        </DropdownMenuItem>
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent side="left" className="max-w-xs text-left">
-                      {paymentDisabledReason}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <DropdownMenuItem
-                    disabled={isLoading}
-                    onSelect={() => navigateToRegisterCollection(fullInvoice)}
-                  >
-                    <DollarSign className="mr-2 h-4 w-4" />
-                    {actionsCopy.registerPayment}
-                  </DropdownMenuItem>
-                )
-              ) : null}
+            <DropdownMenuContent align="end" className="w-60">
+              {closedDeadline ? null : registerPaymentItem}
 
               {moreHasEditDraft ? (
                 <>
@@ -1194,9 +1202,13 @@ export function InvoiceActions({
                   }}
                 >
                   <RefreshCw className="mr-2 h-4 w-4" />
-                  {actionsCopy.substitute}
+                  {closedDeadline
+                    ? invoicingCopy.detail.whatNext.pueOverdueCta
+                    : actionsCopy.substitute}
                 </DropdownMenuItem>
               ) : null}
+
+              {closedDeadline ? registerPaymentItem : null}
 
               {showBlockedCancel && !elevateCancelPrimary ? (
                 <>
@@ -1366,10 +1378,10 @@ export function InvoiceActions({
         <SubstituteInvoiceSheet
           invoice={overlayInvoice}
           open={substituteSheetOpen}
-          pueToPpd={substitutePueToPpdActive}
+          mode={substituteMode}
           focusSection={substituteFocus}
           onOpenChange={(open) => {
-            if (!open) setSubstitutePueToPpdActive(false);
+            if (!open) setSubstituteMode("default");
             handleOverlayOpenChange("substitute", open);
           }}
         />

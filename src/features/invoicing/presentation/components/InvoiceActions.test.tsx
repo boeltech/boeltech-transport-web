@@ -301,7 +301,8 @@ describe("InvoiceActions register payment visibility", () => {
     fiscalSheetsMock.isStampBusy = false;
     mockUseRole.mockReturnValue("accountant");
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "delete",
     );
     mockUseTrip.mockReturnValue({ data: undefined });
@@ -315,6 +316,25 @@ describe("InvoiceActions register payment visibility", () => {
     expect(
       screen.getByRole("menuitem", { name: /Registrar cobro/i }),
     ).toBeInTheDocument();
+  });
+
+  it("HS-51: PUE con el mes cerrado dice de qué mes es el cobro y queda habilitado", async () => {
+    renderActions(
+      buildInvoice({
+        pueCollection: { phase: "overdue_unpaid", deadline: "2026-12-31" },
+      }),
+    );
+
+    await openMoreMenu(userEvent.setup());
+    expect(
+      screen.getByRole("menuitem", { name: "Registrar cobro de diciembre" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("HS-51: PUE con cobro parcial no ofrece registrar otro", () => {
+    renderActions(buildInvoice({ totalPaid: 500, balanceDue: 660 }));
+
+    expect(screen.queryByText(/Registrar cobro/i)).not.toBeInTheDocument();
   });
 
   it("hides Registrar cobro for stamped PUE when fully paid", () => {
@@ -390,7 +410,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("manager with execute sees Cancelar and Sustituir but not Eliminar borrador", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
 
@@ -417,7 +438,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("opens SubstituteInvoiceSheet from Más → Sustituir factura", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
 
@@ -441,7 +463,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("A1-10: does not elevate Sustituir; keeps it in Más under fiscal attention", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -496,7 +519,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("A1-10: omitSubstituteFromHeader hides Sustituir from Más when Qué sigue owns it", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -544,7 +568,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("does not elevate Sustituir when activeReplacement; elevates Reintentar cancelación", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseRole.mockReturnValue("manager");
@@ -602,7 +627,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("cancellation_pending: Consultar en el SAT vive en Qué sigue, no en el toolbar", () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseRole.mockReturnValue("manager");
@@ -778,7 +804,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("disables reclaim CTA when requesting and reclaim is absent or false", () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseRole.mockReturnValue("manager");
@@ -837,7 +864,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("enables reclaim CTA and opens the dialog when requesting and reclaim is allowed", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseRole.mockReturnValue("manager");
@@ -880,7 +908,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("T-4: hijo en stamping no ofrece Reintentar cancelación ni Sustituir", () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseRole.mockReturnValue("manager");
@@ -912,7 +941,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("elevates Cancelar (not Sustituir) when linked trip is cancelled + fiscal attention", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -967,7 +997,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("post-cancel with cobros: no Sustituir primary; blocked Cancel path", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1015,7 +1046,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("opens substitute sheet when openSubstituteRequestKey increments", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1097,7 +1129,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
   it("accountant with execute does not see Cancelar or Sustituir", async () => {
     mockUseRole.mockReturnValue("accountant");
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
 
@@ -1127,7 +1160,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
   it("accountant with fiscal attention does not get elevated Sustituir", () => {
     mockUseRole.mockReturnValue("accountant");
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1169,7 +1203,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("hides Sustituir when trip is false_trip and linked CFDI is primary_transport freight", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1210,7 +1245,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("shows Sustituir in Más for billing_scope false_trip when canSubstituteInvoice", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1331,7 +1367,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("elevates Cancelar as primary when false_trip needs cancel CFDI (no Sustituir)", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1389,7 +1426,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("opens cancel dialog when openCancelRequestKey increments", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1476,7 +1514,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("opens send dialog when openSendRequestKey increments", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
 
@@ -1528,74 +1567,6 @@ describe("InvoiceActions RBAC execute/delete", () => {
     expect(
       await screen.findByRole("dialog", { name: "Enviar factura por correo" }),
     ).toBeInTheDocument();
-  });
-
-  it("navigates to register collection when openPaymentRequestKey increments", async () => {
-    const { buildRegisterCollectionPath } = await import(
-      "@features/finance/application"
-    );
-    mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
-        action === "execute" || action === "read",
-    );
-
-    const invoice = buildInvoice({
-      status: "stamped",
-      paymentMethod: "PPD",
-      totalPaid: 0,
-      balanceDue: 1160,
-    });
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
-
-    const { rerender } = render(
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider delayDuration={0}>
-          <MemoryRouter>
-            <InvoiceActions
-              variant="buttons"
-              invoiceId={invoice.id}
-              invoiceSerie={invoice.serie}
-              invoiceFolio={invoice.folio}
-              invoiceStatus={invoice.status}
-              fullInvoice={invoice}
-              openPaymentRequestKey={0}
-            />
-          </MemoryRouter>
-        </TooltipProvider>
-      </QueryClientProvider>,
-    );
-
-    expect(buildRegisterCollectionPath).not.toHaveBeenCalled();
-
-    rerender(
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider delayDuration={0}>
-          <MemoryRouter>
-            <InvoiceActions
-              variant="buttons"
-              invoiceId={invoice.id}
-              invoiceSerie={invoice.serie}
-              invoiceFolio={invoice.folio}
-              invoiceStatus={invoice.status}
-              fullInvoice={invoice}
-              openPaymentRequestKey={1}
-            />
-          </MemoryRouter>
-        </TooltipProvider>
-      </QueryClientProvider>,
-    );
-
-    await waitFor(() => {
-      expect(buildRegisterCollectionPath).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: "with_invoice",
-          invoiceId: invoice.id,
-          receiverRfc: invoice.receiverRfc,
-        }),
-      );
-    });
   });
 
   it("manager with cobros sees Sustituir and Cancelar disabled instead of opening SAT dialogs", async () => {
@@ -1812,7 +1783,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("blocks cancel with defensive fallback when API omits canCancelInvoice but cobros exist", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
 
@@ -2060,7 +2032,8 @@ describe("InvoiceActions M2-0 Reintentar timbrado", () => {
     fiscalSheetsMock.isStampBusy = false;
     mockUseRole.mockReturnValue("admin");
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "create" || action === "read",
     );
   });

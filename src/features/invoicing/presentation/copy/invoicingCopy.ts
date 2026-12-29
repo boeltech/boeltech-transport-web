@@ -818,9 +818,24 @@ export const invoicingCopy = {
       cancelBlockedBody:
         "Hay cobros registrados. En esta versión no se puede cancelar mientras tenga cobros.",
       pueOverdueTitle: "Qué sigue · Sustituir por PPD",
-      pueOverdueBody: (deadline: string) =>
-        `PUE sin cobro tras el ${deadline} (fin del mes de emisión). Sustituye por PPD · 99 y registra el cobro con REP. No registres cobro con fecha posterior al plazo.`,
+      /** `fromOriginal`: el plazo es el de la factura a la que sustituye, no el de su mes. */
+      pueOverdueBody: (deadline: string, fromOriginal: boolean) =>
+        `PUE sin cobro tras el ${deadline}${fromOriginal ? "" : " (fin del mes de emisión)"}. Sustituye por PPD · 99 y registra el cobro con REP. No registres cobro con fecha posterior al plazo.`,
+      pueOverduePaidOnTime: (deadline: string) =>
+        `¿El cliente pagó el total a más tardar el ${deadline}, y en la forma que dice la factura? No la sustituyas: registra el cobro con la fecha real del pago.`,
+      pueOverduePartial:
+        "Si solo pagó una parte, sustitúyela cuanto antes: el comprobante de pago se emite a más tardar el día 5 del mes siguiente al pago.",
+      pueOverdueOwnerHint: "Sustituir lo hace un gerente o administrador.",
       pueOverdueCta: "Sustituir por PPD",
+      /** PUE corregida que nació con el plazo vencido (D33). */
+      pueCorrectedTitle: (month: string) =>
+        `Qué sigue · Registrar cobro de ${month}`,
+      pueCorrectedBody: (month: string, deadline: string) =>
+        `Esta factura sustituye a una de ${month}. Registra el cobro solo si el cliente pagó el total a más tardar el ${deadline}. Si pagó después o solo una parte, sustitúyela por PPD.`,
+      puePartialTitle: "Qué sigue · Revisar cobros",
+      puePartialBody:
+        "PUE con pago incompleto. Revisa los cobros registrados en esta factura.",
+      puePartialCta: "Ver cobros",
       fiscalAttentionTitle: "Qué sigue · Sustituir",
       fiscalAttentionBody:
         "Hubo cambios en el viaje después de facturar. Sustituye para que la Carta Porte coincida.",
@@ -835,8 +850,8 @@ export const invoicingCopy = {
       fiscalAttentionBlockedCta: "Ir a Cobros y comprobantes",
       ownerHintAdminManager: "Lo hace un gerente o administrador",
       pueApproachingTitle: "Qué sigue · Registrar cobro",
-      pueApproachingBody: (deadline: string) =>
-        `Contado: cóbrala a más tardar el ${deadline} (fin del mes de emisión). Sin comprobante de pago.`,
+      pueApproachingBody: (deadline: string, fromOriginal: boolean) =>
+        `Contado: cóbrala a más tardar el ${deadline}${fromOriginal ? "" : " (fin del mes de emisión)"}. Sin comprobante de pago.`,
       pueApproachingCta: "Registrar cobro",
       sendTitle: "Qué sigue · Enviar al cliente",
       sendBody: "PDF y XML listos para enviar por correo.",
@@ -854,8 +869,8 @@ export const invoicingCopy = {
       collectTitle: "Qué sigue · Registrar cobro",
       collectPpdBody: (amount: string) =>
         `Por cobrar ${amount}. Al registrarlo se timbra el comprobante de pago.`,
-      collectPueBody: (deadline: string) =>
-        `Contado: cóbrala a más tardar el ${deadline} (fin del mes de emisión). Sin comprobante de pago.`,
+      collectPueBody: (deadline: string, fromOriginal: boolean) =>
+        `Contado: cóbrala a más tardar el ${deadline}${fromOriginal ? "" : " (fin del mes de emisión)"}. Sin comprobante de pago.`,
       collectPueFallbackBody: (amount: string) =>
         `Por cobrar ${amount}. Contado (PUE): registra el cobro en el mes de emisión.`,
       collectCta: "Registrar cobro",
@@ -1029,9 +1044,18 @@ export const invoicingCopy = {
       complementoNone: "Ninguno",
       relacionLine: (tipo: string, uuid: string) => `${tipo} · ${uuid}`,
     },
-    puePhaseB: {
-      registerDisabledReason:
-        "Fuera de plazo PUE: sustituye por PPD o registra solo si la fecha real del depósito es ≤ fin del mes de emisión.",
+    /** HS-51 — cobro de una PUE: textos comunes al detalle y al panel de sustitución. */
+    pueCollection: {
+      registerCta: "Registrar cobro",
+      registerMonthCta: (month: string) => `Registrar cobro de ${month}`,
+      realFormCta: "Sustituir con la forma real",
+      /** Factura «99»; `deadline` nulo si el API no lo manda. */
+      realFormBody: (deadline: string | null, closed: boolean) =>
+        `Esta factura dice “99 · Por definir”. Si el cliente ya pagó el total ${deadline ? `a más tardar el ${deadline}` : "a tiempo"}, sustitúyela por otra PUE con la forma real y registra ahí el cobro.${closed ? " Si no pagó el total a tiempo, sustitúyela por PPD." : ""}`,
+      realFormOwnerHint: "Pide a un administrador o gerente que la sustituya.",
+      chipUnpaid: "PUE sin cobro",
+      chipMonthUnregistered: (month: string) =>
+        `Cobro de ${month} sin registrar`,
     },
     /** Franja de montos FA6 / CP4 (sin iconos; artboards Detalle y Portal-Factura). */
     strip: {
@@ -1050,6 +1074,9 @@ export const invoicingCopy = {
       /** Portal: «en 14 días». */
       dueInDays: (days: number) =>
         days === 1 ? "en 1 día" : `en ${days} días`,
+      /** HS-51 — staff, PUE sin cobros con el mes cerrado. */
+      pueDeadlineOverdue: (date: string, days: number) =>
+        `Plazo SAT: ${date} · venció hace ${days === 1 ? "1 día" : `${days} días`}`,
       sentOn: (date: string) => `Enviada ${date}`,
       unsent: "Sin enviar",
       dispatchFailed: "Envío falló",
@@ -1199,6 +1226,63 @@ export const invoicingCopy = {
       satCodesHintLabel: "Detalle fiscal de la sustitución",
       satCodesHint:
         "Cancelación por errores con factura de reemplazo (motivo SAT 01). La nueva factura queda relacionada con la original (relación SAT 04).",
+      /** HS-51 · D34 — antes de sustituir una PUE sin cobros. */
+      pueWarningTitle: "Antes de sustituir",
+      pueWarningPaid: (deadline: string | null) =>
+        `Si el cliente ya pagó el total ${deadline ? `a más tardar el ${deadline}` : "a tiempo"}, y en la forma que dice la factura, no la sustituyas: registra el cobro.`,
+      pueRealFormDeadlineWarning: (deadline: string) =>
+        `Úsala solo si el cliente pagó el total a más tardar el ${deadline}. Si no, sustituye por PPD.`,
+      /** HS-51 · P4 — sustituir por otra PUE con la forma real. */
+      pueRealFormTitle: (serie: string, folio: number) =>
+        `${serie}-${folio} por otra factura PUE`,
+      pueRealFormIntro:
+        "La nueva sigue siendo de contado (PUE), con la forma en que pagó el cliente. El cobro se registra en la nueva con su fecha real y no lleva comprobante de pago.",
+      pueRealFormLabel: "Forma de pago de la nueva factura",
+      pueRealFormPlaceholder: "Selecciona la forma",
+      pueRealFormHint:
+        "Elige cómo pagó el cliente. No puede ser «99 · Por definir».",
+      pueRealFormConfirm: (serie: string, folio: number) =>
+        `Timbrar PUE y cancelar ${serie}-${folio}`,
+      /** HS-51 — panel de una PUE sin cobros: por PPD o por otra PUE. */
+      pueSwap: {
+        eyebrow: "Sustituir factura",
+        ppdTitle: (folio: string) => `${folio} por una factura PPD`,
+        ppdIntro: (folio: string, issuedOn: string, month: string) =>
+          `Se emitió PUE el ${issuedOn} y ${month} cerró sin cobro. Lo que pide el SAT: emitir una PPD que la sustituya y cancelar ${folio}. El cobro se registra en la nueva y timbra su comprobante de pago.`,
+        /** Corregida: se emitió después del cierre, así que no se dice que el mes cerró tras emitirla. */
+        ppdIntroCorrected: (folio: string) =>
+          `Lo que pide el SAT: emitir una PPD que la sustituya y cancelar ${folio}. El cobro se registra en la nueva y timbra su comprobante de pago.`,
+        ppdConfirm: (folio: string) => `Timbrar PPD y cancelar ${folio}`,
+        close: "Cancelar",
+        diffTitle: "Qué cambia",
+        diffField: "Dato",
+        diffToday: (folio: string) => `${folio} (hoy)`,
+        diffNew: "Nueva factura",
+        method: "Cómo se cobra",
+        methodValue: { PUE: "Contado · PUE", PPD: "Crédito · PPD" },
+        form: "Forma de pago",
+        formPending: "Por elegir",
+        relation: "Relación",
+        relationNone: "—",
+        relationNew: (folio: string) => `04 · Sustituye a ${folio}`,
+        issuedOn: "Fecha de emisión",
+        issuedToday: (date: string) => `Hoy, ${date}`,
+        rest: "Cliente, conceptos e importes",
+        restUnchanged: (total: string) => `Sin cambio · ${total}`,
+        restChanged: (changes: string, total: string) => `${changes} · ${total}`,
+        correctMore: "Corregir algo más",
+        stepsTitle: "Al confirmar",
+        stampStep: (method: string) => `Timbrar la nueva factura ${method}`,
+        stampStepPpd: (total: string) =>
+          `Se gasta 1 timbre. Queda vigente con ${total} por cobrar y entra a Facturas a crédito.`,
+        stampStepPue: (total: string) =>
+          `Se gasta 1 timbre. Queda vigente con ${total} por cobrar.`,
+        cancelStep: (folio: string) => `Cancelar ${folio} · motivo 01`,
+        cancelStepDetail: (folio: string) =>
+          `Relacionada con la nueva. Si el cliente debe aceptar la cancelación, ${folio} queda «En cancelación»; la nueva ya se puede cobrar.`,
+        retryNote:
+          "Si el paso 2 falla, solo se reintenta la cancelación. No se vuelve a timbrar.",
+      },
       introTitle: "Qué va a pasar",
       /** A1-16 — layout artboard; precarga del drift → motor F1+ (Q-A1-6). */
       introRelationBadge: "Relación 04 · motivo 01",

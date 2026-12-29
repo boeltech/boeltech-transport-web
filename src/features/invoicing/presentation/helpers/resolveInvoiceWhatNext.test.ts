@@ -73,6 +73,7 @@ function baseInvoice(overrides: Partial<Invoice> = {}): Invoice {
 
 const staff = {
   canExecute: true,
+  canRegisterPayment: true,
   canAdminManagerFiscal: true,
   canEditDraft: true,
   showFalseTripCancel: false,
@@ -743,6 +744,119 @@ describe("resolveInvoiceWhatNext", () => {
     expect(next.action).toBe("none");
     expect(next.ctaLabel).toBeNull();
     expect(next.ownerHint).toMatch(/gerente o administrador/i);
+  });
+
+  describe("HS-51 — cobro PUE", () => {
+    const accountant = { ...staff, canAdminManagerFiscal: false };
+    const closed = (overrides: Partial<Invoice> = {}) =>
+      baseInvoice({
+        pueCollection: { phase: "overdue_unpaid", deadline: "2026-12-31" },
+        ...overrides,
+      });
+
+    it("mes cerrado: sustituir es lo principal y registrar el cobro de diciembre, lo segundo", () => {
+      const next = resolveInvoiceWhatNext({ ...staff, invoice: closed() });
+      expect(next.ctaLabel).toBe("Sustituir por PPD");
+      expect(next.secondaryAction).toBe("register_payment");
+      expect(next.secondaryCtaLabel).toBe("Registrar cobro de diciembre");
+      expect(next.details?.[0]).toBe(
+        "¿El cliente pagó el total a más tardar el 31 dic, y en la forma que dice la factura? No la sustituyas: registra el cobro con la fecha real del pago.",
+      );
+      expect(next.details?.[1]).toMatch(/a más tardar el día 5/);
+    });
+
+    it("mes cerrado: el contador solo ve registrar", () => {
+      const next = resolveInvoiceWhatNext({ ...accountant, invoice: closed() });
+      expect(next.ctaLabel).toBeNull();
+      expect(next.secondaryAction).toBe("register_payment");
+    });
+
+    it("mes cerrado sin finance.create: no ofrece registrar", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        canRegisterPayment: false,
+        invoice: closed(),
+      });
+      expect(next.secondaryCtaLabel).toBeNull();
+    });
+
+    it("«99» con el mes cerrado: ofrece la forma real y no registrar", () => {
+      const invoice = closed({ paymentForm: "99" });
+      const next = resolveInvoiceWhatNext({ ...staff, invoice });
+      expect(next.secondaryAction).toBe("substitute_real_form");
+      expect(next.details?.[0]).toMatch(/^Esta factura dice “99 · Por definir”/);
+
+      const forAccountant = resolveInvoiceWhatNext({ ...accountant, invoice });
+      expect(forAccountant.secondaryCtaLabel).toBeNull();
+      expect(forAccountant.ownerHint).toBe(
+        "Pide a un administrador o gerente que la sustituya.",
+      );
+    });
+
+    it("PUE corregida con el plazo vencido: primero registrar, también el contador", () => {
+      const invoice = closed({
+        pueCollection: {
+          phase: "overdue_unpaid",
+          deadline: "2026-12-31",
+          deadlineFromOriginal: true,
+        },
+      });
+      const next = resolveInvoiceWhatNext({ ...staff, invoice });
+      expect(next.kind).toBe("pue_corrected_collect");
+      expect(next.tone).toBe("warning");
+      expect(next.title).toBe("Qué sigue · Registrar cobro de diciembre");
+      expect(next.action).toBe("register_payment");
+      expect(next.secondaryAction).toBe("substitute");
+      expect(next.substitutePueToPpd).toBe(true);
+
+      const forAccountant = resolveInvoiceWhatNext({ ...accountant, invoice });
+      expect(forAccountant.action).toBe("register_payment");
+      expect(forAccountant.secondaryCtaLabel).toBeNull();
+    });
+
+    it.each([
+      ["approaching", "warning"],
+      ["overdue_unpaid", "critical"],
+      ["in_term", "default"],
+    ] as const)("con cobro parcial en %s solo lleva a los cobros", (phase, tone) => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        invoice: baseInvoice({
+          totalPaid: 50,
+          balanceDue: 66,
+          dispatchSentAt: "2026-12-02T12:00:00.000Z",
+          pueCollection: { phase, deadline: "2026-12-31", daysRemaining: 1 },
+        }),
+      });
+      expect(next.kind).toBe("pue_partial");
+      expect(next.tone).toBe(tone);
+      expect(next.action).toBe("view_payments");
+      expect(next.secondaryAction).toBeUndefined();
+    });
+
+    it("en plazo exige finance.create para registrar", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        canRegisterPayment: false,
+        invoice: baseInvoice({
+          pueCollection: {
+            phase: "approaching",
+            deadline: "2026-12-31",
+            daysRemaining: 2,
+          },
+        }),
+      });
+      expect(next.action).toBe("none");
+    });
+
+    it("en plazo sin fecha del API no afirma un día", () => {
+      const next = resolveInvoiceWhatNext({
+        ...staff,
+        invoice: baseInvoice({ dispatchSentAt: "2026-12-02T12:00:00.000Z" }),
+      });
+      expect(next.kind).toBe("register_payment");
+      expect(next.body).toMatch(/en el mes de emisión/);
+    });
   });
 
   it("R9: readiness bloqueante deshabilita Timbrar", () => {

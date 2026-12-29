@@ -8,6 +8,7 @@ import {
   mapInvoiceListItem,
   mapInvoiceSendRecipients,
   mapLastStampError,
+  mapPueCollection,
   mapSendInvoiceBatchResult,
   mapSendBatchPollResult,
   mapSatStatusResult,
@@ -17,6 +18,38 @@ import {
   toApiSendInvoice,
   toApiSendInvoiceBatch,
 } from "./mappers";
+
+describe("mapPueCollection (HS-51)", () => {
+  it.each([
+    [{ phase: "ok" }, { phase: "ok" }],
+    [{ phase: "in_term" }, { phase: "in_term" }],
+    [
+      { phase: "in_term", deadline: "2026-12-31", deadline_from_original: false },
+      { phase: "in_term", deadline: "2026-12-31", deadlineFromOriginal: false },
+    ],
+    [
+      {
+        phase: "approaching",
+        deadline: "2026-12-31",
+        days_remaining: 2,
+        deadline_from_original: true,
+      },
+      {
+        phase: "approaching",
+        deadline: "2026-12-31",
+        daysRemaining: 2,
+        deadlineFromOriginal: true,
+      },
+    ],
+    [
+      { phase: "overdue_unpaid", deadline: "2026-12-31", deadline_from_original: true },
+      { phase: "overdue_unpaid", deadline: "2026-12-31", deadlineFromOriginal: true },
+    ],
+    [{ phase: "overdue_unpaid" }, null],
+  ])("%j", (raw, expected) => {
+    expect(mapPueCollection(raw)).toEqual(expected);
+  });
+});
 
 describe("invoicing mappers customer_notes (O7)", () => {
   it("mapInvoice maps customer_notes to customerNotes", () => {

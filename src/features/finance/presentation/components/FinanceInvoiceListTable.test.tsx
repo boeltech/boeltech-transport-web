@@ -224,9 +224,16 @@ describe("FinanceInvoiceListTable", () => {
       onResumeCancel: vi.fn(),
       onSubstitutePpd: vi.fn(),
       onSubstitute: vi.fn(),
+      onRegisterPayment: vi.fn(),
+      onViewInvoice: vi.fn(),
     };
     const invoices = [
-      buildInvoice({ id: "a", folio: 1, attentionReason: "pue_sin_cobro" }),
+      buildInvoice({
+        id: "a",
+        folio: 1,
+        attentionReason: "pue_sin_cobro",
+        pueCollection: { phase: "overdue_unpaid", deadline: "2026-07-31" },
+      }),
       buildInvoice({ id: "b", folio: 2, attentionReason: "fiscal_attention" }),
       buildInvoice({ id: "c", folio: 3, attentionReason: "stamp_failed" }),
       buildInvoice({ id: "d", folio: 4, attentionReason: "stamp_no_response" }),
@@ -243,6 +250,8 @@ describe("FinanceInvoiceListTable", () => {
         <AttentionRowActions
           invoice={invoice}
           canResumeCancel
+          canRegisterPayment
+          canSubstitute
           {...handlers}
         />
       ),
@@ -325,11 +334,15 @@ describe("AttentionRowActions — M2-0 Reintentar timbrado", () => {
       onSubstitutePpd: vi.fn(),
       onSubstitute: vi.fn(),
       onRetryStamp: vi.fn(),
+      onRegisterPayment: vi.fn(),
+      onViewInvoice: vi.fn(),
     };
     render(
       <AttentionRowActions
         invoice={hanging()}
         canResumeCancel
+        canRegisterPayment
+        canSubstitute
         {...handlers}
         {...props}
       />,
@@ -384,5 +397,140 @@ describe("AttentionRowActions — M2-0 Reintentar timbrado", () => {
     expect(
       screen.queryByRole("button", { name: retryLabel }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("HS-51 — PUE en Requieren atención", () => {
+  const approaching = {
+    phase: "approaching",
+    deadline: "2026-12-31",
+    daysRemaining: 1,
+  } as const;
+  const overdue = { phase: "overdue_unpaid", deadline: "2026-12-31" } as const;
+  const corrected = { ...overdue, deadlineFromOriginal: true } as const;
+
+  type Case = {
+    name: string;
+    invoice: Partial<FinanceInvoiceListItem>;
+    canRegisterPayment?: boolean;
+    canSubstitute?: boolean;
+    text: string;
+    tone: "text-destructive" | "text-warning-soft-foreground";
+    button: string;
+    handler:
+      | "onViewPayments"
+      | "onRegisterPayment"
+      | "onSubstitutePpd"
+      | "onViewInvoice";
+  };
+  const cases: Case[] = [
+    {
+      name: "1. cobro parcial en plazo",
+      invoice: { totalPaid: 100, pueCollection: approaching },
+      text: "PUE con pago incompleto",
+      tone: "text-warning-soft-foreground",
+      button: "Ver cobros",
+      handler: "onViewPayments",
+    },
+    {
+      name: "1. cobro parcial al cierre",
+      invoice: { totalPaid: 100, pueCollection: corrected },
+      text: "PUE con pago incompleto",
+      tone: "text-destructive",
+      button: "Ver cobros",
+      handler: "onViewPayments",
+    },
+    {
+      name: "2. en plazo con permiso",
+      invoice: { pueCollection: approaching },
+      text: "Cobra a más tardar el 31 dic",
+      tone: "text-warning-soft-foreground",
+      button: "Registrar cobro",
+      handler: "onRegisterPayment",
+    },
+    {
+      name: "3. en plazo sin permiso",
+      invoice: { pueCollection: approaching },
+      canRegisterPayment: false,
+      text: "Cobra a más tardar el 31 dic",
+      tone: "text-warning-soft-foreground",
+      button: "Ver factura",
+      handler: "onViewInvoice",
+    },
+    {
+      name: "4. mes cerrado, administrador o gerente",
+      invoice: { pueCollection: overdue },
+      text: "PUE sin cobro",
+      tone: "text-destructive",
+      button: "Sustituir por PPD",
+      handler: "onSubstitutePpd",
+    },
+    {
+      name: "5. mes cerrado, otro rol",
+      invoice: { pueCollection: overdue },
+      canSubstitute: false,
+      text: "PUE sin cobro",
+      tone: "text-destructive",
+      button: "Ver factura",
+      handler: "onViewInvoice",
+    },
+    {
+      name: "6. sin fase",
+      invoice: { pueCollection: null },
+      text: "PUE sin cobro",
+      tone: "text-warning-soft-foreground",
+      button: "Ver factura",
+      handler: "onViewInvoice",
+    },
+    {
+      name: "corregida con el plazo vencido, contador",
+      invoice: { paymentForm: "03", pueCollection: corrected },
+      canSubstitute: false,
+      text: "Cobro de diciembre sin registrar",
+      tone: "text-warning-soft-foreground",
+      button: "Registrar cobro",
+      handler: "onRegisterPayment",
+    },
+    {
+      name: "corregida que sigue en «99»",
+      invoice: { paymentForm: "99", pueCollection: corrected },
+      text: "PUE sin cobro",
+      tone: "text-destructive",
+      button: "Sustituir por PPD",
+      handler: "onSubstitutePpd",
+    },
+  ];
+
+  it.each(cases)("$name", async (testCase) => {
+    const user = userEvent.setup();
+    const handlers = {
+      onCorrect: vi.fn(),
+      onConsultPac: vi.fn(),
+      onResumeCancel: vi.fn(),
+      onSubstitute: vi.fn(),
+      onSubstitutePpd: vi.fn(),
+      onViewPayments: vi.fn(),
+      onRegisterPayment: vi.fn(),
+      onViewInvoice: vi.fn(),
+    };
+    renderTable({
+      invoices: [
+        buildInvoice({ attentionReason: "pue_sin_cobro", ...testCase.invoice }),
+      ],
+      attentionLayout: true,
+      renderRowAction: (invoice) => (
+        <AttentionRowActions
+          invoice={invoice}
+          canResumeCancel
+          canRegisterPayment={testCase.canRegisterPayment ?? true}
+          canSubstitute={testCase.canSubstitute ?? true}
+          {...handlers}
+        />
+      ),
+    });
+
+    expect(screen.getByText(testCase.text)).toHaveClass(testCase.tone);
+    await user.click(screen.getByRole("button", { name: testCase.button }));
+    expect(handlers[testCase.handler]).toHaveBeenCalledTimes(1);
   });
 });

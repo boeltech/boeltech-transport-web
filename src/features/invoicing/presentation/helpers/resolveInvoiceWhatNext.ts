@@ -10,6 +10,13 @@
 
 import { formatDate, formatDayMonth } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import {
+  closedPueDeadline,
+  isCorrectedPueToCollect,
+  isPuePartiallyPaid,
+  PAYMENT_FORM_TO_BE_DEFINED,
+  pueDeadlineMonth,
+} from "@features/invoicing/domain";
 import type {
   ConsultPacFeedback,
   Invoice,
@@ -30,6 +37,7 @@ import {
 } from "./pendingCancellationResend";
 
 const copy = invoicingCopy.detail.whatNext;
+const pueCopy = invoicingCopy.detail.pueCollection;
 
 export type InvoiceWhatNextKind =
   | "stamp_error"
@@ -41,6 +49,8 @@ export type InvoiceWhatNextKind =
   | "consult_sat"
   | "cancel_operation"
   | "pue_overdue_substitute"
+  | "pue_corrected_collect"
+  | "pue_partial"
   | "fiscal_attention_substitute"
   | "pue_approaching_collect"
   | "register_payment"
@@ -60,6 +70,7 @@ export type InvoiceWhatNextAction =
   | "consult_sat"
   | "cancel"
   | "substitute"
+  | "substitute_real_form"
   | "register_payment"
   | "view_payments"
   | "send"
@@ -76,6 +87,11 @@ export interface InvoiceWhatNext {
   readonly body: string;
   readonly action: InvoiceWhatNextAction;
   readonly ctaLabel: string | null;
+  /** Párrafos bajo el cuerpo, en el color del texto normal (HS-51). */
+  readonly details?: readonly string[];
+  /** Segundo botón, siempre con borde: el sólido es el del CTA. */
+  readonly secondaryAction?: InvoiceWhatNextAction;
+  readonly secondaryCtaLabel?: string | null;
   /**
    * F6 / RL2: cuando el CTA es de otro rol, copy bajo el cuerpo
    * («Lo hace un gerente o administrador»).
@@ -110,6 +126,8 @@ export interface InvoiceWhatNextSendRecipients {
 export interface ResolveInvoiceWhatNextInput {
   readonly invoice: Invoice;
   readonly canExecute: boolean;
+  /** `finance.create`: el permiso que exige la API para registrar un cobro. */
+  readonly canRegisterPayment: boolean;
   readonly canAdminManagerFiscal: boolean;
   readonly canEditDraft: boolean;
   /** F6 / X19: sin finance.read no citar montos en el cuerpo. */
@@ -135,6 +153,75 @@ export interface ResolveInvoiceWhatNextInput {
 
 function deadlineLabel(deadlineYmd: string): string {
   return formatDate(`${deadlineYmd}T12:00:00`);
+}
+
+function puePartialWhatNext(
+  input: ResolveInvoiceWhatNextInput,
+  tone: InvoiceWhatNextTone,
+): InvoiceWhatNext {
+  return {
+    kind: "pue_partial",
+    tone,
+    title: copy.puePartialTitle,
+    body: copy.puePartialBody,
+    action: input.canExecute ? "view_payments" : "none",
+    ctaLabel: input.canExecute ? copy.puePartialCta : null,
+  };
+}
+
+/** 4b — PUE sin cobros y con el plazo vencido (D33). */
+function pueClosedWhatNext(
+  input: ResolveInvoiceWhatNextInput,
+  deadlineYmd: string,
+  fromOriginal: boolean,
+): InvoiceWhatNext {
+  const owns = input.canAdminManagerFiscal;
+  const canRegister = input.canRegisterPayment;
+  const deadline = formatDayMonth(deadlineYmd);
+  const month = pueDeadlineMonth(deadlineYmd);
+  const registerCta = pueCopy.registerMonthCta(month);
+
+  if (isCorrectedPueToCollect(input.invoice)) {
+    return {
+      kind: "pue_corrected_collect",
+      tone: "warning",
+      title: copy.pueCorrectedTitle(month),
+      body: copy.pueCorrectedBody(month, deadline),
+      action: canRegister ? "register_payment" : "none",
+      ctaLabel: canRegister ? registerCta : null,
+      secondaryAction: owns ? "substitute" : "none",
+      secondaryCtaLabel: owns ? copy.pueOverdueCta : null,
+      substitutePueToPpd: true,
+    };
+  }
+
+  const toBeDefined =
+    input.invoice.paymentForm === PAYMENT_FORM_TO_BE_DEFINED;
+  const secondary = toBeDefined
+    ? owns && { action: "substitute_real_form" as const, label: pueCopy.realFormCta }
+    : canRegister && { action: "register_payment" as const, label: registerCta };
+  return {
+    kind: "pue_overdue_substitute",
+    tone: "critical",
+    title: copy.pueOverdueTitle,
+    body: copy.pueOverdueBody(deadline, fromOriginal),
+    details: [
+      toBeDefined
+        ? pueCopy.realFormBody(deadline, true)
+        : copy.pueOverduePaidOnTime(deadline),
+      copy.pueOverduePartial,
+    ],
+    action: owns ? "substitute" : "none",
+    ctaLabel: owns ? copy.pueOverdueCta : null,
+    secondaryAction: secondary ? secondary.action : "none",
+    secondaryCtaLabel: secondary ? secondary.label : null,
+    ownerHint: owns
+      ? null
+      : toBeDefined
+        ? pueCopy.realFormOwnerHint
+        : copy.pueOverdueOwnerHint,
+    substitutePueToPpd: true,
+  };
 }
 
 function puePhase(invoice: Invoice): PueCollectionPhase | null {
@@ -476,17 +563,10 @@ export function resolveInvoiceWhatNext(
     invoice.status === "stamped" &&
     pue?.phase === "overdue_unpaid"
   ) {
-    const owns = input.canAdminManagerFiscal;
-    return {
-      kind: "pue_overdue_substitute",
-      tone: "critical",
-      title: copy.pueOverdueTitle,
-      body: copy.pueOverdueBody(deadlineLabel(pue.deadline)),
-      action: owns ? "substitute" : "none",
-      ctaLabel: owns ? copy.pueOverdueCta : null,
-      ownerHint: owns ? null : copy.ownerHintAdminManager,
-      substitutePueToPpd: true,
-    };
+    const deadline = closedPueDeadline(invoice);
+    return deadline
+      ? pueClosedWhatNext(input, deadline, pue.deadlineFromOriginal === true)
+      : puePartialWhatNext(input, "critical");
   }
 
   // 5 — atención fiscal mid-trip
@@ -521,13 +601,19 @@ export function resolveInvoiceWhatNext(
 
   // 5b — PUE últimos 3 días (ámbar · Registrar cobro)
   if (invoice.status === "stamped" && pue?.phase === "approaching") {
+    if (isPuePartiallyPaid(invoice)) {
+      return puePartialWhatNext(input, "warning");
+    }
     return {
       kind: "pue_approaching_collect",
       tone: "warning",
       title: copy.pueApproachingTitle,
-      body: copy.pueApproachingBody(deadlineLabel(pue.deadline)),
-      action: input.canExecute ? "register_payment" : "none",
-      ctaLabel: input.canExecute ? copy.pueApproachingCta : null,
+      body: copy.pueApproachingBody(
+        deadlineLabel(pue.deadline),
+        pue.deadlineFromOriginal === true,
+      ),
+      action: input.canRegisterPayment ? "register_payment" : "none",
+      ctaLabel: input.canRegisterPayment ? copy.pueApproachingCta : null,
     };
   }
 
@@ -601,13 +687,22 @@ export function resolveInvoiceWhatNext(
       };
     }
 
+    if (needsCollect && isPuePartiallyPaid(invoice)) {
+      return { ...puePartialWhatNext(input, "default"), note: globalNote };
+    }
+
     if (needsCollect) {
-      const deadline =
-        pue && "deadline" in pue ? deadlineLabel(pue.deadline) : null;
+      const pueTerm =
+        pue && "deadline" in pue && pue.deadline
+          ? {
+              deadline: deadlineLabel(pue.deadline),
+              fromOriginal: pue.deadlineFromOriginal === true,
+            }
+          : null;
       let body = copy.collectPpdBody(formatMxCurrency(invoice.balanceDue));
       if (invoice.paymentMethod === "PUE") {
-        body = deadline
-          ? copy.collectPueBody(deadline)
+        body = pueTerm
+          ? copy.collectPueBody(pueTerm.deadline, pueTerm.fromOriginal)
           : copy.collectPueFallbackBody(formatMxCurrency(invoice.balanceDue));
       }
       return {
@@ -615,8 +710,8 @@ export function resolveInvoiceWhatNext(
         tone: "default",
         title: copy.collectTitle,
         body,
-        action: input.canExecute ? "register_payment" : "none",
-        ctaLabel: input.canExecute ? copy.collectCta : null,
+        action: input.canRegisterPayment ? "register_payment" : "none",
+        ctaLabel: input.canRegisterPayment ? copy.collectCta : null,
         note: globalNote,
       };
     }
