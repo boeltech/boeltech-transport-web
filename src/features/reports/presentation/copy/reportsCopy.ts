@@ -5,98 +5,94 @@
 export const reportsCopy = {
   page: {
     title: "Reportes",
-    description:
-      "Encuentra respuestas sobre rentabilidad, cartera, gastos y operación. Exporta datos en CSV.",
+    description: "Descarga tus datos en CSV o ábrelos en pantalla.",
+    descriptionNoExport: "Abre tus datos en pantalla.",
   },
-  catalog: {
-    viewAnalysisCta: "Ver análisis",
-    viewPerformanceCta: "Ver comparativa",
-    viewCarteraCta: "Ver cartera",
-    viewDashboardCta: "Ver Inicio",
-    viewBranchKpisCta: "Ver comparativa en Inicio",
-    groups: {
-      financial: {
-        title: "Financiero",
-        description:
-          "Comparativa mensual, cartera, margen y concentración de gastos con el detalle en Finanzas.",
-      },
-      operational: {
-        title: "Operativo",
-        description:
-          "Actividad del mes, viajes y comparativa por sucursal en el Dashboard.",
-      },
-    },
+  links: {
+    title: "Ver en pantalla",
     items: {
       performance: {
-        title: "Comparativa mensual e interanual",
-        description:
-          "Mes con mes: cuánto ingresó, cuánto se gastó y el margen, comparado con el mismo mes del año anterior.",
+        title: "Tendencia",
+        description: "Ingreso, gasto y margen mes con mes.",
       },
       margin: {
         title: "Margen",
-        description:
-          "Qué clientes, rutas, unidades y operadores te dejan margen en el periodo que elijas (por defecto, este mes).",
+        description: "Qué clientes, rutas, unidades y operadores te dejan margen.",
       },
-      receivables: {
-        title: "Cartera y cobranza",
+      costPerKm: {
+        title: "Costo operativo por km",
+        description: "Cuánto cuesta y cuánto deja cada unidad por km recorrido.",
+      },
+      frequentRoutes: {
+        title: "Rutas frecuentes",
         description:
-          "Consulta quién te debe, saldo vencido, antigüedad de saldos y estado de cuenta por cliente.",
+          "Cuánto cuesta y cuánto deja un viaje en tus rutas con 3 o más viajes.",
       },
       expenses: {
-        title: "Gastos por unidad, operador o ruta",
+        title: "Gasto de viaje",
         description:
-          "Identifica dónde se concentra el gasto operativo aprobado y cómo evoluciona en el tiempo.",
+          "En qué unidades, operadores, clientes o rutas se concentra el gasto.",
       },
-      operations: {
-        title: "Operación y volumen de viajes",
-        description:
-          "Revisa viajes del mes, actividad diaria, alertas operativas y tendencia reciente en el Dashboard.",
+      receivables: {
+        title: "Cartera",
+        description: "Quién te debe, desde cuándo y su estado de cuenta.",
       },
-      branches: {
-        title: "Comparativa por sucursal",
-        description:
-          "Compara viajes, flota y margen entre sucursales. Si no ves el bloque, actívalo en Dashboard → Personalizar → KPIs por sucursal.",
+      home: {
+        title: "Inicio",
+        description: "Viajes del mes, actividad y alertas de la operación.",
       },
     },
   },
   exports: {
-    sectionTitle: "Exportar datos",
-    sectionDescription:
-      "Descarga CSV de operación y finanzas. Para filtros avanzados, abre el análisis correspondiente.",
+    button: {
+      download: "Descargar CSV",
+      preparing: "Preparando…",
+      retry: "Reintentar",
+    },
     trips: {
-      title: "Viajes operativos",
+      title: "Viajes",
       description:
-        "Listado de viajes con código, cliente, ruta, estado, fechas, tarifa base, unidad y conductor.",
+        "Código, cliente, ruta, estado, fechas, tarifa base, unidad y conductor.",
+      empty: "No hay viajes para exportar con los filtros actuales.",
     },
     finance: {
       title: "Finanzas",
-      description:
-        "Margen y gastos del mes en curso, y saldos pendientes de hoy.",
-      aging: "Antigüedad de saldos por cliente",
-      margin: "Viajes del mes con su margen (máx. 100, los más recientes)",
-      expenses: "Gastos por unidad (mes en curso)",
-      advancedFiltersLink: "Filtros avanzados en Finanzas → Análisis",
-      emptyTitle: "Sin datos para exportar",
-      agingEmpty: "No hay saldos pendientes para exportar.",
-      marginEmpty: "No hay viajes completados con salida este mes.",
-      expensesEmpty: "No hay gastos aprobados en el mes en curso.",
+      /** «Diciembre 2026 · datos al 28 dic». */
+      period: (month: string, asOf: string) => `${month} · datos al ${asOf}`,
+      aging: {
+        title: "Antigüedad de saldos por cliente",
+        when: "· Saldos de hoy",
+        description: "Saldo total y número de facturas de cada cliente.",
+        empty: "No hay saldos pendientes para exportar.",
+      },
+      margin: {
+        title: "Viajes del mes con su margen",
+        when: "(máx. 100, los más recientes)",
+        description:
+          "Ingreso, gasto de viaje, comisión y margen operativo de cada viaje.",
+        empty: "No hay viajes completados con salida este mes.",
+      },
+      expenses: {
+        title: "Gastos por unidad",
+        when: "· Mes en curso",
+        description:
+          "Gasto de viaje aprobado, viajes y promedio por viaje de cada unidad.",
+        empty: "No hay gastos aprobados en el mes en curso.",
+      },
     },
   },
   trips: {
-    export: "Exportar CSV",
-    exporting: "Exportando...",
     filePrefix: "viajes-operativo",
     toast: {
       success: "Reporte de viajes exportado",
-      empty: "No hay viajes para exportar con los filtros actuales.",
-      error: "Error al exportar viajes",
     },
     filters: {
       status: "Estado",
       statusAll: "Todos los estados",
       dateFrom: "Desde",
       dateTo: "Hasta",
-      search: "Buscar viaje...",
+      search: "Buscar viaje",
+      searchPlaceholder: "Código, cliente o ruta",
       clearFilters: "Limpiar filtros",
     },
     columns: {
@@ -115,7 +111,7 @@ export const reportsCopy = {
     },
   },
   permissions: {
-    noExport: "Tu rol no tiene permisos para exportar reportes.",
+    whoExports: "Las descargas las hace un administrador, gerente o contador.",
   },
 } as const;
 
