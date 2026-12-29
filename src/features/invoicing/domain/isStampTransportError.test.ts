@@ -34,6 +34,7 @@ const CODES_BY_ORIGIN: Record<StampErrorOrigin, (string | null)[]> = {
     "CFDI_PRESTAMP_PREPARATION_FAILED",
     "INVOICE_STAMP_IN_PROGRESS",
     "INTERNAL_ERROR",
+    "STAMP_PLAN_CHECK_FAILED",
     "DEMO_ENTITY_NOT_STAMPABLE",
   ],
   app: [
