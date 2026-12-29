@@ -63,6 +63,57 @@ export const registerCollectionCopy = {
   /** 409 cuando la misma key se reutilizó con fingerprint distinto. */
   paymentIdempotencyConflict:
     "Este intento de cobro ya se usó con otros datos. Cierra y vuelve a abrir Registrar cobro.",
+  /** Aviso de cobro repetido (HS-50); textos firmados 2026-12-28. */
+  duplicatePayment: {
+    title: (n: number) =>
+      n === 1 ? "Ya hay un cobro igual" : `Ya hay ${n} cobros iguales`,
+    support: (p: {
+      paymentCount: number;
+      invoiceCount: number;
+      /** null: no se sabe cuántas facturas coinciden. */
+      matchedCount: number | null;
+    }) => {
+      const review =
+        p.paymentCount === 1
+          ? "Revisa si es el mismo pago antes de registrar otro."
+          : "Revisa si alguno es el mismo pago antes de registrar otro.";
+      if (p.invoiceCount <= 1 || p.matchedCount === null) return review;
+      return p.matchedCount === 1
+        ? `Coincide 1 de las ${p.invoiceCount} facturas de este cobro. ${review}`
+        : `Coinciden ${p.matchedCount} de las ${p.invoiceCount} facturas de este cobro. ${review}`;
+    },
+    listLabel: "Cobros iguales ya registrados",
+    fields: {
+      invoice: "Factura",
+      amount: "Monto",
+      paymentDate: "Fecha de pago",
+      paymentForm: "Forma de pago",
+      reference: "Referencia",
+      createdBy: "Registrado por",
+    },
+    noReference: "Sin referencia",
+    unknownUser: "Usuario no disponible",
+    more: (n: number) => `y ${n} más`,
+    consequence: (p: {
+      invoiceCount: number;
+      /** La única factura que coincide; null si son varias o no se sabe. */
+      matchedLabel: string | null;
+      emitsComplement: boolean;
+    }) => {
+      const effect = p.emitsComplement
+        ? "bajará otra vez el saldo y se generará otro complemento de pago."
+        : "bajará otra vez el saldo.";
+      const noVoid = "Un cobro con factura no se puede anular en tlamx.";
+      if (p.invoiceCount <= 1) return `Si lo registras, ${effect} ${noVoid}`;
+      const where = p.matchedLabel
+        ? `En ${p.matchedLabel}`
+        : "En las que coinciden";
+      return `Si lo registras, se guardará el cobro completo de las ${p.invoiceCount} facturas. ${where} ${effect} ${noVoid}`;
+    },
+    back: "Volver y revisar",
+    confirm: "Registrar otro cobro",
+    saving: "Guardando...",
+  },
   columns: {
     invoice: "Factura",
     issued: "Emisión",

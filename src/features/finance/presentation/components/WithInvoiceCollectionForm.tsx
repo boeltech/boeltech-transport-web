@@ -34,7 +34,12 @@ import {
   useRegisterFinancePayment,
 } from "@features/finance/application";
 import type { FinanceInvoiceListItem } from "@features/finance/domain";
-import type { RegisterFinancePaymentPayload } from "@features/finance/infrastructure/financePaymentsApi";
+import {
+  mapDuplicatePaymentNotice,
+  PAYMENT_POSSIBLE_DUPLICATE_CODE,
+  type DuplicatePaymentNotice,
+  type RegisterFinancePaymentPayload,
+} from "@features/finance/infrastructure/financePaymentsApi";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { describeSendOnceError } from "@shared/api/sendOnce";
 import { useToast, useUnsavedChangesGuard } from "@shared/hooks";
@@ -77,6 +82,7 @@ import {
   normalizeCobrosPaymentTime,
 } from "../config/financeCobrosConfig";
 import { registerCollectionCopy } from "../copy/registerCollectionCopy";
+import { DuplicatePaymentConfirmDialog } from "./DuplicatePaymentConfirmDialog";
 import { FinanceChainRepairConfirmDialog } from "./FinanceChainRepairConfirmDialog";
 import {
   appendCobrosTodayEntry,
@@ -214,6 +220,12 @@ export function WithInvoiceCollectionForm({
     number | null
   >(null);
   const [chainRepairError, setChainRepairError] = useState<string | null>(null);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [duplicateNotice, setDuplicateNotice] =
+    useState<DuplicatePaymentNotice | null>(null);
+  const submitButtonRef = useRef<HTMLButtonElement>(null);
+  /** Cierra el paso a un segundo envío antes de que `isPending` llegue a la pantalla. */
+  const sendingRef = useRef(false);
   const [pendingPayload, setPendingPayload] =
     useState<RegisterFinancePaymentPayload | null>(null);
   const snapshotRef = useRef<FinanceInvoiceListItem[]>([]);
@@ -514,6 +526,17 @@ export function WithInvoiceCollectionForm({
 
   const handleMutationError = useCallback(
     (err: Error, fromChainDialog: boolean) => {
+      const duplicates =
+        err instanceof ApiError && err.code === PAYMENT_POSSIBLE_DUPLICATE_CODE
+          ? mapDuplicatePaymentNotice(err.details)
+          : null;
+      if (duplicates) {
+        setChainRepairOpen(false);
+        setDuplicateNotice(duplicates);
+        setDuplicateOpen(true);
+        return;
+      }
+      setDuplicateOpen(false);
       if (err instanceof ApiError && err.code === PAYMENT_DATE_BEFORE_ISSUANCE_CODE) {
         const detail = err.details?.payment_date;
         const message = typeof detail === "string" ? detail : err.message;
@@ -633,12 +656,17 @@ export function WithInvoiceCollectionForm({
     payload: RegisterFinancePaymentPayload,
     fromChainDialog = false,
   ) => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
     snapshotRef.current = selectedInvoices;
     setPendingPayload(payload);
     // Canónico: allowLeave antes de mutate (evita falso positivo dirty al navegar).
     allowLeave();
     registerMutation.mutate(payload, {
-      onError: (err) => handleMutationError(err, fromChainDialog),
+      onError: (err) => {
+        sendingRef.current = false;
+        handleMutationError(err, fromChainDialog);
+      },
     });
   };
 
@@ -1070,6 +1098,7 @@ export function WithInvoiceCollectionForm({
               </Link>
             </Button>
             <Button
+              ref={submitButtonRef}
               type="submit"
               disabled={
                 isSubmitting ||
@@ -1085,6 +1114,28 @@ export function WithInvoiceCollectionForm({
       </FormPageShell>
 
       <UnsavedChangesDialog blocker={blocker} />
+
+      <DuplicatePaymentConfirmDialog
+        open={duplicateOpen}
+        notice={duplicateNotice}
+        invoiceCount={pendingPayload?.allocations.length ?? 0}
+        emitsComplement={selectedInvoices.some(
+          (inv) => inv.paymentMethod !== "PUE",
+        )}
+        isPending={isSubmitting}
+        onBack={() => setDuplicateOpen(false)}
+        onConfirm={() => {
+          if (!pendingPayload || !duplicateNotice) return;
+          submitPayload({
+            ...pendingPayload,
+            confirmedDuplicatePaymentIds: duplicateNotice.paymentIds,
+          });
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (!chainRepairOpen) submitButtonRef.current?.focus();
+        }}
+      />
 
       <FinanceChainRepairConfirmDialog
         open={chainRepairOpen}

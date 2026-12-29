@@ -440,6 +440,126 @@ describe("WithInvoiceCollectionForm", () => {
     expect(second.idempotencyKey).toBe(first.idempotencyKey);
   });
 
+  describe("cobro repetido (HS-50)", () => {
+    const dup = copy.duplicatePayment;
+    const duplicateError = (...ids: string[]) =>
+      new ApiError("Ya hay un cobro igual", 409, "PAYMENT_POSSIBLE_DUPLICATE", {
+        duplicate_payment_ids: ids,
+        total: ids.length,
+        payments: ids.map((id) => ({
+          id,
+          invoices: [{ invoice_id: "inv-1", label: "A-100", amount: 1000 }],
+          currency: "MXN",
+          payment_date: "2026-11-12",
+          payment_form: "03",
+          payment_form_name: "Transferencia",
+          reference: null,
+          created_by_name: null,
+          created_at: "2026-11-12T19:11:00.000Z",
+        })),
+      });
+    type Sent = {
+      idempotencyKey: string;
+      confirmedDuplicatePaymentIds?: string[];
+      confirmChainRepair?: boolean;
+    };
+    const sent = (n: number) => mutateMock.mock.calls[n]?.[0] as Sent;
+
+    /** Cada envío consume una respuesta; sin error, queda en curso. */
+    async function submitWith(...responses: (Error | null)[]) {
+      const user = userEvent.setup();
+      useRegisterFinancePaymentMock.mockImplementation(() => ({
+        mutate: (payload: unknown, opts?: { onError?: (e: Error) => void }) => {
+          mutateMock(payload);
+          const error = responses[mutateMock.mock.calls.length - 1];
+          if (error) opts?.onError?.(error);
+        },
+        isPending: false,
+        isError: false,
+      }));
+      renderForm({ premarkedInvoiceIds: ["inv-1"] });
+      await screen.findByRole("heading", { name: copy.title });
+      await user.type(screen.getByLabelText(copy.reference), "SPEI 1");
+      await typeAmount(user, "1000");
+      await user.click(
+        await screen.findByRole("button", { name: /Registrar \$1,000\.00/ }),
+      );
+      return user;
+    }
+
+    it("«Volver y revisar» conserva lo capturado y no confirma nada", async () => {
+      const user = await submitWith(duplicateError("p-1"), null);
+      await user.click(await screen.findByRole("button", { name: dup.back }));
+
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(mutateMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText(copy.reference)).toHaveValue("SPEI 1");
+      const submit = screen.getByRole("button", { name: /Registrar \$1,000\.00/ });
+      await waitFor(() => expect(submit).toHaveFocus());
+
+      await user.click(submit);
+      expect(mutateMock).toHaveBeenCalledTimes(2);
+      expect(sent(1).confirmedDuplicatePaymentIds).toBeUndefined();
+      expect(sent(1).idempotencyKey).toBe(sent(0).idempotencyKey);
+    });
+
+    it("«Registrar otro cobro» reenvía lo mismo, con la misma llave, una sola vez", async () => {
+      const user = await submitWith(duplicateError("p-1", "p-2"), null);
+      const confirm = await screen.findByRole("button", { name: dup.confirm });
+      await user.dblClick(confirm);
+
+      expect(mutateMock).toHaveBeenCalledTimes(2);
+      expect(sent(1)).toEqual({
+        ...sent(0),
+        confirmedDuplicatePaymentIds: ["p-1", "p-2"],
+      });
+    });
+
+    it("si entra otro igual, vuelve a preguntar con la lista completa", async () => {
+      const user = await submitWith(
+        duplicateError("p-1"),
+        duplicateError("p-2", "p-1"),
+        null,
+      );
+      await user.click(await screen.findByRole("button", { name: dup.confirm }));
+      expect(await screen.findByText(dup.title(2))).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: dup.confirm }));
+      expect(sent(2).confirmedDuplicatePaymentIds).toEqual(["p-2", "p-1"]);
+    });
+
+    it("después pide actualizar comprobantes y conserva la primera confirmación", async () => {
+      const chain = new ApiError("Reorder", 409, "CHAIN_REORDER_REQUIRED", {});
+      const user = await submitWith(
+        duplicateError("p-1"),
+        chain,
+        duplicateError("p-2", "p-1"),
+      );
+      await user.click(await screen.findByRole("button", { name: dup.confirm }));
+      expect(await screen.findByText(chainCopy.title)).toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: chainCopy.confirm }));
+      expect(sent(2)).toMatchObject({
+        confirmChainRepair: true,
+        confirmedDuplicatePaymentIds: ["p-1"],
+        idempotencyKey: sent(0).idempotencyKey,
+      });
+      // Nunca dos avisos abiertos.
+      expect(await screen.findByText(dup.title(2))).toBeInTheDocument();
+      expect(screen.queryByText(chainCopy.title)).not.toBeInTheDocument();
+    });
+
+    it("con otro error cierra el aviso y lo informa en el formulario", async () => {
+      const user = await submitWith(
+        duplicateError("p-1"),
+        new ApiError("Exceeds", 422, "ALLOCATION_EXCEEDS_BALANCE"),
+      );
+      await user.click(await screen.findByRole("button", { name: dup.confirm }));
+      expect(await screen.findByText(copy.balanceChangedAlert)).toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+  });
+
   it("ALLOCATION_EXCEEDS_BALANCE muestra alert y refetch open-ppd", async () => {
     const user = userEvent.setup();
     useRegisterFinancePaymentMock.mockImplementation(() => ({
