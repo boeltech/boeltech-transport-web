@@ -15,6 +15,7 @@ import {
   type FleetGroupMarkerParams,
   type FleetMarkerParams,
 } from "./FleetMapMarker";
+import { createFleetLeaderElement, paintFleetLeader } from "./FleetMapLeader";
 
 const TAG_MIN_ZOOM = 10;
 const GROUP_MAX_ZOOM = 16;
@@ -24,6 +25,11 @@ const ZOOM_STEP = 0.25;
 interface Entry {
   readonly marker: mapboxgl.Marker;
   item: FleetMarkerItem;
+  look: string;
+}
+
+interface LeaderEntry {
+  readonly marker: mapboxgl.Marker;
   look: string;
 }
 
@@ -58,6 +64,8 @@ export class FleetMarkerLayer {
   private readonly map: mapboxgl.Map;
   private readonly onSelect: (vehicleId: string) => void;
   private readonly entries = new Map<string, Entry>();
+  /** Un trazo por lugar real, con una línea por cada marcador recorrido. */
+  private readonly leaders = new Map<string, LeaderEntry>();
   private state: LayerState = { units: [], selectedId: null, touch: false };
   private fan: { ids: ReadonlySet<string>; zoom: number } | null = null;
   private layoutZoom = Number.NaN;
@@ -81,6 +89,8 @@ export class FleetMarkerLayer {
     this.map.off("click", this.handleMapClick);
     this.entries.forEach(({ marker }) => marker.remove());
     this.entries.clear();
+    this.leaders.forEach(({ marker }) => marker.remove());
+    this.leaders.clear();
   }
 
   private readonly handleZoom = () => {
@@ -126,6 +136,8 @@ export class FleetMarkerLayer {
       this.place(item, members);
     }
 
+    this.renderLeaders(items);
+
     if (refocusId) {
       for (const { item, marker } of this.entries.values()) {
         if (item.memberIds.includes(refocusId)) {
@@ -134,6 +146,38 @@ export class FleetMarkerLayer {
         }
       }
     }
+  }
+
+  private renderLeaders(items: readonly FleetMarkerItem[]): void {
+    const places = new Map<string, FleetMarkerItem[]>();
+    for (const item of items) {
+      if (item.offset[0] === 0 && item.offset[1] === 0) continue;
+      const key = `${item.lng},${item.lat}`;
+      places.set(key, [...(places.get(key) ?? []), item]);
+    }
+
+    this.leaders.forEach(({ marker }, key) => {
+      if (places.has(key)) return;
+      marker.remove();
+      this.leaders.delete(key);
+    });
+
+    places.forEach((moved, key) => {
+      const offsets = moved.map((item) => item.offset);
+      const look = JSON.stringify(offsets);
+      const leader = this.leaders.get(key);
+      if (!leader) {
+        const marker = new mapboxgl.Marker({
+          element: createFleetLeaderElement(offsets),
+        })
+          .setLngLat([moved[0].lng, moved[0].lat])
+          .addTo(this.map);
+        this.leaders.set(key, { marker, look });
+      } else if (leader.look !== look) {
+        leader.look = look;
+        paintFleetLeader(leader.marker.getElement(), offsets);
+      }
+    });
   }
 
   private place(item: FleetMarkerItem, members: FleetUnit[]): void {
@@ -170,7 +214,8 @@ export class FleetMarkerLayer {
 
     const isSelected = !isGroup && members[0].id === this.state.selectedId;
     const element = entry.marker.getElement();
-    element.style.zIndex = isSelected ? "2" : isGroup ? "1" : "";
+    // El 0 es de los trazos hacia el lugar real.
+    element.style.zIndex = isSelected ? "3" : isGroup ? "2" : "1";
     if (isSelected) element.setAttribute("aria-current", "true");
     else element.removeAttribute("aria-current");
   }

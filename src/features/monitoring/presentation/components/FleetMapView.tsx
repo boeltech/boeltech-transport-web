@@ -13,6 +13,7 @@ import {
   fleetBounds,
   fleetFramePadding,
 } from "./FleetMarkerLayer";
+import { watchMapLoad } from "./watchMapLoad";
 
 const DEFAULT_CENTER: [number, number] = [-102.5528, 23.6345];
 const DEFAULT_ZOOM = 4.8;
@@ -33,7 +34,7 @@ export interface FleetMapViewProps {
   /** Celular: controles de 44 px, sin botones de zoom y leyenda tras un botón. */
   readonly compact: boolean;
   readonly onSelect: (vehicleId: string) => void;
-  /** Sin WebGL o el estilo no cargó. */
+  /** Sin WebGL, el estilo no cargó o la carga se quedó sin avanzar. */
   readonly onUnavailable: () => void;
 }
 
@@ -155,13 +156,18 @@ export function FleetMapView({
     );
     framedRef.current = false;
 
+    const cancelWatch = watchMapLoad(map, () =>
+      latestRef.current.onUnavailable(),
+    );
     let styleReady = false;
     map.once("style.load", () => {
       styleReady = true;
     });
     map.once("load", () => setLoaded(true));
     map.on("error", () => {
-      if (!styleReady) latestRef.current.onUnavailable();
+      if (styleReady) return;
+      cancelWatch();
+      latestRef.current.onUnavailable();
     });
 
     const observer = new ResizeObserver(() => {
@@ -177,6 +183,7 @@ export function FleetMapView({
     observer.observe(container);
 
     return () => {
+      cancelWatch();
       observer.disconnect();
       layerRef.current?.destroy();
       layerRef.current = null;

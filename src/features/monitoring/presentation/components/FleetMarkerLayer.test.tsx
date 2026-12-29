@@ -142,4 +142,66 @@ describe("FleetMarkerLayer", () => {
     listeners.get("click")?.();
     expect(buttons()).toHaveLength(1);
   });
+
+  describe("trazo hacia el lugar real", () => {
+    const leaders = () =>
+      Array.from(document.querySelectorAll<HTMLElement>(".fleet-map-leader"));
+    /** Dos trazos por línea: franja y filo. */
+    const lineCount = (el: HTMLElement) => el.querySelectorAll("line").length / 2;
+    const yard = units([
+      ["A", -99.18, 19.5],
+      ["B", -99.18, 19.5],
+    ]);
+
+    it("no aparece si nada se recorre", () => {
+      const layer = new FleetMarkerLayer(map, vi.fn());
+      layer.update({ units: yard, selectedId: null, touch: false });
+      expect(leaders()).toHaveLength(0);
+    });
+
+    it("unidades en el mismo lugar: un punto con una línea por unidad, y se limpia al juntarse", () => {
+      const layer = new FleetMarkerLayer(map, vi.fn());
+      layer.update({ units: yard, selectedId: null, touch: false });
+      buttons()[0].click();
+
+      const [leader] = leaders();
+      expect(leaders()).toHaveLength(1);
+      expect(lineCount(leader)).toBe(2);
+      expect(leader).toHaveAttribute("aria-hidden", "true");
+      expect(leader).not.toHaveAttribute("tabindex");
+      expect(leader).toHaveClass("pointer-events-none!");
+      expect(leader.innerHTML).not.toMatch(/#[0-9a-f]{3,6}/i);
+      for (const marker of buttons()) {
+        expect(Number(marker.style.zIndex)).toBeGreaterThan(
+          Number(leader.style.zIndex),
+        );
+      }
+
+      listeners.get("click")?.();
+      expect(leaders()).toHaveLength(0);
+    });
+
+    it("lo que tapa la seleccionada: aparece, y se va al quitar la selección", () => {
+      const layer = new FleetMarkerLayer(map, vi.fn());
+      layer.update({ units: yard, selectedId: "A", touch: false });
+      expect(leaders()).toHaveLength(1);
+      expect(lineCount(leaders()[0])).toBe(1);
+
+      layer.update({ units: yard, selectedId: null, touch: false });
+      expect(leaders()).toHaveLength(0);
+    });
+
+    it("se quita la línea de la unidad que sale por búsqueda, y todo en destroy", () => {
+      const layer = new FleetMarkerLayer(map, vi.fn());
+      layer.update({ units: yard, selectedId: null, touch: false });
+      buttons()[0].click();
+
+      layer.update({ units: yard.slice(0, 1), selectedId: null, touch: false });
+      expect(lineCount(leaders()[0])).toBe(1);
+
+      layer.destroy();
+      expect(leaders()).toHaveLength(0);
+      expect(buttons()).toHaveLength(0);
+    });
+  });
 });
