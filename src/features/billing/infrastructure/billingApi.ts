@@ -19,6 +19,10 @@ import type {
   SaasInvoicePayResult,
   SaasPaymentSyncResult,
 } from "../domain/entities";
+import type {
+  PendingStamp,
+  PendingStampConsultResult,
+} from "../domain/pendingStamps";
 import {
   mapBillingAccess,
   mapBillingArrears,
@@ -29,6 +33,8 @@ import {
   mapBillingSubscription,
   mapBillingUsage,
   mapBillingBankTransfer,
+  mapPendingStamp,
+  mapPendingStampConsultResult,
   mapSaasInvoicePayResult,
   mapSaasPaymentSyncResult,
   type ApiBillingAccess,
@@ -40,11 +46,14 @@ import {
   type ApiBillingSubscription,
   type ApiBillingUsage,
   type ApiBillingBankTransfer,
+  type ApiPendingStamp,
+  type ApiPendingStampConsultResult,
   type ApiSaasInvoicePayResult,
   type ApiSaasPaymentSyncResult,
 } from "./mappers";
 
 const BASE = "/billing";
+const INVOICES = "/invoices";
 
 interface ApiBillingFiscalReceiver {
   legal_name: string | null;
@@ -212,6 +221,34 @@ export const billingApi = {
         : {}),
     });
     return mapBillingFiscalReceiver(response.data.fiscal_receiver);
+  },
+
+  /** HS-47 — facturas propias ya enviadas; la API las entrega también sin plan. */
+  listPendingStamps: async (): Promise<PendingStamp[]> => {
+    const response = await apiClient.get<ApiSingleResponse<ApiPendingStamp[]>>(
+      `${INVOICES}/pending-stamps`,
+    );
+    return response.data.map(mapPendingStamp);
+  },
+
+  /** Pregunta al PAC por un envío ya hecho. No timbra. */
+  consultPendingStamp: async (
+    invoiceId: string,
+  ): Promise<PendingStampConsultResult> => {
+    const response = await apiClient.post<
+      ApiSingleResponse<ApiPendingStampConsultResult>
+    >(`${INVOICES}/${encodeURIComponent(invoiceId)}/consult-pac`);
+    return mapPendingStampConsultResult(response.data);
+  },
+
+  downloadPendingStamp: async (
+    invoiceId: string,
+    kind: "pdf" | "xml",
+  ): Promise<void> => {
+    await apiClient.downloadFile(
+      `${INVOICES}/${encodeURIComponent(invoiceId)}/${kind}`,
+      `cfdi.${kind}`,
+    );
   },
 
   /**

@@ -58,6 +58,8 @@ interface BillingArrearsCardProps {
    * el pie de hoy, para no parpadear «escríbenos» y luego el enlace.
    */
   transferDetailsSettled?: boolean;
+  /** Falso con el plan cancelado, en pausa o sin plan: no se dice que puede facturar. */
+  canOperate?: boolean;
 }
 
 const HEAD_CLASS =
@@ -288,6 +290,7 @@ export function BillingArrearsCard({
   onChangeCard,
   transferDetailsReady = false,
   transferDetailsSettled = true,
+  canOperate = true,
 }: BillingArrearsCardProps) {
   const copy = billingCopy.arrears;
   const { ref: layoutRef, narrow } = useBillingPlanNarrow();
@@ -315,7 +318,7 @@ export function BillingArrearsCard({
   };
 
   const graceText =
-    resolved.grace === "none"
+    !canOperate || resolved.grace === "none"
       ? null
       : resolved.grace === "short"
         ? copy.graceOperateShort
