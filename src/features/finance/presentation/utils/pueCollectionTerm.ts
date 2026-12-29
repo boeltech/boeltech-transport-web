@@ -2,7 +2,7 @@ import type { FinanceInvoiceListItem } from "@features/finance/domain";
 import {
   PAYMENT_FORM_TO_BE_DEFINED,
   pueDeadlineMonth,
-} from "@features/invoicing/domain";
+} from "@shared/cfdi/pueCollection";
 
 export { pueDeadlineMonth };
 

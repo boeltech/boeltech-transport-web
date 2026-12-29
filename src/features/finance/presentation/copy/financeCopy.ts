@@ -268,6 +268,7 @@ const cobrosCopy = {
   },
 } as const;
 
+import { PAYMENT_FORM_SHORT_LABELS } from "@shared/cfdi/paymentFormLabels";
 export const financeCopy = {
   page: {
     title: "Finanzas",
@@ -386,16 +387,7 @@ export const financeCopy = {
         rep: "Comprobante",
       },
       /** CP4 W4: forma de pago SAT como etiqueta corta (artboard «Transferencia»). */
-      paymentFormLabels: {
-        "01": "Efectivo",
-        "02": "Cheque",
-        "03": "Transferencia",
-        "04": "Tarjeta de crédito",
-        "05": "Monedero electrónico",
-        "06": "Dinero electrónico",
-        "28": "Tarjeta de débito",
-        "99": "Por definir",
-      } as Record<string, string>,
+      paymentFormLabels: PAYMENT_FORM_SHORT_LABELS,
       paymentRepPdf: "PDF",
       paymentRepXml: "XML",
       paymentRepPdfAria: (folio: string) => `Descargar PDF del comprobante de pago de ${folio}`,

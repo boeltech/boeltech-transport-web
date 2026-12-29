@@ -17,7 +17,7 @@ import { usePayRunWrite } from "@features/settlements/application/hooks/usePayRu
 import { useDisburseSettlement } from "@features/settlements/application/hooks/useSettlements";
 import { usePatchStopFiscal } from "@features/trips/application/hooks/usePatchStopFiscal";
 import { useCreateOperationalCashReceipt } from "@features/trips/application/hooks/trip/useCreateOperationalCashReceipt";
-import { useRegisterFinancePayment } from "./useFinancePayments";
+import { useRegisterFinancePayment } from "@features/finance/application/hooks/useFinancePayments";
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 

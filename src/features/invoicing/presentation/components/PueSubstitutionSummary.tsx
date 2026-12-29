@@ -1,6 +1,6 @@
 import type { Invoice } from "@features/invoicing/domain";
 import { useFormaPagoLabel } from "@features/catalogs";
-import { financeCopy } from "@features/finance/presentation/copy";
+import { PAYMENT_FORM_SHORT_LABELS } from "@shared/cfdi/paymentFormLabels";
 import { cn } from "@shared/lib/utils/cn";
 import { Button } from "@shared/ui/button";
 import {
@@ -16,7 +16,6 @@ import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { invoicingCopy } from "../copy/invoicingCopy";
 
 const copy = invoicingCopy.detail.substitute.pueSwap;
-const SHORT_FORM_LABELS = financeCopy.page.portal.paymentFormLabels;
 
 const HEAD_CLASS = "h-9 bg-muted px-2.5 text-xs";
 const CELL_CLASS = "px-2.5 py-2 align-top text-[13px] sm:whitespace-nowrap";
@@ -26,7 +25,7 @@ const NEW_CLASS = "bg-primary/10 font-medium";
 function usePaymentFormText(code: string | null | undefined): string {
   const { label } = useFormaPagoLabel(code);
   if (!code) return copy.formPending;
-  const short = SHORT_FORM_LABELS[code];
+  const short = PAYMENT_FORM_SHORT_LABELS[code];
   return short ? `${code} · ${short}` : (label ?? code).replace(" - ", " · ");
 }
 

@@ -87,7 +87,7 @@ export {
   isPuePartiallyPaid,
   PAYMENT_FORM_TO_BE_DEFINED,
   pueDeadlineMonth,
-} from "./pueCollection";
+} from "@shared/cfdi/pueCollection";
 
 export type {
   CartaPorteReadiness,

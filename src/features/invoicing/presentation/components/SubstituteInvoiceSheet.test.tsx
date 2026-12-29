@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Invoice } from "@features/invoicing/domain";
 import { tripQueryKeys, type Trip, type TripStop } from "@features/trips/domain";
@@ -231,6 +231,7 @@ function renderSheet() {
             invoice={buildInvoice()}
             open
             onOpenChange={vi.fn()}
+            onRegisterCollection={vi.fn()}
           />
         </TooltipProvider>
       </MemoryRouter>
@@ -252,6 +253,7 @@ function renderSheetWithInvoice(invoice: Invoice) {
             invoice={invoice}
             open
             onOpenChange={vi.fn()}
+            onRegisterCollection={vi.fn()}
           />
         </TooltipProvider>
       </MemoryRouter>
@@ -642,11 +644,6 @@ describe("SubstituteInvoiceSheet — PUE sin cobros (HS-51)", () => {
   const REAL_FORM_LABEL = /Forma de pago de la nueva factura/;
   const overdue = { phase: "overdue_unpaid", deadline: "2026-12-31" } as const;
 
-  function Location() {
-    const { pathname, search } = useLocation();
-    return <output data-testid="location">{pathname + search}</output>;
-  }
-
   function sheet(
     invoice: Invoice,
     props: Partial<ComponentProps<typeof SubstituteInvoiceSheet>> = {},
@@ -655,11 +652,11 @@ describe("SubstituteInvoiceSheet — PUE sin cobros (HS-51)", () => {
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={["/invoices/inv-1"]}>
           <TooltipProvider>
-            <Location />
             <SubstituteInvoiceSheet
               invoice={invoice}
               open
               onOpenChange={vi.fn()}
+              onRegisterCollection={vi.fn()}
               {...props}
             />
           </TooltipProvider>
@@ -686,7 +683,8 @@ describe("SubstituteInvoiceSheet — PUE sin cobros (HS-51)", () => {
   it("en plazo advierte y lleva a registrar el cobro", async () => {
     const user = userEvent.setup({ delay: null });
     const onOpenChange = vi.fn();
-    render(sheet(pue(), { onOpenChange }));
+    const onRegisterCollection = vi.fn();
+    render(sheet(pue(), { onOpenChange, onRegisterCollection }));
 
     expect(
       screen.getByText(
@@ -695,19 +693,20 @@ describe("SubstituteInvoiceSheet — PUE sin cobros (HS-51)", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Registrar cobro" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(screen.getByTestId("location")).toHaveTextContent(/invoiceId=inv-1/);
+    expect(onRegisterCollection).toHaveBeenCalledTimes(1);
   });
 
   it("con el mes cerrado nombra el mes y, si ya se capturó algo, pregunta antes de salir", async () => {
     const user = userEvent.setup({ delay: null });
-    render(sheet(pue({ pueCollection: overdue })));
+    const onRegisterCollection = vi.fn();
+    render(sheet(pue({ pueCollection: overdue }), { onRegisterCollection }));
 
     await user.type(screen.getByLabelText(/Motivo de la corrección/i), "Algo");
     await user.click(
       screen.getByRole("button", { name: "Registrar cobro de diciembre" }),
     );
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
-    expect(screen.getByTestId("location")).toHaveTextContent("/invoices/inv-1");
+    expect(onRegisterCollection).not.toHaveBeenCalled();
   });
 
   it.each([

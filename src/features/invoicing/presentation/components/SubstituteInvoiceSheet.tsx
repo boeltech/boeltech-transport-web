@@ -22,7 +22,6 @@ import {
 } from "@shared/ui/form";
 import { UnsavedChangesDialog } from "@shared/ui/form/UnsavedChangesDialog";
 import { FormaPagoSelect } from "@features/catalogs/presentation/components";
-import { buildRegisterCollectionPath } from "@features/finance/application";
 import { usePermissions } from "@shared/permissions";
 import { formatDayMonth } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
@@ -125,6 +124,8 @@ interface Props {
   invoice: Invoice;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** «Registrar cobro» del aviso; el panel ya se cerró al llamarla. */
+  onRegisterCollection: () => void;
   /** Valores con que abre; ver `SubstituteInvoiceMode`. */
   mode?: SubstituteInvoiceMode;
   /** C2 — abre Cargas o Conceptos al montar. */
@@ -134,6 +135,7 @@ interface Props {
 interface FormProps {
   invoice: Invoice;
   onOpenChange: (open: boolean) => void;
+  onRegisterCollection: () => void;
   mode?: SubstituteInvoiceMode;
   focusSection?: "cargo" | "amount" | null;
 }
@@ -141,6 +143,7 @@ interface FormProps {
 function SubstituteInvoiceSheetForm({
   invoice,
   onOpenChange,
+  onRegisterCollection,
   mode: requestedMode = "default",
   focusSection = null,
 }: FormProps) {
@@ -246,14 +249,7 @@ function SubstituteInvoiceSheetForm({
 
   const leaveToRegisterCollection = () => {
     onOpenChange(false);
-    navigate(
-      buildRegisterCollectionPath({
-        channel: "with_invoice",
-        invoiceId: invoice.id,
-        receiverRfc: invoice.receiverRfc,
-        from: `/invoices/${invoice.id}`,
-      }),
-    );
+    onRegisterCollection();
   };
   // Se lee al pintar: RHF solo lo mantiene al día si el render lo usa.
   const { dirtyFields, isDirty } = formState;
@@ -1023,6 +1019,7 @@ export function SubstituteInvoiceSheet({
   invoice,
   open,
   onOpenChange,
+  onRegisterCollection,
   mode = "default",
   focusSection = null,
 }: Props) {
@@ -1044,6 +1041,7 @@ export function SubstituteInvoiceSheet({
               key={`${invoice.id}:${mode}:${focusSection ?? "none"}`}
               invoice={invoice}
               onOpenChange={onOpenChange}
+              onRegisterCollection={onRegisterCollection}
               mode={mode}
               focusSection={focusSection}
             />

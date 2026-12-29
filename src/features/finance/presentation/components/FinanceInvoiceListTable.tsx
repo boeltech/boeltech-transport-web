@@ -23,7 +23,7 @@ import type {
 import {
   isCorrectedPueToCollect,
   pueDeadlineMonth,
-} from "@features/invoicing/domain";
+} from "@shared/cfdi/pueCollection";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { FinanceInvoiceStatusBadge } from "../config/financeInvoiceStatusConfig";
 import { financeCopy } from "../copy";

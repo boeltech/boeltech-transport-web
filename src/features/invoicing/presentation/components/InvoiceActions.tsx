@@ -14,7 +14,7 @@
  * Ubicación: src/features/invoicing/presentation/components/InvoiceActions.tsx
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@shared/ui/button";
 import {
@@ -541,7 +541,7 @@ export function InvoiceActions({
     );
   };
 
-  const openOverlayWithSnapshot = (
+  const openOverlayWithSnapshot = useCallback((
     invoice: Invoice,
     kind: "cancel" | "substitute",
     options?: { mode?: SubstituteInvoiceMode },
@@ -554,7 +554,7 @@ export function InvoiceActions({
       );
       setSubstituteSheetOpen(true);
     }
-  };
+  }, [substitutePueToPpd]);
 
   const handleOverlayOpenChange = (
     kind: "cancel" | "substitute",
@@ -696,6 +696,7 @@ export function InvoiceActions({
   }, [
     variant,
     openSubstituteRealFormRequestKey,
+    openOverlayWithSnapshot,
     canShowSubstitute,
     showBlockedSubstitute,
     fullInvoice,
@@ -1380,6 +1381,9 @@ export function InvoiceActions({
           open={substituteSheetOpen}
           mode={substituteMode}
           focusSection={substituteFocus}
+          onRegisterCollection={() =>
+            navigateToRegisterCollection(overlayInvoice)
+          }
           onOpenChange={(open) => {
             if (!open) setSubstituteMode("default");
             handleOverlayOpenChange("substitute", open);
