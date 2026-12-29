@@ -1,0 +1,145 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Map as MapboxMap } from "mapbox-gl";
+import type { FleetVehiclePosition } from "../../domain";
+import { buildFleetUnits } from "../utils/fleetUnits";
+import { FleetMarkerLayer } from "./FleetMarkerLayer";
+
+vi.mock("mapbox-gl", () => {
+  class LngLatBounds {
+    private points: [number, number][] = [];
+    extend(point: [number, number]) {
+      this.points.push(point);
+      return this;
+    }
+    getCenter() {
+      return this.points[0];
+    }
+  }
+  class Marker {
+    private readonly element: HTMLElement;
+    constructor({ element }: { element: HTMLElement }) {
+      this.element = element;
+    }
+    setLngLat() {
+      return this;
+    }
+    setOffset() {
+      return this;
+    }
+    addTo() {
+      document.body.append(this.element);
+      return this;
+    }
+    remove() {
+      this.element.remove();
+    }
+    getElement() {
+      return this.element;
+    }
+  }
+  return { default: { LngLatBounds, Marker } };
+});
+
+let zoom = 5;
+const easeTo = vi.fn();
+const listeners = new Map<string, () => void>();
+const map = {
+  on: (event: string, fn: () => void) => listeners.set(event, fn),
+  off: vi.fn(),
+  getZoom: () => zoom,
+  getContainer: () => document.body,
+  cameraForBounds: () => ({ zoom: 11 }),
+  easeTo,
+} as unknown as MapboxMap;
+
+function units(points: Array<[string, number, number]>) {
+  return buildFleetUnits({
+    positions: points.map(
+      ([id, longitude, latitude]) =>
+        ({
+          vehicleId: id,
+          vehicleEconomicNumber: id,
+          latitude,
+          longitude,
+          recordedAt: new Date().toISOString(),
+          status: "online",
+          movementStatus: "stopped",
+          speedKmh: 0,
+          courseDeg: null,
+          unreadAlertCount: 0,
+        }) as FleetVehiclePosition,
+    ),
+    alerts: [],
+    trackingDown: false,
+    nowMs: Date.now(),
+  });
+}
+
+const buttons = () =>
+  Array.from(document.querySelectorAll<HTMLElement>(".fleet-map-marker"));
+const press = (el: HTMLElement, key: string) =>
+  el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+describe("FleetMarkerLayer", () => {
+  beforeEach(() => {
+    zoom = 5;
+    easeTo.mockClear();
+    listeners.clear();
+    document.body.replaceChildren();
+  });
+
+  it("elige con teclado y conserva el foco cuando llegan datos nuevos", () => {
+    const onSelect = vi.fn();
+    const layer = new FleetMarkerLayer(map, onSelect);
+    const state = { selectedId: null, touch: false };
+    layer.update({ ...state, units: units([["A", -100, 25]]) });
+    const [marker] = buttons();
+    marker.focus();
+    press(marker, "Enter");
+    expect(onSelect).toHaveBeenCalledWith("A");
+
+    layer.update({ selectedId: "A", touch: false, units: units([["A", -100.1, 25]]) });
+    expect(buttons()).toEqual([marker]);
+    expect(marker).toHaveFocus();
+    expect(marker).toHaveAttribute("aria-current", "true");
+  });
+
+  it("abre el grupo, lo separa y pasa el foco a una de sus unidades", () => {
+    const layer = new FleetMarkerLayer(map, vi.fn());
+    layer.update({
+      units: units([
+        ["A", -99.18, 19.5],
+        ["B", -99.05, 19.6],
+      ]),
+      selectedId: null,
+      touch: false,
+    });
+    const [group] = buttons();
+    expect(group).toHaveAccessibleName("Grupo de 2 unidades. Acercar");
+    group.focus();
+    press(group, " ");
+    expect(easeTo).toHaveBeenCalledWith(expect.objectContaining({ zoom: 11 }));
+
+    zoom = 11;
+    listeners.get("zoomend")?.();
+    expect(buttons()).toHaveLength(2);
+    expect(document.activeElement).toHaveAccessibleName(/^A, Detenida/);
+  });
+
+  it("despliega las que comparten lugar y las vuelve a juntar al tocar el mapa", () => {
+    const layer = new FleetMarkerLayer(map, vi.fn());
+    layer.update({
+      units: units([
+        ["A", -99.18, 19.5],
+        ["B", -99.18, 19.5],
+      ]),
+      selectedId: null,
+      touch: false,
+    });
+    buttons()[0].click();
+    expect(buttons()).toHaveLength(2);
+
+    listeners.get("click")?.();
+    expect(buttons()).toHaveLength(1);
+  });
+});

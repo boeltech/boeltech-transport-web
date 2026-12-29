@@ -248,6 +248,8 @@ export interface GpsAlert {
   addressStatus: GpsAddressStatusType;
   readAt: string | null;
   payload: Record<string, unknown>;
+  /** `null` = alerta anterior a los episodios; ausente si el API no lo envía. */
+  episodeStatus?: "open" | "closed" | null;
 }
 
 export interface GpsAlertsPagination {

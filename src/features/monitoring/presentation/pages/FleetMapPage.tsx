@@ -1,23 +1,51 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, MapPin, Radio } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { config } from "@shared/config";
 import { isApiError } from "@shared/api/interceptors/error-handler";
-import { cn } from "@shared/lib/utils/cn";
+import { useMediaQuery } from "@shared/hooks";
 import { Button } from "@shared/ui/button";
-import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import {
   useFleetPositions,
+  useFleetUnreadAlerts,
   useGpsTrackingEntitlement,
 } from "../../application";
-import type { FleetVehiclePosition } from "../../domain";
-import { FleetMapView } from "../components/FleetMapView";
-import { FleetPanel } from "../components/FleetPanel";
+import type { FleetVehiclePosition, GpsAlert } from "../../domain";
+import {
+  FleetBottomSheet,
+  type FleetSheetSize,
+} from "../components/FleetBottomSheet";
+import { FleetMapView, type FleetSelection } from "../components/FleetMapView";
+import { FleetPanel, type FleetPanelProps } from "../components/FleetPanel";
+import type { FleetPanelNoticeProps } from "../components/FleetPanelNotice";
 import { monitoringCopy } from "../copy/monitoringCopy";
+import {
+  buildFleetUnits,
+  countFleetSignals,
+  filterFleetUnits,
+  searchFleetUnits,
+  type FleetFilter,
+} from "../utils/fleetUnits";
+import { formatClockTime } from "../utils/formatClockTime";
+import { formatRelativeTime } from "../utils/formatRelativeTime";
 import { isModuleNotEntitledError } from "../utils/isModuleNotEntitledError";
+
+const TICK_MS = 30_000;
+const NO_POSITIONS: FleetVehiclePosition[] = [];
+const NO_ALERTS: GpsAlert[] = [];
+const PANEL_ID = "fleet-panel";
 
 function isDisabledError(error: unknown): boolean {
   return isApiError(error) && error.code === "GPS_TRACKING_DISABLED";
+}
+
+/** Reloj de la pantalla: las antigüedades avanzan aunque no lleguen datos. */
+function useNow(): number {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), TICK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  return nowMs;
 }
 
 export function FleetMapPage() {
@@ -26,147 +54,224 @@ export function FleetMapPage() {
   const entitlement = useGpsTrackingEntitlement();
   const query = useFleetPositions({ enabled: entitlement.canUseModule });
   const [searchParams] = useSearchParams();
-  const [panelCollapsed, setPanelCollapsed] = useState(false);
-  const [focusVehicleId, setFocusVehicleId] = useState<string | null>(null);
+  const entryVehicleId = searchParams.get("vehicleId");
 
-  useEffect(() => {
-    const fromQuery = searchParams.get("vehicleId");
-    if (fromQuery) {
-      setFocusVehicleId(fromQuery);
-    }
-  }, [searchParams]);
+  const isMobile = useMediaQuery("(max-width: 767px)");
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const tickMs = useNow();
+  // Un dato recién llegado puede ser posterior al último tic.
+  const nowMs = Math.max(tickMs, query.dataUpdatedAt);
 
-  const positions = useMemo(
-    () => query.data?.positions ?? [],
-    [query.data?.positions],
+  const [picked, setPicked] = useState<FleetSelection | null>(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<FleetFilter>("all");
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [sheetSize, setSheetSize] = useState<FleetSheetSize>("half");
+  const [mapFailed, setMapFailed] = useState(false);
+
+  const entrySelection = useMemo(
+    () => (entryVehicleId ? { vehicleId: entryVehicleId } : null),
+    [entryVehicleId],
   );
-  const summary = query.data?.summary;
-  const isEmpty =
-    entitlement.canUseModule &&
-    !query.isLoading &&
-    !query.isError &&
-    (summary?.totalLinked === 0 || positions.length === 0);
+  const selection = picked ?? entrySelection;
 
-  const disabled = query.isError && isDisabledError(query.error);
   /** Fallback si unknown dejó pasar y la API respondió MODULE_NOT_ENTITLED. */
-  const notEntitled =
-    query.isError && isModuleNotEntitledError(query.error);
+  const notEntitled = query.isError && isModuleNotEntitledError(query.error);
+  const disabled = query.isError && isDisabledError(query.error);
+  const data = notEntitled ? undefined : query.data;
+  const trackingDown = query.isError && data != null;
 
-  const handleSelect = (position: FleetVehiclePosition) => {
-    setFocusVehicleId(position.vehicleId);
-  };
+  const positions = data?.positions ?? NO_POSITIONS;
+  const alertsQuery = useFleetUnreadAlerts({
+    enabled:
+      entitlement.canUseModule &&
+      positions.some((p) => (p.unreadAlertCount ?? 0) > 0),
+  });
+  const alerts = alertsQuery.data?.items ?? NO_ALERTS;
 
-  const mapPositions = useMemo(
-    () =>
-      positions.filter(
-        (p) => p.latitude != null && p.longitude != null,
-      ),
-    [positions],
+  const units = useMemo(
+    () => buildFleetUnits({ positions, alerts, trackingDown, nowMs }),
+    [positions, alerts, trackingDown, nowMs],
   );
+  const matches = useMemo(
+    () => searchFleetUnits(units, search),
+    [units, search],
+  );
+  // Con el rastreo caído no hay filtros: todas son última posición conocida.
+  const activeFilter = trackingDown ? "all" : filter;
+  const mapUnits = useMemo(
+    () =>
+      filterFleetUnits(matches, activeFilter).filter((unit) => unit.hasLocation),
+    [matches, activeFilter],
+  );
+
+  const refresh = () => {
+    void query.refetch();
+    if (alertsQuery.isEnabled) void alertsQuery.refetch();
+  };
+  const select = (vehicleId: string) => setPicked({ vehicleId });
+
+  const lastData = data
+    ? {
+        clock: formatClockTime(data.fetchedAt, nowMs),
+        relative: formatRelativeTime(data.fetchedAt, nowMs).toLowerCase(),
+      }
+    : null;
+
+  let notice: FleetPanelNoticeProps | null = null;
+  if (notEntitled) notice = { title: copy.errorNotEntitled };
+  else if (disabled) notice = { title: copy.errorDisabled };
+  else if (trackingDown && lastData) {
+    notice = {
+      title: copy.trackingDownTitle,
+      body: copy.trackingDownBody(lastData.clock, lastData.relative),
+      onRetry: refresh,
+    };
+  } else if (query.isError) {
+    notice = { title: copy.errorTitle, onRetry: refresh };
+  }
+
+  const panelState: FleetPanelProps["state"] = data
+    ? units.length === 0
+      ? "empty"
+      : "ready"
+    : query.isError
+      ? "error"
+      : "loading";
+
+  const counts = countFleetSignals(units);
+  let context: string | null = null;
+  if (trackingDown && lastData) {
+    context = [
+      copy.linked(units.length),
+      copy.context.noNewDataSince(lastData.clock),
+    ].join(" · ");
+  } else if (lastData) {
+    context = [
+      copy.context.online(counts.online),
+      copy.context.stale(counts.stale),
+      copy.context.offline(counts.offline),
+      counts.waiting > 0 ? copy.context.waiting(counts.waiting) : null,
+      isMobile ? lastData.relative : copy.context.updated(lastData.relative),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  } else if (!query.isError) {
+    context = copy.context.loading;
+  }
+
+  const panel = (size: FleetPanelProps["size"]) => (
+    <FleetPanel
+      size={size}
+      state={panelState}
+      total={units.length}
+      matches={matches}
+      search={search}
+      filter={activeFilter}
+      selectedId={selection?.vehicleId ?? null}
+      notice={notice}
+      trackingDown={trackingDown}
+      onSearchChange={setSearch}
+      onFilterChange={setFilter}
+      onSelect={select}
+    />
+  );
+  const showSidePanel = !isMobile && (isDesktop || panelOpen);
 
   return (
     <div
-      className="relative h-full min-h-[calc(100dvh-4rem)] overflow-hidden bg-zinc-950"
+      className="flex h-full flex-col overflow-hidden bg-background text-foreground"
       data-testid="fleet-map-page"
     >
-      {/* Map canvas */}
-      <div className="absolute inset-0">
-        {mapboxToken ? (
-          <FleetMapView
-            token={mapboxToken}
-            positions={notEntitled ? [] : mapPositions}
-            focusVehicleId={focusVehicleId}
-            onMarkerSelect={handleSelect}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center bg-zinc-900 px-6 text-center">
-            <p className="max-w-sm text-sm text-zinc-400">{copy.mapUnavailable}</p>
-          </div>
+      <header className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-4 py-2 md:px-6 md:py-3">
+        <div className="mr-auto min-w-0">
+          <h1 className="text-xl font-bold leading-[26px] md:text-2xl md:leading-8">
+            {copy.title}
+          </h1>
+          <p className="min-h-[18px] text-xs leading-[18px] tabular-nums text-muted-foreground md:mt-0.5 md:text-[13px]">
+            {context}
+          </p>
+        </div>
+        {!isMobile && !isDesktop ? (
+          <Button
+            type="button"
+            variant="outline"
+            aria-expanded={panelOpen}
+            aria-controls={PANEL_ID}
+            onClick={() => setPanelOpen((open) => !open)}
+            data-testid="fleet-panel-toggle"
+          >
+            {panelOpen ? copy.collapsePanel : copy.expandPanel}
+          </Button>
+        ) : null}
+        {isMobile ? null : (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={refresh}
+            disabled={!entitlement.canUseModule}
+          >
+            {copy.refresh}
+          </Button>
         )}
-      </div>
+      </header>
 
-      {/* Ambient vignette — map-first atmosphere */}
-      <div
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-zinc-950/40 via-transparent to-zinc-950/50"
-        aria-hidden
-      />
-
-      {/* Title chip — a la derecha del NavigationControl Mapbox (top-left ~10+32px) */}
-      <div className="pointer-events-none absolute left-14 top-3 z-10 md:left-16 md:top-4">
-        <div
-          className={cn(
-            "pointer-events-auto inline-flex items-center gap-2 rounded-full",
-            "border border-white/10 bg-zinc-950/75 px-3 py-1.5 text-zinc-100 shadow-lg backdrop-blur-md",
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <div className="relative min-h-0 min-w-0 flex-1 bg-muted">
+          {mapboxToken && !mapFailed ? (
+            <FleetMapView
+              token={mapboxToken}
+              units={mapUnits}
+              selection={selection}
+              compact={isMobile}
+              onSelect={select}
+              onUnavailable={() => setMapFailed(true)}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center p-3">
+              <div
+                role="status"
+                className="flex w-[280px] flex-col items-center gap-2 rounded-lg border border-border bg-card p-5 text-center max-md:p-3"
+                data-testid="fleet-map-unavailable"
+              >
+                <p className="text-sm font-semibold">
+                  {copy.mapUnavailableTitle}
+                </p>
+                {data && !trackingDown ? (
+                  <p className="text-[13px] text-muted-foreground">
+                    {copy.mapUnavailableBody}
+                  </p>
+                ) : null}
+                {mapboxToken ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-1 max-md:h-11"
+                    onClick={() => setMapFailed(false)}
+                  >
+                    {copy.retry}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
           )}
-        >
-          <MapPin className="h-3.5 w-3.5 text-success" aria-hidden />
-          <span className="text-xs font-semibold tracking-wide">{copy.title}</span>
         </div>
+
+        {isMobile ? (
+          <FleetBottomSheet size={sheetSize} onSizeChange={setSheetSize}>
+            {panel(sheetSize)}
+          </FleetBottomSheet>
+        ) : null}
+        {showSidePanel ? (
+          <aside
+            id={PANEL_ID}
+            aria-label={copy.panelTitle}
+            className="flex w-80 shrink-0 flex-col border-l border-border bg-card"
+          >
+            {panel("side")}
+          </aside>
+        ) : null}
       </div>
-
-      {/* Overlay states */}
-      {query.isError ? (
-        <div className="absolute inset-x-0 top-14 z-30 flex justify-center px-4">
-          <Alert
-            variant="destructive"
-            className="max-w-lg border-destructive/40 bg-background/95 shadow-xl"
-          >
-            <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>
-              {notEntitled
-                ? copy.errorNotEntitled
-                : disabled
-                  ? copy.errorDisabled
-                  : copy.errorTitle}
-            </AlertTitle>
-            <AlertDescription className="mt-2 flex flex-wrap items-center gap-3">
-              {!disabled && !notEntitled ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void query.refetch()}
-                >
-                  {copy.retry}
-                </Button>
-              ) : null}
-            </AlertDescription>
-          </Alert>
-        </div>
-      ) : null}
-
-      {!notEntitled && isEmpty ? (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-zinc-950/55 px-6 backdrop-blur-[2px]">
-          <div
-            className={cn(
-              "max-w-md rounded-2xl border border-white/10 bg-zinc-950/90 p-8 text-center shadow-2xl",
-              "text-zinc-100",
-            )}
-            data-testid="fleet-map-empty"
-          >
-            <Radio className="mx-auto h-10 w-10 text-success/80" aria-hidden />
-            <h2 className="mt-4 text-lg font-semibold tracking-tight">
-              {copy.emptyTitle}
-            </h2>
-            <p className="mt-2 text-sm text-zinc-400">{copy.emptyDescription}</p>
-            <Button asChild className="mt-6" variant="default">
-              <Link to="/vehicles">{copy.emptyCta}</Link>
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {!notEntitled && !isEmpty ? (
-        <FleetPanel
-          positions={positions}
-          summary={summary}
-          selectedVehicleId={focusVehicleId}
-          isLoading={query.isLoading}
-          collapsed={panelCollapsed}
-          onToggleCollapsed={() => setPanelCollapsed((v) => !v)}
-          onSelect={handleSelect}
-        />
-      ) : null}
     </div>
   );
 }

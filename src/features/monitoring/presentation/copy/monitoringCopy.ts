@@ -54,31 +54,95 @@ export const monitoringCopy = {
   },
   fleet: {
     title: "Mapa de flota",
-    searchPlaceholder: "Buscar eco o placa…",
-    searchAria: "Buscar unidad por eco o placa",
-    collapsePanel: "Ocultar panel",
-    expandPanel: "Mostrar panel",
+    refresh: "Actualizar",
+    context: {
+      online: (n: number) => `${n} en línea`,
+      stale: (n: number) => `${n} intermitente${n === 1 ? "" : "s"}`,
+      offline: (n: number) => `${n} sin señal`,
+      waiting: (n: number) => `${n} sin primera señal`,
+      updated: (relative: string) => `Actualizado ${relative}`,
+      loading: "Cargando…",
+      noNewDataSince: (time: string) => `Sin datos nuevos desde las ${time}`,
+    },
+    searchPlaceholder: "Buscar unidad o placa…",
+    searchAria: "Buscar unidad por número o placa",
+    collapsePanel: "Ocultar lista",
+    expandPanel: "Mostrar lista",
     panelTitle: "Unidades",
-    emptyTitle: "Sin dispositivos vinculados",
+    linked: (n: number) => (n === 1 ? "1 vinculada" : `${n} vinculadas`),
+    shownOf: (shown: number, total: number) => `${shown} de ${total}`,
+    filtersAria: "Filtrar unidades",
+    filters: { all: "Todas", offline: "Sin señal" },
+    groups: {
+      attention: "Requieren atención",
+      rest: "Resto de la flota",
+      waiting: "Esperando la primera señal",
+    },
+    attentionSummary: (n: number) =>
+      n === 1 ? "1 requiere atención" : `${n} requieren atención`,
+    waitingHint:
+      "La primera señal llega cuando el vehículo enciende en una zona con cobertura.",
+    noData: "sin datos",
+    unreadAlerts: (n: number) =>
+      n === 1 ? "1 alerta sin leer" : `${n} alertas sin leer`,
+    staleDetail: (time: string) => `Señal intermitente · última ${time}`,
+    lastPosition: (time: string) => `Última posición · ${time}`,
+    lastReport: (time: string) => `Último reporte: ${time}`,
+    maxSpeed: (kmh: number) => `máx. ${Math.round(kmh)} km/h`,
+    duration: (minutes: number) => {
+      if (minutes < 60) return `${minutes} min`;
+      const rest = minutes % 60;
+      return `${Math.floor(minutes / 60)} h${rest > 0 ? ` ${rest} min` : ""}`;
+    },
+    noResultsTitle: (query: string) => `Ninguna unidad coincide con «${query}»`,
+    noResultsHint: "Revisa el número o la placa.",
+    clearSearch: "Limpiar",
+    noOfflineTitle: "Ninguna unidad sin señal",
+    showAll: "Ver todas",
+    emptyTitle: "Aún no hay equipos GPS vinculados",
     emptyDescription:
-      "Vincula un dispositivo GPS a un vehículo desde el detalle de la unidad para verla en el mapa.",
+      "Vincula un equipo desde la ficha de cada vehículo para verlo aquí.",
     emptyCta: "Ir a Vehículos",
     errorTitle: "No se pudo conectar al servicio de rastreo",
+    trackingDownTitle: "El rastreo no responde",
+    trackingDownBody: (time: string, relative: string) =>
+      `Ves la última posición conocida. Sin datos nuevos desde las ${time}, ${relative}.`,
     errorDisabled:
       "Monitoreo GPS no está disponible por ahora. Tu información y la configuración de tus unidades se conservan.",
     errorNotEntitled:
       "El complemento Monitoreo GPS no está contratado.",
     retry: "Reintentar",
     loadingAria: "Cargando posiciones de flota",
-    summary: (online: number, total: number) =>
-      `${online} en línea · ${total} vinculadas`,
-    noSignal: "Sin señal",
     speed: (kmh: number) => `${Math.round(kmh)} km/h`,
-    course: (deg: number) => `${String(Math.round(deg)).padStart(3, "0")}°`,
     viewVehicle: "Ver vehículo",
     viewHistory: "Ver historial",
-    mapUnavailable:
-      "Configura VITE_MAPBOX_PUBLIC_TOKEN para mostrar el mapa de flota.",
+    mapLoading: "Cargando el mapa…",
+    mapUnavailableTitle: "No se pudo cargar el mapa",
+    mapUnavailableBody: "La lista de unidades sigue al día.",
+    zoomIn: "Acercar",
+    zoomOut: "Alejar",
+    center: "Centrar la flota",
+    legendTitle: "Leyenda",
+    legend: { alert: "Con alerta", group: "Grupo de unidades" },
+    groupTag: (n: number) => `${n} unidades`,
+    groupLabel: (n: number, withAlert: number) =>
+      `Grupo de ${n} unidades${withAlert > 0 ? `, ${withAlert} con alerta` : ""}. Acercar`,
+    /** Estado de la unidad en mapa y lista (señal + movimiento). */
+    signal: {
+      moving: "En movimiento",
+      stopped: "Detenida",
+      online: "En línea",
+      stale: "Señal intermitente",
+      offline: "Sin señal",
+      waiting: "Esperando la primera señal",
+    },
+    sheetSize: {
+      peek: "Lista de unidades, mínima",
+      half: "Lista de unidades, media",
+      full: "Lista de unidades, completa",
+    },
+    sheetHint: "Cambiar tamaño",
+    /** Usados también por las tarjetas GPS del viaje. */
     status: {
       online: "En línea",
       stale: "Señal intermitente",
@@ -90,14 +154,6 @@ export const monitoringCopy = {
       empty: "—",
     },
     addressUnavailable: "Dirección no disponible",
-    sats: (n: number) => `#Sats: ${n}`,
-    satsEmpty: "#Sats: —",
-    battery: (pct: number) => `Batería: ${Math.round(pct)}%`,
-    batteryEmpty: "Batería: —",
-    phone: (value: string) => `Tel: ${value}`,
-    odometer: (km: number) =>
-      `Odómetro: ${km.toLocaleString("es-MX", { maximumFractionDigits: 1 })} km`,
-    odometerEmpty: "Odómetro: —",
   },
   relativeTime: {
     justNow: "Hace un momento",

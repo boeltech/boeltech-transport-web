@@ -347,6 +347,7 @@ export interface ApiGpsAlertListItem {
   address_status: string;
   read_at: string | null;
   payload: Record<string, unknown>;
+  episode_status?: "open" | "closed" | null;
 }
 
 export interface ApiGpsAlertsListEnvelope {
@@ -423,6 +424,7 @@ export function mapGpsAlert(raw: ApiGpsAlertListItem): GpsAlert {
     addressStatus: asAddressStatus(raw.address_status),
     readAt: raw.read_at,
     payload: raw.payload ?? {},
+    episodeStatus: raw.episode_status,
   };
 }
 

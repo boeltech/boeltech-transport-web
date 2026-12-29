@@ -1,165 +1,382 @@
-import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, History, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { cn } from "@shared/lib/utils/cn";
+import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
 import { Skeleton } from "@shared/ui/skeleton";
-import type { FleetVehiclePosition, FleetPositionsSummary } from "../../domain";
 import { fleetHistoryPath } from "../../domain";
 import { monitoringCopy } from "../copy/monitoringCopy";
+import {
+  countFleetSignals,
+  filterFleetUnits,
+  groupFleetUnits,
+  type FleetFilter,
+  type FleetUnit,
+} from "../utils/fleetUnits";
+import { FleetPanelNotice, type FleetPanelNoticeProps } from "./FleetPanelNotice";
 import { FleetPanelRow } from "./FleetPanelRow";
 
+const copy = monitoringCopy.fleet;
+const SKELETON_ROWS = 6;
+
 export interface FleetPanelProps {
-  readonly positions: FleetVehiclePosition[];
-  readonly summary?: FleetPositionsSummary;
-  readonly selectedVehicleId: string | null;
-  readonly isLoading: boolean;
-  readonly collapsed: boolean;
-  readonly onToggleCollapsed: () => void;
-  readonly onSelect: (position: FleetVehiclePosition) => void;
+  /** `side`: panel de escritorio y tableta. El resto son las alturas del panel de celular. */
+  readonly size: "side" | "peek" | "half" | "full";
+  /** `error`: no hay datos que mostrar, solo el aviso. */
+  readonly state: "loading" | "ready" | "empty" | "error";
+  readonly total: number;
+  /** Unidades que coinciden con la búsqueda, sin aplicar el filtro. */
+  readonly matches: FleetUnit[];
+  readonly search: string;
+  readonly filter: FleetFilter;
+  readonly selectedId: string | null;
+  readonly notice: FleetPanelNoticeProps | null;
+  /** Rastreo caído: lista plana, sin grupos ni filtros. */
+  readonly trackingDown: boolean;
+  readonly onSearchChange: (value: string) => void;
+  readonly onFilterChange: (value: FleetFilter) => void;
+  readonly onSelect: (vehicleId: string) => void;
 }
 
-function matchesSearch(p: FleetVehiclePosition, q: string): boolean {
-  if (!q) return true;
-  const hay = [
-    p.vehicleEconomicNumber,
-    p.vehiclePlate,
-    p.imei,
-    p.vehicleBrand,
-    p.vehicleModel,
-  ]
-    .join(" ")
-    .toLowerCase();
-  return hay.includes(q);
+function FilterChip({
+  label,
+  count,
+  pressed,
+  onClick,
+}: {
+  readonly label: string;
+  readonly count: number;
+  readonly pressed: boolean;
+  readonly onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-xs max-md:h-11 max-md:px-3 max-md:text-sm",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        pressed
+          ? "border-foreground bg-secondary font-semibold"
+          : "border-input bg-card font-medium hover:bg-accent",
+      )}
+    >
+      {label}{" "}
+      <span
+        className={cn("tabular-nums", !pressed && "text-muted-foreground")}
+      >
+        {count}
+      </span>
+    </button>
+  );
+}
+
+function PanelMessage({
+  title,
+  hint,
+  action,
+  testId,
+}: {
+  readonly title: string;
+  readonly hint?: string;
+  readonly action: ReactNode;
+  readonly testId?: string;
+}) {
+  return (
+    <div
+      className="flex flex-col items-center gap-2 px-6 py-8 text-center"
+      data-testid={testId}
+    >
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {hint ? <p className="text-[13px] text-muted-foreground">{hint}</p> : null}
+      <div className="mt-2">{action}</div>
+    </div>
+  );
+}
+
+function PanelSkeleton() {
+  return (
+    <div role="status" aria-label={copy.loadingAria}>
+      {Array.from({ length: SKELETON_ROWS }).map((_, i) => (
+        <div
+          key={i}
+          className="flex h-[76px] items-center gap-2.5 border-b border-border px-3.5"
+        >
+          <Skeleton className="h-[18px] w-[18px] mt-3 self-start" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-3 w-1/3" />
+            <Skeleton className="h-2.5 w-4/5" />
+            <Skeleton className="h-2.5 w-1/2" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function UnitGroup({
+  title,
+  units,
+  hiddenId,
+  selectedId,
+  hint,
+  onSelect,
+}: {
+  readonly title?: string;
+  readonly units: FleetUnit[];
+  /** Ya se muestra arriba, en el panel de celular. */
+  readonly hiddenId: string | null;
+  readonly selectedId: string | null;
+  readonly hint?: string;
+  readonly onSelect: (vehicleId: string) => void;
+}) {
+  if (units.length === 0) return null;
+  return (
+    <section>
+      {title ? (
+        <h3 className="flex h-7 items-end gap-1.5 px-4 pb-1 text-xs font-semibold">
+          {title}{" "}
+          <span className="font-medium tabular-nums text-muted-foreground">
+            {units.length}
+          </span>
+        </h3>
+      ) : null}
+      <ul>
+        {units
+          .filter((unit) => unit.id !== hiddenId)
+          .map((unit) => (
+            <li key={unit.id}>
+              <FleetPanelRow
+                unit={unit}
+                selected={unit.id === selectedId}
+                onSelect={onSelect}
+              />
+            </li>
+          ))}
+      </ul>
+      {hint ? (
+        <p className="px-4 py-3 text-xs text-muted-foreground">{hint}</p>
+      ) : null}
+    </section>
+  );
+}
+
+function UnitActions({ vehicleId }: { readonly vehicleId: string }) {
+  const buttonClass = "max-md:h-11 max-md:flex-1 max-md:text-sm";
+  return (
+    <div className="flex shrink-0 gap-2 border-t border-border px-4 py-3">
+      <Button asChild size="sm" variant="outline" className={buttonClass}>
+        <Link
+          to={fleetHistoryPath(vehicleId)}
+          data-testid="fleet-panel-history-link"
+        >
+          {copy.viewHistory}
+        </Link>
+      </Button>
+      <Button asChild size="sm" variant="outline" className={buttonClass}>
+        <Link to={`/vehicles/${encodeURIComponent(vehicleId)}`}>
+          {copy.viewVehicle}
+        </Link>
+      </Button>
+    </div>
+  );
 }
 
 export function FleetPanel({
-  positions,
-  summary,
-  selectedVehicleId,
-  isLoading,
-  collapsed,
-  onToggleCollapsed,
+  size,
+  state,
+  total,
+  matches,
+  search,
+  filter,
+  selectedId,
+  notice,
+  trackingDown,
+  onSearchChange,
+  onFilterChange,
   onSelect,
 }: FleetPanelProps) {
-  const copy = monitoringCopy.fleet;
-  const [query, setQuery] = useState("");
-  const normalized = query.trim().toLowerCase();
+  const visible = filterFleetUnits(matches, filter);
+  const selected = visible.find((unit) => unit.id === selectedId);
+  const groups = groupFleetUnits(visible);
+  const isFiltered = search.trim() !== "" || filter !== "all";
 
-  const filtered = useMemo(
-    () => positions.filter((p) => matchesSearch(p, normalized)),
-    [positions, normalized],
+  const heading = (
+    <div className="flex items-baseline justify-between gap-2">
+      <h2 className="text-base font-semibold">{copy.panelTitle}</h2>
+      {state === "error" ? null : (
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {state === "loading"
+            ? copy.context.loading
+            : isFiltered
+              ? copy.shownOf(visible.length, total)
+              : copy.linked(total)}
+        </span>
+      )}
+    </div>
   );
 
+  if (size === "peek") {
+    if (selected) {
+      return <FleetPanelRow unit={selected} selected onSelect={onSelect} />;
+    }
+    return (
+      <div className="space-y-1 px-4 py-2">
+        {heading}
+        <p className="truncate text-xs text-muted-foreground">
+          {notice
+            ? notice.title
+            : groups.attention.length > 0
+              ? copy.attentionSummary(groups.attention.length)
+              : null}
+        </p>
+      </div>
+    );
+  }
+
+  const isHalf = size === "half";
+  const rowProps = {
+    hiddenId: isHalf ? (selected?.id ?? null) : null,
+    selectedId,
+    onSelect,
+  };
+
   return (
-    <aside
+    <div
       className={cn(
-        "absolute inset-y-0 right-0 z-20 flex transition-[width] duration-300 ease-out",
-        collapsed ? "w-0" : "w-full max-w-[320px] sm:w-[320px]",
+        "min-h-0 flex-1",
+        // A media altura se desplaza todo; si no, solo la lista.
+        isHalf ? "overflow-y-auto" : "flex flex-col",
       )}
-      aria-label={copy.panelTitle}
     >
-      <button
-        type="button"
-        onClick={onToggleCollapsed}
-        className={cn(
-          "absolute top-1/2 z-30 flex h-10 w-7 -translate-y-1/2 items-center justify-center",
-          "rounded-l-md border border-r-0 border-white/10 bg-zinc-950/85 text-zinc-200 backdrop-blur-md",
-          "hover:bg-zinc-900/95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/50",
-          collapsed ? "right-0 rounded-r-md border-r" : "-left-7",
-        )}
-        aria-label={collapsed ? copy.expandPanel : copy.collapsePanel}
-        aria-expanded={!collapsed}
-        data-testid="fleet-panel-toggle"
-      >
-        {collapsed ? (
-          <ChevronLeft className="h-4 w-4" aria-hidden />
-        ) : (
-          <ChevronRight className="h-4 w-4" aria-hidden />
-        )}
-      </button>
-
-      {!collapsed ? (
-        <div
-          className={cn(
-            "flex h-full w-full flex-col border-l border-white/10",
-            "bg-zinc-950/80 text-zinc-100 shadow-2xl backdrop-blur-xl",
-          )}
-        >
-          <div className="space-y-3 border-b border-white/10 px-4 pb-3 pt-4">
-            <div className="flex items-end justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-zinc-500">
-                  {copy.panelTitle}
-                </p>
-                {summary ? (
-                  <p className="mt-1 text-xs text-zinc-400">
-                    {copy.summary(summary.online, summary.totalLinked)}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500"
-                aria-hidden
-              />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={copy.searchPlaceholder}
-                aria-label={copy.searchAria}
-                className={cn(
-                  "h-9 border-white/10 bg-white/5 pl-8 text-sm text-zinc-100",
-                  "placeholder:text-zinc-500 focus-visible:ring-success/40",
-                )}
-                data-testid="fleet-panel-search"
-              />
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-2 py-2">
-            {isLoading && positions.length === 0 ? (
-              <div className="space-y-2 p-2" aria-label={copy.loadingAria}>
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Skeleton
-                    key={i}
-                    className="h-14 w-full rounded-xl bg-white/10"
-                  />
-                ))}
-              </div>
-            ) : (
-              <ul className="space-y-0.5">
-                {filtered.map((position) => (
-                  <li key={position.vehicleId}>
-                    <FleetPanelRow
-                      position={position}
-                      selected={selectedVehicleId === position.vehicleId}
-                      onSelect={onSelect}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {selectedVehicleId ? (
-            <div className="border-t border-white/10 px-3 py-2.5">
-              <Link
-                to={fleetHistoryPath(selectedVehicleId)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 text-xs font-medium text-success",
-                  "hover:text-success/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/50",
-                )}
-                data-testid="fleet-panel-history-link"
-              >
-                <History className="h-3.5 w-3.5" aria-hidden />
-                {copy.viewHistory}
-              </Link>
-            </div>
-          ) : null}
+      {notice ? <FleetPanelNotice {...notice} /> : null}
+      {isHalf && selected ? (
+        <div className="shrink-0">
+          <FleetPanelRow unit={selected} selected onSelect={onSelect} />
+          <UnitActions vehicleId={selected.id} />
         </div>
       ) : null}
-    </aside>
+
+      <div className="shrink-0 space-y-2 border-b border-border px-4 py-3">
+        {heading}
+        {state === "loading" ? (
+          <>
+            {isHalf ? null : <Skeleton className="h-9 w-full" />}
+            <div className="flex gap-1.5">
+              <Skeleton className="h-7 w-16 max-md:h-11" />
+              <Skeleton className="h-7 w-20 max-md:h-11" />
+            </div>
+          </>
+        ) : null}
+        {state === "ready" || state === "empty" ? (
+          <>
+            {isHalf ? null : (
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden
+                />
+                <Input
+                  value={search}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  placeholder={copy.searchPlaceholder}
+                  aria-label={copy.searchAria}
+                  className="h-9 bg-card pl-9 max-md:h-11 max-md:text-base"
+                  data-testid="fleet-panel-search"
+                />
+              </div>
+            )}
+            {trackingDown ? null : (
+              <div
+                role="group"
+                aria-label={copy.filtersAria}
+                className="flex flex-wrap gap-1.5"
+              >
+                <FilterChip
+                  label={copy.filters.all}
+                  count={matches.length}
+                  pressed={filter === "all"}
+                  onClick={() => onFilterChange("all")}
+                />
+                <FilterChip
+                  label={copy.filters.offline}
+                  count={countFleetSignals(matches).offline}
+                  pressed={filter === "offline"}
+                  onClick={() => onFilterChange("offline")}
+                />
+              </div>
+            )}
+          </>
+        ) : null}
+      </div>
+
+      <div className={cn(!isHalf && "min-h-0 flex-1 overflow-y-auto")}>
+        {state === "loading" ? <PanelSkeleton /> : null}
+        {state === "empty" ? (
+          <PanelMessage
+            testId="fleet-map-empty"
+            title={copy.emptyTitle}
+            hint={copy.emptyDescription}
+            action={
+              <Button asChild variant="outline" className="max-md:h-11">
+                <Link to="/vehicles">{copy.emptyCta}</Link>
+              </Button>
+            }
+          />
+        ) : null}
+        {state === "ready" && visible.length === 0 ? (
+          <PanelMessage
+            title={
+              matches.length === 0
+                ? copy.noResultsTitle(search.trim())
+                : copy.noOfflineTitle
+            }
+            hint={matches.length === 0 ? copy.noResultsHint : undefined}
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                className="max-md:h-11"
+                onClick={() =>
+                  matches.length === 0
+                    ? onSearchChange("")
+                    : onFilterChange("all")
+                }
+              >
+                {matches.length === 0 ? copy.clearSearch : copy.showAll}
+              </Button>
+            }
+          />
+        ) : null}
+        {state === "ready" && visible.length > 0 ? (
+          trackingDown ? (
+            <UnitGroup units={visible} {...rowProps} />
+          ) : (
+            <>
+              <UnitGroup
+                title={copy.groups.attention}
+                units={groups.attention}
+                {...rowProps}
+              />
+              <UnitGroup
+                title={copy.groups.rest}
+                units={groups.rest}
+                {...rowProps}
+              />
+              <UnitGroup
+                title={copy.groups.waiting}
+                units={groups.waiting}
+                hint={copy.waitingHint}
+                {...rowProps}
+              />
+            </>
+          )
+        ) : null}
+      </div>
+
+      {!isHalf && selected ? <UnitActions vehicleId={selected.id} /> : null}
+    </div>
   );
 }
