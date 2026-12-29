@@ -233,6 +233,15 @@ describe("invoicing mappers billing_scope (ADR-0068)", () => {
     });
 
     expect(invoice.trips[0]?.billingScope).toBe("accessory");
+    expect(invoice.trips[0]?.baseRate).toBe(1000);
+  });
+
+  it("HS-61: sin base_rate la tarifa del viaje queda en null, no en 0", () => {
+    const invoice = mapInvoice({
+      trips: [{ trip_id: "trip-1", trip_code: "V-1", client_name: "Cliente" }],
+    } as unknown as Parameters<typeof mapInvoice>[0]);
+
+    expect(invoice.trips[0]?.baseRate).toBeNull();
   });
 
   it("mapInvoice defaults billingScope to primary_transport", () => {

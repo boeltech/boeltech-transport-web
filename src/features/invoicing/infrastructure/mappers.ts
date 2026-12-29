@@ -89,7 +89,8 @@ interface ApiTripRef {
   origin_state: string | null;
   destination_city: string;
   destination_state: string | null;
-  base_rate: number;
+  /** Omitida para el rol cliente (HS-61). */
+  base_rate?: number;
   billing_scope?: string;
   split_leg_id?: string | null;
   attach_carta_porte?: boolean;
@@ -370,7 +371,7 @@ function mapTripRef(raw: ApiTripRef): InvoiceTripRef {
     originState: raw.origin_state,
     destinationCity: raw.destination_city,
     destinationState: raw.destination_state,
-    baseRate: raw.base_rate,
+    baseRate: raw.base_rate ?? null,
     billingScope: parseInvoiceBillingScope(raw.billing_scope),
     splitLegId: raw.split_leg_id ?? null,
     attachCartaPorte: raw.attach_carta_porte ?? false,

@@ -418,8 +418,8 @@ export interface InvoiceTripRef {
   readonly originState: string | null;
   readonly destinationCity: string;
   readonly destinationState: string | null;
-  /** Tarifa base del viaje (`trips.base_rate`). */
-  readonly baseRate: number;
+  /** Tarifa base del viaje (`trips.base_rate`); null si el API no la entrega al rol. */
+  readonly baseRate: number | null;
   /** ADR-0068 / ADR-0081: rol del vínculo viaje↔factura. */
   readonly billingScope: InvoiceBillingScope;
   /** ADR-0081: porción del reparto (solo split_share). */
