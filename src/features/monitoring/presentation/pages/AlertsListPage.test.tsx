@@ -8,17 +8,17 @@ import { grantPermissions } from "@/test/mocks/permissions";
 import type { GpsAlertsList } from "../../domain";
 import { AlertsListPage } from "./AlertsListPage";
 import { monitoringCopy } from "../copy/monitoringCopy";
+import { formatAbsoluteTime } from "../utils/formatAbsoluteTime";
 
 const mockGetAlerts = vi.fn();
 const mockMarkRead = vi.fn();
+const mockGetSummary = vi.fn();
 
 vi.mock("@features/monitoring/infrastructure", () => ({
   monitoringApi: {
     getAlerts: (...args: unknown[]) => mockGetAlerts(...args),
     markAlertRead: (...args: unknown[]) => mockMarkRead(...args),
-    getAlertsSummary: vi
-      .fn()
-      .mockResolvedValue({ unreadCount: 0, windowDays: 7 }),
+    getAlertsSummary: (...args: unknown[]) => mockGetSummary(...args),
   },
 }));
 
@@ -95,6 +95,8 @@ describe("AlertsListPage", () => {
     mockGetAlerts.mockReset();
     mockMarkRead.mockReset();
     mockGetAlerts.mockResolvedValue(sampleList);
+    mockGetSummary.mockReset();
+    mockGetSummary.mockResolvedValue({ unreadCount: 0, windowDays: 7 });
     mockMarkRead.mockResolvedValue({
       data: { id: "a-1", readAt: "2026-10-19T16:00:00Z" },
     });
@@ -110,6 +112,39 @@ describe("AlertsListPage", () => {
 
     await user.click(screen.getByTestId("alert-list-item-a-1").querySelector("button")!);
     expect(mockMarkRead).toHaveBeenCalledWith("a-1");
+  });
+
+  it("warns that alerts are paused, and since when, if tracking is down", async () => {
+    const since = "2026-12-29T20:00:00Z";
+    mockGetSummary.mockResolvedValue({
+      unreadCount: 0,
+      windowDays: 7,
+      evaluation: { status: "source_unavailable", since },
+    });
+    renderPage();
+
+    const notice = await screen.findByTestId("gps-alerts-paused");
+    expect(notice).toHaveTextContent(monitoringCopy.alerts.paused.title);
+    expect(notice).toHaveTextContent(formatAbsoluteTime(since));
+    expect(notice).not.toHaveTextContent(/traccar/i);
+    expect(await screen.findByTestId("alert-list-item-a-1")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["ok", { status: "ok", since: null }],
+    ["off", { status: "off", since: null }],
+    ["API without evaluation", undefined],
+  ])("does not warn with %s", async (_label, evaluation) => {
+    mockGetSummary.mockResolvedValue({
+      unreadCount: 0,
+      windowDays: 7,
+      evaluation,
+    });
+    renderPage();
+
+    await screen.findByTestId("alert-list-item-a-1");
+    await expect.poll(() => mockGetSummary.mock.calls.length).toBe(1);
+    expect(screen.queryByTestId("gps-alerts-paused")).not.toBeInTheDocument();
   });
 
   it("unread-only switch re-queries with unreadOnly (CA-44)", async () => {

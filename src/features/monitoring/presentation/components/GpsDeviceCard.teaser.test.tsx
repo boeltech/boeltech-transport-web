@@ -94,6 +94,32 @@ describe("GpsDeviceCard — teaser F3 (X11)", () => {
     expect(mockGetDevice).not.toHaveBeenCalled();
   });
 
+  it.each<EntitlementState>(["active", "unknown", "loading"])(
+    "%s without gps_tracking.read → no card and no GPS request (B0-2)",
+    (state) => {
+      mockUseEntitlement.mockReturnValue(entitlement(state));
+      grantPermissions(
+        (module, action) => !(module === "gps_tracking" && action === "read"),
+      );
+
+      const { container } = renderCard();
+      expect(container).toBeEmptyDOMElement();
+      expect(mockGetDevice).not.toHaveBeenCalled();
+    },
+  );
+
+  it("active + gps_tracking.read → queries and shows the card", async () => {
+    mockUseEntitlement.mockReturnValue(entitlement("active"));
+    grantPermissions(["gps_tracking.read"]);
+    mockGetDevice.mockResolvedValue({ linked: false });
+
+    renderCard();
+    expect(
+      await screen.findByText(monitoringCopy.device.unlinkedTitle),
+    ).toBeInTheDocument();
+    expect(mockGetDevice).toHaveBeenCalledWith("v-1");
+  });
+
   it("unavailable → section hidden", () => {
     mockUseEntitlement.mockReturnValue(entitlement("unavailable"));
     grantPermissions(

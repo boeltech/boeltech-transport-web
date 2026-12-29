@@ -90,7 +90,10 @@ export const monitoringApi = {
   ): Promise<{ data: GpsDeviceLinkResult; message?: string }> => {
     const raw = await apiClient.post<
       ApiSingleResponse<ApiGpsDeviceLinkCreatedResponse>
-    >(`/vehicles/${vehicleId}/gps/device`, payload);
+    >(`/vehicles/${vehicleId}/gps/device`, {
+      imei: payload.imei,
+      device_model: payload.deviceModel,
+    });
     return {
       data: mapGpsDeviceLinkResult(raw.data),
       message: raw.message,

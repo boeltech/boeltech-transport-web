@@ -258,4 +258,15 @@ describe("monitoring mappers", () => {
       mapGpsAlertsSummary({ unread_count: 4, window_days: 7 }),
     ).toEqual({ unreadCount: 4, windowDays: 7 });
   });
+
+  it("maps alerts evaluation status when the API sends it", () => {
+    const evaluation = {
+      status: "source_unavailable",
+      since: "2026-12-29T20:00:00Z",
+    } as const;
+    expect(
+      mapGpsAlertsSummary({ unread_count: 0, window_days: 7, evaluation })
+        .evaluation,
+    ).toEqual(evaluation);
+  });
 });

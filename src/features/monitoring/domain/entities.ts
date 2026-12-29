@@ -114,8 +114,14 @@ export interface GpsDeviceUnlinkResult {
   unlinkedAt: string;
 }
 
+/** Catálogo cerrado del alta (B0); `other` = otro modelo o no lo sabe. */
+export const GPS_DEVICE_MODELS = ["FMC130", "other"] as const;
+
+export type GpsDeviceModel = (typeof GPS_DEVICE_MODELS)[number];
+
 export interface LinkGpsDevicePayload {
   imei: string;
+  deviceModel: GpsDeviceModel;
 }
 
 /** Punto de historial (§4.3) — sin address masivo. */
@@ -266,9 +272,17 @@ export interface GpsAlertsQuery {
   pageSize?: number;
 }
 
+/** ¿Se están evaluando alertas? `since` solo acompaña a `source_unavailable`. */
+export interface GpsAlertEvaluation {
+  status: "ok" | "source_unavailable" | "off";
+  since: string | null;
+}
+
 export interface GpsAlertsSummary {
   unreadCount: number;
   windowDays: number;
+  /** Ausente si el API todavía no lo envía. */
+  evaluation?: GpsAlertEvaluation;
 }
 
 export interface GpsAlertMarkReadResult {

@@ -9,6 +9,7 @@ import type {
   FleetVehiclePosition,
   GpsAddressStatusType,
   GpsAlert,
+  GpsAlertEvaluation,
   GpsAlertMarkReadResult,
   GpsAlertSetting,
   GpsAlertSettings,
@@ -361,6 +362,7 @@ export interface ApiGpsAlertsListEnvelope {
 export interface ApiGpsAlertsSummaryResponse {
   unread_count: number;
   window_days: number;
+  evaluation?: GpsAlertEvaluation;
 }
 
 export interface ApiGpsAlertMarkReadResponse {
@@ -445,6 +447,7 @@ export function mapGpsAlertsSummary(
   return {
     unreadCount: raw.unread_count,
     windowDays: raw.window_days,
+    evaluation: raw.evaluation,
   };
 }
 

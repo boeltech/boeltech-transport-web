@@ -86,10 +86,14 @@ export function GpsDeviceCard({
   const canReadGps = hasPermission("gps_tracking", "read");
   const mapboxToken = config.geolocation.mapboxPublicToken;
   const entitlement = useGpsTrackingEntitlement();
-  /** T6/X11: query solo si active|unknown; teaser si not_contracted; hide si unavailable. */
-  const gpsActive = entitlement.canUseModule;
-  const hideSection = entitlement.state === "unavailable";
+  /**
+   * T6/X11: query solo si active|unknown; teaser si not_contracted; hide si unavailable.
+   * B0-2: sin gps_tracking.read no hay query ni tarjeta; el teaser no depende del permiso.
+   */
+  const gpsActive = canReadGps && entitlement.canUseModule;
   const showTeaser = entitlement.state === "not_contracted";
+  const hideSection =
+    entitlement.state === "unavailable" || (!canReadGps && !showTeaser);
   const showLoading = entitlement.state === "loading";
 
   const query = useGpsDevice(vehicleId, {

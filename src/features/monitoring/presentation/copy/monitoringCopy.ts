@@ -237,6 +237,15 @@ export const monitoringCopy = {
     imeiHint: "15 dígitos del dispositivo",
     imeiRequired: "Ingresa el IMEI del dispositivo",
     imeiInvalid: "El IMEI debe tener exactamente 15 dígitos numéricos",
+    modelLabel: "Modelo del dispositivo",
+    modelPlaceholder: "Elige el modelo",
+    modelHint:
+      "Búscalo en la etiqueta del equipo. Si no lo encuentras, elige «Otro modelo o no lo sé».",
+    modelRequired: "Elige el modelo del dispositivo",
+    modelOptions: {
+      FMC130: "Teltonika FMC130",
+      other: "Otro modelo o no lo sé",
+    },
     cancel: "Cancelar",
     submit: "Vincular",
     submitting: "Vinculando…",
@@ -246,6 +255,8 @@ export const monitoringCopy = {
     errorGeneric: "No se pudo vincular el dispositivo",
     errorAlreadyLinked: "Esta unidad ya tiene un dispositivo vinculado",
     errorImeiAssigned: "Este IMEI ya está asignado a otra unidad",
+    errorImeiUnavailable:
+      "No se puede vincular este IMEI. Revisa que esté bien escrito y, si es correcto, contacta a soporte.",
     errorNotInTraccar:
       "Este IMEI no está registrado en el servicio de rastreo",
     errorDisabled: "Monitoreo GPS no está disponible por ahora",
@@ -297,6 +308,11 @@ export const monitoringCopy = {
     viewOnMap: "Ver en mapa",
     settingsLink: "Configuración de alertas",
     unread: "Sin leer",
+    paused: {
+      title: "Alertas en pausa",
+      body: (since: string | null) =>
+        `El servicio de rastreo no responde${since ? ` desde el ${since}` : ""}. Mientras tanto no se generan alertas nuevas; se reanudan solas cuando el servicio vuelva.`,
+    },
     filters: {
       type: "Tipo",
       vehicle: "Vehículo",
@@ -328,7 +344,7 @@ export const monitoringCopy = {
     retry: "Reintentar",
     unconfigured: "Sin configurar",
     unconfiguredHint:
-      "No hay geocercas en el servicio de rastreo. Configúralas en Traccar para habilitar esta alerta.",
+      "Las geocercas todavía no están disponibles, por eso esta alerta no se puede activar.",
     thresholdLabel: "Umbral",
     enabledLabel: "Activa",
     types: {
@@ -344,7 +360,8 @@ export const monitoringCopy = {
       },
       signal_lost: {
         title: "Pérdida de señal",
-        description: "Sin fix GPS durante más del umbral.",
+        description:
+          "Cuando el GPS deja de comunicarse o de enviar su ubicación por más tiempo del umbral. Si la unidad estaba detenida, espera al menos 2 h 30 min.",
         unit: "min",
       },
       low_battery: {
