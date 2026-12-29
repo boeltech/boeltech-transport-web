@@ -1050,7 +1050,7 @@ export function WithInvoiceCollectionForm({
             }
             description={copy.sectionPayment.subtitle}
           >
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormFieldShell
                 fieldId="collection-amount"
                 label={copy.amount}
@@ -1283,7 +1283,7 @@ export function WithInvoiceCollectionForm({
             <FormValidationSummary messages={summaryMessages} />
           ) : null}
 
-          <FormStickyActions>
+          <FormStickyActions className="flex-wrap sm:flex-nowrap">
             <p className="mr-auto hidden text-xs text-muted-foreground sm:block">
               {copy.footer.channelSummary(
                 copy.channelChip.with_invoice.toLowerCase(),

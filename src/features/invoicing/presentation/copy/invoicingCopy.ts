@@ -1133,6 +1133,9 @@ export const invoicingCopy = {
       /** X23 — nunca «Liquidada al emitir». */
       pueSettled:
         "PUE: registra el cobro a más tardar el fin del mes de emisión; si no, sustituye por PPD.",
+      /** HS-51 — corregida: el plazo es el de la primera PUE de la cadena. */
+      pueSettledFromOriginal: (deadline: string) =>
+        `PUE: registra el cobro a más tardar el ${deadline}; si no, sustituye por PPD.`,
       pueSettledTitle: "PUE — cobro en el mes de emisión",
       repFiscalDeadlineApproaching: (deadline: string) =>
         `Uno o más pagos deben timbrar su comprobante de pago antes del ${deadline} (5.º día del mes siguiente).`,
