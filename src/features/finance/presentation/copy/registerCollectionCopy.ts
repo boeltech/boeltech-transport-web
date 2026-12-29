@@ -114,6 +114,53 @@ export const registerCollectionCopy = {
     confirm: "Registrar otro cobro",
     saving: "Guardando...",
   },
+  /** Factura de contado (HS-51); textos firmados 2026-12-28. */
+  pue: {
+    coverageSubtitle: "Factura de contado (PUE).",
+    amountHint:
+      "Aquí se registra el pago completo. Si al cierre del mes solo pagó una parte, sustitúyela por PPD y registra ahí lo recibido. Si la pagó completa en varios depósitos, no la sustituyas: consulta a tu contador.",
+    noRepDetail: "Es una factura de contado (PUE).",
+    settled: (label: string) => `${label} queda saldada`,
+    success: (amount: string, label: string) => `${amount} en ${label}.`,
+    paymentForm: {
+      mismatchTitle: "La forma de pago no coincide",
+      mismatchBody: (formLabel: string) =>
+        `La factura dice ${formLabel}. Si el cliente pagó de otra forma, sustitúyela con la forma real y registra ahí el cobro.`,
+      undefinedTitle: "Falta la forma de pago real",
+      undefinedBody: (deadline: string | null, closed: boolean) => {
+        const paid = deadline
+          ? `Si el cliente ya pagó el total a más tardar el ${deadline}`
+          : "Si el cliente ya pagó el total";
+        const late = closed
+          ? " Si no pagó el total a tiempo, sustitúyela por PPD."
+          : "";
+        return `Esta factura dice “99 · Por definir”. ${paid}, sustitúyela por otra PUE con la forma real y registra ahí el cobro.${late}`;
+      },
+      substitute: "Sustituir con la forma real",
+      askAdmin: "Pide a un administrador o gerente que la sustituya.",
+    },
+    referencePlaceholder: "Número de transferencia, cheque…",
+    paymentDateHint: (deadline: string) =>
+      `Usa la fecha en que llegó el dinero, no la de hoy. Debe ser a más tardar el ${deadline}. Si fue cheque y se cobró en otro mes, consulta a tu contador.`,
+    validation: {
+      dateInFuture: "La fecha del cobro no puede ser posterior a hoy.",
+      dateAfterDeadline: (deadline: string) =>
+        `El plazo de esta factura terminó el ${deadline}. Si el pago llegó después, sustitúyela por PPD y registra el cobro en la nueva.`,
+      dateAfterOriginalDeadline: (month: string, deadline: string) =>
+        `Esta factura sustituye a una de ${month}. El pago debía recibirse a más tardar el ${deadline}. Sustitúyela por PPD y registra ahí el cobro.`,
+      referenceRequired: (deadline: string) =>
+        `El plazo de cobro terminó el ${deadline}. Captura la referencia del pago para registrarlo.`,
+    },
+    notCollectable: {
+      paidTitle: "Esta factura ya está cobrada",
+      paidDescription: "No tiene saldo por cobrar.",
+      partialTitle: "Esta factura ya tiene un cobro",
+      partialDescription:
+        "Una factura de contado (PUE) se cobra completa en un solo registro.",
+      viewInvoice: "Ver factura",
+    },
+    loadErrorTitle: "No se pudo cargar la factura",
+  },
   columns: {
     invoice: "Factura",
     issued: "Emisión",
@@ -146,7 +193,7 @@ export const registerCollectionCopy = {
   cancel: "Cancelar",
   emptyInvoicesTitle: "Sin facturas a crédito con saldo",
   emptyInvoicesDescription:
-    "Este cliente no tiene facturas PPD abiertas por cobrar.",
+    "Este cliente no tiene facturas PPD abiertas por cobrar. Las facturas de contado (PUE) se cobran desde la factura.",
   loadErrorTitle: "No se pudieron cargar los documentos",
   loadErrorRetry: "Reintentar",
   missingClientTitle: "Falta el cliente",

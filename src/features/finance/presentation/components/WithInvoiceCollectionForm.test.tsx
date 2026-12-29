@@ -3,7 +3,7 @@
  */
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -12,6 +12,8 @@ import { ApiError } from "@shared/api/interceptors/error-handler";
 import type { UserRole } from "@shared/constants/roles";
 import { financeCopy } from "../copy";
 
+import { UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
+import type { PueInvoice } from "../utils/pueCollectionTerm";
 import { WithInvoiceCollectionForm } from "./WithInvoiceCollectionForm";
 import { registerCollectionCopy } from "../copy/registerCollectionCopy";
 
@@ -115,6 +117,7 @@ vi.mock("@features/catalogs/presentation/components", () => ({
       onChange={(e) => onValueChange?.(e.target.value)}
     >
       <option value="03">Transferencia</option>
+      <option value="01">Efectivo</option>
     </select>
   ),
 }));
@@ -745,6 +748,246 @@ describe("WithInvoiceCollectionForm", () => {
       expect(toastMock).not.toHaveBeenCalledWith(
         expect.objectContaining({ variant: "error" }),
       );
+    });
+  });
+});
+
+describe("WithInvoiceCollectionForm · factura de contado (HS-51)", () => {
+  beforeEach(() => {
+    pageState.role = "accountant";
+    toastMock.mockReset();
+    mutateMock.mockReset();
+    refetchMock.mockReset();
+    useOpenPpdInvoicesMock.mockReset();
+    useRegisterFinancePaymentMock.mockReset();
+    useClientMock.mockReset();
+
+    useClientMock.mockReturnValue({
+      data: {
+        id: CLIENT_ID,
+        legalName: "Cliente Cobro SA",
+        tradeName: "Cliente Cobro",
+        taxId: "XAXX010101000",
+      },
+      isLoading: false,
+      isError: false,
+    });
+
+    useOpenPpdInvoicesMock.mockReturnValue({
+      data: invoicesData(),
+      isLoading: false,
+      isError: false,
+      dataUpdatedAt: Date.now(),
+      refetch: refetchMock,
+    });
+
+    useRegisterFinancePaymentMock.mockImplementation(() => ({
+      mutate: mutateMock,
+      isPending: false,
+      isError: false,
+    }));
+  });
+
+  const reloadMock = vi.fn();
+  const DEADLINE = "2026-11-30";
+  const pue = (over: Partial<PueInvoice> = {}): PueInvoice => ({
+    id: "pue-1",
+    serie: "F",
+    folio: 1214,
+    issuedAt: "2026-11-11T18:00:00.000Z",
+    receiverRfc: "CBA010520QX1",
+    receiverName: "Cementos Bajío SA de CV",
+    paymentForm: "03",
+    paymentMethod: "PUE",
+    total: 3480,
+    totalPaid: 0,
+    balanceDue: 3480,
+    pueCollection: { phase: "in_term", deadline: "2099-12-31" },
+    ...over,
+  });
+  const closed = (over: Partial<PueInvoice> = {}) =>
+    pue({
+      pueCollection: { phase: "overdue_unpaid", deadline: DEADLINE },
+      ...over,
+    });
+
+  function renderPue(invoice: PueInvoice) {
+    reloadMock.mockReset();
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/finance/collections/new",
+          element: (
+            <WithInvoiceCollectionForm
+              premarkedInvoiceIds={[invoice.id]}
+              pueInvoice={invoice}
+              onReloadPueInvoice={reloadMock}
+            />
+          ),
+        },
+        { path: "/invoices/:id", element: <div data-testid="detalle" /> },
+      ],
+      { initialEntries: ["/finance/collections/new"] },
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return router;
+  }
+
+  const submit = () =>
+    screen.findByRole("button", { name: /Registrar \$3,480\.00 en 1 factura/ });
+
+  const failWith = (err: Error) =>
+    useRegisterFinancePaymentMock.mockImplementation(() => ({
+      mutate: (payload: unknown, opts?: { onError?: (e: Error) => void }) => {
+        mutateMock(payload);
+        opts?.onError?.(err);
+      },
+      isPending: false,
+      isError: false,
+    }));
+
+  it("en plazo: cobra el saldo completo con la forma de la factura, sin pedir la lista a crédito", async () => {
+    const user = userEvent.setup();
+    renderPue(pue());
+
+    const amount = screen.getByRole("textbox", { name: copy.amount });
+    expect(amount).toHaveValue("3,480.00");
+    expect(amount).toHaveAttribute("readonly");
+    expect(amount).toBeEnabled();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.getByText(copy.pue.coverageSubtitle)).toBeInTheDocument();
+    expect(screen.getByText(copy.effects.noRep)).toBeInTheDocument();
+    expect(screen.getByText("F-1214 queda saldada")).toBeInTheDocument();
+    expect(screen.queryByText(copy.paymentTimeHint)).not.toBeInTheDocument();
+    expect(useOpenPpdInvoicesMock).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: false }),
+    );
+
+    await user.click(await submit());
+    expect(mutateMock.mock.calls[0]?.[0]).toMatchObject({
+      receiverRfc: "CBA010520QX1",
+      amount: 3480,
+      paymentForm: "03",
+      allocations: [{ ingressInvoiceId: "pue-1", amount: 3480 }],
+    });
+  });
+
+  it("otra forma de pago: no deja registrar, oculta «Al registrar» y lleva a sustituir", async () => {
+    const user = userEvent.setup();
+    pageState.role = "admin";
+    const router = renderPue(pue());
+    await user.selectOptions(screen.getByTestId("forma-pago"), "01");
+
+    expect(
+      screen.getByText(copy.pue.paymentForm.mismatchTitle),
+    ).toBeInTheDocument();
+    expect(await submit()).toBeDisabled();
+    expect(screen.queryByText(copy.zoneEffects)).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("link", { name: copy.pue.paymentForm.substitute }),
+    );
+    expect(router.state.location.pathname).toBe("/invoices/pue-1");
+    expect(router.state.location.state).toMatchObject({
+      openSubstituteRealForm: true,
+    });
+  });
+
+  it("«99» con el mes cerrado: explica qué hacer y al contador no le da el enlace", async () => {
+    renderPue(closed({ paymentForm: "99" }));
+
+    expect(
+      screen.getByText(copy.pue.paymentForm.undefinedBody("30 nov", true)),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(copy.pue.paymentForm.askAdmin),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: copy.pue.paymentForm.substitute }),
+    ).not.toBeInTheDocument();
+    expect(await submit()).toBeDisabled();
+  });
+
+  it("mes cerrado: la fecha empieza vacía y es obligatoria", async () => {
+    const user = userEvent.setup();
+    renderPue(closed());
+    expect(
+      screen.getByText(copy.pue.paymentDateHint("30 nov 2026")),
+    ).toBeInTheDocument();
+
+    await user.click(await submit());
+    expect(
+      (await screen.findAllByText(copy.validation.paymentDateRequired)).length,
+    ).toBeGreaterThan(0);
+    expect(mutateMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["paymentDate", "PUE_PAYMENT_DATE_AFTER_DEADLINE", "payment_date"],
+    ["reference", "PUE_LATE_REFERENCE_REQUIRED", "reference"],
+    ["paymentForm", "PUE_PAYMENT_FORM_MISMATCH", "payment_form"],
+  ])("muestra en %s el error %s de la API", async (field, code, key) => {
+    const user = userEvent.setup();
+    failWith(new ApiError("general", 422, code, { [key]: "motivo del campo" }));
+    renderPue(pue());
+    await user.click(await submit());
+
+    expect(document.getElementById(`${field}-error`)).toHaveTextContent(
+      "motivo del campo",
+    );
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(reloadMock).toHaveBeenCalled();
+  });
+
+  it("si el saldo cambió, avisa y vuelve a leer la factura", async () => {
+    const user = userEvent.setup();
+    failWith(new ApiError("saldo", 422, "PUE_FULL_BALANCE_REQUIRED"));
+    renderPue(pue());
+    await user.click(await submit());
+    expect(
+      await screen.findByText(copy.balanceChangedAlert),
+    ).toBeInTheDocument();
+    expect(reloadMock).toHaveBeenCalled();
+    expect(refetchMock).not.toHaveBeenCalled();
+  });
+
+  it("al registrar no agrega la factura a «Cobros de hoy» ni habla del complemento", () => {
+    sessionStorage.clear();
+    type Options = { onSuccess: (d: unknown, v: unknown) => void };
+    let options: Options | undefined;
+    useRegisterFinancePaymentMock.mockImplementation((o: Options) => {
+      options = o;
+      return {
+        mutate: (payload: unknown) => {
+          options?.onSuccess({ id: "p-1", repStatus: "not_required" }, payload);
+        },
+        isPending: false,
+        isError: false,
+      };
+    });
+    renderPue(pue());
+    fireEvent.submit(document.querySelector("form")!);
+    return waitFor(() => {
+      expect(toastMock).toHaveBeenCalledWith({
+        title: copy.toast.successTitle,
+        description: "$3,480.00 en F-1214.",
+      });
+      expect(sessionStorage.length).toBe(0);
+    });
+  });
+
+  it("sin respuesta del servidor no afirma que el cobro no se registró (HS-49)", async () => {
+    const user = userEvent.setup();
+    failWith(new ApiError("Sin conexión", 0, "NETWORK_ERROR"));
+    renderPue(pue());
+    await user.click(await submit());
+    expect(toastMock).toHaveBeenCalledWith({
+      variant: "error",
+      ...UNCONFIRMED_REQUEST_COPY,
     });
   });
 });

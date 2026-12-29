@@ -20,7 +20,7 @@ import {
   PAYMENT_DATE_BEFORE_ISSUANCE_CODE,
 } from "@boeltech/cfdi-domain";
 import { latestPpdIssuance } from "../utils/latestPpdIssuance";
-import { formatDate } from "@shared/utils/dateUtils";
+import { formatDate, formatDayMonth } from "@shared/utils/dateUtils";
 import { AlertTriangle, CheckCircle2, HandCoins } from "lucide-react";
 
 import { useClient } from "@features/clients/application";
@@ -30,6 +30,7 @@ import {
 import { useFormaPagoLabel } from "@features/catalogs";
 import {
   FINANCE_COBROS_PATH,
+  FINANCE_INVOICES_PATH,
   useOpenPpdInvoices,
   useRegisterFinancePayment,
 } from "@features/finance/application";
@@ -84,6 +85,7 @@ import {
 import { registerCollectionCopy } from "../copy/registerCollectionCopy";
 import { DuplicatePaymentConfirmDialog } from "./DuplicatePaymentConfirmDialog";
 import { FinanceChainRepairConfirmDialog } from "./FinanceChainRepairConfirmDialog";
+import { PuePaymentFormAlert } from "./PuePaymentFormAlert";
 import {
   appendCobrosTodayEntry,
   buildCobrosFollowThrough,
@@ -93,12 +95,37 @@ import {
   getChainRepairAffectedLabels,
   getChainReplacementCount,
 } from "../utils/chainRepairPlanLabels";
+import {
+  pueDeadlineMonth,
+  resolvePueCollectionTerm,
+  resolvePuePaymentFormIssue,
+  toCollectionInvoice,
+  type PueInvoice,
+} from "../utils/pueCollectionTerm";
 import { resolvePremarkedIds } from "../utils/registerCollectionQuery";
 import { suggestInvoiceAllocation } from "../utils/suggestInvoiceAllocation";
 
 const copy = registerCollectionCopy;
 const MXN_EPS = 0.01;
 const MONEY_LOCALE = "es-MX";
+const CASH_PAYMENT_FORM = "01";
+const PUE_FORM_ALERT_ID = "collection-pue-payment-form-alert";
+/** Reglas de contado que la API explica en `details[clave]`, con su campo. */
+const PUE_FIELD_ERRORS: Readonly<
+  Record<
+    string,
+    { field: "paymentForm" | "paymentDate" | "reference"; detail: string }
+  >
+> = {
+  PUE_PAYMENT_FORM_UNDEFINED: { field: "paymentForm", detail: "payment_form" },
+  PUE_PAYMENT_FORM_MISMATCH: { field: "paymentForm", detail: "payment_form" },
+  PAYMENT_DATE_IN_FUTURE: { field: "paymentDate", detail: "payment_date" },
+  PUE_PAYMENT_DATE_AFTER_DEADLINE: {
+    field: "paymentDate",
+    detail: "payment_date",
+  },
+  PUE_LATE_REFERENCE_REQUIRED: { field: "reference", detail: "reference" },
+};
 /** Con `client_id` API admite 500; solo `receiver_rfc` máx. 100 (F0b). */
 const OPEN_PPD_FORM_LIMIT_CLIENT = 500;
 const OPEN_PPD_FORM_LIMIT_RFC = 100;
@@ -132,6 +159,7 @@ const schema = z.object({
   reference: z.string().max(100, copy.validation.referenceMax).optional(),
   paymentDate: z
     .string()
+    .min(1, copy.validation.paymentDateRequired)
     .regex(/^\d{4}-\d{2}-\d{2}$/, copy.validation.paymentDateFormat),
   paymentTime: z
     .string()
@@ -154,6 +182,9 @@ export interface WithInvoiceCollectionFormProps {
   receiverRfc?: string | null;
   from?: string | null;
   premarkedInvoiceIds?: readonly string[];
+  /** Cobro de contado: esta factura es la única que se cobra, por su saldo completo. */
+  pueInvoice?: PueInvoice;
+  onReloadPueInvoice?: () => void;
 }
 
 export function WithInvoiceCollectionForm({
@@ -161,22 +192,38 @@ export function WithInvoiceCollectionForm({
   receiverRfc,
   from,
   premarkedInvoiceIds = EMPTY_PREMARKED_IDS,
+  pueInvoice,
+  onReloadPueInvoice,
 }: WithInvoiceCollectionFormProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const fromState = useMasterActionFrom(FINANCE_COBROS_PATH);
+  const listPath = pueInvoice ? FINANCE_INVOICES_PATH : FINANCE_COBROS_PATH;
+  const fromState = useMasterActionFrom(listPath);
+  const defaultBackHref = pueInvoice
+    ? `/invoices/${pueInvoice.id}`
+    : FINANCE_COBROS_PATH;
   const backHref =
     from?.startsWith("/") && !from.startsWith("//")
       ? from
       : clientId
         ? `/clients/${clientId}`
-        : FINANCE_COBROS_PATH;
+        : defaultBackHref;
   const listLabel =
-    MODULE_LIST_PATH_LABELS[FINANCE_COBROS_PATH] ?? "Facturas a crédito";
+    MODULE_LIST_PATH_LABELS[listPath] ?? "Facturas a crédito";
   const shellCrumbs = [
-    { label: listLabel, to: FINANCE_COBROS_PATH },
+    { label: listLabel, to: listPath },
+    ...(pueInvoice
+      ? [
+          {
+            label: `${pueInvoice.serie}-${pueInvoice.folio}`,
+            to: `/invoices/${pueInvoice.id}`,
+          },
+        ]
+      : []),
     { label: copy.title },
-  ] as const;
+  ];
+  const pueTerm = pueInvoice ? resolvePueCollectionTerm(pueInvoice) : null;
+  const pueClosedDeadline = pueTerm?.closed ? pueTerm.deadline : null;
 
   const clientQuery = useClient(clientId ?? undefined);
   const invoicesQuery = useOpenPpdInvoices({
@@ -184,14 +231,17 @@ export function WithInvoiceCollectionForm({
     receiverRfc: clientId ? null : (receiverRfc ?? null),
     page: 1,
     limit: clientId ? OPEN_PPD_FORM_LIMIT_CLIENT : OPEN_PPD_FORM_LIMIT_RFC,
-    enabled: Boolean(clientId || receiverRfc),
+    enabled: !pueInvoice && Boolean(clientId || receiverRfc),
   });
 
   const invoices = useMemo(
-    () => invoicesQuery.data?.data ?? [],
-    [invoicesQuery.data],
+    () =>
+      pueInvoice
+        ? [toCollectionInvoice(pueInvoice)]
+        : (invoicesQuery.data?.data ?? []),
+    [pueInvoice, invoicesQuery.data],
   );
-  const metaTotal = invoicesQuery.data?.meta?.total;
+  const metaTotal = pueInvoice ? 1 : invoicesQuery.data?.meta?.total;
   const truncated =
     typeof metaTotal === "number" && metaTotal > invoices.length;
 
@@ -252,15 +302,23 @@ export function WithInvoiceCollectionForm({
   const form = useForm<FormValues>({
     resolver: zodResolver(schema) as Resolver<FormValues>,
     defaultValues: {
-      amount: undefined as unknown as number,
-      paymentForm: "03",
+      amount: pueInvoice?.balanceDue as number,
+      paymentForm: pueInvoice?.paymentForm ?? "03",
       reference: "",
-      paymentDate: getTodayMexicoDateString(),
+      // Con el mes cerrado no se propone fecha: la persona captura la del depósito.
+      paymentDate: pueTerm?.closed ? "" : getTodayMexicoDateString(),
       paymentTime: COBROS_PAYMENT_TIME_DEFAULT,
       note: "",
     },
     mode: "onSubmit",
   });
+
+  const { resetField } = form;
+  const pueBalance = pueInvoice?.balanceDue;
+  useEffect(() => {
+    if (pueBalance === undefined) return;
+    resetField("amount", { defaultValue: pueBalance });
+  }, [pueBalance, resetField]);
 
   const amount = form.watch("amount");
   const paymentForm = form.watch("paymentForm");
@@ -272,6 +330,13 @@ export function WithInvoiceCollectionForm({
     const dashIdx = raw.indexOf(" - ");
     return dashIdx >= 0 ? raw.slice(dashIdx + 3) : raw;
   }, [formaPagoLabelResult.label, paymentForm]);
+
+  const pueInvoiceFormLabel = useFormaPagoLabel(pueInvoice?.paymentForm).label;
+  const pueFormIssue = pueInvoice
+    ? resolvePuePaymentFormIssue(pueInvoice.paymentForm, paymentForm)
+    : null;
+  const needsLateReference =
+    pueTerm?.closed === true && pueInvoice?.paymentForm !== CASH_PAYMENT_FORM;
 
   const selectedInvoices = useMemo(
     () => invoices.filter((inv) => selectedIds.has(inv.id)),
@@ -370,21 +435,23 @@ export function WithInvoiceCollectionForm({
   }, [selectedInvoices, amounts]);
 
   // ── Aside: «Al registrar» + «Saldo de los elegidos» (H1, H5) ─────────
+  const isPue = Boolean(pueInvoice);
   const asideContent = useMemo(() => {
     const effectItems: { icon: "check" | "warning"; text: string; detail?: string }[] = [];
 
     if (hasPaymentAmount && positiveLines.length > 0) {
       effectItems.push({
         icon: "check",
-        text: copy.effects.emitsRep,
-        detail: copy.effects.emitsRepDetail,
+        text: isPue ? copy.effects.noRep : copy.effects.emitsRep,
+        detail: isPue ? copy.pue.noRepDetail : copy.effects.emitsRepDetail,
       });
     }
     if (settledLabels.length > 0) {
+      const labels = settledLabels.join(" y ");
       effectItems.push({
         icon: "check",
-        text: copy.effects.settled(settledLabels.join(" y ")),
-        detail: copy.effects.settledDetail,
+        text: isPue ? copy.pue.settled(labels) : copy.effects.settled(labels),
+        detail: isPue ? undefined : copy.effects.settledDetail,
       });
     }
     for (const row of partialLeft) {
@@ -400,35 +467,37 @@ export function WithInvoiceCollectionForm({
 
     return (
       <>
-        {/* «Al registrar» */}
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
-          <h3 className="mb-3 text-sm font-semibold">{copy.zoneEffects}</h3>
-          {effectItems.length > 0 ? (
-            <ul className="space-y-3">
-              {effectItems.map((item, idx) => (
-                <li key={idx} className="flex items-start gap-2 text-sm">
-                  {item.icon === "check" ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  ) : (
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                  )}
-                  <div className="min-w-0">
-                    <span className="font-medium">{item.text}</span>
-                    {item.detail ? (
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        {item.detail}
-                      </span>
-                    ) : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Captura el monto y selecciona facturas para ver qué pasará.
-            </p>
-          )}
-        </div>
+        {/* «Al registrar»: si la forma no deja registrar, no promete nada. */}
+        {pueFormIssue ? null : (
+          <div className="rounded-xl border bg-card p-4 shadow-sm">
+            <h3 className="mb-3 text-sm font-semibold">{copy.zoneEffects}</h3>
+            {effectItems.length > 0 ? (
+              <ul className="space-y-3">
+                {effectItems.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2 text-sm">
+                    {item.icon === "check" ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                    )}
+                    <div className="min-w-0">
+                      <span className="font-medium">{item.text}</span>
+                      {item.detail ? (
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {item.detail}
+                        </span>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Captura el monto y selecciona facturas para ver qué pasará.
+              </p>
+            )}
+          </div>
+        )}
 
         {/* «Saldo de los elegidos» */}
         <div className="rounded-xl border bg-card p-4 shadow-sm">
@@ -459,9 +528,10 @@ export function WithInvoiceCollectionForm({
   }, [
     amount,
     hasPaymentAmount,
+    isPue,
     partialLeft,
     positiveLines.length,
-    selectedInvoices,
+    pueFormIssue,
     selectedPending,
     settledLabels,
   ]);
@@ -477,10 +547,11 @@ export function WithInvoiceCollectionForm({
             : copy.docWord.with_invoice.many,
         );
 
-  const isDirty =
-    form.formState.isDirty ||
-    edited ||
-    (typeof amount === "number" && amount > 0);
+  const { isDirty: isFormDirty, dirtyFields } = form.formState;
+  // En contado el monto ya viene puesto, y probar otra forma de pago no captura nada.
+  const isDirty = isPue
+    ? Object.keys(dirtyFields).some((field) => field !== "paymentForm")
+    : isFormDirty || edited || (typeof amount === "number" && amount > 0);
   const { blocker, allowLeave, resetAllowLeave } = useUnsavedChangesGuard({
     isDirty,
   });
@@ -489,7 +560,8 @@ export function WithInvoiceCollectionForm({
   const registerMutation = useRegisterFinancePayment({
     onSuccess: (data, variables) => {
       const snapshot = snapshotRef.current;
-      if (snapshot.length > 0) {
+      // «Cobros de hoy» es de Facturas a crédito: una PUE no entra.
+      if (snapshot.length > 0 && !isPue) {
         appendCobrosTodayEntry(
           readCobrosTodayTray(),
           buildCobrosFollowThrough(data, variables, snapshot),
@@ -499,9 +571,13 @@ export function WithInvoiceCollectionForm({
       allowLeave();
       toast({
         title: copy.toast.successTitle,
-        description: copy.toast.successWithRep(
-          formatMxCurrency(variables.amount),
-        ),
+        description:
+          isPue && snapshot[0]
+            ? copy.pue.success(
+                formatMxCurrency(variables.amount),
+                invoiceLabel(snapshot[0]),
+              )
+            : copy.toast.successWithRep(formatMxCurrency(variables.amount)),
       });
       navigate(backHref, { state: fromState, replace: true });
     },
@@ -537,6 +613,20 @@ export function WithInvoiceCollectionForm({
         return;
       }
       setDuplicateOpen(false);
+      // La factura pudo cambiar en otra pantalla, o el cobro sí quedó aunque no hubo respuesta.
+      onReloadPueInvoice?.();
+      const pueField =
+        err instanceof ApiError && err.code
+          ? PUE_FIELD_ERRORS[err.code]
+          : undefined;
+      if (pueField && err instanceof ApiError) {
+        const detail = err.details?.[pueField.detail];
+        form.setError(pueField.field, {
+          type: "server",
+          message: typeof detail === "string" ? detail : err.message,
+        });
+        return;
+      }
       if (err instanceof ApiError && err.code === PAYMENT_DATE_BEFORE_ISSUANCE_CODE) {
         const detail = err.details?.payment_date;
         const message = typeof detail === "string" ? detail : err.message;
@@ -560,34 +650,36 @@ export function WithInvoiceCollectionForm({
       }
       if (
         err instanceof ApiError &&
-        (err.code === "ALLOCATION_EXCEEDS_BALANCE" ||
+        (err.code === "PUE_FULL_BALANCE_REQUIRED" ||
+          err.code === "ALLOCATION_EXCEEDS_BALANCE" ||
           err.code === "PAYMENT_EXCEEDS_BALANCE")
       ) {
         setBalanceAlert(copy.balanceChangedAlert);
-        void invoicesQuery.refetch();
+        if (!isPue) void invoicesQuery.refetch();
         if (fromChainDialog) {
           setChainRepairError(copy.balanceChangedAlert);
         }
         return;
       }
+      const described = describeSendOnceError(err, copy.toast.error);
       const message =
         err instanceof ApiError && err.code === "REP_CURRENCY_NOT_SUPPORTED"
           ? "Solo se admiten cobros y complementos de pago (REP) en MXN."
           : err instanceof ApiError &&
               err.code === "PAYMENT_IDEMPOTENCY_CONFLICT"
             ? copy.paymentIdempotencyConflict
-            : describeSendOnceError(err, copy.toast.error).description;
+            : described.description;
       if (fromChainDialog) {
         setChainRepairError(message);
         return;
       }
       toast({
         variant: "error",
-        title: copy.toast.error,
+        title: described.title,
         description: message,
       });
     },
-    [form, invoicesQuery, toast],
+    [form, invoicesQuery, isPue, onReloadPueInvoice, toast],
   );
 
   const summaryMessages = useMemo(() => {
@@ -670,6 +762,37 @@ export function WithInvoiceCollectionForm({
     });
   };
 
+  const findPueError = (
+    values: FormValues,
+  ): { field: "paymentDate" | "reference"; message: string } | null => {
+    if (!pueTerm) return null;
+    const { deadline, fromOriginal } = pueTerm;
+    if (values.paymentDate > getTodayMexicoDateString()) {
+      return {
+        field: "paymentDate",
+        message: copy.pue.validation.dateInFuture,
+      };
+    }
+    if (deadline && values.paymentDate > deadline) {
+      return {
+        field: "paymentDate",
+        message: fromOriginal
+          ? copy.pue.validation.dateAfterOriginalDeadline(
+              pueDeadlineMonth(deadline),
+              formatDate(deadline),
+            )
+          : copy.pue.validation.dateAfterDeadline(formatDate(deadline)),
+      };
+    }
+    if (deadline && needsLateReference && !values.reference?.trim()) {
+      return {
+        field: "reference",
+        message: copy.pue.validation.referenceRequired(formatDate(deadline)),
+      };
+    }
+    return null;
+  };
+
   const onSubmit = form.handleSubmit((values) => {
     setLineErrors({});
     setBalanceAlert(null);
@@ -680,6 +803,15 @@ export function WithInvoiceCollectionForm({
           formatMxCurrency(selectedPending),
         ),
       );
+      return;
+    }
+    if (pueFormIssue) return;
+    const pueError = findPueError(values);
+    if (pueError) {
+      form.setError(pueError.field, {
+        type: "validate",
+        message: pueError.message,
+      });
       return;
     }
     if (positiveLines.length === 0) return;
@@ -720,6 +852,36 @@ export function WithInvoiceCollectionForm({
     (clientQuery.isError || (!clientQuery.isLoading && !clientQuery.data));
 
   const columns = useMemo((): EntityListColumnDef<FinanceInvoiceListItem>[] => {
+    if (isPue) {
+      return [
+        {
+          id: "invoice",
+          header: copy.columns.invoice,
+          kind: "code",
+          className: "whitespace-nowrap",
+          accessor: (inv) => invoiceLabel(inv),
+        },
+        {
+          id: "issued",
+          header: copy.columns.issued,
+          kind: "text",
+          className: "whitespace-nowrap",
+          accessor: (inv) => formatDayMonth(inv.issuedAt),
+        },
+        {
+          id: "balance",
+          header: copy.columns.balance,
+          kind: "money",
+          accessor: (inv) => formatTableMoney(inv.balanceDue),
+        },
+        {
+          id: "allocation",
+          header: copy.columns.allocation,
+          kind: "money",
+          accessor: (inv) => formatTableMoney(amounts[inv.id] ?? 0),
+        },
+      ];
+    }
     return [
       {
         id: "select",
@@ -813,7 +975,7 @@ export function WithInvoiceCollectionForm({
         },
       },
     ];
-  }, [amounts, isSubmitting, lineErrors, selectedIds]);
+  }, [amounts, isPue, isSubmitting, lineErrors, selectedIds]);
 
   const coverageFooter = (
     <div
@@ -892,7 +1054,8 @@ export function WithInvoiceCollectionForm({
               <FormFieldShell
                 fieldId="collection-amount"
                 label={copy.amount}
-                required
+                required={!isPue}
+                description={isPue ? copy.pue.amountHint : undefined}
                 errorMessage={form.formState.errors.amount?.message}
               >
                 <MoneyInput
@@ -904,6 +1067,8 @@ export function WithInvoiceCollectionForm({
                       shouldValidate: form.formState.isSubmitted,
                     })
                   }
+                  readOnly={isPue}
+                  className={isPue ? "bg-muted" : undefined}
                   disabled={isSubmitting}
                   error={Boolean(form.formState.errors.amount)}
                   {...getFieldErrorAriaProps(
@@ -919,24 +1084,59 @@ export function WithInvoiceCollectionForm({
                 label={copy.paymentForm}
                 required
               >
-                {({ field, fieldState, resolvedId, errorMessage }) => (
-                  <FormaPagoSelect
-                    triggerId={resolvedId}
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    disabled={isSubmitting}
-                    placeholder={copy.paymentFormPlaceholder}
-                    error={Boolean(fieldState.error)}
-                    {...getFieldErrorAriaProps(resolvedId, errorMessage)}
-                  />
-                )}
+                {({ field, fieldState, resolvedId, errorMessage }) =>
+                  pueFormIssue === "undefined" ? (
+                    <Input
+                      id={resolvedId}
+                      readOnly
+                      className="bg-muted"
+                      value={pueInvoiceFormLabel ?? ""}
+                      aria-describedby={PUE_FORM_ALERT_ID}
+                    />
+                  ) : (
+                    <FormaPagoSelect
+                      triggerId={resolvedId}
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      disabled={isSubmitting}
+                      placeholder={copy.paymentFormPlaceholder}
+                      error={Boolean(fieldState.error) || pueFormIssue !== null}
+                      {...(pueFormIssue && !errorMessage
+                        ? {
+                            "aria-invalid": true,
+                            "aria-describedby": PUE_FORM_ALERT_ID,
+                          }
+                        : getFieldErrorAriaProps(resolvedId, errorMessage))}
+                    />
+                  )
+                }
               </RHFCatalogField>
+
+              {pueInvoice && pueTerm && pueFormIssue ? (
+                <div className="sm:col-span-2">
+                  <PuePaymentFormAlert
+                    id={PUE_FORM_ALERT_ID}
+                    issue={pueFormIssue}
+                    invoiceId={pueInvoice.id}
+                    invoiceFormLabel={(
+                      pueInvoiceFormLabel ?? pueInvoice.paymentForm
+                    ).replace(" - ", " · ")}
+                    term={pueTerm}
+                    from={fromState?.from}
+                  />
+                </div>
+              ) : null}
 
               <RHFTextField
                 control={form.control}
                 name="reference"
                 label={copy.reference}
-                placeholder={copy.referenceOptional}
+                required={needsLateReference}
+                placeholder={
+                  needsLateReference
+                    ? copy.pue.referencePlaceholder
+                    : copy.referenceOptional
+                }
                 disabled={isSubmitting}
               />
 
@@ -947,13 +1147,18 @@ export function WithInvoiceCollectionForm({
                 required
                 disabled={isSubmitting}
                 min={minIssuance?.day}
-                max={getTodayMexicoDateString()}
+                max={pueClosedDeadline ?? getTodayMexicoDateString()}
+                description={
+                  pueClosedDeadline
+                    ? copy.pue.paymentDateHint(formatDate(pueClosedDeadline))
+                    : undefined
+                }
               />
 
               <FormFieldShell
                 fieldId="collection-time"
                 label={copy.paymentTime}
-                description={copy.paymentTimeHint}
+                description={isPue ? undefined : copy.paymentTimeHint}
                 errorMessage={form.formState.errors.paymentTime?.message}
               >
                 <Input
@@ -990,7 +1195,9 @@ export function WithInvoiceCollectionForm({
                   {copy.sectionCoverage.title}
                 </h2>
                 <p className="mt-0.5 text-sm text-muted-foreground">
-                  {copy.sectionCoverage.subtitleWithInvoice}
+                  {isPue
+                    ? copy.pue.coverageSubtitle
+                    : copy.sectionCoverage.subtitleWithInvoice}
                 </p>
               </div>
               {edited ? (
@@ -1065,7 +1272,7 @@ export function WithInvoiceCollectionForm({
                     ? "opacity-60"
                     : undefined;
                 }}
-                footer={coverageFooter}
+                footer={isPue ? undefined : coverageFooter}
               />
             )}
           </section>
@@ -1104,6 +1311,7 @@ export function WithInvoiceCollectionForm({
                 isSubmitting ||
                 invoices.length === 0 ||
                 !hasPaymentAmount ||
+                pueFormIssue !== null ||
                 liveExcess > MXN_EPS
               }
             >
