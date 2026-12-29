@@ -41,6 +41,8 @@ export interface FleetPanelProps {
   readonly notice: FleetPanelNoticeProps | null;
   /** Rastreo caído: lista plana, sin grupos ni filtros. */
   readonly trackingDown: boolean;
+  /** La consulta que sale al volver a la página aún puede responder. */
+  readonly rechecking: boolean;
   readonly nowMs: number;
   readonly onSearchChange: (value: string) => void;
   readonly onFilterChange: (value: FleetFilter) => void;
@@ -195,6 +197,7 @@ export function FleetPanel({
   selectedId,
   notice,
   trackingDown,
+  rechecking,
   nowMs,
   onSearchChange,
   onFilterChange,
@@ -259,6 +262,7 @@ export function FleetPanel({
     <FleetUnitDetail
       unit={selected}
       trackingDown={trackingDown}
+      rechecking={rechecking}
       nowMs={nowMs}
       compact={isHalf}
       onClose={onCloseDetail}

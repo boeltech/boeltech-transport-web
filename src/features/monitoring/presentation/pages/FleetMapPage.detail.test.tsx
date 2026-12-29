@@ -330,6 +330,30 @@ describe("teclado, foco y cierre", () => {
     expect(screen.queryByTestId("fleet-unit-detail")).toBeNull();
   });
 
+  it("Escape cierra con el foco fuera de la página, pero no desde otra parte útil", async () => {
+    mockFleet(vehicle("A"));
+    const user = await renderPage();
+    await user.click(row("A"));
+
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    outside.focus();
+    await user.keyboard("{Escape}");
+    expect(detail()).toBeInTheDocument();
+    outside.remove();
+
+    const overlay = (event: KeyboardEvent) => event.preventDefault();
+    document.addEventListener("keydown", overlay, true);
+    expect(document.body).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(detail()).toBeInTheDocument();
+    document.removeEventListener("keydown", overlay, true);
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("fleet-unit-detail")).toBeNull();
+    expect(row("A")).toHaveFocus();
+  });
+
   it("tableta con la lista oculta: elegir un marcador la abre", async () => {
     mockFleet(vehicle("A"));
     const user = await renderPage();

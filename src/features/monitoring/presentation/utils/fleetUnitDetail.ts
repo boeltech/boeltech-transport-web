@@ -65,9 +65,11 @@ function formatWhen(iso: string | null, nowMs: number): string {
 export function buildFleetUnitDetail(params: {
   unit: FleetUnit;
   trackingDown: boolean;
+  /** Dato viejo con la consulta en camino: aún no se afirma que el rastreo falla. */
+  rechecking?: boolean;
   nowMs: number;
 }): FleetUnitDetail {
-  const { unit, trackingDown, nowMs } = params;
+  const { unit, trackingDown, rechecking = false, nowMs } = params;
   const { position, signal } = unit;
   const copy = monitoringCopy.fleet.detail;
   const isOld = signal === "stale" || signal === "offline";
@@ -89,7 +91,10 @@ export function buildFleetUnitDetail(params: {
       : null;
 
   let warning: string | null = null;
-  if (isOld) warning = trackingDown ? copy.trackingDown : copy.notCurrent;
+  if (isOld) {
+    warning =
+      trackingDown && !rechecking ? copy.trackingDown : copy.notCurrent;
+  }
 
   return {
     isOld,

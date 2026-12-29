@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { config } from "@shared/config";
 import { isApiError } from "@shared/api/interceptors/error-handler";
@@ -24,6 +18,7 @@ import { FleetMapView, type FleetSelection } from "../components/FleetMapView";
 import { FleetPanel, type FleetPanelProps } from "../components/FleetPanel";
 import type { FleetPanelNoticeProps } from "../components/FleetPanelNotice";
 import { monitoringCopy } from "../copy/monitoringCopy";
+import { usePageClock } from "../hooks/usePageClock";
 import {
   buildFleetUnits,
   countFleetSignals,
@@ -31,11 +26,12 @@ import {
   searchFleetUnits,
   type FleetFilter,
 } from "../utils/fleetUnits";
-import { formatClockTime } from "../utils/formatClockTime";
+import { formatClockTime, isSameDay } from "../utils/formatClockTime";
 import { formatRelativeTime } from "../utils/formatRelativeTime";
 import { isModuleNotEntitledError } from "../utils/isModuleNotEntitledError";
 
-const TICK_MS = 30_000;
+/** Cuatro consultas perdidas: lo recibido ya no se muestra como actual. */
+const DATA_LIMIT_MS = 2 * 60_000;
 const NO_POSITIONS: FleetVehiclePosition[] = [];
 const NO_ALERTS: GpsAlert[] = [];
 const PANEL_ID = "fleet-panel";
@@ -72,16 +68,6 @@ function isDisabledError(error: unknown): boolean {
   return isApiError(error) && error.code === "GPS_TRACKING_DISABLED";
 }
 
-/** Reloj de la pantalla: las antigüedades avanzan aunque no lleguen datos. */
-function useNow(): number {
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), TICK_MS);
-    return () => window.clearInterval(id);
-  }, []);
-  return nowMs;
-}
-
 export function FleetMapPage() {
   const copy = monitoringCopy.fleet;
   const mapboxToken = config.geolocation.mapboxPublicToken;
@@ -92,9 +78,9 @@ export function FleetMapPage() {
 
   const isMobile = useMediaQuery("(max-width: 767px)");
   const isDesktop = useMediaQuery("(min-width: 1024px)");
-  const tickMs = useNow();
+  const clock = usePageClock();
   // Un dato recién llegado puede ser posterior al último tic.
-  const nowMs = Math.max(tickMs, query.dataUpdatedAt);
+  const nowMs = Math.max(clock.nowMs, query.dataUpdatedAt);
 
   /** `undefined`: aún manda la unidad de la dirección; `null`: se cerró la ficha. */
   const [picked, setPicked] = useState<FleetSelection | null>();
@@ -125,7 +111,22 @@ export function FleetMapPage() {
   const notEntitled = query.isError && isModuleNotEntitledError(query.error);
   const disabled = query.isError && isDisabledError(query.error);
   const data = notEntitled ? undefined : query.data;
-  const trackingDown = query.isError && data != null;
+  // Hora local de la respuesta: no depende del reloj del servidor.
+  const isExpired = data != null && nowMs - query.dataUpdatedAt > DATA_LIMIT_MS;
+  /** Todo es última posición conocida. Sin red la consulta se pausa y nunca da error. */
+  const trackingDown =
+    data != null && (query.isError || query.isPaused || isExpired);
+  /** Al volver a la página se degradan los datos, pero el aviso espera la respuesta. */
+  const rechecking = !query.isError && clock.isSettling;
+  const hasNoData = !data && (query.isError || query.isPaused);
+
+  const { refetch } = query;
+  const { canUseModule } = entitlement;
+  useEffect(() => {
+    if (!isExpired || !canUseModule || document.hidden) return;
+    // Al despertar no siempre hay cambio de visibilidad; si ya hay una en curso, se une a ella.
+    void refetch({ cancelRefetch: false });
+  }, [isExpired, canUseModule, refetch, clock.resumedAt]);
 
   const positions = data?.positions ?? NO_POSITIONS;
   const alertsQuery = useFleetUnreadAlerts({
@@ -192,19 +193,27 @@ export function FleetMapPage() {
       );
     }
   };
-  const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !selection) return;
-    // Ya lo usó otro overlay (menú, ayuda) o es de un campo de texto.
-    if (event.defaultPrevented) return;
-    if (event.target instanceof Element && event.target.closest(TEXT_FIELD)) {
-      return;
-    }
-    closeDetail();
-  };
+  // En el documento: un clic en una zona vacía saca el foco de la página.
+  useEffect(() => {
+    if (!selection) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      // Ya lo usó otro overlay (menú, ayuda, diálogo).
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const { target } = event;
+      if (!(target instanceof Element) || target.closest(TEXT_FIELD)) return;
+      const isUnfocused =
+        target === document.body || target === document.documentElement;
+      if (isUnfocused || rootRef.current?.contains(target)) closeDetail();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  });
 
   const lastData = data
     ? {
-        clock: formatClockTime(data.fetchedAt, nowMs),
+        since: isSameDay(data.fetchedAt, nowMs)
+          ? copy.context.sinceTime(formatClockTime(data.fetchedAt, nowMs))
+          : copy.context.sinceDate(formatClockTime(data.fetchedAt, nowMs)),
         relative: formatRelativeTime(data.fetchedAt, nowMs).toLowerCase(),
       }
     : null;
@@ -212,16 +221,16 @@ export function FleetMapPage() {
   let notice: FleetPanelNoticeProps | null = null;
   if (notEntitled) notice = { title: copy.errorNotEntitled };
   else if (disabled) notice = { title: copy.errorDisabled };
-  else if (trackingDown && lastData) {
+  else if (trackingDown && !rechecking && lastData) {
     notice = {
       title: copy.trackingDownTitle,
       body: copy.trackingDownBody(
-        lastData.clock,
+        lastData.since,
         withoutBreaks(lastData.relative),
       ),
       onRetry: refresh,
     };
-  } else if (query.isError) {
+  } else if (hasNoData) {
     notice = {
       title: copy.errorTitle,
       body: copy.errorBody,
@@ -233,7 +242,7 @@ export function FleetMapPage() {
     ? units.length === 0
       ? "empty"
       : "ready"
-    : query.isError
+    : hasNoData
       ? "error"
       : "loading";
 
@@ -242,7 +251,7 @@ export function FleetMapPage() {
   if (trackingDown && lastData) {
     context = [
       copy.linked(units.length),
-      copy.context.noNewDataSince(lastData.clock),
+      copy.context.noNewDataSince(lastData.since),
     ].join(" · ");
   } else if (lastData) {
     context = [
@@ -254,7 +263,7 @@ export function FleetMapPage() {
     ]
       .filter(Boolean)
       .join(" · ");
-  } else if (!query.isError) {
+  } else if (!hasNoData) {
     context = copy.context.loading;
   } else if (!notEntitled && !disabled) {
     context = copy.context.noConnection;
@@ -271,6 +280,7 @@ export function FleetMapPage() {
       selectedId={selection?.vehicleId ?? null}
       notice={notice}
       trackingDown={trackingDown}
+      rechecking={rechecking}
       nowMs={nowMs}
       onSearchChange={setSearch}
       onFilterChange={setFilter}
@@ -284,7 +294,6 @@ export function FleetMapPage() {
   return (
     <div
       ref={rootRef}
-      onKeyDown={handleKeyDown}
       className="flex h-full flex-col overflow-hidden bg-background text-foreground"
       data-testid="fleet-map-page"
     >

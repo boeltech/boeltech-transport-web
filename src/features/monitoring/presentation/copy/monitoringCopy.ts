@@ -64,7 +64,9 @@ export const monitoringCopy = {
       fetched: (relative: string) => `Consultado ${relative}`,
       loading: "Cargando…",
       noConnection: "Sin conexión con el rastreo",
-      noNewDataSince: (time: string) => `Sin datos nuevos desde las ${time}`,
+      sinceTime: (time: string) => `las ${time}`,
+      sinceDate: (date: string) => `el ${date}`,
+      noNewDataSince: (since: string) => `Sin datos nuevos desde ${since}`,
     },
     searchPlaceholder: "Buscar unidad o placa…",
     searchAria: "Buscar unidad por número o placa",
@@ -110,8 +112,8 @@ export const monitoringCopy = {
     errorTitle: "No se pudo conectar al servicio de rastreo",
     errorBody: "No hay posiciones para mostrar.",
     trackingDownTitle: "El rastreo no responde",
-    trackingDownBody: (time: string, relative: string) =>
-      `Ves la última posición conocida. Sin datos nuevos desde las ${time}, ${relative}.`,
+    trackingDownBody: (since: string, relative: string) =>
+      `Ves la última posición conocida. Sin datos nuevos desde ${since}, ${relative}.`,
     errorDisabled:
       "Monitoreo GPS no está disponible por ahora. Tu información y la configuración de tus unidades se conservan.",
     errorNotEntitled:

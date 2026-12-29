@@ -83,7 +83,8 @@ function AddressDatum({
     enabled: location.address == null,
   });
   const address = location.address ?? cleanFleetAddress(lookup.data?.address);
-  const missing = lookup.isLoading
+  // Sin red la consulta queda en espera: tampoco se puede decir que no se encontró.
+  const missing = lookup.isPending
     ? copy.detail.addressSearching
     : copy.detail.addressNotFound;
 
@@ -108,6 +109,7 @@ function AddressDatum({
 export interface FleetUnitDetailProps {
   readonly unit: FleetUnit;
   readonly trackingDown: boolean;
+  readonly rechecking: boolean;
   readonly nowMs: number;
   /** Celular: el número ya está en la fila de arriba y la X va junto a la hora. */
   readonly compact: boolean;
@@ -118,12 +120,18 @@ export interface FleetUnitDetailProps {
 export function FleetUnitDetail({
   unit,
   trackingDown,
+  rechecking,
   nowMs,
   compact,
   onClose,
 }: FleetUnitDetailProps) {
   const { toast } = useToast();
-  const detail = buildFleetUnitDetail({ unit, trackingDown, nowMs });
+  const detail = buildFleetUnitDetail({
+    unit,
+    trackingDown,
+    rechecking,
+    nowMs,
+  });
   const { isOld, location, readings } = detail;
 
   const handleCopy = async () => {
