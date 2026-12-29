@@ -275,6 +275,7 @@ export const financeApi = {
   ): Promise<ProfitabilityAggregateResponse> => {
     const params = new URLSearchParams();
     addOptionalParam(params, "dimension", filters.dimension);
+    addOptionalParam(params, "vehicle_id", filters.vehicleId);
     addOptionalParam(params, "from", filters.from);
     addOptionalParam(params, "to", filters.to);
     if (filters.sortBy) {

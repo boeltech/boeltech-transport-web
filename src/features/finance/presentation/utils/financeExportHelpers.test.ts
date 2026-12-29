@@ -28,6 +28,46 @@ function item(key: string, margin: number): ProfitabilityAggregateItem {
 }
 
 describe("buildProfitabilityAggregateCsv", () => {
+  it("adds cost columns at the end and keeps a missing km empty (ADR-0116)", () => {
+    const unit: ProfitabilityAggregateItem = {
+      ...item("u1", 100),
+      totalOperationalCost: 100,
+      blendedOperationalMargin: 100,
+      vehicle: { unitNumber: "U-1", licensePlate: null, type: "truck" },
+      km: {
+        totalKm: null,
+        avgKm: null,
+        tripsCounted: 0,
+        tripsTotal: 2,
+        tripsEstimated: 0,
+        tripsToReview: 0,
+        lowCoverage: false,
+        revenue: 0,
+        operationalCost: 0,
+        operationalMargin: 0,
+      },
+      perKm: null,
+    };
+    const context = { dimension: "vehicle", scope: "operational", operational: true } as const;
+    const before = buildProfitabilityAggregateCsv([unit], context);
+    const csv = buildProfitabilityAggregateCsv([unit], { ...context, costView: "vehicle" });
+    expect(csv.headers.slice(0, before.headers.length)).toEqual(before.headers);
+    expect(csv.headers.slice(before.headers.length)).toEqual([
+      "vehicle_type",
+      "completed_trips",
+      "km_trips_counted",
+      "km_trips_estimated",
+      "km_trips_to_review",
+      "total_km",
+      "revenue_per_km",
+      "operational_cost_per_km",
+      "operational_margin_per_km",
+    ]);
+    expect(csv.rows[0]!.slice(before.headers.length)).toEqual([
+      "truck", 2, 0, 0, 0, null, null, null, null,
+    ]);
+  });
+
   it("exports every visible group with its dimension and period, in screen order", () => {
     const items = Array.from({ length: 150 }, (_, index) => item(`c${index}`, 1000 - index));
     const csv = buildProfitabilityAggregateCsv(items, {

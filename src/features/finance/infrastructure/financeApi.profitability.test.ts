@@ -45,6 +45,14 @@ describe("financeApi profitability params", () => {
     expect(params.has("client_id")).toBe(false);
   });
 
+  it("filters the grouping by unit only when asked", async () => {
+    await financeApi.getProfitabilityAggregate({ dimension: "vehicle", vehicleId: "v1" });
+    expect(requestedParams().get("vehicle_id")).toBe("v1");
+    get.mockClear();
+    await financeApi.getProfitabilityAggregate({ dimension: "vehicle" });
+    expect(requestedParams().has("vehicle_id")).toBe(false);
+  });
+
   it("omits sort_by when grouping and returns the basis", async () => {
     get.mockResolvedValue({ data: [], meta: { margin_basis: "operational" } });
     await expect(

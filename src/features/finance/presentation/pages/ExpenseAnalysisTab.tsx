@@ -130,7 +130,7 @@ export function ExpenseAnalysisTab() {
     chipLabels: {
       dimension: financeCopy.expenses.filters.chipDimension,
       granularity: financeCopy.expenses.filters.chipGranularity,
-      vehicleId: () => financeCopy.expenses.filters.chipVehicle,
+      vehicleId: () => financeCopy.expenses.filters.chipVehicleUnknown,
     },
   });
 
@@ -196,6 +196,25 @@ export function ExpenseAnalysisTab() {
     isError: byDimensionError,
     refetch: refetchByDimension,
   } = useExpensesByDimension(byDimensionFilters);
+
+  /** Nombre de la unidad filtrada; agrupado por unidad es la misma consulta. */
+  const { data: filteredVehicle } = useExpensesByDimension(
+    { ...byDimensionFilters, dimension: "vehicle" },
+    { enabled: Boolean(vehicleId) },
+  );
+  const vehicleName = vehicleId
+    ? filteredVehicle?.find((row) => row.key === vehicleId)?.label
+    : undefined;
+  const activeChips = vehicleName
+    ? filters.activeChips.map((chip) =>
+        chip.id === "vehicleId"
+          ? {
+              ...chip,
+              label: financeCopy.expenses.filters.chipVehicle(vehicleName),
+            }
+          : chip,
+      )
+    : filters.activeChips;
 
   const isLoading = byCategoryLoading || byDimensionLoading;
   const isLoadError = byCategoryError || byDimensionError;
@@ -284,7 +303,7 @@ export function ExpenseAnalysisTab() {
 
       {filters.hasFilters ? (
         <div className="flex flex-wrap items-center gap-2">
-          <ActiveFilterChips chips={filters.activeChips} />
+          <ActiveFilterChips chips={activeChips} />
           <Button
             type="button"
             variant="ghost"
@@ -309,6 +328,7 @@ export function ExpenseAnalysisTab() {
               type="button"
               variant="outline"
               size="sm"
+              className="h-11 sm:h-8"
               onClick={handleRetry}
             >
               {errorCopy.retry}
@@ -328,6 +348,7 @@ export function ExpenseAnalysisTab() {
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-11 sm:h-8"
                 onClick={handleViewPreviousMonth}
               >
                 {financeCopy.expenses.empty.viewPreviousMonth}
@@ -338,12 +359,13 @@ export function ExpenseAnalysisTab() {
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-11 sm:h-8"
                 onClick={handleWidenPeriod}
               >
                 {financeCopy.expenses.empty.widenPeriod}
               </Button>
             ) : null}
-            <Button type="button" size="sm" variant="ghost" asChild>
+            <Button type="button" size="sm" variant="ghost" className="h-11 sm:h-8" asChild>
               <Link to="/finance/analysis?view=performance">
                 {financeCopy.expenses.empty.viewPerformance}
               </Link>

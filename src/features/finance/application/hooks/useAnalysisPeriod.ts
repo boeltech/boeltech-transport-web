@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { getTodayString } from "@shared/utils/dateUtils";
 import { resolveAnalysisPeriod, type ResolvedAnalysisPeriod } from "../analysisPeriod";
 import type { FinanceDateRange } from "../expensePeriod";
+import { PROFITABILITY_OPEN_PARAM } from "../financeListingFilters";
 
 export interface UseAnalysisPeriodResult {
   period: ResolvedAnalysisPeriod;
@@ -30,6 +31,8 @@ export function useAnalysisPeriod(): UseAnalysisPeriodResult {
         else params.delete("from");
         if (range.to) params.set("to", range.to);
         else params.delete("to");
+        // El grupo abierto de Margen es del periodo anterior.
+        params.delete(PROFITABILITY_OPEN_PARAM);
         return params;
       });
     },

@@ -2,7 +2,7 @@
  * PerformanceMonthlyTable — desempeño mensual (`EntityListTable`).
  *
  * Mes · Ingreso · Costo · Margen · % · [Personal] · Viajes · [Δ×3 si compare].
- * density compact · framed false (borde en Card).
+ * Un solo marco: la Card (lámina B5).
  * T4: con compare + personal puede superar 7 cols (análisis).
  * Sin colspan: mes en curso muestra mensaje en 1ª col Δ; resto vacío.
  */
@@ -17,11 +17,11 @@ import {
 import { Badge } from "@shared/ui/badge";
 import {
   Card,
-  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@shared/ui/card";
+import { Skeleton } from "@shared/ui/skeleton";
 import {
   EntityListTable,
   type EntityListColumnDef,
@@ -32,6 +32,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@shared/ui/tooltip";
+import { cn } from "@shared/lib/utils/cn";
 import { financeCopy } from "../copy";
 import {
   formatPct,
@@ -41,6 +42,10 @@ import {
 import { PerformanceVariation } from "./PerformanceVariation";
 
 const copy = financeCopy.performance.table;
+
+const LOADING_MONTHS = Array.from({ length: 4 }, (_, index) => ({
+  period: `loading-${index}`,
+})) as AlignedPerformanceMonth[];
 const provisionalCopy = financeCopy.performance.provisional;
 
 interface PerformanceMonthlyTableProps {
@@ -48,6 +53,8 @@ interface PerformanceMonthlyTableProps {
   compare: boolean;
   /** ADR-0108 — columna Costo de personal aparte. */
   showPersonnelColumn?: boolean;
+  /** Encabezados y barras mientras llegan los datos. */
+  isLoading?: boolean;
 }
 
 function ProvisionalMonthChip({ monthLabel }: { monthLabel: string }) {
@@ -82,7 +89,8 @@ function buildColumns(
       id: "month",
       header: copy.month,
       kind: "stacked",
-      className: "whitespace-nowrap",
+      className: "whitespace-nowrap lg:first:pl-6",
+      headerClassName: "lg:first:pl-6",
       accessor: (month): EntityListStackedValue => {
         const showProvisionalChip =
           month.current.provisional && !month.isInProgress;
@@ -247,29 +255,45 @@ export function PerformanceMonthlyTable({
   months,
   compare,
   showPersonnelColumn = false,
+  isLoading = false,
 }: PerformanceMonthlyTableProps) {
+  const columns = buildColumns(compare, showPersonnelColumn);
   return (
-    <Card>
-      <CardHeader>
+    <Card className="overflow-hidden">
+      <CardHeader className="space-y-1 p-4 pb-3 lg:px-6 lg:pt-5">
         <CardTitle>{copy.title}</CardTitle>
-        <CardDescription>{copy.description}</CardDescription>
+        <CardDescription className="text-xs">{copy.description}</CardDescription>
       </CardHeader>
-      <CardContent>
-        {months.length === 0 ? null : (
-          <div className="overflow-x-auto rounded-md border">
-            <EntityListTable
-              framed={false}
-              density="compact"
-              columns={buildColumns(compare, showPersonnelColumn)}
-              rows={months}
-              getRowId={(row) => row.period}
-              getRowClassName={(row) =>
-                row.isInProgress ? "bg-muted/40" : undefined
-              }
-            />
-          </div>
-        )}
-      </CardContent>
+      <div aria-busy={isLoading || undefined}>
+        <EntityListTable
+          framed={false}
+          className={cn("border-t", !compare && "lg:[&_tr>:last-child]:pr-6")}
+          columns={
+            isLoading
+              ? columns.map((column) => ({
+                  ...column,
+                  accessor: () => (
+                    <Skeleton
+                      className={cn(
+                        "h-3.5",
+                        column.id === "month"
+                          ? "w-24"
+                          : column.id === "trips"
+                            ? "ml-auto w-6"
+                            : "ml-auto w-20",
+                      )}
+                    />
+                  ),
+                }))
+              : columns
+          }
+          rows={isLoading ? LOADING_MONTHS : months}
+          getRowId={(row) => row.period}
+          getRowClassName={(row) =>
+            row.isInProgress ? "bg-muted/40" : undefined
+          }
+        />
+      </div>
     </Card>
   );
 }

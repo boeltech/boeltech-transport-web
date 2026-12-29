@@ -1,7 +1,7 @@
 /**
  * Smoke — Análisis › Rentabilidad (ADR-0050 alcance + F1 consolidación, mock API):
  * periodo del hub («Este mes» por defecto), sin gráfica mensual, tabla por Margen $,
- * tarjeta «Viajes con pérdida» que solo filtra los viajes de un grupo abierto.
+ * botón «Con pérdida» que solo filtra los viajes de un grupo abierto.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -115,7 +115,7 @@ describe("profitability scope smoke", () => {
     vi.useRealTimers();
   });
 
-  it("defaults to «Este mes» (hub period) with the date basis next to the KPIs", async () => {
+  it("defaults to «Este mes» (hub period) keeping the totals when there is no Resultado", async () => {
     renderTab();
 
     await waitFor(() => {
@@ -126,7 +126,6 @@ describe("profitability scope smoke", () => {
       expect(screen.getByText("75.00% del ingreso")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("Viajes por fecha de salida programada.")).toBeInTheDocument();
     // El selector de periodo vive en la franja del hub, no en la vista (D2).
     expect(screen.queryByRole("combobox", { name: "Periodo" })).not.toBeInTheDocument();
     expect(screen.queryByText(/todo el histórico/i)).not.toBeInTheDocument();
@@ -273,17 +272,17 @@ describe("profitability scope smoke", () => {
     ]);
   });
 
-  it("the loss card only filters the trips of an opened group, not the totals", async () => {
+  it("the loss button only filters the trips of an opened group, not the totals", async () => {
     const user = userEvent.setup();
     renderTab();
 
-    expect(await screen.findByText("7 de 120")).toBeInTheDocument();
+    const lossButton = await screen.findByRole("button", {
+      name: "Con pérdida · 7 de 120",
+    });
     const table = screen.getByTestId("profitability-table-stub");
     expect(table).toHaveAttribute("data-loss-only", "false");
 
-    await user.click(
-      screen.getByRole("button", { name: "Ver solo estos al abrir un grupo" }),
-    );
+    await user.click(lossButton);
 
     await waitFor(() =>
       expect(screen.getByTestId("profitability-table-stub")).toHaveAttribute(
@@ -292,7 +291,7 @@ describe("profitability scope smoke", () => {
       ),
     );
     expect(screen.getByText(/Los totales no cambian/)).toBeInTheDocument();
-    expect(screen.getByText("Viajes del grupo: solo con pérdida")).toBeInTheDocument();
+    expect(lossButton).toHaveAttribute("aria-pressed", "true");
     const tripsCalls = mockGetProfitabilityTrips.mock.calls.map(
       (call) => call[0] as TripsCall,
     );

@@ -628,3 +628,115 @@ describe("mapDso30d", () => {
     });
   });
 });
+
+describe("ADR-0116 — costo por km y por viaje", () => {
+  const kmRaw = {
+    total_km: 880,
+    avg_km: 176,
+    trips_counted: 5,
+    trips_total: 7,
+    trips_estimated: 0,
+    trips_to_review: 0,
+    low_coverage: true,
+    revenue: 34900,
+    operational_cost: 15590,
+    operational_margin: 19310,
+  };
+
+  it("maps the unit cost blocks and the fleet totals", () => {
+    const result = mapProfitabilityAggregateResponse({
+      data: [
+        {
+          key: "v4",
+          label: "U-104",
+          trip_count: 7,
+          total_operational_cost: 21880,
+          vehicle: { unit_number: "U-104", license_plate: "ABC", type: "torton" },
+          km: kmRaw,
+          per_km: { revenue: 39.66, operational_cost: 17.72, operational_margin: 21.94 },
+          per_trip: null,
+          exclusions: [
+            {
+              reason: "missing_reading",
+              trips: 1,
+              revenue: 6900,
+              operational_cost: 3180,
+              operational_margin: 3720,
+              sample: [{ trip_id: "t1", trip_code: "TRP-261030-0001" }],
+            },
+          ],
+        },
+      ],
+      meta: {
+        margin_basis: "operational",
+        cost_analysis: true,
+        frequent_min_trips: 3,
+        totals: {
+          groups: 5,
+          trip_count: 34,
+          blended_operational_margin: 255080,
+          blended_operational_margin_pct: 44.45,
+          km: { ...kmRaw, total_km: null },
+          per_km: null,
+        },
+        frequent_totals: null,
+      },
+    });
+    const [item] = result.items;
+    expect(item?.vehicle).toEqual({
+      unitNumber: "U-104",
+      licensePlate: "ABC",
+      type: "torton",
+    });
+    expect(item?.km).toMatchObject({ totalKm: 880, tripsCounted: 5, lowCoverage: true });
+    expect(item?.perKm?.operationalCost).toBe(17.72);
+    expect(item?.perTrip).toBeNull();
+    expect(item?.exclusions?.[0]).toMatchObject({
+      reason: "missing_reading",
+      sample: [{ tripId: "t1", tripCode: "TRP-261030-0001" }],
+    });
+    expect(result.costAnalysis).toBe(true);
+    // Sin km es null, nunca 0.
+    expect(result.totals?.km?.totalKm).toBeNull();
+    expect(result.totals?.perKm).toBeNull();
+    expect(result.frequentTotals).toBeNull();
+  });
+
+  it("leaves everything absent with a previous API", () => {
+    const result = mapProfitabilityAggregateResponse({
+      data: [{ key: "v1", label: "U-1", trip_count: 1 }],
+    });
+    expect(result.costAnalysis).toBeUndefined();
+    expect(result.totals).toBeUndefined();
+    expect(result.items[0]?.km).toBeUndefined();
+    expect(result.items[0]?.vehicle).toBeUndefined();
+  });
+
+  it("maps the unit, route and km of each trip", () => {
+    const result = mapProfitabilityTripsResponse({
+      data: [
+        {
+          trip_id: "t1",
+          vehicle_unit_number: "U-101",
+          is_false_trip: false,
+          route: {
+            key: "NLE-039 -> JAL-039",
+            label: "Monterrey, NL → Guadalajara, JAL",
+            short_label: "Monterrey → Guadalajara",
+            intermediate_stops: 0,
+          },
+          km: { value: null, status: "excluded", exclusion_reason: "zero_km" },
+        },
+        { trip_id: "t2" },
+      ],
+    });
+    expect(result.data[0]).toMatchObject({
+      vehicleUnitNumber: "U-101",
+      isFalseTrip: false,
+      route: { shortLabel: "Monterrey → Guadalajara" },
+      km: { value: null, status: "excluded", exclusionReason: "zero_km" },
+    });
+    expect(result.data[1]?.km).toBeUndefined();
+    expect(result.data[1]?.route).toBeUndefined();
+  });
+});

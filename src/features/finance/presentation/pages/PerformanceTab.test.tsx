@@ -159,6 +159,10 @@ describe("PerformanceTab — F2 empty/error", () => {
 
     expect(screen.getByText(copy.empty.title)).toBeInTheDocument();
     expect(screen.getByText(copy.empty.description)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ir a Viajes" })).toHaveAttribute(
+      "href",
+      "/trips",
+    );
     expect(screen.queryByTestId("performance-kpis")).not.toBeInTheDocument();
     expect(screen.queryByTestId("performance-chart")).not.toBeInTheDocument();
     expect(screen.queryByTestId("performance-table")).not.toBeInTheDocument();

@@ -38,7 +38,7 @@ export function FinanceAnalysisContent({ view }: FinanceAnalysisContentProps) {
     <div className="space-y-4">
       <div
         data-testid="analysis-period-strip"
-        className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 border-b border-border/60 bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:flex-row sm:flex-wrap sm:items-end sm:gap-x-4"
+        className="sticky top-0 z-10 -mx-1 -mt-4 flex flex-col gap-2 border-b border-border/60 bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:flex-row sm:flex-wrap sm:items-end sm:gap-x-4"
       >
         <AnalysisPeriodSelector
           period={period}

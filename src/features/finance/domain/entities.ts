@@ -123,6 +123,26 @@ export interface ProfitabilityTripItem {
   cancelledInvoiceRevenue?: number;
   /** ISO timestamp when mv_trip_financial_snapshot was last refreshed (optional; future UX). */
   snapshotRefreshedAt?: string;
+  /** ADR-0116 — ausentes en API anterior. */
+  vehicleUnitNumber?: string | null;
+  isFalseTrip?: boolean;
+  route?: ProfitabilityTripRoute | null;
+  /** `null` si el viaje no está completado o la bandera está apagada. */
+  km?: ProfitabilityTripKm | null;
+}
+
+export interface ProfitabilityTripRoute {
+  key: string;
+  label: string;
+  shortLabel: string;
+  intermediateStops: number;
+}
+
+export interface ProfitabilityTripKm {
+  /** `null` si `status` es `excluded`. */
+  value: number | null;
+  status: "measured" | "estimated" | "to_review" | "excluded";
+  exclusionReason: CostExclusionReason | null;
 }
 
 export interface ProfitabilityTripsResponse {
@@ -160,6 +180,92 @@ export interface ProfitabilityTripsResponse {
   snapshotRefreshedAt?: string;
 }
 
+/** ADR-0116 — por qué un viaje completado no cuenta por km (o por viaje, en ruta). */
+export type CostExclusionReason =
+  | "vehicle_changed"
+  | "missing_reading"
+  | "zero_km"
+  | "over_limit"
+  | "no_approved_expense"
+  | "false_trip";
+
+export interface CostTotals {
+  revenue: number;
+  operationalCost: number;
+  operationalMargin: number;
+}
+
+export interface CostTripRef {
+  tripId: string;
+  tripCode: string;
+}
+
+/** Km e importes de los viajes que cuentan por km. */
+export interface CostKmBlock extends CostTotals {
+  /** `null` si ningún viaje cuenta; nunca 0. */
+  totalKm: number | null;
+  avgKm: number | null;
+  tripsCounted: number;
+  /** Viajes completados del grupo. */
+  tripsTotal: number;
+  tripsEstimated: number;
+  tripsToReview: number;
+  lowCoverage: boolean;
+}
+
+export interface CostPerTripBlock extends CostTotals {
+  tripsCounted: number;
+  typicalCost: number | null;
+  mostExpensive: (CostTripRef & { operationalCost: number }) | null;
+  cheapest: (CostTripRef & { operationalCost: number }) | null;
+}
+
+export interface CostBreakdownItem {
+  category: "fuel" | "tolls" | "commission" | "other";
+  total: number;
+  perUnit: number;
+  pct: number;
+}
+
+export interface CostExclusionItem extends CostTotals {
+  reason: CostExclusionReason;
+  trips: number;
+  sample: CostTripRef[];
+}
+
+export interface CostPendingBlock {
+  tripsWithoutCommission: number;
+  tripsWithPendingExpenses: number;
+  tripsProvisional: number;
+}
+
+export interface ProfitabilityVehicleInfo {
+  unitNumber: string;
+  licensePlate: string | null;
+  type: string | null;
+}
+
+export interface ProfitabilityRouteInfo {
+  kind: "municipality" | "address" | "local" | "unidentified";
+  origin: string | null;
+  destination: string | null;
+  isFrequent: boolean;
+  frequencyTrips: number;
+}
+
+/** Totales de la agrupación (`meta.totals`). */
+export interface ProfitabilityCostTotals {
+  groups: number;
+  tripCount: number;
+  totalRevenue: number;
+  totalOperationalCost: number;
+  blendedOperationalMargin: number;
+  blendedOperationalMarginPct: number | null;
+  km: CostKmBlock | null;
+  perKm: CostTotals | null;
+  pending: CostPendingBlock | null;
+}
+
 export interface ProfitabilityAggregateItem {
   key: string;
   label: string;
@@ -173,12 +279,32 @@ export interface ProfitabilityAggregateItem {
   totalOperationalCost?: number;
   blendedOperationalMargin?: number;
   blendedOperationalMarginPct?: number | null;
+  /**
+   * ADR-0116 — ausentes en API anterior. Los bloques de costo son `null` con la
+   * bandera apagada o si la dimensión no es unidad ni ruta.
+   */
+  vehicle?: ProfitabilityVehicleInfo | null;
+  route?: ProfitabilityRouteInfo | null;
+  completed?: (CostTotals & { trips: number }) | null;
+  km?: CostKmBlock | null;
+  perKm?: CostTotals | null;
+  perTrip?: CostPerTripBlock | null;
+  costBreakdown?: CostBreakdownItem[] | null;
+  exclusions?: CostExclusionItem[] | null;
+  pending?: CostPendingBlock | null;
 }
 
 export interface ProfitabilityAggregateResponse {
   items: ProfitabilityAggregateItem[];
   /** Ausente en API anterior. */
   marginBasis?: MarginBasis;
+  /** `true`: hay cifras por km y por viaje. Ausente en API anterior. */
+  costAnalysis?: boolean;
+  frequentMinTrips?: number;
+  totals?: ProfitabilityCostTotals | null;
+  /** Solo en ruta. */
+  frequentTotals?: ProfitabilityCostTotals | null;
+  otherTotals?: ProfitabilityCostTotals | null;
 }
 
 export type AgingBucket = "0-30" | "31-60" | "61-90" | "90+";
@@ -283,6 +409,8 @@ export interface ProfitabilityTripsFilters {
 
 export interface ProfitabilityAggregateFilters {
   dimension: ProfitabilityDimension;
+  /** Solo los viajes de esa unidad; un API anterior lo ignora. */
+  vehicleId?: string;
   from?: string;
   to?: string;
   sortBy?:

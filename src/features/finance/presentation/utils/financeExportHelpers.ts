@@ -13,6 +13,7 @@ import { getTodayString } from "@shared/utils/dateUtils";
 import { downloadCsv } from "@shared/utils/exportCsv";
 import { financeCopy } from "../copy";
 import { buildMonthlyPerformanceCsv } from "./monthlyPerformanceFormat";
+import type { ProfitabilityCostView } from "./profitabilityCostView";
 import {
   aggregateDisplayCost,
   aggregateDisplayMargin,
@@ -30,7 +31,39 @@ export interface ProfitabilityAggregateCsvContext {
   to?: string;
   /** Base de la tabla en pantalla: el CSV usa el mismo costo y margen. */
   operational: boolean;
+  /** Tabla con costo por km o por viaje: agrega sus columnas al final. */
+  costView?: ProfitabilityCostView | null;
 }
+
+type CsvCell = string | number | null;
+
+/** Columnas de ADR-0116, siempre al final para no mover las de antes. */
+const COST_VIEW_COLUMNS: Record<
+  ProfitabilityCostView,
+  readonly [string, (item: ProfitabilityAggregateItem) => CsvCell | undefined][]
+> = {
+  vehicle: [
+    ["vehicle_type", (item) => item.vehicle?.type],
+    ["completed_trips", (item) => item.km?.tripsTotal],
+    ["km_trips_counted", (item) => item.km?.tripsCounted],
+    ["km_trips_estimated", (item) => item.km?.tripsEstimated],
+    ["km_trips_to_review", (item) => item.km?.tripsToReview],
+    ["total_km", (item) => item.km?.totalKm],
+    ["revenue_per_km", (item) => item.perKm?.revenue],
+    ["operational_cost_per_km", (item) => item.perKm?.operationalCost],
+    ["operational_margin_per_km", (item) => item.perKm?.operationalMargin],
+  ],
+  route: [
+    ["is_frequent", (item) => (item.route ? String(item.route.isFrequent) : null)],
+    ["cost_trips_counted", (item) => item.perTrip?.tripsCounted],
+    ["revenue_per_trip", (item) => item.perTrip?.revenue],
+    ["operational_cost_per_trip", (item) => item.perTrip?.operationalCost],
+    ["operational_margin_per_trip", (item) => item.perTrip?.operationalMargin],
+    ["typical_cost", (item) => item.perTrip?.typicalCost],
+    ["avg_km", (item) => item.km?.avgKm],
+    ["operational_cost_per_km", (item) => item.perKm?.operationalCost],
+  ],
+};
 
 /** Tabla agrupada visible (dimensión + periodo), completa y en el orden de pantalla. */
 export function buildProfitabilityAggregateCsv(
@@ -41,9 +74,11 @@ export function buildProfitabilityAggregateCsv(
     from = "",
     to = "",
     operational,
+    costView = null,
   }: ProfitabilityAggregateCsvContext,
-): { headers: string[]; rows: (string | number | null)[][] } {
+): { headers: string[]; rows: CsvCell[][] } {
   if (operational) {
+    const costColumns = costView ? COST_VIEW_COLUMNS[costView] : [];
     return {
       headers: [
         "dimension",
@@ -59,6 +94,7 @@ export function buildProfitabilityAggregateCsv(
         "total_operational_cost",
         "blended_operational_margin",
         "blended_operational_margin_pct",
+        ...costColumns.map(([header]) => header),
       ],
       rows: items.map((item) => [
         dimension,
@@ -74,6 +110,7 @@ export function buildProfitabilityAggregateCsv(
         aggregateDisplayCost(item, true),
         aggregateDisplayMargin(item, true),
         aggregateDisplayMarginPct(item, true),
+        ...costColumns.map(([, pick]) => pick(item) ?? null),
       ]),
     };
   }
