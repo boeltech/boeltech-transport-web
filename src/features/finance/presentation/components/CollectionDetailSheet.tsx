@@ -76,7 +76,11 @@ import {
   type EntityListColumnDef,
 } from "@shared/ui/table";
 import { Textarea } from "@shared/ui/text-area/textarea";
-import { formatDate, formatDateTime } from "@shared/utils/dateUtils";
+import {
+  formatDate,
+  formatDateTime,
+  getDaysUntilDateString,
+} from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 
 import { collectionDetailCopy } from "../copy/collectionDetailCopy";
@@ -122,6 +126,14 @@ function RepStatusChip({ status }: { status: FinanceRepLiveStatus | string }) {
 }
 
 const copy = collectionDetailCopy;
+
+/** Timbrado, no requerido o cancelado: el plazo ya no aplica (HS-78). */
+const DEADLINE_SETTLED_STATUSES: ReadonlySet<string> = new Set([
+  "stamped",
+  "not_required",
+  "cancelled",
+]);
+const DEADLINE_STATUSES: ReadonlySet<string> = new Set(["ok", "approaching", "overdue"]);
 const SHEET_CONTENT_CLASS =
   "flex h-full w-full flex-col overflow-hidden sm:max-w-xl";
 
@@ -684,10 +696,15 @@ function PaymentBody({
           {comprobante.repUuid ? (
             <p className="font-mono text-xs break-all">{comprobante.repUuid}</p>
           ) : null}
-          {comprobante.fiscalDeadline ? (
+          {comprobante.fiscalDeadline &&
+          !DEADLINE_SETTLED_STATUSES.has(comprobante.repStatus) ? (
             <p className="text-xs text-muted-foreground">
-              Plazo SAT · {formatDate(comprobante.fiscalDeadline.date)} ·{" "}
-              {comprobante.fiscalDeadline.status}
+              {copy.comprobante.fiscalDeadline(
+                formatDate(comprobante.fiscalDeadline.date),
+                DEADLINE_STATUSES.has(comprobante.fiscalDeadline.status)
+                  ? getDaysUntilDateString(comprobante.fiscalDeadline.date.slice(0, 10))
+                  : null,
+              )}
             </p>
           ) : null}
           {comprobante.waitReason === "payment_time" ? (

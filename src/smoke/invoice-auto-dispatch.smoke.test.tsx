@@ -104,6 +104,7 @@ vi.mock("@features/invoicing/application", () => ({
     mutate: vi.fn(),
     isPending: false,
   }),
+  useCartaPorteReadiness: () => ({ data: undefined }),
   // F3 (Consultar en el PAC) y R4/R9 (FA11 en el detalle) usan estos hooks.
   useConsultPac: () => ({
     mutate: vi.fn(),

@@ -2466,7 +2466,9 @@ export function SettlementCreatePage() {
               {createCopy.dialog.voboTitle}
             </DialogTitle>
             <DialogDescription>
-              {createCopy.dialog.voboDescription}
+              {createCopy.dialog.voboDescription(
+                selfApprovalPolicy?.settlementApprove ? canSelfApproveOwnCut : null,
+              )}
             </DialogDescription>
           </DialogHeader>
 

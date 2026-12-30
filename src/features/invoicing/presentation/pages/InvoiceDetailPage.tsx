@@ -11,7 +11,9 @@ import { NotFoundState } from "@shared/ui/feedback-states";
 import { usePermissions, useRole } from "@shared/permissions";
 import { isClientPortalRole, ROLES } from "@shared/constants/roles";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { formatDate } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { resolvePortalDueYmd } from "@shared/utils/portalInvoiceDue";
 import { resolveDetailQueryErrorState } from "@shared/utils/resolveQueryErrorState";
 import {
   MODULE_LIST_PATH_LABELS,
@@ -25,6 +27,7 @@ import {
   useConsultSatStatus,
   useDownloadCancellationReceipt,
   downloadCancellationReceiptFile,
+  useCartaPorteReadiness,
   useStampingReadiness,
   useInvoiceSendRecipients,
 } from "@features/invoicing/application";
@@ -204,6 +207,21 @@ export function InvoiceDetailPage() {
       !isClientPortal &&
       Boolean(invoice) &&
       invoice?.status === "draft",
+  });
+
+  /** Misma revisión que «Antes de timbrar» al editar el borrador (HS-80). */
+  const {
+    data: cartaPorteReadiness,
+    isLoading: isCheckingCartaPorte,
+    isError: cartaPorteCheckFailed,
+  } = useCartaPorteReadiness({
+    invoiceId: invoice?.id ?? null,
+    // Sin viajes no lleva Carta Porte y la API rechaza la consulta.
+    enabled:
+      !isClientPortal &&
+      invoice?.status === "draft" &&
+      invoice.trips.length > 0,
+    recheckOnReturn: true,
   });
 
   /** D1/D4/D5 — destinatarios para decidir la rama «enviar» del Qué sigue. */
@@ -575,6 +593,12 @@ export function InvoiceDetailPage() {
         showSubstitutionCancelPendingOriginal,
         showSubstitutionCancelPendingSubstitute,
         stampingReadiness: stampingReadiness ?? null,
+        cartaPorteReadiness: cartaPorteReadiness ?? null,
+        cartaPorteCheck: isCheckingCartaPorte
+          ? "checking"
+          : cartaPorteCheckFailed
+            ? "failed"
+            : null,
         canResolveStampingBlock: role === ROLES.ADMIN,
         sendRecipients: sendRecipientsForWhatNext,
         canEditClient,
@@ -701,12 +725,13 @@ export function InvoiceDetailPage() {
       );
     }
     if (portalPaymentStatus === "vencida") {
+      const dueYmd = resolvePortalDueYmd(invoice);
       return (
         <Alert variant="warning">
           <AlertTitle>{copy.hint.portalOverdueTitle}</AlertTitle>
           <AlertDescription>
             {copy.hint.portalOverdueBody(
-              "—",
+              dueYmd ? formatDate(dueYmd) : null,
               formatMxCurrency(invoice.balanceDue),
             )}
           </AlertDescription>
@@ -870,7 +895,7 @@ export function InvoiceDetailPage() {
             stampDisabledReason={
               stampingReadiness?.canStamp === false
                 ? copy.whatNext.stampDisabledReason
-                : null
+                : (whatNext?.stampDisabledReason ?? null)
             }
             openSubstituteRequestKey={openSubstituteRequestKey}
             openSubstitutePueToPpdRequestKey={openSubstitutePueToPpdRequestKey}

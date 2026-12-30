@@ -138,3 +138,19 @@ describe("TripCard RBAC cancel", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("TripCard sin datos de la factura (HS-74)", () => {
+  const trip = listTrip({
+    id: "t1",
+    status: TripStatus.COMPLETED,
+    invoicing: tripInvoicingFixture({ canGenerateInvoice: true }),
+  });
+
+  it("Conductor: sin renglón ni icono; los demás lo conservan", () => {
+    const { container, unmount } = renderWithQuery(<TripCard trip={trip} hideInvoice />);
+    expect(container.querySelector(".lucide-receipt")).toBeNull();
+    unmount();
+    const { container: office } = renderWithQuery(<TripCard trip={trip} />);
+    expect(office.querySelector(".lucide-receipt")).not.toBeNull();
+  });
+});

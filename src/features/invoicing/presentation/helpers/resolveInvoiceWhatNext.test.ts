@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Invoice, StampingReadiness } from "@features/invoicing/domain";
+import type { CartaPorteReadiness, Invoice, StampingReadiness } from "@features/invoicing/domain";
 import {
   resolveInvoiceWhatNext,
   type InvoiceWhatNextSendRecipients,
@@ -177,6 +177,47 @@ describe("resolveInvoiceWhatNext", () => {
     });
     expect(next.body).toMatch(/motivo 03/i);
     expect(next.body).not.toMatch(/Por facturar/i);
+  });
+
+  it("borrador con Carta Porte incompleta: dice qué falta, no «Pasó Antes de timbrar» (HS-80)", () => {
+    const cartaPorteReadiness = {
+      applies: true,
+      ready: false,
+      issues: [{ message: "falta el peso", target: { label: "Carga 1" } }],
+    } as unknown as CartaPorteReadiness;
+    const draft = { ...staff, canEditDraft: true, invoice: baseInvoice({ status: "draft" }) };
+    const next = resolveInvoiceWhatNext({ ...draft, cartaPorteReadiness });
+    expect(next.kind).toBe("stamp_blocked");
+    expect(next.action).toBe("edit_draft");
+    expect(next.title).toBe("Qué sigue · Completar la Carta Porte");
+    expect(next.ctaLabel).toBe("Completar datos");
+    expect(next.body).toBe("Falta: Carga 1: falta el peso.");
+    expect(next.stampDisabledReason).toBe(
+      "Timbrar inactivo: falta completar la Carta Porte del viaje",
+    );
+    const two = { ...cartaPorteReadiness, issues: [...cartaPorteReadiness.issues, ...cartaPorteReadiness.issues] };
+    expect(resolveInvoiceWhatNext({ ...draft, cartaPorteReadiness: two }).body).toMatch(/\. \+1 más\.$/);
+    expect(
+      resolveInvoiceWhatNext({ ...draft, canEditDraft: false, cartaPorteReadiness }).ctaLabel,
+    ).toBeNull();
+    for (const done of [{ ready: true }, { applies: false }]) {
+      const passed = resolveInvoiceWhatNext({
+        ...draft,
+        cartaPorteReadiness: { ...cartaPorteReadiness, ...done },
+      });
+      expect(passed.kind).toBe("stamp");
+      expect(passed.body).toMatch(/^Pasó «Antes de timbrar»/);
+    }
+  });
+
+  it("borrador sin respuesta de la revisión: no dice que pasó (HS-80)", () => {
+    const draft = { ...staff, invoice: baseInvoice({ status: "draft" }) };
+    const checking = resolveInvoiceWhatNext({ ...draft, cartaPorteCheck: "checking" });
+    expect(checking.body).toBe("Revisando si está lista para timbrar…");
+    expect(checking.stampDisabledReason).toBeTruthy();
+    const failed = resolveInvoiceWhatNext({ ...draft, cartaPorteCheck: "failed" });
+    expect(failed.body).toMatch(/^No pudimos revisar la Carta Porte\. Total \$/);
+    expect(failed.stampDisabledReason).toBeNull();
   });
 
   it("prioritizes stamp error on draft (FA7)", () => {

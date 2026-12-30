@@ -52,6 +52,16 @@ export const collectionDetailCopy = {
         : `Un comprobante para las ${n} facturas`,
     notSent: "Sin enviar al cliente",
     sent: "Enviado al cliente",
+    /** `daysLeft`: días de calendario de México que faltan; `null` si el API manda un estado desconocido. */
+    fiscalDeadline: (date: string, daysLeft: number | null) => {
+      const base = `Plazo SAT · ${date}`;
+      if (daysLeft === null) return base;
+      if (daysLeft >= 3) return `${base} · en plazo`;
+      if (daysLeft === 2) return `${base} · vence en 2 días`;
+      if (daysLeft === 1) return `${base} · vence mañana`;
+      if (daysLeft === 0) return `${base} · vence hoy`;
+      return `${base} · vencido hace ${-daysLeft} ${daysLeft === -1 ? "día" : "días"}`;
+    },
     attempts: (n: number) =>
       n === 1 ? "1 intento" : `${n} intentos`,
     stampUnconfirmed:

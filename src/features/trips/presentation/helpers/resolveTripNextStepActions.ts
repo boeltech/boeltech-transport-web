@@ -79,6 +79,11 @@ export type ResolveTripNextStepActionsInput = {
   /** Puede mutar/completar reserva (trips.update). */
   readonly canUpdateTrip: boolean;
   /**
+   * Conductor en su propio viaje (HS-73): opera el recorrido, sin las decisiones
+   * de oficina (viaje en falso, cancelar, planear retorno, reserva).
+   */
+  readonly canOperateOwnTrip?: boolean;
+  /**
    * Eleva Facturar en next-step solo en Completado (D12).
    * En Programado / En ruta Facturar vive en el header (D11 / D5).
    */
@@ -114,6 +119,20 @@ function takeSecondaries(
   actions: readonly TripNextStepAction[],
 ): TripNextStepAction[] {
   return actions.slice(0, MAX_SECONDARIES);
+}
+
+/** El viaje espera una decisión que solo toma la oficina. */
+export function needsOfficeDecision(
+  input: Pick<
+    ResolveTripNextStepActionsInput,
+    "status" | "originNoCargoPendingOutcome" | "returnReplanRequired"
+  >,
+): boolean {
+  return (
+    input.status === TripStatus.IN_PROGRESS &&
+    (input.originNoCargoPendingOutcome === true ||
+      input.returnReplanRequired === true)
+  );
 }
 
 /**
@@ -236,6 +255,15 @@ export function resolveTripNextStepActions(
         phase,
         primary: { id: "open_operate" },
         secondaries: takeSecondaries(secondaries),
+      };
+    }
+
+    if (input.canOperateOwnTrip === true) {
+      if (needsOfficeDecision(input)) return null;
+      return {
+        phase,
+        primary: { id: "open_operate" },
+        secondaries: phase === "in_progress" ? [{ id: "register_note" }] : [],
       };
     }
 

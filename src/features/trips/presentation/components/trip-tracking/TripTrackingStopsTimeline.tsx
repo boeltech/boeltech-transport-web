@@ -76,6 +76,8 @@ export type TripTrackingStopsTimelineProps = {
   onCargoAction?: OnOperateCargoAction;
   pendingCargoAction?: PendingOperateCargoAction | null;
   canMutateCargo?: boolean;
+  /** Conductor: solo recoger y entregar. */
+  cargoMoveOnly?: boolean;
   /** F3b: GET `return_replan_required` — CTA Planear retorno bajo carga `returned`. */
   returnReplanRequired?: boolean;
   onPlanReturn?: () => void;
@@ -108,6 +110,7 @@ export function TripTrackingStopsTimeline({
   onCargoAction,
   pendingCargoAction = null,
   canMutateCargo = false,
+  cargoMoveOnly = false,
   returnReplanRequired = false,
   onPlanReturn,
   getCargoStatusVariant = defaultCargoStatusVariant,
@@ -187,6 +190,7 @@ export function TripTrackingStopsTimeline({
                 onCargoAction={onCargoAction}
                 pendingCargoAction={pendingCargoAction}
                 canMutateCargo={canMutateCargo}
+                cargoMoveOnly={cargoMoveOnly}
                 returnReplanRequired={returnReplanRequired}
                 onPlanReturn={onPlanReturn}
                 getCargoStatusVariant={getCargoStatusVariant}
@@ -222,6 +226,7 @@ type TripTrackingStopsTimelineItemProps = {
   onCargoAction?: OnOperateCargoAction;
   pendingCargoAction?: PendingOperateCargoAction | null;
   canMutateCargo: boolean;
+  cargoMoveOnly: boolean;
   returnReplanRequired: boolean;
   onPlanReturn?: () => void;
   getCargoStatusVariant: (
@@ -243,6 +248,7 @@ function TripTrackingStopsTimelineItem({
   onCargoAction,
   pendingCargoAction,
   canMutateCargo,
+  cargoMoveOnly,
   returnReplanRequired,
   onPlanReturn,
   getCargoStatusVariant,
@@ -420,7 +426,7 @@ function TripTrackingStopsTimelineItem({
                       link,
                       tripInProgress,
                       row.stop,
-                      { returnVisitMap },
+                      { returnVisitMap, moveOnly: cargoMoveOnly },
                     );
                     const terminal = isCargoTerminal(link.cargo.status);
                     const showCargoActions =

@@ -42,7 +42,7 @@ export const accountCopy = {
     pendingTitle: (pendingEmail: string) =>
       `Cambio pendiente a ${pendingEmail}`,
     pendingBody: (expiresLabel: string) =>
-      `Abre el enlace que enviamos a ese correo; vence ${expiresLabel}.`,
+      `Abre el enlace que enviamos a ese correo y pulsa «Confirmar cambio»; vence ${expiresLabel}.`,
     pendingResend: "Reenviar enlace",
     pendingCancel: "Cancelar cambio",
     pendingResending: "Reenviando…",
@@ -51,7 +51,7 @@ export const accountCopy = {
   emailSheet: {
     title: "Cambiar correo",
     description:
-      "Te enviaremos un enlace al correo nuevo. Hasta que lo abras, sigues entrando con el actual.",
+      "Te enviaremos un enlace al correo nuevo. Hasta que lo abras y pulses «Confirmar cambio», sigues entrando con el actual.",
     currentEmail: "Correo actual",
     newEmail: "Correo nuevo",
     currentPassword: "Contraseña actual",
@@ -61,7 +61,7 @@ export const accountCopy = {
     submitting: "Enviando…",
     sentTitle: (email: string) => `Revisa ${email}`,
     sentBody:
-      "Abre el enlace que te enviamos para terminar el cambio. Vence en 24 horas.",
+      "Abre el enlace que te enviamos y pulsa «Confirmar cambio». Vence en 24 horas.",
     sentAlertTitle: "Tu correo aún no cambia",
     sentAlertBody: (currentEmail: string) =>
       `Mientras tanto entras con ${currentEmail}. Si el enlace vence, el cambio se descarta.`,
@@ -90,7 +90,7 @@ export const accountCopy = {
     saveFailedTitle: "No se pudo guardar",
     emailChangeSentTitle: "Enlace enviado",
     emailChangeSentDescription:
-      "Revisa el correo nuevo y abre el enlace para terminar el cambio.",
+      "Revisa el correo nuevo, abre el enlace y pulsa «Confirmar cambio».",
     emailChangeFailedTitle: "No se pudo solicitar el cambio",
     emailChangeResentTitle: "Enlace reenviado",
     emailChangeCanceledTitle: "Cambio cancelado",

@@ -354,7 +354,8 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     expect(rows[0]).toHaveTextContent("Logística Altiplano");
     expect(rows[0]).toHaveTextContent("Septiembre 2026 · FLOTA-S · 12 motrices + GPS");
     expect(rows[0]).toHaveTextContent("SAAS-2609-0031");
-    expect(rows[0]).toHaveTextContent("vencido 34 días");
+    // Del 22 oct al 20 nov: se calcula con la fecha, no con `daysOverdue`.
+    expect(rows[0]).toHaveTextContent("vencido 29 días");
     expect(rows[0]).toHaveTextContent("sin tarjeta guardada");
     expect(rows[1]).toHaveTextContent("Automático · Stripe");
     expect(rows[1]).toHaveTextContent("rechazado: reportada como robada");

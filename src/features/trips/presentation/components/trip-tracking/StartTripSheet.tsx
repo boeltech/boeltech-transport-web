@@ -19,6 +19,7 @@ import type {
   TripCargo,
   TripStop,
 } from "@features/trips/domain";
+import { isApiError } from "@shared/api/interceptors/error-handler";
 import { useToast } from "@shared/hooks";
 import { cn } from "@shared/lib/utils/cn";
 import { Button } from "@shared/ui/button";
@@ -169,7 +170,8 @@ function StartTripSheetBody({
     { enabled: !!vehicleId },
   );
   const { data: driver, isLoading: isLoadingDriver } = useDriver(driverId ?? "", {
-    enabled: !!driverId,
+    // El Conductor es él mismo y la API no le permite leer el padrón.
+    enabled: !!driverId && !isDriverPortal,
   });
 
   const resourceStartCheck = useMemo(() => {
@@ -209,6 +211,17 @@ function StartTripSheetBody({
   );
   const mileageField = useSuggestedMileageField(suggestedMileage);
 
+  /** Si la API lo rechaza, el Conductor ve el motivo y a quién avisar. */
+  const startErrorDescription = (error: Error) => {
+    const reason =
+      resolveCargoDeliveryStopApiErrorMessage(error) ??
+      resolveSinCfdiCargoApiErrorMessage(error) ??
+      error.message;
+    return isDriverPortal && isApiError(error)
+      ? `${reason.replace(/\.?\s*$/, ".")} ${copy.hint.startBlockedEscalatePatio}`
+      : reason;
+  };
+
   const startMutation = useStartTrip({
     onSuccess: (trip) => {
       toast({
@@ -228,10 +241,7 @@ function StartTripSheetBody({
     onError: (error) => {
       toast({
         title: copy.toast.startFailed,
-        description:
-          resolveCargoDeliveryStopApiErrorMessage(error) ??
-          resolveSinCfdiCargoApiErrorMessage(error) ??
-          error.message,
+        description: startErrorDescription(error),
         variant: "error",
       });
     },
@@ -249,10 +259,7 @@ function StartTripSheetBody({
     onError: (error) => {
       toast({
         title: copy.toast.startFailed,
-        description:
-          resolveCargoDeliveryStopApiErrorMessage(error) ??
-          resolveSinCfdiCargoApiErrorMessage(error) ??
-          error.message,
+        description: startErrorDescription(error),
         variant: "error",
       });
     },
@@ -360,12 +367,13 @@ function StartTripSheetBody({
         .join(" · ") || copy.sheet.loadingResource
     : null;
 
-  const driverLine = driverId
+  const driverLine = driverId && !isDriverPortal
     ? (driver?.employee?.fullName ?? copy.sheet.loadingResource)
     : null;
 
-  const confirmLabel =
-    locationIntent === "at_dock" && !alreadyArrived
+  const confirmLabel = isDriverPortal
+    ? copy.action.startDriver
+    : locationIntent === "at_dock" && !alreadyArrived
       ? copy.action.dispatchAtDock
       : locationIntent === "en_route"
         ? copy.action.dispatchEnRoute
@@ -620,9 +628,15 @@ export function StartTripSheet({
         <SheetHeader className={TRACKING_SHEET_HEADER_CLASS}>
           <SheetTitle className="flex items-start gap-2 pr-6">
             <Play className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-            <span>{copy.action.start}</span>
+            <span>
+              {isDriverPortal ? copy.action.startDriver : copy.action.start}
+            </span>
           </SheetTitle>
-          <SheetDescription>{copy.sheet.startDescription}</SheetDescription>
+          <SheetDescription>
+            {isDriverPortal
+              ? copy.sheet.startDescriptionDriver
+              : copy.sheet.startDescription}
+          </SheetDescription>
         </SheetHeader>
 
         {open ? (

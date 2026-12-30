@@ -1004,8 +1004,54 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
     ]);
     expect(screen.getByText("PUE")).toBeInTheDocument();
     expect(screen.queryByText(/[Cc]omplementos? de pago|[Nn]ota de crédito/)).toBeNull();
-    expect(screen.queryByText(/se emite al registrar el pago/)).toBeNull();
+    expect(screen.queryByText(/se timbra el complemento de pago/)).toBeNull();
     expect(screen.queryByText(/PAID_BEFORE_STAMP/)).toBeNull();
+  });
+
+  describe("factura a crédito: en qué va su complemento (HS-82)", () => {
+    const credit = (charge: string | null) =>
+      doc({
+        status: "stamped",
+        statusView: "credit_open",
+        uuid: "u-1",
+        paymentMethodSat: "PPD",
+        charge: charge ? { folio: "C-1", status: charge } : null,
+      });
+    const complement = (over: Record<string, unknown>) =>
+      doc({ id: "pago", kind: "P", folio: 8, uuid: null, lastError: null, reviewKind: null, ...over });
+    const review = { status: "in_review", statusView: "in_review" };
+    const pending = { status: "pending", statusView: "emitting" };
+    const paid = "El pago ya está registrado. ";
+
+    it.each([
+      ["open", "Al registrar el pago se timbra el complemento de pago.", "Complemento de pago: se timbra al registrar el pago."],
+      ["paid", `${paid}Falta timbrar el complemento de pago.`, "Complemento de pago: falta timbrarlo."],
+      ["void", "El cobro está anulado. No lleva complemento de pago.", null],
+      [null, "Factura a crédito. Requiere complemento de pago.", null],
+    ])("sin complemento, cobro %s", (charge, top, bottom) => {
+      show([credit(charge)]);
+      expect(screen.getByText(top)).toBeInTheDocument();
+      if (bottom) expect(screen.getByText(bottom)).toBeInTheDocument();
+      else expect(screen.queryByText(/^Complemento de pago:/)).toBeNull();
+    });
+
+    it.each([
+      ["por timbrar", [pending], "El complemento de pago está por timbrarse."],
+      ["reintento", [{ status: "retry_wait", statusView: "emitting" }], "El complemento de pago aún no se timbra; se reintenta solo."],
+      ["sin datos fiscales", [{ status: "blocked_receiver", statusView: "waiting_receiver" }], "El complemento de pago espera los datos fiscales del cliente."],
+      ["en espera", [{ ...pending, holdReason: "account_not_enabled" }], "El complemento de pago está en espera; abajo está el motivo."],
+      ["en revisión", [review], "El complemento de pago está en revisión; abajo está el motivo."],
+      ["timbrado en parte", [{ status: "stamped", statusView: "invoiced_credit", uuid: "p-1" }], "Falta timbrar el complemento de una parte del pago."],
+      ["cancelado", [{ status: "cancelled", statusView: "cancelled", uuid: "p-1" }], "El complemento de pago se canceló y falta timbrar otro."],
+      ["varios: manda la revisión", [pending, review], "El complemento de pago está en revisión; abajo está el motivo."],
+    ])("pagada, %s", (_when, docs, text) => {
+      show([
+        credit("paid"),
+        ...docs.map((over, index) => complement({ id: `pago-${index}`, ...over })),
+      ]);
+      expect(screen.getByText(`${paid}${text}`)).toBeInTheDocument();
+      expect(screen.queryByText(/[Aa]l registrar el pago/)).toBeNull();
+    });
   });
 
   it("complemento y nota cancelados con UUID: se siguen mostrando", () => {

@@ -73,6 +73,7 @@ vi.mock("@features/invoicing/application", () => ({
   downloadCancellationReceiptFile: vi.fn(),
   useOpenInvoicePdf: () => ({ mutate: vi.fn(), isPending: false }),
   useDownloadInvoiceXml: () => ({ mutate: vi.fn(), isPending: false }),
+  useCartaPorteReadiness: () => ({ data: undefined }),
   useStampingReadiness: (...args: unknown[]) =>
     useStampingReadinessMock(...args),
   useInvoiceSendRecipients: (...args: unknown[]) =>
@@ -1877,6 +1878,24 @@ describe("InvoiceDetailPage", () => {
     expect(screen.queryByText("Timbrada")).not.toBeInTheDocument();
     expect(screen.queryByText("Enviada")).not.toBeInTheDocument();
     expect(screen.queryByText("No enviada")).not.toBeInTheDocument();
+  });
+
+  it("cliente: el aviso de vencida lleva la fecha de la factura (HS-76)", () => {
+    mockUseRole.mockReturnValue("client");
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        status: "stamped",
+        portalPaymentStatus: "vencida",
+        dueDate: "2026-10-29",
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+    renderPage();
+    expect(screen.getByText(/Venció el 29 oct\.? 2026\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Venció el —/)).toBeNull();
   });
 
   it("cliente F7: cancelación pedida explicada (CP5)", () => {

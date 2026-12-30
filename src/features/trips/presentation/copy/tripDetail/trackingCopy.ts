@@ -33,6 +33,8 @@ export const trackingCopy = {
   action: {
     /** Despacho operativo (no «Iniciar» genérico — CA5 / PD6). */
     start: "Despachar…",
+    /** Conductor: mismo nombre que su aviso y su guía (HS-73). */
+    startDriver: "Iniciar viaje",
     /** Footer sheet: ya en andén → batch dispatch+llegada (PD6). */
     dispatchAtDock: "Despachar en origen",
     /** Footer sheet: solo trip_dispatched (PD6 / T-START). */
@@ -179,6 +181,8 @@ export const trackingCopy = {
      */
     startDescription:
       "Despachar pone el viaje en ruta. La salida de origen es otro paso, después de las cargas.",
+    startDescriptionDriver:
+      "Al iniciar, el viaje pasa a En ruta. La salida de origen es otro paso, después de las cargas.",
     /** PD6 — opción batch (intención explícita). */
     dispatchIntentAtDock: "Ya está en el andén de carga",
     dispatchIntentAtDockHint:
