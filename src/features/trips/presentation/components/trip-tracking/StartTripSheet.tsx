@@ -77,6 +77,21 @@ import {
 const copy = trackingCopy;
 const cargoGateCopy = cfdiEmissionIntentCopy.cargoGate;
 
+/** La oficina «despacha»; el Conductor «inicia» (`copy.startDriver`). */
+const officeStartCopy = {
+  occurredAt: copy.label.occurredAtDispatch,
+  mileage: copy.label.startMileage,
+  atDockHint: copy.sheet.dispatchIntentAtDockHint,
+  enRouteHint: copy.sheet.dispatchIntentEnRouteHint,
+  originAlreadyArrived: copy.hint.dispatchOriginAlreadyArrived,
+  mileageRequired: copy.toast.startMileageRequiredDescription,
+  occurredAtRequired: copy.validation.departureRequired,
+  started: copy.toast.tripStarted,
+  startedAtDock: copy.toast.tripDispatchedAtDock,
+  startedAtDockDescription: copy.toast.tripDispatchedAtDockDescription,
+  failed: copy.toast.startFailed,
+} satisfies Record<keyof typeof copy.startDriver, unknown>;
+
 function defaultOccurredAtLocal(): string {
   return utcIsoToLocalInput(new Date().toISOString());
 }
@@ -136,6 +151,7 @@ function StartTripSheetBody({
   isDriverPortal = false,
 }: StartTripSheetBodyProps) {
   const { toast } = useToast();
+  const startCopy = isDriverPortal ? copy.startDriver : officeStartCopy;
   const [occurredAt, setOccurredAt] = useState(defaultOccurredAtLocal);
   const [gps, setGps] = useState<TrackingGpsCapture | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
@@ -225,7 +241,7 @@ function StartTripSheetBody({
   const startMutation = useStartTrip({
     onSuccess: (trip) => {
       toast({
-        title: copy.toast.tripStarted,
+        title: startCopy.started,
         description: copy.toast.tripStartedDescription(tripCode),
         variant: "success",
       });
@@ -240,7 +256,7 @@ function StartTripSheetBody({
     },
     onError: (error) => {
       toast({
-        title: copy.toast.startFailed,
+        title: startCopy.failed,
         description: startErrorDescription(error),
         variant: "error",
       });
@@ -250,15 +266,15 @@ function StartTripSheetBody({
   const batchMutation = useCreateTrackingEventBatch({
     onSuccess: () => {
       toast({
-        title: copy.toast.tripDispatchedAtDock,
-        description: copy.toast.tripDispatchedAtDockDescription(tripCode),
+        title: startCopy.startedAtDock,
+        description: startCopy.startedAtDockDescription(tripCode),
         variant: "success",
       });
       onOpenChange(false);
     },
     onError: (error) => {
       toast({
-        title: copy.toast.startFailed,
+        title: startCopy.failed,
         description: startErrorDescription(error),
         variant: "error",
       });
@@ -288,14 +304,14 @@ function StartTripSheetBody({
     let hasError = false;
     const parsed = mileageField.parseValue();
     if (parsed === null) {
-      setMileageError(copy.toast.startMileageRequiredDescription);
+      setMileageError(startCopy.mileageRequired);
       hasError = true;
     } else {
       setMileageError(null);
     }
 
     if (!occurredAt.trim()) {
-      setTimeError(copy.validation.departureRequired);
+      setTimeError(startCopy.occurredAtRequired);
       hasError = true;
     } else {
       setTimeError(null);
@@ -447,13 +463,13 @@ function StartTripSheetBody({
               {
                 value: "at_dock" as const,
                 title: copy.sheet.dispatchIntentAtDock,
-                hint: copy.sheet.dispatchIntentAtDockHint,
+                hint: startCopy.atDockHint,
                 suggested: suggestedIntent === "at_dock",
               },
               {
                 value: "en_route" as const,
                 title: copy.sheet.dispatchIntentEnRoute,
-                hint: copy.sheet.dispatchIntentEnRouteHint,
+                hint: startCopy.enRouteHint,
                 suggested: suggestedIntent === "en_route",
               },
             ] as const
@@ -512,13 +528,13 @@ function StartTripSheetBody({
             role="status"
             className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
           >
-            {copy.hint.dispatchOriginAlreadyArrived}
+            {startCopy.originAlreadyArrived}
           </p>
         ) : null}
 
         <TrackingOccurredAtField
           id="start-occurred-at"
-          label={copy.label.occurredAtDispatch}
+          label={startCopy.occurredAt}
           value={occurredAt}
           onChange={(next) => {
             setOccurredAt(next);
@@ -530,7 +546,7 @@ function StartTripSheetBody({
         />
 
         <div className="space-y-2">
-          <Label htmlFor="start-mileage">{copy.label.startMileage}</Label>
+          <Label htmlFor="start-mileage">{startCopy.mileage}</Label>
           <Input
             id="start-mileage"
             type="number"

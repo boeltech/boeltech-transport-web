@@ -218,6 +218,8 @@ export const trackingCopy = {
       "El viaje queda completado.",
       "Ya se puede facturar y registrar gastos tardíos.",
     ] as const,
+    /** Conductor: no se le habla de facturar ni de gastos. */
+    confirmEffectsCloseDriver: ["El viaje queda completado."] as const,
     confirmEffectsCloseWithDistance: (kmFormatted: string) =>
       [
         "El viaje queda completado.",
@@ -439,6 +441,24 @@ export const trackingCopy = {
     noStops: "Sin paradas en la ruta.",
     noEta: "Sin llegada estimada",
     locationSaved: "Ubicación guardada",
+  },
+  /** Los mismos textos de la hoja de iniciar, para el Conductor. */
+  startDriver: {
+    occurredAt: "¿A qué hora se inicia?",
+    mileage: "Kilometraje al iniciar",
+    atDockHint:
+      "Registra el inicio y la llegada a origen en un solo paso. La salida sigue aparte.",
+    enRouteHint: "Solo inicia el viaje. Después registra la llegada a origen.",
+    originAlreadyArrived:
+      "La llegada a origen ya está registrada (app u oficina). No se vuelve a enviar; solo se inicia el viaje.",
+    mileageRequired:
+      "Indica el kilometraje al iniciar. Si hay sugerencia, puedes confirmarla o ajustarla.",
+    occurredAtRequired: "Indica la fecha y hora de inicio.",
+    started: "Viaje iniciado",
+    startedAtDock: "Viaje iniciado en origen",
+    startedAtDockDescription: (tripCode: string) =>
+      `${tripCode}: inicio y llegada a origen registrados`,
+    failed: "Error al iniciar",
   },
   hint: {
     map: "Paradas y eventos de este viaje.",

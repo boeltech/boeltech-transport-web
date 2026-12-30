@@ -27,7 +27,7 @@ import {
   useConsultSatStatus,
   useDownloadCancellationReceipt,
   downloadCancellationReceiptFile,
-  useCartaPorteReadiness,
+  useDraftCartaPorteCheck,
   useStampingReadiness,
   useInvoiceSendRecipients,
 } from "@features/invoicing/application";
@@ -210,18 +210,13 @@ export function InvoiceDetailPage() {
   });
 
   /** Misma revisión que «Antes de timbrar» al editar el borrador (HS-80). */
-  const {
-    data: cartaPorteReadiness,
-    isLoading: isCheckingCartaPorte,
-    isError: cartaPorteCheckFailed,
-  } = useCartaPorteReadiness({
+  const cartaPorte = useDraftCartaPorteCheck({
     invoiceId: invoice?.id ?? null,
     // Sin viajes no lleva Carta Porte y la API rechaza la consulta.
     enabled:
       !isClientPortal &&
       invoice?.status === "draft" &&
       invoice.trips.length > 0,
-    recheckOnReturn: true,
   });
 
   /** D1/D4/D5 — destinatarios para decidir la rama «enviar» del Qué sigue. */
@@ -593,12 +588,8 @@ export function InvoiceDetailPage() {
         showSubstitutionCancelPendingOriginal,
         showSubstitutionCancelPendingSubstitute,
         stampingReadiness: stampingReadiness ?? null,
-        cartaPorteReadiness: cartaPorteReadiness ?? null,
-        cartaPorteCheck: isCheckingCartaPorte
-          ? "checking"
-          : cartaPorteCheckFailed
-            ? "failed"
-            : null,
+        cartaPorteReadiness: cartaPorte.readiness,
+        cartaPorteCheck: cartaPorte.check,
         canResolveStampingBlock: role === ROLES.ADMIN,
         sendRecipients: sendRecipientsForWhatNext,
         canEditClient,

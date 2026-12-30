@@ -16,6 +16,7 @@ export const routeCopy = {
       "Ruta en curso. Puedes modificar, agregar o quitar paradas pendientes. Para ampliar al final, cambia el destino. Origen y paradas ya operadas no se modifican.",
     midTripComposer:
       "Paradas pendientes editables. Origen y paradas ya operadas quedan bloqueadas.",
+    distancesDriver: "Calculadas con mapa.",
     distancesBilling:
       "Calculadas con mapa. Sin distancias no se puede facturar.",
     origin: "Punto de salida del viaje.",
@@ -62,6 +63,11 @@ export const routeCopy = {
       count === 1
         ? "Falta la distancia desde la parada anterior. Calcúlala para poder facturar."
         : `Faltan ${count} distancias entre paradas. Calcúlalas para poder facturar.`,
+    /** Conductor: sin hablarle de facturar ni pedirle que calcule. */
+    missingDistanceBodyDriver: (count: number) =>
+      count === 1
+        ? "Falta la distancia desde la parada anterior."
+        : `Faltan ${count} distancias entre paradas.`,
     missingDistanceNeedsCoordsBody:
       "Faltan coordenadas en una o más paradas. Completa el domicilio con mapa para calcular la distancia.",
     captureTitle: "Revisa la ruta",

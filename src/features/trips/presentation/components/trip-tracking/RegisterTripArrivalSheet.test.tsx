@@ -59,4 +59,15 @@ describe("RegisterTripArrivalSheet — aviso de 0 km", () => {
     expect(screen.getByText(trackingCopy.sheet.closeZeroKmBodyDriver)).toBeInTheDocument();
     expect(screen.queryByText(trackingCopy.sheet.closeZeroKmBody)).not.toBeInTheDocument();
   });
+
+  it("al Conductor no se le habla de facturar; a la oficina sí (QC-5)", () => {
+    const { unmount } = renderSheet(true);
+    expect(screen.getByText("El viaje queda completado.")).toBeInTheDocument();
+    expect(screen.queryByText(/facturar|gastos/)).toBeNull();
+    unmount();
+    renderSheet();
+    expect(
+      screen.getByText("Ya se puede facturar y registrar gastos tardíos."),
+    ).toBeInTheDocument();
+  });
 });

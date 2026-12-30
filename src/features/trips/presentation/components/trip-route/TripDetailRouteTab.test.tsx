@@ -1229,6 +1229,34 @@ describe("TripDetailRouteTab", () => {
     ).toBeInTheDocument();
   });
 
+  it("al Conductor no se le habla de facturar aunque falten distancias (QC-5)", () => {
+    const dest = tripStop({
+      id: "stop-2",
+      sequenceOrder: 2,
+      stopType: [StopType.DESTINATION, StopType.DELIVERY],
+      locationName: "CEDIS Sur",
+      latitude: 25.67,
+      longitude: -100.31,
+      distanceFromPreviousKm: null,
+    });
+
+    renderTab(
+      <TripDetailRouteTab
+        trip={trip}
+        tripStatus={TripStatus.DRAFT}
+        orderedStops={[tripStop(), dest]}
+        progress={0}
+        canEditStructural={false}
+        isDriverPortal
+      />,
+    );
+
+    expect(
+      screen.getByText("Falta la distancia desde la parada anterior."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/facturar/)).toBeNull();
+  });
+
   it("calculates missing segment distances when consecutive stops have coordinates", async () => {
     const user = userEvent.setup();
     const dest = tripStop({

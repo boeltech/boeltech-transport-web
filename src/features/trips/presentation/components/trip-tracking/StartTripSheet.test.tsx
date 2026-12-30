@@ -1,16 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { ApiError } from "@shared/api/interceptors/error-handler";
 
 import { StartTripSheet } from "./StartTripSheet";
 
-type MutationOptions = { onError: (error: Error) => void };
+type MutationOptions = {
+  onError: (error: Error) => void;
+  onSuccess: (trip: unknown) => void;
+};
 
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   useDriver: vi.fn(),
   start: null as MutationOptions | null,
+  batch: null as MutationOptions | null,
 }));
 
 vi.mock("@features/trips/application", () => ({
@@ -18,7 +22,10 @@ vi.mock("@features/trips/application", () => ({
     mocks.start = options;
     return { mutate: vi.fn(), isPending: false };
   },
-  useCreateTrackingEventBatch: () => ({ mutate: vi.fn(), isPending: false }),
+  useCreateTrackingEventBatch: (options: MutationOptions) => {
+    mocks.batch = options;
+    return { mutate: vi.fn(), isPending: false };
+  },
 }));
 vi.mock("@features/drivers/application", () => ({
   useDriver: (...args: unknown[]) => mocks.useDriver(...args),
@@ -86,5 +93,24 @@ describe("StartTripSheet por rol (HS-73)", () => {
     expect(mocks.toast).toHaveBeenCalledWith(
       expect.objectContaining({ description: "La unidad está en mantenimiento" }),
     );
+  });
+
+  it.each([
+    [true, "¿A qué hora se inicia?", "Kilometraje al iniciar", "Error al iniciar", ["Viaje iniciado", "Viaje iniciado en origen"]],
+    [false, "¿A qué hora se despacha?", "Kilometraje al despachar", "Error al despachar", ["Viaje despachado", "Despachado en origen"]],
+  ])("textos con Conductor = %s (QC-4)", (isDriver, time, mileage, failed, done) => {
+    show(isDriver);
+    expect(screen.getByText(time)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(mileage), { target: { value: "" } });
+    fireEvent.click(screen.getAllByRole("button", { name: isDriver ? /^Iniciar viaje/ : /^Despachar/ })[0]!);
+    expect(screen.getByText(new RegExp(`^Indica el ${mileage.toLowerCase()}`))).toBeInTheDocument();
+    if (isDriver) expect(document.body.textContent).not.toMatch(/despach/i);
+
+    reject();
+    act(() => mocks.start?.onSuccess({}));
+    act(() => mocks.batch?.onSuccess({}));
+    const toasts = mocks.toast.mock.calls.map(([toast]) => toast as { title: string; description: string });
+    expect(toasts.map((toast) => toast.title)).toEqual([failed, ...done]);
+    if (isDriver) expect(JSON.stringify(toasts)).not.toMatch(/despach/i);
   });
 });

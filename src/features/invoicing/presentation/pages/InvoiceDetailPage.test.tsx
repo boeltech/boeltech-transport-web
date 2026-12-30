@@ -73,7 +73,7 @@ vi.mock("@features/invoicing/application", () => ({
   downloadCancellationReceiptFile: vi.fn(),
   useOpenInvoicePdf: () => ({ mutate: vi.fn(), isPending: false }),
   useDownloadInvoiceXml: () => ({ mutate: vi.fn(), isPending: false }),
-  useCartaPorteReadiness: () => ({ data: undefined }),
+  useDraftCartaPorteCheck: () => ({ readiness: null, check: null }),
   useStampingReadiness: (...args: unknown[]) =>
     useStampingReadinessMock(...args),
   useInvoiceSendRecipients: (...args: unknown[]) =>
