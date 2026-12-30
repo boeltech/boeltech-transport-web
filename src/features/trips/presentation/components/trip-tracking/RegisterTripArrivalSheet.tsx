@@ -29,7 +29,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@shared/ui/sheet";
-import { localInputToUtcIso, utcIsoToLocalInput } from "@shared/utils/dateUtils";
+import { localInputToUtcIso } from "@shared/utils/dateUtils";
 
 import { formatStopActionShortLabel } from "../trackingActionLabels";
 import {
@@ -42,6 +42,7 @@ import { sumRouteSegmentDistanceKm } from "../trip-route/tripRouteDetailHelpers"
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
 import { trackingCopy } from "../../copy";
 import {
+  proposeArrivalTimeLocal,
   resolveCloseTimeApiError,
   validateCloseTime,
 } from "../../helpers/closeTime";
@@ -90,10 +91,6 @@ export type RegisterTripArrivalSheetProps = {
   onSuccess?: () => void;
 };
 
-function defaultOccurredAtLocal(): string {
-  return utcIsoToLocalInput(new Date().toISOString());
-}
-
 function formatDestinationContextLine(
   stop: TripStop,
   displayOrder: number | undefined,
@@ -135,7 +132,10 @@ function RegisterTripArrivalSheetBody({
   onSuccess,
 }: RegisterTripArrivalSheetBodyProps) {
   const { toast } = useToast();
-  const [occurredAt, setOccurredAt] = useState(defaultOccurredAtLocal);
+  const closeReferences = { actualDeparture, stops: orderedStops, events };
+  const [occurredAt, setOccurredAt] = useState(() =>
+    proposeArrivalTimeLocal(closeReferences),
+  );
   const [gps, setGps] = useState<TrackingGpsCapture | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
   const [mileageError, setMileageError] = useState<string | null>(null);
@@ -246,11 +246,11 @@ function RegisterTripArrivalSheetBody({
       setTimeError(copy.validation.arrivalAtDestinationRequired);
       hasError = true;
     } else {
-      const closeTimeError = validateCloseTime(localInputToUtcIso(occurredAt), {
-        actualDeparture,
-        stops: orderedStops,
-        events,
-      });
+      const closeTimeError = validateCloseTime(
+        localInputToUtcIso(occurredAt),
+        closeReferences,
+        "arrival",
+      );
       setTimeError(closeTimeError);
       if (closeTimeError) hasError = true;
     }

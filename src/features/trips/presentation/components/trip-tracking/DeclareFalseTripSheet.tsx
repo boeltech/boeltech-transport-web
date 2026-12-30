@@ -162,11 +162,11 @@ function DeclareFalseTripSheetBody({
       setOccurredAtError(copy.validation.occurredAtRequired);
       hasError = true;
     } else {
-      const closeTimeError = validateCloseTime(localInputToUtcIso(occurredAt), {
-        actualDeparture,
-        stops,
-        events,
-      });
+      const closeTimeError = validateCloseTime(
+        localInputToUtcIso(occurredAt),
+        { actualDeparture, stops, events },
+        "false_trip",
+      );
       setOccurredAtError(closeTimeError);
       if (closeTimeError) hasError = true;
     }

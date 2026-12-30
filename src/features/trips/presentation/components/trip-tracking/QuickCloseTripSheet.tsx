@@ -24,7 +24,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@shared/ui/sheet";
-import { localInputToUtcIso, utcIsoToLocalInput } from "@shared/utils/dateUtils";
+import { localInputToUtcIso } from "@shared/utils/dateUtils";
 
 import {
   isZeroKmClose,
@@ -36,6 +36,7 @@ import { sumRouteSegmentDistanceKm } from "../trip-route/tripRouteDetailHelpers"
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
 import { trackingCopy } from "../../copy";
 import {
+  proposeArrivalTimeLocal,
   resolveCloseTimeApiError,
   validateCloseTime,
 } from "../../helpers/closeTime";
@@ -87,10 +88,6 @@ export type QuickCloseTripSheetProps = {
   onSuccess?: () => void;
 };
 
-function defaultOccurredAtLocal(): string {
-  return utcIsoToLocalInput(new Date().toISOString());
-}
-
 type QuickCloseTripSheetBodyProps = Omit<QuickCloseTripSheetProps, "open">;
 
 function QuickCloseTripSheetBody({
@@ -111,7 +108,10 @@ function QuickCloseTripSheetBody({
   onSuccess,
 }: QuickCloseTripSheetBodyProps) {
   const { toast } = useToast();
-  const [occurredAt, setOccurredAt] = useState(defaultOccurredAtLocal);
+  const closeReferences = { actualDeparture, stops, events };
+  const [occurredAt, setOccurredAt] = useState(() =>
+    proposeArrivalTimeLocal(closeReferences),
+  );
   const [gps, setGps] = useState<TrackingGpsCapture | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
   const [mileageError, setMileageError] = useState<string | null>(null);
@@ -221,11 +221,11 @@ function QuickCloseTripSheetBody({
       setTimeError(copy.validation.quickCloseOccurredAtRequired);
       hasError = true;
     } else {
-      const closeTimeError = validateCloseTime(localInputToUtcIso(occurredAt), {
-        actualDeparture,
-        stops,
-        events,
-      });
+      const closeTimeError = validateCloseTime(
+        localInputToUtcIso(occurredAt),
+        closeReferences,
+        "arrival",
+      );
       setTimeError(closeTimeError);
       if (closeTimeError) hasError = true;
     }

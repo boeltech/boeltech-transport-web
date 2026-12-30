@@ -34,6 +34,7 @@ vi.mock("@shared/hooks", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 const stops = [
   {
     id: "origin",
+    stopType: ["origin"],
     actualArrival: new Date("2026-12-28T20:10:00-06:00"),
     actualDeparture: null,
   },
@@ -67,7 +68,7 @@ const SHEETS: [string, ReactElement, string, string][] = [
   ],
 ];
 
-describe.each(SHEETS)("hora del cierre · %s", (_name, sheet, fieldId, submit) => {
+describe.each(SHEETS)("hora del cierre · %s", (name, sheet, fieldId, submit) => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -103,7 +104,11 @@ describe.each(SHEETS)("hora del cierre · %s", (_name, sheet, fieldId, submit) =
     confirm("21:01");
     expect(fieldError()).toHaveTextContent(trackingCopy.validation.closureInFuture);
     confirm("20:09");
-    expect(fieldError()).toHaveTextContent(/lo último registrado en una parada/);
+    expect(fieldError()).toHaveTextContent(
+      name === "viaje en falso"
+        ? /anterior a lo último registrado en una parada/
+        : /al menos un minuto después de la llegada al origen/,
+    );
     expect(mocks.mutate).not.toHaveBeenCalled();
   });
 
@@ -115,6 +120,52 @@ describe.each(SHEETS)("hora del cierre · %s", (_name, sheet, fieldId, submit) =
     );
     expect(fieldError()).toHaveTextContent("Hora anterior al despacho.");
     expect(mocks.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("salida y cierre en el mismo minuto (QT-1)", () => {
+  const departed = {
+    ...base,
+    actualDeparture: new Date("2026-12-28T20:30:05-06:00"),
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-28T20:30:40-06:00"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    [
+      "cierre rápido",
+      <QuickCloseTripSheet {...departed} stops={stops} />,
+      "quick-close-occurred-at",
+      trackingCopy.action.quickClose,
+    ],
+    [
+      "llegada al destino",
+      <RegisterTripArrivalSheet {...departed} orderedStops={stops} />,
+      "trip-arrival-occurred-at",
+      trackingCopy.action.close,
+    ],
+  ])("%s: propone el minuto siguiente y rechaza el mismo", (_name, sheet, id, submit) => {
+    render(<MemoryRouter>{sheet}</MemoryRouter>);
+    fireEvent.change(screen.getByLabelText(trackingCopy.label.endMileage), {
+      target: { value: "150" },
+    });
+    const time = document.getElementById(`${id}-time`)!;
+    expect(time).toHaveValue("20:31");
+    fireEvent.click(screen.getByRole("button", { name: submit }));
+    expect(mocks.mutate).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(time, { target: { value: "20:30" } });
+    fireEvent.click(screen.getByRole("button", { name: submit }));
+    expect(document.getElementById(`${id}-error`)).toHaveTextContent(
+      /al menos un minuto después de la salida real/,
+    );
+    expect(mocks.mutate).toHaveBeenCalledTimes(1);
   });
 });
 

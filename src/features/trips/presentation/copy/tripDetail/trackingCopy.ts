@@ -415,6 +415,12 @@ export const trackingCopy = {
       `La hora de cierre no puede ser anterior a lo último registrado en una parada (${when}).`,
     closureBeforeDispatch: (when: string) =>
       `La hora de cierre no puede ser anterior al despacho del viaje (${when}).`,
+    closureTooCloseToDeparture: (when: string) =>
+      `La hora de cierre debe ser al menos un minuto después de la salida real del viaje (${when}).`,
+    closureTooCloseToDispatch: (when: string) =>
+      `La hora de cierre debe ser al menos un minuto después del despacho del viaje (${when}).`,
+    closureTooCloseToOriginArrival: (when: string) =>
+      `La hora de cierre debe ser al menos un minuto después de la llegada al origen (${when}).`,
     civilTimeHint: "Hora de México",
   },
   state: {
