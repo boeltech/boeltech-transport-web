@@ -347,6 +347,29 @@ describe("resolveTripQuickActions", () => {
       expect(invoice_trip!.cta).toBeUndefined();
     });
 
+    it("solicitud enviándose: no pide cancelarla ni corregirla", () => {
+      const input = freight("stamped");
+      const { invoice_trip, correct_invoice } = resolve({
+        ...input,
+        invoicing: { ...input.invoicing, primaryTransportCancellation: "requesting" },
+      });
+      expect(invoice_trip!.requirements![0]!.text).toMatch(/^esperar a que/);
+      expect(correct_invoice!.description).toBe(
+        "La cancelación de la factura está en proceso.",
+      );
+    });
+
+    it("rechazada por el cliente: lo dice y abre la factura", () => {
+      const input = freight("cancellation_pending");
+      const { invoice_trip, correct_invoice } = resolve({
+        ...input,
+        invoicing: { ...input.invoicing, primaryTransportCancellation: "rejected" },
+      });
+      expect(invoice_trip!.description).toMatch(/^El cliente rechazó la cancelación\. La factura F-1204 sigue vigente\./);
+      expect(invoice_trip!.cta?.target).toEqual({ kind: "open_invoice", invoiceId: "inv-1" });
+      expect(correct_invoice!.description).toBe(invoice_trip!.description);
+    });
+
     it("Despachador: lo hace otra persona", () => {
       const { invoice_trip } = resolve({
         ...freight("stamped"),

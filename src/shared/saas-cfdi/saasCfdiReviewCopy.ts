@@ -3,6 +3,7 @@
  * Un código sin texto propio cae en un mensaje neutro, nunca en Emisor fiscal.
  */
 import {
+  SAAS_CFDI_PAYMENT_TAX_RATE_CODE,
   isPacFechaOutOfRangeMessage,
   isSaasCfdiCancelReview,
   isSaasCfdiEmitterSetupError,
@@ -10,6 +11,13 @@ import {
   type SaasCfdiReviewKind,
 } from "./saasCfdiInReviewNextStep";
 import type { SaasCfdiDocumentKind, SaasCfdiHoldReason } from "./types";
+
+function isPaymentTaxRateRejection(error: SaasCfdiReviewError | null | undefined): boolean {
+  return (
+    (error?.kind ?? "").trim().toLowerCase() === "validation" &&
+    (error?.code ?? "").trim().toLowerCase() === SAAS_CFDI_PAYMENT_TAX_RATE_CODE
+  );
+}
 
 const DOC: Record<
   SaasCfdiDocumentKind,
@@ -77,6 +85,9 @@ export function saasCfdiReviewText(
         ? "Faltan datos o el certificado del emisor."
         : `No se pudo timbrar ${doc.the}. Reencola el timbrado; si se repite, pide a soporte técnico que lo revise.`;
     case "retry":
+      if (isPaymentTaxRateRejection(error)) {
+        return "El SAT rechazó la tasa de IVA de este complemento de pago. Los datos del cliente están bien: pulsa «Reintentar ahora» para generarlo de nuevo. Si se repite, pide a soporte técnico que lo revise.";
+      }
       if (code === "CHARGE_RESULT_UNKNOWN") {
         return "Stripe no confirmó a tiempo si cobró la tarjeta. Revisa el cobro en Stripe y después reintenta.";
       }
@@ -134,6 +145,7 @@ function reviewReason(error: SaasCfdiReviewError): string {
       }
       break;
     case "retry":
+      if (isPaymentTaxRateRejection(error)) return "el SAT rechazó la tasa de IVA; basta reintentar";
       if (code === "CHARGE_RESULT_UNKNOWN") return "Stripe no confirmó el cobro";
       if (code === "SAAS_CFDI_STAMP_UNCONFIRMED") return "falta confirmar si se timbró";
       if (code === "SAAS_CFDI_SIGNED_XML_UNREADABLE") return "no se pudo leer su archivo";

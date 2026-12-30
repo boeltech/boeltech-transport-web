@@ -16,6 +16,7 @@ import {
   type TripStatusType,
 } from "@features/trips/domain";
 import { tripQuickActionsCopy as copy } from "../copy/tripQuickActionsCopy";
+import { resolveFreightCancellation } from "./resolveFreightCancellation";
 
 export type TripQuickActionGroup =
   | "available"
@@ -367,7 +368,11 @@ function resolveFreightToCancel(
   const { invoicing, permissions } = ctx;
   if (!permissions.createInvoice) return otherRole(c.askBilling);
 
-  if (invoicing.invoiceStatus === "cancellation_pending") {
+  const cancellation = resolveFreightCancellation(
+    invoicing,
+    permissions.substituteInvoice,
+  );
+  if (cancellation?.waiting) {
     return {
       group: "missing",
       hideGuide: true,
@@ -375,6 +380,21 @@ function resolveFreightToCancel(
     };
   }
   const invoiceId = invoicing.primaryTransportInvoiceId ?? invoicing.invoiceId;
+  if (cancellation?.state === "rejected") {
+    return {
+      group: "missing",
+      hideGuide: true,
+      description: `${cancellation.title}. ${cancellation.text}`,
+      ...(permissions.substituteInvoice && invoiceId
+        ? {
+            cta: {
+              label: c.ctaOpenFreight,
+              target: { kind: "open_invoice", invoiceId },
+            },
+          }
+        : {}),
+    };
+  }
   return {
     group: "missing",
     hideGuide: true,
@@ -495,7 +515,21 @@ function resolveCorrectInvoice(
   }
   if (invoicing.invoiceStatus === "stamping") return notApplicable(c.stamping);
   if (!permissions.substituteInvoice) return otherRole(c.askManager);
-  if (invoicing.invoiceStatus === "cancellation_pending") {
+  const cancellation =
+    invoiceId === (invoicing.primaryTransportInvoiceId ?? invoiceId)
+      ? resolveFreightCancellation(invoicing, true)
+      : null;
+  if (cancellation?.state === "rejected") {
+    return available(
+      `${cancellation.title}. ${cancellation.text}`,
+      c.cta,
+      open,
+    );
+  }
+  if (
+    cancellation?.waiting ||
+    invoicing.invoiceStatus === "cancellation_pending"
+  ) {
     return available(c.cancelling, c.cta, open);
   }
   if (isPrimaryOfFalseTrip || ctx.status === TripStatus.CANCELLED) {

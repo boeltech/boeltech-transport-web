@@ -3,6 +3,7 @@ import { Flag, Loader2 } from "lucide-react";
 
 import type {
   CfdiEmissionIntent,
+  TrackingEvent,
   TripCargo,
   TripStop,
 } from "@features/trips/domain";
@@ -23,11 +24,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@shared/ui/sheet";
-import {
-  formatDateTime,
-  localInputToUtcIso,
-  utcIsoToLocalInput,
-} from "@shared/utils/dateUtils";
+import { localInputToUtcIso, utcIsoToLocalInput } from "@shared/utils/dateUtils";
 
 import {
   isZeroKmClose,
@@ -38,6 +35,10 @@ import {
 import { sumRouteSegmentDistanceKm } from "../trip-route/tripRouteDetailHelpers";
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
 import { trackingCopy } from "../../copy";
+import {
+  resolveCloseTimeApiError,
+  validateCloseTime,
+} from "../../helpers/closeTime";
 import {
   resolveSinCfdiCargoApiErrorMessage,
   sinCfdiCargoBlockReason,
@@ -68,8 +69,9 @@ export type QuickCloseTripSheetProps = {
   plannedDistanceKm?: number | null;
   /** Paradas — fallback si no hay distancia planificada agregada. */
   stops?: readonly TripStop[];
-  scheduledDeparture?: Date | string | null;
   actualDeparture?: Date | string | null;
+  /** Eventos de Seguimiento: de ahí sale la hora de despacho. */
+  events?: readonly TrackingEvent[];
   destinationStop?: TripStop | null;
   /** ADR-0096 — defensa sheet si se abre sin cargas activas. */
   cfdiEmissionIntent?: CfdiEmissionIntent;
@@ -89,15 +91,6 @@ function defaultOccurredAtLocal(): string {
   return utcIsoToLocalInput(new Date().toISOString());
 }
 
-function resolveEarliestClosureInstant(
-  scheduledDeparture?: Date | string | null,
-  actualDeparture?: Date | string | null,
-): Date | null {
-  if (actualDeparture) return new Date(actualDeparture);
-  if (scheduledDeparture) return new Date(scheduledDeparture);
-  return null;
-}
-
 type QuickCloseTripSheetBodyProps = Omit<QuickCloseTripSheetProps, "open">;
 
 function QuickCloseTripSheetBody({
@@ -106,8 +99,8 @@ function QuickCloseTripSheetBody({
   tripStartMileage,
   plannedDistanceKm,
   stops = [],
-  scheduledDeparture,
   actualDeparture,
+  events,
   destinationStop,
   cfdiEmissionIntent,
   cargos = [],
@@ -162,15 +155,11 @@ function QuickCloseTripSheetBody({
     }
     return copy.sheet.suggestedMileageHint(fmt(suggestedMileage));
   }, [suggestedMileage, totalDistanceKm, tripStartMileage]);
-  const earliestClosure = resolveEarliestClosureInstant(
-    scheduledDeparture,
-    actualDeparture,
-  );
 
   const registerMutation = useRegisterTrackingEvent({
     onSuccess: (result) => {
       const fiscalWarn = result.warnings?.find(
-        (w) => w.code === "FISCAL_ATTENTION_PENDING",
+        (w) => !isDriverPortal && w.code === "FISCAL_ATTENTION_PENDING",
       );
       if (fiscalWarn) {
         toast({
@@ -189,6 +178,11 @@ function QuickCloseTripSheetBody({
       onOpenChange(false);
     },
     onError: (error) => {
+      const closeTimeError = resolveCloseTimeApiError(error);
+      if (closeTimeError) {
+        setTimeError(closeTimeError);
+        return;
+      }
       toast({
         title: copy.toast.quickCloseFailed,
         description:
@@ -227,21 +221,13 @@ function QuickCloseTripSheetBody({
       setTimeError(copy.validation.quickCloseOccurredAtRequired);
       hasError = true;
     } else {
-      const occurredAtIso = localInputToUtcIso(occurredAt);
-      if (earliestClosure && new Date(occurredAtIso) < earliestClosure) {
-        const floorLabel = actualDeparture
-          ? copy.validation.closureFloorActualDeparture
-          : copy.validation.closureFloorScheduledDeparture;
-        setTimeError(
-          copy.validation.closureBeforeDeparture(
-            floorLabel,
-            formatDateTime(earliestClosure.toISOString()),
-          ),
-        );
-        hasError = true;
-      } else {
-        setTimeError(null);
-      }
+      const closeTimeError = validateCloseTime(localInputToUtcIso(occurredAt), {
+        actualDeparture,
+        stops,
+        events,
+      });
+      setTimeError(closeTimeError);
+      if (closeTimeError) hasError = true;
     }
 
     if (hasError || parsed === null) return;
@@ -406,8 +392,8 @@ export function QuickCloseTripSheet({
   tripStartMileage,
   plannedDistanceKm,
   stops,
-  scheduledDeparture,
   actualDeparture,
+  events,
   destinationStop,
   cfdiEmissionIntent,
   cargos,
@@ -440,8 +426,8 @@ export function QuickCloseTripSheet({
             tripStartMileage={tripStartMileage}
             plannedDistanceKm={plannedDistanceKm}
             stops={stops}
-            scheduledDeparture={scheduledDeparture}
             actualDeparture={actualDeparture}
+            events={events}
             destinationStop={destinationStop}
             cfdiEmissionIntent={cfdiEmissionIntent}
             cargos={cargos}

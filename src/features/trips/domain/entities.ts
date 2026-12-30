@@ -234,6 +234,13 @@ export interface TripFiscalAttentionDetail {
   readonly invoiceStatus: "stamped" | "cancellation_pending" | null;
 }
 
+/** Cancelación ya pedida de la factura de flete, según el SAT. */
+export type TripFreightCancellationState =
+  | "requesting"
+  | "in_process"
+  | "unconfirmed"
+  | "rejected";
+
 export interface TripInvoicing {
   /** BC: equivale a hasActivePrimaryInvoice (ADR-0068). */
   readonly hasActiveInvoice: boolean;
@@ -245,6 +252,9 @@ export interface TripInvoicing {
    * Distinto de `invoiceId` (principal = primary xor false_trip).
    */
   readonly primaryTransportInvoiceId: string | null;
+  /** `null` sin cancelación pedida. Ausentes con una API anterior. */
+  readonly primaryTransportCancellation?: TripFreightCancellationState | null;
+  readonly primaryTransportInvoiceFolio?: string | null;
   readonly canGenerateInvoice: boolean;
   readonly canGenerateAccessoryInvoice: boolean;
   /** Outcome falso + completed + sin principal activa (ADR-0079). */

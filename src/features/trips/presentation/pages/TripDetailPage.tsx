@@ -110,6 +110,8 @@ import {
 import { TripLinkedInvoiceDraftsSheet } from "../components/TripLinkedInvoiceDraftsSheet";
 import { TripRevenueSplitSheet } from "../components/TripRevenueSplitSheet";
 import { canUpsertTripRevenueSplit } from "../components/trip-fiscal/tripFiscalHelpers";
+import { TripFreightCancellationAlert } from "../components/trip-shell/TripFreightCancellationAlert";
+import { TripHeaderInternalBadges } from "../components/trip-shell/TripHeaderInternalBadges";
 import { TripJourneyStrip } from "../components/trip-shell/TripJourneyStrip";
 import { TripShellAlertsStack } from "../components/trip-shell/TripShellAlertsStack";
 import { TripPhaseOperateSheets } from "../components/trip-shell/TripPhaseOperateSheets";
@@ -189,6 +191,7 @@ import {
   canShowFiscalSubstituteCta,
   resolveFiscalAttentionCta,
 } from "../helpers/resolveFiscalAttentionCta";
+import { resolveFreightCancellation } from "../helpers/resolveFreightCancellation";
 
 const shell = tripDetailCopy.shell;
 
@@ -830,35 +833,33 @@ export function TripDetailPage() {
         freightHasPartialSubstitution,
       });
 
-      if (fiscalAlertSlot === "falseTrip") {
-        const cancelInvoiceId =
-          trip.invoicing.primaryTransportInvoiceId ?? trip.invoicing.invoiceId;
+      const freightCancellation = resolveFreightCancellation(
+        trip.invoicing,
+        canSubstituteFiscal,
+      );
+
+      if (
+        freightCancellation &&
+        (fiscalAlertSlot === "falseTrip" ||
+          (fiscalAlertSlot !== "none" &&
+            freightCancellation.state !== "not_requested"))
+      ) {
         cards.push(
-          <DetailAlertCard
-            key="false-trip-cancel-cfdi"
-            severity="critical"
-            borderStyle="full"
-            icon={<Receipt className="h-5 w-5" />}
-            title={shell.alert.falseTripCancelCfdiTitle}
-            action={
-              cancelInvoiceId ? (
-                <Button variant="outline" size="sm" asChild>
-                  <Link
-                    to={`/invoices/${cancelInvoiceId}`}
-                    state={tripInvoiceNavState(
-                      trip.id,
-                      trip.tripCode,
-                      tripDetailFromHref,
-                    )}
-                  >
-                    {shell.alert.falseTripCancelCfdiCta}
-                  </Link>
-                </Button>
-              ) : null
+          <TripFreightCancellationAlert
+            key="freight-cancellation"
+            cancellation={freightCancellation}
+            invoiceId={
+              canReadInvoices
+                ? (trip.invoicing.primaryTransportInvoiceId ??
+                  trip.invoicing.invoiceId)
+                : null
             }
-          >
-            <p>{shell.alert.falseTripCancelCfdiBody}</p>
-          </DetailAlertCard>,
+            linkState={tripInvoiceNavState(
+              trip.id,
+              trip.tripCode,
+              tripDetailFromHref,
+            )}
+          />,
         );
       } else if (fiscalAlertSlot === "partialSubstitution") {
         const originalInvoiceId =
@@ -1275,6 +1276,7 @@ export function TripDetailPage() {
     isLeanTripPortal,
     canUpdateTrip,
     canSubstituteFiscal,
+    canReadInvoices,
     canOfferFiscalSubstitute,
     isDispatcher,
     isManager,
@@ -1958,24 +1960,10 @@ export function TripDetailPage() {
                 </Badge>
               </>
             ) : null}
-            {trip.requiresFiscalAttention ? (
-              <>
-                <span aria-hidden>·</span>
-                <Badge
-                  variant="warning"
-                  tone="soft"
-                  className="text-xs"
-                  data-testid="trip-header-fiscal-attention-chip"
-                >
-                  {shell.alert.fiscalAttentionChip}
-                </Badge>
-              </>
-            ) : null}
-            {trip.settlementException?.status === "in_progress" ? (
-              <Badge variant="warning" tone="soft" className="text-xs">
-                Solicitud pendiente
-              </Badge>
-            ) : null}
+            <TripHeaderInternalBadges
+              trip={trip}
+              isLeanTripPortal={isLeanTripPortal}
+            />
           </div>
         ),
         actions: (
@@ -2321,6 +2309,7 @@ export function TripDetailPage() {
                       <TripDetailBillingTabLazy
                         trip={trip}
                         canSubstituteInvoice={canOfferFiscalSubstitute}
+                        canCancelInvoice={canSubstituteFiscal}
                         revenueSplit={revenueSplitForInvoiceScopes ?? null}
                         onOpenRevenueSplit={() =>
                           setRevenueSplitSheetOpen(true)

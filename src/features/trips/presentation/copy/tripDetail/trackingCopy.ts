@@ -407,12 +407,14 @@ export const trackingCopy = {
     arrivalAtDestinationRequired: "Indica la fecha y hora de llegada al destino.",
     quickCloseOccurredAtRequired:
       "Indica la fecha y hora de cierre del viaje.",
-    closureBeforeDeparture: (
-      floorLabel: string,
-      when: string,
-    ) => `La hora de cierre no puede ser anterior a ${floorLabel} (${when}).`,
-    closureFloorActualDeparture: "la salida real del viaje",
-    closureFloorScheduledDeparture: "la salida programada",
+    closureInFuture:
+      "La hora no puede ser futura. Escribe la hora en que ocurrió.",
+    closureBeforeDeparture: (when: string) =>
+      `La hora de cierre no puede ser anterior a la salida real del viaje (${when}).`,
+    closureBeforeLastStop: (when: string) =>
+      `La hora de cierre no puede ser anterior a lo último registrado en una parada (${when}).`,
+    closureBeforeDispatch: (when: string) =>
+      `La hora de cierre no puede ser anterior al despacho del viaje (${when}).`,
     civilTimeHint: "Hora de México",
   },
   state: {

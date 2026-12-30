@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { Ban, Loader2 } from "lucide-react";
 
+import type { TrackingEvent, TripStop } from "@features/trips/domain";
 import { useRegisterTrackingEvent } from "@features/trips/application";
 import { useVehicle } from "@features/vehicles/application";
 import { useToast } from "@shared/hooks";
@@ -28,6 +29,10 @@ import {
   useSuggestedMileageField,
 } from "../startTripMileage";
 import { trackingCopy } from "../../copy";
+import {
+  resolveCloseTimeApiError,
+  validateCloseTime,
+} from "../../helpers/closeTime";
 import { resolveDeclareFalseTripTransition } from "./transitionCopy";
 import { TrackingOccurredAtField } from "./TrackingOccurredAtField";
 import { createTrackingIdempotencyKey } from "./trackingIdempotency";
@@ -47,6 +52,10 @@ export type DeclareFalseTripSheetProps = {
   tripCode: string;
   vehicleId?: string;
   tripStartMileage?: number | null;
+  actualDeparture?: Date | string | null;
+  stops?: readonly TripStop[];
+  /** Eventos de Seguimiento: de ahí sale la hora de despacho. */
+  events?: readonly TrackingEvent[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
@@ -68,6 +77,9 @@ function DeclareFalseTripSheetBody({
   tripCode,
   vehicleId,
   tripStartMileage,
+  actualDeparture,
+  stops,
+  events,
   onOpenChange,
   onSuccess,
   isDriverPortal = false,
@@ -114,6 +126,11 @@ function DeclareFalseTripSheetBody({
       onOpenChange(false);
     },
     onError: (error) => {
+      const closeTimeError = resolveCloseTimeApiError(error);
+      if (closeTimeError) {
+        setOccurredAtError(closeTimeError);
+        return;
+      }
       toast({
         title: copy.toast.falseTripDeclareFailed,
         description: error.message,
@@ -145,7 +162,13 @@ function DeclareFalseTripSheetBody({
       setOccurredAtError(copy.validation.occurredAtRequired);
       hasError = true;
     } else {
-      setOccurredAtError(null);
+      const closeTimeError = validateCloseTime(localInputToUtcIso(occurredAt), {
+        actualDeparture,
+        stops,
+        events,
+      });
+      setOccurredAtError(closeTimeError);
+      if (closeTimeError) hasError = true;
     }
 
     const trimmedCause = cause.trim();
@@ -326,6 +349,9 @@ export function DeclareFalseTripSheet({
   tripCode,
   vehicleId,
   tripStartMileage,
+  actualDeparture,
+  stops,
+  events,
   open,
   onOpenChange,
   onSuccess,
@@ -356,6 +382,9 @@ export function DeclareFalseTripSheet({
             tripCode={tripCode}
             vehicleId={vehicleId}
             tripStartMileage={tripStartMileage}
+            actualDeparture={actualDeparture}
+            stops={stops}
+            events={events}
             onOpenChange={onOpenChange}
             onSuccess={onSuccess}
             isDriverPortal={isDriverPortal}

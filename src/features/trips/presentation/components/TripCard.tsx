@@ -49,6 +49,8 @@ interface TripCardProps {
   className?: string;
   /** Portal cliente: no enfatiza el nombre del cliente (siempre el mismo). */
   hideClient?: boolean;
+  /** Cliente y Conductor: trámite interno. */
+  hideFiscalAttentionBadge?: boolean;
 }
 
 export const TripCard = memo(function TripCard({
@@ -60,11 +62,14 @@ export const TripCard = memo(function TripCard({
   onSelect,
   className,
   hideClient = false,
+  hideFiscalAttentionBadge = false,
 }: TripCardProps) {
   const { hasPermission } = usePermissions();
   const showIncome = hasPermission("finance", "read");
   const income = showIncome ? tripListIncomeValue(trip.baseRate) : null;
-  const invoicing = getTripListInvoicingAppearance(trip);
+  const invoicing = getTripListInvoicingAppearance(trip, {
+    hideFiscalAttentionBadge,
+  });
   const statusSecondary = resolveTripListStatusSecondary(trip);
 
   const handleCardClick = () => {
@@ -213,7 +218,7 @@ export const TripCard = memo(function TripCard({
                 {statusSecondary.text}
               </span>
             ) : null}
-            {trip.requiresFiscalAttention ? (
+            {trip.requiresFiscalAttention && !hideFiscalAttentionBadge ? (
               <Badge variant="destructive" tone="soft" className="text-xs">
                 {tripsListCopy.badge.fiscalAttention}
               </Badge>

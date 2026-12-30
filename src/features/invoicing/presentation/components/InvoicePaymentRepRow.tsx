@@ -182,12 +182,7 @@ export function InvoicePaymentRepRow({
               </p>
             )}
             {payment.repStatus === "failed" && (
-              <p
-                className="text-xs text-destructive truncate max-w-md"
-                title={
-                  payment.repLastError ?? copy.repStatus.failedErrorFallback
-                }
-              >
+              <p className="max-w-md break-words text-xs text-destructive">
                 {payment.repLastError?.trim()
                   ? payment.repLastError
                   : copy.repStatus.failedErrorFallback}

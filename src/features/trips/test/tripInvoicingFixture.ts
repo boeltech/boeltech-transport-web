@@ -16,6 +16,8 @@ export function tripInvoicingFixture(
       (overrides.hasActivePrimaryInvoice ?? hasActiveInvoice
         ? (overrides.invoiceId ?? null)
         : null),
+    primaryTransportCancellation: overrides.primaryTransportCancellation ?? null,
+    primaryTransportInvoiceFolio: overrides.primaryTransportInvoiceFolio ?? null,
     canGenerateInvoice: overrides.canGenerateInvoice ?? false,
     canGenerateAccessoryInvoice: overrides.canGenerateAccessoryInvoice ?? false,
     canGenerateFalseTripInvoice: overrides.canGenerateFalseTripInvoice ?? false,

@@ -847,6 +847,7 @@ export function TripsListPage() {
                     onDelete={canDelete ? handleDelete : undefined}
                     onCancel={canEdit ? handleCancel : undefined}
                     hideClient={isLeanTripPortal}
+                    hideFiscalAttentionBadge={isLeanTripPortal}
                   />
                 ))}
               </div>

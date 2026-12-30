@@ -57,6 +57,7 @@ describe("saasCfdiInReviewNextStep", () => {
     ["validation", "CFDI40142", "fix_data"],
     ["validation", "CFDI40163", "fix_data"],
     ["validation", "CRP20101", "fix_data"],
+    ["validation", "CRP20260", "retry"],
     ["validation", "303", "fix_data"],
     ["validation", "306", "fix_data"],
     ["validation", "308", "fix_data"],

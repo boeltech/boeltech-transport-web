@@ -69,6 +69,22 @@ describe("InvoicePaymentRepRow retry gate", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("el motivo se lee completo, sin recorte", () => {
+    const reason =
+      "El SAT no reconoce el código postal 06000 para el RFC AAA010101AAA. Revísalo en la constancia de situación fiscal del cliente.";
+    render(
+      <InvoicePaymentRepRow
+        payment={buildPayment({ repLastError: reason })}
+        invoiceId="inv-1"
+        canExportFiles={false}
+        canRetryRep={false}
+        onRetry={vi.fn()}
+        retryingPaymentId={null}
+      />,
+    );
+    expect(screen.getByText(reason)).not.toHaveClass("truncate");
+  });
+
   it("shows retry with invoices.execute when REP failed", () => {
     render(
       <InvoicePaymentRepRow

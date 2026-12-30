@@ -13,6 +13,7 @@ import type {
   PlatformCollectionRow,
   SendSaasChargeNoticeResult,
 } from "../../domain/collections";
+import { toMexicoDayKey } from "@shared/utils/dateUtils";
 import { failureReasonLabel, formatPeriodLong, formatTodayTime } from "./opsTodayCopy";
 
 export { formatPeriodLong };
@@ -287,6 +288,22 @@ function issuedRange(firstIssuedAt: string | null, lastIssuedAt: string | null):
   return first === last ? ` el ${first}` : ` entre el ${first} y el ${last}`;
 }
 
+/** Plazo del complemento más próximo; vence al terminar ese día en México. */
+function repDeadlineText(repPending: number, deadline: string | null): string {
+  if (!deadline) return "";
+  const dayKey = deadline.slice(0, 10);
+  // Es un día, no un instante: a mediodía no cambia de fecha al pasar a hora de México.
+  const day = formatCollectionsDate(`${dayKey}T12:00:00Z`).replace(/^0/, "");
+  if (dayKey < (toMexicoDayKey(new Date().toISOString()) ?? "")) {
+    return repPending === 1
+      ? `; su plazo venció el ${day}`
+      : `; el plazo del primero venció el ${day}`;
+  }
+  return repPending === 1
+    ? `, a más tardar el ${day}`
+    : `; el primero, a más tardar el ${day}`;
+}
+
 export const opsCollectionsCopy = {
   title: "Cobranza",
   subtitle: "Cobros mensuales de Boeltech a sus cuentas y la factura de cada cobro.",
@@ -364,9 +381,7 @@ export const opsCollectionsCopy = {
         }
         if (repPending > 0) {
           parts.push(
-            `${repPending} ${plural(repPending, "complemento", "complementos")} de pago por emitir${
-              deadline ? ` antes del ${formatCollectionsDate(deadline)}` : ""
-            }`,
+            `${repPending} ${plural(repPending, "complemento", "complementos")} de pago por emitir${repDeadlineText(repPending, deadline)}`,
           );
         }
         return parts.length ? `${parts.join(" · ")}.` : "Sin facturas por atender.";
