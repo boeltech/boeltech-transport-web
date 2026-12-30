@@ -1,79 +1,24 @@
 import { describe, expect, it } from "vitest";
-import {
-  getReportsCatalogItemsByGroup,
-  getVisibleReportsCatalogItems,
-} from "./reportsHubCatalog";
+import { getReportsLinks } from "./reportsHubCatalog";
 
-describe("reportsHubCatalog", () => {
-  const financeAccess = {
-    canFinanceAnalytics: true,
-    canReadTrips: true,
-    canReadBranches: true,
-  };
-
-  const operationalAccess = {
-    canFinanceAnalytics: false,
-    canReadTrips: true,
-    canReadBranches: true,
-  };
-
-  it("exposes six catalog entries for finance-enabled roles", () => {
-    expect(getVisibleReportsCatalogItems(financeAccess).map((item) => item.id)).toEqual([
-      "performance",
-      "margin",
-      "receivables",
-      "expenses",
-      "operations",
-      "branches",
+describe("getReportsLinks", () => {
+  it("opens each view on its own route, with the grouping it promises", () => {
+    expect(
+      getReportsLinks({ canReadFinance: true }).map(({ title, href }) => [title, href]),
+    ).toEqual([
+      ["Tendencia", "/finance/analysis?view=performance"],
+      ["Margen", "/finance/analysis?view=margin"],
+      ["Costo operativo por km", "/finance/analysis?dimension=vehicle&view=margin"],
+      ["Rutas frecuentes", "/finance/analysis?dimension=route&view=margin"],
+      ["Gasto de viaje", "/finance/analysis?view=expenses"],
+      ["Cartera", "/finance"],
+      ["Inicio", "/dashboard"],
     ]);
   });
 
-  it("hides finance catalog entries without finance.read", () => {
-    expect(getVisibleReportsCatalogItems(operationalAccess).map((item) => item.id)).toEqual([
-      "operations",
-      "branches",
+  it("without finance.read only offers Inicio", () => {
+    expect(getReportsLinks({ canReadFinance: false }).map((item) => item.id)).toEqual([
+      "home",
     ]);
-  });
-
-  it("groups catalog items by financial and operational sections", () => {
-    const groups = getReportsCatalogItemsByGroup(financeAccess);
-    expect(groups.financial.map((item) => item.id)).toEqual([
-      "performance",
-      "margin",
-      "receivables",
-      "expenses",
-    ]);
-    expect(groups.operational.map((item) => item.id)).toEqual([
-      "operations",
-      "branches",
-    ]);
-  });
-
-  it("links catalog entries to existing analytic routes", () => {
-    const items = getVisibleReportsCatalogItems(financeAccess);
-    expect(items.find((item) => item.id === "performance")?.href).toBe(
-      "/finance/analysis?view=performance",
-    );
-    expect(items.find((item) => item.id === "performance")?.title).toBe(
-      "Comparativa mensual e interanual",
-    );
-    expect(items.find((item) => item.id === "margin")?.href).toBe(
-      "/finance/analysis?view=margin",
-    );
-    expect(items.find((item) => item.id === "receivables")?.href).toBe("/finance");
-    expect(items.find((item) => item.id === "expenses")?.href).toBe(
-      "/finance/analysis?view=expenses",
-    );
-    expect(items.find((item) => item.id === "operations")?.href).toBe("/dashboard");
-    expect(items.find((item) => item.id === "branches")?.href).toBe("/dashboard");
-    expect(items.find((item) => item.id === "receivables")?.cta).toBe(
-      "Ver cartera",
-    );
-    expect(items.find((item) => item.id === "operations")?.cta).toBe(
-      "Ver Inicio",
-    );
-    expect(items.find((item) => item.id === "branches")?.cta).toBe(
-      "Ver comparativa en Inicio",
-    );
   });
 });

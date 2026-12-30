@@ -236,7 +236,8 @@ describe("OperatingResultSection", () => {
 
   it("sums the hub period months from the monthly series", () => {
     render(<OperatingResultSection period={hubPeriod} today="2026-10-26" />);
-    expect(monthlyQuery.lastMonths).toBe(3);
+    // Misma petición que Tendencia; solo crece si el periodo no cabe.
+    expect(monthlyQuery.lastMonths).toBe(13);
     expect(within(rowOf(copy.rows.revenue)).getByText("$2,000.00")).toBeInTheDocument();
     expect(
       within(rowOf(copy.rows.afterPersonnel)).getByText("$1,000.00"),
@@ -267,6 +268,16 @@ describe("OperatingResultSection", () => {
       screen.getByRole("button", { name: financeCopy.analysisPeriod.viewPreviousMonth }),
     );
     expect(onRangeChange).toHaveBeenCalledWith({ from: "2026-09-01", to: "2026-09-30" });
+  });
+
+  it("asks for more than 13 months only when the period starts earlier", () => {
+    render(
+      <OperatingResultSection
+        period={{ from: "2025-05-01", to: "2026-04-30", choice: "custom" }}
+        today="2026-10-26"
+      />,
+    );
+    expect(monthlyQuery.lastMonths).toBe(18);
   });
 
   it("renders nothing on first load (basis still unknown)", () => {

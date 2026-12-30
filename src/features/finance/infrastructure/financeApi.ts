@@ -18,7 +18,7 @@ import type {
   InvoicesByStatusMonthFilters,
   MonthlyPerformance,
   ProfitabilityAggregateFilters,
-  ProfitabilityAggregateItem,
+  ProfitabilityAggregateResponse,
   ProfitabilityTripsFilters,
   ProfitabilityTripsResponse,
   CollectionsWeek,
@@ -36,7 +36,7 @@ import {
   mapIncomeByMonth,
   mapInvoicesByStatusMonth,
   mapMonthlyPerformance,
-  mapProfitabilityAggregateItem,
+  mapProfitabilityAggregateResponse,
   mapProfitabilityTripsResponse,
 } from "./mappers";
 
@@ -97,6 +97,7 @@ const profitabilityTripsSortByApi: Record<
   revenue: "revenue",
   actualTotal: "actual_total",
   grossMarginPct: "gross_margin_pct",
+  operationalMarginPct: "operational_margin_pct",
 };
 
 const profitabilityAggregateSortByApi: Record<
@@ -238,6 +239,8 @@ export const financeApi = {
     addOptionalParam(params, "driver_id", filters.driverId);
     addOptionalParam(params, "origin", filters.origin);
     addOptionalParam(params, "destination", filters.destination);
+    addOptionalParam(params, "route_key", filters.routeKey);
+    if (filters.clientUnassigned) params.set("client_unassigned", "true");
     if (filters.sortBy) {
       addOptionalParam(
         params,
@@ -254,6 +257,11 @@ export const financeApi = {
         params.append("profitability_status", status);
       }
     }
+    if (filters.operationalProfitabilityStatus?.length) {
+      for (const status of filters.operationalProfitabilityStatus) {
+        params.append("operational_profitability_status", status);
+      }
+    }
 
     const qs = params.toString();
     const response = await apiClient.get<unknown>(
@@ -264,9 +272,10 @@ export const financeApi = {
 
   getProfitabilityAggregate: async (
     filters: ProfitabilityAggregateFilters,
-  ): Promise<ProfitabilityAggregateItem[]> => {
+  ): Promise<ProfitabilityAggregateResponse> => {
     const params = new URLSearchParams();
     addOptionalParam(params, "dimension", filters.dimension);
+    addOptionalParam(params, "vehicle_id", filters.vehicleId);
     addOptionalParam(params, "from", filters.from);
     addOptionalParam(params, "to", filters.to);
     if (filters.sortBy) {
@@ -280,12 +289,10 @@ export const financeApi = {
     addOptionalParam(params, "scope", filters.scope);
     const qs = params.toString();
 
-    const response = await apiClient.get<{ data: unknown[] }>(
+    const response = await apiClient.get<unknown>(
       `${FINANCE_BASE}/profitability/aggregate${qs ? `?${qs}` : ""}`,
     );
-    return (response.data ?? []).map((item) =>
-      mapProfitabilityAggregateItem(item as Record<string, unknown>),
-    );
+    return mapProfitabilityAggregateResponse(response as Record<string, unknown>);
   },
 
   getAgingSummary: async (): Promise<AgingSummary> => {

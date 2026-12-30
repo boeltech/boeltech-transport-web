@@ -26,19 +26,16 @@ export function ProfitabilityScopeToolbar({
   onScopeChange,
 }: ProfitabilityScopeToolbarProps) {
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="space-y-0.5">
-        <p className="text-sm font-medium">{financeCopy.profitability.scope.label}</p>
-        <p className="text-xs text-muted-foreground">
-          {financeCopy.profitability.scopeHint}
-        </p>
-      </div>
+    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+      <span className="text-xs font-medium text-muted-foreground">
+        {financeCopy.profitability.scope.label}
+      </span>
       <Select
         value={scope}
         onValueChange={(value) => onScopeChange(value as ProfitabilityScope)}
       >
         <SelectTrigger
-          className="w-[220px]"
+          className="h-11 sm:h-9 sm:w-auto sm:min-w-32"
           aria-label={financeCopy.profitability.scope.label}
         >
           <SelectValue />

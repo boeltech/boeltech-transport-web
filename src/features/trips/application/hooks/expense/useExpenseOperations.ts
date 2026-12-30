@@ -18,6 +18,7 @@ import {
 } from "@tanstack/react-query";
 import { invalidateApprovalsRelatedQueries } from "@features/approvals/application";
 import type { ApprovalGuards } from "@features/approvals/domain";
+import { scheduleFinanceAnalysisRefresh } from "@features/finance/application/invalidateFinanceAnalysisQueries";
 import { financeQueryKeys } from "@features/finance/domain";
 import {
   isExpenseNotMutableError,
@@ -90,6 +91,8 @@ async function invalidateExpenseMutationCaches(
     queryKey: [...financeQueryKeys.all, "profitability-aggregate"],
     refetchType: "active",
   });
+  // Las cifras de Análisis se recalculan después: segunda consulta a los 70 s.
+  scheduleFinanceAnalysisRefresh(queryClient);
 }
 
 /** Otro usuario decidió el gasto: refrescar para que la fila muestre su estado actual. */

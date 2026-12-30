@@ -25,14 +25,48 @@ describe("buildProfitabilityTripsFiltersForExpand", () => {
     ).toMatchObject({
       vehicleId: "veh-1",
       profitabilityStatus: ["loss"],
+      operationalProfitabilityStatus: undefined,
+      sortBy: "grossMarginPct",
       sortOrder: "asc",
     });
   });
 
-  it("splits route keys into origin and destination", () => {
+  it("sorts and filters by the operational margin with operational basis, keeping the old filter", () => {
+    expect(
+      buildProfitabilityTripsFiltersForExpand("vehicle", "veh-1", {
+        lossOnly: true,
+        operational: true,
+      }),
+    ).toMatchObject({
+      profitabilityStatus: ["loss"],
+      operationalProfitabilityStatus: ["loss"],
+      sortBy: "operationalMarginPct",
+      sortOrder: "asc",
+    });
+    expect(
+      buildProfitabilityTripsFiltersForExpand("vehicle", "veh-1", { operational: true }),
+    ).toMatchObject({
+      profitabilityStatus: undefined,
+      operationalProfitabilityStatus: undefined,
+      sortBy: "operationalMarginPct",
+      sortOrder: "desc",
+    });
+  });
+
+  it("asks for the trips without client in «Sin cliente»", () => {
+    const filters = buildProfitabilityTripsFiltersForExpand("client", "unassigned");
+    expect(filters).toMatchObject({ clientUnassigned: true });
+    expect(filters).not.toHaveProperty("clientId");
+  });
+
+  it("sends the exact route key along with origin and destination", () => {
     expect(
       buildProfitabilityTripsFiltersForExpand("route", "Monterrey -> Saltillo"),
-    ).toMatchObject({ origin: "Monterrey", destination: "Saltillo" });
+    ).toMatchObject({
+      routeKey: "Monterrey -> Saltillo",
+      origin: "Monterrey",
+      destination: "Saltillo",
+    });
     expect(buildProfitabilityTripsFiltersForExpand("route", "sin-separador")).toBeNull();
   });
 });

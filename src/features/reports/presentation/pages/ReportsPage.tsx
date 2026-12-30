@@ -1,10 +1,10 @@
-import { useMemo } from "react";
 import { usePermissions } from "@shared/permissions";
 import { DetailPageShell } from "@shared/ui/page-shells/DetailPageShell";
 import { MODULE_LIST_PATH_LABELS } from "@shared/utils/masterWayfinding";
-import { getReportsCatalogItemsByGroup } from "../config/reportsHubCatalog";
-import { ReportsCatalogSection } from "../components/ReportsCatalogSection";
-import { ReportsExportsSection } from "../components/ReportsExportsSection";
+import { FinanceExportsCard } from "../components/FinanceExportsCard";
+import { ReportsLinksCard } from "../components/ReportsLinksCard";
+import { TripsExportCard } from "../components/TripsExportCard";
+import { getReportsLinks } from "../config/reportsHubCatalog";
 import { reportsCopy } from "../copy/reportsCopy";
 
 const REPORTS_LIST_PATH = "/reports";
@@ -13,22 +13,8 @@ const REPORTS_MODULE_LABEL =
 
 export function ReportsPage() {
   const { hasPermission } = usePermissions();
-
-  const access = useMemo(
-    () => ({
-      canFinanceAnalytics: hasPermission("finance", "read"),
-      canReadTrips: hasPermission("trips", "read"),
-      canReadBranches: hasPermission("branches", "read"),
-    }),
-    [hasPermission],
-  );
-
-  const catalogGroups = useMemo(
-    () => getReportsCatalogItemsByGroup(access),
-    [access],
-  );
-
-  const canExportTrips = hasPermission("reports", "export");
+  const canReadFinance = hasPermission("finance", "read");
+  const canExport = hasPermission("reports", "export");
 
   return (
     <DetailPageShell
@@ -36,27 +22,17 @@ export function ReportsPage() {
       header={{
         crumbs: [{ label: REPORTS_MODULE_LABEL }],
         title: reportsCopy.page.title,
-        subtitle: reportsCopy.page.description,
+        subtitle: canExport
+          ? reportsCopy.page.description
+          : reportsCopy.page.descriptionNoExport,
       }}
     >
-      <div className="space-y-10">
-        <ReportsCatalogSection
-          title={reportsCopy.catalog.groups.financial.title}
-          description={reportsCopy.catalog.groups.financial.description}
-          items={catalogGroups.financial}
-        />
-
-        <ReportsCatalogSection
-          title={reportsCopy.catalog.groups.operational.title}
-          description={reportsCopy.catalog.groups.operational.description}
-          items={catalogGroups.operational}
-        />
-
-        <ReportsExportsSection
-          canExportTrips={canExportTrips}
-          canFinanceAnalytics={access.canFinanceAnalytics}
-        />
-      </div>
+      {canExport ? <TripsExportCard /> : null}
+      {canExport && canReadFinance ? <FinanceExportsCard /> : null}
+      <ReportsLinksCard
+        items={getReportsLinks({ canReadFinance })}
+        footnote={canExport ? undefined : reportsCopy.permissions.whoExports}
+      />
     </DetailPageShell>
   );
 }

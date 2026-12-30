@@ -1,12 +1,11 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { ReceiptText } from "lucide-react";
-import { useAuth } from "@features/auth";
 import {
   getCurrentMonthExpenseRange,
   useExpensesByDimension,
 } from "@features/finance";
-import { canAccessFinanceSummaryRoute } from "@shared/permissions";
+import { useHasPermission } from "@shared/permissions";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent } from "@shared/ui/card";
 import { DetailSection } from "@shared/ui/data-display";
@@ -21,8 +20,7 @@ interface VehicleOperationalExpenseCardProps {
 export function VehicleOperationalExpenseCard({
   vehicleId,
 }: VehicleOperationalExpenseCardProps) {
-  const { user } = useAuth();
-  const canViewFinance = canAccessFinanceSummaryRoute(user?.role);
+  const canViewFinance = useHasPermission("finance", "read");
   const period = useMemo(() => getCurrentMonthExpenseRange(), []);
   const { data, isLoading } = useExpensesByDimension(
     {

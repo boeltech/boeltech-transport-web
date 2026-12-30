@@ -275,6 +275,17 @@ describe("ExpenseAnalysisTab — F2 empty/error/alerta + F3 chips/toolbar", () =
     expect(currentSearch().get("to")).toBe("2026-09-30");
   });
 
+  it("el filtro dice cuál unidad; sin su nombre, «Unidad seleccionada»", () => {
+    dimensionQuery.data = [
+      { key: "v1", label: "U-101", tripCount: 1, totalExpenses: 100, avgExpensePerTrip: 100 },
+    ];
+    const { unmount } = renderTab("?view=expenses&vehicleId=v1");
+    expect(screen.getByText("Unidad: U-101")).toBeInTheDocument();
+    unmount();
+    renderTab("?view=expenses&vehicleId=v2");
+    expect(screen.getByText(copy.filters.chipVehicleUnknown)).toBeInTheDocument();
+  });
+
   it("export CSV usa variante outline", () => {
     dimensionQuery.data = [
       {

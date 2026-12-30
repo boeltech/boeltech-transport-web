@@ -12,6 +12,7 @@ export { ExpenseAnalysisCharts } from "./ExpenseAnalysisCharts";
 export { ExpenseAnalysisKpiCards } from "./ExpenseAnalysisKpiCards";
 export { ExpenseDimensionTableSection } from "./ExpenseDimensionTableSection";
 export { AnalysisPeriodSelector } from "./AnalysisPeriodSelector";
+export { AnalysisDimensionToggle } from "./AnalysisDimensionToggle";
 export { ProfitabilityKpiCards } from "./ProfitabilityKpiCards";
 export { ProfitabilityMasterDetailTable } from "./ProfitabilityMasterDetailTable";
 export { ProfitabilityScopeToolbar } from "./ProfitabilityScopeToolbar";
