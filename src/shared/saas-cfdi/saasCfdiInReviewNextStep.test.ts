@@ -45,6 +45,7 @@ describe("saasCfdiInReviewNextStep", () => {
     ["config", "PLATFORM_CSD_MISSING", "requeue_ops"],
     ["config", "RECEIVER_INCOMPLETE", "fix_receiver_requeue"],
     ["config", "RECEIVER_RFC_CHANGED", "fix_receiver_rfc"],
+    ["config", "ORIGINAL_CANCELLED_UNCONFIRMED", "held_original_cancelled"],
     ["config", "PAYMENT_FORM_UNKNOWN", "contact_support"],
     ["config", "PRODUCT_SERIES_KEY_MISSING", "contact_support"],
     ["config", "SAAS_CFDI_PLAN_NAME_REQUIRED", "contact_support"],

@@ -76,8 +76,8 @@ const substitutesHeldText = (n: number) =>
     : `Datos guardados. ${n} facturas sustitutas quedaron detenidas porque cambió el RFC. Ábrelas en Cobranza para ver qué hacer.`;
 const substitutesResumedText = (n: number) =>
   n === 1
-    ? "Datos guardados. 1 factura sustituta vuelve a timbrarse."
-    : `Datos guardados. ${n} facturas sustitutas vuelven a timbrarse.`;
+    ? "Datos guardados. 1 factura sustituta volvió a la cola. Se timbra solo si la anterior sigue vigente en el SAT."
+    : `Datos guardados. ${n} facturas sustitutas volvieron a la cola. Cada una se timbra solo si su factura anterior sigue vigente en el SAT.`;
 
 export function OpsFiscalReceiverSheet({
   accountId,

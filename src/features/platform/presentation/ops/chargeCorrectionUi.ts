@@ -2,7 +2,11 @@ import type { useToast } from "@shared/hooks";
 import { isApiError } from "@shared/api/interceptors/error-handler";
 import { describeSendOnceError } from "@shared/api/sendOnce";
 import { isSaasInvoiceVoidedError } from "../../application/saasInvoiceVoidedError";
-import type { PlatformSaasInvoiceDetail } from "../../domain/entities";
+import type {
+  PlatformSaasInvoiceDetail,
+  PlatformSaasInvoiceLink,
+  PlatformVoidedSaasInvoice,
+} from "../../domain/entities";
 import { platformCopy } from "../copy/platformCopy";
 import { formatCollectionsCents } from "./opsCollectionsCopy";
 
@@ -15,16 +19,63 @@ export interface CorrectionSheetProps {
   onOpenReplacement: (invoiceId: string) => void;
   /** Abre la factura cuya cancelación quedó pendiente. */
   onOpenInvoice: () => void;
+  /** Abre la factura del cobro corregido. */
+  onOpenReplacementInvoice: (charge: PlatformSaasInvoiceLink) => void;
 }
 
 type Toast = ReturnType<typeof useToast>["toast"];
 
+/** La factura del cobro corregido no se timbró; `null` = aviso normal. */
+function unstampedNotice(
+  result: PlatformVoidedSaasInvoice["correctionResult"],
+): { title: string; description: string } | null {
+  const copy = platformCopy.ar.void;
+  switch (result?.status) {
+    case "held_original_cancelled":
+      return copy.correctedHeld;
+    case "waiting_sat":
+      return {
+        title: copy.correctedWaitingSat.title,
+        description: copy.correctedWaitingSat.description(result.originalCheckMinutes),
+      };
+    case "waiting_original_cancellation":
+      return copy.correctedWaitingCancellation;
+    default:
+      return null;
+  }
+}
+
 export function toastCorrected(
   toast: Toast,
-  voided: PlatformSaasInvoiceDetail,
-  onOpenReplacement: (invoiceId: string) => void,
+  voided: PlatformVoidedSaasInvoice,
+  {
+    onOpenReplacement,
+    onOpenReplacementInvoice,
+  }: Pick<CorrectionSheetProps, "onOpenReplacement" | "onOpenReplacementInvoice">,
 ) {
   const next = voided.replacedBy;
+  const result = voided.correctionResult;
+  const notice = unstampedNotice(result);
+  if (result && notice) {
+    toast({
+      ...notice,
+      variant: "warning",
+      duration: 12_000,
+      ...(result.status === "held_original_cancelled"
+        ? {
+            action: {
+              label: platformCopy.ar.void.openInvoice,
+              onClick: () =>
+                onOpenReplacementInvoice({
+                  id: result.replacementInvoiceId,
+                  folio: next?.folio ?? null,
+                }),
+            },
+          }
+        : {}),
+    });
+    return;
+  }
   toast({
     title: "Cobro corregido",
     description: next?.folio

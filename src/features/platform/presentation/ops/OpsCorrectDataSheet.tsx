@@ -55,6 +55,7 @@ function CorrectData({
   onEditReceiver,
   onOpenReplacement,
   onOpenInvoice,
+  onOpenReplacementInvoice,
   product,
 }: OpsCorrectDataSheetProps) {
   const { toast } = useToast();
@@ -77,7 +78,7 @@ function CorrectData({
         invoiceId: invoice.id,
         payload: { voidReasonCode: "data_error", voidReason: reason.trim() },
       });
-      toastCorrected(toast, voided, onOpenReplacement);
+      toastCorrected(toast, voided, { onOpenReplacement, onOpenReplacementInvoice });
       onOpenChange(false);
     } catch (error) {
       const notice = describeCorrectionError(error, toast, onOpenInvoice);

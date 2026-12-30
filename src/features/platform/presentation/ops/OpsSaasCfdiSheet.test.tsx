@@ -902,6 +902,52 @@ describe("OpsSaasCfdiSheet · G6, pagos y notas", () => {
     });
   });
 
+  it("detenida porque la anterior ya está cancelada: explica y no ofrece ningún envío", () => {
+    show([
+      doc({
+        reviewKind: "stamp",
+        lastError: { kind: "config", code: "ORIGINAL_CANCELLED_UNCONFIRMED", message: "x" },
+      }),
+    ]);
+    expect(
+      screen.getByText("Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro. Consulta a tu contador antes de seguir."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reintentar|Reencolar|Corregir receptor/ })).toBeNull();
+    expect(screen.queryByText(/ORIGINAL_CANCELLED|^Detalle$/)).toBeNull();
+  });
+
+  it.each([
+    ["ORIGINAL_SAT_UNCONFIRMED", 60, "El SAT no confirmó el estado de la factura anterior. Esta sigue en espera; volveremos a consultar en cerca de una hora."],
+    ["ORIGINAL_SAT_UNCONFIRMED", undefined, "El SAT no confirmó el estado de la factura anterior. Esta sigue en espera; volveremos a consultar en cerca de una hora."],
+    ["ORIGINAL_SAT_UNCONFIRMED", 15, "El SAT no confirmó el estado de la factura anterior. Esta sigue en espera; volveremos a consultar en unos 15 minutos."],
+    ["ORIGINAL_CANCEL_IN_PROCESS", null, "La factura anterior tiene una cancelación en proceso en el SAT. Esta espera hasta saber si se cancela."],
+    ["SAAS_CFDI_STAMP_UNCONFIRMED", null, "El PAC no confirmó si la factura quedó timbrada. Se le vuelve a preguntar cada hora; no se timbra otra vez hasta saberlo."],
+  ])("sustituta en espera (%s, %s minutos): dice qué falta, sin acción", (code, originalCheckMinutes, text) => {
+    show([
+      doc({
+        status: "pending",
+        statusView: "emitting",
+        reviewKind: null,
+        originalCheckMinutes,
+        lastError: { kind: "transport", code, message: "x" },
+      }),
+    ]);
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/En cola de timbrado|^Detalle$/)).toBeNull();
+    expect(screen.queryByText(new RegExp(code))).toBeNull();
+    expect(screen.queryByRole("button", { name: /Reintentar|Reencolar/ })).toBeNull();
+  });
+
+  it("enviada sin confirmar y en revisión: conserva Reintentar", () => {
+    show([
+      doc({
+        reviewKind: "stamp",
+        lastError: { kind: "unknown", code: "SAAS_CFDI_STAMP_UNCONFIRMED", message: "x" },
+      }),
+    ]);
+    expect(screen.getByRole("button", { name: "Reintentar ahora" })).toBeEnabled();
+  });
+
   it("cobro sin resultado: dice que espera a Stripe, sin acción ni error de timbrado", () => {
     show([
       doc({

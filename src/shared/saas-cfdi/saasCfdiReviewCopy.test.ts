@@ -13,7 +13,12 @@ describe("saasCfdiReviewText", () => {
     [
       "config",
       "RECEIVER_RFC_CHANGED",
-      "Esta factura sustituye a otra emitida con otro RFC y no se timbró. Si el RFC de la cuenta está mal, corrígelo y se timbra sola. Si el equivocado era el anterior y el cobro ya está pagado, tu contador cancela la original con motivo 02, espera a que el SAT la muestre cancelada y emite la nueva a mano. Después, cierra esta sin timbrarla; no cambies el RFC antes de cerrarla. Si el cliente cambió de RFC y la factura anterior era correcta, vuelve a poner el RFC anterior hasta que se cancele la original. Mientras tanto, las demás facturas de la cuenta también saldrían con ese RFC.",
+      "Esta factura sustituye a otra emitida con otro RFC y no se timbró. Si el RFC de la cuenta está mal, corrígelo; se timbra sola únicamente si la factura anterior sigue vigente en el SAT. Si el equivocado era el anterior y el cobro ya está pagado, tu contador cancela la original con motivo 02, espera a que el SAT la muestre cancelada y emite la nueva a mano, con relación 04 a la original. Después, cierra esta sin timbrarla; no cambies el RFC antes de cerrarla. Si el cliente cambió de RFC, la factura anterior era correcta y sigue vigente en el SAT, vuelve a poner el RFC anterior hasta que se cancele. Mientras tanto, las demás facturas de la cuenta también saldrían con ese RFC.",
+    ],
+    [
+      "config",
+      "ORIGINAL_CANCELLED_UNCONFIRMED",
+      "Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro. Consulta a tu contador antes de seguir.",
     ],
     ["config", "PAYMENT_FORM_UNKNOWN", SUPPORT],
     ["config", "PRODUCT_SERIES_KEY_MISSING", SUPPORT],
@@ -142,6 +147,31 @@ describe("saasCfdiAttentionText", () => {
     );
   });
 
+  it("sustituta detenida porque la anterior ya está cancelada", () => {
+    expect(
+      saasCfdiAttentionText({
+        chargeFolio: "C-1",
+        reason: "in_review",
+        error: { kind: "config", code: "ORIGINAL_CANCELLED_UNCONFIRMED" },
+      }),
+    ).toBe("La factura de C-1 está en revisión · la factura anterior ya está cancelada en el SAT");
+  });
+
+  it.each([
+    ["ORIGINAL_SAT_UNCONFIRMED", "La factura de C-1 sigue en espera · falta confirmar en el SAT el estado de la factura anterior"],
+    ["ORIGINAL_CANCEL_IN_PROCESS", "La factura de C-1 sigue en espera · falta confirmar en el SAT el estado de la factura anterior"],
+    ["SAAS_CFDI_STAMP_UNCONFIRMED", "La factura de C-1 sigue en espera · falta confirmar si se timbró"],
+  ])("más de 24 horas en espera (%s)", (code, text) => {
+    expect(
+      saasCfdiAttentionText({
+        documentKind: "I",
+        chargeFolio: "C-1",
+        reason: "original_check",
+        error: { kind: "transport", code },
+      }),
+    ).toBe(text);
+  });
+
   it.each([
     ["C-1", "La factura de C-1 espera a que termine un cobro con tarjeta"],
     [null, "Una factura espera a que termine un cobro con tarjeta"],
@@ -183,7 +213,7 @@ describe("comprobante retenido", () => {
     ["P", "El complemento de pago"],
     ["E", "La nota de crédito"],
   ])("T6: %s en espera, sin prometer que sale solo", (documentKind, the) => {
-    for (const reason of ["pending", "retrying", "charge_pending"] as const) {
+    for (const reason of ["pending", "retrying", "charge_pending", "original_check"] as const) {
       expect(
         saasCfdiAttentionText({
           documentKind,

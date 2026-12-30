@@ -21,6 +21,8 @@ import type {
   PlatformTenantStampPackBalance,
   PlatformSaasInvoice,
   PlatformSaasInvoiceDetail,
+  PlatformSaasCorrectionStatus,
+  PlatformVoidedSaasInvoice,
   PlatformSaasInvoiceItem,
   PlatformSaasInvoicePayment,
   PlatformSaasLastPayment,
@@ -44,6 +46,7 @@ import type {
   PlatformAutoChargeAttemptOutcome,
   PlatformAutoChargeItemOutcome,
 } from "../domain/entities";
+import { parseOriginalCheckMinutes } from "../domain/saasCfdi";
 import {
   mapBillingEntitlements,
   mapBillingSubscription,
@@ -807,6 +810,15 @@ export interface ApiPlatformSaasInvoiceDetail extends ApiPlatformSaasInvoice {
   replaced_by?: { id: string; folio: string | null } | null;
 }
 
+export interface ApiPlatformVoidedSaasInvoice extends ApiPlatformSaasInvoiceDetail {
+  correction_result?: {
+    status: string;
+    replacement_invoice_id: string;
+    replacement_cfdi_id: string;
+    original_check_minutes?: number | null;
+  } | null;
+}
+
 export interface ApiPlatformReconciliationRow {
   tenant_id: string;
   tenant_name: string;
@@ -1071,6 +1083,32 @@ export const mapPlatformSaasInvoiceDetail = (
   replaces: raw.replaces ?? null,
   replacedBy: raw.replaced_by ?? null,
 });
+
+const CORRECTION_STATUSES: readonly string[] = [
+  "stamped",
+  "held_original_cancelled",
+  "waiting_sat",
+  "waiting_original_cancellation",
+] satisfies PlatformSaasCorrectionStatus[];
+
+export const mapPlatformVoidedSaasInvoice = (
+  raw: ApiPlatformVoidedSaasInvoice,
+): PlatformVoidedSaasInvoice => {
+  const result = raw.correction_result;
+  return {
+    ...mapPlatformSaasInvoiceDetail(raw),
+    correctionResult: result
+      ? {
+          status: CORRECTION_STATUSES.includes(result.status)
+            ? (result.status as PlatformSaasCorrectionStatus)
+            : "other",
+          replacementInvoiceId: result.replacement_invoice_id,
+          replacementCfdiId: result.replacement_cfdi_id,
+          originalCheckMinutes: parseOriginalCheckMinutes(result.original_check_minutes),
+        }
+      : null,
+  };
+};
 
 export const mapPlatformReconciliationPreview = (
   raw: ApiPlatformReconciliationRow,

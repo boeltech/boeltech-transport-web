@@ -89,6 +89,15 @@ describe("saasCfdiStatusCopy FS8", () => {
     expect(saasCfdiStatusNote(unknown, "tenant")).toBe("Aún no se emite; la revisamos");
   });
 
+  it("sustituta detenida: el motivo en Cobranza, sin el código", () => {
+    const held = base({
+      statusView: "in_review",
+      note: { code: "ORIGINAL_CANCELLED_UNCONFIRMED", since: "2027-01-02T18:00:00.000Z" },
+    });
+    expect(saasCfdiStatusNote(held)).toMatch(/^la anterior ya está cancelada en el SAT · desde 0?2 ene$/);
+    expect(saasCfdiStatusNote(held, "tenant")).toBe("Aún no se emite; la revisamos");
+  });
+
   it("paid_before_invoice: ausente es false", () => {
     const raw = {
       status_view: "invoiced_credit",

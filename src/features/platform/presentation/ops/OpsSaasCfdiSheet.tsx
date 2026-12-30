@@ -37,7 +37,7 @@ import type {
 import { platformSaasCfdiApi } from "../../infrastructure/platformSaasCfdiApi";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
 import { formatCollectionsCents, formatCollectionsDate } from "./opsCollectionsCopy";
-import { platformCopy } from "../copy/platformCopy";
+import { originalCheckWhen, platformCopy } from "../copy/platformCopy";
 import { OpsCloseExternalCfdiSheet } from "./OpsCloseExternalCfdiSheet";
 import { OpsFiscalReceiverSheet } from "./OpsFiscalReceiverSheet";
 import { OpsSaasCfdiCancellation } from "./OpsSaasCfdiCancellation";
@@ -149,7 +149,29 @@ const EXPLAINED_OWN_CODES: readonly string[] = [
   "PLATFORM_CSD_MISSING",
   "SAAS_CFDI_STAMP_UNCONFIRMED",
   "SAAS_CFDI_SIGNED_XML_UNREADABLE",
+  "ORIGINAL_CANCELLED_UNCONFIRMED",
+  "ORIGINAL_SAT_UNCONFIRMED",
+  "ORIGINAL_CANCEL_IN_PROCESS",
 ];
+
+/** Factura sin timbrar y sin error que atender: qué está esperando. */
+function emittingText(doc: PlatformSaasCfdiDetail): string {
+  const code = doc.lastError?.code;
+  if (code === "CHARGE_RESULT_PENDING") {
+    return "Hay un cobro con tarjeta sin terminar. La factura espera a que se resuelva.";
+  }
+  if (doc.status === "pending") {
+    switch (code) {
+      case "ORIGINAL_SAT_UNCONFIRMED":
+        return `El SAT no confirmó el estado de la factura anterior. Esta sigue en espera; volveremos a consultar ${originalCheckWhen(doc.originalCheckMinutes)}.`;
+      case "ORIGINAL_CANCEL_IN_PROCESS":
+        return "La factura anterior tiene una cancelación en proceso en el SAT. Esta espera hasta saber si se cancela.";
+      case "SAAS_CFDI_STAMP_UNCONFIRMED":
+        return "El PAC no confirmó si la factura quedó timbrada. Se le vuelve a preguntar cada hora; no se timbra otra vez hasta saberlo.";
+    }
+  }
+  return "En cola de timbrado.";
+}
 
 /**
  * Otro error del sistema: se muestra, porque soporte lo necesita, pero no como respuesta del PAC.
@@ -636,9 +658,7 @@ export function OpsSaasCfdiSheet({
                                 primary.reviewKind,
                               )
                             : primary.statusView === "emitting"
-                              ? primary.lastError?.code === "CHARGE_RESULT_PENDING"
-                                ? "Hay un cobro con tarjeta sin terminar. La factura espera a que se resuelva."
-                                : "En cola de timbrado."
+                              ? emittingText(primary)
                               : primary.status === "cancel_pending"
                                 ? cancelPendingText(primary)
                                 : primary.externalInvoice

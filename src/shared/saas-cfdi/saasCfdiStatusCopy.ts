@@ -142,6 +142,12 @@ const HOLD_NOTE: Record<SaasCfdiHoldReason, string> = {
     "en espera: el cobro es anterior al inicio de facturación de la cuenta",
 };
 
+/** Códigos de «En revisión» con texto propio en Cobranza. */
+const IN_REVIEW_NOTE: Record<string, string> = {
+  CHARGE_RESULT_UNKNOWN: "Stripe no confirmó el cobro",
+  ORIGINAL_CANCELLED_UNCONFIRMED: "la anterior ya está cancelada en el SAT",
+};
+
 function capitalizeNote(text: string): string {
   if (!text) return text;
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -182,12 +188,9 @@ export function saasCfdiStatusNote(
       if (audience === "tenant") {
         return "Aún no se emite; la revisamos";
       }
-      const code =
-        note?.code === "CHARGE_RESULT_UNKNOWN"
-          ? "Stripe no confirmó el cobro"
-          : note?.code
-            ? note.code.replace(/_/g, " ")
-            : "respuesta del PAC";
+      const code = note?.code
+        ? (IN_REVIEW_NOTE[note.code] ?? note.code.replace(/_/g, " "))
+        : "respuesta del PAC";
       return since ? `${code} · desde ${since}` : code;
     }
     case "emitting":

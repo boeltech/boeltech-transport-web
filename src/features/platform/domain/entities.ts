@@ -1,4 +1,5 @@
 import type { SaasCfdiArAddon } from "@shared/saas-cfdi";
+import type { PlatformOriginalCheckMinutes } from "./saasCfdi";
 
 export const PlatformRole = {
   OWNER: "platform_owner",
@@ -784,6 +785,24 @@ export interface PlatformSaasInvoiceDetail extends PlatformSaasInvoice {
   replaces: PlatformSaasInvoiceLink | null;
   /** Cobro que sustituye a este, ya anulado. */
   replacedBy: PlatformSaasInvoiceLink | null;
+}
+
+export type PlatformSaasCorrectionStatus =
+  | "stamped"
+  | "held_original_cancelled"
+  | "waiting_sat"
+  | "waiting_original_cancellation"
+  | "other";
+
+/** Respuesta de anular o corregir. */
+export interface PlatformVoidedSaasInvoice extends PlatformSaasInvoiceDetail {
+  /** Cómo quedó la factura del cobro corregido; `null` si no nació una, o con un API anterior. */
+  correctionResult: {
+    status: PlatformSaasCorrectionStatus;
+    replacementInvoiceId: string;
+    replacementCfdiId: string;
+    originalCheckMinutes: PlatformOriginalCheckMinutes | null;
+  } | null;
 }
 
 export type PlatformSaasInvoiceEventType =

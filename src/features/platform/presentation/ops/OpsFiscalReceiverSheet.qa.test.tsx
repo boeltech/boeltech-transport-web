@@ -155,8 +155,8 @@ describe("QA F8 · OpsFiscalReceiverSheet", () => {
   it.each([
     [1, 0, "Datos guardados. 1 factura sustituta quedó detenida porque cambió el RFC. Ábrela en Cobranza para ver qué hacer.", "warning"],
     [2, 0, "Datos guardados. 2 facturas sustitutas quedaron detenidas porque cambió el RFC. Ábrelas en Cobranza para ver qué hacer.", "warning"],
-    [0, 1, "Datos guardados. 1 factura sustituta vuelve a timbrarse.", "success"],
-    [0, 2, "Datos guardados. 2 facturas sustitutas vuelven a timbrarse.", "success"],
+    [0, 1, "Datos guardados. 1 factura sustituta volvió a la cola. Se timbra solo si la anterior sigue vigente en el SAT.", "success"],
+    [0, 2, "Datos guardados. 2 facturas sustitutas volvieron a la cola. Cada una se timbra solo si su factura anterior sigue vigente en el SAT.", "success"],
     [0, 0, "Datos fiscales guardados", "success"],
   ])("aviso al guardar: %i detenidas, %i reanudadas", (substitutesHeld, substitutesResumed, title, variant) => {
     renderSheet();

@@ -3,6 +3,7 @@
  */
 import { apiClient, type ApiSingleResponse } from "@shared/api";
 import { parseSaasCfdiHoldReason, parseSaasCfdiStatusView } from "@shared/saas-cfdi";
+import { parseOriginalCheckMinutes } from "../domain/saasCfdi";
 import type {
   PlatformAccountCfdiAttentionReason,
   PlatformAccountCfdiSummary,
@@ -64,6 +65,7 @@ export function mapAccountCfdiSummary(raw: {
   rep_pending?: number;
   credit_note_retry?: number;
   charge_pending?: number;
+  original_check?: number;
   cancel_waiting?: number;
   items?: Array<{
     cfdi_id: string;
@@ -84,6 +86,7 @@ export function mapAccountCfdiSummary(raw: {
     repPending: raw.rep_pending ?? 0,
     creditNoteRetry: raw.credit_note_retry ?? 0,
     chargePending: raw.charge_pending ?? 0,
+    originalCheck: raw.original_check ?? 0,
     cancelWaiting: raw.cancel_waiting ?? 0,
     items: (raw.items ?? []).map((it) => ({
       cfdiId: it.cfdi_id,
@@ -187,6 +190,7 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
     lastError: last
       ? { kind: last.kind, code: last.code, message: last.message }
       : null,
+    originalCheckMinutes: parseOriginalCheckMinutes(raw.original_check_minutes),
     reviewKind:
       raw.review_kind === "stamp" || raw.review_kind === "cancel" ? raw.review_kind : null,
     totalCents: typeof raw.total_cents === "number" ? raw.total_cents : null,

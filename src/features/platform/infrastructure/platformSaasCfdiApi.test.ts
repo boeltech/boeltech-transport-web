@@ -175,6 +175,21 @@ describe("platformSaasCfdiApi · cancelación", () => {
     expect(mapAccountCfdiSummary(summary).chargePending).toBe(0);
   });
 
+  it("original_check del resumen: ausente es 0", () => {
+    const summary = { stamped_year: 0, waiting_receiver: 0, in_review: 0 };
+    expect(mapAccountCfdiSummary({ ...summary, original_check: 2 }).originalCheck).toBe(2);
+    expect(mapAccountCfdiSummary(summary).originalCheck).toBe(0);
+  });
+
+  it("original_check_minutes del detalle: solo 15 o 60; ausente es null", async () => {
+    const values = [15, 60, 30, null, undefined];
+    get.mockResolvedValue({
+      data: { cfdis: values.map((original_check_minutes, i) => ({ id: String(i), original_check_minutes })) },
+    });
+    const { cfdis } = await platformSaasCfdiApi.getInvoiceCfdis("t-1", "inv-1");
+    expect(cfdis.map((c) => c.originalCheckMinutes)).toEqual([15, 60, null, null, null]);
+  });
+
   it("hold_reason en el detalle y en la ficha: ausente o desconocido es null", async () => {
     const values = ["account_not_enabled", "before_account_start", "otro", null, undefined];
     const expected = ["account_not_enabled", "before_account_start", null, null, null];

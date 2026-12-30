@@ -17,6 +17,7 @@ import {
   isPlatformOwner,
   platformQueryKeys,
   type PlatformSaasInvoiceDetail,
+  type PlatformSaasInvoiceLink,
 } from "../../domain/entities";
 import { platformSaasCfdiQueryKeys, type PlatformSaasCfdiDetail } from "../../domain/saasCfdi";
 import { usePlatformAccount } from "../../application/hooks/usePlatformAccounts";
@@ -101,6 +102,7 @@ type OpenSheet =
   | "fiscal"
   | "fiscal_for_correction"
   | "cfdi"
+  | "corrected_cfdi"
   | "reissue";
 
 /** La acción que también va arriba, junto al título. */
@@ -310,6 +312,8 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   /** Recién anulado aquí: la lista del cliente puede no reflejarlo todavía. */
   const [justVoided, setJustVoided] = useState(false);
+  /** Cobro corregido cuya factura se abre desde el aviso de Corregir. */
+  const [corrected, setCorrected] = useState<PlatformSaasInvoiceLink | null>(null);
   const [stripeGatewayDown, setStripeGatewayDown] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
@@ -518,6 +522,10 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
     product: productChip,
     onOpenReplacement: (id: string) => navigate(chargeDetailHref(tenantId, id)),
     onOpenInvoice: () => setSheet("cfdi"),
+    onOpenReplacementInvoice: (charge: PlatformSaasInvoiceLink) => {
+      setCorrected(charge);
+      setSheet("corrected_cfdi");
+    },
   };
   const cfdiTarget = { tenantId, invoiceId, accountId, folio: invoice.folio ?? null };
 
@@ -693,6 +701,14 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
       </div>
 
       <OpsSaasCfdiSheet {...cfdiTarget} {...sheetProps("cfdi")} />
+      {corrected ? (
+        <OpsSaasCfdiSheet
+          {...cfdiTarget}
+          invoiceId={corrected.id}
+          folio={corrected.folio}
+          {...sheetProps("corrected_cfdi")}
+        />
+      ) : null}
       {canMutate ? (
         <>
           <OpsRegisterPaymentSheet

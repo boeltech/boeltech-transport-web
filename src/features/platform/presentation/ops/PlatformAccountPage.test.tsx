@@ -261,6 +261,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         repPending: 0,
         creditNoteRetry: 0,
         chargePending: 0,
+        originalCheck: 0,
         cancelWaiting: 0,
         items: [
           {
@@ -325,6 +326,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         repPending: 0,
         creditNoteRetry: 0,
         chargePending: 0,
+        originalCheck: 0,
         cancelWaiting: 0,
         items: [
           {
@@ -358,6 +360,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         repPending: 0,
         creditNoteRetry: 0,
         chargePending: 0,
+        originalCheck: 0,
         cancelWaiting: 1,
         items: [
           {
@@ -411,6 +414,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         repPending: 0,
         creditNoteRetry: 0,
         chargePending: 1,
+        originalCheck: 0,
         cancelWaiting: 0,
         items: [
           {
@@ -454,6 +458,61 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
     expect(screen.getByText(/3 timbradas este año · 1 en espera de un cobro/)).toBeInTheDocument();
   });
 
+  it("original_check: dice qué falta confirmar y se cuenta como por timbrar", async () => {
+    authState.role = "platform_owner";
+    vi.mocked(platformAccountsApi.getAccount).mockResolvedValue({
+      ...DETAIL,
+      cfdiSummary: {
+        stampedYear: 3,
+        waitingReceiver: 0,
+        inReview: 0,
+        repPending: 0,
+        creditNoteRetry: 0,
+        chargePending: 0,
+        originalCheck: 1,
+        cancelWaiting: 0,
+        items: [
+          {
+            cfdiId: "cfdi-c",
+            kind: "I",
+            chargeFolio: "SAAS-2612-0002",
+            tenantId: "t-1",
+            saasInvoiceId: "inv-c",
+            reason: "original_check",
+            lastErrorKind: "transport",
+            lastErrorCode: "ORIGINAL_SAT_UNCONFIRMED",
+          },
+        ],
+      },
+      fiscalReceiver: {
+        legalName: "X",
+        rfc: "EKU9003173C9",
+        postalCode: "20928",
+        taxRegime: "601",
+        cfdiUse: "G03",
+        billingEmail: null,
+        complete: true,
+        missing: [],
+        errors: [],
+        updatedAt: null,
+        updatedBy: { kind: null, id: null },
+      },
+    });
+    renderPage();
+    const actions = await screen.findByTestId("ops-account-required-actions");
+    expect(
+      within(actions).getByText(
+        "La factura de SAAS-2612-0002 sigue en espera · falta confirmar en el SAT el estado de la factura anterior",
+      ),
+    ).toBeInTheDocument();
+    expect(within(actions).queryByText(/está por emitirse/)).toBeNull();
+    expect(within(actions).getByRole("link", { name: "Ver en Cobranza" })).toHaveAttribute(
+      "href",
+      "/platform/billing/ar?view=cfdi_attention&tenant_id=t-1",
+    );
+    expect(screen.getByText(/3 timbradas este año · 1 por timbrar/)).toBeInTheDocument();
+  });
+
   it("retenidos: la línea lo dice y el aviso no promete que se timbran solos", async () => {
     authState.role = "platform_owner";
     const base = {
@@ -472,6 +531,7 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
         repPending: 1,
         creditNoteRetry: 0,
         chargePending: 0,
+        originalCheck: 0,
         cancelWaiting: 0,
         items: [
           { ...base, cfdiId: "p", kind: "P", chargeFolio: "TLXC-1", reason: "rep_pending" },

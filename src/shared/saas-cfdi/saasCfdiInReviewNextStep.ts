@@ -13,6 +13,8 @@ export type SaasCfdiInReviewNextStep =
   | "fix_receiver_requeue"
   /** Sustituta detenida por cambio de RFC: se corrige la ficha y sale sola; no se reintenta. */
   | "fix_receiver_rfc"
+  /** Sustituta detenida porque su original ya está cancelada: ningún envío la libera. */
+  | "held_original_cancelled"
   | "fix_emitter"
   /** El PAC rechazó los datos y el código no dice si son del cliente o del emisor. */
   | "fix_data"
@@ -102,6 +104,7 @@ export function saasCfdiInReviewNextStep(
   if (SUPPORT_CODES.has(code)) return "contact_support";
   if (RETRY_CODES.has(code)) return "retry";
   if (code === "receiver_rfc_changed") return "fix_receiver_rfc";
+  if (code === "original_cancelled_unconfirmed") return "held_original_cancelled";
   if (code === "receiver_incomplete") return "fix_receiver_requeue";
   // La nota no cabe en su factura: no la rechazó el PAC y el API no acepta reintentarla.
   if (code.startsWith("egreso_")) return "none";

@@ -1,5 +1,9 @@
 import { BRAND } from "@shared/ui/brand";
 
+/** Cuándo se vuelve a consultar en el SAT la factura anterior; sin dato, la espera larga. */
+export const originalCheckWhen = (minutes: number | null | undefined) =>
+  minutes === 15 ? "en unos 15 minutos" : "en cerca de una hora";
+
 export const platformCopy = {
   brand: {
     name: BRAND.platformName,
@@ -1498,6 +1502,22 @@ export const platformCopy = {
       voidedTitle: "El cobro se anuló",
       voidedPending: "La cancelación ante el SAT quedó pendiente y se reintenta sola.",
       openInvoice: "Abrir factura",
+      /** El cobro se corrigió, pero su factura no se timbró. */
+      correctedHeld: {
+        title: "El cobro se corrigió, pero su factura quedó detenida",
+        description:
+          "La factura anterior ya está cancelada en el SAT, así que la nueva no se timbró. Abre la factura para ver qué sigue.",
+      },
+      correctedWaitingSat: {
+        title: "El cobro se corrigió y su factura está en espera",
+        description: (minutes: number | null) =>
+          `El SAT no confirmó el estado de la factura anterior. Volveremos a consultar ${originalCheckWhen(minutes)}.`,
+      },
+      correctedWaitingCancellation: {
+        title: "El cobro se corrigió y su factura está en espera",
+        description:
+          "La factura anterior tiene una cancelación en proceso en el SAT. La nueva espera hasta saber si se cancela.",
+      },
       hasStampedPayments:
         "No se puede anular: este cobro ya tiene un pago. Si hay que devolver el dinero de un pago con tarjeta, haz la devolución en Stripe; la nota de crédito se genera sola. Si pagó por transferencia, pide a tu contador que haga la nota de crédito.",
     },

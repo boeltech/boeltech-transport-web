@@ -402,6 +402,20 @@ describe("cfdi_attention", () => {
       "La factura de C-1 espera a que termine un cobro con tarjeta",
     );
     expect(todayActionHref(charge)).toContain("view=cfdi_attention");
+
+    const originalCheck = attention({
+      invoiceFolios: ["C-1"],
+      cfdiId: "i-1",
+      cfdiKind: "I",
+      cfdiStatus: "pending",
+      reason: "original_check",
+      lastErrorKind: "transport",
+      lastErrorCode: "ORIGINAL_SAT_UNCONFIRMED",
+    });
+    expect(todayItemReason("cfdi_attention", originalCheck, (c) => c)).toBe(
+      "La factura de C-1 sigue en espera · falta confirmar en el SAT el estado de la factura anterior",
+    );
+    expect(todayActionHref(originalCheck)).toContain("view=cfdi_attention");
   });
 
   it("nota retenida: dice que la cuenta no está activada, no que está por emitirse", () => {

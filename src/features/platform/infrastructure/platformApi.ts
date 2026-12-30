@@ -39,6 +39,7 @@ import type {
   PlatformSaasArRow,
   PlatformSaasInvoice,
   PlatformSaasInvoiceDetail,
+  PlatformVoidedSaasInvoice,
   PlatformSaasInvoiceEvent,
   PlatformReconciliationPreview,
   PlatformPlanChangePreview,
@@ -76,6 +77,7 @@ import {
   mapPlatformSaasArRow,
   mapPlatformSaasInvoice,
   mapPlatformSaasInvoiceDetail,
+  mapPlatformVoidedSaasInvoice,
   mapPlatformCloseRun,
   mapPlatformChargeRun,
   mapPlatformReconciliationPreview,
@@ -102,6 +104,7 @@ import {
   type ApiPlatformSaasArRow,
   type ApiPlatformSaasInvoice,
   type ApiPlatformSaasInvoiceDetail,
+  type ApiPlatformVoidedSaasInvoice,
   type ApiPlatformCloseRun,
   type ApiPlatformChargeRun,
   type ApiPlatformReconciliationRow,
@@ -941,9 +944,9 @@ export const platformApi = {
     tenantId: string,
     invoiceId: string,
     payload: VoidPlatformSaasInvoicePayload,
-  ): Promise<PlatformSaasInvoiceDetail> => {
+  ): Promise<PlatformVoidedSaasInvoice> => {
     const response = await apiClient.post<
-      ApiSingleResponse<ApiPlatformSaasInvoiceDetail>
+      ApiSingleResponse<ApiPlatformVoidedSaasInvoice>
     >(
       `${BASE}/tenants/${tenantId}/saas-invoices/${invoiceId}/void`,
       {
@@ -969,7 +972,7 @@ export const platformApi = {
       },
       { authScope: "platform" },
     );
-    return mapPlatformSaasInvoiceDetail(response.data);
+    return mapPlatformVoidedSaasInvoice(response.data);
   },
 
   /** GET /platform/tenants/:id/payment-methods (owner + support RO). */

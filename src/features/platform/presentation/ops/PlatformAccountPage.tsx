@@ -409,7 +409,7 @@ function cfdiSubtitleBits(summary: PlatformAccountCfdiSummary): string {
       `${summary.inReview} en revisión`,
     );
   }
-  const pending = summary.repPending + summary.creditNoteRetry;
+  const pending = summary.repPending + summary.creditNoteRetry + summary.originalCheck;
   if (pending > 0) bits.push(`${pending} por timbrar`);
   if (summary.chargePending > 0) bits.push(`${summary.chargePending} en espera de un cobro`);
   if (summary.cancelWaiting > 0) {

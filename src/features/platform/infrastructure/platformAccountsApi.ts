@@ -235,6 +235,7 @@ export interface ApiPlatformAccountDetail extends ApiPlatformAccountListItem {
     rep_pending?: number;
     credit_note_retry?: number;
     charge_pending?: number;
+    original_check?: number;
     cancel_waiting?: number;
     items?: Array<{
       cfdi_id: string;

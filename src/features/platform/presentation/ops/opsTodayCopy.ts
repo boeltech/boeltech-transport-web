@@ -382,8 +382,8 @@ export function todayItemReason(
               ? "cancel_waiting"
               : f.reason === "credit_note_retry"
                 ? "retrying"
-                : f.reason === "charge_pending"
-                  ? "charge_pending"
+                : f.reason === "charge_pending" || f.reason === "original_check"
+                  ? f.reason
                   : "pending",
         holdReason: f.holdReason,
         error: { kind: f.lastErrorKind, code: f.lastErrorCode },

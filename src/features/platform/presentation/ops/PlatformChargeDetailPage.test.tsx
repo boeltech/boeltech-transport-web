@@ -1,6 +1,6 @@
 /** Detalle del cobro: solo se simula la red; hooks, mappers y reglas son los reales. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -188,6 +188,35 @@ describe("PlatformChargeDetailPage", () => {
     expect(within(actionRow("change_due_date")).getByRole("button")).toBeEnabled();
   });
 
+  it("sustituta detenida: motivo junto a Corregir y aviso sin Reintentar", async () => {
+    mount(
+      { cfdi: { ...invoice().cfdi, uuid: null, status_view: "in_review", void_block: "substitute_original_cancelled" } },
+      {
+        [`${BASE}/saas-invoices/inv-1/cfdis`]: {
+          cfdis: [
+            cfdi({
+              status: "in_review",
+              status_view: "in_review",
+              uuid: null,
+              last_error: { kind: "config", code: "ORIGINAL_CANCELLED_UNCONFIRMED", message: "x" },
+            }),
+          ],
+        },
+      },
+    );
+    await loaded();
+    const button = within(actionRow("correct_amount")).getByRole("button");
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(
+      "La factura de este cobro está detenida: la anterior ya está cancelada en el SAT. Atiéndela primero en Comprobantes.",
+    );
+    const review = await screen.findByTestId("ops-charge-review");
+    expect(review).toHaveTextContent(
+      "Esta factura está detenida y no se timbrará sola: la anterior ya está cancelada en el SAT. Revisa en el Portal del SAT con qué motivo se canceló y si ya existe otra factura de este cobro. Consulta a tu contador antes de seguir.",
+    );
+    expect(screen.queryByRole("button", { name: /Reintentar|Reencolar/ })).toBeNull();
+  });
+
   it("sin cuenta: Registrar pago deshabilitado, con a quién pedirla y sin enlace", async () => {
     mount();
     await loaded();
@@ -346,6 +375,97 @@ describe("PlatformChargeDetailPage", () => {
     await user.click(within(sheet).getByRole("button", { name: /^Corregir a / }));
     expect(await within(sheet).findByText(text)).toBeInTheDocument();
     expect(price).toHaveValue("5000");
+  });
+
+  describe.each(["correct_amount", "correct_data"])("Corregir y la factura nueva no se timbra (%s)", (action) => {
+    const correct = async (correction_result?: Record<string, unknown> | null) => {
+      const user = userEvent.setup();
+      net.post.mockResolvedValue(
+        invoice({
+          status: "void",
+          replaced_by: { id: "inv-2", folio: "TLXC-2609-0040" },
+          ...(correction_result === undefined ? {} : { correction_result }),
+        }),
+      );
+      mountWithAccount();
+      await loaded();
+      await user.click(within(actionRow(action)).getByRole("button"));
+      if (action === "correct_amount") {
+        const sheet = await screen.findByTestId("ops-correct-amount-sheet");
+        const price = within(sheet).getByLabelText("Precio sin IVA 1");
+        await user.clear(price);
+        await user.type(price, "5000");
+        await user.click(within(sheet).getByRole("button", { name: /^Corregir a / }));
+      } else {
+        const sheet = await screen.findByTestId("ops-correct-data-sheet");
+        await within(sheet).findByTestId("ops-correct-receiver");
+        await user.click(within(sheet).getByRole("button", { name: "Sustituir la factura" }));
+      }
+      await vi.waitFor(() => expect(net.toast).toHaveBeenCalledTimes(1));
+      return net.toast.mock.calls[0]![0] as {
+        title: string;
+        description: string;
+        variant: string;
+        action?: { label: string; onClick: () => void };
+      };
+    };
+    const result = (status: string, original_check_minutes: number | null = null) => ({
+      status,
+      replacement_invoice_id: "inv-2",
+      replacement_cfdi_id: "c-2",
+      original_check_minutes,
+    });
+
+    it("detenida: avisa y «Abrir factura» abre la del cobro corregido", async () => {
+      const notice = await correct(result("held_original_cancelled"));
+      expect(notice).toMatchObject({
+        title: "El cobro se corrigió, pero su factura quedó detenida",
+        description:
+          "La factura anterior ya está cancelada en el SAT, así que la nueva no se timbró. Abre la factura para ver qué sigue.",
+        variant: "warning",
+        action: { label: "Abrir factura" },
+      });
+      net.routes[`${BASE}/saas-invoices/inv-2/cfdis`] = {
+        cfdis: [
+          cfdi({
+            id: "c-2",
+            status: "in_review",
+            status_view: "in_review",
+            uuid: null,
+            last_error: { kind: "config", code: "ORIGINAL_CANCELLED_UNCONFIRMED", message: "x" },
+          }),
+        ],
+      };
+      act(() => notice.action!.onClick());
+      const sheet = await screen.findByTestId("ops-saas-cfdi-sheet");
+      expect(sheet).toHaveTextContent("Folio de cobro TLXC-2609-0040");
+      expect(await within(sheet).findByText(/^Esta factura está detenida y no se timbrará sola/)).toBeInTheDocument();
+    });
+
+    it.each([
+      ["waiting_sat", 60, "El cobro se corrigió y su factura está en espera", "El SAT no confirmó el estado de la factura anterior. Volveremos a consultar en cerca de una hora."],
+      ["waiting_sat", null, "El cobro se corrigió y su factura está en espera", "El SAT no confirmó el estado de la factura anterior. Volveremos a consultar en cerca de una hora."],
+      ["waiting_sat", 15, "El cobro se corrigió y su factura está en espera", "El SAT no confirmó el estado de la factura anterior. Volveremos a consultar en unos 15 minutos."],
+      ["waiting_original_cancellation", null, "El cobro se corrigió y su factura está en espera", "La factura anterior tiene una cancelación en proceso en el SAT. La nueva espera hasta saber si se cancela."],
+    ])("en espera: %s, %s minutos", async (status, minutes, title, description) => {
+      const notice = await correct(result(status, minutes));
+      expect(notice).toMatchObject({ title, description, variant: "warning" });
+      expect(notice.action).toBeUndefined();
+    });
+
+    it.each([
+      ["api anterior", undefined],
+      ["sin sustituta", null],
+      ["timbrada", result("stamped")],
+      ["other", result("other")],
+      ["estado desconocido", result("nuevo")],
+    ])("%s: el aviso de siempre", async (_name, correction) => {
+      expect(await correct(correction)).toMatchObject({
+        title: "Cobro corregido",
+        variant: "success",
+        action: { label: "Ver el corregido" },
+      });
+    });
   });
 
   it("Corregir: si el cobro ya se anuló y solo falta el SAT, cierra y avisa", async () => {

@@ -39,6 +39,7 @@ export interface PlatformFiscalReceiverInput {
 /**
  * `rep_pending` y `credit_note_retry`: el complemento o la nota aún no sale.
  * `charge_pending`: la factura espera el resultado de un cobro de Stripe.
+ * `original_check`: la sustituta lleva más de 24 horas esperando al SAT o al PAC.
  * `cancel_waiting`: la cancelación tarda más de lo normal en tener respuesta final del SAT.
  */
 export type PlatformAccountCfdiAttentionReason =
@@ -47,6 +48,7 @@ export type PlatformAccountCfdiAttentionReason =
   | "rep_pending"
   | "credit_note_retry"
   | "charge_pending"
+  | "original_check"
   | "cancel_waiting";
 
 export interface PlatformAccountCfdiAttentionItem {
@@ -74,9 +76,17 @@ export interface PlatformAccountCfdiSummary {
   creditNoteRetry: number;
   /** Facturas que esperan el resultado de un cobro; 0 con un API anterior. */
   chargePending: number;
+  /** Sustitutas que esperan al SAT o al PAC; 0 con un API anterior. */
+  originalCheck: number;
   /** Cancelaciones en proceso con aviso; 0 con un API anterior. */
   cancelWaiting: number;
   items: PlatformAccountCfdiAttentionItem[];
+}
+
+export type PlatformOriginalCheckMinutes = 15 | 60;
+
+export function parseOriginalCheckMinutes(raw: unknown): PlatformOriginalCheckMinutes | null {
+  return raw === 15 || raw === 60 ? raw : null;
 }
 
 export interface PlatformSaasCfdiAttempt {
@@ -137,6 +147,8 @@ export interface PlatformSaasCfdiDetail {
   hasPdf: boolean;
   receiverSnapshot: Record<string, unknown> | null;
   lastError: { kind: string; code: string | null; message: string | null } | null;
+  /** Cada cuánto se consulta en el SAT la original; `null` si no la espera, ausente con un API anterior. */
+  originalCheckMinutes?: PlatformOriginalCheckMinutes | null;
   /** `null` si no está en revisión o si el API aún no lo manda. */
   reviewKind: SaasCfdiReviewKind | null;
   /** `null` con un API anterior. */

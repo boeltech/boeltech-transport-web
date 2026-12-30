@@ -58,6 +58,7 @@ function CorrectAmount({
   product,
   onOpenReplacement,
   onOpenInvoice,
+  onOpenReplacementInvoice,
 }: OpsCorrectAmountSheetProps) {
   const { toast } = useToast();
   const uid = useId();
@@ -108,7 +109,7 @@ function CorrectAmount({
           replacement: { expectedTotalCents: totals.totalCents, items: result.items },
         },
       });
-      toastCorrected(toast, voided, onOpenReplacement);
+      toastCorrected(toast, voided, { onOpenReplacement, onOpenReplacementInvoice });
       onOpenChange(false);
     } catch (error) {
       const notice = describeCorrectionError(error, toast, onOpenInvoice);

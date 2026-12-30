@@ -290,7 +290,7 @@ export const CHARGE_BLOCK_TEXT: Record<ChargeActionBlock, string> = {
   cancel_unresolved: "Primero hay que resolver la cancelación de la factura. Revisa el aviso de arriba.",
   cancelling: "La factura se está cancelando ante el SAT. Espera la respuesta.",
   substitute_original_cancelled:
-    "Su factura sustituye a otra ya cancelada ante el SAT y todavía no se timbra.",
+    "La factura de este cobro está detenida: la anterior ya está cancelada en el SAT. Atiéndela primero en Comprobantes.",
   external: "La factura se hizo por fuera de Boeltech Ops. Atiéndelo con tu contador.",
   card_confirming: "Hay un cobro con tarjeta en curso. Espera a que se confirme.",
   no_account: `Este cliente no tiene cuenta. ${NEEDS_ACCOUNT_TEXT.correct_data}`,
