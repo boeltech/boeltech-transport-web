@@ -3,7 +3,10 @@ import type { Geofence } from "../../domain";
 import { monitoringCopy } from "../copy/monitoringCopy";
 import type { FleetMarkerItem } from "../utils/layoutFleetMarkers";
 import { layoutGeofenceMarkers } from "../utils/layoutGeofenceMarkers";
-import { layoutGeofenceNames } from "../utils/layoutGeofenceNames";
+import {
+  isUnderUnitGroup,
+  layoutGeofenceNames,
+} from "../utils/layoutGeofenceNames";
 import { geofenceMarkerLabel } from "../utils/geofenceList";
 import { fleetFramePadding } from "./FleetMarkerLayer";
 import {
@@ -34,6 +37,8 @@ const TAG_STEP_PX = 24;
 
 /** De abajo hacia arriba. El 3 y el 4 son de las unidades (`fixedUnits`). */
 const Z = { leader: "0", place: "1", selected: "2", name: "5", point: "6" };
+/** Bajo un grupo de unidades el punto no tapa su número; la línea ya llega hasta ahí. */
+const POINT_UNDER_GROUP_Z = Z.place;
 
 interface Entry {
   readonly marker: mapboxgl.Marker;
@@ -320,6 +325,7 @@ export class GeofenceMarkerLayer {
   }
 
   private renderLeaders(items: readonly FleetMarkerItem[]): void {
+    const { unitItems, zoom } = this.state!;
     const hadLeaders = this.leaders.size > 0;
     const moved = new Map(
       items
@@ -333,10 +339,14 @@ export class GeofenceMarkerLayer {
     });
     moved.forEach((item, key) => {
       const at: [number, number] = [item.lng, item.lat];
+      const pointZ = isUnderUnitGroup(item, unitItems, zoom)
+        ? POINT_UNDER_GROUP_Z
+        : Z.point;
       const leader = this.leaders.get(key);
       if (leader) {
         leader.line.setLngLat(at);
         leader.point.setLngLat(at);
+        leader.point.getElement().style.zIndex = pointZ;
         paintFleetLeader(leader.line.getElement(), [item.offset]);
         return;
       }
@@ -344,8 +354,8 @@ export class GeofenceMarkerLayer {
         new mapboxgl.Marker({ element }).setLngLat(at).addTo(this.map);
       this.leaders.set(key, {
         line: pin(createFleetLeaderElement([item.offset])),
-        // Encima de todo: casi siempre cae debajo de la unidad que hizo mover al lugar.
-        point: pin(createFleetPlaceElement(Z.point)),
+        // Encima de la unidad que hizo mover al lugar, que casi siempre lo taparía.
+        point: pin(createFleetPlaceElement(pointZ)),
       });
     });
     const hasLeaders = this.leaders.size > 0;

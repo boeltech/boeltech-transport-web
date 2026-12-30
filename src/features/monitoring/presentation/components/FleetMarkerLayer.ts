@@ -7,6 +7,7 @@ import {
   type FleetMarkerItem,
   type FleetPoint,
 } from "../utils/layoutFleetMarkers";
+import { unitsWithCoveringTag } from "../utils/layoutGeofenceNames";
 import {
   createFleetGroupMarkerElement,
   createFleetMarkerElement,
@@ -22,6 +23,8 @@ import {
 } from "./FleetMapLeader";
 
 const TAG_MIN_ZOOM = 10;
+const UNIT_HALF_PX = 14;
+const TOUCH_HALF_PX = 22;
 const GROUP_MAX_ZOOM = 16;
 /** Recalcular grupos en cada cuadro del zoom no aporta; basta con cada cuarto de nivel. */
 const ZOOM_STEP = 0.25;
@@ -47,7 +50,8 @@ interface LayerState {
 export interface FleetMarkerLayerOptions {
   /**
    * Geocercas: toda unidad queda en su punto, así que un grupo solo acerca. También deja
-   * libres los niveles de abajo para los marcadores de lugar.
+   * libres los niveles de abajo para los marcadores de lugar y calla la etiqueta que
+   * taparía a otra unidad.
    */
   readonly fixedUnits?: boolean;
   /** Acomodo recién calculado, para que otra capa use las mismas posiciones. */
@@ -89,6 +93,7 @@ export class FleetMarkerLayer {
   private state: LayerState = { units: [], selectedId: null, touch: false };
   private fan: { ids: ReadonlySet<string>; zoom: number } | null = null;
   private layoutZoom = Number.NaN;
+  private coveringTags: ReadonlySet<string> = new Set();
 
   constructor(
     map: mapboxgl.Map,
@@ -147,6 +152,14 @@ export class FleetMarkerLayer {
       selectedId,
       fannedIds: this.fan?.ids,
     });
+    if (this.options.fixedUnits) {
+      this.coveringTags = unitsWithCoveringTag(
+        items,
+        (id) => byId.get(id)!.name,
+        this.layoutZoom,
+        this.state.touch ? TOUCH_HALF_PX : UNIT_HALF_PX,
+      );
+    }
     const nextKeys = new Set(items.map((item) => item.key));
 
     // Si desaparece el elemento con foco, el foco pasa a donde quedó su primera unidad.
@@ -285,7 +298,8 @@ export class FleetMarkerLayer {
       unreadAlertCount: unit.alertCount,
       selected: unit.id === this.state.selectedId,
       tag: unit.name,
-      tagAlwaysVisible: this.layoutZoom >= TAG_MIN_ZOOM,
+      tagAlwaysVisible:
+        this.layoutZoom >= TAG_MIN_ZOOM && !this.coveringTags.has(unit.id),
       touch: this.state.touch,
     };
   }

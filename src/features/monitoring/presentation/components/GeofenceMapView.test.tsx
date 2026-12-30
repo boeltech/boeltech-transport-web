@@ -155,6 +155,17 @@ describe("GeofenceMapView", () => {
     expect(all(".fleet-map-place")).toHaveLength(0);
   });
 
+  it("el punto real no tapa el número de un grupo de unidades", () => {
+    const pair = units([
+      ["ECO-203", -100.95, 25.54],
+      ["ECO-205", -100.95, 25.54],
+    ]);
+    render(<GeofenceMapView {...props} units={pair} />);
+    const [group] = unitMarkers();
+    expect(unitMarkers()).toHaveLength(1);
+    expect(z(all(".fleet-map-place")[0])).toBeLessThan(z(group));
+  });
+
   it("con el rastreo caído, sin unidades, el lugar vuelve a su punto", () => {
     const { rerender } = render(<GeofenceMapView {...props} />);
     expect(offsets.get(places()[0])).toEqual([-44, 0]);

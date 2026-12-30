@@ -30,6 +30,56 @@ export interface GeofenceNamesInput {
   readonly markerHalf: number;
 }
 
+function itemCenter(item: FleetMarkerItem, zoom: number) {
+  const [x, y] = toPixel(item, zoom);
+  return [x + item.offset[0], y + item.offset[1]] as const;
+}
+
+/** El punto real caería sobre el número de un grupo de unidades y lo haría ilegible. */
+export function isUnderUnitGroup(
+  place: { readonly lng: number; readonly lat: number },
+  unitItems: readonly FleetMarkerItem[],
+  zoom: number,
+): boolean {
+  const [px, py] = toPixel(place, zoom);
+  return unitItems.some((item) => {
+    if (item.memberIds.length < 2) return false;
+    const [x, y] = itemCenter(item, zoom);
+    return Math.hypot(px - x, py - y) < GROUP_HALF_PX;
+  });
+}
+
+/** Unidades cuya etiqueta taparía a otra unidad: la suya solo sale al señalarla. */
+export function unitsWithCoveringTag(
+  unitItems: readonly FleetMarkerItem[],
+  unitNameOf: (vehicleId: string) => string,
+  zoom: number,
+  /** Mitad del ancho del marcador: en celular su área táctil es mayor. */
+  markerHalf: number,
+): Set<string> {
+  const covering = new Set<string>();
+  for (const item of unitItems) {
+    if (item.memberIds.length > 1) continue;
+    const id = item.memberIds[0];
+    const [x, y] = itemCenter(item, zoom);
+    const left = x + markerHalf;
+    const tag: Box = [
+      left,
+      y - TAG_HEIGHT_PX / 2,
+      left + TAG_GAP_PX + tagWidth(unitNameOf(id)),
+      y + TAG_HEIGHT_PX / 2,
+    ];
+    const covers = unitItems.some((other) => {
+      if (other.key === item.key) return false;
+      const [ox, oy] = itemCenter(other, zoom);
+      const half = other.memberIds.length > 1 ? GROUP_HALF_PX : MARKER_HALF_PX;
+      return overlaps(tag, [ox - half, oy - half, ox + half, oy + half]);
+    });
+    if (covers) covering.add(id);
+  }
+  return covering;
+}
+
 /** Lugares cuyo nombre cabe sin chocar. El de la elegida va siempre y se aparta primero. */
 export function layoutGeofenceNames({
   items,
@@ -43,10 +93,7 @@ export function layoutGeofenceNames({
   const shown = new Set<string>();
   if (zoom < NAMES_MIN_ZOOM) return shown;
 
-  const center = (item: FleetMarkerItem) => {
-    const [x, y] = toPixel(item, zoom);
-    return [x + item.offset[0], y + item.offset[1]] as const;
-  };
+  const center = (item: FleetMarkerItem) => itemCenter(item, zoom);
   const taken: Array<{ key: string | null; box: Box }> = [];
   for (const item of items) {
     const [x, y] = center(item);
