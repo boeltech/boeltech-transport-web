@@ -12,6 +12,8 @@ import {
   mapBillingSaasInvoiceList,
   mapBillingSaasLastPayment,
   mapBillingBankTransfer,
+  mapPendingStamp,
+  mapPendingStampConsultResult,
 } from "./mappers";
 
 describe("billing mappers", () => {
@@ -669,5 +671,47 @@ describe("billing mappers", () => {
       beneficiary: null,
       clabe: null,
     });
+  });
+});
+
+describe("facturas ya enviadas, sin plan (HS-47)", () => {
+  it("mapea la lista del contrato", () => {
+    expect(
+      mapPendingStamp({
+        id: "a",
+        serie: "A",
+        folio: 1046,
+        receiver_name: "Empaques Industriales Robledo SA de CV",
+        sent_at: "2026-12-09T18:31:00.000Z",
+        state: "stamped",
+        last_checked_at: "2026-12-09T18:40:00.000Z",
+        retry_after_seconds: null,
+        original_invoice: { serie: "A", folio: 1031 },
+      }),
+    ).toEqual({
+      id: "a",
+      serie: "A",
+      folio: 1046,
+      receiverName: "Empaques Industriales Robledo SA de CV",
+      sentAt: "2026-12-09T18:31:00.000Z",
+      state: "stamped",
+      lastCheckedAt: "2026-12-09T18:40:00.000Z",
+      retryAfterSeconds: null,
+      originalInvoice: { serie: "A", folio: 1031 },
+    });
+  });
+
+  it("la consulta sin resultado conocido se trata como error", () => {
+    expect(
+      mapPendingStampConsultResult({
+        outcome: "unresponsive",
+        retry_after_seconds: 240,
+      }),
+    ).toEqual({
+      outcome: "unresponsive",
+      retryAfterSeconds: 240,
+      originalInvoice: null,
+    });
+    expect(() => mapPendingStampConsultResult({})).toThrow();
   });
 });

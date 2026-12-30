@@ -35,6 +35,11 @@ import type {
   BillingSaasReversalStatus,
   BillingBankTransfer,
 } from "../domain/entities";
+import type {
+  PendingStamp,
+  PendingStampConsultResult,
+  PendingStampOriginalInvoice,
+} from "../domain/pendingStamps";
 
 export interface ApiBillingCapacityDimension {
   granted: number | null;
@@ -765,4 +770,55 @@ export function mapBillingBankTransfer(
     return UNCONFIGURED_BANK_TRANSFER;
   }
   return { configured: true, bankName, beneficiary, clabe };
+}
+
+export interface ApiPendingStamp {
+  id: string;
+  serie: string | null;
+  folio: number;
+  receiver_name: string | null;
+  sent_at: string | null;
+  state: "unconfirmed" | "stamped";
+  last_checked_at: string | null;
+  retry_after_seconds: number | null;
+  original_invoice: PendingStampOriginalInvoice | null;
+}
+
+export function mapPendingStamp(raw: ApiPendingStamp): PendingStamp {
+  return {
+    id: raw.id,
+    serie: raw.serie ?? "",
+    folio: Number(raw.folio),
+    receiverName: raw.receiver_name ?? "",
+    sentAt: raw.sent_at,
+    state: raw.state === "stamped" ? "stamped" : "unconfirmed",
+    lastCheckedAt: raw.last_checked_at,
+    retryAfterSeconds: raw.retry_after_seconds,
+    originalInvoice: raw.original_invoice ?? null,
+  };
+}
+
+export interface ApiPendingStampConsultResult {
+  outcome?: string;
+  retry_after_seconds?: number | null;
+  original_invoice?: PendingStampOriginalInvoice | null;
+}
+
+/** Sin un `outcome` conocido no se afirma nada: se trata como consulta con error. */
+export function mapPendingStampConsultResult(
+  raw: ApiPendingStampConsultResult,
+): PendingStampConsultResult {
+  const { outcome } = raw;
+  if (
+    outcome !== "stamped" &&
+    outcome !== "released_to_draft" &&
+    outcome !== "unresponsive"
+  ) {
+    throw new Error("Respuesta de consulta sin resultado");
+  }
+  return {
+    outcome,
+    retryAfterSeconds: raw.retry_after_seconds ?? null,
+    originalInvoice: raw.original_invoice ?? null,
+  };
 }

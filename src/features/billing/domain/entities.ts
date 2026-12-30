@@ -388,4 +388,5 @@ export const billingQueryKeys = {
   saasInvoices: () => [...billingQueryKeys.all, "saas-invoices"] as const,
   fiscalReceiver: () => [...billingQueryKeys.all, "fiscal-receiver"] as const,
   bankTransfer: () => [...billingQueryKeys.all, "bank-transfer"] as const,
+  pendingStamps: () => [...billingQueryKeys.all, "pending-stamps"] as const,
 };

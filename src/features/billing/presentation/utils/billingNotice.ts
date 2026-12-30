@@ -117,6 +117,11 @@ export function resolveBillingNotice(
   return null;
 }
 
+/** Sin plan operativo: no puede crear viajes ni facturar. */
+export function isWithoutPlanNotice(notice: BillingNoticeId | null): boolean {
+  return notice === "blocked" || notice === "no_plan";
+}
+
 export function isTrialDateReached(
   trialEndsAt: string | null | undefined,
   now: number = Date.now(),

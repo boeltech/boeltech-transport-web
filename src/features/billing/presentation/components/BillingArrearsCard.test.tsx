@@ -56,6 +56,23 @@ describe("BillingArrearsCard", () => {
     expect(screen.queryByText(/Al corriente/)).not.toBeInTheDocument();
   });
 
+  it("sin plan operativo quita la frase de seguir operando y conserva lo demás", () => {
+    const OPERATE = /Puedes seguir operando y facturando con normalidad/;
+    const { rerender } = render(
+      <BillingArrearsCard data={ARREARS} graceDeadlineLabel="15 dic 2026" />,
+    );
+    expect(screen.getByText(OPERATE)).toBeInTheDocument();
+    rerender(
+      <BillingArrearsCard
+        data={ARREARS}
+        graceDeadlineLabel="15 dic 2026"
+        canOperate={false}
+      />,
+    );
+    expect(screen.queryByText(OPERATE)).toBeNull();
+    expect(screen.getByText("Vence el")).toBeInTheDocument();
+  });
+
   it("shows overdue wording when daysOverdue > 0", () => {
     render(
       <BillingArrearsCard

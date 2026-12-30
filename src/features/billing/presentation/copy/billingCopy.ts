@@ -446,6 +446,52 @@ export const billingCopy = {
     disclaimer:
       "Es una estimación. Boeltech te envía la factura del mes por correo.",
   },
+  /** HS-47 — facturas ya enviadas que se consultan sin plan. Textos firmados. */
+  pendingStamps: {
+    title: "Facturas que enviaste a timbrar",
+    description:
+      "Consulta qué pasó con ellas, aunque no tengas un plan activo. Consultar no las envía de nuevo.",
+    columns: {
+      invoice: "Factura",
+      receiver: "Receptor",
+      sent: "Enviada",
+      result: "Resultado",
+      actions: "Acciones",
+    },
+    sentAt: (dateLabel: string) => `Enviada el ${dateLabel}`,
+    noSentAt: "Sin fecha",
+    status: {
+      unconfirmed: "Sin respuesta",
+      stamped: "Timbrada",
+      draft: "Borrador",
+    },
+    result: {
+      pending: "Todavía no sabemos si se timbró. Consulta para saberlo.",
+      consulting: "Estamos preguntando al PAC. Puede tardar unos segundos.",
+      stamped: "El PAC confirmó que se timbró. Ya puedes descargarla.",
+      draft:
+        "No se timbró y volvió a borrador. Para timbrarla se necesita un plan activo.",
+      waiting: (minutes: number) =>
+        `El PAC todavía no confirma esta factura. Vuelve a consultar en ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.`,
+      unanswered:
+        "El PAC todavía no confirma esta factura. Si sigue así, escribe a Boeltech para que la revise.",
+      consult_failed:
+        "No pudimos hacer la consulta. La factura sigue igual. Intenta otra vez.",
+      /** El folio de la original va en medio. */
+      originalOpenBefore: "Falta terminar de cancelar la original",
+      originalOpenAfter: ". Vuelve a consultar en unos minutos.",
+    },
+    consult: "Consultar en el PAC",
+    consulting: "Consultando…",
+    consultAria: (label: string, folio: string) => `${label}, factura ${folio}`,
+    downloadAria: (kind: string, folio: string) =>
+      `Descargar ${kind} de ${folio}`,
+    listFailed: {
+      title: "No pudimos revisar tus facturas enviadas",
+      description: "Puede haber facturas sin respuesta.",
+      retry: "Reintentar",
+    },
+  },
   arrears: {
     title: "Saldo pendiente",
     description:
