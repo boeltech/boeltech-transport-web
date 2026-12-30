@@ -28,9 +28,9 @@ export function mapApiTrackingEvent(
     eventCategory: api.event_category,
     occurredAt: new Date(api.occurred_at),
     recordedAt: new Date(api.recorded_at),
-    latitude: api.latitude,
-    longitude: api.longitude,
-    accuracyMeters: api.accuracy_meters,
+    latitude: api.latitude ?? null,
+    longitude: api.longitude ?? null,
+    accuracyMeters: api.accuracy_meters ?? null,
     mileage: api.mileage ?? null,
     payload: api.payload ?? {},
     notes: api.notes ?? null,
@@ -44,12 +44,12 @@ export function mapApiTrackingEvent(
 function mapLastKnownPosition(
   api: ApiTrackingTimelineResponse["map"]["last_known_position"],
 ): TrackingTimelineMapPosition | null {
-  if (!api) return null;
+  if (api?.latitude == null || api.longitude == null) return null;
   return {
     latitude: api.latitude,
     longitude: api.longitude,
     occurredAt: new Date(api.occurred_at),
-    accuracyMeters: api.accuracy_meters,
+    accuracyMeters: api.accuracy_meters ?? null,
     eventId: api.event_id,
   };
 }

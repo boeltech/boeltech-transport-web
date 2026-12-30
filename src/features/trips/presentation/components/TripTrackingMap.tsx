@@ -8,7 +8,10 @@ import { Skeleton } from "@shared/ui/skeleton";
 import type { TrackingEvent, TrackingTimelineMapPosition, TripStop } from "@features/trips/domain";
 
 import { formatTrackingCoords } from "./trip-tracking/trackingGpsCapture";
-import { buildStopMarkers as buildMapStopMarkers } from "./trip-tracking/trackingMapHelpers";
+import {
+  buildEventMarkers,
+  buildStopMarkers as buildMapStopMarkers,
+} from "./trip-tracking/trackingMapHelpers";
 import { trackingCopy } from "./trip-tracking/trackingCopy";
 
 const TripTrackingMapView = lazy(() =>
@@ -41,11 +44,11 @@ function TripTrackingMapFallbackList({
 
   return (
     <>
-      <div className="rounded-lg border bg-muted/20 p-3">
-        <p className="text-xs uppercase tracking-wide text-muted-foreground">
-          {trackingCopy.sheet.mapFallbackLastKnown}
-        </p>
-        {lastKnownPosition ? (
+      {lastKnownPosition ? (
+        <div className="rounded-lg border bg-muted/20 p-3">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+            {trackingCopy.sheet.mapFallbackLastKnown}
+          </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Badge variant="secondary">
               {formatTrackingCoords(
@@ -59,12 +62,8 @@ function TripTrackingMapFallbackList({
               </span>
             ) : null}
           </div>
-        ) : (
-          <p className="mt-2 text-sm text-muted-foreground">
-            {trackingCopy.sheet.mapFallbackNoCoords}
-          </p>
-        )}
-      </div>
+        </div>
+      ) : null}
 
       <div className="space-y-2">
         <p className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -109,15 +108,18 @@ export function TripTrackingMap({
   distanceActualKm = null,
 }: TripTrackingMapProps) {
   const mapboxToken = config.geolocation.mapboxPublicToken;
-  const hasMapData = useMemo(() => {
-    const stopMarkers = buildMapStopMarkers(stops);
-    const hasEvents = events.some(
-      (event) => event.latitude != null && event.longitude != null,
-    );
-    return (
-      stopMarkers.length > 0 || hasEvents || lastKnownPosition != null || !!routeGeojson
-    );
-  }, [stops, events, lastKnownPosition, routeGeojson]);
+  const hasEvents = useMemo(
+    () => buildEventMarkers(events).length > 0,
+    [events],
+  );
+  const hasMapData = useMemo(
+    () =>
+      buildMapStopMarkers(stops).length > 0 ||
+      hasEvents ||
+      lastKnownPosition != null ||
+      !!routeGeojson,
+    [stops, hasEvents, lastKnownPosition, routeGeojson],
+  );
 
   const distanceMeta =
     distanceActualKm != null && Number.isFinite(distanceActualKm)
@@ -175,14 +177,18 @@ export function TripTrackingMap({
               </span>
               {trackingCopy.sheet.mapLegendStop}
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-full bg-warning" />
-              {trackingCopy.sheet.mapLegendEvent}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-3 w-3 rounded-full bg-destructive" />
-              {trackingCopy.sheet.lastKnownPosition}
-            </span>
+            {hasEvents ? (
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-warning" />
+                {trackingCopy.sheet.mapLegendEvent}
+              </span>
+            ) : null}
+            {lastKnownPosition ? (
+              <span className="inline-flex items-center gap-1">
+                <span className="h-3 w-3 rounded-full bg-destructive" />
+                {trackingCopy.sheet.lastKnownPosition}
+              </span>
+            ) : null}
             {routeGeojson ? (
               <span className="inline-flex items-center gap-1">
                 <Navigation className="h-3.5 w-3.5" />

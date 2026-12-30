@@ -319,3 +319,15 @@ describe("trackingCopy — semáforo F1-B", () => {
     expect(flattenCopy(trackingCopy)).not.toMatch(/Va tarde/);
   });
 });
+
+describe("trackingCopy — hora calculada y evento con ubicación", () => {
+  it("el cierre rápido avisa que la hora no es real", () => {
+    expect(trackingCopy.sheet.quickCloseWarningStops).toBe(
+      "A las paradas sin llegada se les pondrá una hora calculada. No es la hora real.",
+    );
+  });
+
+  it("la leyenda no atribuye el evento al GPS", () => {
+    expect(trackingCopy.sheet.mapLegendEvent).toBe("Evento con ubicación");
+  });
+});
