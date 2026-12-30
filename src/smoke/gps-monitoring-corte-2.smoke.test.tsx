@@ -179,7 +179,7 @@ describe("gps-monitoring corte 2 smoke", () => {
     expect(await screen.findByText(alertsCopy.emptyTitle)).toBeInTheDocument();
   });
 
-  it("settings page shows geofence unconfigured for admin", async () => {
+  it("settings page hides geofence exit for admin", async () => {
     mockGetSettings.mockResolvedValue(sampleSettings);
     renderAt(
       "/monitoring/settings",
@@ -189,8 +189,10 @@ describe("gps-monitoring corte 2 smoke", () => {
 
     expect(await screen.findByText(settingsCopy.title)).toBeInTheDocument();
     expect(
-      await screen.findByTestId("alert-settings-card-geofence_exit"),
+      await screen.findByTestId("alert-settings-card-overspeed"),
     ).toBeInTheDocument();
-    expect(screen.getByText(settingsCopy.unconfigured)).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("alert-settings-card-geofence_exit"),
+    ).not.toBeInTheDocument();
   });
 });

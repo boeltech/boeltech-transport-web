@@ -8,7 +8,7 @@ import { HintIcon } from "@shared/ui/hint-icon";
 import { TooltipProvider } from "@shared/ui/tooltip";
 import { copyToClipboard } from "@shared/utils/copyToClipboard";
 import { useReverseGeocode } from "../../application";
-import { fleetHistoryPath } from "../../domain";
+import { fleetHistoryPath, geofencePath } from "../../domain";
 import { monitoringCopy } from "../copy/monitoringCopy";
 import {
   buildFleetUnitDetail,
@@ -55,7 +55,7 @@ function Datum({
   children,
   testId,
 }: {
-  readonly label: string;
+  readonly label: ReactNode;
   readonly hint?: ReactNode;
   readonly children: ReactNode;
   readonly testId: string;
@@ -88,9 +88,30 @@ function AddressDatum({
     ? copy.detail.addressSearching
     : copy.detail.addressNotFound;
 
+  const { place } = location;
+  const label = isOld ? copy.detail.lastAddress : copy.detail.address;
+
   return (
     <Datum
-      label={isOld ? copy.detail.lastAddress : copy.detail.address}
+      label={
+        place ? (
+          // El lugar comparte el renglón del rótulo: la ficha no crece.
+          <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+            <Link
+              to={geofencePath(place.geofenceId)}
+              className="flex min-w-0 rounded-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-ring max-md:-my-3.5 max-md:h-11 max-md:min-w-11 max-md:items-center"
+              data-testid="fleet-unit-detail-place"
+            >
+              <span className="truncate underline underline-offset-2">
+                {place.label}
+              </span>
+            </Link>
+            <span className={isOld ? "sr-only" : "shrink-0"}>{label}</span>
+          </span>
+        ) : (
+          label
+        )
+      }
       testId="fleet-unit-detail-address"
     >
       {/* Dos renglones reservados: al llegar la dirección la ficha no se mueve. */}

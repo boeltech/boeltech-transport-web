@@ -147,6 +147,37 @@ describe("AlertsListPage", () => {
     expect(screen.queryByTestId("gps-alerts-paused")).not.toBeInTheDocument();
   });
 
+  it("el filtro no ofrece «Salida de geocerca», que aún no ocurre", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    // jsdom no abre este selector con el ratón.
+    screen.getByRole("combobox", { name: "Tipo" }).focus();
+    await user.keyboard("{Enter}");
+    expect(
+      (await screen.findAllByRole("option")).map((el) => el.textContent),
+    ).toEqual([
+      "Todos los tipos",
+      "Exceso de velocidad",
+      "Parada prolongada",
+      "Pérdida de señal",
+      "Batería baja",
+    ]);
+  });
+
+  it("un tipo desconocido conserva el título del servidor y un tipo neutro", async () => {
+    mockGetAlerts.mockResolvedValue({
+      ...sampleList,
+      items: [
+        { ...sampleList.items[0]!, alertType: "unknown", title: "Aviso nuevo" },
+      ],
+    });
+    renderPage();
+    const item = await screen.findByTestId("alert-list-item-a-1");
+    expect(item).toHaveTextContent("Aviso nuevo");
+    expect(item).toHaveTextContent("Alerta GPS");
+    expect(item).not.toHaveTextContent("Exceso de velocidad");
+  });
+
   it("unread-only switch re-queries with unreadOnly (CA-44)", async () => {
     const user = userEvent.setup();
     renderPage();

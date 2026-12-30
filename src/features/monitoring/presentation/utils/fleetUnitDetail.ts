@@ -20,6 +20,8 @@ export interface FleetUnitDetail {
     readonly coordinates: string;
     /** Texto de la API ya listo; `null` si hay que buscarlo. */
     readonly address: string | null;
+    /** Geocerca donde está detenida o, con dato viejo, donde quedó. */
+    readonly place: { readonly geofenceId: string; readonly label: string } | null;
   } | null;
   /** `null` en cada dato que falta: nunca se lee como 0. */
   readonly readings:
@@ -79,7 +81,7 @@ export function buildFleetUnitDetail(params: {
       position.recordedAt != null &&
       nowMs - Date.parse(position.recordedAt) > RECENT_MS);
 
-  const { latitude, longitude } = position;
+  const { latitude, longitude, place } = position;
   const location =
     unit.hasLocation && isNumber(latitude) && isNumber(longitude)
       ? {
@@ -87,6 +89,13 @@ export function buildFleetUnitDetail(params: {
           longitude,
           coordinates: `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`,
           address: cleanFleetAddress(position.address),
+          place:
+            place && (isOld || signal === "stopped")
+              ? {
+                  geofenceId: place.geofenceId,
+                  label: isOld ? copy.lastPlace(place.name) : place.name,
+                }
+              : null,
         }
       : null;
 

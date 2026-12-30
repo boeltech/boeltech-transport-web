@@ -5,7 +5,7 @@ import { useMediaQuery } from "@shared/hooks";
 import { usePermissions } from "@shared/permissions";
 import { Button } from "@shared/ui/button";
 import { UnsavedChangesDialog } from "@shared/ui/form/UnsavedChangesDialog";
-import { useGeofences } from "../../application";
+import { useGeofences, useGpsAlertSettings } from "../../application";
 import {
   GEOFENCE_NEW_PATH,
   geofenceEditPath,
@@ -26,6 +26,7 @@ import { GeofenceForm } from "../components/GeofenceForm";
 import { GeofenceFormNotice } from "../components/GeofenceFormNotice";
 import { GeofenceMapView } from "../components/GeofenceMapView";
 import { GeofencePanel, type GeofencePanelProps } from "../components/GeofencePanel";
+import { LongStopOffer } from "../components/LongStopOffer";
 import { monitoringCopy } from "../copy/monitoringCopy";
 import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import { isGpsDisabledError, useFleetTracking } from "../hooks/useFleetTracking";
@@ -167,6 +168,28 @@ export function GeofencesPage() {
   );
   const hasNoVehicles =
     tracking.data != null && !trackingDown && positions.length === 0;
+
+  // Sin clientes, cada descarga larga avisaría: hacen falta los dos tipos.
+  const canOfferLongStop =
+    canManage &&
+    geofences.some((g) => g.type === "yard") &&
+    geofences.some((g) => g.type === "client");
+  const alertSettings = useGpsAlertSettings({
+    enabled: canUseModule && canOfferLongStop,
+  });
+  const longStop = alertSettings.data?.settings.find(
+    (s) => s.alertType === "long_stop",
+  );
+  const offer =
+    canOfferLongStop && longStop?.enabled === false && longStop.thresholdValue ? (
+      <LongStopOffer
+        thresholdMinutes={longStop.thresholdValue}
+        canTurnOn={hasPermission("gps_tracking", "admin")}
+        onClosed={() => {
+          if (matches[0]) focusByAttribute(rootRef.current, ROW, matches[0].id);
+        }}
+      />
+    ) : null;
 
   const retry = () => {
     void query.refetch();
@@ -317,6 +340,7 @@ export function GeofencesPage() {
       notice={notice}
       canEdit={canEdit}
       hasNoVehicles={hasNoVehicles}
+      offer={offer}
       detail={detail}
       onSearchChange={setSearch}
       onSelect={(geofenceId) => select(geofenceId, false)}

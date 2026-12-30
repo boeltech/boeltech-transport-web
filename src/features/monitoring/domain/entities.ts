@@ -267,6 +267,10 @@ export const GPS_ALERT_TYPES: readonly GpsAlertTypeCode[] = [
   GpsAlertType.GEOFENCE_EXIT,
 ];
 
+/** Tipos que se ofrecen hoy: «Salida de geocerca» existe en el API, pero aún no ocurre. */
+export const AVAILABLE_GPS_ALERT_TYPES: readonly GpsAlertTypeCode[] =
+  GPS_ALERT_TYPES.filter((type) => type !== GpsAlertType.GEOFENCE_EXIT);
+
 export const GpsAlertSettingStatus = {
   ACTIVE: "active",
   DISABLED: "disabled",
@@ -299,7 +303,8 @@ export interface GpsAlertSettingsUpdateItem {
 
 export interface GpsAlert {
   id: string;
-  alertType: GpsAlertTypeCode;
+  /** `unknown`: un tipo que esta versión no conoce. */
+  alertType: GpsAlertTypeCode | "unknown";
   vehicleId: string;
   vehicleEconomicNumber: string;
   vehiclePlate: string;

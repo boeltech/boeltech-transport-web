@@ -91,6 +91,7 @@ export const monitoringCopy = {
       n === 1 ? "1 alerta sin leer" : `${n} alertas sin leer`,
     staleDetail: (time: string) => `Señal intermitente · última ${time}`,
     stoppedDetail: (time: string) => `Detenida · último reporte ${time}`,
+    stoppedAt: (place: string) => `Detenida en ${place}`,
     lastPosition: (time: string) => `Última posición · ${time}`,
     lastReport: (time: string) => `Último reporte: ${time}`,
     maxSpeed: (kmh: number) => `máx. ${Math.round(kmh)} km/h`,
@@ -141,6 +142,7 @@ export const monitoringCopy = {
         "Sin ubicación por ahora. Aparecerá cuando el equipo envíe su primera posición.",
       address: "Dirección aproximada",
       lastAddress: "Última dirección aproximada",
+      lastPlace: (place: string) => `Última posición en ${place}`,
       addressSearching: "Buscando dirección…",
       addressNotFound: "No se encontró la dirección. Usa las coordenadas.",
       coordinates: "Coordenadas",
@@ -264,6 +266,16 @@ export const monitoringCopy = {
         person ? `Creada por ${person} el ${date}` : `Creada el ${date}`,
     },
     more: "Más",
+    /** Oferta de encender «Parada prolongada», al inicio de la lista. */
+    longStopOffer: {
+      title: "Ya puedes encender “Parada prolongada”",
+      body: (minutes: number) =>
+        `Te avisa cuando una unidad lleva más de ${minutes} min detenida fuera de tus patios y clientes. Un cliente sin geocerca también avisará.`,
+      turnOn: "Encender",
+      notNow: "Ahora no",
+      askAdmin: "Pídelo a un administrador.",
+      turnedOn: "Parada prolongada encendida",
+    },
     form: {
       editTitle: (name: string) => `Editar ${name}`,
       search: "Buscar lugar",
@@ -598,12 +610,14 @@ export const monitoringCopy = {
       signal_lost: "Pérdida de señal",
       low_battery: "Batería baja",
       geofence_exit: "Salida de geocerca",
+      /** Tipo que esta versión no conoce: no se presenta como otro. */
+      unknown: "Alerta GPS",
     },
   },
   alertSettings: {
     title: "Configuración de alertas GPS",
     description:
-      "Umbrales por tenant. Aplican a toda la flota con dispositivo vinculado.",
+      "Límites de tu empresa. Aplican a todas las unidades con GPS.",
     save: "Guardar",
     saving: "Guardando…",
     saved: "Configuración de alertas actualizada",
@@ -612,9 +626,9 @@ export const monitoringCopy = {
     errorNotEntitled:
       "El complemento Monitoreo GPS no está contratado",
     retry: "Reintentar",
-    unconfigured: "Sin configurar",
-    unconfiguredHint:
-      "Las geocercas todavía no están disponibles, por eso esta alerta no se puede activar.",
+    /** También en la oferta de Geocercas. */
+    longStopDevices:
+      "Esta alerta necesita que tus equipos GPS reporten cada 5 min cuando están detenidos. tlamx no puede comprobarlo. Si no están ajustados, una parada de casi 2 horas puede no avisar, o avisar hasta una hora tarde. Confírmalo con quien los instaló.",
     thresholdLabel: "Umbral",
     enabledLabel: "Activa",
     types: {
@@ -625,7 +639,8 @@ export const monitoringCopy = {
       },
       long_stop: {
         title: "Parada prolongada",
-        description: "Cuando la unidad permanece detenida más del umbral.",
+        description:
+          "Cuando la unidad lleva detenida más del límite fuera de tus patios y clientes.",
         unit: "min",
       },
       signal_lost: {
@@ -638,11 +653,6 @@ export const monitoringCopy = {
         title: "Batería baja del GPS",
         description: "Cuando la batería del dispositivo baja del umbral.",
         unit: "%",
-      },
-      geofence_exit: {
-        title: "Salida de geocerca base",
-        description: "Cuando la unidad sale de una geocerca definida.",
-        unit: "",
       },
     },
   },

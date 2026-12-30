@@ -28,7 +28,7 @@ import {
 import {
   ALERT_SETTINGS_PATH,
   ALERTS_WINDOW_DAYS,
-  GPS_ALERT_TYPES,
+  AVAILABLE_GPS_ALERT_TYPES,
   type GpsAlert,
   type GpsAlertTypeCode,
 } from "../../domain";
@@ -149,7 +149,7 @@ export function AlertsListPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">{copy.filters.allTypes}</SelectItem>
-                  {GPS_ALERT_TYPES.map((type) => (
+                  {AVAILABLE_GPS_ALERT_TYPES.map((type) => (
                     <SelectItem key={type} value={type}>
                       {copy.types[type]}
                     </SelectItem>

@@ -125,6 +125,7 @@ function resolveDetail(params: {
     return `${fleetSignalLabel(signal)} · ${copy.speed(position.speedKmh)}`;
   }
   if (signal === "stopped") {
+    if (position.place) return copy.stoppedAt(position.place.name);
     return copy.stoppedDetail(formatClockTime(position.recordedAt, nowMs));
   }
   return fleetSignalLabel(signal);

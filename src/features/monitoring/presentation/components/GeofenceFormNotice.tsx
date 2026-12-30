@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import { TriangleAlert } from "lucide-react";
 
-/** Aviso ámbar dentro del formulario. `alert`: algo impidió guardar. */
+/** Aviso ámbar. `alert`: algo impidió guardar; `note`: advertencia que siempre está. */
 export function GeofenceFormNotice({
   role = "status",
   testId,
   action,
   children,
 }: {
-  readonly role?: "status" | "alert";
+  readonly role?: "status" | "alert" | "note";
   readonly testId: string;
   readonly action?: ReactNode;
   readonly children: ReactNode;

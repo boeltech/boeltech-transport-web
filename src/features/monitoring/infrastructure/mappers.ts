@@ -453,11 +453,8 @@ export interface ApiGpsAlertMarkReadResponse {
   read_at: string;
 }
 
-function asAlertType(value: string): GpsAlertTypeCode {
-  if ((GPS_ALERT_TYPES as readonly string[]).includes(value)) {
-    return value as GpsAlertTypeCode;
-  }
-  return "overspeed";
+function isAlertType(value: string): value is GpsAlertTypeCode {
+  return (GPS_ALERT_TYPES as readonly string[]).includes(value);
 }
 
 function asSettingStatus(value: string): GpsAlertSettingStatusType {
@@ -469,9 +466,11 @@ function asSettingStatus(value: string): GpsAlertSettingStatusType {
 
 export function mapGpsAlertSetting(
   raw: ApiGpsAlertSettingItem,
-): GpsAlertSetting {
+): GpsAlertSetting | null {
+  // Un tipo que esta versión no conoce no se puede explicar ni ajustar.
+  if (!isAlertType(raw.alert_type)) return null;
   return {
-    alertType: asAlertType(raw.alert_type),
+    alertType: raw.alert_type,
     enabled: raw.enabled,
     thresholdValue: raw.threshold_value,
     thresholdUnit: raw.threshold_unit,
@@ -485,7 +484,9 @@ export function mapGpsAlertSettings(
   raw: ApiGpsAlertSettingsResponse,
 ): GpsAlertSettings {
   return {
-    settings: raw.settings.map(mapGpsAlertSetting),
+    settings: raw.settings
+      .map(mapGpsAlertSetting)
+      .filter((setting) => setting !== null),
     geofenceCount: raw.geofence_count,
   };
 }
@@ -493,7 +494,7 @@ export function mapGpsAlertSettings(
 export function mapGpsAlert(raw: ApiGpsAlertListItem): GpsAlert {
   return {
     id: raw.id,
-    alertType: asAlertType(raw.alert_type),
+    alertType: isAlertType(raw.alert_type) ? raw.alert_type : "unknown",
     vehicleId: raw.vehicle_id,
     vehicleEconomicNumber: raw.vehicle_economic_number,
     vehiclePlate: raw.vehicle_plate,

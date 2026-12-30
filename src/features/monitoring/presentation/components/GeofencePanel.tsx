@@ -30,6 +30,8 @@ export interface GeofencePanelProps {
   /** Puede crear y cambiar, aunque en celular solo consulte. */
   readonly canEdit: boolean;
   readonly hasNoVehicles: boolean;
+  /** Primer bloque de la lista: se desplaza con ella. */
+  readonly offer?: ReactNode;
   /** Ficha de la elegida, o el aviso de que ya no existe. */
   readonly detail: ReactNode;
   readonly onSearchChange: (value: string) => void;
@@ -92,6 +94,7 @@ export function GeofencePanel({
   notice,
   canEdit,
   hasNoVehicles,
+  offer = null,
   detail,
   onSearchChange,
   onSelect,
@@ -101,6 +104,7 @@ export function GeofencePanel({
 }: GeofencePanelProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const isMobile = size !== "side";
+  const hasOffer = offer != null;
   const isSelectedListed = matches.some((g) => g.id === selectedId);
 
   // La ficha reduce la lista: la fila elegida no debe quedar fuera de la vista. Se mueve solo
@@ -117,7 +121,7 @@ export function GeofencePanel({
     else if (box.bottom > frame.bottom) {
       list.scrollTop += box.bottom - frame.bottom;
     }
-  }, [selectedId, isSelectedListed, isMobile, size]);
+  }, [selectedId, isSelectedListed, isMobile, size, hasOffer]);
 
   const row = (geofence: Geofence) => (
     <GeofencePanelRow
@@ -194,6 +198,7 @@ export function GeofencePanel({
         )}
         data-testid="geofence-list"
       >
+        {offer}
         {state === "loading" ? <PanelSkeleton /> : null}
         {state === "ready" && total === 0 ? (
           <PanelMessage

@@ -12,14 +12,14 @@ import {
 import { cn } from "@shared/lib/utils/cn";
 import { Button } from "@shared/ui/button";
 import { Badge } from "@shared/ui/badge";
-import type { GpsAlert, GpsAlertTypeCode } from "../../domain";
+import type { GpsAlert } from "../../domain";
 import { fleetMapFocusPath } from "../../domain";
 import { monitoringCopy } from "../copy/monitoringCopy";
 import { formatAbsoluteTime } from "../utils/formatAbsoluteTime";
 import { RelativeTime } from "./RelativeTime";
 
 const TYPE_ICON: Record<
-  GpsAlertTypeCode,
+  GpsAlert["alertType"],
   ComponentType<{ className?: string }>
 > = {
   overspeed: Gauge,
@@ -27,6 +27,7 @@ const TYPE_ICON: Record<
   signal_lost: CircleOff,
   low_battery: BatteryLow,
   geofence_exit: ShieldAlert,
+  unknown: AlertTriangle,
 };
 
 export interface AlertListItemProps {
@@ -41,9 +42,9 @@ export function AlertListItem({
   className,
 }: AlertListItemProps) {
   const copy = monitoringCopy.alerts;
-  const Icon = TYPE_ICON[alert.alertType] ?? AlertTriangle;
+  const Icon = TYPE_ICON[alert.alertType];
   const unread = alert.readAt == null;
-  const typeLabel = copy.types[alert.alertType] ?? alert.title;
+  const typeLabel = copy.types[alert.alertType];
 
   return (
     <div

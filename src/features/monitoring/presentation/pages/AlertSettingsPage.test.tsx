@@ -1,18 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createTestQueryClient } from "@/test/createTestQueryClient";
 import type { GpsAlertSettings } from "../../domain";
 import { AlertSettingsPage } from "./AlertSettingsPage";
-import { monitoringCopy } from "../copy/monitoringCopy";
 
 const mockGetSettings = vi.fn();
+const mockPutSettings = vi.fn();
 
 vi.mock("@features/monitoring/infrastructure", () => ({
   monitoringApi: {
     getAlertSettings: (...args: unknown[]) => mockGetSettings(...args),
-    putAlertSettings: vi.fn(),
+    putAlertSettings: (...args: unknown[]) => mockPutSettings(...args),
   },
 }));
 
@@ -47,6 +48,14 @@ const sampleSettings: GpsAlertSettings = {
       status: "active",
     },
     {
+      alertType: "long_stop",
+      enabled: true,
+      thresholdValue: 60,
+      thresholdUnit: "min",
+      configurable: true,
+      status: "active",
+    },
+    {
       alertType: "geofence_exit",
       enabled: false,
       thresholdValue: null,
@@ -75,20 +84,40 @@ describe("AlertSettingsPage", () => {
     mockGetSettings.mockResolvedValue(sampleSettings);
   });
 
-  it("shows cards and geofence unconfigured copy (CA-39, CA-48)", async () => {
+  it("«Parada prolongada» explica dónde avisa y qué necesitan los equipos, aunque ya esté encendida", async () => {
     renderPage();
 
+    const card = await screen.findByTestId("alert-settings-card-long_stop");
+    expect(card).toHaveTextContent(
+      "Cuando la unidad lleva detenida más del límite fuera de tus patios y clientes.",
+    );
+    expect(within(card).getByRole("note")).toHaveTextContent(
+      /^Esta alerta necesita que tus equipos GPS reporten cada 5 min/,
+    );
+    expect(screen.getAllByRole("note")).toHaveLength(1);
     expect(
-      await screen.findByTestId("alert-settings-card-overspeed"),
+      screen.getByText(
+        "Límites de tu empresa. Aplican a todas las unidades con GPS.",
+      ),
     ).toBeInTheDocument();
+  });
+
+  it("oculta «Salida de geocerca» y no la guarda", async () => {
+    mockPutSettings.mockResolvedValue({ data: sampleSettings });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByTestId("alert-settings-card-overspeed");
     expect(
-      screen.getByTestId("alert-settings-card-geofence_exit"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(monitoringCopy.alertSettings.unconfigured),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(monitoringCopy.alertSettings.unconfiguredHint),
-    ).toBeInTheDocument();
+      screen.queryByTestId("alert-settings-card-geofence_exit"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/geocerca/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() =>
+      expect(mockPutSettings).toHaveBeenCalledWith([
+        { alertType: "overspeed", enabled: true, thresholdValue: 100 },
+        { alertType: "long_stop", enabled: true, thresholdValue: 60 },
+      ]),
+    );
   });
 });
