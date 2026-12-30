@@ -40,7 +40,8 @@ import {
   type Payment,
 } from "@features/invoicing/domain";
 import { useOverlayMutationFeedback, useToast } from "@shared/hooks";
-import { ApiError, getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { ApiError } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { formatDate } from "@shared/utils/dateUtils";
 import { invoicingCopy } from "../copy/invoicingCopy";
@@ -179,7 +180,9 @@ function PaymentFormDialogInner({ invoice, onOpenChange }: Omit<Props, "open">) 
         showOverlayError(formCopy.currencyNotSupportedMessage);
         return;
       }
-      showOverlayError(getErrorMessage(err));
+      showOverlayError(
+        describeSendOnceError(err, copy.paymentErrorTitle).description,
+      );
     },
   });
 

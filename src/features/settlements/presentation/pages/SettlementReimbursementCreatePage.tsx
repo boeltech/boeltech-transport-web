@@ -21,6 +21,7 @@ import { EmployeeAsyncCombobox } from "@shared/ui/employee-async-combobox";
 import { useToast } from "@shared/hooks";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { useEmployeeBasic } from "@features/employees/application";
 import { resolveSelfActionUi } from "@features/approvals/domain";
 import { useSelfApprovalPolicy } from "@features/approvals/application";
@@ -360,8 +361,7 @@ export function SettlementReimbursementCreatePage() {
         return;
       }
       toast({
-        title: createCopy.toasts.createError,
-        description: getErrorMessage(error),
+        ...describeSendOnceError(error, createCopy.toasts.createError),
         variant: "destructive",
       });
     }

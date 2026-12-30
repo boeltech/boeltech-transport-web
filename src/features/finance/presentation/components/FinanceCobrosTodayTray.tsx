@@ -28,7 +28,7 @@ import {
   repCorrectionPendingText,
 } from "@shared/rep-correction";
 import { usePermissions } from "@shared/permissions";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import type { CollectionDetailTarget } from "@features/finance/domain";
 import { financeCopy } from "../copy";
@@ -158,8 +158,7 @@ export function FinanceCobrosTodayTray({
     onError: (err) => {
       toast({
         variant: "error",
-        title: copy.toastRetryError,
-        description: getErrorMessage(err),
+        ...describeSendOnceError(err, copy.toastRetryError),
       });
     },
   });

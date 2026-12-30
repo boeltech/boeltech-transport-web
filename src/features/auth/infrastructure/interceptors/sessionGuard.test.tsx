@@ -11,6 +11,12 @@ import {
   type InternalAxiosRequestConfig,
 } from "axios";
 import { apiClient } from "@shared/api";
+import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import {
+  SESSION_CHANGED_MESSAGE,
+  SESSION_ENDED_MESSAGE,
+} from "@shared/api/sessionEndedError";
+import { mapBackendError } from "@shared/utils/errorMapper";
 import { createTestQueryClient } from "@/test/createTestQueryClient";
 import { createTestWrapper } from "@/test/renderWithProviders";
 import { mockToast } from "@/test/mocks/toast";
@@ -72,6 +78,18 @@ const network: AxiosAdapter = (config: InternalAxiosRequestConfig) =>
         reject(new AxiosError("Network Error", "ERR_NETWORK", config)),
     });
   });
+
+/** El mismo texto por los tres caminos, sin tocar el resto del error. */
+function expectFinal401(outcome: ReturnType<typeof track>, message: string) {
+  expect(outcome.catch).toHaveBeenCalledTimes(1);
+  const error = outcome.catch.mock.calls[0][0] as AxiosError;
+  expect(error.message).toBe(message);
+  expect(getErrorMessage(error)).toBe(message);
+  expect(mapBackendError(error).message).toBe(message);
+  expect(error.isAxiosError).toBe(true);
+  expect(error.response?.status).toBe(401);
+  return error;
+}
 
 const flush = () =>
   act(async () => {
@@ -307,7 +325,8 @@ describe("de quién es la sesión, en cada escritura (R-1)", () => {
     await reply(0, mismatch);
     await reply(1, { status: 200 });
     await reply(2, mismatch);
-    expect(outcome.catch).toHaveBeenCalledTimes(1);
+    const error = expectFinal401(outcome, SESSION_CHANGED_MESSAGE);
+    expect(error.response?.data).toEqual(mismatch.data);
     expect(sentTo("/clients")).toHaveLength(2);
     expect(sent).toHaveLength(3);
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
@@ -416,6 +435,35 @@ describe("lo que no cambia", () => {
     expect(queued.catch).toHaveBeenCalled();
     expect(onUnauthorized).toHaveBeenCalled();
   });
+
+  it.each(["401", "sin red"])(
+    "si la renovación falla (%s), cada petición recibe su propio 401",
+    async (failure) => {
+      const expired = {
+        status: 401,
+        data: { error: "Token expirado", code: "TOKEN_EXPIRED" },
+      };
+      const first = track(apiClient.get("/clients"));
+      const queued = track(apiClient.get("/trips"));
+      await flush();
+      await reply(0, expired);
+      await reply(1, expired);
+      if (failure === "401") await reply(2, { status: 401 });
+      else {
+        sent[2].dropConnection();
+        await flush();
+      }
+      expect(expectFinal401(first, SESSION_ENDED_MESSAGE).config?.url).toBe(
+        "/clients",
+      );
+      expect(expectFinal401(queued, SESSION_ENDED_MESSAGE).config?.url).toBe(
+        "/trips",
+      );
+      expect(sentTo("/auth/refresh")).toHaveLength(1);
+      expect(sent).toHaveLength(3);
+      expect(onUnauthorized).toHaveBeenCalled();
+    },
+  );
 
   it("de A a sin sesión, la respuesta llega", async () => {
     const outcome = track(apiClient.get("/clients"));

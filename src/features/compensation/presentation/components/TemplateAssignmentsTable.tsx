@@ -7,8 +7,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Users } from "lucide-react";
+import {
+  formatOperatorNextPay,
+  type OperatorPaySchedule,
+} from "@features/settlements/presentation/utils/operatorPaySchedule";
 import { Button } from "@shared/ui/button";
 import { EmptyState } from "@shared/ui/feedback-states";
+import { Skeleton } from "@shared/ui/skeleton";
 import {
   EntityListTable,
   TableCell,
@@ -16,6 +21,7 @@ import {
   type EntityListColumnDef,
   type EntityListStackedValue,
 } from "@shared/ui/table";
+import { cn } from "@shared/lib/utils/cn";
 import { formatDate, getTodayString } from "@shared/utils/dateUtils";
 import type { TemplateAssignment, TemplateFixedAllowance } from "../../domain/entities";
 import { compensationCopy } from "../copy/compensationCopy";
@@ -95,15 +101,24 @@ function nextChangeCell(assignment: TemplateAssignment, status: AssignmentDispla
   return <span className="text-muted-foreground">{detailCopy.nextChangeEmpty}</span>;
 }
 
-function nextPayCell(assignment: TemplateAssignment) {
-  if (assignment.nextPayDate) {
-    return (
-      <span className="whitespace-nowrap text-sm">
-        {formatTariffDay(assignment.nextPayDate)}
-      </span>
-    );
+/** «Próximo pago» del operador, el mismo de Operadores. Solo va en la asignación en uso. */
+export interface AssignmentsNextPay {
+  readonly isLoading: boolean;
+  /** `null` = no se pudo o no se puede leer. */
+  readonly schedule: ReadonlyMap<string, OperatorPaySchedule> | null;
+}
+
+function nextPayCell({ assignment, status }: AssignmentRow, nextPay?: AssignmentsNextPay) {
+  if (status === "current" && nextPay?.isLoading) return <Skeleton className="h-4 w-20" />;
+  if (status !== "current" || !nextPay?.schedule) {
+    return <span className="text-muted-foreground">{detailCopy.nextPayEmpty}</span>;
   }
-  return <span className="text-muted-foreground">{detailCopy.nextPayEmpty}</span>;
+  const { text, muted } = formatOperatorNextPay(nextPay.schedule.get(assignment.employeeId));
+  return (
+    <span className={cn("whitespace-nowrap text-sm", muted && "text-muted-foreground")}>
+      {text}
+    </span>
+  );
 }
 
 interface TemplateAssignmentsTableProps {
@@ -118,6 +133,8 @@ interface TemplateAssignmentsTableProps {
   /** `detail` = columnas Tar-Ficha. */
   variant?: "sheet" | "detail";
   canUpdate?: boolean;
+  /** Solo `detail`. */
+  nextPay?: AssignmentsNextPay;
   onChangeTariff?: (assignment: TemplateAssignment) => void;
 }
 
@@ -207,6 +224,7 @@ function buildSheetColumns(
 
 function buildDetailColumns(
   canUpdate: boolean,
+  nextPay?: AssignmentsNextPay,
   onChangeTariff?: (assignment: TemplateAssignment) => void,
 ): EntityListColumnDef<AssignmentRow>[] {
   const columns: EntityListColumnDef<AssignmentRow>[] = [
@@ -247,7 +265,7 @@ function buildDetailColumns(
       header: detailCopy.operatorsColNextPay,
       kind: "text",
       className: "whitespace-nowrap",
-      accessor: ({ assignment }) => nextPayCell(assignment),
+      accessor: (row) => nextPayCell(row, nextPay),
     },
     {
       id: "status",
@@ -292,6 +310,7 @@ export function TemplateAssignmentsTable({
   paymentPeriodEnd,
   variant = "sheet",
   canUpdate = false,
+  nextPay,
   onChangeTariff,
 }: TemplateAssignmentsTableProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -354,7 +373,7 @@ export function TemplateAssignmentsTable({
   }
 
   const columns = isDetail
-    ? buildDetailColumns(canUpdate, onChangeTariff)
+    ? buildDetailColumns(canUpdate, nextPay, onChangeTariff)
     : buildSheetColumns(showOverrides, expandedId, setExpandedId);
   const colSpan = columns.length;
 

@@ -20,6 +20,10 @@ import type {
   FinanceInvoiceListItem,
   FinancePortalPaymentStatus,
 } from "@features/finance/domain";
+import {
+  isCorrectedPueToCollect,
+  pueDeadlineMonth,
+} from "@shared/cfdi/pueCollection";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { FinanceInvoiceStatusBadge } from "../config/financeInvoiceStatusConfig";
 import { financeCopy } from "../copy";
@@ -464,9 +468,7 @@ function buildColumns(opts: {
         reason === "pue_sin_cobro" ||
         invoice.pueCollection?.phase === "overdue_unpaid"
       ) {
-        secondary = (
-          <span className="text-destructive">{copy.attention.pueSinCobro}</span>
-        );
+        secondary = pueRowText(invoice);
       }
 
       // P2-26: «Atención fiscal» es chip ámbar (como los otros motivos), no
@@ -589,6 +591,56 @@ function resolveAttentionReason(
   return null;
 }
 
+type PueRowKind = "partial" | "collect" | "corrected" | "overdue" | "unknown";
+
+/**
+ * HS-51 — `pue_sin_cobro` llega en los dos plazos: la fase decide el texto y el botón. Sin fase
+ * (API anterior) no se afirma un plazo ni se ofrece sustituir.
+ */
+function resolvePueRow(invoice: FinanceInvoiceListItem): PueRowKind {
+  if (invoice.totalPaid > 0.009) return "partial";
+  if (isCorrectedPueToCollect(invoice)) return "corrected";
+  if (invoice.pueCollection?.phase === "approaching") return "collect";
+  if (invoice.pueCollection?.phase === "overdue_unpaid") return "overdue";
+  return "unknown";
+}
+
+function pueRowText(invoice: FinanceInvoiceListItem): ReactNode {
+  const pue = invoice.pueCollection;
+  const text = copy.attention;
+  switch (resolvePueRow(invoice)) {
+    case "partial":
+      return (
+        <span
+          className={
+            pue?.phase === "overdue_unpaid"
+              ? "text-destructive"
+              : "text-warning-soft-foreground"
+          }
+        >
+          {text.puePartial}
+        </span>
+      );
+    case "collect":
+    case "corrected": {
+      const deadline = pue && "deadline" in pue ? (pue.deadline ?? "") : "";
+      return (
+        <span className="text-warning-soft-foreground">
+          {pue?.phase === "approaching"
+            ? text.pueCollectBy(formatDayMonth(deadline))
+            : text.pueCollectMonth(pueDeadlineMonth(deadline))}
+        </span>
+      );
+    }
+    case "overdue":
+      return <span className="text-destructive">{text.pueSinCobro}</span>;
+    default:
+      return (
+        <span className="text-warning-soft-foreground">{text.pueSinCobro}</span>
+      );
+  }
+}
+
 /** Acciones del bucket Requieren atención (FA2 / R12). */
 export function AttentionRowActions({
   invoice,
@@ -598,7 +650,11 @@ export function AttentionRowActions({
   onSubstitutePpd,
   onSubstitute,
   onViewPayments,
+  onRegisterPayment,
+  onViewInvoice,
   canResumeCancel,
+  canRegisterPayment,
+  canSubstitute,
   busy = false,
   offerRetryStamp = false,
   onRetryStamp,
@@ -617,6 +673,13 @@ export function AttentionRowActions({
   onSubstitute: (id: string) => void;
   /** Q-5 — atención fiscal con cobros → detalle Cobros. */
   onViewPayments?: (id: string) => void;
+  /** HS-51 — abre «Registrar cobro» de una PUE. */
+  onRegisterPayment: (invoice: FinanceInvoiceListItem) => void;
+  onViewInvoice: (id: string) => void;
+  /** `finance.create`. */
+  canRegisterPayment: boolean;
+  /** Solo admin/gerente sustituyen. */
+  canSubstitute: boolean;
   /** RL2 — solo admin/gerente ejecutan reintento de cancelación. */
   canResumeCancel: boolean;
   busy?: boolean;
@@ -678,14 +741,18 @@ export function AttentionRowActions({
     );
   }
   if (reason === "pue_sin_cobro") {
+    const kind = resolvePueRow(invoice);
+    const [label, onClick] =
+      kind === "partial"
+        ? [copy.attention.viewPayments, () => onViewPayments?.(invoice.id)]
+        : (kind === "collect" || kind === "corrected") && canRegisterPayment
+          ? [copy.attention.registerPayment, () => onRegisterPayment(invoice)]
+          : kind === "overdue" && canSubstitute
+            ? [copy.attention.substitutePpd, () => onSubstitutePpd(invoice.id)]
+            : [copy.attention.viewInvoice, () => onViewInvoice(invoice.id)];
     return (
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={busy}
-        onClick={() => onSubstitutePpd(invoice.id)}
-      >
-        {copy.attention.substitutePpd}
+      <Button size="sm" variant="outline" disabled={busy} onClick={onClick}>
+        {label}
       </Button>
     );
   }

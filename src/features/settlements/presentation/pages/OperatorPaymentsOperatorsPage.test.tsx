@@ -143,7 +143,7 @@ const mockPaySchedule = vi.hoisted(() => ({
   refresh: vi.fn(),
   schedule: new Map<
     string,
-    { nextPay: string | null; blockedByTariff: boolean; owedSince: string | null }
+    { nextPay: string | null; withoutPay: boolean; owedSince: string | null }
   >(),
 }));
 
@@ -490,7 +490,7 @@ describe("OperatorPaymentsOperatorsPage F8 (D15)", () => {
 
   it("con datos de corrida muestra el próximo pago", async () => {
     mockPaySchedule.enabled = true;
-    mockPaySchedule.schedule = new Map([["emp-m", { nextPay: "2026-12-11", blockedByTariff: false, owedSince: "2026-11-23" }]]);
+    mockPaySchedule.schedule = new Map([["emp-m", { nextPay: "2026-12-11", withoutPay: false, owedSince: "2026-11-23" }]]);
     renderWithTheme(<OperatorPaymentsOperatorsPage />);
     await screen.findByTestId("operators-row-emp-m");
     const table = screen.getByTestId("operators-table");
@@ -549,6 +549,23 @@ describe("OperatorPaymentsOperatorsPage workbench", () => {
     await user.click(screen.getByRole("button", { name: copy.clearFilters }));
     await waitFor(() => expect(currentUrl()).toBe(`${ROUTE}?bucket=all`));
     expect(screen.getByTestId("operators-row-emp-j")).toBeInTheDocument();
+  });
+
+  it("ST-22: la búsqueda avisa que solo revisa esta página, si hay más de una", async () => {
+    const view = renderPage("?bucket=all&search=juan");
+    expect(
+      await screen.findByText("La búsqueda revisa solo los 3 operadores de esta página."),
+    ).toBeInTheDocument();
+    view.unmount();
+
+    const noSearch = renderPage("?bucket=all");
+    await screen.findByTestId("operators-row-emp-j");
+    expect(screen.queryByTestId("operators-search-scope")).not.toBeInTheDocument();
+    noSearch.unmount();
+
+    renderPage("?bucket=needs_attention&search=salas");
+    await screen.findByTestId("operators-row-emp-m");
+    expect(screen.queryByTestId("operators-search-scope")).not.toBeInTheDocument();
   });
 
   it("filtro sin coincidencias con una sola página no habla de otras", async () => {

@@ -1,3 +1,5 @@
+import { SESSION_ENDED_MESSAGE } from "@shared/api/sessionEndedError";
+
 /**
  * Copy de login público.
  * Namespace: login.copy.*
@@ -31,7 +33,7 @@ export const loginCopy = {
     unknown:
       "Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo.",
   },
-  sessionExpired: "Tu sesión terminó. Entra de nuevo para continuar.",
+  sessionExpired: SESSION_ENDED_MESSAGE,
   offline: "No hay conexión. Revisa tu internet e intenta de nuevo.",
   /** Lámina «Ya tienes una sesión abierta». */
   openSession: {

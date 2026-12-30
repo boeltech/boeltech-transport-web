@@ -548,6 +548,34 @@ describe("TripDetailCargoTab", () => {
     expect(screen.queryByText(copy.state.emptyDescription)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["driver", false],
+    ["client", true],
+    ["dispatcher", true],
+  ])("HS-61: valor declarado con rol %s", (role, visible) => {
+    mockUseRole.mockReturnValue(role);
+    render(
+      <MemoryRouter>
+        <TripDetailCargoTab
+          tripId="trip-1"
+          tripStatus={TripStatus.IN_PROGRESS}
+          cargos={[sampleCargo]}
+          orderedStops={[pickupStop]}
+          pickupStops={[pickupStop]}
+          isLoading={false}
+          isError={false}
+          canEditStructural={false}
+          onRetry={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryAllByText(copy.label.insuranceValue)).toHaveLength(
+      visible ? 1 : 0,
+    );
+    expect(screen.getByText("POL-1")).toBeInTheDocument();
+  });
+
   it("opens edit sheet from read panel with deliveries editable", async () => {
     const user = userEvent.setup();
 

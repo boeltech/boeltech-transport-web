@@ -30,10 +30,11 @@ import {
   getErrorMessage,
   getValidationErrors,
 } from "@shared/api/interceptors/error-handler";
+import { isUnconfirmedRequest, UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useSelfActionForbiddenHandler } from "@features/approvals/application";
-import { approvalsCopy } from "@features/approvals/presentation";
 import { useDisburseDriverAdvance } from "../../application/hooks/useAdvances";
+import { disbursementCopy } from "../copy/disbursementCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import {
   disburseAdvanceFormSchema,
@@ -145,13 +146,11 @@ export function DisburseAdvanceDialog({
       onOpenChange(false);
       onSuccess?.();
     } catch (error) {
-      const message = describeError(error);
-      setApiError(message);
-      toast({
-        title: copy.toasts.disburseAdvanceError,
-        description: message,
-        variant: "destructive",
-      });
+      const notice = isUnconfirmedRequest(error)
+        ? UNCONFIRMED_REQUEST_COPY
+        : { title: copy.toasts.disburseAdvanceError, description: describeError(error) };
+      setApiError(notice.description);
+      toast({ ...notice, variant: "destructive" });
     }
   };
 
@@ -169,7 +168,7 @@ export function DisburseAdvanceDialog({
         <DialogHeader>
           <DialogTitle>
             {selfConfirm
-              ? approvalsCopy.selfApproval.confirmDisburseTitle
+              ? disbursementCopy.confirmTitle("advance")
               : dialogCopy.title}
           </DialogTitle>
           <DialogDescription>
@@ -182,7 +181,7 @@ export function DisburseAdvanceDialog({
 
         {selfConfirm && (
           <AlertWithIcon variant="warning">
-            {approvalsCopy.selfApproval.confirmDisburseBody("advance")}
+            {disbursementCopy.confirmBody}
           </AlertWithIcon>
         )}
 

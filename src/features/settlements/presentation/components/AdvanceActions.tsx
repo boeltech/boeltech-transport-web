@@ -42,7 +42,6 @@ import {
   isIntermediateStep,
   isOwnRecord,
   resolveApprovalActionUi,
-  resolveSelfActionUi,
 } from "@features/approvals/domain";
 import {
   useSelfActionForbiddenHandler,
@@ -51,6 +50,7 @@ import {
 import {
   approvalActionStateLabel,
   approvalGuardsFor,
+  approvalWaitingReason,
   approvalsCopy,
   formatNextStepLabel,
   formatReapprovalConfirmLine,
@@ -74,6 +74,7 @@ import {
   useReturnDriverAdvance,
 } from "../../application/hooks/useAdvances";
 import { adjustmentCopy } from "../copy/adjustmentCopy";
+import { disbursementCopy } from "../copy/disbursementCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { settlementCreatePath, settlementDetailPath } from "../../application/settlementsRoutes";
 import { DisburseAdvanceDialog } from "./DisburseAdvanceDialog";
@@ -82,6 +83,7 @@ import { AdvanceAddNoteDialog } from "./AdvanceAddNoteDialog";
 import { AdvanceCancelDialog } from "./AdvanceCancelDialog";
 import { isOverpaymentBalance } from "../utils/adjustmentLabels";
 import { driverAdvanceToApprovableItem } from "../utils/advanceApprovableItem";
+import { resolveAdvanceDisbursementUi } from "../utils/disbursementUi";
 import {
   isAdvanceDisbursed,
   isAdvanceEditable,
@@ -134,7 +136,6 @@ export function AdvanceActions({
   const isDraft = advance.status === "draft";
   const isReturned = isAdvanceReturned(advance);
   const isPendingApproval = advance.status === "pending_approval";
-  const isPendingDisbursement = advance.status === "pending_disbursement";
   const isDisbursed = isAdvanceDisbursed(advance.status);
   // Un pago de más se corrige o cancela desde su ajuste (409 BALANCE_MANAGED_BY_ADJUSTMENT).
   const isOverpayment = isOverpaymentBalance(advance);
@@ -151,9 +152,12 @@ export function AdvanceActions({
     userId: user?.id,
   });
   const approvalStateLabel = approvalActionStateLabel(approvalUi);
-  const disburseUi = resolveSelfActionUi({
-    isOwn: isOwnAdvance,
-    policy: selfApprovalPolicy?.advanceDisburse,
+  const approvalWaiting = approvalWaitingReason(approvalUi);
+  const disburseUi = resolveAdvanceDisbursementUi({
+    advance,
+    userId: user?.id,
+    policy: selfApprovalPolicy,
+    canExecute,
   });
   const step = isIntermediateStep(advance.approval)
     ? {
@@ -289,7 +293,7 @@ export function AdvanceActions({
   const showWorkflowSection =
     (canUpdate && isDraft) ||
     canDecide ||
-    (canExecute && isPendingDisbursement) ||
+    disburseUi.kind !== "none" ||
     canEdit ||
     (canUpdate && isDisbursed) ||
     canOpenHistory ||
@@ -360,22 +364,31 @@ export function AdvanceActions({
                 </DropdownMenuItem>
               </>
             ) : approvalStateLabel ? (
-              <DropdownMenuItem disabled>{approvalStateLabel}</DropdownMenuItem>
+              approvalWaiting ? (
+                <OwnRequestMenuItem label={approvalStateLabel} reason={approvalWaiting} />
+              ) : (
+                <DropdownMenuItem disabled>{approvalStateLabel}</DropdownMenuItem>
+              )
             ) : null
           ) : null}
 
-          {canExecute && isPendingDisbursement ? (
-            disburseUi === "blocked_own" ? (
-              <OwnRequestMenuItem kind="disburse" />
-            ) : (
-              <DropdownMenuItem
-                onClick={() => setDisburseDialogOpen(true)}
-                className="text-primary focus:text-primary font-medium"
-              >
-                <Banknote className="mr-2 h-4 w-4" />
-                {copy.actions.recordAdvanceDisbursement}
-              </DropdownMenuItem>
-            )
+          {disburseUi.kind === "register" ? (
+            <DropdownMenuItem
+              onClick={() => setDisburseDialogOpen(true)}
+              className="text-primary focus:text-primary font-medium"
+            >
+              <Banknote className="mr-2 h-4 w-4" />
+              {copy.actions.recordAdvanceDisbursement}
+            </DropdownMenuItem>
+          ) : disburseUi.kind !== "none" ? (
+            <OwnRequestMenuItem
+              label={
+                disburseUi.kind === "participated"
+                  ? disbursementCopy.participatedChip
+                  : copy.actions.recordAdvanceDisbursement
+              }
+              reason={disburseUi.reason}
+            />
           ) : null}
 
           {showRepartirInMenu ? (
@@ -545,7 +558,7 @@ export function AdvanceActions({
         open={disburseDialogOpen}
         onOpenChange={setDisburseDialogOpen}
         advance={advance}
-        selfConfirm={disburseUi === "self_confirm"}
+        selfConfirm={disburseUi.kind === "register" && disburseUi.selfConfirm}
         onSuccess={onActionComplete}
       />
 

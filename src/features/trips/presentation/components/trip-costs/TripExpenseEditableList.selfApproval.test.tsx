@@ -40,23 +40,23 @@ describe("TripExpenseEditableList autoaprobación (ADR-0098)", () => {
     renderList([pendingExpense], () => "normal");
 
     expect(screen.getByRole("button", { name: "Aprobar" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Más" })).toBeInTheDocument();
-    expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Más acciones de Diesel Querétaro" })).toBeInTheDocument();
+    expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
   });
 
-  it("blocked_own: reemplaza las acciones por «Enviada por ti»", () => {
+  it("blocked_own: reemplaza las acciones por «Participaste»", () => {
     renderList([pendingExpense], () => "blocked_own");
 
-    expect(screen.getByText("Enviada por ti")).toBeInTheDocument();
+    expect(screen.getByText("Participaste")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aprobar" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Más" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Más acciones de Diesel Querétaro" })).not.toBeInTheDocument();
   });
 
   it("self_confirm: conserva las acciones (la confirmación vive en el tab)", () => {
     renderList([pendingExpense], () => "self_confirm");
 
     expect(screen.getByRole("button", { name: "Aprobar" })).toBeInTheDocument();
-    expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
+    expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
   });
 
   it("badge «Autoaprobado» con evidencia del API", () => {
@@ -78,6 +78,6 @@ describe("TripExpenseEditableList autoaprobación (ADR-0098)", () => {
   it("sin chip en gastos ya revisados aunque sean propios", () => {
     renderList([{ ...pendingExpense, status: "approved" }], () => "blocked_own");
 
-    expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
+    expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
   });
 });

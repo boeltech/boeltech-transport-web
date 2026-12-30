@@ -10,7 +10,8 @@ import {
 import { recomputeInvoiceAmountsFromConcepts } from "@boeltech/cfdi-domain";
 import { useBillingServiceConcepts } from "@features/settings";
 import {
-  isServiceOnlyBillingScope,
+  resolveFreightRateNotice,
+  type FreightNoticeTrip,
   type InvoiceBillingScope,
 } from "@features/invoicing/domain";
 import { Button } from "@shared/ui/button";
@@ -36,7 +37,10 @@ type InvoiceConceptsEditorProps = {
   control: Control<InvoiceFormValues>;
   setValue: UseFormSetValue<InvoiceFormValues>;
   taxRate: number;
-  tripBaseRate?: number;
+  /** Viaje cuya tarifa cambia al guardar. Sin él no hay aviso (p. ej. al crear una sustituta). */
+  rateTrip?: FreightNoticeTrip;
+  /** Viajes ligados a la factura. */
+  tripCount?: number;
   retentionRequired?: boolean;
   billingScope?: InvoiceBillingScope;
   /** Descuento global: vive junto a los conceptos porque altera el cálculo. */
@@ -47,12 +51,12 @@ export function InvoiceConceptsEditor({
   control,
   setValue,
   taxRate,
-  tripBaseRate,
+  rateTrip,
+  tripCount = 1,
   retentionRequired = false,
   billingScope = "primary_transport",
   showDiscount = false,
 }: InvoiceConceptsEditorProps) {
-  const isServiceOnly = isServiceOnlyBillingScope(billingScope);
   const conceptsControl = control as unknown as Control<ConceptsFormSlice>;
   const { data: catalogServices = [] } = useBillingServiceConcepts({
     isActive: true,
@@ -126,12 +130,12 @@ export function InvoiceConceptsEditor({
   }, [concepts, discount, taxRate, retentionRequired, setValue, update]);
 
   const fleteLine = concepts.find((line) => line.concept_type === "flete");
-  const fleteAmount = fleteLine?.amount ?? 0;
-  const fleteMismatch =
-    !isServiceOnly &&
-    tripBaseRate != null &&
-    tripBaseRate > 0 &&
-    Math.abs(fleteAmount - tripBaseRate) >= 0.01;
+  const rateNotice = resolveFreightRateNotice({
+    billingScope,
+    tripCount,
+    trip: rateTrip,
+    freightAmount: fleteLine?.amount,
+  });
 
   const tableLines = useMemo(
     () =>
@@ -173,9 +177,17 @@ export function InvoiceConceptsEditor({
 
   return (
     <div className="space-y-4">
-      {fleteMismatch ? (
+      {rateNotice ? (
         <AlertWithIcon variant="warning">
-          {copy.fleteBaseRateWarning(tripBaseRate!, fleteAmount)}
+          {rateNotice.kind === "will_update"
+            ? copy.tripRateWillUpdate(
+                rateNotice.currentRate,
+                rateNotice.freightAmount,
+              )
+            : copy.fleteBaseRateWarning(
+                rateNotice.currentRate,
+                rateNotice.freightAmount,
+              )}
         </AlertWithIcon>
       ) : null}
 

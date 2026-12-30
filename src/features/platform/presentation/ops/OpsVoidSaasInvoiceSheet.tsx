@@ -7,6 +7,7 @@ import {
   getErrorMessage,
   isApiError,
 } from "@shared/api/interceptors/error-handler";
+import { isUnconfirmedRequest, UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import type { SaasCfdiStatusView } from "@shared/saas-cfdi";
 import {
@@ -117,7 +118,7 @@ export function OpsVoidSaasInvoiceSheet({
 }: OpsVoidSaasInvoiceSheetProps) {
   const copy = platformCopy.ar.void;
   const { toast } = useToast();
-  const [apiError, setApiError] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<{ title: string; description: string } | null>(null);
 
   const displayFolio =
     folio?.trim() ||
@@ -248,13 +249,14 @@ export function OpsVoidSaasInvoiceSheet({
         onOpenChange(false);
         return;
       }
-      const message = resolveVoidErrorMessage(error, copy.hasStampedPayments);
-      setApiError(message);
-      toast({
-        title: copy.error,
-        description: message,
-        variant: "error",
-      });
+      const notice = isUnconfirmedRequest(error)
+        ? UNCONFIRMED_REQUEST_COPY
+        : {
+            title: copy.error,
+            description: resolveVoidErrorMessage(error, copy.hasStampedPayments),
+          };
+      setApiError(notice);
+      toast({ ...notice, variant: "error" });
     }
   });
 
@@ -312,8 +314,8 @@ export function OpsVoidSaasInvoiceSheet({
       }
     >
       {apiError ? (
-        <OpsAlert tone="danger" title={copy.error}>
-          {apiError}
+        <OpsAlert tone="danger" title={apiError.title}>
+          {apiError.description}
         </OpsAlert>
       ) : null}
 

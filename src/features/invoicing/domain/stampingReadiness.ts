@@ -53,6 +53,42 @@ export interface StampingReadiness {
   readonly testMode?: boolean;
 }
 
+/** El plan no deja timbrar; el código dice por qué (HS-47). */
+export type StampPlanDenyCode =
+  | "STAMP_QUOTA_EXCEEDED"
+  | "TRIAL_ENDED"
+  | "SUBSCRIPTION_INACTIVE";
+
+const PLAN_DENY_CODES: readonly string[] = [
+  "STAMP_QUOTA_EXCEEDED",
+  "TRIAL_ENDED",
+  "SUBSCRIPTION_INACTIVE",
+] satisfies StampPlanDenyCode[];
+
+export function isStampPlanDenyCode(code: string): code is StampPlanDenyCode {
+  return PLAN_DENY_CODES.includes(code);
+}
+
+const isPlanReason = (reason: string) =>
+  reason === "STAMP_QUOTA_BLOCKED" || isStampPlanDenyCode(reason);
+
+/**
+ * Bloqueo por plan, o `null`. `code` es `null` con un API anterior, que no dice la causa.
+ * Se lee también de `blockReasons` porque sin `billing:read` no llega `stamps`.
+ */
+export function resolveStampPlanBlock(readiness: StampingReadiness): {
+  readonly code: StampPlanDenyCode | null;
+  /** No hay nada más que resolver para poder timbrar. */
+  readonly isOnlyReason: boolean;
+} | null {
+  const { stamps, blockReasons } = readiness;
+  if (!stamps?.blocksStamping && !blockReasons.some(isPlanReason)) return null;
+  return {
+    code: blockReasons.find(isStampPlanDenyCode) ?? null,
+    isOnlyReason: blockReasons.every(isPlanReason),
+  };
+}
+
 /**
  * W18 (E13) — timbres que quedan de la bolsa del mes: `included - used`.
  * `prepaidRemaining` es otra cosa (paquetes prepagados) y no es la bolsa.

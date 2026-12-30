@@ -1,4 +1,5 @@
 export { BillingStatusNotice } from "./BillingStatusNotice";
+export { BillingPendingStampsCard } from "./BillingPendingStampsCard";
 export { BillingStampsCard } from "./BillingStampsCard";
 export { BillingPlanCard } from "./BillingPlanCard";
 export { BillingPlanStatusStrip } from "./BillingPlanStatusStrip";

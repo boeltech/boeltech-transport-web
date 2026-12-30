@@ -1,3 +1,5 @@
+import { PAYMENT_FORM_SHORT_LABELS } from "@shared/cfdi/paymentFormLabels";
+
 const exportCopy = {
   exportCsv: "Exportar CSV",
   toasts: {
@@ -402,16 +404,7 @@ export const financeCopy = {
         rep: "Comprobante",
       },
       /** CP4 W4: forma de pago SAT como etiqueta corta (artboard «Transferencia»). */
-      paymentFormLabels: {
-        "01": "Efectivo",
-        "02": "Cheque",
-        "03": "Transferencia",
-        "04": "Tarjeta de crédito",
-        "05": "Monedero electrónico",
-        "06": "Dinero electrónico",
-        "28": "Tarjeta de débito",
-        "99": "Por definir",
-      } as Record<string, string>,
+      paymentFormLabels: PAYMENT_FORM_SHORT_LABELS,
       paymentRepPdf: "PDF",
       paymentRepXml: "XML",
       paymentRepPdfAria: (folio: string) => `Descargar PDF del comprobante de pago de ${folio}`,
@@ -929,6 +922,11 @@ export const financeCopy = {
       stampingNoResponse: "El PAC no respondió",
       substitutionCancelPending: "Original sin cancelar",
       pueSinCobro: "PUE sin cobro",
+      puePartial: "PUE con pago incompleto",
+      pueCollectBy: (deadline: string) => `Cobra a más tardar el ${deadline}`,
+      pueCollectMonth: (month: string) => `Cobro de ${month} sin registrar`,
+      registerPayment: "Registrar cobro",
+      viewInvoice: "Ver factura",
       fiscalAttention: "Atención fiscal",
       consultPac: "Consultar en el PAC",
       retryStamp: "Reintentar timbrado",
@@ -1011,6 +1009,21 @@ export const financeCopy = {
       stampsBlockedTitle: "No puedes timbrar: tu periodo de prueba terminó",
       stampsBlockedBody:
         "Usaste los timbres de la prueba o venció su fecha. Activa tu plan para seguir facturando.",
+      /** HS-47: la causa exacta, con el código del API. */
+      planBlocked: {
+        STAMP_QUOTA_EXCEEDED: {
+          title: "Se acabaron los timbres de tu prueba",
+          body: "Activa tu plan para seguir facturando. Tus borradores se conservan.",
+        },
+        TRIAL_ENDED: {
+          title: "Tu prueba llegó a su fecha de fin",
+          body: "Activa tu plan para seguir facturando. Tus borradores se conservan.",
+        },
+        SUBSCRIPTION_INACTIVE: {
+          title: "No puedes timbrar: tu empresa no tiene un plan activo",
+          body: "Para volver a timbrar hay que activar el plan. Tus borradores se conservan.",
+        },
+      },
     },
     fromTripCta: {
       label: "Facturar desde viaje",
@@ -1052,7 +1065,7 @@ export const financeCopy = {
           stampFailed: "no se timbró",
           stamping: "sin respuesta",
           substitutionCancel: "original sin cancelar",
-          pue: "PUE sin cobro",
+          pue: "PUE por cobrar",
           fiscalAttention: "atención fiscal",
         },
         unsentFailed: (failed: number) =>

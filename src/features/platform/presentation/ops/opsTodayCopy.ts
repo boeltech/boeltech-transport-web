@@ -81,6 +81,15 @@ export function monthName(periodKey: string): string {
   );
 }
 
+/** «2026-10» → «octubre 2026» */
+export function formatPeriodLong(periodKey: string): string {
+  const [y, m] = periodKey.split("-").map(Number);
+  if (!y || !m) return periodKey;
+  return new Intl.DateTimeFormat("es-MX", { month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(Date.UTC(y, m - 1, 15)))
+    .replace(" de ", " ");
+}
+
 /** Compacto para KPI ($36.6k); las filas usan OpsMoneyAmount. */
 export function formatCompactCents(cents: number): string {
   const pesos = cents / 100;
@@ -284,7 +293,7 @@ export function todayItemReason(
     case "overdue": {
       const n = f.invoiceCount ?? 0;
       if (n === 0) return "Suscripción con cobro pendiente";
-      const months = joinList((f.periodKeys ?? []).map(monthName));
+      const months = joinList((f.periodKeys ?? []).map(formatPeriodLong));
       const days = f.daysOverdue ?? 0;
       const head =
         n === 1
@@ -349,7 +358,7 @@ export function todayItemReason(
     case "usage_near_limit":
       return `Timbres CFDI al ${f.quotaPct ?? 0} %`;
     case "to_issue": {
-      const months = joinList((f.periodKeys ?? []).map(monthName));
+      const months = joinList((f.periodKeys ?? []).map(formatPeriodLong));
       return months ? `Cobro de ${months} en borrador` : "Cobro en borrador";
     }
     case "no_plan":

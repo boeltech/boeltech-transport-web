@@ -243,7 +243,7 @@ export class TripRepository implements ITripRepository {
       readyAmount:
         typeof data.ready_amount === "number" && Number.isFinite(data.ready_amount)
           ? data.ready_amount
-          : 0,
+          : undefined,
     };
   }
 

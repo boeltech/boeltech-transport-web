@@ -77,7 +77,7 @@ export interface TripDetailOperationTabProps {
   showMileage?: boolean;
   /** Portal cliente: oculta asignación, staff interno y notas operativas. */
   isClientPortalView?: boolean;
-  /** Portal conductor: oculta Orden de viaje (documento de despacho). */
+  /** Portal conductor: oculta Orden de viaje, Resultado y Facturación y cobro. */
   isDriverPortalView?: boolean;
   /** Administrador o gerente: legado F1; CP snapshot vive en Facturación (F5). */
   canSubstituteInvoice?: boolean;
@@ -275,8 +275,11 @@ export function TripDetailOperationTab({
     },
   );
 
+  /** HS-61: cliente y conductor no ven lo que la empresa cobra ni gana. */
+  const showMoneyRail = !isClientPortalView && !isDriverPortalView;
+
   const { data: expenses = [] } = useTripExpenses(trip.id, {
-    enabled: !isClientPortalView && canReadExpenses,
+    enabled: showMoneyRail && canReadExpenses,
   });
 
   const { data: originBranch } = useBranch(trip.originBranchId ?? "");
@@ -494,24 +497,22 @@ export function TripDetailOperationTab({
     </div>
   );
 
-  const railColumn = !isClientPortalView ? (
+  const railColumn = (
     <div className="space-y-6 xl:sticky xl:top-24">
-      <TripResumenResultRail
-        trip={trip}
-        expenses={expenses}
-        canReadCosts={canReadExpenses}
-        onOpenCostsTab={() => setTab("costs")}
-      />
-      <TripResumenBillingRail
-        trip={trip}
-        onOpenBillingTab={() => setTab("billing")}
-      />
-      <TripResumenActivityRail
-        entries={statusHistory ?? trip.statusHistory}
-      />
-    </div>
-  ) : (
-    <div className="space-y-6 xl:sticky xl:top-24">
+      {showMoneyRail ? (
+        <>
+          <TripResumenResultRail
+            trip={trip}
+            expenses={expenses}
+            canReadCosts={canReadExpenses}
+            onOpenCostsTab={() => setTab("costs")}
+          />
+          <TripResumenBillingRail
+            trip={trip}
+            onOpenBillingTab={() => setTab("billing")}
+          />
+        </>
+      ) : null}
       <TripResumenActivityRail
         entries={statusHistory ?? trip.statusHistory}
       />

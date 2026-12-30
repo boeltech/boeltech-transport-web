@@ -2060,6 +2060,8 @@ export function TripDetailPage() {
                   status={resolvedDisplayStatus}
                   scheduledDeparture={trip.scheduledDeparture}
                   scheduledArrival={trip.scheduledArrival}
+                  vehicleId={trip.vehicleId}
+                  driverId={trip.driverId}
                   hasRealArrival={orderedStops.some(
                     (stop) => stop.actualArrival != null,
                   )}

@@ -399,7 +399,7 @@ describe("billing workflow smoke (Imp-v1d)", () => {
 
     // Resumen: $/motriz + Q + estimado (D1).
     expect(screen.getByText(/\$319\.00 \/ motriz \/ mes/)).toBeInTheDocument();
-    expect(screen.getByText(/14 motrizes este periodo/)).toBeInTheDocument();
+    expect(screen.getByText(/14 motrices este periodo/)).toBeInTheDocument();
     expect(screen.getByText(/\$5,180\.56/)).toBeInTheDocument();
 
     await user.click(
@@ -412,7 +412,7 @@ describe("billing workflow smoke (Imp-v1d)", () => {
       screen.getAllByText(billingCopy.plan.bandLabels.pequena).length,
     ).toBeGreaterThan(0);
     expect(screen.getByText(billingCopy.stamps.title)).toBeInTheDocument();
-    expect(screen.getByText(/Bolsa = 30 × 14 motrizes/)).toBeInTheDocument();
+    expect(screen.getByText(/Bolsa = 30 × 14 motrices/)).toBeInTheDocument();
     expect(screen.getByText(billingCopy.costs.rows.motrizCargo)).toBeInTheDocument();
     expect(screen.getByText(billingCopy.plan.noFeeNote)).toBeInTheDocument();
     // Cargo plan 14×319 = $4,466 en desglose del detalle.
@@ -476,7 +476,7 @@ describe("billing workflow smoke (Imp-v1d)", () => {
     });
 
     expect(screen.getByText(/\$389\.00 \/ motriz \/ mes/)).toBeInTheDocument();
-    expect(screen.getByText(/4 motrizes este periodo/)).toBeInTheDocument();
+    expect(screen.getByText(/4 motrices este periodo/)).toBeInTheDocument();
     expect(screen.getByText(/\$1,804\.96/)).toBeInTheDocument();
 
     await user.click(
@@ -488,7 +488,7 @@ describe("billing workflow smoke (Imp-v1d)", () => {
     expect(
       screen.getAllByText(billingCopy.plan.bandLabels.micro).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByText(/Bolsa = 30 × 4 motrizes/)).toBeInTheDocument();
+    expect(screen.getByText(/Bolsa = 30 × 4 motrices/)).toBeInTheDocument();
     expect(screen.getByText(billingCopy.costs.rows.motrizCargo)).toBeInTheDocument();
     // Cargo 4×389 = $1,556 en desglose del detalle.
     expect(screen.getAllByText(/\$1,556\.00/).length).toBeGreaterThanOrEqual(1);

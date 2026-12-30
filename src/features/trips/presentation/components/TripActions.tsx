@@ -143,6 +143,9 @@ interface CommonProps {
   /** Precarga del sheet Clonar cuando no hay objeto `trip` (detalle). */
   scheduledDeparture?: Date;
   scheduledArrival?: Date | null;
+  /** Unidad y operador para el sheet Clonar cuando no hay objeto `trip` (detalle). */
+  vehicleId?: string;
+  driverId?: string;
   /** Callback para ver detalles (solo en modo dropdown desde tabla) */
   onView?: (id: string) => void;
   /** Callback para eliminar (solo en modo dropdown desde tabla) */
@@ -201,6 +204,8 @@ export function TripActions(props: TripActionsProps) {
     onRegularizeSinCfdi,
     scheduledDeparture,
     scheduledArrival,
+    vehicleId,
+    driverId,
     openCancelSignal = 0,
     menuTriggerClassName,
     menuAriaLabel = "Abrir menú de acciones",
@@ -377,6 +382,8 @@ export function TripActions(props: TripActionsProps) {
       tripCode={code}
       open={cloneSheetOpen}
       onOpenChange={setCloneSheetOpen}
+      vehicleId={props.trip?.vehicle?.id ?? vehicleId}
+      driverId={props.trip?.driver?.id ?? driverId}
       defaultDepartureLocal={cloneDefaults.defaultDepartureLocal}
       defaultArrivalLocal={cloneDefaults.defaultArrivalLocal}
     />

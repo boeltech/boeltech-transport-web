@@ -301,12 +301,14 @@ function PolicyEditor({ policy, people, onRetryPeople, onClose, onReload }: Poli
 
   const confirmCopy = approvalPoliciesCopy.confirm;
   const standardThreshold = concept === "settlement" ? policy.standardVoboThresholdMxn : undefined;
-  const resetDescription =
+  const settlementResetDescription =
     typeof standardThreshold !== "number"
-      ? confirmCopy.resetDescription
+      ? confirmCopy.resetDescriptionSettlement
       : standardThreshold > 0
-        ? confirmCopy.resetDescriptionSettlement(formatPolicyAmount(standardThreshold))
+        ? confirmCopy.resetDescriptionSettlementFrom(formatPolicyAmount(standardThreshold))
         : confirmCopy.resetDescriptionSettlementZero;
+  const resetDescription =
+    concept === "settlement" ? settlementResetDescription : confirmCopy.resetDescription;
 
   return (
     <>

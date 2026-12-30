@@ -40,7 +40,7 @@ import {
   getTemplateDisplayStatusLabel,
   pickActiveTemplateVersion,
 } from "../utils/getTemplateDisplayStatus";
-import { formatTariffDay } from "../utils/tariffDates";
+import { formatTariffMoment } from "../utils/tariffDates";
 import { TEMPLATE_OPERATORS_PAGE_SIZE } from "../hooks/useFocusedTemplateAssignment";
 
 const copy = tariffCopy.detail;
@@ -281,7 +281,7 @@ function TariffSupersededBanner({
   if (!isSuperseded || !active || active.id === template.id) return null;
   const count = template.activeAssignmentsCount;
   if (count <= 0) return null;
-  const date = template.inactivatedAt ? formatTariffDay(template.inactivatedAt) : null;
+  const date = template.inactivatedAt ? formatTariffMoment(template.inactivatedAt) : null;
   return (
     <div data-testid="tariff-superseded-banner">
       <DetailAlertCard
@@ -443,7 +443,7 @@ function versionCreatedByLine(
   events: readonly CompensationTemplateEvent[],
 ): string | null {
   if (!version.createdAt) return null;
-  const date = formatTariffDay(version.createdAt);
+  const date = formatTariffMoment(version.createdAt);
   const created = events.find((event) => {
     if (event.action !== "version_created" && event.action !== "created") return false;
     const raw = event.payload.version;
@@ -471,10 +471,10 @@ function versionDetailLine(
   }
   if (status === "active") {
     const since = versionActivatedAt(version, allVersions);
-    if (since) parts.push(copy.versionsActiveSince(formatTariffDay(since)));
+    if (since) parts.push(copy.versionsActiveSince(formatTariffMoment(since)));
   }
   if (status === "superseded" && version.inactivatedAt) {
-    parts.push(copy.versionsSupersededOn(formatTariffDay(version.inactivatedAt)));
+    parts.push(copy.versionsSupersededOn(formatTariffMoment(version.inactivatedAt)));
   }
   if (version.settlementsCount !== undefined && version.settlementsCount > 0) {
     parts.push(copy.versionsUsedIn(version.settlementsCount));

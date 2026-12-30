@@ -3,8 +3,10 @@ import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useSettlementPreview } from "../../../application/hooks/useSettlementPreview";
 import type { SettlementPreview } from "../../../domain/entities";
 import type { PayRunLine } from "../../../domain/payRun";
+import { payRunLineTrips } from "../../../domain/payRunGroups";
 import { payRunCopy } from "../../copy/payRunCopy";
 import { payRunCreditLabel } from "../../utils/adjustmentLabels";
+import { withPaidDays } from "../../utils/hirePeriod";
 
 const copy = payRunCopy.adjust;
 
@@ -20,7 +22,7 @@ const cents = (value: number) => Math.round(value * 100);
  * reembolsos atrasados pueden estar en otra semana. Si no cuadran, `null`.
  */
 function breakdownRows(
-  { summary }: SettlementPreview,
+  { summary, periodicBlock }: SettlementPreview,
   line: PayRunLine,
 ): BreakdownRow[] | null {
   if (line.estimatedGross === null) return null;
@@ -31,9 +33,9 @@ function breakdownRows(
   }));
   const pay = [
     ...credits,
-    { label: copy.concepts.baseSalary, amount: summary.totalBaseSalary },
-    { label: copy.concepts.trips(line.tripIds.length), amount: summary.totalCommissions },
-    { label: copy.concepts.fixed, amount: summary.totalFixedAllowances ?? 0 },
+    { label: withPaidDays(copy.concepts.baseSalary, periodicBlock), amount: summary.totalBaseSalary },
+    { label: copy.concepts.trips(payRunLineTrips(line)), amount: summary.totalCommissions },
+    { label: withPaidDays(copy.concepts.fixed, periodicBlock), amount: summary.totalFixedAllowances ?? 0 },
   ];
   const withReimbursements = [
     ...pay,
@@ -47,7 +49,10 @@ function breakdownRows(
   return [
     ...rows.slice(credits.length),
     ...credits,
-    { label: copy.concepts.deductions, amount: -(summary.totalDeductions ?? 0) },
+    {
+      label: withPaidDays(copy.concepts.deductions, periodicBlock),
+      amount: -(summary.totalDeductions ?? 0),
+    },
   ].filter((row) => cents(row.amount) !== 0);
 }
 
@@ -76,7 +81,7 @@ export function PayRunLineBreakdown({
           rows.map((row, index) => <Row key={`${index}-${row.label}`} label={row.label} amount={row.amount} />)
         ) : (
           <Row
-            label={copy.concepts.total(line.tripIds.length)}
+            label={copy.concepts.total(payRunLineTrips(line))}
             amount={line.estimatedGross ?? undefined}
           />
         )}

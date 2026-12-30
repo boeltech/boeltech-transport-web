@@ -110,9 +110,11 @@ vi.mock("@shared/permissions", () => ({
 
 vi.mock("../components/InvoiceActions", () => ({
   InvoiceActions: (props: {
+    onStampingChange?: (stamping: boolean) => void;
+    stampDisabledReason?: string | null;
     openSendRequestKey?: number;
-    openPaymentRequestKey?: number;
     openSubstituteRequestKey?: number;
+    openSubstituteRealFormRequestKey?: number;
     openCancelRequestKey?: number;
     openResumeCancelRequestKey?: number;
     omitSubstituteFromHeader?: boolean;
@@ -122,12 +124,20 @@ vi.mock("../components/InvoiceActions", () => ({
       data-testid="invoice-actions"
       data-consult-outcome={props.consultPacResult?.outcome ?? ""}
       data-open-send={String(props.openSendRequestKey ?? 0)}
-      data-open-payment={String(props.openPaymentRequestKey ?? 0)}
       data-open-substitute={String(props.openSubstituteRequestKey ?? 0)}
+      data-open-real-form={String(props.openSubstituteRealFormRequestKey ?? 0)}
       data-open-cancel={String(props.openCancelRequestKey ?? 0)}
       data-open-resume-cancel={String(props.openResumeCancelRequestKey ?? 0)}
+      data-stamp-disabled={props.stampDisabledReason ?? ""}
       data-omit-substitute={String(Boolean(props.omitSubstituteFromHeader))}
-    />
+    >
+      <button type="button" onClick={() => props.onStampingChange?.(true)}>
+        simular timbrado
+      </button>
+      <button type="button" onClick={() => props.onStampingChange?.(false)}>
+        simular fin
+      </button>
+    </div>
   ),
 }));
 
@@ -233,7 +243,7 @@ function buildInvoice(overrides: Partial<Invoice> = {}): Invoice {
 
 function renderPage(
   invoiceId = "inv-1",
-  locationState?: { from?: string },
+  locationState?: { from?: string; openSubstituteRealForm?: boolean },
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -255,6 +265,8 @@ function renderPage(
             path="/invoices/:id/edit"
             element={<div data-testid="invoice-edit-page" />}
           />
+          <Route path="/settings/subscription" element={<div>Tu plan</div>} />
+          <Route path="/settings/billing" element={<div>Datos para facturar</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -467,6 +479,49 @@ describe("InvoiceDetailPage", () => {
     expect(actions).toHaveAttribute("data-omit-substitute", "true");
   });
 
+  it("HS-51: en enero el contador registra el cobro de diciembre desde el detalle", async () => {
+    const user = userEvent.setup();
+    mockUseRole.mockReturnValue("accountant");
+    mockHasPermission.mockReturnValue(true);
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        paymentForm: "03",
+        totalPaid: 0,
+        balanceDue: 1160,
+        payments: [],
+        pueCollection: { phase: "overdue_unpaid", deadline: "2026-12-31" },
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    renderPage();
+
+    expect(screen.getByText("PUE sin cobro")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sustituir por PPD" }),
+    ).not.toBeInTheDocument();
+    const register = screen.getByRole("button", {
+      name: "Registrar cobro de diciembre",
+    });
+    expect(register).toBeEnabled();
+    await user.click(register);
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("invoice-actions")).not.toBeInTheDocument();
+  });
+
+  it("HS-51: abre la sustitución con la forma real desde el formulario de cobro", () => {
+    mockUseRole.mockReturnValue("admin");
+    mockHasPermission.mockReturnValue(true);
+    renderPage("inv-1", { openSubstituteRealForm: true });
+
+    expect(screen.getByTestId("invoice-actions")).toHaveAttribute(
+      "data-open-real-form",
+      "1",
+    );
+  });
+
   it("accountant on stamped invoice sees Qué sigue · Enviar without trip banners", () => {
     mockUseRole.mockReturnValue("accountant");
     mockHasPermission.mockImplementation(
@@ -537,6 +592,64 @@ describe("InvoiceDetailPage", () => {
     expect(
       screen.getByText(invoicingCopy.detail.whatNext.stampBlockedOwnerHint),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    [["STAMP_QUOTA_BLOCKED", "TRIAL_ENDED"], "Tu plan"],
+    [["STAMP_QUOTA_BLOCKED", "CERTIFICATE_MISSING"], "Datos para facturar"],
+  ])("HS-47: bloqueado por %j apaga Timbrar y resuelve en %s", async (blockReasons, destination) => {
+    const user = userEvent.setup();
+    mockUseRole.mockReturnValue("admin");
+    mockHasPermission.mockReturnValue(true);
+    useStampingReadinessMock.mockReturnValue({
+      data: {
+        ...defaultStampingReadiness,
+        stamps: null,
+        canStamp: false,
+        blockReasons,
+      },
+      isLoading: false,
+      isError: false,
+    } as never);
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({ status: "draft", stampedAt: null, cfdiUuid: null }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+    renderPage();
+    expect(screen.getByTestId("invoice-actions")).toHaveAttribute(
+      "data-stamp-disabled",
+      invoicingCopy.detail.whatNext.stampDisabledReason,
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: invoicingCopy.detail.whatNext.stampBlockedCtaAdmin,
+      }),
+    );
+    expect(screen.getByText(destination)).toBeInTheDocument();
+  });
+
+  it("«Qué sigue» se apaga mientras se timbra y vuelve al terminar", async () => {
+    const user = userEvent.setup();
+    mockHasPermission.mockReturnValue(true);
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({ status: "draft", stampedAt: null, cfdiUuid: null }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+    renderPage();
+    const next = screen.getByRole("button", {
+      name: invoicingCopy.detail.whatNext.stampCta,
+    });
+    expect(next).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "simular timbrado" }));
+    expect(next).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "simular fin" }));
+    expect(next).toBeEnabled();
   });
 
   it("shows PUE settled hint in balance stat when fully paid at stamp", () => {
@@ -1242,6 +1355,36 @@ describe("InvoiceDetailPage", () => {
     expect(
       screen.getByText(invoicingCopy.detail.stampError.noStampCost),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["PAC_CONFIG_ERROR", 0],
+    ["CODIGO_NUEVO", 0],
+    ["PERSONA_MORAL_RETENTION_REQUIRED", 1],
+  ])("HS-45: el panel con %s ofrece «Corregir y timbrar» %i veces", (code, times) => {
+    useInvoiceMock.mockReturnValue({
+      data: buildInvoice({
+        status: "draft",
+        stampedAt: null,
+        cfdiUuid: null,
+        lastStampError: { code, message: "Falló", pacCode: null, hint: null, at: null },
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+
+    renderPage();
+
+    const panel = screen
+      .getByText(invoicingCopy.detail.stampError.notSat.panelTitle)
+      .closest("section")!;
+    expect(
+      within(panel).queryAllByRole("button", {
+        name: invoicingCopy.detail.stampError.actionCorrectGeneric,
+      }),
+    ).toHaveLength(times);
   });
 
   it("M2-0 O-2: borrador con PAC_TRANSPORT_ERROR no muestra rechazo SAT; sí Timbrar", () => {

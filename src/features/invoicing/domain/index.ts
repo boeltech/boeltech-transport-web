@@ -2,6 +2,7 @@ export type {
   InvoiceStatus,
   Invoice,
   ActiveReplacementSummary,
+  TripRateOnDelete,
   InvoiceListItem,
   InvoiceBillingScope,
   InvoiceTripRef,
@@ -74,7 +75,19 @@ export type {
   StampingPreparationFinkokEmitterStatus,
   StampingPreparationPacPingStatus,
 } from "./stampingReadiness";
-export { stampsRemainingInBag, isStampsBagLow } from "./stampingReadiness";
+export {
+  isStampsBagLow,
+  resolveStampPlanBlock,
+  stampsRemainingInBag,
+} from "./stampingReadiness";
+export type { StampPlanDenyCode } from "./stampingReadiness";
+export {
+  closedPueDeadline,
+  isCorrectedPueToCollect,
+  isPuePartiallyPaid,
+  PAYMENT_FORM_TO_BE_DEFINED,
+  pueDeadlineMonth,
+} from "@shared/cfdi/pueCollection";
 
 export type {
   CartaPorteReadiness,
@@ -101,6 +114,12 @@ export {
   isServiceOnlyBillingScope,
   parseInvoiceBillingScope,
 } from "./entities";
+export {
+  resolveFreightRateNotice,
+  type FreightNoticeTrip,
+  type FreightRateNotice,
+  type FreightRateNoticeInput,
+} from "./freightRateNotice";
 export { toInvoiceLike, toInvoiceLikeFromListItem } from "./invoiceLike";
 export {
   INVOICE_STAMP_UNCONFIRMED_CODE,
@@ -113,8 +132,12 @@ export {
   type StampUnconfirmedInfo,
 } from "./consultPacDecision";
 export {
+  hasVisibleStampError,
   isSatRejectionStampError,
   isStampTransportOrConnectionError,
+  isTripDataStampError,
+  resolveStampErrorOrigin,
+  type StampErrorOrigin,
 } from "./isStampTransportError";
 export {
   resolveGenericReceiverAdjustment,

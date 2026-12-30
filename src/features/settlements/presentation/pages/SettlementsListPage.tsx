@@ -418,6 +418,13 @@ export function SettlementsListPage() {
     [filters],
   );
 
+  /** ST-12: solo «Por armar» sigue el filtro de sucursal; los demás conteos lo aclaran. */
+  const hasBranchFilter = Boolean(branchIdFilter);
+  const allBranchesNote = hasBranchFilter ? workbenchCopy.filter.branchAll : undefined;
+  const cutBranchNote = hasBranchFilter
+    ? workbenchCopy.filter.cutIncludesAllBranches(branchLabelById.get(branchIdFilter) ?? null)
+    : undefined;
+
   const pipelineChevrons = useMemo(
     () =>
       SETTLEMENT_WORKBENCH_BUCKETS.map((bucket) => {
@@ -449,11 +456,12 @@ export function SettlementsListPage() {
           label: workbenchCopy.buckets[bucket],
           count,
           amount,
+          scopeNote: bucket === "pending" ? undefined : allBranchesNote,
           isActive: activeBucket === bucket,
           onClick: () => handleBucketChange(bucket),
         };
       }),
-    [activeBucket, handleBucketChange, workbenchSummary],
+    [activeBucket, allBranchesNote, handleBucketChange, workbenchSummary],
   );
 
   const closedPeriod = useMemo(
@@ -868,7 +876,6 @@ export function SettlementsListPage() {
     visibleBacklogGroups.length,
     visiblePayRunHistoryRows.length,
   ]);
-  const hasBranchFilter = Boolean(branchIdFilter);
   const hasContractorFilter = includeContractors && activeBucket === "pending";
   const hasEmployeeFilter =
     activeBucket === "approval" && Boolean(employeeIdFilter);
@@ -1044,6 +1051,15 @@ export function SettlementsListPage() {
                 {hubCopy.outOfCycle}
               </Button>
             ) : null}
+            {canReadSettlements && cutBranchNote ? (
+              // Renglón propio bajo los botones, sin ensanchar el encabezado.
+              <p
+                className="order-last w-0 min-w-full text-xs text-muted-foreground"
+                data-testid="arm-cut-branch-note"
+              >
+                {cutBranchNote}
+              </p>
+            ) : null}
           </>
         }
         overflowAction={
@@ -1083,6 +1099,7 @@ export function SettlementsListPage() {
               <SettlementClosedPeriodBanner
                 model={closedPeriod}
                 onArmCut={armCut}
+                branchNote={cutBranchNote}
                 canArmCut={canCreate && Boolean(armCutPayRun)}
                 armCutDisabledReason={
                   !canCreate
@@ -1105,8 +1122,12 @@ export function SettlementsListPage() {
                     workbenchSummary.advancesDeductibleEstimate
                   }
                   openOverpayments={workbenchSummary.openOverpayments}
+                  scopeNote={allBranchesNote}
                 />
-                <ExternalTripsBridge count={externalTripsCount?.pagination.total ?? 0} />
+                <ExternalTripsBridge
+                  count={externalTripsCount?.pagination.total ?? 0}
+                  scopeNote={allBranchesNote}
+                />
               </div>
             </div>
           </div>
@@ -1275,12 +1296,17 @@ export function SettlementsListPage() {
               : workbenchCopy.empty.pipelineDescription;
 
           const resultsBody = showPaidByCut ? (
-            <PayRunHistoryTable
-              rows={visiblePayRunHistoryRows}
-              isLoading={activeLoading}
-              isError={isPayRunHistoryError}
-              onRetry={() => void refetchPayRunHistory()}
-            />
+            <>
+              {allBranchesNote ? (
+                <p className="px-4 py-2 text-sm text-muted-foreground">{allBranchesNote}</p>
+              ) : null}
+              <PayRunHistoryTable
+                rows={visiblePayRunHistoryRows}
+                isLoading={activeLoading}
+                isError={isPayRunHistoryError}
+                onRetry={() => void refetchPayRunHistory()}
+              />
+            </>
           ) : activeLoading ? (
             isPendingBucket ? (
               <SettlementBacklogTable
@@ -1419,6 +1445,7 @@ export function SettlementsListPage() {
                     : workbenchCopy.backlog.rejectedCovered.show(
                         workbenchSummary.rejectedCovered ?? 0,
                       )}
+                  {!showCovered && allBranchesNote ? ` · ${allBranchesNote}` : null}
                 </Button>
               ) : null}
             </div>

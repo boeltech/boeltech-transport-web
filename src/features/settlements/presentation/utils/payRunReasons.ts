@@ -7,10 +7,12 @@ import type { PayRunAdvanceDeduction } from "../../domain/payRunAdvances";
 import {
   blockingReasons,
   isProblemLine,
+  payRunTrips,
   type PayRunOperatorView,
 } from "../../domain/payRunGroups";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { payRunCopy } from "../copy/payRunCopy";
+import { isHireWarning } from "./hirePeriod";
 import { formatPeriodCount, formatPeriodShort } from "./payRunFormat";
 
 /** La corrida pasa la vista (con lo pendiente y el anticipo); otras superficies, el operador. */
@@ -87,7 +89,15 @@ function reasonCodes(operator: ReasonOperator): PayRunWarningCode[] {
     if (isProblemLine(line) && line.primaryReason) codes.add(line.primaryReason);
   }
   if (codes.size === 0) for (const warning of operator.warnings) codes.add(warning.code);
-  return [...codes];
+  // El ingreso explica por qué no hay nada que pagar: va antes (ST-1).
+  return codes.has("nothing_to_pay") && apiMessageFor(operator, "period_before_hire")
+    ? ["period_before_hire", ...codes]
+    : [...codes];
+}
+
+/** No entra al corte porque ingresó después: la salida es revisar su ficha. */
+export function isExcludedByHire(operator: ReasonOperator): boolean {
+  return reasonCodes(operator)[0] === "period_before_hire";
 }
 
 /** Todas las frases de lo que falta (panel «Qué falta»); el anticipo tiene la suya. */
@@ -219,7 +229,7 @@ function tariffTransitionInMessage(
  * Prefiere `template_name` del pay-run; si es null, parsea avisos / periodos · viajes.
  */
 export function payRunOperatorSublabel(operator: PayRunOperator): string {
-  const trips = new Set(operator.lines.flatMap((line) => line.tripIds)).size;
+  const trips = payRunTrips(operator.lines);
   const code = primaryReasonCode(operator);
   const salaryPeriod =
     operator.salaryType === "biweekly"
@@ -239,7 +249,7 @@ export function payRunOperatorSublabel(operator: PayRunOperator): string {
   );
 
   if (code === "no_payable_template") {
-    return trips > 0 ? `Sin tarifa · ${tripsLabel(trips)}` : "Sin tarifa";
+    return trips ? `Sin tarifa · ${tripsLabel(trips)}` : "Sin tarifa";
   }
 
   if (previous && current) {
@@ -248,30 +258,32 @@ export function payRunOperatorSublabel(operator: PayRunOperator): string {
 
   if (current) {
     if (operator.lines.length > 1) return `${current} · ${periods}`;
-    return trips > 0 ? `${current} · ${tripsLabel(trips)}` : current;
+    return trips ? `${current} · ${tripsLabel(trips)}` : current;
   }
 
   if (code === "template_change_in_period" || code === "template_version_superseded") {
     const transition = tariffTransitionInMessage(operator, code);
     if (transition) return transition;
     const tariff = tariffInMessage(operator, code);
-    if (tariff) return trips > 0 ? `${tariff} · ${tripsLabel(trips)}` : tariff;
+    if (tariff) return trips ? `${tariff} · ${tripsLabel(trips)}` : tariff;
   }
 
   for (const warning of [
     ...operator.warnings,
     ...operator.lines.flatMap((line) => line.warnings),
   ]) {
+    // Su mensaje menciona «la tarifa» sin nombrar ninguna.
+    if (isHireWarning(warning.code)) continue;
     const match = warning.message.match(/(?:tarifa|con)\s+([^.;]+)/i);
     const tariff = match?.[1]?.trim();
     if (!tariff) continue;
     if (operator.lines.length > 1) return `${tariff} · ${periods}`;
-    return trips > 0 ? `${tariff} · ${tripsLabel(trips)}` : tariff;
+    return trips ? `${tariff} · ${tripsLabel(trips)}` : tariff;
   }
 
   if (operator.lines.length === 0) return "";
   if (operator.lines.length > 1) {
-    return `${periods} · ${tripsLabel(trips)}`;
+    return trips ? `${periods} · ${tripsLabel(trips)}` : periods;
   }
-  return trips > 0 ? tripsLabel(trips) : periods;
+  return trips ? tripsLabel(trips) : periods;
 }

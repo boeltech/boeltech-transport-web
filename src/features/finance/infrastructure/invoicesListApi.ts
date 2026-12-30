@@ -45,11 +45,13 @@ function mapPueCollection(raw: unknown): FinancePueCollectionPhase | null {
   if (raw == null || typeof raw !== "object") return null;
   const item = raw as Record<string, unknown>;
   const phase = String(item.phase ?? "");
-  if (phase === "ok" || phase === "in_term") {
-    return { phase };
+  if (phase === "ok") return { phase };
+  const deadline = String(item.deadline ?? "");
+  const deadlineFromOriginal = item.deadline_from_original === true;
+  if (phase === "in_term") {
+    return deadline ? { phase, deadline, deadlineFromOriginal } : { phase };
   }
   if (phase === "approaching") {
-    const deadline = String(item.deadline ?? "");
     const daysRemaining = Number(
       item.days_remaining ?? item.daysRemaining ?? 0,
     );
@@ -57,13 +59,13 @@ function mapPueCollection(raw: unknown): FinancePueCollectionPhase | null {
     return {
       phase: "approaching",
       deadline,
+      deadlineFromOriginal,
       daysRemaining: Number.isFinite(daysRemaining) ? daysRemaining : 0,
     };
   }
   if (phase === "overdue_unpaid") {
-    const deadline = String(item.deadline ?? "");
     if (!deadline) return null;
-    return { phase: "overdue_unpaid", deadline };
+    return { phase: "overdue_unpaid", deadline, deadlineFromOriginal };
   }
   return null;
 }
@@ -208,6 +210,7 @@ function mapInvoiceListItem(raw: Record<string, unknown>): FinanceInvoiceListIte
     issuedAt: String(raw.issued_at ?? ""),
     dueDate,
     paymentMethod: String(raw.payment_method ?? ""),
+    paymentForm: raw.payment_form == null ? null : String(raw.payment_form),
     total,
     balanceDue,
     totalPaid: Number.isFinite(totalPaid) ? totalPaid : 0,

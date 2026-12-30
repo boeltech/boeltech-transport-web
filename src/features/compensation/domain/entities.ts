@@ -3,6 +3,7 @@ import type {
   SettlementPreview,
   TripRouteType,
 } from "@features/settlements";
+import type { SettlementPeriodOverlapStatus } from "@features/settlements/domain/entities";
 import type {
   AssignmentBlockingSettlementStatus,
   BatchAssignmentConflictReason,
@@ -230,11 +231,6 @@ export interface TemplateAssignment {
    * `null` = sin cambio programado; `undefined` = API aún no envía el campo.
    */
   nextChange?: AssignmentNextChange | null;
-  /**
-   * TEC-B F5 · columna «Próximo pago» (`YYYY-MM-DD`).
-   * `null` = asignación no vigente hoy o sin día; `undefined` = API aún no envía el campo.
-   */
-  nextPayDate?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -367,6 +363,11 @@ export interface BatchAssignmentPreviewEmployee {
   currentPeriod: { start: string; end: string } | null;
   nextPeriodStart: string | null;
   firstUnpaidTripDay: string | null;
+  /**
+   * ST-20 · último día cubierto por un pago creado, aunque falte registrarlo; `null` = no
+   * tiene pagos; `undefined` = API anterior, no se sabe.
+   */
+  lastSettledDay?: string | null;
   scheduled: ScheduledAssignmentPreview | null;
   /** Vacío si el operador se omite. */
   timeline: AssignmentTimelineSegment[];
@@ -417,6 +418,16 @@ export interface TemplateVersionPreviewPayload {
 export interface TemplateVersionPreview {
   current: SettlementPreview | null;
   candidate: SettlementPreview;
+  /** ST-11 · pago que ya cubre ese periodo; `undefined` = API anterior. */
+  periodPayment?: TemplatePreviewPeriodPayment | null;
+}
+
+export interface TemplatePreviewPeriodPayment {
+  settlementId: string;
+  settlementNumber: string;
+  status: SettlementPeriodOverlapStatus;
+  periodStart: string;
+  periodEnd: string;
 }
 
 /** TEC-B C7 · resultado de crear/reutilizar borrador. */
@@ -462,6 +473,8 @@ export interface BatchTemplateAssignmentPayload {
   effectiveFrom: string;
   effectiveTo?: string | null;
   closePreviousAssignment?: boolean;
+  /** Programadas que se quitan al crear la nueva; por operador, todo o nada (ST-6). */
+  replaceScheduledIds?: string[];
   reason?: string | null;
 }
 

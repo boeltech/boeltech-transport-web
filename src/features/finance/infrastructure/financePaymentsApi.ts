@@ -53,7 +53,69 @@ export interface RegisterFinancePaymentPayload {
    * Hit 200 / create 201 / conflict 409 `PAYMENT_IDEMPOTENCY_CONFLICT`.
    */
   idempotencyKey?: string;
+  /** Cobros iguales que la persona ya vio y decidió repetir. */
+  confirmedDuplicatePaymentIds?: readonly string[];
   allocations: FinancePaymentAllocationPayload[];
+}
+
+export const PAYMENT_POSSIBLE_DUPLICATE_CODE = "PAYMENT_POSSIBLE_DUPLICATE";
+
+export interface DuplicatePayment {
+  id: string;
+  /** Solo las facturas que coinciden, con el monto aplicado a cada una. */
+  invoices: { invoiceId: string; label: string; amount: number }[];
+  paymentDate: string;
+  paymentForm: string;
+  paymentFormName: string | null;
+  reference: string | null;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+export interface DuplicatePaymentNotice {
+  /** Todos los iguales; `payments` describe solo los más recientes. */
+  paymentIds: string[];
+  total: number;
+  payments: DuplicatePayment[];
+}
+
+function asRecordList(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value)
+    ? value.filter(
+        (item): item is Record<string, unknown> =>
+          item !== null && typeof item === "object",
+      )
+    : [];
+}
+
+function asText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
+
+/** `details` del 409 `PAYMENT_POSSIBLE_DUPLICATE`; null si no trae qué confirmar. */
+export function mapDuplicatePaymentNotice(
+  details: Record<string, unknown> | undefined,
+): DuplicatePaymentNotice | null {
+  const ids = details?.duplicate_payment_ids;
+  const paymentIds = Array.isArray(ids)
+    ? ids.filter((id): id is string => typeof id === "string")
+    : [];
+  const payments = asRecordList(details?.payments).map((raw) => ({
+    id: String(raw.id ?? ""),
+    invoices: asRecordList(raw.invoices).map((invoice) => ({
+      invoiceId: String(invoice.invoice_id ?? ""),
+      label: String(invoice.label ?? ""),
+      amount: asFiniteNumber(invoice.amount, 0),
+    })),
+    paymentDate: String(raw.payment_date ?? ""),
+    paymentForm: String(raw.payment_form ?? ""),
+    paymentFormName: asText(raw.payment_form_name),
+    reference: asText(raw.reference),
+    createdByName: asText(raw.created_by_name),
+    createdAt: String(raw.created_at ?? ""),
+  }));
+  if (paymentIds.length === 0 || payments.length === 0) return null;
+  return { paymentIds, total: paymentIds.length, payments };
 }
 
 function asFiniteNumber(value: unknown, fallback: number): number {
@@ -463,6 +525,8 @@ export const financePaymentsApi = {
         ingress_invoice_id: a.ingressInvoiceId,
         amount: a.amount,
       })),
+      // Siempre va: su presencia le dice al api que esta pantalla conoce el aviso.
+      confirmed_duplicate_payment_ids: payload.confirmedDuplicatePaymentIds ?? [],
     };
     if (payload.confirmChainRepair) {
       body.confirm_chain_repair = true;

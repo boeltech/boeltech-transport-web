@@ -14,6 +14,7 @@ export {
   useUpdateInvoice,
   useUpdateInternalNotes,
   useDeleteInvoice,
+  useTripRateOnDelete,
   useStampInvoice,
   useCancelInvoice,
   useRegisterPayment,

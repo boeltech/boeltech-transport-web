@@ -79,6 +79,14 @@ describe("importsCopy product handoff (Capa 1 → 3)", () => {
     expect(IMPORT_TEMPLATE_GUIDES.drivers.intro.toLowerCase()).toMatch(/rfc/);
   });
 
+  it("guía empleados incluye la frecuencia de pago al final y recomendada (ST-5)", () => {
+    expect(IMPORT_TEMPLATE_GUIDES.employees.columns.at(-1)).toMatchObject({
+      header: "salary_type",
+      label: "Frecuencia de pago",
+      requirement: "recommended",
+    });
+  });
+
   it("guía conductores usa columnas federal/estatal ADR-0080", () => {
     const headers = IMPORT_TEMPLATE_GUIDES.drivers.columns.map((c) => c.header);
     expect(headers).toContain("federal_license_number");

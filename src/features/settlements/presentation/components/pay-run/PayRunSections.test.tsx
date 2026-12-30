@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import type { PayRunDetail, PayRunLine } from "../../../domain/payRun";
 import { EMPTY_PAY_RUN_TEMPLATE } from "../../../domain/payRun";
 import type { PayRunAdvanceDeduction } from "../../../domain/payRunAdvances";
@@ -148,7 +149,11 @@ function renderTable(
     onAssignTariff: vi.fn(),
     ...overrides,
   };
-  render(<PayRunCutTable {...props} />);
+  render(
+    <MemoryRouter>
+      <PayRunCutTable {...props} />
+    </MemoryRouter>,
+  );
   return props;
 }
 
@@ -160,7 +165,7 @@ describe("PayRunCutTable · F3 Armar corte", () => {
     const rows = screen.getAllByTestId("pay-run-ready-row");
     expect(rows).toHaveLength(1);
     const row = rows[0]!;
-    expect(within(row).getByText(/Atrasado 3 semanas/)).toBeInTheDocument();
+    expect(within(row).getByText(/3 semanas atrasadas/)).toBeInTheDocument();
     expect(within(row).getByText("$8,400.00")).toBeInTheDocument();
     expect(screen.queryByText("$2,800.00")).not.toBeInTheDocument();
 
@@ -174,10 +179,33 @@ describe("PayRunCutTable · F3 Armar corte", () => {
 
     await user.click(
       within(row).getByRole("button", {
-        name: "Félix Andrade 3 semanas · 0 viajes",
+        name: "Félix Andrade 3 semanas",
       }),
     );
     expect(onOpen).toHaveBeenCalledWith(felix);
+  });
+
+  it("ST-10: el periodo dice sus viajes antes y después de crear el pago; sin el dato, no", async () => {
+    const user = userEvent.setup();
+    const [first, second, third] = felix.lines;
+    renderTable({
+      ready: [
+        {
+          ...felix,
+          lines: [
+            { ...first!, tripIds: ["t1", "t2"], tripsCount: 2 },
+            { ...second!, settlementId: "s2", tripsCount: 2 },
+            { ...third!, settlementId: "s3" },
+          ],
+        },
+      ],
+    });
+    await user.click(screen.getByRole("button", { name: "Mostrar periodos de Félix Andrade" }));
+
+    const [toCreate, created, unknown] = screen.getAllByTestId("pay-run-period-row");
+    expect(toCreate).toHaveTextContent("2 viajes · atrasado");
+    expect(created).toHaveTextContent("2 viajes · atrasado");
+    expect(unknown).not.toHaveTextContent("viaje");
   });
 
   it("explica cada aviso de Revisa y muestra una acción concreta", () => {
@@ -382,17 +410,80 @@ describe("PayRunCutSummary · TB3R2-P3-4", () => {
     expect(screen.getByText("$2,050.00")).toBeInTheDocument();
   });
 
-  it("H6: los ya creados no traen bruto y lo dice", () => {
+  it("ST-2: muestra lo que falta crear y, aparte, lo pagado, lo que va en camino y lo de «Revisa»", () => {
     const operator: PayRunOperatorView = {
       ...felix,
       lines: [
-        { ...line("2026-11-23", "2026-11-29", 900), estimatedGross: null, settlementId: "s1" },
-        line("2026-11-30", "2026-12-06", 1000),
+        {
+          ...line("2026-11-16", "2026-11-22", 900),
+          estimatedGross: null,
+          settlementId: "s1",
+          status: "disbursed",
+        },
+        {
+          ...line("2026-11-23", "2026-11-29", 700),
+          estimatedGross: null,
+          settlementId: "s2",
+          status: "approved",
+        },
+        { ...line("2026-11-30", "2026-12-06", 1000), estimatedGross: 1100 },
       ],
-      estimatedNet: 1900,
+      estimatedNet: 2600,
     };
-    render(<PayRunCutSummary run={cutRun()} attention={[]} ready={[operator]} />);
-    expect(screen.getByText("sin contar 1 ya creado")).toBeInTheDocument();
+    render(
+      <PayRunCutSummary
+        run={cutRun()}
+        attention={[attentionOperator("x", "missing_ack_zero_km")]}
+        ready={[operator]}
+      />,
+    );
+    const summary = screen.getByTestId("pay-run-cut-summary");
+    for (const text of [
+      "1 pago",
+      "$1,100.00",
+      "-$100.00",
+      "$1,000.00",
+      "SPEI $0.00 · efectivo $1,000.00",
+      "Ya pagado: $900.00",
+      "En camino: $700.00",
+      "Por revisar: $1,200.00",
+    ]) {
+      expect(within(summary).getByText(text)).toBeInTheDocument();
+    }
+    expect(summary).not.toHaveTextContent("2,600");
+  });
+
+  it("ST-2: sin pagos creados no agrega renglones; con todo pagado queda en $0.00", () => {
+    const { rerender } = render(<PayRunCutSummary run={cutRun()} attention={[]} ready={[felix]} />);
+    expect(screen.queryByText(/Ya pagado|En camino|Por revisar/)).not.toBeInTheDocument();
+
+    const paid: PayRunOperatorView = {
+      ...felix,
+      lines: felix.lines.map((item, index) => ({
+        ...item,
+        settlementId: `s${index}`,
+        status: "disbursed",
+      })),
+    };
+    rerender(<PayRunCutSummary run={cutRun()} attention={[]} ready={[paid]} />);
+    expect(screen.getByText("$0.00")).toBeInTheDocument();
+    expect(screen.getByText("Ya pagado: $8,400.00")).toBeInTheDocument();
+  });
+
+  it("ST-2: la fila dice lo que falta crear y debajo lo pagado; con todo pagado, solo eso", () => {
+    const pay = (item: PayRunLine): PayRunLine => ({ ...item, settlementId: "s", status: "disbursed" });
+    const [first, ...rest] = felix.lines;
+    renderTable({
+      ready: [
+        { ...felix, lines: [pay(first!), ...rest] },
+        { ...felix, employeeId: "e2", lines: felix.lines.map(pay) },
+      ],
+    });
+    const [partial, all] = screen.getAllByTestId("pay-run-ready-row");
+    expect(within(partial!).getByText("$5,600.00")).toBeInTheDocument();
+    expect(within(partial!).getByText("ya pagado $2,800.00")).toBeInTheDocument();
+    expect(within(all!).getByText("ya pagado $8,400.00")).toHaveClass("first-letter:uppercase");
+    expect(all).not.toHaveTextContent("$0.00");
   });
 });
 
@@ -413,5 +504,71 @@ describe("PayRunCutTable · QA-38: periodos más antiguos que no caben", () => {
   it("sin ese aviso no aparece", () => {
     renderTable({ ready: [felix] });
     expect(screen.queryByText(OLDER)).not.toBeInTheDocument();
+  });
+});
+
+describe("PayRunCutTable · ST-1: fecha de ingreso", () => {
+  const single = (warnings: PayRunLine["warnings"]): PayRunOperatorView => ({
+    ...felix,
+    paymentMethod: "bank_transfer",
+    lines: [{ ...line("2026-11-16", "2026-11-30", 3200), isArrears: false, warnings }],
+    arrearsPeriods: 0,
+    estimatedNet: 3200,
+  });
+  const prorated = {
+    code: "period_prorated_hire" as const,
+    message: "Ingresó el 23 nov 2026: se pagan 8 de 15 días.",
+  };
+
+  it("«Quedan fuera»: el motivo del ingreso y el enlace a su ficha", () => {
+    const beforeHire = {
+      code: "period_before_hire" as const,
+      message:
+        "Ingresó el 16 nov 2026, después de este periodo: no lleva sueldo, pagos fijos ni descuentos de la tarifa.",
+    };
+    const operator = single([
+      { code: "nothing_to_pay", message: "Sin nada que pagar" },
+      beforeHire,
+    ]);
+    renderTable({
+      excluded: [
+        {
+          ...operator,
+          group: "excluded",
+          primaryReason: "nothing_to_pay",
+          lines: [
+            { ...operator.lines[0]!, effect: "excluded", primaryReason: "nothing_to_pay" },
+          ],
+        },
+      ],
+    });
+
+    const row = screen.getByTestId("pay-run-excluded-row");
+    expect(within(row).getByText(beforeHire.message)).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "Abrir en Empleados" })).toHaveAttribute(
+      "href",
+      "/employees/e1",
+    );
+    expect(within(row).queryByText("Pago fuera de ciclo")).not.toBeInTheDocument();
+  });
+
+  it("«Entran»: los días pagados en lugar de «Sin avisos»", () => {
+    renderTable({ ready: [single([prorated])] });
+
+    const row = screen.getByTestId("pay-run-ready-row");
+    expect(within(row).getByText(prorated.message)).toBeInTheDocument();
+    expect(within(row).queryByText("Sin avisos")).not.toBeInTheDocument();
+  });
+
+  it("con varios periodos, el motivo va en el suyo", async () => {
+    const [first, ...rest] = felix.lines;
+    renderTable({ ready: [{ ...felix, lines: [{ ...first!, warnings: [prorated] }, ...rest] }] });
+    expect(screen.queryByText(prorated.message)).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: /^Mostrar periodos/ }));
+
+    const rows = screen.getAllByTestId("pay-run-period-row");
+    expect(rows[0]).toHaveTextContent(prorated.message);
+    expect(rows[1]).not.toHaveTextContent("Ingresó");
   });
 });

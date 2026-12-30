@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettlementPreview } from "@features/settlements";
 import { BuilderTryOperatorSheet } from "./BuilderTryOperatorSheet";
+import type { TemplateVersionPreview } from "../../domain/entities";
 import { VERSION_3 } from "../utils/tariffVersionFixtures";
 
 const { mockUsePreview } = vi.hoisted(() => ({ mockUsePreview: vi.fn() }));
@@ -44,13 +45,25 @@ function preview(summary: Summary): SettlementPreview {
   };
 }
 
-function renderRows(current: Summary | null, candidate: Summary) {
+function renderRows(
+  current: Summary | null,
+  candidate: Summary,
+  block?: Partial<NonNullable<SettlementPreview["periodicBlock"]>>,
+  periodPayment?: Partial<NonNullable<TemplateVersionPreview["periodPayment"]>> | null,
+) {
+  const periodicBlock = block
+    ? { status: "included", settlement: null, suggestedPeriodStart: null, ...block }
+    : undefined;
   mockUsePreview.mockReturnValue({
     mutate: vi.fn(),
     reset: vi.fn(),
     isPending: false,
     isError: false,
-    data: { current: current ? preview(current) : null, candidate: preview(candidate) },
+    data: {
+      current: current ? preview(current) : null,
+      candidate: { ...preview(candidate), periodicBlock },
+      periodPayment,
+    },
   });
   render(
     <BuilderTryOperatorSheet
@@ -129,6 +142,82 @@ describe("BuilderTryOperatorSheet", () => {
     const rows = renderRows(BASE, { ...CANDIDATE, totalDeductionsOmitted: 50 });
     expect(rows).toHaveLength(7);
     expect(screen.queryByText(/\$50\.00/)).not.toBeInTheDocument();
+  });
+
+  describe("ST-11: por qué sale en ceros", () => {
+    const ZERO: Summary = {
+      totalCommissions: 0,
+      totalBaseSalary: 0,
+      totalFixedAllowances: 0,
+      totalReimbursements: 0,
+      totalDeductions: 0,
+      suggestedAdvanceDeduction: 0,
+      grossAmount: 0,
+      netAmount: 0,
+    };
+    const PAID = "El periodo 14 – 20 dic ya se le pagó, por eso el cálculo sale en ceros.";
+    const UNREGISTERED =
+      "El periodo 14 – 20 dic ya tiene un pago creado sin registrar, por eso el cálculo sale en ceros.";
+    const ONLY_TRIPS =
+      "Ingresó el 21 dic 2026, después de este periodo: solo se pagan sus viajes y gastos.";
+    const beforeHire = {
+      status: "not_applicable",
+      hireDate: "2026-12-21",
+      notOwedReason: "before_hire",
+    } as const;
+    const hirePeriod = {
+      hireDate: "2026-12-17",
+      proration: { workedDays: 4, divisorDays: 7 },
+      concepts: [{ concept: "base_salary", amount: 1_600, included: true }],
+    } as const;
+    const contained = { status: "excluded_contained" } as const;
+
+    it.each([
+      ["sueldo ya pagado", ZERO, contained, { status: "disbursed" }, PAID],
+      ["pagado fuera de Tlamx", ZERO, { status: "excluded_external" }, null, PAID],
+      ["pago en borrador", ZERO, contained, { status: "draft" }, UNREGISTERED],
+      ["pagado y anterior al ingreso: gana el pago", ZERO, beforeHire, { status: "disbursed" }, PAID],
+      [
+        "anterior al ingreso",
+        ZERO,
+        beforeHire,
+        null,
+        "Ingresó el 21 dic 2026, después del periodo 14 – 20 dic, por eso el cálculo sale en ceros.",
+      ],
+      [
+        "anterior al ingreso, con un viaje",
+        { ...ZERO, totalCommissions: 900, grossAmount: 900, netAmount: 900 },
+        beforeHire,
+        null,
+        ONLY_TRIPS,
+      ],
+      [
+        "anterior al ingreso, con gastos",
+        { ...ZERO, totalReimbursements: 120, netAmount: 120 },
+        beforeHire,
+        null,
+        ONLY_TRIPS,
+      ],
+      [
+        "periodo del ingreso",
+        CANDIDATE,
+        hirePeriod,
+        null,
+        "Ingresó el 17 dic 2026: se pagan 4 de 7 días.",
+      ],
+    ] as const)("%s", (_case, summary, block, payment, expected) => {
+      renderRows(summary, summary, block, payment);
+      expect(screen.getByTestId("builder-try-notice")).toHaveTextContent(expected);
+    });
+
+    it.each([
+      ["solo los viajes ya pagados: el sueldo sí sale", CANDIDATE, {}, null],
+      ["pagado, pero con viajes por pagar", CANDIDATE, contained, { status: "disbursed" }],
+      ["en ceros sin causa conocida", ZERO, {}, undefined],
+    ] as const)("sin aviso: %s", (_case, summary, block, payment) => {
+      renderRows(summary, summary, block, payment);
+      expect(screen.queryByTestId("builder-try-notice")).not.toBeInTheDocument();
+    });
   });
 
   it("muestra el periodo en corto y de quiénes es la lista", () => {

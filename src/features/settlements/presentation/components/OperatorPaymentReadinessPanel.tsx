@@ -21,7 +21,7 @@ import {
 } from "@features/compensation/application/compensationRoutes";
 import { useTemplateAssignments } from "@features/compensation/application/hooks";
 import { getAssignmentDisplayStatus } from "@features/compensation/presentation/utils/getAssignmentDisplayStatus";
-import { getTodayString } from "@shared/utils/dateUtils";
+import { getTodayString, toMexicoDayKey } from "@shared/utils/dateUtils";
 import { useSettlements } from "../../application/hooks";
 import type { DriverSettlement, OperatorPaymentReadiness } from "../../domain/entities";
 import { OperatorPaymentStatusBadge } from "../config/operatorPaymentStatusConfig";
@@ -123,13 +123,9 @@ function PaymentHowCalculated({
     typeof tripsCount === "number" && tripsCount > 0
       ? copy.paymentsTripsLine(tripsCount, formatMxCurrency(settlement.totalTripsCommission))
       : copy.paymentsTripsGeneric;
-  const paidLabel = settlement.disbursedAt
-    ? [
-        formatDayShort(settlement.disbursedAt.slice(0, 10)),
-        settlement.disbursedByName,
-      ]
-        .filter(Boolean)
-        .join(" · ")
+  const paidDay = toMexicoDayKey(settlement.disbursedAt);
+  const paidLabel = paidDay
+    ? [formatDayShort(paidDay), settlement.disbursedByName].filter(Boolean).join(" · ")
     : null;
 
   return (
@@ -200,10 +196,8 @@ function PaymentHowCalculated({
           <dt className="text-muted-foreground">{copy.paymentsCalculated}</dt>
           <dd>
             {formatDayShort(
-              (settlement.approvedAt ?? settlement.submittedAt ?? settlement.periodEnd).slice(
-                0,
-                10,
-              ),
+              toMexicoDayKey(settlement.approvedAt ?? settlement.submittedAt) ??
+                settlement.periodEnd,
             )}
           </dd>
           <dt className="text-muted-foreground">{copy.paymentsPaid}</dt>

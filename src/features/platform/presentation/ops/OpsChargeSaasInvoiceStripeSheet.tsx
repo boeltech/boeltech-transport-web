@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@shared/hooks";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { isSaasStripeNotConfiguredError } from "@features/billing";
 import type { PlatformSaasInvoice } from "../../domain/entities";
 import { platformQueryKeys } from "../../domain/entities";
@@ -128,8 +128,7 @@ export function OpsChargeSaasInvoiceStripeSheet({
         return;
       }
       toast({
-        title: copy.error,
-        description: getErrorMessage(error),
+        ...describeSendOnceError(error, copy.error),
         variant: "error",
       });
     }

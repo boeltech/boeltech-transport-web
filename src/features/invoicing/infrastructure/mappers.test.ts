@@ -8,6 +8,7 @@ import {
   mapInvoiceListItem,
   mapInvoiceSendRecipients,
   mapLastStampError,
+  mapPueCollection,
   mapSendInvoiceBatchResult,
   mapSendBatchPollResult,
   mapSatStatusResult,
@@ -17,6 +18,38 @@ import {
   toApiSendInvoice,
   toApiSendInvoiceBatch,
 } from "./mappers";
+
+describe("mapPueCollection (HS-51)", () => {
+  it.each([
+    [{ phase: "ok" }, { phase: "ok" }],
+    [{ phase: "in_term" }, { phase: "in_term" }],
+    [
+      { phase: "in_term", deadline: "2026-12-31", deadline_from_original: false },
+      { phase: "in_term", deadline: "2026-12-31", deadlineFromOriginal: false },
+    ],
+    [
+      {
+        phase: "approaching",
+        deadline: "2026-12-31",
+        days_remaining: 2,
+        deadline_from_original: true,
+      },
+      {
+        phase: "approaching",
+        deadline: "2026-12-31",
+        daysRemaining: 2,
+        deadlineFromOriginal: true,
+      },
+    ],
+    [
+      { phase: "overdue_unpaid", deadline: "2026-12-31", deadline_from_original: true },
+      { phase: "overdue_unpaid", deadline: "2026-12-31", deadlineFromOriginal: true },
+    ],
+    [{ phase: "overdue_unpaid" }, null],
+  ])("%j", (raw, expected) => {
+    expect(mapPueCollection(raw)).toEqual(expected);
+  });
+});
 
 describe("invoicing mappers customer_notes (O7)", () => {
   it("mapInvoice maps customer_notes to customerNotes", () => {
@@ -200,6 +233,15 @@ describe("invoicing mappers billing_scope (ADR-0068)", () => {
     });
 
     expect(invoice.trips[0]?.billingScope).toBe("accessory");
+    expect(invoice.trips[0]?.baseRate).toBe(1000);
+  });
+
+  it("HS-61: sin base_rate la tarifa del viaje queda en null, no en 0", () => {
+    const invoice = mapInvoice({
+      trips: [{ trip_id: "trip-1", trip_code: "V-1", client_name: "Cliente" }],
+    } as unknown as Parameters<typeof mapInvoice>[0]);
+
+    expect(invoice.trips[0]?.baseRate).toBeNull();
   });
 
   it("mapInvoice defaults billingScope to primary_transport", () => {
@@ -558,6 +600,28 @@ describe("invoicing mappers can_cancel_invoice", () => {
     const invoice = mapInvoice(baseRaw);
     expect(invoice.timeline).toBeUndefined();
     expect(invoice.id).toBe("inv-cancel-flag");
+  });
+
+  it("HS-18: mapInvoice maps trip_rate_on_delete; null si el API es anterior", () => {
+    expect(mapInvoice(baseRaw).tripRateOnDelete).toBeNull();
+    expect(
+      mapInvoice({
+        ...baseRaw,
+        trip_rate_on_delete: {
+          trip_id: "trip-1",
+          current_rate: 2000,
+          previous_rate: 20000,
+          will_restore: true,
+          reason: "restored",
+        },
+      }).tripRateOnDelete,
+    ).toEqual({
+      tripId: "trip-1",
+      currentRate: 2000,
+      previousRate: 20000,
+      willRestore: true,
+      reason: "restored",
+    });
   });
 
   it("mapInvoice maps active_replacement object and null", () => {

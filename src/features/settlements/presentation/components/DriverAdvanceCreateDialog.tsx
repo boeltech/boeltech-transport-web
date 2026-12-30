@@ -30,7 +30,7 @@ import {
   getRegisterFieldErrorProps,
 } from "@shared/ui/form";
 import { useToast } from "@shared/hooks";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { EmployeeAsyncCombobox } from "@shared/ui/employee-async-combobox";
 import { useCreateDriverAdvance } from "../../application/hooks/useAdvances";
 import {
@@ -127,8 +127,7 @@ export function DriverAdvanceCreateDialog({
       onOpenChange(false);
       onSuccess?.();
     } catch (error) {
-      const message = getErrorMessage(error);
-      setApiError(message);
+      setApiError(describeSendOnceError(error, copy.title).description);
     }
   };
 

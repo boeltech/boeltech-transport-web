@@ -46,6 +46,26 @@ function isFleetCommitStatus(status: string): boolean {
   return status === "reserved" || status === "on_trip";
 }
 
+/** Solo documentos: el estado del conductor no cuenta. `null` si la licencia no está vencida. */
+export function classifyDriverDocumentationBlock(
+  driver: Pick<
+    DriverListItem,
+    "isFederalLicenseExpired" | "isStateLicenseExpired"
+  >,
+): Pick<
+  AssignableDriverItem,
+  "canBeAssigned" | "blockReason" | "expiredDocsOverridable"
+> | null {
+  if (!driver.isFederalLicenseExpired && !driver.isStateLicenseExpired) {
+    return null;
+  }
+  return {
+    canBeAssigned: false,
+    blockReason: "Licencia vencida",
+    expiredDocsOverridable: true,
+  };
+}
+
 export function classifyDriverAssignability(
   driver: DriverListItem,
 ): Pick<
@@ -56,18 +76,13 @@ export function classifyDriverAssignability(
     return { canBeAssigned: false, blockReason: "Inactivo" };
   }
 
+  const docBlock = classifyDriverDocumentationBlock(driver);
+
   if (driver.status !== "available") {
     // reserved/on_trip are fleet-commit statuses: surface expired docs so soft-busy
     // cannot promote them without allowExpiredDocs (parity with vehicles ADR-0066).
-    if (
-      (driver.status === "reserved" || driver.status === "on_trip") &&
-      (driver.isFederalLicenseExpired || driver.isStateLicenseExpired)
-    ) {
-      return {
-        canBeAssigned: false,
-        blockReason: "Licencia vencida",
-        expiredDocsOverridable: true,
-      };
+    if (docBlock && isFleetCommitStatus(driver.status)) {
+      return docBlock;
     }
     return {
       canBeAssigned: false,
@@ -78,12 +93,8 @@ export function classifyDriverAssignability(
     };
   }
 
-  if (driver.isFederalLicenseExpired || driver.isStateLicenseExpired) {
-    return {
-      canBeAssigned: false,
-      blockReason: "Licencia vencida",
-      expiredDocsOverridable: true,
-    };
+  if (docBlock) {
+    return docBlock;
   }
 
   const primaryLicenseExpiry = getDriverPrimaryLicenseExpiry(driver);

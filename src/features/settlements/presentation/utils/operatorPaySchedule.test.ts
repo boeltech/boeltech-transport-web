@@ -52,6 +52,33 @@ describe("buildOperatorPaySchedule", () => {
   });
 });
 
+describe("Próximo pago del API (ST-16)", () => {
+  const paid = { periodStart: "2026-12-01", settlementId: "s1", status: "disbursed" };
+  const text = (nextPayDate: string | null | undefined, group: "ready" | "excluded" = "ready") =>
+    formatOperatorNextPay(
+      buildOperatorPaySchedule([
+        run("2026-12-15", {
+          [group]: [{ employeeId: "x", nextPayDate, lines: [paid] } as unknown as PayRunOperator],
+        }),
+      ]).get("x"),
+    ).text;
+
+  it("corte pagado → el del corte siguiente; sin pagar → el de este", () => {
+    expect(text("2026-12-31")).toBe("Jue 31 dic");
+    expect(text("2026-12-15")).toBe("Mar 15 dic");
+  });
+
+  it("null → «—», aunque la línea tenga folio o esté fuera del corte", () => {
+    expect(text(null)).toBe("—");
+    expect(text(null, "excluded")).toBe("—");
+  });
+
+  it("sin el campo sigue la lógica anterior", () => {
+    expect(text(undefined)).toBe("Mar 15 dic");
+    expect(text(undefined, "excluded")).toBe("Fuera de la corrida");
+  });
+});
+
 describe("Próximo pago por línea (A1 · CA6, CA7)", () => {
   function cutLine(overrides: Partial<PayRunLine> = {}): PayRunLine {
     return {

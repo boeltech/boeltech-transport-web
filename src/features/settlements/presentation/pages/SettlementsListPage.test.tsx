@@ -689,6 +689,34 @@ describe("SettlementsListPage — F1 Por pagar", () => {
     ).toBeInTheDocument();
   });
 
+  it("ST-12: con sucursal elegida, el corte y los conteos que no filtran lo dicen", () => {
+    externalAccess.isSupported = true;
+    workbenchCounts.summary = { ...workbenchCounts.summary, pending: 2, closed: 3, openAdvances: 4 };
+    const note = "El corte incluye todas las sucursales, no solo Monterrey.";
+
+    const { unmount } = renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=pending&branchId=b1"],
+    });
+    expect(screen.getByTestId("settlement-closed-period-banner")).toHaveTextContent(note);
+    expect(screen.getByTestId("arm-cut-branch-note")).toHaveTextContent(note);
+    const stages = within(screen.getByTestId("settlement-pipeline-chevrons"));
+    expect(stages.getAllByText("Todas las sucursales")).toHaveLength(4);
+    expect(
+      stages.getByRole("tab", { name: new RegExp(workbenchCopy.buckets.pending) }),
+    ).not.toHaveTextContent("Todas las sucursales");
+    expect(screen.getByTestId("settlement-open-advances-bridge")).toHaveTextContent(
+      "Todas las sucursales",
+    );
+    expect(screen.getByTestId("external-trips-bridge")).toHaveTextContent("Todas las sucursales");
+    unmount();
+
+    renderWithTheme(<SettlementsListPage />, {
+      route: ["/finance/operator-payments?bucket=pending"],
+    });
+    expect(screen.queryByText(/todas las sucursales/i)).not.toBeInTheDocument();
+    externalAccess.isSupported = false;
+  });
+
   it("bucket vacío listo → bridge tarifas + Empleados en DetailAlertCard.action", async () => {
     renderWithTheme(<SettlementsListPage />, {
       route: ["/finance/operator-payments?bucket=pending"],

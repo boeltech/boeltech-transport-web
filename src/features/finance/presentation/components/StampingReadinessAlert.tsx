@@ -14,6 +14,7 @@ import {
 } from "@features/invoicing";
 import {
   isStampsBagLow,
+  resolveStampPlanBlock,
   stampsRemainingInBag,
 } from "@features/invoicing/domain";
 import { financeCopy } from "../copy";
@@ -44,11 +45,14 @@ function resolveAlert(
   const { preparation, stamps, canStamp } = readiness;
 
   if (!canStamp || preparation.certificate === "expired") {
-    if (stamps?.blocksStamping) {
+    const planBlock = resolveStampPlanBlock(readiness);
+    if (planBlock) {
+      const planCopy = planBlock.code
+        ? copy.planBlocked[planBlock.code]
+        : { title: copy.stampsBlockedTitle, body: copy.stampsBlockedBody };
       return {
         variant: "destructive",
-        title: copy.stampsBlockedTitle,
-        body: copy.stampsBlockedBody,
+        ...planCopy,
         actionLabel: copy.viewPlan,
         actionHref: "/settings/subscription",
         actionMode: roles.hasBillingRead ? "cta" : "askAdmin",

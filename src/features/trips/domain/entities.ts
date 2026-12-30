@@ -48,12 +48,17 @@ export interface CargoInfo {
   readonly value: number | null;
 }
 
+/** Cada importe es null si el API no lo entrega al rol (portal cliente o conductor). */
 export interface CostBreakdown {
+  /**
+   * También es null para esos roles. El tipo sigue en `number` porque
+   * Facturación, que solo usa personal de oficina, lo exige así.
+   */
   readonly baseRate: number;
-  readonly fuelCost: number;
-  readonly tollCost: number;
-  readonly otherCosts: number;
-  readonly totalCost: number;
+  readonly fuelCost: number | null;
+  readonly tollCost: number | null;
+  readonly otherCosts: number | null;
+  readonly totalCost: number | null;
 }
 
 export interface DetailedCostBreakdown {
@@ -201,7 +206,8 @@ export interface TripAccessoryInvoice {
   readonly id: string;
   readonly folio: string;
   readonly status: string;
-  readonly total: number;
+  /** null si el API no entrega el importe al rol. */
+  readonly total: number | null;
 }
 
 /** Q4 / F0b — espejo del último error de stamp (GET trip → invoicing). */
@@ -359,7 +365,8 @@ export interface TripCargo {
   readonly polizaCarga: string | null;
 
   // Tarifa
-  readonly rate: number;
+  /** null si el API no la entrega al rol. */
+  readonly rate: number | null;
   readonly currency: CurrencyType;
 
   // Movimientos (pickup/delivery)
@@ -835,9 +842,10 @@ export interface TripListItem {
    * (sin `finance.read`). No usar `totalRevenue` para la columna Ingreso.
    */
   readonly baseRate?: number;
-  readonly totalCost: number;
-  readonly totalRevenue: number;
-  readonly estimatedProfit: number;
+  /** Ausentes si el API los omite para el rol. */
+  readonly totalCost?: number;
+  readonly totalRevenue?: number;
+  readonly estimatedProfit?: number;
   readonly cargoCount: number;
   readonly clientCount: number;
   readonly invoicing: TripInvoicing;
@@ -914,7 +922,8 @@ export interface TripInvoiceableSummary {
   readonly blocked: number;
   readonly total: number;
   /** Σ base_rate del bucket ready (Inicio Q15 / F0b). */
-  readonly readyAmount: number;
+  /** Ausente si el API lo omite para el rol. */
+  readonly readyAmount?: number;
 }
 
 /** Retraso D33 en ítem de ops-day (salida no realizada o llegada tarde). */

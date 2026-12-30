@@ -35,6 +35,7 @@ export { DecisionReasonSheet } from "../presentation/components/DecisionReasonSh
 export { ApprovalHistorySheet } from "../presentation/components/ApprovalHistorySheet";
 export {
   approvalActionStateLabel,
+  approvalWaitingReason,
   approvalGuardsFor,
   formatApprovalRole,
   formatNextStepLabel,

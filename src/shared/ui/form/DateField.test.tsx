@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
-import { formatDate } from "@shared/utils/dateUtils";
+import { formatDate, getTodayString } from "@shared/utils/dateUtils";
 
 import { DateField } from "./DateField";
 import { DATE_FIELD_COPY } from "./dateFieldUtils";
@@ -63,6 +63,50 @@ describe("DateField", () => {
     expect(
       screen.getByRole("button", { name: DATE_FIELD_COPY.chooseYear }),
     ).toHaveTextContent(/2020/);
+  });
+});
+
+describe("DateField · mes que se ve al abrir", () => {
+  const monthHeading = async (props: {
+    value?: string;
+    min?: string;
+    max?: string;
+  }) => {
+    const user = userEvent.setup();
+    render(<DateField value="" onChange={() => {}} {...props} />);
+    await user.click(screen.getByRole("button"));
+    return screen.getByRole("button", { name: DATE_FIELD_COPY.chooseYear })
+      .textContent;
+  };
+
+  it("sin valor ni mínimo, abre en el mes del máximo si ya pasó", async () => {
+    expect(await monthHeading({ max: "2020-12-31" })).toMatch(/diciembre.*2020/i);
+  });
+
+  it.each([
+    ["sin límites", {}],
+    ["con máximo hoy", { max: getTodayString() }],
+    ["con máximo futuro", { max: "2999-12-31" }],
+  ])("%s sigue abriendo en el mes de hoy", async (_, props) => {
+    const month = new Date(`${getTodayString()}T12:00:00Z`).toLocaleDateString(
+      "es-MX",
+      { month: "long", timeZone: "UTC" },
+    );
+    const heading = await monthHeading(props);
+    expect(heading?.toLowerCase()).toContain(month);
+    expect(heading).toContain(getTodayString().slice(0, 4));
+  });
+
+  it("con valor abre en el mes del valor", async () => {
+    expect(
+      await monthHeading({ value: "2020-03-10", max: "2020-12-31" }),
+    ).toMatch(/marzo.*2020/i);
+  });
+
+  it("con mínimo abre en el mes del mínimo", async () => {
+    expect(
+      await monthHeading({ min: "2020-05-01", max: "2020-12-31" }),
+    ).toMatch(/mayo.*2020/i);
   });
 });
 

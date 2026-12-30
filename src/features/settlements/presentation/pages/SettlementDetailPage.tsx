@@ -78,6 +78,7 @@ import { DetailAlertCard } from "@shared/ui/data-display";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
 import { adjustmentCopy } from "../copy/adjustmentCopy";
 import { outOfCycleCopy } from "../copy/outOfCycleCopy";
+import { disbursementCopy } from "../copy/disbursementCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { useDocumentDownload } from "../hooks/useDocumentDownload";
 import { adjustmentRowStatusLabel, adjustmentStatusLabel } from "../utils/adjustmentLabels";
@@ -698,11 +699,7 @@ export function SettlementDetailPage() {
                           <SelfApprovedBadge />
                         </div>
                         <p className="mt-0.5 text-xs italic text-muted-foreground">
-                          {settlement.approverCountAtApprove != null
-                            ? dCopy.workflow.selfSegregatedApprovalCount(
-                                settlement.approverCountAtApprove,
-                              )
-                            : dCopy.workflow.selfSegregatedApproval}
+                          {dCopy.workflow.selfSegregatedApproval}
                         </p>
                       </>
                     ) : null}
@@ -728,13 +725,17 @@ export function SettlementDetailPage() {
                           : dCopy.workflow.notDisbursed}
                       </p>
                       {isDisbursed && settlement.selfSegregatedDisbursement ? (
-                        <p className="mt-0.5 text-xs italic text-muted-foreground">
-                          {settlement.executorCountAtDisburse != null
-                            ? dCopy.workflow.selfSegregatedDisbursementCount(
-                                settlement.executorCountAtDisburse,
-                              )
-                            : dCopy.workflow.selfSegregatedDisbursement}
-                        </p>
+                        <>
+                          <div className="mt-1">
+                            <SelfApprovedBadge
+                              label={disbursementCopy.badge}
+                              tooltip={disbursementCopy.badgeTooltip.settlement}
+                            />
+                          </div>
+                          <p className="mt-0.5 text-xs italic text-muted-foreground">
+                            {dCopy.workflow.selfSegregatedDisbursement}
+                          </p>
+                        </>
                       ) : null}
                     </li>
                   ) : null}

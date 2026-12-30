@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { PermissionProvider } from "@app/providers/PermissionProvider";
+import { ApiError } from "@shared/api/interceptors/error-handler";
 import { TooltipProvider } from "@shared/ui/tooltip";
 import type {
   BillingEntitlements,
@@ -20,6 +21,7 @@ const mockGetUsage = vi.fn();
 const mockGetEntitlements = vi.fn();
 const mockGetArrears = vi.fn();
 const mockListPaymentMethods = vi.fn();
+const mockListPendingStamps = vi.fn();
 
 const authState = vi.hoisted(() => ({
   user: {
@@ -47,6 +49,7 @@ vi.mock("../../infrastructure/billingApi", () => ({
     putFiscalReceiver: vi.fn(),
     listPaymentMethods: (...args: unknown[]) =>
       mockListPaymentMethods(...args),
+    listPendingStamps: (...args: unknown[]) => mockListPendingStamps(...args),
     paySaasInvoice: vi.fn(),
     syncSaasInvoicePayment: vi.fn(),
   },
@@ -67,7 +70,11 @@ vi.mock("@features/auth", async (importOriginal) => {
   return {
     ...actual,
     useAuth: () => ({
-      user: authState.user,
+      user: {
+        ...authState.user,
+        getTenantName: () => "Demo",
+        getFullName: () => authState.user.fullName,
+      },
       isAuthenticated: true,
     }),
   };
@@ -868,5 +875,163 @@ describe("BillingSubscriptionPage · H-U09-N02 wayfinding", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("000 123 00045678901 4")).not.toBeInTheDocument();
     expect(screen.getByText(billingCopy.arrears.transferHint)).toBeInTheDocument();
+  });
+});
+
+describe("BillingSubscriptionPage · sin plan (HS-47)", () => {
+  const OPERATE = /Puedes seguir operando y facturando con normalidad/;
+  const loginAs = (role: string) => {
+    authState.user = { ...authState.user, role };
+  };
+  const renderPage = () =>
+    render(
+      <TestProviders>
+        <BillingSubscriptionPage />
+      </TestProviders>,
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    loginAs("admin");
+    mockGetAccess.mockResolvedValue({
+      subscriptionStatus: "canceled",
+      isOperational: false,
+      trialEndsAt: null,
+      planName: "Operación Esencial",
+      effectiveModuleCodes: [],
+    });
+    mockGetSubscription.mockResolvedValue({ ...SUB, status: "canceled" });
+    mockGetUsage.mockResolvedValue(USAGE);
+    mockGetEntitlements.mockResolvedValue(ENTITLEMENTS);
+    mockListPaymentMethods.mockResolvedValue([DEFAULT_PM]);
+    mockGetFiscalReceiver.mockResolvedValue(undefined);
+    mockGetBankTransfer.mockResolvedValue(undefined);
+    mockGetArrears.mockResolvedValue({
+      currency: "MXN",
+      openCount: 1,
+      totalOpenCents: 259028,
+      oldestDueDate: "2026-12-15T05:59:59.999Z",
+      maxDaysOverdue: 0,
+      cardRail: { enabled: false, hasSavedCard: false },
+      invoices: [
+        {
+          id: "inv-nov",
+          periodKey: "2026-11",
+          status: "open",
+          totalCents: 259028,
+          amountDueCents: 259028,
+          dueDate: "2026-12-15T05:59:59.999Z",
+          daysOverdue: 0,
+          issuedAt: "2026-12-01T16:00:00.000Z",
+          folio: "TLXC-2611-0012",
+        },
+      ],
+    });
+    mockListPendingStamps.mockResolvedValue([
+      {
+        id: "a",
+        serie: "A",
+        folio: 1042,
+        receiverName: "Comercializadora Valle Alto SA de CV",
+        sentAt: "2026-12-08T15:14:00.000Z",
+        state: "unconfirmed",
+        lastCheckedAt: null,
+        retryAfterSeconds: null,
+        originalInvoice: null,
+      },
+    ]);
+  });
+
+  it("el bloque va entre el aviso del plan y el saldo", async () => {
+    renderPage();
+    const block = await screen.findByTestId("billing-pending-stamps");
+    const notice = screen.getByText(billingCopy.notices.blocked.title);
+    const arrears = await screen.findByTestId("billing-arrears-card");
+    const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(notice.compareDocumentPosition(block) & FOLLOWING).toBeTruthy();
+    expect(block.compareDocumentPosition(arrears) & FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /timbrar/i })).toBeNull();
+  });
+
+  it("el Gerente lo ve sin billing.read, antes del contacto", async () => {
+    loginAs("manager");
+    renderPage();
+    const block = await screen.findByTestId("billing-pending-stamps");
+    expect(screen.getByTestId("billing-no-commercial-access")).toBeInTheDocument();
+    const contact = screen.getByText(billingCopy.contact.prompt, { exact: false });
+    expect(
+      block.compareDocumentPosition(contact) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(mockGetSubscription).not.toHaveBeenCalled();
+  });
+
+  it("sin invoices:execute no se pide ni se muestra", async () => {
+    loginAs("dispatcher");
+    renderPage();
+    await screen.findByText(billingCopy.notices.blocked.title);
+    expect(mockListPendingStamps).not.toHaveBeenCalled();
+  });
+
+  it("con plan operativo no se pide, y con saldo vencido sí dice que puede operar", async () => {
+    mockGetSubscription.mockResolvedValue({ ...SUB, status: "past_due" });
+    renderPage();
+    expect(await screen.findByText(OPERATE)).toBeInTheDocument();
+    expect(mockListPendingStamps).not.toHaveBeenCalled();
+  });
+
+  it.each(["canceled", "paused"])(
+    "con el plan en %s el saldo no dice que puede operar",
+    async (status) => {
+      mockGetSubscription.mockResolvedValue({ ...SUB, status });
+      renderPage();
+      const card = await screen.findByTestId("billing-arrears-card");
+      expect(within(card).getAllByText(/\$2,590\.28/).length).toBeGreaterThan(0);
+      expect(screen.queryByText(OPERATE)).toBeNull();
+    },
+  );
+
+  it.each(
+    ["soft_cap", "hard_cap"].flatMap((quotaPolicy) =>
+      [
+        ["canceled", 0],
+        ["paused", 0],
+        ["sin plan", 0],
+        ["past_due", 2],
+        ["active", 2],
+      ].map(([status, times]) => ({ quotaPolicy, status, times })),
+    ),
+  )(
+    "«Si se acaba la bolsa…» con $quotaPolicy y $status sale $times veces",
+    async ({ quotaPolicy, status, times }) => {
+      expect(billingCopy.stamps.runOut[quotaPolicy]).toMatch(/^Si se acaba/);
+      mockGetSubscription.mockResolvedValue(
+        status === "sin plan" ? null : { ...SUB, status },
+      );
+      mockGetUsage.mockResolvedValue({ ...USAGE, quotaPolicy });
+      renderPage();
+      await userEvent.click(
+        await screen.findByRole("button", { name: /Detalle del plan|Mostrar/ }),
+      );
+      const summary = billingCopy.stamps.summary(45, 120);
+      await waitFor(() =>
+        expect(screen.getAllByText(summary)).toHaveLength(
+          status === "sin plan" ? 1 : 2,
+        ),
+      );
+      expect(screen.queryAllByText(/Si se acaba la bolsa/)).toHaveLength(
+        Number(times),
+      );
+    },
+  );
+
+  it("con una API anterior Tu plan sigue igual, sin el bloque", async () => {
+    mockListPendingStamps.mockRejectedValue(
+      new ApiError("Se requiere un plan", 402, "SUBSCRIPTION_REQUIRED"),
+    );
+    renderPage();
+    expect(await screen.findByTestId("billing-arrears-card")).toBeInTheDocument();
+    await waitFor(() => expect(mockListPendingStamps).toHaveBeenCalled());
+    expect(screen.queryByTestId("billing-pending-stamps")).toBeNull();
+    expect(screen.queryByTestId("billing-pending-stamps-error")).toBeNull();
   });
 });

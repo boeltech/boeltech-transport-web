@@ -144,7 +144,9 @@ export interface PlatformArCloseSummary {
   issuance: {
     ran: boolean;
     issued: number;
-    issuedAt: string | null;
+    /** HS-20: primera y última emisión de los cobros contados en `issued`; null si el API no las manda. */
+    firstIssuedAt: string | null;
+    lastIssuedAt: string | null;
     exceptions: Array<{
       account: { id: string; name: string };
       tenantId: string;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Invoice } from "@features/invoicing/domain";
+import { getTodayString } from "@shared/utils/dateUtils";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import { buildInvoiceStripCells } from "./InvoiceDetailAmountStrip";
 
@@ -66,6 +67,53 @@ describe("buildInvoiceStripCells (W7 / W8 / A8)", () => {
     expect(keys(buildInvoiceStripCells(invoice({ status: "draft" })))).toEqual(
       ["total"],
     );
+  });
+});
+
+describe("Plazo SAT de una PUE sin cobros (HS-51)", () => {
+  const today = getTodayString();
+  const past = new Date(Date.parse(`${today}T12:00:00Z`) - 4 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const closed = (overrides: Partial<Invoice> = {}) =>
+    invoice({
+      paymentMethod: "PUE",
+      paymentForm: "03",
+      totalPaid: 0,
+      balanceDue: 1160,
+      dueDate: past,
+      pueCollection: { phase: "overdue_unpaid", deadline: past },
+      ...overrides,
+    });
+  const balance = (inv: Invoice, isClientPortal = false) =>
+    buildInvoiceStripCells(inv, { isClientPortal }).find(
+      (c) => c.key === "balance",
+    );
+
+  it("vencida: en rojo y con los días", () => {
+    const cell = balance(closed());
+    expect(cell?.detail).toMatch(/^Plazo SAT: .+ · venció hace 4 días$/);
+    expect(cell?.detailTone).toBe("critical");
+  });
+
+  it("corregida: en ámbar", () => {
+    const cell = balance(
+      closed({
+        pueCollection: {
+          phase: "overdue_unpaid",
+          deadline: past,
+          deadlineFromOriginal: true,
+        },
+      }),
+    );
+    expect(cell?.detailTone).toBe("warning");
+  });
+
+  it("no sale en el portal ni con cobro parcial", () => {
+    expect(balance(closed(), true)?.detail).toBeUndefined();
+    expect(
+      balance(closed({ totalPaid: 500, balanceDue: 660 }))?.detail,
+    ).toBeUndefined();
   });
 });
 
