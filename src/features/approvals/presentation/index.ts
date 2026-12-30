@@ -12,6 +12,7 @@ export {
 export {
   approvableFolio,
   approvalActionStateLabel,
+  approvalWaitingReason,
   approvalGuardsFor,
   commonNextStepLabel,
   describeBulkFailureMessage,

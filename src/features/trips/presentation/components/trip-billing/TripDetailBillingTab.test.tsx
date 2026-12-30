@@ -437,6 +437,39 @@ describe("TripDetailBillingTab (F5)", () => {
     expect(screen.queryByText(/\bCFDI\b/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["false_trip", "completed"],
+    ["standard", "cancelled"],
+  ] as const)("cancelación pedida (%s, %s): no pide cancelar ni sustituir", (operationalOutcome, status) => {
+    renderTab(
+      baseTrip({
+        status,
+        operationalOutcome,
+        requiresFiscalAttention: true,
+        invoicing: tripInvoicingFixture({
+          invoiceId: "inv-1",
+          invoiceFolio: "F-1",
+          invoiceStatus: "stamped",
+          hasActiveInvoice: true,
+          primaryTransportCancellation: "requesting",
+        }),
+        fiscalAttention: {
+          mutationKind: "cargo",
+          flaggedAt: "2026-11-12T10:00:00Z",
+          flaggedBy: "u2",
+          flaggedByName: "Luis",
+          reason: "x",
+          invoiceStatus: "stamped",
+        },
+      }),
+    );
+    const pendientes = screen.getByTestId("trip-billing-pendientes");
+    expect(pendientes).toHaveTextContent("Cancelación en curso");
+    expect(pendientes).toHaveTextContent("la factura F-1. No la pidas otra vez.");
+    expect(pendientes).not.toHaveTextContent(/sustitu/i);
+    expect(pendientes).toHaveTextContent(billingCopy.pendientes.openInvoiceCta);
+  });
+
   it("stop_replan + reason técnico → título humano sin códigos", () => {
     renderTab(
       baseTrip({

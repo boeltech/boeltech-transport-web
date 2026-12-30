@@ -31,9 +31,11 @@ import {
 import { StampingReadinessAlert } from "@features/finance/presentation/components/StampingReadinessAlert";
 import {
   getInvoiceDisplayAmounts,
-  isSatRejectionStampError,
+  hasVisibleStampError,
   parseInvoiceBillingScope,
   resolveConsultPacFeedback,
+  resolveStampErrorOrigin,
+  resolveStampPlanBlock,
   type Invoice,
 } from "@features/invoicing/domain";
 import { useTrip } from "@features/trips/application";
@@ -75,7 +77,13 @@ import {
   resolveInvoiceWayfindingBackLabel,
 } from "../utils/invoiceWayfinding";
 import { buildRegisterCollectionPath } from "@features/finance/application";
-import { toInvoiceLike } from "@features/invoicing/domain";
+import {
+  closedPueDeadline,
+  isCorrectedPueToCollect,
+  isPuePartiallyPaid,
+  pueDeadlineMonth,
+  toInvoiceLike,
+} from "@features/invoicing/domain";
 import { InvoiceCobrosSection } from "../components/InvoiceCobrosSection";
 import { InvoiceInternalNotesSheet } from "../components/InvoiceInternalNotesSheet";
 
@@ -115,6 +123,7 @@ export function InvoiceDetailPage() {
     role === ROLES.ADMIN || role === ROLES.MANAGER;
   const canExecuteInvoice = hasPermission("invoices", "execute");
   const canEditInvoice = hasPermission("invoices", "update");
+  const canCreatePayment = hasPermission("finance", "create");
   /**
    * F6 / X19 · L9: sin montos para despachador.
    * Condición = permiso (finance.read); invoices.execute cubre el mismo conjunto
@@ -128,17 +137,19 @@ export function InvoiceDetailPage() {
   const fromState = incoming?.from ?? (location.state?.from as string | undefined);
   const fromLabel = incoming?.fromLabel;
   const [interactionBusy, setInteractionBusy] = useState(false);
+  const [isStamping, setIsStamping] = useState(false);
   const [openSubstituteRequestKey, setOpenSubstituteRequestKey] = useState(0);
   const [substituteFocus, setSubstituteFocus] = useState<
     "cargo" | "amount" | null
   >(null);
   const [openSubstitutePueToPpdRequestKey, setOpenSubstitutePueToPpdRequestKey] =
     useState(0);
+  const [openSubstituteRealFormRequestKey, setOpenSubstituteRealFormRequestKey] =
+    useState(0);
   const [openCancelRequestKey, setOpenCancelRequestKey] = useState(0);
   const [openSendRequestKey, setOpenSendRequestKey] = useState(0);
   const [openResumeCancelRequestKey, setOpenResumeCancelRequestKey] =
     useState(0);
-  const [openPaymentRequestKey, setOpenPaymentRequestKey] = useState(0);
   const [internalNotesOpen, setInternalNotesOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(TAB.summary);
   const deepLinkHandledRef = useRef(false);
@@ -149,6 +160,7 @@ export function InvoiceDetailPage() {
       | {
           openSubstitute?: boolean;
           openSubstitutePueToPpd?: boolean;
+          openSubstituteRealForm?: boolean;
           openStampError?: boolean;
           openResumeCancel?: boolean;
           openCobrosTab?: boolean;
@@ -158,7 +170,9 @@ export function InvoiceDetailPage() {
       | undefined;
     if (!state || deepLinkHandledRef.current) return;
     deepLinkHandledRef.current = true;
-    if (state.openSubstitutePueToPpd) {
+    if (state.openSubstituteRealForm) {
+      setOpenSubstituteRealFormRequestKey((k) => k + 1);
+    } else if (state.openSubstitutePueToPpd) {
       setOpenSubstitutePueToPpdRequestKey((k) => k + 1);
     } else if (state.openSubstitute) {
       if (state.substituteFocus === "cargo" || state.substituteFocus === "amount") {
@@ -549,6 +563,7 @@ export function InvoiceDetailPage() {
     : resolveInvoiceWhatNext({
         invoice,
         canExecute: canExecuteInvoice,
+        canRegisterPayment: canCreatePayment,
         canAdminManagerFiscal,
         canEditDraft: canEditInvoice,
         showAmounts,
@@ -569,7 +584,7 @@ export function InvoiceDetailPage() {
             : null,
       });
 
-  /** D3 — al abrir la ficha, regreso a esta factura por las migas. */
+  /** D3 — al abrir la ficha o el viaje, regreso a esta factura por las migas. */
   const clientLinkState = {
     from: `/invoices/${invoice.id}`,
     fromLabel: `${invoice.serie}-${invoice.folio}`,
@@ -585,7 +600,12 @@ export function InvoiceDetailPage() {
         navigate(`/invoices/${invoice.id}/edit`);
         break;
       case "resolve_stamping":
-        navigate("/settings/billing");
+        navigate(
+          stampingReadiness &&
+            resolveStampPlanBlock(stampingReadiness)?.isOnlyReason
+            ? "/settings/subscription"
+            : "/settings/billing",
+        );
         break;
       case "consult_pac":
         consultPac(invoice.id);
@@ -611,16 +631,10 @@ export function InvoiceDetailPage() {
           setOpenSubstituteRequestKey((k) => k + 1);
         }
         break;
+      case "substitute_real_form":
+        setOpenSubstituteRealFormRequestKey((k) => k + 1);
+        break;
       case "register_payment":
-        if (invoice.pueCollection?.phase === "overdue_unpaid") {
-          toast({
-            variant: "destructive",
-            title: actionsBlockedTitle(),
-            description: copy.puePhaseB.registerDisabledReason,
-          });
-          return;
-        }
-        setOpenPaymentRequestKey((k) => k + 1);
         navigate(
           buildRegisterCollectionPath({
             channel: "with_invoice",
@@ -641,6 +655,11 @@ export function InvoiceDetailPage() {
           navigate(`/clients/${whatNext.clientId}`, { state: clientLinkState });
         }
         break;
+      case "open_trip":
+        if (whatNext?.tripId) {
+          navigate(`/trips/${whatNext.tripId}`, { state: clientLinkState });
+        }
+        break;
       case "download_receipt":
         downloadReceipt(invoice.id);
         break;
@@ -653,8 +672,11 @@ export function InvoiceDetailPage() {
   const canShowCobros =
     isClientPortal ||
     invoice.payments.length > 0 ||
-    (canExecuteInvoice &&
+    (canCreatePayment &&
       canRegisterFinancialPayment(toInvoiceLike(invoice)));
+
+  /** HS-51 — PUE sin cobros y con el plazo vencido. */
+  const closedDeadline = isClientPortal ? null : closedPueDeadline(invoice);
 
   const portalPaymentStatus = invoice.portalPaymentStatus ?? null;
   const portalCancelRequested =
@@ -724,7 +746,12 @@ export function InvoiceDetailPage() {
             <div className="space-y-2">
               <InvoiceWhatNextAlert
                 whatNext={whatNext}
-                busy={consultingPac || consultingSat || downloadingReceipt}
+                busy={
+                  isStamping ||
+                  consultingPac ||
+                  consultingSat ||
+                  downloadingReceipt
+                }
                 onAction={handleWhatNextAction}
                 clientLinkState={clientLinkState}
               />
@@ -764,10 +791,10 @@ export function InvoiceDetailPage() {
             ) : (
               <InvoiceStatusBadge status={invoice.status} showIcon size="sm" />
             )}
-            {/* Q-12: chip «No se timbró» solo con rechazo SAT (no transporte/conexión). */}
+            {/* Q-12: chip «No se timbró» con cualquier error visible (no transporte/conexión). */}
             {!isClientPortal &&
             invoice.status === "draft" &&
-            isSatRejectionStampError(invoice.lastStampError) ? (
+            hasVisibleStampError(invoice.lastStampError) ? (
               <Badge
                 variant="destructive"
                 tone="soft"
@@ -788,6 +815,19 @@ export function InvoiceDetailPage() {
             ) : invoice.paymentMethod === "PPD" ? (
               <Badge variant="secondary" className="text-xs font-normal">
                 Crédito · PPD
+              </Badge>
+            ) : null}
+            {closedDeadline && invoice.status === "stamped" ? (
+              <Badge
+                variant="warning"
+                tone="soft"
+                className="text-xs font-normal"
+              >
+                {isCorrectedPueToCollect(invoice)
+                  ? copy.pueCollection.chipMonthUnregistered(
+                      pueDeadlineMonth(closedDeadline),
+                    )
+                  : copy.pueCollection.chipUnpaid}
               </Badge>
             ) : null}
             {isClientPortal ? null : (
@@ -826,15 +866,24 @@ export function InvoiceDetailPage() {
             invoiceStatus={invoice.status}
             fullInvoice={invoice}
             onBusyChange={setInteractionBusy}
+            onStampingChange={setIsStamping}
+            stampDisabledReason={
+              stampingReadiness?.canStamp === false
+                ? copy.whatNext.stampDisabledReason
+                : null
+            }
             openSubstituteRequestKey={openSubstituteRequestKey}
             openSubstitutePueToPpdRequestKey={openSubstitutePueToPpdRequestKey}
+            openSubstituteRealFormRequestKey={openSubstituteRealFormRequestKey}
             openCancelRequestKey={openCancelRequestKey}
             openSendRequestKey={openSendRequestKey}
             openResumeCancelRequestKey={openResumeCancelRequestKey}
-            openPaymentRequestKey={openPaymentRequestKey}
             substitutePueToPpd={Boolean(whatNext?.substitutePueToPpd)}
             substituteFocus={substituteFocus}
-            omitSubstituteFromHeader={whatNext?.action === "substitute"}
+            omitSubstituteFromHeader={
+              whatNext?.action === "substitute" &&
+              whatNext.kind !== "pue_overdue_substitute"
+            }
             consultPacResult={consultPacResult}
           />
         ),
@@ -860,14 +909,19 @@ export function InvoiceDetailPage() {
             content: (
               <section className="space-y-4" aria-label={copy.section.billed}>
                 {invoice.status === "draft" &&
-                isSatRejectionStampError(invoice.lastStampError) ? (
+                hasVisibleStampError(invoice.lastStampError) ? (
                   <InvoiceStampErrorPanel
                     error={invoice.lastStampError}
                     invoice={invoice}
                     // Q-12: el rechazo ya va en «Qué sigue»; sin banner duplicado.
                     hideBanner={whatNext?.kind === "stamp_error"}
-                    onCorrectDraft={() =>
-                      navigate(`/invoices/${invoice.id}/edit`)
+                    // HS-45: con error de servicio o sin clasificar no hay nada que corregir.
+                    onCorrectDraft={
+                      ["sat", "app"].includes(
+                        resolveStampErrorOrigin(invoice.lastStampError),
+                      )
+                        ? () => navigate(`/invoices/${invoice.id}/edit`)
+                        : undefined
                     }
                     onCorrectReceptor={() =>
                       navigate(`/invoices/${invoice.id}/edit`, {
@@ -1025,9 +1079,9 @@ export function InvoiceDetailPage() {
                 <InvoiceCobrosBlock
                   invoice={invoice}
                   canRegister={
-                    canExecuteInvoice &&
+                    canCreatePayment &&
                     canRegisterFinancialPayment(toInvoiceLike(invoice)) &&
-                    invoice.pueCollection?.phase !== "overdue_unpaid"
+                    !isPuePartiallyPaid(invoice)
                   }
                   fromPath={location.pathname}
                 />
@@ -1100,10 +1154,6 @@ export function InvoiceDetailPage() {
     ) : null}
     </>
   );
-}
-
-function actionsBlockedTitle(): string {
-  return "No se puede registrar el cobro";
 }
 
 export default InvoiceDetailPage;

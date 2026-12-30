@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { useAuth } from "@features/auth";
 import { isSubscriptionPaywallExemptRole } from "@shared/constants/roles";
 import { billingQueryKeys } from "../../domain/entities";
@@ -78,6 +79,7 @@ export const useDeletePaymentMethod = () => {
 export const usePaySaasInvoice = () => {
   const queryClient = useQueryClient();
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (invoiceId: string) => billingApi.paySaasInvoice(invoiceId),
     onSuccess: async () => {
       await Promise.all([
@@ -97,6 +99,7 @@ export const usePaySaasInvoice = () => {
 export const useSyncSaasInvoicePayment = () => {
   const queryClient = useQueryClient();
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (invoiceId: string) =>
       billingApi.syncSaasInvoicePayment(invoiceId),
     onSuccess: async () => {

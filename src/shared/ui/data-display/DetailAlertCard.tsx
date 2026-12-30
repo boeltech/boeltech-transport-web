@@ -68,6 +68,8 @@ export interface DetailAlertCardProps {
    * `full`: borde completo + CTA a la derecha (paridad Resumen / avisos).
    */
   borderStyle?: "leading" | "full";
+  /** Con `full`: en celular las acciones bajan a todo el ancho, la última arriba. */
+  stackActionOnMobile?: boolean;
   /** Clases extra. */
   className?: string;
 }
@@ -118,6 +120,7 @@ export function DetailAlertCard({
   action,
   cta,
   borderStyle = "leading",
+  stackActionOnMobile = false,
   className,
 }: DetailAlertCardProps) {
   const styles = severityClasses[severity];
@@ -136,6 +139,7 @@ export function DetailAlertCard({
         className={cn(
           "flex items-start gap-3 py-3",
           isFull && "sm:items-center",
+          isFull && stackActionOnMobile && "flex-wrap sm:flex-nowrap",
         )}
       >
         {icon ? (
@@ -169,7 +173,14 @@ export function DetailAlertCard({
           ) : null}
         </div>
         {isFull && actionSlot ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          <div
+            className={cn(
+              "flex shrink-0 gap-2",
+              stackActionOnMobile
+                ? "w-full flex-col-reverse sm:w-auto sm:flex-row sm:items-center"
+                : "flex-wrap items-center justify-end",
+            )}
+          >
             {actionSlot}
           </div>
         ) : null}

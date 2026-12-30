@@ -585,6 +585,9 @@ describe("useDeleteInvoice cache eviction", () => {
       queryKey: ["finance"],
     });
     expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ["dashboard"],
+    });
+    expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: tripQueryKeys.all,
     });
     expect(onSuccessSpy).toHaveBeenCalled();
@@ -702,6 +705,22 @@ describe("useStampInvoice cache invalidation (C1·C2)", () => {
       queryKey: tripQueryKeys.detail(tripId),
     });
     expect(onSuccessSpy).toHaveBeenCalled();
+  });
+
+  it("HS-47: al fallar relee la factura y la revisión previa, y avisa al llamador", async () => {
+    const onError = vi.fn();
+    const mutationConfig = useStampInvoice({ onError }) as unknown as {
+      onError: (error: Error, variables: string, c: unknown, m: unknown) => Promise<void>;
+    };
+    await mutationConfig.onError(new Error("402"), "inv-1", {}, {});
+    for (const queryKey of [
+      invoiceQueryKeys.detail("inv-1"),
+      invoiceQueryKeys.lists(),
+      invoiceQueryKeys.stampingReadiness(),
+    ]) {
+      expect(invalidateQueries).toHaveBeenCalledWith({ queryKey });
+    }
+    expect(onError).toHaveBeenCalledTimes(1);
   });
 });
 

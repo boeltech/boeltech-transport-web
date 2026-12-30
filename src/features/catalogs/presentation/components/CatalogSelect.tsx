@@ -85,6 +85,8 @@ export interface CatalogSelectProps {
    * Callback que emite tanto el código como el nombre al seleccionar
    */
   onSelectItem?: (code: string, name: string) => void;
+  /** Códigos que no se ofrecen; si el valor es uno de ellos, el campo se ve vacío. */
+  excludeCodes?: readonly string[];
 }
 
 // ============================================================================
@@ -106,6 +108,7 @@ export const CatalogSelect = forwardRef<HTMLButtonElement, CatalogSelectProps>(
       error = false,
       showCode = false,
       displayFormat = "name",
+      excludeCodes,
       "aria-invalid": ariaInvalid,
       "aria-describedby": ariaDescribedBy,
     },
@@ -116,10 +119,14 @@ export const CatalogSelect = forwardRef<HTMLButtonElement, CatalogSelectProps>(
     // ══════════════════════════════════════════════════════════════════════════
 
     const {
-      data: options,
+      data: allOptions,
       isLoading,
       isError,
     } = useCatalogOptions(typeCode, { parentCode, enabled: !disabled || !!value });
+    const options = excludeCodes
+      ? allOptions?.filter((option) => !excludeCodes.includes(option.code))
+      : allOptions;
+    const shownValue = value && !excludeCodes?.includes(value) ? value : "";
 
     // ══════════════════════════════════════════════════════════════════════════
     // Helpers
@@ -166,7 +173,7 @@ export const CatalogSelect = forwardRef<HTMLButtonElement, CatalogSelectProps>(
 
     return (
       <Select
-        value={value ?? ""}
+        value={shownValue}
         onValueChange={(val) => {
           if (val) {
             onValueChange?.(val);

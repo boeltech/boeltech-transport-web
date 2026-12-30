@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { createGetTripsUseCase } from "@features/trips/application";
 import type { IGetTripsUseCase } from "@features/trips/application/useCases/trip/GetTripsUseCase";
 import { tripRepository } from "@features/trips/infrastructure";
@@ -7,6 +7,7 @@ import { downloadCsv } from "@shared/utils/exportCsv";
 import { getTodayString } from "@shared/utils/dateUtils";
 import { useToast } from "@shared/hooks";
 import { reportsCopy } from "../copy/reportsCopy";
+import type { CsvDownloadOutcome } from "./useCsvDownload";
 import {
   getTripExportHeaders,
   mapTripsToCsvRows,
@@ -62,47 +63,24 @@ function nowDateKey(): string {
   return getTodayString();
 }
 
+/** Prepara y descarga el CSV de viajes; quien llama muestra «sin datos» o la falla. */
 export function useExportTrips() {
   const { toast } = useToast();
-  const [isExporting, setIsExporting] = useState(false);
 
-  const exportTrips = useCallback(
-    async (filters: TripExportFilters) => {
-      setIsExporting(true);
-      try {
-        const getTripsUseCase = createGetTripsUseCase(tripRepository);
-        const trips = await fetchAllTripsForExport(getTripsUseCase, filters);
+  return useCallback(
+    async (filters: TripExportFilters): Promise<CsvDownloadOutcome> => {
+      const getTripsUseCase = createGetTripsUseCase(tripRepository);
+      const trips = await fetchAllTripsForExport(getTripsUseCase, filters);
+      if (trips.length === 0) return "empty";
 
-        if (trips.length === 0) {
-          toast({
-            title: reportsCopy.trips.toast.empty,
-            variant: "destructive",
-          });
-          return;
-        }
-
-        downloadCsv(
-          `${reportsCopy.trips.filePrefix}-${nowDateKey()}.csv`,
-          getTripExportHeaders(),
-          mapTripsToCsvRows(trips),
-        );
-
-        toast({
-          title: reportsCopy.trips.toast.success,
-          variant: "success",
-        });
-      } catch (error) {
-        toast({
-          title: reportsCopy.trips.toast.error,
-          description: error instanceof Error ? error.message : undefined,
-          variant: "destructive",
-        });
-      } finally {
-        setIsExporting(false);
-      }
+      downloadCsv(
+        `${reportsCopy.trips.filePrefix}-${nowDateKey()}.csv`,
+        getTripExportHeaders(),
+        mapTripsToCsvRows(trips),
+      );
+      toast({ title: reportsCopy.trips.toast.success, variant: "success" });
+      return "downloaded";
     },
     [toast],
   );
-
-  return { exportTrips, isExporting };
 }

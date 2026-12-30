@@ -25,6 +25,12 @@ export type DateFieldProps = {
   "aria-describedby"?: string;
 };
 
+/** Mes que se ve al abrir: el del valor, el mínimo o hoy; si hoy ya no se admite, el del máximo. */
+function resolveVisibleSeed(selected: string, min?: string, max?: string): string {
+  const today = getTodayString();
+  return selected || min || (max && max < today ? max : today);
+}
+
 export function DateField({
   id,
   name,
@@ -42,8 +48,9 @@ export function DateField({
 }: DateFieldProps) {
   const [open, setOpen] = useState(false);
   const selected = parseIsoDateParts(value) ? value : "";
-  const visibleSeed = selected || min || getTodayString();
-  const [visibleMonth, setVisibleMonth] = useState(visibleSeed);
+  const [visibleMonth, setVisibleMonth] = useState(() =>
+    resolveVisibleSeed(selected, min, max),
+  );
 
   const display = useMemo(
     () => (selected ? formatDate(selected) : placeholder),
@@ -53,7 +60,7 @@ export function DateField({
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (next) {
-      setVisibleMonth(selected || min || getTodayString());
+      setVisibleMonth(resolveVisibleSeed(selected, min, max));
     } else {
       onBlur?.();
     }

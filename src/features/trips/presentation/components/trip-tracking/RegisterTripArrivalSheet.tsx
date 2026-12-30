@@ -3,6 +3,7 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 
 import type {
   CfdiEmissionIntent,
+  TrackingEvent,
   TripCargo,
   TripStop,
 } from "@features/trips/domain";
@@ -28,11 +29,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@shared/ui/sheet";
-import {
-  formatDateTime,
-  localInputToUtcIso,
-  utcIsoToLocalInput,
-} from "@shared/utils/dateUtils";
+import { localInputToUtcIso } from "@shared/utils/dateUtils";
 
 import { formatStopActionShortLabel } from "../trackingActionLabels";
 import {
@@ -44,6 +41,11 @@ import {
 import { sumRouteSegmentDistanceKm } from "../trip-route/tripRouteDetailHelpers";
 import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
 import { trackingCopy } from "../../copy";
+import {
+  proposeArrivalTimeLocal,
+  resolveCloseTimeApiError,
+  validateCloseTime,
+} from "../../helpers/closeTime";
 import { TrackingGpsCaptureSection } from "./TrackingGpsCaptureSection";
 import { TrackingOccurredAtField } from "./TrackingOccurredAtField";
 import { TrackingSheetConfirmEffects } from "./TrackingSheetConfirmEffects";
@@ -69,8 +71,9 @@ export type RegisterTripArrivalSheetProps = {
   tripStartMileage?: number | null;
   /** Distancia planificada del viaje (progress del timeline). */
   plannedDistanceKm?: number | null;
-  scheduledDeparture?: Date | string | null;
   actualDeparture?: Date | string | null;
+  /** Eventos de Seguimiento: de ahí sale la hora de despacho. */
+  events?: readonly TrackingEvent[];
   destinationStop?: TripStop | null;
   displayOrder?: number;
   cargos?: readonly TripCargo[];
@@ -88,10 +91,6 @@ export type RegisterTripArrivalSheetProps = {
   onSuccess?: () => void;
 };
 
-function defaultOccurredAtLocal(): string {
-  return utcIsoToLocalInput(new Date().toISOString());
-}
-
 function formatDestinationContextLine(
   stop: TripStop,
   displayOrder: number | undefined,
@@ -107,15 +106,6 @@ function formatDestinationContextLine(
   return place || "Destino";
 }
 
-function resolveEarliestClosureInstant(
-  scheduledDeparture?: Date | string | null,
-  actualDeparture?: Date | string | null,
-): Date | null {
-  if (actualDeparture) return new Date(actualDeparture);
-  if (scheduledDeparture) return new Date(scheduledDeparture);
-  return null;
-}
-
 type RegisterTripArrivalSheetBodyProps = Omit<
   RegisterTripArrivalSheetProps,
   "open" | "displayOrder"
@@ -128,8 +118,8 @@ function RegisterTripArrivalSheetBody({
   tripCode,
   tripStartMileage,
   plannedDistanceKm,
-  scheduledDeparture,
   actualDeparture,
+  events,
   destinationStop,
   displayOrder,
   cargos = [],
@@ -142,7 +132,10 @@ function RegisterTripArrivalSheetBody({
   onSuccess,
 }: RegisterTripArrivalSheetBodyProps) {
   const { toast } = useToast();
-  const [occurredAt, setOccurredAt] = useState(defaultOccurredAtLocal);
+  const closeReferences = { actualDeparture, stops: orderedStops, events };
+  const [occurredAt, setOccurredAt] = useState(() =>
+    proposeArrivalTimeLocal(closeReferences),
+  );
   const [gps, setGps] = useState<TrackingGpsCapture | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
   const [mileageError, setMileageError] = useState<string | null>(null);
@@ -187,10 +180,6 @@ function RegisterTripArrivalSheetBody({
     }
     return copy.sheet.suggestedMileageHint(fmt(suggestedMileage));
   }, [suggestedMileage, totalDistanceKm, tripStartMileage]);
-  const earliestClosure = resolveEarliestClosureInstant(
-    scheduledDeparture,
-    actualDeparture,
-  );
 
   const registerMutation = useRegisterTrackingEvent({
     onSuccess: (result) => {
@@ -214,6 +203,11 @@ function RegisterTripArrivalSheetBody({
       onOpenChange(false);
     },
     onError: (error) => {
+      const closeTimeError = resolveCloseTimeApiError(error);
+      if (closeTimeError) {
+        setTimeError(closeTimeError);
+        return;
+      }
       toast({
         title: copy.toast.tripCloseFailed,
         description:
@@ -252,21 +246,13 @@ function RegisterTripArrivalSheetBody({
       setTimeError(copy.validation.arrivalAtDestinationRequired);
       hasError = true;
     } else {
-      const occurredAtIso = localInputToUtcIso(occurredAt);
-      if (earliestClosure && new Date(occurredAtIso) < earliestClosure) {
-        const floorLabel = actualDeparture
-          ? copy.validation.closureFloorActualDeparture
-          : copy.validation.closureFloorScheduledDeparture;
-        setTimeError(
-          copy.validation.closureBeforeDeparture(
-            floorLabel,
-            formatDateTime(earliestClosure.toISOString()),
-          ),
-        );
-        hasError = true;
-      } else {
-        setTimeError(null);
-      }
+      const closeTimeError = validateCloseTime(
+        localInputToUtcIso(occurredAt),
+        closeReferences,
+        "arrival",
+      );
+      setTimeError(closeTimeError);
+      if (closeTimeError) hasError = true;
     }
 
     if (destinationStop && cargos.length > 0 && orderedStops.length > 0) {
@@ -460,8 +446,8 @@ export function RegisterTripArrivalSheet({
   tripCode,
   tripStartMileage,
   plannedDistanceKm,
-  scheduledDeparture,
   actualDeparture,
+  events,
   destinationStop,
   displayOrder,
   cargos,
@@ -492,8 +478,8 @@ export function RegisterTripArrivalSheet({
             tripCode={tripCode}
             tripStartMileage={tripStartMileage}
             plannedDistanceKm={plannedDistanceKm}
-            scheduledDeparture={scheduledDeparture}
             actualDeparture={actualDeparture}
+            events={events}
             destinationStop={destinationStop}
             displayOrder={displayOrder}
             cargos={cargos}

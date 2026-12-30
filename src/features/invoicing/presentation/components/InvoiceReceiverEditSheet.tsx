@@ -11,6 +11,10 @@ import {
   resolveGenericReceiverDefaults,
   type GenericRfcKind,
 } from "@boeltech/cfdi-domain";
+import {
+  excludedPaymentForms,
+  paymentFormOnMethodChange,
+} from "@shared/cfdi/paymentTerms";
 import { cn } from "@shared/lib/utils/cn";
 import { PUBLIC_GENERAL_LEGAL_NAME } from "@shared/cfdi/genericReceiverUx";
 import {
@@ -131,6 +135,7 @@ export function InvoiceReceiverEditSheet({
   } = form;
 
   const watchedRfc = useWatch({ control, name: "receiver_rfc" });
+  const paymentMethod = useWatch({ control, name: "payment_method" });
   const genericKind = classifyGenericRfc(watchedRfc);
   const appliedGenericKindRef = useRef<GenericRfcKind | null>(null);
 
@@ -416,7 +421,17 @@ export function InvoiceReceiverEditSheet({
                       ref={field.ref}
                       triggerId={resolvedId}
                       value={field.value}
-                      onValueChange={field.onChange}
+                      onValueChange={(method) => {
+                        field.onChange(method);
+                        setValue(
+                          "payment_form",
+                          paymentFormOnMethodChange(
+                            method,
+                            getValues("payment_form"),
+                          ),
+                          { shouldDirty: true, shouldValidate: true },
+                        );
+                      }}
                       placeholder={comprobanteCopy.selectPlaceholder}
                       showCode={false}
                       displayFormat={CATALOG_DISPLAY_FORMAT}
@@ -438,6 +453,7 @@ export function InvoiceReceiverEditSheet({
                 >
                   {({ field, fieldState, resolvedId, errorMessage }) => (
                     <FormaPagoSelect
+                      excludeCodes={excludedPaymentForms(paymentMethod)}
                       ref={field.ref}
                       triggerId={resolvedId}
                       value={field.value}

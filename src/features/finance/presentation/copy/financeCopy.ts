@@ -1,7 +1,11 @@
+import { PAYMENT_FORM_SHORT_LABELS } from "@shared/cfdi/paymentFormLabels";
+
 const exportCopy = {
   exportCsv: "Exportar CSV",
   toasts: {
     exportedTitle: "Archivo exportado",
+    failedTitle: "No se pudo preparar el archivo",
+    failedDescription: "Revisa tu conexión e intenta de nuevo.",
     profitability: "Muestra de viajes con su margen (CSV).",
     profitabilityTruncated: (exported: number, total: number) =>
       `Muestra de ${exported} de ${total} viajes (CSV).`,
@@ -268,6 +272,20 @@ const cobrosCopy = {
   },
 } as const;
 
+/** «Solo 5 de 7 viajes cuentan por km.» / «Ningún viaje cuenta por km.» */
+function excludedTripsLead(counted: number, total: number, basis: string): string {
+  if (counted === 0) return `Ningún viaje cuenta ${basis}.`;
+  return `Solo ${counted.toLocaleString("es-MX")} de ${total.toLocaleString("es-MX")} viajes ${counted === 1 ? "cuenta" : "cuentan"} ${basis}.`;
+}
+
+function excludedTripsTail(counted: number, total: number): string {
+  const excluded = total - counted;
+  if (excluded === 1) {
+    return `El ${counted === 0 ? "viaje" : "otro"} sí suma en el margen.`;
+  }
+  return `Los ${counted === 0 ? "" : "otros "}${excluded.toLocaleString("es-MX")} sí suman en el margen.`;
+}
+
 export const financeCopy = {
   page: {
     title: "Finanzas",
@@ -386,16 +404,7 @@ export const financeCopy = {
         rep: "Comprobante",
       },
       /** CP4 W4: forma de pago SAT como etiqueta corta (artboard «Transferencia»). */
-      paymentFormLabels: {
-        "01": "Efectivo",
-        "02": "Cheque",
-        "03": "Transferencia",
-        "04": "Tarjeta de crédito",
-        "05": "Monedero electrónico",
-        "06": "Dinero electrónico",
-        "28": "Tarjeta de débito",
-        "99": "Por definir",
-      } as Record<string, string>,
+      paymentFormLabels: PAYMENT_FORM_SHORT_LABELS,
       paymentRepPdf: "PDF",
       paymentRepXml: "XML",
       paymentRepPdfAria: (folio: string) => `Descargar PDF del comprobante de pago de ${folio}`,
@@ -913,6 +922,11 @@ export const financeCopy = {
       stampingNoResponse: "El PAC no respondió",
       substitutionCancelPending: "Original sin cancelar",
       pueSinCobro: "PUE sin cobro",
+      puePartial: "PUE con pago incompleto",
+      pueCollectBy: (deadline: string) => `Cobra a más tardar el ${deadline}`,
+      pueCollectMonth: (month: string) => `Cobro de ${month} sin registrar`,
+      registerPayment: "Registrar cobro",
+      viewInvoice: "Ver factura",
       fiscalAttention: "Atención fiscal",
       consultPac: "Consultar en el PAC",
       retryStamp: "Reintentar timbrado",
@@ -995,6 +1009,21 @@ export const financeCopy = {
       stampsBlockedTitle: "No puedes timbrar: tu periodo de prueba terminó",
       stampsBlockedBody:
         "Usaste los timbres de la prueba o venció su fecha. Activa tu plan para seguir facturando.",
+      /** HS-47: la causa exacta, con el código del API. */
+      planBlocked: {
+        STAMP_QUOTA_EXCEEDED: {
+          title: "Se acabaron los timbres de tu prueba",
+          body: "Activa tu plan para seguir facturando. Tus borradores se conservan.",
+        },
+        TRIAL_ENDED: {
+          title: "Tu prueba llegó a su fecha de fin",
+          body: "Activa tu plan para seguir facturando. Tus borradores se conservan.",
+        },
+        SUBSCRIPTION_INACTIVE: {
+          title: "No puedes timbrar: tu empresa no tiene un plan activo",
+          body: "Para volver a timbrar hay que activar el plan. Tus borradores se conservan.",
+        },
+      },
     },
     fromTripCta: {
       label: "Facturar desde viaje",
@@ -1036,7 +1065,7 @@ export const financeCopy = {
           stampFailed: "no se timbró",
           stamping: "sin respuesta",
           substitutionCancel: "original sin cancelar",
-          pue: "PUE sin cobro",
+          pue: "PUE por cobrar",
           fiscalAttention: "atención fiscal",
         },
         unsentFailed: (failed: number) =>
@@ -1150,8 +1179,9 @@ export const financeCopy = {
     },
   },
   profitability: {
-    /** Base de fecha de la vista (D6 / DOM C1). */
-    dateBasis: "Viajes por fecha de salida programada.",
+    /** Base de fecha de la vista (D6 / DOM C1). Va en el pie de la tabla. */
+    dateBasis: "Viajes por fecha de salida programada",
+    refreshedAt: (dateTime: string) => `Cifras actualizadas: ${dateTime}`,
     scope: {
       label: "Alcance",
       operational: "Operativo",
@@ -1160,7 +1190,6 @@ export const financeCopy = {
       cancelled: "Cancelados",
       all: "Todos",
     },
-    scopeHint: "Delimita qué viajes alimentan los totales y la tabla.",
     context: {
       projectedHint: "Ingreso estimado de viajes en Reserva y Programados.",
       cancellationLossHint:
@@ -1182,36 +1211,27 @@ export const financeCopy = {
       totalActual: "Gasto de viaje",
       totalActualHint: "Gastos de viaje aprobados",
       blendedMargin: "Margen",
-      blendedMarginHint: "Ingreso menos gasto de viaje",
       /** ADR-0108 — base operativa. */
       operationalCost: "Costo operativo",
       operationalCostHint:
         "Gasto de viaje aprobado + comisión de liquidación autorizada",
       operationalMargin: "Margen operativo",
-      operationalMarginHint: "Ingreso menos costo operativo",
+      unrealizedCostHint: (amount: string) =>
+        `Incluye ${amount} de viajes sin completar, que no se restan del margen.`,
       missingCommissionHint:
         "Algunos viajes aún no tienen comisión liquidada; el margen puede bajar al autorizar la liquidación.",
       shareOfRevenue: (pct: string) => `${pct} del ingreso`,
     },
     missingCommissionChip: "Sin comisión liquidada aún",
-    lossCard: {
-      title: "Viajes con pérdida",
-      value: (loss: number, total: number) =>
-        `${loss.toLocaleString("es-MX")} de ${total.toLocaleString("es-MX")}`,
-      hint: "Al abrir un grupo de la tabla, puedes ver solo estos viajes.",
-      none: "Ningún viaje con pérdida en este periodo.",
+    lossFilter: {
+      label: "Con pérdida",
+      labelWithCount: (loss: number, total: number) =>
+        `Con pérdida · ${loss.toLocaleString("es-MX")} de ${total.toLocaleString("es-MX")}`,
       activeHint:
-        "Filtro activo: al abrir un grupo solo ves sus viajes con pérdida. Los totales no cambian.",
-      apply: "Ver solo estos al abrir un grupo",
-      remove: "Quitar filtro",
+        "Al abrir una fila ves solo sus viajes con pérdida. Los totales no cambian.",
     },
     filters: {
-      dimensionPlaceholder: "Agrupar por",
-      chipScope: (value: string) =>
-        `Alcance: ${financeCopy.profitability.scope[value as keyof typeof financeCopy.profitability.scope] ?? value}`,
-      chipDimension: (value: string) =>
-        `Agrupar por: ${financeCopy.profitability.filters.dimensions[value as keyof typeof financeCopy.profitability.filters.dimensions] ?? value}`,
-      chipLossFilter: () => "Viajes del grupo: solo con pérdida",
+      dimensionLabel: "Agrupar por",
       dimensions: {
         client: "Cliente",
         route: "Ruta",
@@ -1241,7 +1261,6 @@ export const financeCopy = {
       title: "¿Quién te deja margen?",
       description:
         "Totales por cliente, ruta, unidad u operador, de mayor a menor margen operativo. Abre una fila para ver sus viajes; el código de viaje abre su detalle.",
-      lossFilterNote: "Al abrir un grupo solo se muestran sus viajes con pérdida.",
       trips: "Viajes",
       revenue: "Ingreso",
       actualTotal: "Gasto de viaje",
@@ -1250,11 +1269,203 @@ export const financeCopy = {
       operationalMargin: "Margen operativo",
       marginPct: "Margen %",
     },
+    /** Agrupación por unidad con costo por km (ADR-0116). */
+    vehicleTable: {
+      title: "¿Qué unidad te deja margen?",
+      costNote:
+        "Costo operativo por km: Gasto de viaje aprobado + comisión autorizada. No incluye sueldo fijo, seguro, crédito ni taller.",
+      basisNote:
+        "Las cifras por km usan solo viajes completados con km y gasto aprobado; el margen los incluye todos.",
+      columns: {
+        unit: "Unidad",
+        trips: "Viajes",
+        km: "Km",
+        revenuePerKm: "Ingreso por km",
+        costPerKm: "Costo operativo por km",
+        margin: "Margen operativo",
+        marginPct: "Margen %",
+      },
+      total: "Total de la flota",
+      expandRow: (unit: string) => `Ver el costo de ${unit}`,
+      collapseRow: (unit: string) => `Ocultar el costo de ${unit}`,
+      coverage: (counted: number, total: number) =>
+        `${counted.toLocaleString("es-MX")} de ${total.toLocaleString("es-MX")} ${total === 1 ? "viaje" : "viajes"}`,
+      estimated: (count: number) =>
+        `${count.toLocaleString("es-MX")} ${count === 1 ? "estimado" : "estimados"}`,
+      toReview: (count: number) => `${count.toLocaleString("es-MX")} por revisar`,
+      lowCoverage: "Cobertura baja",
+      lowCoverageLast: "Las unidades con cobertura baja van al final",
+      noCompletedTrips: "Sin viajes completados",
+      provisional: "Provisional",
+      provisionalNote: (withoutCommission: number, pendingExpenses: number) => {
+        const trips = (count: number) =>
+          `${count.toLocaleString("es-MX")} ${count === 1 ? "viaje" : "viajes"}`;
+        const causes =
+          withoutCommission > 0 && pendingExpenses > 0
+            ? `${trips(withoutCommission)} sin comisión liquidada y ${trips(pendingExpenses)} con gastos por aprobar`
+            : withoutCommission > 0
+              ? `${trips(withoutCommission)} sin comisión liquidada`
+              : `${trips(pendingExpenses)} con gastos por aprobar`;
+        return `${causes}. El costo puede subir.`;
+      },
+    },
+    /** Agrupación por ruta con costo por viaje (ADR-0116). */
+    routeTable: {
+      title: "¿Qué ruta te deja margen?",
+      costNote:
+        "Costo operativo por viaje: Gasto de viaje aprobado + comisión autorizada. No incluye sueldo fijo, seguro, crédito ni taller.",
+      columns: {
+        route: "Ruta",
+        trips: "Viajes",
+        revenuePerTrip: "Ingreso por viaje",
+        costPerTrip: "Costo operativo por viaje",
+        marginPerTrip: "Margen por viaje",
+        margin: "Margen operativo",
+        marginPct: "Margen %",
+      },
+      onlyFrequent: (minTrips: number) =>
+        `Solo frecuentes (${minTrips} o más viajes)`,
+      frequentTotal: (count: number) =>
+        `${count.toLocaleString("es-MX")} ${count === 1 ? "ruta frecuente" : "rutas frecuentes"}`,
+      hiddenRoutes: (
+        routes: number,
+        minTrips: number,
+        trips: number,
+        margin: string,
+      ) =>
+        `${routes.toLocaleString("es-MX")} ${routes === 1 ? "ruta" : "rutas"} con menos de ${minTrips} viajes ${routes === 1 ? "queda" : "quedan"} fuera: ${trips.toLocaleString("es-MX")} ${trips === 1 ? "viaje" : "viajes"}, ${margin} de margen.`,
+      /** Si quedan fuera viajes locales o sin identificar, no siempre son «menos de 3». */
+      hiddenGroups: (groups: number, trips: number, margin: string) =>
+        `${groups === 1 ? "Queda fuera 1 grupo" : `Quedan fuera ${groups.toLocaleString("es-MX")} grupos`} (rutas con pocos viajes, viajes locales o sin ruta identificada): ${trips.toLocaleString("es-MX")} ${trips === 1 ? "viaje" : "viajes"}, ${margin} de margen.`,
+      showAll: "Ver todas las rutas",
+      empty: {
+        titleThisMonth: (minTrips: number) =>
+          `Ninguna ruta llega a ${minTrips} viajes este mes`,
+        title: (minTrips: number) =>
+          `Ninguna ruta llega a ${minTrips} viajes en el periodo`,
+        found: (trips: number, routes: number) =>
+          `Hay ${trips.toLocaleString("es-MX")} ${trips === 1 ? "viaje" : "viajes"} en ${routes.toLocaleString("es-MX")} ${routes === 1 ? "ruta" : "rutas"}.`,
+        exits: "Amplía el periodo o ve todas las rutas.",
+        exitWidest: "Ve todas las rutas.",
+      },
+    },
+    /** Agrupación por cliente y operador con base operativa. */
+    groupTable: {
+      titles: {
+        client: "¿Qué cliente te deja margen?",
+        driver: "¿Qué operador te deja margen?",
+        route: "¿Qué ruta te deja margen?",
+        vehicle: "¿Qué unidad te deja margen?",
+      },
+      costNote:
+        "Costo operativo: Gasto de viaje aprobado + comisión autorizada. No incluye sueldo fijo, seguro, crédito ni taller.",
+      total: "Total",
+    },
+    groupCount: {
+      client: (count: number) =>
+        `${count.toLocaleString("es-MX")} ${count === 1 ? "cliente" : "clientes"}`,
+      driver: (count: number) =>
+        `${count.toLocaleString("es-MX")} ${count === 1 ? "operador" : "operadores"}`,
+      route: (count: number) =>
+        `${count.toLocaleString("es-MX")} ${count === 1 ? "ruta" : "rutas"}`,
+      vehicle: (count: number) =>
+        `${count.toLocaleString("es-MX")} ${count === 1 ? "unidad" : "unidades"}`,
+    },
+    /** Fila abierta de Margen. */
+    groupPanel: {
+      revenue: "Ingreso",
+      cost: "Costo operativo",
+      margin: "Margen operativo",
+      revenuePerTrip: "Ingreso por viaje",
+      costPerTrip: "Costo operativo por viaje",
+      marginPerTrip: "Margen por viaje",
+      perKm: (amount: string) => `${amount} por km`,
+      averageOf: (count: number) =>
+        `promedio de ${count.toLocaleString("es-MX")} ${count === 1 ? "viaje" : "viajes"}`,
+      breakdown: {
+        title: "En qué se va el costo",
+        concept: "Concepto",
+        perKm: "Por km",
+        perTrip: "Por viaje",
+        total: "Total",
+        share: "% del costo",
+        shareOfCost: (pct: string) => `${pct} del costo`,
+        note: "Si registras un seguro o un taller como gasto de un viaje, sí cuenta aquí.",
+        categories: {
+          fuel: "Combustible",
+          tolls: "Casetas",
+          commission: "Comisión a operador",
+          other: "Otros gastos de viaje",
+        },
+      },
+      typical: {
+        title: "Cuánto cuesta normalmente",
+        typicalCost: "Costo típico",
+        needsTrips: "Se necesitan 3 viajes con gasto aprobado",
+        mixedRoutes: "Junta rutas distintas: no tiene un costo típico",
+        mostExpensive: "Más caro",
+        cheapest: "Más barato",
+        costPerKm: "Costo operativo por km",
+        avgKm: "Km promedio",
+      },
+      exclusions: {
+        summaryKm: (counted: number, total: number) =>
+          `${excludedTripsLead(counted, total, "por km")} ${excludedTripsTail(counted, total)}`,
+        summaryTrip: (counted: number, total: number) =>
+          `${excludedTripsLead(counted, total, "en el costo por viaje")} ${excludedTripsTail(counted, total)}`,
+        countedKm: "Cuentan por km",
+        countedTrip: "Cuentan por viaje",
+        totalUnit: "Total de la unidad",
+        totalRoute: "Total de la ruta",
+        trips: "Viajes",
+        km: "Km",
+        more: (count: number) => `y ${count.toLocaleString("es-MX")} más`,
+      },
+      trips: {
+        title: (group: string) => `Viajes de ${group}`,
+        titleRoute: "Viajes de esta ruta",
+        titleLoss: (group: string, loss: number, total: number) =>
+          `Viajes con pérdida de ${group} · ${loss.toLocaleString("es-MX")} de ${total.toLocaleString("es-MX")}`,
+        thisRoute: "esta ruta",
+        route: "Ruta",
+        unit: "Unidad",
+        km: "Km",
+        kmValue: (km: string) => `${km} km`,
+        estimated: "estimado",
+        toReview: "por revisar",
+        falseTrip: "Viaje en falso",
+        stops: (count: number) =>
+          `${count.toLocaleString("es-MX")} ${count === 1 ? "parada intermedia" : "paradas intermedias"}`,
+        revenueLine: (amount: string) => `Ingreso ${amount}`,
+        costLine: (amount: string) => `Costo operativo ${amount}`,
+        estimatedNote:
+          "Estimado: el km coincide con la ruta planeada. Puede no ser lectura del tablero.",
+        toReviewNote:
+          "Por revisar: el km difiere más de 25 % de la ruta planeada.",
+        falseTripNote: "Viajes en falso: no cuentan en el costo por viaje.",
+      },
+    },
+    exclusionReasons: {
+      vehicle_changed: "Cambio de unidad",
+      missing_reading: "Falta una lectura de km",
+      zero_km: "Km en 0",
+      over_limit: "Más de 10,000 km en un viaje",
+      no_approved_expense: "Sin gasto aprobado",
+      false_trip: "Viaje en falso",
+    },
     masterDetail: {
-      expandRow: "Ver viajes del grupo",
-      collapseRow: "Ocultar viajes del grupo",
+      expandRow: (group: string) => `Ver viajes de ${group}`,
+      collapseRow: (group: string) => `Ocultar viajes de ${group}`,
       detailEmpty: "Sin viajes en este grupo para los filtros actuales.",
       detailEmptyLoss: "Este grupo no tiene viajes con pérdida en el periodo.",
+      detailError: "No se pudieron cargar los viajes de este grupo.",
+      truncated: (shown: number, total: number) =>
+        `Mostramos ${shown.toLocaleString("es-MX")} de ${total.toLocaleString("es-MX")} viajes, los de mayor margen %.`,
+      /** Alcances sin margen (Estimado, Cancelados). */
+      truncatedRecent: (shown: number, total: number) =>
+        `Mostramos ${shown.toLocaleString("es-MX")} de ${total.toLocaleString("es-MX")} viajes, los de salida más reciente.`,
+      truncatedLoss: (shown: number, total: number) =>
+        `Mostramos ${shown.toLocaleString("es-MX")} de ${total.toLocaleString("es-MX")} viajes, los de mayor pérdida %.`,
       viewTrip: (tripCode: string) => `Ver detalle del viaje ${tripCode}`,
     },
     empty: {
@@ -1371,7 +1582,9 @@ export const financeCopy = {
         `Resolución: ${financeCopy.expenses.filters.granularityValues[value as keyof typeof financeCopy.expenses.filters.granularityValues] ?? value}`,
       chipDimension: (value: string) =>
         `Agrupar por: ${financeCopy.expenses.filters.dimensionValues[value as keyof typeof financeCopy.expenses.filters.dimensionValues] ?? value}`,
-      chipVehicle: "Unidad seleccionada",
+      chipVehicle: (unit: string) => `Unidad: ${unit}`,
+      /** Mientras carga el nombre, o si la unidad no tiene gasto. */
+      chipVehicleUnknown: "Unidad seleccionada",
       dimension: "Agrupar por",
       dimensionValues: {
         vehicle: "Unidad",
@@ -1389,7 +1602,9 @@ export const financeCopy = {
     table: {
       title: "¿Dónde se concentra el gasto de viaje?",
       description:
-        "Totales y promedio por viaje según la agrupación (solo gastos de viaje aprobados). La resolución del gráfico no cambia esta tabla.",
+        "Totales y promedio por viaje según la agrupación (solo gastos de viaje aprobados).",
+      total: "Total",
+      totalFleet: "Total de la flota",
       category: "Concepto",
       amount: "Monto",
       dimensionTripCount: "Viajes",
@@ -1612,7 +1827,7 @@ export const financeCopy = {
     table: {
       title: "¿Cuánto gané cada mes?",
       description:
-        "Montos exactos de cada mes. El último mes va en curso. Abre un mes para ver su rentabilidad por cliente, ruta, unidad u operador. El costo de personal va en columna aparte.",
+        "Montos exactos de cada mes. El último mes va en curso.",
       inProgressComparison: "Se compara cuando termine el mes",
       openMonthAria: (month: string) => `Ver rentabilidad de ${month}`,
       month: "Mes",
@@ -1630,6 +1845,8 @@ export const financeCopy = {
       title: "Sin viajes completados en el rango",
       description:
         "Cuando completes viajes, aquí verás ingreso, costo operativo y margen de cada mes.",
+      widenPeriod: "Ampliar a 12 meses",
+      goToTrips: "Ir a Viajes",
     },
     error: {
       title: "No se pudieron cargar las cifras",

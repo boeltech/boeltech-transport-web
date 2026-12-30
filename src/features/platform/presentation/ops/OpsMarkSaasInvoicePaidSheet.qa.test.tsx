@@ -10,10 +10,10 @@ import type { PlatformSaasInvoice } from "../../domain/entities";
 import { OpsMarkSaasInvoicePaidSheet } from "./OpsMarkSaasInvoicePaidSheet";
 import { todayMexicoCity } from "./registerPaymentForm";
 
-const mutateAsync = vi.fn();
+const mutate = vi.fn();
 
 vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
-  useMarkSaasInvoicePaid: () => ({ mutateAsync, isPending: false }),
+  useMarkSaasInvoicePaid: () => ({ mutate, isPending: false }),
 }));
 
 const invoice = {
@@ -34,8 +34,7 @@ function renderSheet() {
 
 describe("OpsMarkSaasInvoicePaidSheet · QA E6 fecha sin futuro", () => {
   beforeEach(() => {
-    mutateAsync.mockReset();
-    mutateAsync.mockResolvedValue({});
+    mutate.mockReset();
   });
 
   it("limita el campo a hoy (CDMX)", () => {
@@ -52,7 +51,7 @@ describe("OpsMarkSaasInvoicePaidSheet · QA E6 fecha sin futuro", () => {
     expect(
       await screen.findByText("La fecha del pago no puede ser futura", { selector: "#ops-paidAt-error" }),
     ).toBeInTheDocument();
-    expect(mutateAsync).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
   });
 
   it("hoy sí envía", async () => {
@@ -61,7 +60,7 @@ describe("OpsMarkSaasInvoicePaidSheet · QA E6 fecha sin futuro", () => {
     fireEvent.change(input, { target: { value: `${todayMexicoCity()}T08:30` } });
     await user.click(screen.getByRole("button", { name: "Marcar pagado" }));
 
-    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
-    expect(mutateAsync.mock.calls[0][0]).toMatchObject({ tenantId: "t1", invoiceId: "inv-1" });
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    expect(mutate.mock.calls[0][0]).toMatchObject({ tenantId: "t1", invoiceId: "inv-1" });
   });
 });

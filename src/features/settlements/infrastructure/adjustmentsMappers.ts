@@ -85,6 +85,9 @@ export interface ApiAdjustmentPreviewRaw {
     estimated_net_before: ApiMoney | null;
     estimated_net_after: ApiMoney | null;
   }> | null;
+  /** Aditivos ST-8. */
+  other_open_balances?: { count: number; total: ApiMoney };
+  starts_in_later_cut?: boolean;
 }
 
 const NEXT_CUT_REASONS: readonly NextCutReason[] = ["contractor", "no_pay_period", "inactive"];
@@ -188,6 +191,11 @@ export function mapAdjustmentPreview(raw: ApiAdjustmentPreviewRaw): AdjustmentPr
       estimatedNetBefore: nullable(step.estimated_net_before),
       estimatedNetAfter: nullable(step.estimated_net_after),
     })),
+    otherOpenBalances: {
+      count: raw.other_open_balances?.count ?? 0,
+      total: Number(raw.other_open_balances?.total ?? 0),
+    },
+    startsInLaterCut: raw.starts_in_later_cut ?? false,
   };
 }
 

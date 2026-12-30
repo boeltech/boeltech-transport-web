@@ -901,7 +901,8 @@ export const mapPlatformSaasInvoice = (
     ? {
         collection: {
           mode: raw.collection.card_rail_enabled === false ? "manual" : "auto_stripe",
-          hasPaymentMethod: true,
+          // Este endpoint no dice si hay tarjeta: fuera del riel no se afirma que la haya.
+          hasPaymentMethod: raw.collection.card_rail_enabled !== false,
           manualMethod: null,
           lastAttempt: null,
           ...mapPlatformCollectionExtras(raw.collection),

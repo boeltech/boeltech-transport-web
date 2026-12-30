@@ -3,6 +3,7 @@ import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getRegisterFieldErrorProps } from "@shared/ui/form";
 import { isApiError } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { useToast } from "@shared/hooks";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import {
@@ -200,8 +201,7 @@ export function OpsIssueSaasInvoiceSheet({
       }
       const asDraft = variables.payload.status === "draft";
       toast({
-        title: asDraft ? copy.errorDraft : copy.error,
-        description: error.message,
+        ...describeSendOnceError(error, asDraft ? copy.errorDraft : copy.error),
         variant: "error",
       });
     },
@@ -219,7 +219,7 @@ export function OpsIssueSaasInvoiceSheet({
     });
   }, [open, resolvedDefault, form]);
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const onSubmit = form.handleSubmit((values) => {
     if (!tenantId || issueBlocked) return;
     const reason = canAdjust ? (values.adjustmentReason?.trim() ?? "") : "";
     if (adjustment?.ok === false) {
@@ -230,7 +230,7 @@ export function OpsIssueSaasInvoiceSheet({
       form.setError("adjustmentReason", { message: copy.adjustment.errors.noEffect });
       return;
     }
-    await issueMutation.mutateAsync({
+    issueMutation.mutate({
       tenantId,
       payload: {
         periodKey: values.periodKey,

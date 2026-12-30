@@ -569,7 +569,7 @@ describe("smoke platform admin workflow (Ops)", () => {
     const queue = await screen.findByTestId("ops-today-queue-overdue");
     expect(within(queue).getByText("Transporte Demo")).toBeInTheDocument();
     expect(
-      within(queue).getByText("Cobro de agosto vencido hace 12 días"),
+      within(queue).getByText("Cobro de agosto 2026 vencido hace 12 días"),
     ).toBeInTheDocument();
     expect(
       within(queue).getByRole("button", { name: opsTodayCopy.actions.register_payment }),

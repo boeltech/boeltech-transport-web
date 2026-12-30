@@ -3,6 +3,7 @@ import {
   useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { type OperationalCashReceipt } from "@features/trips/domain";
 import { tripsApi } from "@features/trips/infrastructure/api/tripsApi";
 
@@ -31,7 +32,7 @@ export function useVoidOperationalCashReceipt(
 
   return useMutation({
     ...rest,
-    retry: 0,
+    ...SEND_ONCE,
     mutationFn: (input: VoidOperationalCashReceiptInput) =>
       tripsApi.voidOperationalCashReceipt(tripId, input.receiptId, {
         reason: input.reason,

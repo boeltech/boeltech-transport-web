@@ -20,7 +20,7 @@ import {
 } from "./ui/OpsTable";
 
 /**
- * Uso global ops: timbres del periodo + motrizes activas al seleccionar.
+ * Uso global ops: timbres del periodo + motrices activas al seleccionar.
  */
 export function PlatformUsagePage() {
   const copy = opsCopy.usage;

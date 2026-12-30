@@ -49,24 +49,20 @@ export const approvalsCopy = {
   selfApproval: {
     badge: "Autoaprobado",
     badgeTooltip:
-      "Lo autorizó la misma persona que lo envió, porque en ese momento era el único autorizador de la empresa.",
-    confirmTitle: "¿Autorizar tu propia solicitud?",
+      "Lo autorizó alguien que lo armó o lo envió, porque en ese momento nadie más podía hacerlo.",
+    confirmTitle: "¿Autorizar una solicitud en la que participaste?",
     confirmBody: (subject: SelfApprovalSubject) =>
-      `Tú enviaste este ${SELF_APPROVAL_SUBJECT_NOUN[subject]}. Como eres el único autorizador activo, puedes autorizarlo tú mismo. Quedará marcado como autoaprobado en el historial.`,
+      `Participaste en este ${SELF_APPROVAL_SUBJECT_NOUN[subject]} y nadie más puede autorizarlo, así que puedes hacerlo tú. Quedará marcado como «Autoaprobado».`,
     confirmAction: "Sí, autorizar",
     cancel: "Cancelar",
-    confirmDisburseTitle: "¿Registrar el pago de tu propia solicitud?",
-    confirmDisburseBody: (subject: Exclude<SelfApprovalSubject, "expense">) =>
-      `Tú registraste este ${SELF_APPROVAL_SUBJECT_NOUN[subject]}. Como eres el único usuario que puede registrar pagos, puedes hacerlo tú mismo. Quedará marcado en el historial.`,
     bulkWarning: (count: number) =>
-      `Incluye ${count} solicitud(es) enviadas por ti; quedarán marcadas como autoaprobadas.`,
-    ownChip: "Enviada por ti",
-    ownTooltip:
-      "Quien arma un pago no lo autoriza. Debe autorizarla otra persona (según las reglas de la empresa).",
-    ownDisburseTooltip:
-      "Quien arma un pago no lo registra si hay otra persona con permiso. Pídeselo a un contador o administrador.",
+      count === 1
+        ? "Incluye 1 solicitud en la que participaste. Quedará marcada como «Autoaprobado»."
+        : `Incluye ${count} solicitudes en las que participaste. Quedarán marcadas como «Autoaprobado».`,
+    ownChip: "Participaste",
+    ownTooltip: "Participaste en esta solicitud. Pídele a otra persona que pueda autorizarla.",
     serverRejected:
-      "No puedes autorizar esta solicitud: la enviaste tú y hay otro autorizador activo en la empresa.",
+      "No puedes autorizar esta solicitud: participaste en ella y otra persona puede autorizarla.",
     filterChip: "Autoaprobadas",
   },
   inbox: {
@@ -164,6 +160,12 @@ export const approvalsCopy = {
         `Deuda abierta: ${amount}${typeof count === "number" && count > 0 ? ` (${count} anticipo${count > 1 ? "s" : ""})` : ""}`,
       noOpenDebt: "Sin anticipos abiertos",
       /** Anticipo sin etiqueta de viaje (cuenta del operador; no es gasto de Costos). */
+      advancePaymentMethods: {
+        bank_transfer: "Transferencia",
+        cash: "Efectivo",
+        check: "Cheque",
+        electronic_wallet: "Monedero / Tarjeta",
+      },
       advanceNoTrip: "Sin viaje (cuenta del operador)",
     },
     actions: {
@@ -432,6 +434,7 @@ export const approvalsCopy = {
     alreadySignedChip: (step: number) => `Ya firmaste el paso ${step}`,
     alreadySignedTooltip: "El siguiente paso lo firma otra persona.",
     waitingChip: (who: string) => (who ? `Espera a ${who}` : "Espera a otra persona"),
+    waitingReason: (who: string) => `Con la regla actual, lo autoriza ${who}.`,
     noActiveChip: "Sin autorizador activo",
     noActiveTooltip:
       "Nadie activo puede firmar este paso. Un administrador debe revisar las reglas de autorización.",

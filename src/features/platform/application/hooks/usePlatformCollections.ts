@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationOptions } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import {
   platformCollectionsQueryKeys,
   type PlatformCollectionsListParams,
@@ -44,6 +45,7 @@ export const useRecordAccountPayment = (
       onSuccess?.(result, variables, ...more);
     },
     ...rest,
+    ...SEND_ONCE,
   });
 };
 

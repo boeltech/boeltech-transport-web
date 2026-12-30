@@ -1,29 +1,31 @@
 /**
- * Copy del embudo público de activación del admin inicial (ADR-0073).
- * Plano tenant/auth — no PlatformLayout ni storage platform.
- * F1 Operate: StatusBlock + CTA login con subdomain.
+ * Copy de la activación pública del admin inicial (ADR-0073), en el acceso del
+ * tenant. Lo común a los enlaces por correo está en `linkCopy`.
  */
 export const tenantActivationCopy = {
-  verifying: "Revisando el enlace…",
-  invalidTitle: "Activación no disponible",
-  invalidCta: "Ir al inicio de sesión",
-  validTitle: "Activar acceso",
-  validDescription:
-    "Confirma para habilitar el inicio de sesión con la contraseña que te entregaron. Este paso no cambia la contraseña.",
-  companyLabel: "Empresa",
-  emailLabel: "Correo",
-  subdomainLabel: "Identificador",
-  expiresLabel: "El enlace vence",
-  activate: "Activar acceso",
+  /** Lo termina el nombre de la empresa. */
+  title: "Activa tu acceso a",
+  companyFallback: "tu empresa",
+  bodyBeforeEmail: "Entrarás con",
+  /** Lo que oye el lector en lugar del correo oculto. */
+  emailForReader: "tu correo",
+  bodyAfterEmail: "y la contraseña que te entregaron aparte.",
+  noPassword: "¿No la tienes? Activa tu acceso y después crea otra.",
+  activate: "Activar mi acceso",
   activating: "Activando…",
-  submitErrorTitle: "No se pudo activar",
-  successTitle: "Acceso activado",
-  successDescription: (subdomain: string) =>
-    subdomain
-      ? `Ya puedes iniciar sesión en el ERP con el identificador «${subdomain}» y tu contraseña.`
-      : "Ya puedes iniciar sesión en el ERP con tu contraseña.",
-  successCta: "Iniciar sesión",
-  passwordHint:
-    "Usa la contraseña que te entregaron por un canal seguro (no llega en este correo).",
-  backToLogin: "Volver a iniciar sesión",
-};
+  success: {
+    title: "Tu acceso está listo",
+    company: "Tu empresa",
+    body: "Guarda este identificador. Entras con él, tu correo y tu contraseña.",
+  },
+  used: {
+    title: ["Tu acceso", "ya está activo"],
+    body: "Este enlace ya se usó. Entra con tu correo y tu contraseña.",
+  },
+  dead: {
+    body: "Venció o te enviamos otro. Usa el más reciente o pide uno a soporte.",
+    loginPrompt: "¿Ya activaste tu acceso?",
+  },
+  passwordPrompt: "¿No tienes la contraseña?",
+  createPassword: "Crear otra",
+} as const;

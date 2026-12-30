@@ -1,3 +1,5 @@
+import { toMexicoDayKey } from "@shared/utils/dateUtils";
+
 /** Fechas cortas es-MX para tarifas (`1 dic`, `1 dic 2027`). ISO `YYYY-MM-DD` sin zona. */
 
 const SHORT_MONTH = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -12,6 +14,14 @@ export function formatTariffDay(iso: string, withYear = false): string {
   const p = parts(iso);
   const base = `${p.day} ${SHORT_MONTH[p.month]}`;
   return withYear ? `${base} ${p.year}` : base;
+}
+
+/**
+ * Día en México de un momento con hora (creada, activada): el API lo manda en UTC y de noche ya
+ * es el día siguiente (ST-14). Una vigencia es un día sin hora: usa `formatTariffDay`.
+ */
+export function formatTariffMoment(instant: string): string {
+  return formatTariffDay(toMexicoDayKey(instant) ?? instant);
 }
 
 /** Días entre dos fechas ISO (b − a). */

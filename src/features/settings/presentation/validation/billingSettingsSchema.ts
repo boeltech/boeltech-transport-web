@@ -1,14 +1,17 @@
 /**
  * Esquema del formulario de datos para facturar.
  *
- * El proveedor de timbrado y el modo de prueba no tienen control visible: se
- * rehidratan desde el servidor y se reenvían sin alterarlos.
+ * El proveedor de timbrado no tiene control visible: se rehidrata desde el
+ * servidor y se reenvía sin alterarlo. El modo de prueba lo calcula el servidor:
+ * aquí no va en el formulario ni en el guardado.
  *
  * La serie de Carta Porte fue retirada del contrato (migración 132): la emisión
  * usa una sola serie (`serie_factura`).
  */
 
 import { z } from "zod";
+
+import { toPaymentFormField } from "@shared/cfdi/paymentTerms";
 
 import {
   resolveSelectablePacProvider,
@@ -37,9 +40,8 @@ export const billingSettingsSchema = z
     pacUsername: z.string().optional(),
     pacPassword: z.string().optional(),
     defaultUsoCfdi: z.string().min(1, "Elige el uso de CFDI que se precargará"),
-    defaultFormaPago: z
-      .string()
-      .min(1, "Elige la forma de pago que se precargará"),
+    // Vacía con PUE: cada factura de contado la pide (HS-52). Con PPD es «99».
+    defaultFormaPago: z.string(),
     defaultMetodoPago: z
       .string()
       .min(1, "Elige el método de pago que se precargará"),
@@ -50,7 +52,6 @@ export const billingSettingsSchema = z
     folioInicial: z
       .number({ message: "Escribe el primer folio de tus facturas de servicio" })
       .min(1, "El primer folio debe ser 1 o mayor"),
-    testMode: z.boolean(),
     claveProductoServicio: z
       .string()
       .min(1, "Elige la clave de producto o servicio que se precargará"),
@@ -75,11 +76,13 @@ export function mapSettingsToForm(
     // El servidor nunca devuelve el password; no rehidratar.
     pacPassword: "",
     defaultUsoCfdi: settings.defaultUsoCfdi,
-    defaultFormaPago: settings.defaultFormaPago,
+    defaultFormaPago: toPaymentFormField(
+      settings.defaultMetodoPago,
+      settings.defaultFormaPago,
+    ),
     defaultMetodoPago: settings.defaultMetodoPago,
     serieFactura: settings.serieFactura,
     folioInicial: settings.folioInicial,
-    testMode: settings.testMode,
     claveProductoServicio: settings.claveProductoServicio,
     claveUnidad: settings.claveUnidad,
     // MXN fijo en UI de facturación (select bloqueado); no rehidratar otra moneda.

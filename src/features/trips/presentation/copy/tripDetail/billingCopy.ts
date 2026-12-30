@@ -138,6 +138,37 @@ export const billingCopy = {
     actionBodySplit:
       "Hay factura vigente. Sustituye cada porción ya facturada para alinear la factura con la ruta.",
   },
+  /** Sin permiso para cancelar: mismo destinatario que «Acciones rápidas». */
+  askManagerCancel: "Pídelo a un Administrador o Gerente.",
+  /**
+   * Cancelación ya pedida. `status` dice en qué va; `action` solo se muestra a quien
+   * puede cancelar.
+   */
+  freightCancellation: {
+    requesting: {
+      title: "Cancelación en curso",
+      status: (invoice: string) =>
+        `Estamos enviando la solicitud de cancelación de ${invoice}.`,
+      action: "No la pidas otra vez.",
+    },
+    in_process: {
+      title: "Cancelación pedida",
+      status: (invoice: string) =>
+        `Ya se pidió cancelar ${invoice} y falta que el cliente responda en el SAT.`,
+      action: "No la pidas otra vez.",
+    },
+    unconfirmed: {
+      title: "Cancelación pedida",
+      status: (invoice: string) =>
+        `Ya se pidió cancelar ${invoice}, pero el SAT todavía no la muestra.`,
+      action: "Abre la factura para consultar el estado.",
+    },
+    rejected: {
+      title: "El cliente rechazó la cancelación",
+      status: (invoice: string) => `${invoice} sigue vigente.`,
+      action: "Abre la factura para ver qué sigue.",
+    },
+  },
   stampError: {
     chip: "No se timbró",
     title: "Error al timbrar",

@@ -778,6 +778,19 @@ describe("compensation mappers", () => {
       });
     });
 
+    it("mapBatchPreviewFromApi distingue sin pagos de un API sin el dato (ST-20)", () => {
+      const settledOf = (extra: { lastSettledDay?: string | null }) =>
+        mapBatchPreviewFromApi({
+          wouldCreateCount: 1,
+          wouldSkipCount: 0,
+          employees: [{ employeeId: "emp-juan", outcome: "create", ...extra }],
+        }).employees[0]?.lastSettledDay;
+
+      expect(settledOf({ lastSettledDay: "2026-12-06" })).toBe("2026-12-06");
+      expect(settledOf({ lastSettledDay: null })).toBeNull();
+      expect(settledOf({})).toBeUndefined();
+    });
+
     it("vista previa sin listas → arreglos vacíos", () => {
       expect(mapBatchPreviewFromApi({ wouldCreateCount: 0, wouldSkipCount: 0 })).toEqual({
         wouldCreateCount: 0,
@@ -861,17 +874,15 @@ describe("compensation mappers", () => {
       expect(mapAssignmentFromApi(rawCamel).assignedByName).toBeNull();
     });
 
-    it("TEC-B F5: mapea next_change y next_pay_date (null / objeto / ausente)", () => {
+    it("TEC-B F5: mapea next_change (null / objeto / ausente)", () => {
       expect(mapAssignment(rawSnake).nextChange).toBeUndefined();
-      expect(mapAssignment(rawSnake).nextPayDate).toBeUndefined();
 
       expect(
         mapAssignment({
           ...rawSnake,
           next_change: null,
-          next_pay_date: null,
         }),
-      ).toMatchObject({ nextChange: null, nextPayDate: null });
+      ).toMatchObject({ nextChange: null });
 
       expect(
         mapAssignment({
@@ -882,7 +893,6 @@ describe("compensation mappers", () => {
             template_version: "3",
             effective_from: "2027-01-04T00:00:00.000Z",
           },
-          next_pay_date: "2026-12-14",
         }),
       ).toMatchObject({
         nextChange: {
@@ -891,7 +901,6 @@ describe("compensation mappers", () => {
           templateVersion: 3,
           effectiveFrom: "2027-01-04",
         },
-        nextPayDate: "2026-12-14",
       });
 
       expect(
@@ -903,7 +912,6 @@ describe("compensation mappers", () => {
             templateVersion: 3,
             effectiveFrom: "2027-01-04",
           },
-          nextPayDate: "2026-12-14",
         }),
       ).toMatchObject({
         nextChange: {
@@ -912,7 +920,6 @@ describe("compensation mappers", () => {
           templateVersion: 3,
           effectiveFrom: "2027-01-04",
         },
-        nextPayDate: "2026-12-14",
       });
     });
 

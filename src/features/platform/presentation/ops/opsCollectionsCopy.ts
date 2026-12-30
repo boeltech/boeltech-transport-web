@@ -13,7 +13,10 @@ import type {
   PlatformCollectionRow,
   SendSaasChargeNoticeResult,
 } from "../../domain/collections";
-import { failureReasonLabel, formatTodayTime } from "./opsTodayCopy";
+import { toMexicoDayKey } from "@shared/utils/dateUtils";
+import { failureReasonLabel, formatPeriodLong, formatTodayTime } from "./opsTodayCopy";
+
+export { formatPeriodLong };
 
 const TZ = "America/Mexico_City";
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -64,15 +67,6 @@ export function formatCollectionsNoticeDay(iso: string | null | undefined): stri
 export function formatCollectionsNoticeAt(iso: string | null | undefined): string {
   if (!iso) return "—";
   return `${formatCollectionsNoticeDay(iso)} ${formatTodayTime(iso)}`;
-}
-
-/** «2026-10» → «octubre 2026» */
-export function formatPeriodLong(periodKey: string): string {
-  const [y, m] = periodKey.split("-").map(Number);
-  if (!y || !m) return periodKey;
-  return new Intl.DateTimeFormat("es-MX", { month: "long", year: "numeric", timeZone: "UTC" })
-    .format(new Date(Date.UTC(y, m - 1, 15)))
-    .replace(" de ", " ");
 }
 
 function capitalize(s: string): string {
@@ -170,6 +164,11 @@ function withNoticeNotes(note: string, row: PlatformCollectionRow): string {
   return parts.join(" · ");
 }
 
+/** HS-38: modo manual con o sin tarjeta. Con tarjeta, falta habilitar el cobro automático de la cuenta. */
+function manualCardNote(hasPaymentMethod: boolean): string {
+  return hasPaymentMethod ? "tarjeta guardada, cobro automático apagado" : "sin tarjeta guardada";
+}
+
 function collectionReason(row: PlatformCollectionRow): string {
   return failureReasonLabel(row.collection.failureReasonKey, row.collection.lastAttempt?.failureCode);
 }
@@ -202,7 +201,7 @@ export function collectionCell(
     }
     if (c.cardRailEnabled === false || c.mode === "manual") {
       const method = c.manualMethod ? `Manual · ${MANUAL_METHOD_SHORT[c.manualMethod]}` : "Manual · transferencia";
-      return { method, note: withNoticeNotes("sin tarjeta guardada", row), tone: "muted" };
+      return { method, note: withNoticeNotes(manualCardNote(c.hasPaymentMethod), row), tone: "muted" };
     }
     switch (c.state) {
       case "retry": {
@@ -232,11 +231,16 @@ export function collectionCell(
   }
   if (c.mode === "manual") {
     // F-13 (F3): «Manual · SPEI» con el método del último pago manual de la suscripción.
-    const method = c.manualMethod ? `Manual · ${MANUAL_METHOD_SHORT[c.manualMethod]}` : "Manual";
+    const method = c.manualMethod
+      ? `Manual · ${MANUAL_METHOD_SHORT[c.manualMethod]}`
+      : c.hasPaymentMethod
+        ? "Manual · transferencia"
+        : "Manual";
+    const cardNote = manualCardNote(c.hasPaymentMethod);
     if (a?.outcome === "failed") {
-      return { method, note: `rechazado: ${collectionReason(row)} · sin tarjeta guardada`, tone: "danger" };
+      return { method, note: `rechazado: ${collectionReason(row)} · ${cardNote}`, tone: "danger" };
     }
-    return { method, note: "sin tarjeta guardada", tone: "muted" };
+    return { method, note: cardNote, tone: "muted" };
   }
   switch (a?.outcome) {
     case "failed":
@@ -276,6 +280,30 @@ export function dueNote(row: PlatformCollectionRow, now: Date): { text: string; 
   return { text: `en ${days} ${plural(days, "día", "días")}`, tone: "muted" };
 }
 
+/** « el 01 dic 2026» o « entre el 01 nov 2026 y el 15 dic 2026» (días de CDMX); vacío si falta una fecha. */
+function issuedRange(firstIssuedAt: string | null, lastIssuedAt: string | null): string {
+  if (!parse(firstIssuedAt) || !parse(lastIssuedAt)) return "";
+  const first = formatCollectionsDate(firstIssuedAt);
+  const last = formatCollectionsDate(lastIssuedAt);
+  return first === last ? ` el ${first}` : ` entre el ${first} y el ${last}`;
+}
+
+/** Plazo del complemento más próximo; vence al terminar ese día en México. */
+function repDeadlineText(repPending: number, deadline: string | null): string {
+  if (!deadline) return "";
+  const dayKey = deadline.slice(0, 10);
+  // Es un día, no un instante: a mediodía no cambia de fecha al pasar a hora de México.
+  const day = formatCollectionsDate(`${dayKey}T12:00:00Z`).replace(/^0/, "");
+  if (dayKey < (toMexicoDayKey(new Date().toISOString()) ?? "")) {
+    return repPending === 1
+      ? `; su plazo venció el ${day}`
+      : `; el plazo del primero venció el ${day}`;
+  }
+  return repPending === 1
+    ? `, a más tardar el ${day}`
+    : `; el primero, a más tardar el ${day}`;
+}
+
 export const opsCollectionsCopy = {
   title: "Cobranza",
   subtitle: "Cobros mensuales de Boeltech a sus cuentas y la factura de cada cobro.",
@@ -300,12 +328,10 @@ export const opsCollectionsCopy = {
     },
     issuance: {
       notRan: "El cierre automático aún no corre para este mes.",
-      line: (issued: number, issuedAt: string | null, auto: boolean) =>
+      line: (issued: number, firstIssuedAt: string | null, lastIssuedAt: string | null) =>
         issued === 0
           ? "No se emitió ningún cobro."
-          : `${issued} ${plural(issued, "cobro emitido", "cobros emitidos")}${auto ? (issued === 1 ? " solo" : " solos") : ""}${
-              issuedAt ? ` el ${formatShortDay(issuedAt)} a las ${formatTodayTime(issuedAt)}` : ""
-            }.`,
+          : `${issued} ${plural(issued, "cobro emitido", "cobros emitidos")}${issuedRange(firstIssuedAt, lastIssuedAt)}.`,
       exceptionMeta: (name: string, reason: string, more: number) =>
         `${name} no se emitió: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}.${more > 0 ? ` Y ${more} más.` : ""}`,
       noExceptions: "Sin excepciones.",
@@ -355,9 +381,7 @@ export const opsCollectionsCopy = {
         }
         if (repPending > 0) {
           parts.push(
-            `${repPending} ${plural(repPending, "complemento", "complementos")} de pago por emitir${
-              deadline ? ` antes del ${formatCollectionsDate(deadline)}` : ""
-            }`,
+            `${repPending} ${plural(repPending, "complemento", "complementos")} de pago por emitir${repDeadlineText(repPending, deadline)}`,
           );
         }
         return parts.length ? `${parts.join(" · ")}.` : "Sin facturas por atender.";

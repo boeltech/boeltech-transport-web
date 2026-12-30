@@ -32,7 +32,7 @@ import {
 import { useVehicle } from "@features/vehicles";
 import { useToast } from "@shared/hooks";
 import { usePermissions, useRole } from "@shared/permissions";
-import { ROLES } from "@shared/constants/roles";
+import { isDriverPortalRole, ROLES } from "@shared/constants/roles";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent } from "@shared/ui/card";
@@ -461,6 +461,15 @@ export function TripDetailCargoTab({
     tripStatus === TripStatus.SCHEDULED ||
     tripStatus === TripStatus.IN_PROGRESS;
 
+  // HS-61: el conductor no ve el valor declarado, aunque el API aún lo mande.
+  const hidesDeclaredValue = isDriverPortalRole(role);
+  const listedCargos = useMemo(
+    () =>
+      hidesDeclaredValue
+        ? cargos.map((cargo) => ({ ...cargo, declaredValue: null }))
+        : cargos,
+    [cargos, hidesDeclaredValue],
+  );
   const yardCounts = useMemo(() => countCargoYardStatus(cargos), [cargos]);
   const totalUnits = useMemo(() => sumCargoUnits(cargos), [cargos]);
   const pickupSummaryLabel = useMemo(
@@ -1183,7 +1192,7 @@ export function TripDetailCargoTab({
         {summaryStrip}
         {postCloseBanner}
         <TripDetailCargoMasterDetail
-          cargos={cargos}
+          cargos={listedCargos}
           orderedStops={orderedStops}
           tripStatus={tripStatus}
           canEditStructural={canCorrectCargo}

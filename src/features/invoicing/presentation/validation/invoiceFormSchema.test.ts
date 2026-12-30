@@ -437,6 +437,19 @@ describe("invoiceReceiverFormSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("HS-52: de contado se puede corregir el receptor sin elegir la forma", () => {
+    const result = invoiceReceiverFormSchema.safeParse({
+      receiver_rfc: "CSA010101AB1",
+      receiver_name: "Cliente SA de CV",
+      receiver_tax_regime: "601",
+      receiver_postal_code: "64000",
+      cfdi_usage: "S01",
+      payment_form: "",
+      payment_method: "PUE",
+    });
+    expect(result.success).toBe(true);
+  });
+
   it("expone mensajes ES cuando faltan catálogos SAT", () => {
     const result = invoiceReceiverFormSchema.safeParse({
       receiver_rfc: "CSA010101AB1",
@@ -445,7 +458,7 @@ describe("invoiceReceiverFormSchema", () => {
       receiver_postal_code: "64000",
       cfdi_usage: "",
       payment_form: "",
-      payment_method: "PUE",
+      payment_method: "PPD",
     });
 
     expect(result.success).toBe(false);

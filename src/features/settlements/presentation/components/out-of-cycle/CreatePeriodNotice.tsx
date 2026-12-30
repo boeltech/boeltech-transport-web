@@ -11,7 +11,9 @@ import {
   settlementsAgreementsPath,
 } from "../../../application/settlementsRoutes";
 import { externalPaymentsCopy, type PeriodNoun } from "../../copy/externalPaymentsCopy";
+import { hirePeriodCopy } from "../../copy/hirePeriodCopy";
 import { outOfCycleCopy } from "../../copy/outOfCycleCopy";
+import { payRunCopy } from "../../copy/payRunCopy";
 import { settlementsCopy } from "../../copy/settlementsCopy";
 import { formatPeriodShort } from "../../utils/payRunFormat";
 import type {
@@ -50,6 +52,8 @@ export interface CreatePeriodNoticeProps {
         offersReimbursements: boolean;
       })
     | null;
+  /** ST-1 · el periodo es anterior al ingreso o se paga por días. */
+  hire: string | null;
   salaryBeforeStartDate: string | null;
   templateChange: TitledNotice | null;
   templateSuperseded: TitledNotice | null;
@@ -227,6 +231,24 @@ export function CreatePeriodNotice(props: CreatePeriodNoticeProps) {
         }
       >
         <p>{tariff.body}</p>
+      </PeriodNotice>
+    );
+  }
+
+  if (props.hire) {
+    return (
+      <PeriodNotice
+        tone="info"
+        testId="settlement-period-hire"
+        action={
+          <LinkAction to={`/employees/${selection.employeeId}`} state={linkState}>
+            {payRunCopy.panel.seeEmployee}
+          </LinkAction>
+        }
+      >
+        <p>
+          {props.hire} {hirePeriodCopy.fixDate}
+        </p>
       </PeriodNotice>
     );
   }

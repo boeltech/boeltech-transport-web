@@ -330,7 +330,8 @@ describe("Smoke ADR-0099 F7: Reglas de autorización (AP-1…AP-13)", () => {
     renderPoliciesPage();
 
     expect(await screen.findByTestId("approval-policy-card-driver_advance")).toBeInTheDocument();
-    expect(screen.getAllByText(copy.card.standardText)).toHaveLength(4);
+    expect(screen.getAllByText(copy.card.standardText)).toHaveLength(3);
+    expect(screen.getByText(copy.card.standardTextSettlement)).toBeInTheDocument();
     expect(screen.getAllByText(copy.floorNote.text).length).toBeGreaterThan(0);
 
     expect(within(screen.getByTestId("approval-policy-card-driver_advance")).getByText(copy.card.pending(6))).toBeInTheDocument();
@@ -1000,7 +1001,7 @@ describe("Smoke ADR-0099 F7: Reglas de autorización (AP-1…AP-13)", () => {
 
     const card = await screen.findByTestId("approval-policy-card-settlement");
     expect(within(card).getByText(copy.card.standardBadge)).toBeInTheDocument();
-    expect(within(card).getByText(copy.card.standardTextWithThreshold(formatPolicyAmount(5000)))).toBeInTheDocument();
+    expect(within(card).getByText(copy.card.standardTextSettlementWithThreshold(formatPolicyAmount(5000)))).toBeInTheDocument();
     expect(within(card).getByTestId("approval-policy-threshold")).toHaveTextContent(
       copy.card.settlementThreshold(formatPolicyAmount(5000)),
     );

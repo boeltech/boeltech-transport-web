@@ -65,6 +65,9 @@ vi.mock("@features/platform/infrastructure/platformSessionHandlers", () => ({
   notifyPlatformUnauthorized,
 }));
 
+import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { SESSION_ENDED_MESSAGE } from "@shared/api/sessionEndedError";
+import { mapBackendError } from "@shared/utils/errorMapper";
 import { setupAuthInterceptor } from "./authInterceptor";
 import { notifyPlatformUnauthorized as notifyPlatformUnauthorizedImport } from "@features/platform/infrastructure/platformSessionHandlers";
 import {
@@ -154,6 +157,7 @@ describe("setupAuthInterceptor public auth 401", () => {
         subdomain: "acme",
       }),
     ).rejects.toMatchObject({
+      message: "Request failed with status code 401",
       response: {
         status: 401,
         data: {
@@ -186,6 +190,26 @@ describe("setupAuthInterceptor public auth 401", () => {
     });
 
     expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["TOKEN_EXPIRED", "Token expirado", SESSION_ENDED_MESSAGE],
+    ["MFA_INVALID", "Código MFA inválido", "Código MFA inválido"],
+  ])("final tenant 401 %s reads in Spanish", async (code, apiText, expected) => {
+    instance.defaults.adapter = async (config) => {
+      throw axios401(config, { error: apiText, code });
+    };
+
+    const error: unknown = await instance
+      .get("/billing/subscription")
+      .catch((reason: unknown) => reason);
+
+    expect(error).toMatchObject({
+      message: expected,
+      response: { status: 401, data: { code, error: apiText } },
+    });
+    expect(getErrorMessage(error)).toBe(expected);
+    expect(mapBackendError(error).message).toBe(expected);
   });
 
   it("does not apply platform access token to queued tenant retries", async () => {
@@ -334,6 +358,7 @@ describe("setupAuthInterceptor public auth 401", () => {
     await expect(
       instance.get("/platform/tenants", { authScope: "platform" } as never),
     ).rejects.toMatchObject({
+      message: "Request failed with status code 401",
       response: { status: 401, data: { code: "TOKEN_EXPIRED" } },
     });
 

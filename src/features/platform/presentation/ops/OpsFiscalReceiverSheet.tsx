@@ -198,8 +198,9 @@ export function OpsFiscalReceiverSheet({
         <OpsSheetHeader>
           <OpsSheetTitle>A quién facturamos</OpsSheetTitle>
           <OpsSheetDescription>
-            Datos fiscales del receptor de la cuenta. Al guardar, las facturas detenidas por datos
-            vuelven a Emitiendo.
+            Datos fiscales del receptor de la cuenta. Al guardar, las facturas que esperaban estos
+            datos se emiten solas. Las que ya fueron rechazadas siguen en revisión: ábrelas en
+            Cobranza y pulsa «Reintentar ahora».
           </OpsSheetDescription>
         </OpsSheetHeader>
 

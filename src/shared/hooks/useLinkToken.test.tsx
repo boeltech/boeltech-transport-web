@@ -1,16 +1,21 @@
 import { expect, it } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { useLinkToken } from "./useLinkToken";
 
-function Probe() {
-  return <p data-testid="token">{useLinkToken() ?? "sin token"}</p>;
+function Probe({ hide }: { hide?: boolean }) {
+  return <p data-testid="token">{useLinkToken({ hide }) ?? "sin token"}</p>;
 }
 
-function open(url: string) {
-  const router = createMemoryRouter([{ path: "*", element: <Probe /> }], {
-    initialEntries: [url],
-  });
+type Entry = NonNullable<
+  NonNullable<Parameters<typeof createMemoryRouter>[1]>["initialEntries"]
+>[number];
+
+function open(url: Entry, hide?: boolean) {
+  const router = createMemoryRouter(
+    [{ path: "*", element: <Probe hide={hide} /> }],
+    { initialEntries: [url] },
+  );
   render(<RouterProvider router={router} />);
   return router;
 }
@@ -37,4 +42,36 @@ it("«Saltar al formulario» no borra el token y otro enlace lo reemplaza", asyn
   expect(token()).toBe("uno");
   await act(() => router.navigate("#token=dos"));
   expect(token()).toBe("dos");
+});
+
+it("sin `hide`, la dirección no cambia", () => {
+  const router = open("/reset-password?token=viejo");
+  expect(router.state.location.search).toBe("?token=viejo");
+  expect(router.state.location.state).toBeNull();
+});
+
+it.each([
+  ["/verify-email#token=uno", "/verify-email"],
+  ["/verify-email?token=uno&x=1", "/verify-email?x=1"],
+  ["/verify-email?token=viejo#token=uno", "/verify-email"],
+  ["/verify-email?token=uno#auth-form", "/verify-email#auth-form"],
+])("con `hide`, %s queda en %s y recargar conserva el token", (url, clean) => {
+  const { location, historyAction } = open(url, true).state;
+  expect(token()).toBe("uno");
+  expect(location.pathname + location.search + location.hash).toBe(clean);
+  expect(historyAction).toBe("REPLACE");
+
+  cleanup();
+  open(location, true);
+  expect(token()).toBe("uno");
+});
+
+it("con `hide`, «Saltar al formulario» guarda el token en su entrada y otro enlace lo reemplaza", async () => {
+  const router = open("/verify-email#token=uno", true);
+  await act(() => router.navigate("#auth-form"));
+  expect(router.state.location.hash).toBe("#auth-form");
+  expect(router.state.location.state).toEqual({ linkToken: "uno" });
+  await act(() => router.navigate("#token=dos"));
+  expect(token()).toBe("dos");
+  expect(router.state.location.hash).toBe("");
 });

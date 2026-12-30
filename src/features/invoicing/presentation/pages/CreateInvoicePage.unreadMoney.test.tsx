@@ -119,7 +119,36 @@ const discount = () =>
 const saveDraft = () => screen.getByRole("button", { name: invoicingCopy.edit.submit });
 
 describe("CreateInvoicePage · descuento", () => {
-  beforeEach(() => updateInvoice.mockReset());
+  beforeEach(() => {
+    updateInvoice.mockReset();
+    Object.assign(invoice, { paymentMethod: "PPD" });
+  });
+
+  it("HS-52: de contado con 99 guarda el borrador, pero no lo timbra", async () => {
+    Object.assign(invoice, { paymentMethod: "PUE" });
+    const user = userEvent.setup();
+    renderDraft();
+    await waitFor(() => expect(discount()).toHaveValue("100.00"));
+
+    await user.click(
+      screen.getByRole("button", { name: invoicingCopy.create.stampSubmit }),
+    );
+    expect(
+      await screen.findByText(/Elige con qué forma se paga la factura/),
+    ).toBeInTheDocument();
+    expect(updateInvoice).not.toHaveBeenCalled();
+
+    await user.clear(discount());
+    await user.type(discount(), "150");
+    await user.click(saveDraft());
+    await waitFor(() => expect(updateInvoice).toHaveBeenCalledTimes(1));
+    expect(updateInvoice.mock.calls[0]![0].payload).toMatchObject({
+      paymentMethod: "PUE",
+      paymentForm: "99",
+      totalTax: 136,
+      total: 986,
+    });
+  });
 
   it("dudoso no guarda el borrador; corregido se guarda", async () => {
     const user = userEvent.setup();

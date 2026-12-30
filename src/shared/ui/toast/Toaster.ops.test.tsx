@@ -31,11 +31,11 @@ describe("Toaster ops bridge", () => {
     captured.props = null;
   });
 
-  it("keeps ERP rich colors, shadow and 80px offset without the bridge", () => {
+  it("keeps ERP rich colors, shadow and header-strip offset without the bridge", () => {
     renderWithTheme(<Toaster />);
 
     expect(captured.props?.richColors).toBe(true);
-    expect(captured.props?.offset?.top).toBe(80);
+    expect(captured.props?.offset?.top).toBe(8);
     expect(captured.props?.mobileOffset?.top).toBe(72);
     expect(captured.props?.toastOptions?.classNames?.toast).toContain("shadow-lg");
     expect(captured.props?.toastOptions?.classNames?.toast).toContain("!bg-card");
@@ -46,7 +46,7 @@ describe("Toaster ops bridge", () => {
     renderWithTheme(<Toaster />);
 
     expect(captured.props?.richColors).toBe(false);
-    expect(captured.props?.offset?.top).toBe(50);
+    expect(captured.props?.offset?.top).toBe(0);
     expect(captured.props?.mobileOffset?.top).toBe(50);
     expect(captured.props?.toastOptions?.style?.boxShadow).toBe("none");
     expect(captured.props?.toastOptions?.classNames?.toast).not.toContain(

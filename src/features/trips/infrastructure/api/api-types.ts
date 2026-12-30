@@ -70,7 +70,8 @@ export interface ApiTripAccessoryInvoice {
   id: string;
   folio: string;
   status: string;
-  total: number;
+  /** Omitido para los roles cliente y conductor (HS-61). */
+  total?: number;
 }
 
 /** Q4 / F0b — espejo last_stamp_error en GET trip.invoicing. */
@@ -103,6 +104,14 @@ export interface ApiTripInvoicingResponse {
   has_active_principal_invoice?: boolean;
   /** Flete primary_transport no cancelado (banner ADR-0079). */
   primary_transport_invoice_id?: string | null;
+  /** Se omiten para Cliente y Conductor y en una API anterior. */
+  primary_transport_cancellation?:
+    | "requesting"
+    | "in_process"
+    | "unconfirmed"
+    | "rejected"
+    | null;
+  primary_transport_invoice_folio?: string | null;
   can_generate_invoice?: boolean;
   can_generate_accessory_invoice?: boolean;
   can_generate_false_trip_invoice?: boolean;
@@ -196,12 +205,14 @@ export interface ApiCargoResponse {
   weight: number | null;
   volume: number | null;
   units: number | null;
-  declared_value: number | null;
+  /** Omitido para el rol conductor (HS-61). */
+  declared_value?: number | null;
   asegura_carga?: string | null;
   poliza_carga?: string | null;
 
   // Tarifa
-  rate: number;
+  /** Omitida para los roles cliente y conductor (HS-61). */
+  rate?: number;
   currency: string;
 
   // Movimientos
@@ -481,11 +492,12 @@ export interface ApiTripResponse {
   cargo_value: string | number | null;
 
   // Costos
-  base_rate: string | number;
-  fuel_cost: string | number;
-  toll_cost: string | number;
-  other_costs: string | number;
-  total_cost: string | number;
+  /** Omitidos para los roles cliente y conductor (HS-61). */
+  base_rate?: string | number;
+  fuel_cost?: string | number;
+  toll_cost?: string | number;
+  other_costs?: string | number;
+  total_cost?: string | number;
   /**
    * SUM subtotal CFDI ingreso stamped vigentes (detail).
    * No es base_rate ni cobrado_viaje.
@@ -651,9 +663,9 @@ export interface ApiTripListItemResponse {
   cargo_description: string | null;
   /** F11: omitido si el caller no tiene `finance.read`. */
   base_rate?: string | number | null;
-  total_cost: string | number;
-  total_revenue: string | number;
-  estimated_profit: string | number;
+  total_cost?: string | number;
+  total_revenue?: string | number;
+  estimated_profit?: string | number;
   cargo_count: number;
   client_count: number;
   internal_staff_count?: number;

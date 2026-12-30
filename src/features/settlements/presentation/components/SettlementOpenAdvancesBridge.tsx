@@ -13,6 +13,8 @@ interface SettlementOpenAdvancesBridgeProps {
   advancesDeductibleEstimate?: number | null;
   /** Pagos de más por descontar: se nombran aparte porque no son anticipos. */
   openOverpayments?: { readonly count: number; readonly amount: number };
+  /** ST-12: aclara que el conteo no sigue el filtro activo. */
+  scopeNote?: string;
 }
 
 /**
@@ -22,6 +24,7 @@ export function SettlementOpenAdvancesBridge({
   openAdvances,
   advancesDeductibleEstimate,
   openOverpayments = NO_OVERPAYMENTS,
+  scopeNote,
 }: SettlementOpenAdvancesBridgeProps) {
   if (openAdvances <= 0 && openOverpayments.count <= 0) return null;
   const money = (amount: number | null | undefined) =>
@@ -37,6 +40,7 @@ export function SettlementOpenAdvancesBridge({
           { count: openAdvances, amount: money(advancesDeductibleEstimate) },
           { count: openOverpayments.count, amount: money(openOverpayments.amount) },
         )}
+        {scopeNote ? ` · ${scopeNote}` : null}
       </span>
       <Link
         to={settlementsAdvancesPath({ stage: ADVANCE_OPEN_STAGE })}

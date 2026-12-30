@@ -202,6 +202,8 @@ export interface PlatformAccountsQueryParams {
 export type PlatformAccountCounts = Record<PlatformAccountView, number> & { allProducts: number };
 
 export const platformAccountQueryKeys = {
+  /** Prefijo para invalidar la ficha con cualquier filtro de producto. */
+  detailAll: (id: string) => ["platform", "accounts", "detail", id] as const,
   detail: (id: string, product?: string) => ["platform", "accounts", "detail", id, product ?? null] as const,
   contacts: (id: string) => ["platform", "accounts", "contacts", id] as const,
   list: (params: PlatformAccountsQueryParams) => ["platform", "accounts", "list", params] as const,

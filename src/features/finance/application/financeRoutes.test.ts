@@ -138,6 +138,17 @@ describe("financeRoutes", () => {
     );
   });
 
+  it("keeps a 12-month period through Margen → Tendencia → Gasto → Margen", () => {
+    const period = { from: "2025-10-01", to: "2026-09-30" };
+    let params = new URLSearchParams({ view: "margin", status: "loss", ...period });
+    for (const view of ["performance", "expenses", "margin"] as const) {
+      params = new URLSearchParams(
+        buildFinanceAnalysisHref(view, { preserveFrom: params }).split("?")[1],
+      );
+      expect(Object.fromEntries(params)).toEqual({ view, ...period });
+    }
+  });
+
   it("buildFinanceMarginMonthHref opens Rentabilidad with that whole month as the period", () => {
     expect(buildFinanceMarginMonthHref("2026-09")).toBe(
       "/finance/analysis?view=margin&from=2026-09-01&to=2026-09-30",

@@ -15,7 +15,10 @@ export interface TripWizardExpenseLine {
   status?: string;
 }
 
-/** `approved` = paridad Finanzas (solo approved en costo real). */
+/**
+ * `approved` = paridad Finanzas (solo approved en costo real).
+ * `all` = todo lo vigente: un gasto rechazado nunca suma.
+ */
 export type TripWizardCostBasis = "all" | "approved";
 
 const QUEUED_EXPENSE_STATUSES = new Set(["pending", "documented"]);
@@ -37,11 +40,16 @@ export interface BuildTripWizardFinancialSnapshotOptions {
   costBasis?: TripWizardCostBasis;
 }
 
+/** Un gasto rechazado no suma en totales ni utilidad; sin estado (alta), sí. */
+export function countsInTripTotals(expense: { status?: string }): boolean {
+  return expense.status !== "rejected";
+}
+
 function countsTowardPrimary(
   expense: TripWizardExpenseLine,
   costBasis: TripWizardCostBasis,
 ): boolean {
-  if (costBasis === "all") return true;
+  if (costBasis === "all") return countsInTripTotals(expense);
   return expense.status === "approved";
 }
 

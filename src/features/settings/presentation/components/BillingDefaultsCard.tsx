@@ -11,6 +11,11 @@ import {
   getFieldErrorAriaProps,
   FieldInlineError,
 } from "@shared/ui/form";
+import {
+  excludedPaymentForms,
+  paymentFormOnMethodChange,
+  toPaymentFormField,
+} from "@shared/cfdi/paymentTerms";
 import { Label } from "@shared/ui/label";
 import {
   Select,
@@ -74,7 +79,10 @@ export const BillingDefaultsCard = memo(function BillingDefaultsCard({
       <CatalogInfoRow
         label={copy.formaPago}
         typeCode={"sat_forma_pago" as CatalogTypeCodeValue}
-        code={settings.defaultFormaPago}
+        code={toPaymentFormField(
+          settings.defaultMetodoPago,
+          settings.defaultFormaPago,
+        )}
       />
       <InfoRow
         variant="inline"
@@ -184,23 +192,27 @@ function BillingDefaultsFormFields({
             "defaultMetodoPago",
             errors.defaultMetodoPago?.message,
           )}
-          onValueChange={(value) =>
-            form.setValue("defaultMetodoPago", value, {
-              shouldDirty: true,
-              shouldValidate: true,
-            })
-          }
+          onValueChange={(value) => {
+            const options = { shouldDirty: true, shouldValidate: true };
+            form.setValue("defaultMetodoPago", value, options);
+            form.setValue(
+              "defaultFormaPago",
+              paymentFormOnMethodChange(value, defaultFormaPago),
+              options,
+            );
+          }}
         />
       </FormFieldShell>
 
       <FormFieldShell
         fieldId="defaultFormaPago"
         label={copy.formaPago}
-        required
+        required={defaultMetodoPago !== "PUE"}
         description={copy.formaPagoHint}
         errorMessage={errors.defaultFormaPago?.message}
       >
         <FormaPagoSelect
+          excludeCodes={excludedPaymentForms(defaultMetodoPago)}
           triggerId="defaultFormaPago"
           value={defaultFormaPago}
           error={Boolean(errors.defaultFormaPago)}

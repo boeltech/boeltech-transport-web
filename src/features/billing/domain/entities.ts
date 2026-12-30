@@ -58,7 +58,7 @@ export interface BillingSubscription {
   bandQMax: number | null;
   /** Overage unitario de la banda (¢ / timbre extra). */
   overagePriceCents: number;
-  /** Motrizes facturables del periodo CDMX actual. */
+  /** Motrices facturables del periodo CDMX actual. */
   qFact: number | null;
 }
 
@@ -388,4 +388,5 @@ export const billingQueryKeys = {
   saasInvoices: () => [...billingQueryKeys.all, "saas-invoices"] as const,
   fiscalReceiver: () => [...billingQueryKeys.all, "fiscal-receiver"] as const,
   bankTransfer: () => [...billingQueryKeys.all, "bank-transfer"] as const,
+  pendingStamps: () => [...billingQueryKeys.all, "pending-stamps"] as const,
 };

@@ -46,6 +46,7 @@ import {
   BillingFiscalReceiverCard,
   BillingFiscalReceiverSheet,
   BillingModulesCard,
+  BillingPendingStampsCard,
   BillingPlanCard,
   BillingPlanSummary,
   BankTransferDetails,
@@ -62,7 +63,10 @@ import {
   type ChargeNoticeOverlay,
 } from "../utils/chargeNotice";
 import { resolveTenantGraceDeadline, resolveTenantGraceStatus } from "../utils/billingGrace";
-import { resolveBillingNotice } from "../utils/billingNotice";
+import {
+  isWithoutPlanNotice,
+  resolveBillingNotice,
+} from "../utils/billingNotice";
 import { computeStampUsagePercent } from "../utils/stampUsageThresholds";
 import { resolveAutoChargeChargedLabel } from "../utils/autoChargeChargedLabel";
 import {
@@ -168,6 +172,7 @@ export function BillingSubscriptionPage() {
   const { success: toastSuccess, error: toastError } = useToast();
   const canReadBilling = hasPermission("billing", "read");
   const canUpdateBilling = hasPermission("billing", "update");
+  const canExecuteInvoices = hasPermission("invoices", "execute");
   const canReadBranches = hasPermission("branches", "read");
   const location = useLocation();
   const navigate = useNavigate();
@@ -974,6 +979,9 @@ export function BillingSubscriptionPage() {
             graceDeadlineLabel=""
             quotaPolicy=""
           />
+          {canExecuteInvoices && isWithoutPlanNotice(notice) ? (
+            <BillingPendingStampsCard />
+          ) : null}
           <BillingContactLink />
         </div>
       </SettingsPageShell>
@@ -1012,6 +1020,8 @@ export function BillingSubscriptionPage() {
     branchesOverQuota,
     hasOpenArrears,
   });
+
+  const withoutPlan = isWithoutPlanNotice(notice);
 
   const graceDates = {
     oldestDueDate: arrearsData?.oldestDueDate,
@@ -1169,6 +1179,10 @@ export function BillingSubscriptionPage() {
               branchesOverQuota={branchesOverQuota}
             />
 
+            {canExecuteInvoices && withoutPlan ? (
+              <BillingPendingStampsCard />
+            ) : null}
+
             {fiscalIncomplete ? (
               <AlertWithIcon
                 variant="warning"
@@ -1245,6 +1259,7 @@ export function BillingSubscriptionPage() {
                     }
                     transferDetailsReady={showBankDetails}
                     transferDetailsSettled={bankTransferSettled}
+                    canOperate={!withoutPlan}
                   />
                   </div>
                 ) : null}
@@ -1277,6 +1292,7 @@ export function BillingSubscriptionPage() {
                   isLoadingUsage={usage.isLoading}
                   usagePercent={usagePercent}
                   stampsRemaining={stampsRemaining}
+                  canOperate={!withoutPlan}
                 />
 
                 <BillingSaasInvoiceHistoryCard
@@ -1312,6 +1328,7 @@ export function BillingSubscriptionPage() {
                         stampsRemaining={stampsRemaining}
                         stampsPerMotriz={sub?.stampsPerMotriz}
                         qFact={sub?.qFact}
+                        canOperate={!withoutPlan}
                       />
                       <BillingCostsCard
                         summary={ent?.commercialSummary}

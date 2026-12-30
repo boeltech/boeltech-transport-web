@@ -472,7 +472,8 @@ function TripExpenseSheetSession({
       className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
       onInteractOutside={preventSheetDismissWhileDialogOpen}
       onPointerDownOutside={preventSheetDismissWhileDialogOpen}
-      onFocusOutside={preventSheetDismissWhileDialogOpen}
+      // Se abre desde «⋯»: al cerrarse el menú, el foco vuelve al botón y lo cerraría.
+      onFocusOutside={(event) => event.preventDefault()}
     >
       <SheetHeader className="shrink-0 space-y-2 border-b px-6 py-4">
         <SheetTitle className="pr-8">

@@ -113,5 +113,7 @@ it("vista previa: importes en texto a número y plan de descuento", async () => 
         estimatedNetAfter: null,
       },
     ],
+    otherOpenBalances: { count: 0, total: 0 },
+    startsInLaterCut: false,
   });
 });

@@ -197,7 +197,8 @@ function InvoiceConceptLineSheetForm({
   } = form;
   const conceptType = useWatch({ control, name: "concept_type" });
   const isFlete = conceptType === "flete";
-  const lineRetentionRequired = retentionRequired && isFlete;
+  const isExempt = useWatch({ control, name: "iva_factor" }) === "Exento";
+  const lineRetentionRequired = retentionRequired && isFlete && !isExempt;
   const quantity = useWatch({ control, name: "quantity" }) ?? 0;
   const unitPrice = useWatch({ control, name: "unit_price" }) ?? 0;
   const amount = useWatch({ control, name: "amount" }) ?? 0;
@@ -317,6 +318,10 @@ function InvoiceConceptLineSheetForm({
         lineRetentionRequired && values.object_imp === "02"
           ? { ...values, ...applyConceptTaxFlags(true, true, taxRate) }
           : values;
+      // Con IVA ya no es exenta.
+      if (nextValues.iva_factor === "Exento" && (nextValues.iva_rate ?? 0) > 0) {
+        nextValues.iva_factor = "Tasa";
+      }
       onApply(nextValues, editingIndex);
       handleSheetOpenChange(false);
     },

@@ -117,6 +117,17 @@ describe("PerformanceMonthlyTable", () => {
     expect(screen.queryByText("Se compara cuando termine el mes")).not.toBeInTheDocument();
   });
 
+  it("loads with its headers in place", () => {
+    render(
+      <MemoryRouter>
+        <PerformanceMonthlyTable months={[]} compare={false} showPersonnelColumn isLoading />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByRole("columnheader")).toHaveLength(7);
+    expect(screen.getAllByRole("row")).toHaveLength(5);
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("shows Provisional chip on closed provisional months with DOM tooltip and counts", async () => {
     const user = userEvent.setup();
     renderTable(true, provisionalMonths);

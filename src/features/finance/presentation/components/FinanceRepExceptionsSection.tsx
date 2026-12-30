@@ -38,7 +38,7 @@ import {
   type EntityListStackedValue,
 } from "@shared/ui/table";
 import { useToast } from "@shared/hooks";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import {
   repCorrectionAwaitsConfirmation,
   repCorrectionCopy,
@@ -203,14 +203,14 @@ function buildColumns(opts: {
           secondary: override ? (
             <p className="max-w-[16rem] whitespace-normal">{override}</p>
           ) : (
-            <span className="truncate" title={reasonText}>
+            <p className="max-w-[16rem] whitespace-normal break-words">
               {reasonText}
               {manualReview ? (
                 <span className="ml-1 text-muted-foreground">
                   · {copy.manualReviewHint}
                 </span>
               ) : null}
-            </span>
+            </p>
           ),
         };
       },
@@ -315,8 +315,7 @@ export function FinanceRepExceptionsSection({
     onError: (err) => {
       toast({
         variant: "error",
-        title: copy.toastRetryError,
-        description: getErrorMessage(err),
+        ...describeSendOnceError(err, copy.toastRetryError),
       });
     },
   });

@@ -1,13 +1,18 @@
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { UseFormReturn } from "react-hook-form";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { billingSettingsCopy } from "../copy/billingSettingsCopy";
+import type { BillingSettingsFormData } from "../validation/billingSettingsSchema";
 import { BillingSettingsPage } from "./BillingSettingsPage";
 
-const { mockHasPermission, mockHasRole } = vi.hoisted(() => ({
+const { mockHasPermission, mockHasRole, updateSettings, payment } = vi.hoisted(() => ({
+  payment: { defaultFormaPago: "03", defaultMetodoPago: "PUE" },
+  updateSettings: vi.fn(),
   mockHasPermission: vi.fn(() => true),
   mockHasRole: vi.fn((role: string) => role === "admin"),
 }));
@@ -34,8 +39,7 @@ vi.mock("../../application/hooks", () => ({
       certificateFingerprintSha256: null,
       certificateClassifiedAt: null,
       defaultUsoCfdi: "G03",
-      defaultFormaPago: "03",
-      defaultMetodoPago: "PUE",
+      ...payment,
       serieFactura: "A",
       folioInicial: 1,
       testMode: true,
@@ -64,7 +68,7 @@ vi.mock("../../application/hooks", () => ({
     },
     isSuccess: true,
   }),
-  useUpdateBillingSettings: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateBillingSettings: () => ({ mutate: updateSettings, isPending: false }),
   useTestPacConnection: () => ({
     mutate: vi.fn(),
     isPending: false,
@@ -99,7 +103,18 @@ vi.mock("../components/BillingNumberingCard", () => ({
 }));
 
 vi.mock("../components/BillingDefaultsCard", () => ({
-  BillingDefaultsCard: () => <div>defaults</div>,
+  BillingDefaultsCard: ({
+    form,
+  }: {
+    form: UseFormReturn<BillingSettingsFormData>;
+  }) => (
+    <div>
+      defaults
+      <input aria-label="serie" {...form.register("serieFactura")} />
+      <input aria-label="metodo" {...form.register("defaultMetodoPago")} />
+      <input aria-label="forma" {...form.register("defaultFormaPago")} />
+    </div>
+  ),
 }));
 
 vi.mock("../components/BillingStampingCard", () => ({
@@ -132,6 +147,8 @@ function renderPage() {
 
 describe("BillingSettingsPage hub operate", () => {
   beforeEach(() => {
+    updateSettings.mockReset();
+    Object.assign(payment, { defaultFormaPago: "03", defaultMetodoPago: "PUE" });
     mockHasPermission.mockReturnValue(true);
     mockHasRole.mockImplementation((role: string) => role === "admin");
   });
@@ -158,5 +175,51 @@ describe("BillingSettingsPage hub operate", () => {
     expect(form?.textContent).not.toContain("stamping");
     expect(form?.textContent).not.toContain("more-config");
     expect(form?.textContent).not.toContain("readiness");
+  });
+
+  it("HS-15: guardar no manda el modo de prueba", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.clear(screen.getByLabelText("serie"));
+    await user.type(screen.getByLabelText("serie"), "B");
+    await user.click(
+      screen.getByRole("button", { name: billingSettingsCopy.action.save }),
+    );
+
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
+    const dto = updateSettings.mock.calls[0]![0];
+    expect(dto).toMatchObject({ serieFactura: "B", pacProvider: "finkok" });
+    expect(dto).not.toHaveProperty("testMode");
+  });
+
+  it("HS-52: contado con 99 se ve vacío y guardar no manda la forma", async () => {
+    Object.assign(payment, { defaultFormaPago: "99" });
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.getByLabelText("forma")).toHaveValue("");
+
+    await user.type(screen.getByLabelText("serie"), "B");
+    await user.click(
+      screen.getByRole("button", { name: billingSettingsCopy.action.save }),
+    );
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
+    expect(updateSettings.mock.calls[0]![0].defaultFormaPago).toBeUndefined();
+  });
+
+  it("HS-52: pasar de crédito a contado pide la forma antes de guardar", async () => {
+    Object.assign(payment, { defaultFormaPago: "99", defaultMetodoPago: "PPD" });
+    const user = userEvent.setup();
+    renderPage();
+    await user.clear(screen.getByLabelText("metodo"));
+    await user.type(screen.getByLabelText("metodo"), "PUE");
+    await user.clear(screen.getByLabelText("forma"));
+    await user.click(
+      screen.getByRole("button", { name: billingSettingsCopy.action.save }),
+    );
+    expect(
+      await screen.findByText(/Elige con qué forma se paga la factura/),
+    ).toBeInTheDocument();
+    expect(updateSettings).not.toHaveBeenCalled();
   });
 });

@@ -31,6 +31,8 @@ interface BillingPlanSummaryProps {
   isLoadingUsage?: boolean;
   usagePercent: number;
   stampsRemaining: number;
+  /** Falso con el plan cancelado, en pausa o sin plan: no se dice qué pasa al acabarse la bolsa. */
+  canOperate?: boolean;
 }
 
 const TONE_INDICATOR: Record<
@@ -58,6 +60,7 @@ export function BillingPlanSummary({
   isLoadingUsage = false,
   usagePercent,
   stampsRemaining,
+  canOperate = true,
 }: BillingPlanSummaryProps) {
   const copy = billingCopy.planSummary;
   const planCopy = billingCopy.plan;
@@ -88,6 +91,8 @@ export function BillingPlanSummary({
   const tone = getStampUsageTone(usagePercent);
   const estimatedLoading = isLoadingCosts && !commercialSummary;
   const stampsLoading = isLoadingUsage && !usage;
+  const runOutSentence =
+    canOperate && usage ? getStampRunOutSentence(usage.quotaPolicy) : "";
 
   return (
     <div className="space-y-4 rounded-xl border bg-card px-4 py-4 shadow-sm sm:px-5">
@@ -219,9 +224,9 @@ export function BillingPlanSummary({
               value={usagePercent}
               indicatorClassName={TONE_INDICATOR[tone]}
             />
-            {getStampRunOutSentence(usage.quotaPolicy) ? (
+            {runOutSentence ? (
               <p className="text-xs text-muted-foreground">
-                {getStampRunOutSentence(usage.quotaPolicy)}
+                {runOutSentence}
               </p>
             ) : null}
             {usage.overageStamps > 0 ? (

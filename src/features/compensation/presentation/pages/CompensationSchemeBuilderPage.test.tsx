@@ -1180,6 +1180,15 @@ describe("CompensationSchemeBuilderPage — comparación contra la versión en u
     expect(term(/Fijos por pago: \$400\.00 por quincena/)).toBeInTheDocument();
   });
 
+  it.each([
+    ["weekly", "Semana de ejemplo"],
+    ["biweekly", "Quincena de ejemplo"],
+    ["monthly", "Mes de ejemplo"],
+  ] as const)("el ejemplo lleva el periodo de su ritmo: %s (ST-13)", (paymentPeriod, title) => {
+    open({ paymentPeriod });
+    expect(screen.getAllByRole("heading", { name: title }).length).toBeGreaterThan(0);
+  });
+
   it("Probar espera a que se guarde y vuelve con la tarifa recargada", async () => {
     const user = userEvent.setup();
     const reason = "Guarda los cambios para probarlos: el cálculo usa la versión guardada.";

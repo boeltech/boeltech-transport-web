@@ -326,6 +326,9 @@ function MasterImportWizardContent({
     const sampleErrors = preview.errors.slice(0, 10);
     const hiddenErrorCount = Math.max(0, preview.errorCount - sampleErrors.length);
     const sampleRows = preview.previewRows.slice(0, 20);
+    const notices = preview.notices.flatMap(
+      ({ code, count }) => copy.validate.notice(code, count) ?? [],
+    );
 
     return (
       <div className="space-y-6">
@@ -367,6 +370,13 @@ function MasterImportWizardContent({
               <AlertDescription>{copy.validate.failedDescription}</AlertDescription>
             </Alert>
           ) : null}
+
+          {notices.map((notice) => (
+            <Alert key={notice} variant="warning">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>{notice}</AlertDescription>
+            </Alert>
+          ))}
         </div>
 
         {/* D5: errores antes del preview */}

@@ -11,6 +11,8 @@ export interface PipelineChevronBucket {
   label: string;
   count: number;
   amount?: number | null;
+  /** ST-12: aclara que este conteo no sigue el filtro activo. */
+  scopeNote?: string;
   isActive: boolean;
   onClick: () => void;
 }
@@ -86,6 +88,11 @@ export function SettlementPipelineChevrons({
                   bucket.count,
                   amountMissingSumLabel,
                 )}
+              </span>
+            ) : null}
+            {!isLoading && bucket.scopeNote ? (
+              <span className="text-[11px] leading-4 text-muted-foreground">
+                {bucket.scopeNote}
               </span>
             ) : null}
           </button>

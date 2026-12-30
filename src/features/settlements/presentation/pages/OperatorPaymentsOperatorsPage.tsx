@@ -639,6 +639,11 @@ export function OperatorPaymentsOperatorsPage() {
             </DetailAlertCard>
           ) : (
             <div className="space-y-4">
+              {!isTableLoading && filters.search.trim() && totalPages > 1 ? (
+                <p className="text-sm text-muted-foreground" data-testid="operators-search-scope">
+                  {copy.searchOnlyThisPage(operators.length)}
+                </p>
+              ) : null}
               <ListingResultsFrame
                 entityLabelPlural={copy.entityLabelPlural}
                 pagination={pagination}

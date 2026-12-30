@@ -69,7 +69,7 @@ const emptyValues: InvoiceReceiverFormValues = {
   receiver_postal_code: "",
   cfdi_usage: "",
   payment_form: "",
-  payment_method: "PUE",
+  payment_method: "PPD",
 };
 
 const validValues: InvoiceReceiverFormValues = {
@@ -78,7 +78,7 @@ const validValues: InvoiceReceiverFormValues = {
   receiver_tax_regime: "601",
   receiver_postal_code: "64000",
   cfdi_usage: "S01",
-  payment_form: "99",
+  payment_form: "03",
   payment_method: "PUE",
 };
 

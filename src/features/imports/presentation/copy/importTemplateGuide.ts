@@ -407,6 +407,12 @@ export const IMPORT_TEMPLATE_GUIDES: Record<
         tip: "Texto libre.",
         requirement: "optional",
       },
+      {
+        header: "salary_type",
+        label: "Frecuencia de pago",
+        tip: "Cada cuándo cobra: weekly (semanal), biweekly (quincenal) o monthly (mensual). Vacío = mensual al dar de alta.",
+        requirement: "recommended",
+      },
     ],
   },
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Info } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -30,6 +31,7 @@ import type { CompensationTemplate } from "../../domain/entities";
 import type { TemplatePaymentPeriod } from "../../domain/enums";
 import { usePreviewCompensationTemplateVersion } from "../../application/hooks";
 import { compensationCopy } from "../copy/compensationCopy";
+import { getTryOperatorNotice } from "../utils/getTryOperatorNotice";
 import { formatWeekAmount } from "../utils/weekComparison";
 
 const copy = compensationCopy.builder.tryOperatorSheet;
@@ -208,6 +210,7 @@ export function BuilderTryOperatorSheet({
   }, [open, employeeId, period.periodStart, period.periodEnd, template.id]);
 
   const selected = operators.find((row) => row.employeeId === employeeId);
+  const notice = previewMutation.data ? getTryOperatorNotice(previewMutation.data) : null;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -264,6 +267,13 @@ export function BuilderTryOperatorSheet({
             <p className="text-sm text-muted-foreground" aria-busy="true">
               {copy.loading}
             </p>
+          ) : null}
+
+          {notice && selected ? (
+            <Alert variant="info" data-testid="builder-try-notice">
+              <Info aria-hidden />
+              <AlertDescription>{notice}</AlertDescription>
+            </Alert>
           ) : null}
 
           {previewMutation.data && selected ? (

@@ -343,6 +343,16 @@ function PeriodWarnings({
   );
 }
 
+/** ST-1 · por qué el periodo va sin sueldo o por días; el texto llega del API. */
+function HireNotices({ rows }: { rows: readonly SettlementBacklogRow[] }) {
+  const messages = new Set(rows.flatMap((row) => row.hireNotice?.message ?? []));
+  return [...messages].map((message) => (
+    <p key={message} className="w-full whitespace-normal text-xs text-muted-foreground">
+      {message}
+    </p>
+  ));
+}
+
 function GroupWarnings({
   group,
   fromState,
@@ -370,7 +380,9 @@ function GroupWarnings({
     return warnings.length > 0 ? [{ ...row, warnings }] : [];
   });
 
-  if (!missingTemplate && rowsWithUniqueWarnings.length === 0) {
+  const hasHireNotice = allRows.some((row) => row.hireNotice);
+
+  if (!missingTemplate && rowsWithUniqueWarnings.length === 0 && !hasHireNotice) {
     return (
       <span className="text-muted-foreground">
         {group.outOfCycleRows.length > 0
@@ -392,6 +404,7 @@ function GroupWarnings({
           fromState={fromState}
         />
       ))}
+      <HireNotices rows={allRows} />
     </div>
   );
 }
@@ -582,10 +595,13 @@ const OPEN_PERIOD_COLUMNS: EntityListColumnDef<SettlementBacklogRow>[] = [
     header: copy.backlog.notice,
     kind: "text",
     className: "min-w-[220px]",
-    accessor: () => (
-      <span className="text-muted-foreground">
-        {copy.backlog.openPeriod.notice}
-      </span>
+    accessor: (row) => (
+      <>
+        <span className="text-muted-foreground">
+          {copy.backlog.openPeriod.notice}
+        </span>
+        <HireNotices rows={[row]} />
+      </>
     ),
   },
 ];
@@ -716,6 +732,7 @@ export function SettlementBacklogTable({
                 <div className="space-y-1">
                   <BacklogPeriod row={row} />
                   <PeriodWarnings row={row} fromState={fromState} />
+                  <HireNotices rows={[row]} />
                 </div>
 
                 <div className="pt-1">

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { useForm, useWatch, type Resolver } from "react-hook-form";
+import { Controller, useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Sheet,
@@ -11,12 +11,21 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@shared/ui/sheet";
+import { cn } from "@shared/lib/utils/cn";
 import { Button } from "@shared/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import {
+  FormFieldShell,
   FormValidationSummary,
+  getFieldErrorAriaProps,
   RHFTextareaField,
 } from "@shared/ui/form";
+import { UnsavedChangesDialog } from "@shared/ui/form/UnsavedChangesDialog";
+import { FormaPagoSelect } from "@features/catalogs/presentation/components";
+import { excludedPaymentForms } from "@shared/cfdi/paymentTerms";
+import { usePermissions } from "@shared/permissions";
+import { formatDayMonth } from "@shared/utils/dateUtils";
+import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { HintIcon } from "@shared/ui/hint-icon";
 import { InvoiceNotesFormFields } from "./InvoiceNotesFormFields";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
@@ -36,9 +45,17 @@ import {
   getErrorMessage,
   isApiError,
 } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { resolveCancelMutationError } from "../helpers/resolveCancelMutationError";
-import type { Invoice } from "@features/invoicing/domain";
+import {
+  closedPueDeadline,
+  isCorrectedPueToCollect,
+  PAYMENT_FORM_TO_BE_DEFINED,
+  pueDeadlineMonth,
+  type Invoice,
+} from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
+import { PueSubstitutionDiff, PueSubstitutionSteps } from "./PueSubstitutionSummary";
 import { SubstitutionAmountCorrectionsSection } from "./SubstitutionAmountCorrectionsSection";
 import { SubstitutionConceptsSection } from "./SubstitutionConceptsSection";
 import { SubstitutionCorrectionsSection } from "./SubstitutionCorrectionsSection";
@@ -56,6 +73,8 @@ import {
   defaultSubstituteInvoiceSheetValues,
   hasSubstitutionAmountDirtyFields,
   invoiceHasConcepts,
+  isRealPaymentFormMissing,
+  type SubstituteInvoiceMode,
   type SubstitutionCorrectionsDirtyFields,
   substituteInvoiceSheetSchema,
   type SubstituteInvoiceSheetValues,
@@ -67,6 +86,9 @@ import {
 } from "../helpers/substitutionStopRfcPreflight";
 
 const copy = invoicingCopy.detail.substitute;
+const swapCopy = copy.pueSwap;
+const pueCopy = invoicingCopy.detail.pueCollection;
+const REAL_FORM_FIELD_ID = "substitute_real_payment_form";
 
 /** A1-16 — conteo de cambios que captura el usuario (sin precarga del drift). */
 function countSubstitutionCorrections(
@@ -103,8 +125,10 @@ interface Props {
   invoice: Invoice;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** F3 FA9 — defaults PPD · 99 cuando PUE→PPD. */
-  pueToPpd?: boolean;
+  /** «Registrar cobro» del aviso; el panel ya se cerró al llamarla. */
+  onRegisterCollection: () => void;
+  /** Valores con que abre; ver `SubstituteInvoiceMode`. */
+  mode?: SubstituteInvoiceMode;
   /** C2 — abre Cargas o Conceptos al montar. */
   focusSection?: "cargo" | "amount" | null;
 }
@@ -112,14 +136,16 @@ interface Props {
 interface FormProps {
   invoice: Invoice;
   onOpenChange: (open: boolean) => void;
-  pueToPpd?: boolean;
+  onRegisterCollection: () => void;
+  mode?: SubstituteInvoiceMode;
   focusSection?: "cargo" | "amount" | null;
 }
 
 function SubstituteInvoiceSheetForm({
   invoice,
   onOpenChange,
-  pueToPpd = false,
+  onRegisterCollection,
+  mode: requestedMode = "default",
   focusSection = null,
 }: FormProps) {
   const { toast } = useToast();
@@ -127,6 +153,10 @@ function SubstituteInvoiceSheetForm({
   const queryClient = useQueryClient();
   const { clientType: receiverClientType, isResolving: isResolvingReceiverClientType } =
     useInvoiceReceiverClientType(invoice);
+  const { hasPermission } = usePermissions();
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const [correctionsOpen, setCorrectionsOpen] = useState(focusSection !== null);
+  const correctionsRef = useRef<HTMLElement>(null);
   const [showValidationSummary, setShowValidationSummary] = useState(false);
   const [preflightMessages, setPreflightMessages] = useState<string[]>([]);
   const [isSubmittingTrips, setIsSubmittingTrips] = useState(false);
@@ -154,12 +184,12 @@ function SubstituteInvoiceSheetForm({
     ) as unknown as Resolver<SubstituteInvoiceSheetValues>,
     defaultValues: defaultSubstituteInvoiceSheetValues(invoice, {
       clientType: receiverClientType,
-      pueToPpd,
+      mode: requestedMode,
     }),
     mode: "onChange",
   });
 
-  const { control, setValue, formState, reset } = form;
+  const { control, setValue, getValues, formState, reset } = form;
   const receiverClientTypeSyncedRef = useRef(false);
 
   useEffect(() => {
@@ -171,20 +201,50 @@ function SubstituteInvoiceSheetForm({
       return;
     }
     receiverClientTypeSyncedRef.current = true;
+    // El modo activo pudo cambiar con el enlace del panel antes de que llegara el tipo de cliente.
+    const active = getValues();
     reset(
       defaultSubstituteInvoiceSheetValues(invoice, {
         clientType: receiverClientType,
-        pueToPpd,
+        mode: active.mode,
       }),
     );
+    if (active.mode === "pue_real_form" && active.payment_form) {
+      setValue("payment_form", active.payment_form, { shouldDirty: true });
+    }
   }, [
     invoice,
     receiverClientType,
     isResolvingReceiverClientType,
-    pueToPpd,
+    getValues,
+    setValue,
     reset,
   ]);
-  const { dirtyFields } = formState;
+
+  const activeMode = useWatch({ control, name: "mode" }) ?? "default";
+  const paymentMethod = useWatch({ control, name: "payment_method" });
+  const paymentForm = useWatch({ control, name: "payment_form" });
+  const replacesWithPue =
+    activeMode === "pue_real_form" && paymentMethod === "PUE";
+  const realFormMissing = isRealPaymentFormMissing({
+    mode: activeMode,
+    payment_method: paymentMethod,
+    payment_form: paymentForm,
+  });
+
+  /** Solo cambia método y forma: lo demás que se capturó se conserva. */
+  const switchToRealForm = () => {
+    setValue("mode", "pue_real_form");
+    setValue("payment_method", "PUE", { shouldDirty: true });
+    setValue("payment_form", "", { shouldDirty: true });
+  };
+
+  const leaveToRegisterCollection = () => {
+    onOpenChange(false);
+    onRegisterCollection();
+  };
+  // Se lee al pintar: RHF solo lo mantiene al día si el render lo usa.
+  const { dirtyFields, isDirty } = formState;
   const tripCorrections = useWatch({ control, name: "trip_corrections" }) ?? [];
 
   const upsertTripCorrection = (entry: TripCorrectionFormEntry) => {
@@ -268,7 +328,7 @@ function SubstituteInvoiceSheetForm({
       form.reset(
         defaultSubstituteInvoiceSheetValues(invoice, {
           clientType: receiverClientType,
-          pueToPpd,
+          mode: requestedMode,
         }),
       );
       onOpenChange(false);
@@ -363,8 +423,9 @@ function SubstituteInvoiceSheetForm({
       setCancelFailedRecovery(null);
       setStampUnconfirmed(null);
       setCanResumeSubstitution(false);
-      setErrorAlertTitle(copy.errorTitle);
-      showOverlayError(getErrorMessage(err));
+      const feedback = describeSendOnceError(err, copy.errorTitle);
+      setErrorAlertTitle(feedback.title);
+      showOverlayError(feedback.description);
     },
   });
 
@@ -382,7 +443,7 @@ function SubstituteInvoiceSheetForm({
         form.reset(
           defaultSubstituteInvoiceSheetValues(invoice, {
             clientType: receiverClientType,
-            pueToPpd,
+            mode: requestedMode,
           }),
         );
         onOpenChange(false);
@@ -441,6 +502,7 @@ function SubstituteInvoiceSheetForm({
         });
         setPreflightMessages(messages);
         setShowValidationSummary(true);
+        setCorrectionsOpen(true);
         return;
       }
 
@@ -460,10 +522,13 @@ function SubstituteInvoiceSheetForm({
     },
     () => {
       setShowValidationSummary(true);
+      // Lo que falta puede estar en una corrección que no está a la vista.
+      setCorrectionsOpen(true);
     },
   );
 
   const isSubmitBlocked =
+    realFormMissing ||
     isPending ||
     isSubmittingTrips ||
     isResumingCancel ||
@@ -480,23 +545,110 @@ function SubstituteInvoiceSheetForm({
       : copy.validationSummary;
   const clientName = invoice.receiverName?.trim() || "—";
 
+  const closedDeadline = closedPueDeadline(invoice);
+  const folio = `${invoice.serie}-${invoice.folio}`;
+  /** HS-51 — PUE sin cobros que pasa a PPD o a otra PUE: panel con «Qué cambia». */
+  const pueSwapMethod =
+    invoice.paymentMethod === "PUE" &&
+    invoice.totalPaid <= 0.009 &&
+    (activeMode !== "default" || closedDeadline !== null)
+      ? paymentMethod
+      : null;
+  const newTotal = useWatch({ control, name: "total" }) ?? invoice.total;
+  const otherChangeCount =
+    correctionChangeCount -
+    (substitutionDirtyFields.payment_form ? 1 : 0) -
+    (substitutionDirtyFields.payment_method ? 1 : 0);
+
+  const showCorrections = () => {
+    setCorrectionsOpen(true);
+    // Tras pintar: la sección estaba oculta.
+    requestAnimationFrame(() => {
+      correctionsRef.current?.scrollIntoView?.({ block: "start" });
+      correctionsRef.current?.focus({ preventScroll: true });
+    });
+  };
+
+  const pueWarning = ((): {
+    body: string;
+    link?: { label: string; onClick: () => void };
+  } | null => {
+    if (invoice.paymentMethod !== "PUE" || invoice.totalPaid > 0.009) return null;
+    // Con una sustitución ya empezada, el aviso que manda es el de arriba.
+    if (cancelFailedRecovery || stampUnconfirmed || canResumeSubstitution) {
+      return null;
+    }
+    if (replacesWithPue) {
+      return closedDeadline
+        ? { body: copy.pueRealFormDeadlineWarning(formatDayMonth(closedDeadline)) }
+        : null;
+    }
+    const pue = invoice.pueCollection;
+    const deadline =
+      pue && "deadline" in pue && pue.deadline
+        ? formatDayMonth(pue.deadline)
+        : null;
+    if (invoice.paymentForm === PAYMENT_FORM_TO_BE_DEFINED) {
+      return {
+        body: pueCopy.realFormBody(deadline, closedDeadline !== null),
+        link: { label: pueCopy.realFormCta, onClick: switchToRealForm },
+      };
+    }
+    return {
+      body: copy.pueWarningPaid(deadline),
+      link: hasPermission("finance", "create")
+        ? {
+            label: closedDeadline
+              ? pueCopy.registerMonthCta(pueDeadlineMonth(closedDeadline))
+              : pueCopy.registerCta,
+            onClick: () => {
+              if (isDirty) setConfirmLeaveOpen(true);
+              else leaveToRegisterCollection();
+            },
+          }
+        : undefined,
+    };
+  })();
+
   return (
     <>
-      <SheetHeader className={SUBSTITUTION_SHEET_HEADER_CLASS}>
+      <SheetHeader
+        className={SUBSTITUTION_SHEET_HEADER_CLASS}
+        data-pue-swap={pueSwapMethod ? "" : undefined}
+      >
+        {pueSwapMethod ? (
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {swapCopy.eyebrow}
+          </p>
+        ) : null}
         <div className="flex items-center gap-1 pr-8">
           {/* Q-8: título con folio + cliente; hint sin auto-foco al abrir. */}
           <SheetTitle>
-            {copy.titleWithContext(invoice.serie, invoice.folio, clientName)}
+            {pueSwapMethod === "PUE"
+              ? copy.pueRealFormTitle(invoice.serie, invoice.folio)
+              : pueSwapMethod === "PPD"
+                ? swapCopy.ppdTitle(folio)
+                : copy.titleWithContext(invoice.serie, invoice.folio, clientName)}
           </SheetTitle>
-          <span className="inline-flex" tabIndex={-1}>
-            <HintIcon label={copy.satCodesHintLabel}>
-              {copy.satCodesHint}
-            </HintIcon>
-          </span>
+          {pueSwapMethod ? null : (
+            <span className="inline-flex" tabIndex={-1}>
+              <HintIcon label={copy.satCodesHintLabel}>
+                {copy.satCodesHint}
+              </HintIcon>
+            </span>
+          )}
         </div>
-        <SheetDescription className="sr-only">
-          {copy.contextLine(invoice.serie, invoice.folio, clientName)}
-        </SheetDescription>
+        {pueSwapMethod ? (
+          <SheetDescription>
+            {clientName} ·{" "}
+            <span className="font-mono">{invoice.receiverRfc}</span> ·{" "}
+            {formatMxCurrency(invoice.total)}
+          </SheetDescription>
+        ) : (
+          <SheetDescription className="sr-only">
+            {copy.contextLine(invoice.serie, invoice.folio, clientName)}
+          </SheetDescription>
+        )}
       </SheetHeader>
 
       <form
@@ -576,41 +728,124 @@ function SubstituteInvoiceSheetForm({
             </Alert>
           ) : null}
 
-          <section className="space-y-3 rounded-lg border bg-card p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-medium">{copy.introTitle}</h3>
-              <span className="text-xs text-muted-foreground">
-                {copy.introRelationBadge}
-              </span>
-            </div>
-            <ol className="list-none space-y-3 text-sm">
-              <li className="flex gap-3">
-                <span
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums"
-                  aria-hidden
+          {pueWarning ? (
+            <Alert variant="warning">
+              <AlertTitle>{copy.pueWarningTitle}</AlertTitle>
+              <AlertDescription className="break-words">
+                {pueWarning.body}
+              </AlertDescription>
+              {pueWarning.link ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="mt-1 h-auto whitespace-normal p-0 text-left text-inherit underline"
+                  disabled={isPending || isSubmittingTrips}
+                  onClick={pueWarning.link.onClick}
                 >
-                  1
+                  {pueWarning.link.label}
+                </Button>
+              ) : null}
+            </Alert>
+          ) : null}
+
+          {replacesWithPue ? (
+            <>
+              <p className="rounded-lg border bg-card p-4 text-sm">
+                {copy.pueRealFormIntro}
+              </p>
+              <Controller
+                control={control}
+                name="payment_form"
+                render={({ field, fieldState }) => (
+                  <FormFieldShell
+                    fieldId={REAL_FORM_FIELD_ID}
+                    label={copy.pueRealFormLabel}
+                    required
+                    description={copy.pueRealFormHint}
+                    errorMessage={fieldState.error?.message}
+                  >
+                    <FormaPagoSelect
+                      excludeCodes={excludedPaymentForms("PUE")}
+                      triggerId={REAL_FORM_FIELD_ID}
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      placeholder={copy.pueRealFormPlaceholder}
+                      error={Boolean(fieldState.error)}
+                      {...getFieldErrorAriaProps(
+                        REAL_FORM_FIELD_ID,
+                        fieldState.error?.message,
+                      )}
+                    />
+                  </FormFieldShell>
+                )}
+              />
+            </>
+          ) : null}
+
+          {pueSwapMethod === "PPD" && closedDeadline ? (
+            <p className="rounded-lg border border-warning bg-card p-4 text-sm">
+              {isCorrectedPueToCollect(invoice)
+                ? swapCopy.ppdIntroCorrected(folio)
+                : swapCopy.ppdIntro(
+                    folio,
+                    formatDayMonth(invoice.issuedAt),
+                    pueDeadlineMonth(closedDeadline),
+                  )}
+            </p>
+          ) : null}
+
+          {pueSwapMethod ? (
+            <PueSubstitutionDiff
+              invoice={invoice}
+              newMethod={pueSwapMethod}
+              newForm={paymentForm}
+              newTotal={newTotal}
+              otherChanges={
+                otherChangeCount > 0
+                  ? copy.correctionsCount(otherChangeCount)
+                  : null
+              }
+              onCorrectMore={showCorrections}
+              disabled={isPending || isSubmittingTrips}
+            />
+          ) : (
+            <section className="space-y-3 rounded-lg border bg-card p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-medium">{copy.introTitle}</h3>
+                <span className="text-xs text-muted-foreground">
+                  {copy.introRelationBadge}
                 </span>
-                <div className="min-w-0 space-y-0.5">
-                  <p className="font-medium">{copy.introStepEmit}</p>
-                </div>
-              </li>
-              <li className="flex gap-3">
-                <span
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums"
-                  aria-hidden
-                >
-                  2
-                </span>
-                <div className="min-w-0 space-y-0.5">
-                  <p className="font-medium">
-                    {copy.introStepCancel(invoice.serie, invoice.folio)}
-                  </p>
-                </div>
-              </li>
-            </ol>
-            <p className="text-xs text-muted-foreground">{copy.introFootnote}</p>
-          </section>
+              </div>
+              <ol className="list-none space-y-3 text-sm">
+                <li className="flex gap-3">
+                  <span
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums"
+                    aria-hidden
+                  >
+                    1
+                  </span>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-medium">{copy.introStepEmit}</p>
+                  </div>
+                </li>
+                <li className="flex gap-3">
+                  <span
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums"
+                    aria-hidden
+                  >
+                    2
+                  </span>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-medium">
+                      {copy.introStepCancel(invoice.serie, invoice.folio)}
+                    </p>
+                  </div>
+                </li>
+              </ol>
+              <p className="text-xs text-muted-foreground">{copy.introFootnote}</p>
+            </section>
+          )}
 
           <RHFTextareaField
             control={control}
@@ -622,88 +857,106 @@ function SubstituteInvoiceSheetForm({
             rows={3}
           />
 
-          <section className="space-y-3 rounded-lg border bg-card p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium">
-                  {copy.optionalSectionHeading}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {copy.optionalSectionHint}
-                </p>
+          {/* Montadas aunque no se vean: conservan lo capturado y sus cálculos. */}
+          <div
+            className="space-y-4"
+            hidden={pueSwapMethod !== null && !correctionsOpen}
+          >
+            <section
+              ref={correctionsRef}
+              tabIndex={-1}
+              className="space-y-3 rounded-lg border bg-card p-4 focus-visible:outline-none"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium">
+                    {copy.optionalSectionHeading}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {copy.optionalSectionHint}
+                  </p>
+                </div>
+                {correctionChangeCount > 0 ? (
+                  <span className="rounded-md bg-info-soft px-2 py-0.5 text-xs font-medium text-info-soft-foreground">
+                    {copy.correctionsCount(correctionChangeCount)}
+                  </span>
+                ) : null}
               </div>
-              {correctionChangeCount > 0 ? (
-                <span className="rounded-md bg-info-soft px-2 py-0.5 text-xs font-medium text-info-soft-foreground">
-                  {copy.correctionsCount(correctionChangeCount)}
-                </span>
-              ) : null}
-            </div>
 
-            <SubstitutionCorrectionsSection control={control} />
+              <SubstitutionCorrectionsSection control={control} />
 
-            {hasConcepts ? (
-              <SubstitutionConceptsSection
+              {hasConcepts ? (
+                <SubstitutionConceptsSection
+                  control={control}
+                  setValue={setValue}
+                  taxRate={conceptsTaxRate}
+                  retentionRequired={retentionRequired}
+                  defaultOpen={focusSection === "amount"}
+                />
+              ) : (
+                <SubstitutionAmountCorrectionsSection
+                  control={control}
+                  setValue={setValue}
+                  invoiceRetainedTax={invoice.retainedTax ?? 0}
+                  hasTripCorrections={tripCorrections.length > 0}
+                  enableAutoSync={amountsEdited}
+                  retentionRequired={retentionRequired}
+                  defaultOpen={focusSection === "amount"}
+                />
+              )}
+
+              <SubstitutionTripAssignmentSection
+                invoice={invoice}
+                tripCorrections={tripCorrections}
+                onSaveCorrection={upsertTripCorrection}
+                sheetOpen
+              />
+
+              <SubstitutionTripCorrectionsSection
+                invoice={invoice}
                 control={control}
                 setValue={setValue}
-                taxRate={conceptsTaxRate}
-                retentionRequired={retentionRequired}
-                defaultOpen={focusSection === "amount"}
+                sheetOpen
+                focusCargos={focusSection === "cargo"}
               />
-            ) : (
-              <SubstitutionAmountCorrectionsSection
-                control={control}
-                setValue={setValue}
-                invoiceRetainedTax={invoice.retainedTax ?? 0}
-                hasTripCorrections={tripCorrections.length > 0}
-                enableAutoSync={amountsEdited}
-                retentionRequired={retentionRequired}
-                defaultOpen={focusSection === "amount"}
-              />
-            )}
+            </section>
 
-            <SubstitutionTripAssignmentSection
-              invoice={invoice}
-              tripCorrections={tripCorrections}
-              onSaveCorrection={upsertTripCorrection}
-              sheetOpen
-            />
-
-            <SubstitutionTripCorrectionsSection
-              invoice={invoice}
+            <InvoiceNotesFormFields
               control={control}
-              setValue={setValue}
-              sheetOpen
-              focusCargos={focusSection === "cargo"}
+              idPrefix="substitute-invoice"
+              notesRows={2}
+              customerNotesRows={2}
             />
-          </section>
+          </div>
 
-          <InvoiceNotesFormFields
-            control={control}
-            idPrefix="substitute-invoice"
-            notesRows={2}
-            customerNotesRows={2}
-          />
-
-          <ul className="space-y-2 text-sm text-muted-foreground">
-            <li className="flex gap-2">
-              <span className="shrink-0 text-success" aria-hidden>
-                ✓
-              </span>
-              <span>{copy.confirmFooterHintYes}</span>
-            </li>
-            <li className="flex gap-2">
-              <span className="shrink-0 text-warning" aria-hidden>
-                !
-              </span>
-              <span>{copy.confirmFooterHintPart}</span>
-            </li>
-            <li className="flex gap-2">
-              <span className="shrink-0" aria-hidden>
-                –
-              </span>
-              <span>{copy.confirmFooterHintNo}</span>
-            </li>
-          </ul>
+          {pueSwapMethod ? (
+            <PueSubstitutionSteps
+              folio={folio}
+              newMethod={pueSwapMethod}
+              newTotal={newTotal}
+            />
+          ) : (
+            <ul className="space-y-2 text-sm text-muted-foreground">
+              <li className="flex gap-2">
+                <span className="shrink-0 text-success" aria-hidden>
+                  ✓
+                </span>
+                <span>{copy.confirmFooterHintYes}</span>
+              </li>
+              <li className="flex gap-2">
+                <span className="shrink-0 text-warning" aria-hidden>
+                  !
+                </span>
+                <span>{copy.confirmFooterHintPart}</span>
+              </li>
+              <li className="flex gap-2">
+                <span className="shrink-0" aria-hidden>
+                  –
+                </span>
+                <span>{copy.confirmFooterHintNo}</span>
+              </li>
+            </ul>
+          )}
 
           {showValidationSummary && summaryMessages.length > 0 ? (
             <FormValidationSummary
@@ -713,7 +966,12 @@ function SubstituteInvoiceSheetForm({
           ) : null}
         </div>
 
-        <SheetFooter className={SUBSTITUTION_SHEET_FOOTER_CLASS}>
+        <SheetFooter
+          className={cn(
+            SUBSTITUTION_SHEET_FOOTER_CLASS,
+            pueSwapMethod && "flex-col-reverse",
+          )}
+        >
           <Button
             type="button"
             variant="outline"
@@ -721,7 +979,7 @@ function SubstituteInvoiceSheetForm({
             disabled={isPending || isSubmittingTrips || isResumingCancel}
             onClick={() => onOpenChange(false)}
           >
-            {copy.close}
+            {pueSwapMethod ? swapCopy.close : copy.close}
           </Button>
           <Button
             type="submit"
@@ -732,10 +990,20 @@ function SubstituteInvoiceSheetForm({
               ? copy.processing
               : isTripsLoading
                 ? copy.confirmLoadingTrips
-                : copy.confirmWithFolio(invoice.serie, invoice.folio)}
+                : pueSwapMethod === "PUE"
+                  ? copy.pueRealFormConfirm(invoice.serie, invoice.folio)
+                  : pueSwapMethod === "PPD"
+                    ? swapCopy.ppdConfirm(folio)
+                    : copy.confirmWithFolio(invoice.serie, invoice.folio)}
           </Button>
         </SheetFooter>
       </form>
+
+      <UnsavedChangesDialog
+        open={confirmLeaveOpen}
+        onDismiss={() => setConfirmLeaveOpen(false)}
+        onConfirm={leaveToRegisterCollection}
+      />
     </>
   );
 }
@@ -744,7 +1012,8 @@ export function SubstituteInvoiceSheet({
   invoice,
   open,
   onOpenChange,
-  pueToPpd = false,
+  onRegisterCollection,
+  mode = "default",
   focusSection = null,
 }: Props) {
   return (
@@ -762,10 +1031,11 @@ export function SubstituteInvoiceSheet({
         {open ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <SubstituteInvoiceSheetForm
-              key={`${invoice.id}:${pueToPpd ? "pue-ppd" : "default"}:${focusSection ?? "none"}`}
+              key={`${invoice.id}:${mode}:${focusSection ?? "none"}`}
               invoice={invoice}
               onOpenChange={onOpenChange}
-              pueToPpd={pueToPpd}
+              onRegisterCollection={onRegisterCollection}
+              mode={mode}
               focusSection={focusSection}
             />
           </div>

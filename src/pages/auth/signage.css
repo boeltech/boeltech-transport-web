@@ -262,8 +262,35 @@
   --sign-title-small: 32;
 }
 
-.auth-sign .auth-sign-road:is([data-screen="done"], [data-screen="activate"]) {
+.auth-sign .auth-sign-road[data-screen="done"] {
   --sign-title-small: 40;
+}
+
+.auth-sign .auth-sign-road[data-screen="activate-used"] {
+  --sign-title-small: 37;
+}
+
+.auth-sign
+  .auth-sign-road:is([data-screen="verified"], [data-loading-for="verified"]) {
+  --sign-title-small: 50;
+}
+
+.auth-sign .auth-sign-road[data-screen="change-email"] {
+  --sign-title-small: 36;
+}
+
+.auth-sign .auth-sign-road[data-screen="email-taken"] {
+  --sign-title-small: 34;
+}
+
+/* Durante la carga no hay título que medir: el de la pantalla que se espera. */
+.auth-sign .auth-sign-road[data-loading-for="verified"] {
+  --sign-title-em: 5.51;
+  --sign-title-em-small: 5.51;
+}
+
+.auth-sign .auth-sign-road[data-loading-for="activate"] {
+  --sign-name-size: 136;
 }
 
 /* De 36 a 26 px según el título: así no llega al borde. */
@@ -382,6 +409,17 @@
   white-space: normal;
 }
 
+/* Al activar, el espacio de «Activa tu acceso a» es el de su tamaño, y el
+   nombre lleva aire para que sus renglones no se toquen. */
+.auth-sign [data-screen="activate"] .auth-sign-title .auth-sign-title-lead {
+  letter-spacing: -0.02em;
+}
+
+.auth-sign [data-screen="activate"] .auth-sign-title .auth-sign-title-name {
+  margin-block: -0.05em;
+  line-height: 1.1;
+}
+
 /* Tablero blanco: informa o avisa; el filete va en la orilla. */
 .auth-sign .auth-sign-board[data-tone="white"] {
   background: var(--sign-field);
@@ -430,6 +468,61 @@
   padding-block: 18px 20px;
 }
 
+.auth-sign .auth-sign-gantry[data-screen="activate"] .auth-sign-board {
+  padding-block: 19px 13px;
+}
+
+/* Dos renglones fijos. El título baja un poco: sus letras quedan al centro. */
+.auth-sign
+  .auth-sign-gantry:is(
+    [data-screen="verified"],
+    [data-screen="activate-used"],
+    [data-screen="change-email"]
+  )
+  .auth-sign-title
+  span {
+  display: block;
+}
+
+.auth-sign
+  .auth-sign-gantry:is([data-screen="verified"], [data-screen="activate-used"])
+  .auth-sign-board {
+  padding-block: 24px 26px;
+}
+
+.auth-sign
+  .auth-sign-gantry:is(
+    [data-screen="change-email"],
+    [data-screen="email-changed"]
+  )
+  .auth-sign-board {
+  padding-block: 20px 22px;
+}
+
+.auth-sign .auth-sign-gantry[data-screen="verified"] .auth-sign-title {
+  position: relative;
+  top: 0.07em;
+}
+
+.auth-sign .auth-sign-gantry[data-screen="change-email"] .auth-sign-title {
+  position: relative;
+  top: 0.1em;
+}
+
+.auth-sign .auth-sign-gantry[data-screen="change-email"] .auth-sign-plate {
+  text-wrap: balance;
+}
+
+.auth-sign .auth-sign-gantry[data-loading-for="verified"] .auth-sign-board {
+  min-height: calc(2 * var(--sign-title) + 50px);
+}
+
+.auth-sign .auth-sign-gantry[data-loading-for="activate"] .auth-sign-board {
+  min-height: calc(
+    38px + min(100cqw * 20 / 390, 40px) + 2.1 * min(100cqw * 40 / 390, 80px)
+  );
+}
+
 /* Hasta los 300 ms no se ve; el mensaje para el lector ya está. */
 .auth-sign .auth-sign-gantry[data-screen="loading"] {
   transition: visibility 0s 300ms;
@@ -467,17 +560,31 @@
   text-wrap: balance;
 }
 
-/* Cuenta lista: el identificador ocupa el tablero; en celular va antes del título. */
-.auth-sign .auth-sign-gantry[data-screen="done-company"] {
+/* Un dato ocupa el tablero; en celular va antes del título. */
+.auth-sign
+  .auth-sign-gantry:is(
+    [data-screen="done-company"],
+    [data-screen="email-changed"]
+  ) {
   --sign-title: min(100cqw * 40 / 390, 64px);
   --sign-below: 16px;
 }
 
-.auth-sign .auth-sign-gantry[data-screen="done-company"] .auth-sign-sign {
+.auth-sign
+  .auth-sign-gantry:is(
+    [data-screen="done-company"],
+    [data-screen="email-changed"]
+  )
+  .auth-sign-sign {
   order: -2;
 }
 
-.auth-sign .auth-sign-gantry[data-screen="done-company"] .auth-sign-title {
+.auth-sign
+  .auth-sign-gantry:is(
+    [data-screen="done-company"],
+    [data-screen="email-changed"]
+  )
+  .auth-sign-title {
   order: -1;
   margin: 24px var(--sign-pad) 0;
 }
@@ -523,8 +630,7 @@
   font-weight: 700;
 }
 
-.auth-sign .auth-sign-facts {
-  display: grid;
+.auth-sign [data-screen="activate"] .auth-sign-below-text {
   gap: 8px;
 }
 
@@ -1061,26 +1167,6 @@
   box-shadow: none;
 }
 
-/* Activación en celular: un solo recuadro, para que se vea el botón. */
-@container auth-sign (max-width: 1199.98px) {
-  .auth-sign .auth-sign-facts {
-    gap: 0;
-    padding: 8px 0;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--sign-muted) 14%, var(--sign-ground));
-  }
-
-  .auth-sign .auth-sign-facts .auth-sign-data {
-    display: grid;
-    grid-template-columns: 112px minmax(0, 1fr);
-    align-items: baseline;
-    column-gap: 12px;
-    min-height: 0;
-    padding: 4px 18px;
-    background: none;
-  }
-}
-
 /* ── Escritorio ──────────────────────────────────────────── */
 @container auth-sign (min-width: 1200px) {
   .auth-sign .auth-sign-page {
@@ -1294,11 +1380,7 @@
     --sign-board-h: calc(280px + var(--sign-tall) * 64);
   }
 
-  .auth-sign
-    .auth-sign-gantry:is(
-      [data-screen="open-session"],
-      [data-screen="activate"]
-    ) {
+  .auth-sign .auth-sign-gantry[data-screen="open-session"] {
     --sign-y-620: 108;
     --sign-y-700: 144;
     --sign-y-900: 184;
@@ -1308,12 +1390,64 @@
     --sign-board-h: calc(260px + var(--sign-tall) * 60);
   }
 
-  /* Lleva más debajo: el tablero es más bajo y empieza más arriba. */
-  .auth-sign .auth-sign-gantry[data-screen="activate"] {
-    --sign-y-620: 84;
-    --sign-y-700: 112;
+  /* El alto sale del nombre de la empresa; vacío, de uno de dos renglones. */
+  .auth-sign
+    .auth-sign-gantry:is(
+      [data-screen="activate"],
+      [data-loading-for="activate"]
+    ) {
+    --sign-y-620: 100;
+    --sign-y-700: 132;
+    --sign-y-900: 168;
+    --sign-title-max: calc(
+      var(--sign-name-size) * (0.68px + var(--sign-tall) * 0.27) +
+        var(--sign-wide) * 20
+    );
+    --sign-board-h: 0px;
+  }
+
+  .auth-sign .auth-sign-gantry[data-loading-for="activate"] {
+    --sign-board-h: calc(
+      102px + var(--sign-tall) * 38 + 2.1 * var(--sign-title-max)
+    );
+  }
+
+  .auth-sign
+    .auth-sign-gantry:is(
+      [data-screen="verified"],
+      [data-loading-for="verified"]
+    ) {
+    --sign-y-620: 128;
+    --sign-y-700: 164;
     --sign-y-900: 184;
-    --sign-board-h: calc(204px + var(--sign-tall) * 76);
+    --sign-title-max: calc(
+      108px + var(--sign-tall) * 48 + var(--sign-wide) * 24
+    );
+    --sign-board-h: calc(2 * var(--sign-title) + 56px + var(--sign-tall) * 24);
+  }
+
+  .auth-sign .auth-sign-gantry[data-screen="activate-used"] {
+    --sign-y-620: 136;
+    --sign-y-700: 168;
+    --sign-y-900: 204;
+    --sign-title-max: calc(
+      96px + var(--sign-tall) * 32 + var(--sign-wide) * 20
+    );
+    --sign-board-h: calc(2 * var(--sign-title) + 56px + var(--sign-tall) * 24);
+  }
+
+  .auth-sign .auth-sign-gantry[data-screen="change-email"] {
+    --sign-y-620: 104;
+    --sign-y-700: 152;
+    --sign-y-900: 176;
+    --sign-title-max: calc(
+      84px + var(--sign-tall) * 36 + var(--sign-wide) * 20
+    );
+    --sign-board-h: calc(2 * var(--sign-title) + 56px + var(--sign-tall) * 20);
+  }
+
+  .auth-sign .auth-sign-gantry[data-screen="email-taken"] {
+    --sign-title-max: calc(68px + var(--sign-tall) * 8 + var(--sign-wide) * 16);
   }
 
   .auth-sign .auth-sign-gantry[data-screen="dead"] {
@@ -1330,7 +1464,11 @@
     );
   }
 
-  .auth-sign .auth-sign-gantry[data-screen="done-company"] {
+  .auth-sign
+    .auth-sign-gantry:is(
+      [data-screen="done-company"],
+      [data-screen="email-changed"]
+    ) {
     --sign-y-620: 104;
     --sign-y-700: 124;
     --sign-y-900: 128;
@@ -1400,12 +1538,40 @@
     .auth-sign-gantry:is(
       [data-screen="check-email"],
       [data-screen="open-session"],
-      [data-screen="activate"],
-      [data-screen="unavailable"]
+      [data-screen="unavailable"],
+      [data-screen="email-taken"]
     )
     .auth-sign-sign
     .auth-sign-board {
     padding-block: 24px;
+  }
+
+  .auth-sign
+    .auth-sign-gantry[data-screen="activate"]
+    .auth-sign-sign
+    .auth-sign-board {
+    padding-block: calc(34px + var(--sign-tall) * 20)
+      calc(20px + var(--sign-tall) * 8);
+  }
+
+  .auth-sign
+    .auth-sign-gantry:is(
+      [data-screen="verified"],
+      [data-screen="activate-used"]
+    )
+    .auth-sign-sign
+    .auth-sign-board {
+    padding-block: 24px 26px;
+  }
+
+  .auth-sign
+    .auth-sign-gantry:is(
+      [data-screen="change-email"],
+      [data-screen="email-changed"]
+    )
+    .auth-sign-sign
+    .auth-sign-board {
+    padding-block: 20px 22px;
   }
 
   .auth-sign
@@ -1469,11 +1635,21 @@
     margin-top: 4px;
   }
 
-  .auth-sign .auth-sign-gantry[data-screen="done-company"] .auth-sign-sign {
+  .auth-sign
+    .auth-sign-gantry:is(
+      [data-screen="done-company"],
+      [data-screen="email-changed"]
+    )
+    .auth-sign-sign {
     order: 0;
   }
 
-  .auth-sign .auth-sign-gantry[data-screen="done-company"] .auth-sign-title {
+  .auth-sign
+    .auth-sign-gantry:is(
+      [data-screen="done-company"],
+      [data-screen="email-changed"]
+    )
+    .auth-sign-title {
     margin: calc(-1 * var(--sign-lead)) 0
       calc(var(--sign-lead) - var(--sign-title)) 40px;
   }
@@ -1492,6 +1668,15 @@
     );
     font-stretch: var(--sign-data-face);
     letter-spacing: var(--sign-data-spacing);
+  }
+
+  /* El correo ya va casi de poste a poste: no se achica con el alto. */
+  .auth-sign [data-screen="email-changed"] .auth-sign-company {
+    font-size: min(
+      var(--sign-data-size) * 1px,
+      112px + var(--sign-tall) * 28,
+      (var(--sign-board-w) - 2 * var(--sign-board-pad)) / var(--sign-data-em)
+    );
   }
 
   .auth-sign .auth-sign-gantry .auth-sign-below {
@@ -1515,11 +1700,6 @@
     gap: 12px 32px;
   }
 
-  .auth-sign .auth-sign-facts {
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-
   .auth-sign .auth-sign-title span {
     display: block;
   }
@@ -1532,6 +1712,11 @@
   .auth-sign .auth-sign-title .auth-sign-title-name {
     font-stretch: var(--sign-name-face);
     letter-spacing: var(--sign-name-spacing);
+  }
+
+  /* El mismo corte en cualquier alto de ventana. */
+  .auth-sign [data-screen="activate"] .auth-sign-title-name {
+    max-width: calc(1104em / var(--sign-name-size));
   }
 
   .auth-sign .auth-sign-plate {
@@ -1569,6 +1754,12 @@
     align-content: center;
     font-size: 20px;
     line-height: 28px;
+  }
+
+  /* Es una advertencia: más grande que una placa que solo informa. */
+  .auth-sign [data-screen="change-email"] .auth-sign-plate-phrase {
+    font-size: calc(22px + var(--sign-tall) * 2);
+    line-height: 32px;
   }
 
   .auth-sign .auth-sign-steps {

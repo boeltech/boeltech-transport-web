@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { mapBillingSettings, type ApiBillingSettingsResponse } from "./mappers";
+import {
+  mapBillingSettings,
+  toApiUpdateBillingSettings,
+  type ApiBillingSettingsResponse,
+} from "./mappers";
+import type { UpdateBillingSettingsDTO } from "../domain/repository";
 
 function buildApiBillingSettings(
   overrides: Partial<ApiBillingSettingsResponse>,
@@ -138,5 +143,20 @@ describe("mapBillingSettings", () => {
         buildApiBillingSettings({ certificate_kind: "weird" }),
       ).certificateKind,
     ).toBeNull();
+  });
+});
+
+describe("toApiUpdateBillingSettings", () => {
+  it("no manda test_mode: lo calcula el servidor; la lectura se conserva", () => {
+    const settings = mapBillingSettings(
+      buildApiBillingSettings({ test_mode: true }),
+    );
+    expect(settings.testMode).toBe(true);
+
+    const body = toApiUpdateBillingSettings(
+      settings as unknown as UpdateBillingSettingsDTO,
+    );
+    expect(body).not.toHaveProperty("test_mode");
+    expect(body).toMatchObject({ serie_factura: "A", pac_provider: "finkok" });
   });
 });

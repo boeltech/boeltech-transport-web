@@ -7,17 +7,39 @@ import { monthPeriodDateRange } from "./analysisPeriod";
 import {
   FINANCE_ANALYSIS_VIEW_PARAM,
   FINANCE_COBROS_RFC_PARAM,
+  PROFITABILITY_OPEN_PARAM,
+  PROFITABILITY_ROUTES_PARAM,
   type FinanceAnalysisView,
   parseProfitabilityLossFilter,
   sanitizeAnalysisDimension,
 } from "./financeListingFilters";
 import { FINANCE_EFECTIVO_CLIENT_ID_PARAM } from "../domain/operationalCashPending";
 
-/** Parámetros que cada vista aplica; el resto se quita de la URL al cambiar de vista. */
+/**
+ * Parámetros que cada vista aplica; el resto se quita de la URL al cambiar de vista.
+ * `routes` solo lo aplica Margen, pero se conserva para volver con la misma tabla.
+ */
 const FINANCE_ANALYSIS_VIEW_PARAMS: Record<FinanceAnalysisView, readonly string[]> = {
-  performance: [],
-  margin: ["from", "to", "scope", "dimension", "status"],
-  expenses: ["from", "to", "vehicleId", "dimension", "granularity"],
+  performance: ["from", "to", PROFITABILITY_ROUTES_PARAM],
+  margin: [
+    "from",
+    "to",
+    "scope",
+    "dimension",
+    "status",
+    "sortBy",
+    "sortOrder",
+    PROFITABILITY_ROUTES_PARAM,
+    PROFITABILITY_OPEN_PARAM,
+  ],
+  expenses: [
+    "from",
+    "to",
+    "vehicleId",
+    "dimension",
+    "granularity",
+    PROFITABILITY_ROUTES_PARAM,
+  ],
 };
 
 const LEGACY_TAB_ALIASES: Record<
@@ -283,6 +305,21 @@ export function buildFinanceAnalysisHref(
 ): string {
   const params = buildFinanceAnalysisSearchParams(view, options);
   return `${FINANCE_ANALYSIS_PATH}?${params.toString()}`;
+}
+
+/** Margen por Unidad con la fila de esa unidad abierta, en el periodo dado. */
+export function buildFinanceVehicleMarginHref(
+  vehicleId: string,
+  { from, to }: { from: string; to: string },
+): string {
+  return buildFinanceAnalysisHref("margin", {
+    preserveFrom: new URLSearchParams({
+      from,
+      to,
+      dimension: "vehicle",
+      [PROFITABILITY_OPEN_PARAM]: vehicleId,
+    }),
+  });
 }
 
 /** Rentabilidad de un mes de negocio (`YYYY-MM`), p. ej. desde «Cifras por mes». */

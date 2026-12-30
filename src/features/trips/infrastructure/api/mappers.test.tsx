@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  mapApiCargo,
   mapApiExpense,
   mapApiOperationalCashReceipt,
   mapApiOperationalCashSummary,
@@ -9,6 +10,7 @@ import {
   mapSettlementException,
 } from "./mappers";
 import type {
+  ApiCargoResponse,
   ApiExpenseResponse,
   ApiTripListItemResponse,
   ApiTripResponse,
@@ -57,6 +59,75 @@ describe("mapApiTripListItem base_rate (F11)", () => {
   it("mapea baseRate cuando viene en el payload", () => {
     const item = mapApiTripListItem(baseListItem(undefined));
     expect(item.baseRate).toBe(1000);
+  });
+});
+
+describe("importes que el API omite por rol (HS-61)", () => {
+  const detail = {
+    id: "trip-1",
+    status: "in_progress",
+    created_at: "2026-07-01T09:00:00.000Z",
+    updated_at: "2026-07-01T09:00:00.000Z",
+  } as ApiTripResponse;
+
+  it("detalle: sin la clave el importe queda en null, no en 0", () => {
+    const trip = mapApiTrip({
+      ...detail,
+      invoicing: {
+        accessory_invoices: [{ id: "i-1", folio: "A-1", status: "stamped" }],
+      } as ApiTripResponse["invoicing"],
+    });
+    expect(trip.costs).toEqual({
+      baseRate: null,
+      fuelCost: null,
+      tollCost: null,
+      otherCosts: null,
+      totalCost: null,
+    });
+    expect(trip.invoicing.accessoryInvoices[0].total).toBeNull();
+    expect(trip.operationalCash ?? null).toBeNull();
+    expect(trip.operationalCashAmount ?? null).toBeNull();
+  });
+
+  it("detalle: con la clave conserva el importe, también 0 y null", () => {
+    const trip = mapApiTrip({
+      ...detail,
+      base_rate: "24500.50",
+      fuel_cost: 0,
+      toll_cost: null,
+      other_costs: 10,
+      total_cost: 10,
+    } as unknown as ApiTripResponse);
+    expect(trip.costs).toEqual({
+      baseRate: 24500.5,
+      fuelCost: 0,
+      tollCost: 0,
+      otherCosts: 10,
+      totalCost: 10,
+    });
+  });
+
+  it("listado: no inventa costo, ingreso ni utilidad", () => {
+    const raw = { ...baseListItem(undefined) };
+    delete raw.total_cost;
+    delete raw.total_revenue;
+    delete raw.estimated_profit;
+    const item = mapApiTripListItem(raw);
+    expect(item.totalCost).toBeUndefined();
+    expect(item.totalRevenue).toBeUndefined();
+    expect(item.estimatedProfit).toBeUndefined();
+    expect(mapApiTripListItem(baseListItem(undefined)).totalCost).toBe(0);
+  });
+
+  it("carga: tarifa y valor declarado omitidos quedan en null", () => {
+    const cargo = { id: "c-1", currency: "MXN" } as ApiCargoResponse;
+    expect(mapApiCargo(cargo)).toMatchObject({
+      rate: null,
+      declaredValue: null,
+    });
+    expect(
+      mapApiCargo({ ...cargo, rate: 0, declared_value: 5000 }),
+    ).toMatchObject({ rate: 0, declaredValue: 5000 });
   });
 });
 

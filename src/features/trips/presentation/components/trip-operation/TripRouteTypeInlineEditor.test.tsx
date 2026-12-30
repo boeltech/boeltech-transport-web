@@ -17,9 +17,6 @@ import { TripRouteTypeInlineEditor } from "./TripRouteTypeInlineEditor";
 
 Element.prototype.hasPointerCapture ??= () => false;
 
-const CANNOT_EDIT_MESSAGE =
-  "Solo se pueden editar viajes en Reserva o Programados";
-
 const { updateMutateAsync, previewTripChange } = vi.hoisted(() => ({
   updateMutateAsync: vi.fn(),
   previewTripChange: vi.fn(),
@@ -284,12 +281,9 @@ describe("TripRouteTypeInlineEditor · F-1 clase de ruta", () => {
     });
   });
 
-  it("motor off · En Ruta: no hay Motivo; mutateAsync con solo { routeType }", async () => {
+  it.each([TripStatus.IN_PROGRESS, TripStatus.COMPLETED])("motor off · %s: no hay Motivo; guarda con solo { routeType }", async (status) => {
     const user = userEvent.setup();
-    updateMutateAsync.mockRejectedValue(
-      new ApiError(CANNOT_EDIT_MESSAGE, 409, "CANNOT_EDIT_TRIP"),
-    );
-    renderEditor(makeTrip({ status: TripStatus.IN_PROGRESS }));
+    renderEditor(makeTrip({ status }));
 
     await changeToLocalAndSave(user);
 
@@ -306,11 +300,44 @@ describe("TripRouteTypeInlineEditor · F-1 clase de ruta", () => {
       screen.queryByLabelText(tripChangeCopy.dialog.reasonLabel),
     ).not.toBeInTheDocument();
     expect(mockToast.toast).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: operationCopy.toast.routeTypeUpdateError,
-        description: CANNOT_EDIT_MESSAGE,
+      expect.objectContaining({ title: operationCopy.toast.routeTypeUpdated }),
+    );
+  });
+
+  it("liquidación pagada: el motivo se ve con el error tal como lo entrega useUpdateTrip", async () => {
+    const user = userEvent.setup();
+    const reason = operationCopy.toast.routeTypeLockedBySettlement;
+    updateMutateAsync.mockRejectedValue(
+      Object.assign(new Error(reason), {
+        code: "TRIP_ROUTE_TYPE_LOCKED_BY_SETTLEMENT",
+        status: 409,
       }),
     );
+    renderEditor(makeTrip({ status: TripStatus.COMPLETED }));
+
+    await changeToLocalAndSave(user);
+
+    await waitFor(() => {
+      expect(mockToast.toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: operationCopy.toast.routeTypeUpdateError,
+          description: reason,
+        }),
+      );
+    });
+  });
+
+  it("sin permiso de editar no hay «Cambiar»", () => {
+    render(
+      <TripRouteTypeInlineEditor
+        trip={makeTrip({ status: TripStatus.COMPLETED })}
+        readOnly
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: operationCopy.action.changeRouteType }),
+    ).not.toBeInTheDocument();
   });
 
   it("motor off · Reserva: Guardar manda { routeType } y toast de éxito", async () => {

@@ -249,8 +249,8 @@ export function TripPhaseOperateSheets({
           tripCode={tripCode}
           tripStartMileage={tripStartMileage}
           plannedDistanceKm={timeline.progress.distancePlannedKm}
-          scheduledDeparture={timeline.trip.scheduledDeparture ?? undefined}
-          actualDeparture={timeline.trip.actualDeparture ?? undefined}
+          actualDeparture={timeline.trip.actualDeparture}
+          events={timeline.events}
           destinationStop={destinationAwaitingClosure ?? null}
           displayOrder={destinationClosureOrder}
           cargos={cargos}

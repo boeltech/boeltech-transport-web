@@ -38,6 +38,7 @@ import {
   getErrorMessage,
   isApiError,
 } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { useToast } from "@shared/hooks";
 import {
   repCorrectionCopy,
@@ -472,8 +473,7 @@ function PaymentBody({
     onSuccess: () => toast({ title: copy.toast.retrySuccess, variant: "success" }),
     onError: (err) =>
       toast({
-        title: copy.toast.retryError,
-        description: getErrorMessage(err),
+        ...describeSendOnceError(err, copy.toast.retryError),
         variant: "error",
       }),
   });
@@ -494,7 +494,7 @@ function PaymentBody({
             : "info",
     });
   const showCorrectionError = (title: string, err: Error) =>
-    toast({ title, description: getErrorMessage(err), variant: "error" });
+    toast({ ...describeSendOnceError(err, title), variant: "error" });
   const resendCancellation = useResendRepCancellation({
     onSuccess: (result) =>
       showCorrectionResult(result, repCorrectionCopy.toast.resendDone),

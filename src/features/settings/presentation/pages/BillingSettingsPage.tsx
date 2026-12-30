@@ -8,6 +8,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle, Info, Loader2 } from "lucide-react";
+import { validateInvoicePaymentTerms } from "@boeltech/cfdi-domain";
 
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
@@ -89,8 +90,9 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
     mode: "onChange",
     defaultValues: { pacProvider: PacProviders.FINKOK },
   });
-  const { handleSubmit, reset, formState } = form;
-  const isDirty = formState.isDirty;
+  const { handleSubmit, reset, setError, formState } = form;
+  // Se leen al pintar: RHF solo mantiene al día lo que el render usa.
+  const { isDirty, errors } = formState;
   const { blocker, allowLeave, resetAllowLeave } = useUnsavedChangesGuard({
     isDirty,
     enabled: canUpdateSettings,
@@ -123,17 +125,31 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
 
   const onSubmit = useCallback(
     (data: BillingSettingsFormData) => {
-      if (!canUpdateSettings) return;
+      if (!canUpdateSettings || !settings) return;
+      // Omitirla conserva la guardada: solo vale si ya se veía vacía.
+      if (
+        !data.defaultFormaPago &&
+        mapSettingsToForm(settings).defaultFormaPago
+      ) {
+        const terms = validateInvoicePaymentTerms(data.defaultMetodoPago, "");
+        if (!terms.ok) {
+          setError("defaultFormaPago", {
+            type: "custom",
+            message: terms.error.message,
+          });
+        }
+        setShowValidationSummary(true);
+        return;
+      }
       setShowValidationSummary(false);
 
       const dto: UpdateBillingSettingsDTO = {
         pacProvider: resolveSelectablePacProvider(data.pacProvider),
         defaultUsoCfdi: data.defaultUsoCfdi,
-        defaultFormaPago: data.defaultFormaPago,
+        defaultFormaPago: data.defaultFormaPago || undefined,
         defaultMetodoPago: data.defaultMetodoPago,
         serieFactura: data.serieFactura,
         folioInicial: data.folioInicial,
-        testMode: data.testMode,
         claveProductoServicio: data.claveProductoServicio,
         claveUnidad: data.claveUnidad,
         moneda: "MXN",
@@ -147,7 +163,7 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
         },
       });
     },
-    [allowLeave, canUpdateSettings, reset, updateMutation],
+    [allowLeave, canUpdateSettings, reset, setError, settings, updateMutation],
   );
 
   const handleTestConnection = useCallback(() => {
@@ -254,7 +270,7 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
   }
 
   const validationMessages = showValidationSummary
-    ? collectFieldErrorMessages(form.formState.errors)
+    ? collectFieldErrorMessages(errors)
     : [];
 
   const provider = resolveSelectablePacProvider(settings.pacProvider);

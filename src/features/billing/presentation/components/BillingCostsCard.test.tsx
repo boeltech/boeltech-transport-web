@@ -78,7 +78,7 @@ describe("BillingCostsCard (SoT v5 F3b)", () => {
     );
 
     expect(screen.getByText(billingCopy.costs.rows.motrizCargo)).toBeInTheDocument();
-    expect(screen.getByText(/14 motrizes × \$319\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/14 motrices × \$319\.00/)).toBeInTheDocument();
     // Cargo plan + estimado con IVA vienen del summary, no del cliente
     expect(screen.getAllByText(/\$4,466\.00/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/\$5,180\.56/)).toBeInTheDocument();

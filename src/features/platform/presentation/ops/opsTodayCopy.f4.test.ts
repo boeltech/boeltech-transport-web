@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlatformTodayItem } from "../../domain/today";
 import { mapPlatformToday } from "../../infrastructure/platformTodayApi";
 import { formatTodaySentAt, opsTodayCopy, todayItemReason } from "./opsTodayCopy";
+import { todayActionHref } from "./platformHoyItem";
 
 /**
  * Consola Hoy y Cobranza · F4 (V4 F-6…F-9, aditivos de GET /platform/today) en el copy de Hoy.
@@ -43,6 +44,24 @@ describe("todayItemReason · F4", () => {
     expect(todayItemReason("due_soon", item({ facts: { ...facts, invoiceFolios: [] } }), name)).toBe(
       "Vence el 30 nov · cobro manual",
     );
+  });
+
+  it("HS-38: «Hoy» repite el modo de Cobranza: sin tarjeta, tarjeta no habilitada y tarjeta habilitada", () => {
+    const reason = (collectionMode: "manual" | "auto_stripe") =>
+      todayItemReason("due_soon", item({ facts: { dueDate: "2026-11-30T18:00:00.000Z", collectionMode } }), name);
+    // El API resuelve el modo: los dos primeros casos llegan como `manual`.
+    expect(reason("manual")).toBe("Vence el 30 nov · cobro manual");
+    expect(reason("auto_stripe")).toBe("Vence el 30 nov · cobro automático con Stripe");
+  });
+
+  it("HS-38: un rechazo de una cuenta en manual ofrece «Registrar pago»", () => {
+    const rejected = item({
+      action: "register_payment",
+      facts: { failureCode: "expired_card", autoChargeOutcome: "failed", collectionMode: "manual" },
+    });
+    expect(todayItemReason("auto_charge_failed", rejected, name)).toBe("Stripe rechazó el cobro (tarjeta vencida)");
+    expect(opsTodayCopy.actions[rejected.action]).toBe("Registrar pago");
+    expect(todayActionHref(rejected)).toBe("/platform/billing/ar?view=to_collect&tenant_id=t-1");
   });
 
   it("F-7: invitación reenviada hoy («Invitación reenviada hoy 10:42 · expira en 41 h»)", () => {

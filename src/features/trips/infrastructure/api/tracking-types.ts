@@ -35,10 +35,11 @@ export interface ApiTrackingEventResponse {
   latitude: number | null;
   longitude: number | null;
   accuracy_meters: number | null;
-  mileage: number | null;
-  payload: Record<string, unknown>;
-  notes: string | null;
-  captured_by: string | null;
+  /** Cliente y Conductor no reciben kilometraje, causa ni autor de un viaje en falso. */
+  mileage?: number | null;
+  payload?: Record<string, unknown> | null;
+  notes?: string | null;
+  captured_by?: string | null;
   captured_by_name?: string | null;
   captured_via: ApiTrackingCapturedVia;
   idempotency_key: string | null;
@@ -59,9 +60,9 @@ export interface ApiTrackingTimelineResponse {
     actual_departure: string | null;
     actual_arrival: string | null;
     start_mileage: number | null;
-    end_mileage: number | null;
+    end_mileage?: number | null;
     has_open_incident: boolean;
-    total_dist_rec: number | null;
+    total_dist_rec?: number | null;
   };
   progress: {
     stops_total: number;

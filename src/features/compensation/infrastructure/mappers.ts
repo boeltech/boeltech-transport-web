@@ -177,8 +177,6 @@ export interface ApiTemplateAssignmentRaw {
   settlements_count?: number;
   /** TEC-B F5 aditivo. */
   next_change?: ApiAssignmentNextChangeRaw | null;
-  /** YYYY-MM-DD; TEC-B F5 aditivo. */
-  next_pay_date?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -498,13 +496,6 @@ export function mapAssignment(raw: ApiTemplateAssignmentRaw): TemplateAssignment
     ...(raw.next_change !== undefined
       ? { nextChange: mapAssignmentNextChange(raw.next_change) }
       : {}),
-    ...(raw.next_pay_date !== undefined
-      ? {
-          nextPayDate: raw.next_pay_date
-            ? String(raw.next_pay_date).slice(0, 10)
-            : null,
-        }
-      : {}),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
   };
@@ -697,7 +688,6 @@ export interface ApiTemplateAssignmentCamel {
     templateVersion: number | string;
     effectiveFrom: string;
   } | null;
-  nextPayDate?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -788,6 +778,7 @@ export interface ApiBatchAssignmentPreviewEmployeeCamel {
   currentPeriod?: { start: string; end: string } | null;
   nextPeriodStart?: string | null;
   firstUnpaidTripDay?: string | null;
+  lastSettledDay?: string | null;
   scheduled?: ApiScheduledAssignmentPreviewCamel | null;
   timeline?: Array<{
     assignmentId: string | null;
@@ -990,13 +981,6 @@ export function mapAssignmentFromApi(raw: ApiTemplateAssignmentCamel): TemplateA
                 },
         }
       : {}),
-    ...(raw.nextPayDate !== undefined
-      ? {
-          nextPayDate: raw.nextPayDate
-            ? String(raw.nextPayDate).slice(0, 10)
-            : null,
-        }
-      : {}),
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
   };
@@ -1175,6 +1159,7 @@ export function mapBatchPreviewFromApi(
           period?.start && period.end ? { start: period.start, end: period.end } : null,
         nextPeriodStart: employee.nextPeriodStart ?? null,
         firstUnpaidTripDay: employee.firstUnpaidTripDay ?? null,
+        lastSettledDay: employee.lastSettledDay,
         scheduled: mapScheduledPreviewFromApi(employee.scheduled),
         timeline: (employee.timeline ?? []).map((segment) => ({
           assignmentId: segment.assignmentId ?? null,

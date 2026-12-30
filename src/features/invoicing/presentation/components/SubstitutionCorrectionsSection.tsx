@@ -1,11 +1,20 @@
 import { ChevronDown } from "lucide-react";
-import { Controller, type Control } from "react-hook-form";
+import {
+  Controller,
+  useController,
+  useWatch,
+  type Control,
+} from "react-hook-form";
 import {
   FormaPagoSelect,
   MetodoPagoSelect,
   RegimenFiscalSelect,
   UsoCfdiSelect,
 } from "@features/catalogs/presentation/components";
+import {
+  excludedPaymentForms,
+  paymentFormOnMethodChange,
+} from "@shared/cfdi/paymentTerms";
 import { usePermissions } from "@shared/permissions";
 import { Checkbox } from "@shared/ui/checkbox";
 import { Input } from "@shared/ui/input";
@@ -40,6 +49,8 @@ interface Props {
 export function SubstitutionCorrectionsSection({ control }: Props) {
   const { hasPermission } = usePermissions();
   const canPropagateToClient = hasPermission("clients", "update");
+  const paymentMethod = useWatch({ control, name: "payment_method" });
+  const { field: paymentForm } = useController({ control, name: "payment_form" });
 
   return (
     <Collapsible defaultOpen={false} className={SUBSTITUTION_COLLAPSIBLE_CLASS}>
@@ -130,6 +141,7 @@ export function SubstitutionCorrectionsSection({ control }: Props) {
           <RHFCatalogField control={control} name="payment_form" label={copy.paymentForm}>
             {({ field, fieldState, resolvedId, errorMessage }) => (
               <FormaPagoSelect
+                excludeCodes={excludedPaymentForms(paymentMethod)}
                 triggerId={resolvedId}
                 value={field.value}
                 onValueChange={field.onChange}
@@ -144,7 +156,12 @@ export function SubstitutionCorrectionsSection({ control }: Props) {
               <MetodoPagoSelect
                 triggerId={resolvedId}
                 value={field.value}
-                onValueChange={field.onChange}
+                onValueChange={(method) => {
+                  field.onChange(method);
+                  paymentForm.onChange(
+                    paymentFormOnMethodChange(method, paymentForm.value),
+                  );
+                }}
                 placeholder="Selecciona"
                 error={Boolean(fieldState.error)}
                 {...getFieldErrorAriaProps(resolvedId, errorMessage)}

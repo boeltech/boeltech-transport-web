@@ -35,22 +35,36 @@ vi.mock("@features/catalogs/presentation/components", () => ({
   MetodoPagoSelect: ({
     value,
     triggerId,
+    onValueChange,
   }: {
     value?: string;
     triggerId?: string;
+    onValueChange?: (value: string) => void;
   }) => (
     <div data-testid="metodo-pago-select" id={triggerId}>
       {value}
+      <button type="button" onClick={() => onValueChange?.("PPD")}>
+        a crédito
+      </button>
+      <button type="button" onClick={() => onValueChange?.("PUE")}>
+        de contado
+      </button>
     </div>
   ),
   FormaPagoSelect: ({
     value,
     triggerId,
+    excludeCodes,
   }: {
     value?: string;
     triggerId?: string;
+    excludeCodes?: readonly string[];
   }) => (
-    <div data-testid="forma-pago-select" id={triggerId}>
+    <div
+      data-testid="forma-pago-select"
+      data-excluded={excludeCodes?.join() ?? ""}
+      id={triggerId}
+    >
       {value}
     </div>
   ),
@@ -69,7 +83,7 @@ function renderCard(
         receiver_tax_regime: "603",
         receiver_postal_code: "63734",
         cfdi_usage: "S01",
-        payment_form: "99",
+        payment_form: "03",
         payment_method: "PUE",
         currency: "MXN",
       } as InvoiceFormValues,
@@ -121,8 +135,22 @@ describe("InvoiceFiscalComprobanteCard", () => {
     expect(screen.getByText(dual.paymentMethod)).toBeInTheDocument();
     expect(screen.getByText(dual.paymentForm)).toBeInTheDocument();
     expect(screen.getByTestId("metodo-pago-select")).toHaveTextContent("PUE");
-    expect(screen.getByTestId("forma-pago-select")).toHaveTextContent("99");
+    expect(screen.getByTestId("forma-pago-select")).toHaveTextContent("03");
     expect(screen.getByText(invoicingCopy.label.currency)).toBeInTheDocument();
+  });
+
+  it("HS-52: a crédito pone 99; de contado la vacía y no la ofrece", async () => {
+    const user = userEvent.setup();
+    renderCard();
+    const form = screen.getByTestId("forma-pago-select");
+    expect(form).toHaveAttribute("data-excluded", "99");
+
+    await user.click(screen.getByRole("button", { name: "a crédito" }));
+    expect(form).toHaveTextContent("99");
+    expect(form).toHaveAttribute("data-excluded", "");
+
+    await user.click(screen.getByRole("button", { name: "de contado" }));
+    expect(form).toBeEmptyDOMElement();
   });
 
   it("shows pending status when receiver is not ready", () => {

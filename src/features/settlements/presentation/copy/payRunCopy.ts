@@ -22,8 +22,10 @@ export const payRunCopy = {
     gross: "Viajes, sueldo y fijos",
     reimbursements: "Reembolsos",
     deductions: "Anticipos y descuentos",
-    withoutCreated: (n: number) => (n === 1 ? "sin contar 1 ya creado" : `sin contar ${n} ya creados`),
     toPay: "A pagar",
+    alreadyPaid: (amount: string) => `Ya pagado: ${amount}`,
+    inProgress: (amount: string) => `En camino: ${amount}`,
+    toReview: (amount: string) => `Por revisar: ${amount}`,
     spei: "SPEI",
     cash: "efectivo",
     toResolve: (n: number) => (n === 1 ? "1 por resolver" : `${n} por resolver`),
@@ -55,7 +57,7 @@ export const payRunCopy = {
     operator: "Operador",
     outcome: "Qué pasa",
     action: "Acción",
-    periods: "Semanas",
+    periodsByRhythm: { weekly: "Semanas", biweekly: "Quincenas", monthly: "Meses" },
     method: "Cómo se paga",
     amount: "A pagar",
   },
@@ -64,6 +66,11 @@ export const payRunCopy = {
     cash: "Efectivo · sin CLABE",
   },
   uncalculated: "Sin calcular",
+  /** Lo que el operador ya tiene creado, aparte de lo que falta crear (ST-2). */
+  created: {
+    paid: (amount: string) => `ya pagado ${amount}`,
+    inProgress: (amount: string) => `en camino ${amount}`,
+  },
   advanceDeducted: (amount: string) => `Anticipo ${amount}`,
   /** QA-16 / QA-12: el anticipo anunciado es el que se descuenta. */
   advance: {
@@ -97,11 +104,14 @@ export const payRunCopy = {
     calculated: "Calculado por la tarifa",
     concepts: {
       baseSalary: "Sueldo base",
-      trips: (n: number) => `Pago por viajes (${n})`,
+      trips: (n: number | null) => (n ? `Pago por viajes (${n})` : "Pago por viajes"),
       fixed: "Pagos fijos",
       reimbursements: "Reembolsos",
       deductions: "Descuentos de la tarifa",
-      total: (n: number) => (n > 0 ? `Sueldo, viajes y fijos (${n === 1 ? "1 viaje" : `${n} viajes`})` : "Sueldo y fijos"),
+      total: (n: number | null) => {
+        if (n === null) return "Sueldo, viajes y fijos";
+        return n > 0 ? `Sueldo, viajes y fijos (${n === 1 ? "1 viaje" : `${n} viajes`})` : "Sueldo y fijos";
+      },
       loading: "Cargando el detalle…",
     },
     itemsTitle: (period: string) => `Ajuste solo a ${period}`,
@@ -209,8 +219,14 @@ export const payRunCopy = {
     /** A1-4: «Configurar días de pago» va en «Más» para que el encabezado quepa en un renglón. */
     more: "Más",
     moreSr: "Más acciones de la corrida",
-    subtitle: (payDay: string, rhythm: string) =>
-      `Se pagaba el ${payDay}. Tlamx calculó a todos los ${rhythm}, con sus semanas atrasadas; revisa solo lo que tiene aviso.`,
+    subtitle: (payDay: string, rhythm: "weekly" | "biweekly" | "monthly") => {
+      const { operators, arrears } = {
+        weekly: { operators: "semanales", arrears: "semanas atrasadas" },
+        biweekly: { operators: "quincenales", arrears: "quincenas atrasadas" },
+        monthly: { operators: "mensuales", arrears: "meses atrasados" },
+      }[rhythm];
+      return `Se pagaba el ${payDay}. Tlamx calculó a todos los ${operators}, con sus ${arrears}; revisa solo lo que tiene aviso.`;
+    },
   },
   toolbar: {
     weekly: "Semanal",
@@ -281,8 +297,13 @@ export const payRunCopy = {
   },
   directTariff: {
     contextTitle: "En este corte",
-    context: (period: string, trips: number, estimate: string | null) =>
-      `Al guardar, entra al corte con el periodo ${period}: ${trips} ${trips === 1 ? "viaje" : "viajes"}${estimate ? ` y un estimado de ${estimate}` : ""}.`,
+    context: (period: string, trips: number | null, estimate: string | null) => {
+      const facts = [
+        trips ? (trips === 1 ? "1 viaje" : `${trips} viajes`) : null,
+        estimate ? `un estimado de ${estimate}` : null,
+      ].filter(Boolean);
+      return `Al guardar, entra al corte con el periodo ${period}${facts.length ? `: ${facts.join(" y ")}` : ""}.`;
+    },
     submit: "Asignar y volver al corte",
   },
   scheduleNotice: {
@@ -393,6 +414,11 @@ export const payRunCopy = {
       `${operators === 1 ? "1 operador" : `${operators} operadores`} · ${
         payments === 1 ? "1 pago" : `${payments} pagos`
       }`,
+    /** Pagado en parte: los conteos son de lo pagado, como el total en pesos. */
+    operatorsPartialCell: (paidOperators: number, paid: number, payments: number) =>
+      `${paidOperators === 1 ? "1 operador" : `${paidOperators} operadores`} · ${paid} de ${
+        payments === 1 ? "1 pago" : `${payments} pagos`
+      }`,
     footerOnTime:
       "«A tiempo» compara la fecha real del registro con el día de pago configurado del ritmo.",
     /** TB4-P3-6: pie ListingResultsFrame en Por corte. */
@@ -433,7 +459,11 @@ export const payRunCopy = {
   },
   panel: {
     whyAmount: "Por qué este monto",
-    periodsPaid: "Semanas que se le pagan",
+    periodsPaid: {
+      weekly: "Semanas que se le pagan",
+      biweekly: "Quincenas que se le pagan",
+      monthly: "Meses que se le pagan",
+    },
     trips: (n: number) => (n === 1 ? "1 viaje" : `${n} viajes`),
     advanceLine: (amount: string) => `Anticipo −${amount}`,
     advanceDeducted: (amount: string, folio: string, period: string) =>

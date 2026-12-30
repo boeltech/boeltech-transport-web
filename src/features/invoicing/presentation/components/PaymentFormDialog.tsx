@@ -32,6 +32,10 @@ import {
 import { HintIcon } from "@shared/ui/hint-icon";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import { FormaPagoSelect } from "@features/catalogs/presentation/components";
+import {
+  isRealPaymentForm,
+  RECEIVED_PAYMENT_EXCLUDED_FORMS,
+} from "@shared/cfdi/paymentTerms";
 import { useRegisterPayment } from "@features/invoicing/application";
 import {
   getInvoiceDisplayAmounts,
@@ -40,7 +44,8 @@ import {
   type Payment,
 } from "@features/invoicing/domain";
 import { useOverlayMutationFeedback, useToast } from "@shared/hooks";
-import { ApiError, getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { ApiError } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { formatDate } from "@shared/utils/dateUtils";
 import { invoicingCopy } from "../copy/invoicingCopy";
@@ -63,7 +68,9 @@ const schema = z.object({
     .regex(/^\d{2}:\d{2}(:\d{2})?$/, formCopy.validation.paymentTimeFormat)
     .optional()
     .default("12:00"),
-  payment_form: z.string().min(1, formCopy.validation.paymentFormRequired),
+  payment_form: z
+    .string()
+    .refine(isRealPaymentForm, formCopy.validation.paymentFormRequired),
   reference: z.string().max(100).optional(),
   notes: z.string().max(500).optional(),
 });
@@ -179,7 +186,9 @@ function PaymentFormDialogInner({ invoice, onOpenChange }: Omit<Props, "open">) 
         showOverlayError(formCopy.currencyNotSupportedMessage);
         return;
       }
-      showOverlayError(getErrorMessage(err));
+      showOverlayError(
+        describeSendOnceError(err, copy.paymentErrorTitle).description,
+      );
     },
   });
 
@@ -375,6 +384,7 @@ function PaymentFormDialogInner({ invoice, onOpenChange }: Omit<Props, "open">) 
         >
           {({ field, fieldState, resolvedId, errorMessage }) => (
             <FormaPagoSelect
+              excludeCodes={RECEIVED_PAYMENT_EXCLUDED_FORMS}
               triggerId={resolvedId}
               value={field.value}
               onValueChange={field.onChange}

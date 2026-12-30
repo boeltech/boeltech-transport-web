@@ -6,7 +6,7 @@ import { OpsIssueSaasInvoiceSheet } from "./OpsIssueSaasInvoiceSheet";
 import "./opsTokens.css";
 
 const mocks = vi.hoisted(() => ({
-  mutateAsync: vi.fn(),
+  mutate: vi.fn(),
   refetch: vi.fn(),
   toast: vi.fn(),
   invoices: {} as Record<string, unknown[]>,
@@ -19,7 +19,7 @@ vi.mock("@shared/hooks", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
   useIssueSaasInvoice: (options: { onError: typeof mocks.onError }) => {
     mocks.onError = options.onError;
-    return { mutateAsync: mocks.mutateAsync, isPending: false };
+    return { mutate: mocks.mutate, isPending: false };
   },
   usePlatformTenantSaasInvoices: (tenantId: string) => ({
     data: mocks.invoices[tenantId],
@@ -96,7 +96,6 @@ const PLAIN = {
 describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.mutateAsync.mockResolvedValue({});
     mocks.previewLoading = false;
     mocks.invoices = {
       "t-1": [voided("2026-10"), voided("2026-09")],
@@ -134,8 +133,8 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
     show();
     expect(fields()).toBeNull();
     await submit();
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    expect(mocks.mutateAsync.mock.calls[0]![0]).toStrictEqual(PLAIN);
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledTimes(1));
+    expect(mocks.mutate.mock.calls[0]![0]).toStrictEqual(PLAIN);
   });
 
   it("con uno activo: sin campos y no emite", async () => {
@@ -150,7 +149,7 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
     expect(screen.getByRole("button", { name: "Emitir cobro" })).toBeDisabled();
     fireEvent.submit(screen.getByRole("button", { name: "Emitir cobro" }).closest("form")!);
     await new Promise((r) => setTimeout(r, 20));
-    expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    expect(mocks.mutate).not.toHaveBeenCalled();
   });
 
   it("campos visibles y vacíos: mismo total y mismo envío", async () => {
@@ -158,8 +157,8 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
     expect(fields()).toBeInTheDocument();
     expect(screen.getByText("$3,700.40")).toBeInTheDocument();
     await submit();
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    expect(mocks.mutateAsync.mock.calls[0]![0]).toStrictEqual(PLAIN);
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledTimes(1));
+    expect(mocks.mutate.mock.calls[0]![0]).toStrictEqual(PLAIN);
   });
 
   it("8 motrices y 15 %: muestra el total y manda ese mismo", async () => {
@@ -173,8 +172,8 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
       preview.getByText("Descuento del 15 % sobre el cargo por motrices").nextSibling,
     ).toHaveTextContent("-$382.80");
     await submit();
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    expect(mocks.mutateAsync).toHaveBeenCalledWith({
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledTimes(1));
+    expect(mocks.mutate).toHaveBeenCalledWith({
       ...PLAIN,
       payload: {
         ...PLAIN.payload,
@@ -199,7 +198,7 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Motrices a cobrar")).toHaveAttribute("aria-invalid", "true"),
     );
-    expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    expect(mocks.mutate).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -215,7 +214,7 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
     await fill(motrices, "", reason);
     await submit();
     expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
-    expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    expect(mocks.mutate).not.toHaveBeenCalled();
   });
 
   it("al cambiar de periodo se borra lo escrito", async () => {
@@ -227,8 +226,8 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
     expect(screen.getByLabelText("Motivo del ajuste")).toHaveValue("");
     expect(screen.getByText("$3,700.40")).toBeInTheDocument();
     await submit();
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    expect(mocks.mutateAsync.mock.calls[0]![0]).toStrictEqual({
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledTimes(1));
+    expect(mocks.mutate.mock.calls[0]![0]).toStrictEqual({
       ...PLAIN,
       payload: { ...PLAIN.payload, periodKey: "2026-09" },
     });
@@ -243,8 +242,8 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
     expect(fields()).toBeNull();
     expect(screen.getByText("$3,700.40")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Guardar borrador" }));
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    expect(mocks.mutateAsync.mock.calls[0]![0]).toStrictEqual({
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledTimes(1));
+    expect(mocks.mutate.mock.calls[0]![0]).toStrictEqual({
       ...PLAIN,
       payload: { ...PLAIN.payload, status: "draft" },
     });
@@ -266,8 +265,8 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
     await pick("Suscripción", /dos/);
     expect(screen.getByLabelText("Motrices a cobrar")).toHaveValue("");
     await submit();
-    await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
-    expect(mocks.mutateAsync.mock.calls[0]![0]).toStrictEqual({ ...PLAIN, tenantId: "t-2" });
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledTimes(1));
+    expect(mocks.mutate.mock.calls[0]![0]).toStrictEqual({ ...PLAIN, tenantId: "t-2" });
   });
 
   it("mientras recalcula no deja emitir con ajuste", async () => {

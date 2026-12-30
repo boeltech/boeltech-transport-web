@@ -4,6 +4,7 @@ import {
   useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import {
   platformQueryKeys,
   type IssuePlatformSaasInvoicePayload,
@@ -164,6 +165,7 @@ export const useIssueSaasInvoice = (
       onSuccess?.(result, variables, ...rest);
     },
     ...restOptions,
+    ...SEND_ONCE,
   });
 };
 
@@ -191,6 +193,7 @@ export const useIssueSaasInvoiceDraft = (
       onSuccess?.(result, variables, ...rest);
     },
     ...restOptions,
+    ...SEND_ONCE,
   });
 };
 
@@ -218,6 +221,7 @@ export const useMarkSaasInvoicePaid = (
       onSuccess?.(result, variables, ...rest);
     },
     ...restOptions,
+    ...SEND_ONCE,
   });
 };
 
@@ -241,6 +245,7 @@ export const useChargeSaasInvoiceStripe = (
       onSuccess?.(result, variables, ...rest);
     },
     ...restOptions,
+    ...SEND_ONCE,
   });
 };
 
@@ -276,5 +281,6 @@ export const useVoidSaasInvoice = (
       onError?.(error, variables, ...rest);
     },
     ...restOptions,
+    ...SEND_ONCE,
   });
 };

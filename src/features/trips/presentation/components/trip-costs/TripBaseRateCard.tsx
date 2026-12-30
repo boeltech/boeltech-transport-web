@@ -25,7 +25,11 @@ import {
   wizardHasContractingClient,
 } from "../../pages/create/components/validation";
 import { resolveTripChangeControl } from "../../pages/resolveTripChangeControl";
-import { formatMxCurrency, type TripWizardExpenseLine } from "../trip-financial";
+import {
+  countsInTripTotals,
+  formatMxCurrency,
+  type TripWizardExpenseLine,
+} from "../trip-financial";
 import { tripDetailCopy } from "../../copy";
 import { tripChangeCopy } from "../../copy/tripChangeCopy";
 import {
@@ -122,7 +126,7 @@ function TripBaseRateCardEditor({
 
     const validation = validateCostsStep({
       baseRate: draft,
-      expenses: expenseLines,
+      expenses: expenseLines.filter(countsInTripTotals),
       cfdiDocumentIntent,
       clientId,
     });

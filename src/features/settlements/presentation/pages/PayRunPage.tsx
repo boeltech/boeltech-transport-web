@@ -25,6 +25,7 @@ import { useToast, useUnsavedChangesGuard } from "@shared/hooks";
 import { UnsavedChangesDialog } from "@shared/ui/form";
 import { usePermissions } from "@shared/permissions";
 import { ApiError, getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import {
   usePayRun,
@@ -158,7 +159,10 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
   const [reviewAndPayOpen, setReviewAndPayOpen] = useState(false);
   /** Con el corte ya enviado, lo que falta por armar se confirma antes de enviarlo. */
   const [confirmLeftOut, setConfirmLeftOut] = useState<"submit" | "drafts" | null>(null);
-  const [reviewAndPayError, setReviewAndPayError] = useState<string | null>(null);
+  const [reviewAndPayError, setReviewAndPayError] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
   /** El corte trae pagos no revisados (409 del envío o refresco solo, QA-41): se avisa en el diálogo si está abierto; si no, en la página. */
   const [cutChanged, setCutChanged] = useState(false);
   /** Copia fija al abrir «Repartir»: un refresco no debe borrar lo escrito. */
@@ -419,6 +423,10 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             toWrite: stages.toWrite.length,
             toApprove: stages.toApprove.length,
             toRegister: stages.toRegister.length,
+            paymentsToRegister: stages.toRegister.reduce(
+              (sum, operator) => sum + operator.settlementIds.length,
+              0,
+            ),
             paid: stages.paidCount,
           }
         : null,
@@ -440,31 +448,15 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
       employeeIds.has(operator.employeeId),
     );
   }, [toWrite, view?.groups.ready]);
-  const paymentsToCreate = useMemo(
-    () => toWriteOperators.flatMap(linesToCreate),
-    [toWriteOperators],
-  );
-  const toWritePaymentCount = paymentsToCreate.length;
-  const toWriteTotal = useMemo(
-    () =>
-      Math.round(
-        paymentsToCreate.reduce(
-          (total, line) => total + (line.estimatedNet ?? 0),
-          0,
-        ) * 100,
-      ) / 100,
-    [paymentsToCreate],
-  );
+  // ST-2: el botón, el diálogo y el resumen del corte salen de la misma suma.
+  const cutTotals = useMemo(() => (view ? payRunCutTotals(view.groups) : null), [view]);
+  const toWritePaymentCount = cutTotals?.payments ?? 0;
   const startDateMissing = needsStartDateToWrite(toWriteOperators);
   const startDateArrears = cut ? payRunStartDateArrears(cut.run) : null;
   const olderPeriodsCount = toWriteOperators.filter(hasOlderPeriods).length;
   const adjustmentsToSend = useMemo(
     () => lineAdjustmentsToSend(active, toWrite),
     [active, toWrite],
-  );
-  const toWriteAdvances = useMemo(
-    () => payRunCutTotals(toWriteOperators),
-    [toWriteOperators],
   );
 
   const handleAcknowledge = useCallback((operator: PayRunOperatorView) => {
@@ -569,17 +561,15 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
         refreshCut();
         return false;
       }
-      const description = getErrorMessage(error);
       if (error instanceof ApiError && error.code === PAY_RUNS_START_DATE_REQUIRED_CODE) {
         setAwaitsRecalculation(true);
         void refetchRun();
       }
       if (keepErrorInDialog) {
-        setReviewAndPayError(description);
+        setReviewAndPayError(describeSendOnceError(error, copy.reviewAndPayDialog.failed));
       } else {
         toast({
-          title: payRunTitle(salaryPeriod),
-          description,
+          ...describeSendOnceError(error, payRunTitle(salaryPeriod)),
           variant: "destructive",
         });
       }
@@ -620,7 +610,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           variant: result.omitted.length > 0 ? "warning" : "success",
         });
       } catch (error) {
-        toast({ title: payRunTitle(salaryPeriod), description: getErrorMessage(error), variant: "destructive" });
+        toast({ ...describeSendOnceError(error, payRunTitle(salaryPeriod)), variant: "destructive" });
       }
       return;
     }
@@ -728,7 +718,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           subtitle: run
             ? copy.header.subtitle(
                 formatPayDayLong(run.payDate),
-                rhythmPlural(salaryPeriod),
+                salaryPeriod,
               )
             : undefined,
           actions: (
@@ -922,7 +912,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
         ) : null}
       </DetailPageShell>
 
-      {run ? (
+      {run && cutTotals ? (
         <Dialog
           open={reviewAndPayOpen}
           onOpenChange={(open) => {
@@ -936,7 +926,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             <DialogHeader>
               <DialogTitle>{copy.reviewAndPayDialog.title}</DialogTitle>
               <DialogDescription>
-                {`${periodLabel(salaryPeriod)} ${formatPeriodShort(run.currentPeriod.periodStart, run.currentPeriod.periodEnd)} · ${toWriteOperators.length} ${toWriteOperators.length === 1 ? "operador" : "operadores"} · ${copy.summary.payments(toWritePaymentCount)} · ${formatMxCurrency(toWriteTotal)}`}
+                {`${periodLabel(salaryPeriod)} ${formatPeriodShort(run.currentPeriod.periodStart, run.currentPeriod.periodEnd)} · ${toWriteOperators.length} ${toWriteOperators.length === 1 ? "operador" : "operadores"} · ${copy.summary.payments(toWritePaymentCount)} · ${cutTotals.calculating ? copy.advance.calculating : formatMxCurrency(cutTotals.toPay.total)}`}
               </DialogDescription>
             </DialogHeader>
             {/* Tras el 409 nada se crea desde aquí: solo queda revisar el corte. */}
@@ -945,18 +935,18 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
                 <ul className="list-disc space-y-1.5 pl-5 text-sm">
                   <li>{copy.reviewAndPayDialog.creates(toWritePaymentCount)}</li>
                   {sent ? <li>{copy.leftOutDialog.inPayDialog(toWritePaymentCount)}</li> : null}
-                  {toWriteAdvances.deductions > 0 ? (
+                  {cutTotals.deductions > 0 ? (
                     <li>
                       {copy.reviewAndPayDialog.deducts(
-                        formatMxCurrency(toWriteAdvances.deductions),
-                        toWriteAdvances.deductedOperators,
+                        formatMxCurrency(cutTotals.deductions),
+                        cutTotals.deductedOperators,
                       )}
                     </li>
                   ) : null}
-                  {toWriteAdvances.zeroPayments > 0 ? (
+                  {cutTotals.zeroPayments > 0 ? (
                     <li>
                       {copy.reviewAndPayDialog.zeroPayments(
-                        toWriteAdvances.zeroPayments,
+                        cutTotals.zeroPayments,
                       )}
                     </li>
                   ) : null}
@@ -981,8 +971,8 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
             )}
             {reviewAndPayError ? (
               <Alert variant="destructive">
-                <AlertTitle>{copy.reviewAndPayDialog.failed}</AlertTitle>
-                <AlertDescription>{reviewAndPayError}</AlertDescription>
+                <AlertTitle>{reviewAndPayError.title}</AlertTitle>
+                <AlertDescription>{reviewAndPayError.description}</AlertDescription>
               </Alert>
             ) : null}
             {cutChanged ? (
@@ -1099,6 +1089,7 @@ function PayRunScreen({ salaryPeriod }: { salaryPeriod: "weekly" | "biweekly" | 
           }}
           payDate={run.payDate}
           operators={stages.toRegister}
+          selfRegisteredCount={run.actions.disburse.selfRegisteredCount}
         />
       ) : null}
 
@@ -1203,12 +1194,6 @@ function periodLabel(period: "weekly" | "biweekly" | "monthly"): string {
   if (period === "weekly") return "Semana";
   if (period === "biweekly") return "Quincena";
   return "Mes";
-}
-
-function rhythmPlural(period: "weekly" | "biweekly" | "monthly"): string {
-  if (period === "weekly") return "semanales";
-  if (period === "biweekly") return "quincenales";
-  return "mensuales";
 }
 
 function primaryText(

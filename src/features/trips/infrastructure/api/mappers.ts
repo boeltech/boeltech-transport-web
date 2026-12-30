@@ -111,6 +111,16 @@ function toNumberOrDefault(
 }
 
 /**
+ * Importe que el API omite según el rol: clave ausente → null, nunca 0.
+ * Un null explícito conserva el 0 de siempre.
+ */
+function toNumberUnlessOmitted(
+  value: string | number | null | undefined,
+): number | null {
+  return value === undefined ? null : toNumberOrDefault(value);
+}
+
+/**
  * Convierte string ISO a Date o null
  */
 function toDateOrNull(value: string | null | undefined): Date | null {
@@ -273,7 +283,7 @@ function mapApiTripInvoicing(
     id: item.id,
     folio: item.folio,
     status: item.status,
-    total: Number(item.total) || 0,
+    total: toNumber(item.total),
   }));
 
   return {
@@ -281,6 +291,8 @@ function mapApiTripInvoicing(
     hasActivePrimaryInvoice,
     hasActivePrincipalInvoice,
     primaryTransportInvoiceId: api?.primary_transport_invoice_id ?? null,
+    primaryTransportCancellation: api?.primary_transport_cancellation ?? null,
+    primaryTransportInvoiceFolio: api?.primary_transport_invoice_folio ?? null,
     canGenerateInvoice,
     canGenerateAccessoryInvoice,
     canGenerateFalseTripInvoice,
@@ -426,12 +438,12 @@ export function mapApiCargo(api: ApiCargoResponse): TripCargo {
     weight: api.weight,
     volume: api.volume,
     units: api.units,
-    declaredValue: api.declared_value,
+    declaredValue: api.declared_value ?? null,
     aseguraCarga: api.asegura_carga ?? null,
     polizaCarga: api.poliza_carga ?? null,
 
     // Tarifa
-    rate: api.rate,
+    rate: api.rate ?? null,
     currency: api.currency as CurrencyType,
 
     // Movimientos
@@ -853,11 +865,11 @@ export function mapApiTrip(api: ApiTripResponse): Trip {
 
     // Costos
     costs: {
-      baseRate: toNumberOrDefault(api.base_rate),
-      fuelCost: toNumberOrDefault(api.fuel_cost),
-      tollCost: toNumberOrDefault(api.toll_cost),
-      otherCosts: toNumberOrDefault(api.other_costs),
-      totalCost: toNumberOrDefault(api.total_cost),
+      baseRate: toNumberUnlessOmitted(api.base_rate) as number,
+      fuelCost: toNumberUnlessOmitted(api.fuel_cost),
+      tollCost: toNumberUnlessOmitted(api.toll_cost),
+      otherCosts: toNumberUnlessOmitted(api.other_costs),
+      totalCost: toNumberUnlessOmitted(api.total_cost),
     },
     facturadoVigente:
       api.facturado_vigente == null
@@ -1011,9 +1023,9 @@ export function mapApiTripListItem(api: ApiTripListItemResponse): TripListItem {
     ...(api.base_rate === undefined || api.base_rate === null
       ? {}
       : { baseRate: toNumberOrDefault(api.base_rate) }),
-    totalCost: toNumberOrDefault(api.total_cost),
-    totalRevenue: toNumberOrDefault(api.total_revenue),
-    estimatedProfit: toNumberOrDefault(api.estimated_profit),
+    totalCost: toNumberUnlessOmitted(api.total_cost) ?? undefined,
+    totalRevenue: toNumberUnlessOmitted(api.total_revenue) ?? undefined,
+    estimatedProfit: toNumberUnlessOmitted(api.estimated_profit) ?? undefined,
     cargoCount: api.cargo_count ?? 0,
     clientCount: api.client_count ?? 0,
     invoicing: mapApiTripInvoicing(api.invoicing, api.status),

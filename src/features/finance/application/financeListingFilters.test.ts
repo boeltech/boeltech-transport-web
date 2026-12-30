@@ -90,7 +90,7 @@ describe("buildFinanceAnalysisSearchParams", () => {
     expect(result.has("status")).toBe(false);
   });
 
-  it("drops the period when going to Mes a mes (it has its own 6/12 selector)", () => {
+  it("keeps the period and drops the scope when going to Tendencia", () => {
     const current = new URLSearchParams({
       view: "margin",
       from: "2026-07-01",
@@ -100,7 +100,11 @@ describe("buildFinanceAnalysisSearchParams", () => {
     const result = buildFinanceAnalysisSearchParams("performance", {
       preserveFrom: current,
     });
-    expect(result.toString()).toBe("view=performance");
+    expect(Object.fromEntries(result)).toEqual({
+      view: "performance",
+      from: "2026-07-01",
+      to: "2026-09-30",
+    });
   });
 
   it("only carries the «loss» status into Rentabilidad", () => {

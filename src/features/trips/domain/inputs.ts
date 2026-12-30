@@ -717,6 +717,8 @@ export interface CancelTripInput {
 export interface CloneTripInput {
   scheduledDeparture: string; // ISO 8601
   scheduledArrival: string; // ISO 8601
+  /** Solo se manda cuando es verdadero: un API anterior rechaza el campo. */
+  allowExpiredDocs?: true;
 }
 
 // ============================================================================

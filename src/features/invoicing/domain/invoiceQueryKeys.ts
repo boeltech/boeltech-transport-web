@@ -19,6 +19,9 @@ export const invoiceQueryKeys = {
     [...invoiceQueryKeys.dispatchDocuments(), filters] as const,
   details: () => [...invoiceQueryKeys.all, "detail"] as const,
   detail: (id: string) => [...invoiceQueryKeys.details(), id] as const,
+  /** HS-18: lectura propia del diálogo de eliminar; no rehidrata el formulario abierto. */
+  tripRateOnDelete: (id: string) =>
+    [...invoiceQueryKeys.detail(id), "trip-rate-on-delete"] as const,
   payments: (id: string) =>
     [...invoiceQueryKeys.detail(id), "payments"] as const,
   prefills: () => [...invoiceQueryKeys.all, "prefill"] as const,

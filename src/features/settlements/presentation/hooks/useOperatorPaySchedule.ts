@@ -10,7 +10,7 @@ import { buildOperatorPaySchedule, type OperatorPaySchedule } from "../utils/ope
 /**
  * «Próximo pago» y «Adeuda desde» por operador, de las corridas abiertas (D15).
  */
-export function useOperatorPaySchedule(): {
+export function useOperatorPaySchedule(options?: { enabled?: boolean }): {
   enabled: boolean;
   /** Incluye los ajustes: hasta tenerlos no se sabe si hay corrida. */
   isLoading: boolean;
@@ -21,8 +21,9 @@ export function useOperatorPaySchedule(): {
   refresh: () => Promise<void>;
 } {
   const queryClient = useQueryClient();
-  const settings = useSettlementSettings();
-  const enabled = settings.isSuccess;
+  const allowed = options?.enabled ?? true;
+  const settings = useSettlementSettings({ enabled: allowed });
+  const enabled = allowed && settings.isSuccess;
   const runsQuery = usePayRuns({ enabled });
   const runs = useMemo(() => (enabled ? runsQuery.data ?? [] : []), [enabled, runsQuery.data]);
   const details = useQueries({

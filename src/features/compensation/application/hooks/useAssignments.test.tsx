@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { BatchTemplateAssignmentPayload } from "../../domain/entities";
 import { compensationQueryKeys } from "../../domain";
 import {
@@ -78,6 +78,24 @@ describe("useBatchCreateTemplateAssignments — invalidación (api#63 C15)", () 
     expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(templatesKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(SETTLEMENTS_OPERATORS_KEY)?.isInvalidated).toBe(true);
+  });
+
+  it("si el lote falla también invalida la vista previa y el corte (ST-6)", async () => {
+    mockApi.batchCreateAssignments.mockRejectedValue(new Error("Network Error"));
+    const payRunsKey = ["settlements", "pay-runs", "weekly"];
+    const { queryClient, wrapper } = createWrapper();
+    seed(queryClient);
+    queryClient.setQueryData(payRunsKey, {});
+    const { result } = renderHook(() => useBatchCreateTemplateAssignments(), { wrapper });
+
+    await act(async () => {
+      await result.current
+        .mutateAsync({ templateId: "tpl-v2", employeeIds: ["emp-1"], effectiveFrom: "2026-09-01" })
+        .catch(() => {});
+    });
+
+    expect(queryClient.getQueryState(previewKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(payRunsKey)?.isInvalidated).toBe(true);
   });
 });
 
@@ -206,6 +224,21 @@ describe("useBatchAssignmentPreview (api#63 G)", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(mockApi.previewBatchAssignments).not.toHaveBeenCalled();
+  });
+
+  it("al volver a abrir y al volver a la ventana la pide de nuevo (ST-15)", async () => {
+    const { wrapper } = createWrapper({ staleTime: 5 * 60 * 1000 });
+    const first = renderHook(() => useBatchAssignmentPreview(base), { wrapper });
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    first.unmount();
+
+    renderHook(() => useBatchAssignmentPreview(base), { wrapper });
+    await waitFor(() => expect(mockApi.previewBatchAssignments).toHaveBeenCalledTimes(2));
+
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(mockApi.previewBatchAssignments).toHaveBeenCalledTimes(3));
+    focusManager.setFocused(undefined);
   });
 
   it("no la pide con el sheet cerrado (enabled = false)", async () => {

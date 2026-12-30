@@ -33,11 +33,12 @@ vi.mock("./AdvanceActions", () => ({
 
 vi.mock("@features/approvals/presentation/components", () => ({
   ApprovalFlowLines: () => <div data-testid="approval-flow-lines" />,
-  SelfApprovedBadge: () => <span data-testid="self-approved-badge">Autoaprobado</span>,
+  SelfApprovedBadge: ({ label = "Autoaprobado" }: { label?: string }) => <span>{label}</span>,
 }));
 
 vi.mock("@features/approvals/domain", () => ({
-  showsSelfApprovedBadge: () => false,
+  showsSelfApprovedBadge: (input: { selfSegregatedApproval?: boolean }) =>
+    input.selfSegregatedApproval === true,
 }));
 
 function makeAdvance(overrides: Partial<DriverAdvance> = {}): DriverAdvance {
@@ -123,6 +124,27 @@ describe("DriverAdvancesTable polish Conform (D1–D5)", () => {
       within(balanceCell as HTMLElement).queryByText(/entregado/i),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(advancesCopy.exceedsBadge)).not.toBeInTheDocument();
+  });
+
+  it("marca «Autorregistrado» junto a «Autoaprobado» y solo en el anticipo que lo trae", () => {
+    renderWithTheme(
+      <DriverAdvancesTable
+        advances={[
+          makeAdvance({
+            status: "disbursed",
+            selfSegregatedApproval: true,
+            selfSegregatedDisbursement: true,
+          }),
+          makeAdvance({ id: "adv-2", folio: "ANT-202611-0002", status: "disbursed" }),
+        ]}
+        isLoading={false}
+      />,
+    );
+    const marked = within(screen.getByRole("row", { name: /ANT-202611-0001/i }));
+    expect(marked.getByText("Autoaprobado")).toBeInTheDocument();
+    expect(marked.getByText("Autorregistrado")).toBeInTheDocument();
+    const plain = within(screen.getByRole("row", { name: /ANT-202611-0002/i }));
+    expect(plain.queryByText("Autorregistrado")).not.toBeInTheDocument();
   });
 
   it("D2: sin plan → solo saldo", () => {

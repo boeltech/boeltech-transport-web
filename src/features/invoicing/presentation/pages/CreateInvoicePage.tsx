@@ -15,6 +15,7 @@ import {
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { usePermissions } from "@shared/permissions";
+import { DraftDeleteRateNotice } from "../components/DraftDeleteRateNotice";
 import { InvoiceFormPageShell } from "../components/InvoiceFormPageShell";
 import { InvoiceCreateContextCards } from "../components/InvoiceCreateContextCards";
 import { InvoiceCreateTripSubline } from "../components/InvoiceCreateTripSubline";
@@ -44,6 +45,7 @@ import {
 import type { Crumb } from "@shared/ui/breadcrumbs";
 import {
   defaultInvoiceFormValues,
+  findInvoiceStampIssue,
   invoiceFormSchema,
   mapFormConceptToPayload,
   mapInvoiceConceptToFormInput,
@@ -59,6 +61,7 @@ import { InvoiceConceptsEditor } from "../components/InvoiceConceptsEditor";
 import { InvoiceAmountsSummaryPanel } from "../components/InvoiceAmountsSummaryPanel";
 import { formatInvoiceApiErrorMessages } from "../validation/formatInvoiceApiErrors";
 import { classifyGenericRfc } from "@boeltech/cfdi-domain";
+import { toPaymentFormField } from "@shared/cfdi/paymentTerms";
 import { AlertWithIcon } from "@shared/ui/alert";
 import {
   AlertDialog,
@@ -83,6 +86,10 @@ import { InvoiceNotesFormFields } from "../components/InvoiceNotesFormFields";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import { useToast, useUnsavedChangesGuard } from "@shared/hooks";
 import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
+import {
+  UNCONFIRMED_REQUEST_COPY,
+  isUnconfirmedRequest,
+} from "@shared/api/sendOnce";
 import {
   armCartaPorteReadinessRefreshOnReturn,
   invalidateCartaPorteReadinessQueries,
@@ -114,6 +121,7 @@ import {
   resolveCartaPorteFixCorrectionKind,
   resolveCartaPorteIssueAction,
   resolveGenericReceiverAdjustment,
+  resolveStampPlanBlock,
 } from "@features/invoicing/domain";
 import {
   invoiceCreateHydrationKey,
@@ -239,6 +247,9 @@ export function CreateInvoicePage() {
   });
   const stampingBlocked =
     stampingReadiness != null && stampingReadiness.canStamp === false;
+  /** El aviso genérico manda a Datos para facturar; el plan se resuelve en «Tu plan». */
+  const planBlocksStamping =
+    stampingReadiness != null && resolveStampPlanBlock(stampingReadiness) !== null;
   useRefreshCartaPorteReadinessOnReturn();
   const { data: revenueSplit, isLoading: isRevenueSplitLoading } =
     useTripRevenueSplit(tripId, {
@@ -275,9 +286,9 @@ export function CreateInvoicePage() {
     refetch: refetchEditableInvoice,
   } = useInvoice(invoiceId ?? "");
 
-  /** H-4: InvoiceTripRef no trae actualArrival; se lee del viaje ligado. */
+  /** InvoiceTripRef no trae llegada (H-4) ni estado (HS-18): se leen del viaje ligado. */
   const editLinkedTripId = editableInvoice?.trips[0]?.tripId ?? "";
-  const { data: editTripForCompletedAt } = useTrip(editLinkedTripId, {
+  const { data: editTrip } = useTrip(editLinkedTripId, {
     enabled: isEditMode && Boolean(editLinkedTripId),
   });
 
@@ -299,6 +310,19 @@ export function CreateInvoicePage() {
   const editBillingScope =
     editableInvoice?.trips[0]?.billingScope ?? "primary_transport";
   const formBillingScope = isEditMode ? editBillingScope : billingScope;
+  /**
+   * Viaje cuya tarifa cambia al guardar (HS-18). Al editar se espera a que el
+   * formulario tenga los conceptos del borrador; un reparto en edición no avisa.
+   */
+  const rateTripSource = !isEditMode
+    ? tripContext
+    : isResolvingReceiverClientType || editBillingScope === "split_share"
+      ? undefined
+      : editTrip;
+  const rateTrip = rateTripSource && {
+    status: rateTripSource.status,
+    baseRate: rateTripSource.costs.baseRate,
+  };
   const linkedTripIdForCartaPorte = isEditMode
     ? (editableInvoice?.trips[0]?.tripId ?? null)
     : tripId || null;
@@ -694,7 +718,10 @@ export function CreateInvoicePage() {
           prefill.issueLocation,
         ),
         // X24: API ya prefill según payment_terms (crédito→PPD/99; contado→PUE+forma).
-        payment_form: prefill.paymentForm ?? "99",
+        payment_form: toPaymentFormField(
+          prefill.paymentMethod,
+          prefill.paymentForm,
+        ),
         payment_method: prefill.paymentMethod as "PUE" | "PPD",
         currency: "MXN",
         subtotal: prefill.subtotal ?? 0,
@@ -753,7 +780,10 @@ export function CreateInvoicePage() {
         editableInvoice.receiverPostalCode,
         editableInvoice.issueLocation,
       ),
-      payment_form: editableInvoice.paymentForm ?? "99",
+      payment_form: toPaymentFormField(
+        editableInvoice.paymentMethod ?? "PUE",
+        editableInvoice.paymentForm,
+      ),
       payment_method: (editableInvoice.paymentMethod ?? "PUE") as "PUE" | "PPD",
       currency: "MXN",
       subtotal: editableInvoice.subtotal ?? 0,
@@ -851,12 +881,16 @@ export function CreateInvoicePage() {
   };
 
   const recoverDraftAfterStampFailure = async (err: unknown) => {
-    const messages = formatInvoiceApiErrorMessages(err);
+    const messages = isUnconfirmedRequest(err)
+      ? [UNCONFIRMED_REQUEST_COPY.description]
+      : formatInvoiceApiErrorMessages(err);
     setApiErrorMessages(messages);
     setShowValidationSummary(messages.length > 0);
     toast({
       variant: "destructive",
-      title: copy.create.stampErrorToast,
+      title: isUnconfirmedRequest(err)
+        ? UNCONFIRMED_REQUEST_COPY.title
+        : copy.create.stampErrorToast,
       description: messages[0] ?? copy.create.stampErrorDraftSaved,
     });
 
@@ -968,6 +1002,17 @@ export function CreateInvoicePage() {
 
     if (wantStamp && (stampingBlocked || cartaPorteBlocksStamp)) {
       notifyStampBlocked();
+      return;
+    }
+    const stampIssue = wantStamp ? findInvoiceStampIssue(values) : null;
+    if (stampIssue) {
+      setActiveSubmitIntent(null);
+      form.setError(stampIssue.path, {
+        type: "custom",
+        message: stampIssue.message,
+      });
+      setShowValidationSummary(true);
+      form.setFocus(stampIssue.path);
       return;
     }
 
@@ -1150,7 +1195,7 @@ export function CreateInvoicePage() {
       completedAt={resolveInvoiceCreateTripCompletedAt({
         mode: isEditMode ? "edit" : "create",
         createActualArrival: tripContext?.actualArrival,
-        editActualArrival: editTripForCompletedAt?.actualArrival,
+        editActualArrival: editTrip?.actualArrival,
       })}
       tripReturnFrom={isEditMode ? undefined : tripReturnFrom}
     />
@@ -1547,7 +1592,7 @@ export function CreateInvoicePage() {
         }}
         className="space-y-6"
       >
-        {stampingBlocked ? (
+        {stampingBlocked && !planBlocksStamping ? (
           <AlertWithIcon variant="destructive">
             <div className="space-y-2">
               <p className="font-medium">{copy.createReadiness.blockedTitle}</p>
@@ -1571,6 +1616,7 @@ export function CreateInvoicePage() {
         {isEditMode && editableInvoice?.lastStampError ? (
           <InvoiceStampErrorPanel
             error={editableInvoice.lastStampError}
+            invoice={editableInvoice}
             onCorrectDraft={() => openReceiverSheet()}
             onCorrectReceptor={() =>
               openReceiverSheet({ focusField: "receiver_rfc" })
@@ -1603,7 +1649,7 @@ export function CreateInvoicePage() {
           cartaPorteAlreadyAttached={cartaPorteAlreadyAttached}
         />
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-start">
           <div className="order-2 space-y-6 lg:order-1">
             <FormSectionCard
               title={copy.section.concepts}
@@ -1616,10 +1662,9 @@ export function CreateInvoicePage() {
                   control={control}
                   setValue={form.setValue}
                   taxRate={taxRate}
-                  tripBaseRate={
-                    isServiceOnlyBillingScope(formBillingScope)
-                      ? undefined
-                      : (tripContext?.costs?.baseRate ?? prefill?.subtotal)
+                  rateTrip={rateTrip}
+                  tripCount={
+                    isEditMode ? (editableInvoice?.trips.length ?? 0) : 1
                   }
                   retentionRequired={retentionRequired}
                   billingScope={formBillingScope}
@@ -1850,6 +1895,7 @@ export function CreateInvoicePage() {
                 <span>{copy.edit.deleteCannotUndo}</span>
               </li>
             </ul>
+            <DraftDeleteRateNotice invoiceId={editableInvoice.id} />
             <AlertDialogFooter>
               <AlertDialogCancel disabled={isDeleting}>
                 {copy.label.cancel}

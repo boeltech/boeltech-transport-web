@@ -234,11 +234,11 @@ describe("ApprovalInboxPage autoaprobación (ADR-0098)", () => {
     });
   });
 
-  it("blocked_own: la fila propia muestra «Enviada por ti» y no es seleccionable", async () => {
+  it("blocked_own: la fila propia muestra «Participaste» y no es seleccionable", async () => {
     mockGetSelfApprovalPolicy.mockResolvedValue(makePolicy(false));
     renderEmbedded("/finance/approvals?type=trip_expense&status=pending");
 
-    expect(await screen.findByText("Enviada por ti")).toBeInTheDocument();
+    expect(await screen.findByText("Participaste")).toBeInTheDocument();
     expect(
       screen.queryByRole("checkbox", { name: "Seleccionar V-OWN" }),
     ).not.toBeInTheDocument();
@@ -257,7 +257,7 @@ describe("ApprovalInboxPage autoaprobación (ADR-0098)", () => {
     await waitFor(() => {
       expect(screen.getByRole("checkbox", { name: "Seleccionar V-OWN" })).toBeInTheDocument();
     });
-    expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
+    expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
 
     const approveButtons = screen.getAllByRole("button", { name: "Aprobar" });
     expect(approveButtons).toHaveLength(2);
@@ -266,7 +266,7 @@ describe("ApprovalInboxPage autoaprobación (ADR-0098)", () => {
     expect(
       await screen.findByText(approvalsCopy.selfApproval.confirmTitle),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Tú enviaste este gasto/i)).toBeInTheDocument();
+    expect(screen.getByText(/Participaste en este gasto/i)).toBeInTheDocument();
   });
 
   it("filtro «Autoaprobadas» envía self_approved y muestra el chip activo", async () => {

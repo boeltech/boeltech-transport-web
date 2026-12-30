@@ -26,13 +26,18 @@ import {
 import {
   isAdjustmentUnresolved,
   isUncalculated,
+  payRunLineTrips,
+  payRunOperatorAmounts,
   pendingAckCodes,
   type PayRunOperatorView,
 } from "../../../domain/payRunGroups";
 import { settlementDetailPath, settlementsWorkbenchBucketPath } from "../../../application/settlementsRoutes";
+import { hirePeriodCopy } from "../../copy/hirePeriodCopy";
 import { payRunCopy } from "../../copy/payRunCopy";
+import { hireMessages } from "../../utils/hirePeriod";
 import {
   formatArrears,
+  formatCreatedAmounts,
   formatDayShort,
   formatPeriodShort,
 } from "../../utils/payRunFormat";
@@ -121,6 +126,7 @@ function OperatorPanelBody({
   const lines = operator.lines;
   const weeks = operatorWeeks(operator);
   const canAdjust = onAdjustLine !== undefined && canAdjustOperator(operator);
+  const hasHireReason = weeks.some((line) => hireMessages(line).length > 0);
   const adjustmentStatus = operator.adjustment?.status;
   const rangeStart = weeks[0]?.periodStart ?? "";
   const rangeEnd = weeks[weeks.length - 1]?.periodEnd ?? rangeStart;
@@ -150,6 +156,10 @@ function OperatorPanelBody({
           isUncalculated(operator)
         ? payRunCopy.uncalculated
         : null;
+  // Lo que falta crear; lo que ya tiene folio va aparte (ST-2).
+  const amounts = payRunOperatorAmounts(operator);
+  const created = formatCreatedAmounts(amounts);
+  const onlyCreated = created !== null && amounts.toCreate.count === 0;
   const lineWithoutAmount = (line: PayRunLine) =>
     isAdjustmentUnresolved(operator) ||
     (line === targetLine && (advance.kind === "loading" || advance.kind === "unavailable"))
@@ -175,10 +185,17 @@ function OperatorPanelBody({
             <span className="font-sans text-base font-normal text-muted-foreground">
               {withoutAmount}
             </span>
+          ) : onlyCreated ? (
+            <span className="block font-sans text-base font-normal text-muted-foreground first-letter:uppercase">
+              {created}
+            </span>
           ) : (
-            formatMxCurrency(operator.estimatedNet)
+            formatMxCurrency(amounts.toCreate.total)
           )}
         </p>
+        {created && (withoutAmount || !onlyCreated) ? (
+          <p className="text-xs text-muted-foreground">{created}</p>
+        ) : null}
       </SheetHeader>
 
       {adjustmentStatus === "error" ? (
@@ -294,14 +311,19 @@ function OperatorPanelBody({
 
       <Separator />
 
-      <section className="space-y-2" aria-label={copy.periodsPaid}>
+      <section className="space-y-2" aria-label={copy.periodsPaid[salaryPeriod]}>
         <p className="text-sm font-semibold">{copy.whyAmount}</p>
         <ul className="divide-y divide-border text-sm">
           {weeks.map((line) => (
             <li key={line.periodStart} className="flex items-start justify-between gap-3 py-2">
               <div className="min-w-0">
                 {formatPeriodShort(line.periodStart, line.periodEnd)}
-                <span className="text-muted-foreground"> · {copy.trips(line.tripIds.length)}</span>
+                <LineTrips line={line} />
+                {hireMessages(line).map((message) => (
+                  <p key={message} className="text-xs text-muted-foreground">
+                    {message}
+                  </p>
+                ))}
                 <PayRunCredits line={line} />
                 <LineAdjustment operator={operator} line={line} />
                 {canAdjust && isAdjustableLine(line) ? (
@@ -343,10 +365,21 @@ function OperatorPanelBody({
             {withoutAmount ? (
               <span className="font-normal text-muted-foreground">{withoutAmount}</span>
             ) : (
-              <span className="font-mono tabular-nums">{formatMxCurrency(operator.estimatedNet)}</span>
+              <span className="font-mono tabular-nums">{formatMxCurrency(amounts.toCreate.total)}</span>
             )}
           </li>
         </ul>
+        {hasHireReason ? (
+          <p className="text-xs text-muted-foreground">
+            {hirePeriodCopy.fixDate}{" "}
+            <Link
+              to={`/employees/${operator.employeeId}`}
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {copy.seeEmployee}
+            </Link>
+          </p>
+        ) : null}
         {deduction?.kind === "fits" ? (
           <div className="mt-2 flex items-start justify-between gap-3">
             <p className="text-xs text-muted-foreground">
@@ -457,4 +490,9 @@ function advanceNotes(advance: PayRunAdvanceDeduction): string[] {
       ? [copy.advanceOthers(advance.others.count, formatMxCurrency(advance.others.total))]
       : []),
   ];
+}
+
+function LineTrips({ line }: { line: PayRunLine }) {
+  const trips = payRunLineTrips(line);
+  return trips ? <span className="text-muted-foreground"> · {copy.trips(trips)}</span> : null;
 }

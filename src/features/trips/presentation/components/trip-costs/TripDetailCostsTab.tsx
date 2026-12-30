@@ -74,6 +74,7 @@ import {
   type TripExpenseSheetKind,
   formatMxCurrency,
   isIndirectExpenseCategory,
+  countsInTripTotals,
   isOperationalExpenseCategory,
   TripExpenseSheet,
   buildTripWizardFinancialSnapshot,
@@ -167,7 +168,7 @@ function CostsTabSkeleton() {
     <div className="space-y-6">
       <Skeleton className="h-24 w-full" />
       <Skeleton className="h-16 w-full" />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
           <Skeleton className="h-48 w-full" />
           <Skeleton className="h-48 w-full" />
@@ -485,11 +486,17 @@ export function TripDetailCostsTab({
   }, [invoiceStatus, isCompleted]);
 
   const operationalListTotal = useMemo(
-    () => operationalItems.reduce((sum, item) => sum + item.amount, 0),
+    () =>
+      operationalItems
+        .filter(countsInTripTotals)
+        .reduce((sum, item) => sum + item.amount, 0),
     [operationalItems],
   );
   const indirectListTotal = useMemo(
-    () => indirectItems.reduce((sum, item) => sum + item.amount, 0),
+    () =>
+      indirectItems
+        .filter(countsInTripTotals)
+        .reduce((sum, item) => sum + item.amount, 0),
     [indirectItems],
   );
   const pendingExpenseAmount = useMemo(
@@ -507,7 +514,7 @@ export function TripDetailCostsTab({
         .sort((a, b) => b[1] - a[1]) as [string, number][];
     }
     const byCategory = new Map<string, number>();
-    for (const expense of expenses) {
+    for (const expense of expenses.filter(countsInTripTotals)) {
       byCategory.set(
         expense.category,
         (byCategory.get(expense.category) ?? 0) + expense.amount,
@@ -848,17 +855,9 @@ export function TripDetailCostsTab({
           incomeSourceLabel ?? copy.financialSummary.label.baseRate
         }
         operationalTotal={financial.totalOperationalCosts}
-        operationalCount={
-          isCompleted
-            ? financialSnapshot.operationalCosts.length
-            : operationalItems.length
-        }
+        operationalCount={financialSnapshot.operationalCosts.length}
         indirectTotal={financial.totalIndirectExpenses}
-        indirectCount={
-          isCompleted
-            ? financialSnapshot.indirectExpenses.length
-            : indirectItems.length
-        }
+        indirectCount={financialSnapshot.indirectExpenses.length}
         utility={financial.margin}
         marginPct={financial.marginPct}
         confirmed={isCompleted}
@@ -873,7 +872,7 @@ export function TripDetailCostsTab({
         />
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
           <Card>
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">

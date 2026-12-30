@@ -18,6 +18,7 @@ export {
   type ImportJob,
   type ImportPreviewRow,
   type ImportJobErrorItem,
+  type ImportNotice,
   type ImportPreviewResult,
   type ImportCommitResult,
   type ImportJobListParams,

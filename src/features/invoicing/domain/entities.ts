@@ -26,16 +26,30 @@ export const InvoiceStatusLabels: Record<InvoiceStatus, string> = {
   cancelled: "Cancelada ante el SAT",
 };
 
-/** F0 D.8 — fase de cobranza PUE (`pue_collection`). */
+/**
+ * F0 D.8 — fase de cobranza PUE (`pue_collection`).
+ * `deadline` es el límite de la primera PUE de la cadena; `deadlineFromOriginal`, si viene de una
+ * factura a la que esta sustituye (HS-51).
+ */
 export type PueCollectionPhase =
   | { readonly phase: "ok" }
-  | { readonly phase: "in_term" }
+  | {
+      readonly phase: "in_term";
+      /** Ausente si el API es anterior a HS-51: no se afirma plazo. */
+      readonly deadline?: string;
+      readonly deadlineFromOriginal?: boolean;
+    }
   | {
       readonly phase: "approaching";
       readonly deadline: string;
+      readonly deadlineFromOriginal?: boolean;
       readonly daysRemaining: number;
     }
-  | { readonly phase: "overdue_unpaid"; readonly deadline: string };
+  | {
+      readonly phase: "overdue_unpaid";
+      readonly deadline: string;
+      readonly deadlineFromOriginal?: boolean;
+    };
 
 /** R4 — lugar del dato rechazado. */
 export type InvoiceStampFieldRef =
@@ -175,6 +189,20 @@ export interface InvoiceCfdiMeta {
   readonly cfdiRelacionados: readonly InvoiceCfdiMetaRelacionados[];
 }
 
+/** HS-18: qué pasará con la tarifa del viaje si se elimina el borrador. */
+export interface TripRateOnDelete {
+  readonly tripId: string;
+  readonly currentRate: number;
+  readonly previousRate: number | null;
+  readonly willRestore: boolean;
+  readonly reason:
+    | "restored"
+    | "not_changed"
+    | "trip_cancelled"
+    | "changed_later"
+    | "closed_with_rate";
+}
+
 export interface Invoice {
   readonly id: string;
   readonly tenantId: string;
@@ -194,6 +222,8 @@ export interface Invoice {
    * Señal de sustitución parcial (sustituta OK / original sin cancelar).
    */
   readonly activeReplacement: ActiveReplacementSummary | null;
+  /** Solo en el detalle de un borrador; `null` si no aplica o el API es anterior. */
+  readonly tripRateOnDelete?: TripRateOnDelete | null;
   // Emisor
   readonly issuerRfc: string;
   readonly issuerName: string;
@@ -388,8 +418,8 @@ export interface InvoiceTripRef {
   readonly originState: string | null;
   readonly destinationCity: string;
   readonly destinationState: string | null;
-  /** Tarifa base del viaje (`trips.base_rate`). */
-  readonly baseRate: number;
+  /** Tarifa base del viaje (`trips.base_rate`); null si el API no la entrega al rol. */
+  readonly baseRate: number | null;
   /** ADR-0068 / ADR-0081: rol del vínculo viaje↔factura. */
   readonly billingScope: InvoiceBillingScope;
   /** ADR-0081: porción del reparto (solo split_share). */
@@ -417,6 +447,7 @@ export interface InvoiceConcept {
   readonly objectImp: "01" | "02" | "03" | "04";
   readonly ivaRate?: number;
   readonly retainedIvaRate?: number;
+  readonly ivaFactor?: "Tasa" | "Exento";
   readonly ivaAmount?: number;
   readonly retainedIvaAmount?: number;
 }

@@ -1,95 +1,155 @@
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useLocation,
+} from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@shared/api/interceptors/error-handler";
+import { linkCopy } from "../linkCopy";
 import VerifyEmailChangePage from "./VerifyEmailChangePage";
+import { verifyEmailChangeCopy as copy } from "./verifyEmailChangeCopy";
 
-const confirmEmailChange = vi.fn();
-
-vi.mock("@features/auth/infrastructure", () => ({
-  authApi: {
-    confirmEmailChange: (...args: unknown[]) => confirmEmailChange(...args),
-  },
-  tokenStorage: {
-    clear: vi.fn(),
-  },
+const { confirmEmailChange, clear } = vi.hoisted(() => ({
+  confirmEmailChange: vi.fn(),
+  clear: vi.fn(),
 }));
 
-function renderPage(search = "") {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/verify-email-change${search}`]}>
-        <Routes>
-          <Route
-            path="/verify-email-change"
-            element={<VerifyEmailChangePage />}
-          />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+vi.mock("@features/auth/infrastructure", () => ({
+  authApi: { confirmEmailChange },
+  tokenStorage: { clear },
+}));
+
+const LoginProbe = () => (
+  <p>
+    Entrar con {(useLocation().state as { inviteEmail: string }).inviteEmail}
+  </p>
+);
+
+function renderPage(link = "#token=abc") {
+  const router = createMemoryRouter(
+    [
+      { path: "/verify-email-change", element: <VerifyEmailChangePage /> },
+      { path: "/login", element: <LoginProbe /> },
+    ],
+    { initialEntries: [`/verify-email-change${link}`] },
   );
+  render(
+    <StrictMode>
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+  return router;
 }
 
+const screenName = () =>
+  document.querySelector("[data-screen]")?.getAttribute("data-screen");
+const confirmButton = () =>
+  screen.getByRole("button", { name: copy.pending.confirm });
+
 describe("VerifyEmailChangePage", () => {
-  beforeEach(() => {
-    confirmEmailChange.mockReset();
+  beforeEach(() => vi.resetAllMocks());
+
+  it("sin token: incompleto, sin botón de confirmar", () => {
+    renderPage("");
+    expect(
+      screen.getByRole("heading", { name: linkCopy.incomplete.title }),
+    ).toBeInTheDocument();
+    expect(screenName()).toBe("dead");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("muestra error si falta token", async () => {
+  it("abrir no envía nada; la advertencia va antes del botón", async () => {
     renderPage();
     expect(
-      await screen.findByText(/No se pudo confirmar el cambio/i),
+      screen.getByRole("heading", { name: "Confirma tu nuevo correo" }),
     ).toBeInTheDocument();
+    expect(screenName()).toBe("change-email");
     expect(
-      screen.getByRole("link", { name: /Pedir otro enlace/i }),
-    ).toHaveAttribute("href", "/account");
+      screen
+        .getByText(copy.pending.warning)
+        .compareDocumentPosition(confirmButton()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(confirmEmailChange).not.toHaveBeenCalled();
+    expect(clear).not.toHaveBeenCalled();
   });
 
   it.each(["?token=abc", "#token=abc"])(
-    "en éxito (%s) ofrece ir a login",
+    "listo (%s): dos clics envían una vez, y entrar recibe el correo sin ponerlo en la URL",
     async (link) => {
       confirmEmailChange.mockResolvedValue({ email: "nuevo@tbajio.mx" });
-      renderPage(link);
-      expect(
-        await screen.findByText(/Correo actualizado/i),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("link", { name: /Ir a iniciar sesión/i }),
-      ).toHaveAttribute("href", "/login");
+      const router = renderPage(link);
+      const button = confirmButton();
+      // Sin esperar a que React lo deshabilite.
+      button.click();
+      button.click();
+      const done = await screen.findByRole("heading", {
+        name: copy.success.title,
+      });
+      await waitFor(() => expect(done).toHaveFocus());
+      expect(screenName()).toBe("email-changed");
       expect(confirmEmailChange).toHaveBeenCalledExactlyOnceWith("abc");
+      expect(clear).toHaveBeenCalledOnce();
+
+      await userEvent.click(screen.getByRole("link", { name: linkCopy.login }));
+      expect(
+        await screen.findByText("Entrar con nuevo@tbajio.mx"),
+      ).toBeInTheDocument();
+      expect(router.state.location.search + router.state.location.hash).toBe(
+        "",
+      );
     },
   );
 
   it.each([
-    ["rechazado", 400, "dead"],
-    ["sin red", 0, "unavailable"],
-    ["en límite", 429, "unavailable"],
-    ["con falla del servidor", 503, "unavailable"],
-  ])("%s (%s): letrero %s", async (_case, status, screenName) => {
-    confirmEmailChange.mockRejectedValue(new ApiError("x", status));
-    const { container } = renderPage("#token=abc");
-    await screen.findByRole("heading");
-    expect(container.querySelector("[data-screen]")).toHaveAttribute(
-      "data-screen",
-      screenName,
-    );
-  });
+    ["sin red", 0, "No hay conexión. Revisa tu internet e intenta de nuevo."],
+    ["en límite", 429, linkCopy.rateLimit],
+    [
+      "con falla del servidor",
+      503,
+      "No pudimos terminar. Es una falla nuestra: intenta de nuevo en un momento.",
+    ],
+  ])(
+    "%s: avisa, conserva la sesión y se reintenta",
+    async (_case, status, text) => {
+      confirmEmailChange.mockRejectedValue(new ApiError("x", status));
+      renderPage();
+      await userEvent.click(confirmButton());
+      expect(await screen.findByRole("alert")).toHaveTextContent(text);
+      expect(screenName()).toBe("change-email");
+      await waitFor(() => expect(confirmButton()).toHaveFocus());
+      expect(clear).not.toHaveBeenCalled();
 
-  it("en error de API muestra pedir otro enlace", async () => {
-    confirmEmailChange.mockRejectedValue({
-      response: { data: { message: "Token inválido" } },
-    });
-    renderPage("?token=bad");
-    expect(
-      await screen.findByText(/No se pudo confirmar el cambio/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /Pedir otro enlace/i }),
-    ).toBeInTheDocument();
-  });
+      confirmEmailChange.mockResolvedValue({ email: "nuevo@tbajio.mx" });
+      await userEvent.click(confirmButton());
+      await screen.findByRole("heading", { name: copy.success.title });
+      expect(confirmEmailChange).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each([
+    [400, "INVALID_TOKEN", "dead", linkCopy.login, "/login"],
+    [409, "EMAIL_EXISTS", "email-taken", linkCopy.goAccount, "/account"],
+  ])(
+    "%s %s: letrero %s, sin botón de confirmar",
+    async (status, code, name, action, href) => {
+      confirmEmailChange.mockRejectedValue(new ApiError("x", status, code));
+      renderPage();
+      await userEvent.click(confirmButton());
+      await waitFor(() => expect(screenName()).toBe(name));
+      expect(screen.getByRole("link", { name: action })).toHaveAttribute(
+        "href",
+        href,
+      );
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      expect(clear).not.toHaveBeenCalled();
+    },
+  );
 });

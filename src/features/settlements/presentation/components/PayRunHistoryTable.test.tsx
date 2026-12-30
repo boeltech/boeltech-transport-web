@@ -80,6 +80,21 @@ describe("PayRunHistoryTable", () => {
     expect(screen.getByText(copy.footerOnTime)).toBeInTheDocument();
   });
 
+  it.each([
+    ["todo pagado", { paidCount: 42, paidOperatorsCount: 33 }, "33 operadores · 42 pagos"],
+    ["en parte", { paidCount: 30, paidOperatorsCount: 25 }, "25 operadores · 30 de 42 pagos"],
+    ["nada pagado", { paidCount: 0, paidOperatorsCount: 0 }, "0 operadores · 0 de 42 pagos"],
+    ["API anterior", {}, "33 operadores · 42 pagos"],
+  ])("ST-17: %s", (_case, paid, text) => {
+    render(
+      <PayRunHistoryTable
+        rows={[{ ...row, operatorsCount: 33, settlementsCount: 42, ...paid }]}
+        isLoading={false}
+      />,
+    );
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
   const TRIGGER = "pay-run-history-export-weekly-2026-11-30";
 
   it("Exportar ofrece PDF, Excel y recibos, sin CSV", async () => {

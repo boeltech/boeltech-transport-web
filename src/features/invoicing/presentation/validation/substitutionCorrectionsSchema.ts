@@ -9,6 +9,12 @@ import {
   getEffectiveStopRfc,
 } from "@features/trips/presentation/components/trip-fiscal/tripFiscalHelpers";
 import { z } from "zod";
+import {
+  recomputeInvoiceAmountsFromConcepts,
+  validateInvoicePaymentTerms,
+} from "@boeltech/cfdi-domain";
+import { toPaymentFormField } from "@shared/cfdi/paymentTerms";
+import { PAYMENT_FORM_TO_BE_DEFINED } from "@features/invoicing/domain";
 import type {
   Invoice,
   InvoiceConcept,
@@ -25,8 +31,36 @@ import {
   refinePersonaMoralRetention,
   type InvoiceConceptFormLine,
 } from "./invoiceFormSchema";
+import { invoicingCopy } from "../copy/invoicingCopy";
 
 export const RETAINED_TAX_RATE = 0.04;
+
+/**
+ * HS-51 — con qué valores abre la sustitución. El modo que pide la entrada manda sobre la fase:
+ * - `pue_real_form`: sigue en PUE, con la forma vacía y obligatoria.
+ * - `pue_to_ppd`: PPD · 99.
+ * - `default`: los de la factura; con el mes cerrado, PPD · 99.
+ */
+export const SUBSTITUTE_INVOICE_MODES = [
+  "default",
+  "pue_to_ppd",
+  "pue_real_form",
+] as const;
+export type SubstituteInvoiceMode = (typeof SUBSTITUTE_INVOICE_MODES)[number];
+
+/** En `pue_real_form` falta elegir cómo pagó el cliente (vacía o «99»). */
+export function isRealPaymentFormMissing(values: {
+  mode?: SubstituteInvoiceMode;
+  payment_method: string;
+  payment_form: string;
+}): boolean {
+  return (
+    values.mode === "pue_real_form" &&
+    values.payment_method === "PUE" &&
+    (!values.payment_form ||
+      values.payment_form === PAYMENT_FORM_TO_BE_DEFINED)
+  );
+}
 
 const retainedTaxUx = z.object({
   apply_retained_tax: z.boolean(),
@@ -54,6 +88,8 @@ export type { TripCorrectionFormEntry };
 
 /** Tipo explícito: evita inferencia rota al combinar schemas del paquete con Zod local. */
 export type SubstituteInvoiceSheetValues = {
+  /** Modo activo: cambia dentro del panel sin reiniciar lo capturado. */
+  mode?: SubstituteInvoiceMode;
   cancellationReason: string;
   notes?: string;
   customer_notes?: string;
@@ -80,6 +116,8 @@ const tripCorrectionFormEntrySchema =
   tripCorrectionEntrySchema as unknown as z.ZodType<TripCorrectionFormEntry>;
 
 const substituteInvoiceSheetUxSchema = z.object({
+  mode: z.enum(SUBSTITUTE_INVOICE_MODES).default("default"),
+  payment_form: z.string().max(5),
   cancellationReason: z
     .string()
     .min(1, "Describe el motivo (se envía al SAT como parte de la cancelación 01)")
@@ -96,10 +134,25 @@ export const substituteInvoiceSheetSchema = (
 )
   .merge(substituteInvoiceSheetUxSchema)
   .superRefine((values, ctx) => {
+    const sheetValues = values as SubstituteInvoiceSheetValues;
+    const terms = validateInvoicePaymentTerms(
+      sheetValues.payment_method,
+      sheetValues.payment_form,
+    );
+    if (!terms.ok) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["payment_form"],
+        message: isRealPaymentFormMissing(sheetValues)
+          ? invoicingCopy.detail.substitute.pueRealFormHint
+          : terms.error.message,
+      });
+    }
     refinePersonaMoralRetention(
       values as {
         retention_required?: boolean;
         concepts: InvoiceConceptFormLine[];
+        discount?: number;
         retained_tax: number;
       },
       ctx,
@@ -183,8 +236,7 @@ export function defaultSubstituteInvoiceSheetValues(
   invoice: Invoice,
   options?: {
     clientType?: string | null;
-    /** F3 / FA9 · Enmienda PUE: defaults PPD · 99 · relación 04. */
-    pueToPpd?: boolean;
+    mode?: SubstituteInvoiceMode;
   },
 ): SubstituteInvoiceSheetValues {
   const retentionRequired = inferRetentionRequired({
@@ -193,11 +245,38 @@ export function defaultSubstituteInvoiceSheetValues(
     receiverRfc: invoice.receiverRfc,
     concepts: invoice.concepts,
   });
+  const mode = options?.mode ?? "default";
   const forcePueToPpd =
-    options?.pueToPpd === true ||
-    (invoice.paymentMethod === "PUE" &&
+    mode === "pue_to_ppd" ||
+    (mode === "default" &&
+      invoice.paymentMethod === "PUE" &&
       invoice.pueCollection?.phase === "overdue_unpaid");
+  const payment =
+    mode === "pue_real_form"
+      ? { payment_form: "", payment_method: "PUE" as const }
+      : forcePueToPpd
+        ? {
+            payment_form: PAYMENT_FORM_TO_BE_DEFINED,
+            payment_method: "PPD" as const,
+          }
+        : {
+            payment_form: toPaymentFormField(
+              invoice.paymentMethod ?? "PUE",
+              invoice.paymentForm,
+            ),
+            payment_method: (invoice.paymentMethod ?? "PUE") as "PUE" | "PPD",
+          };
+  const concepts = buildSubstitutionConceptFormLines(invoice);
+  // HS-58: con descuento, la API vuelve a calcular la nueva aunque no se corrija nada.
+  const recomputed =
+    invoiceHasConcepts(invoice) && (invoice.discount ?? 0) > 0
+      ? recomputeInvoiceAmountsFromConcepts(concepts, invoice.discount, {
+          tasaIva: 0,
+          retainedTaxRate: 0,
+        })
+      : null;
   return {
+    mode,
     cancellationReason: "",
     notes: "",
     customer_notes: "",
@@ -206,18 +285,15 @@ export function defaultSubstituteInvoiceSheetValues(
     receiver_tax_regime: invoice.receiverTaxRegime ?? "",
     receiver_postal_code: invoice.receiverPostalCode ?? "",
     cfdi_usage: invoice.cfdiUsage ?? "S01",
-    payment_form: forcePueToPpd ? "99" : (invoice.paymentForm ?? "99"),
-    payment_method: forcePueToPpd
-      ? "PPD"
-      : ((invoice.paymentMethod ?? "PUE") as "PUE" | "PPD"),
+    ...payment,
     subtotal: invoice.subtotal ?? 0,
     discount: invoice.discount ?? 0,
-    total_tax: invoice.totalTax ?? 0,
-    retained_tax: invoice.retainedTax ?? 0,
-    total: invoice.total ?? 0,
+    total_tax: recomputed?.total_tax ?? invoice.totalTax ?? 0,
+    retained_tax: recomputed?.retained_tax ?? invoice.retainedTax ?? 0,
+    total: recomputed?.total ?? invoice.total ?? 0,
     apply_retained_tax: retentionRequired || (invoice.retainedTax ?? 0) > 0,
     retention_required: retentionRequired,
-    concepts: buildSubstitutionConceptFormLines(invoice),
+    concepts,
     trip_corrections: [],
     propagate_receiver_to_client: false,
   };
@@ -243,7 +319,11 @@ function conceptFormLinesEqualOriginal(
       line.description === candidate.description &&
       numbersEqual(line.quantity, candidate.quantity) &&
       numbersEqual(line.unitPrice, candidate.unit_price) &&
-      numbersEqual(line.amount, candidate.amount)
+      numbersEqual(line.amount, candidate.amount) &&
+      line.objectImp === candidate.object_imp &&
+      (line.ivaRate ?? 0) === (candidate.iva_rate ?? 0) &&
+      (line.retainedIvaRate ?? 0) === (candidate.retained_iva_rate ?? 0) &&
+      line.ivaFactor === candidate.iva_factor
     );
   });
 }

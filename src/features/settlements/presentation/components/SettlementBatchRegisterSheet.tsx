@@ -13,7 +13,7 @@ import { Button } from "@shared/ui/button";
 import { Input } from "@shared/ui/input";
 import { Label } from "@shared/ui/label";
 import { useToast } from "@shared/hooks";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import {
   getTodayString,
   localInputToUtcIso,
@@ -24,13 +24,15 @@ import type { DriverSettlement } from "../../domain/entities";
 import { useBatchDisburseSettlements } from "../../application/hooks";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
 import type { PayRunPeriod } from "../../domain/payRun";
+import { disbursementCopy } from "../copy/disbursementCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { useDocumentDownload } from "../hooks/useDocumentDownload";
 import {
   partitionSettlementsByClabe,
   sumNetAmount,
 } from "../utils/settlementBatchOmit";
-import { resolveBatchRegisterActorAlertKind } from "../utils/batchRegisterActorAlert";
+import { showsBatchSeparationNotice } from "../utils/batchRegisterActorAlert";
+import { countSelfRegistered } from "../utils/disbursementUi";
 import {
   groupSettlementsByOperator,
   type SettlementOperatorGroup,
@@ -184,16 +186,13 @@ export function SettlementBatchRegisterSheet({
     () => uniqueNames(settlements, (s) => s.approvedByName),
     [settlements],
   );
-  const actorAlertKind = useMemo(
-    () =>
-      resolveBatchRegisterActorAlertKind({
-        settlements,
-        userId: currentUserId,
-        armers,
-        approvers,
-      }),
-    [approvers, armers, currentUserId, settlements],
-  );
+  const showSeparationNotice = showsBatchSeparationNotice({
+    settlements,
+    userId: currentUserId,
+    armers,
+    approvers,
+  });
+  const selfRegisteredCount = countSelfRegistered(settlements, currentUserId);
 
   const isPending = mutation.isPending;
   const paymentCount = settlements.length;
@@ -309,13 +308,9 @@ export function SettlementBatchRegisterSheet({
       onOpenChange(false);
       onSuccess?.();
     } catch (error) {
-      const message = getErrorMessage(error);
-      setApiError(message);
-      toast({
-        title: copy.errorTitle,
-        description: message,
-        variant: "destructive",
-      });
+      const notice = describeSendOnceError(error, copy.errorTitle);
+      setApiError(notice.description);
+      toast({ ...notice, variant: "destructive" });
     }
   };
 
@@ -556,7 +551,7 @@ export function SettlementBatchRegisterSheet({
             );
           })}
 
-          {actorAlertKind === "separation_ok" ? (
+          {showSeparationNotice ? (
             <Alert data-testid="batch-register-actor-alert">
               <AlertTitle>{copy.canRegisterAlertTitle}</AlertTitle>
               <AlertDescription>
@@ -564,10 +559,11 @@ export function SettlementBatchRegisterSheet({
               </AlertDescription>
             </Alert>
           ) : null}
-          {actorAlertKind === "sole_responsible" ? (
-            <Alert data-testid="batch-register-actor-alert">
-              <AlertTitle>{copy.soleResponsibleAlertTitle}</AlertTitle>
-              <AlertDescription>{copy.soleResponsibleAlertBody}</AlertDescription>
+          {selfRegisteredCount > 0 ? (
+            <Alert data-testid="batch-register-self-notice">
+              <AlertDescription>
+                {disbursementCopy.batchNotice(selfRegisteredCount)}
+              </AlertDescription>
             </Alert>
           ) : null}
 

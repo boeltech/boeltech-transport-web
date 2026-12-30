@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   financePaymentsApi,
+  mapDuplicatePaymentNotice,
   mapOpenPpdPagination,
   mapOpenPpdSummary,
   mapRepExceptionItem,
@@ -441,8 +442,61 @@ describe("registerPayment", () => {
         amount: 1000,
         idempotency_key: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
         allocations: [{ ingress_invoice_id: "inv-1", amount: 1000 }],
+        confirmed_duplicate_payment_ids: [],
       }),
     );
+  });
+
+  it("manda los cobros iguales que la persona confirmó", async () => {
+    postMock.mockResolvedValue({ data: { id: "pay-1" } });
+    await financePaymentsApi.registerPayment({
+      receiverRfc: "XAXX010101000",
+      amount: 1000,
+      paymentDate: "2026-11-23",
+      paymentForm: "03",
+      confirmedDuplicatePaymentIds: ["p-1", "p-2"],
+      allocations: [{ ingressInvoiceId: "inv-1", amount: 1000 }],
+    });
+    expect(postMock.mock.calls[0]?.[1]).toMatchObject({
+      confirmed_duplicate_payment_ids: ["p-1", "p-2"],
+    });
+  });
+
+  it("lee el aviso de cobro repetido y lo descarta si no trae ids", () => {
+    const raw = {
+      id: "p-1",
+      invoices: [{ invoice_id: "inv-1", label: "A-81", amount: 5000 }],
+      payment_date: "2026-12-28",
+      payment_form: "03",
+      payment_form_name: null,
+      reference: null,
+      created_by_name: null,
+      created_at: "2026-12-28T19:11:00.000Z",
+    };
+    expect(
+      mapDuplicatePaymentNotice({
+        duplicate_payment_ids: ["p-1", "p-0"],
+        total: 2,
+        payments: [raw],
+      }),
+    ).toEqual({
+      paymentIds: ["p-1", "p-0"],
+      total: 2,
+      payments: [
+        {
+          id: "p-1",
+          invoices: [{ invoiceId: "inv-1", label: "A-81", amount: 5000 }],
+          paymentDate: "2026-12-28",
+          paymentForm: "03",
+          paymentFormName: null,
+          reference: null,
+          createdByName: null,
+          createdAt: "2026-12-28T19:11:00.000Z",
+        },
+      ],
+    });
+    expect(mapDuplicatePaymentNotice({ payments: [raw] })).toBeNull();
+    expect(mapDuplicatePaymentNotice(undefined)).toBeNull();
   });
 
   it("omite idempotency_key si no viene en el payload", async () => {

@@ -13,6 +13,12 @@ import { getTodayString } from "@shared/utils/dateUtils";
 import { downloadCsv } from "@shared/utils/exportCsv";
 import { financeCopy } from "../copy";
 import { buildMonthlyPerformanceCsv } from "./monthlyPerformanceFormat";
+import type { ProfitabilityCostView } from "./profitabilityCostView";
+import {
+  aggregateDisplayCost,
+  aggregateDisplayMargin,
+  aggregateDisplayMarginPct,
+} from "./operationalMarginDisplay";
 
 function nowDateKey(): string {
   return getTodayString();
@@ -23,13 +29,91 @@ export interface ProfitabilityAggregateCsvContext {
   scope: ProfitabilityScope;
   from?: string;
   to?: string;
+  /** Base de la tabla en pantalla: el CSV usa el mismo costo y margen. */
+  operational: boolean;
+  /** Tabla con costo por km o por viaje: agrega sus columnas al final. */
+  costView?: ProfitabilityCostView | null;
 }
+
+type CsvCell = string | number | null;
+
+/** Columnas de ADR-0116, siempre al final para no mover las de antes. */
+const COST_VIEW_COLUMNS: Record<
+  ProfitabilityCostView,
+  readonly [string, (item: ProfitabilityAggregateItem) => CsvCell | undefined][]
+> = {
+  vehicle: [
+    ["vehicle_type", (item) => item.vehicle?.type],
+    ["completed_trips", (item) => item.km?.tripsTotal],
+    ["km_trips_counted", (item) => item.km?.tripsCounted],
+    ["km_trips_estimated", (item) => item.km?.tripsEstimated],
+    ["km_trips_to_review", (item) => item.km?.tripsToReview],
+    ["total_km", (item) => item.km?.totalKm],
+    ["revenue_per_km", (item) => item.perKm?.revenue],
+    ["operational_cost_per_km", (item) => item.perKm?.operationalCost],
+    ["operational_margin_per_km", (item) => item.perKm?.operationalMargin],
+  ],
+  route: [
+    ["is_frequent", (item) => (item.route ? String(item.route.isFrequent) : null)],
+    ["cost_trips_counted", (item) => item.perTrip?.tripsCounted],
+    ["revenue_per_trip", (item) => item.perTrip?.revenue],
+    ["operational_cost_per_trip", (item) => item.perTrip?.operationalCost],
+    ["operational_margin_per_trip", (item) => item.perTrip?.operationalMargin],
+    ["typical_cost", (item) => item.perTrip?.typicalCost],
+    ["avg_km", (item) => item.km?.avgKm],
+    ["operational_cost_per_km", (item) => item.perKm?.operationalCost],
+  ],
+};
 
 /** Tabla agrupada visible (dimensión + periodo), completa y en el orden de pantalla. */
 export function buildProfitabilityAggregateCsv(
   items: readonly ProfitabilityAggregateItem[],
-  { dimension, scope, from = "", to = "" }: ProfitabilityAggregateCsvContext,
-): { headers: string[]; rows: (string | number | null)[][] } {
+  {
+    dimension,
+    scope,
+    from = "",
+    to = "",
+    operational,
+    costView = null,
+  }: ProfitabilityAggregateCsvContext,
+): { headers: string[]; rows: CsvCell[][] } {
+  if (operational) {
+    const costColumns = costView ? COST_VIEW_COLUMNS[costView] : [];
+    return {
+      headers: [
+        "dimension",
+        "scope",
+        "from",
+        "to",
+        "key",
+        "label",
+        "trip_count",
+        "total_revenue",
+        "total_actual",
+        "total_trip_commission",
+        "total_operational_cost",
+        "blended_operational_margin",
+        "blended_operational_margin_pct",
+        ...costColumns.map(([header]) => header),
+      ],
+      rows: items.map((item) => [
+        dimension,
+        scope,
+        from,
+        to,
+        item.key,
+        item.label,
+        item.tripCount,
+        item.totalRevenue,
+        item.totalActual,
+        item.totalTripCommission ?? null,
+        aggregateDisplayCost(item, true),
+        aggregateDisplayMargin(item, true),
+        aggregateDisplayMarginPct(item, true),
+        ...costColumns.map(([, pick]) => pick(item) ?? null),
+      ]),
+    };
+  }
   return {
     headers: [
       "dimension",
@@ -75,22 +159,24 @@ export function exportProfitabilityAggregateCsv(
   );
 }
 
+/** Mismas columnas en ambas bases; sin base operativa, las que incluyen comisión van vacías. */
 export function exportProfitabilityTripsCsv(
   trips: readonly ProfitabilityTripItem[],
+  { operational }: { operational: boolean },
 ): void {
   const rows = trips.map((row) => [
     row.tripCode,
     row.clientName ?? "",
     row.revenue,
     row.actualTotal,
-    row.tripCommissionTotal ?? "",
-    row.operationalCost ?? "",
+    operational ? (row.tripCommissionTotal ?? "") : "",
+    operational ? (row.operationalCost ?? "") : "",
     row.grossMargin,
-    row.operationalMargin ?? "",
+    operational ? (row.operationalMargin ?? "") : "",
     row.grossMarginPct,
-    row.operationalMarginPct ?? "",
+    operational ? (row.operationalMarginPct ?? "") : "",
     row.profitabilityStatus,
-    row.operationalProfitabilityStatus ?? "",
+    operational ? (row.operationalProfitabilityStatus ?? "") : "",
   ]);
   downloadCsv(
     `${financeCopy.exports.files.profitability}-${nowDateKey()}.csv`,
