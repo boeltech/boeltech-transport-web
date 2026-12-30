@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   excludedPaymentForms,
+  isRealPaymentForm,
   paymentFormOnMethodChange,
   toPaymentFormField,
   toStoredPaymentForm,
@@ -28,6 +29,11 @@ describe("forma de pago según el método (HS-52)", () => {
     expect(paymentFormOnMethodChange("PUE", "99")).toBe("");
     expect(paymentFormOnMethodChange("PUE", "03")).toBe("03");
   });
+
+  it.each([["", false], ["99", false], ["03", true]] as const)(
+    "un cobro recibido con «%s» tiene forma real: %s",
+    (form, real) => expect(isRealPaymentForm(form)).toBe(real),
+  );
 
   it("99 no se ofrece con PUE", () => {
     expect(excludedPaymentForms("PUE")).toEqual(["99"]);

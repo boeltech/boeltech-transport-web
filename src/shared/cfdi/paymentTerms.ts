@@ -6,6 +6,13 @@ import { PAYMENT_FORM_TO_BE_DEFINED } from "./pueCollection";
  */
 const PUE_EXCLUDED_FORMS: readonly string[] = [PAYMENT_FORM_TO_BE_DEFINED];
 
+/** Un cobro ya recibido tiene una forma real: «99» no se ofrece ni se acepta. */
+export const RECEIVED_PAYMENT_EXCLUDED_FORMS = PUE_EXCLUDED_FORMS;
+
+export function isRealPaymentForm(form: string): boolean {
+  return form !== "" && form !== PAYMENT_FORM_TO_BE_DEFINED;
+}
+
 /** Forma guardada → valor del campo. */
 export function toPaymentFormField(
   method: string | null | undefined,
