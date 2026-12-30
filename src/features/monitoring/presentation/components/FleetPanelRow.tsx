@@ -1,92 +1,86 @@
+import { useEffect, useRef, type KeyboardEvent } from "react";
+import { TriangleAlert } from "lucide-react";
 import { cn } from "@shared/lib/utils/cn";
-import type { FleetVehiclePosition } from "../../domain";
-import { GPS_STATUS_COLOR } from "../config/gpsStatusStyles";
-import { monitoringCopy } from "../copy/monitoringCopy";
-import { formatAbsoluteTime } from "../utils/formatAbsoluteTime";
-import { formatCardinalHeading } from "../utils/cardinalHeading";
-import { movementLabel } from "../utils/movementLabel";
-import { RelativeTime } from "./RelativeTime";
+import { fleetSignalLabel, type FleetUnit } from "../utils/fleetUnits";
+import { FleetGlyph } from "./FleetGlyph";
 
 export interface FleetPanelRowProps {
-  readonly position: FleetVehiclePosition;
+  readonly unit: FleetUnit;
   readonly selected: boolean;
-  readonly onSelect: (position: FleetVehiclePosition) => void;
+  readonly onSelect: (vehicleId: string) => void;
+  /** Enter en la fila ya elegida. */
+  readonly onOpenDetail: (vehicleId: string) => void;
 }
 
+/** Fila de 76 px y tres líneas; la segunda recibirá ruta y conductor cuando existan. */
 export function FleetPanelRow({
-  position,
+  unit,
   selected,
   onSelect,
+  onOpenDetail,
 }: FleetPanelRowProps) {
-  const copy = monitoringCopy.fleet;
-  const colors = GPS_STATUS_COLOR[position.status];
-  const modelLine = [position.vehicleBrand, position.vehicleModel]
+  const rowRef = useRef<HTMLButtonElement | null>(null);
+  const { position } = unit;
+  const model = [position.vehicleBrand, position.vehicleModel]
     .filter(Boolean)
     .join(" ");
-  const hasCoords =
-    position.latitude != null && position.longitude != null;
-  const speedLabel =
-    position.speedKmh != null && hasCoords
-      ? copy.speed(position.speedKmh)
-      : copy.noSignal;
-  const movement = movementLabel(position.movementStatus, {
-    moving: copy.movement.moving,
-    stopped: copy.movement.stopped,
-    empty: "",
-  });
-  const heading = formatCardinalHeading(position.courseDeg);
+
+  // La ficha reduce la lista: la fila elegida no debe quedar fuera de la vista.
+  useEffect(() => {
+    if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [selected, unit.id]);
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Enter" || !selected) return;
+    event.preventDefault();
+    onOpenDetail(unit.id);
+  };
 
   return (
     <button
+      ref={rowRef}
       type="button"
-      onClick={() => onSelect(position)}
+      onClick={() => onSelect(unit.id)}
+      onKeyDown={handleKeyDown}
+      aria-pressed={selected}
       className={cn(
-        "group flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
-        "hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/60",
-        selected ? "bg-white/12 ring-1 ring-white/15" : "bg-transparent",
+        "grid h-[76px] w-full cursor-pointer grid-cols-[18px_minmax(0,1fr)] content-center gap-x-2.5 border-b border-border py-2 pl-3.5 pr-4 text-left text-foreground",
+        "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        selected
+          ? "bg-primary-50 shadow-[inset_0_0_0_1px_var(--primary)]"
+          : "hover:bg-accent",
       )}
-      data-testid={`fleet-panel-row-${position.vehicleId}`}
+      data-fleet-row={unit.id}
+      data-testid={`fleet-panel-row-${unit.id}`}
     >
-      <span
-        className={cn(
-          "mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ring-2",
-          colors.fill,
-          colors.ring,
-        )}
-        aria-hidden
+      <FleetGlyph
+        kind={unit.signal}
+        courseDeg={unit.courseDeg}
+        label={fleetSignalLabel(unit.signal)}
+        className="mt-0.5"
       />
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0">
         <span className="flex items-baseline justify-between gap-2">
-          <span className="truncate text-sm font-semibold tracking-tight text-zinc-50">
-            {position.vehicleEconomicNumber}
-          </span>
-          <span className="shrink-0 text-[11px] tabular-nums text-zinc-400">
-            {hasCoords && position.recordedAt ? (
-              <RelativeTime iso={position.recordedAt} />
-            ) : (
-              copy.noSignal
-            )}
+          <span className="truncate text-sm font-semibold">{unit.name}</span>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+            {unit.age}
           </span>
         </span>
-        <span className="mt-0.5 block truncate text-xs text-zinc-400">
-          {modelLine || position.vehiclePlate}
+        <span className="block truncate text-xs leading-[18px] text-muted-foreground">
+          {model}
+          {model && position.vehiclePlate ? " · " : null}
+          <span className="font-mono">{position.vehiclePlate}</span>
         </span>
-        {hasCoords && position.recordedAt ? (
-          <span className="mt-0.5 block truncate text-[10px] text-zinc-500">
-            {formatAbsoluteTime(position.recordedAt)}
+        {unit.needsAttention ? (
+          <span className="flex items-center gap-1.5 text-xs font-semibold leading-5 text-warning-soft-foreground">
+            <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{unit.detail}</span>
           </span>
-        ) : null}
-        <span className="mt-1 block text-[11px] tabular-nums text-zinc-500">
-          {speedLabel}
-          {movement ? ` · ${movement}` : null}
-          {heading ? ` · ${heading.cardinal}` : null}
-          {position.vehiclePlate ? ` · ${position.vehiclePlate}` : null}
-        </span>
-        {hasCoords && position.odometerKm != null ? (
-          <span className="mt-0.5 block truncate text-[10px] text-zinc-600">
-            {copy.odometer(position.odometerKm)}
+        ) : (
+          <span className="block truncate text-xs leading-5 tabular-nums text-muted-foreground">
+            {unit.detail}
           </span>
-        ) : null}
+        )}
       </span>
     </button>
   );

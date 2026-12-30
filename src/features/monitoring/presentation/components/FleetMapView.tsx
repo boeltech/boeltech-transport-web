@@ -1,201 +1,141 @@
-import { useEffect, useRef } from "react";
-import mapboxgl from "mapbox-gl";
-import "mapbox-gl/dist/mapbox-gl.css";
+import { useEffect, useRef, useState } from "react";
+import type { Map as MapboxMap } from "mapbox-gl";
 
-import { useMapboxStyle } from "@shared/geolocation/application/hooks/useMapboxStyle";
-import { cn } from "@shared/lib/utils/cn";
-import type { FleetVehiclePosition } from "../../domain";
-import { createFleetMarkerElement } from "./FleetMapMarker";
-import { buildFleetPopupHtml } from "./fleetPopupHtml";
+import { monitoringCopy } from "../copy/monitoringCopy";
+import { revealPoint, useMonitoringMap } from "../hooks/useMonitoringMap";
+import type { FleetUnit } from "../utils/fleetUnits";
+import { FleetMapLegend } from "./FleetMapLegend";
+import {
+  FleetMarkerLayer,
+  fleetBounds,
+  fleetFramePadding,
+} from "./FleetMarkerLayer";
+import { MonitoringMapFrame } from "./MonitoringMapFrame";
 
-const DEFAULT_CENTER: [number, number] = [-102.5528, 23.6345];
-const DEFAULT_ZOOM = 4.8;
+const FRAME_MAX_ZOOM = 12;
+/** Llegar desde otra pantalla con una unidad elegida abre a escala de ciudad. */
+const ENTRY_ZOOM = 12;
 
-type MarkerEntry = {
-  marker: mapboxgl.Marker;
-};
+/** Objeto nuevo en cada elección: volver a elegir la misma unidad la trae a la vista. */
+export interface FleetSelection {
+  readonly vehicleId: string;
+}
 
 export interface FleetMapViewProps {
   readonly token: string;
-  readonly positions: FleetVehiclePosition[];
-  readonly focusVehicleId: string | null;
-  readonly className?: string;
-  readonly onMarkerSelect?: (position: FleetVehiclePosition) => void;
+  /** Unidades con posición que pasan la búsqueda y el filtro. */
+  readonly units: FleetUnit[];
+  readonly selection: FleetSelection | null;
+  /** Celular: controles de 44 px, sin botones de zoom y leyenda tras un botón. */
+  readonly compact: boolean;
+  readonly onSelect: (vehicleId: string) => void;
+  /** Sin WebGL, el estilo no cargó o la carga se quedó sin avanzar. */
+  readonly onUnavailable: () => void;
 }
 
-function scheduleResize(map: mapboxgl.Map) {
-  requestAnimationFrame(() => map.resize());
-}
-
-function applyMarkerVisual(
-  el: HTMLElement,
-  position: FleetVehiclePosition,
+function frameFleet(
+  map: MapboxMap,
+  units: readonly FleetUnit[],
+  animate: boolean,
 ): void {
-  const fresh = createFleetMarkerElement({
-    status: position.status,
-    courseDeg: position.courseDeg,
-    label: position.vehicleEconomicNumber,
-    unreadAlertCount: position.unreadAlertCount ?? 0,
+  if (units.length === 0) return;
+  map.fitBounds(fleetBounds(units), {
+    padding: fleetFramePadding(map),
+    maxZoom: FRAME_MAX_ZOOM,
+    duration: animate ? 600 : 0,
   });
-  el.replaceChildren(...Array.from(fresh.childNodes));
-  el.setAttribute("aria-label", fresh.getAttribute("aria-label") ?? "");
+}
+
+function revealUnit(map: MapboxMap, unit: FleetUnit | undefined): void {
+  if (!unit) return;
+  revealPoint(map, [unit.position.longitude!, unit.position.latitude!]);
 }
 
 export function FleetMapView({
   token,
-  positions,
-  focusVehicleId,
-  className,
-  onMarkerSelect,
+  units,
+  selection,
+  compact,
+  onSelect,
+  onUnavailable,
 }: FleetMapViewProps) {
-  const mapboxStyle = useMapboxStyle();
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<mapboxgl.Map | null>(null);
-  const markersRef = useRef<Map<string, MarkerEntry>>(new Map());
-  const prevStyleRef = useRef(mapboxStyle);
-  const onSelectRef = useRef(onMarkerSelect);
-  onSelectRef.current = onMarkerSelect;
+  const copy = monitoringCopy.fleet;
+  const [hasLeaders, setHasLeaders] = useState(false);
+  const layerRef = useRef<FleetMarkerLayer | null>(null);
+  /** Primera carga ya encuadrada: los refrescos de 30 s no mueven el mapa. */
+  const framedRef = useRef(false);
+  const revealedRef = useRef<FleetSelection | null>(null);
+  const onSelectRef = useRef(onSelect);
 
-  // Init map
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    onSelectRef.current = onSelect;
+  });
 
-    mapboxgl.accessToken = token;
-    const map = new mapboxgl.Map({
-      container: containerRef.current,
-      style: mapboxStyle,
-      center: DEFAULT_CENTER,
-      zoom: DEFAULT_ZOOM,
-      attributionControl: true,
-    });
-    map.addControl(
-      new mapboxgl.NavigationControl({ showCompass: false }),
-      "top-left",
-    );
-    mapRef.current = map;
-    prevStyleRef.current = mapboxStyle;
+  const { containerRef, mapRef, loaded } = useMonitoringMap({
+    token,
+    title: copy.title,
+    onUnavailable,
+    onCreate: (map) => {
+      const layer = new FleetMarkerLayer(
+        map,
+        (vehicleId) => onSelectRef.current(vehicleId),
+        setHasLeaders,
+      );
+      layerRef.current = layer;
+      framedRef.current = false;
+      return () => {
+        layer.destroy();
+        layerRef.current = null;
+      };
+    },
+    onResize: (map) => {
+      if (!framedRef.current || !selection) return;
+      revealUnit(
+        map,
+        units.find((unit) => unit.id === selection.vehicleId),
+      );
+    },
+  });
 
-    const onLoad = () => scheduleResize(map);
-    map.on("load", onLoad);
-
-    const observer = new ResizeObserver(() => scheduleResize(map));
-    observer.observe(containerRef.current);
-    const markers = markersRef.current;
-
-    return () => {
-      observer.disconnect();
-      map.off("load", onLoad);
-      markers.forEach((entry) => {
-        entry.marker.remove();
-      });
-      markers.clear();
-      map.remove();
-      mapRef.current = null;
-    };
-    // token + initial style only
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
-
-  // Theme style swap
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || prevStyleRef.current === mapboxStyle) return;
-    prevStyleRef.current = mapboxStyle;
-    map.setStyle(mapboxStyle);
-  }, [mapboxStyle]);
-
-  // Sync markers
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    const selected = units.find((unit) => unit.id === selection?.vehicleId);
 
-    const withCoords = positions.filter(
-      (p) => p.latitude != null && p.longitude != null,
-    );
-    const nextIds = new Set(withCoords.map((p) => p.vehicleId));
-
-    markersRef.current.forEach((entry, id) => {
-      if (!nextIds.has(id)) {
-        entry.marker.remove();
-        markersRef.current.delete(id);
+    if (!framedRef.current && units.length > 0) {
+      framedRef.current = true;
+      revealedRef.current = selection;
+      if (selected) {
+        map.jumpTo({
+          center: [selected.position.longitude!, selected.position.latitude!],
+          zoom: ENTRY_ZOOM,
+        });
+      } else {
+        frameFleet(map, units, false);
       }
+    } else if (revealedRef.current !== selection) {
+      revealedRef.current = selection;
+      revealUnit(map, selected);
+    }
+
+    layerRef.current?.update({
+      units,
+      selectedId: selection?.vehicleId ?? null,
+      touch: compact,
     });
-
-    for (const position of withCoords) {
-      const lngLat: [number, number] = [
-        position.longitude!,
-        position.latitude!,
-      ];
-      const existing = markersRef.current.get(position.vehicleId);
-      const popupHtml = buildFleetPopupHtml(position);
-
-      if (existing) {
-        existing.marker.setLngLat(lngLat);
-        applyMarkerVisual(existing.marker.getElement(), position);
-        existing.marker.getPopup()?.setHTML(popupHtml);
-        continue;
-      }
-
-      const el = createFleetMarkerElement({
-        status: position.status,
-        courseDeg: position.courseDeg,
-        label: position.vehicleEconomicNumber,
-        unreadAlertCount: position.unreadAlertCount ?? 0,
-      });
-
-      const popup = new mapboxgl.Popup({
-        offset: 18,
-        closeButton: true,
-        maxWidth: "280px",
-        className: "fleet-map-popup",
-      }).setHTML(popupHtml);
-
-      const marker = new mapboxgl.Marker({ element: el })
-        .setLngLat(lngLat)
-        .setPopup(popup)
-        .addTo(map);
-
-      el.addEventListener("click", () => {
-        onSelectRef.current?.(position);
-      });
-
-      markersRef.current.set(position.vehicleId, { marker });
-    }
-
-    if (withCoords.length > 0 && !focusVehicleId) {
-      const bounds = new mapboxgl.LngLatBounds();
-      for (const p of withCoords) {
-        bounds.extend([p.longitude!, p.latitude!]);
-      }
-      if (!bounds.isEmpty()) {
-        map.fitBounds(bounds, { padding: 72, maxZoom: 12, duration: 600 });
-      }
-    }
-  }, [positions, focusVehicleId]);
-
-  // Focus / fly to selected — always open popup (no toggle)
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !focusVehicleId) return;
-    const entry = markersRef.current.get(focusVehicleId);
-    if (!entry) return;
-    const { lng, lat } = entry.marker.getLngLat();
-    map.easeTo({
-      center: [lng, lat],
-      zoom: Math.max(map.getZoom(), 12),
-      duration: 700,
-    });
-    const popup = entry.marker.getPopup();
-    if (popup && !popup.isOpen()) {
-      entry.marker.togglePopup();
-    }
-  }, [focusVehicleId]);
+  }, [units, selection, compact, token, mapRef]);
 
   return (
-    <div
-      ref={containerRef}
-      className={cn("h-full w-full", className)}
-      data-testid="fleet-map-view"
-    />
+    <MonitoringMapFrame
+      containerRef={containerRef}
+      mapRef={mapRef}
+      loaded={loaded}
+      compact={compact}
+      centerLabel={copy.center}
+      onCenter={() => mapRef.current && frameFleet(mapRef.current, units, true)}
+      testId="fleet-map-view"
+    >
+      <FleetMapLegend compact={compact} showPlace={hasLeaders} />
+    </MonitoringMapFrame>
   );
 }

@@ -8,17 +8,17 @@ import { grantPermissions } from "@/test/mocks/permissions";
 import type { GpsAlertsList } from "../../domain";
 import { AlertsListPage } from "./AlertsListPage";
 import { monitoringCopy } from "../copy/monitoringCopy";
+import { formatAbsoluteTime } from "../utils/formatAbsoluteTime";
 
 const mockGetAlerts = vi.fn();
 const mockMarkRead = vi.fn();
+const mockGetSummary = vi.fn();
 
 vi.mock("@features/monitoring/infrastructure", () => ({
   monitoringApi: {
     getAlerts: (...args: unknown[]) => mockGetAlerts(...args),
     markAlertRead: (...args: unknown[]) => mockMarkRead(...args),
-    getAlertsSummary: vi
-      .fn()
-      .mockResolvedValue({ unreadCount: 0, windowDays: 7 }),
+    getAlertsSummary: (...args: unknown[]) => mockGetSummary(...args),
   },
 }));
 
@@ -95,6 +95,8 @@ describe("AlertsListPage", () => {
     mockGetAlerts.mockReset();
     mockMarkRead.mockReset();
     mockGetAlerts.mockResolvedValue(sampleList);
+    mockGetSummary.mockReset();
+    mockGetSummary.mockResolvedValue({ unreadCount: 0, windowDays: 7 });
     mockMarkRead.mockResolvedValue({
       data: { id: "a-1", readAt: "2026-10-19T16:00:00Z" },
     });
@@ -110,6 +112,70 @@ describe("AlertsListPage", () => {
 
     await user.click(screen.getByTestId("alert-list-item-a-1").querySelector("button")!);
     expect(mockMarkRead).toHaveBeenCalledWith("a-1");
+  });
+
+  it("warns that alerts are paused, and since when, if tracking is down", async () => {
+    const since = "2026-12-29T20:00:00Z";
+    mockGetSummary.mockResolvedValue({
+      unreadCount: 0,
+      windowDays: 7,
+      evaluation: { status: "source_unavailable", since },
+    });
+    renderPage();
+
+    const notice = await screen.findByTestId("gps-alerts-paused");
+    expect(notice).toHaveTextContent(monitoringCopy.alerts.paused.title);
+    expect(notice).toHaveTextContent(formatAbsoluteTime(since));
+    expect(notice).not.toHaveTextContent(/traccar/i);
+    expect(await screen.findByTestId("alert-list-item-a-1")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["ok", { status: "ok", since: null }],
+    ["off", { status: "off", since: null }],
+    ["API without evaluation", undefined],
+  ])("does not warn with %s", async (_label, evaluation) => {
+    mockGetSummary.mockResolvedValue({
+      unreadCount: 0,
+      windowDays: 7,
+      evaluation,
+    });
+    renderPage();
+
+    await screen.findByTestId("alert-list-item-a-1");
+    await expect.poll(() => mockGetSummary.mock.calls.length).toBe(1);
+    expect(screen.queryByTestId("gps-alerts-paused")).not.toBeInTheDocument();
+  });
+
+  it("el filtro no ofrece «Salida de geocerca», que aún no ocurre", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    // jsdom no abre este selector con el ratón.
+    screen.getByRole("combobox", { name: "Tipo" }).focus();
+    await user.keyboard("{Enter}");
+    expect(
+      (await screen.findAllByRole("option")).map((el) => el.textContent),
+    ).toEqual([
+      "Todos los tipos",
+      "Exceso de velocidad",
+      "Parada prolongada",
+      "Pérdida de señal",
+      "Batería baja",
+    ]);
+  });
+
+  it("un tipo desconocido conserva el título del servidor y un tipo neutro", async () => {
+    mockGetAlerts.mockResolvedValue({
+      ...sampleList,
+      items: [
+        { ...sampleList.items[0]!, alertType: "unknown", title: "Aviso nuevo" },
+      ],
+    });
+    renderPage();
+    const item = await screen.findByTestId("alert-list-item-a-1");
+    expect(item).toHaveTextContent("Aviso nuevo");
+    expect(item).toHaveTextContent("Alerta GPS");
+    expect(item).not.toHaveTextContent("Exceso de velocidad");
   });
 
   it("unread-only switch re-queries with unreadOnly (CA-44)", async () => {

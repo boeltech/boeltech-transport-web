@@ -24,6 +24,8 @@ export function useUpdateGpsAlertSettings(callbacks?: {
     mutationFn: (settings: GpsAlertSettingsUpdateItem[]) =>
       monitoringApi.putAlertSettings(settings),
     onSuccess: (result) => {
+      // La respuesta ya trae todo: la pantalla no espera a la siguiente consulta.
+      qc.setQueryData(monitoringQueryKeys.alertSettings(), result.data);
       void qc.invalidateQueries({
         queryKey: monitoringQueryKeys.alertSettings(),
       });

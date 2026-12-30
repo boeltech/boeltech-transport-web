@@ -5,7 +5,12 @@ import { ListPageShell } from "@shared/ui/page-shells";
 import { Button } from "@shared/ui/button";
 import { Label } from "@shared/ui/label";
 import { Switch } from "@shared/ui/switch";
-import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  AlertWithIcon,
+} from "@shared/ui/alert";
 import {
   Select,
   SelectContent,
@@ -16,18 +21,20 @@ import {
 import { usePermissions } from "@shared/permissions";
 import {
   useGpsAlerts,
+  useGpsAlertsSummary,
   useGpsTrackingEntitlement,
   useMarkAlertRead,
 } from "../../application";
 import {
   ALERT_SETTINGS_PATH,
   ALERTS_WINDOW_DAYS,
-  GPS_ALERT_TYPES,
+  AVAILABLE_GPS_ALERT_TYPES,
   type GpsAlert,
   type GpsAlertTypeCode,
 } from "../../domain";
 import { AlertListItem } from "../components/AlertListItem";
 import { monitoringCopy } from "../copy/monitoringCopy";
+import { formatAbsoluteTime } from "../utils/formatAbsoluteTime";
 import { isModuleNotEntitledError } from "../utils/isModuleNotEntitledError";
 
 function windowRangeIso(): { from: string; to: string } {
@@ -63,6 +70,9 @@ export function AlertsListPage() {
     },
     { enabled: entitlement.canUseModule },
   );
+
+  const summary = useGpsAlertsSummary({ enabled: entitlement.canUseModule });
+  const evaluation = summary.data?.evaluation;
 
   const markRead = useMarkAlertRead();
   const notEntitled =
@@ -139,7 +149,7 @@ export function AlertsListPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">{copy.filters.allTypes}</SelectItem>
-                  {GPS_ALERT_TYPES.map((type) => (
+                  {AVAILABLE_GPS_ALERT_TYPES.map((type) => (
                     <SelectItem key={type} value={type}>
                       {copy.types[type]}
                     </SelectItem>
@@ -207,21 +217,34 @@ export function AlertsListPage() {
         isRefreshing: query.isFetching,
       }}
       beforeToolbar={
-        query.isError ? (
-          <Alert variant="destructive">
-            <AlertTitle>{copy.errorTitle}</AlertTitle>
-            <AlertDescription>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => void query.refetch()}
-              >
-                {copy.retry}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : null
+        <>
+          {evaluation?.status === "source_unavailable" ? (
+            <AlertWithIcon
+              variant="warning"
+              title={copy.paused.title}
+              data-testid="gps-alerts-paused"
+            >
+              {copy.paused.body(
+                evaluation.since ? formatAbsoluteTime(evaluation.since) : null,
+              )}
+            </AlertWithIcon>
+          ) : null}
+          {query.isError ? (
+            <Alert variant="destructive">
+              <AlertTitle>{copy.errorTitle}</AlertTitle>
+              <AlertDescription>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void query.refetch()}
+                >
+                  {copy.retry}
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+        </>
       }
       items={items}
       isLoading={query.isLoading}

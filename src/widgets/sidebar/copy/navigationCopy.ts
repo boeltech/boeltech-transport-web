@@ -24,6 +24,7 @@ export const navigationCopy = {
     trips: "Viajes",
     fleetMap: "Mapa de flota",
     gpsAlerts: "Alertas",
+    gpsGeofences: "Geocercas",
     gpsAlertSettings: "Configuración",
     /** Preview locked (not_contracted) → grupo Complementos. */
     gpsTrackingLocked: "Monitoreo GPS",

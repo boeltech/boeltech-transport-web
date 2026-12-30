@@ -227,6 +227,42 @@ describe("monitoring mappers", () => {
     expect(settings.settings[1]?.unconfiguredReason).toBe("no_geofences");
   });
 
+  it("un tipo de alerta desconocido no se lee como otro", () => {
+    const raw = {
+      alert_type: "risk_zone_stop",
+      enabled: true,
+      threshold_value: 5,
+      threshold_unit: "min",
+      configurable: true,
+      status: "active",
+    };
+    expect(
+      mapGpsAlertSettings({ settings: [raw], geofence_count: 0 }).settings,
+    ).toEqual([]);
+    const list = mapGpsAlertsList(
+      [
+        {
+          id: "a-9",
+          alert_type: "risk_zone_stop",
+          vehicle_id: "v-1",
+          vehicle_economic_number: "T-001",
+          vehicle_plate: "ABC-123",
+          title: "Parada en zona de riesgo",
+          description: "",
+          occurred_at: "2026-10-19T15:00:00Z",
+          latitude: null,
+          longitude: null,
+          address: null,
+          address_status: "skipped",
+          read_at: null,
+          payload: {},
+        },
+      ],
+      { page: 1, page_size: 50, total: 1, total_pages: 1 },
+    );
+    expect(list.items[0]?.alertType).toBe("unknown");
+  });
+
   it("maps alerts list and summary", () => {
     const list = mapGpsAlertsList(
       [
@@ -257,5 +293,16 @@ describe("monitoring mappers", () => {
     expect(
       mapGpsAlertsSummary({ unread_count: 4, window_days: 7 }),
     ).toEqual({ unreadCount: 4, windowDays: 7 });
+  });
+
+  it("maps alerts evaluation status when the API sends it", () => {
+    const evaluation = {
+      status: "source_unavailable",
+      since: "2026-12-29T20:00:00Z",
+    } as const;
+    expect(
+      mapGpsAlertsSummary({ unread_count: 0, window_days: 7, evaluation })
+        .evaluation,
+    ).toEqual(evaluation);
   });
 });

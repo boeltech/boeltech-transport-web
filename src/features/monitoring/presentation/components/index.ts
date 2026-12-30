@@ -5,7 +5,6 @@ export { FleetMapView } from "./FleetMapView";
 export { GpsDeviceCard } from "./GpsDeviceCard";
 export { LinkGpsDeviceSheet } from "./LinkGpsDeviceSheet";
 export { UnlinkGpsDeviceDialog } from "./UnlinkGpsDeviceDialog";
-export { buildFleetPopupHtml } from "./fleetPopupHtml";
 export { HistoryTrackMap } from "./HistoryTrackMap";
 export { TimeScrubber } from "./TimeScrubber";
 export { HistoryPointsTable } from "./HistoryPointsTable";
