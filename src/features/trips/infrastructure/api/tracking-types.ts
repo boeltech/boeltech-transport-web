@@ -32,9 +32,10 @@ export interface ApiTrackingEventResponse {
   event_category: ApiTrackingEventCategory;
   occurred_at: string;
   recorded_at: string;
-  latitude: number | null;
-  longitude: number | null;
-  accuracy_meters: number | null;
+  /** Sin permiso de ubicación el API manda null u omite las coordenadas. */
+  latitude?: number | null;
+  longitude?: number | null;
+  accuracy_meters?: number | null;
   /** Cliente y Conductor no reciben kilometraje, causa ni autor de un viaje en falso. */
   mileage?: number | null;
   payload?: Record<string, unknown> | null;
@@ -77,11 +78,12 @@ export interface ApiTrackingTimelineResponse {
   status_history: ApiStatusHistoryResponse[];
   map: {
     route_geojson: Record<string, unknown> | null;
-    last_known_position: {
-      latitude: number;
-      longitude: number;
+    /** Sin permiso de ubicación: null, ausente o sin coordenadas. */
+    last_known_position?: {
+      latitude?: number | null;
+      longitude?: number | null;
       occurred_at: string;
-      accuracy_meters: number | null;
+      accuracy_meters?: number | null;
       event_id: string;
     } | null;
   };

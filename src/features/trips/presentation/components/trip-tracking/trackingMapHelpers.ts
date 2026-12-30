@@ -2,6 +2,7 @@ import type { TrackingEvent, TrackingTimelineMapPosition, TripStop } from "@feat
 
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
 import { formatStopDisplayStreetLine } from "../../uiHelpers";
+import { trackingCopy } from "./trackingCopy";
 
 export type TrackingMapStopMarker = {
   id: string;
@@ -59,7 +60,7 @@ export function buildEventMarkers(
       id: event.id,
       latitude: event.latitude as number,
       longitude: event.longitude as number,
-      label: event.eventType,
+      label: trackingCopy.sheet.mapLegendEvent,
     }));
 }
 

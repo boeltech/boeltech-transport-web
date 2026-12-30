@@ -269,17 +269,16 @@ export const trackingCopy = {
     /** Popup del mapa: última posición conocida de la unidad en este viaje. */
     lastKnownPosition: "Última posición reportada",
     mapFallbackLastKnown: "Última posición conocida",
-    mapFallbackNoCoords: "Aún no hay eventos con coordenadas registradas.",
     mapFallbackStopsTitle: "Coordenadas por parada",
     mapFallbackNoStopCoords: "Sin paradas con coordenadas para trazar.",
     mapLegendStop: "Parada",
-    mapLegendEvent: "Evento con GPS",
+    mapLegendEvent: "Evento con ubicación",
     mapLegendRoute: "Ruta planificada",
     mapLoading: "Cargando mapa",
     /** D36 / Q9: mismo título de bloque que el resto de Seg-*. */
     quickCloseWarningTitle: "Al confirmar",
     quickCloseWarningStops:
-      "Paradas no visitadas: se registrará una hora de llegada estimada.",
+      "A las paradas sin llegada se les pondrá una hora calculada. No es la hora real.",
     quickCloseWarningCargos:
       "Cargas no operadas: se marcarán como entregadas.",
     quickCloseFiscalAttention:
