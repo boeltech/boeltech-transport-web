@@ -18,13 +18,19 @@ import {
   paintMapMarker,
   type MapMarkerLook,
 } from "./FleetMapMarker";
-import { geofenceGroupSvg, geofenceOutlinedGlyphSvg } from "./geofenceGlyphs";
+import {
+  GEOFENCE_WARNING_SVG,
+  geofenceGroupSvg,
+  geofenceOutlinedGlyphSvg,
+} from "./geofenceGlyphs";
 
 const GROUP_MAX_ZOOM = 16;
 const PLACE_SIZE_PX = 28;
 const GROUP_SIZE_PX = 32;
 const TOUCH_TARGET_PX = 44;
 const TAG_GAP_PX = 4;
+/** Alto de una etiqueta con su separación, para apilar las de un mismo grupo. */
+const TAG_STEP_PX = 24;
 
 /** De abajo hacia arriba. El 3 y el 4 son de las unidades (`fixedUnits`). */
 const Z = { leader: "0", place: "1", selected: "2", name: "5", point: "6" };
@@ -48,6 +54,10 @@ export interface GeofenceMarkerState {
   readonly unitItems: readonly FleetMarkerItem[];
   readonly unitNameOf: (vehicleId: string) => string;
   readonly zoom: number;
+  /** Las que se cruzan con el círculo en edición: su nombre lleva triángulo y va siempre. */
+  readonly crossingIds: ReadonlySet<string>;
+  /** Creando o editando: un clic en un lugar pone el punto, no abre su ficha. */
+  readonly inert: boolean;
 }
 
 export function toGeofencePoint(geofence: Geofence) {
@@ -66,6 +76,7 @@ export class GeofenceMarkerLayer {
   private readonly onLeadersChange: (visible: boolean) => void;
   private readonly entries = new Map<string, Entry>();
   private readonly leaders = new Map<string, Leader>();
+  private readonly crossingNames = new Map<string, mapboxgl.Marker>();
   private name: { marker: mapboxgl.Marker; text: string } | null = null;
   private state: GeofenceMarkerState | null = null;
 
@@ -120,6 +131,7 @@ export class GeofenceMarkerLayer {
     }
     this.renderLeaders(items);
     this.renderSelectedName(items, byId);
+    this.renderCrossingNames(items, byId);
 
     if (refocusId) {
       for (const { item, marker } of this.entries.values()) {
@@ -138,6 +150,8 @@ export class GeofenceMarkerLayer {
     this.leaders.clear();
     this.name?.marker.remove();
     this.name = null;
+    this.crossingNames.forEach((marker) => marker.remove());
+    this.crossingNames.clear();
   }
 
   private place(
@@ -175,7 +189,14 @@ export class GeofenceMarkerLayer {
 
     const element = entry.marker.getElement();
     // Permite devolver el foco al marcador al cerrar la ficha.
-    if (!isGroup) element.dataset.geofenceMarker = members[0].id;
+    if (!isGroup) {
+      element.dataset.geofenceMarker = members[0].id;
+      const { inert } = this.state!;
+      element.setAttribute("role", inert ? "img" : "button");
+      element.style.cursor = inert ? "default" : "";
+      if (inert) element.removeAttribute("tabindex");
+      else element.tabIndex = 0;
+    }
     element.style.zIndex = isSelected ? Z.selected : Z.place;
     if (isSelected) element.setAttribute("aria-current", "true");
     else element.removeAttribute("aria-current");
@@ -186,13 +207,14 @@ export class GeofenceMarkerLayer {
     isSelected: boolean,
     isNameVisible: boolean,
   ): MapMarkerLook {
+    const hasOwnName = isSelected || this.state!.crossingIds.has(geofence.id);
     return {
       svg: geofenceOutlinedGlyphSvg(geofence.type),
       glyph: geofence.type,
       size: PLACE_SIZE_PX,
       label: geofenceMarkerLabel(geofence),
-      // El nombre de la elegida va en su propio marcador, encima de las unidades.
-      tag: isSelected ? undefined : geofence.name,
+      // El de la elegida y el de las que se cruzan van en su marcador, sobre las unidades.
+      tag: hasOwnName ? undefined : geofence.name,
       tagAlwaysVisible: isNameVisible,
       tagPlacement: "below",
       touch: this.state!.touch,
@@ -250,6 +272,48 @@ export class GeofenceMarkerLayer {
     this.name.marker.setOffset(offset);
   }
 
+  /** Encima del marcador; si dos comparten grupo, una sobre otra. */
+  private renderCrossingNames(
+    items: readonly FleetMarkerItem[],
+    byId: ReadonlyMap<string, Geofence>,
+  ): void {
+    const { crossingIds } = this.state!;
+    this.crossingNames.forEach((marker, id) => {
+      if (crossingIds.has(id) && byId.has(id)) return;
+      marker.remove();
+      this.crossingNames.delete(id);
+    });
+    for (const item of items) {
+      const isGroup = item.memberIds.length > 1;
+      const half = (isGroup ? GROUP_SIZE_PX : PLACE_SIZE_PX) / 2;
+      const crossing = item.memberIds.filter((id) => crossingIds.has(id));
+      crossing.forEach((id, i) => {
+        const offset: [number, number] = [
+          item.offset[0],
+          item.offset[1] - half - TAG_GAP_PX - i * TAG_STEP_PX,
+        ];
+        const marker = this.crossingNames.get(id);
+        if (marker) {
+          marker.setLngLat([item.lng, item.lat]);
+          marker.setOffset(offset);
+          return;
+        }
+        const element = createMapDecoration("geofence-map-crossing", Z.name);
+        const tag = document.createElement("span");
+        tag.className = `${MAP_TAG_CLASS} left-0 top-0 flex -translate-x-1/2 -translate-y-full items-center gap-1 text-warning-soft-foreground!`;
+        tag.innerHTML = GEOFENCE_WARNING_SVG;
+        tag.append(byId.get(id)!.name);
+        element.append(tag);
+        this.crossingNames.set(
+          id,
+          new mapboxgl.Marker({ element, offset })
+            .setLngLat([item.lng, item.lat])
+            .addTo(this.map),
+        );
+      });
+    }
+  }
+
   private removeLeader({ line, point }: Leader): void {
     line.remove();
     point.remove();
@@ -290,9 +354,11 @@ export class GeofenceMarkerLayer {
 
   private listen(element: HTMLElement, key: string): void {
     const activate = (event: Event) => {
+      const memberIds = this.entries.get(key)?.item.memberIds ?? [];
+      // Sin detenerlo, el clic llega al mapa y pone el punto.
+      if (memberIds.length === 1 && this.state!.inert) return;
       event.preventDefault();
       event.stopPropagation();
-      const memberIds = this.entries.get(key)?.item.memberIds ?? [];
       if (memberIds.length === 1) this.onSelect(memberIds[0]);
       else if (memberIds.length > 1) this.openGroup(memberIds);
     };

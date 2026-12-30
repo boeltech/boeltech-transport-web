@@ -263,6 +263,96 @@ export const monitoringCopy = {
       createdBy: (person: string | null, date: string) =>
         person ? `Creada por ${person} el ${date}` : `Creada el ${date}`,
     },
+    more: "Más",
+    form: {
+      editTitle: (name: string) => `Editar ${name}`,
+      search: "Buscar lugar",
+      searchHelp:
+        "Busca un domicilio guardado o una dirección, o haz clic en el mapa.",
+      searchClear: "Quitar lugar",
+      searchResults: "Lugares encontrados",
+      searching: "Buscando…",
+      searchEmpty: "Sin resultados. Prueba otro término o haz clic en el mapa.",
+      searchError: "No se pudo completar la búsqueda. Intenta de nuevo.",
+      searchPartialError: "Parte de la búsqueda no respondió.",
+      cityOnly: "Solo ciudad",
+      coordinates: "Coordenadas",
+      coordinatesPlaceholder: "Latitud, longitud",
+      name: "Nombre",
+      namePlaceholder: "Ej. Patio Norte",
+      type: "Tipo",
+      typeHint: {
+        yard: "Tu base, pensión o taller.",
+        client: "Donde cargas o descargas.",
+      },
+      radius: "Radio (m)",
+      radiusHelp:
+        "Entre 100 y 1,000 m. Revisa que el círculo no alcance la avenida ni al vecino.",
+      radiusDown: "Bajar 50 m",
+      radiusUp: "Subir 50 m",
+      appliesToAll: "Aplica a todas tus unidades con GPS.",
+      addressUntouched: (owner: string) =>
+        `Mover el punto aquí no cambia el domicilio de ${owner}${owner.endsWith(".") ? "" : "."}`,
+      save: "Guardar geocerca",
+      saving: "Guardando…",
+      cancel: "Cancelar",
+      created: "Geocerca creada",
+      updated: "Geocerca actualizada",
+      reviewPoint: {
+        lead: "Revisa el punto.",
+        body: "Muévelo a la entrada o al patio de maniobras si no está ahí.",
+      },
+      addressWithoutPoint:
+        "Este domicilio no tiene punto en el mapa. Haz clic en el mapa para ponerlo.",
+      billingAddress:
+        "Domicilio de facturación: confirma que ahí se carga o descarga.",
+      addressTaken: (name: string) =>
+        `Este domicilio ya tiene una geocerca: ${name}.`,
+      seeGeofence: "Ver geocerca",
+      addressInvalid: "No se puede usar este domicilio para una geocerca.",
+      saveFailed:
+        "No se pudo guardar la geocerca. Tus datos siguen aquí; intenta de nuevo.",
+      limit: (limit: number) =>
+        `Llegaste al máximo de ${limit} geocercas. Elimina una que ya no uses para crear otra.`,
+      conflict: (person: string | null) =>
+        `${person ?? "Alguien"} cambió esta geocerca mientras la editabas. Tus cambios no se guardaron.`,
+      seeCurrent: "Ver la versión actual",
+      crossing: (name: string, rule: string) =>
+        `Se cruza con ${name}. Puedes guardarla; si una unidad está en las dos, se muestra ${rule}.`,
+      crossingNearest: "la más cercana",
+      crossingByType: (type: string) => `la de tipo ${type}`,
+      errors: {
+        radius: "El radio debe estar entre 100 y 1,000 m.",
+        nameRequired: "Escribe un nombre.",
+        nameLength: "El nombre debe tener entre 2 y 40 caracteres.",
+        nameTaken: "Ya existe una geocerca con ese nombre.",
+        type: "Elige un tipo.",
+        pointMissing: "Pon el punto en el mapa.",
+        coordinates: "Revisa las coordenadas. Ejemplo: 25.54000, -100.95000",
+      },
+    },
+    remove: {
+      action: "Eliminar",
+      title: (name: string) => `¿Eliminar ${name}?`,
+      inside: (n: number) =>
+        n === 0
+          ? "Ninguna unidad con señal está dentro ahora."
+          : n === 1
+            ? "1 unidad está dentro ahora."
+            : `${n} unidades están dentro ahora.`,
+      trackingDown:
+        "No sabemos cuántas unidades están dentro porque el rastreo no responde.",
+      unknown: "No sabemos cuántas unidades están dentro.",
+      consequence:
+        "El mapa dejará de mostrar este lugar y las paradas aquí volverán a contar desde este momento.",
+      cancel: "Cancelar",
+      removed: "Geocerca eliminada",
+      failed: "No se pudo eliminar la geocerca. Intenta de nuevo.",
+    },
+    previousCircle: "Antes",
+    legendPin: "Punto en edición",
+    pinLabel: (name: string) =>
+      `${name ? `Punto de la geocerca ${name}` : "Punto de la geocerca"}. Arrástralo para moverlo`,
     legendGroup: "Grupo de lugares",
     markerLabel: (name: string, type: string, radius: string) =>
       `${name}, ${type.toLowerCase()}, ${radius} m`,

@@ -70,6 +70,8 @@ export interface GeofenceDetailProps {
   readonly menu?: ReactNode;
   /** Sin permiso o en celular no se pasa: el botón no se muestra apagado. */
   readonly onEdit?: () => void;
+  /** Sin mapa no se puede confirmar el punto. */
+  readonly editDisabled?: boolean;
 }
 
 /** Ficha de la geocerca elegida. */
@@ -81,6 +83,7 @@ export function GeofenceDetail({
   onClose,
   menu,
   onEdit,
+  editDisabled = false,
 }: GeofenceDetailProps) {
   return (
     <section
@@ -132,6 +135,7 @@ export function GeofenceDetail({
             type="button"
             size="sm"
             variant="outline"
+            disabled={editDisabled}
             onClick={onEdit}
             className="mt-3 h-7"
           >

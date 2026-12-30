@@ -847,11 +847,27 @@ export const router = createBrowserRouter([
                     element: withSuspense(AlertsListPage),
                   },
                   {
-                    // Una sola página para lista y ficha: elegir otra no recarga el mapa.
+                    // Una sola página para lista, ficha y formulario: no se recarga el mapa.
                     path: "/monitoring/geofences",
                     handle: { flush: true },
                     element: withSuspense(GeofencesPage),
-                    children: [{ index: true }, { path: ":geofenceId" }],
+                    children: [
+                      { index: true },
+                      {
+                        element: (
+                          <PermissionRoute
+                            module="gps_tracking"
+                            action="execute"
+                            redirectTo="/monitoring/geofences"
+                          />
+                        ),
+                        children: [
+                          { path: "new" },
+                          { path: ":geofenceId/edit" },
+                        ],
+                      },
+                      { path: ":geofenceId" },
+                    ],
                   },
                   {
                     element: (

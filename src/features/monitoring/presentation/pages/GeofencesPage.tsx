@@ -1,27 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Outlet, useMatch, useNavigate, useParams } from "react-router-dom";
 import { config } from "@shared/config";
 import { useMediaQuery } from "@shared/hooks";
 import { usePermissions } from "@shared/permissions";
 import { Button } from "@shared/ui/button";
+import { UnsavedChangesDialog } from "@shared/ui/form/UnsavedChangesDialog";
 import { useGeofences } from "../../application";
 import {
+  GEOFENCE_NEW_PATH,
+  geofenceEditPath,
   geofencePath,
   GEOFENCES_PATH,
   type FleetVehiclePosition,
   type Geofence,
 } from "../../domain";
+import { DeleteGeofenceDialog } from "../components/DeleteGeofenceDialog";
 import {
   FleetBottomSheet,
   type FleetSheetSize,
 } from "../components/FleetBottomSheet";
 import type { FleetPanelNoticeProps } from "../components/FleetPanelNotice";
+import { GeofenceActionsMenu } from "../components/GeofenceActionsMenu";
 import { GeofenceDetail, type GeofenceHereNow } from "../components/GeofenceDetail";
+import { GeofenceForm } from "../components/GeofenceForm";
+import { GeofenceFormNotice } from "../components/GeofenceFormNotice";
 import { GeofenceMapView } from "../components/GeofenceMapView";
 import { GeofencePanel, type GeofencePanelProps } from "../components/GeofencePanel";
 import { monitoringCopy } from "../copy/monitoringCopy";
 import { useEscapeToClose } from "../hooks/useEscapeToClose";
 import { isGpsDisabledError, useFleetTracking } from "../hooks/useFleetTracking";
+import { useGeofenceEditor } from "../hooks/useGeofenceEditor";
 import { buildFleetUnits, type FleetUnit } from "../utils/fleetUnits";
 import { focusByAttribute } from "../utils/focusByAttribute";
 import {
@@ -40,13 +48,17 @@ const PANEL_ID = "geofence-panel";
 const ROW = "data-geofence-row";
 const MARKER = "data-geofence-marker";
 const DETAIL = "data-geofence-detail";
+const MENU = "data-geofence-menu";
+const CREATE = "data-geofence-create";
 
-/** Lista, mapa y ficha. La elegida vive en la dirección: `/monitoring/geofences/:geofenceId`. */
+/** Lista, mapa, ficha y formulario. Lo que se ve vive en la dirección. */
 export function GeofencesPage() {
   const copy = monitoringCopy.geofences;
   const fleetCopy = monitoringCopy.fleet;
   const mapboxToken = config.geolocation.mapboxPublicToken;
   const { geofenceId: selectedId = null } = useParams();
+  const isNewPath = useMatch(GEOFENCE_NEW_PATH) != null;
+  const isEditPath = useMatch(`${GEOFENCES_PATH}/:geofenceId/edit`) != null;
   const navigate = useNavigate();
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission("gps_tracking", "execute");
@@ -61,6 +73,13 @@ export function GeofencesPage() {
   const [panelOpen, setPanelOpen] = useState(true);
   const [sheetSize, setSheetSize] = useState<FleetSheetSize>("half");
   const [mapFailed, setMapFailed] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
+  /** La que se va a eliminar. Las cifras esperan a la consulta que sale al abrir. */
+  const [removing, setRemoving] = useState<{
+    readonly geofence: Geofence;
+    readonly answer: "waiting" | "ok" | "failed";
+  } | null>(null);
+  const removedRef = useRef(false);
   /** Cambia en cada elección: volver a elegir la misma la trae a la vista. */
   const [pickCount, setPickCount] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -90,6 +109,40 @@ export function GeofencesPage() {
     () => (selectedId ? { geofenceId: selectedId, pickCount } : null),
     [selectedId, pickCount],
   );
+
+  const isMapAvailable = Boolean(mapboxToken) && !mapFailed;
+  const canManage = canEdit && !isMobile;
+  let mode: "create" | "edit" | null = null;
+  if (canEdit && isNewPath) mode = "create";
+  else if (canEdit && isEditPath) mode = "edit";
+  const editor = useGeofenceEditor({
+    // En celular no se muestra, pero lo escrito sigue ahí si la ventana vuelve a crecer.
+    mode,
+    geofenceId: selectedId,
+    list: query.data ?? null,
+    isMapReady: isMapAvailable && mapReady,
+    reload: async () => {
+      const result = await query.refetch();
+      return result.isError ? null : (result.data ?? null);
+    },
+    onSaved: (geofenceId) => {
+      setSearch("");
+      setPickCount((count) => count + 1);
+      navigate(geofencePath(geofenceId), { replace: true });
+    },
+  });
+  const { session } = editor;
+  const isFormOpen = mode != null && session != null && !isMobile;
+
+  // Al cerrar el formulario el foco va a la ficha o, si no hay, al botón que lo abrió.
+  const wasFormOpenRef = useRef(false);
+  useEffect(() => {
+    const wasFormOpen = wasFormOpenRef.current;
+    wasFormOpenRef.current = isFormOpen;
+    if (!wasFormOpen || isFormOpen) return;
+    if (selectedId) focusByAttribute(rootRef.current, DETAIL, selectedId);
+    else focusByAttribute(rootRef.current, CREATE, "");
+  }, [isFormOpen, selectedId]);
 
   const isListError = !query.data && (query.isError || query.isPaused);
   const state: GeofencePanelProps["state"] = query.data
@@ -160,7 +213,27 @@ export function GeofencesPage() {
     }
     navigate(GEOFENCES_PATH, { replace: true });
   };
-  useEscapeToClose(rootRef, selectedId != null, closeDetail);
+  useEscapeToClose(rootRef, selectedId != null && !isFormOpen, closeDetail);
+
+  const cancelForm = () => {
+    setPickCount((count) => count + 1);
+    navigate(selectedId ? geofencePath(selectedId) : GEOFENCES_PATH, {
+      replace: true,
+    });
+  };
+  const leaveToList = () => {
+    editor.allowLeave();
+    navigate(GEOFENCES_PATH, { replace: true });
+  };
+  const openRemoval = async (geofence: Geofence) => {
+    removedRef.current = false;
+    setRemoving({ geofence, answer: "waiting" });
+    const { isError } = await tracking.refetch();
+    setRemoving(
+      (current) =>
+        current && { ...current, answer: isError ? "failed" : "ok" },
+    );
+  };
 
   let hereNow: GeofenceHereNow = { kind: "loading" };
   if (selected && tracking.data && !trackingDown) {
@@ -183,6 +256,18 @@ export function GeofencesPage() {
         nowMs={nowMs}
         compact={isMobile && sheetSize === "half"}
         onClose={closeDetail}
+        menu={
+          canManage ? (
+            <GeofenceActionsMenu
+              geofenceId={selected.id}
+              onRemove={() => void openRemoval(selected)}
+            />
+          ) : null
+        }
+        onEdit={
+          canManage ? () => navigate(geofenceEditPath(selected.id)) : undefined
+        }
+        editDisabled={!isMapAvailable}
       />
     );
   } else if (isMissing) {
@@ -206,8 +291,19 @@ export function GeofencesPage() {
     );
   }
 
+  let removalPresence = hereNow;
+  if (removing?.answer === "waiting") removalPresence = { kind: "loading" };
+  else if (removing?.answer === "failed") {
+    removalPresence = { kind: "trackingDown" };
+  }
+
+  let title: string = copy.title;
+  if (isFormOpen) {
+    title = session.base ? copy.form.editTitle(session.base.name) : copy.create;
+  }
   let context: string | null = null;
-  if (query.data) context = geofencesContext(geofences);
+  if (isFormOpen) context = null;
+  else if (query.data) context = geofencesContext(geofences);
   else if (!isListError) context = fleetCopy.context.loading;
 
   const panel = (size: GeofencePanelProps["size"]) => (
@@ -225,9 +321,44 @@ export function GeofencesPage() {
       onSearchChange={setSearch}
       onSelect={(geofenceId) => select(geofenceId, false)}
       onOpenDetail={openDetail}
+      onCreate={canManage ? () => navigate(GEOFENCE_NEW_PATH) : undefined}
+      createDisabled={!isMapAvailable}
     />
   );
-  const showSidePanel = !isMobile && (isDesktop || panelOpen);
+  const showSidePanel = !isMobile && (isDesktop || panelOpen || isFormOpen);
+
+  let sideContent = panel("side");
+  if (isFormOpen && session.isFull) {
+    sideContent = (
+      <div className="p-4">
+        <GeofenceFormNotice
+          role="alert"
+          testId="geofence-limit"
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-foreground"
+              onClick={cancelForm}
+            >
+              {copy.backToList}
+            </Button>
+          }
+        >
+          <p>{copy.form.limit(editor.limit)}</p>
+        </GeofenceFormNotice>
+      </div>
+    );
+  } else if (isFormOpen) {
+    sideContent = (
+      <GeofenceForm
+        key={session.id}
+        editor={editor}
+        onCancel={cancelForm}
+        onBackToList={leaveToList}
+      />
+    );
+  }
 
   return (
     <div
@@ -237,14 +368,14 @@ export function GeofencesPage() {
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-4 py-2 md:px-6 md:py-3">
         <div className="mr-auto min-w-0">
-          <h1 className="text-xl font-bold leading-[26px] md:text-2xl md:leading-8">
-            {copy.title}
+          <h1 className="truncate text-xl font-bold leading-[26px] md:text-2xl md:leading-8">
+            {title}
           </h1>
           <p className="min-h-[18px] text-xs leading-[18px] tabular-nums text-muted-foreground md:mt-0.5 md:text-[13px]">
             {context}
           </p>
         </div>
-        {!isMobile && !isDesktop ? (
+        {!isMobile && !isDesktop && !isFormOpen ? (
           <Button
             type="button"
             variant="outline"
@@ -253,6 +384,16 @@ export function GeofencesPage() {
             onClick={() => setPanelOpen((open) => !open)}
           >
             {panelOpen ? fleetCopy.collapsePanel : fleetCopy.expandPanel}
+          </Button>
+        ) : null}
+        {canManage && !isFormOpen ? (
+          <Button
+            type="button"
+            disabled={!isMapAvailable || state === "error"}
+            onClick={() => navigate(GEOFENCE_NEW_PATH)}
+            {...{ [CREATE]: "" }}
+          >
+            {copy.create}
           </Button>
         ) : null}
       </header>
@@ -265,9 +406,15 @@ export function GeofencesPage() {
               geofences={state === "loading" ? null : geofences}
               units={units}
               selection={selection}
+              form={isFormOpen ? editor.map : null}
               compact={isMobile}
               onSelect={(geofenceId) => select(geofenceId, true)}
-              onUnavailable={() => setMapFailed(true)}
+              onPointChange={editor.placePoint}
+              onReady={() => setMapReady(true)}
+              onUnavailable={() => {
+                setMapFailed(true);
+                setMapReady(false);
+              }}
             />
           ) : (
             <div className="flex h-full items-center justify-center p-3">
@@ -313,10 +460,34 @@ export function GeofencesPage() {
             aria-label={copy.title}
             className="flex w-80 shrink-0 flex-col border-l border-border bg-card"
           >
-            {panel("side")}
+            {sideContent}
           </aside>
         ) : null}
       </div>
+
+      {removing ? (
+        <DeleteGeofenceDialog
+          geofence={removing.geofence}
+          presence={removalPresence}
+          nowMs={nowMs}
+          onClose={() => setRemoving(null)}
+          onRemoved={() => {
+            removedRef.current = true;
+            setRemoving(null);
+            navigate(GEOFENCES_PATH, { replace: true });
+          }}
+          onReturnFocus={() => {
+            if (removedRef.current) {
+              focusByAttribute(rootRef.current, CREATE, "");
+            } else {
+              focusByAttribute(rootRef.current, MENU, removing.geofence.id);
+            }
+          }}
+        />
+      ) : null}
+      <UnsavedChangesDialog blocker={editor.blocker} />
+      {/* Rutas hijas sin contenido: solo revisan el permiso de crear y editar. */}
+      <Outlet />
     </div>
   );
 }

@@ -221,9 +221,14 @@ export const FLEET_MAP_PATH = "/monitoring/fleet";
 export const ALERTS_LIST_PATH = "/monitoring/alerts";
 export const ALERT_SETTINGS_PATH = "/monitoring/settings";
 export const GEOFENCES_PATH = "/monitoring/geofences";
+export const GEOFENCE_NEW_PATH = `${GEOFENCES_PATH}/new`;
 
 export function geofencePath(geofenceId: string): string {
   return `${GEOFENCES_PATH}/${encodeURIComponent(geofenceId)}`;
+}
+
+export function geofenceEditPath(geofenceId: string): string {
+  return `${geofencePath(geofenceId)}/edit`;
 }
 
 export function fleetHistoryPath(vehicleId: string): string {

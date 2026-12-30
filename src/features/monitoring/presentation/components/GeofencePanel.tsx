@@ -37,6 +37,7 @@ export interface GeofencePanelProps {
   readonly onOpenDetail: (geofenceId: string) => void;
   /** «Nueva geocerca» del estado vacío. */
   readonly onCreate?: () => void;
+  readonly createDisabled?: boolean;
 }
 
 function PanelMessage({
@@ -96,6 +97,7 @@ export function GeofencePanel({
   onSelect,
   onOpenDetail,
   onCreate,
+  createDisabled = false,
 }: GeofencePanelProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const isMobile = size !== "side";
@@ -200,7 +202,12 @@ export function GeofencePanel({
             hint={canEdit ? copy.emptyBody : copy.emptyReadOnlyBody}
             action={
               onCreate ? (
-                <Button type="button" variant="outline" onClick={onCreate}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={createDisabled}
+                  onClick={onCreate}
+                >
                   {copy.create}
                 </Button>
               ) : null

@@ -268,13 +268,16 @@ describe("GeofencesPage", () => {
     expect(mapProps().units).toHaveLength(1);
   });
 
-  it("vacío según el permiso, sin botones que no llevan a ningún lado", async () => {
+  it("vacío según el permiso, con el botón para crear la primera", async () => {
     api.getGeofences.mockResolvedValue({ geofences: [], limit: 200 });
     renderPage();
     expect(await screen.findByTestId("geofences-empty")).toHaveTextContent(
       "Aún no tienes geocercasMarca tus patios y clientes para saber dónde está detenida cada unidad.",
     );
-    expect(screen.queryByRole("button", { name: "Nueva geocerca" })).toBeNull();
+    const empty = screen.getByTestId("geofences-empty");
+    expect(
+      within(empty).getByRole("button", { name: "Nueva geocerca" }),
+    ).toBeEnabled();
   });
 
   it("quien solo consulta lee quién las crea y no ve avisos de edición", async () => {
@@ -286,6 +289,7 @@ describe("GeofencesPage", () => {
       "Aún no hay geocercasLas crea un administrador o gerente.",
     );
     expect(screen.queryByTestId("geofence-no-vehicles")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nueva geocerca" })).toBeNull();
   });
 
   it("sin equipos GPS invita a preparar las geocercas", async () => {
@@ -328,6 +332,9 @@ describe("GeofencesPage", () => {
     expect(screen.getByTestId("geofence-map-unavailable")).toHaveTextContent(
       "No se pudo cargar el mapa. Para crear o cambiar una geocerca necesitas verlo.",
     );
+    expect(screen.getByRole("button", { name: "Nueva geocerca" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Editar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Más" })).toBeEnabled();
   });
 
   it("en celular solo consulta: quien puede editar lee dónde hacerlo", async () => {

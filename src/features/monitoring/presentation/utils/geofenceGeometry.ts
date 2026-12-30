@@ -52,3 +52,24 @@ export function circleRing({
   });
   return [...ring, ring[0]];
 }
+
+function distanceM(a: CircleShape, b: CircleShape): number {
+  const sinLat = Math.sin(((b.lat - a.lat) * RAD) / 2);
+  const sinLng = Math.sin(((b.lng - a.lng) * RAD) / 2);
+  const h =
+    sinLat ** 2 +
+    Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * sinLng ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Círculos con un área en común, del más cercano al más lejano. Tocarse no cuenta. */
+export function crossingCircles<T extends CircleShape>(
+  circle: CircleShape,
+  others: readonly T[],
+): T[] {
+  return others
+    .map((other) => ({ other, distance: distanceM(circle, other) }))
+    .filter(({ other, distance }) => distance < circle.radiusM + other.radiusM)
+    .sort((a, b) => a.distance - b.distance)
+    .map(({ other }) => other);
+}

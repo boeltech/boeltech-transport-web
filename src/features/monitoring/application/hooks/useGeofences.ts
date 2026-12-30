@@ -8,6 +8,7 @@ import {
   monitoringQueryKeys,
   type Geofence,
   type GeofencePayload,
+  type GeofencesList,
   type GeofenceUpdatePayload,
 } from "../../domain";
 import { monitoringApi } from "../../infrastructure";
@@ -27,13 +28,38 @@ export function useGeofences(options?: { enabled?: boolean }) {
 }
 
 /** La flota trae el lugar de cada unidad: cambia junto con las geocercas. */
-function invalidatePlaces(client: QueryClient): Promise<unknown> {
-  return Promise.all([
-    client.invalidateQueries({ queryKey: monitoringQueryKeys.geofences() }),
-    client.invalidateQueries({
-      queryKey: monitoringQueryKeys.fleetPositions(),
-    }),
-  ]);
+function invalidatePlaces(client: QueryClient): void {
+  refreshList(client);
+  void client.invalidateQueries({
+    queryKey: monitoringQueryKeys.fleetPositions(),
+  });
+}
+
+/** También tras un rechazo: casi siempre es porque otra persona cambió la lista. */
+function refreshList(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: monitoringQueryKeys.geofences() });
+}
+
+/**
+ * Lo guardado entra a la lista de inmediato: la ficha que se abre después ya lo encuentra
+ * y el botón no espera a que responda la flota.
+ */
+function patchList(
+  client: QueryClient,
+  geofenceId: string,
+  saved: Geofence | null,
+): void {
+  client.setQueryData<GeofencesList>(
+    monitoringQueryKeys.geofences(),
+    (list) =>
+      list && {
+        ...list,
+        geofences: [
+          ...list.geofences.filter((g) => g.id !== geofenceId),
+          ...(saved ? [saved] : []),
+        ],
+      },
+  );
 }
 
 export function useCreateGeofence(
@@ -43,12 +69,15 @@ export function useCreateGeofence(
   return useMutation({
     mutationFn: (payload: GeofencePayload) =>
       monitoringApi.createGeofence(payload),
-    onSuccess: async (geofence) => {
-      // Se espera la lista: la ficha que se abre después ya la encuentra.
-      await invalidatePlaces(client);
+    onSuccess: (geofence) => {
+      if (geofence) patchList(client, geofence.id, geofence);
+      invalidatePlaces(client);
       callbacks?.onSuccess?.(geofence);
     },
-    onError: callbacks?.onError,
+    onError: (error) => {
+      refreshList(client);
+      callbacks?.onError?.(error);
+    },
   });
 }
 
@@ -60,11 +89,15 @@ export function useUpdateGeofence(
   return useMutation({
     mutationFn: (payload: GeofenceUpdatePayload) =>
       monitoringApi.updateGeofence(geofenceId, payload),
-    onSuccess: async (geofence) => {
-      await invalidatePlaces(client);
+    onSuccess: (geofence) => {
+      if (geofence) patchList(client, geofence.id, geofence);
+      invalidatePlaces(client);
       callbacks?.onSuccess?.(geofence);
     },
-    onError: callbacks?.onError,
+    onError: (error) => {
+      refreshList(client);
+      callbacks?.onError?.(error);
+    },
   });
 }
 
@@ -73,10 +106,14 @@ export function useDeleteGeofence(callbacks?: MutationCallbacks<void>) {
   return useMutation({
     mutationFn: (geofenceId: string) =>
       monitoringApi.deleteGeofence(geofenceId),
-    onSuccess: async () => {
-      await invalidatePlaces(client);
+    onSuccess: (_, geofenceId) => {
+      patchList(client, geofenceId, null);
+      invalidatePlaces(client);
       callbacks?.onSuccess?.();
     },
-    onError: callbacks?.onError,
+    onError: (error) => {
+      refreshList(client);
+      callbacks?.onError?.(error);
+    },
   });
 }
