@@ -482,6 +482,10 @@ describe("TripDetailOperationTab — Resumen 2 col + riel (F2 / D6)", () => {
         screen.getByTestId("trip-resumen-activity-rail"),
       ).toBeInTheDocument();
       if (!visible) expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+      // HS-74: el Conductor tampoco ve si el servicio lleva factura.
+      expect(screen.queryAllByText(copy.label.tripType)).toHaveLength(
+        _view === "conductor" ? 0 : 1,
+      );
     },
   );
 

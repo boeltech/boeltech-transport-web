@@ -267,17 +267,26 @@ export function chargeNoticeSentToast(result: SendSaasChargeNoticeResult): strin
   return "Aviso enviado";
 }
 
+/** Día de calendario en CDMX, como número consecutivo: el vencimiento puede venir a las 23:59:59. */
+function mexicoDayNumber(date: Date): number {
+  return Date.parse(`${toMexicoDayKey(date.toISOString())}T00:00:00Z`) / 86_400_000;
+}
+
+/** Días de calendario en CDMX que faltan para el vencimiento; negativo si ya pasó, `null` sin fecha. */
+export function daysUntilDue(row: Pick<PlatformCollectionRow, "dueDate">, now: Date): number | null {
+  const due = parse(row.dueDate);
+  return due ? mexicoDayNumber(due) - mexicoDayNumber(now) : null;
+}
+
 /** Sub-línea de «Vence». */
 export function dueNote(row: PlatformCollectionRow, now: Date): { text: string; tone: CollectionsTone } {
   if (row.status !== "open") return { text: "", tone: "muted" };
-  if (row.daysOverdue > 0) {
-    return { text: `vencido ${row.daysOverdue} ${plural(row.daysOverdue, "día", "días")}`, tone: "danger" };
-  }
-  const due = parse(row.dueDate);
-  if (!due) return { text: "sin fecha", tone: "muted" };
-  const days = Math.ceil((due.getTime() - now.getTime()) / 86_400_000);
-  if (days <= 0) return { text: "vence hoy", tone: "warn" };
-  return { text: `en ${days} ${plural(days, "día", "días")}`, tone: "muted" };
+  const days = daysUntilDue(row, now);
+  if (days === null) return { text: "sin fecha", tone: "muted" };
+  if (days < 0) return { text: `vencido ${-days} ${plural(-days, "día", "días")}`, tone: "danger" };
+  if (days === 0) return { text: "vence hoy", tone: "warn" };
+  if (days === 1) return { text: "vence mañana", tone: "muted" };
+  return { text: `en ${days} días`, tone: "muted" };
 }
 
 /** « el 01 dic 2026» o « entre el 01 nov 2026 y el 15 dic 2026» (días de CDMX); vacío si falta una fecha. */

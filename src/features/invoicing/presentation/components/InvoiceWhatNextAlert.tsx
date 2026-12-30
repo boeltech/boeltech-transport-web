@@ -92,7 +92,10 @@ export function InvoiceWhatNextAlert({
           ? "default"
           : "outline"
       }
-      disabled={busy}
+      disabled={
+        busy ||
+        (whatNext.action === "stamp" && Boolean(whatNext.stampDisabledReason))
+      }
       onClick={() => onAction?.(whatNext.action)}
     >
       {whatNext.ctaLabel}

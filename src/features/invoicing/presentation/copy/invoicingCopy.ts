@@ -760,6 +760,14 @@ export const invoicingCopy = {
       stampTitle: "Qué sigue · Timbrar",
       stampBody: (total: string) =>
         `Pasó «Antes de timbrar». Total ${total}.`,
+      /** HS-80 — el detalle hace la misma revisión de Carta Porte que la edición. */
+      cartaPorteIncompleteTitle: "Qué sigue · Completar la Carta Porte",
+      cartaPorteIncompleteBody: (reason: string, extra: number) =>
+        `Falta: ${reason}.${extra > 0 ? ` +${extra} más.` : ""}`,
+      cartaPorteIncompleteCta: "Completar datos",
+      cartaPorteChecking: "Revisando si está lista para timbrar…",
+      cartaPorteCheckFailed: (total: string | null) =>
+        `No pudimos revisar la Carta Porte.${total ? ` Total ${total}.` : ""}`,
       stampCta: "Timbrar factura",
       stampBlockedTitle: "Qué sigue · No puedes timbrar",
       stampBlockedBody:
@@ -1101,8 +1109,8 @@ export const invoicingCopy = {
         "Tu proveedor pidió cancelar esta factura. Acepta o rechaza la solicitud en el buzón tributario del SAT. Mientras tanto sigue vigente.",
       portalCancelRequestedAction: "Sin acción en tlamx",
       portalOverdueTitle: "Vencida",
-      portalOverdueBody: (dueLabel: string, balance: string) =>
-        `Venció el ${dueLabel}. Por pagar ${balance}. Si ya pagaste, tu proveedor lo verá al registrar el pago.`,
+      portalOverdueBody: (dueLabel: string | null, balance: string) =>
+        `${dueLabel ? `Venció el ${dueLabel}. ` : ""}Por pagar ${balance}. Si ya pagaste, tu proveedor lo verá al registrar el pago.`,
       portalPaidTitle: "Pagada",
       portalPaidBody: (count: number) =>
         count === 1

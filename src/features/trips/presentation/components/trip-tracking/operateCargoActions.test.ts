@@ -361,3 +361,41 @@ describe("getCargoActionsForStopLink (F4c R7)", () => {
     ).toEqual(["deliver", "return", "cancel"]);
   });
 });
+
+describe("Conductor: solo recoger y entregar (HS-73)", () => {
+  const link = (status: TripCargo["status"], movementType: "pickup" | "delivery") => {
+    const movement = {
+      id: "m1",
+      movementType,
+      stopId: "s1",
+      stopIndex: 1,
+      completedAt: null,
+      weight: null,
+      units: null,
+      notes: null,
+    };
+    return {
+      cargo: cargo({ id: "c1", status, movements: [movement] }),
+      movement,
+      movementType,
+    } as StopCargoLink;
+  };
+
+  it("recoge en origen, sin cancelar", () => {
+    const origin = stop({ id: "s1" });
+    const pending = link(CargoStatus.PENDING, "pickup");
+    expect(getCargoActionsForStopLink(pending, true, origin)).toContain("cancel");
+    expect(getCargoActionsForStopLink(pending, true, origin, { moveOnly: true })).toEqual([
+      "pickup",
+    ]);
+  });
+
+  it("entrega en destino, sin devolver", () => {
+    const destination = stop({ id: "s1", stopType: [StopType.DESTINATION] });
+    const onBoard = link(CargoStatus.IN_TRANSIT, "delivery");
+    expect(getCargoActionsForStopLink(onBoard, true, destination)).toContain("return");
+    expect(getCargoActionsForStopLink(onBoard, true, destination, { moveOnly: true })).toEqual([
+      "deliver",
+    ]);
+  });
+});

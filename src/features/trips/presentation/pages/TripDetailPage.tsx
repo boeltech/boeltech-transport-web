@@ -157,7 +157,10 @@ import { TripNextStepBlock } from "../components/trip-readiness/TripNextStepBloc
 import { TripReadinessRail } from "../components/trip-readiness/TripReadinessRail";
 import { listLinkedTripInvoiceDrafts } from "../helpers/listLinkedTripInvoiceDrafts";
 import { resolveDraftRouteGap } from "../helpers/resolveDraftRouteGap";
-import { resolveTripNextStepActions } from "../helpers/resolveTripNextStepActions";
+import {
+  needsOfficeDecision,
+  resolveTripNextStepActions,
+} from "../helpers/resolveTripNextStepActions";
 import { resolveTripNextStepDescription } from "../helpers/resolveTripNextStepDescription";
 import {
   hasFreightFamilyTripInvoiceScope,
@@ -166,7 +169,7 @@ import {
 } from "../helpers/listEligibleTripInvoiceScopes";
 import { computeTripReadiness } from "../hooks/useTripReadiness";
 import { isTripRouteReadyForStartUi } from "../utils/tripStartRouteGating";
-import { tripDetailCopy } from "../copy";
+import { trackingCopy, tripDetailCopy } from "../copy";
 import { cfdiEmissionIntentCopy } from "../copy/cfdiEmissionIntentCopy";
 import { resolveDetailQueryErrorState } from "@shared/utils/resolveQueryErrorState";
 import { getTripDetailAccess } from "./tripDetailAccess";
@@ -741,7 +744,7 @@ export function TripDetailPage() {
   }, [trip, displayStatus, canUpdateSettlement]);
 
   const nextStepPlan = useMemo(() => {
-    if (!trip || isLeanTripPortal || !tripReadiness) return null;
+    if (!trip || isClientPortal || !tripReadiness) return null;
     const routeReady = tripReadiness.items.some(
       (item) => item.id === "route" && item.done,
     );
@@ -757,7 +760,8 @@ export function TripDetailPage() {
         ? null
         : resolveDraftRouteGap(trip.stops ?? []),
       canUpdateTrip,
-      canInvoice: canInvoiceNextStep,
+      canOperateOwnTrip: isDriverPortal && canExecuteTrip,
+      canInvoice: canInvoiceNextStep && !isDriverPortal,
       requiresFiscalAttention: Boolean(trip.requiresFiscalAttention),
       activeTab: resolvedActiveTab,
       linkedDraftInvoiceIds,
@@ -768,7 +772,9 @@ export function TripDetailPage() {
     });
   }, [
     trip,
-    isLeanTripPortal,
+    isClientPortal,
+    isDriverPortal,
+    canExecuteTrip,
     tripReadiness,
     displayStatus,
     canUpdateTrip,
@@ -784,6 +790,27 @@ export function TripDetailPage() {
 
     /** Orden de push ≈ D32 (1 ops → 5 pendientes). Stack muestra ≤1 + «N más». */
     const cards: ReactElement[] = [];
+
+    if (
+      isDriverPortal &&
+      needsOfficeDecision({
+        status: displayStatus ?? trip.status,
+        originNoCargoPendingOutcome: trip.originNoCargoPendingOutcome,
+        returnReplanRequired: trip.returnReplanRequired,
+      })
+    ) {
+      cards.push(
+        <DetailAlertCard
+          key="driver-office-decision"
+          severity="warning"
+          borderStyle="full"
+          icon={<AlertTriangle className="h-5 w-5" />}
+          title={shell.nextStep.officeDecisionTitle}
+        >
+          <p>{shell.nextStep.officeDecisionBody}</p>
+        </DetailAlertCard>,
+      );
+    }
 
     // F8 / D15: card standalone solo si no hay next-step (evitar doble checklist ATF).
     const showStandaloneReadinessRail =
@@ -1248,6 +1275,7 @@ export function TripDetailPage() {
 
     // D14 / D30: modo Sin factura = chip en subtítulo; no banner informativo ATF.
     if (
+      !isDriverPortal &&
       trip.cfdiEmissionIntent === "sin_cfdi_efectivo" &&
       hasOperationalCashCollected(trip)
     ) {
@@ -1274,6 +1302,7 @@ export function TripDetailPage() {
     nextStepPlan,
     setSearchParams,
     isLeanTripPortal,
+    isDriverPortal,
     canUpdateTrip,
     canSubstituteFiscal,
     canReadInvoices,
@@ -1667,17 +1696,24 @@ export function TripDetailPage() {
         orderedStops,
         cargos,
         {
-          canMutateCargo: canUpdateTrip,
+          canMutateCargo: canUpdateTrip || isDriverPortal,
           originNoCargoPendingOutcome: trip?.originNoCargoPendingOutcome,
           returnReplanRequired: trip?.returnReplanRequired,
           cfdiEmissionIntent: trip?.cfdiEmissionIntent,
         },
       )
     : null;
-  const operatePrimaryLabel = trackingPrimaryAction?.title ?? null;
-  const operateCtaLabel = trackingPrimaryAction
-    ? resolveTrackingPrimaryCtaLabel(trackingPrimaryAction)
-    : null;
+  const driverStartLabel =
+    isDriverPortal && trackingPrimaryAction?.kind === "dispatch"
+      ? trackingCopy.action.startDriver
+      : null;
+  const operatePrimaryLabel =
+    driverStartLabel ?? trackingPrimaryAction?.title ?? null;
+  const operateCtaLabel =
+    driverStartLabel ??
+    (trackingPrimaryAction
+      ? resolveTrackingPrimaryCtaLabel(trackingPrimaryAction)
+      : null);
 
   const nextStepLate =
     Boolean(nextStepPlan) &&
@@ -1781,6 +1817,10 @@ export function TripDetailPage() {
       description={
         nextStepPlan.primary.id === "assign_fleet"
           ? shell.nextStep.descriptionAssignFleet
+          : isDriverPortal
+          ? nextStepPlan.phase === "scheduled"
+            ? shell.nextStep.descriptionScheduledDriver
+            : shell.nextStep.descriptionInProgressOperate
           : resolveTripNextStepDescription({
               phase: nextStepPlan.phase,
               fleetReady: tripReadiness?.fleetReady ?? true,
@@ -1819,8 +1859,9 @@ export function TripDetailPage() {
       onRegularizeSinCfdi={handleRegularizeSinCfdi}
       onPlanReturn={handlePlanReturn}
       readinessStatus={
-        resolvedDisplayStatus === TripStatus.DRAFT ||
-        resolvedDisplayStatus === TripStatus.SCHEDULED
+        !isDriverPortal &&
+        (resolvedDisplayStatus === TripStatus.DRAFT ||
+        resolvedDisplayStatus === TripStatus.SCHEDULED)
           ? resolvedDisplayStatus
           : undefined
       }
@@ -2144,6 +2185,7 @@ export function TripDetailPage() {
                   destinationState: trip.destinationState,
                 }}
                 onEditingChange={setRouteEditing}
+                isDriverPortal={isDriverPortal}
               />
             ),
           },
@@ -2181,7 +2223,7 @@ export function TripDetailPage() {
                     trip.originNoCargoPendingOutcome
                   }
                   returnReplanRequired={trip.returnReplanRequired}
-                  onPlanReturn={handlePlanReturn}
+                  onPlanReturn={isDriverPortal ? undefined : handlePlanReturn}
                   contact={{
                     driverName: trip.driver?.fullName ?? null,
                     driverPhone: trip.driver?.phone ?? null,
@@ -2362,7 +2404,7 @@ export function TripDetailPage() {
           onSelectDraft={handleSelectLinkedDraft}
         />
       ) : null}
-      {!isLeanTripPortal && trip ? (
+      {!isClientPortal && trip ? (
         <TripPhaseOperateSheets
           tripId={trip.id}
           tripCode={trip.tripCode}
@@ -2374,9 +2416,11 @@ export function TripDetailPage() {
           cargos={cargos}
           cfdiEmissionIntent={trip.cfdiEmissionIntent}
           pendingSinCfdiRequest={
-            trip.settlementException?.status === "in_progress"
+            !isDriverPortal && trip.settlementException?.status === "in_progress"
           }
-          requiresFiscalAttention={trip.requiresFiscalAttention}
+          requiresFiscalAttention={
+            trip.requiresFiscalAttention && !isDriverPortal
+          }
           originNoCargoPendingOutcome={trip.originNoCargoPendingOutcome}
           returnReplanRequired={trip.returnReplanRequired}
           canRegularizeSinCfdi={canRegularizeSinCfdiEligible}
@@ -2385,7 +2429,7 @@ export function TripDetailPage() {
           onFallbackToTracking={goToTrackingTab}
         />
       ) : null}
-      {!isLeanTripPortal && trip ? (
+      {!isClientPortal && trip ? (
         <RegisterTrackingNoteSheet
           tripId={trip.id}
           open={chromeNoteSheetOpen}

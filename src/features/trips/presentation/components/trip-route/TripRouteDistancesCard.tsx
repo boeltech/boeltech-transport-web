@@ -14,6 +14,8 @@ export type TripRouteDistanceSegment = {
 export type TripRouteDistancesCardProps = {
   segments: readonly TripRouteDistanceSegment[];
   totalKm: number | null;
+  /** Conductor: sin la nota de facturación. */
+  isDriverPortal?: boolean;
 };
 
 function formatKm(km: number): string {
@@ -38,6 +40,7 @@ function segmentAccessibleName(
 export function TripRouteDistancesCard({
   segments,
   totalKm,
+  isDriverPortal = false,
 }: TripRouteDistancesCardProps) {
   return (
     <Card>
@@ -92,7 +95,9 @@ export function TripRouteDistancesCard({
           </dl>
         )}
         <p className="text-xs text-muted-foreground">
-          {copy.hint.distancesBilling}
+          {isDriverPortal
+            ? copy.hint.distancesDriver
+            : copy.hint.distancesBilling}
         </p>
       </CardContent>
     </Card>

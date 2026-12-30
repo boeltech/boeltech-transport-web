@@ -412,7 +412,13 @@ function RegisterTripArrivalSheetBody({
           />
         </div>
 
-        <TrackingSheetConfirmEffects items={[...copy.sheet.confirmEffectsClose]} />
+        <TrackingSheetConfirmEffects
+          items={
+            isDriverPortal
+              ? copy.sheet.confirmEffectsCloseDriver
+              : copy.sheet.confirmEffectsClose
+          }
+        />
       </div>
 
       <SheetFooter className={TRACKING_SHEET_FOOTER_CLASS}>

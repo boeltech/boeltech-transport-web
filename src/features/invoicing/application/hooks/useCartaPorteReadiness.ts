@@ -11,6 +11,8 @@ export type UseCartaPorteReadinessParams = {
   billingScope?: string | null;
   attachCartaPorte?: boolean | null;
   enabled?: boolean;
+  /** Al volver de corregir un dato se revisa otra vez, aunque la respuesta sea reciente. */
+  recheckOnReturn?: boolean;
 };
 
 export function useCartaPorteReadiness(params: UseCartaPorteReadinessParams) {
@@ -49,6 +51,9 @@ export function useCartaPorteReadiness(params: UseCartaPorteReadinessParams) {
       return invoicingApi.getCartaPorteReadiness(query);
     },
     staleTime: 30_000,
+    ...(params.recheckOnReturn
+      ? { refetchOnMount: "always" as const, refetchOnWindowFocus: "always" as const }
+      : {}),
     enabled,
   });
 }

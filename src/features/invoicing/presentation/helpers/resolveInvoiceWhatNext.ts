@@ -18,12 +18,14 @@ import {
   pueDeadlineMonth,
 } from "@features/invoicing/domain";
 import type {
+  CartaPorteReadiness,
   ConsultPacFeedback,
   Invoice,
   PueCollectionPhase,
   StampingReadiness,
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
+import { firstCartaPorteReason } from "../utils/cartaPorteChecklistHints";
 import { describeConsultPacFeedback } from "./describeConsultPacFeedback";
 import {
   hasVisibleStampError,
@@ -141,6 +143,10 @@ export interface ResolveInvoiceWhatNextInput {
   readonly showSubstitutionCancelPendingSubstitute: boolean;
   /** R9 — readiness del borrador (staff). */
   readonly stampingReadiness?: StampingReadiness | null;
+  /** Carta Porte del borrador guardado: si falta algo, tampoco se puede timbrar aquí. */
+  readonly cartaPorteReadiness?: CartaPorteReadiness | null;
+  /** Aún sin respuesta de esa revisión: no se afirma que pasó. */
+  readonly cartaPorteCheck?: "checking" | "failed" | null;
   /** R9 — admin puede ir a resolver el bloqueo. */
   readonly canResolveStampingBlock?: boolean;
   /** D1/D4 — sin dato (o `loading`/`error`) la rama 7 se comporta como antes. */
@@ -405,6 +411,22 @@ export function resolveInvoiceWhatNext(
       };
     }
 
+    const cartaPorte = input.cartaPorteReadiness;
+    if (cartaPorte?.applies === true && !cartaPorte.ready) {
+      return {
+        kind: "stamp_blocked",
+        tone: "critical",
+        title: copy.cartaPorteIncompleteTitle,
+        body: copy.cartaPorteIncompleteBody(
+          firstCartaPorteReason(cartaPorte).replace(/\.\s*$/, ""),
+          cartaPorte.issues.length - 1,
+        ),
+        action: input.canEditDraft ? "edit_draft" : "none",
+        ctaLabel: input.canEditDraft ? copy.cartaPorteIncompleteCta : null,
+        stampDisabledReason: invoicingCopy.checklist.cartaPorteStampDisabled,
+      };
+    }
+
     const showAmounts = input.showAmounts !== false;
     // FA11 «avisa sin bloquear» en el borrador: sello por vencer o sin
     // verificar (5b), pocos timbres / bolsa agotada o (W18) modo de prueba.
@@ -416,13 +438,18 @@ export function resolveInvoiceWhatNext(
         (readiness.stamps != null && isStampsBagLow(readiness.stamps)) ||
         readiness.testMode === true);
 
+    const total = showAmounts ? formatMxCurrency(invoice.total) : null;
+    const check = cartaPorte ? null : input.cartaPorteCheck;
+    let body = total ? copy.stampBody(total) : "Pasó «Antes de timbrar».";
+    if (check === "checking") body = copy.cartaPorteChecking;
+    if (check === "failed") body = copy.cartaPorteCheckFailed(total);
+
     return {
       kind: "stamp",
       tone: "default",
       title: copy.stampTitle,
-      body: showAmounts
-        ? copy.stampBody(formatMxCurrency(invoice.total))
-        : "Pasó «Antes de timbrar».",
+      body,
+      stampDisabledReason: check === "checking" ? copy.cartaPorteChecking : null,
       action: input.canExecute ? "stamp" : "none",
       ctaLabel: input.canExecute ? copy.stampCta : null,
       stampWarning: Boolean(stampWarning),

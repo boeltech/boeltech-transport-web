@@ -730,7 +730,11 @@ export function SettlementReimbursementCreatePage() {
               <Wallet className="h-5 w-5 text-primary" />
               {createCopy.dialog.voboTitle}
             </DialogTitle>
-            <DialogDescription>{createCopy.dialog.voboDescription}</DialogDescription>
+            <DialogDescription>
+              {createCopy.dialog.voboDescription(
+                selfApprovalPolicy?.settlementApprove ? canSelfApproveOwnCut : null,
+              )}
+            </DialogDescription>
           </DialogHeader>
           <div className="rounded-lg border bg-muted/30 p-3.5 space-y-2.5 text-sm">
             <div className="flex justify-between items-center">

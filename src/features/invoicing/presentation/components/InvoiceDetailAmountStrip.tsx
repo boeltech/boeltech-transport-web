@@ -16,6 +16,7 @@ import {
   getDaysUntilDateString,
 } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { resolvePortalDueYmd } from "@shared/utils/portalInvoiceDue";
 import {
   closedPueDeadline,
   getInvoiceDisplayAmounts,
@@ -143,14 +144,15 @@ export function buildInvoiceStripCells(
   };
 
   if (portal) {
+    const dueYmd = resolvePortalDueYmd(invoice);
     const due: InvoiceStripCell = {
       key: "due",
       label: copy.due,
-      value: invoice.dueDate ? formatDate(invoice.dueDate) : copy.noValue,
+      value: dueYmd ? formatDate(dueYmd) : copy.noValue,
       textValue: true,
       detail:
-        invoice.dueDate && balanceDue > 0 && !isCancelled
-          ? dueDetail(invoice.dueDate, true)
+        dueYmd && balanceDue > 0 && !isCancelled
+          ? dueDetail(dueYmd, true)
           : undefined,
     };
     return isCancelled ? [total, paid, due] : [total, paid, balance, due];

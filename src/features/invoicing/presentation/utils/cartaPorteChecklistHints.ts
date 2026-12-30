@@ -11,16 +11,21 @@ export function formatCartaPorteReadyHint(
   return copy.cartaPorteSummary(stopsTotal, cargosTotal);
 }
 
+/** Primer faltante, con la parada o carga a la que pertenece. */
+export function firstCartaPorteReason(
+  readiness: Pick<CartaPorteReadiness, "issues">,
+): string {
+  const first = readiness.issues[0];
+  return first?.target.label && first.message
+    ? `${first.target.label}: ${first.message}`
+    : (first?.message ?? first?.target.label ?? "datos incompletos");
+}
+
 /** Hint ⚠ con el primer issue y «+N más». */
 export function formatCartaPortePendingHint(
   readiness: Pick<CartaPorteReadiness, "issues">,
 ): string {
-  const first = readiness.issues[0];
-  const message =
-    first?.target.label && first.message
-      ? `${first.target.label}: ${first.message}`
-      : (first?.message ?? first?.target.label ?? "datos incompletos");
-  const base = copy.cartaPorteMissing(message);
+  const base = copy.cartaPorteMissing(firstCartaPorteReason(readiness));
   const extra = readiness.issues.length - 1;
   if (extra <= 0) return base;
   return `${base} · ${copy.cartaPorteMore(extra)}`;

@@ -327,6 +327,8 @@ export const tripsListCopy = {
         "Programado: listo para salir. Si es elegible, el flete ya puede ir a Por facturar.",
       in_progress: "Viajes actualmente en ruta",
       completed: "Viajes finalizados exitosamente",
+      /** Conductor: sin la parte de facturación (HS-74). */
+      scheduledDriver: "Programado: listo para salir.",
       /** Portal cliente: estados del envío, no patio (D7). */
       scheduledClient: "Envíos programados. Aún no salen.",
       inProgressClient: "Envíos en camino.",

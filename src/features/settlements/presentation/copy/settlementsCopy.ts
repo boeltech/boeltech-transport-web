@@ -1658,8 +1658,15 @@ export const settlementsCopy = {
       title: "¿Confirmar y enviar?",
       voboTitle: "¿Enviar a autorización?",
       description: "Revisa el monto a pagar antes de enviar a autorización.",
-      voboDescription:
-        "Se reserva el saldo de anticipos y el pago pasa a En autorización. Quien lo envía no puede autorizarlo.",
+      /** `null`: aún no se sabe quién puede autorizar, o falló la consulta. */
+      voboDescription: (canSelfApprove: boolean | null) => {
+        const base =
+          "Se reserva el saldo de anticipos y el pago pasa a En autorización.";
+        if (canSelfApprove === null) return base;
+        return canSelfApprove
+          ? `${base} Nadie más puede autorizarlo, así que podrás hacerlo tú. Quedará marcado como «Autoaprobado».`
+          : `${base} Debe autorizarlo otra persona.`;
+      },
       driverLabel: "Operador",
       periodLabel: "Período",
       netLabel: "A pagar",

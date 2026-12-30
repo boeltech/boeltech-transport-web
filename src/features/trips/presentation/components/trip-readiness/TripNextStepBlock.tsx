@@ -505,7 +505,7 @@ export function TripNextStepBlock({
         >
           <ArrowRight className="h-4 w-4" />
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-48 flex-1">
           <p
             id="trip-next-step-title"
             className={cn(

@@ -34,6 +34,7 @@ export type TripTrackingStopWorkbenchSheetProps = {
   ) => "default" | "secondary" | "destructive" | "outline";
   onCargoAction: OnOperateCargoAction;
   canMutateCargo?: boolean;
+  cargoMoveOnly?: boolean;
 };
 
 /**
@@ -51,6 +52,7 @@ export function TripTrackingStopWorkbenchSheet({
   getCargoStatusVariant,
   onCargoAction,
   canMutateCargo = true,
+  cargoMoveOnly = false,
 }: TripTrackingStopWorkbenchSheetProps) {
   return (
     <Sheet open={open && row != null} onOpenChange={onOpenChange}>
@@ -74,6 +76,7 @@ export function TripTrackingStopWorkbenchSheet({
               getCargoStatusVariant={getCargoStatusVariant}
               onCargoAction={onCargoAction}
               canMutateCargo={canMutateCargo}
+              cargoMoveOnly={cargoMoveOnly}
               compactDetailHeader
             />
           ) : null}

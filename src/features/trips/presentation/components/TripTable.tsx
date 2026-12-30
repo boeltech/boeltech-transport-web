@@ -48,6 +48,8 @@ export interface TripTableProps {
   hideClientColumn?: boolean;
   /** Portal cliente: oculta badge operativo «Atención fiscal». */
   hideFiscalAttentionBadge?: boolean;
+  /** Conductor: no ve datos de la factura (HS-74). */
+  hideInvoice?: boolean;
 }
 
 function TripListInvoicingCell({
@@ -103,6 +105,7 @@ function buildColumns(
     | "onCancel"
     | "hideClientColumn"
     | "hideFiscalAttentionBadge"
+    | "hideInvoice"
   > & { showIncome: boolean },
 ): EntityListColumnDef<TripListItem>[] {
   const {
@@ -112,6 +115,7 @@ function buildColumns(
     onCancel,
     hideClientColumn = false,
     hideFiscalAttentionBadge = false,
+    hideInvoice = false,
     showIncome,
   } = props;
 
@@ -210,7 +214,10 @@ function buildColumns(
         );
       },
     },
-    {
+  ];
+
+  if (!hideInvoice) {
+    columns.push({
       id: "invoice",
       header: copy.invoice,
       kind: "status",
@@ -220,8 +227,8 @@ function buildColumns(
           hideFiscalAttentionBadge={hideFiscalAttentionBadge}
         />
       ),
-    },
-  ];
+    });
+  }
 
   if (showIncome) {
     columns.push({
@@ -261,6 +268,7 @@ export function TripTable({
   onCancel,
   hideClientColumn = false,
   hideFiscalAttentionBadge = false,
+  hideInvoice = false,
 }: TripTableProps) {
   const { hasPermission } = usePermissions();
   const showIncome = hasPermission("finance", "read");
@@ -272,6 +280,7 @@ export function TripTable({
     onCancel,
     hideClientColumn,
     hideFiscalAttentionBadge,
+    hideInvoice,
     showIncome,
   });
 
