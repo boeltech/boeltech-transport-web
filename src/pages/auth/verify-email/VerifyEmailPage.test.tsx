@@ -1,128 +1,130 @@
-/**
- * Verify-email F1 — StatusBlock + login primero; panel solo con sesión local.
- */
-import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-
-const useVerifyEmail = vi.fn();
-const hasSession = vi.fn();
-
-vi.mock("./useVerifyEmail", () => ({
-  useVerifyEmail: (...args: unknown[]) => useVerifyEmail(...args),
-}));
-
-vi.mock("@features/auth/infrastructure", () => ({
-  tokenStorage: {
-    hasSession: () => hasSession(),
-  },
-}));
-
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import { ApiError } from "@shared/api/interceptors/error-handler";
+import { linkCopy } from "../linkCopy";
 import VerifyEmailPage from "./VerifyEmailPage";
 import { verifyEmailCopy as copy } from "./verifyEmailCopy";
 
-function renderPage(search = "?token=abc") {
-  return render(
-    <MemoryRouter initialEntries={[`/verify-email${search}`]}>
-      <Routes>
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
-      </Routes>
-    </MemoryRouter>,
+const { verifyEmail, hasSession, setUser } = vi.hoisted(() => ({
+  verifyEmail: vi.fn(),
+  hasSession: vi.fn(),
+  setUser: vi.fn(),
+}));
+
+vi.mock("@features/auth/infrastructure", () => ({
+  authApi: { verifyEmail },
+  tokenStorage: { hasSession, setUser, getUser: () => ({ id: "otro" }) },
+}));
+
+function renderPage(link = "#token=abc") {
+  const { container } = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/verify-email${link}`]}>
+        <VerifyEmailPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
+  return () =>
+    container.querySelector("[data-screen]")?.getAttribute("data-screen");
 }
 
-describe("VerifyEmailPage F1", () => {
+const title = (name: string) => screen.findByRole("heading", { name });
+
+describe("VerifyEmailPage", () => {
   beforeEach(() => {
-    useVerifyEmail.mockReset();
-    hasSession.mockReset();
+    vi.resetAllMocks();
     hasSession.mockReturnValue(false);
   });
 
-  it("shows StatusBlock loading while verifying", () => {
-    useVerifyEmail.mockReturnValue({
-      isMissingToken: false,
-      isLoading: true,
-      isSuccess: false,
-      isError: false,
-      errorMessage: null,
-    });
-    renderPage();
-    expect(screen.getByRole("status")).toBeInTheDocument();
-    expect(screen.getByText(copy.loading)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: copy.success.title }),
-    ).not.toBeInTheDocument();
+  it("mientras revisa, el tablero espera en blanco", () => {
+    verifyEmail.mockReturnValue(new Promise(() => undefined));
+    const screenName = renderPage();
+    expect(screen.getByRole("status")).toHaveTextContent(linkCopy.loading);
+    expect(screenName()).toBe("loading");
+    expect(document.querySelector("[data-tone]")).toHaveAttribute(
+      "data-tone",
+      "white",
+    );
   });
 
-  it("success: primary CTA to login; no dashboard without session", () => {
-    useVerifyEmail.mockReturnValue({
-      isMissingToken: false,
-      isLoading: false,
-      isSuccess: true,
-      isError: false,
-      errorMessage: null,
-    });
-    hasSession.mockReturnValue(false);
-    renderPage();
+  it.each([
+    ["?token=abc", false, linkCopy.login, "/login"],
+    ["#token=abc", true, copy.success.goDashboard, "/dashboard"],
+  ])(
+    "listo con %s y sesión %s: un solo botón",
+    async (link, session, name, href) => {
+      hasSession.mockReturnValue(session);
+      verifyEmail.mockResolvedValue({ emailVerifiedAt: "2026-01-01" });
+      const screenName = renderPage(link);
+      expect(await title("Correo verificado")).toHaveFocus();
+      expect(screenName()).toBe("verified");
+      expect(screen.getAllByRole("link")).toHaveLength(1);
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+      expect(verifyEmail).toHaveBeenCalledExactlyOnceWith("abc");
+      // El enlace puede ser de otra persona.
+      expect(setUser).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([false, true])("ya no sirve, con sesión %s", async (session) => {
+    hasSession.mockReturnValue(session);
+    verifyEmail.mockRejectedValue(new ApiError("x", 400));
+    const screenName = renderPage();
+    await title(linkCopy.deadTitle);
+    expect(screenName()).toBe("dead");
     expect(
-      screen.getByRole("heading", { name: copy.success.title }),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: linkCopy.goAccount }),
+    ).toHaveAttribute("href", "/account");
     expect(
-      screen.getByRole("link", { name: copy.success.goLogin }),
-    ).toHaveAttribute("href", "/login");
-    expect(
-      screen.queryByRole("link", { name: copy.success.goDashboard }),
-    ).not.toBeInTheDocument();
+      screen.queryAllByRole("link", { name: linkCopy.backToLogin }),
+    ).toHaveLength(session ? 0 : 1);
   });
 
-  it("success: secondary dashboard CTA when local session exists", () => {
-    useVerifyEmail.mockReturnValue({
-      isMissingToken: false,
-      isLoading: false,
-      isSuccess: true,
-      isError: false,
-      errorMessage: null,
-    });
-    hasSession.mockReturnValue(true);
-    renderPage();
-    expect(
-      screen.getByRole("link", { name: copy.success.goLogin }),
-    ).toHaveAttribute("href", "/login");
-    expect(
-      screen.getByRole("link", { name: copy.success.goDashboard }),
-    ).toHaveAttribute("href", "/dashboard");
+  it("sin token no revisa nada", async () => {
+    const screenName = renderPage("");
+    await title(linkCopy.incomplete.title);
+    expect(screenName()).toBe("dead");
+    expect(verifyEmail).not.toHaveBeenCalled();
   });
 
-  it("error: StatusBlock with outline login", () => {
-    useVerifyEmail.mockReturnValue({
-      isMissingToken: true,
-      isLoading: false,
-      isSuccess: false,
-      isError: true,
-      isDeadLink: true,
-      errorMessage: copy.error.missingToken,
-    });
-    const { container } = renderPage("?");
-    expect(container.querySelector('[data-screen="dead"]')).not.toBeNull();
-    expect(
-      screen.getByRole("heading", { name: copy.error.title }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: copy.error.goLogin }),
-    ).toHaveAttribute("href", "/login");
-  });
+  it("sin conexión muestra el reintento, y al reintentar no quita la pantalla", async () => {
+    onlineManager.setOnline(false);
+    try {
+      verifyEmail.mockRejectedValueOnce(new ApiError("x", 0));
+      const screenName = renderPage();
+      await title(linkCopy.unavailable.title);
 
-  it.each(["?token=abc", "#token=abc"])("lee el enlace con %s", (link) => {
-    useVerifyEmail.mockReturnValue({
-      isMissingToken: false,
-      isLoading: false,
-      isSuccess: true,
-      isError: false,
-      errorMessage: null,
-    });
-    const { container } = renderPage(link);
-    expect(useVerifyEmail).toHaveBeenLastCalledWith("abc");
-    // Un solo círculo: lo pone el bloque, no el ícono.
-    expect(container.querySelectorAll("svg circle")).toHaveLength(0);
+      let fail = (_: unknown) => {};
+      verifyEmail.mockReturnValueOnce(
+        new Promise((_, reject) => (fail = reject)),
+      );
+      const retry = screen.getByRole("button", {
+        name: linkCopy.unavailable.retry,
+      });
+      await userEvent.click(retry);
+      expect(screenName()).toBe("unavailable");
+      expect(retry).toBeDisabled();
+
+      fail(new ApiError("x", 429));
+      expect(
+        await screen.findByText(linkCopy.unavailable.stillFailing),
+      ).toBeInTheDocument();
+      expect(screen.getByText(linkCopy.rateLimit)).toBeInTheDocument();
+      await waitFor(() => expect(retry).toHaveFocus());
+
+      verifyEmail.mockResolvedValueOnce({ emailVerifiedAt: "2026-01-01" });
+      await userEvent.click(retry);
+      await title("Correo verificado");
+      expect(verifyEmail).toHaveBeenCalledTimes(3);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

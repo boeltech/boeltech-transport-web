@@ -199,6 +199,21 @@ describe("signMotion", () => {
     expect(open).not.toContain("calc(100%");
   });
 
+  it("la copia del letrero conserva renglones y altura del título", () => {
+    const { rerender } = render(<Page screenName="change-email" />);
+    Object.assign(screen.getByRole("heading").style, {
+      maxWidth: "321px",
+      position: "relative",
+      top: "7px",
+    });
+    rerender(<Page screenName="email-changed" />);
+    const copy = document.querySelector<HTMLElement>(
+      '.auth-sign-layer [style*="321px"]',
+    );
+    expect(copy?.style.position).toBe("relative");
+    expect(copy?.style.top).toBe("7px");
+  });
+
   it("al confirmar con movimiento reducido, o si el correo está ocupado, no anima", () => {
     const { rerender } = render(<Page screenName="change-email" />);
     rerender(<Page screenName="email-taken" />);

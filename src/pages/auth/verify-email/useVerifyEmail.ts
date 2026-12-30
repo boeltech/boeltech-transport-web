@@ -1,50 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
-import { authApi, tokenStorage } from "@features/auth/infrastructure";
-import { mapBackendError } from "@shared/utils/errorMapper";
-import { isDeadLinkError } from "../authFunnelErrors";
-import { verifyEmailCopy } from "./verifyEmailCopy";
+import { authApi } from "@features/auth/infrastructure";
+import { useLinkCheck } from "../useLinkCheck";
 
 export const verifyEmailQueryKey = (token: string) =>
   ["auth", "verify-email", token] as const;
 
-export function useVerifyEmail(token: string | null) {
-  const trimmed = token?.trim() ?? "";
-
-  const query = useQuery({
-    queryKey: verifyEmailQueryKey(trimmed),
-    queryFn: async () => {
-      const result = await authApi.verifyEmail(trimmed);
-      const stored = tokenStorage.getUser();
-      if (stored) {
-        tokenStorage.setUser({
-          ...stored,
-          emailVerifiedAt: result.emailVerifiedAt,
-        });
-      }
-      return result;
-    },
-    enabled: trimmed.length > 0,
-    staleTime: Infinity,
+/**
+ * Verifica al abrir: repetir el enlace vuelve a dar éxito. No toca al usuario
+ * guardado en el dispositivo, porque el enlace puede ser de otra persona; el
+ * panel consulta el perfil al abrir.
+ */
+export function useVerifyEmail(token: string) {
+  return useLinkCheck({
+    queryKey: verifyEmailQueryKey(token),
+    queryFn: () => authApi.verifyEmail(token),
+    enabled: true,
     gcTime: Infinity,
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
   });
-
-  const isMissingToken = trimmed.length === 0;
-
-  return {
-    isMissingToken,
-    isLoading: !isMissingToken && query.isPending,
-    isSuccess: query.isSuccess,
-    isError: isMissingToken || query.isError,
-    /** Falta el enlace o el servidor lo rechazó. */
-    isDeadLink:
-      isMissingToken || (query.isError && isDeadLinkError(query.error)),
-    errorMessage: isMissingToken
-      ? verifyEmailCopy.error.missingToken
-      : query.isError
-        ? mapBackendError(query.error).message
-        : null,
-  };
 }

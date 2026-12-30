@@ -121,6 +121,9 @@ const PHOTO_STYLES = [
   "overflowWrap",
   "textWrap",
   "whiteSpace",
+  "maxWidth",
+  "position",
+  "top",
 ] as const;
 
 /** Copia del contenido del tablero, sin clases: vale fuera de su letrero. */

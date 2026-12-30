@@ -31,6 +31,7 @@ import {
 import { platformCopy } from "@features/platform/presentation/copy/platformCopy";
 import { ActivateTenantPage } from "@features/tenant-activations";
 import { tenantActivationCopy } from "@features/tenant-activations/presentation/copy/tenantActivationCopy";
+import { linkCopy } from "@pages/auth/linkCopy";
 import { tenantActivationsApi } from "@features/tenant-activations/infrastructure/tenantActivationsApi";
 
 const TENANT_ID = "tenant-activate-smoke-1";
@@ -57,12 +58,15 @@ vi.mock("@features/platform/infrastructure/platformApi", () => ({
   },
 }));
 
-vi.mock("@features/tenant-activations/infrastructure/tenantActivationsApi", () => ({
-  tenantActivationsApi: {
-    verify: vi.fn(),
-    accept: vi.fn(),
-  },
-}));
+vi.mock(
+  "@features/tenant-activations/infrastructure/tenantActivationsApi",
+  () => ({
+    tenantActivationsApi: {
+      verify: vi.fn(),
+      accept: vi.fn(),
+    },
+  }),
+);
 
 const toastMock = vi.fn();
 vi.mock("@shared/hooks", async (importOriginal) => {
@@ -107,7 +111,10 @@ function seedPlatformSession(user: PlatformUserJSON = PLATFORM_OWNER) {
   markPlatformFreshLoginSession();
 }
 
-function renderWithProviders(ui: ReactNode, initialEntry = "/platform/tenants/new") {
+function renderWithProviders(
+  ui: ReactNode,
+  initialEntry = "/platform/tenants/new",
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -242,7 +249,9 @@ describe("smoke platform tenant admin activation (ADR-0073)", () => {
       }),
     ).toBeNull();
     expect(
-      screen.getByText(platformCopy.tenants.detail.adminActivation.readOnlyHint),
+      screen.getByText(
+        platformCopy.tenants.detail.adminActivation.readOnlyHint,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -283,15 +292,17 @@ describe("smoke platform tenant admin activation (ADR-0073)", () => {
       screen.getByRole("button", { name: tenantActivationCopy.activate }),
     );
 
-    await waitFor(() => {
-      expect(
-        screen.getByText(tenantActivationCopy.successTitle),
-      ).toBeInTheDocument();
-    });
-
     expect(
-      screen.getByRole("link", { name: tenantActivationCopy.successCta }),
-    ).toHaveAttribute("href", "/login?subdomain=nueva");
+      await screen.findByRole("heading", {
+        name: tenantActivationCopy.success.title,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("nueva")).toBeInTheDocument();
+
+    expect(screen.getByRole("link", { name: linkCopy.login })).toHaveAttribute(
+      "href",
+      "/login?subdomain=nueva",
+    );
 
     expect(setTokenSpy).not.toHaveBeenCalled();
     expect(setUserSpy).not.toHaveBeenCalled();

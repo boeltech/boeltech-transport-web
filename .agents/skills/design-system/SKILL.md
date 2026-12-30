@@ -960,18 +960,19 @@ Pedidos: `2026-10-26-landing-profesional-mercado` (formalización) y
 
 ## Acceso (`/login` y rutas públicas de cuenta) — «El letrero»
 
-D-M1 a D-M10 rigen solo `/welcome`; en el acceso rigen D-A1 a D-A6. Todo vive bajo
+D-M1 a D-M10 rigen solo `/welcome`; en el acceso rigen D-A1 a D-A7. Todo vive bajo
 `.auth-sign` con prefijo `auth-sign-` (`src/pages/auth/signage.css`); no contamina Operate.
 El registro por pasos sigue las reglas de Operate.
 
 | Decisión | Regla |
 |---|---|
 | **D-A1** | Anybody en títulos del letrero, identificador y correo destacado; Hanken en lo demás. Solo bajo `.auth-sign`. El ERP sigue en Inter. |
-| **D-A2** | Un letrero por pantalla. Con campos, un poste; sin campos, dos. Placa = empresa, o paso en registro cerrado. |
+| **D-A2** | Un letrero por pantalla. Con campos, un poste; sin campos, dos. Placa = empresa, o paso en registro cerrado. En los enlaces por correo, la placa puede llevar una advertencia que se lee antes de confirmar. |
 | **D-A3** | Acción `#008292` con blanco en claro y oscuro (4.56:1). |
 | **D-A4** | Ámbar solo en «no sirve». Sin tarjetas, sombras ni degradados. |
 | **D-A5** | Claro por defecto, oscuro disponible (LA5). No usa `useForcedLight`. |
 | **D-A6** | Mismos archivos de letra que la landing, con precarga en las rutas del acceso. |
+| **D-A7** | En los enlaces por correo, blanco es «falta tu clic» y teal es «ya quedó». Ámbar, solo en «ya no sirve». Al confirmar, el teal descubre el letrero. |
 
 **Piezas:** `AuthFunnelSignpost` (letrero con un poste), `AuthFunnelSignField` (campo),
 `AuthFunnelNewPasswordField`, `AuthFunnelCompanyPlate` y `AuthFunnelDataBox`. Sin campos,
@@ -985,7 +986,7 @@ letrero con dos postes (`AuthFunnelGantry`). El tamaño de un texto variable sal
 completa desde el primer cuadro y solo se mueve una capa detrás. Nunca espera para enviar o
 navegar, no recibe clics ni mueve campos, y no corre al recargar ni con movimiento reducido.
 
-Pedido: `2026-12-27-acceso-identidad-flete` (`ds_evolution`, D-A1 a D-A6).
+Pedido: `2026-12-27-acceso-identidad-flete` (`ds_evolution`, D-A1 a D-A7).
 
 ---
 

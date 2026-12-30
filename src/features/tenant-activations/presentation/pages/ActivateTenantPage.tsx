@@ -3,167 +3,203 @@
  * Verify → accept (sin set-password) → CTA a `/login` con subdomain.
  * No escribe erp_platform_* ni emite sesión tenant (ADR-0073 / T5).
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useLinkToken } from "@shared/hooks/useLinkToken";
+import { cn } from "@shared/lib/utils/cn";
 import { Button } from "@shared/ui/button";
-import { AuthFunnelDataBox } from "@pages/auth/AuthFunnelDataBox";
-import { AuthFunnelError } from "@pages/auth/AuthFunnelError";
-import { AuthFunnelStatusBlock } from "@pages/auth/AuthFunnelStatusBlock";
-import { useAuthFunnelError } from "@pages/auth/useAuthFunnelError";
 import { mapBackendError } from "@shared/utils/errorMapper";
-import { formatDateTime } from "@shared/utils/dateUtils";
+import { AuthFunnelConfirm } from "@pages/auth/AuthFunnelConfirm";
+import {
+  AuthFunnelLinkIncomplete,
+  AuthFunnelLinkUnavailable,
+} from "@pages/auth/AuthFunnelLinkProblem";
+import { AuthFunnelStatusBlock } from "@pages/auth/AuthFunnelStatusBlock";
+import { authFunnelCopy } from "@pages/auth/authFunnelCopy";
+import { linkFailure } from "@pages/auth/authFunnelErrors";
+import { confirmFailureMessage, linkCopy } from "@pages/auth/linkCopy";
+import { signTextWidth } from "@pages/auth/signTextFit";
+import { useAuthFunnelError } from "@pages/auth/useAuthFunnelError";
 import { useVerifyTenantActivation } from "../../application/hooks/useVerifyTenantActivation";
 import { tenantActivationsApi } from "../../infrastructure/tenantActivationsApi";
 import { tenantActivationCopy as copy } from "../copy/tenantActivationCopy";
 
-type PageState = "loading" | "valid" | "invalid" | "success";
+/** La respuesta de confirmar, o el enlace que dejó de servir mientras tanto. */
+type Outcome = { activated: string } | "used" | "dead";
+
+const LINK_USED = "ACTIVATION_USED";
+
+/** El correo mide 18 px y en celular el renglón deja unos 280 px. */
+const emailFitsOnOneLine = (email: string) =>
+  signTextWidth(email, "hanken") * 18 <= 280;
 
 export function ActivateTenantPage() {
-  const token = useLinkToken();
+  const token = useLinkToken({ hide: true });
   // Otro enlace en la misma pestaña empieza de cero.
-  return <ActivateTenantContent key={token} token={token} />;
+  return token ? (
+    <ActivateTenantContent key={token} token={token} />
+  ) : (
+    <AuthFunnelLinkIncomplete />
+  );
 }
 
-function ActivateTenantContent({ token }: { token: string | null }) {
-  const {
-    isLoading: isVerifying,
-    isMissingToken,
-    isValid,
-    data: verifyData,
-    isDeadLink,
-    errorMessage: verifyErrorMessage,
-  } = useVerifyTenantActivation(token);
+/** Entrar o crear otra contraseña; sin `company`, la pantalla pide la empresa. */
+function nextSteps(company?: string) {
+  const search = company ? `?subdomain=${encodeURIComponent(company)}` : "";
+  return {
+    action: (
+      <Button asChild className="auth-sign-button">
+        <Link to={{ pathname: "/login", search }}>{linkCopy.login}</Link>
+      </Button>
+    ),
+    links: (
+      <p>
+        {copy.passwordPrompt}{" "}
+        <Link
+          to={{ pathname: "/forgot-password", search }}
+          className="auth-sign-link"
+        >
+          {copy.createPassword}
+        </Link>
+      </p>
+    ),
+  };
+}
 
-  const [isSuccess, setIsSuccess] = useState(false);
-  const [acceptedSubdomain, setAcceptedSubdomain] = useState<string | null>(
-    null,
-  );
-  const [isSubmitting, setIsSubmitting] = useState(false);
+function ActivateTenantContent({ token }: { token: string }) {
+  const check = useVerifyTenantActivation(token);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const sending = useRef(false);
   const [error, setError] = useAuthFunnelError();
 
-  const pageState: PageState = isSuccess
-    ? "success"
-    : isMissingToken || Boolean(verifyErrorMessage)
-      ? "invalid"
-      : isVerifying
-        ? "loading"
-        : isValid
-          ? "valid"
-          : "loading";
-
-  const tokenError = verifyErrorMessage || "No se proporcionó un enlace válido";
-
-  const handleAccept = async () => {
-    if (!token) return;
+  const activate = async () => {
+    // Dos clics seguidos llegan antes de que el botón se deshabilite.
+    if (sending.current) return;
+    sending.current = true;
     setError(null);
-    setIsSubmitting(true);
+    setIsSending(true);
     try {
-      const result = await tenantActivationsApi.accept({ token });
-      setAcceptedSubdomain(result.data.subdomain);
-      setIsSuccess(true);
+      const { data } = await tenantActivationsApi.accept({ token });
+      setOutcome({ activated: data.subdomain });
     } catch (err: unknown) {
-      setError(mapBackendError(err).message);
+      const failure = linkFailure(err);
+      if (failure === "dead") {
+        setOutcome(mapBackendError(err).code === LINK_USED ? "used" : "dead");
+      } else {
+        setError(confirmFailureMessage(failure, authFunnelCopy.rateLimit));
+      }
     } finally {
-      setIsSubmitting(false);
+      sending.current = false;
+      setIsSending(false);
     }
   };
 
-  if (pageState === "loading") {
-    return (
-      <AuthFunnelStatusBlock variant="loading" loadingLabel={copy.verifying} />
-    );
-  }
-
-  if (pageState === "invalid") {
-    return (
-      <AuthFunnelStatusBlock
-        variant={isDeadLink ? "dead" : "unavailable"}
-        title={copy.invalidTitle}
-        description={tokenError}
-        action={
-          <Button asChild className="auth-sign-button">
-            <Link to="/login">{copy.invalidCta}</Link>
-          </Button>
-        }
-      />
-    );
-  }
-
-  if (pageState === "success") {
-    const sub = acceptedSubdomain ?? verifyData?.subdomain ?? "";
-    const loginSearch = sub ? `?subdomain=${encodeURIComponent(sub)}` : "";
+  if (outcome && typeof outcome === "object") {
     return (
       <AuthFunnelStatusBlock
         variant="done"
-        title={copy.successTitle}
+        title={copy.success.title}
         focusTitle
-        description={copy.successDescription(sub)}
+        company={{ label: copy.success.company, value: outcome.activated }}
+        description={copy.success.body}
+        {...nextSteps(outcome.activated)}
+      />
+    );
+  }
+
+  if (outcome === "used" || check.code === LINK_USED) {
+    return (
+      <AuthFunnelStatusBlock
+        variant="done"
+        screen="activate-used"
+        title={copy.used.title}
+        focusTitle
+        description={copy.used.body}
+        {...nextSteps()}
+      />
+    );
+  }
+
+  if (outcome === "dead" || check.failure === "dead") {
+    return (
+      <AuthFunnelStatusBlock
+        variant="dead"
+        title={linkCopy.deadTitle}
+        focusTitle
+        description={copy.dead.body}
         action={
           <Button asChild className="auth-sign-button">
-            <Link to={{ pathname: "/login", search: loginSearch }}>
-              {copy.successCta}
-            </Link>
+            <a href={authFunnelCopy.helpHref}>{linkCopy.contactSupport}</a>
           </Button>
+        }
+        links={
+          <p>
+            {copy.dead.loginPrompt}{" "}
+            <Link to="/login" className="auth-sign-link">
+              {linkCopy.login}
+            </Link>
+          </p>
         }
       />
     );
   }
+
+  if (check.failure) {
+    return (
+      <AuthFunnelLinkUnavailable
+        check={check}
+        rateLimit={authFunnelCopy.rateLimit}
+      />
+    );
+  }
+
+  if (!check.data) {
+    return (
+      <AuthFunnelStatusBlock
+        variant="loading"
+        loadingLabel={linkCopy.loading}
+        loadingFor="activate"
+      />
+    );
+  }
+
+  // Los asteriscos quedan altos y parecen error.
+  const email = check.data.emailMasked.replaceAll("*", "•");
 
   return (
     <AuthFunnelStatusBlock
       variant="neutral"
       screen="activate"
-      title={copy.validTitle}
-      board={<p>{copy.validDescription}</p>}
-      details={
+      title={copy.title}
+      name={check.data.companyName.trim() || copy.companyFallback}
+      focusTitle
+      description={
         <>
-          <div className="auth-sign-facts">
-            <AuthFunnelDataBox
-              label={copy.companyLabel}
-              value={verifyData?.companyName ?? "—"}
-            />
-            <AuthFunnelDataBox
-              label={copy.emailLabel}
-              value={verifyData?.emailMasked ?? "—"}
-            />
-            <AuthFunnelDataBox
-              label={copy.subdomainLabel}
-              value={verifyData?.subdomain ?? "—"}
-            />
-            {verifyData?.expiresAt ? (
-              <AuthFunnelDataBox
-                label={copy.expiresLabel}
-                value={formatDateTime(verifyData.expiresAt)}
-              />
-            ) : null}
-          </div>
-          <p>{copy.passwordHint}</p>
+          {copy.bodyBeforeEmail}{" "}
+          <span
+            aria-hidden
+            className={cn(emailFitsOnOneLine(email) && "auth-sign-nowrap")}
+          >
+            {email}
+          </span>
+          <span className="sr-only">{copy.emailForReader}</span>{" "}
+          {copy.bodyAfterEmail}
         </>
+      }
+      details={
+        <p>
+          <b>{copy.noPassword}</b>
+        </p>
       }
       action={
-        <>
-          <AuthFunnelError
-            error={error}
-            title={copy.submitErrorTitle}
-            plain
-            className="auth-sign-alert"
-          />
-          <Button
-            type="button"
-            className="auth-sign-button"
-            disabled={isSubmitting}
-            isLoading={isSubmitting}
-            onClick={() => void handleAccept()}
-          >
-            {isSubmitting ? copy.activating : copy.activate}
-          </Button>
-        </>
-      }
-      links={
-        <Link to="/login" className="auth-sign-link">
-          {copy.backToLogin}
-        </Link>
+        <AuthFunnelConfirm
+          error={error}
+          isSending={isSending}
+          label={copy.activate}
+          sendingLabel={copy.activating}
+          onConfirm={() => void activate()}
+        />
       }
     />
   );
