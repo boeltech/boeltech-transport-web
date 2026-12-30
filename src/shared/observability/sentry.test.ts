@@ -195,16 +195,17 @@ describe("tokens en rutas y parámetros (T2)", () => {
   );
 
   it.each(["a", "a.", "token-", "a@", "/verify", "0f"])(
-    "limpia 100,000 caracteres de «%s» en menos de 50 ms",
+    "limpia 100,000 caracteres de «%s» sin dispararse",
     (piece) => {
       const text = piece.repeat(Math.ceil(100_000 / piece.length));
       // El menor de tres: una pausa de la máquina no cuenta.
+      // El costo es lineal, unos 50 ms en CI; una expresión cuadrática tarda segundos.
       const times = [1, 2, 3].map(() => {
         const start = performance.now();
         redactSecretsInText(text);
         return performance.now() - start;
       });
-      expect(Math.min(...times)).toBeLessThan(50);
+      expect(Math.min(...times)).toBeLessThan(500);
     },
   );
 
