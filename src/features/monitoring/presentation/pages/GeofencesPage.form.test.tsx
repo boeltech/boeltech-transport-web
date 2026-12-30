@@ -19,7 +19,11 @@ const { api, session, env, map, search, toast } = vi.hoisted(() => ({
     deleteGeofence: vi.fn(),
   },
   session: { canEdit: true },
-  env: { isMobile: false },
+  env: {
+    isMobile: false,
+    /** Sustituye la consulta al abrir «Eliminar»: cada llamada responde por su cuenta. */
+    refetch: null as null | (() => Promise<{ isError: boolean }>),
+  },
   map: { mounts: 0, props: null as unknown },
   search: { results: [] as unknown[], mapboxError: null as Error | null },
   toast: vi.fn(),
@@ -58,6 +62,17 @@ vi.mock("@shared/ui/location", async (importOriginal) => ({
     searchConfidence: null,
   }),
 }));
+vi.mock("../hooks/useFleetTracking", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../hooks/useFleetTracking")>();
+  return {
+    ...actual,
+    useFleetTracking: () => {
+      const tracking = actual.useFleetTracking();
+      return env.refetch ? { ...tracking, refetch: env.refetch } : tracking;
+    },
+  };
+});
 vi.mock("../components/GeofenceMapView", async () => {
   const { useEffect } = await import("react");
   return {
@@ -213,6 +228,7 @@ describe("GeofencesPage: crear, editar y eliminar", () => {
   beforeEach(() => {
     session.canEdit = true;
     env.isMobile = false;
+    env.refetch = null;
     map.mounts = 0;
     search.results = [];
     search.mapboxError = null;
@@ -634,11 +650,39 @@ describe("GeofencesPage: crear, editar y eliminar", () => {
   });
 
   describe("eliminar", () => {
-    const openDialog = async (user: ReturnType<typeof userEvent.setup>) => {
+    const openDialog = async (
+      user: ReturnType<typeof userEvent.setup>,
+      name = "Planta Sur",
+    ) => {
       await user.click(await screen.findByRole("button", { name: "Más" }));
       await user.click(await screen.findByRole("menuitem", { name: "Eliminar" }));
-      return screen.findByRole("alertdialog", { name: "¿Eliminar Planta Sur?" });
+      return screen.findByRole("alertdialog", { name: `¿Eliminar ${name}?` });
     };
+
+    it.each([
+      ["la misma", "g1", "Planta Sur"],
+      ["otra", "g3", "Patio Norte"],
+    ])(
+      "cerrar y abrir la de %s: la respuesta anterior no la da por consultada",
+      async (_, id, name) => {
+        const user = userEvent.setup();
+        api.getFleetPositions.mockResolvedValue(
+          fleet([unit("ECO-203", { geofenceIds: [id] })]),
+        );
+        const answers: ((value: { isError: boolean }) => void)[] = [];
+        env.refetch = () => new Promise((resolve) => answers.push(resolve));
+        renderPage(`${LIST}/g1`);
+        const first = await openDialog(user);
+        await user.click(within(first).getByRole("button", { name: "Cancelar" }));
+        await user.click(screen.getByTestId(`geofence-row-${id}`));
+        const second = await openDialog(user, name);
+        expect(answers).toHaveLength(2);
+        await act(async () => answers[0]({ isError: false }));
+        expect(second).not.toHaveTextContent(/dentro ahora/);
+        await act(async () => answers[1]({ isError: false }));
+        expect(second).toHaveTextContent("1 unidad está dentro ahora.");
+      },
+    );
 
     it("da las dos cifras por separado, elimina y regresa a la lista", async () => {
       const user = userEvent.setup();

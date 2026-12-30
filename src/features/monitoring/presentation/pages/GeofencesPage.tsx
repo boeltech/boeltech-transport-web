@@ -250,11 +250,14 @@ export function GeofencesPage() {
   };
   const openRemoval = async (geofence: Geofence) => {
     removedRef.current = false;
-    setRemoving({ geofence, answer: "waiting" });
+    const opening = { geofence, answer: "waiting" } as const;
+    setRemoving(opening);
     const { isError } = await tracking.refetch();
-    setRemoving(
-      (current) =>
-        current && { ...current, answer: isError ? "failed" : "ok" },
+    // Si se cerró y se abrió otra, esta respuesta ya no es la suya.
+    setRemoving((current) =>
+      current === opening
+        ? { geofence, answer: isError ? "failed" : "ok" }
+        : current,
     );
   };
 
