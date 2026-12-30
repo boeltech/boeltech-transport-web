@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { MonthlyPerformance, PeriodFinancials } from "@features/finance/domain";
 import {
+  MONTHLY_PERFORMANCE_MONTH_OPTIONS,
+  MONTHLY_PERFORMANCE_REQUEST_MONTHS,
   alignPerformanceMonths,
   computeMarginPct,
   computeVariation,
   getInProgressPeriod,
   hasAnyPeriodActivity,
-  monthlyPerformanceRequestMonths,
   shiftPeriod,
   splitCompletedMonths,
   summarizePerformanceWindow,
@@ -169,10 +170,11 @@ describe("alignPerformanceMonths", () => {
   });
 });
 
-describe("monthlyPerformanceRequestMonths", () => {
-  it("asks for the N complete months plus the month in progress", () => {
-    expect(monthlyPerformanceRequestMonths(12)).toBe(13);
-    expect(monthlyPerformanceRequestMonths(6)).toBe(7);
+describe("MONTHLY_PERFORMANCE_REQUEST_MONTHS", () => {
+  it("covers the longest window plus the month in progress", () => {
+    expect(MONTHLY_PERFORMANCE_REQUEST_MONTHS).toBe(
+      Math.max(...MONTHLY_PERFORMANCE_MONTH_OPTIONS) + 1,
+    );
   });
 });
 

@@ -7,8 +7,14 @@
  *
  * ACTUALIZADO: Incluye campos de Carta Porte 3.1
  *
- * REGLA: Esta capa NO debe importar nada de otras capas.
+ * REGLA: Esta capa NO debe importar nada de otras capas (salvo constantes de `@shared`).
  */
+
+import {
+  VehicleType,
+  VEHICLE_TYPE_LABELS,
+  type VehicleTypeValue,
+} from "@shared/constants/vehicleTypes";
 
 // ============================================================================
 // ENUMS
@@ -25,15 +31,8 @@ export const VehicleStatus = {
 export type VehicleStatusType =
   (typeof VehicleStatus)[keyof typeof VehicleStatus];
 
-export const VehicleType = {
-  TRUCK: "truck",
-  TORTON: "torton",
-  RABON: "rabon",
-  PICKUP: "pickup",
-  UTILITY: "utility",
-} as const;
-
-export type VehicleTypeValue = (typeof VehicleType)[keyof typeof VehicleType];
+export { VehicleType, VEHICLE_TYPE_LABELS };
+export type { VehicleTypeValue };
 
 /** Motivos de baja (catálogo interno de la API, no SAT). */
 export const VehicleDeactivationReason = {
@@ -416,14 +415,6 @@ export const VEHICLE_DEACTIVATION_REASON_LABELS: Record<
   [VehicleDeactivationReason.DATA_ENTRY_ERROR]:
     "Error de captura o registro duplicado",
   [VehicleDeactivationReason.OTHER]: "Otro",
-};
-
-export const VEHICLE_TYPE_LABELS: Record<VehicleTypeValue, string> = {
-  [VehicleType.TRUCK]: "Tractocamión",
-  [VehicleType.TORTON]: "Tortón",
-  [VehicleType.RABON]: "Rabón",
-  [VehicleType.PICKUP]: "Camioneta",
-  [VehicleType.UTILITY]: "Utilitario",
 };
 
 export const VEHICLE_TYPE_ICONS: Record<VehicleTypeValue, string> = {

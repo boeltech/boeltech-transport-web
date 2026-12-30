@@ -8,7 +8,7 @@ import type { Vehicle } from "../../domain";
 import { vehiclesCopy } from "../copy";
 import { useVehicleCatalogLabels } from "../hooks/useVehicleCatalogLabels";
 import { GpsDeviceCard } from "@features/monitoring/presentation";
-import { VehicleOperationalExpenseCard } from "./VehicleOperationalExpenseCard";
+import { VehicleCostMarginCard } from "./VehicleCostMarginCard";
 
 const copy = vehiclesCopy.detail;
 
@@ -84,6 +84,8 @@ export function VehicleDetailUnitTab({ vehicle }: VehicleDetailUnitTabProps) {
 
   return (
     <div className="space-y-8">
+      <VehicleCostMarginCard vehicleId={vehicle.id} />
+
       <DetailSection
         icon={<Truck className="h-4 w-4" />}
         title={copy.section.unitData.title}
@@ -146,8 +148,6 @@ export function VehicleDetailUnitTab({ vehicle }: VehicleDetailUnitTabProps) {
         brand={vehicle.brand}
         model={vehicle.model}
       />
-
-      <VehicleOperationalExpenseCard vehicleId={vehicle.id} />
 
       <DetailSection
         icon={<FileText className="h-4 w-4" />}

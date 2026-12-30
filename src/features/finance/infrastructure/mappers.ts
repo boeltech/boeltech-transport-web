@@ -8,6 +8,13 @@ import type {
   AgingClientInvoiceItem,
   AgingSummary,
   ChannelMoneySnapshot,
+  CostBreakdownItem,
+  CostExclusionReason,
+  CostKmBlock,
+  CostPendingBlock,
+  CostPerTripBlock,
+  CostTotals,
+  CostTripRef,
   DsoByChannel,
   ExpensesByCategory,
   ExpensesByDimensionItem,
@@ -18,8 +25,12 @@ import type {
   OperationalAgingBucket,
   PeriodFinancials,
   ProfitabilityAggregateItem,
+  ProfitabilityAggregateResponse,
+  ProfitabilityCostTotals,
+  ProfitabilityRouteInfo,
   ProfitabilityStatus,
   ProfitabilityTripItem,
+  ProfitabilityTripKm,
   ProfitabilityTripsResponse,
   CollectionsWeek,
   CollectionsWeekDay,
@@ -188,6 +199,143 @@ export function mapPendingRelationCount(
   };
 }
 
+type RawRecord = Record<string, unknown>;
+
+/** Campo aditivo: ausente → `undefined` (API anterior); `null` se conserva. */
+function mapOptionalBlock<T>(
+  raw: unknown,
+  map: (block: RawRecord) => T,
+): T | null | undefined {
+  if (raw === undefined) return undefined;
+  return raw !== null && typeof raw === "object" ? map(raw as RawRecord) : null;
+}
+
+function mapOptionalList<T>(
+  raw: unknown,
+  map: (item: RawRecord) => T,
+): T[] | null | undefined {
+  if (raw === undefined) return undefined;
+  return Array.isArray(raw) ? raw.map((item) => map(item as RawRecord)) : null;
+}
+
+function asNullableNumber(value: unknown): number | null {
+  return value == null ? null : asNumber(value);
+}
+
+function mapCostTotals(raw: RawRecord): CostTotals {
+  return {
+    revenue: asNumber(raw.revenue),
+    operationalCost: asNumber(raw.operational_cost),
+    operationalMargin: asNumber(raw.operational_margin),
+  };
+}
+
+function mapCostTripRef(raw: RawRecord): CostTripRef {
+  return { tripId: asString(raw.trip_id), tripCode: asString(raw.trip_code) };
+}
+
+function mapCostKm(raw: RawRecord): CostKmBlock {
+  return {
+    ...mapCostTotals(raw),
+    totalKm: asNullableNumber(raw.total_km),
+    avgKm: asNullableNumber(raw.avg_km),
+    tripsCounted: asNumber(raw.trips_counted),
+    tripsTotal: asNumber(raw.trips_total),
+    tripsEstimated: asNumber(raw.trips_estimated),
+    tripsToReview: asNumber(raw.trips_to_review),
+    lowCoverage: asBoolean(raw.low_coverage),
+  };
+}
+
+function mapCostPerTrip(raw: RawRecord): CostPerTripBlock {
+  const mapExtreme = (block: RawRecord) => ({
+    ...mapCostTripRef(block),
+    operationalCost: asNumber(block.operational_cost),
+  });
+  return {
+    ...mapCostTotals(raw),
+    tripsCounted: asNumber(raw.trips_counted),
+    typicalCost: asNullableNumber(raw.typical_cost),
+    mostExpensive: mapOptionalBlock(raw.most_expensive, mapExtreme) ?? null,
+    cheapest: mapOptionalBlock(raw.cheapest, mapExtreme) ?? null,
+  };
+}
+
+function mapCostPending(raw: RawRecord): CostPendingBlock {
+  return {
+    tripsWithoutCommission: asNumber(raw.trips_without_commission),
+    tripsWithPendingExpenses: asNumber(raw.trips_with_pending_expenses),
+    tripsProvisional: asNumber(raw.trips_provisional),
+  };
+}
+
+function mapProfitabilityCostTotals(raw: RawRecord): ProfitabilityCostTotals {
+  return {
+    groups: asNumber(raw.groups),
+    tripCount: asNumber(raw.trip_count),
+    totalRevenue: asNumber(raw.total_revenue),
+    totalOperationalCost: asNumber(raw.total_operational_cost),
+    blendedOperationalMargin: asNumber(raw.blended_operational_margin),
+    blendedOperationalMarginPct: asNullableNumber(
+      raw.blended_operational_margin_pct,
+    ),
+    km: mapOptionalBlock(raw.km, mapCostKm) ?? null,
+    perKm: mapOptionalBlock(raw.per_km, mapCostTotals) ?? null,
+    pending: mapOptionalBlock(raw.pending, mapCostPending) ?? null,
+  };
+}
+
+/** ADR-0116 — campos de costo por km y por viaje de un renglón agrupado. */
+function mapAggregateCostFields(
+  raw: RawRecord,
+): Pick<
+  ProfitabilityAggregateItem,
+  | "vehicle"
+  | "route"
+  | "completed"
+  | "km"
+  | "perKm"
+  | "perTrip"
+  | "costBreakdown"
+  | "exclusions"
+  | "pending"
+> {
+  return {
+    vehicle: mapOptionalBlock(raw.vehicle, (vehicle) => ({
+      unitNumber: asString(vehicle.unit_number),
+      licensePlate: asNullableString(vehicle.license_plate),
+      type: asNullableString(vehicle.type),
+    })),
+    route: mapOptionalBlock(raw.route, (route) => ({
+      kind: asString(route.kind) as ProfitabilityRouteInfo["kind"],
+      origin: asNullableString(route.origin),
+      destination: asNullableString(route.destination),
+      isFrequent: asBoolean(route.is_frequent),
+      frequencyTrips: asNumber(route.frequency_trips),
+    })),
+    completed: mapOptionalBlock(raw.completed, (completed) => ({
+      ...mapCostTotals(completed),
+      trips: asNumber(completed.trips),
+    })),
+    km: mapOptionalBlock(raw.km, mapCostKm),
+    perKm: mapOptionalBlock(raw.per_km, mapCostTotals),
+    perTrip: mapOptionalBlock(raw.per_trip, mapCostPerTrip),
+    costBreakdown: mapOptionalList(raw.cost_breakdown, (item) => ({
+      category: asString(item.category) as CostBreakdownItem["category"],
+      total: asNumber(item.total),
+      perUnit: asNumber(item.per_unit),
+      pct: asNumber(item.pct),
+    })),
+    exclusions: mapOptionalList(raw.exclusions, (item) => ({
+      ...mapCostTotals(item),
+      reason: asString(item.reason) as CostExclusionReason,
+      trips: asNumber(item.trips),
+      sample: mapOptionalList(item.sample, mapCostTripRef) ?? [],
+    })),
+    pending: mapOptionalBlock(raw.pending, mapCostPending),
+  };
+}
+
 function mapNullableProfitabilityStatus(
   value: unknown,
 ): ProfitabilityStatus | null {
@@ -267,6 +415,38 @@ function mapProfitabilityTripItem(
         : asNumber(raw.cancelled_invoice_revenue),
     snapshotRefreshedAt:
       asNullableString(raw.snapshot_refreshed_at) ?? undefined,
+    vehicleUnitNumber:
+      raw.vehicle_unit_number === undefined
+        ? undefined
+        : asNullableString(raw.vehicle_unit_number),
+    isFalseTrip:
+      raw.is_false_trip == null ? undefined : asBoolean(raw.is_false_trip),
+    route: mapOptionalBlock(raw.route, (route) => ({
+      key: asString(route.key),
+      label: asString(route.label),
+      shortLabel: asString(route.short_label),
+      intermediateStops: asNumber(route.intermediate_stops),
+    })),
+    km: mapOptionalBlock(raw.km, (km) => ({
+      value: asNullableNumber(km.value),
+      status: asString(km.status) as ProfitabilityTripKm["status"],
+      exclusionReason: asNullableString(
+        km.exclusion_reason,
+      ) as CostExclusionReason | null,
+    })),
+  };
+}
+
+function mapProfitabilityStatusCounts(
+  raw: unknown,
+): Record<ProfitabilityStatus, number> {
+  const counts = (raw ?? {}) as Record<string, unknown>;
+  return {
+    high: asNumber(counts.high),
+    medium: asNumber(counts.medium),
+    low: asNumber(counts.low),
+    breakeven: asNumber(counts.breakeven),
+    loss: asNumber(counts.loss),
   };
 }
 
@@ -276,10 +456,6 @@ export function mapProfitabilityTripsResponse(
   const rows = Array.isArray(raw.data) ? raw.data : [];
   const pagination = (raw.pagination ?? {}) as Record<string, unknown>;
   const aggregates = (raw.aggregates ?? {}) as Record<string, unknown>;
-  const byStatus = (aggregates.by_profitability_status ?? {}) as Record<
-    string,
-    unknown
-  >;
   const meta = (raw.meta ?? {}) as Record<string, unknown>;
   const marginBasis = parseMarginBasis(meta.margin_basis);
   const hasOperationalAgg = aggregates.total_operational_cost != null;
@@ -322,15 +498,26 @@ export function mapProfitabilityTripsResponse(
       totalCancelledInvoiceRevenue: asNumber(
         aggregates.total_cancelled_invoice_revenue,
       ),
-      byProfitabilityStatus: {
-        high: asNumber(byStatus.high),
-        medium: asNumber(byStatus.medium),
-        low: asNumber(byStatus.low),
-        breakeven: asNumber(byStatus.breakeven),
-        loss: asNumber(byStatus.loss),
-      },
+      byProfitabilityStatus: mapProfitabilityStatusCounts(
+        aggregates.by_profitability_status,
+      ),
+      byOperationalProfitabilityStatus:
+        aggregates.by_operational_profitability_status == null
+          ? undefined
+          : mapProfitabilityStatusCounts(
+              aggregates.by_operational_profitability_status,
+            ),
+      unrealizedActualTotal:
+        aggregates.unrealized_actual_total == null
+          ? undefined
+          : asNumber(aggregates.unrealized_actual_total),
+      unrealizedOperationalCost:
+        aggregates.unrealized_operational_cost == null
+          ? undefined
+          : asNumber(aggregates.unrealized_operational_cost),
     },
     marginBasis,
+    snapshotRefreshedAt: asNullableString(meta.snapshot_refreshed_at) ?? undefined,
   };
 }
 
@@ -365,6 +552,35 @@ export function mapProfitabilityAggregateItem(
         : raw.blended_operational_margin_pct == null
           ? null
           : asNumber(raw.blended_operational_margin_pct),
+    ...mapAggregateCostFields(raw),
+  };
+}
+
+export function mapProfitabilityAggregateResponse(
+  raw: Record<string, unknown>,
+): ProfitabilityAggregateResponse {
+  const rows = Array.isArray(raw.data) ? raw.data : [];
+  const meta = (raw.meta ?? {}) as Record<string, unknown>;
+  return {
+    items: rows.map((item) =>
+      mapProfitabilityAggregateItem(item as Record<string, unknown>),
+    ),
+    marginBasis: parseMarginBasis(meta.margin_basis),
+    costAnalysis:
+      meta.cost_analysis == null ? undefined : asBoolean(meta.cost_analysis),
+    frequentMinTrips:
+      meta.frequent_min_trips == null
+        ? undefined
+        : asNumber(meta.frequent_min_trips),
+    totals: mapOptionalBlock(meta.totals, mapProfitabilityCostTotals),
+    frequentTotals: mapOptionalBlock(
+      meta.frequent_totals,
+      mapProfitabilityCostTotals,
+    ),
+    otherTotals: mapOptionalBlock(
+      meta.other_totals,
+      mapProfitabilityCostTotals,
+    ),
   };
 }
 

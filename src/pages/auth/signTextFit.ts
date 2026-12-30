@@ -26,7 +26,8 @@ const WIDEST = [0, 1, 2, 3].map((face) =>
 export function signTextWidth(text: string, face: SignFace): number {
   const index = FACE_INDEX[face];
   let width = 0;
-  for (const char of text.normalize("NFC")) {
+  // Un espacio que no se parte mide lo mismo.
+  for (const char of text.normalize("NFC").replaceAll("\u00a0", " ")) {
     width +=
       (SIGN_GLYPH_WIDTHS[char]?.[index] ?? WIDEST[index]) / 1000 +
       LETTER_SPACING[face];
@@ -34,8 +35,12 @@ export function signTextWidth(text: string, face: SignFace): number {
   return width * SAFETY;
 }
 
-/** Tamaño en px y ancho de letra. */
-export type SignStep = readonly [size: number, face: SignFace];
+/** Tamaño en px, ancho de letra y, si es propio del paso, máximo de líneas. */
+export type SignStep = readonly [
+  size: number,
+  face: SignFace,
+  maxLines?: number,
+];
 
 /** Dónde puede partirse: entre palabras, tras un guion o antes de la arroba. */
 export type SignBreak = "word" | "hyphen" | "at";
@@ -94,11 +99,11 @@ export function fitSignText(
 ): SignTextFit {
   let fit: SignTextFit | undefined;
   for (const step of steps) {
-    const [size, face] = step;
+    const [size, face, stepLines = maxLines] = step;
     const lines = breakLines(text, step, width, breakAt);
     fit = { size, face, lines };
     if (
-      lines.length <= maxLines &&
+      lines.length <= stepLines &&
       lines.every((line) => signTextWidth(line, face) * size <= width)
     ) {
       break;

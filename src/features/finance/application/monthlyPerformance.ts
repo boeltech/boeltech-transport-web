@@ -20,12 +20,11 @@ export const DEFAULT_MONTHLY_PERFORMANCE_MONTHS: MonthlyPerformanceMonths = 12;
 
 export const YEAR_OVER_YEAR_OFFSET_MONTHS = 12;
 
-/** Meses a pedir al API: los N completos más el mes en curso (el API admite hasta 24). */
-export function monthlyPerformanceRequestMonths(
-  months: MonthlyPerformanceMonths,
-): number {
-  return months + 1;
-}
+/**
+ * Meses que piden Tendencia y el Resultado: la ventana más larga (12 completos) más el
+ * mes en curso. Con el mismo número comparten una sola petición; cada vista recorta.
+ */
+export const MONTHLY_PERFORMANCE_REQUEST_MONTHS = 13;
 
 /**
  * - `none`: ambos periodos en cero (no hay nada que comparar).

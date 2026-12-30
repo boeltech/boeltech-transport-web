@@ -38,6 +38,7 @@ export {
   useIncomeByMonth,
   useInvoicesByStatusMonth,
   getCurrentMonthExpenseRange,
+  buildFinanceVehicleMarginHref,
   buildFinanceCobrosPath,
   buildFinanceCobrosDayPath,
   FINANCE_COBROS_DATE_PARAM,
@@ -73,6 +74,18 @@ export {
   ExpenseAnalysisTab,
   DispatchRunDetailPage,
 } from "./presentation/pages";
+
+/** Mismas frases y cifras que Margen, para la tarjeta de la unidad. */
+export {
+  formatKm,
+  formatMarginPct,
+  provisionalText,
+} from "./presentation/utils/profitabilityCostView";
+export {
+  formatAnalysisPeriodRange,
+  formatDayShort,
+} from "./presentation/utils/analysisPeriodFormat";
+export { financeCopy } from "./presentation/copy";
 
 export {
   FinanceSendInvoicesLegacyRedirect,

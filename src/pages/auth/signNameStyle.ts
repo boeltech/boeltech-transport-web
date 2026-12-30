@@ -1,6 +1,6 @@
 /**
  * Tamaño de los textos variables del letrero: el nombre de la empresa en la
- * invitación, el identificador, el correo y los títulos. Los pasos son los de la
+ * invitación y al activar, el identificador, el correo y los títulos. Los pasos son los de la
  * orden de diseño §6, para un tablero de 1440 y otro de 390 px; en otros anchos
  * `signage.css` reduce la letra para que quepa la línea más larga.
  */
@@ -27,6 +27,20 @@ const WIDE = {
     [88, 62],
     [72, 62],
     [56, 62],
+  ] satisfies Steps,
+};
+
+/** Activar: el tablero va de poste a poste. */
+const GANTRY = {
+  width: 1104,
+  steps: [
+    [136, 100, 2],
+    [120, 100, 2],
+    [104, 100],
+    [96, 80],
+    [80, 80],
+    [80, 62],
+    [72, 62],
   ] satisfies Steps,
 };
 
@@ -62,8 +76,11 @@ function fitName(
   };
 }
 
-export function signNameStyle(name: string): CSSProperties {
-  const wide = fitName(name, WIDE);
+export function signNameStyle(
+  name: string,
+  board: "post" | "gantry" = "post",
+): CSSProperties {
+  const wide = fitName(name, board === "gantry" ? GANTRY : WIDE);
   const small = fitName(name, SMALL);
   return {
     "--sign-name-size": wide.size,
@@ -130,6 +147,38 @@ const DATA = {
       breakAt: "at",
     },
   },
+  // El correo solo en su renglón. El ancho suma el margen de `signTextWidth`.
+  "new-email": {
+    wide: {
+      width: 1116,
+      steps: [
+        [140, 100],
+        [128, 100],
+        [112, 100],
+        [104, 100],
+        [104, 80],
+        [104, 62],
+        [88, 62],
+        [80, 62],
+        [72, 62],
+        [60, 62],
+      ],
+      breakAt: "at",
+    },
+    small: {
+      width: 284,
+      steps: [
+        [40, 100],
+        [40, 80],
+        [44, 62],
+        [36, 62],
+        [36, 62, 2],
+        [32, 62, 2],
+        [28, 62, 2],
+      ],
+      breakAt: "at",
+    },
+  },
 } satisfies Record<string, { wide: DataFit; small: DataFit }>;
 
 function fitData(text: string, options: DataFit) {
@@ -161,9 +210,22 @@ export function signDataStyle(
   } as CSSProperties;
 }
 
-/** Título de un letrero sin campos: un renglón y, en celular, hasta `lines`. */
-export function signTitleStyle(title: string, lines: 1 | 2 = 2): CSSProperties {
+/**
+ * Título de un letrero sin campos: un renglón y, en celular, hasta `lines`. Con
+ * dos renglones fijos, el más largo en cualquier ancho.
+ */
+export function signTitleStyle(
+  title: string | readonly [string, string],
+  lines: 1 | 2 = 2,
+): CSSProperties {
   const width = (text: string) => signTextWidth(text, 100);
+  if (typeof title !== "string") {
+    const longest = Math.max(...title.map(width)).toFixed(2);
+    return {
+      "--sign-title-em": longest,
+      "--sign-title-em-small": longest,
+    } as CSSProperties;
+  }
   const words = title.split(" ");
   // El corte más parejo, que es el que elige `text-wrap: balance`.
   const small =
