@@ -35,6 +35,7 @@ import {
   collectionCell,
   closeExceptionReason,
   conceptLine,
+  daysUntilDue,
   dueNote,
   formatCollectionsCents,
   formatCollectionsDate,
@@ -123,9 +124,9 @@ function subscriptionHref(row: { account: { id: string } | null; tenantId: strin
     : `/platform/tenants/${row.tenantId}?tab=cobranza`;
 }
 
-function rowTone(row: PlatformCollectionRow): OpsTableStatusTone {
+function rowTone(row: PlatformCollectionRow, now: Date): OpsTableStatusTone {
   if (row.status === "paid") return "ok";
-  if (row.status === "open") return row.daysOverdue > 0 ? "danger" : "warn";
+  if (row.status === "open") return (daysUntilDue(row, now) ?? 0) < 0 ? "danger" : "warn";
   return "notice";
 }
 
@@ -897,7 +898,7 @@ export function PlatformCobranzaPage() {
   };
 
   const renderRow = (row: PlatformCollectionRow) => {
-    const tone = rowTone(row);
+    const tone = rowTone(row, now);
     const how = collectionCell(row, now);
     const due = dueNote(row, now);
     const invoice = saasCfdiColumnCell(row.cfdi, "console");

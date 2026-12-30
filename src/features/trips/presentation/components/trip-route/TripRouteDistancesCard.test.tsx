@@ -83,4 +83,10 @@ describe("TripRouteDistancesCard", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("al Conductor no le dice que sin distancias no se factura (QC-5)", () => {
+    render(<TripRouteDistancesCard segments={[]} totalKm={null} isDriverPortal />);
+    expect(screen.getByText("Calculadas con mapa.")).toBeInTheDocument();
+    expect(screen.queryByText(/facturar/)).toBeNull();
+  });
 });

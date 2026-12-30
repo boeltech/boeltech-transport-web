@@ -32,7 +32,11 @@ import {
 import { useVehicle } from "@features/vehicles";
 import { useToast } from "@shared/hooks";
 import { usePermissions, useRole } from "@shared/permissions";
-import { isDriverPortalRole, ROLES } from "@shared/constants/roles";
+import {
+  isClientPortalRole,
+  isDriverPortalRole,
+  ROLES,
+} from "@shared/constants/roles";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import { Card, CardContent } from "@shared/ui/card";
@@ -481,7 +485,14 @@ export function TripDetailCargoTab({
     <TripCargoSummaryStrip
       capacityKg={vehicleCapacityKg}
       loadedKg={totalWeightKg}
-      unitNumber={vehicle?.unitNumber ?? null}
+      unitNumber={vehicle?.unitNumber ?? trip?.vehicle?.unitNumber ?? null}
+      portal={
+        isClientPortalRole(role)
+          ? "client"
+          : isDriverPortalRole(role)
+            ? "driver"
+            : null
+      }
       isCapacityUnknown={isCapacityUnknown}
       capacityMutable={capacityMutable}
       cargoCount={cargos.length}

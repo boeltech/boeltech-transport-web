@@ -113,12 +113,15 @@ function ClientContractCard({
   showClientLink,
   canEditRouteType,
   allowRouteTypeBlockedChrome,
+  showTripType,
   originBranchName,
 }: {
   trip: Trip;
   showClientLink: boolean;
   canEditRouteType: boolean;
   allowRouteTypeBlockedChrome: boolean;
+  /** El Conductor no ve datos de facturación (HS-74). */
+  showTripType: boolean;
   originBranchName: string | null;
 }) {
   const { id: tripId, client } = trip;
@@ -149,15 +152,17 @@ function ClientContractCard({
             {copy.state.clientUnavailable}
           </div>
         )}
-        <KvRow label={copy.label.tripType}>
-          {isSinCfdi ? (
-            <Badge variant="warning" tone="soft" className="text-[10px]">
-              {formatTripTypeLabel(trip)}
-            </Badge>
-          ) : (
-            formatTripTypeLabel(trip)
-          )}
-        </KvRow>
+        {showTripType ? (
+          <KvRow label={copy.label.tripType}>
+            {isSinCfdi ? (
+              <Badge variant="warning" tone="soft" className="text-[10px]">
+                {formatTripTypeLabel(trip)}
+              </Badge>
+            ) : (
+              formatTripTypeLabel(trip)
+            )}
+          </KvRow>
+        ) : null}
         <TripRouteTypeInlineEditor
           trip={trip}
           readOnly={!canEditRouteType}
@@ -473,6 +478,7 @@ export function TripDetailOperationTab({
           canEditRouteType && !isClientPortalView && !isCancelled
         }
         allowRouteTypeBlockedChrome={!isClientPortalView && !isCancelled}
+        showTripType={!isDriverPortalView}
         originBranchName={originBranchName}
       />
 

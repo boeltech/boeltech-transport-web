@@ -56,6 +56,12 @@ export const cargoCopy = {
     cargosTitle: "Cargas",
     noVehicleValue: "Sin unidad asignada",
     noVehicleDetail: "Asigna flota para ver la capacidad.",
+    /** Conductor: la unidad la asigna la oficina. */
+    noVehicleDetailDriver: "Avisa a operación.",
+    /** Cliente: la unidad del viaje, sin capacidad ni acciones de oficina. */
+    clientUnit: (unitNumber: string) => `Unidad ${unitNumber}`,
+    clientUnitPending: "Unidad por asignar",
+    clientNoWeight: "Peso sin registrar",
     percentOfCapacity: (percentage: number, unitNumber: string) =>
       `${percentage.toFixed(0)}% de la capacidad de ${unitNumber}`,
     loadedOfCapacityKg: (loaded: string, capacity: string) =>

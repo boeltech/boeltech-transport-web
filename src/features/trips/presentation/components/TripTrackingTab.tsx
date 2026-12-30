@@ -164,8 +164,12 @@ export function TripTrackingTab({
     canUpdateTrip ||
     hasPermission("trips", "updateStatus") ||
     hasPermission("trips", "execute");
-  /** Mutaciones de carga requieren `trips.update` (API); no inventar ACL. */
-  const canMutateCargo = canUpdateTrip;
+  /**
+   * Corregir una carga requiere `trips.update` (API). El Conductor solo completa
+   * recoger y entregar en su viaje (`trips.execute`).
+   */
+  const canMutateCargo =
+    canUpdateTrip || (isDriverPortal && hasPermission("trips", "execute"));
   const [quickCloseSheetOpen, setQuickCloseSheetOpen] = useState(false);
   const [falseTripSheetOpen, setFalseTripSheetOpen] = useState(false);
   const [noteSheetOpen, setNoteSheetOpen] = useState(false);
@@ -218,7 +222,7 @@ export function TripTrackingTab({
   /** F3b: deep-link Qué sigue → Declarar falso (antes de early-return loading). */
   useEffect(() => {
     if (searchParams.get("intent") !== "declare_false") return;
-    if (isClientPortal || !canOperateTracking) return;
+    if (isClientPortal || isDriverPortal || !canOperateTracking) return;
     setFalseTripSheetOpen(true);
     setSearchParams(
       (prev) => {
@@ -231,6 +235,7 @@ export function TripTrackingTab({
   }, [
     searchParams,
     isClientPortal,
+    isDriverPortal,
     canOperateTracking,
     setSearchParams,
   ]);
@@ -531,8 +536,10 @@ export function TripTrackingTab({
     cfdiEmissionIntent,
     operationalOutcome,
   });
+  /** La API no deja al Conductor declarar el viaje en falso: lo decide la oficina. */
   const declareFalseTripBaseEligible =
     !isClientPortal &&
+    !isDriverPortal &&
     canOperateTracking &&
     declareFalseTripDomainEligible;
   const showsDeclareFalseTripCta =
@@ -622,6 +629,7 @@ export function TripTrackingTab({
             onCargoAction={canMutateCargo ? handleCargoAction : undefined}
             pendingCargoAction={pendingCargoAction}
             canMutateCargo={canMutateCargo}
+            cargoMoveOnly={isDriverPortal}
             returnReplanRequired={returnReplanRequired}
             onPlanReturn={onPlanReturn}
             getCargoStatusVariant={getCargoStatusVariant}
@@ -940,6 +948,7 @@ export function TripTrackingTab({
         getCargoStatusVariant={getCargoStatusVariant}
         onCargoAction={handleCargoAction}
         canMutateCargo={canMutateCargo}
+        cargoMoveOnly={isDriverPortal}
       />
 
       {canOperateTracking ? (

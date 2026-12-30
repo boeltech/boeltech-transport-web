@@ -7,8 +7,13 @@ import type {
   ExpensesByDimensionItem,
   ProfitabilityAggregateItem,
   ProfitabilityScope,
+  ProfitabilityStatus,
   ProfitabilityTripItem,
 } from "@features/finance/domain";
+import {
+  VEHICLE_TYPE_LABELS,
+  type VehicleTypeValue,
+} from "@shared/constants/vehicleTypes";
 import { getTodayString } from "@shared/utils/dateUtils";
 import { downloadCsv } from "@shared/utils/exportCsv";
 import { financeCopy } from "../copy";
@@ -37,31 +42,40 @@ export interface ProfitabilityAggregateCsvContext {
 
 type CsvCell = string | number | null;
 
+function vehicleTypeLabel(type: string | null | undefined): string | null {
+  if (!type) return null;
+  return VEHICLE_TYPE_LABELS[type as VehicleTypeValue] ?? type;
+}
+
+function marginLevelLabel(status: ProfitabilityStatus | null | undefined): string {
+  return status ? financeCopy.profitability.statuses[status] : "";
+}
+
 /** Columnas de ADR-0116, siempre al final para no mover las de antes. */
 const COST_VIEW_COLUMNS: Record<
   ProfitabilityCostView,
   readonly [string, (item: ProfitabilityAggregateItem) => CsvCell | undefined][]
 > = {
   vehicle: [
-    ["vehicle_type", (item) => item.vehicle?.type],
-    ["completed_trips", (item) => item.km?.tripsTotal],
-    ["km_trips_counted", (item) => item.km?.tripsCounted],
-    ["km_trips_estimated", (item) => item.km?.tripsEstimated],
-    ["km_trips_to_review", (item) => item.km?.tripsToReview],
-    ["total_km", (item) => item.km?.totalKm],
-    ["revenue_per_km", (item) => item.perKm?.revenue],
-    ["operational_cost_per_km", (item) => item.perKm?.operationalCost],
-    ["operational_margin_per_km", (item) => item.perKm?.operationalMargin],
+    ["Tipo de unidad", (item) => vehicleTypeLabel(item.vehicle?.type)],
+    ["Viajes completados", (item) => item.km?.tripsTotal],
+    ["Viajes que cuentan por km", (item) => item.km?.tripsCounted],
+    ["Viajes con km estimado", (item) => item.km?.tripsEstimated],
+    ["Viajes por revisar", (item) => item.km?.tripsToReview],
+    ["Km", (item) => item.km?.totalKm],
+    ["Ingreso por km", (item) => item.perKm?.revenue],
+    ["Costo operativo por km", (item) => item.perKm?.operationalCost],
+    ["Margen por km", (item) => item.perKm?.operationalMargin],
   ],
   route: [
-    ["is_frequent", (item) => (item.route ? String(item.route.isFrequent) : null)],
-    ["cost_trips_counted", (item) => item.perTrip?.tripsCounted],
-    ["revenue_per_trip", (item) => item.perTrip?.revenue],
-    ["operational_cost_per_trip", (item) => item.perTrip?.operationalCost],
-    ["operational_margin_per_trip", (item) => item.perTrip?.operationalMargin],
-    ["typical_cost", (item) => item.perTrip?.typicalCost],
-    ["avg_km", (item) => item.km?.avgKm],
-    ["operational_cost_per_km", (item) => item.perKm?.operationalCost],
+    ["Ruta frecuente", (item) => (item.route ? (item.route.isFrequent ? "Sí" : "No") : null)],
+    ["Viajes que cuentan para el costo", (item) => item.perTrip?.tripsCounted],
+    ["Ingreso por viaje", (item) => item.perTrip?.revenue],
+    ["Costo operativo por viaje", (item) => item.perTrip?.operationalCost],
+    ["Margen por viaje", (item) => item.perTrip?.operationalMargin],
+    ["Costo típico", (item) => item.perTrip?.typicalCost],
+    ["Km promedio", (item) => item.km?.avgKm],
+    ["Costo operativo por km", (item) => item.perKm?.operationalCost],
   ],
 };
 
@@ -77,28 +91,30 @@ export function buildProfitabilityAggregateCsv(
     costView = null,
   }: ProfitabilityAggregateCsvContext,
 ): { headers: string[]; rows: CsvCell[][] } {
+  const group = financeCopy.expenses.filters.dimensionValues[dimension];
+  const scopeLabel = financeCopy.profitability.scope[scope];
   if (operational) {
     const costColumns = costView ? COST_VIEW_COLUMNS[costView] : [];
     return {
       headers: [
-        "dimension",
-        "scope",
-        "from",
-        "to",
-        "key",
-        "label",
-        "trip_count",
-        "total_revenue",
-        "total_actual",
-        "total_trip_commission",
-        "total_operational_cost",
-        "blended_operational_margin",
-        "blended_operational_margin_pct",
+        "Agrupado por",
+        "Alcance",
+        "Desde",
+        "Hasta",
+        "Identificador",
+        group,
+        "Viajes",
+        "Ingreso",
+        "Gasto de viaje",
+        "Comisión a operador",
+        "Costo operativo",
+        "Margen operativo",
+        "Margen operativo %",
         ...costColumns.map(([header]) => header),
       ],
       rows: items.map((item) => [
-        dimension,
-        scope,
+        group,
+        scopeLabel,
         from,
         to,
         item.key,
@@ -116,21 +132,21 @@ export function buildProfitabilityAggregateCsv(
   }
   return {
     headers: [
-      "dimension",
-      "scope",
-      "from",
-      "to",
-      "key",
-      "label",
-      "trip_count",
-      "total_revenue",
-      "total_actual",
-      "blended_margin",
-      "blended_margin_pct",
+      "Agrupado por",
+      "Alcance",
+      "Desde",
+      "Hasta",
+      "Identificador",
+      group,
+      "Viajes",
+      "Ingreso",
+      "Gasto de viaje",
+      "Margen",
+      "Margen %",
     ],
     rows: items.map((item) => [
-      dimension,
-      scope,
+      group,
+      scopeLabel,
       from,
       to,
       item.key,
@@ -175,24 +191,24 @@ export function exportProfitabilityTripsCsv(
     operational ? (row.operationalMargin ?? "") : "",
     row.grossMarginPct,
     operational ? (row.operationalMarginPct ?? "") : "",
-    row.profitabilityStatus,
-    operational ? (row.operationalProfitabilityStatus ?? "") : "",
+    marginLevelLabel(row.profitabilityStatus),
+    operational ? marginLevelLabel(row.operationalProfitabilityStatus) : "",
   ]);
   downloadCsv(
     `${financeCopy.exports.files.profitability}-${nowDateKey()}.csv`,
     [
-      "trip_code",
-      "client_name",
-      "revenue",
-      "actual_total",
-      "trip_commission_total",
-      "operational_cost",
-      "gross_margin",
-      "operational_margin",
-      "gross_margin_pct",
-      "operational_margin_pct",
-      "profitability_status",
-      "operational_profitability_status",
+      "Viaje",
+      "Cliente",
+      "Ingreso",
+      "Gasto de viaje",
+      "Comisión a operador",
+      "Costo operativo",
+      "Margen",
+      "Margen operativo",
+      "Margen %",
+      "Margen operativo %",
+      "Nivel de margen",
+      "Nivel de margen operativo",
     ],
     rows,
   );
@@ -226,14 +242,14 @@ export function exportAgingByClientCsv(
   downloadCsv(
     `${financeCopy.exports.files.aging}-${nowDateKey()}.csv`,
     [
-      "client_rfc",
-      "client_name",
-      "total_balance",
-      "invoice_count",
-      "bucket_0_30",
-      "bucket_31_60",
-      "bucket_61_90",
-      "bucket_90_plus",
+      "RFC",
+      "Cliente",
+      "Saldo total",
+      "Facturas",
+      "0–30 días",
+      "31–60 días",
+      "61–90 días",
+      "Más de 90 días",
     ],
     rows,
   );
@@ -255,7 +271,13 @@ export function exportExpensesByDimensionCsv(
   ]);
   downloadCsv(
     `${financeCopy.exports.files.expensesPrefix}-${slug}-${nowDateKey()}.csv`,
-    ["key", "label", "trip_count", "total_expenses", "avg_expense_per_trip"],
+    [
+      "Identificador",
+      financeCopy.expenses.filters.dimensionValues[dimension],
+      "Viajes",
+      "Gasto de viaje",
+      "Promedio por viaje",
+    ],
     rows,
   );
 }

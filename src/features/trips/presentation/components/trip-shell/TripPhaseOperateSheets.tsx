@@ -78,7 +78,7 @@ export function TripPhaseOperateSheets({
     canUpdateTrip ||
     hasPermission("trips", "updateStatus") ||
     hasPermission("trips", "execute");
-  const canMutateCargo = canUpdateTrip;
+  const canMutateCargo = canUpdateTrip || isDriverPortal;
 
   const timelineQuery = useTripTimeline(tripId, {
     enabled: Boolean(tripId) && open,

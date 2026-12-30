@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { TripStatus } from "@features/trips/domain";
 
-import { resolveTripNextStepActions } from "./resolveTripNextStepActions";
+import {
+  needsOfficeDecision,
+  resolveTripNextStepActions,
+} from "./resolveTripNextStepActions";
 
 describe("resolveTripNextStepActions", () => {
   it("Reserva incompleta (con flota): primaria Completar ruta/cargas; secundaria Ir a Cargas", () => {
@@ -415,5 +418,54 @@ describe("resolveTripNextStepActions", () => {
     });
     expect(plan?.primary).toEqual({ id: "plan_return", tab: "tracking" });
     expect(plan?.secondaries).toEqual([{ id: "register_note" }]);
+  });
+});
+
+describe("Conductor en su viaje (HS-73)", () => {
+  const own = {
+    routeReady: true,
+    cargoReady: true,
+    canUpdateTrip: false,
+    canOperateOwnTrip: true,
+    canInvoice: false,
+    canDeclareFalseTrip: true,
+    canRegularizeSinCfdiTrip: true,
+  };
+
+  it("puede iniciar el viaje programado y seguir el recorrido en ruta", () => {
+    expect(resolveTripNextStepActions({ ...own, status: TripStatus.SCHEDULED })).toEqual({
+      phase: "scheduled",
+      primary: { id: "open_operate" },
+      secondaries: [],
+    });
+    expect(resolveTripNextStepActions({ ...own, status: TripStatus.IN_PROGRESS })).toEqual({
+      phase: "in_progress",
+      primary: { id: "open_operate" },
+      secondaries: [{ id: "register_note" }],
+    });
+  });
+
+  it.each([{ originNoCargoPendingOutcome: true }, { returnReplanRequired: true }])(
+    "no recibe la decisión de oficina: %o",
+    (pending) => {
+      const input = { ...own, ...pending, status: TripStatus.IN_PROGRESS };
+      expect(needsOfficeDecision(input)).toBe(true);
+      expect(resolveTripNextStepActions(input)).toBeNull();
+    },
+  );
+
+  it.each([TripStatus.DRAFT, TripStatus.COMPLETED, TripStatus.CANCELLED])(
+    "sin acciones en %s",
+    (status) => {
+      expect(resolveTripNextStepActions({ ...own, status })).toBeNull();
+    },
+  );
+
+  it("sin ese permiso (Cliente) no hay acciones", () => {
+    for (const status of [TripStatus.SCHEDULED, TripStatus.IN_PROGRESS]) {
+      expect(
+        resolveTripNextStepActions({ ...own, canOperateOwnTrip: false, status }),
+      ).toBeNull();
+    }
   });
 });

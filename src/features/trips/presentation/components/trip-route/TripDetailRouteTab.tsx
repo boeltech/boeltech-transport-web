@@ -216,6 +216,8 @@ export interface TripDetailRouteTabProps {
   };
   /** D44 — avisa al shell cuando hay edición/panel local abierto. */
   onEditingChange?: (editing: boolean) => void;
+  /** Conductor: no se le habla de facturar. */
+  isDriverPortal?: boolean;
 }
 
 function getDisplayOrder(stop: TripStop, ordered: readonly TripStop[]): number {
@@ -299,6 +301,7 @@ export function TripDetailRouteTab({
   returnReplanRequired: _returnReplanRequired = false,
   legacyRoute,
   onEditingChange,
+  isDriverPortal = false,
 }: TripDetailRouteTabProps) {
   void _returnReplanRequired;
   const { toast } = useToast();
@@ -1650,7 +1653,9 @@ export function TripDetailRouteTab({
           <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <span>
               {fillableDistanceCount > 0
-                ? copy.alert.missingDistanceBody(missingDistanceCount)
+                ? (isDriverPortal
+                    ? copy.alert.missingDistanceBodyDriver
+                    : copy.alert.missingDistanceBody)(missingDistanceCount)
                 : copy.alert.missingDistanceNeedsCoordsBody}
             </span>
             {fillableDistanceCount > 0 && showRouteActions ? (
@@ -1760,6 +1765,7 @@ export function TripDetailRouteTab({
           <TripRouteDistancesCard
             segments={distanceSegments}
             totalKm={totalPlannedKm}
+            isDriverPortal={isDriverPortal}
           />
         </div>
       </div>
@@ -1826,6 +1832,7 @@ export function TripDetailRouteTab({
           <TripRouteDistancesCard
             segments={distanceSegments}
             totalKm={totalPlannedKm}
+            isDriverPortal={isDriverPortal}
           />
         </div>
       </div>

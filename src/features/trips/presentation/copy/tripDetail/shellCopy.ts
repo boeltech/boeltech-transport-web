@@ -370,6 +370,12 @@ export const shellCopy = {
       "Ya hay facturas en borrador. Continúa el timbrado desde Facturación o despacha el viaje.",
     descriptionScheduledOperate:
       "Despacha el viaje para pasarlo a En ruta. Facturar queda en el encabezado si aplica.",
+    /** Conductor (HS-73): sin facturación. */
+    descriptionScheduledDriver:
+      "Inícialo al salir. Escribe la hora y el kilometraje.",
+    /** Conductor: el viaje espera una decisión de oficina. */
+    officeDecisionTitle: "El viaje espera a operación",
+    officeDecisionBody: "Avisa a operación para continuar.",
     descriptionInProgressCreate:
       "Registra la siguiente parada. Puedes facturar desde el encabezado si aplica.",
     descriptionInProgressWithDraft:

@@ -266,9 +266,11 @@ function mapApiTripInvoicing(
     !!invoiceFolio ||
     invoiceStatus !== null ||
     !!invoiceCfdiUuid;
+  // Sin el bloque (Conductor) no se afirma que esté listo para facturar.
   const canGenerateInvoice =
     api?.can_generate_invoice ??
-    (tripStatus === "completed" && !hasActiveInvoice && !hasLinkedInvoiceEvidence);
+    (api !== undefined &&
+      tripStatus === "completed" && !hasActiveInvoice && !hasLinkedInvoiceEvidence);
   const canGenerateAccessoryInvoice =
     api?.can_generate_accessory_invoice ?? hasActivePrimaryInvoice;
   const canGenerateFalseTripInvoice =

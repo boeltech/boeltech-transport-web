@@ -205,7 +205,9 @@ export function TripsListPage() {
               in_progress: workbenchCopy.bucketDescriptions.inProgressClient,
               completed: workbenchCopy.bucketDescriptions.completedClient,
             }
-          : undefined,
+          : isDriverPortal
+            ? { scheduled: workbenchCopy.bucketDescriptions.scheduledDriver }
+            : undefined,
       }),
     [
       activeBucket,
@@ -215,6 +217,7 @@ export function TripsListPage() {
       isAccountant,
       isClientPortal,
       isDispatcher,
+      isDriverPortal,
       isManager,
       isLeanTripPortal,
       visibleBuckets,
@@ -263,9 +266,10 @@ export function TripsListPage() {
   const opsDayFilter = /^\d{4}-\d{2}-\d{2}$/.test(opsDayParam)
     ? opsDayParam
     : undefined;
-  const invoiceStatusFilter = parseTripInvoiceStatusFilter(
-    searchParams.get("invoiceStatus"),
-  );
+  // El Conductor no filtra por factura, tampoco con un enlace guardado (HS-74).
+  const invoiceStatusFilter = isDriverPortal
+    ? undefined
+    : parseTripInvoiceStatusFilter(searchParams.get("invoiceStatus"));
   const originBranchIdParam = searchParams.get("originBranchId")?.trim() || "";
   const originBranchFilter =
     originBranchIdParam === "unassigned"
@@ -848,6 +852,7 @@ export function TripsListPage() {
                     onCancel={canEdit ? handleCancel : undefined}
                     hideClient={isLeanTripPortal}
                     hideFiscalAttentionBadge={isLeanTripPortal}
+                    hideInvoice={isDriverPortal}
                   />
                 ))}
               </div>
@@ -865,6 +870,7 @@ export function TripsListPage() {
               onCancel={canEdit ? handleCancel : undefined}
               hideClientColumn={isLeanTripPortal}
               hideFiscalAttentionBadge={isLeanTripPortal}
+              hideInvoice={isDriverPortal}
             />
           );
         }}

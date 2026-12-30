@@ -333,3 +333,23 @@ describe("TripTable", () => {
     expect(screen.getByText(/Foráneo · 2 cargas/)).toBeInTheDocument();
   });
 });
+
+describe("TripTable sin datos de la factura (HS-74)", () => {
+  const table = (hideInvoice: boolean) =>
+    renderWithProviders(
+      <TripTable
+        trips={[listTrip({ status: TripStatus.COMPLETED })]}
+        isLoading={false}
+        primaryTo={primaryTo}
+        hideInvoice={hideInvoice}
+      />,
+    );
+
+  it("Conductor: sin columna; los demás la conservan", () => {
+    const { unmount } = table(true);
+    expect(screen.queryByText(tripsListCopy.columns.invoice)).toBeNull();
+    unmount();
+    table(false);
+    expect(screen.getAllByText(tripsListCopy.columns.invoice).length).toBeGreaterThan(0);
+  });
+});

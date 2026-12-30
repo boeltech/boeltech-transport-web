@@ -176,6 +176,57 @@ function cancelPendingText(doc: PlatformSaasCfdiDetail): string {
 
 type SendAction = "retry" | "requeue" | "cancel";
 
+/**
+ * Factura a crédito vigente: en qué va su complemento, según el pago del cobro (HS-82).
+ * Con varios complementos manda el que pide atención.
+ */
+function creditOpenText(
+  invoice: PlatformSaasCfdiDetail,
+  related: readonly PlatformSaasCfdiDetail[],
+): string {
+  if (!invoice.charge) return "Factura a crédito. Requiere complemento de pago.";
+  if (invoice.charge.status === "void") {
+    return "El cobro está anulado. No lleva complemento de pago.";
+  }
+  if (invoice.charge.status !== "paid") {
+    return "Al registrar el pago se timbra el complemento de pago.";
+  }
+  const complements = related.filter((doc) => doc.kind === "P");
+  const has = (match: (doc: PlatformSaasCfdiDetail) => boolean) => complements.some(match);
+  const paid = "El pago ya está registrado.";
+  if (has((doc) => doc.statusView === "in_review")) {
+    return `${paid} El complemento de pago está en revisión; abajo está el motivo.`;
+  }
+  if (has((doc) => doc.status === "blocked_receiver")) {
+    return `${paid} El complemento de pago espera los datos fiscales del cliente.`;
+  }
+  if (has((doc) => Boolean(doc.holdReason))) {
+    return `${paid} El complemento de pago está en espera; abajo está el motivo.`;
+  }
+  if (has((doc) => doc.status === "retry_wait")) {
+    return `${paid} El complemento de pago aún no se timbra; se reintenta solo.`;
+  }
+  if (has((doc) => doc.status === "pending" || doc.status === "stamping")) {
+    return `${paid} El complemento de pago está por timbrarse.`;
+  }
+  if (has((doc) => doc.status === "stamped")) {
+    return `${paid} Falta timbrar el complemento de una parte del pago.`;
+  }
+  if (has((doc) => doc.status === "cancelled")) {
+    return `${paid} El complemento de pago se canceló y falta timbrar otro.`;
+  }
+  return `${paid} Falta timbrar el complemento de pago.`;
+}
+
+/** Sin complementos ni notas en la lista; `null` si el cobro está anulado o no se conoce. */
+function missingComplementText(invoice: PlatformSaasCfdiDetail): string | null {
+  if (invoice.statusView !== "credit_open" || !invoice.charge) return null;
+  if (invoice.charge.status === "void") return null;
+  return invoice.charge.status === "paid"
+    ? "Complemento de pago: falta timbrarlo."
+    : "Complemento de pago: se timbra al registrar el pago.";
+}
+
 const SEND_LABEL: Record<SendAction, string> = {
   retry: "Reintentar ahora",
   requeue: "Reencolar timbrado",
@@ -575,7 +626,7 @@ export function OpsSaasCfdiSheet({
                     <p className="m-0 ops-type-caption ops-text-muted">
                       {heldText ??
                         (primary.statusView === "credit_open"
-                        ? "Al registrarse el pago sale el complemento de pago."
+                        ? creditOpenText(primary, related)
                         : primary.statusView === "waiting_receiver"
                           ? "Se timbra sola en cuanto se completen los datos fiscales de la cuenta."
                           : primary.statusView === "in_review"
@@ -704,11 +755,11 @@ export function OpsSaasCfdiSheet({
                     ))}
                   </ul>
                 </div>
-              ) : primary.statusView === "credit_open" ? (
+              ) : missingComplementText(primary) ? (
                 <div>
                   <p className="ops-label m-0 mb-1">Complementos de pago y notas</p>
                   <p className="m-0 text-[13px] ops-text-muted">
-                    Complemento de pago: se emite al registrar el pago.
+                    {missingComplementText(primary)}
                   </p>
                 </div>
               ) : null}

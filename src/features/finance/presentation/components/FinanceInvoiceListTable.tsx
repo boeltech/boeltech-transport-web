@@ -25,6 +25,7 @@ import {
   pueDeadlineMonth,
 } from "@shared/cfdi/pueCollection";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { resolvePortalDueYmd } from "@shared/utils/portalInvoiceDue";
 import { FinanceInvoiceStatusBadge } from "../config/financeInvoiceStatusConfig";
 import { financeCopy } from "../copy";
 import { formatInvoiceCobroCell } from "../utils/formatInvoiceCobroCell";
@@ -66,20 +67,6 @@ function daysOverdueFromDueDate(dueDateYmd: string, now = new Date()): number {
   const startDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
   const diffMs = startToday.getTime() - startDue.getTime();
   return Math.max(0, Math.floor(diffMs / 86_400_000));
-}
-
-/**
- * W22 (E12 · `Operate-Portal-MisFacturas`): toda factura vencida lleva Vence.
- * PPD → `due_date`; PUE (el API no da `due_date`) → fecha límite de cobro
- * (`pue_collection.deadline`) cuando el API la proyecta.
- */
-export function resolvePortalDueYmd(
-  invoice: Pick<FinanceInvoiceListItem, "dueDate" | "pueCollection">,
-): string | null {
-  if (invoice.dueDate) return invoice.dueDate;
-  const pue = invoice.pueCollection;
-  if (pue && "deadline" in pue && pue.deadline) return pue.deadline;
-  return null;
 }
 
 function portalStatusLabel(status: FinancePortalPaymentStatus | null): string {

@@ -3,9 +3,12 @@ import type {
   ProfitabilityAggregateItem,
   ProfitabilityTripItem,
 } from "@features/finance/domain";
+import { VEHICLE_TYPE_LABELS } from "@shared/constants/vehicleTypes";
 import { financeCopy } from "../copy";
 import {
   buildProfitabilityAggregateCsv,
+  exportAgingByClientCsv,
+  exportExpensesByDimensionCsv,
   exportProfitabilityTripsCsv,
 } from "./financeExportHelpers";
 
@@ -53,18 +56,18 @@ describe("buildProfitabilityAggregateCsv", () => {
     const csv = buildProfitabilityAggregateCsv([unit], { ...context, costView: "vehicle" });
     expect(csv.headers.slice(0, before.headers.length)).toEqual(before.headers);
     expect(csv.headers.slice(before.headers.length)).toEqual([
-      "vehicle_type",
-      "completed_trips",
-      "km_trips_counted",
-      "km_trips_estimated",
-      "km_trips_to_review",
-      "total_km",
-      "revenue_per_km",
-      "operational_cost_per_km",
-      "operational_margin_per_km",
+      "Tipo de unidad",
+      "Viajes completados",
+      "Viajes que cuentan por km",
+      "Viajes con km estimado",
+      "Viajes por revisar",
+      "Km",
+      "Ingreso por km",
+      "Costo operativo por km",
+      "Margen por km",
     ]);
     expect(csv.rows[0]!.slice(before.headers.length)).toEqual([
-      "truck", 2, 0, 0, 0, null, null, null, null,
+      VEHICLE_TYPE_LABELS.truck ?? "truck", 2, 0, 0, 0, null, null, null, null,
     ]);
   });
 
@@ -78,22 +81,22 @@ describe("buildProfitabilityAggregateCsv", () => {
       operational: false,
     });
     expect(csv.headers).toEqual([
-      "dimension",
-      "scope",
-      "from",
-      "to",
-      "key",
-      "label",
-      "trip_count",
-      "total_revenue",
-      "total_actual",
-      "blended_margin",
-      "blended_margin_pct",
+      "Agrupado por",
+      "Alcance",
+      "Desde",
+      "Hasta",
+      "Identificador",
+      "Cliente",
+      "Viajes",
+      "Ingreso",
+      "Gasto de viaje",
+      "Margen",
+      "Margen %",
     ]);
     expect(csv.rows).toHaveLength(150);
     expect(csv.rows[0]).toEqual([
-      "client",
-      "operational",
+      "Cliente",
+      "Operativo",
       "2025-10-01",
       "2026-09-30",
       "c0",
@@ -120,22 +123,22 @@ describe("buildProfitabilityAggregateCsv", () => {
       { dimension: "client", scope: "operational", operational: true },
     );
     expect(csv.headers).toEqual([
-      "dimension",
-      "scope",
-      "from",
-      "to",
-      "key",
-      "label",
-      "trip_count",
-      "total_revenue",
-      "total_actual",
-      "total_trip_commission",
-      "total_operational_cost",
-      "blended_operational_margin",
-      "blended_operational_margin_pct",
+      "Agrupado por",
+      "Alcance",
+      "Desde",
+      "Hasta",
+      "Identificador",
+      "Cliente",
+      "Viajes",
+      "Ingreso",
+      "Gasto de viaje",
+      "Comisión a operador",
+      "Costo operativo",
+      "Margen operativo",
+      "Margen operativo %",
     ]);
     expect(csv.rows).toEqual([
-      ["client", "operational", "", "", "c1", "Cliente c1", 2, 200, 100, 150, 250, -50, -25],
+      ["Cliente", "Operativo", "", "", "c1", "Cliente c1", 2, 200, 100, 150, 250, -50, -25],
     ]);
   });
 });
@@ -168,14 +171,14 @@ describe("exportProfitabilityTripsCsv", () => {
   it("includes the operational figures with operational basis", () => {
     exportProfitabilityTripsCsv([trip], { operational: true });
     expect(mockDownloadCsv.mock.calls[0]?.[2]).toEqual([
-      ["V-001", "ACME", 1000, 900, 200, 1100, 100, -100, 10, -10, "low", "loss"],
+      ["V-001", "ACME", 1000, 900, 200, 1100, 100, -100, 10, -10, "Baja", "Pérdida"],
     ]);
   });
 
   it("leaves every figure with commission empty with trip_expenses basis", () => {
     exportProfitabilityTripsCsv([trip], { operational: false });
     expect(mockDownloadCsv.mock.calls[0]?.[2]).toEqual([
-      ["V-001", "ACME", 1000, 900, "", "", 100, "", 10, "", "low", ""],
+      ["V-001", "ACME", 1000, 900, "", "", 100, "", 10, "", "Baja", ""],
     ]);
   });
 });
@@ -197,5 +200,48 @@ describe("export filename date (día civil CDMX)", () => {
     expect(mockDownloadCsv.mock.calls[0]?.[0]).toBe(
       `${financeCopy.exports.files.profitability}-2026-10-11.csv`,
     );
+  });
+});
+
+describe("encabezados en español (HS-79)", () => {
+  beforeEach(() => mockDownloadCsv.mockClear());
+  const headers = () => mockDownloadCsv.mock.calls[0]?.[1];
+
+  it("antigüedad de saldos", () => {
+    exportAgingByClientCsv([]);
+    expect(headers()).toEqual([
+      "RFC",
+      "Cliente",
+      "Saldo total",
+      "Facturas",
+      "0–30 días",
+      "31–60 días",
+      "61–90 días",
+      "Más de 90 días",
+    ]);
+  });
+
+  it.each([
+    ["vehicle", "Unidad"],
+    ["driver", "Operador"],
+    ["client", "Cliente"],
+    ["route", "Ruta"],
+  ] as const)("gastos y análisis por %s", (dimension, group) => {
+    exportExpensesByDimensionCsv([], dimension);
+    expect(headers()).toEqual([
+      "Identificador",
+      group,
+      "Viajes",
+      "Gasto de viaje",
+      "Promedio por viaje",
+    ]);
+    const { headers: analysis } = buildProfitabilityAggregateCsv([], {
+      dimension,
+      scope: "operational",
+      operational: true,
+      costView: dimension === "route" ? "route" : null,
+    });
+    expect(analysis[5]).toBe(group);
+    expect(analysis.join()).not.toMatch(/_/);
   });
 });

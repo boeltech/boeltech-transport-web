@@ -64,6 +64,8 @@ export type TripTrackingStopOperationDetailProps = {
   onRegisterIncident?: (stop: TripStop) => void;
   canRegisterEvidence?: boolean;
   canMutateCargo?: boolean;
+  /** Conductor: solo recoger y entregar. */
+  cargoMoveOnly?: boolean;
   compactDetailHeader?: boolean;
 };
 
@@ -85,6 +87,7 @@ export function TripTrackingStopOperationDetail({
   onRegisterIncident,
   canRegisterEvidence = false,
   canMutateCargo = true,
+  cargoMoveOnly = false,
   compactDetailHeader = false,
 }: TripTrackingStopOperationDetailProps) {
   const { primary, secondary } = formatStopTimelineLabel(
@@ -174,7 +177,7 @@ export function TripTrackingStopOperationDetail({
                 link,
                 tripInProgress,
                 row.stop,
-                { returnVisitMap },
+                { returnVisitMap, moveOnly: cargoMoveOnly },
               );
               const terminal = isCargoTerminal(link.cargo.status);
               const cargoFacts = trackingCopy.format.cargoFacts(

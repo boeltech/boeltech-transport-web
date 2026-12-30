@@ -1,3 +1,4 @@
+import { resolvePortalDueYmd } from "@shared/utils/portalInvoiceDue";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
@@ -8,7 +9,6 @@ import { financeCopy } from "../copy";
 import {
   AttentionRowActions,
   FinanceInvoiceListTable,
-  resolvePortalDueYmd,
 } from "./FinanceInvoiceListTable";
 
 function buildInvoice(

@@ -51,6 +51,8 @@ interface TripCardProps {
   hideClient?: boolean;
   /** Cliente y Conductor: trámite interno. */
   hideFiscalAttentionBadge?: boolean;
+  /** Conductor: no ve datos de la factura (HS-74). */
+  hideInvoice?: boolean;
 }
 
 export const TripCard = memo(function TripCard({
@@ -63,6 +65,7 @@ export const TripCard = memo(function TripCard({
   className,
   hideClient = false,
   hideFiscalAttentionBadge = false,
+  hideInvoice = false,
 }: TripCardProps) {
   const { hasPermission } = usePermissions();
   const showIncome = hasPermission("finance", "read");
@@ -168,22 +171,24 @@ export const TripCard = memo(function TripCard({
               <span className="truncate">{trip.driver.fullName}</span>
             </div>
           ) : null}
-          <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
-            <Receipt className="h-4 w-4 shrink-0" />
-            {invoicing.mode === "empty" ? (
-              <span>{tripsListCopy.columns.emptyCell}</span>
-            ) : invoicing.mode === "quiet" ? (
-              <span className="text-xs">{invoicing.label}</span>
-            ) : (
-              <Badge
-                variant={invoicing.variant}
-                tone={invoicing.tone ?? "soft"}
-                className="text-xs font-normal"
-              >
-                {invoicing.label}
-              </Badge>
-            )}
-          </div>
+          {hideInvoice ? null : (
+            <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
+              <Receipt className="h-4 w-4 shrink-0" />
+              {invoicing.mode === "empty" ? (
+                <span>{tripsListCopy.columns.emptyCell}</span>
+              ) : invoicing.mode === "quiet" ? (
+                <span className="text-xs">{invoicing.label}</span>
+              ) : (
+                <Badge
+                  variant={invoicing.variant}
+                  tone={invoicing.tone ?? "soft"}
+                  className="text-xs font-normal"
+                >
+                  {invoicing.label}
+                </Badge>
+              )}
+            </div>
+          )}
           {showIncome ? (
             <div className="col-span-2 flex min-w-0 items-center justify-between gap-2 border-t pt-2 text-sm">
               <span className="text-muted-foreground">

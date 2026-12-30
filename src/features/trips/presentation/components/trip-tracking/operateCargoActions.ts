@@ -65,6 +65,8 @@ export function getCargoActionsForStopLink(
   stop: TripStop,
   options?: {
     returnVisitMap?: ReturnStopVisitMap;
+    /** Conductor: solo recoger y entregar; devolver y cancelar son de oficina. */
+    moveOnly?: boolean;
   },
 ): CargoManualAction[] {
   if (!tripInProgress) return [];
@@ -102,6 +104,7 @@ export function getCargoActionsForStopLink(
   ) {
     actions.push("deliver");
   }
+  if (options?.moveOnly) return actions;
   if (allActions.includes("return")) actions.push("return");
   if (allActions.includes("cancel")) actions.push("cancel");
 

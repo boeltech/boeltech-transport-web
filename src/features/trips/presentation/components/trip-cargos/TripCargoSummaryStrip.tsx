@@ -18,6 +18,8 @@ export type TripCargoSummaryStripProps = {
   isCapacityUnknown: boolean;
   /** Viaje aún mutable → hint de sobrecupo accionable. */
   capacityMutable: boolean;
+  /** Al Cliente no se le comenta la capacidad; a ninguno de los dos se le pide asignar flota. */
+  portal?: "client" | "driver" | null;
   cargoCount: number;
   totalUnits: number;
   /** «Recogidas en …» cuando todas comparten parada. */
@@ -37,6 +39,7 @@ export function TripCargoSummaryStrip({
   unitNumber,
   isCapacityUnknown,
   capacityMutable,
+  portal = null,
   cargoCount,
   totalUnits,
   pickupSummaryLabel,
@@ -51,9 +54,20 @@ export function TripCargoSummaryStrip({
 
   let weightValue: string;
   let weightDetail: string | null;
-  if (!unitNumber && !hasCapacity) {
+  if (portal === "client") {
+    weightValue =
+      loadedKg > 0
+        ? copy.summary.loadedOnlyKg(formatKg(loadedKg))
+        : copy.summary.clientNoWeight;
+    weightDetail = unitNumber
+      ? copy.summary.clientUnit(unitNumber)
+      : copy.summary.clientUnitPending;
+  } else if (!unitNumber && !hasCapacity) {
     weightValue = copy.summary.noVehicleValue;
-    weightDetail = copy.summary.noVehicleDetail;
+    weightDetail =
+      portal === "driver"
+        ? copy.summary.noVehicleDetailDriver
+        : copy.summary.noVehicleDetail;
   } else if (isCapacityUnknown || !hasCapacity) {
     weightValue =
       loadedKg > 0
