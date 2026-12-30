@@ -1,6 +1,7 @@
 import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Geofence } from "../../domain";
+import type { FleetVehiclePosition, Geofence } from "../../domain";
+import { buildFleetUnits } from "../utils/fleetUnits";
 import {
   GeofenceMapView,
   type GeofenceMapForm,
@@ -10,11 +11,12 @@ import {
 interface FakeMarker {
   readonly fire: (event: string, at: { lng: number; lat: number }) => void;
 }
-const { state, fitBounds, easeTo, markers, circles } = vi.hoisted(() => ({
+const { state, fitBounds, easeTo, markers, positions, circles } = vi.hoisted(() => ({
   state: { zoom: 15, fire: (_event: string, _payload?: unknown): void => {} },
   fitBounds: vi.fn(),
   easeTo: vi.fn(),
   markers: new WeakMap<HTMLElement, unknown>(),
+  positions: new WeakMap<HTMLElement, [number, number]>(),
   circles: vi.fn(),
 }));
 
@@ -73,7 +75,8 @@ vi.mock("mapbox-gl", () => {
     getLngLat() {
       return this.at;
     }
-    setLngLat() {
+    setLngLat(at: [number, number]) {
+      positions.set(this.element, at);
       return this;
     }
     setOffset() {
@@ -132,6 +135,26 @@ const form: GeofenceMapForm = {
   crossingIds: new Set(["g2"]),
   focus: null,
 };
+const unitsAtPin = (count: number) =>
+  buildFleetUnits({
+    positions: Array.from(
+      { length: count },
+      (_, i) =>
+        ({
+          vehicleId: `ECO-20${i}`,
+          vehicleEconomicNumber: `ECO-20${i}`,
+          ...form.point,
+          recordedAt: new Date().toISOString(),
+          status: "online",
+          movementStatus: "stopped",
+          speedKmh: 0,
+          courseDeg: null,
+        }) as FleetVehiclePosition,
+    ),
+    alerts: [],
+    trackingDown: false,
+    nowMs: Date.now(),
+  });
 const onSelect = vi.fn();
 const onPointChange = vi.fn();
 const props: GeofenceMapViewProps = {
@@ -189,6 +212,22 @@ describe("GeofenceMapView: crear y editar", () => {
     expect(states()).toEqual({ g1: "selected", g2: "rest" });
     expect(pin()).toBeUndefined();
     expect(all(".geofence-map-previous, .geofence-map-crossing")).toHaveLength(0);
+  });
+
+  it("«Antes» va en el borde sur del círculo anterior", () => {
+    render(<GeofenceMapView {...props} />);
+    const [lng, lat] = positions.get(all(".geofence-map-previous")[0])!;
+    expect(lng).toBeCloseTo(-100.95, 6);
+    expect(lat).toBeCloseTo(25.5382, 4);
+  });
+
+  it.each([1, 2])("el pin queda encima de todo con %i unidades en su punto", (count) => {
+    render(<GeofenceMapView {...props} units={unitsAtPin(count)} />);
+    const others = all("[style*='z-index']").filter((el) => el !== pin());
+    expect(all(".fleet-map-marker")).toHaveLength(1);
+    expect(Number(pin().style.zIndex)).toBeGreaterThan(
+      Math.max(...others.map((el) => Number(el.style.zIndex))),
+    );
   });
 
   it("un clic pone el punto y un lugar no abre su ficha", () => {

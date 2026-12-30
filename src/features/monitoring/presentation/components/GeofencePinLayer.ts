@@ -7,7 +7,8 @@ import { GEOFENCE_PIN_SVG, GEOFENCE_PIN_TIP_PX } from "./geofenceGlyphs";
 
 /** Al soltar el pin, el navegador puede mandar un clic que lo movería otra vez. */
 const DRAG_CLICK_MS = 300;
-const SOUTH_SIDE = 32;
+/** Encima de unidades, lugares, etiquetas y puntos reales (hasta 6): siempre se ve y se arrastra. */
+const PIN_Z = "7";
 
 export interface MapPoint {
   readonly latitude: number;
@@ -28,8 +29,7 @@ function createPinElement(): HTMLDivElement {
   el.className =
     "geofence-map-pin flex h-11 w-11 cursor-grab items-end justify-center active:cursor-grabbing";
   el.setAttribute("role", "img");
-  // Igual que un marcador de lugar: nunca tapa una unidad.
-  el.style.zIndex = "2";
+  el.style.zIndex = PIN_Z;
   el.innerHTML = `<svg width="32" height="40" viewBox="0 0 32 40" aria-hidden="true" class="block shrink-0">${GEOFENCE_PIN_SVG}</svg>`;
   // Un clic en el pin no es un clic en el mapa.
   el.addEventListener("click", (event) => event.stopPropagation());
@@ -110,7 +110,9 @@ export class GeofencePinLayer {
       this.previousTag = null;
       return;
     }
-    const at = circleRing(previous)[SOUTH_SIDE];
+    const ring = circleRing(previous);
+    // Empieza en el norte: a la mitad está el sur.
+    const at = ring[Math.floor(ring.length / 2)];
     if (this.previousTag) {
       this.previousTag.setLngLat(at);
       return;
