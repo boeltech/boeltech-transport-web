@@ -31,6 +31,20 @@ function Page({ screenName }: { screenName: string | null }) {
       {screenName === "dead" || screenName === "done" ? (
         <AuthFunnelStatusBlock variant={screenName} title={screenName} />
       ) : null}
+      {screenName === "change-email" || screenName === "email-taken" ? (
+        <AuthFunnelStatusBlock
+          variant="neutral"
+          screen={screenName}
+          title={screenName}
+        />
+      ) : null}
+      {screenName === "email-changed" ? (
+        <AuthFunnelStatusBlock
+          variant="done"
+          title={screenName}
+          newEmail={{ label: "Correo", value: "a@b.mx" }}
+        />
+      ) : null}
     </section>
   );
 }
@@ -166,6 +180,33 @@ describe("signMotion", () => {
     expect(layers()).toBe(0);
     rerender(<Page screenName="done" />);
     expect(layers()).toBe(1);
+  });
+
+  it("al confirmar, el teal descubre el letrero: 320 ms, y el contenido a los 200", () => {
+    const { rerender } = render(<Page screenName="change-email" />);
+    expect(layers()).toBe(0);
+    rerender(<Page screenName="email-changed" />);
+    expect(layers()).toBe(1);
+    const ends = animate.mock.calls.map(
+      ([, { duration, delay = 0 }]) => duration + delay,
+    );
+    expect(Math.max(...ends)).toBe(360);
+    // Cerrado contra la orilla izquierda, y abierto.
+    const [closed, open] = animate.mock.calls
+      .map(([{ clipPath }]) => clipPath)
+      .find((path) => path?.[0].includes("calc(100%"));
+    expect(closed).not.toBe(open);
+    expect(open).not.toContain("calc(100%");
+  });
+
+  it("al confirmar con movimiento reducido, o si el correo está ocupado, no anima", () => {
+    const { rerender } = render(<Page screenName="change-email" />);
+    rerender(<Page screenName="email-taken" />);
+    expect(layers()).toBe(0);
+    reduceMotion();
+    rerender(<Page screenName="change-email" />);
+    rerender(<Page screenName="email-changed" />);
+    expect(layers()).toBe(0);
   });
 
   it("si la animación falla, la pantalla queda completa y sin capa", () => {

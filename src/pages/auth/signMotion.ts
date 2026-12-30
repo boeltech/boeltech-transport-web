@@ -22,7 +22,14 @@ const LANDING_MARK_MS = 2000;
 /** Si la pantalla nueva tarda más en cargar, el letrero anterior ya se olvidó. */
 const READING_MS = 500;
 /** Llegan sin entrada: el enlace suele abrirse desde un correo. */
-const STILL_SCREENS = new Set(["dead", "unavailable", "loading"]);
+const STILL_SCREENS = new Set([
+  "dead",
+  "unavailable",
+  "email-taken",
+  "loading",
+]);
+/** Esperan un clic, en blanco; al confirmar, el teal las cubre. */
+const CONFIRM_SCREENS = new Set(["activate", "change-email"]);
 
 /** Distancias a los bordes del marco, como en `inset()`. */
 type Box = {
@@ -35,6 +42,7 @@ type Box = {
 type Look = { white: boolean; radius: number; inset: number; line: number };
 type Reading = {
   road: Element;
+  screen: string;
   /** Con lo que entró: en desarrollo, StrictMode monta dos veces. */
   origin: Origin;
   at: number;
@@ -143,6 +151,7 @@ function read(road: HTMLElement, origin: Origin): Reading | null {
   });
   return {
     road,
+    screen: road.dataset.screen ?? "",
     origin,
     at: performance.now(),
     board: box,
@@ -162,10 +171,10 @@ const clip = (box: Box, inset: number, radius: number) =>
   }px round ${Math.max(0, radius - inset)}px)`;
 
 /** Cerrada contra su orilla izquierda. */
-const clipLeft = (box: Box, inset = 0) =>
+const clipLeft = (box: Box, inset = 0, radius = 0) =>
   `inset(${box.top + inset}px calc(100% - ${box.left + inset}px) ${
     box.bottom + inset
-  }px ${box.left + inset}px)`;
+  }px ${box.left + inset}px round ${Math.max(0, radius - inset)}px)`;
 
 /** Fondo, filete y fondo: cada capa con lo que entra desde la orilla. */
 function drawBoard(layer: HTMLElement, look: Look): [HTMLElement, number][] {
@@ -252,6 +261,69 @@ function moveFromLanding(
   });
   move(title, FADE_IN, { duration: 160, delay: 360, easing: "linear" });
   move(plate, DROP, { duration: 160, delay: 440 });
+}
+
+/** Al confirmar: el tablero blanco va a su caja nueva y el teal lo descubre. */
+function moveConfirmed(
+  from: Reading,
+  road: HTMLElement,
+  page: HTMLElement,
+  layer: HTMLElement,
+  move: Move,
+) {
+  const board = find(road, ".auth-sign-board")!;
+  const end = boxOf(board, page)!;
+  const look = lookOf(board);
+
+  if (page.clientWidth < 1200) {
+    const sign = boxOf(find(road, ".auth-sign-sign"), page)!;
+    layer.style.clipPath = `inset(0 0 ${sign.bottom}px 0)`;
+  }
+
+  for (const [part, inset] of drawBoard(layer, from.look)) {
+    move(
+      part,
+      {
+        clipPath: [
+          clip(from.board, inset, from.look.radius),
+          clip(end, inset, look.radius),
+        ],
+      },
+      { duration: 320 },
+    );
+  }
+  layer.append(from.photo);
+  move(from.photo, { opacity: [1, 0] }, { duration: 100, easing: "linear" });
+  for (const [part, inset] of drawBoard(layer, look)) {
+    move(
+      part,
+      {
+        clipPath: [
+          clipLeft(end, inset, look.radius),
+          clip(end, inset, look.radius),
+        ],
+      },
+      { duration: 320 },
+    );
+  }
+
+  for (const [selector, before] of [
+    [".auth-sign-post", from.post],
+    [".auth-sign-post-end", from.endPost],
+  ] as const) {
+    const post = find(road, selector);
+    const box = boxOf(post, page);
+    if (!box || !before) continue;
+    const scale = before.height / box.height;
+    move(post, { transform: [`scaleY(${scale})`, "none"] }, { duration: 320 });
+  }
+
+  for (const element of [
+    ...board.children,
+    ...road.querySelectorAll(":scope > .auth-sign-title"),
+  ]) {
+    move(element, FADE_IN, { duration: 160, delay: 200, easing: "linear" });
+  }
 }
 
 /** De un letrero a otro: cambia la caja; el poste, el suelo y la cabecera no. */
@@ -385,7 +457,12 @@ function start(road: HTMLElement, origin: Reading | "landing") {
       );
     };
     if (origin === "landing") moveFromLanding(road, page, layer, move);
-    else moveFromSign(origin, road, page, layer, move);
+    else if (
+      CONFIRM_SCREENS.has(origin.screen) &&
+      !lookOf(find(road, ".auth-sign-board")!).white
+    ) {
+      moveConfirmed(origin, road, page, layer, move);
+    } else moveFromSign(origin, road, page, layer, move);
     void Promise.allSettled(moves.map((animation) => animation.finished)).then(
       end,
     );
