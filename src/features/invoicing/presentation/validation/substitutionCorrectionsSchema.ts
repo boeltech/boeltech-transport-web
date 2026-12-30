@@ -9,6 +9,7 @@ import {
   getEffectiveStopRfc,
 } from "@features/trips/presentation/components/trip-fiscal/tripFiscalHelpers";
 import { z } from "zod";
+import { PAYMENT_FORM_TO_BE_DEFINED } from "@features/invoicing/domain";
 import type {
   Invoice,
   InvoiceConcept,
@@ -25,8 +26,36 @@ import {
   refinePersonaMoralRetention,
   type InvoiceConceptFormLine,
 } from "./invoiceFormSchema";
+import { invoicingCopy } from "../copy/invoicingCopy";
 
 export const RETAINED_TAX_RATE = 0.04;
+
+/**
+ * HS-51 — con qué valores abre la sustitución. El modo que pide la entrada manda sobre la fase:
+ * - `pue_real_form`: sigue en PUE, con la forma vacía y obligatoria.
+ * - `pue_to_ppd`: PPD · 99.
+ * - `default`: los de la factura; con el mes cerrado, PPD · 99.
+ */
+export const SUBSTITUTE_INVOICE_MODES = [
+  "default",
+  "pue_to_ppd",
+  "pue_real_form",
+] as const;
+export type SubstituteInvoiceMode = (typeof SUBSTITUTE_INVOICE_MODES)[number];
+
+/** En `pue_real_form` falta elegir cómo pagó el cliente (vacía o «99»). */
+export function isRealPaymentFormMissing(values: {
+  mode?: SubstituteInvoiceMode;
+  payment_method: string;
+  payment_form: string;
+}): boolean {
+  return (
+    values.mode === "pue_real_form" &&
+    values.payment_method === "PUE" &&
+    (!values.payment_form ||
+      values.payment_form === PAYMENT_FORM_TO_BE_DEFINED)
+  );
+}
 
 const retainedTaxUx = z.object({
   apply_retained_tax: z.boolean(),
@@ -54,6 +83,8 @@ export type { TripCorrectionFormEntry };
 
 /** Tipo explícito: evita inferencia rota al combinar schemas del paquete con Zod local. */
 export type SubstituteInvoiceSheetValues = {
+  /** Modo activo: cambia dentro del panel sin reiniciar lo capturado. */
+  mode?: SubstituteInvoiceMode;
   cancellationReason: string;
   notes?: string;
   customer_notes?: string;
@@ -80,6 +111,11 @@ const tripCorrectionFormEntrySchema =
   tripCorrectionEntrySchema as unknown as z.ZodType<TripCorrectionFormEntry>;
 
 const substituteInvoiceSheetUxSchema = z.object({
+  mode: z.enum(SUBSTITUTE_INVOICE_MODES).default("default"),
+  payment_form: z
+    .string()
+    .min(1, invoicingCopy.detail.substitute.pueRealFormHint)
+    .max(5),
   cancellationReason: z
     .string()
     .min(1, "Describe el motivo (se envía al SAT como parte de la cancelación 01)")
@@ -96,6 +132,15 @@ export const substituteInvoiceSheetSchema = (
 )
   .merge(substituteInvoiceSheetUxSchema)
   .superRefine((values, ctx) => {
+    const sheetValues = values as SubstituteInvoiceSheetValues;
+    // Vacía ya la rechaza el campo; aquí falta «99» con PUE.
+    if (sheetValues.payment_form && isRealPaymentFormMissing(sheetValues)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["payment_form"],
+        message: invoicingCopy.detail.substitute.pueRealFormHint,
+      });
+    }
     refinePersonaMoralRetention(
       values as {
         retention_required?: boolean;
@@ -183,8 +228,7 @@ export function defaultSubstituteInvoiceSheetValues(
   invoice: Invoice,
   options?: {
     clientType?: string | null;
-    /** F3 / FA9 · Enmienda PUE: defaults PPD · 99 · relación 04. */
-    pueToPpd?: boolean;
+    mode?: SubstituteInvoiceMode;
   },
 ): SubstituteInvoiceSheetValues {
   const retentionRequired = inferRetentionRequired({
@@ -193,11 +237,26 @@ export function defaultSubstituteInvoiceSheetValues(
     receiverRfc: invoice.receiverRfc,
     concepts: invoice.concepts,
   });
+  const mode = options?.mode ?? "default";
   const forcePueToPpd =
-    options?.pueToPpd === true ||
-    (invoice.paymentMethod === "PUE" &&
+    mode === "pue_to_ppd" ||
+    (mode === "default" &&
+      invoice.paymentMethod === "PUE" &&
       invoice.pueCollection?.phase === "overdue_unpaid");
+  const payment =
+    mode === "pue_real_form"
+      ? { payment_form: "", payment_method: "PUE" as const }
+      : forcePueToPpd
+        ? {
+            payment_form: PAYMENT_FORM_TO_BE_DEFINED,
+            payment_method: "PPD" as const,
+          }
+        : {
+            payment_form: invoice.paymentForm ?? PAYMENT_FORM_TO_BE_DEFINED,
+            payment_method: (invoice.paymentMethod ?? "PUE") as "PUE" | "PPD",
+          };
   return {
+    mode,
     cancellationReason: "",
     notes: "",
     customer_notes: "",
@@ -206,10 +265,7 @@ export function defaultSubstituteInvoiceSheetValues(
     receiver_tax_regime: invoice.receiverTaxRegime ?? "",
     receiver_postal_code: invoice.receiverPostalCode ?? "",
     cfdi_usage: invoice.cfdiUsage ?? "S01",
-    payment_form: forcePueToPpd ? "99" : (invoice.paymentForm ?? "99"),
-    payment_method: forcePueToPpd
-      ? "PPD"
-      : ((invoice.paymentMethod ?? "PUE") as "PUE" | "PPD"),
+    ...payment,
     subtotal: invoice.subtotal ?? 0,
     discount: invoice.discount ?? 0,
     total_tax: invoice.totalTax ?? 0,

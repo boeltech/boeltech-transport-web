@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Query, QueryClient, UseMutationOptions } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { clientQueryKeys } from "@features/clients/domain";
 import {
   financePaymentsApi,
@@ -235,6 +236,7 @@ export function useRegisterFinancePayment(
     mutationFn: (payload: RegisterFinancePaymentPayload) =>
       financePaymentsApi.registerPayment(payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: (data, variables, context, mutation) => {
       // Fire-and-forget: do not block sheet close / tray paint on invalidate.
       void queryClient.invalidateQueries({ queryKey: financeQueryKeys.all });
@@ -275,6 +277,7 @@ export function useRetryFinanceRepStamp(
       paymentId: string;
     }) => financePaymentsApi.retryRepStamp(invoiceId, paymentId),
     ...options,
+    ...SEND_ONCE,
     onSuccess: (data, variables, context, mutation) => {
       void queryClient.invalidateQueries({
         queryKey: invoiceInvalidationKeys.detail(variables.invoiceId),

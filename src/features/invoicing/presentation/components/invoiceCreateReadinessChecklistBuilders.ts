@@ -2,6 +2,7 @@ import {
   isStampsBagLow,
   isStopDomicilioIssueCode,
   resolveCartaPorteIssueAction,
+  resolveStampPlanBlock,
   stampsRemainingInBag,
   type CartaPorteReadiness,
   type CartaPorteReadinessIssueAction,
@@ -74,6 +75,7 @@ export function buildStampingChecklistItems(
               : copy.certificateMissing,
   };
   const stamps = readiness.stamps;
+  const planBlocks = resolveStampPlanBlock(readiness) !== null;
   // W18 (E13): lo que queda de la bolsa es `included - used` (no el prepago);
   // pocos o ninguno → aviso ámbar «!», como el artboard (avisa, no bloquea).
   const stampsItem: StampingChecklistItem = stamps
@@ -92,9 +94,9 @@ export function buildStampingChecklistItems(
     : {
         key: "stamps",
         ok: false,
-        warn: true,
+        warn: !planBlocks,
         label: copy.stamps,
-        hint: copy.stampsNoAccess,
+        hint: planBlocks ? copy.stampsBlocked : copy.stampsNoAccess,
       };
   return [certificateItem, stampsItem];
 }

@@ -35,6 +35,7 @@ import { Input } from "@shared/ui/input";
 import { Alert, AlertDescription } from "@shared/ui/alert";
 import { localInputToUtcIso, utcIsoToLocalInput } from "@shared/utils/dateUtils";
 import { isApiError } from "@shared/api/interceptors/error-handler";
+import { isUnconfirmedRequest, UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { useToast } from "@shared/hooks";
 
 import { useCreateOperationalCashReceipt } from "@features/trips/application";
@@ -207,12 +208,14 @@ function RegisterOperationalCashSheetBody({
           return;
         }
       }
-      const payload = operationalCashErrorToast(
-        isApiError(error)
-          ? { code: error.code, message: error.message }
-          : { message: error.message },
-        "create",
-      );
+      const payload = isUnconfirmedRequest(error)
+        ? UNCONFIRMED_REQUEST_COPY
+        : operationalCashErrorToast(
+            isApiError(error)
+              ? { code: error.code, message: error.message }
+              : { message: error.message },
+            "create",
+          );
       toast({
         title: payload.title,
         description: payload.description,

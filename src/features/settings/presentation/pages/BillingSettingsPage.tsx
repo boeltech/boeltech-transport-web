@@ -133,7 +133,6 @@ export const BillingSettingsPage = memo(function BillingSettingsPage() {
         defaultMetodoPago: data.defaultMetodoPago,
         serieFactura: data.serieFactura,
         folioInicial: data.folioInicial,
-        testMode: data.testMode,
         claveProductoServicio: data.claveProductoServicio,
         claveUnidad: data.claveUnidad,
         moneda: "MXN",

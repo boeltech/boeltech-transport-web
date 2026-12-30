@@ -1,3 +1,3 @@
 export * from "./enums";
 export * from "./entities";
-export { compensationQueryKeys } from "./compensationQueryKeys";
+export { BATCH_PREVIEW_FRESHNESS, compensationQueryKeys } from "./compensationQueryKeys";

@@ -1,6 +1,7 @@
 import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
+import { isUnconfirmedRequest, UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import {
   canReactivateOnPayment,
@@ -190,9 +191,13 @@ function RegisterPaymentSheetSession({
     onError: (error) => {
       const mapped = mapBackendError(error);
       toast({
-        title: copy.errorTitle,
-        description:
-          copy.errorsSatForm[mapped.code] ?? copy.errors[mapped.code] ?? mapped.message,
+        ...(isUnconfirmedRequest(error)
+          ? UNCONFIRMED_REQUEST_COPY
+          : {
+              title: copy.errorTitle,
+              description:
+                copy.errorsSatForm[mapped.code] ?? copy.errors[mapped.code] ?? mapped.message,
+            }),
         variant: "error",
       });
       // Releer los cobros: lo que ya se pagó sale de la lista. Con IDEMPOTENCY_KEY_REUSED la clave de esta

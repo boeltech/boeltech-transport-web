@@ -23,6 +23,11 @@ describe("formatPipelineBucketAmount", () => {
     expect(PIPELINE_AMOUNT_EMPTY).toBe("\u2014");
   });
 
+  it("ST-7: un total negativo se ve con su signo", () => {
+    expect(formatPipelineBucketAmount(-250.35, 1, "Ver tabla")).toBe("-$250.35");
+    expect(formatPipelineBucketAmount(349.65, 2, "Ver tabla")).toBe("$349.65");
+  });
+
   it("muestra $0.00 cuando la API sí envía cero", () => {
     expect(formatPipelineBucketAmount(0, 3, "Ver tabla")).toMatch(/0\.00/);
   });

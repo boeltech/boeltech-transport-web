@@ -7,10 +7,12 @@ export const PERIOD_BLOCK_CONCEPTS = [
 ] as const;
 export type PeriodBlockConcept = (typeof PERIOD_BLOCK_CONCEPTS)[number];
 
-/** Monto del periodo antes de excluir (deducciones en negativo). */
+/** Monto del periodo antes de excluir (deducciones en negativo); ya proporcional al ingreso. */
 export interface PeriodBlockConceptAmount {
   readonly concept: PeriodBlockConcept;
   readonly amount: number;
+  /** ST-1 · importe del periodo completo; ausente en un API anterior. */
+  readonly fullAmount?: number;
   readonly included: boolean;
 }
 

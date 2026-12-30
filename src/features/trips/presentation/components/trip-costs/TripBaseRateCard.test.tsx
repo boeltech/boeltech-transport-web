@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import type { ComponentProps } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -11,6 +12,12 @@ import { TripBaseRateCard } from "./TripBaseRateCard";
 const copy = tripDetailCopy.costs;
 
 const patchBaseRate = vi.hoisted(() => vi.fn());
+const toast = vi.hoisted(() => vi.fn());
+
+vi.mock("@shared/hooks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@shared/hooks")>()),
+  useToast: () => ({ toast }),
+}));
 
 vi.mock("@features/trips/application", () => ({
   usePatchTripBaseRate: () => ({
@@ -68,6 +75,7 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
 function renderCard(props: {
   readOnly: boolean;
   trip?: Trip | null;
+  expenseLines?: ComponentProps<typeof TripBaseRateCard>["expenseLines"];
 }) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -80,7 +88,7 @@ function renderCard(props: {
           baseRate={1500}
           cfdiDocumentIntent="ingreso"
           clientId="cli-1"
-          expenseLines={[]}
+          expenseLines={props.expenseLines ?? []}
           readOnly={props.readOnly}
           trip={props.trip}
         />
@@ -217,6 +225,37 @@ describe("TripBaseRateCard — D-5 stamping", () => {
     expect(
       screen.queryByTestId("trip-change-stamping-banner"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("TripBaseRateCard — aviso de margen (HS-48)", () => {
+  afterEach(() => {
+    patchBaseRate.mockClear();
+  });
+
+  it.each([
+    ["rejected", 0],
+    ["pending", 1],
+  ] as const)("gasto %s que se come el margen: %i avisos", async (status, warnings) => {
+    toast.mockClear();
+    const user = userEvent.setup();
+    renderCard({
+      readOnly: false,
+      trip: null,
+      expenseLines: [
+        { category: "fuel", description: "Diesel", amount: 1700, status },
+      ],
+    });
+    await user.click(screen.getByRole("button", { name: copy.action.edit }));
+    const input = screen.getByRole("textbox");
+    await user.clear(input);
+    await user.type(input, "1800");
+    await user.click(screen.getByRole("button", { name: copy.action.saveBaseRate }));
+    expect(
+      toast.mock.calls.filter(
+        ([call]) => call.title === copy.toast.baseRateSavedWithWarning,
+      ),
+    ).toHaveLength(warnings);
   });
 });
 

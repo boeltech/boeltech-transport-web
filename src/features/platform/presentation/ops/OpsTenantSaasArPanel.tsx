@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Download } from "lucide-react";
 import { useToast } from "@shared/hooks";
 import { isApiError } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { saasCfdiColumnCell } from "@shared/saas-cfdi";
 import {
   isSaasStripeNotConfiguredError,
@@ -270,8 +271,7 @@ export function OpsTenantSaasArPanel({
     },
     onError: (error) => {
       toast({
-        title: copy.actions.issueDraftError,
-        description: error.message,
+        ...describeSendOnceError(error, copy.actions.issueDraftError),
         variant: "error",
       });
       setIssuingDraftId(null);
@@ -302,7 +302,7 @@ export function OpsTenantSaasArPanel({
 
   const handleIssueDraft = (invoice: PlatformSaasInvoice) => {
     setIssuingDraftId(invoice.id);
-    void issueDraftMutation.mutateAsync({
+    issueDraftMutation.mutate({
       tenantId: invoice.tenantId,
       invoiceId: invoice.id,
     });

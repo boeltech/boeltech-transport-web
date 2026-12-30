@@ -79,6 +79,11 @@ function PayWhen({ form, values, context, disabled }: AdjustmentResolutionFields
   );
 }
 
+/** Si en un corte no cabe nada, el API lo manda en $0.00: ahí no hay descuento que mostrar. */
+function deductions(plan: AdjustmentPreview | null): AdjustmentPreview["deductionPlan"] {
+  return plan?.deductionPlan.filter((step) => step.amount > 0) ?? [];
+}
+
 function listPeriods(plan: AdjustmentPreview["deductionPlan"]): string {
   const labels = plan
     .slice(0, PERIODS_SHOWN)
@@ -91,9 +96,10 @@ function listPeriods(plan: AdjustmentPreview["deductionPlan"]): string {
 
 function fullHint(plan: AdjustmentPreview | null): string | undefined {
   if (!plan) return undefined;
-  const [first] = plan.deductionPlan;
+  const steps = deductions(plan);
+  const [first] = steps;
   if (!first) return copy.deduct.fullUnknown;
-  if (plan.deductionPlan.length > 1) return copy.deduct.fullSplit(plan.deductionPlan.length);
+  if (steps.length > 1) return copy.deduct.fullSplit(steps.length);
   if (first.estimatedNetBefore === null || first.estimatedNetAfter === null) return undefined;
   return copy.deduct.fullHint(
     formatMxCurrency(first.estimatedNetBefore),
@@ -104,13 +110,14 @@ function fullHint(plan: AdjustmentPreview | null): string | undefined {
 function PartsPlan({ plan, pending }: { plan: AdjustmentPreview | null; pending: boolean }) {
   if (pending) return <>{copy.result.calculating}</>;
   if (!plan) return <>{copy.deduct.capHint}</>;
-  if (plan.deductionPlan.length === 0) return <>{copy.deduct.noPlan}</>;
+  const steps = deductions(plan);
+  if (steps.length === 0) return <>{copy.deduct.noPlan}</>;
   const rest = roundCents(
-    Math.abs(plan.delta) - plan.deductionPlan.reduce((sum, step) => sum + step.amount, 0),
+    Math.abs(plan.delta) - steps.reduce((sum, step) => sum + step.amount, 0),
   );
   return (
     <>
-      {copy.deduct.plan(plan.deductionPlan.length, listPeriods(plan.deductionPlan))}
+      {copy.deduct.plan(steps.length, listPeriods(steps))}
       {rest > 0 ? `. ${copy.deduct.rest(formatMxCurrency(rest))}` : null}
     </>
   );
@@ -126,7 +133,8 @@ function DeductHow({
   partsPending,
   disabled,
 }: AdjustmentResolutionFieldsProps) {
-  const first = fullPlan?.deductionPlan[0];
+  const [first] = deductions(fullPlan);
+  const fullTitle = fullPlan?.startsInLaterCut ? copy.deduct.fullLater : copy.deduct.full;
   const capError = form.formState.errors.cap?.message;
   return (
     <section className="space-y-3" aria-labelledby="adjust-deduct-title">
@@ -143,7 +151,7 @@ function DeductHow({
           { value: "parts", title: copy.deduct.parts, hint: copy.deduct.partsHint },
           {
             value: "full",
-            title: copy.deduct.full(
+            title: fullTitle(
               first ? formatPeriodShort(first.periodStart, first.periodEnd) : null,
             ),
             hint: fullHint(fullPlan),
@@ -153,6 +161,9 @@ function DeductHow({
         disabled={disabled}
         className={CHOICE_GRID}
       />
+      {fullPlan && fullPlan.otherOpenBalances.count > 0 ? (
+        <p className="text-xs text-muted-foreground">{copy.deduct.singleBalance}</p>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         {values.deductHow === "parts" ? (
           <div className="space-y-1">

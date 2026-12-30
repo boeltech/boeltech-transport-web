@@ -39,7 +39,6 @@ export const externalPaymentsCopy = {
   retry: "Reintentar",
   cancel: "Cancelar",
   saving: "Guardando…",
-  connectionError: "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.",
   onlyAuthorizers: "Solo puede marcarlos quien autoriza pagos.",
   onlyAuthorizersUndo: "Solo puede deshacerlo quien autoriza pagos.",
 

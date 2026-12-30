@@ -4,6 +4,7 @@ export { TripWizardFinancialSummary } from "./TripWizardFinancialSummary";
 export { TripResultStrip } from "./TripResultStrip";
 export {
   buildTripWizardFinancialSnapshot,
+  countsInTripTotals,
   type TripWizardExpenseLine,
   type TripWizardFinancialSnapshot,
   type TripWizardCostBasis,

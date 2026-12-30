@@ -417,15 +417,40 @@ describe("CompensationTemplateListPage", () => {
       expect(screen.queryByText(copy.currentEmpty.title)).not.toBeInTheDocument();
     });
 
-    it("con búsqueda o en otro filtro no consulta el total", () => {
-      emptyCurrentList(3);
-      renderPage("/finance/operator-payments/tariffs?status=active");
+    it.each([
+      ["borradores", "?status=draft"],
+      ["una búsqueda", "?search=zzz"],
+      ["una búsqueda en todas", "?status=all&search=zzz"],
+    ])("ST-19: %s sin resultados lo dice y «Ver todas» las muestra", async (_case, query) => {
+      const user = userEvent.setup();
+      emptyCurrentList(9);
+      renderPage(`/finance/operator-payments/tariffs${query}`);
+
+      expect(screen.getByText("No hay tarifas con estos filtros")).toBeInTheDocument();
+      expect(screen.queryByText(copy.emptyTitle)).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Ver todas" }));
+
+      await waitFor(() => expect(currentParams()).toEqual({ status: "all", page: "1" }));
+    });
+
+    it("ST-19: sin ninguna tarifa, el filtro no cambia el vacío inicial", () => {
+      emptyCurrentList(0);
+      renderPage("/finance/operator-payments/tariffs?status=draft");
+
+      expect(screen.getByText(copy.emptyTitle)).toBeInTheDocument();
+      expect(screen.queryByText("No hay tarifas con estos filtros")).not.toBeInTheDocument();
+    });
+
+    it("en «Todas» sin búsqueda no consulta el total: la lista ya lo dice", () => {
+      emptyCurrentList(0);
+      renderPage("/finance/operator-payments/tariffs?status=all");
 
       expect(mockUseCompensationTemplates).toHaveBeenCalledWith(
         { page: 1, pageSize: 1 },
         { enabled: false },
       );
-      expect(screen.queryByText(copy.currentEmpty.title)).not.toBeInTheDocument();
+      expect(screen.getByText(copy.emptyTitle)).toBeInTheDocument();
     });
   });
 

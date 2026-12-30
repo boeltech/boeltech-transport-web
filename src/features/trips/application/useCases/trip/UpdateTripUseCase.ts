@@ -1,5 +1,6 @@
 import {
   canEditTrip,
+  canUpdateOnlyTripRouteType,
   isTripChangeEngineOn,
   type CreateStopInput,
   type Trip,
@@ -45,10 +46,12 @@ export class UpdateTripUseCase implements IUpdateTripUseCase {
         };
       }
 
-      // Motor on: la api decide (política, motivo, 409). Motor off: corte local.
+      // Motor on: la api decide (política, motivo, 409). Motor off: corte local,
+      // salvo un cambio de solo clase de ruta.
       if (
         !isTripChangeEngineOn(currentTrip.data.changePolicy) &&
-        !canEditTrip(currentTrip.data.status)
+        !canEditTrip(currentTrip.data.status) &&
+        !canUpdateOnlyTripRouteType(currentTrip.data.status, data)
       ) {
         return {
           success: false,

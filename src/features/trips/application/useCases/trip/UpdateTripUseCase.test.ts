@@ -4,6 +4,7 @@ import type {
   ITripRepository,
   Trip,
   TripChangePolicy,
+  UpdateTripInput,
 } from "@features/trips/domain";
 import { TripStatus } from "@features/trips/domain";
 import { tripInvoicingFixture } from "@features/trips/test/tripInvoicingFixture";
@@ -172,17 +173,56 @@ describe("UpdateTripUseCase — E-1 motor vs canEditTrip", () => {
     expect(update).toHaveBeenCalledWith("trip-1", { routeType: "local" });
   });
 
-  it("motor off: completed sin policy → CANNOT_EDIT_TRIP", async () => {
-    const trip = tripFixture({ status: TripStatus.COMPLETED });
-    const { repository, update } = fakeRepo(trip);
-    const useCase = new UpdateTripUseCase(repository);
+});
 
-    const result = await useCase.execute("trip-1", { routeType: "local" });
+describe("UpdateTripUseCase — HS-34 solo clase de ruta con el motor apagado", () => {
+  async function run(status: Trip["status"], data: UpdateTripInput) {
+    const { repository, update } = fakeRepo(tripFixture({ status }));
+    const result = await new UpdateTripUseCase(repository).execute(
+      "trip-1",
+      data,
+    );
+    return { result, update };
+  }
 
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.code).toBe("CANNOT_EDIT_TRIP");
-    }
+  it.each([TripStatus.IN_PROGRESS, TripStatus.COMPLETED])(
+    "%s: el cambio llega al API",
+    async (status) => {
+      const { result, update } = await run(status, { routeType: "local" });
+
+      expect(result.success).toBe(true);
+      expect(update).toHaveBeenCalledExactlyOnceWith("trip-1", {
+        routeType: "local",
+      });
+    },
+  );
+
+  it("motivo, guarda de versión y claves en undefined no cuentan como otro dato", async () => {
+    const { result, update } = await run(TripStatus.COMPLETED, {
+      routeType: "local",
+      reason: "Era local",
+      expectedUpdatedAt: "2030-05-01T12:00:00.000Z",
+      baseRate: undefined,
+      notes: undefined,
+    });
+
+    expect(result.success).toBe(true);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, Trip["status"], UpdateTripInput]>([
+    ["con tarifa", TripStatus.COMPLETED, { routeType: "local", baseRate: 0 }],
+    ["con un dato en null", TripStatus.COMPLETED, { routeType: "local", notes: null }],
+    ["sin clase de ruta", TripStatus.COMPLETED, { notes: "x" }],
+    ["clase de ruta en undefined", TripStatus.COMPLETED, { routeType: undefined }],
+    ["viaje cancelado", TripStatus.CANCELLED, { routeType: "local" }],
+  ])("%s: se rechaza sin llamar al API", async (_case, status, data) => {
+    const { result, update } = await run(status, data);
+
+    expect(result).toMatchObject({
+      success: false,
+      error: { code: "CANNOT_EDIT_TRIP" },
+    });
     expect(update).not.toHaveBeenCalled();
   });
 });

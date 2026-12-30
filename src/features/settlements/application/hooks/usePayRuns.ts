@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { invalidateApprovalsRelatedQueries } from "@features/approvals/application";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
 import { settlementsQueryKeys } from "../../domain";
@@ -85,6 +86,7 @@ export type PayRunWriteMode = "create" | "review_and_pay";
 export function usePayRunWrite() {
   const queryClient = useQueryClient();
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({
       mode,
       salaryPeriod,

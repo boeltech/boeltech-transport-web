@@ -5,6 +5,7 @@
  */
 
 import type { AxiosError, AxiosInstance } from "axios";
+import { getSessionEndedMessage } from "@shared/api/sessionEndedError";
 import {
   captureWebException,
 } from "@shared/observability/sentry";
@@ -401,7 +402,9 @@ export class ApiError extends Error {
     const code = data?.code;
     const details = data?.details;
     const validationErrors = extractValidationErrors(details, code);
-    const message = getMessageForError(status, code, data, validationErrors);
+    const message =
+      getSessionEndedMessage(error) ??
+      getMessageForError(status, code, data, validationErrors);
 
     return new ApiError(
       message,

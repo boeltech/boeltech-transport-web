@@ -297,16 +297,30 @@ export type FinanceInvoiceStatus =
   | "cancellation_pending"
   | "cancelled";
 
-/** F0 D.8 — fase de cobranza PUE en listado (`pue_collection`). */
+/**
+ * F0 D.8 — fase de cobranza PUE en listado (`pue_collection`).
+ * `deadline` es el límite de la primera PUE de la cadena; `deadlineFromOriginal`, si viene de una
+ * factura a la que esta sustituye (HS-51).
+ */
 export type FinancePueCollectionPhase =
   | { readonly phase: "ok" }
-  | { readonly phase: "in_term" }
+  | {
+      readonly phase: "in_term";
+      /** Ausente si el API es anterior a HS-51: no se afirma plazo. */
+      readonly deadline?: string;
+      readonly deadlineFromOriginal?: boolean;
+    }
   | {
       readonly phase: "approaching";
       readonly deadline: string;
+      readonly deadlineFromOriginal?: boolean;
       readonly daysRemaining: number;
     }
-  | { readonly phase: "overdue_unpaid"; readonly deadline: string };
+  | {
+      readonly phase: "overdue_unpaid";
+      readonly deadline: string;
+      readonly deadlineFromOriginal?: boolean;
+    };
 
 /** F0 — diagnóstico de último rechazo de timbrado en listado. */
 export interface FinanceLastStampError {
@@ -382,6 +396,8 @@ export interface FinanceInvoiceListItem {
   /** R3 — vencimiento calendario (`YYYY-MM-DD`); PUE → null. */
   readonly dueDate: string | null;
   readonly paymentMethod: string;
+  /** Clave SAT de la forma de pago; «99» es por definir. */
+  readonly paymentForm?: string | null;
   readonly total: number;
   readonly balanceDue: number;
   /** Pagos registrados (API total_paid); base para Por cobrar / PUE. */

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PayRunLine, PayRunOperator } from "../../domain/payRun";
 import { EMPTY_PAY_RUN_TEMPLATE } from "../../domain/payRun";
 import {
+  isExcludedByHire,
   payRunOperatorSublabel,
   payRunReasonExplanation,
   payRunReasonLabel,
@@ -45,6 +46,23 @@ function operator(lines: Partial<PayRunLine>[], overrides: Partial<PayRunOperato
     ...overrides,
   };
 }
+
+describe("payRunOperatorSublabel · viajes (ST-10)", () => {
+  const label = (...lines: Partial<PayRunLine>[]) =>
+    payRunOperatorSublabel(operator(lines, { group: "ready", templateName: "Foráneo", templateVersion: 2 }));
+
+  it("dice lo mismo antes y después de crear el pago", () => {
+    expect(label({ tripIds: ["t1", "t2"], tripsCount: 2 })).toBe("Foráneo v2 · 2 viajes");
+    expect(label({ settlementId: "s1", tripsCount: 2 })).toBe("Foráneo v2 · 2 viajes");
+  });
+
+  it("solo sueldo o sin el dato: sin conteo", () => {
+    expect(label({ tripsCount: 0 })).toBe("Foráneo v2");
+    expect(label({ settlementId: "s1" })).toBe("Foráneo v2");
+    const old = [{ settlementId: "s1" }, { settlementId: "s2", periodStart: "2026-11-23" }];
+    expect(payRunOperatorSublabel(operator(old, { group: "ready" }))).toBe("2 semanas");
+  });
+});
 
 describe("payRunReasons (V4 R6)", () => {
   it("dice el problema en frase propia, no el mensaje de la mesa de corte", () => {
@@ -198,5 +216,39 @@ describe("payRunReasons · QA-37: periodo anterior a la fecha", () => {
       "Este periodo es anterior a la fecha desde la que pagas en Tlamx",
     );
     expect(payRunOperatorSublabel(before)).toBe("");
+  });
+});
+
+describe("payRunReasons · ST-1: ingreso", () => {
+  const beforeHire = {
+    code: "period_before_hire" as const,
+    message:
+      "Ingresó el 16 nov 2026, después de este periodo: no lleva sueldo, pagos fijos ni descuentos de la tarifa.",
+  };
+
+  it("el ingreso va antes que «No tiene nada que pagar»", () => {
+    const op = operator(
+      [
+        {
+          effect: "excluded",
+          primaryReason: "nothing_to_pay",
+          warnings: [{ code: "nothing_to_pay", message: "Sin nada que pagar" }, beforeHire],
+        },
+      ],
+      { group: "excluded", primaryReason: "nothing_to_pay" },
+    );
+    expect(payRunReasonSentence(op)).toBe(beforeHire.message);
+    expect(isExcludedByHire(op)).toBe(true);
+    // El mensaje dice «la tarifa.» y no nombra ninguna.
+    expect(payRunOperatorSublabel(op)).toBe("1 semana");
+  });
+
+  it("otro motivo de exclusión no cede su lugar", () => {
+    const op = operator(
+      [{ effect: "excluded", primaryReason: "contractor_excluded", warnings: [beforeHire] }],
+      { group: "excluded", primaryReason: "contractor_excluded" },
+    );
+    expect(payRunReasonSentence(op)).toBe("Es contratista y no entra en la corrida");
+    expect(isExcludedByHire(op)).toBe(false);
   });
 });

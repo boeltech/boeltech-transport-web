@@ -60,10 +60,11 @@ describe("payRunMappers (F6)", () => {
         single_step: { allowed: false, reason: "counterpart_available" },
         submit: { allowed: true, reason: null },
         approve: { allowed: false, reason: "missing_permission" },
-        disburse: { allowed: true, reason: null },
+        disburse: { allowed: true, reason: null, self_registered_count: 2 },
       },
     });
 
+    expect(run.actions.disburse).toEqual({ allowed: true, reason: null, selfRegisteredCount: 2 });
     expect(run.daysToPay).toBe(-1);
     expect(run.estimatedTotal).toBe(16720);
     expect(run.groups.attention).toEqual([]);
@@ -379,6 +380,39 @@ describe("payRunMappers (F6)", () => {
       paidTotal: 402915,
       state: "paid",
     });
+  });
+
+  it("ST-17: el historial trae lo pagado; con el API anterior queda ausente", () => {
+    const raw = {
+      operators_count: 33,
+      settlements_count: 42,
+      paid_count: 30,
+      paid_operators_count: 25,
+    } as unknown as Parameters<typeof mapPayRunHistoryRow>[0];
+    expect(mapPayRunHistoryRow(raw)).toMatchObject({ paidCount: 30, paidOperatorsCount: 25 });
+    const old = mapPayRunHistoryRow({ ...raw, paid_count: undefined, paid_operators_count: undefined });
+    expect(old).not.toHaveProperty("paidCount");
+    expect(old).not.toHaveProperty("paidOperatorsCount");
+  });
+
+  it("ST-10 y ST-16: viajes por línea y próximo pago; null no es lo mismo que ausente", () => {
+    const map = (operator: object, line: object) => {
+      const run = mapPayRunDetail({
+        salary_period: "weekly",
+        current_period: { period_start: "2026-12-14", period_end: "2026-12-20" },
+        groups: { ready: [{ employee_id: "e", lines: [line], ...operator }] },
+      } as unknown as Parameters<typeof mapPayRunDetail>[0]);
+      return run.groups.ready[0]!;
+    };
+    const full = map({ next_pay_date: "2026-12-28" }, { trips_count: 2 });
+    expect(full.nextPayDate).toBe("2026-12-28");
+    expect(full.lines[0]!.tripsCount).toBe(2);
+    const none = map({ next_pay_date: null }, { trips_count: null });
+    expect(none.nextPayDate).toBeNull();
+    expect(none.lines[0]!.tripsCount).toBeNull();
+    const old = map({}, {});
+    expect(old).not.toHaveProperty("nextPayDate");
+    expect(old.lines[0]).not.toHaveProperty("tripsCount");
   });
 
   it("la línea dice qué pago corrige cada ajuste que suma", () => {

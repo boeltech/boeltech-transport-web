@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { getRegisterFieldErrorProps } from "@shared/ui/form";
 import { useToast } from "@shared/hooks";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
@@ -75,8 +76,7 @@ export function OpsMarkSaasInvoicePaidSheet({
     },
     onError: (error) => {
       toast({
-        title: copy.error,
-        description: error.message,
+        ...describeSendOnceError(error, copy.error),
         variant: "error",
       });
     },
@@ -92,9 +92,9 @@ export function OpsMarkSaasInvoicePaidSheet({
     });
   }, [open, form]);
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const onSubmit = form.handleSubmit((values) => {
     if (!invoice) return;
-    await markMutation.mutateAsync({
+    markMutation.mutate({
       tenantId: invoice.tenantId,
       invoiceId: invoice.id,
       payload: {

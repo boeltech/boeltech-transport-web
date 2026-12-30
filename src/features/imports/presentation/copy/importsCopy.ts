@@ -123,6 +123,13 @@ export const importsCopy = {
       moreErrors: (n: number) =>
         `Y ${n} más. Descarga el archivo de problemas para verlos todos.`,
       downloadErrors: "Descargar problemas",
+      /** Avisos del API por código; uno desconocido no se muestra. */
+      notice: (code: string, count: number): string | null => {
+        if (code !== "salary_type_defaulted" || count <= 0) return null;
+        return count === 1
+          ? "1 empleado no trae frecuencia de pago y quedará como Mensual. Si cobra por semana o quincena, llena esa columna antes de importar."
+          : `${count} empleados no traen frecuencia de pago y quedarán como Mensual. Si cobran por semana o quincena, llena esa columna antes de importar.`;
+      },
       back: "Anterior",
       next: "Continuar",
       colRow: "Fila",

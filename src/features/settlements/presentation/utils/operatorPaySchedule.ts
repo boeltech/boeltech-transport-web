@@ -4,10 +4,10 @@ import { formatPayDay } from "./payRunFormat";
 
 /** Próximo pago y desde cuándo se le debe a cada operador (addendum ADR-0085 F8, D15). */
 export interface OperatorPaySchedule {
-  /** Día de pago de la corrida que le paga; `null` si ninguna lo hace. */
+  /** Día en que se le paga; `null` si ninguna corrida lo hace. */
   readonly nextPay: string | null;
-  /** Sin `nextPay`: está en una corrida que no le puede pagar por falta de tarifa. */
-  readonly blockedByTariff: boolean;
+  /** Sin `nextPay`: está en una corrida, pero no se le puede pagar. */
+  readonly withoutPay: boolean;
   /** Primer día de un periodo ya vencido sin pagar; `null` = al día. */
   readonly owedSince: string | null;
 }
@@ -15,6 +15,7 @@ export interface OperatorPaySchedule {
 /**
  * Junta las corridas abiertas (una por ritmo) en un mapa por operador. Si un operador
  * aparece en dos ritmos, gana el día de pago más cercano y el adeudo más viejo.
+ * El día lo decide el API; solo si no lo manda se deduce de las líneas.
  */
 export function buildOperatorPaySchedule(
   runs: readonly PayRunDetail[],
@@ -27,17 +28,12 @@ export function buildOperatorPaySchedule(
           .filter((line) => line.isArrears)
           .map((line) => line.periodStart)
           .sort()[0] ?? null;
-        const outcome = group === "excluded" ? "out" : resolveRunOutcome(operator);
+        const { date, withoutPay } = nextPayIn(run, operator, group === "excluded");
         const prev = map.get(operator.employeeId);
-        const nextPay = earliest(
-          prev?.nextPay ?? null,
-          outcome === "pays" ? run.payDate : null,
-        );
+        const nextPay = earliest(prev?.nextPay ?? null, date);
         map.set(operator.employeeId, {
           nextPay,
-          blockedByTariff:
-            nextPay === null &&
-            (outcome === "blocked" || prev?.blockedByTariff === true),
+          withoutPay: nextPay === null && (withoutPay || prev?.withoutPay === true),
           owedSince: earliest(prev?.owedSince ?? null, owed),
         });
       }
@@ -51,19 +47,31 @@ export interface OperatorNextPayLabel {
   readonly muted: boolean;
 }
 
-/** Texto de «Próximo pago»: el mismo para la tabla y la ficha. */
+/** Texto de «Próximo pago»: el mismo en Operadores, su ficha y la ficha de la tarifa. */
 export function formatOperatorNextPay(
   entry: OperatorPaySchedule | undefined,
 ): OperatorNextPayLabel {
   if (entry?.nextPay) return { text: formatPayDay(entry.nextPay), muted: false };
   return {
-    text: entry?.blockedByTariff ? "—" : settlementsCopy.operatorsList.notInPayRun,
+    text: entry?.withoutPay ? "—" : settlementsCopy.operatorsList.notInPayRun,
     muted: true,
   };
 }
 
+function nextPayIn(
+  run: PayRunDetail,
+  operator: PayRunOperator,
+  excluded: boolean,
+): { date: string | null; withoutPay: boolean } {
+  if (operator.nextPayDate !== undefined) {
+    return { date: operator.nextPayDate, withoutPay: operator.nextPayDate === null };
+  }
+  const outcome = excluded ? "out" : resolveRunOutcome(operator);
+  return { date: outcome === "pays" ? run.payDate : null, withoutPay: outcome === "blocked" };
+}
+
 /**
- * Se decide por línea, no por la insignia: quien hoy no tiene tarifa puede tener
+ * API anterior. Se decide por línea, no por la insignia: quien hoy no tiene tarifa puede tener
  * un periodo pagable. Todas excluidas por otro motivo = nada se le va a pagar.
  */
 function resolveRunOutcome(operator: PayRunOperator): "pays" | "blocked" | "out" {

@@ -102,13 +102,15 @@ export const costsCopy = {
     approve: "Aprobar",
     reject: "Rechazar",
     reviewGroup: "Revisión",
-    /** D52 / Est-CostosAprobar: botón «Más» en fila. */
-    more: "Más",
+    /** Menú «⋯» de la fila: nombra el gasto. */
+    moreFor: (concept: string) => `Más acciones de ${concept}`,
     saveAndResubmit: "Guardar y reenviar",
   },
   /** Columnas EntityListTable (Est-Costos*). */
   table: {
     concept: "Concepto",
+    /** Menos de 1440 px: fecha y quién fondeó van dentro del concepto. */
+    conceptFolded: "Concepto, fecha y quién fondeó",
     date: "Fecha",
     fundedBy: "Quién fondeó",
     status: "Estado",
@@ -136,6 +138,8 @@ export const costsCopy = {
     inReviewHint: "Aún no cuenta en Finanzas",
     documented: "Documentado",
     documentedHint: "Aún no cuenta en Finanzas",
+    /** Bajo el importe de un gasto rechazado. */
+    notCounted: "No suma",
     /** TEC-5: solo gastos no devueltos; el devuelto se corrige sin ventana. */
     windowClosedRow: (date: string) =>
       `La ventana para corregir gastos de este viaje cerró el ${date}.`,

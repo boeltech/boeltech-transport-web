@@ -57,8 +57,8 @@ export function Toaster({
   }, [opsTheme]);
 
   const offset = opsTheme
-    ? { top: 50, right: 16, left: 16, bottom: 16 }
-    : { top: 80, right: 16, left: 16, bottom: 16 };
+    ? { top: 0, right: 16, left: 16, bottom: 16 }
+    : { top: 8, right: 16, left: 16, bottom: 16 };
   const mobileOffset = opsTheme
     ? { top: 50, right: 12, left: 12, bottom: 12 }
     : { top: 72, right: 12, left: 12, bottom: 12 };
@@ -68,7 +68,8 @@ export function Toaster({
       ref={toasterRef}
       theme={theme}
       position={position}
-      // ERP: header fijo h-16. Ops: topbar 42px + 8px, sin el offset de 80.
+      // Escritorio: un toast de una línea (~54px) cabe en la franja del encabezado y no tapa
+      // las acciones del título. ERP: 8 + 54 < 64 (pt-16). Ops: 0 + 54 = 54 (topbar 42 + pt-3).
       offset={offset}
       mobileOffset={mobileOffset}
       className="z-[100]"
@@ -94,8 +95,9 @@ export function Toaster({
         },
         classNames: opsTheme
           ? {
+              // Con top 0, la X (sobresale 7px) quedaría cortada: en escritorio se alinea al borde.
               toast:
-                "shadow-none !opacity-100 backdrop-blur-none pointer-events-auto select-text max-w-[min(100vw-2rem,28rem)]",
+                "shadow-none !opacity-100 backdrop-blur-none pointer-events-auto select-text max-w-[min(100vw-2rem,28rem)] min-[601px]:[--toast-close-button-transform:translate(-35%,0)]",
               description:
                 "select-text whitespace-pre-wrap break-words max-h-48 overflow-y-auto",
               closeButton: "pointer-events-auto",

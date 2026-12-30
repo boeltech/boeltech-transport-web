@@ -54,6 +54,18 @@ vi.mock("@features/trips/application", () => ({
   useCloneTrip: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
+vi.mock("@features/auth", () => ({
+  useAuth: () => ({ user: { role: "admin" } }),
+}));
+
+vi.mock("@features/vehicles/application", () => ({
+  useVehicle: () => ({ data: undefined }),
+}));
+
+vi.mock("@features/drivers/application", () => ({
+  useDriver: () => ({ data: undefined }),
+}));
+
 async function openMoreMenu(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /Más/i }));
   return screen.findByRole("menu");

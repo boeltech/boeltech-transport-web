@@ -105,6 +105,11 @@ export const settlementsCopy = {
     salaryMissing: "Sin sueldo",
     advancesNone: "—",
     readyGroup: (count: number) => `Listos · ${count}`,
+    /** ST-22: la búsqueda no llega al API; solo filtra la página cargada. */
+    searchOnlyThisPage: (n: number) =>
+      n === 1
+        ? "La búsqueda revisa solo el operador de esta página."
+        : `La búsqueda revisa solo los ${n} operadores de esta página.`,
     loadErrorTitle: "No se pudieron cargar los operadores",
     loadError: "Intenta de nuevo. Si persiste, vuelve más tarde.",
     retry: "Reintentar",
@@ -592,9 +597,6 @@ export const settlementsCopy = {
       canRegisterAlertTitle: "Puedes registrarlos",
       canRegisterAlertBody: (armers: string, approvers: string) =>
         `Los armó ${armers} y los autorizó ${approvers}. Tú no hiciste ninguno de esos pasos.`,
-      soleResponsibleAlertTitle: "Eres el único que puede registrar",
-      soleResponsibleAlertBody:
-        "Quedará marcado como un solo responsable en el historial.",
       totalLabel: "Total a registrar",
       cancel: "Cancelar",
       confirm: (operatorCount: number) =>
@@ -677,6 +679,9 @@ export const settlementsCopy = {
       branchLabel: "Sucursal",
       branchAll: "Todas las sucursales",
       branchPlaceholder: "Sucursal",
+      /** ST-12: el corte no se filtra por sucursal; `null` si aún no se conoce su nombre. */
+      cutIncludesAllBranches: (branch: string | null) =>
+        `El corte incluye todas las sucursales, no solo ${branch ?? "la elegida"}.`,
     },
     chip: {
       branch: (label: string) => `Sucursal: ${label}`,
@@ -1020,7 +1025,7 @@ export const settlementsCopy = {
     settingsUnavailable:
       "No pudimos leer la regla de autorización de liquidaciones; recarga la página antes de mover dinero.",
     selfDisburseRejected:
-      "No puedes registrar este pago: lo registraste tú y hay otro usuario activo que puede hacerlo.",
+      "No puedes registrarlo: participaste en él y otra persona puede hacerlo.",
   },
   actionDialogs: {
     approveSettlement: {
@@ -1202,9 +1207,9 @@ export const settlementsCopy = {
         "No se encontró el pago solicitado o no tienes permisos para consultarlo.",
     },
     selfConfirmNotice:
-      "Lo armaste tú: si lo autorizas quedará como autoaprobado",
+      "Nadie más puede autorizarlo. Quedará como «Autoaprobado».",
     ownBlockedNotice:
-      "Lo armaste tú; debe autorizarlo otra persona",
+      "Participaste en este pago. Pídele a otra persona que pueda autorizarlo.",
     fallbacks: {
       paymentTitle: "Pago",
       noAgreement: "Sin tarifa",
@@ -1248,6 +1253,9 @@ export const settlementsCopy = {
       baseSalary: "Sueldo base",
       account: "Cuenta",
       accountMissing: "Sin CLABE",
+      paymentMethod: "Forma de pago",
+      speiReference: (last4: string) => `SPEI ·· ${last4}`,
+      cashReceipt: (last4: string) => `Efectivo · recibo ·· ${last4}`,
       whyTripFixed: (count: number, amount: string) =>
         count === 1
           ? `1 viaje fue ruta con tarifa fija (${amount}).`
@@ -1318,12 +1326,8 @@ export const settlementsCopy = {
       pendingDisbursement: "Pendiente de pago",
       notDisbursed: "Sin pago",
       notApproved: "Sin autorizar",
-      selfSegregatedApproval: "Autorizado en modo un solo responsable",
-      selfSegregatedApprovalCount: (count: number) =>
-        `Autorizado en modo un solo responsable (${count} autorizador al momento)`,
-      selfSegregatedDisbursement: "Pago registrado en modo un solo responsable",
-      selfSegregatedDisbursementCount: (count: number) =>
-        `Pago registrado en modo un solo responsable (${count} ejecutor al momento)`,
+      selfSegregatedApproval: "Nadie más podía autorizarlo.",
+      selfSegregatedDisbursement: "Nadie más podía registrarlo.",
     },
     paymentInfo: {
       title: "Pago registrado",
@@ -1496,7 +1500,7 @@ export const settlementsCopy = {
       fixedAllowancesLabel: "Prestaciones fijas",
       fixedAllowancesLabelWithPeriod: (periodLabel: string) =>
         `Prestaciones fijas (${periodLabel.toLowerCase()})`,
-      deductionsLabel: "Deducciones de tarifa",
+      deductionsLabel: "Descuentos de la tarifa",
       commissionsLabel: "Pago por viajes",
       reimbursementsLabel: "Reembolsos",
       reimbursementsHint:
@@ -1509,15 +1513,15 @@ export const settlementsCopy = {
       submitApprovalSegregationHint:
         "Otro usuario con permiso debe autorizarlo en En autorización (también puedes verlo en Aprobaciones).",
       submitApprovalSegregationHintSingle:
-        "Como eres el único autorizador activo, podrás autorizar este pago tú mismo; quedará marcado como autoaprobado.",
+        "Nadie más puede autorizarlo, así que puedes hacerlo tú. Quedará marcado como «Autoaprobado».",
       bypassDraftHint: (thresholdLabel: string) =>
         `El neto es menor a ${thresholdLabel} (monto mínimo para pedir autorización) y no hay correcciones manuales: se guarda en borrador. Debe registrar el pago otra persona; pídeselo a un contador o administrador.`,
       bypassDraftHintSingle: (thresholdLabel: string) =>
-        `El neto es menor a ${thresholdLabel} (monto mínimo para pedir autorización) y no hay correcciones manuales: se guarda en borrador. Como eres el único usuario que puede registrar pagos, podrás hacerlo tú mismo; quedará marcado en el historial.`,
+        `El neto es menor a ${thresholdLabel} (monto mínimo para pedir autorización) y no hay correcciones manuales: se guarda en borrador. Nadie más puede registrar el pago, así que puedes hacerlo tú. Quedará marcado como «Autorregistrado».`,
       bypassDraftHintNoAmount:
         "La regla no pide autorización por monto y no hay correcciones manuales: se guarda en borrador. Debe registrar el pago otra persona; pídeselo a un contador o administrador.",
       bypassDraftHintNoAmountSingle:
-        "La regla no pide autorización por monto y no hay correcciones manuales: se guarda en borrador. Como eres el único usuario que puede registrar pagos, podrás hacerlo tú mismo; quedará marcado en el historial.",
+        "La regla no pide autorización por monto y no hay correcciones manuales: se guarda en borrador. Nadie más puede registrar el pago, así que puedes hacerlo tú. Quedará marcado como «Autorregistrado».",
       commercialFreightHint:
         "El % del flete usa el monto comercial al completar el viaje, no el monto de la factura timbrada.",
       reservedAdvanceHint: "Reservado en un pago pendiente; se aplica al registrar el pago.",

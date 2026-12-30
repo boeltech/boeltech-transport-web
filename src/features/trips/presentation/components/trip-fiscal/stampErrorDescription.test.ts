@@ -278,4 +278,31 @@ describe("describeStampApiError", () => {
     expect(message).toContain("72 horas");
     expect(message).toContain(hint);
   });
+
+  it("si no se pudo revisar el plan, dice que no se envió a timbrar", () => {
+    const apiMessage =
+      "No se envió a timbrar: no se pudo revisar el plan. Vuelve a intentar.";
+    const error = Object.assign(new Error("Request failed with status code 500"), {
+      isAxiosError: true,
+      response: {
+        status: 500,
+        data: { error: apiMessage, code: "STAMP_PLAN_CHECK_FAILED" },
+      },
+    });
+
+    expect(describeStampApiError(error)).toBe(apiMessage);
+  });
+
+  it("402 sin convertir a ApiError muestra el texto de la API, no el de Axios", () => {
+    const apiMessage = "Tu plan no está activo. Reactívalo para timbrar.";
+    const error = Object.assign(new Error("Request failed with status code 402"), {
+      isAxiosError: true,
+      response: {
+        status: 402,
+        data: { error: apiMessage, code: "SUBSCRIPTION_INACTIVE" },
+      },
+    });
+
+    expect(describeStampApiError(error)).toBe(apiMessage);
+  });
 });

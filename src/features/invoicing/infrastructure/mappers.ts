@@ -8,6 +8,7 @@
 import {
   parseInvoiceBillingScope,
   type Invoice,
+  type TripRateOnDelete,
   type InvoiceListItem,
   type InvoiceTripRef,
   type Payment,
@@ -88,7 +89,8 @@ interface ApiTripRef {
   origin_state: string | null;
   destination_city: string;
   destination_state: string | null;
-  base_rate: number;
+  /** Omitida para el rol cliente (HS-61). */
+  base_rate?: number;
   billing_scope?: string;
   split_leg_id?: string | null;
   attach_carta_porte?: boolean;
@@ -189,6 +191,13 @@ interface ApiInvoice {
     folio: number;
     cfdi_uuid: string | null;
     status?: Invoice["status"];
+  } | null;
+  trip_rate_on_delete?: {
+    trip_id: string;
+    current_rate: number;
+    previous_rate: number | null;
+    will_restore: boolean;
+    reason: TripRateOnDelete["reason"];
   } | null;
   pue_collection?: unknown;
   last_stamp_error?: unknown;
@@ -362,7 +371,7 @@ function mapTripRef(raw: ApiTripRef): InvoiceTripRef {
     originState: raw.origin_state,
     destinationCity: raw.destination_city,
     destinationState: raw.destination_state,
-    baseRate: raw.base_rate,
+    baseRate: raw.base_rate ?? null,
     billingScope: parseInvoiceBillingScope(raw.billing_scope),
     splitLegId: raw.split_leg_id ?? null,
     attachCartaPorte: raw.attach_carta_porte ?? false,
@@ -375,11 +384,13 @@ export function mapPueCollection(raw: unknown): PueCollectionPhase | null {
   if (raw == null || typeof raw !== "object") return null;
   const item = raw as Record<string, unknown>;
   const phase = String(item.phase ?? "");
-  if (phase === "ok" || phase === "in_term") {
-    return { phase };
+  if (phase === "ok") return { phase };
+  const deadline = String(item.deadline ?? "");
+  const deadlineFromOriginal = item.deadline_from_original === true;
+  if (phase === "in_term") {
+    return deadline ? { phase, deadline, deadlineFromOriginal } : { phase };
   }
   if (phase === "approaching") {
-    const deadline = String(item.deadline ?? "");
     const daysRemaining = Number(
       item.days_remaining ?? item.daysRemaining ?? 0,
     );
@@ -387,13 +398,13 @@ export function mapPueCollection(raw: unknown): PueCollectionPhase | null {
     return {
       phase: "approaching",
       deadline,
+      deadlineFromOriginal,
       daysRemaining: Number.isFinite(daysRemaining) ? daysRemaining : 0,
     };
   }
   if (phase === "overdue_unpaid") {
-    const deadline = String(item.deadline ?? "");
     if (!deadline) return null;
-    return { phase: "overdue_unpaid", deadline };
+    return { phase: "overdue_unpaid", deadline, deadlineFromOriginal };
   }
   return null;
 }
@@ -556,6 +567,15 @@ export function mapInvoice(raw: unknown): Invoice {
           cfdiUuid: invoice.active_replacement.cfdi_uuid,
           // Sin `status` no se asume timbrada: un hijo en `stamping` no es cancelación fallida.
           status: (invoice.active_replacement.status ?? "stamping") as Invoice["status"],
+        }
+      : null,
+    tripRateOnDelete: invoice.trip_rate_on_delete
+      ? {
+          tripId: invoice.trip_rate_on_delete.trip_id,
+          currentRate: invoice.trip_rate_on_delete.current_rate,
+          previousRate: invoice.trip_rate_on_delete.previous_rate,
+          willRestore: invoice.trip_rate_on_delete.will_restore,
+          reason: invoice.trip_rate_on_delete.reason,
         }
       : null,
     issuerRfc: invoice.issuer_rfc,

@@ -6,6 +6,7 @@ import type { DriverSettlement } from "../../domain/entities";
 import { adjustmentMovesMoney } from "../../domain/settlementAdjustments";
 import {
   COMPENSATION_SALARY_PERIOD_LABELS,
+  DISBURSEMENT_METHOD_LABELS,
   type CompensationSalaryPeriod,
 } from "../../domain/enums";
 import { SETTLEMENTS_OPERATORS_PATH } from "../../application/settlementsRoutes";
@@ -20,6 +21,25 @@ interface SettlementDetailInspectorProps {
   settlement: DriverSettlement;
 }
 
+/** Cómo se le pagó (ST-9); sin forma registrada queda la cuenta, como antes de pagar. */
+function paymentLine(settlement: DriverSettlement): { label: string; value: string } {
+  const { disbursementMethod: method, disbursementReference } = settlement;
+  const last4 = disbursementReference?.slice(-4);
+  if (method === "cash") {
+    return {
+      label: copy.paymentMethod,
+      value: last4 ? copy.cashReceipt(last4) : DISBURSEMENT_METHOD_LABELS.cash,
+    };
+  }
+  if (method && method !== "bank_transfer") {
+    return { label: copy.paymentMethod, value: DISBURSEMENT_METHOD_LABELS[method] };
+  }
+  return {
+    label: copy.account,
+    value: last4 ? copy.speiReference(last4) : copy.accountMissing,
+  };
+}
+
 function firstName(full: string): string {
   return full.trim().split(/\s+/)[0] ?? "";
 }
@@ -31,6 +51,7 @@ export function SettlementDetailInspector({
   settlement,
 }: SettlementDetailInspectorProps) {
   const name = firstName(settlement.employeeFullName);
+  const payment = paymentLine(settlement);
   const snap = settlement.agreementSnapshot;
   const trips =
     settlement.items?.filter((i) => i.itemType === "trip_commission") ?? [];
@@ -154,12 +175,8 @@ export function SettlementDetailInspector({
             )}
             {adjustmentMovesMoney(settlement) ? (
               <>
-                <dt className="text-muted-foreground">{copy.account}</dt>
-                <dd className="font-mono text-muted-foreground">
-                  {settlement.disbursementReference
-                    ? `SPEI ·· ${settlement.disbursementReference.slice(-4)}`
-                    : copy.accountMissing}
-                </dd>
+                <dt className="text-muted-foreground">{payment.label}</dt>
+                <dd className="font-mono text-muted-foreground">{payment.value}</dd>
               </>
             ) : (
               <dt className="col-span-2">{adjustmentCopy.detail.noPayment}</dt>

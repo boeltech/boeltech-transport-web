@@ -287,7 +287,10 @@ describe("ApprovalPoliciesPage", () => {
     mockApi.getOverview.mockResolvedValue(overview(true));
     renderPage();
     expect(await screen.findByTestId("approval-policy-card-driver_advance")).toBeInTheDocument();
-    expect(screen.getAllByText(approvalPoliciesCopy.card.standardText)).toHaveLength(4);
+    expect(screen.getAllByText(approvalPoliciesCopy.card.standardText)).toHaveLength(3);
+    expect(
+      screen.getByText("Usando la regla estándar: un administrador o gerente activo"),
+    ).toBeInTheDocument();
     expect(screen.getAllByText(approvalPoliciesCopy.floorNote.text).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: approvalPoliciesCopy.card.customize })).toHaveLength(4);
   });
@@ -312,7 +315,7 @@ describe("ApprovalPoliciesPage", () => {
       renderPage();
       const card = await screen.findByTestId("approval-policy-card-settlement");
       expect(
-        within(card).getByText("Usando la regla estándar: cualquier autorizador activo, desde $5,000.00"),
+        within(card).getByText("Usando la regla estándar: un administrador o gerente activo, desde $5,000.00"),
       ).toBeInTheDocument();
       expect(within(card).getByTestId("approval-policy-threshold")).toHaveTextContent(
         "Piden autorización los pagos desde $5,000.00.",
@@ -325,7 +328,7 @@ describe("ApprovalPoliciesPage", () => {
       mockApi.getOverview.mockResolvedValue(overview(true));
       renderPage();
       const card = await screen.findByTestId("approval-policy-card-settlement");
-      expect(within(card).getByText(cardCopy.standardText)).toBeInTheDocument();
+      expect(within(card).getByText(cardCopy.standardTextSettlement)).toBeInTheDocument();
       expect(within(card).getByTestId("approval-policy-threshold")).toHaveTextContent(
         cardCopy.settlementThresholdZero,
       );
@@ -378,7 +381,7 @@ describe("ApprovalPoliciesPage", () => {
       });
       renderPage();
       const card = await screen.findByTestId("approval-policy-card-settlement");
-      expect(within(card).getByText(cardCopy.standardText)).toBeInTheDocument();
+      expect(within(card).getByText(cardCopy.standardTextSettlement)).toBeInTheDocument();
       expect(within(card).queryByTestId("approval-policy-threshold")).not.toBeInTheDocument();
     });
 
@@ -491,7 +494,7 @@ describe("ApprovalPoliciesPage", () => {
       mockApi.getOverview.mockResolvedValue(overview(true, { ...customized, standardVoboThresholdMxn: 5000 }));
       const confirm = await openResetConfirm();
       expect(
-        within(confirm).getByText("Cualquier autorizador activo firmará los pagos nuevos desde $5,000.00."),
+        within(confirm).getByText("Un administrador o gerente activo firmará los pagos nuevos desde $5,000.00."),
       ).toBeInTheDocument();
     });
 
@@ -499,14 +502,16 @@ describe("ApprovalPoliciesPage", () => {
       mockApi.getOverview.mockResolvedValue(overview(true, { ...customized, standardVoboThresholdMxn: 0 }));
       const confirm = await openResetConfirm();
       expect(
-        within(confirm).getByText("Cualquier autorizador activo firmará todos los pagos nuevos."),
+        within(confirm).getByText("Un administrador o gerente activo firmará todos los pagos nuevos."),
       ).toBeInTheDocument();
     });
 
-    it("Liquidaciones sin el campo del API: texto genérico", async () => {
+    it("Liquidaciones sin el campo del API: texto sin monto", async () => {
       mockApi.getOverview.mockResolvedValue(overview(true, { ...customized, standardVoboThresholdMxn: undefined }));
       const confirm = await openResetConfirm();
-      expect(within(confirm).getByText(approvalPoliciesCopy.confirm.resetDescription)).toBeInTheDocument();
+      expect(
+        within(confirm).getByText("Un administrador o gerente activo firmará los pagos nuevos."),
+      ).toBeInTheDocument();
     });
 
     it("otros conceptos conservan el texto genérico", async () => {

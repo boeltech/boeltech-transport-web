@@ -57,7 +57,10 @@ export interface ApiPlatformArCloseSummary {
   issuance: {
     ran: boolean;
     issued: number;
+    /** Fecha de la corrida: no se muestra (HS-20). */
     issued_at: string | null;
+    first_issued_at?: string | null;
+    last_issued_at?: string | null;
     exceptions: Array<{
       account: { id: string; name: string };
       tenant_id: string;
@@ -137,7 +140,8 @@ export function mapPlatformArCloseSummary(raw: ApiPlatformArCloseSummary): Platf
     issuance: {
       ran: raw.issuance.ran,
       issued: raw.issuance.issued,
-      issuedAt: raw.issuance.issued_at,
+      firstIssuedAt: raw.issuance.first_issued_at ?? null,
+      lastIssuedAt: raw.issuance.last_issued_at ?? null,
       exceptions: raw.issuance.exceptions.map((e) => ({
         account: e.account,
         tenantId: e.tenant_id,

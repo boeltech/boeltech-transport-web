@@ -5,6 +5,9 @@ import { renderWithProviders } from "@/test/renderWithProviders";
 import { SidebarProvider } from "@/app/providers/SidebarProvider";
 import { Header } from "./Header";
 import { headerCopy } from "../copy/headerCopy";
+import { getAllRoles, ROLE_LABELS } from "@shared/constants/roles";
+
+const auth = vi.hoisted(() => ({ role: "admin" as string | undefined }));
 
 vi.mock("@/shared/hooks/useAuth", () => ({
   useAuth: () => ({
@@ -12,7 +15,7 @@ vi.mock("@/shared/hooks/useAuth", () => ({
       firstName: "Ana",
       lastName: "Ruiz",
       email: "ana@example.com",
-      role: "admin",
+      role: auth.role,
       tenant: { name: "Demo" },
     },
     logout: vi.fn(),
@@ -80,6 +83,7 @@ function renderHeader() {
 describe("Header", () => {
   beforeEach(() => {
     commandMenuSpy.mockClear();
+    auth.role = "admin";
     localStorage.clear();
   });
 
@@ -98,6 +102,20 @@ describe("Header", () => {
     expect(
       screen.getByRole("dialog", { name: headerCopy.commandMenu.title }),
     ).toBeInTheDocument();
+  });
+
+  it.each(getAllRoles())("muestra el rol %s en español", (role) => {
+    auth.role = role;
+    renderHeader();
+    expect(screen.getByText(ROLE_LABELS[role])).toBeInTheDocument();
+    expect(screen.queryByText(role)).toBeNull();
+  });
+
+  it.each(["platform_owner", undefined])("con rol %s muestra «Usuario»", (role) => {
+    auth.role = role;
+    renderHeader();
+    expect(screen.getByText("Usuario")).toBeInTheDocument();
+    expect(screen.queryByText("platform_owner")).toBeNull();
   });
 
   it("uses a solid header without glass/blur utilities", () => {

@@ -496,3 +496,66 @@ describe("buildSubstitutionTripCorrectionsDiff", () => {
     ]);
   });
 });
+
+describe("HS-51 — modo de la sustitución", () => {
+  const pue = (phase: "in_term" | "overdue_unpaid") =>
+    ({
+      paymentMethod: "PUE",
+      paymentForm: "03",
+      receiverRfc: "BBB010101BBB",
+      concepts: [],
+      pueCollection: { phase, deadline: "2026-12-31" },
+    }) as unknown as Invoice;
+
+  it.each([
+    ["default", "in_term", "PUE", "03"],
+    ["default", "overdue_unpaid", "PPD", "99"],
+    ["pue_to_ppd", "in_term", "PPD", "99"],
+    ["pue_to_ppd", "overdue_unpaid", "PPD", "99"],
+    ["pue_real_form", "in_term", "PUE", ""],
+    ["pue_real_form", "overdue_unpaid", "PUE", ""],
+  ] as const)("%s en %s abre en %s con forma «%s»", (mode, phase, method, form) => {
+    const values = defaultSubstituteInvoiceSheetValues(pue(phase), { mode });
+    expect(values.mode).toBe(mode);
+    expect(values.payment_method).toBe(method);
+    expect(values.payment_form).toBe(form);
+  });
+
+  it.each([
+    ["PUE", "", false],
+    ["PUE", "99", false],
+    ["PUE", "03", true],
+    ["PPD", "99", true],
+  ] as const)("con la forma real, %s y «%s» es válido: %s", (method, form, valid) => {
+    const result = substituteInvoiceSheetSchema.safeParse({
+      mode: "pue_real_form",
+      cancellationReason: "Forma de pago real",
+      receiver_rfc: "BBB010101BB1",
+      receiver_name: "Cliente",
+      receiver_tax_regime: "601",
+      receiver_postal_code: "26015",
+      cfdi_usage: "G03",
+      payment_form: form,
+      payment_method: method,
+      subtotal: 1000,
+      discount: 0,
+      total_tax: 160,
+      retained_tax: 0,
+      total: 1160,
+      apply_retained_tax: false,
+      concepts: [],
+      trip_corrections: [],
+      propagate_receiver_to_client: false,
+    });
+    const messages = result.success
+      ? []
+      : result.error.issues
+          .filter((issue) => issue.path[0] === "payment_form")
+          .map((issue) => issue.message);
+    expect(messages).toEqual(
+      valid
+        ? []
+        : ["Elige cómo pagó el cliente. No puede ser «99 · Por definir»."],
+    );
+  });
+});

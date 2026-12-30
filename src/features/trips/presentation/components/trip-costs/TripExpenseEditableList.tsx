@@ -35,9 +35,14 @@ import {
   type ExpenseStatusType,
   type PaymentSource,
 } from "@features/trips/domain";
-import { formatDateTime } from "@shared/utils/dateUtils";
+import { useMediaQuery } from "@shared/hooks";
+import { formatDate, formatTime24h } from "@shared/utils/dateUtils";
 
-import { EXPENSE_CATEGORY_MAP, formatMxCurrency } from "../trip-financial";
+import {
+  EXPENSE_CATEGORY_MAP,
+  countsInTripTotals,
+  formatMxCurrency,
+} from "../trip-financial";
 import type { TripExpenseFormValues } from "../../pages/create/components/validation";
 import { tripDetailCopy } from "../../copy";
 import { isReturnedExpense } from "./tripExpenseMutability";
@@ -90,6 +95,11 @@ export interface TripExpenseEditableListProps {
   /** ADR-0098: resultado de `resolveSelfActionUi` por gasto (default `normal`). */
   getSelfActionUi?: (item: TripExpenseListItem) => SelfActionUi;
   readOnly?: boolean;
+  /**
+   * Tabla del detalle del viaje: estado, Editar y Eliminar dentro de «⋯», y
+   * fecha y quién fondeó dentro del concepto en ventanas de menos de 1440 px.
+   * El alta la omite y conserva sus iconos a la vista.
+   */
   showDetailMeta?: boolean;
   /** Deshabilita acciones mientras hay una mutación en curso. */
   actionsDisabled?: boolean;
@@ -179,6 +189,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
   ctx: RowActionCtx;
 }) {
   const {
+    showDetailMeta,
     canEdit,
     canRemove,
     canCorrect,
@@ -206,15 +217,24 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
   const openReject = canAct && onReject ? deferOpen(() => onReject(expense.id)) : undefined;
   const openHistory =
     onHistory && expense.approval ? deferOpen(() => onHistory(expense.id)) : undefined;
-  const hasMenu = Boolean(openReturn || openReject || openHistory);
   const showCorrect = returned && canCorrect && onCorrectReturned != null;
   const showEdit = canEdit && onEdit != null && !showCorrect;
   const showRemove = canRemove && onRemove != null;
+  const openEdit =
+    showDetailMeta && showEdit ? deferOpen(() => onEdit?.(expense.id)) : undefined;
+  const openRemove =
+    showDetailMeta && showRemove ? deferOpen(() => onRemove?.(expense.id)) : undefined;
+  const hasNeutralItems = Boolean(openEdit || openReturn || openHistory);
+  const hasDestructiveItems = Boolean(openReject || openRemove);
 
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex shrink-0 items-center justify-end gap-1">
-        {showStateChip ? <ApprovalActionStateChip actionUi={actionUi} /> : null}
+        {showStateChip ? (
+          <span className="min-w-0 text-left [&_div]:whitespace-normal">
+            <ApprovalActionStateChip actionUi={actionUi} />
+          </span>
+        ) : null}
         {canAct ? (
           <Button
             type="button"
@@ -226,7 +246,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
             {copy.action.approve}
           </Button>
         ) : null}
-        {showEdit ? (
+        {showEdit && !showDetailMeta ? (
           <Button
             type="button"
             variant="ghost"
@@ -238,7 +258,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
             <Edit2 className="h-3.5 w-3.5" />
           </Button>
         ) : null}
-        {showRemove ? (
+        {showRemove && !showDetailMeta ? (
           <Button
             type="button"
             variant="ghost"
@@ -251,22 +271,26 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
         ) : null}
-        {hasMenu ? (
+        {hasNeutralItems || hasDestructiveItems ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
+                className="shrink-0"
                 disabled={actionsDisabled}
-                aria-label={copy.action.more}
-                title={copy.action.more}
+                aria-label={copy.action.moreFor(expense.description)}
               >
-                {copy.action.more}
-                <MoreHorizontal className="ml-1 h-3.5 w-3.5" aria-hidden />
+                <MoreHorizontal className="h-4 w-4" aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {openEdit ? (
+                <DropdownMenuItem onSelect={openEdit}>
+                  {copy.action.edit}
+                </DropdownMenuItem>
+              ) : null}
               {openReturn ? (
                 <DropdownMenuItem onSelect={openReturn}>
                   {approvalsCopy.flow.menu.return}
@@ -277,7 +301,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
                   {approvalsCopy.flow.menu.history}
                 </DropdownMenuItem>
               ) : null}
-              {(openReturn || openHistory) && openReject ? (
+              {hasNeutralItems && hasDestructiveItems ? (
                 <DropdownMenuSeparator />
               ) : null}
               {openReject ? (
@@ -288,13 +312,21 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
                   {copy.action.reject}
                 </DropdownMenuItem>
               ) : null}
+              {openRemove ? (
+                <DropdownMenuItem
+                  onSelect={openRemove}
+                  className="text-destructive focus:text-destructive"
+                >
+                  {copy.action.remove}
+                </DropdownMenuItem>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}
       </div>
       {returned ? (
         <ReturnedAlert
-          className="max-w-xs text-left"
+          className="max-w-xs text-left [&>div]:gap-2 [&>div]:px-3"
           approval={expense.approval}
           action={
             showCorrect ? (
@@ -302,6 +334,7 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-auto min-h-8 whitespace-normal px-2 text-left"
                 disabled={actionsDisabled}
                 onClick={() => onCorrectReturned?.(expense.id)}
               >
@@ -315,15 +348,79 @@ const TripExpenseRowActions = memo(function TripExpenseRowActions({
   );
 });
 
+/** Dos renglones: día y hora 24 h (sin segundos), ninguno partido. */
+function expenseDateValue(date: Date): { primary: string; secondary: string } {
+  const iso = date.toISOString();
+  return {
+    primary: formatDate(iso),
+    secondary: formatTime24h(iso).slice(0, 5),
+  };
+}
+
+/** Fecha y quién fondeó como renglones del concepto (menos de 1440 px). */
+function foldedMetaLines(expense: TripExpenseListItem): string[] {
+  const lines: string[] = [];
+  if (expense.expenseDate) {
+    const { primary, secondary } = expenseDateValue(expense.expenseDate);
+    lines.push(`${primary}, ${secondary}`);
+  }
+  if (expense.paymentSource) {
+    const fundedBy = paymentSourceLabel(expense.paymentSource);
+    lines.push(
+      expense.paymentSource === "driver"
+        ? `${fundedBy} · ${copy.paymentSource.hintDriverShort}`
+        : fundedBy,
+    );
+  }
+  return lines;
+}
+
+/**
+ * Los anchos dejan completos «Importe» y las acciones: el texto de concepto y
+ * de quién fondeó se parte en renglones antes que empujar la tabla.
+ */
 function buildExpenseColumns(
   ctxForRow: (item: TripExpenseListItem) => RowActionCtx,
   showDetailMeta: boolean,
+  folded: boolean,
+  hasNotices: boolean,
 ): EntityListColumnDef<TripExpenseListItem>[] {
+  const dateAndFundedBy: EntityListColumnDef<TripExpenseListItem>[] = [
+    {
+      id: "date",
+      header: copy.table.date,
+      kind: "stacked",
+      stackedWeight: "normal",
+      className: "w-[6.5rem]",
+      accessor: (expense) =>
+        expense.expenseDate ? expenseDateValue(expense.expenseDate) : null,
+    },
+    {
+      id: "fundedBy",
+      header: copy.table.fundedBy,
+      kind: "stacked",
+      className: "w-[8rem]",
+      accessor: (expense): EntityListStackedValue => ({
+        primary: (
+          <span className="whitespace-normal">
+            {paymentSourceLabel(expense.paymentSource)}
+          </span>
+        ),
+        secondary:
+          expense.paymentSource === "driver" ? (
+            <span className="whitespace-normal">
+              {copy.paymentSource.hintDriverShort}
+            </span>
+          ) : undefined,
+      }),
+    },
+  ];
   return [
     {
       id: "concept",
-      header: copy.table.concept,
+      header: folded ? copy.table.conceptFolded : copy.table.concept,
       kind: "stacked",
+      className: "min-w-[9rem]",
       accessor: (expense): EntityListStackedValue => {
         const category = EXPENSE_CATEGORY_MAP.get(
           expense.category as TripExpenseFormValues["category"],
@@ -338,7 +435,7 @@ function buildExpenseColumns(
         ].filter(Boolean);
         return {
           primary: (
-            <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex flex-wrap items-center gap-1.5 whitespace-normal">
               <span>{expense.description}</span>
               {expense.isEmptyReturn ? (
                 <Badge variant="neutral" tone="soft">
@@ -347,38 +444,27 @@ function buildExpenseColumns(
               ) : null}
             </span>
           ),
-          secondary: secondaryBits.join(" · "),
+          secondary: (
+            <span className="whitespace-normal">
+              {secondaryBits.join(" · ")}
+              {folded
+                ? foldedMetaLines(expense).map((line) => (
+                    <span key={line} className="block">
+                      {line}
+                    </span>
+                  ))
+                : null}
+            </span>
+          ),
         };
       },
     },
-    {
-      id: "date",
-      header: copy.table.date,
-      kind: "meta",
-      className: "w-[9rem]",
-      accessor: (expense) =>
-        expense.expenseDate
-          ? formatDateTime(expense.expenseDate.toISOString())
-          : null,
-    },
-    {
-      id: "fundedBy",
-      header: copy.table.fundedBy,
-      kind: "stacked",
-      className: "w-[10rem]",
-      accessor: (expense): EntityListStackedValue => ({
-        primary: paymentSourceLabel(expense.paymentSource),
-        secondary:
-          expense.paymentSource === "driver"
-            ? copy.paymentSource.hintDriverShort
-            : undefined,
-      }),
-    },
+    ...(folded ? [] : dateAndFundedBy),
     {
       id: "status",
       header: copy.table.status,
       kind: "status",
-      className: "w-[9rem]",
+      className: "w-[7.5rem]",
       accessor: (expense) => {
         if (!showDetailMeta || !expense.status) return null;
         const financeHint = statusFinanceHint(expense.status);
@@ -387,6 +473,7 @@ function buildExpenseColumns(
             <Badge
               variant={getExpenseStatusVariant(expense.status)}
               tone="soft"
+              className="whitespace-nowrap"
               title={financeHint ?? undefined}
             >
               {statusBadgeLabel(expense.status)}
@@ -408,16 +495,22 @@ function buildExpenseColumns(
     {
       id: "amount",
       header: copy.table.amount,
-      kind: "text",
-      className: "w-[7.5rem] text-right font-semibold tabular-nums",
-      accessor: (expense) => `−${formatMxCurrency(expense.amount)}`,
+      kind: "stacked",
+      className: "w-[7.5rem] text-right tabular-nums",
+      headerClassName: "text-right",
+      accessor: (expense): EntityListStackedValue => ({
+        primary: (
+          <span className="font-semibold">{formatMxCurrency(expense.amount)}</span>
+        ),
+        secondary: countsInTripTotals(expense) ? undefined : copy.state.notCounted,
+      }),
     },
     {
       id: "actions",
       header: "",
       kind: "actions",
-      className: "w-[12rem]",
-      headerClassName: "w-[12rem] text-right",
+      // Con avisos pide más ancho; si no lo hay, el texto baja de renglón.
+      className: showDetailMeta && !hasNotices ? "w-[8rem]" : "w-[12rem]",
       accessor: (expense) => (
         <TripExpenseRowActions expense={expense} ctx={ctxForRow(expense)} />
       ),
@@ -496,9 +589,16 @@ export function TripExpenseEditableList({
     showDetailMeta,
   ]);
 
+  const isWide = useMediaQuery("(min-width: 1440px)");
+  const folded = showDetailMeta && !isWide;
+  const hasNotices = items.some(
+    (item) =>
+      isReturnedExpense(item) ||
+      (onApprove != null && item.status === "pending" && item.approval?.canAct === false),
+  );
   const columns = useMemo(
-    () => buildExpenseColumns(ctxForRow, showDetailMeta),
-    [ctxForRow, showDetailMeta],
+    () => buildExpenseColumns(ctxForRow, showDetailMeta, folded, hasNotices),
+    [ctxForRow, showDetailMeta, folded, hasNotices],
   );
 
   if (items.length === 0) {

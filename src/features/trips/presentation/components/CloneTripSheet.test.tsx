@@ -9,6 +9,32 @@ import { cloneTripCopy } from "../copy/cloneTripCopy";
 const mockMutateAsync = vi.fn();
 const mockNavigate = vi.fn();
 const mockToast = vi.fn();
+const fleet = vi.hoisted(() => ({
+  role: "manager",
+  vehicle: undefined as unknown,
+  driver: undefined as unknown,
+  useVehicle: vi.fn(),
+  useDriver: vi.fn(),
+}));
+
+vi.mock("@features/auth", () => ({
+  useAuth: () => ({ user: { role: fleet.role } }),
+}));
+
+vi.mock("@features/vehicles/application", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@features/vehicles/application")>()),
+  useVehicle: (...args: unknown[]) => {
+    fleet.useVehicle(...args);
+    return { data: fleet.vehicle };
+  },
+}));
+
+vi.mock("@features/drivers/application", () => ({
+  useDriver: (...args: unknown[]) => {
+    fleet.useDriver(...args);
+    return { data: fleet.driver };
+  },
+}));
 
 vi.mock("react-router-dom", async () => {
   const actual = await vi.importActual<typeof import("react-router-dom")>(
@@ -68,6 +94,134 @@ async function fillScheduleAndSubmit(user: ReturnType<typeof userEvent.setup>) {
     screen.getByRole("button", { name: cloneTripCopy.action.submit }),
   );
 }
+
+const VALID_DOCS = {
+  insurancePolicy: "POL-1",
+  insuranceExpiry: "2099-01-01",
+  sctPermitNumber: "SCT-1",
+  sctPermitExpiry: "2099-01-01",
+};
+const unit = (docs: Partial<Record<keyof typeof VALID_DOCS, string | null>>) => ({
+  status: "on_trip",
+  documentation: { ...VALID_DOCS, ...docs },
+});
+const VALID_DRIVER = {
+  status: "available",
+  isFederalLicenseExpired: false,
+  isStateLicenseExpired: false,
+};
+const EXPIRED_DRIVER = { ...VALID_DRIVER, isFederalLicenseExpired: true };
+const EXPIRED_UNIT = unit({ insuranceExpiry: "2020-01-01" });
+
+const sheet = (open: boolean) => (
+  <MemoryRouter>
+    <CloneTripSheet
+      tripId="src-trip-1"
+      tripCode="TR-001"
+      open={open}
+      onOpenChange={vi.fn()}
+      vehicleId="veh-1"
+      driverId="drv-1"
+    />
+  </MemoryRouter>
+);
+const checkbox = () =>
+  screen.queryByRole("checkbox", { name: cloneTripCopy.label.allowExpiredDocs });
+
+describe("CloneTripSheet · documentación vencida (HS-16)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fleet.role = "manager";
+    fleet.vehicle = unit({});
+    fleet.driver = VALID_DRIVER;
+    mockMutateAsync.mockResolvedValue({
+      trip: { id: "new-trip-9" },
+      summary: { tripCode: "TR-009" },
+    });
+  });
+
+  it.each([
+    ["seguro vencido", EXPIRED_UNIT, VALID_DRIVER],
+    ["permiso SCT vencido", unit({ sctPermitExpiry: "2020-01-01" }), VALID_DRIVER],
+    ["licencia vencida", unit({}), EXPIRED_DRIVER],
+  ])("%s: ofrece la casilla, apagada y con su ayuda", (_name, vehicle, driver) => {
+    fleet.vehicle = vehicle;
+    fleet.driver = driver;
+    render(sheet(true));
+
+    expect(checkbox()).not.toBeChecked();
+    expect(checkbox()).toHaveAccessibleDescription(
+      cloneTripCopy.hint.allowExpiredDocs,
+    );
+    expect(fleet.useVehicle).toHaveBeenCalledWith("veh-1", { enabled: true });
+    expect(fleet.useDriver).toHaveBeenCalledWith("drv-1", { enabled: true });
+  });
+
+  it.each([
+    ["documentos vigentes", unit({}), VALID_DRIVER],
+    ["sin fecha de seguro", unit({ insuranceExpiry: null }), VALID_DRIVER],
+    [
+      "un documento vencido y otro sin fecha",
+      unit({ insuranceExpiry: "2020-01-01", sctPermitExpiry: null }),
+      VALID_DRIVER,
+    ],
+    ["consultas sin respuesta", undefined, undefined],
+  ])("%s: no ofrece la casilla y deja clonar", (_name, vehicle, driver) => {
+    fleet.vehicle = vehicle;
+    fleet.driver = driver;
+    render(sheet(true));
+
+    expect(checkbox()).toBeNull();
+    expect(
+      screen.getByRole("button", { name: cloneTripCopy.action.submit }),
+    ).toBeEnabled();
+  });
+
+  it("el rol operator no la ve ni consulta la flota", () => {
+    fleet.role = "operator";
+    fleet.vehicle = EXPIRED_UNIT;
+    fleet.driver = EXPIRED_DRIVER;
+    render(sheet(true));
+
+    expect(checkbox()).toBeNull();
+    expect(fleet.useVehicle).toHaveBeenCalledWith("veh-1", { enabled: false });
+    expect(fleet.useDriver).toHaveBeenCalledWith("drv-1", { enabled: false });
+  });
+
+  it("manda el permiso solo si está marcada", async () => {
+    const user = userEvent.setup();
+    fleet.vehicle = EXPIRED_UNIT;
+    mockMutateAsync.mockRejectedValueOnce(new Error("El seguro expiró"));
+    render(sheet(true));
+
+    await fillScheduleAndSubmit(user);
+    expect(await screen.findByText("El seguro expiró")).toBeInTheDocument();
+    expect(mockMutateAsync.mock.calls[0]![0].input).not.toHaveProperty(
+      "allowExpiredDocs",
+    );
+
+    await user.click(checkbox()!);
+    await user.click(
+      screen.getByRole("button", { name: cloneTripCopy.action.submit }),
+    );
+    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledTimes(2));
+    expect(mockMutateAsync.mock.calls[1]![0].input).toMatchObject({
+      allowExpiredDocs: true,
+    });
+  });
+
+  it("no se queda encendida al reabrir", async () => {
+    const user = userEvent.setup();
+    fleet.vehicle = EXPIRED_UNIT;
+    const { rerender } = render(sheet(true));
+    await user.click(checkbox()!);
+    expect(checkbox()).toBeChecked();
+
+    rerender(sheet(false));
+    rerender(sheet(true));
+    expect(checkbox()).not.toBeChecked();
+  });
+});
 
 describe("CloneTripSheet", () => {
   beforeEach(() => {

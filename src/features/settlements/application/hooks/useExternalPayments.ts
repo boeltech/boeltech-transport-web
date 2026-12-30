@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { usePermissions } from "@shared/permissions";
 import { settlementsQueryKeys } from "../../domain/settlementsQueryKeys";
 import type { MarkTripsPaidOutsideInput } from "../../domain/externalPayments";
@@ -45,6 +46,7 @@ function useExternalPaymentMutation<TInput, TResult>(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...SEND_ONCE,
     mutationFn,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: settlementsQueryKeys.all });

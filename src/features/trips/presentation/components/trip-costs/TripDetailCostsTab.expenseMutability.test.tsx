@@ -200,6 +200,28 @@ function rowFor(description: string): HTMLElement {
   return row;
 }
 
+const menuButton = (description: string) =>
+  within(rowFor(description)).queryByRole("button", {
+    name: costsCopy.action.moreFor(description),
+  });
+
+/** Abre «⋯» de la fila y devuelve sus opciones, en orden. */
+async function openRowMenu(
+  user: ReturnType<typeof userEvent.setup>,
+  description: string,
+) {
+  const button = menuButton(description);
+  if (!button) throw new Error(`Sin menú: ${description}`);
+  await user.click(button);
+  const menu = await screen.findByRole("menu");
+  return {
+    menu: within(menu),
+    labels: within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  };
+}
+
 function notMutableError(message: string) {
   return Object.assign(new Error(message), { code: "EXPENSE_NOT_MUTABLE" });
 }
@@ -209,7 +231,8 @@ describe("TripDetailCostsTab — mutabilidad por gasto", () => {
     vi.clearAllMocks();
   });
 
-  it("viaje en curso: decididos sin Editar/Eliminar; pending/documented con acciones", () => {
+  it("viaje en curso: decididos sin Editar/Eliminar; pending/documented con acciones", async () => {
+    const user = userEvent.setup();
     renderCostsTab([
       makeExpense({ id: "e-pending", description: "Gasto pendiente", status: "pending" }),
       makeExpense({ id: "e-doc", description: "Gasto documentado", status: "documented" }),
@@ -218,26 +241,58 @@ describe("TripDetailCostsTab — mutabilidad por gasto", () => {
     ]);
 
     for (const description of ["Gasto pendiente", "Gasto documentado"]) {
-      const row = within(rowFor(description));
-      expect(row.getByRole("button", { name: costsCopy.action.edit })).toBeInTheDocument();
-      expect(row.getByRole("button", { name: costsCopy.action.remove })).toBeInTheDocument();
+      const { labels } = await openRowMenu(user, description);
+      expect(labels).toEqual([costsCopy.action.edit, costsCopy.action.remove]);
+      await user.keyboard("{Escape}");
     }
     for (const description of ["Gasto autorizado", "Gasto rechazado"]) {
-      const row = within(rowFor(description));
-      expect(row.queryByRole("button", { name: costsCopy.action.edit })).not.toBeInTheDocument();
-      expect(row.queryByRole("button", { name: costsCopy.action.remove })).not.toBeInTheDocument();
+      expect(menuButton(description)).not.toBeInTheDocument();
     }
   });
 
-  it("sin permiso de eliminar (RBAC): pending conserva Editar pero no Eliminar", () => {
+  it("sin permiso de eliminar (RBAC): pending conserva Editar pero no Eliminar", async () => {
+    const user = userEvent.setup();
     renderCostsTab(
       [makeExpense({ description: "Gasto pendiente", status: "pending" })],
       { canDeletePendingExpenses: false },
     );
 
-    const row = within(rowFor("Gasto pendiente"));
-    expect(row.getByRole("button", { name: costsCopy.action.edit })).toBeInTheDocument();
-    expect(row.queryByRole("button", { name: costsCopy.action.remove })).not.toBeInTheDocument();
+    const { labels } = await openRowMenu(user, "Gasto pendiente");
+    expect(labels).toEqual([costsCopy.action.edit]);
+  });
+
+  it("quien solo puede eliminar lo conserva en el menú, sin Aprobar", async () => {
+    const user = userEvent.setup();
+    renderCostsTab(
+      [makeExpense({ description: "Gasto pendiente", status: "pending" })],
+      { canUpdatePendingExpenses: false },
+    );
+
+    const { labels } = await openRowMenu(user, "Gasto pendiente");
+    expect(labels).toEqual([costsCopy.action.remove]);
+    expect(
+      screen.queryByRole("button", { name: costsCopy.action.approve }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("quien autoriza: Aprobar a la vista y Rechazar en el menú, sin Editar ni Eliminar", async () => {
+    const user = userEvent.setup();
+    renderCostsTab(
+      [makeExpense({ description: "Gasto pendiente", status: "pending" })],
+      {
+        canApproveExpenses: true,
+        canUpdatePendingExpenses: false,
+        canDeletePendingExpenses: false,
+      },
+    );
+
+    expect(
+      within(rowFor("Gasto pendiente")).getByRole("button", {
+        name: costsCopy.action.approve,
+      }),
+    ).toBeInTheDocument();
+    const { labels } = await openRowMenu(user, "Gasto pendiente");
+    expect(labels).toEqual([costsCopy.action.reject]);
   });
 
   it("completed en ventana: solo pending con acciones", () => {
@@ -255,13 +310,9 @@ describe("TripDetailCostsTab — mutabilidad por gasto", () => {
       },
     );
 
-    expect(
-      within(rowFor("Gasto pendiente")).getByRole("button", { name: costsCopy.action.edit }),
-    ).toBeInTheDocument();
+    expect(menuButton("Gasto pendiente")).toBeInTheDocument();
     for (const description of ["Gasto documentado", "Gasto autorizado"]) {
-      const row = within(rowFor(description));
-      expect(row.queryByRole("button", { name: costsCopy.action.edit })).not.toBeInTheDocument();
-      expect(row.queryByRole("button", { name: costsCopy.action.remove })).not.toBeInTheDocument();
+      expect(menuButton(description)).not.toBeInTheDocument();
     }
   });
 
@@ -272,9 +323,8 @@ describe("TripDetailCostsTab — mutabilidad por gasto", () => {
     );
     renderCostsTab([makeExpense({ description: "Gasto pendiente" })]);
 
-    await user.click(
-      within(rowFor("Gasto pendiente")).getByRole("button", { name: costsCopy.action.remove }),
-    );
+    const { menu } = await openRowMenu(user, "Gasto pendiente");
+    await user.click(menu.getByRole("menuitem", { name: costsCopy.action.remove }));
 
     await waitFor(() => {
       expect(mockToast).toHaveBeenCalledWith({
@@ -293,9 +343,9 @@ describe("TripDetailCostsTab — mutabilidad por gasto", () => {
     );
     renderCostsTab([makeExpense({ description: "Gasto pendiente" })]);
 
-    await user.click(
-      within(rowFor("Gasto pendiente")).getByRole("button", { name: costsCopy.action.edit }),
-    );
+    const { menu } = await openRowMenu(user, "Gasto pendiente");
+    await user.click(menu.getByRole("menuitem", { name: costsCopy.action.edit }));
+    await screen.findByTestId("expense-sheet");
     await user.click(
       within(screen.getByTestId("expense-sheet")).getByRole("button", {
         name: "Guardar gasto",
@@ -319,9 +369,9 @@ describe("TripDetailCostsTab — mutabilidad por gasto", () => {
     );
     renderCostsTab([makeExpense({ description: "Gasto pendiente" })]);
 
-    await user.click(
-      within(rowFor("Gasto pendiente")).getByRole("button", { name: costsCopy.action.edit }),
-    );
+    const { menu } = await openRowMenu(user, "Gasto pendiente");
+    await user.click(menu.getByRole("menuitem", { name: costsCopy.action.edit }));
+    await screen.findByTestId("expense-sheet");
     await user.click(
       within(screen.getByTestId("expense-sheet")).getByRole("button", {
         name: "Guardar gasto",
@@ -391,9 +441,7 @@ describe("TripDetailCostsTab — mutabilidad por gasto", () => {
 
     expect(screen.getAllByText(/Falta comprobante: "Sube el ticket de la gasolinera"/).length)
       .toBeGreaterThan(0);
-    expect(
-      within(rowFor("Gasto pendiente")).queryByRole("button", { name: costsCopy.action.edit }),
-    ).not.toBeInTheDocument();
+    expect(menuButton("Gasto pendiente")).not.toBeInTheDocument();
     expect(screen.getByText(/La ventana para corregir gastos de este viaje cerró el/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Corregir y reenviar" }));
@@ -405,5 +453,77 @@ describe("TripDetailCostsTab — mutabilidad por gasto", () => {
     expect(mockToast).toHaveBeenCalledWith(
       expect.objectContaining({ title: costsCopy.toast.resubmitted }),
     );
+  });
+});
+
+describe("TripDetailCostsTab — gastos rechazados (HS-48)", () => {
+  const review = makeExpense({
+    id: "e-review", category: "parking", description: "Pensión", amount: 350,
+  });
+  const approved = makeExpense({
+    id: "e-approved", category: "other", description: "Maniobras", amount: 1500.25, status: "approved",
+  });
+  const rejected = makeExpense({
+    id: "e-rejected", category: "driver_allowance", description: "Viáticos", amount: 900, status: "rejected",
+  });
+  const formula = () => within(screen.getByLabelText(costsCopy.formula.ariaLabel));
+  const footerOf = (label: string) => {
+    const row = screen
+      .getAllByText(label)
+      .map((node) => node.parentElement)
+      .find((node) => node?.className.includes("justify-between"));
+    if (!row) throw new Error(`Pie no encontrado: ${label}`);
+    return within(row);
+  };
+
+  it("en curso: no suma en pie, fórmula, conteo, utilidad ni «Por tipo», y la fila sigue", () => {
+    renderCostsTab([review, approved, rejected]);
+
+    expect(formula().getByText("$1,850.25")).toBeInTheDocument();
+    expect(formula().getByText("2 registros")).toBeInTheDocument();
+    expect(formula().getByText("$10,149.75")).toBeInTheDocument();
+    expect(footerOf(costsCopy.footer.indirect).getByText("$1,850.25")).toBeInTheDocument();
+    // «Por tipo»: 1,500.25 de 1,850.25.
+    expect(screen.getByText("· 81.1%")).toBeInTheDocument();
+    expect(screen.getAllByText("$900.00")).toHaveLength(1);
+
+    expect(within(rowFor("Viáticos")).getByText(costsCopy.state.notCounted)).toBeInTheDocument();
+    expect(screen.getAllByText(costsCopy.state.notCounted)).toHaveLength(1);
+  });
+
+  it("completado: el pie suma lo vigente y la fórmula solo lo aprobado", () => {
+    renderCostsTab([review, approved, rejected], { tripStatus: TripStatus.COMPLETED });
+
+    expect(formula().getByText("$1,500.25")).toBeInTheDocument();
+    expect(formula().getByText("1 registro")).toBeInTheDocument();
+    expect(footerOf(costsCopy.footer.indirect).getByText("$1,850.25")).toBeInTheDocument();
+  });
+
+  it("todos rechazados y resumen del API vacío: filas visibles, pie en $0.00 y sin «Por tipo»", () => {
+    renderCostsTab([rejected], {
+      expensesSummary: { total: 0, byCategory: {} } as unknown as TripDetailCostsTabProps["expensesSummary"],
+    });
+
+    expect(rowFor("Viáticos")).toBeInTheDocument();
+    expect(footerOf(costsCopy.footer.indirect).getByText("$0.00")).toBeInTheDocument();
+    expect(formula().getAllByText("0 registros")).toHaveLength(2);
+    expect(formula().getAllByText("$12,000.00")).toHaveLength(2);
+    expect(screen.queryByText(costsCopy.section.breakdown)).not.toBeInTheDocument();
+  });
+
+  it("documentado y devuelto siguen sumando", () => {
+    renderCostsTab([
+      makeExpense({ id: "d", category: "other", description: "Documentado", amount: 100, status: "documented" }),
+      makeExpense({
+        id: "r",
+        category: "other",
+        description: "Devuelto",
+        amount: 200,
+        approval: { flowStatus: "returned", signedSteps: [], pendingFor: { roles: [], users: [] } } as unknown as ApprovalBlock,
+      }),
+    ]);
+
+    expect(footerOf(costsCopy.footer.indirect).getByText("$300.00")).toBeInTheDocument();
+    expect(screen.queryByText(costsCopy.state.notCounted)).not.toBeInTheDocument();
   });
 });

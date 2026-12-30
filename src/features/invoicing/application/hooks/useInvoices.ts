@@ -13,6 +13,7 @@ import {
 import { useRef } from "react";
 import { devRefetchIntervalFn } from "@/shared/config/devPolling";
 import { useToast } from "@shared/hooks";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { invoicingApi } from "@features/invoicing/infrastructure";
 import { clientQueryKeys } from "@features/clients/domain";
 import { tripQueryKeys } from "@features/trips/application/tripsQueryKeys";
@@ -31,8 +32,10 @@ import type {
   SubstituteStampedInvoiceResult,
   SendInvoicePayload,
   SendInvoiceBatchResult,
+  TripRateOnDelete,
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "@features/invoicing/presentation/copy/invoicingCopy";
+import { dashboardQueryKeys } from "@features/dashboard/domain";
 import { financeQueryKeys } from "@features/finance/domain";
 import { invoiceQueryKeys } from "@features/invoicing/domain";
 import { invalidateFiscalCorrectionResources } from "../invalidateFiscalCorrectionResources";
@@ -252,6 +255,24 @@ export const useInvoice = (id: string, options?: UseInvoiceOptions) => {
   });
 };
 
+/**
+ * HS-18: qué pasará con la tarifa del viaje al eliminar el borrador. Se vuelve a pedir la factura
+ * cada vez que se abre el diálogo; sin respuesta nueva (cargando o con error) devuelve `null`.
+ */
+export function useTripRateOnDelete(invoiceId: string): TripRateOnDelete | null {
+  const query = useQuery({
+    queryKey: invoiceQueryKeys.tripRateOnDelete(invoiceId),
+    queryFn: async () =>
+      (await invoicingApi.getById(invoiceId)).tripRateOnDelete ?? null,
+    enabled: !!invoiceId,
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+  const isFresh =
+    query.isFetchedAfterMount && !query.isFetching && !query.isError;
+  return isFresh ? (query.data ?? null) : null;
+}
+
 export const useInvoicePayments = (invoiceId: string) => {
   return useQuery({
     queryKey: invoiceQueryKeys.payments(invoiceId),
@@ -293,6 +314,7 @@ export function useCreateInvoice(
   return useMutation({
     mutationFn: (payload: CreateInvoicePayload) => invoicingApi.create(payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
       queryClient.invalidateQueries({ queryKey: financeQueryKeys.all });
@@ -332,6 +354,7 @@ export function useUpdateInvoice(
       payload: UpdateInvoicePayload;
     }) => invoicingApi.update(id, payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
       queryClient.invalidateQueries({
@@ -399,6 +422,8 @@ export function useDeleteInvoice(
       queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
       queryClient.invalidateQueries({ queryKey: financeQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: invoicePrefillQueriesKey });
+      // HS-18: eliminar puede devolver la tarifa del viaje, que Inicio suma.
+      queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.all });
       // Delete returns void; use cached trips when present, else broad trips root.
       if (cached?.trips?.length) {
         await invalidateInvoiceLinkedTripCaches(queryClient, cached);
@@ -417,6 +442,7 @@ export function useStampInvoice(
   return useMutation({
     mutationFn: (id: string) => invoicingApi.stamp(id),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.setQueryData(invoiceQueryKeys.detail(variables), data);
       queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
@@ -430,6 +456,26 @@ export function useStampInvoice(
       queryClient.invalidateQueries({ queryKey: invoicePrefillQueriesKey });
       await invalidateInvoiceLinkedTripCaches(queryClient, data);
       options?.onSuccess?.(data, variables, context, mutation);
+    },
+    // Un timbrado que no salió la regresa a borrador con su error; sin respuesta, quizá avanzó.
+    onError: async (error, variables, context, mutation) => {
+      options?.onError?.(error, variables, context, mutation);
+      const cached = queryClient.getQueryData<Invoice>(
+        invoiceQueryKeys.detail(variables),
+      );
+      for (const queryKey of [
+        invoiceQueryKeys.detail(variables),
+        invoiceQueryKeys.lists(),
+        invoiceQueryKeys.stampingReadiness(),
+        financeQueryKeys.all,
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+      if (cached?.trips?.length) {
+        await invalidateInvoiceLinkedTripCaches(queryClient, cached);
+      } else {
+        void queryClient.invalidateQueries({ queryKey: tripQueryKeys.all });
+      }
     },
   });
 }
@@ -454,6 +500,7 @@ export function useCancelInvoice(
       payload: CancelInvoicePayload;
     }) => invoicingApi.cancel(id, payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.lists() });
       queryClient.invalidateQueries({
@@ -482,6 +529,7 @@ export function useRegisterPayment(
     mutationFn: (payload: CreatePaymentPayload) =>
       invoicingApi.registerPayment(invoiceId, payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: (data, variables, context, mutation) => {
       queryClient.invalidateQueries({
         queryKey: invoiceQueryKeys.payments(invoiceId),
@@ -509,6 +557,7 @@ export function useRetryRepStamp(
     mutationFn: (paymentId: string) =>
       invoicingApi.retryRepStamp(invoiceId, paymentId),
     ...options,
+    ...SEND_ONCE,
     onSuccess: (data, variables, context, mutation) => {
       queryClient.invalidateQueries({
         queryKey: invoiceQueryKeys.detail(invoiceId),
@@ -537,6 +586,7 @@ export function useSubstituteStampedInvoice(
     mutationFn: (payload: SubstituteStampedInvoicePayload) =>
       invoicingApi.substituteStampedInvoice(invoiceId, payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.invalidateQueries({
         queryKey: invoiceQueryKeys.detail(invoiceId),
@@ -582,6 +632,7 @@ export function useResumeSubstitutionCancel(
     mutationFn: (payload: { cancellationReason: string }) =>
       invoicingApi.resumeSubstitutionCancel(invoiceId, payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.invalidateQueries({
         queryKey: invoiceQueryKeys.detail(invoiceId),

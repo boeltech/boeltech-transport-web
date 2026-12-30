@@ -56,6 +56,7 @@ import { useToast } from "@shared/hooks";
 import { formatDate, getTodayString } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { useEmployeeBasic } from "@features/employees/application";
 import { resolveSelfActionUi } from "@features/approvals/domain";
 import { useSelfApprovalPolicy } from "@features/approvals/application";
@@ -148,6 +149,7 @@ import { PaidOutsideSummary } from "../components/external-payments/PaidOutsideS
 import { SalaryPaidOutsideQuestion } from "../components/external-payments/SalaryPaidOutsideQuestion";
 import { outOfCycleCopy } from "../copy/outOfCycleCopy";
 import { outOfCycleHeader } from "../utils/outOfCycleHeader";
+import { isBeforeHire, previewHireNotice, withPaidDays } from "../utils/hirePeriod";
 import { resolvePeriodNotice } from "../utils/periodNotice";
 import { externalPaymentsCopy, periodNoun } from "../copy/externalPaymentsCopy";
 import {
@@ -867,14 +869,16 @@ export function SettlementCreatePage() {
   const periodNotice = resolvePeriodNotice(basePreview, previewError, isAgreementReady);
   const settledPeriod =
     periodNotice.code === "already_paid" || periodNotice.code === "in_process";
-  /** Esa semana ya tiene su pago y no quedó nada suelto: no hay formulario que llenar. */
+  /** Ya tiene su pago o es anterior a su ingreso, y no quedó nada suelto: no hay qué llenar. */
   const nothingToPay =
-    settledPeriod &&
+    (settledPeriod || isBeforeHire(preview?.periodicBlock)) &&
     preview !== undefined &&
     !isPeriodBlocked &&
     !hasSettlementContent &&
     payeeLines.length === 0;
   const tariffNotice =
+    // Sin nada que pagar por su ingreso, la tarifa no es lo que falta.
+    !(nothingToPay && !settledPeriod) &&
     (preview || isMissingCompensationScheme || isPeriodMismatch) && !isAgreementReady
       ? {
           ...(readiness === "incomplete"
@@ -1139,8 +1143,7 @@ export function SettlementCreatePage() {
         return;
       }
       toast({
-        title: createCopy.toasts.createError,
-        description: getErrorMessage(error),
+        ...describeSendOnceError(error, createCopy.toasts.createError),
         variant: "destructive",
       });
     }
@@ -1263,6 +1266,7 @@ export function SettlementCreatePage() {
                       : null
                   }
                   tariff={tariffNotice}
+                  hire={previewHireNotice(preview)}
                   salaryBeforeStartDate={salaryBeforeStartDate}
                   templateChange={templateChangeAlert}
                   templateSuperseded={templateSupersededAlert}
@@ -1938,11 +1942,14 @@ export function SettlementCreatePage() {
                         {totalBaseSalary > 0 && (
                           <div className="flex justify-between gap-2">
                             <span>
-                              {fixedSalaryPeriod && fixedSalaryPeriod !== "none"
-                                ? createCopy.summary.fixedSalaryLabelWithPeriod(
-                                    COMPENSATION_SALARY_PERIOD_LABELS[fixedSalaryPeriod as CompensationSalaryPeriod] ?? fixedSalaryPeriod,
-                                  )
-                                : createCopy.summary.fixedSalaryLabel}
+                              {withPaidDays(
+                                fixedSalaryPeriod && fixedSalaryPeriod !== "none"
+                                  ? createCopy.summary.fixedSalaryLabelWithPeriod(
+                                      COMPENSATION_SALARY_PERIOD_LABELS[fixedSalaryPeriod as CompensationSalaryPeriod] ?? fixedSalaryPeriod,
+                                    )
+                                  : createCopy.summary.fixedSalaryLabel,
+                                periodicBlock,
+                              )}
                             </span>
                             <span className="tabular-nums">{formatMxCurrency(totalBaseSalary)}</span>
                           </div>
@@ -1950,11 +1957,14 @@ export function SettlementCreatePage() {
                         {totalFixedAllowances > 0 && (
                           <div className="flex justify-between gap-2">
                             <span>
-                              {fixedSalaryPeriod && fixedSalaryPeriod !== "none"
-                                ? createCopy.summary.fixedAllowancesLabelWithPeriod(
-                                    COMPENSATION_SALARY_PERIOD_LABELS[fixedSalaryPeriod as CompensationSalaryPeriod] ?? fixedSalaryPeriod,
-                                  )
-                                : createCopy.summary.fixedAllowancesLabel}
+                              {withPaidDays(
+                                fixedSalaryPeriod && fixedSalaryPeriod !== "none"
+                                  ? createCopy.summary.fixedAllowancesLabelWithPeriod(
+                                      COMPENSATION_SALARY_PERIOD_LABELS[fixedSalaryPeriod as CompensationSalaryPeriod] ?? fixedSalaryPeriod,
+                                    )
+                                  : createCopy.summary.fixedAllowancesLabel,
+                                periodicBlock,
+                              )}
                             </span>
                             <span className="tabular-nums">
                               {formatMxCurrency(totalFixedAllowances)}
@@ -2014,7 +2024,7 @@ export function SettlementCreatePage() {
                     {totalTemplateDeductions > 0 || omittedTemplateLines.length > 0 ? (
                       <div className="pt-1 border-t border-dashed space-y-1">
                         <div className="flex justify-between items-center text-destructive">
-                          <span>{createCopy.summary.deductionsLabel}</span>
+                          <span>{withPaidDays(createCopy.summary.deductionsLabel, periodicBlock)}</span>
                           <span className="tabular-nums font-semibold">
                             {totalTemplateDeductions > 0
                               ? `-${formatMxCurrency(totalTemplateDeductions)}`

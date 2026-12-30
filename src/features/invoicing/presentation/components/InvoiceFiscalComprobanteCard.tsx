@@ -125,7 +125,7 @@ export function InvoiceFiscalComprobanteCard({
           <Button
             type="button"
             variant="ghost"
-            className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 py-0 text-left hover:bg-transparent"
+            className="h-auto min-w-48 flex-1 justify-start gap-2 whitespace-normal px-0 py-0 text-left hover:bg-transparent"
           >
             <span className="text-sm font-semibold">{comprobanteCopy.title}</span>
             <StatusIcon

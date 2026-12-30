@@ -31,6 +31,7 @@ import {
   isTripAssignableVehicleType,
   type VehicleQueryParams,
   type VehicleStatusType,
+  type VehicleDocumentation,
   type VehicleListItem,
   type Vehicle,
   type AssignableVehicleItem,
@@ -185,8 +186,8 @@ type VehicleDocBlock = Pick<
  * Hard + soft documentation gates (ADR-0066).
  * Returns a block payload or `null` when docs are OK to continue.
  */
-function classifyVehicleDocumentationBlock(
-  vehicle: VehicleListItem,
+export function classifyVehicleDocumentationBlock(
+  vehicle: VehicleDocumentation,
 ): VehicleDocBlock | null {
   const hasInsurancePolicy = hasDocText(vehicle.insurancePolicy);
   const hasInsuranceExpiry = hasDocText(vehicle.insuranceExpiry);

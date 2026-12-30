@@ -10,10 +10,9 @@ import { approvalsCopy } from "../copy/approvalsCopy";
 
 const copy = approvalsCopy.selfApproval;
 
-type OwnRequestKind = "approve" | "disburse";
-
-function ownTooltipFor(kind: OwnRequestKind): string {
-  return kind === "disburse" ? copy.ownDisburseTooltip : copy.ownTooltip;
+interface OwnRequestText {
+  label?: string;
+  reason?: string;
 }
 
 function BadgeWithTooltip({
@@ -45,35 +44,33 @@ function BadgeWithTooltip({
 }
 
 /** ADR-0098 UX3: el bloqueo se explica antes del clic, no con un toast. */
-export function OwnRequestChip({ kind = "approve" }: { kind?: OwnRequestKind }) {
-  return (
-    <BadgeWithTooltip
-      label={copy.ownChip}
-      tooltip={ownTooltipFor(kind)}
-      variant="neutral"
-    />
-  );
+export function OwnRequestChip({
+  label = copy.ownChip,
+  reason = copy.ownTooltip,
+}: OwnRequestText) {
+  return <BadgeWithTooltip label={label} tooltip={reason} variant="neutral" />;
 }
 
 /** ADR-0098 UX4: evidencia visible de autoaprobación. */
-export function SelfApprovedBadge({ label = copy.badge }: { label?: string }) {
-  return (
-    <BadgeWithTooltip label={label} tooltip={copy.badgeTooltip} variant="info" />
-  );
+export function SelfApprovedBadge({
+  label = copy.badge,
+  tooltip = copy.badgeTooltip,
+}: {
+  label?: string;
+  tooltip?: string;
+}) {
+  return <BadgeWithTooltip label={label} tooltip={tooltip} variant="info" />;
 }
 
 /** Fila deshabilitada de menú: dos líneas en lugar de tooltip. */
 export function OwnRequestMenuItem({
-  kind = "approve",
-}: {
-  kind?: OwnRequestKind;
-}) {
+  label = copy.ownChip,
+  reason = copy.ownTooltip,
+}: OwnRequestText) {
   return (
     <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
-      <span>{copy.ownChip}</span>
-      <span className="text-xs text-muted-foreground">
-        {ownTooltipFor(kind)}
-      </span>
+      <span>{label}</span>
+      <span className="text-xs text-muted-foreground">{reason}</span>
     </DropdownMenuItem>
   );
 }

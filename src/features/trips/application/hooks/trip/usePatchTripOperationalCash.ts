@@ -3,6 +3,7 @@ import {
   useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { tripQueryKeys, type Trip } from "@features/trips/domain";
 import { tripsApi } from "@features/trips/infrastructure/api/tripsApi";
 
@@ -27,7 +28,7 @@ export function usePatchTripOperationalCash(
 
   return useMutation({
     ...rest,
-    retry: 0,
+    ...SEND_ONCE,
     mutationFn: (input: PatchTripOperationalCashInput) =>
       tripsApi.patchOperationalCash(tripId, input),
     onSuccess: async (trip, variables, onMutateResult, context) => {

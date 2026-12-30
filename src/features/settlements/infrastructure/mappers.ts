@@ -1,6 +1,7 @@
 import { deepToCamel } from "@shared/api";
 import type { MappedPaginatedResult } from "@shared/api";
 import { mapApprovalBlock, type ApiApprovalBlockRaw } from "@features/approvals/infrastructure";
+import type { DisbursementBlock } from "../domain/disbursement";
 import type {
   CommissionCalculationGap,
   CompensationAgreement,
@@ -38,6 +39,7 @@ import type {
   ZeroCommissionReason,
 } from "../domain/entities";
 import { PERIOD_NOTICE_CODES, SETTLEMENT_KINDS } from "../domain/entities";
+import type { SettlementCutWarning } from "../domain/settlementCut";
 import {
   mapAdjustmentInfo,
   mapAdjustmentRow,
@@ -137,12 +139,28 @@ export interface ApiDriverAdvanceRaw {
   executor_count_at_disburse?: number | null;
   approval_revision?: string | null;
   approval?: ApiApprovalBlockRaw | null;
+  disbursement?: ApiDisbursementBlockRaw | null;
   period_deduction_cap?: number | null;
   next_deduction_period?: { start: string; end: string } | null;
   next_payment_before_advances?: number | null;
   source_adjustment_id?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+interface ApiDisbursementBlockRaw {
+  can_act: boolean;
+  self_action: boolean;
+  reason: string | null;
+}
+
+function mapDisbursementBlock(raw: ApiDisbursementBlockRaw | null): DisbursementBlock | null {
+  if (!raw) return null;
+  return {
+    canAct: raw.can_act === true,
+    selfAction: raw.self_action === true,
+    reason: raw.reason ?? null,
+  };
 }
 
 export interface ApiSettlementItemRaw {
@@ -223,6 +241,7 @@ export interface ApiDriverSettlementRaw extends ApiAdjustmentInfoRaw {
   advances_deducted_at_create?: boolean;
   approval_revision?: string | null;
   approval?: ApiApprovalBlockRaw | null;
+  disbursement?: ApiDisbursementBlockRaw | null;
   created_by?: string | null;
   created_by_name?: string | null;
   settlement_kind?: string;
@@ -403,6 +422,9 @@ export interface ApiSettlementPreviewRaw {
     external_declaration?: ApiExternalPeriodDeclarationRaw | null;
     can_pay_trip_only?: boolean;
     concepts?: ApiPeriodBlockConceptRaw[] | null;
+    hire_date?: string | null;
+    not_owed_reason?: "before_hire" | null;
+    proration?: { worked_days: number; divisor_days: number } | null;
   };
   open_advances: Array<{
     advance_id: string;
@@ -573,6 +595,9 @@ export function mapAdvance(raw: ApiDriverAdvanceRaw): DriverAdvance {
       : {}),
     ...(raw.approval !== undefined
       ? { approval: raw.approval ? mapApprovalBlock(raw.approval) : null }
+      : {}),
+    ...(raw.disbursement !== undefined
+      ? { disbursement: mapDisbursementBlock(raw.disbursement) }
       : {}),
     periodDeductionCap:
       raw.period_deduction_cap === undefined
@@ -870,6 +895,9 @@ export function mapSettlement(raw: ApiDriverSettlementRaw): DriverSettlement {
     ...(raw.approval !== undefined
       ? { approval: raw.approval ? mapApprovalBlock(raw.approval) : null }
       : {}),
+    ...(raw.disbursement !== undefined
+      ? { disbursement: mapDisbursementBlock(raw.disbursement) }
+      : {}),
     createdBy: raw.created_by ?? null,
     createdByName: raw.created_by_name ?? null,
     ...(raw.late_reimbursements !== undefined
@@ -1107,6 +1135,12 @@ export function mapSettlementPreview(raw: ApiSettlementPreviewRaw): SettlementPr
           canPayTripOnly: raw.periodic_block.can_pay_trip_only,
           concepts:
             raw.periodic_block.concepts && mapPeriodBlockConcepts(raw.periodic_block.concepts),
+          hireDate: raw.periodic_block.hire_date,
+          notOwedReason: raw.periodic_block.not_owed_reason,
+          proration: raw.periodic_block.proration && {
+            workedDays: raw.periodic_block.proration.worked_days,
+            divisorDays: raw.periodic_block.proration.divisor_days,
+          },
         }
       : undefined,
   };
@@ -1174,6 +1208,7 @@ export interface ApiSettlementBacklogRowRaw {
   includes_salary?: boolean;
   covered_by_settlement?: ApiSettlementCoverRefRaw | null;
   estimate_status?: string;
+  hire_notice?: SettlementCutWarning | null;
 }
 
 export interface ApiWorkbenchKpiBucketRaw {
@@ -1267,6 +1302,7 @@ export function mapBacklogRow(raw: ApiSettlementBacklogRowRaw): SettlementBacklo
     includesSalary: raw.includes_salary,
     coveredBySettlement: mapCoverRef(raw.covered_by_settlement),
     estimateStatus: raw.estimate_status as SettlementBacklogRow["estimateStatus"],
+    hireNotice: raw.hire_notice,
   };
 }
 

@@ -3,6 +3,7 @@ import {
   useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { invoiceQueryKeys } from "@features/invoicing/domain";
 import {
   tripQueryKeys,
@@ -29,6 +30,7 @@ export function usePatchStopFiscal(
     mutationFn: (payload: PatchTripStopFiscalPayload) =>
       tripStopFiscalApi.patch(tripId, stopId, payload),
     ...options,
+    ...SEND_ONCE,
     onSuccess: (data, variables, context, mutation) => {
       queryClient.invalidateQueries({ queryKey: tripQueryKeys.detail(tripId) });
       queryClient.invalidateQueries({ queryKey: tripQueryKeys.stops(tripId) });

@@ -56,7 +56,8 @@ const advanceItem: ApprovableItem = {
     employeeFullName: "Roberto Garza",
     tripId: "trip-1",
     tripCode: "V-2026-001",
-    paymentMethod: "transferencia",
+    category: "travel_advance",
+    paymentMethod: "bank_transfer",
     notes: "Anticipo casetas",
     openAdvancesBalance: 3200,
     openAdvancesCount: 2,
@@ -115,6 +116,36 @@ describe("ApprovalRow", () => {
       "data-state",
       "selected",
     );
+  });
+
+  it.each([
+    ["travel_advance", "bank_transfer", "Anticipo de viaje", "Método: Transferencia"],
+    ["fuel", "cash", "Combustible", "Método: Efectivo"],
+    ["nuevo_codigo", "nuevo_metodo", "Anticipo", null],
+  ])("ST-13: anticipo %s / %s sin códigos en inglés", (category, paymentMethod, concept, method) => {
+    if (advanceItem.context.approvableType !== "driver_advance_request") throw new Error();
+    render(
+      <MemoryRouter>
+        <table>
+          <tbody>
+            <ApprovalRow
+              item={{ ...advanceItem, context: { ...advanceItem.context, category, paymentMethod } }}
+              selected={false}
+              selectable
+              canUpdate
+              onSelectChange={vi.fn()}
+              onApprove={vi.fn()}
+              onReject={vi.fn()}
+            />
+          </tbody>
+        </table>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(concept)).toBeInTheDocument();
+    if (method) expect(screen.getByText(method)).toBeInTheDocument();
+    else expect(screen.queryByText(/Método/)).not.toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(`${category}|${paymentMethod}`))).not.toBeInTheDocument();
   });
 
   it("renders driver_advance_request row with open debt warning", () => {
@@ -345,7 +376,7 @@ describe("ApprovalRow", () => {
     expect(screen.getByText(/Tipo no soportado/i)).toBeInTheDocument();
   });
 
-  it("ADR-0098 blocked_own: muestra «Enviada por ti» en lugar de aprobar/rechazar", () => {
+  it("ADR-0098 blocked_own: muestra «Participaste» en lugar de aprobar/rechazar", () => {
     render(
       <MemoryRouter>
         <table>
@@ -365,7 +396,7 @@ describe("ApprovalRow", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("Enviada por ti")).toBeInTheDocument();
+    expect(screen.getByText("Participaste")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aprobar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Rechazar" })).not.toBeInTheDocument();
   });
@@ -391,7 +422,7 @@ describe("ApprovalRow", () => {
     );
 
     expect(screen.getByRole("button", { name: "Aprobar" })).toBeInTheDocument();
-    expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
+    expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
   });
 
   it("ADR-0098: badge «Autoaprobado» cuando el API marca self_approved", () => {

@@ -1,6 +1,6 @@
 import type { CompensationTemplateEvent } from "../../domain/entities";
 import type { CompensationTemplateEventAction } from "../../domain/enums";
-import { formatTariffDay } from "./tariffDates";
+import { formatTariffMoment } from "./tariffDates";
 
 function actorName(event: CompensationTemplateEvent): string | null {
   const who = [event.actorFirstName, event.actorLastName].filter(Boolean).join(" ").trim();
@@ -25,7 +25,7 @@ export function formatTemplateActivityPhrase(event: CompensationTemplateEvent): 
   dateLabel: string;
   phrase: string;
 } {
-  const dateLabel = formatTariffDay(event.createdAt);
+  const dateLabel = formatTariffMoment(event.createdAt);
   const who = actorName(event);
   const version = payloadVersion(event.payload);
   const action = event.action as CompensationTemplateEventAction | string;

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { settlementsApi } from "../../infrastructure/settlementsApi";
 import type {
   BatchApproveSettlementsPayload,
@@ -15,6 +16,7 @@ function invalidateBatch(queryClient: ReturnType<typeof useQueryClient>) {
 export function useBatchApproveSettlements() {
   const queryClient = useQueryClient();
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (payload: BatchApproveSettlementsPayload) =>
       settlementsApi.batchApproveSettlements(payload),
     onSuccess: () => invalidateBatch(queryClient),
@@ -25,6 +27,7 @@ export function useBatchApproveSettlements() {
 export function useBatchRejectSettlements() {
   const queryClient = useQueryClient();
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (payload: BatchRejectSettlementsPayload) =>
       settlementsApi.batchRejectSettlements(payload),
     onSuccess: () => invalidateBatch(queryClient),
@@ -35,6 +38,7 @@ export function useBatchRejectSettlements() {
 export function useBatchDisburseSettlements() {
   const queryClient = useQueryClient();
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (payload: BatchDisburseSettlementsPayload) =>
       settlementsApi.batchDisburseSettlements(payload),
     onSuccess: () => invalidateBatch(queryClient),

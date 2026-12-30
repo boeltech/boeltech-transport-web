@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { isUnconfirmedRequest, UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { useToast } from "@shared/hooks";
 import { getRegisterFieldErrorProps } from "@shared/ui/form";
 import { useClosePlatformSaasCfdiExternally } from "../../application/hooks/usePlatformSaasCfdi";
@@ -73,7 +74,11 @@ export function OpsCloseExternalCfdiSheet({
       });
       onOpenChange(false);
     } catch (error) {
-      setApiError(getErrorMessage(error));
+      setApiError(
+        isUnconfirmedRequest(error)
+          ? UNCONFIRMED_REQUEST_COPY.description
+          : getErrorMessage(error),
+      );
     } finally {
       submitting.current = false;
     }

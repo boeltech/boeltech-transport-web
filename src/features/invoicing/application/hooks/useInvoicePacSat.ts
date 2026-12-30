@@ -7,6 +7,7 @@ import {
   useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { invoicingApi } from "@features/invoicing/infrastructure";
 import {
   invoiceQueryKeys,
@@ -65,6 +66,7 @@ export function useConsultPac(
   return useMutation({
     mutationFn: (id: string) => invoicingApi.consultPac(id),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.setQueryData(
         invoiceQueryKeys.detail(variables),
@@ -109,6 +111,7 @@ export function useConsultSatStatus(
   return useMutation({
     mutationFn: (id: string) => invoicingApi.consultSatStatus(id),
     ...options,
+    ...SEND_ONCE,
     onSuccess: async (data, variables, context, mutation) => {
       queryClient.setQueryData(
         invoiceQueryKeys.detail(variables),

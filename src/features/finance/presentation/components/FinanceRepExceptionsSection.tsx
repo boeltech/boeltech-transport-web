@@ -38,7 +38,7 @@ import {
   type EntityListStackedValue,
 } from "@shared/ui/table";
 import { useToast } from "@shared/hooks";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import {
   repCorrectionAwaitsConfirmation,
   repCorrectionCopy,
@@ -315,8 +315,7 @@ export function FinanceRepExceptionsSection({
     onError: (err) => {
       toast({
         variant: "error",
-        title: copy.toastRetryError,
-        description: getErrorMessage(err),
+        ...describeSendOnceError(err, copy.toastRetryError),
       });
     },
   });

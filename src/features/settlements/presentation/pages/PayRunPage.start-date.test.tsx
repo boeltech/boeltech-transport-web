@@ -46,25 +46,23 @@ vi.mock("@features/approvals/application", async (importOriginal) => ({
 vi.mock("../../infrastructure/settlementsApi", () => ({ settlementsApi: api }));
 
 const compensation = vi.hoisted(() => ({
-  cancelScheduledAssignment: vi.fn(),
   batchCreateAssignments: vi.fn(),
 }));
 vi.mock("@features/compensation/infrastructure/compensationApi", () => ({
   compensationApi: compensation,
 }));
-/** Solo el guardado de «Reemplazar el programado», con las mutaciones reales. */
+/** Solo el guardado de «Reemplazar el programado», con la mutación real. */
 vi.mock("@features/compensation/presentation/components/tariff-change/ChangeTariffSheet", async () => {
   const hooks = await import("@features/compensation/application/hooks/useAssignments");
   return {
     ChangeTariffSheet: function TariffSheetStub({ onDone }: { onDone?: () => void }) {
-      const cancel = hooks.useCancelScheduledAssignment({ beforeReplace: true });
       const create = hooks.useBatchCreateTemplateAssignments();
       const save = async () => {
-        await cancel.mutateAsync({ id: "prog-1" });
         await create.mutateAsync({
           templateId: "tpl-1",
           employeeIds: ["raul"],
           effectiveFrom: "2026-11-16",
+          replaceScheduledIds: ["prog-1"],
         });
         onDone?.();
       };
@@ -727,7 +725,6 @@ describe("PayRunPage · QA-41: el corte cambió desde que se abrió", () => {
   });
 
   it("QA-64 · reemplazar la tarifa programada desde el corte lo recarga sin aviso falso", async () => {
-    let scheduled = true;
     let assigned = false;
     const beto = operator([lines(false)[11]!], { employeeId: "beto", employeeFullName: "Beto Uc" });
     const km = { code: "missing_ack_zero_km", message: "sin km" } as const;
@@ -736,21 +733,16 @@ describe("PayRunPage · QA-41: el corte cambió desde que se abrió", () => {
       { employeeId: "ana", employeeFullName: "Ana Poot", group: "attention", primaryReason: km.code },
     );
     api.getPayRun.mockImplementation(async () => {
-      // Al cancelar la programada, la anterior vuelve a cubrir otra quincena.
+      // Con la tarifa nueva, Raúl suma otra quincena.
       const rows = lines(false).slice(assigned ? 10 : 11);
       const raul = assigned
         ? operator(rows)
         : operator(
-            scheduled
-              ? [{ ...rows[0]!, effect: "excluded", primaryReason: "no_payable_template" }]
-              : rows,
+            [{ ...rows[0]!, effect: "excluded", primaryReason: "no_payable_template" }],
             { group: "attention", primaryReason: "no_payable_template" },
           );
       await new Promise((resolve) => setTimeout(resolve));
       return run([raul, beto, ana]);
-    });
-    compensation.cancelScheduledAssignment.mockImplementation(async () => {
-      scheduled = false;
     });
     compensation.batchCreateAssignments.mockImplementation(async () => {
       await new Promise((resolve) => setTimeout(resolve, 60));

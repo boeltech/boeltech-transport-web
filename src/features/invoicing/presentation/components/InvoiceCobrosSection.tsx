@@ -8,7 +8,12 @@ import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { DollarSign } from "lucide-react";
 
-import type { Invoice, Payment } from "@features/invoicing/domain";
+import {
+  closedPueDeadline,
+  pueDeadlineMonth,
+  type Invoice,
+  type Payment,
+} from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import { Button } from "@shared/ui/button";
 import {
@@ -32,6 +37,7 @@ import { RepStatusBadge } from "../config/repStatusConfig";
 
 const copy = invoicingCopy.detail.cobrosSection;
 const viewCobro = invoicingCopy.detail.actions.viewCobro;
+const pueCopy = invoicingCopy.detail.pueCollection;
 const emDash = copy.emDash;
 
 /** Literales alineados a financeRoutes (invoicing no importa finance). */
@@ -204,6 +210,10 @@ export function InvoiceCobrosSection({
   );
 
   const showRegister = canRegister && (invoice.balanceDue ?? 0) > 0;
+  const closedDeadline = closedPueDeadline(invoice);
+  const registerLabel = closedDeadline
+    ? pueCopy.registerMonthCta(pueDeadlineMonth(closedDeadline))
+    : copy.registerCta;
   const collected = invoice.totalPaid ?? 0;
   const balanceDue = invoice.balanceDue ?? 0;
 
@@ -216,9 +226,12 @@ export function InvoiceCobrosSection({
           </CardTitle>
           {showRegister ? (
             <Button type="button" size="sm" variant="outline" asChild>
-              <Link to={registerHref} aria-label={copy.registerCtaAria}>
+              <Link
+                to={registerHref}
+                aria-label={closedDeadline ? undefined : copy.registerCtaAria}
+              >
                 <DollarSign className="mr-1.5 h-4 w-4" aria-hidden />
-                {copy.registerCta}
+                {registerLabel}
               </Link>
             </Button>
           ) : null}

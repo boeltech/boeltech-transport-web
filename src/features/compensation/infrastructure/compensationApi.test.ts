@@ -396,6 +396,17 @@ describe("compensationApi", () => {
       );
     });
 
+    it("manda las programadas a reemplazar en la vista previa y en el lote (ST-6)", async () => {
+      postMock.mockResolvedValue({ data: { employees: [], conflicts: [], closures: [], created: [] } });
+      const replacing = { ...payload, replaceScheduledIds: ["prog-1"] };
+
+      await compensationApi.previewBatchAssignments(replacing);
+      await compensationApi.batchCreateAssignments(replacing);
+
+      const body = { ...expectedBody, replaceScheduledIds: ["prog-1"] };
+      expect(postMock.mock.calls.map((call) => call[1])).toEqual([body, body]);
+    });
+
     it("conserva la casilla desmarcada y el «hasta»", async () => {
       postMock.mockResolvedValue({
         data: { would_create_count: 0, would_skip_count: 0, employees: [], conflicts: [], closures: [] },
@@ -479,6 +490,57 @@ describe("compensationApi", () => {
       });
       expect(result.current?.summary.netAmount).toBe(900);
       expect(result.candidate.summary.netAmount).toBe(1000);
+      // API anterior: no se sabe si el periodo ya tiene pago.
+      expect(result.periodPayment).toBeUndefined();
+    });
+
+    it("previewTemplateVersion mapea el pago del periodo y los días del ingreso (ST-11, ST-1)", async () => {
+      postMock.mockResolvedValue({
+        data: {
+          current: null,
+          candidate: {
+            ...previewRaw,
+            periodic_block: {
+              status: "included",
+              settlement: null,
+              suggested_period_start: null,
+              hire_date: "2026-09-04",
+              not_owed_reason: null,
+              proration: { worked_days: 4, divisor_days: 7 },
+              concepts: [
+                { concept: "base_salary", amount: 1600, full_amount: 2800, included: true },
+              ],
+            },
+          },
+          period_payment: {
+            settlement_id: "stl-1",
+            settlement_number: "LIQ-1",
+            status: "draft",
+            period_start: "2026-09-01",
+            period_end: "2026-09-07",
+          },
+        },
+      });
+
+      const result = await compensationApi.previewTemplateVersion("tpl-draft", {
+        employeeId: "emp-1",
+        periodStart: "2026-09-01",
+        periodEnd: "2026-09-07",
+      });
+
+      expect(result.periodPayment).toEqual({
+        settlementId: "stl-1",
+        settlementNumber: "LIQ-1",
+        status: "draft",
+        periodStart: "2026-09-01",
+        periodEnd: "2026-09-07",
+      });
+      expect(result.candidate.periodicBlock).toMatchObject({
+        hireDate: "2026-09-04",
+        notOwedReason: null,
+        proration: { workedDays: 4, divisorDays: 7 },
+        concepts: [{ concept: "base_salary", amount: 1600, fullAmount: 2800, included: true }],
+      });
     });
 
     it("previewTemplateVersion contempla current: null (R2-8)", async () => {

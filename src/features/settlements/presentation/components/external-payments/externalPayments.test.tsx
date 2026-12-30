@@ -400,7 +400,7 @@ describe("ExternalTripPaymentsPage", () => {
     renderUi(<ExternalTripPaymentsPage />);
     await user.click(await screen.findByRole("button", { name: /^Deshacer TLX-1031/ }));
     await user.click(await screen.findByRole("button", { name: "Deshacer marca" }));
-    expect(await screen.findByText(/Revisa tu conexión/)).toBeInTheDocument();
+    expect(await screen.findByText(/no sabemos si se completó/)).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 

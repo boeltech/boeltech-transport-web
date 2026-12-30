@@ -15,7 +15,8 @@ const api = vi.hoisted(() => ({
   issueSaasInvoice: vi.fn(),
 }));
 vi.mock("../../infrastructure/platformApi", () => ({ platformApi: api }));
-vi.mock("@shared/hooks", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("@shared/hooks", () => ({ useToast: () => ({ toast }) }));
 
 const CHECKING = "Revisando si este cobro se puede ajustar…";
 const FAILED = "No pudimos revisar los cobros de esta cuenta. Reintenta antes de emitir.";
@@ -64,6 +65,7 @@ function show(
   afterVoid: boolean,
   cached?: { rows: unknown[]; invalidated: boolean },
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  onOpenChange: (open: boolean) => void = vi.fn(),
 ) {
   const queryKey = listKey;
   if (cached) {
@@ -76,7 +78,7 @@ function show(
         <OpsIssueSaasInvoiceSheet
           tenantId="t-1"
           open
-          onOpenChange={vi.fn()}
+          onOpenChange={onOpenChange}
           defaultPeriodKey="2026-10"
           afterVoid={afterVoid}
         />
@@ -120,6 +122,33 @@ describe("OpsIssueSaasInvoiceSheet · lista de cobros de la cuenta", () => {
     await waitFor(() => expect(button()).toBeEnabled());
     expect(fields()).toBeInTheDocument();
     expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it("HS-40: el API rechaza el cobro: un solo aviso, la hoja sigue abierta y nada queda sin atender", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      api.listTenantSaasInvoices.mockResolvedValue([]);
+      api.issueSaasInvoice.mockRejectedValue(new Error("La cuenta no tiene corte"));
+      const onOpenChange = vi.fn();
+      show(false, undefined, undefined, onOpenChange);
+      await waitFor(() => expect(button()).toBeEnabled());
+      await userEvent.setup().click(button());
+
+      await waitFor(() => expect(toast).toHaveBeenCalled());
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(toast).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ description: "La cuenta no tiene corte", variant: "error" }),
+      );
+      expect(api.issueSaasInvoice).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(button()).toBeEnabled();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
   });
 
   it("caché de antes de anular: espera la recarga", async () => {
