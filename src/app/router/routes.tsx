@@ -202,6 +202,11 @@ const AlertsListPage = lazyWithRetry(() =>
     }),
   ),
 );
+const GeofencesPage = lazyWithRetry(() =>
+  import("@features/monitoring/presentation/pages/GeofencesPage").then((m) => ({
+    default: m.GeofencesPage,
+  })),
+);
 const AlertSettingsPage = lazyWithRetry(() =>
   import("@features/monitoring/presentation/pages/AlertSettingsPage").then(
     (m) => ({
@@ -840,6 +845,13 @@ export const router = createBrowserRouter([
                   {
                     path: "/monitoring/alerts",
                     element: withSuspense(AlertsListPage),
+                  },
+                  {
+                    // Una sola página para lista y ficha: elegir otra no recarga el mapa.
+                    path: "/monitoring/geofences",
+                    handle: { flush: true },
+                    element: withSuspense(GeofencesPage),
+                    children: [{ index: true }, { path: ":geofenceId" }],
                   },
                   {
                     element: (

@@ -143,6 +143,32 @@ describe("FleetMarkerLayer", () => {
     expect(buttons()).toHaveLength(1);
   });
 
+  it("con unidades fijas, abrir un grupo del mismo punto solo acerca", () => {
+    const onLayout = vi.fn();
+    const layer = new FleetMarkerLayer(map, null, undefined, {
+      fixedUnits: true,
+      onLayout,
+    });
+    layer.update({
+      units: units([
+        ["A", -99.18, 19.5],
+        ["B", -99.18, 19.5],
+      ]),
+      selectedId: null,
+      touch: false,
+    });
+    buttons()[0].click();
+
+    expect(easeTo).toHaveBeenCalledTimes(1);
+    expect(buttons()).toHaveLength(1);
+    expect(document.querySelector(".fleet-map-leader")).toBeNull();
+    for (const [items] of onLayout.mock.calls) {
+      expect(items).toEqual([
+        expect.objectContaining({ memberIds: ["A", "B"], offset: [0, 0] }),
+      ]);
+    }
+  });
+
   describe("trazo hacia el lugar real", () => {
     const leaders = () =>
       Array.from(document.querySelectorAll<HTMLElement>(".fleet-map-leader"));

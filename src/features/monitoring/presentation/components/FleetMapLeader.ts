@@ -16,7 +16,10 @@ function linesSvg(offsets: readonly Offset[]): string {
 }
 
 /** Decorativo: no recibe foco ni clics. */
-function createDecoration(className: string, zIndex: string): HTMLDivElement {
+export function createMapDecoration(
+  className: string,
+  zIndex: string,
+): HTMLDivElement {
   const el = document.createElement("div");
   // `!`: Mapbox escribe pointer-events: auto en línea sobre cada marcador.
   el.className = `${className} pointer-events-none! size-0`;
@@ -39,14 +42,14 @@ export function paintFleetLeader(
 export function createFleetLeaderElement(
   offsets: readonly Offset[],
 ): HTMLDivElement {
-  const el = createDecoration("fleet-map-leader", "0");
+  const el = createMapDecoration("fleet-map-leader", "0");
   paintFleetLeader(el, offsets);
   return el;
 }
 
 /** Punto del lugar real; encima de todo, para que la unidad elegida no lo tape. */
-export function createFleetPlaceElement(): HTMLDivElement {
-  const el = createDecoration("fleet-map-place", "4");
+export function createFleetPlaceElement(zIndex = "4"): HTMLDivElement {
+  const el = createMapDecoration("fleet-map-place", zIndex);
   el.innerHTML = svg(
     '<circle r="5" fill="var(--card)"/><circle r="3" fill="var(--foreground)"/>',
   );

@@ -22,6 +22,10 @@ export interface FleetBottomSheetProps {
   readonly size: FleetSheetSize;
   readonly onSizeChange: (size: FleetSheetSize) => void;
   readonly children: ReactNode;
+  readonly title?: string;
+  readonly sizeLabels?: Record<FleetSheetSize, string>;
+  /** Zona táctil de la barra al centro, para no tapar los controles de los lados. */
+  readonly narrowHandle?: boolean;
 }
 
 /** Panel de celular en tres alturas: se arrastra, se toca o se mueve con flechas. */
@@ -29,6 +33,9 @@ export function FleetBottomSheet({
   size,
   onSizeChange,
   children,
+  title = monitoringCopy.fleet.panelTitle,
+  sizeLabels = monitoringCopy.fleet.sheetSize,
+  narrowHandle = false,
 }: FleetBottomSheetProps) {
   const copy = monitoringCopy.fleet;
   const dragStartRef = useRef<number | null>(null);
@@ -65,7 +72,7 @@ export function FleetBottomSheet({
 
   return (
     <aside
-      aria-label={copy.panelTitle}
+      aria-label={title}
       className={cn(
         "relative z-20 flex shrink-0 flex-col overflow-hidden rounded-t-xl border-t border-muted-foreground bg-card",
         HEIGHT[size],
@@ -75,7 +82,7 @@ export function FleetBottomSheet({
     >
       <button
         type="button"
-        aria-label={`${copy.sheetSize[size]}. ${copy.sheetHint}`}
+        aria-label={`${sizeLabels[size]}. ${copy.sheetHint}`}
         onClick={handleClick}
         onKeyDown={handleKeyDown}
         onPointerDown={(event) => {
@@ -90,7 +97,10 @@ export function FleetBottomSheet({
         className={cn(
           "group/handle relative flex h-5 w-full shrink-0 cursor-grab touch-none items-center justify-center outline-none",
           // Área táctil de 44 px sin ocupar más alto.
-          "after:absolute after:inset-x-0 after:top-0 after:z-10 after:h-11 after:content-['']",
+          "after:absolute after:top-0 after:z-10 after:h-11 after:content-['']",
+          narrowHandle
+            ? "after:left-1/2 after:w-40 after:-translate-x-1/2"
+            : "after:inset-x-0",
         )}
       >
         {/* El foco va en la barra: en el botón lo cortan las esquinas redondas. */}

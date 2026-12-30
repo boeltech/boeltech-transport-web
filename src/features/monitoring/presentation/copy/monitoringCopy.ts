@@ -203,6 +203,79 @@ export const monitoringCopy = {
     },
     addressUnavailable: "Dirección no disponible",
   },
+  /** Geocercas · lista y ficha. */
+  geofences: {
+    title: "Geocercas",
+    context: (total: number, clients: number, yards: number) => {
+      const types = [
+        clients > 0 ? `${clients} cliente${clients === 1 ? "" : "s"}` : null,
+        yards > 0 ? `${yards} patio${yards === 1 ? "" : "s"}` : null,
+      ]
+        .filter(Boolean)
+        .join(", ");
+      const count = `${total} geocerca${total === 1 ? "" : "s"}`;
+      return types ? `${count} · ${types}` : count;
+    },
+    searchPlaceholder: "Buscar geocerca…",
+    searchAria: "Buscar geocerca",
+    create: "Nueva geocerca",
+    edit: "Editar",
+    type: { yard: "Patio", client: "Cliente" },
+    summary: (type: string, radius: string) => `${type} · ${radius} m`,
+    emptyTitle: "Aún no tienes geocercas",
+    emptyBody:
+      "Marca tus patios y clientes para saber dónde está detenida cada unidad.",
+    emptyReadOnlyTitle: "Aún no hay geocercas",
+    emptyReadOnlyBody: "Las crea un administrador o gerente.",
+    noVehicles:
+      "Aún no hay unidades con GPS. Puedes preparar tus geocercas; funcionarán al vincular un equipo.",
+    loadError: "No se pudieron cargar las geocercas",
+    loadingAria: "Cargando geocercas",
+    mapUnavailable: "No se pudo cargar el mapa.",
+    mapUnavailableEdit:
+      "No se pudo cargar el mapa. Para crear o cambiar una geocerca necesitas verlo.",
+    missing: "Esta geocerca ya no existe. Alguien la eliminó.",
+    backToList: "Volver a geocercas",
+    /** Le sigue el término buscado, entre comillas. */
+    noResults: "Ninguna geocerca coincide con",
+    mobileReadOnly:
+      "Para crear o cambiar geocercas usa una computadora o tableta.",
+    detail: {
+      hereNow: "Aquí ahora",
+      hereNowLoading: "Consultando unidades",
+      stopped: (n: number) =>
+        n === 0
+          ? "Ninguna unidad con señal está detenida aquí"
+          : n === 1
+            ? "1 unidad detenida"
+            : `${n} unidades detenidas`,
+      /** Sin señal actual: nunca se suma a la cifra de arriba. */
+      lastKnown: (n: number, age: string, isExtra: boolean) => {
+        const who = isExtra ? `${n} más` : n === 1 ? "1 unidad" : `${n} unidades`;
+        return n === 1
+          ? `${who} tiene aquí su última posición conocida, de ${age}. No sabemos si sigue.`
+          : `${who} tienen aquí su última posición conocida. No sabemos si siguen.`;
+      },
+      trackingDown:
+        "El rastreo no responde. No sabemos qué unidades están aquí ahora.",
+      unknown: "No sabemos qué unidades están aquí ahora.",
+      noLongStop: "Aquí no se avisa por parada prolongada.",
+      createdBy: (person: string | null, date: string) =>
+        person ? `Creada por ${person} el ${date}` : `Creada el ${date}`,
+    },
+    legendGroup: "Grupo de lugares",
+    markerLabel: (name: string, type: string, radius: string) =>
+      `${name}, ${type.toLowerCase()}, ${radius} m`,
+    groupTag: (n: number) => `${n} lugares`,
+    groupLabel: (n: number) => `Grupo de ${n} lugares. Acercar`,
+    centerAll: "Centrar las geocercas",
+    centerSelected: "Centrar la geocerca",
+    sheetSize: {
+      peek: "Lista de geocercas, mínima",
+      half: "Lista de geocercas, media",
+      full: "Lista de geocercas, completa",
+    },
+  },
   relativeTime: {
     justNow: "Hace un momento",
     minutes: (n: number) => (n === 1 ? "Hace 1 min" : `Hace ${n} min`),

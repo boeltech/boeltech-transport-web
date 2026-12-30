@@ -1,14 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { config } from "@shared/config";
-import { isApiError } from "@shared/api/interceptors/error-handler";
 import { useMediaQuery } from "@shared/hooks";
 import { Button } from "@shared/ui/button";
-import {
-  useFleetPositions,
-  useFleetUnreadAlerts,
-  useGpsTrackingEntitlement,
-} from "../../application";
+import { useFleetUnreadAlerts } from "../../application";
 import type { FleetVehiclePosition, GpsAlert } from "../../domain";
 import {
   FleetBottomSheet,
@@ -18,7 +13,8 @@ import { FleetMapView, type FleetSelection } from "../components/FleetMapView";
 import { FleetPanel, type FleetPanelProps } from "../components/FleetPanel";
 import type { FleetPanelNoticeProps } from "../components/FleetPanelNotice";
 import { monitoringCopy } from "../copy/monitoringCopy";
-import { usePageClock } from "../hooks/usePageClock";
+import { useEscapeToClose } from "../hooks/useEscapeToClose";
+import { useFleetTracking } from "../hooks/useFleetTracking";
 import {
   buildFleetUnits,
   countFleetSignals,
@@ -26,20 +22,16 @@ import {
   searchFleetUnits,
   type FleetFilter,
 } from "../utils/fleetUnits";
+import { focusByAttribute } from "../utils/focusByAttribute";
 import { formatClockTime, isSameDay } from "../utils/formatClockTime";
 import { formatRelativeTime } from "../utils/formatRelativeTime";
-import { isModuleNotEntitledError } from "../utils/isModuleNotEntitledError";
 
-/** Cuatro consultas perdidas: lo recibido ya no se muestra como actual. */
-const DATA_LIMIT_MS = 2 * 60_000;
 const NO_POSITIONS: FleetVehiclePosition[] = [];
 const NO_ALERTS: GpsAlert[] = [];
 const PANEL_ID = "fleet-panel";
-const TEXT_FIELD = "input, textarea, select, [contenteditable]";
 
 type UnitElement = "row" | "marker" | "detail";
 
-/** Los marcadores los crea Mapbox fuera de React: se buscan por su atributo. */
 const UNIT_ATTRIBUTE: Record<UnitElement, string> = {
   row: "data-fleet-row",
   marker: "data-fleet-marker-unit",
@@ -51,12 +43,9 @@ function focusUnitElement(
   kind: UnitElement,
   vehicleId: string,
 ): boolean {
-  const attribute = UNIT_ATTRIBUTE[kind];
-  const element = Array.from(
-    root?.querySelectorAll<HTMLElement>(`[${attribute}]`) ?? [],
-  ).find((el) => el.getAttribute(attribute) === vehicleId);
-  element?.focus({ preventScroll: kind === "marker" });
-  return element != null;
+  return focusByAttribute(root, UNIT_ATTRIBUTE[kind], vehicleId, {
+    preventScroll: kind === "marker",
+  });
 }
 
 /** «hace 15 min» no se parte entre renglones. */
@@ -64,23 +53,25 @@ function withoutBreaks(text: string): string {
   return text.replaceAll(" ", "\u00a0");
 }
 
-function isDisabledError(error: unknown): boolean {
-  return isApiError(error) && error.code === "GPS_TRACKING_DISABLED";
-}
-
 export function FleetMapPage() {
   const copy = monitoringCopy.fleet;
   const mapboxToken = config.geolocation.mapboxPublicToken;
-  const entitlement = useGpsTrackingEntitlement();
-  const query = useFleetPositions({ enabled: entitlement.canUseModule });
+  const {
+    canUseModule,
+    data,
+    nowMs,
+    notEntitled,
+    disabled,
+    trackingDown,
+    rechecking,
+    hasNoData,
+    refetch,
+  } = useFleetTracking();
   const [searchParams, setSearchParams] = useSearchParams();
   const entryVehicleId = searchParams.get("vehicleId");
 
   const isMobile = useMediaQuery("(max-width: 767px)");
   const isDesktop = useMediaQuery("(min-width: 1024px)");
-  const clock = usePageClock();
-  // Un dato recién llegado puede ser posterior al último tic.
-  const nowMs = Math.max(clock.nowMs, query.dataUpdatedAt);
 
   /** `undefined`: aún manda la unidad de la dirección; `null`: se cerró la ficha. */
   const [picked, setPicked] = useState<FleetSelection | null>();
@@ -107,31 +98,10 @@ export function FleetMapPage() {
   );
   const selection = picked === undefined ? entrySelection : picked;
 
-  /** Fallback si unknown dejó pasar y la API respondió MODULE_NOT_ENTITLED. */
-  const notEntitled = query.isError && isModuleNotEntitledError(query.error);
-  const disabled = query.isError && isDisabledError(query.error);
-  const data = notEntitled ? undefined : query.data;
-  // Hora local de la respuesta: no depende del reloj del servidor.
-  const isExpired = data != null && nowMs - query.dataUpdatedAt > DATA_LIMIT_MS;
-  /** Todo es última posición conocida. Sin red la consulta se pausa y nunca da error. */
-  const trackingDown =
-    data != null && (query.isError || query.isPaused || isExpired);
-  /** Al volver a la página se degradan los datos, pero el aviso espera la respuesta. */
-  const rechecking = !query.isError && clock.isSettling;
-  const hasNoData = !data && (query.isError || query.isPaused);
-
-  const { refetch } = query;
-  const { canUseModule } = entitlement;
-  useEffect(() => {
-    if (!isExpired || !canUseModule || document.hidden) return;
-    // Al despertar no siempre hay cambio de visibilidad; si ya hay una en curso, se une a ella.
-    void refetch({ cancelRefetch: false });
-  }, [isExpired, canUseModule, refetch, clock.resumedAt]);
-
   const positions = data?.positions ?? NO_POSITIONS;
   const alertsQuery = useFleetUnreadAlerts({
     enabled:
-      entitlement.canUseModule &&
+      canUseModule &&
       positions.some((p) => (p.unreadAlertCount ?? 0) > 0),
   });
   const alerts = alertsQuery.data?.items ?? NO_ALERTS;
@@ -153,7 +123,7 @@ export function FleetMapPage() {
   );
 
   const refresh = () => {
-    void query.refetch();
+    void refetch();
     if (alertsQuery.isEnabled) void alertsQuery.refetch();
   };
   const select = (vehicleId: string, onMap: boolean) => {
@@ -193,21 +163,7 @@ export function FleetMapPage() {
       );
     }
   };
-  // En el documento: un clic en una zona vacía saca el foco de la página.
-  useEffect(() => {
-    if (!selection) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      // Ya lo usó otro overlay (menú, ayuda, diálogo).
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      const { target } = event;
-      if (!(target instanceof Element) || target.closest(TEXT_FIELD)) return;
-      const isUnfocused =
-        target === document.body || target === document.documentElement;
-      if (isUnfocused || rootRef.current?.contains(target)) closeDetail();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  });
+  useEscapeToClose(rootRef, selection != null, closeDetail);
 
   const lastData = data
     ? {
@@ -323,7 +279,7 @@ export function FleetMapPage() {
             type="button"
             variant="outline"
             onClick={refresh}
-            disabled={!entitlement.canUseModule}
+            disabled={!canUseModule}
           >
             {copy.refresh}
           </Button>

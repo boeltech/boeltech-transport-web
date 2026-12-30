@@ -27,7 +27,7 @@ export interface FleetMarkerItem {
 
 type Pixel = readonly [number, number];
 
-function toPixel({ lng, lat }: { lng: number; lat: number }, zoom: number): Pixel {
+export function toPixel({ lng, lat }: { lng: number; lat: number }, zoom: number): Pixel {
   const world = TILE_SIZE * 2 ** zoom;
   const sin = Math.sin((lat * Math.PI) / 180);
   return [

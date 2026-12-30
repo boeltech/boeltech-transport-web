@@ -23,6 +23,7 @@ export const MODULE_LIST_PATH_LABELS: Readonly<Record<string, string>> = {
   "/trips": "Viajes",
   "/monitoring/fleet": "Mapa de flota",
   "/monitoring/alerts": "Alertas",
+  "/monitoring/geofences": "Geocercas",
   "/monitoring/settings": "Configuración",
   "/vehicles": "Vehículos",
   "/trailers": "Remolques",

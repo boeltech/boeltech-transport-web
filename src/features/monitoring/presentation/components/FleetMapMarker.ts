@@ -8,32 +8,39 @@ import {
 } from "./fleetGlyphs";
 
 const MARKER_CLASS =
-  "fleet-map-marker group/marker flex cursor-pointer items-center justify-center outline-none";
+  "group/marker flex cursor-pointer items-center justify-center outline-none";
 const GLYPH_CLASS =
   "block overflow-visible motion-safe:transition-transform group-hover/marker:scale-[1.14]";
 /** Foco cuadrado (la selección es circular): ring + franja card + filo foreground. */
 const FOCUS_CLASS =
   "pointer-events-none absolute hidden rounded-lg border-[2.5px] border-ring group-focus-visible/marker:block shadow-[0_0_0_2px_var(--card),0_0_0_3px_var(--foreground),inset_0_0_0_2px_var(--card),inset_0_0_0_3px_var(--foreground)]";
+export const MAP_TAG_CLASS =
+  "pointer-events-none absolute whitespace-nowrap rounded-sm border border-foreground bg-card px-1.5 font-sans text-xs font-semibold leading-[18px] text-foreground";
 /** Con foco se separa 8 px más, para no tapar el anillo. */
-const TAG_CLASS =
-  "pointer-events-none absolute left-full top-1/2 ml-1.5 group-focus-visible/marker:ml-3.5 -translate-y-1/2 whitespace-nowrap rounded-sm border border-foreground bg-card px-1.5 font-sans text-xs font-semibold leading-[18px] text-foreground";
+const TAG_PLACEMENT_CLASS = {
+  right:
+    "left-full top-1/2 ml-1.5 group-focus-visible/marker:ml-3.5 -translate-y-1/2",
+  below:
+    "left-1/2 top-full mt-1 group-focus-visible/marker:mt-3 -translate-x-1/2",
+};
 const TAG_ON_DEMAND_CLASS =
   "hidden group-hover/marker:block group-focus-visible/marker:block";
 
 const TOUCH_TARGET_PX = 44;
 
-interface MarkerLook {
+export interface MapMarkerLook {
   readonly svg: string;
   readonly glyph: string;
   readonly size: number;
   readonly label: string;
   readonly tag?: string;
   readonly tagAlwaysVisible?: boolean;
+  readonly tagPlacement?: keyof typeof TAG_PLACEMENT_CLASS;
   readonly touch?: boolean;
 }
 
 /** Repinta sin reemplazar el elemento: conserva el foco y los eventos. */
-function paint(el: HTMLElement, look: MarkerLook): void {
+export function paintMapMarker(el: HTMLElement, look: MapMarkerLook): void {
   const box = look.touch ? Math.max(TOUCH_TARGET_PX, look.size) : look.size;
   el.style.width = `${box}px`;
   el.style.height = `${box}px`;
@@ -52,9 +59,10 @@ function paint(el: HTMLElement, look: MarkerLook): void {
   const children: Node[] = [...Array.from(template.childNodes), focus];
   if (look.tag) {
     const tag = document.createElement("span");
+    const tagClass = `${MAP_TAG_CLASS} ${TAG_PLACEMENT_CLASS[look.tagPlacement ?? "right"]}`;
     tag.className = look.tagAlwaysVisible
-      ? TAG_CLASS
-      : `${TAG_CLASS} ${TAG_ON_DEMAND_CLASS}`;
+      ? tagClass
+      : `${tagClass} ${TAG_ON_DEMAND_CLASS}`;
     tag.dataset.fleetMarkerTag = look.tagAlwaysVisible ? "always" : "on-demand";
     tag.setAttribute("aria-hidden", "true");
     tag.textContent = look.tag;
@@ -63,9 +71,9 @@ function paint(el: HTMLElement, look: MarkerLook): void {
   el.replaceChildren(...children);
 }
 
-function createElement(): HTMLDivElement {
+export function createMapMarkerElement(name: string): HTMLDivElement {
   const el = document.createElement("div");
-  el.className = MARKER_CLASS;
+  el.className = `${name} ${MARKER_CLASS}`;
   el.setAttribute("role", "button");
   el.tabIndex = 0;
   return el;
@@ -106,7 +114,7 @@ const GLYPH_NAME: Record<FleetUnitSignal, string> = {
   waiting: "waiting",
 };
 
-function unitLook(params: FleetMarkerParams): MarkerLook {
+function unitLook(params: FleetMarkerParams): MapMarkerLook {
   const signal = resolveSignal(params);
   const course = signal === "moving" ? params.courseDeg : null;
   const badge = (x: number, y: number) =>
@@ -139,14 +147,14 @@ export function paintFleetMarker(
   el: HTMLElement,
   params: FleetMarkerParams,
 ): void {
-  paint(el, unitLook(params));
+  paintMapMarker(el, unitLook(params));
 }
 
 /** Marcador de unidad compartido (flota + TripGpsMiniMap). */
 export function createFleetMarkerElement(
   params: FleetMarkerParams,
 ): HTMLDivElement {
-  const el = createElement();
+  const el = createMapMarkerElement("fleet-map-marker");
   paintFleetMarker(el, params);
   return el;
 }
@@ -163,7 +171,7 @@ export function paintFleetGroupMarker(
   el: HTMLElement,
   { count, hasAlert, label, tag, touch }: FleetGroupMarkerParams,
 ): void {
-  paint(el, {
+  paintMapMarker(el, {
     svg: fleetGroupSvg(count, hasAlert),
     glyph: "group",
     size: 36,
@@ -176,7 +184,7 @@ export function paintFleetGroupMarker(
 export function createFleetGroupMarkerElement(
   params: FleetGroupMarkerParams,
 ): HTMLDivElement {
-  const el = createElement();
+  const el = createMapMarkerElement("fleet-map-marker");
   paintFleetGroupMarker(el, params);
   return el;
 }

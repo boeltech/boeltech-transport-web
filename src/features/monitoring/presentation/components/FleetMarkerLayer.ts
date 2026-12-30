@@ -44,6 +44,19 @@ interface LayerState {
   readonly touch: boolean;
 }
 
+export interface FleetMarkerLayerOptions {
+  /**
+   * Geocercas: toda unidad queda en su punto, así que un grupo solo acerca. También deja
+   * libres los niveles de abajo para los marcadores de lugar.
+   */
+  readonly fixedUnits?: boolean;
+  /** Acomodo recién calculado, para que otra capa use las mismas posiciones. */
+  readonly onLayout?: (items: readonly FleetMarkerItem[], zoom: number) => void;
+}
+
+/** Niveles que ocupan las líneas y los marcadores de lugar cuando las unidades son fijas. */
+const FIXED_UNITS_Z_OFFSET = 2;
+
 function toPoints(units: readonly FleetUnit[]): FleetPoint[] {
   return units.map((unit) => ({
     id: unit.id,
@@ -67,8 +80,9 @@ export function fleetFramePadding(map: mapboxgl.Map): number {
 /** Marcadores y grupos sobre el mapa. Reutiliza los elementos para no perder el foco. */
 export class FleetMarkerLayer {
   private readonly map: mapboxgl.Map;
-  private readonly onSelect: (vehicleId: string) => void;
+  private readonly onSelect: ((vehicleId: string) => void) | null;
   private readonly onLeadersChange?: (visible: boolean) => void;
+  private readonly options: FleetMarkerLayerOptions;
   private readonly entries = new Map<string, Entry>();
   /** Un trazo por lugar real, con una línea por cada marcador recorrido. */
   private readonly leaders = new Map<string, LeaderEntry>();
@@ -78,13 +92,16 @@ export class FleetMarkerLayer {
 
   constructor(
     map: mapboxgl.Map,
-    onSelect: (vehicleId: string) => void,
+    /** `null`: las unidades solo se consultan; no reciben foco ni clics. */
+    onSelect: ((vehicleId: string) => void) | null,
     /** Avisa cuando aparece el primer trazo al lugar real y cuando se va el último. */
     onLeadersChange?: (visible: boolean) => void,
+    options: FleetMarkerLayerOptions = {},
   ) {
     this.map = map;
     this.onSelect = onSelect;
     this.onLeadersChange = onLeadersChange;
+    this.options = options;
     map.on("zoom", this.handleZoom);
     map.on("zoomend", this.handleZoomEnd);
     map.on("click", this.handleMapClick);
@@ -149,6 +166,7 @@ export class FleetMarkerLayer {
     }
 
     this.renderLeaders(items);
+    this.options.onLayout?.(items, this.layoutZoom);
 
     if (refocusId) {
       for (const { item, marker } of this.entries.values()) {
@@ -220,7 +238,13 @@ export class FleetMarkerLayer {
         .addTo(this.map);
       entry = { marker, item, look };
       this.entries.set(item.key, entry);
-      this.listen(element, item.key);
+      if (isGroup || this.onSelect) {
+        this.listen(element, item.key);
+      } else {
+        element.setAttribute("role", "img");
+        element.removeAttribute("tabindex");
+        element.style.cursor = "default";
+      }
     } else {
       entry.item = item;
       entry.marker.setLngLat([item.lng, item.lat]);
@@ -241,7 +265,10 @@ export class FleetMarkerLayer {
     // Permite devolver el foco al marcador al cerrar la ficha.
     if (!isGroup) element.dataset.fleetMarkerUnit = members[0].id;
     // El 0 es de las líneas al lugar real y el 4, de su punto.
-    element.style.zIndex = isSelected ? "3" : isGroup ? "2" : "1";
+    const level = isSelected ? 3 : isGroup ? 2 : 1;
+    element.style.zIndex = String(
+      level + (this.options.fixedUnits ? FIXED_UNITS_Z_OFFSET : 0),
+    );
     if (isSelected) element.setAttribute("aria-current", "true");
     else element.removeAttribute("aria-current");
   }
@@ -280,7 +307,7 @@ export class FleetMarkerLayer {
       event.preventDefault();
       event.stopPropagation();
       const memberIds = this.entries.get(key)?.item.memberIds ?? [];
-      if (memberIds.length === 1) this.onSelect(memberIds[0]);
+      if (memberIds.length === 1) this.onSelect?.(memberIds[0]);
       else if (memberIds.length > 1) this.openGroup(memberIds);
     };
     element.addEventListener("click", activate);
@@ -302,6 +329,7 @@ export class FleetMarkerLayer {
       this.map.getZoom(),
     );
     const staysTogether =
+      !this.options.fixedUnits &&
       layoutFleetMarkers(toPoints(members), zoom).length === 1;
     this.fan = staysTogether ? { ids: new Set(memberIds), zoom } : null;
     this.map.easeTo({ center: bounds.getCenter(), zoom, duration: 600 });

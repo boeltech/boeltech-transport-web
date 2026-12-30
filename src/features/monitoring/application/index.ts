@@ -1,4 +1,10 @@
 export { useFleetPositions } from "./hooks/useFleetPositions";
+export {
+  useCreateGeofence,
+  useDeleteGeofence,
+  useGeofences,
+  useUpdateGeofence,
+} from "./hooks/useGeofences";
 export { useFleetUnreadAlerts } from "./hooks/useFleetUnreadAlerts";
 export { useFleetHistory } from "./hooks/useFleetHistory";
 export { useReverseGeocode } from "./hooks/useReverseGeocode";

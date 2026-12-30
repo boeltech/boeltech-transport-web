@@ -40,6 +40,57 @@ export interface GpsParityFields {
   addressStatus: GpsAddressStatusType;
 }
 
+export const GeofenceType = {
+  YARD: "yard",
+  CLIENT: "client",
+} as const;
+
+export type GeofenceTypeCode = (typeof GeofenceType)[keyof typeof GeofenceType];
+
+export interface Geofence {
+  id: string;
+  name: string;
+  type: GeofenceTypeCode;
+  latitude: number;
+  longitude: number;
+  radiusM: number;
+  /** Se devuelve al guardar para no pisar el cambio de otra persona. */
+  version: number;
+  sourceAddress: { id: string; label: string } | null;
+  createdAt: string;
+  createdByName: string | null;
+  updatedAt: string;
+  updatedByName: string | null;
+}
+
+export interface GeofencesList {
+  geofences: Geofence[];
+  limit: number;
+}
+
+export interface GeofencePayload {
+  name: string;
+  type: GeofenceTypeCode;
+  latitude: number;
+  longitude: number;
+  radiusM: number;
+  sourceAddressId?: string | null;
+}
+
+export interface GeofenceUpdatePayload extends GeofencePayload {
+  expectedVersion: number;
+}
+
+/** Lugar que el servidor asigna a una unidad detenida o sin señal actual. */
+export interface FleetPlace {
+  geofenceId: string;
+  name: string;
+  type: GeofenceTypeCode;
+  /** Otras geocercas que también la contienen. */
+  moreCount: number;
+  basis: "current" | "last_known";
+}
+
 export interface FleetVehiclePosition extends GpsParityFields {
   vehicleId: string;
   vehicleEconomicNumber: string;
@@ -58,6 +109,9 @@ export interface FleetVehiclePosition extends GpsParityFields {
   status: GpsPositionStatusType;
   /** Unread alerts 7 d (F4); UI F6. */
   unreadAlertCount?: number;
+  place?: FleetPlace | null;
+  /** Geocercas que contienen su última posición. `null`: no se pudieron leer; no es `[]`. */
+  geofenceIds?: string[] | null;
 }
 
 export interface FleetPositionsSummary {
@@ -166,6 +220,11 @@ export interface ReverseGeocodeResult {
 export const FLEET_MAP_PATH = "/monitoring/fleet";
 export const ALERTS_LIST_PATH = "/monitoring/alerts";
 export const ALERT_SETTINGS_PATH = "/monitoring/settings";
+export const GEOFENCES_PATH = "/monitoring/geofences";
+
+export function geofencePath(geofenceId: string): string {
+  return `${GEOFENCES_PATH}/${encodeURIComponent(geofenceId)}`;
+}
 
 export function fleetHistoryPath(vehicleId: string): string {
   return `/monitoring/fleet/history/${encodeURIComponent(vehicleId)}`;
@@ -295,6 +354,7 @@ export interface GpsAlertMarkReadResult {
 export const monitoringQueryKeys = {
   all: ["monitoring"] as const,
   fleetPositions: () => [...monitoringQueryKeys.all, "fleet-positions"] as const,
+  geofences: () => [...monitoringQueryKeys.all, "geofences"] as const,
   gpsDevice: (vehicleId: string) =>
     [...monitoringQueryKeys.all, "gps-device", vehicleId] as const,
   fleetHistory: (vehicleId: string, from: string, to: string) =>
