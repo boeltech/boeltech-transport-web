@@ -1,12 +1,17 @@
 import { createInvoiceSchema, invoiceConceptSchema } from "@boeltech/cfdi-domain/validadores/invoice";
 import {
   classifyGenericRfc,
+  computeInvoiceTaxBreakdown,
   GENERIC_RFC_CFDI_USAGE_INVALID_CODE,
   GENERIC_RFC_TAX_REGIME_INVALID_CODE,
+  getFleteGravadaLines,
   PERSONA_MORAL_RETAINED_IVA_RATE,
+  roundInvoiceMoney,
   validateGenericReceiverFiscal,
+  validateInvoicePaymentTerms,
 } from "@boeltech/cfdi-domain";
 import type { InvoiceBillingScope, InvoiceConcept } from "@features/invoicing/domain";
+import { toStoredPaymentForm } from "@shared/cfdi/paymentTerms";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import { z } from "zod";
 
@@ -53,6 +58,8 @@ export const invoiceConceptFormSchema = z.object({
   object_imp: z.enum(["01", "02", "03", "04"]),
   iva_rate: pkgConcept.iva_rate,
   retained_iva_rate: pkgConcept.retained_iva_rate,
+  /** Llega de la API y se devuelve igual; la pantalla no lo edita. */
+  iva_factor: pkgConcept.iva_factor,
 });
 
 /** Validación al aplicar partida en sheet (precio unitario > 0; retención flete opcional). */
@@ -72,6 +79,7 @@ export function createInvoiceConceptSheetSchema(options?: {
       options?.retentionRequired &&
       line.concept_type === "flete" &&
       line.object_imp === "02" &&
+      line.iva_factor !== "Exento" &&
       line.amount > 0 &&
       (line.retained_iva_rate ?? 0) !== PERSONA_MORAL_RETAINED_IVA_RATE
     ) {
@@ -93,6 +101,7 @@ export function refinePersonaMoralRetention(
   values: {
     retention_required?: boolean;
     concepts: InvoiceConceptFormLine[];
+    discount?: number;
     retained_tax: number;
   },
   ctx: {
@@ -107,24 +116,36 @@ export function refinePersonaMoralRetention(
     return;
   }
 
-  const fleteGravadaLines = values.concepts.filter(
-    (line) =>
-      line.concept_type === "flete" &&
-      line.object_imp === "02" &&
-      line.amount > 0,
-  );
+  const fleteGravadaLines = getFleteGravadaLines(values.concepts);
 
   if (fleteGravadaLines.length === 0) {
     return;
   }
 
-  const minFleteRetention =
-    Math.round(
-      fleteGravadaLines.reduce(
-        (sum, line) => sum + line.amount * PERSONA_MORAL_RETAINED_IVA_RATE,
-        0,
-      ) * 100,
-    ) / 100;
+  // HS-58: el 4 % va sobre el flete ya con su parte del descuento.
+  const breakdown = computeInvoiceTaxBreakdown(
+    values.concepts,
+    values.discount,
+    { tasaIva: 0, retainedTaxRate: 0 },
+  );
+  if (!breakdown.ok) {
+    ctx.addIssue({
+      code: "custom",
+      message: breakdown.error.message,
+      path: ["discount"],
+    });
+    return;
+  }
+  const { lines } = breakdown.value;
+  const minFleteRetention = roundInvoiceMoney(
+    values.concepts.reduce(
+      (sum, line, index) =>
+        fleteGravadaLines.includes(line)
+          ? sum + lines[index]!.base * PERSONA_MORAL_RETAINED_IVA_RATE
+          : sum,
+      0,
+    ),
+  );
 
   if ((values.retained_tax ?? 0) + 0.01 < minFleteRetention) {
     ctx.addIssue({
@@ -136,13 +157,7 @@ export function refinePersonaMoralRetention(
   }
 
   values.concepts.forEach((line, index) => {
-    if (
-      line.concept_type !== "flete" ||
-      line.object_imp !== "02" ||
-      line.amount <= 0
-    ) {
-      return;
-    }
+    if (!fleteGravadaLines.includes(line)) return;
     const rate = line.retained_iva_rate ?? 0;
     if (rate !== PERSONA_MORAL_RETAINED_IVA_RATE) {
       ctx.addIssue({
@@ -197,10 +212,14 @@ export function refineGenericReceiverFiscal(
   }
 }
 
+/** Vacía con PUE: un borrador se guarda así; al timbrar la exige `findInvoiceStampIssue`. */
+const paymentFormField = z.string().max(5);
+
 const invoiceFormBase = createInvoiceSchema
   .omit({ trip_ids: true, concepts: true })
   .extend(retainedTaxUx.shape)
   .extend({
+    payment_form: paymentFormField,
     trip_ids: z.array(z.string().uuid()).optional(),
     concepts: z.array(invoiceConceptFormSchema).min(1),
   });
@@ -230,14 +249,20 @@ export const invoiceReceiverFormSchema = z.object({
     .string()
     .min(1, receiverSheetValidation.cfdiUsageRequired)
     .max(10),
-  payment_form: z
-    .string()
-    .min(1, receiverSheetValidation.paymentFormRequired)
-    .max(5),
+  payment_form: paymentFormField,
   payment_method: z.enum(["PUE", "PPD"], {
     message: receiverSheetValidation.paymentMethodRequired,
   }),
-}).superRefine(refineGenericReceiverFiscal);
+}).superRefine((values, ctx) => {
+  refineGenericReceiverFiscal(values, ctx);
+  if (!values.payment_form && values.payment_method !== "PUE") {
+    ctx.addIssue({
+      code: "custom",
+      message: receiverSheetValidation.paymentFormRequired,
+      path: ["payment_form"],
+    });
+  }
+});
 
 export type InvoiceReceiverFormValues = z.infer<typeof invoiceReceiverFormSchema>;
 
@@ -257,6 +282,7 @@ export const invoiceCreateFormSchema = createInvoiceSchema
   .omit({ concepts: true })
   .extend(retainedTaxUx.shape)
   .extend({
+    payment_form: paymentFormField,
     concepts: z.array(invoiceConceptFormSchema).min(1),
   })
   .superRefine((values, ctx) => {
@@ -269,12 +295,33 @@ export const invoiceDraftFormSchema = createInvoiceSchema
   .omit({ trip_ids: true, concepts: true })
   .extend(retainedTaxUx.shape)
   .extend({
+    payment_form: paymentFormField,
     concepts: z.array(invoiceConceptFormSchema).min(1),
   })
   .superRefine((values, ctx) => {
     refinePersonaMoralRetention(values, ctx);
     refineGenericReceiverFiscal(values, ctx);
   });
+
+/** Lo que el borrador admite pero el timbrado no; las reglas y los textos son del paquete. */
+export function findInvoiceStampIssue(
+  values: Pick<
+    InvoiceFormValues,
+    "payment_method" | "payment_form" | "concepts" | "discount"
+  >,
+): { path: "payment_form" | "discount"; message: string } | null {
+  const terms = validateInvoicePaymentTerms(
+    values.payment_method,
+    values.payment_form,
+  );
+  if (!terms.ok) return { path: "payment_form", message: terms.error.message };
+
+  const amounts = computeInvoiceTaxBreakdown(values.concepts, values.discount, {
+    tasaIva: 0,
+    retainedTaxRate: 0,
+  });
+  return amounts.ok ? null : { path: "discount", message: amounts.error.message };
+}
 
 export type InvoiceFormValues = z.infer<typeof invoiceFormSchema>;
 export type InvoiceCreateFormValues = z.infer<typeof invoiceCreateFormSchema>;
@@ -341,6 +388,7 @@ export function syncFleteRetentionForPersonaMoral(
     if (
       line.concept_type !== "flete" ||
       line.object_imp !== "02" ||
+      line.iva_factor === "Exento" ||
       (line.amount ?? 0) <= 0
     ) {
       return line;
@@ -403,7 +451,7 @@ export function defaultInvoiceFormValues(): InvoiceFormValues {
     cfdi_usage: "S01",
     receiver_tax_regime: "",
     receiver_postal_code: "",
-    payment_form: "99",
+    payment_form: "",
     payment_method: "PUE",
     currency: "MXN",
     subtotal: 0,
@@ -441,6 +489,7 @@ export function mapInvoiceConceptToFormInput(
     object_imp: concept.objectImp,
     iva_rate: concept.ivaRate,
     retained_iva_rate: concept.retainedIvaRate,
+    ...(concept.ivaFactor ? { iva_factor: concept.ivaFactor } : {}),
   };
 }
 
@@ -460,6 +509,7 @@ export function mapFormConceptToPayload(
     objectImp: concept.object_imp,
     ivaRate: concept.iva_rate,
     retainedIvaRate: concept.retained_iva_rate,
+    ...(concept.iva_factor ? { ivaFactor: concept.iva_factor } : {}),
   };
 }
 
@@ -493,6 +543,7 @@ export function safeParseCreateInvoicePayload(
   void _retention;
   return createInvoiceSchema.safeParse({
     ...rest,
+    payment_form: toStoredPaymentForm(values.payment_form),
     trip_ids: tripId ? [tripId] : values.trip_ids ?? [],
     billing_scope: billingScope,
     ...(options?.splitLegId
@@ -509,5 +560,5 @@ export function parseDraftInvoicePayload(values: InvoiceFormValues) {
   const { apply_retained_tax: _apply, retention_required: _retention, ...rest } = parsed;
   void _apply;
   void _retention;
-  return rest;
+  return { ...rest, payment_form: toStoredPaymentForm(rest.payment_form) };
 }

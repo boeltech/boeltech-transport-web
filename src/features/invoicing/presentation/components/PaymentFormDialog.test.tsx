@@ -43,16 +43,20 @@ vi.mock("@features/catalogs/presentation/components", () => ({
   FormaPagoSelect: ({
     value,
     onValueChange,
+    excludeCodes,
   }: {
     value: string;
     onValueChange: (value: string) => void;
+    excludeCodes?: readonly string[];
   }) => (
     <select
       aria-label="Forma de pago"
+      data-excluded={excludeCodes?.join()}
       value={value}
       onChange={(event) => onValueChange(event.target.value)}
     >
       <option value="03">03</option>
+      <option value="99">99</option>
     </select>
   ),
 }));
@@ -225,6 +229,20 @@ describe("PaymentFormDialog", () => {
         amount: 1160,
       }),
     );
+  });
+
+  it("HS-52: «99» no se ofrece ni se registra; pide la forma real", async () => {
+    const user = userEvent.setup();
+    renderDialog(buildInvoice({ currency: "MXN", exchangeRate: 1 }));
+    const form = screen.getByLabelText("Forma de pago");
+    expect(form).toHaveAttribute("data-excluded", "99");
+
+    await user.selectOptions(form, "99");
+    await user.click(screen.getByRole("button", { name: /^Registrar cobro$/i }));
+    expect(
+      (await screen.findAllByText("Forma de pago requerida")).length,
+    ).toBeGreaterThan(0);
+    expect(mutateMock).not.toHaveBeenCalled();
   });
 
   it("maps REP_CURRENCY_NOT_SUPPORTED to clear Alert copy", () => {

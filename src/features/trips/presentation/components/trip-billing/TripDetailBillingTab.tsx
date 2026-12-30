@@ -36,6 +36,8 @@ const copy = billingCopy;
 export interface TripDetailBillingTabProps {
   trip: Trip;
   canSubstituteInvoice: boolean;
+  /** Rol que puede cancelar, sin mirar el estado de la factura. */
+  canCancelInvoice?: boolean;
   revenueSplit?: TripRevenueSplit | null;
   onOpenRevenueSplit?: () => void;
   onOpenHistory?: () => void;
@@ -47,6 +49,7 @@ export interface TripDetailBillingTabProps {
 export function TripDetailBillingTab({
   trip,
   canSubstituteInvoice,
+  canCancelInvoice = canSubstituteInvoice,
   revenueSplit,
   onOpenRevenueSplit,
   onOpenHistory,
@@ -235,6 +238,7 @@ export function TripDetailBillingTab({
           trip={trip}
           fiscalAttention={trip.fiscalAttention ?? null}
           canSubstitute={effectiveCanSubstitute}
+          canCancel={canCancelInvoice}
           substituteBlockedByPayments={governingHasPayments}
           substitution={substitution}
         />

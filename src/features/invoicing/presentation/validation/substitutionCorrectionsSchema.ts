@@ -9,6 +9,11 @@ import {
   getEffectiveStopRfc,
 } from "@features/trips/presentation/components/trip-fiscal/tripFiscalHelpers";
 import { z } from "zod";
+import {
+  recomputeInvoiceAmountsFromConcepts,
+  validateInvoicePaymentTerms,
+} from "@boeltech/cfdi-domain";
+import { toPaymentFormField } from "@shared/cfdi/paymentTerms";
 import { PAYMENT_FORM_TO_BE_DEFINED } from "@features/invoicing/domain";
 import type {
   Invoice,
@@ -112,10 +117,7 @@ const tripCorrectionFormEntrySchema =
 
 const substituteInvoiceSheetUxSchema = z.object({
   mode: z.enum(SUBSTITUTE_INVOICE_MODES).default("default"),
-  payment_form: z
-    .string()
-    .min(1, invoicingCopy.detail.substitute.pueRealFormHint)
-    .max(5),
+  payment_form: z.string().max(5),
   cancellationReason: z
     .string()
     .min(1, "Describe el motivo (se envía al SAT como parte de la cancelación 01)")
@@ -133,18 +135,24 @@ export const substituteInvoiceSheetSchema = (
   .merge(substituteInvoiceSheetUxSchema)
   .superRefine((values, ctx) => {
     const sheetValues = values as SubstituteInvoiceSheetValues;
-    // Vacía ya la rechaza el campo; aquí falta «99» con PUE.
-    if (sheetValues.payment_form && isRealPaymentFormMissing(sheetValues)) {
+    const terms = validateInvoicePaymentTerms(
+      sheetValues.payment_method,
+      sheetValues.payment_form,
+    );
+    if (!terms.ok) {
       ctx.addIssue({
         code: "custom",
         path: ["payment_form"],
-        message: invoicingCopy.detail.substitute.pueRealFormHint,
+        message: isRealPaymentFormMissing(sheetValues)
+          ? invoicingCopy.detail.substitute.pueRealFormHint
+          : terms.error.message,
       });
     }
     refinePersonaMoralRetention(
       values as {
         retention_required?: boolean;
         concepts: InvoiceConceptFormLine[];
+        discount?: number;
         retained_tax: number;
       },
       ctx,
@@ -252,9 +260,21 @@ export function defaultSubstituteInvoiceSheetValues(
             payment_method: "PPD" as const,
           }
         : {
-            payment_form: invoice.paymentForm ?? PAYMENT_FORM_TO_BE_DEFINED,
+            payment_form: toPaymentFormField(
+              invoice.paymentMethod ?? "PUE",
+              invoice.paymentForm,
+            ),
             payment_method: (invoice.paymentMethod ?? "PUE") as "PUE" | "PPD",
           };
+  const concepts = buildSubstitutionConceptFormLines(invoice);
+  // HS-58: con descuento, la API vuelve a calcular la nueva aunque no se corrija nada.
+  const recomputed =
+    invoiceHasConcepts(invoice) && (invoice.discount ?? 0) > 0
+      ? recomputeInvoiceAmountsFromConcepts(concepts, invoice.discount, {
+          tasaIva: 0,
+          retainedTaxRate: 0,
+        })
+      : null;
   return {
     mode,
     cancellationReason: "",
@@ -268,12 +288,12 @@ export function defaultSubstituteInvoiceSheetValues(
     ...payment,
     subtotal: invoice.subtotal ?? 0,
     discount: invoice.discount ?? 0,
-    total_tax: invoice.totalTax ?? 0,
-    retained_tax: invoice.retainedTax ?? 0,
-    total: invoice.total ?? 0,
+    total_tax: recomputed?.total_tax ?? invoice.totalTax ?? 0,
+    retained_tax: recomputed?.retained_tax ?? invoice.retainedTax ?? 0,
+    total: recomputed?.total ?? invoice.total ?? 0,
     apply_retained_tax: retentionRequired || (invoice.retainedTax ?? 0) > 0,
     retention_required: retentionRequired,
-    concepts: buildSubstitutionConceptFormLines(invoice),
+    concepts,
     trip_corrections: [],
     propagate_receiver_to_client: false,
   };
@@ -299,7 +319,11 @@ function conceptFormLinesEqualOriginal(
       line.description === candidate.description &&
       numbersEqual(line.quantity, candidate.quantity) &&
       numbersEqual(line.unitPrice, candidate.unit_price) &&
-      numbersEqual(line.amount, candidate.amount)
+      numbersEqual(line.amount, candidate.amount) &&
+      line.objectImp === candidate.object_imp &&
+      (line.ivaRate ?? 0) === (candidate.iva_rate ?? 0) &&
+      (line.retainedIvaRate ?? 0) === (candidate.retained_iva_rate ?? 0) &&
+      line.ivaFactor === candidate.iva_factor
     );
   });
 }

@@ -35,6 +35,16 @@ describe("saasCfdiReviewText", () => {
     expect(saasCfdiReviewText("I", { kind, code })).toBe(text);
   });
 
+  it("tasa de IVA del complemento: basta reintentar, sin código", () => {
+    const error = { kind: "validation", code: "CRP20260" };
+    expect(saasCfdiReviewText("P", error)).toBe(
+      "El SAT rechazó la tasa de IVA de este complemento de pago. Los datos del cliente están bien: pulsa «Reintentar ahora» para generarlo de nuevo. Si se repite, pide a soporte técnico que lo revise.",
+    );
+    expect(saasCfdiAttentionText({ documentKind: "P", reason: "in_review", error })).toMatch(
+      / · el SAT rechazó la tasa de IVA; basta reintentar$/,
+    );
+  });
+
   it.each(["config", "unknown", "funding"])(
     "código sin texto (%s): mensaje neutro, sin emisor",
     (kind) => {

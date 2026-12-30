@@ -102,6 +102,10 @@ import {
   toCollectionInvoice,
   type PueInvoice,
 } from "../utils/pueCollectionTerm";
+import {
+  isRealPaymentForm,
+  RECEIVED_PAYMENT_EXCLUDED_FORMS,
+} from "@shared/cfdi/paymentTerms";
 import { resolvePremarkedIds } from "../utils/registerCollectionQuery";
 import { suggestInvoiceAllocation } from "../utils/suggestInvoiceAllocation";
 
@@ -155,7 +159,9 @@ const schema = z.object({
   amount: z
     .number({ error: copy.validation.amountRequired })
     .positive(copy.validation.amountPositive),
-  paymentForm: z.string().min(1, copy.validation.paymentFormRequired),
+  paymentForm: z
+    .string()
+    .refine(isRealPaymentForm, copy.validation.paymentFormRequired),
   reference: z.string().max(100, copy.validation.referenceMax).optional(),
   paymentDate: z
     .string()
@@ -1095,6 +1101,7 @@ export function WithInvoiceCollectionForm({
                     />
                   ) : (
                     <FormaPagoSelect
+                      excludeCodes={RECEIVED_PAYMENT_EXCLUDED_FORMS}
                       triggerId={resolvedId}
                       value={field.value}
                       onValueChange={field.onChange}

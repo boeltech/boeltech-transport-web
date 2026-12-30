@@ -203,14 +203,14 @@ function buildColumns(opts: {
           secondary: override ? (
             <p className="max-w-[16rem] whitespace-normal">{override}</p>
           ) : (
-            <span className="truncate" title={reasonText}>
+            <p className="max-w-[16rem] whitespace-normal break-words">
               {reasonText}
               {manualReview ? (
                 <span className="ml-1 text-muted-foreground">
                   · {copy.manualReviewHint}
                 </span>
               ) : null}
-            </span>
+            </p>
           ),
         };
       },

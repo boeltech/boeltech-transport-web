@@ -11,6 +11,7 @@ import type {
 } from "@features/trips/domain";
 
 import { billingCopy } from "../../copy/tripDetail/billingCopy";
+import { resolveFreightCancellation } from "../../helpers/resolveFreightCancellation";
 
 const copy = billingCopy.invoices;
 
@@ -333,7 +334,10 @@ export function buildTripBillingInvoiceRows(params: {
     revenueSplit?.status === "draft";
   const clientLabel = trip.client?.legalName?.trim() || "Cliente";
   const freightNeedsSubstitute =
-    Boolean(trip.requiresFiscalAttention) && !isFalseTrip;
+    Boolean(trip.requiresFiscalAttention) &&
+    !isFalseTrip &&
+    // Con la cancelación pedida no se invita a sustituir.
+    !resolveFreightCancellation(inv, false)?.waiting;
 
   const byId = new Map(linkedInvoices.map((row) => [row.id, row]));
   const byParent = new Map<string, TripLinkedInvoice[]>();

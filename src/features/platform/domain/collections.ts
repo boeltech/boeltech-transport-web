@@ -226,13 +226,12 @@ export function canReactivateOnPayment(s: { accessStatus: string; suspendReasonC
   return s.accessStatus === "suspended" && s.suspendReasonCode === "past_due_policy";
 }
 
-/** Formas SAT del selector F12b (artboard RegistrarPago). */
+/** Formas SAT del selector F12b (artboard RegistrarPago). Sin 99: el pago ya ocurrió (HS-52). */
 export const PLATFORM_SAT_PAYMENT_FORMS = [
   { code: "04", label: "04 · Tarjeta de crédito" },
   { code: "28", label: "28 · Tarjeta de débito" },
   { code: "01", label: "01 · Efectivo" },
   { code: "03", label: "03 · Transferencia electrónica" },
-  { code: "99", label: "99 · Por definir" },
 ] as const;
 
 export type PlatformSatPaymentFormCode = (typeof PLATFORM_SAT_PAYMENT_FORMS)[number]["code"];

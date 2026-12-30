@@ -11,6 +11,7 @@ import { cfdiEmissionIntentCopy } from "../../copy/cfdiEmissionIntentCopy";
 import { tripDetailCopy } from "../../copy";
 import { billingCopy } from "../../copy/tripDetail/billingCopy";
 import { tripFiscalCopy } from "../../copy/tripFiscalCopy";
+import { resolveFreightCancellation } from "../../helpers/resolveFreightCancellation";
 import { formatMxCurrency } from "../trip-financial";
 import {
   operationalCashStatusBadgeVariant,
@@ -167,9 +168,12 @@ export function TripResumenBillingRail({
 
   let pendingLine: string | null = null;
   if (trip.requiresFiscalAttention) {
+    const cancellation = resolveFreightCancellation(invoicing, false);
     pendingLine = copy.rail.billingPendingCount(
       1,
-      tripDetailCopy.shell.alert.fiscalAttentionChip,
+      cancellation && cancellation.state !== "not_requested"
+        ? cancellation.title
+        : tripDetailCopy.shell.alert.fiscalAttentionChip,
     );
   } else if (splitPartial && splitPending > 0) {
     pendingLine = copy.rail.billingPendingCount(

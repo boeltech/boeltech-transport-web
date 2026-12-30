@@ -100,6 +100,21 @@ describe("TripCard RBAC cancel", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("Cliente y Conductor no ven «Atención fiscal»; oficina sí", () => {
+    const trip = listTrip({
+      id: "t1",
+      status: TripStatus.IN_PROGRESS,
+      requiresFiscalAttention: true,
+    });
+    const { unmount } = renderWithQuery(<TripCard trip={trip} />);
+    expect(
+      screen.getAllByText(tripsListCopy.badge.fiscalAttention).length,
+    ).toBeGreaterThan(0);
+    unmount();
+    renderWithQuery(<TripCard trip={trip} hideFiscalAttentionBadge />);
+    expect(screen.queryByText(tripsListCopy.badge.fiscalAttention)).not.toBeInTheDocument();
+  });
+
   it("muestra Cancelar cuando onCancel está definido y el status lo permite", async () => {
     const user = userEvent.setup();
     renderWithQuery(

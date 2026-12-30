@@ -950,12 +950,12 @@ export function TripTrackingTab({
             tripStartMileage={tripStartMileage}
             plannedDistanceKm={timeline.progress.distancePlannedKm}
             stops={orderedStops}
-            scheduledDeparture={timeline.trip.scheduledDeparture ?? undefined}
-            actualDeparture={timeline.trip.actualDeparture ?? undefined}
+            actualDeparture={timeline.trip.actualDeparture}
+            events={timeline.events}
             destinationStop={destinationStop}
             cargos={cargos}
             cfdiEmissionIntent={cfdiEmissionIntent}
-            requiresFiscalAttention={requiresFiscalAttention}
+            requiresFiscalAttention={requiresFiscalAttention && !isDriverPortal}
             hasOpenIncident={timeline.trip.hasOpenIncident}
             isDriverPortal={isDriverPortal}
             open={quickCloseSheetOpen}
@@ -966,6 +966,9 @@ export function TripTrackingTab({
             tripCode={tripCode}
             vehicleId={vehicleId}
             tripStartMileage={tripStartMileage}
+            actualDeparture={timeline.trip.actualDeparture}
+            stops={orderedStops}
+            events={timeline.events}
             open={falseTripSheetOpen}
             onOpenChange={setFalseTripSheetOpen}
             onSuccess={onCargosChanged}

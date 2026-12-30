@@ -36,7 +36,7 @@ describe("substituteInvoiceSheetSchema", () => {
       receiver_tax_regime: "616",
       receiver_postal_code: "26015",
       cfdi_usage: "S01",
-      payment_form: "99",
+      payment_form: "03",
       payment_method: "PUE",
       subtotal: 1000,
       discount: 0,
@@ -59,7 +59,7 @@ describe("substituteInvoiceSheetSchema", () => {
       receiver_tax_regime: "616",
       receiver_postal_code: "26015",
       cfdi_usage: "G03",
-      payment_form: "99",
+      payment_form: "03",
       payment_method: "PUE",
       subtotal: 1000,
       discount: 0,
@@ -557,5 +557,36 @@ describe("HS-51 — modo de la sustitución", () => {
         ? []
         : ["Elige cómo pagó el cliente. No puede ser «99 · Por definir»."],
     );
+  });
+});
+
+describe("HS-52 — sin una forma válida no se sustituye, en ningún modo", () => {
+  it.each([
+    ["PUE", "", "Elige con qué forma se paga la factura. «99 · Por definir» solo se usa a crédito (PPD)."],
+    ["PPD", "03", "Una factura a crédito (PPD) lleva la forma de pago «99 · Por definir»."],
+  ] as const)("%s con «%s»", (method, form, message) => {
+    const invoice = {
+      paymentMethod: method,
+      paymentForm: form || "99",
+      receiverRfc: "BBB010101BB1",
+      receiverName: "Cliente",
+      receiverTaxRegime: "601",
+      receiverPostalCode: "26015",
+      cfdiUsage: "G03",
+      subtotal: 1000,
+      totalTax: 160,
+      total: 1160,
+      concepts: [],
+    } as unknown as Invoice;
+    const values = defaultSubstituteInvoiceSheetValues(invoice, {
+      clientType: "individual",
+    });
+    expect(values.payment_form).toBe(form);
+    const result = substituteInvoiceSheetSchema.safeParse({
+      ...values,
+      cancellationReason: "Corrección",
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([message]);
   });
 });

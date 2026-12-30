@@ -1515,7 +1515,7 @@ export const platformCopy = {
       voidedPending: "La cancelación ante el SAT quedó pendiente y se reintenta sola.",
       openInvoice: "Abrir factura",
       hasStampedPayments:
-        "Este cobro ya tiene pagos o complementos timbrados. No se puede anular: registra una devolución y una nota de crédito.",
+        "No se puede anular: este cobro ya tiene un pago. Si hay que devolver el dinero de un pago con tarjeta, haz la devolución en Stripe; la nota de crédito se genera sola. Si pagó por transferencia, pide a tu contador que haga la nota de crédito.",
       replacement: {
         title: "Cobro corregido",
         hint: "Se emite al confirmar y sustituye la factura ante el SAT (relación 04 → cancelación 01).",

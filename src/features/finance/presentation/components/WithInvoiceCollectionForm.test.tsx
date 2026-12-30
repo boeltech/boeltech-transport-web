@@ -105,19 +105,23 @@ vi.mock("@features/catalogs/presentation/components", () => ({
     value,
     onValueChange,
     triggerId,
+    excludeCodes,
   }: {
     value?: string;
     onValueChange?: (v: string) => void;
     triggerId?: string;
+    excludeCodes?: readonly string[];
   }) => (
     <select
       id={triggerId}
       data-testid="forma-pago"
+      data-excluded={excludeCodes?.join()}
       value={value ?? ""}
       onChange={(e) => onValueChange?.(e.target.value)}
     >
       <option value="03">Transferencia</option>
       <option value="01">Efectivo</option>
+      <option value="99">Por definir</option>
     </select>
   ),
 }));
@@ -299,6 +303,23 @@ describe("WithInvoiceCollectionForm", () => {
     expect(payload.allocations).toEqual([
       { ingressInvoiceId: "inv-1", amount: 1000 },
     ]);
+  });
+
+  it("HS-52: «99» no se ofrece ni se registra; pide la forma real", async () => {
+    const user = userEvent.setup();
+    renderForm({ premarkedInvoiceIds: ["inv-1"] });
+    const form = await screen.findByTestId("forma-pago");
+    expect(form).toHaveAttribute("data-excluded", "99");
+
+    await typeAmount(user, "1000");
+    await user.selectOptions(form, "99");
+    await user.click(
+      await screen.findByRole("button", { name: /Registrar \$1,000\.00/ }),
+    );
+    expect(
+      (await screen.findAllByText(copy.validation.paymentFormRequired)).length,
+    ).toBeGreaterThan(0);
+    expect(mutateMock).not.toHaveBeenCalled();
   });
 
   it("excedente (monto > saldo elegidos) muestra Alert y no envía", async () => {

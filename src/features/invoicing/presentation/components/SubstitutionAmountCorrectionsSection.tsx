@@ -7,6 +7,7 @@ import {
   type FieldPath,
   type UseFormSetValue,
 } from "react-hook-form";
+import { recomputeInvoiceAmounts } from "@boeltech/cfdi-domain";
 import { useBillingSettings } from "@features/settings";
 import { Checkbox } from "@shared/ui/checkbox";
 import { Label } from "@shared/ui/label";
@@ -138,20 +139,21 @@ export function SubstitutionAmountCorrectionsSection({
     if (!enableAutoSync) {
       return;
     }
-    const base = (subtotal ?? 0) - (discount ?? 0);
-    if (base < 0) {
+    if ((subtotal ?? 0) < (discount ?? 0)) {
       return;
     }
     const shouldApplyRetained =
       retentionRequired || applyRetainedTax || invoiceRetainedTax > 0;
-    const tax = Math.round(base * taxRate * 100) / 100;
-    const retained = shouldApplyRetained
-      ? Math.round(base * RETAINED_TAX_RATE * 100) / 100
-      : 0;
-    const total = Math.round((base + tax - retained) * 100) / 100;
-    setValue("total_tax", tax, { shouldValidate: false, shouldDirty: false });
-    setValue("retained_tax", retained, { shouldValidate: false, shouldDirty: false });
-    setValue("total", total, { shouldValidate: false, shouldDirty: false });
+    const amounts = recomputeInvoiceAmounts(
+      { subtotal: subtotal ?? 0, discount: discount ?? 0 },
+      {
+        tasaIva: taxRate,
+        retainedTaxRate: shouldApplyRetained ? RETAINED_TAX_RATE : 0,
+      },
+    );
+    setValue("total_tax", amounts.total_tax, { shouldValidate: false, shouldDirty: false });
+    setValue("retained_tax", amounts.retained_tax ?? 0, { shouldValidate: false, shouldDirty: false });
+    setValue("total", amounts.total, { shouldValidate: false, shouldDirty: false });
   }, [
     enableAutoSync,
     subtotal,

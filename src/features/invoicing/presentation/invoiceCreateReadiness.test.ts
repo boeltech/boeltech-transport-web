@@ -35,4 +35,23 @@ describe("getInvoiceCreateReadiness", () => {
     expect(readiness.conceptsOk).toBe(true);
     expect(readiness.totalOk).toBe(true);
   });
+
+  it.each([
+    ["PUE", "", false],
+    ["PUE", "99", false],
+    ["PUE", "03", true],
+    ["PPD", "03", false],
+  ] as const)("HS-52: %s con «%s» deja listo el cobro: %s", (method, form, ok) => {
+    const readiness = getInvoiceCreateReadiness({
+      ...defaultInvoiceFormValues(),
+      receiver_name: "Cliente SA",
+      receiver_rfc: "AAA010101AAA",
+      receiver_tax_regime: "601",
+      receiver_postal_code: "64000",
+      cfdi_usage: "S01",
+      payment_form: form,
+      payment_method: method,
+    });
+    expect(readiness.receiverOk).toBe(ok);
+  });
 });

@@ -127,6 +127,7 @@ export type {
   TripInternalStaff,
   TripInvoiceStatus,
   TripFiscalActionRequired,
+  TripFreightCancellationState,
   TripInvoicing,
   TripAccessoryInvoice,
   TripLastStampError,

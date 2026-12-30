@@ -22,6 +22,7 @@ import {
 } from "@shared/ui/form";
 import { UnsavedChangesDialog } from "@shared/ui/form/UnsavedChangesDialog";
 import { FormaPagoSelect } from "@features/catalogs/presentation/components";
+import { excludedPaymentForms } from "@shared/cfdi/paymentTerms";
 import { usePermissions } from "@shared/permissions";
 import { formatDayMonth } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
@@ -230,15 +231,6 @@ function SubstituteInvoiceSheetForm({
     payment_method: paymentMethod,
     payment_form: paymentForm,
   });
-
-  // Si en este modo cambia a crédito, la forma vuelve a «99»: es la que lleva una PPD.
-  useEffect(() => {
-    if (activeMode !== "pue_real_form" || paymentMethod !== "PPD") return;
-    setValue("payment_form", PAYMENT_FORM_TO_BE_DEFINED, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-  }, [activeMode, paymentMethod, setValue]);
 
   /** Solo cambia método y forma: lo demás que se capturó se conserva. */
   const switchToRealForm = () => {
@@ -774,6 +766,7 @@ function SubstituteInvoiceSheetForm({
                     errorMessage={fieldState.error?.message}
                   >
                     <FormaPagoSelect
+                      excludeCodes={excludedPaymentForms("PUE")}
                       triggerId={REAL_FORM_FIELD_ID}
                       value={field.value}
                       onValueChange={field.onChange}

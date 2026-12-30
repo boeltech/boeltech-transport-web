@@ -76,6 +76,9 @@ function draft(concepts: InvoiceConcept[]): Invoice {
     folio: 1218,
     status: "draft",
     discount: 0,
+    totalTax: 4760,
+    retainedTax: 1140,
+    total: 33370,
     concepts,
   } as Invoice;
 }
@@ -135,6 +138,23 @@ describe("AmountFiscalCorrectionSheet", () => {
       screen.getByText(copy.draftTableTitle("F-1218")),
     ).toBeInTheDocument();
     expect(screen.getByText(copy.impactNoOperatorPay)).toBeInTheDocument();
+  });
+
+  it("HS-58: «Hoy» es lo guardado y «Después» ya resta el descuento del IVA", () => {
+    renderSheet({
+      currentBaseRate: 12000,
+      draftInvoice: {
+        ...draft([
+          concept({ description: "Flete", conceptType: "flete", amount: 12000 }),
+        ]),
+        discount: 1000,
+        totalTax: 1920,
+        retainedTax: 480,
+        total: 12440,
+      },
+    });
+    expect(screen.getByText(/12,440\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/12,320\.00/)).toBeInTheDocument();
   });
 
   it("sin borrador: no muestra tabla", () => {

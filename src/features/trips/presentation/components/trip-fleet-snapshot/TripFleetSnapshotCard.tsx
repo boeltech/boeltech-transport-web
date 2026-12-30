@@ -20,6 +20,7 @@ import { InfoRow } from "@shared/ui/data-display";
 import { Skeleton } from "@shared/ui/skeleton";
 
 import { tripDetailCopy } from "../../copy";
+import { resolveFreightCancellation } from "../../helpers/resolveFreightCancellation";
 import {
   describeRefreshBlockedReason,
   diffFieldSet,
@@ -273,18 +274,21 @@ function buildDriverRows(view: TripFleetSnapshotView): FleetRow[] {
 function OutdatedInvoiceNotice({
   view,
   tripId,
+  cancellationRequested,
   canSubstituteInvoice,
   substituteBlockedByPayments,
   canReadInvoices,
 }: {
   view: TripFleetSnapshotView;
   tripId: string;
+  /** Con la cancelación pedida no se pide sustituir. */
+  cancellationRequested: boolean;
   canSubstituteInvoice: boolean;
   substituteBlockedByPayments: boolean;
   canReadInvoices: boolean;
 }) {
   const invoice = view.cpInvoice;
-  if (!view.cpInvoiceOutdated || !invoice) return null;
+  if (!view.cpInvoiceOutdated || !invoice || cancellationRequested) return null;
   const invoiceHref = `/invoices/${invoice.id}`;
   const linkState = { from: `/trips/${tripId}` };
 
@@ -471,6 +475,12 @@ export function TripFleetSnapshotCard({
       <OutdatedInvoiceNotice
         view={view}
         tripId={trip.id}
+        cancellationRequested={
+          view.cpInvoice != null &&
+          view.cpInvoice.id ===
+            (trip.invoicing.primaryTransportInvoiceId ?? trip.invoicing.invoiceId) &&
+          Boolean(resolveFreightCancellation(trip.invoicing, false)?.waiting)
+        }
         canSubstituteInvoice={canSubstituteInvoice}
         substituteBlockedByPayments={substituteBlockedByPayments}
         canReadInvoices={canReadInvoices}

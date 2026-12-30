@@ -291,6 +291,8 @@ function mapApiTripInvoicing(
     hasActivePrimaryInvoice,
     hasActivePrincipalInvoice,
     primaryTransportInvoiceId: api?.primary_transport_invoice_id ?? null,
+    primaryTransportCancellation: api?.primary_transport_cancellation ?? null,
+    primaryTransportInvoiceFolio: api?.primary_transport_invoice_folio ?? null,
     canGenerateInvoice,
     canGenerateAccessoryInvoice,
     canGenerateFalseTripInvoice,

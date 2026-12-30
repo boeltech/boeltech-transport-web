@@ -69,6 +69,9 @@ export function isSaasCfdiEmitterSetupError(
 /** Códigos SAT/PAC de validación que apuntan al Emisor, no al receptor. */
 const EMITTER_VALIDATION_CODES = new Set(["cfdi40141"]);
 
+/** Tasa de IVA del complemento de pago: el reintento arma otro archivo y lo resuelve. */
+export const SAAS_CFDI_PAYMENT_TAX_RATE_CODE = "crp20260";
+
 /** Código PAC numérico de ventana de Fecha (Finkok) — no es dato del receptor. */
 const FECHA_RANGE_PAC_CODES = new Set(["401"]);
 
@@ -107,6 +110,7 @@ export function saasCfdiInReviewNextStep(
   if (kind === "config" || kind === "auth") return "requeue_ops";
   if (kind === "validation") {
     if (code && EMITTER_VALIDATION_CODES.has(code)) return "fix_emitter";
+    if (code === SAAS_CFDI_PAYMENT_TAX_RATE_CODE) return "retry";
     if (code && FECHA_RANGE_PAC_CODES.has(code)) return "retry";
     if (isPacFechaOutOfRangeMessage(lastErrorMessage)) return "retry";
     return !code || isReceiverValidationCode(code) ? "fix_receiver" : "fix_data";
