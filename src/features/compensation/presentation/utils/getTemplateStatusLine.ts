@@ -1,5 +1,6 @@
 import type { CompensationTemplate } from "../../domain/entities";
 import { compensationCopy } from "../copy/compensationCopy";
+import { isTemplateActivatableClient } from "./getTemplateCompleteness";
 import { getTemplateDisplayStatus } from "./getTemplateDisplayStatus";
 
 const lineCopy = compensationCopy.templates.statusLine;
@@ -11,6 +12,8 @@ type StatusLineInput = Pick<
   | "inactiveReason"
   | "rules"
   | "corridorIds"
+  | "salaryOnly"
+  | "paymentPeriod"
   | "activeAssignmentsCount"
   | "scheduledAssignmentsCount"
 >;
@@ -18,7 +21,7 @@ type StatusLineInput = Pick<
 /** Línea gris bajo la insignia de Estado del listado; `null` cuando no aporta (PRD D10). */
 export function getTemplateStatusLine(template: StatusLineInput): string | null {
   const displayStatus = getTemplateDisplayStatus(template);
-  const hasPayment = template.rules.length > 0 || template.corridorIds.length > 0;
+  const hasPayment = isTemplateActivatableClient(template);
 
   switch (displayStatus) {
     case "draft":

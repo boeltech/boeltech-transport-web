@@ -8,7 +8,7 @@ import type { TripCorrectionFormEntry } from "@features/invoicing/presentation/v
 import { getStopTypeConfig } from "@features/trips/presentation/uiHelpers";
 import { usePermissions } from "@shared/permissions";
 import { useOverlayMutationFeedback, useToast } from "@shared/hooks";
-import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { Alert, AlertDescription, AlertTitle } from "@shared/ui/alert";
 import { Button } from "@shared/ui/button";
 import {
@@ -470,7 +470,9 @@ function TripFiscalCorrectionApplyNowForm({
       onOpenChange(false);
     },
     onError: (error) => {
-      showOverlayError(getErrorMessage(error));
+      showOverlayError(
+        describeSendOnceError(error, tripFiscalCopy.stamp.errorTitle).description,
+      );
     },
   });
 

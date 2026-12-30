@@ -87,6 +87,11 @@ describe("mapImportPreviewResult", () => {
     expect(preview.errors[0]?.codes).toEqual(["INVALID_RFC"]);
     expect(preview.optionsDefaults.updateExisting).toBe(true);
     expect(preview.optionsDefaults.skipErrors).toBe(true);
+    // API anterior, sin la clave.
+    expect(preview.notices).toEqual([]);
+
+    const notices = [{ code: "salary_type_defaulted", count: 3 }];
+    expect(mapImportPreviewResult({ ...raw, notices }).notices).toEqual(notices);
   });
 });
 

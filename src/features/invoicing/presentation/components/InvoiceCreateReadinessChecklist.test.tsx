@@ -114,6 +114,18 @@ describe("buildStampingChecklistItems (W6)", () => {
     expect(stamps).toMatchObject({ ok: true, warn: true });
   });
 
+  it("HS-47: sin permiso de billing, el bloqueo por plan se marca en rojo", () => {
+    const [, stamps] = buildStampingChecklistItems({
+      ...readiness({ stamps: null }),
+      blockReasons: ["STAMP_QUOTA_BLOCKED"],
+    });
+    expect(stamps).toMatchObject({
+      ok: false,
+      warn: false,
+      hint: copy.stampsBlocked,
+    });
+  });
+
   it("Timbres sin permiso de billing → pide a un administrador", () => {
     const [, stamps] = buildStampingChecklistItems(readiness({ stamps: null }));
     expect(stamps?.hint).toBe(copy.stampsNoAccess);

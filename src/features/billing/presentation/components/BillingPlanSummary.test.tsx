@@ -104,7 +104,7 @@ describe("BillingPlanSummary", () => {
     const unitPrice = screen.getByText(/\$319\.00 \/ motriz \/ mes/);
     expect(unitPrice).toBeInTheDocument();
     expect(unitPrice.className).toMatch(/text-xl/);
-    expect(screen.getByText(/14 motrizes este periodo/)).toBeInTheDocument();
+    expect(screen.getByText(/14 motrices este periodo/)).toBeInTheDocument();
     expect(
       screen.getByText(billingCopy.planSummary.estimatedLabel),
     ).toBeInTheDocument();

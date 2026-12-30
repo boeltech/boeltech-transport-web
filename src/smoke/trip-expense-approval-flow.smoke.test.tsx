@@ -307,7 +307,13 @@ describe("smoke ADR-0099 AX-10 Costos con la misma función que la bandeja", () 
     expect(
       row.getByText(/Falta comprobante: "Sube el ticket de la gasolinera" · Ana López/),
     ).toBeInTheDocument();
-    expect(row.queryByRole("button", { name: costsCopy.action.edit })).not.toBeInTheDocument();
+    await user.click(
+      row.getByRole("button", { name: costsCopy.action.moreFor("Gasto devuelto") }),
+    );
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.queryByRole("menuitem", { name: costsCopy.action.edit })).not.toBeInTheDocument();
+    expect(menu.getByRole("menuitem", { name: costsCopy.action.remove })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
 
     await user.click(row.getByRole("button", { name: flowCopy.correctAndResubmit }));
 
@@ -316,6 +322,24 @@ describe("smoke ADR-0099 AX-10 Costos con la misma función que la bandeja", () 
     expect(
       within(sheet).getByRole("button", { name: costsCopy.action.saveAndResubmit }),
     ).toBeInTheDocument();
+  });
+
+  it("«Editar» del menú abre la hoja del gasto y queda abierta", async () => {
+    const user = userEvent.setup();
+    renderCostsTab([makeExpense({ id: "e-pending", description: "Gasto pendiente" })], {
+      canUpdatePendingExpenses: true,
+    });
+
+    const trigger = within(rowFor("Gasto pendiente")).getByRole("button", {
+      name: costsCopy.action.moreFor("Gasto pendiente"),
+    });
+    await user.click(trigger);
+    await user.click(await screen.findByRole("menuitem", { name: costsCopy.action.edit }));
+
+    const sheet = await screen.findByRole("dialog");
+    trigger.focus();
+    expect(sheet).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("viaje cerrado: el devuelto se corrige y el no devuelto muestra la ventana cerrada", async () => {
@@ -358,7 +382,9 @@ describe("smoke ADR-0099 AX-10 Costos con la misma función que la bandeja", () 
     expect(
       screen.getByText(costsCopy.state.windowClosedRow(formatDate(closesAt.toISOString()))),
     ).toBeInTheDocument();
-    expect(pending.queryByRole("button", { name: costsCopy.action.edit })).not.toBeInTheDocument();
+    expect(
+      pending.queryByRole("button", { name: costsCopy.action.moreFor("Gasto pendiente") }),
+    ).not.toBeInTheDocument();
     expect(
       pending.queryByRole("button", { name: flowCopy.correctAndResubmit }),
     ).not.toBeInTheDocument();

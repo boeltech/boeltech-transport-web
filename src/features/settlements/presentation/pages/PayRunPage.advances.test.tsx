@@ -220,6 +220,53 @@ beforeEach(() => {
   writes.length = 0;
 });
 
+describe("PayRunPage · ST-2: «A pagar» es lo que el botón crea", () => {
+  it("con un pago ya registrado, resumen, fila, panel y diálogo dicen el mismo monto", async () => {
+    const alba = operator("alba", "Alba Ríos", 34_269, 0);
+    const [pending] = alba.lines;
+    api.run = runWith(
+      [
+        {
+          ...alba,
+          estimatedNet: 48_669,
+          lines: [
+            {
+              ...pending!,
+              periodStart: "2026-11-01",
+              periodEnd: "2026-11-15",
+              estimatedNet: 14_400,
+              estimatedGross: null,
+              settlementId: "s-1",
+              settlementNumber: "LIQ-1",
+              status: "disbursed",
+              effect: "created",
+            },
+            pending!,
+          ],
+        },
+      ],
+      true,
+    );
+    const user = renderPage();
+    const row = await rowOf("Alba Ríos", "ready");
+    expect(within(row).getByText("$34,269.00")).toBeInTheDocument();
+    expect(within(row).getByText("ya pagado $14,400.00")).toBeInTheDocument();
+    expect(within(summary()).getAllByText("$34,269.00")).toHaveLength(2);
+    expect(within(summary()).getByText("Ya pagado: $14,400.00")).toBeInTheDocument();
+
+    await user.click(within(row).getByRole("button", { name: /^Alba Ríos/ }));
+    const panel = await screen.findByTestId("pay-run-operator-sheet");
+    expect(within(panel).getAllByText("$34,269.00").length).toBeGreaterThanOrEqual(2);
+    expect(within(panel).getByText("ya pagado $14,400.00")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("48,669");
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(button(/^Armar y pagar/)).toBeEnabled());
+    await user.click(button(/^Armar y pagar/));
+    expect(within(await screen.findByRole("dialog")).getByText(/· 1 pago · \$34,269\.00$/)).toBeInTheDocument();
+  });
+});
+
 describe("PayRunPage · QA-16: el anticipo que no cabe no se envía", () => {
   it("CA-1, CA-2: tras confirmar sigue en Revisa; al repartir $100 entra y se envían $100", async () => {
     const user = renderPage();

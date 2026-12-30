@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
 import { isApiError } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { toMexicoDayKey } from "@shared/utils/dateUtils";
 import { isStripePublishableConfigured } from "@features/billing";
 import { isPlatformOwner } from "../../domain/entities";
@@ -160,7 +161,7 @@ function buildSteps(s: PlatformArCloseSummary, onView: (v: PlatformArView) => vo
       tone: !s.issuance.ran || ex.length > 0 ? "warn" : "ok",
       line: !s.issuance.ran && s.issuance.issued === 0
         ? c.issuance.notRan
-        : c.issuance.line(s.issuance.issued, s.issuance.issuedAt, s.issuance.ran),
+        : c.issuance.line(s.issuance.issued, s.issuance.firstIssuedAt, s.issuance.lastIssuedAt),
       meta: first
         ? c.issuance.exceptionMeta(first.account.name, closeExceptionReason(first, reasons), ex.length - 1)
         : c.issuance.noExceptions,
@@ -773,7 +774,10 @@ export function PlatformCobranzaPage() {
       setIssuingId(null);
     },
     onError: (error) => {
-      toast({ title: platformCopy.ar.actions.issueDraftError, description: error.message, variant: "error" });
+      toast({
+        ...describeSendOnceError(error, platformCopy.ar.actions.issueDraftError),
+        variant: "error",
+      });
       setIssuingId(null);
     },
   });
@@ -955,7 +959,7 @@ export function PlatformCobranzaPage() {
             onCharge={() => setChargeRow(row)}
             onIssue={() => {
               setIssuingId(row.id);
-              void issueDraft.mutateAsync({ tenantId: row.tenantId, invoiceId: row.id });
+              issueDraft.mutate({ tenantId: row.tenantId, invoiceId: row.id });
             }}
             onNotice={() => void handleSendNotice(row)}
           />

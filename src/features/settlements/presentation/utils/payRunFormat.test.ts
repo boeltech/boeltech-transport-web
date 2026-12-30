@@ -7,6 +7,7 @@ import {
   formatPeriodShort,
   isPayRunPeriod,
 } from "./payRunFormat";
+import { payRunCopy } from "../copy/payRunCopy";
 import {
   payRunSteps,
   resolvePayRunActions,
@@ -33,10 +34,26 @@ describe("payRunFormat (F6)", () => {
   });
 
   it("atraso por ritmo y ritmo válido", () => {
-    expect(formatArrears("weekly", 2)).toBe("Atrasado 2 semanas");
-    expect(formatArrears("biweekly", 1)).toBe("Atrasado 1 quincena");
+    expect(formatArrears("weekly", 1)).toBe("1 semana atrasada");
+    expect(formatArrears("weekly", 2)).toBe("2 semanas atrasadas");
+    expect(formatArrears("biweekly", 1)).toBe("1 quincena atrasada");
+    expect(formatArrears("biweekly", 3)).toBe("3 quincenas atrasadas");
+    expect(formatArrears("monthly", 1)).toBe("1 mes atrasado");
+    expect(formatArrears("monthly", 2)).toBe("2 meses atrasados");
     expect(isPayRunPeriod("weekly")).toBe(true);
     expect(isPayRunPeriod("none")).toBe(false);
+  });
+});
+
+describe("texto del corte por ritmo (ST-13)", () => {
+  it.each([
+    ["weekly", "semanales, con sus semanas atrasadas", "Semanas"],
+    ["biweekly", "quincenales, con sus quincenas atrasadas", "Quincenas"],
+    ["monthly", "mensuales, con sus meses atrasados", "Meses"],
+  ] as const)("%s", (rhythm, subtitle, column) => {
+    expect(payRunCopy.header.subtitle("viernes 11 dic", rhythm)).toContain(subtitle);
+    expect(payRunCopy.columns.periodsByRhythm[rhythm]).toBe(column);
+    expect(payRunCopy.panel.periodsPaid[rhythm]).toBe(`${column} que se le pagan`);
   });
 });
 
@@ -46,6 +63,7 @@ describe("payRunPrimaryAction (D5, VP-3; P1-4 por etapas en F7)", () => {
     toWrite: 0,
     toApprove: 0,
     toRegister: 0,
+    paymentsToRegister: over.toRegister ?? 0,
     paid: 0,
     ...over,
   });
@@ -92,6 +110,25 @@ describe("payRunPrimaryAction (D5, VP-3; P1-4 por etapas en F7)", () => {
       enabled: false,
       disabledReason: "Sin operadores listos.",
     });
+  });
+
+  it("registrar sin poder → el motivo habla de registrar, no de autorizar", () => {
+    const reasonFor = (reason: string, toRegister = 2) =>
+      resolvePayRunPrimaryAction({
+        actions: { ...actions, disburse: denied(reason) },
+        stages: stages({ toRegister }),
+      });
+    expect(reasonFor("other_can_register")).toEqual({
+      kind: "register",
+      enabled: false,
+      disabledReason: "Participaste en estos pagos: los registra otra persona.",
+    });
+    expect(reasonFor("other_can_register", 1).disabledReason).toBe(
+      "Participaste en este pago: lo registra otra persona.",
+    );
+    expect(reasonFor("missing_permission").disabledReason).toBe(
+      "Tu rol no tiene permiso para este paso.",
+    );
   });
 
   it("con pagos por armar y otros en camino, avanzar los que van en camino es lo primero", () => {

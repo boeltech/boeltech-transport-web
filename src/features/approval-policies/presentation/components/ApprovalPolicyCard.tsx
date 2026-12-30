@@ -25,11 +25,13 @@ export function ApprovalPolicyCard({ policy, canEdit, onView, onEdit, onHistory 
   const isStandard = policy.source !== "tenant";
   const isNeverCustomized = policy.source === "system_default";
   const threshold = policy.concept === "settlement" ? policy.voboThresholdMxn : undefined;
-  const headline = isNeverCustomized
-    ? typeof threshold === "number" && threshold > 0
-      ? copy.standardTextWithThreshold(formatPolicyAmount(threshold))
-      : copy.standardText
-    : policy.summary;
+  const standardHeadline =
+    policy.concept !== "settlement"
+      ? copy.standardText
+      : typeof threshold === "number" && threshold > 0
+        ? copy.standardTextSettlementWithThreshold(formatPolicyAmount(threshold))
+        : copy.standardTextSettlement;
+  const headline = isNeverCustomized ? standardHeadline : policy.summary;
   const thresholdLine =
     threshold === undefined
       ? null

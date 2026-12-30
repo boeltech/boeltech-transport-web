@@ -9,6 +9,7 @@
 
 import { AxiosError } from "axios";
 import { isApiError } from "@shared/api/interceptors/error-handler";
+import { getSessionEndedMessage } from "@shared/api/sessionEndedError";
 
 // ============================================================================
 // ERROR MESSAGES DICTIONARY
@@ -367,6 +368,8 @@ function handleAxiosError(error: AxiosError<ApiErrorResponse>): MappedError {
     };
   }
 
+  const sessionEndedMessage = getSessionEndedMessage(error);
+
   // Si hay datos en la respuesta
   if (responseData) {
     // Estructura 1: error.response.data.error = { code, message, statusCode }
@@ -383,6 +386,7 @@ function handleAxiosError(error: AxiosError<ApiErrorResponse>): MappedError {
       return {
         code,
         message:
+          sessionEndedMessage ||
           BACKEND_ERROR_MESSAGES[code] ||
           originalMessage ||
           getMessageFromStatus(statusCode),
@@ -404,6 +408,7 @@ function handleAxiosError(error: AxiosError<ApiErrorResponse>): MappedError {
     return {
       code,
       message:
+        sessionEndedMessage ||
         BACKEND_ERROR_MESSAGES[code] ||
         originalMessage ||
         getMessageFromStatus(statusCode),
@@ -415,7 +420,7 @@ function handleAxiosError(error: AxiosError<ApiErrorResponse>): MappedError {
   // Solo tenemos el status code
   return {
     code: getCodeFromStatus(statusCode),
-    message: getMessageFromStatus(statusCode),
+    message: sessionEndedMessage || getMessageFromStatus(statusCode),
     statusCode,
   };
 }

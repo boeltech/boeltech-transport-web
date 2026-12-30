@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { invalidateApprovalsRelatedQueries } from "@features/approvals/application";
 import type {
   ApprovalGuards,
@@ -44,6 +45,7 @@ export function useCreateSettlement() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (data: CreateSettlementFormData) =>
       settlementsApi.createSettlement(data),
     onSuccess: () => {
@@ -59,6 +61,7 @@ export function useCreateReimbursementSettlement() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (data: CreateReimbursementSettlementPayload) =>
       settlementsApi.createReimbursementSettlement(data),
     onSuccess: () => {
@@ -74,6 +77,7 @@ export function useCreateComplementSettlement() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({
       payload,
       idempotencyKey,
@@ -102,6 +106,7 @@ export function useSubmitSettlement() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (vars: SubmitSettlementVariables) => {
       if (typeof vars === "string") {
         return settlementsApi.submitSettlement(vars);
@@ -140,6 +145,7 @@ export function useApproveSettlement() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (variables: SettlementDecisionVariables) => {
       const { id, guards } = decisionTarget(variables);
       return guards
@@ -156,6 +162,7 @@ export function useReturnSettlement() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({
       id,
       reason,
@@ -178,6 +185,7 @@ export function useUpdateSettlement() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({ id, payload }: { id: string; payload: UpdateSettlementPayload }) =>
       settlementsApi.updateSettlement(id, payload),
     onSuccess: (_, { id }) => {
@@ -190,6 +198,7 @@ export function useRejectSettlement() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({ id, reason, guards }: { id: string; reason: string; guards?: ApprovalGuards }) =>
       guards
         ? settlementsApi.rejectSettlement(id, reason, guards)
@@ -204,6 +213,7 @@ export function useCancelSettlement() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({
       id,
       reason,
@@ -223,6 +233,7 @@ export function useDisburseSettlement() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({
       id,
       data,

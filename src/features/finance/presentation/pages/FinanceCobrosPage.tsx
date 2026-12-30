@@ -77,9 +77,9 @@ function CobrosRegisterBar({
   onRegister: () => void;
 }) {
   return (
-    <div className="flex items-center gap-3">
-      <div className="flex items-center gap-2">
-        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground">
+    <div className="flex flex-wrap items-center gap-3 lg:flex-nowrap">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 lg:flex-1">
+        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
             <path d="M10 3L4.5 8.5 2 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -88,14 +88,16 @@ function CobrosRegisterBar({
           {count} factura{count === 1 ? "" : "s"}
         </span>
         {clientName ? (
-          <span className="text-sm text-muted-foreground">{clientName}</span>
+          <span className="min-w-0 break-words text-sm text-muted-foreground">
+            {clientName}
+          </span>
         ) : null}
         <span className="text-sm font-semibold tabular-nums">{total}</span>
-        <span className="text-xs text-muted-foreground">
+        <span className="basis-full text-xs text-muted-foreground lg:basis-auto">
           · {copy.selectedHint}
         </span>
       </div>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2 lg:shrink-0">
         <Button type="button" variant="outline" size="sm" onClick={onClear}>
           Quitar selección
         </Button>

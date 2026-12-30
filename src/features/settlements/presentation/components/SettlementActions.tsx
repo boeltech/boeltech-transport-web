@@ -53,6 +53,7 @@ import {
 } from "@features/approvals/application";
 import {
   approvalActionStateLabel,
+  approvalWaitingReason,
   approvalsCopy,
   formatNextStepLabel,
   guardErrorMessage,
@@ -81,6 +82,7 @@ import { isDeductionNoticeError } from "../utils/adjustmentLabels";
 import { useSettlementSettings } from "../../application/hooks/useSettlementSettings";
 import { settlementsApprovalsInboxPath } from "../config/settlementWorkbenchConfig";
 import { adjustmentCopy } from "../copy/adjustmentCopy";
+import { disbursementCopy } from "../copy/disbursementCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { AdjustmentApprovalDetails } from "./adjustments/AdjustmentApprovalDetails";
 import { DisburseSettlementDialog } from "./DisburseSettlementDialog";
@@ -88,12 +90,11 @@ import { SettlementCancelDialog } from "./SettlementCancelDialog";
 import { MissingDataAckGate } from "./MissingDataAckGate";
 import { ReimbursementsAckGate } from "./ReimbursementsAckGate";
 import {
-  canDisburse,
   canSubmitVobo,
   isSettlementAwaitingDisbursement,
   isSettlementMaker,
-  resolveSettlementDisburseUi,
 } from "../utils/settlementCta";
+import { resolveSettlementDisbursementUi } from "../utils/disbursementUi";
 import {
   isAdjustmentEditable,
   isSettlementCorrectable,
@@ -211,13 +212,15 @@ export function SettlementActions({
     userId: user?.id,
   });
   const approvalStateLabel = approvalActionStateLabel(approvalUi);
+  const approvalWaiting = approvalWaitingReason(approvalUi);
   const isSelfApprove = approvalUi.kind === "act" && approvalUi.selfConfirm;
-  const disburseUi = resolveSettlementDisburseUi(
+  const disburseUi = resolveSettlementDisbursementUi({
     settlement,
-    user?.id,
-    selfApprovalPolicy,
-  );
-  const isSelfDisburse = disburseUi === "self_confirm";
+    userId: user?.id,
+    policy: selfApprovalPolicy,
+    canExecute,
+  });
+  const isSelfDisburse = disburseUi.kind === "register" && disburseUi.selfConfirm;
   const step = isIntermediateStep(settlement.approval)
     ? {
         current: settlement.approval.stepCurrent,
@@ -235,23 +238,15 @@ export function SettlementActions({
   const canDecideNow = canUpdate && isPendingApproval;
   const canApprove = canDecideNow && approvalUi.kind === "act";
   const canReject = canApprove;
-  const canDisburseAction = canDisburse({
-    settlement,
-    canExecute,
-    selfActionUi: disburseUi,
-  });
+  const canDisburseAction = disburseUi.kind === "register";
   const showOwnApproveBlocked = canDecideNow && approvalUi.kind === "own_blocked";
   const showApprovalStateChip =
     canDecideNow &&
     (approvalUi.kind === "already_signed" ||
       approvalUi.kind === "waiting" ||
       approvalUi.kind === "no_active_eligible");
-  const showOwnDisburseBlocked =
-    disburseUi === "blocked_own" &&
-    canExecute &&
-    isSettlementAwaitingDisbursement(settlement);
   const showAwaitingTreasuryHint =
-    !canExecute && isSettlementAwaitingDisbursement(settlement);
+    disburseUi.kind === "none" && isSettlementAwaitingDisbursement(settlement);
   const canCorrect =
     Boolean(onCorrect) &&
     canUpdate &&
@@ -792,7 +787,26 @@ export function SettlementActions({
             ) : null}
             {showApprovalStateChip ? <ApprovalActionStateChip actionUi={approvalUi} /> : null}
             {showOwnApproveBlocked ? <OwnRequestChip /> : null}
-            {showOwnDisburseBlocked ? <OwnRequestChip kind="disburse" /> : null}
+            {disburseUi.kind === "participated" ? (
+              <OwnRequestChip
+                label={disbursementCopy.participatedChip}
+                reason={disburseUi.reason}
+              />
+            ) : null}
+            {disburseUi.kind === "blocked" ? (
+              <div className="flex flex-col items-end gap-1">
+                <Button disabled aria-describedby="settlement-disburse-blocked">
+                  <Banknote className="mr-2 h-4 w-4" />
+                  {copy.actions.disburse}
+                </Button>
+                <p
+                  id="settlement-disburse-blocked"
+                  className="max-w-[16rem] text-right text-xs leading-snug text-muted-foreground"
+                >
+                  {disburseUi.reason}
+                </p>
+              </div>
+            ) : null}
             {showAwaitingTreasuryHint ? (
               <p className="max-w-[14rem] text-xs leading-snug text-muted-foreground sm:max-w-[16rem]">
                 {copy.actions.awaitingTreasuryDisburse}
@@ -1031,7 +1045,11 @@ export function SettlementActions({
                   </DropdownMenuItem>
                 </>
               ) : approvalStateLabel ? (
-                <DropdownMenuItem disabled>{approvalStateLabel}</DropdownMenuItem>
+                approvalWaiting ? (
+                  <OwnRequestMenuItem label={approvalStateLabel} reason={approvalWaiting} />
+                ) : (
+                  <DropdownMenuItem disabled>{approvalStateLabel}</DropdownMenuItem>
+                )
               ) : null}
             </>
           )}
@@ -1048,10 +1066,17 @@ export function SettlementActions({
               </DropdownMenuItem>
             </>
           )}
-          {showOwnDisburseBlocked && (
+          {(disburseUi.kind === "participated" || disburseUi.kind === "blocked") && (
             <>
               <DropdownMenuSeparator />
-              <OwnRequestMenuItem kind="disburse" />
+              <OwnRequestMenuItem
+                label={
+                  disburseUi.kind === "participated"
+                    ? disbursementCopy.participatedChip
+                    : copy.actions.disburse
+                }
+                reason={disburseUi.reason}
+              />
             </>
           )}
           {canOpenHistory && (

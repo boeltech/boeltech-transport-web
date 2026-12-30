@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { DriverSettlement } from "../../domain/entities";
 import { settlementsCopy } from "../copy/settlementsCopy";
-import { resolveBatchRegisterActorAlertKind } from "../utils/batchRegisterActorAlert";
+import { showsBatchSeparationNotice } from "../utils/batchRegisterActorAlert";
 import { SettlementBatchRegisterSheet } from "./SettlementBatchRegisterSheet";
 
 const mockMutateAsync = vi.fn();
@@ -218,7 +218,7 @@ describe("SettlementBatchRegisterSheet F4 two-block", () => {
     expect(cashPayload.references).toEqual({ cash: "REC-HECTOR" });
   });
 
-  it("C23: si la sesión armó/autorizó, muestra un solo responsable (no miente)", () => {
+  it("C23: si participó, dice cuántos quedarán «Autorregistrado» y no que es ajeno", () => {
     const own = makeSettlement({
       id: "a",
       employeeId: "e1",
@@ -230,8 +230,8 @@ describe("SettlementBatchRegisterSheet F4 two-block", () => {
       submittedByName: "Yo Mismo",
     });
     renderSheet([own], new Map([["e1", true]]), "user-session");
-    expect(screen.getByTestId("batch-register-actor-alert")).toHaveTextContent(
-      copy.soleResponsibleAlertTitle,
+    expect(screen.getByTestId("batch-register-self-notice")).toHaveTextContent(
+      "Incluye 1 pago en el que participaste. Quedará marcado como «Autorregistrado».",
     );
     expect(
       screen.queryByText(/Tú no hiciste ninguno de esos pasos/),
@@ -250,37 +250,19 @@ describe("SettlementBatchRegisterSheet F4 two-block", () => {
     ).toHaveTextContent(/día/);
   });
 
-  it("resolveBatchRegisterActorAlertKind distingue A/B/C", () => {
+  it("showsBatchSeparationNotice: solo si no participó y se sabe quién lo hizo", () => {
     const s = makeSettlement({
       id: "a",
       employeeId: "e1",
       createdBy: "maker",
       approvedBy: "approver",
     });
-    expect(
-      resolveBatchRegisterActorAlertKind({
-        settlements: [s],
-        userId: "other",
-        armers: "Rosa",
-        approvers: "Mario",
-      }),
-    ).toBe("separation_ok");
-    expect(
-      resolveBatchRegisterActorAlertKind({
-        settlements: [s],
-        userId: "maker",
-        armers: "Rosa",
-        approvers: "Mario",
-      }),
-    ).toBe("sole_responsible");
-    expect(
-      resolveBatchRegisterActorAlertKind({
-        settlements: [s],
-        userId: "other",
-        armers: "",
-        approvers: "Mario",
-      }),
-    ).toBe("none");
+    const shows = (userId: string, armers = "Rosa") =>
+      showsBatchSeparationNotice({ settlements: [s], userId, armers, approvers: "Mario" });
+    expect(shows("other")).toBe(true);
+    expect(shows("maker")).toBe(false);
+    expect(shows("approver")).toBe(false);
+    expect(shows("other", "")).toBe(false);
   });
 });
 

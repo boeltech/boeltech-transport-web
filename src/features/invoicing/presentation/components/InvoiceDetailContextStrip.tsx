@@ -23,7 +23,7 @@ const createContextCopy = invoicingCopy.createContext;
 export interface InvoiceDetailContextStripProps {
   invoice: Invoice;
   fromPath: string;
-  /** Portal client: copy operativo (envíos) y sin hint de borrador staff. */
+  /** Portal client: copy operativo (envíos), sin hint de borrador staff, tarifa del viaje ni % del reparto. */
   isClientPortal?: boolean;
   /** Trip IDs con `requiresFiscalAttention` (ADR-0093 continuidad fiscal). */
   fiscalAttentionTripIds?: ReadonlySet<string>;
@@ -89,9 +89,11 @@ export function InvoiceDetailContextStrip({
                       <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
                     </Link>
                   </Button>
-                  <span className="font-medium tabular-nums">
-                    {formatMxCurrency(trip.baseRate)}
-                  </span>
+                  {!isClientPortal && trip.baseRate != null ? (
+                    <span className="font-medium tabular-nums">
+                      {formatMxCurrency(trip.baseRate)}
+                    </span>
+                  ) : null}
                 </div>
                 <TripListRouteLabel
                   trip={{
@@ -104,7 +106,7 @@ export function InvoiceDetailContextStrip({
                 />
                 {parseInvoiceBillingScope(trip.billingScope) === "split_share" ? (
                   <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
-                    {trip.sharePercent != null ? (
+                    {!isClientPortal && trip.sharePercent != null ? (
                       <p>{createContextCopy.splitSharePercent(trip.sharePercent)}</p>
                     ) : null}
                     <p>

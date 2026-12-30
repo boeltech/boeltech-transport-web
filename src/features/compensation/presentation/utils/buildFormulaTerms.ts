@@ -104,7 +104,7 @@ export function buildFormulaTerms(
       label: formulaCopy.resultLabel,
       value: weekTotalFormatted ?? formulaCopy.resultEmpty,
       summary: weekTotalFormatted
-        ? formulaCopy.resultSummary
+        ? formulaCopy.resultSummary[template.paymentPeriod ?? "weekly"]
         : formulaCopy.resultSummaryEmpty,
       status: weekTotalFormatted ? "complete" : "empty",
       isResult: true,

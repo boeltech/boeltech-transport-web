@@ -25,15 +25,16 @@ import { FieldInlineError, RHFDateTimeField } from "@shared/ui/form";
 import { AlertWithIcon } from "@shared/ui/alert";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { localInputToUtcIso, utcIsoToLocalInput } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { useSelfActionForbiddenHandler } from "@features/approvals/application";
-import { approvalsCopy } from "@features/approvals/presentation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   invalidateSettlementQueries,
   useDisburseSettlement,
 } from "../../application/hooks/useSettlements";
+import { disbursementCopy } from "../copy/disbursementCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { isSettlementRevisionChangedError } from "../utils/settlementEditing";
 import { isDeductionsExceedGrossError } from "../utils/settlementDeductionCapacity";
@@ -56,7 +57,7 @@ interface DisburseSettlementDialogProps {
   onOpenChange: (open: boolean) => void;
   settlement: DriverSettlement | null;
   onSuccess?: () => void;
-  /** ADR-0098: quien armó el pago lo registra (único usuario que puede). */
+  /** ADR-0098: lo registra quien lo armó o envió, porque nadie más puede. */
   selfConfirm?: boolean;
   /**
    * HB-T5: solo boolean (nunca CLABE).
@@ -186,11 +187,14 @@ export function DisburseSettlementDialog({
         return;
       }
       const forbidden = handleSelfActionForbidden(error);
-      const errorMsg = forbidden
-        ? (forbidden.message ?? settlementsCopy.toasts.selfDisburseRejected)
-        : getErrorMessage(error);
+      const notice = describeSendOnceError(error, disburseCopy.errorAlertTitle);
       // Dialog: error solo inline (sin toast duplicado).
-      setApiError({ title: disburseCopy.errorAlertTitle, message: errorMsg });
+      setApiError({
+        title: notice.title,
+        message: forbidden
+          ? (forbidden.message ?? settlementsCopy.toasts.selfDisburseRejected)
+          : notice.description,
+      });
     }
   };
 
@@ -215,7 +219,7 @@ export function DisburseSettlementDialog({
         <DialogHeader>
           <DialogTitle>
             {selfConfirm
-              ? approvalsCopy.selfApproval.confirmDisburseTitle
+              ? disbursementCopy.confirmTitle("settlement")
               : disburseCopy.title}
           </DialogTitle>
           <DialogDescription>
@@ -229,7 +233,7 @@ export function DisburseSettlementDialog({
 
         {selfConfirm && (
           <AlertWithIcon variant="warning">
-            {approvalsCopy.selfApproval.confirmDisburseBody("settlement")}
+            {disbursementCopy.confirmBody}
           </AlertWithIcon>
         )}
 

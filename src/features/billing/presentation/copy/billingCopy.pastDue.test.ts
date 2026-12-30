@@ -40,7 +40,7 @@ describe("billingCopy arrears + costs (ADR-0072 · D3/D4)", () => {
     expect(billingCopy.costs.disclaimer.toLowerCase()).toContain("correo");
     expect(billingCopy.arrears.columns.period).toBe("Mes");
     expect(billingCopy.costs.description.toLowerCase()).not.toContain("q ×");
-    expect(billingCopy.plan.fields.qFact).toBe("Motrizes cobrables");
+    expect(billingCopy.plan.fields.qFact).toBe("Motrices cobrables");
     expect(billingCopy.plan.fields.qFact).not.toMatch(/\bQ\b/);
   });
 });

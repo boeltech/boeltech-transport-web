@@ -7,7 +7,11 @@ import {
   useFormaPagoLabel,
   useMetodoPagoLabel,
 } from "@features/catalogs";
-import { formatDate, formatDateTime } from "@shared/utils/dateUtils";
+import {
+  formatDate,
+  formatDateTime,
+  formatDayMonth,
+} from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import {
   getInvoiceDisplayAmounts,
@@ -107,6 +111,12 @@ export function InvoiceDetailAmountsPanel({
 }: InvoiceDetailFiscalLabelsProps & {
   displayAmounts: ReturnType<typeof getInvoiceDisplayAmounts>;
 }) {
+  const pue = invoice.pueCollection;
+  const originalDeadline =
+    pue?.phase === "overdue_unpaid" && pue.deadlineFromOriginal
+      ? pue.deadline
+      : null;
+
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -148,9 +158,11 @@ export function InvoiceDetailAmountsPanel({
         {displayAmounts.isPueSettled ? (
           <p
             className="text-xs text-muted-foreground"
-            title={copy.hint.pueSettledTitle}
+            title={originalDeadline ? undefined : copy.hint.pueSettledTitle}
           >
-            {copy.hint.pueSettled}
+            {originalDeadline
+              ? copy.hint.pueSettledFromOriginal(formatDayMonth(originalDeadline))
+              : copy.hint.pueSettled}
           </p>
         ) : null}
       </CardContent>

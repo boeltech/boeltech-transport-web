@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@shared/ui/dialog";
-import { getErrorMessage, isApiError } from "@shared/api/interceptors/error-handler";
+import { describeSendOnceError } from "@shared/api/sendOnce";
 import { externalPaymentsCopy } from "../../copy/externalPaymentsCopy";
 
 /** Confirmación única para deshacer un viaje o el sueldo de un periodo. */
@@ -33,6 +33,7 @@ export function UndoPaidOutsideDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const notice = error ? describeSendOnceError(error, externalPaymentsCopy.undoTrip.error) : null;
   return (
     <Dialog
       open={open}
@@ -46,15 +47,11 @@ export function UndoPaidOutsideDialog({
           <DialogDescription className="text-foreground">{body}</DialogDescription>
         </DialogHeader>
         {children}
-        {error ? (
+        {notice ? (
           <Alert variant="destructive">
             <AlertCircle aria-hidden />
-            <AlertTitle>{externalPaymentsCopy.undoTrip.error}</AlertTitle>
-            <AlertDescription>
-              {isApiError(error) && error.isNetworkError
-                ? externalPaymentsCopy.connectionError
-                : getErrorMessage(error)}
-            </AlertDescription>
+            <AlertTitle>{notice.title}</AlertTitle>
+            <AlertDescription>{notice.description}</AlertDescription>
           </Alert>
         ) : null}
         <DialogFooter className="gap-2 sm:gap-0">

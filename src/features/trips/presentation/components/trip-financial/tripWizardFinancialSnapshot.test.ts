@@ -24,6 +24,23 @@ describe("buildTripWizardFinancialSnapshot", () => {
     expect(snapshot.queuedCostsTotal).toBe(1_000);
   });
 
+  it.each(["all", "approved"] as const)(
+    "%s: un rechazado no suma; sin estado (alta) sí suma antes de cerrar",
+    (costBasis) => {
+      const line = { category: "fuel", description: "Diesel" };
+      const snapshot = buildTripWizardFinancialSnapshot(
+        10_000,
+        [
+          { ...line, amount: 900, status: "rejected" },
+          { ...line, amount: 300, status: "approved" },
+          { ...line, amount: 200 },
+        ],
+        { costBasis },
+      );
+      expect(snapshot.totalExpenses).toBe(costBasis === "all" ? 500 : 300);
+    },
+  );
+
   it("uses only approved costs for primary margin (PD-D)", () => {
     const snapshot = buildTripWizardFinancialSnapshot(
       10_000,

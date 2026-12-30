@@ -28,7 +28,7 @@ const WEEK_GROUPS = [
 interface BuilderPaysHowInspectorProps {
   template: CompensationTemplate;
   /** Lo que dice el formulario ahora, guardado o no. */
-  draft: WeekTemplate & Pick<CompensationTemplate, "corridorIds" | "salaryOnly">;
+  draft: WeekTemplate & Pick<CompensationTemplate, "corridorIds" | "salaryOnly" | "paymentPeriod">;
   /** Viajes de ejemplo de las dos versiones, los mismos que usa la fórmula. */
   weekTrips: ComparisonTrips;
   /** Versión activa de la familia para la semana en 2 columnas. */
@@ -146,7 +146,7 @@ export function BuilderPaysHowInspector({
       <section className="rounded-xl border bg-card">
         <div className="flex items-start gap-2 px-5 pt-4">
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold leading-6">{copy.weekExampleTitle}</h2>
+            <h2 className="text-base font-semibold leading-6">{copy.weekExampleTitle[draft.paymentPeriod ?? "weekly"]}</h2>
             <p className="mt-0.5 text-[13px] text-muted-foreground">
               {template.lockedForEdit
                 ? copy.weekExampleSubtitleLocked

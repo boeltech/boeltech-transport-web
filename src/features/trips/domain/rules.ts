@@ -41,6 +41,7 @@ import {
   type TripStatusType,
 } from "./enums";
 import type { Trip, TripStop } from "./entities";
+import type { UpdateTripInput } from "./inputs";
 
 // ============================================================================
 // STATUS TRANSITION VALIDATORS
@@ -94,6 +95,30 @@ export function canTransitionTo(
  */
 export function canEditTrip(status: TripStatusType): boolean {
   return canEditTripShared(status);
+}
+
+/** Acompañan al cambio, pero no son datos del viaje. */
+const TRIP_UPDATE_META_KEYS: ReadonlySet<string> = new Set([
+  "reason",
+  "expectedUpdatedAt",
+]);
+
+/**
+ * La clase de ruta se puede cambiar fuera de Reserva o Programado si es el único
+ * dato del cambio (misma regla que el API; ahí se rechaza si ya hay liquidación
+ * pagada). El API no revisa el viaje cancelado en este camino: se corta aquí.
+ */
+export function canUpdateOnlyTripRouteType(
+  status: TripStatusType,
+  data: UpdateTripInput,
+): boolean {
+  if (status === TripStatus.CANCELLED || data.routeType == null) return false;
+  return Object.entries(data).every(
+    ([key, value]) =>
+      value === undefined ||
+      key === "routeType" ||
+      TRIP_UPDATE_META_KEYS.has(key),
+  );
 }
 
 /** ADR-0093 — append carga (incluye in_progress). */

@@ -6,6 +6,8 @@ import { Button } from "@shared/ui/button";
 import { cn } from "@shared/lib/utils/cn";
 import { getTodayString } from "@shared/utils/dateUtils";
 import { SETTLEMENTS_OPERATORS_PATH } from "@features/settlements/application/settlementsRoutes";
+import { useOperatorPaySchedule } from "@features/settlements/presentation/hooks/useOperatorPaySchedule";
+import { usePermissions } from "@shared/permissions";
 import { useTemplateAssignments } from "../../application/hooks";
 import type { CompensationTemplate, TemplateAssignment } from "../../domain/entities";
 import { compensationCopy } from "../copy/compensationCopy";
@@ -163,6 +165,14 @@ export function TemplateOperatorsPanel({
       : SETTLEMENTS_OPERATORS_PATH;
 
   const isDetail = variant === "detail";
+  const { hasPermission } = usePermissions();
+  const paySchedule = useOperatorPaySchedule({
+    enabled: isDetail && hasPermission("settlements", "read"),
+  });
+  const nextPay = {
+    isLoading: paySchedule.isLoading,
+    schedule: paySchedule.enabled && !paySchedule.failed ? paySchedule.schedule : null,
+  };
 
   return (
     <div className={className}>
@@ -264,6 +274,7 @@ export function TemplateOperatorsPanel({
         focusedAssignmentId={focused.status === "found" ? focused.assignment.id : undefined}
         variant={isDetail ? "detail" : "sheet"}
         canUpdate={canUpdate}
+        nextPay={nextPay}
         onChangeTariff={
           canUpdate
             ? (assignment) => {

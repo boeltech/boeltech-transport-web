@@ -25,6 +25,14 @@ describe("getTemplateStatusLine (PRD D10)", () => {
     expect(line({ status: "draft" })).toBe("Falta definir el pago");
   });
 
+  it.each([
+    ["borrador", { status: "draft" as const, paymentPeriod: "weekly" as const }, "Lista para activar"],
+    ["en uso", { status: "active" as const, paymentPeriod: "weekly" as const }, null],
+    ["borrador sin periodo", { status: "draft" as const, paymentPeriod: undefined }, "Falta definir el pago"],
+  ])("ST-11: solo sueldo, %s", (_case, template, expected) => {
+    expect(line({ ...template, salaryOnly: true })).toBe(expected);
+  });
+
   it("borrador con ruta fija y sin reglas → «Lista para activar»", () => {
     expect(line({ status: "draft", corridorIds: ["cor-1"] })).toBe("Lista para activar");
   });

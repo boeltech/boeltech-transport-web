@@ -8,6 +8,7 @@
  * D9 (pulido H-1): factura global sin destinatarios → «Sin envío por correo».
  */
 
+import { cn } from "@shared/lib/utils/cn";
 import { Progress } from "@shared/ui/progress";
 import {
   formatDate,
@@ -16,7 +17,9 @@ import {
 } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import {
+  closedPueDeadline,
   getInvoiceDisplayAmounts,
+  isCorrectedPueToCollect,
   type Invoice,
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
@@ -30,6 +33,8 @@ export interface InvoiceStripCell {
   /** Valor no monetario (fecha / estado): sans, más chico. */
   textValue?: boolean;
   detail?: string;
+  /** Color del detalle; sin valor, gris. */
+  detailTone?: "critical" | "warning";
   /** 0–100: barra de avance de cobro. */
   progress?: number;
 }
@@ -40,6 +45,19 @@ function dueDetail(dueDate: string, portal: boolean): string | undefined {
   return portal
     ? copy.dueInDays(days)
     : copy.dueOn(formatDayMonth(dueDate), days);
+}
+
+/** HS-51 — límite vencido de una PUE sin cobros; ámbar si es la corregida. */
+function closedPueDetail(
+  invoice: Invoice,
+): Pick<InvoiceStripCell, "detail" | "detailTone"> | null {
+  const deadline = closedPueDeadline(invoice);
+  const days = getDaysUntilDateString(deadline);
+  if (!deadline || days == null || days >= 0) return null;
+  return {
+    detail: copy.pueDeadlineOverdue(formatDayMonth(deadline), -days),
+    detailTone: isCorrectedPueToCollect(invoice) ? "warning" : "critical",
+  };
 }
 
 function dispatchCell(
@@ -121,6 +139,7 @@ export function buildInvoiceStripCells(
       !portal && balanceDue > 0 && invoice.dueDate
         ? dueDetail(invoice.dueDate, false)
         : undefined,
+    ...(portal ? null : closedPueDetail(invoice)),
   };
 
   if (portal) {
@@ -195,7 +214,16 @@ export function InvoiceDetailAmountStrip({
             />
           ) : null}
           {cell.detail ? (
-            <p className="mt-0.5 text-xs text-muted-foreground">{cell.detail}</p>
+            <p
+              className={cn(
+                "mt-0.5 text-xs text-muted-foreground",
+                cell.detailTone === "critical" && "font-medium text-destructive",
+                cell.detailTone === "warning" &&
+                  "font-medium text-warning-soft-foreground",
+              )}
+            >
+              {cell.detail}
+            </p>
           ) : null}
         </div>
       ))}

@@ -1,6 +1,6 @@
 /** Layout compartido para el sheet de sustitución (header fijo, cuerpo scroll, footer anclado). */
 export const SUBSTITUTION_SHEET_CONTENT_CLASS =
-  "flex h-full w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl";
+  "flex h-full w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl sm:has-[[data-pue-swap]]:max-w-[560px]";
 
 export const SUBSTITUTION_SHEET_HEADER_CLASS =
   "shrink-0 space-y-1 border-b px-6 py-4 text-left";

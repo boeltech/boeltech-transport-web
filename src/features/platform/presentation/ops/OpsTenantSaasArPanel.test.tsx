@@ -48,7 +48,7 @@ vi.mock("../../application/hooks/usePlatformSaasAr", () => ({
     isError: false,
   }),
   useIssueSaasInvoiceDraft: () => ({
-    mutateAsync: vi.fn(),
+    mutate: vi.fn(),
     isPending: false,
   }),
 }));

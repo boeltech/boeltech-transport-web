@@ -34,7 +34,7 @@ export type ApprovalActionUi =
 export interface ResolveApprovalActionContext {
   /** El usuario creó o envió el registro. */
   isOwn: boolean;
-  /** Capacidad ADR-0098 del concepto; sin cargar = bloqueo visual (fail-closed). */
+  /** Capacidad ADR-0098 del concepto; solo se usa con `approval` ausente (sin cargar = bloqueo). */
   selfPolicy: Pick<SelfApprovalCapability, "allowed"> | null | undefined;
   /** Permiso web para decidir (lockstep con el techo del API). */
   canDecide: boolean;
@@ -61,18 +61,16 @@ function signedStepOf(
 }
 
 /**
- * Precedencia (gana el primero): Devuelta > Enviada por ti > acciones (con o
- * sin confirmación de autoaprobación) > Ya firmaste > Espera a > Sin
- * autorizador activo > solo lectura > cerrado. Sin bloque `approval` se
- * conserva el comportamiento previo al motor.
+ * Con bloque `approval` decide el API para esa solicitud (`canAct` y su motivo).
+ * La capacidad general solo cuenta sin bloque: puede decir que hay otra persona
+ * que autoriza cuando la regla de esta solicitud no la incluye.
  */
 export function resolveApprovalActionUi(
   approval: ApprovalBlock | null | undefined,
   ctx: ResolveApprovalActionContext,
 ): ApprovalActionUi {
-  const selfUi = resolveSelfActionUi({ isOwn: ctx.isOwn, policy: ctx.selfPolicy });
-
   if (!approval) {
+    const selfUi = resolveSelfActionUi({ isOwn: ctx.isOwn, policy: ctx.selfPolicy });
     if (!ctx.isPending) return { kind: "closed" };
     if (selfUi === "blocked_own") return { kind: "own_blocked" };
     if (!ctx.canDecide) return { kind: "read_only" };
@@ -84,16 +82,14 @@ export function resolveApprovalActionUi(
   const open = OPEN_FLOW_STATUSES.includes(approval.flowStatus);
   if (!open) return { kind: "closed" };
 
-  if (approval.cannotActReason === "self_action" || selfUi === "blocked_own") {
-    return { kind: "own_blocked" };
-  }
-
   if (approval.canAct) {
     if (!ctx.canDecide) return { kind: "read_only" };
-    return { kind: "act", selfConfirm: selfUi === "self_confirm" };
+    return { kind: "act", selfConfirm: ctx.isOwn };
   }
 
   switch (approval.cannotActReason) {
+    case "self_action":
+      return { kind: "own_blocked" };
     case "already_signed":
       return { kind: "already_signed", stepNo: signedStepOf(approval, ctx.userId) };
     case "not_eligible":

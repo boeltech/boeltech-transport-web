@@ -21,6 +21,8 @@ import type {
   TripRouteType,
 } from "./enums";
 import type { ApprovalBlock } from "@features/approvals";
+import type { DisbursementBlock } from "./disbursement";
+import type { SettlementCutWarning } from "./settlementCut";
 import type {
   SettlementAdjustmentInfo,
   SettlementAdjustmentRow,
@@ -110,16 +112,18 @@ export interface DriverAdvance {
   readonly notes: string | null;
   readonly createdBy?: string | null;
   readonly disbursedBy?: string | null;
-  /** ADR-0098: autorizado por quien lo creó/envió (único autorizador activo). */
+  /** ADR-0098: lo autorizó quien lo creó o envió, porque nadie más podía. */
   readonly selfSegregatedApproval?: boolean;
   readonly approverCountAtApprove?: number | null;
-  /** ADR-0098: entregado por quien lo creó/envió (único ejecutor activo). */
+  /** ADR-0098: lo entregó quien lo creó o envió, porque nadie más podía. */
   readonly selfSegregatedDisbursement?: boolean;
   readonly executorCountAtDisburse?: number | null;
   /** ADR-0099: guarda `expected_revision`. */
   readonly approvalRevision?: string | null;
   /** ADR-0099: `undefined` = API sin bloque; `null` = registro previo al motor. */
   readonly approval?: ApprovalBlock | null;
+  /** Quién puede registrar la entrega; `null` = no la espera; `undefined` = API anterior. */
+  readonly disbursement?: DisbursementBlock | null;
   /**
    * P10 — tope de descuento por periodo (`period_deduction_cap`).
    * `null` = sin plan (se descuenta todo lo que quepa en el pago).
@@ -367,10 +371,10 @@ export interface DriverSettlement {
   readonly voboRequired?: boolean;
   readonly advancesReserved?: boolean;
   readonly advancesApplied?: boolean;
-  /** D3′: true si se autorizó con un solo autorizador activo. */
+  /** D3′: lo autorizó quien lo armó o envió, porque nadie más podía. */
   readonly selfSegregatedApproval?: boolean;
   readonly approverCountAtApprove?: number | null;
-  /** D3′: true si se registró el pago con un solo ejecutor activo. */
+  /** D3′: lo registró quien lo armó o envió, porque nadie más podía. */
   readonly selfSegregatedDisbursement?: boolean;
   readonly executorCountAtDisburse?: number | null;
   /** E10: los anticipos se descontaron al crear (no se cambian al corregir). */
@@ -379,6 +383,8 @@ export interface DriverSettlement {
   readonly approvalRevision?: string | null;
   /** ADR-0099: `undefined` = API sin bloque; `null` = registro previo al motor. */
   readonly approval?: ApprovalBlock | null;
+  /** Quién puede registrar el pago; `null` = no lo espera; `undefined` = API anterior. */
+  readonly disbursement?: DisbursementBlock | null;
   /** Solo en el detalle de `draft` / `pending_approval` / `approved`. */
   readonly lateReimbursements?: LateReimbursementsSummary | null;
   /** QA-43 · solo en el detalle: sigue vigente aunque el pago se cancele. */
@@ -485,6 +491,12 @@ export interface PeriodicBlockPreview {
   readonly canPayTripOnly?: boolean;
   /** QA-43: `undefined` = API anterior; `null` = sin bloque. */
   readonly concepts?: readonly PeriodBlockConceptAmount[] | null;
+  /** ST-1 · fecha de ingreso; ausente en un API anterior. */
+  readonly hireDate?: string | null;
+  /** ST-1 · `before_hire`: el periodo termina antes del ingreso y no debe nada fijo. */
+  readonly notOwedReason?: "before_hire" | null;
+  /** ST-1 · periodo del ingreso pagado por días; `null` si va completo. */
+  readonly proration?: { readonly workedDays: number; readonly divisorDays: number } | null;
 }
 
 export interface OpenAdvancePreview {
@@ -752,6 +764,8 @@ export interface SettlementBacklogRow {
   readonly includesSalary?: boolean;
   /** Distingue «sin tarifa» de «no se calculó»; `undefined` = API anterior. */
   readonly estimateStatus?: "calculated" | "no_template" | "not_estimated";
+  /** ST-1 · mismo aviso de ingreso que la línea del corte. */
+  readonly hireNotice?: SettlementCutWarning | null;
 }
 
 /** KPI del workbench F4: conteo + monto (Operate-Pagos-Workbench). */

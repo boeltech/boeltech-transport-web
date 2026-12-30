@@ -3,7 +3,7 @@ import { useTemplateAssignments, useAssignmentSettlements } from "@features/comp
 import { AssignmentDisplayStatusBadge } from "@features/compensation/presentation/config/compensationStatusConfig";
 import { getAssignmentDisplayStatus } from "@features/compensation/presentation/utils/getAssignmentDisplayStatus";
 import type { TemplateAssignment } from "@features/compensation/domain/entities";
-import { getTodayString } from "@shared/utils/dateUtils";
+import { getTodayString, toMexicoDayKey } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { Button } from "@shared/ui/button";
 import { Skeleton } from "@shared/ui/skeleton";
@@ -79,9 +79,8 @@ function AssignmentSettlementsBlock({ assignment }: { assignment: TemplateAssign
 }
 
 function assignedLine(assignment: TemplateAssignment): string | null {
-  const when = assignment.createdAt
-    ? formatPayDay(assignment.createdAt.slice(0, 10))
-    : formatPayDay(assignment.effectiveFrom);
+  // `createdAt` es un momento: su día es el de México, no el de UTC (ST-14).
+  const when = formatPayDay(toMexicoDayKey(assignment.createdAt) ?? assignment.effectiveFrom);
   const who = assignment.assignedByName?.trim();
   if (who) {
     return copy.assignedBy(who, when);

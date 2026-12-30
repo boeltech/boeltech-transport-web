@@ -25,7 +25,10 @@ export type SettlementCutWarningCode =
   | "missing_ack_zero_freight"
   | "deductions_exceed_capacity"
   | "reimbursement_payee_required"
-  | "no_client_invoice";
+  | "no_client_invoice"
+  /** ST-1 · informativos: ni excluyen ni bloquean. */
+  | "period_before_hire"
+  | "period_prorated_hire";
 
 export type SettlementCutSalaryPeriod = Exclude<
   CompensationSalaryPeriod,

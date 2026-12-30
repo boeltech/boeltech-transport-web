@@ -25,6 +25,18 @@ function axiosValidationError(
 }
 
 describe("formatInvoiceApiErrorMessages", () => {
+  it("HS-47: el 402 llega como AxiosError y se lee en español", () => {
+    const message = "No se envió a timbrar: tu empresa no tiene un plan activo.";
+    const error = Object.assign(new Error("Request failed with status code 402"), {
+      isAxiosError: true,
+      response: {
+        status: 402,
+        data: { error: message, code: "SUBSCRIPTION_INACTIVE" },
+      },
+    });
+    expect(formatInvoiceApiErrorMessages(error)).toEqual([message]);
+  });
+
   it("maps Zod validation errors from ApiError", () => {
     const error = new ApiError("Validación fallida", 422, "VALIDATION_ERROR", undefined, [
       { field: "receiver_rfc", label: "RFC", message: "Formato de RFC invalido" },

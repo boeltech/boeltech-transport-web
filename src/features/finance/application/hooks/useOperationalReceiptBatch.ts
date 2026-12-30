@@ -5,6 +5,7 @@ import {
   type QueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 
 import type {
   CreateOperationalReceiptBatchInput,
@@ -128,7 +129,7 @@ export function useCreateOperationalReceiptBatch(
 
   return useMutation({
     ...rest,
-    retry: 0,
+    ...SEND_ONCE,
     mutationFn: (input: CreateOperationalReceiptBatchInput) =>
       operationalReceiptBatchApi.create(clientId, input),
     onSuccess: async (batch, variables, onMutateResult, context) => {
@@ -165,7 +166,7 @@ export function useVoidOperationalReceiptBatch(
 
   return useMutation({
     ...rest,
-    retry: 0,
+    ...SEND_ONCE,
     mutationFn: ({
       batchId,
       reason,

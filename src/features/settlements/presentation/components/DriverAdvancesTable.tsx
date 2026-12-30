@@ -30,6 +30,7 @@ import {
 import { AdvanceStatus } from "./AdvanceStatus";
 import { AdvanceActions } from "./AdvanceActions";
 import { adjustmentCopy } from "../copy/adjustmentCopy";
+import { disbursementCopy } from "../copy/disbursementCopy";
 import { settlementsCopy } from "../copy/settlementsCopy";
 import { advanceCategoryLabel, isOverpaymentBalance } from "../utils/adjustmentLabels";
 import {
@@ -402,6 +403,12 @@ function buildPipelineColumns(
             selfSegregatedApproval: adv.selfSegregatedApproval,
           }) ? (
             <SelfApprovedBadge />
+          ) : null}
+          {adv.selfSegregatedDisbursement ? (
+            <SelfApprovedBadge
+              label={disbursementCopy.badge}
+              tooltip={disbursementCopy.badgeTooltip.advance}
+            />
           ) : null}
           <ApprovalFlowLines approval={adv.approval} />
         </div>

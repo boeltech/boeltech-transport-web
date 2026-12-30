@@ -5,6 +5,10 @@
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
+/** Fecha ya con formato; `null` = sin pagos; `undefined` = no se sabe y no se dice nada. */
+type PaidUntil = string | null | undefined;
+const NO_PAYMENTS = "Todavía no tiene pagos en Tlamx.";
+
 export const tariffCopy = {
   usage: {
     usedInPayments: (n: number) => plural(n, "Se usó en 1 pago", `Se usó en ${n} pagos`),
@@ -40,14 +44,21 @@ export const tariffCopy = {
         `Elige la tarifa para ${n} operadores y desde cuándo aplica.`,
       ),
     descriptionMass: "Cada uno se revisa por separado antes de guardar.",
-    descriptionCurrent: (name: string, since: string, rhythm: string, paidUntil: string) =>
-      `Hoy usa ${name} desde el ${since}. Cobra ${rhythm}; ya cobró hasta el ${paidUntil}.`,
+    descriptionCurrent: (name: string, since: string, rhythm: string, paidUntil: PaidUntil) =>
+      `Hoy usa ${name} desde el ${since}. Cobra ${rhythm}${
+        paidUntil ? `; ya tiene pagos hasta el ${paidUntil}` : ""
+      }.${paidUntil === null ? ` ${NO_PAYMENTS}` : ""}`,
     descriptionFirst: (trips: number, hire: string) =>
       `Nunca ha tenido tarifa. Alta el ${hire}. Tiene ${trips} viaje${trips === 1 ? "" : "s"} sin pagar.`,
-    descriptionFirstOpen: (rhythm: string, firstUnpaid: string | null) =>
-      firstUnpaid
-        ? `Nunca ha tenido tarifa. Cobra ${rhythm}; tiene viajes sin pagar desde el ${firstUnpaid}.`
-        : `Nunca ha tenido tarifa. Cobra ${rhythm}.`,
+    descriptionFirstOpen: (rhythm: string, firstUnpaid: string | null, paidUntil: PaidUntil) => {
+      const facts = [
+        paidUntil ? `ya tiene pagos hasta el ${paidUntil}` : null,
+        firstUnpaid ? `tiene viajes sin pagar desde el ${firstUnpaid}` : null,
+      ].filter(Boolean);
+      return `Nunca ha tenido tarifa. Cobra ${rhythm}${
+        facts.length > 0 ? `; ${facts.join(" y ")}` : ""
+      }.${paidUntil === null ? ` ${NO_PAYMENTS}` : ""}`;
+    },
     /** Sin vigente con historial (Reasignar): no usar «Nunca ha tenido tarifa». */
     descriptionReassign: (name: string, until: string | null, rhythm: string) =>
       until
@@ -74,21 +85,40 @@ export const tariffCopy = {
     fromOther: "Otra fecha",
     fromOtherWithDate: (date: string) => `Otra fecha: ${date}`,
     fromFirstTrip: (date: string) => `${date} · su primer viaje`,
+    fromPeriodStart: (date: string) => `Desde el inicio del periodo, ${date}`,
     fromCurrentPeriod: (date: string) => `${date} · periodo actual`,
     fromEachUnpaid: "Su periodo sin pagar",
     fromSameDate: "Una misma fecha",
     fromHint:
       "Los cambios empiezan al inicio de un periodo de pago. No puede ser antes del día mínimo: los días ya pagados no cambian.",
-    fromHintMin: (date: string) =>
-      `Los cambios empiezan al inicio de un periodo de pago. No puede ser antes del ${date}: hasta el día previo ya se le pagó y eso no cambia.`,
-    fromHintFirst:
-      "Como nunca ha cobrado, puede empezar en cualquier periodo desde su alta. Sugerimos el del primer viaje sin pagar.",
+    fromHintMin: (date: string, paidUntil: PaidUntil) =>
+      `Los cambios empiezan al inicio de un periodo de pago. No puede ser antes del ${date}${
+        paidUntil ? `: ya tiene pagos hasta el ${paidUntil} y eso no cambia` : ""
+      }.`,
+    /** Sin pagos en Tlamx. */
+    fromHintNoPayments: "Puede empezar en cualquier periodo desde su ingreso.",
+    fromHintFirstTrip: "Sugerimos el del primer viaje sin pagar.",
     fromHintMid: "Elegiste una fecha que no es inicio de periodo.",
     fromHintMass: "Cada operador usa el inicio de su periodo sin pagar, salvo que elijas una misma fecha.",
     fromSuggested: (date: string) => `desde ${date}`,
     fromTyped: (date: string) => `Desde ${date}`,
     useSuggested: "Usar la sugerida de cada uno",
-    tooEarly: "Esa fecha cae en días ya pagados de algún operador.",
+    /** ST-3: por qué el botón está apagado. */
+    chooseTariff: "Elige una tarifa.",
+    chooseFrom: (date: string) => `Elige una fecha desde el ${date}.`,
+    inUseBlocks: (tariff: string, date: string) =>
+      `${tariff} ya empieza el ${date}. La nueva debe empezar después de ese día.`,
+    inUseBlocksHint: (tariff: string) =>
+      `El periodo actual se paga con ${tariff}. Si esa tarifa todavía no se ha usado en ningún pago, también puedes editarla en Tarifas; el cambio aplica a todos los que la tienen.`,
+    startOn: (date: string) => `Empezar el ${date}`,
+    /** ST-21: la misma causa en la fila de un lote. */
+    inUseRow: (tariff: string, date: string) =>
+      `Ya usa ${tariff} desde el ${date}. Elige una fecha posterior.`,
+    nobodyChanges: (hasScheduled: boolean) =>
+      hasScheduled
+        ? "Nadie cambia con esta fecha. Elige otra fecha o reemplaza los cambios programados."
+        : "Nadie cambia con esta fecha. Elige otra fecha.",
+    previewFailed: "No se pudo revisar el cambio.",
     midPeriodTitle: (date: string, start: string, end: string) =>
       `El ${date} cae a mitad de su periodo (${start} al ${end})`,
     midPeriodBody:
@@ -114,14 +144,14 @@ export const tariffCopy = {
     impactBackwardDays: (days: number, from: string, to: string, tariff: string) =>
       `Aplica hacia atrás ${days} día${days === 1 ? "" : "s"}: lo que haya trabajado del ${from} al ${to}, aún sin pagar, se paga con ${tariff}.`,
     impactNextPay: (tariff: string) =>
-      `El pago del periodo se calcula completo con ${tariff}.`,
+      `Todo el periodo se calcula con ${tariff}.`,
     impactCoverTrips: (detail: string) => `Se cubren sus ${detail}.`,
     impactPendingPeriod: (
       period: string,
       opts: { hasSalary?: boolean; periodClosed?: boolean } = {},
     ) => {
       const closed = opts.periodClosed ? " que ya cerró" : "";
-      const salary = opts.hasSalary ? ", con su sueldo completo" : "";
+      const salary = opts.hasSalary ? ", con el sueldo que le corresponda" : "";
       return `El periodo ${period}${closed} aparece en Pagos como pendiente${salary}.`;
     },
     impactNote: "La nota queda en el historial de la asignación.",
@@ -143,15 +173,15 @@ export const tariffCopy = {
     massPartialNote: "Si uno falla al guardar, los demás se guardan igual.",
     replaceScheduled: "Reemplazar el programado",
     replaceScheduledHint: (name: string, date: string) =>
-      `Ya tiene ${name} programada desde el ${date}. Se deja como está.`,
-    replacingScheduled: "Reemplazando…",
+      `Ya tiene ${name} programada desde el ${date}.`,
+    replaceScheduledDone: "Se cancela el programado y se aplica el cambio.",
     concurrentTitle: (name: string) => `La tarifa de ${name} cambió mientras revisabas`,
     concurrentBody:
       "Alguien más guardó un cambio para esta persona hace un momento. Revisa cómo quedó antes de guardar el tuyo.",
     concurrentRefresh: "Ver cómo quedó",
     periodMismatch: (rhythm: string) =>
-      `No coincide con el ritmo ${rhythm}. Elige otra tarifa o ajusta el ritmo en Empleados.`,
-    periodMismatchGeneric: "No coincide con el ritmo del operador.",
+      `Esta tarifa tiene conceptos de otro ritmo de pago. El operador cobra ${rhythm}.`,
+    periodMismatchGeneric: "Esta tarifa tiene conceptos de otro ritmo de pago.",
     notPayable:
       "Esa tarifa no es pagable. Actívala en Tarifas o elige otra activa.",
     timeline: "Así queda",
@@ -166,7 +196,14 @@ export const tariffCopy = {
     savedAssign: (n: number) =>
       plural(n, "Tarifa asignada a 1 operador", `Tarifa asignada a ${n} operadores`),
     partial: (n: number) => plural(n, "1 operador no cambió", `${n} operadores no cambiaron`),
-    failed: "No se pudo cambiar la tarifa",
+    failed: "No se guardó la tarifa nueva",
+    /** ST-6: el reemplazo es todo o nada por operador; se muestra ya confirmado con el servidor. */
+    scheduledKept: (name: string) =>
+      `El cambio programado de ${name} sigue como estaba. Vuelve a intentarlo.`,
+    savedSome: (changed: number, total: number, names: string) =>
+      `Se cambió a ${changed} de ${total} operadores. Faltan: ${names}. Vuelve a guardar para terminar.`,
+    unconfirmedTitle: "No pudimos confirmar si se guardó",
+    unconfirmed: "Revisa tu conexión y vuelve a intentarlo. Lo que ya se guardó no se repite.",
     /** R2-4: siempre mostrar versión en etiquetas de tarifa. */
     version: (name: string, version: number) => `${name} v${version}`,
     /** R2-5: etiqueta corta para tramos estrechos de timeline. */

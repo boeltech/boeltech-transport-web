@@ -4,6 +4,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import { invalidateApprovalsRelatedQueries } from "@features/approvals/application";
 import type {
   ApprovalGuards,
@@ -51,6 +52,7 @@ export function useCreateDriverAdvance() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (data: DriverAdvanceFormData) =>
       settlementsApi.createAdvance(data),
     onSuccess: () => invalidateAdvanceQueries(queryClient),
@@ -61,6 +63,7 @@ export function useSubmitDriverAdvance() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (id: string) => settlementsApi.submitAdvance(id),
     onSuccess: () => invalidateAdvanceQueries(queryClient),
   });
@@ -72,6 +75,7 @@ export function useApproveDriverAdvance() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: (variables: ApproveDriverAdvanceVariables) => {
       const { id, guards } =
         typeof variables === "string" ? { id: variables, guards: undefined } : variables;
@@ -85,6 +89,7 @@ export function useRejectDriverAdvance() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({
       id,
       reason,
@@ -102,6 +107,7 @@ export function useReturnDriverAdvance() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({
       id,
       ...input
@@ -120,6 +126,7 @@ export function useUpdateDriverAdvance() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({ id, payload }: { id: string; payload: UpdateDriverAdvancePayload }) =>
       settlementsApi.updateAdvance(id, payload),
     onSuccess: () => invalidateAdvanceQueries(queryClient),
@@ -130,6 +137,7 @@ export function useCancelDriverAdvance() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({ id, reason }: { id: string; reason?: string }) =>
       settlementsApi.cancelAdvance(id, reason),
     onSuccess: () => invalidateAdvanceQueries(queryClient),
@@ -140,6 +148,7 @@ export function useDisburseDriverAdvance() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({
       id,
       payload,
@@ -156,6 +165,7 @@ export function useSetAdvancePeriodDeductionPlan() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...SEND_ONCE,
     mutationFn: ({
       id,
       amountPerPeriod,

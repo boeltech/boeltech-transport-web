@@ -9,4 +9,5 @@ export {
   useRestoreVehicle,
   // useAvailableVehicles,
   useAssignableVehicles,
+  classifyVehicleDocumentationBlock,
 } from "./hooks/useVehicles";

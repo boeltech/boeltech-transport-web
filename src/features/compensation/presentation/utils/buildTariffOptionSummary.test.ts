@@ -94,23 +94,23 @@ describe("tariffCopy.change impact (R2-2 / R2-3)", () => {
       "Foránea empieza el 14 dic; el primer pago del periodo se calcula con ella.",
     );
     expect(copy.impactNextPay("Foránea")).toBe(
-      "El pago del periodo se calcula completo con Foránea.",
+      "Todo el periodo se calcula con Foránea.",
     );
     expect(copy.impactCloseThroughPay("Local", "7 dic")).not.toMatch(/lunes/i);
     expect(copy.impactNextPay("Foránea")).not.toMatch(/lunes/i);
   });
 
-  it("condiciona sueldo completo y periodo cerrado", () => {
+  it("condiciona el sueldo y el periodo cerrado", () => {
     expect(copy.impactPendingPeriod("del 1 al 7 dic")).toBe(
       "El periodo del 1 al 7 dic aparece en Pagos como pendiente.",
     );
     expect(
       copy.impactPendingPeriod("del 1 al 7 dic", { hasSalary: true, periodClosed: true }),
     ).toBe(
-      "El periodo del 1 al 7 dic que ya cerró aparece en Pagos como pendiente, con su sueldo completo.",
+      "El periodo del 1 al 7 dic que ya cerró aparece en Pagos como pendiente, con el sueldo que le corresponda.",
     );
     expect(copy.impactPendingPeriod("del 1 al 7 dic", { hasSalary: true })).toBe(
-      "El periodo del 1 al 7 dic aparece en Pagos como pendiente, con su sueldo completo.",
+      "El periodo del 1 al 7 dic aparece en Pagos como pendiente, con el sueldo que le corresponda.",
     );
     expect(copy.impactPendingPeriod("del 1 al 7 dic", { periodClosed: true })).toBe(
       "El periodo del 1 al 7 dic que ya cerró aparece en Pagos como pendiente.",

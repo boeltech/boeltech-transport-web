@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapAdjustmentContext, type ApiAdjustmentContextRaw } from "./adjustmentsMappers";
+import { mapAdjustmentContext, mapAdjustmentPreview, type ApiAdjustmentContextRaw } from "./adjustmentsMappers";
 
 const raw = (next_cut?: ApiAdjustmentContextRaw["next_cut"]): ApiAdjustmentContextRaw => ({
   settlement: {
@@ -32,6 +32,26 @@ describe("mapAdjustmentContext · siguiente corte", () => {
     expect(mapAdjustmentContext(raw({ available: false, reason: "otro" })).nextCut).toEqual({
       available: false,
       reason: null,
+    });
+  });
+});
+
+describe("mapAdjustmentPreview · un solo saldo por corte (ST-8)", () => {
+  const preview = { delta: "-250.35", corrected_net: "2750", resolution: "deduct" } as Parameters<
+    typeof mapAdjustmentPreview
+  >[0];
+
+  it("lee los otros saldos y si empieza después; con el API anterior, ninguno", () => {
+    expect(
+      mapAdjustmentPreview({
+        ...preview,
+        other_open_balances: { count: 1, total: "1000.00" },
+        starts_in_later_cut: true,
+      }),
+    ).toMatchObject({ otherOpenBalances: { count: 1, total: 1000 }, startsInLaterCut: true });
+    expect(mapAdjustmentPreview(preview)).toMatchObject({
+      otherOpenBalances: { count: 0, total: 0 },
+      startsInLaterCut: false,
     });
   });
 });

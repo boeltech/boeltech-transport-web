@@ -44,6 +44,8 @@ interface BillingStampsCardProps {
   /** SoT v5 — opcional para hint bolsa = stamps × Q. */
   stampsPerMotriz?: number;
   qFact?: number | null;
+  /** Falso con el plan cancelado, en pausa o sin plan: no se dice qué pasa al acabarse la bolsa. */
+  canOperate?: boolean;
 }
 
 const TONE_INDICATOR: Record<
@@ -62,6 +64,7 @@ export function BillingStampsCard({
   stampsRemaining,
   stampsPerMotriz,
   qFact,
+  canOperate = true,
 }: BillingStampsCardProps) {
   const copy = billingCopy.stamps;
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -72,6 +75,8 @@ export function BillingStampsCard({
   const periodLabel = usage?.periodKey
     ? formatBillingPeriodKey(usage.periodKey)
     : null;
+  const runOutSentence =
+    canOperate && usage ? getStampRunOutSentence(usage.quotaPolicy) : "";
   const showBolsaHint =
     stampsPerMotriz != null &&
     stampsPerMotriz > 0 &&
@@ -130,9 +135,9 @@ export function BillingStampsCard({
               indicatorClassName={TONE_INDICATOR[tone]}
             />
 
-            {getStampRunOutSentence(usage.quotaPolicy) ? (
+            {runOutSentence ? (
               <p className="text-sm">
-                {getStampRunOutSentence(usage.quotaPolicy)}
+                {runOutSentence}
               </p>
             ) : null}
 

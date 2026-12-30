@@ -219,7 +219,7 @@ describe("SettlementBacklogTable density and warnings", () => {
 
     expect(screen.getAllByText("Xaime Weir Rojo")).toHaveLength(1);
     expect(screen.getByText("2 semanas · desde 10 ago")).toBeInTheDocument();
-    expect(screen.getByText("Atrasado 1 semana")).toBeInTheDocument();
+    expect(screen.getByText("1 semana atrasada")).toBeInTheDocument();
     expect(screen.getByText("$4,500.00")).toBeInTheDocument();
   });
 
@@ -1123,5 +1123,21 @@ describe("SettlementBacklogTable — versión de tarifa reemplazada (api#59)", (
     renderTable([rowWith(superseded)], "cards");
     expect(screen.getByTestId("backlog-template-superseded-badge")).toHaveTextContent(BADGE);
     expect(screen.queryByText("template_version_superseded")).not.toBeInTheDocument();
+  });
+});
+
+describe("ST-1: aviso de ingreso", () => {
+  const message = "Ingresó el 23 nov 2026: se pagan 8 de 15 días.";
+  const row = makeRow("salary_close", { hireNotice: { code: "period_prorated_hire", message } });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockHasPermission.mockReturnValue(true);
+  });
+
+  it.each(["table", "cards"] as const)("sale una vez en la vista %s", (viewMode) => {
+    renderTable([row], viewMode);
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    expect(screen.queryByText(settlementsCopy.workbench.backlog.noNotice)).not.toBeInTheDocument();
   });
 });

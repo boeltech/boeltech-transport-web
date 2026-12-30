@@ -1,3 +1,13 @@
+/**
+ * Quién puede cambiar depende de lo que otros guarden: la vista previa del lote se pide de nuevo
+ * al abrir la hoja y al volver a la ventana (ST-15).
+ */
+export const BATCH_PREVIEW_FRESHNESS = {
+  staleTime: 0,
+  refetchOnMount: "always",
+  refetchOnWindowFocus: "always",
+} as const;
+
 export const compensationQueryKeys = {
   all: ["compensation"] as const,
   templates: () => [...compensationQueryKeys.all, "templates"] as const,

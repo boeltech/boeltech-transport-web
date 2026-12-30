@@ -115,6 +115,51 @@ describe("StampingReadinessAlert FA11", () => {
     ).not.toBeInTheDocument();
   });
 
+  describe("HS-47: bloqueo por plan sin cantidades", () => {
+    const alertFor = (blockReasons: string[], canStamp = false) => {
+      mockUseStampingReadiness.mockReturnValue({
+        data: readiness({ canStamp, stamps: null, blockReasons }),
+        isLoading: false,
+        isError: false,
+      });
+      return renderAlert();
+    };
+
+    it.each([
+      ["STAMP_QUOTA_EXCEEDED", "Se acabaron los timbres de tu prueba"],
+      ["TRIAL_ENDED", "Tu prueba llegó a su fecha de fin"],
+      [
+        "SUBSCRIPTION_INACTIVE",
+        "No puedes timbrar: tu empresa no tiene un plan activo",
+      ],
+    ])("%s: dice la causa y lleva a Tu plan", (code, title) => {
+      alertFor(["STAMP_QUOTA_BLOCKED", code]);
+      expect(screen.getByText(title)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: copy.viewPlan })).toHaveAttribute(
+        "href",
+        "/settings/subscription",
+      );
+    });
+
+    it("sin billing:read pide a un administrador", () => {
+      mockHasPermission.mockReturnValue(false);
+      alertFor(["STAMP_QUOTA_BLOCKED", "TRIAL_ENDED"]);
+      expect(screen.getByText(copy.askAdmin)).toBeInTheDocument();
+      expect(screen.queryByRole("link")).toBeNull();
+    });
+
+    it("API anterior, sin la causa: texto que ya existía", () => {
+      alertFor(["STAMP_QUOTA_BLOCKED"]);
+      expect(screen.getByText(copy.stampsBlockedTitle)).toBeInTheDocument();
+      expect(screen.getByText(copy.stampsBlockedBody)).toBeInTheDocument();
+    });
+
+    it("cliente, sin motivo de plan: sin aviso", () => {
+      mockHasPermission.mockReturnValue(false);
+      expect(alertFor([], true).container).toBeEmptyDOMElement();
+    });
+  });
+
   it("sello vencido: admin CTA · no admin pide administrador", () => {
     mockUseStampingReadiness.mockReturnValue({
       data: readiness({

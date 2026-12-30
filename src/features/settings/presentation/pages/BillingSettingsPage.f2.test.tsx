@@ -1,13 +1,17 @@
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { UseFormReturn } from "react-hook-form";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { billingSettingsCopy } from "../copy/billingSettingsCopy";
+import type { BillingSettingsFormData } from "../validation/billingSettingsSchema";
 import { BillingSettingsPage } from "./BillingSettingsPage";
 
-const { mockHasPermission, mockHasRole } = vi.hoisted(() => ({
+const { mockHasPermission, mockHasRole, updateSettings } = vi.hoisted(() => ({
+  updateSettings: vi.fn(),
   mockHasPermission: vi.fn(() => true),
   mockHasRole: vi.fn((role: string) => role === "admin"),
 }));
@@ -64,7 +68,7 @@ vi.mock("../../application/hooks", () => ({
     },
     isSuccess: true,
   }),
-  useUpdateBillingSettings: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateBillingSettings: () => ({ mutate: updateSettings, isPending: false }),
   useTestPacConnection: () => ({
     mutate: vi.fn(),
     isPending: false,
@@ -99,7 +103,16 @@ vi.mock("../components/BillingNumberingCard", () => ({
 }));
 
 vi.mock("../components/BillingDefaultsCard", () => ({
-  BillingDefaultsCard: () => <div>defaults</div>,
+  BillingDefaultsCard: ({
+    form,
+  }: {
+    form: UseFormReturn<BillingSettingsFormData>;
+  }) => (
+    <div>
+      defaults
+      <input aria-label="serie" {...form.register("serieFactura")} />
+    </div>
+  ),
 }));
 
 vi.mock("../components/BillingStampingCard", () => ({
@@ -158,5 +171,21 @@ describe("BillingSettingsPage hub operate", () => {
     expect(form?.textContent).not.toContain("stamping");
     expect(form?.textContent).not.toContain("more-config");
     expect(form?.textContent).not.toContain("readiness");
+  });
+
+  it("HS-15: guardar no manda el modo de prueba", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.clear(screen.getByLabelText("serie"));
+    await user.type(screen.getByLabelText("serie"), "B");
+    await user.click(
+      screen.getByRole("button", { name: billingSettingsCopy.action.save }),
+    );
+
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
+    const dto = updateSettings.mock.calls[0]![0];
+    expect(dto).toMatchObject({ serieFactura: "B", pacProvider: "finkok" });
+    expect(dto).not.toHaveProperty("testMode");
   });
 });

@@ -14,6 +14,7 @@ import {
   type InternalAxiosRequestConfig,
   type AxiosError,
 } from "axios";
+import { markSessionEnded } from "@shared/api/sessionEndedError";
 import { tokenStorage } from "../storage/tokenStorage";
 import { platformTokenStorage } from "@features/platform/infrastructure/platformTokenStorage";
 import { notifyPlatformUnauthorized } from "@features/platform/infrastructure/platformSessionHandlers";
@@ -45,6 +46,8 @@ type PendingRetry = {
   resolve: (value: AxiosResponse) => void;
   reject: (reason?: unknown) => void;
   config: InternalAxiosRequestConfig & { _retry?: boolean };
+  /** Su propio 401, para no contestarle con el error de la renovación. */
+  error: AxiosError;
 };
 
 type ScopeRefreshState = {
@@ -68,9 +71,11 @@ function setBearerToken(
 
 function rejectPending(scope: AuthScope, error: unknown): void {
   const state = refreshStateByScope[scope];
-  state.pendingRetries.forEach(({ reject, config }) => {
+  state.pendingRetries.forEach(({ reject, config, error: ownError }) => {
     // Las de la cuenta anterior quedan pendientes: su aviso saldría en la nueva.
-    if (!isFromOtherSession(config)) reject(error);
+    if (!isFromOtherSession(config)) {
+      reject(scope === "tenant" ? markSessionEnded(ownError) : error);
+    }
   });
   state.pendingRetries.length = 0;
 }
@@ -103,6 +108,11 @@ function isRefreshRequest(
     return url.includes("/platform/auth/refresh");
   }
   return url.includes("/auth/refresh");
+}
+
+/** 401 definitivo: en la empresa lleva el texto de sesión; la consola no cambia. */
+function finalUnauthorized(scope: AuthScope, error: AxiosError): AxiosError {
+  return scope === "tenant" ? markSessionEnded(error) : error;
 }
 
 function isRegistrationClosedForbidden(error: AxiosError): boolean {
@@ -256,7 +266,7 @@ export function setupAuthInterceptor(
 
       if (!originalRequest) {
         config.onUnauthorized();
-        return Promise.reject(error);
+        return Promise.reject(markSessionEnded(error));
       }
 
       if (isPublicAuthPath(originalRequest)) {
@@ -277,7 +287,7 @@ export function setupAuthInterceptor(
         } else {
           config.onUnauthorized();
         }
-        return Promise.reject(error);
+        return Promise.reject(finalUnauthorized(scope, error));
       }
 
       if (originalRequest._retry) {
@@ -291,7 +301,7 @@ export function setupAuthInterceptor(
         } else {
           config.onUnauthorized();
         }
-        return Promise.reject(error);
+        return Promise.reject(finalUnauthorized(scope, error));
       }
 
       const storage = getTokenStorage(scope);
@@ -310,7 +320,7 @@ export function setupAuthInterceptor(
             config.onUnauthorized();
           }
         }
-        return Promise.reject(error);
+        return Promise.reject(finalUnauthorized(scope, error));
       }
 
       originalRequest._retry = true;
@@ -321,6 +331,7 @@ export function setupAuthInterceptor(
             resolve,
             reject,
             config: originalRequest,
+            error,
           });
         });
       }
@@ -349,7 +360,7 @@ export function setupAuthInterceptor(
         } else {
           config.onUnauthorized();
         }
-        return Promise.reject(error);
+        return Promise.reject(finalUnauthorized(scope, error));
       } finally {
         // Antes de reenviar: un reenvío sin respuesta no detiene los 401 siguientes.
         scopeState.isRefreshing = false;

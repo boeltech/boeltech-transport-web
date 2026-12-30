@@ -159,10 +159,10 @@ describe("AdvanceActions", () => {
 
     expect(screen.getByText("Autorizar anticipo")).toBeInTheDocument();
     expect(screen.getByText("Rechazar anticipo")).toBeInTheDocument();
-    expect(screen.queryByText("Enviada por ti")).not.toBeInTheDocument();
+    expect(screen.queryByText("Participaste")).not.toBeInTheDocument();
   });
 
-  it("2. ADR-0098 blocked_own: el solicitante ve «Enviada por ti» deshabilitado con la pista", async () => {
+  it("2. ADR-0098 blocked_own: el solicitante ve «Participaste» deshabilitado con la pista", async () => {
     const user = userEvent.setup();
     const queryClient = createTestQueryClient();
 
@@ -181,9 +181,9 @@ describe("AdvanceActions", () => {
     const triggerBtn = screen.getByRole("button", { name: /abrir menú de acciones/i });
     await user.click(triggerBtn);
 
-    const ownRow = screen.getByRole("menuitem", { name: /Enviada por ti/i });
+    const ownRow = screen.getByRole("menuitem", { name: /Participaste/i });
     expect(ownRow).toHaveAttribute("aria-disabled", "true");
-    expect(ownRow).toHaveTextContent(/Debe autorizarla otra persona/i);
+    expect(ownRow).toHaveTextContent("Participaste en esta solicitud. Pídele a otra persona que pueda autorizarla.");
     expect(screen.queryByText("Autorizar anticipo")).not.toBeInTheDocument();
     expect(screen.queryByText("Rechazar anticipo")).not.toBeInTheDocument();
   });
@@ -202,7 +202,7 @@ describe("AdvanceActions", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /abrir menú de acciones/i }));
-    expect(screen.getByRole("menuitem", { name: /Enviada por ti/i })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Participaste/i })).toBeInTheDocument();
     expect(screen.queryByText("Autorizar anticipo")).not.toBeInTheDocument();
   });
 
@@ -224,8 +224,8 @@ describe("AdvanceActions", () => {
     await user.click(screen.getByRole("button", { name: /abrir menú de acciones/i }));
     await user.click(screen.getByText("Autorizar anticipo"));
 
-    expect(await screen.findByText("¿Autorizar tu propia solicitud?")).toBeInTheDocument();
-    expect(screen.getByText(/Tú enviaste este anticipo/i)).toBeInTheDocument();
+    expect(await screen.findByText("¿Autorizar una solicitud en la que participaste?")).toBeInTheDocument();
+    expect(screen.getByText(/Participaste en este anticipo/i)).toBeInTheDocument();
     expect(mockApproveAdvance).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Sí, autorizar" }));
@@ -260,7 +260,7 @@ describe("AdvanceActions", () => {
     await user.click(screen.getByText("Autorizar anticipo"));
 
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent(/Tú enviaste este anticipo/i);
+    expect(dialog).toHaveTextContent(/Participaste en este anticipo/i);
     expect(dialog).toHaveTextContent(
       "Ya estaba autorizado. Cambió: Monto: $8,000.00 → $12,000.00.",
     );
@@ -620,9 +620,34 @@ describe("AdvanceActions", () => {
 
     await user.click(screen.getByRole("button", { name: /abrir menú de acciones/i }));
     expect(screen.queryByText("Registrar entrega / pago")).not.toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /Enviada por ti/i })).toHaveTextContent(
-      /Quien arma un pago no lo registra/i,
+    expect(screen.getByRole("menuitem", { name: /Participaste/i })).toHaveTextContent(
+      "Participaste en este anticipo: lo registra otra persona.",
     );
+  });
+
+  it("6b. el bloque del anticipo manda y el caso sin salida dice su motivo", async () => {
+    const user = userEvent.setup();
+    mockSelfApprovalPolicy.mockReturnValue(makePolicy({ advanceDisburse: true }));
+    mockUseAuth.mockReturnValue({ user: { id: "user-creator-123", name: "Creador" } });
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter>
+          <AdvanceActions
+            advance={{
+              ...sampleAdvance,
+              status: "pending_disbursement",
+              disbursement: { canAct: false, selfAction: false, reason: "no_one_can_register" },
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /abrir menú de acciones/i }));
+    const row = screen.getByRole("menuitem", { name: /Registrar entrega \/ pago/i });
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    expect(row).toHaveTextContent(/nadie más puede registrarlo.*registrar anticipos/i);
   });
 
   it("7. ADR-0098 self_confirm: la entrega propia muestra el aviso de autoacción", async () => {
@@ -643,9 +668,9 @@ describe("AdvanceActions", () => {
     await user.click(screen.getByText("Registrar entrega / pago"));
 
     expect(
-      await screen.findByText("¿Registrar el pago de tu propia solicitud?"),
+      await screen.findByText("¿Registrar un anticipo en el que participaste?"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Tú registraste este anticipo/i)).toBeInTheDocument();
+    expect(screen.getByText(/Nadie más puede registrarlo/i)).toBeInTheDocument();
   });
 
   it("8. ADR-0099 D15: borrador devuelto ofrece corregir y reenviar", async () => {

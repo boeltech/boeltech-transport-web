@@ -5,6 +5,7 @@ import { Checkbox } from "@shared/ui/checkbox";
 import { TableCell, TableRow } from "@shared/ui/table";
 import { formatDate } from "@shared/utils/dateUtils";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
+import { ADVANCE_CATEGORY_LABELS } from "@features/settlements/domain";
 import type { ApprovableItem } from "../../domain";
 import { APPROVAL_STATUS_LABELS, type ApprovalStatus } from "../../domain";
 import { approvalTypeConfig } from "../config/approvalTypeConfig";
@@ -16,6 +17,11 @@ import {
 } from "./ApprovalRowCells";
 
 const copy = approvalsCopy.inbox;
+
+/** Un código sin nombre en español no se muestra (ST-13). */
+function labelOf(labels: Readonly<Record<string, string>>, code: string | undefined): string | null {
+  return code && Object.hasOwn(labels, code) ? labels[code]! : null;
+}
 
 export interface ApprovalRowAdvanceProps extends ApprovalRowDecisionProps {
   item: ApprovableItem;
@@ -43,6 +49,8 @@ export function ApprovalRowAdvance({
   const ctx = item.context;
   const typeConfig = approvalTypeConfig.driver_advance_request;
   const TypeIcon = typeConfig.icon;
+  const categoryLabel = labelOf(ADVANCE_CATEGORY_LABELS, ctx.category);
+  const methodLabel = labelOf(copy.table.advancePaymentMethods, ctx.paymentMethod);
   const statusLabel =
     APPROVAL_STATUS_LABELS[item.status as ApprovalStatus] ?? item.status;
 
@@ -116,12 +124,12 @@ export function ApprovalRowAdvance({
       </TableCell>
       <TableCell>
         <div className="space-y-0.5">
-          <span className="block font-medium capitalize">
-            {ctx.category ?? "Anticipo de viaje"}
+          <span className="block font-medium">
+            {categoryLabel ?? (ctx.category ? "Anticipo" : ADVANCE_CATEGORY_LABELS.travel_advance)}
           </span>
-          {ctx.paymentMethod ? (
-            <span className="text-[11px] text-muted-foreground capitalize block">
-              Método: {ctx.paymentMethod}
+          {methodLabel ? (
+            <span className="text-[11px] text-muted-foreground block">
+              Método: {methodLabel}
             </span>
           ) : null}
         </div>

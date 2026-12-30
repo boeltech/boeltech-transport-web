@@ -4,6 +4,7 @@ import {
   type QueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
+import { SEND_ONCE } from "@shared/api/sendOnce";
 import {
   tripQueryKeys,
   type OperationalCashReceipt,
@@ -62,7 +63,7 @@ export function useCreateOperationalCashReceipt(
 
   return useMutation({
     ...rest,
-    retry: 0,
+    ...SEND_ONCE,
     mutationFn: (input: CreateOperationalCashReceiptInput) =>
       tripsApi.createOperationalCashReceipt(tripId, input),
     onSuccess: async (receipt, variables, onMutateResult, context) => {

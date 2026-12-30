@@ -14,7 +14,7 @@
  * Ubicación: src/features/invoicing/presentation/components/InvoiceActions.tsx
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@shared/ui/button";
 import {
@@ -44,6 +44,10 @@ import { ROLES } from "@shared/constants/roles";
 import { useToast } from "@shared/hooks";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
 import {
+  UNCONFIRMED_REQUEST_COPY,
+  isUnconfirmedRequest,
+} from "@shared/api/sendOnce";
+import {
   MoreHorizontal,
   Eye,
   Pencil,
@@ -67,7 +71,10 @@ import {
 } from "@features/invoicing/application";
 import {
   canOfferRetryStamp,
+  closedPueDeadline,
+  isPuePartiallyPaid,
   parseInvoiceBillingScope,
+  pueDeadlineMonth,
   toInvoiceLike,
   type ConsultPacResult,
 } from "@features/invoicing/domain";
@@ -79,6 +86,7 @@ import {
 import { shouldShowFalseTripCancelCfdiBanner } from "@features/trips/presentation/helpers/shouldShowFalseTripCancelCfdiBanner";
 import { buildRegisterCollectionPath } from "@features/finance/application";
 import { FinanceDispatchConfirmSheet } from "@features/finance/presentation/components";
+import { DraftDeleteRateNotice } from "./DraftDeleteRateNotice";
 import { CancelInvoiceDialog } from "./CancelInvoiceDialog";
 import { ResumeSubstitutionCancelDialog } from "./ResumeSubstitutionCancelDialog";
 import { SubstituteInvoiceSheet } from "./SubstituteInvoiceSheet";
@@ -88,6 +96,7 @@ import type {
   DispatchDocumentItem,
 } from "@features/invoicing/domain";
 import { invoicingCopy } from "../copy/invoicingCopy";
+import type { SubstituteInvoiceMode } from "../validation/substitutionCorrectionsSchema";
 import {
   canOfferResendFromPending,
   hasCancellationSatSubState,
@@ -100,6 +109,16 @@ const sendCopy = invoicingCopy.send;
 // ============================================================================
 // TYPES
 // ============================================================================
+
+/*
+ * HS-43: los menús van con `modal={false}`. El modo modal bloquea el
+ * desplazamiento y, si la página desborda en celular, el menú queda fuera de vista.
+ */
+
+const describeStampError = (error: unknown): string =>
+  isUnconfirmedRequest(error)
+    ? UNCONFIRMED_REQUEST_COPY.description
+    : describeStampApiError(error);
 
 interface InvoiceActionsProps {
   /** Variante de visualización: dropdown (default) o buttons */
@@ -123,6 +142,10 @@ interface InvoiceActionsProps {
    * Notifica cuando hay overlay o flujo de timbrado activo (pausar poll del detalle).
    */
   onBusyChange?: (busy: boolean) => void;
+  /** Solo el timbrado en curso: apaga el botón de «Qué sigue». */
+  onStampingChange?: (stamping: boolean) => void;
+  /** La revisión previa no deja timbrar: apaga «Timbrar» y dice por qué. */
+  stampDisabledReason?: string | null;
   /**
    * Incrementar desde el banner de atención fiscal (ADR-0093) para abrir
    * SubstituteInvoiceSheet cuando la acción está permitida.
@@ -139,23 +162,20 @@ interface InvoiceActionsProps {
    */
   openSendRequestKey?: number;
   /**
-   * Incrementar desde follow-through para abrir el formulario único de cobro
-   * (misma precarga que la toolbar).
-   */
-  openPaymentRequestKey?: number;
-  /**
    * Incrementar desde el banner de sustitución parcial para abrir
    * ResumeSubstitutionCancelDialog (reintento cancel original · solo paso 2).
    */
   openResumeCancelRequestKey?: number;
   /**
-   * F3 FA9 — abrir Sustituir con defaults PUE→PPD.
+   * F3 — «Qué sigue» sugiere PUE→PPD: Sustituir abre en PPD · 99 si la entrada no pide otro modo.
    */
   substitutePueToPpd?: boolean;
   /**
    * Incrementar desde Qué sigue para abrir Sustituir con defaults PUE→PPD.
    */
   openSubstitutePueToPpdRequestKey?: number;
+  /** HS-51 — incrementar para abrir Sustituir en PUE con la forma vacía. */
+  openSubstituteRealFormRequestKey?: number;
   /**
    * A1-10 — cuando «Qué sigue» ya es Sustituir, no repetir en el header ni en Más.
    */
@@ -180,13 +200,15 @@ export function InvoiceActions({
   onDelete,
   onActionComplete,
   onBusyChange,
+  onStampingChange,
+  stampDisabledReason = null,
   openSubstituteRequestKey = 0,
   openCancelRequestKey = 0,
   openSendRequestKey = 0,
-  openPaymentRequestKey = 0,
   openResumeCancelRequestKey = 0,
   substitutePueToPpd = false,
   openSubstitutePueToPpdRequestKey = 0,
+  openSubstituteRealFormRequestKey = 0,
   omitSubstituteFromHeader = false,
   substituteFocus = null,
   consultPacResult = null,
@@ -198,12 +220,13 @@ export function InvoiceActions({
 
   // ── Dialog states ─────────────────────────────────────────────────────────
 
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancelBlockedDialogOpen, setCancelBlockedDialogOpen] = useState(false);
   const [substituteSheetOpen, setSubstituteSheetOpen] = useState(false);
-  const [substitutePueToPpdActive, setSubstitutePueToPpdActive] =
-    useState(false);
+  const [substituteMode, setSubstituteMode] =
+    useState<SubstituteInvoiceMode>("default");
   const [resumeCancelDialogOpen, setResumeCancelDialogOpen] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
   const openSendDialogRef = useRef<() => void>(() => {});
@@ -213,9 +236,9 @@ export function InvoiceActions({
   const lastOpenResumeCancelKeyRef = useRef(0);
   const lastOpenSubstituteKeyRef = useRef(0);
   const lastOpenSubstitutePueKeyRef = useRef(0);
+  const lastOpenSubstituteRealFormKeyRef = useRef(0);
   const lastOpenCancelKeyRef = useRef(0);
   const lastOpenSendKeyRef = useRef(0);
-  const lastOpenPaymentKeyRef = useRef(0);
 
   // ── Mutations (solo usadas en variant="buttons") ──────────────────────────
 
@@ -294,8 +317,9 @@ export function InvoiceActions({
 
   const canShowRegisterPayment =
     Boolean(fullInvoice) &&
-    canExecute &&
-    canRegisterFinancialPayment(toInvoiceLike(fullInvoice!));
+    hasPermission("finance", "create") &&
+    canRegisterFinancialPayment(toInvoiceLike(fullInvoice!)) &&
+    !isPuePartiallyPaid(fullInvoice!);
 
   const linkedTripId = fullInvoice?.trips[0]?.tripId;
   const linkedBillingScope = parseInvoiceBillingScope(
@@ -446,12 +470,13 @@ export function InvoiceActions({
     fullInvoice.cancellationReclaimAllowed !== true;
   const resumeCancelCtaLabel = hintCopy.substitutionCancelPendingCta;
 
-  /** Q35 / fase B: deshabilitar Registrar cobro en Más (salvo path Sustituir). */
-  const pueOverdueBlocksPayment =
-    fullInvoice?.pueCollection?.phase === "overdue_unpaid";
-  const paymentDisabledReason = pueOverdueBlocksPayment
-    ? invoicingCopy.detail.puePhaseB.registerDisabledReason
-    : null;
+  /** HS-51 — PUE sin cobros con el mes cerrado: las opciones de «Más» lo dicen. */
+  const closedDeadline = fullInvoice ? closedPueDeadline(fullInvoice) : null;
+  const registerPaymentLabel = closedDeadline
+    ? invoicingCopy.detail.pueCollection.registerMonthCta(
+        pueDeadlineMonth(closedDeadline),
+      )
+    : actionsCopy.registerPayment;
 
   const openCancelBlockedFeedback = () => {
     setCancelBlockedDialogOpen(true);
@@ -496,7 +521,7 @@ export function InvoiceActions({
             });
           }
         : undefined,
-    getStampErrorDescription: describeStampApiError,
+    getStampErrorDescription: describeStampError,
     invoiceReceiver: fullInvoice ?? null,
   });
 
@@ -516,20 +541,20 @@ export function InvoiceActions({
     );
   };
 
-  const openOverlayWithSnapshot = (
+  const openOverlayWithSnapshot = useCallback((
     invoice: Invoice,
     kind: "cancel" | "substitute",
-    options?: { pueToPpd?: boolean },
+    options?: { mode?: SubstituteInvoiceMode },
   ) => {
     setOverlayInvoice(invoice);
     if (kind === "cancel") setCancelDialogOpen(true);
     if (kind === "substitute") {
-      setSubstitutePueToPpdActive(
-        Boolean(options?.pueToPpd || substitutePueToPpd),
+      setSubstituteMode(
+        options?.mode ?? (substitutePueToPpd ? "pue_to_ppd" : "default"),
       );
       setSubstituteSheetOpen(true);
     }
-  };
+  }, [substitutePueToPpd]);
 
   const handleOverlayOpenChange = (
     kind: "cancel" | "substitute",
@@ -542,6 +567,10 @@ export function InvoiceActions({
       onActionComplete?.();
     }
   };
+
+  useEffect(() => {
+    onStampingChange?.(fiscal.isStampBusy);
+  }, [onStampingChange, fiscal.isStampBusy]);
 
   useEffect(() => {
     if (variant !== "buttons" || !onBusyChange) return;
@@ -590,9 +619,7 @@ export function InvoiceActions({
     }
     lastOpenSubstituteKeyRef.current = openSubstituteRequestKey;
     if (canShowSubstitute && fullInvoice) {
-      openOverlayWithSnapshot(fullInvoice, "substitute", {
-        pueToPpd: substitutePueToPpd,
-      });
+      openOverlayWithSnapshot(fullInvoice, "substitute");
       return;
     }
     if (showBlockedSubstitute) {
@@ -622,7 +649,9 @@ export function InvoiceActions({
     }
     lastOpenSubstitutePueKeyRef.current = openSubstitutePueToPpdRequestKey;
     if (canShowSubstitute && fullInvoice) {
-      openOverlayWithSnapshot(fullInvoice, "substitute", { pueToPpd: true });
+      openOverlayWithSnapshot(fullInvoice, "substitute", {
+        mode: "pue_to_ppd",
+      });
       return;
     }
     if (showBlockedSubstitute) {
@@ -635,6 +664,39 @@ export function InvoiceActions({
   }, [
     variant,
     openSubstitutePueToPpdRequestKey,
+    canShowSubstitute,
+    showBlockedSubstitute,
+    fullInvoice,
+    toast,
+  ]);
+
+  useEffect(() => {
+    if (variant !== "buttons") return;
+    if (
+      !openSubstituteRealFormRequestKey ||
+      openSubstituteRealFormRequestKey ===
+        lastOpenSubstituteRealFormKeyRef.current
+    ) {
+      return;
+    }
+    lastOpenSubstituteRealFormKeyRef.current = openSubstituteRealFormRequestKey;
+    if (canShowSubstitute && fullInvoice) {
+      openOverlayWithSnapshot(fullInvoice, "substitute", {
+        mode: "pue_real_form",
+      });
+      return;
+    }
+    if (showBlockedSubstitute) {
+      toast({
+        variant: "destructive",
+        title: actionsCopy.substituteBlockedTitle,
+        description: actionsCopy.substituteBlocked,
+      });
+    }
+  }, [
+    variant,
+    openSubstituteRealFormRequestKey,
+    openOverlayWithSnapshot,
     canShowSubstitute,
     showBlockedSubstitute,
     fullInvoice,
@@ -674,20 +736,6 @@ export function InvoiceActions({
     }
   }, [variant, openSendRequestKey, canShowSendByEmail]);
 
-  useEffect(() => {
-    if (variant !== "buttons") return;
-    if (
-      !openPaymentRequestKey ||
-      openPaymentRequestKey === lastOpenPaymentKeyRef.current
-    ) {
-      return;
-    }
-    lastOpenPaymentKeyRef.current = openPaymentRequestKey;
-    if (canShowRegisterPayment && fullInvoice) {
-      navigateToRegisterCollection(fullInvoice);
-    }
-  }, [variant, openPaymentRequestKey, canShowRegisterPayment, fullInvoice]);
-
   const folioCombined = `${invoiceSerie}-${invoiceFolio}`;
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -697,7 +745,7 @@ export function InvoiceActions({
   if (variant === "dropdown") {
     return (
       <>
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="h-8 w-8">
               <MoreHorizontal className="h-4 w-4" />
@@ -750,6 +798,7 @@ export function InvoiceActions({
                 permanentemente. Esta acción no se puede deshacer.
               </AlertDialogDescription>
             </AlertDialogHeader>
+            <DraftDeleteRateNotice invoiceId={invoiceId} />
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
               <AlertDialogAction
@@ -806,6 +855,8 @@ export function InvoiceActions({
   if (!hasToolbar) return null;
 
   const serieFolio = folioCombined;
+  /** El toque que cierra «Más» no debe timbrar (el menú ya no bloquea la página). */
+  const stampButtonClass = moreMenuOpen ? "pointer-events-none" : undefined;
   const moreHasMobileOverflow = paymentIsSecondary;
   const moreHasSubstituteItem =
     (showBlockedSubstitute ||
@@ -817,13 +868,44 @@ export function InvoiceActions({
   const moreHasItemsBeforeCancel =
     moreHasMobileOverflow || moreHasEditDraft || moreHasSubstituteItem;
 
+  const registerPaymentItem =
+    paymentIsSecondary && fullInvoice ? (
+      <DropdownMenuItem
+        disabled={isLoading}
+        onSelect={() => navigateToRegisterCollection(fullInvoice)}
+      >
+        <DollarSign className="mr-2 h-4 w-4" />
+        {registerPaymentLabel}
+      </DropdownMenuItem>
+    ) : null;
+
   return (
     <>
-      <div className="flex max-w-full flex-nowrap items-center justify-end gap-2">
-        {primaryIsStamp ? (
+      <div className="flex max-w-full flex-wrap items-center justify-end gap-2 xl:flex-nowrap">
+        {primaryIsStamp && stampDisabledReason ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled
+                  aria-label={`${actionsCopy.stamp}: ${stampDisabledReason}`}
+                >
+                  <Stamp className="mr-2 h-4 w-4" />
+                  {actionsCopy.stamp}
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs text-left">
+              {stampDisabledReason}
+            </TooltipContent>
+          </Tooltip>
+        ) : primaryIsStamp ? (
           <Button
             variant="outline"
             size="sm"
+            className={stampButtonClass}
             onClick={() => void fiscal.requestStamp(invoiceId)}
             disabled={isLoading}
           >
@@ -840,6 +922,7 @@ export function InvoiceActions({
           <Button
             variant="outline"
             size="sm"
+            className={stampButtonClass}
             onClick={() => fiscal.retryStamp(invoiceId)}
             disabled={isLoading}
           >
@@ -954,7 +1037,7 @@ export function InvoiceActions({
         ) : null}
 
         {hasDownloadMenu && fullInvoice ? (
-          <DropdownMenu>
+          <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="outline"
@@ -1042,46 +1125,22 @@ export function InvoiceActions({
         ) : null}
 
         {hasMoreMenu ? (
-          <DropdownMenu>
+          <DropdownMenu
+            modal={false}
+            open={moreMenuOpen}
+            onOpenChange={setMoreMenuOpen}
+          >
+            {/* HS-43: siempre abre; durante un timbrado se apagan sus opciones. */}
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1"
-                disabled={isLoading}
-              >
+              <Button variant="outline" size="sm" className="gap-1">
                 <MoreHorizontal className="h-4 w-4" />
                 <span>{actionsCopy.moreActions}</span>
                 <ChevronDown className="h-4 w-4 opacity-70" />
                 <span className="sr-only">{actionsCopy.moreActionsSrOnly}</span>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              {paymentIsSecondary && fullInvoice ? (
-                paymentDisabledReason ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="block w-full">
-                        <DropdownMenuItem disabled>
-                          <DollarSign className="mr-2 h-4 w-4" />
-                          {actionsCopy.registerPayment}
-                        </DropdownMenuItem>
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent side="left" className="max-w-xs text-left">
-                      {paymentDisabledReason}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <DropdownMenuItem
-                    disabled={isLoading}
-                    onSelect={() => navigateToRegisterCollection(fullInvoice)}
-                  >
-                    <DollarSign className="mr-2 h-4 w-4" />
-                    {actionsCopy.registerPayment}
-                  </DropdownMenuItem>
-                )
-              ) : null}
+            <DropdownMenuContent align="end" className="w-60">
+              {closedDeadline ? null : registerPaymentItem}
 
               {moreHasEditDraft ? (
                 <>
@@ -1144,9 +1203,13 @@ export function InvoiceActions({
                   }}
                 >
                   <RefreshCw className="mr-2 h-4 w-4" />
-                  {actionsCopy.substitute}
+                  {closedDeadline
+                    ? invoicingCopy.detail.whatNext.pueOverdueCta
+                    : actionsCopy.substitute}
                 </DropdownMenuItem>
               ) : null}
+
+              {closedDeadline ? registerPaymentItem : null}
 
               {showBlockedCancel && !elevateCancelPrimary ? (
                 <>
@@ -1233,6 +1296,7 @@ export function InvoiceActions({
               permanentemente. Esta acción no se puede deshacer.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <DraftDeleteRateNotice invoiceId={invoiceId} />
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
@@ -1315,10 +1379,13 @@ export function InvoiceActions({
         <SubstituteInvoiceSheet
           invoice={overlayInvoice}
           open={substituteSheetOpen}
-          pueToPpd={substitutePueToPpdActive}
+          mode={substituteMode}
           focusSection={substituteFocus}
+          onRegisterCollection={() =>
+            navigateToRegisterCollection(overlayInvoice)
+          }
           onOpenChange={(open) => {
-            if (!open) setSubstitutePueToPpdActive(false);
+            if (!open) setSubstituteMode("default");
             handleOverlayOpenChange("substitute", open);
           }}
         />

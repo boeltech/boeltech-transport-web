@@ -52,6 +52,8 @@ export interface ApiPayRunLineRaw extends ApiPayRunTemplateRaw {
   estimated_gross: number | string | null;
   suggested_advance_deduction: number | string | null;
   trip_ids: string[] | null;
+  /** Aditivo ST-10. */
+  trips_count?: number | null;
   warnings: ApiWarningRaw[] | null;
   effect: string;
   primary_reason: string | null;
@@ -68,6 +70,8 @@ export interface ApiPayRunOperatorRaw extends ApiPayRunTemplateRaw {
   payment_method: string;
   group: string;
   lines: ApiPayRunLineRaw[];
+  /** Aditivo ST-16. */
+  next_pay_date?: string | null;
   arrears_periods: number;
   estimated_net: number | string;
   suggested_advance_deduction: number | string;
@@ -112,7 +116,7 @@ export interface ApiPayRunDetailRaw extends ApiPayRunSummaryRaw {
     single_step: ApiActionCheckRaw;
     submit: ApiActionCheckRaw;
     approve: ApiActionCheckRaw;
-    disburse: ApiActionCheckRaw;
+    disburse: ApiActionCheckRaw & { self_registered_count?: number };
   };
   /** Aditivo QA-37. */
   pay_runs_start_date?: string | null;
@@ -210,6 +214,7 @@ export function mapPayRunLine(raw: ApiPayRunLineRaw): PayRunLine {
     estimatedGross: toNullableNumber(raw.estimated_gross),
     suggestedAdvanceDeduction: toNullableNumber(raw.suggested_advance_deduction),
     tripIds: raw.trip_ids ?? [],
+    ...(raw.trips_count !== undefined ? { tripsCount: raw.trips_count } : {}),
     warnings: mapCutWarnings(raw.warnings),
     effect: raw.effect as SettlementCutEffect | "created",
     primaryReason: (raw.primary_reason as SettlementCutWarningCode | null) ?? null,
@@ -232,6 +237,7 @@ export function mapPayRunOperator(raw: ApiPayRunOperatorRaw): PayRunOperator {
     paymentMethod: raw.payment_method === "cash" ? "cash" : "bank_transfer",
     group: raw.group as PayRunGroup,
     lines: (raw.lines ?? []).map(mapPayRunLine),
+    ...(raw.next_pay_date !== undefined ? { nextPayDate: raw.next_pay_date } : {}),
     arrearsPeriods: Number(raw.arrears_periods) || 0,
     estimatedNet: toNumber(raw.estimated_net),
     suggestedAdvanceDeduction: toNumber(raw.suggested_advance_deduction),
@@ -305,7 +311,10 @@ export function mapPayRunDetail(raw: ApiPayRunDetailRaw): PayRunDetail {
       singleStep: mapCheck(raw.actions?.single_step),
       submit: mapCheck(raw.actions?.submit),
       approve: mapCheck(raw.actions?.approve),
-      disburse: mapCheck(raw.actions?.disburse),
+      disburse: {
+        ...mapCheck(raw.actions?.disburse),
+        selfRegisteredCount: Number(raw.actions?.disburse?.self_registered_count) || 0,
+      },
     },
     ...(raw.pay_runs_start_date !== undefined
       ? { payRunsStartDate: raw.pay_runs_start_date }
@@ -366,6 +375,9 @@ export interface ApiPayRunHistoryRowRaw {
   period_end: string;
   operators_count: number | string;
   settlements_count: number | string;
+  /** Aditivos ST-17. */
+  paid_count?: number;
+  paid_operators_count?: number;
   total_net: number | string;
   paid_total: number | string;
   paid_on: string | null;
@@ -381,6 +393,10 @@ export function mapPayRunHistoryRow(raw: ApiPayRunHistoryRowRaw): PayRunHistoryR
     periodEnd: String(raw.period_end).slice(0, 10),
     operatorsCount: Number(raw.operators_count) || 0,
     settlementsCount: Number(raw.settlements_count) || 0,
+    ...(raw.paid_count !== undefined ? { paidCount: Number(raw.paid_count) } : {}),
+    ...(raw.paid_operators_count !== undefined
+      ? { paidOperatorsCount: Number(raw.paid_operators_count) }
+      : {}),
     totalNet: Number(raw.total_net) || 0,
     paidTotal: Number(raw.paid_total) || 0,
     paidOn: raw.paid_on ?? null,

@@ -18,6 +18,7 @@ import {
 import { WorkbenchPageShell } from "@shared/ui/page-shells";
 import { FinanceInvoicesListFilters } from "../components/FinanceInvoicesListFilters";
 import {
+  buildRegisterCollectionPath,
   FINANCE_DISPATCH_PATH,
   FINANCE_INVOICEABLE_PATH,
   isFinanceAnalyticsEnabled,
@@ -98,6 +99,7 @@ import {
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
 import { isApiError } from "@shared/api/interceptors/error-handler";
 import { getErrorMessage } from "@shared/api/interceptors/error-handler";
+import { SEND_ONCE, describeSendOnceError } from "@shared/api/sendOnce";
 
 const DOWNLOAD_PARAM = "download";
 const COBRO_PARAM = "cobro";
@@ -222,6 +224,7 @@ export function FinanceInvoicesPage() {
   const canSend = !isClientPortal && hasPermission("invoices", "execute");
   const canOpenDispatch = canSend;
   const canExecuteInvoice = hasPermission("invoices", "execute");
+  const canRegisterPayment = hasPermission("finance", "create");
   const [bulkSheetManualOpen, setBulkSheetManualOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -538,8 +541,7 @@ export function FinanceInvoicesPage() {
         });
       } else {
         toast({
-          title: copy.attention.toasts.retryStampError,
-          description: getErrorMessage(err),
+          ...describeSendOnceError(err, copy.attention.toasts.retryStampError),
           variant: "destructive",
         });
       }
@@ -553,6 +555,7 @@ export function FinanceInvoicesPage() {
         cancellationReason:
           invoicingCopy.detail.substitute.resumeCancelDefaultReason,
       }),
+    ...SEND_ONCE,
     onSuccess: async () => {
       toast({
         title: copy.attention.toasts.resumeCancelOk,
@@ -565,8 +568,7 @@ export function FinanceInvoicesPage() {
     },
     onError: (err: Error) => {
       toast({
-        title: copy.attention.toasts.resumeCancelError,
-        description: getErrorMessage(err),
+        ...describeSendOnceError(err, copy.attention.toasts.resumeCancelError),
         variant: "destructive",
       });
       setRowActionBusyId(null);
@@ -999,6 +1001,27 @@ export function FinanceInvoicesPage() {
     [navigate, queueFrom],
   );
 
+  const handleRegisterPayment = useCallback(
+    (invoice: FinanceInvoiceListItem) => {
+      navigate(
+        buildRegisterCollectionPath({
+          channel: "with_invoice",
+          invoiceId: invoice.id,
+          receiverRfc: invoice.receiverRfc,
+          from: queueFrom,
+        }),
+      );
+    },
+    [navigate, queueFrom],
+  );
+
+  const handleViewInvoice = useCallback(
+    (id: string) => {
+      navigate(`/invoices/${id}`, { state: { from: queueFrom } });
+    },
+    [navigate, queueFrom],
+  );
+
   const handleToggleSelect = useCallback(
     (invoice: FinanceInvoiceListItem, checked: boolean) => {
       setSelectedIds((prev) => {
@@ -1041,6 +1064,10 @@ export function FinanceInvoicesPage() {
           onSubstitutePpd={handleSubstitutePpd}
           onSubstitute={handleSubstitute}
           onViewPayments={handleViewPayments}
+          onRegisterPayment={handleRegisterPayment}
+          onViewInvoice={handleViewInvoice}
+          canRegisterPayment={canRegisterPayment}
+          canSubstitute={canAdminManagerFiscal}
           canResumeCancel={canAdminManagerFiscal}
           busy={rowActionBusyId === invoice.id}
           offerRetryStamp={canOfferRetryStamp({
@@ -1064,6 +1091,9 @@ export function FinanceInvoicesPage() {
       handleSubstitutePpd,
       handleSubstitute,
       handleViewPayments,
+      handleRegisterPayment,
+      handleViewInvoice,
+      canRegisterPayment,
       canAdminManagerFiscal,
       rowActionBusyId,
     ],

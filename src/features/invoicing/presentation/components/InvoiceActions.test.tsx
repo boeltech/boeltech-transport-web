@@ -1,8 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ApiError } from "@shared/api/interceptors/error-handler";
+import { UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { TooltipProvider } from "@shared/ui/tooltip";
 import type { ConsultPacResult, Invoice } from "@features/invoicing/domain";
 import { tripInvoicingFixture } from "@features/trips/test/tripInvoicingFixture";
@@ -26,8 +28,13 @@ vi.mock("@shared/permissions", () => ({
   useRole: () => mockUseRole(),
 }));
 
+let fiscalOptions: { getStampErrorDescription?: (error: unknown) => string } = {};
+
 vi.mock("@features/trips/presentation/components/trip-fiscal", () => ({
-  useTripFiscalSheets: () => fiscalSheetsMock,
+  useTripFiscalSheets: (options: typeof fiscalOptions) => {
+    fiscalOptions = options;
+    return fiscalSheetsMock;
+  },
   describeStampApiError: (error: unknown) =>
     error instanceof Error ? error.message : String(error),
 }));
@@ -38,6 +45,13 @@ const mockUseInvoice = vi.fn(() => ({
 
 vi.mock("@features/invoicing/application", () => ({
   useDeleteInvoice: () => ({ mutate: vi.fn(), isPending: false }),
+  useTripRateOnDelete: () => ({
+    tripId: "trip-1",
+    currentRate: 2_000,
+    previousRate: 20_000,
+    willRestore: true,
+    reason: "restored",
+  }),
   useRegisterPayment: () => ({ mutate: vi.fn(), isPending: false }),
   useCancelInvoice: () => ({ mutate: vi.fn(), isPending: false }),
   useSubstituteStampedInvoice: () => ({ mutate: vi.fn(), isPending: false }),
@@ -231,6 +245,8 @@ function renderActions(
     openResumeCancelRequestKey?: number;
     omitSubstituteFromHeader?: boolean;
     consultPacResult?: ConsultPacResult | null;
+    onStampingChange?: (stamping: boolean) => void;
+    stampDisabledReason?: string | null;
   },
 ) {
   const queryClient = new QueryClient({
@@ -251,6 +267,8 @@ function renderActions(
             openResumeCancelRequestKey={options?.openResumeCancelRequestKey}
             omitSubstituteFromHeader={options?.omitSubstituteFromHeader}
             consultPacResult={options?.consultPacResult}
+            onStampingChange={options?.onStampingChange}
+            stampDisabledReason={options?.stampDisabledReason}
           />
         </MemoryRouter>
       </TooltipProvider>
@@ -283,7 +301,8 @@ describe("InvoiceActions register payment visibility", () => {
     fiscalSheetsMock.isStampBusy = false;
     mockUseRole.mockReturnValue("accountant");
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "delete",
     );
     mockUseTrip.mockReturnValue({ data: undefined });
@@ -297,6 +316,25 @@ describe("InvoiceActions register payment visibility", () => {
     expect(
       screen.getByRole("menuitem", { name: /Registrar cobro/i }),
     ).toBeInTheDocument();
+  });
+
+  it("HS-51: PUE con el mes cerrado dice de qué mes es el cobro y queda habilitado", async () => {
+    renderActions(
+      buildInvoice({
+        pueCollection: { phase: "overdue_unpaid", deadline: "2026-12-31" },
+      }),
+    );
+
+    await openMoreMenu(userEvent.setup());
+    expect(
+      screen.getByRole("menuitem", { name: "Registrar cobro de diciembre" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("HS-51: PUE con cobro parcial no ofrece registrar otro", () => {
+    renderActions(buildInvoice({ totalPaid: 500, balanceDue: 660 }));
+
+    expect(screen.queryByText(/Registrar cobro/i)).not.toBeInTheDocument();
   });
 
   it("hides Registrar cobro for stamped PUE when fully paid", () => {
@@ -372,7 +410,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("manager with execute sees Cancelar and Sustituir but not Eliminar borrador", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
 
@@ -399,7 +438,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("opens SubstituteInvoiceSheet from Más → Sustituir factura", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
 
@@ -423,7 +463,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("A1-10: does not elevate Sustituir; keeps it in Más under fiscal attention", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -478,7 +519,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("A1-10: omitSubstituteFromHeader hides Sustituir from Más when Qué sigue owns it", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -526,7 +568,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("does not elevate Sustituir when activeReplacement; elevates Reintentar cancelación", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseRole.mockReturnValue("manager");
@@ -584,7 +627,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("cancellation_pending: Consultar en el SAT vive en Qué sigue, no en el toolbar", () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseRole.mockReturnValue("manager");
@@ -760,7 +804,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("disables reclaim CTA when requesting and reclaim is absent or false", () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseRole.mockReturnValue("manager");
@@ -819,7 +864,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("enables reclaim CTA and opens the dialog when requesting and reclaim is allowed", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseRole.mockReturnValue("manager");
@@ -862,7 +908,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("T-4: hijo en stamping no ofrece Reintentar cancelación ni Sustituir", () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseRole.mockReturnValue("manager");
@@ -894,7 +941,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("elevates Cancelar (not Sustituir) when linked trip is cancelled + fiscal attention", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -949,7 +997,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("post-cancel with cobros: no Sustituir primary; blocked Cancel path", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -997,7 +1046,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("opens substitute sheet when openSubstituteRequestKey increments", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1079,7 +1129,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
   it("accountant with execute does not see Cancelar or Sustituir", async () => {
     mockUseRole.mockReturnValue("accountant");
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
 
@@ -1109,7 +1160,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
   it("accountant with fiscal attention does not get elevated Sustituir", () => {
     mockUseRole.mockReturnValue("accountant");
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1151,7 +1203,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("hides Sustituir when trip is false_trip and linked CFDI is primary_transport freight", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1192,7 +1245,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("shows Sustituir in Más for billing_scope false_trip when canSubstituteInvoice", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1313,7 +1367,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("elevates Cancelar as primary when false_trip needs cancel CFDI (no Sustituir)", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1371,7 +1426,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("opens cancel dialog when openCancelRequestKey increments", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
     mockUseTrip.mockReturnValue({
@@ -1458,7 +1514,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("opens send dialog when openSendRequestKey increments", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
 
@@ -1510,74 +1567,6 @@ describe("InvoiceActions RBAC execute/delete", () => {
     expect(
       await screen.findByRole("dialog", { name: "Enviar factura por correo" }),
     ).toBeInTheDocument();
-  });
-
-  it("navigates to register collection when openPaymentRequestKey increments", async () => {
-    const { buildRegisterCollectionPath } = await import(
-      "@features/finance/application"
-    );
-    mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
-        action === "execute" || action === "read",
-    );
-
-    const invoice = buildInvoice({
-      status: "stamped",
-      paymentMethod: "PPD",
-      totalPaid: 0,
-      balanceDue: 1160,
-    });
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
-
-    const { rerender } = render(
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider delayDuration={0}>
-          <MemoryRouter>
-            <InvoiceActions
-              variant="buttons"
-              invoiceId={invoice.id}
-              invoiceSerie={invoice.serie}
-              invoiceFolio={invoice.folio}
-              invoiceStatus={invoice.status}
-              fullInvoice={invoice}
-              openPaymentRequestKey={0}
-            />
-          </MemoryRouter>
-        </TooltipProvider>
-      </QueryClientProvider>,
-    );
-
-    expect(buildRegisterCollectionPath).not.toHaveBeenCalled();
-
-    rerender(
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider delayDuration={0}>
-          <MemoryRouter>
-            <InvoiceActions
-              variant="buttons"
-              invoiceId={invoice.id}
-              invoiceSerie={invoice.serie}
-              invoiceFolio={invoice.folio}
-              invoiceStatus={invoice.status}
-              fullInvoice={invoice}
-              openPaymentRequestKey={1}
-            />
-          </MemoryRouter>
-        </TooltipProvider>
-      </QueryClientProvider>,
-    );
-
-    await waitFor(() => {
-      expect(buildRegisterCollectionPath).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: "with_invoice",
-          invoiceId: invoice.id,
-          receiverRfc: invoice.receiverRfc,
-        }),
-      );
-    });
   });
 
   it("manager with cobros sees Sustituir and Cancelar disabled instead of opening SAT dialogs", async () => {
@@ -1794,7 +1783,8 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
   it("blocks cancel with defensive fallback when API omits canCancelInvoice but cobros exist", async () => {
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "read",
     );
 
@@ -1876,6 +1866,38 @@ describe("InvoiceActions RBAC execute/delete", () => {
     ).toBeInTheDocument();
   });
 
+  it.each(["buttons", "dropdown"] as const)(
+    "HS-18: el diálogo de eliminar (%s) dice qué pasa con la tarifa del viaje",
+    async (variant) => {
+      mockHasPermission.mockReturnValue(true);
+      const user = userEvent.setup();
+      if (variant === "buttons") {
+        renderActions(buildInvoice({ status: "draft", cfdiUuid: null }));
+        await openMoreMenu(user);
+      } else {
+        render(
+          <MemoryRouter>
+            <InvoiceActions
+              variant="dropdown"
+              invoiceId="inv-1"
+              invoiceSerie="A"
+              invoiceFolio={1}
+              invoiceStatus="draft"
+            />
+          </MemoryRouter>,
+        );
+        await user.click(screen.getByRole("button"));
+      }
+      await user.click(
+        await screen.findByRole("menuitem", { name: actionsCopy.deleteDraft }),
+      );
+
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).toHaveTextContent("La tarifa del viaje volverá a $20,000.00.");
+      expect(dialog).toHaveTextContent("Esta acción no se puede deshacer.");
+    },
+  );
+
   it("Timbrar requires invoices.create and invoices.execute", () => {
     mockHasPermission.mockImplementation(
       (_module: string, action: string) => action === "create",
@@ -1911,6 +1933,70 @@ describe("InvoiceActions RBAC execute/delete", () => {
 
     expect(screen.getByRole("button", { name: /Timbrar/i })).toBeDisabled();
   });
+
+  it("HS-47: con la revisión previa bloqueada, Timbrar se apaga y dice por qué", async () => {
+    const reason = invoicingCopy.detail.whatNext.stampDisabledReason;
+    const user = userEvent.setup();
+    renderActions(buildInvoice({ status: "draft" }), { stampDisabledReason: reason });
+    const button = screen.getByRole("button", { name: `Timbrar: ${reason}` });
+    expect(button).toBeDisabled();
+    await user.hover(button.parentElement!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(reason);
+  });
+
+  it("avisa a la página solo mientras se timbra", () => {
+    const onStampingChange = vi.fn();
+    fiscalSheetsMock.isStampBusy = true;
+    renderActions(buildInvoice({ status: "draft" }), { onStampingChange });
+    expect(onStampingChange).toHaveBeenLastCalledWith(true);
+    fiscalSheetsMock.isStampBusy = false;
+  });
+
+  it("sin respuesta al timbrar no afirma si llegó", () => {
+    renderActions(buildInvoice({ status: "draft" }));
+    expect(
+      fiscalOptions.getStampErrorDescription?.(
+        new ApiError("Error de conexión.", 0, "NETWORK_ERROR"),
+      ),
+    ).toBe(UNCONFIRMED_REQUEST_COPY.description);
+    expect(
+      fiscalOptions.getStampErrorDescription?.(new Error("RFC inválido")),
+    ).toBe("RFC inválido");
+  });
+
+  it("HS-43: con «Más» abierto, el toque que lo cierra no llega a Timbrar", async () => {
+    mockHasPermission.mockReturnValue(true);
+    renderActions(buildInvoice({ status: "draft", cfdiUuid: null }));
+    const user = userEvent.setup();
+    const stamp = screen.getByRole("button", { name: /Timbrar/i });
+
+    await openMoreMenu(user);
+    expect(stamp).toHaveClass("pointer-events-none");
+
+    await user.keyboard("{Escape}");
+    expect(stamp).not.toHaveClass("pointer-events-none");
+  });
+
+  it.each([
+    ["borrador", { status: "draft", cfdiUuid: null }, 2],
+    ["timbrada", { canSubstituteInvoice: true, canCancelInvoice: true }, 3],
+  ] as [string, Partial<Invoice>, number][])(
+    "HS-43: «Más» abre durante un timbrado y no deja nada activo (%s)",
+    async (_name, overrides, options) => {
+      mockUseRole.mockReturnValue("admin");
+      mockHasPermission.mockReturnValue(true);
+      fiscalSheetsMock.isStampBusy = true;
+
+      renderActions(buildInvoice(overrides));
+      await openMoreMenu(userEvent.setup());
+
+      const items = screen.getAllByRole("menuitem");
+      expect(items).toHaveLength(options);
+      for (const item of items) {
+        expect(item).toHaveAttribute("aria-disabled", "true");
+      }
+    },
+  );
 });
 
 describe("InvoiceActions M2-0 Reintentar timbrado", () => {
@@ -1946,7 +2032,8 @@ describe("InvoiceActions M2-0 Reintentar timbrado", () => {
     fiscalSheetsMock.isStampBusy = false;
     mockUseRole.mockReturnValue("admin");
     mockHasPermission.mockImplementation(
-      (_module: string, action: string) =>
+      (module: string, action: string) =>
+        (module === "finance" && action === "create") ||
         action === "execute" || action === "create" || action === "read",
     );
   });
@@ -1959,6 +2046,16 @@ describe("InvoiceActions M2-0 Reintentar timbrado", () => {
 
     expect(fiscalSheetsMock.retryStamp).toHaveBeenCalledWith("inv-1");
     expect(fiscalSheetsMock.requestStamp).not.toHaveBeenCalled();
+  });
+
+  it("HS-47: el motivo que apaga Timbrar no apaga el reintento", () => {
+    renderActions(buildInvoice({ status: "stamping", stampedAt: null }), {
+      consultPacResult: consultResult(),
+      stampDisabledReason: "No puedes timbrar hasta resolver el aviso",
+    });
+    expect(
+      screen.getByRole("button", { name: retryLabel }),
+    ).toBeEnabled();
   });
 
   it("sin invoices.execute no se ofrece", () => {

@@ -6,6 +6,7 @@
  */
 
 import type { PayRunActions, PayRunState } from "../../domain/payRun";
+import { payRunDisbursementReasonText } from "../copy/disbursementCopy";
 
 export type PayRunPrimaryKind = "review_and_pay" | "submit" | "approve" | "register" | "none";
 
@@ -24,6 +25,8 @@ export interface PayRunStageCounts {
   readonly toApprove: number;
   /** Operadores con pagos autorizados por registrar. */
   readonly toRegister: number;
+  /** Pagos autorizados por registrar: un operador puede tener varios. */
+  readonly paymentsToRegister: number;
   /** Pagos ya registrados. */
   readonly paid: number;
 }
@@ -68,7 +71,11 @@ export function resolvePayRunPrimaryAction(input: {
     return {
       kind: "register",
       enabled: actions.disburse.allowed,
-      disabledReason: actions.disburse.allowed ? null : payRunReasonText(actions.disburse.reason),
+      disabledReason: actions.disburse.allowed
+        ? null
+        : actions.disburse.reason === "missing_permission"
+          ? payRunReasonText(actions.disburse.reason)
+          : payRunDisbursementReasonText(actions.disburse.reason, stages.paymentsToRegister),
     };
   }
   if (stages.paid > 0) return { kind: "none", enabled: false, disabledReason: null };
