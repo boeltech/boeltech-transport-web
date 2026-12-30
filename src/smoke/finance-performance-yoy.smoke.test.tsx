@@ -98,6 +98,20 @@ function performanceWithoutPreviousYear(): MonthlyPerformance {
   };
 }
 
+/** Lo que manda el API: 12 meses completos y el mes en curso (oct 2025 a oct 2026). */
+function performanceThirteenMonths(): MonthlyPerformance {
+  const periods = Array.from({ length: 13 }, (_, index) =>
+    new Date(Date.UTC(2025, 9 + index, 1)).toISOString().slice(0, 7),
+  );
+  const previousYear = (period: string) =>
+    `${Number(period.slice(0, 4)) - 1}${period.slice(4)}`;
+  return {
+    periods,
+    current: periods.map((period) => financials(period, 1000, 600, 2)),
+    previous: periods.map((period) => financials(previousYear(period), 800, 500, 1)),
+  };
+}
+
 function renderPage(path = "/finance/analysis?view=performance") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -146,7 +160,11 @@ describe("finance performance YoY smoke", () => {
     expect(
       screen.getByRole("tab", { name: "Tendencia", selected: true }),
     ).toBeInTheDocument();
-    const kpis = screen.getByRole("region", { name: "Totales del rango" });
+    // Mientras carga no hay totales en cero.
+    expect(
+      screen.queryByRole("region", { name: "Totales del rango" }),
+    ).not.toBeInTheDocument();
+    const kpis = await screen.findByRole("region", { name: "Totales del rango" });
     expect(await within(kpis).findByText("$3,000.00")).toBeInTheDocument();
     // Sin meta.margin_basis operativa no hay Resultado: las KPI siguen en Tendencia.
     expect(
@@ -257,8 +275,21 @@ describe("finance performance YoY smoke", () => {
       screen.queryByRole("columnheader", { name: "Ingreso vs año ant." }),
     ).not.toBeInTheDocument();
 
+  });
+
+  it("asks for 13 months once and shows 7 when choosing 6 complete months", async () => {
+    const user = userEvent.setup();
+    mockGetMonthlyPerformance.mockResolvedValue(performanceThirteenMonths());
+    renderPage();
+    const months = () => screen.getAllByRole("link", { name: /^Ver rentabilidad de / });
+
+    await screen.findByRole("link", { name: "Ver rentabilidad de oct 2025" });
+    expect(months()).toHaveLength(13);
+
     await user.click(screen.getByRole("button", { name: "Últimos 6 meses completos" }));
-    expect(mockGetMonthlyPerformance).toHaveBeenCalledWith(7);
+    expect(months()).toHaveLength(7);
+    expect(mockGetMonthlyPerformance).toHaveBeenCalledTimes(1);
+    expect(mockGetMonthlyPerformance).toHaveBeenCalledWith(13);
   });
 
   it("disables the comparison and explains why when there is no previous-year data", async () => {

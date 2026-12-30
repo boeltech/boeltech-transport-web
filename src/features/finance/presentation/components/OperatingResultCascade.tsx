@@ -1,6 +1,7 @@
 import { useId, useMemo } from "react";
 import { AlertCircle, Info } from "lucide-react";
 import {
+  MONTHLY_PERFORMANCE_REQUEST_MONTHS,
   analysisPeriodIncludesCurrentMonth,
   previousMonthDateRange,
   resolveOperatingResultWindow,
@@ -184,11 +185,11 @@ export function OperatingResultCascade({
 
   return (
     <Card role="region" aria-labelledby={titleId}>
-      <CardHeader className="pb-3">
+      <CardHeader className="space-y-1 px-4 pb-1 pt-5 lg:px-6">
         <CardTitle id={titleId}>{title}</CardTitle>
-        <CardDescription>{copy.description}</CardDescription>
+        <CardDescription className="text-xs">{copy.description}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-3 px-4 pb-4 lg:px-6">
         {isLoading || !result ? (
           <div className="w-full space-y-2" aria-busy="true">
             {Array.from({ length: 7 }, (_, index) => (
@@ -258,7 +259,9 @@ export function OperatingResultSection({
     [period.from, period.to, today],
   );
   const { data, isLoading, isPlaceholderData, isError, refetch } =
-    useMonthlyPerformance(resultWindow.requestMonths);
+    useMonthlyPerformance(
+      Math.max(MONTHLY_PERFORMANCE_REQUEST_MONTHS, resultWindow.requestMonths),
+    );
   const result = useMemo(
     () => summarizeOperatingResult(data, resultWindow.months),
     [data, resultWindow.months],

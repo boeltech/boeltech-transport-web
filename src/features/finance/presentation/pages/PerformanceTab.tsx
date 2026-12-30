@@ -1,10 +1,11 @@
 import { useId, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { AlertCircle, ChevronDown, Download, Info, TrendingUp } from "lucide-react";
 import {
   DEFAULT_MONTHLY_PERFORMANCE_MONTHS,
   MONTHLY_PERFORMANCE_MONTH_OPTIONS,
+  MONTHLY_PERFORMANCE_REQUEST_MONTHS,
   alignPerformanceMonths,
-  monthlyPerformanceRequestMonths,
   summarizePerformanceWindow,
   summarizePeriodPersonnelCost,
   supportsOperatingResult,
@@ -13,6 +14,7 @@ import {
 } from "@features/finance/application";
 import { resolveMonthlyMarginBasis } from "@features/finance/domain";
 import { Button } from "@shared/ui/button";
+import { Card } from "@shared/ui/card";
 import { DetailAlertCard } from "@shared/ui/data-display";
 import {
   Collapsible,
@@ -42,6 +44,8 @@ import {
 
 const copy = financeCopy.performance;
 
+const WIDEST_MONTHS: MonthlyPerformanceMonths = 12;
+
 function MonthsSelector({
   value,
   onChange,
@@ -53,7 +57,7 @@ function MonthsSelector({
     <div
       role="group"
       aria-label={copy.controls.monthsAriaLabel}
-      className="flex gap-0.5 rounded-lg bg-muted/50 p-0.5"
+      className="flex w-full gap-0.5 rounded-lg bg-muted/50 p-0.5 sm:w-auto"
     >
       {MONTHLY_PERFORMANCE_MONTH_OPTIONS.map((months) => (
         <Button
@@ -62,11 +66,12 @@ function MonthsSelector({
           variant="ghost"
           size="sm"
           aria-pressed={value === months}
-          className={
+          className={cn(
+            "h-11 min-w-0 flex-1 whitespace-normal px-1 leading-tight sm:h-8 sm:flex-none sm:px-3",
             value === months
-              ? "h-8 bg-background px-3 text-foreground shadow-sm hover:bg-background"
-              : "h-8 px-3 text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground"
-          }
+              ? "bg-background text-foreground shadow-sm hover:bg-background"
+              : "text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground",
+          )}
           onClick={() => onChange(months)}
         >
           {copy.controls.monthsOption(months)}
@@ -140,10 +145,14 @@ export function PerformanceTab() {
   );
 
   const { data, isLoading, isError, refetch } = useMonthlyPerformance(
-    monthlyPerformanceRequestMonths(months),
+    MONTHLY_PERFORMANCE_REQUEST_MONTHS,
   );
 
-  const aligned = useMemo(() => (data ? alignPerformanceMonths(data) : []), [data]);
+  /** Ventana elegida (N completos + mes en curso), recortada de la serie ya pedida. */
+  const aligned = useMemo(
+    () => (data ? alignPerformanceMonths(data).slice(-(months + 1)) : []),
+    [data, months],
+  );
   /** KPI, totales y comparación solo sobre meses completos (N5). */
   const summary = useMemo(() => summarizePerformanceWindow(aligned), [aligned]);
   const { hasCurrent, canCompare } = summary;
@@ -166,8 +175,11 @@ export function PerformanceTab() {
     );
   }, [personnelCost, summary.completed]);
 
-  /** Con el Resultado operativo arriba, las KPI de Ingreso/Costo/Margen/Personal lo duplican (D7). */
-  const showKpis = !supportsOperatingResult(data);
+  /**
+   * Con el Resultado operativo arriba, las KPI de Ingreso/Costo/Margen/Personal lo duplican (D7).
+   * Antes de la respuesta no se sabe si aplican: no se muestran en cero.
+   */
+  const showKpis = data != null && !supportsOperatingResult(data);
 
   const isEmpty = !isLoading && !isError && !hasCurrent;
   const showContent = !isError && !isEmpty;
@@ -261,6 +273,7 @@ export function PerformanceTab() {
               type="button"
               variant="outline"
               size="sm"
+              className="h-11 sm:h-8"
               onClick={() => {
                 void refetch();
               }}
@@ -270,11 +283,30 @@ export function PerformanceTab() {
           }
         />
       ) : isEmpty ? (
-        <EmptyState
-          icon={<TrendingUp className="h-10 w-10 text-muted-foreground" />}
-          title={copy.empty.title}
-          description={copy.empty.description}
-        />
+        <Card className="space-y-3 pb-12">
+          <EmptyState
+            className="px-4 pb-0"
+            icon={<TrendingUp className="h-10 w-10 text-muted-foreground" />}
+            title={copy.empty.title}
+            description={copy.empty.description}
+          />
+          <div className="flex flex-wrap justify-center gap-2">
+            {months !== WIDEST_MONTHS ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-11 sm:h-8"
+                onClick={() => setMonths(WIDEST_MONTHS)}
+              >
+                {copy.empty.widenPeriod}
+              </Button>
+            ) : null}
+            <Button type="button" size="sm" variant="outline" className="h-11 sm:h-8" asChild>
+              <Link to="/trips">{copy.empty.goToTrips}</Link>
+            </Button>
+          </div>
+        </Card>
       ) : (
         <>
           {showKpis ? (
@@ -296,13 +328,12 @@ export function PerformanceTab() {
             compare={compare}
             isLoading={isLoading}
           />
-          {!isLoading ? (
-            <PerformanceMonthlyTable
-              months={aligned}
-              compare={compare}
-              showPersonnelColumn={personnelCost != null}
-            />
-          ) : null}
+          <PerformanceMonthlyTable
+            months={aligned}
+            compare={compare}
+            showPersonnelColumn={isLoading || personnelCost != null}
+            isLoading={isLoading}
+          />
         </>
       )}
     </div>

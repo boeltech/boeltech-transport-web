@@ -83,7 +83,8 @@ vi.mock("@features/finance/presentation/components/StampingReadinessAlert", () =
   StampingReadinessAlert: () => null,
 }));
 
-vi.mock("@features/finance/application", () => ({
+vi.mock("@features/finance/application", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@features/finance/application")>()),
   buildRegisterCollectionPath: () => "/finance/cobros/new",
 }));
 

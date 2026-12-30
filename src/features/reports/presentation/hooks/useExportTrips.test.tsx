@@ -112,7 +112,7 @@ describe("useExportTrips", () => {
     const { result } = renderHook(() => useExportTrips());
 
     await act(async () => {
-      await result.current.exportTrips({});
+      await result.current({});
     });
 
     expect(mockDownloadCsv).toHaveBeenCalledTimes(1);

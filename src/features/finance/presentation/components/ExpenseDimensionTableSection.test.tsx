@@ -70,6 +70,24 @@ describe("ExpenseDimensionTableSection", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
+  it("suma el total de la flota y promedia por viaje; un solo renglón no lo repite", () => {
+    const { unmount } = renderSection("vehicle", [
+      { key: "a", label: "U-1", tripCount: 8, totalExpenses: 106420 },
+      { key: "b", label: "U-2", tripCount: 26, totalExpenses: 161100 },
+    ]);
+    const total = screen.getByText("Total de la flota").closest("tr")!;
+    expect(total).toHaveTextContent("34");
+    expect(total).toHaveTextContent("$267,520.00");
+    expect(total).toHaveTextContent("$7,868.24");
+    expect(
+      screen.getAllByRole("radio").map((option) => option.textContent),
+    ).toEqual(["Cliente", "Ruta", "Unidad", "Operador"]);
+    unmount();
+
+    renderSection("vehicle", [{ key: "a", label: "U-1" }]);
+    expect(screen.queryByText("Total de la flota")).not.toBeInTheDocument();
+  });
+
   it("never links route dimension rows", () => {
     renderSection("route", [
       { key: "Monterrey -> CDMX", label: "Monterrey -> CDMX" },

@@ -1,6 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
+import { resolveAnalysisPeriod } from "@features/finance/application";
+import { financeApi } from "@features/finance/infrastructure";
 import { financeCopy } from "../copy";
 import { FinanceAnalysisContent } from "./FinanceAnalysisContent";
 
@@ -64,6 +67,50 @@ describe("FinanceAnalysisContent", () => {
       ).toBeInTheDocument();
     },
   );
+
+  describe("Resultado + Tendencia reales", () => {
+    let PerformanceTab: typeof import("./PerformanceTab").PerformanceTab;
+    let OperatingResultSection: typeof import("../components/OperatingResultCascade").OperatingResultSection;
+
+    // La primera carga de los módulos reales es lenta: no debe contar en el límite del caso.
+    beforeAll(async () => {
+      ({ PerformanceTab } =
+        await vi.importActual<typeof import("./PerformanceTab")>("./PerformanceTab"));
+      ({ OperatingResultSection } = await vi.importActual<
+        typeof import("../components/OperatingResultCascade")
+      >("../components/OperatingResultCascade"));
+    }, 60_000);
+
+    it.each([6, 12] as const)(
+      "Resultado + Tendencia with %s months make a single monthly request (R4)",
+      async (months) => {
+        const user = userEvent.setup();
+        const getMonthlyPerformance = vi
+          .spyOn(financeApi, "getMonthlyPerformance")
+          .mockResolvedValue({ periods: [], current: [], previous: [] });
+        const range = { from: "2025-10-01", to: "2026-09-30" };
+        renderWithTheme(
+          <>
+            <OperatingResultSection
+              period={resolveAnalysisPeriod(range, "2026-10-26")}
+              today="2026-10-26"
+            />
+            <PerformanceTab />
+          </>,
+          { route: ["/finance/analysis?view=performance"], resolvedTheme: "light" },
+        );
+        await screen.findByText(financeCopy.performance.empty.title);
+        await user.click(
+          screen.getByRole("button", {
+            name: financeCopy.performance.controls.monthsOption(months),
+          }),
+        );
+        await waitFor(() => expect(getMonthlyPerformance).toHaveBeenCalledTimes(1));
+        expect(getMonthlyPerformance).toHaveBeenCalledWith(13);
+        getMonthlyPerformance.mockRestore();
+      },
+    );
+  });
 
   describe("sticky caption", () => {
     beforeEach(() => {

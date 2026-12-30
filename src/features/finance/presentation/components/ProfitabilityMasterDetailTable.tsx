@@ -1,17 +1,17 @@
 /**
- * ProfitabilityMasterDetailTable — agregados + detalle viaje (`EntityListTable`).
+ * ProfitabilityMasterDetailTable — Margen por agrupación + fila abierta (`EntityListTable`).
  *
- * Master: expand · dimensión · viajes · ingreso · costo · margen · % (7 cols).
- * Detail: densidades variables por scope — T4 excepción si pipeline/margen añaden cols.
- * density compact · framed false (borde en Card). Empty = emptyState del host.
+ * Por unidad y ruta, con costo por km o por viaje (ADR-0116), usa sus propias columnas;
+ * cliente, operador y API sin esas cifras, `profitabilityGroupColumns`.
+ * Recibe las filas ya filtradas y ordenadas (`profitabilityCostView`): son las del CSV.
+ * Un solo marco: la Card. Empty = emptyState del host.
  */
 
-import { useMemo, type ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { ChevronDown, ChevronRight, Filter } from "lucide-react";
+import { useId, useMemo, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
+import { AlertWithIcon } from "@shared/ui/alert";
 import { Badge } from "@shared/ui/badge";
 import { Button } from "@shared/ui/button";
-import { Skeleton } from "@shared/ui/skeleton";
 import {
   Card,
   CardContent,
@@ -19,101 +19,116 @@ import {
   CardHeader,
   CardTitle,
 } from "@shared/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@shared/ui/select";
+import { Label } from "@shared/ui/label";
+import { Skeleton } from "@shared/ui/skeleton";
+import { Switch } from "@shared/ui/switch";
 import {
   EntityListTable,
   TableCell,
   TableRow,
   type EntityListColumnDef,
-  type EntityListStackedValue,
+  type EntityListSortState,
 } from "@shared/ui/table";
+import { useMediaQuery } from "@shared/hooks/useMediaQuery";
+import { cn } from "@shared/lib/utils/cn";
 import { formatMxCurrency } from "@shared/utils/formatMxCurrency";
-import {
-  MARGIN_ANALYSIS_DIMENSIONS,
-  useProfitabilityTrips,
-  type MarginAnalysisDimension,
-} from "@features/finance/application";
+import type { MarginAnalysisDimension } from "@features/finance/application";
 import type {
-  FinancialBucket,
+  MarginBasis,
   ProfitabilityAggregateItem,
+  ProfitabilityCostTotals,
   ProfitabilityScope,
-  ProfitabilityTripItem,
-  ProfitabilityTripsFilters,
 } from "@features/finance/domain";
-import { shouldShowMissingCommissionChip } from "@features/finance/domain";
 import { financeCopy } from "../copy";
-import { getProfitabilityStatusConfig } from "../config/profitabilityStatusConfig";
+import { buildProfitabilityTripsFiltersForExpand } from "../utils/profitabilityExpandTripsFilters";
+import { aggregateUsesOperationalBasis } from "../utils/operationalMarginDisplay";
 import {
-  buildProfitabilityTripsFiltersForExpand,
-  filterTripsForExpandedGroup,
-} from "../utils/profitabilityExpandTripsFilters";
+  COST_SORT_FIELDS,
+  DEFAULT_COST_SORT,
+  provisionalText,
+  resolveCostView,
+  sumGroups,
+  type HiddenRoutes,
+} from "../utils/profitabilityCostView";
+import { showsMarginForScope } from "../utils/profitabilityScopeHelpers";
+import { ProfitabilityExpandButton } from "./ProfitabilityExpandButton";
+import { ProfitabilityGroupPanel } from "./ProfitabilityGroupPanel";
 import {
-  aggregateDisplayCost,
-  aggregateDisplayMargin,
-  aggregateDisplayMarginPct,
-  aggregateUsesOperationalBasis,
-  tripDisplayCost,
-  tripDisplayMargin,
-  tripDisplayMarginPct,
-  tripDisplayStatus,
-  tripsUseOperationalBasis,
-} from "../utils/operationalMarginDisplay";
+  buildGroupColumns,
+  buildGroupSummary,
+} from "./profitabilityGroupColumns";
+import {
+  buildRouteCostColumns,
+  buildRouteCostSummary,
+} from "./profitabilityRouteColumns";
+import {
+  buildVehicleCostColumns,
+  buildVehicleCostSummary,
+} from "./profitabilityVehicleColumns";
 
-const DIMENSION_LABELS = financeCopy.profitability.filters.dimensions;
+/** Bajo este ancho la primera columna queda fija y la tabla se desplaza en su marco. */
+const NARROW_QUERY = "(max-width: 1023px)";
+/** Unidad, ruta y la fila abierta son más anchas: con el menú lateral no caben antes. */
+const COST_NARROW_QUERY = "(max-width: 1279px)";
 
-const FINANCIAL_BUCKET_LABELS: Record<FinancialBucket, string> = {
-  realized: financeCopy.profitability.buckets.realized,
-  in_progress: financeCopy.profitability.buckets.in_progress,
-  pipeline: financeCopy.profitability.buckets.pipeline,
-  cancellation_loss: financeCopy.profitability.buckets.cancellation_loss,
-};
+const LOADING_ROWS: ProfitabilityAggregateItem[] = Array.from(
+  { length: 4 },
+  (_, index) => ({
+    key: `loading-${index}`,
+    label: "",
+    tripCount: 0,
+    totalRevenue: 0,
+    totalActual: 0,
+    blendedMargin: 0,
+    blendedMarginPct: null,
+  }),
+);
 
-const MASTER_COL_COUNT = 7;
+/** Selector del `<tfoot>` propio; el de una tabla en la fila abierta no se toca. */
+const PINNED_TOTAL =
+  "[&>div>table>tfoot>tr>td:first-child]:sticky [&>div>table>tfoot>tr>td:first-child]:left-0 [&>div>table>tfoot>tr>td:first-child]:z-10 [&>div>table>tfoot>tr>td:first-child]:bg-muted [&>div>table>tfoot>tr>td:first-child]:before:absolute [&>div>table>tfoot>tr>td:first-child]:before:inset-x-0 [&>div>table>tfoot>tr>td:first-child]:before:-top-px [&>div>table>tfoot>tr>td:first-child]:before:h-px [&>div>table>tfoot>tr>td:first-child]:before:bg-border [&>div>table>tfoot>tr>td:first-child]:after:absolute [&>div>table>tfoot>tr>td:first-child]:after:inset-y-0 [&>div>table>tfoot>tr>td:first-child]:after:right-0 [&>div>table>tfoot>tr>td:first-child]:after:w-px [&>div>table>tfoot>tr>td:first-child]:after:bg-border lg:[&>div>table>tfoot>tr>td:first-child]:pl-6";
 
-function ProfitabilityRevenueCell({ row }: { row: ProfitabilityTripItem }) {
-  const sourceLabel =
-    row.revenueSource === "invoice_subtotal"
-      ? financeCopy.profitability.table.revenueSourceInvoice
-      : row.revenueSource === "trip_base_rate"
-        ? financeCopy.profitability.table.revenueSourceBaseRate
-        : null;
+const ACTIVE_SORT =
+  "[&_th[aria-sort=ascending]]:text-foreground [&_th[aria-sort=descending]]:text-foreground";
 
-  return (
-    <div className="flex flex-col items-end gap-1">
-      <span>{formatMxCurrency(row.revenue)}</span>
-      {sourceLabel ? (
-        <Badge variant="outline" className="text-[10px] font-normal">
-          {sourceLabel}
-        </Badge>
-      ) : null}
-      {(row.cancelledInvoiceRevenue ?? 0) > 0 ? (
-        <span className="text-[10px] text-muted-foreground">
-          {financeCopy.profitability.table.cancelledInvoiceRevenue(
-            formatMxCurrency(row.cancelledInvoiceRevenue ?? 0),
-          )}
-        </span>
-      ) : null}
-    </div>
-  );
+export interface FrequentRoutesFilter {
+  enabled: boolean;
+  minTrips: number;
+  /** Lo que queda fuera con el filtro encendido. */
+  hidden: HiddenRoutes | null;
+  onChange: (enabled: boolean) => void;
 }
 
 interface ProfitabilityMasterDetailTableProps {
   scope: ProfitabilityScope;
   dimension: MarginAnalysisDimension;
-  onDimensionChange: (value: MarginAnalysisDimension) => void;
   /** Periodo de la tabla y de los viajes al abrir un grupo (días civiles CDMX). */
   from?: string;
   to?: string;
   /** Al abrir un grupo, solo sus viajes con pérdida. */
   lossOnly?: boolean;
+  /** Filas visibles, en el orden de pantalla. */
   aggregate: ProfitabilityAggregateItem[] | undefined;
   aggregateLoading: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
+  /** Base informada por el API; sin ella se deduce de los campos. */
+  marginBasis?: MarginBasis;
+  /** El API manda costo por km y por viaje (bandera encendida); sin él, columnas de siempre. */
+  costAnalysis?: boolean;
+  /** Total de las filas visibles. */
+  totals?: ProfitabilityCostTotals | null;
+  /** Viajes que aún pueden cambiar el costo, de todo el periodo. */
+  pending?: ProfitabilityCostTotals["pending"];
+  sort?: EntityListSortState;
+  onSortChange?: (next: EntityListSortState) => void;
+  /** Interruptor «Solo frecuentes»; ausente si no aplica. */
+  frequentRoutes?: FrequentRoutesFilter;
+  /** «Cifras actualizadas: …», al final del pie. */
+  refreshedAtLabel?: string;
+  /** Aviso bajo la tabla: costo de viajes sin completar, si las columnas lo incluyen. */
+  unrealizedCostNote?: string;
+  missingCommissionNote?: string;
   /** Estado vacío del periodo (lo arma la vista, que conoce periodo y alcance). */
   emptyState: ReactNode;
   expandedKey: string | null;
@@ -121,330 +136,92 @@ interface ProfitabilityMasterDetailTableProps {
   queriesEnabled?: boolean;
 }
 
-function buildDetailColumns(
-  dimension: MarginAnalysisDimension,
-  scope: ProfitabilityScope,
-  operational: boolean,
-  tripReturnFrom: string,
-): EntityListColumnDef<ProfitabilityTripItem>[] {
-  const showPipelineColumn = scope === "pipeline";
-  const showMarginColumns = scope !== "pipeline" && scope !== "cancelled";
-  const costLabel = operational
-    ? financeCopy.profitability.table.operationalCost
-    : financeCopy.profitability.table.actualTotal;
-  const marginLabel = operational
-    ? financeCopy.profitability.table.operationalMargin
-    : financeCopy.profitability.table.margin;
-
-  const columns: EntityListColumnDef<ProfitabilityTripItem>[] = [
-    {
-      id: "trip",
-      header: financeCopy.profitability.table.trip,
-      kind: "stacked",
-      accessor: (row): EntityListStackedValue => {
-        const missingCommission = shouldShowMissingCommissionChip(row);
-        return {
-          primary: row.tripId ? (
-            <Link
-              to={`/trips/${row.tripId}`}
-              state={{ from: tripReturnFrom }}
-              className="font-mono font-medium text-primary hover:underline"
-              aria-label={financeCopy.profitability.masterDetail.viewTrip(
-                row.tripCode,
-              )}
-            >
-              {row.tripCode}
-            </Link>
-          ) : (
-            <span className="font-mono font-medium">{row.tripCode}</span>
-          ),
-          secondary: missingCommission ? (
-            <Badge
-              variant="outline"
-              className="text-[10px] font-normal"
-              data-testid="missing-commission-chip"
-            >
-              {financeCopy.profitability.missingCommissionChip}
-            </Badge>
-          ) : undefined,
-        };
-      },
+/** Mismas columnas y encabezados con barras: la forma de la tabla no espera a los datos. */
+function toLoadingColumns(
+  columns: readonly EntityListColumnDef<ProfitabilityAggregateItem>[],
+  narrow: boolean,
+): EntityListColumnDef<ProfitabilityAggregateItem>[] {
+  return columns.map((column, index) => ({
+    ...column,
+    accessor: () => {
+      if (column.kind === "actions") return null;
+      const isFirst = index === 0;
+      const isDouble = column.id === "unit" || column.id === "km" || (isFirst && narrow);
+      return (
+        <div
+          className={cn(
+            "flex flex-col gap-1.5",
+            isFirst ? "items-start" : "items-end",
+            isFirst && narrow && "pl-11",
+          )}
+        >
+          <Skeleton
+            className={cn("h-3.5", column.id === "trips" ? "w-5" : isFirst ? "w-16" : "w-20")}
+          />
+          {isDouble ? <Skeleton className="h-3 w-24" /> : null}
+        </div>
+      );
     },
-  ];
-
-  if (dimension !== "client") {
-    columns.push({
-      id: "client",
-      header: financeCopy.profitability.table.client,
-      kind: "text",
-      accessor: (row) =>
-        row.clientName ?? financeCopy.profitability.table.noClient,
-    });
-  }
-
-  columns.push(
-    {
-      id: "bucket",
-      header: financeCopy.profitability.table.bucket,
-      kind: "status",
-      accessor: (row) =>
-        row.financialBucket ? (
-          <Badge variant="outline" className="text-xs">
-            {FINANCIAL_BUCKET_LABELS[row.financialBucket] ??
-              row.financialBucket}
-          </Badge>
-        ) : null,
-    },
-    {
-      id: "revenue",
-      header: financeCopy.profitability.table.revenue,
-      kind: "status",
-      headerClassName: "text-right",
-      className: "text-right",
-      accessor: (row) => <ProfitabilityRevenueCell row={row} />,
-    },
-    {
-      id: "cost",
-      header: costLabel,
-      kind: "money",
-      accessor: (row) => tripDisplayCost(row, operational),
-    },
-  );
-
-  if (showPipelineColumn) {
-    columns.push({
-      id: "projected",
-      header: financeCopy.profitability.table.projected,
-      kind: "money",
-      accessor: (row) => row.projectedRevenue ?? 0,
-    });
-  }
-
-  if (showMarginColumns) {
-    columns.push(
-      {
-        id: "margin",
-        header: marginLabel,
-        kind: "money",
-        accessor: (row) => tripDisplayMargin(row, operational),
-      },
-      {
-        id: "marginPct",
-        header: financeCopy.profitability.table.marginPct,
-        kind: "meta",
-        headerClassName: "text-right",
-        className: "text-right",
-        accessor: (row) => {
-          const pct = tripDisplayMarginPct(row, operational);
-          return pct == null ? null : `${pct.toFixed(2)}%`;
-        },
-      },
-      {
-        id: "status",
-        header: financeCopy.profitability.table.status,
-        kind: "status",
-        headerClassName: "text-right",
-        className: "text-right",
-        accessor: (row) => {
-          const displayStatus = tripDisplayStatus(row, operational);
-          if (displayStatus == null) return null;
-          const cfg = getProfitabilityStatusConfig(displayStatus);
-          return (
-            <Badge variant={cfg.badge.variant} tone={cfg.badge.tone}>
-              {cfg.label ?? displayStatus}
-            </Badge>
-          );
-        },
-      },
-    );
-  }
-
-  return columns;
+  }));
 }
 
-function ProfitabilityTripDetailPanel({
-  dimension,
-  groupKey,
-  filters,
-  scope,
-  lossOnly,
-  queriesEnabled,
-}: {
-  dimension: MarginAnalysisDimension;
-  groupKey: string;
-  filters: ProfitabilityTripsFilters;
-  scope: ProfitabilityScope;
-  lossOnly: boolean;
-  queriesEnabled: boolean;
-}) {
-  const location = useLocation();
-  const tripReturnFrom = `${location.pathname}${location.search}`;
-  const { data, isLoading } = useProfitabilityTrips(filters, {
-    enabled: queriesEnabled,
-  });
-
-  const rows = useMemo(
-    () => filterTripsForExpandedGroup(dimension, groupKey, data?.data ?? []),
-    [data?.data, dimension, groupKey],
-  );
-
-  if (isLoading) {
-    return (
-      <div className="space-y-2 px-4 py-3">
-        {Array.from({ length: 3 }).map((_, idx) => (
-          <Skeleton key={idx} className="h-8 w-full" />
-        ))}
-      </div>
-    );
-  }
-
-  if (rows.length === 0) {
-    return (
-      <p className="px-4 py-3 text-sm text-muted-foreground">
-        {lossOnly
-          ? financeCopy.profitability.masterDetail.detailEmptyLoss
-          : financeCopy.profitability.masterDetail.detailEmpty}
-      </p>
-    );
-  }
-
-  const operational = tripsUseOperationalBasis(data);
-
+function FrequentRoutesSwitch({ filter }: { filter: FrequentRoutesFilter }) {
+  const id = useId();
   return (
-    <div className="overflow-x-auto border-t bg-muted/20 px-2 py-2 md:px-4">
-      <EntityListTable
-        framed={false}
-        density="compact"
-        columns={buildDetailColumns(
-          dimension,
-          scope,
-          operational,
-          tripReturnFrom,
-        )}
-        rows={rows}
-        getRowId={(row) => row.tripId || row.tripCode}
-      />
+    <div className="flex min-h-11 items-center gap-2 lg:min-h-0">
+      <Switch id={id} checked={filter.enabled} onCheckedChange={filter.onChange} />
+      <Label htmlFor={id} className="cursor-pointer text-sm">
+        {financeCopy.profitability.routeTable.onlyFrequent(filter.minTrips)}
+      </Label>
     </div>
   );
-}
-
-function buildMasterColumns(
-  dimension: MarginAnalysisDimension,
-  operational: boolean,
-  expandedKey: string | null,
-  canExpand: (key: string) => boolean,
-  toggleRow: (key: string) => void,
-): EntityListColumnDef<ProfitabilityAggregateItem>[] {
-  const costLabel = operational
-    ? financeCopy.profitability.aggregateTable.operationalCost
-    : financeCopy.profitability.aggregateTable.actualTotal;
-  const marginLabel = operational
-    ? financeCopy.profitability.aggregateTable.operationalMargin
-    : financeCopy.profitability.aggregateTable.margin;
-
-  return [
-    {
-      id: "expand",
-      header: "",
-      kind: "status",
-      className: "w-10 py-2",
-      accessor: (item) => {
-        if (!canExpand(item.key)) return null;
-        const isExpanded = expandedKey === item.key;
-        return (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            aria-expanded={isExpanded}
-            aria-label={
-              isExpanded
-                ? financeCopy.profitability.masterDetail.collapseRow
-                : financeCopy.profitability.masterDetail.expandRow
-            }
-            onClick={(event) => {
-              event.stopPropagation();
-              toggleRow(item.key);
-            }}
-          >
-            {isExpanded ? (
-              <ChevronDown
-                className="h-4 w-4 text-muted-foreground"
-                aria-hidden
-              />
-            ) : (
-              <ChevronRight
-                className="h-4 w-4 text-muted-foreground"
-                aria-hidden
-              />
-            )}
-          </Button>
-        );
-      },
-    },
-    {
-      id: "label",
-      header: DIMENSION_LABELS[dimension],
-      kind: "text",
-      className: "font-medium",
-      accessor: (item) => item.label,
-    },
-    {
-      id: "trips",
-      header: financeCopy.profitability.aggregateTable.trips,
-      kind: "number",
-      accessor: (item) => item.tripCount,
-    },
-    {
-      id: "revenue",
-      header: financeCopy.profitability.aggregateTable.revenue,
-      kind: "money",
-      accessor: (item) => item.totalRevenue,
-    },
-    {
-      id: "cost",
-      header: costLabel,
-      kind: "money",
-      accessor: (item) => aggregateDisplayCost(item, operational),
-    },
-    {
-      id: "margin",
-      header: marginLabel,
-      kind: "money",
-      accessor: (item) => aggregateDisplayMargin(item, operational),
-    },
-    {
-      id: "marginPct",
-      header: financeCopy.profitability.aggregateTable.marginPct,
-      kind: "meta",
-      headerClassName: "text-right",
-      className: "text-right",
-      accessor: (item) => {
-        const pct = aggregateDisplayMarginPct(item, operational);
-        return pct == null ? null : `${pct.toFixed(2)}%`;
-      },
-    },
-  ];
 }
 
 export function ProfitabilityMasterDetailTable({
   scope,
   dimension,
-  onDimensionChange,
   from,
   to,
   lossOnly = false,
   aggregate,
   aggregateLoading,
+  isError = false,
+  onRetry,
+  marginBasis,
+  costAnalysis,
+  totals,
+  pending,
+  sort = DEFAULT_COST_SORT,
+  onSortChange,
+  frequentRoutes,
+  refreshedAtLabel,
+  unrealizedCostNote,
+  missingCommissionNote,
   emptyState,
   expandedKey,
   onExpandedKeyChange,
   queriesEnabled = true,
 }: ProfitabilityMasterDetailTableProps) {
+  const copy = financeCopy.profitability;
+  const location = useLocation();
+  // Sin respuesta aún no se sabe la base: se dibuja la forma actual de la tabla.
+  const isPending = aggregateLoading || (isError && !aggregate);
+  const operational =
+    isPending || aggregateUsesOperationalBasis(aggregate, marginBasis);
+  const costView = resolveCostView(dimension, scope, costAnalysis ?? isPending);
+  // Unidad y ruta sin cifras de costo (API anterior, bandera apagada) quedan como antes.
+  const marginView =
+    costView != null ||
+    (operational &&
+      showsMarginForScope(scope) &&
+      (dimension === "client" || dimension === "driver"));
+  const isNarrow = useMediaQuery(NARROW_QUERY);
+  const isCostNarrow = useMediaQuery(COST_NARROW_QUERY);
+  const narrow = costView ? isCostNarrow : isNarrow;
+
   const expandContext = useMemo(
-    () => ({ scope, from, to, lossOnly }),
-    [from, lossOnly, scope, to],
+    () => ({ scope, from, to, lossOnly, operational }),
+    [from, lossOnly, operational, scope, to],
   );
   const expandedFilters = useMemo(() => {
     if (!expandedKey) return null;
@@ -457,7 +234,6 @@ export function ProfitabilityMasterDetailTable({
 
   const items = aggregate ?? [];
   const showEmpty = !aggregateLoading && items.length === 0;
-  const operational = aggregateUsesOperationalBasis(items);
 
   const toggleRow = (key: string) => {
     onExpandedKeyChange(expandedKey === key ? null : key);
@@ -468,102 +244,229 @@ export function ProfitabilityMasterDetailTable({
       buildProfitabilityTripsFiltersForExpand(dimension, key, expandContext),
     );
 
+  const groupName = (item: ProfitabilityAggregateItem) =>
+    costView === "vehicle" ? (item.vehicle?.unitNumber ?? item.label) : item.label;
+
+  const renderExpandButton = (item: ProfitabilityAggregateItem) => {
+    if (!canExpand(item.key)) return null;
+    const isExpanded = expandedKey === item.key;
+    const labels = costView ? copy.vehicleTable : copy.masterDetail;
+    return (
+      <ProfitabilityExpandButton
+        expanded={isExpanded}
+        label={(isExpanded ? labels.collapseRow : labels.expandRow)(groupName(item))}
+        onToggle={() => toggleRow(item.key)}
+      />
+    );
+  };
+
+  const columns =
+    costView === "vehicle"
+      ? buildVehicleCostColumns({
+          narrow,
+          returnTo: `${location.pathname}${location.search}`,
+          renderExpandButton,
+        })
+      : costView === "route"
+        ? buildRouteCostColumns({ narrow, renderExpandButton })
+        : buildGroupColumns({
+            dimension,
+            operational,
+            narrow,
+            renderExpandButton,
+          });
+
+  const summaryRow = costView
+    ? totals
+      ? costView === "vehicle"
+        ? buildVehicleCostSummary(totals, narrow)
+        : buildRouteCostSummary(totals, Boolean(frequentRoutes?.enabled), narrow)
+      : undefined
+    : marginView
+      ? buildGroupSummary(sumGroups(items, true), narrow)
+      : undefined;
+
+  const header = marginView
+    ? {
+        title: copy.groupTable.titles[dimension],
+        notes:
+          costView === "vehicle"
+            ? [copy.vehicleTable.costNote, copy.vehicleTable.basisNote]
+            : costView === "route"
+              ? [copy.routeTable.costNote]
+              : [copy.groupTable.costNote],
+      }
+    : { title: copy.aggregateTable.title, notes: [copy.aggregateTable.description] };
+
+  const provisional = costView && !isPending ? provisionalText(pending) : null;
+
+  const hidden = frequentRoutes?.enabled ? frequentRoutes.hidden : null;
+  const hiddenNote = hidden
+    ? hidden.onlyRoutes
+      ? copy.routeTable.hiddenRoutes(
+          hidden.groups,
+          frequentRoutes!.minTrips,
+          hidden.trips,
+          formatMxCurrency(hidden.margin),
+        )
+      : copy.routeTable.hiddenGroups(
+          hidden.groups,
+          hidden.trips,
+          formatMxCurrency(hidden.margin),
+        )
+    : null;
+  const footerLine = [
+    // Con «Solo frecuentes» el conteo ya está en el total.
+    marginView && !frequentRoutes?.enabled
+      ? copy.groupCount[dimension](items.length)
+      : null,
+    // Con cobertura baja la cifra engaña: esas unidades van al final aunque cuesten menos.
+    costView === "vehicle" &&
+    sort.field === COST_SORT_FIELDS.costPerKm &&
+    items.some((item) => item.km?.lowCoverage)
+      ? copy.vehicleTable.lowCoverageLast
+      : null,
+    copy.dateBasis,
+    refreshedAtLabel,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const footerNotes = [
+    hiddenNote,
+    // Con costo por km o por viaje solo se ve costo de completados, y lo que
+    // falta por liquidar lo dice «Provisional».
+    costView ? null : unrealizedCostNote,
+    costView ? null : missingCommissionNote,
+  ].filter(Boolean);
+
   return (
-    <Card>
-      <CardHeader className="flex flex-col gap-4 space-y-0 lg:flex-row lg:items-start lg:justify-between">
-        <div className="space-y-1.5">
-          <CardTitle>{financeCopy.profitability.aggregateTable.title}</CardTitle>
-          <CardDescription>
-            {financeCopy.profitability.aggregateTable.description}
-          </CardDescription>
-          {lossOnly ? (
-            <p
-              role="status"
-              className="flex items-center gap-1.5 text-xs font-medium text-destructive"
-            >
-              <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              {financeCopy.profitability.aggregateTable.lossFilterNote}
-            </p>
+    <Card className="isolate overflow-hidden">
+      <CardHeader className="space-y-1 p-4 pb-3 lg:px-6 lg:pt-5">
+        <div className="flex flex-col gap-x-4 gap-y-1 lg:flex-row lg:items-center lg:justify-between">
+          <CardTitle>{header.title}</CardTitle>
+          {frequentRoutes && !isError ? (
+            <FrequentRoutesSwitch filter={frequentRoutes} />
           ) : null}
         </div>
-        <Select
-          value={dimension}
-          onValueChange={(value) =>
-            onDimensionChange(value as MarginAnalysisDimension)
-          }
-        >
-          <SelectTrigger
-            className="w-[180px]"
-            aria-label={financeCopy.profitability.filters.dimensionPlaceholder}
-          >
-            <SelectValue
-              placeholder={financeCopy.profitability.filters.dimensionPlaceholder}
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {MARGIN_ANALYSIS_DIMENSIONS.map((value) => (
-              <SelectItem key={value} value={value}>
-                {DIMENSION_LABELS[value]}
-              </SelectItem>
+        {isError ? null : (
+          <CardDescription className="text-xs">
+            {header.notes.map((note) => (
+              <span key={note} className="block">
+                {note}
+              </span>
             ))}
-          </SelectContent>
-        </Select>
-      </CardHeader>
-      <CardContent>
-        {aggregateLoading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 4 }).map((_, idx) => (
-              <Skeleton key={idx} className="h-12 w-full" />
-            ))}
+          </CardDescription>
+        )}
+        {provisional && !isError ? (
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-sm">
+            <Badge variant="warning" tone="soft">
+              {copy.vehicleTable.provisional}
+            </Badge>
+            <p>{provisional}</p>
           </div>
-        ) : showEmpty ? (
-          emptyState
-        ) : (
-          <div className="overflow-x-auto rounded-md border">
-            <EntityListTable
-              framed={false}
-              density="compact"
-              columns={buildMasterColumns(
-                dimension,
-                operational,
-                expandedKey,
-                canExpand,
-                toggleRow,
-              )}
-              rows={items}
-              getRowId={(item) => item.key}
-              getRowClassName={(item) =>
-                [
-                  canExpand(item.key) ? "cursor-pointer hover:bg-muted/50" : "",
-                  expandedKey === item.key ? "bg-muted/30" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
-              onRowActivate={(item) => {
-                if (canExpand(item.key)) toggleRow(item.key);
-              }}
-              renderAfterRow={(item) => {
-                if (expandedKey !== item.key || !expandedFilters) return null;
-                return (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={MASTER_COL_COUNT} className="p-0">
-                      <ProfitabilityTripDetailPanel
+        ) : null}
+      </CardHeader>
+      {isError ? (
+        <CardContent className="space-y-3 px-4 pb-6 lg:px-6">
+          <AlertWithIcon variant="destructive">
+            <p className="font-medium">{copy.error.title}</p>
+            <p>{copy.error.description}</p>
+          </AlertWithIcon>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-11 sm:h-8"
+            onClick={onRetry}
+          >
+            {copy.error.retry}
+          </Button>
+        </CardContent>
+      ) : showEmpty ? (
+        <CardContent className="border-t">{emptyState}</CardContent>
+      ) : (
+        // `@container`: la fila abierta mide lo que se ve, no el ancho de la tabla.
+        <div
+          className="@container border-t"
+          aria-busy={aggregateLoading || undefined}
+        >
+          <EntityListTable
+            framed={false}
+            className={cn(
+              ACTIVE_SORT,
+              "[&>div>table>tfoot>tr]:bg-muted",
+              narrow
+                ? PINNED_TOTAL
+                : "[&>div>table>tfoot>tr>td:first-child]:pl-6",
+            )}
+            columns={
+              aggregateLoading ? toLoadingColumns(columns, narrow) : columns
+            }
+            rows={aggregateLoading ? LOADING_ROWS : items}
+            getRowId={(item) => item.key}
+            getRowClassName={(item) =>
+              cn(
+                "group/row",
+                !aggregateLoading && canExpand(item.key) && "cursor-pointer",
+                expandedKey === item.key && "is-open border-b-0 bg-background",
+              )
+            }
+            onRowActivate={
+              aggregateLoading
+                ? undefined
+                : (item) => {
+                    if (canExpand(item.key)) toggleRow(item.key);
+                  }
+            }
+            sort={costView ? sort : null}
+            onSortChange={onSortChange}
+            summaryRow={aggregateLoading ? undefined : summaryRow}
+            renderAfterRow={(item) => {
+              if (expandedKey !== item.key || !expandedFilters) return null;
+              return (
+                <TableRow className="bg-background hover:bg-background">
+                  <TableCell colSpan={columns.length} className="p-0 first:pl-0">
+                    <div className="sticky left-0 w-[100cqw]">
+                      <ProfitabilityGroupPanel
+                        item={item}
+                        name={groupName(item)}
                         dimension={dimension}
-                        groupKey={item.key}
+                        costView={costView}
                         filters={expandedFilters}
                         scope={scope}
                         lossOnly={lossOnly}
+                        compact={isCostNarrow}
                         queriesEnabled={queriesEnabled}
                       />
-                    </TableCell>
-                  </TableRow>
-                );
-              }}
-            />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            }}
+          />
+        </div>
+      )}
+      {isPending || isError || showEmpty ? null : (
+        <div className="flex flex-col gap-3 border-t px-4 py-2.5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between lg:px-6">
+          <div className="space-y-1">
+            {footerNotes.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+            <p>{footerLine}</p>
           </div>
-        )}
-      </CardContent>
+          {hiddenNote ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-11 text-foreground sm:h-8"
+              onClick={() => frequentRoutes?.onChange(false)}
+            >
+              {copy.routeTable.showAll}
+            </Button>
+          ) : null}
+        </div>
+      )}
     </Card>
   );
 }

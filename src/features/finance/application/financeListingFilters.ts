@@ -55,6 +55,13 @@ export type MarginAnalysisDimension = (typeof MARGIN_ANALYSIS_DIMENSIONS)[number
  */
 export const PROFITABILITY_LOSS_FILTER = "loss" as const satisfies ProfitabilityStatus;
 
+/** Margen por Ruta: `routes=all` apaga «Solo frecuentes», que viene encendido. */
+export const PROFITABILITY_ROUTES_PARAM = "routes";
+export const PROFITABILITY_ALL_ROUTES = "all";
+
+/** `key` del grupo abierto en Margen. */
+export const PROFITABILITY_OPEN_PARAM = "open";
+
 export const EXPENSE_ANALYSIS_DIMENSIONS = [
   "vehicle",
   "driver",

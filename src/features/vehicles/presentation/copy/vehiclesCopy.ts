@@ -104,6 +104,22 @@ export const vehiclesCopy = {
         description:
           "Información complementaria a la identificación del encabezado.",
       },
+      costMargin: {
+        title: "Costo y margen del mes",
+        asOf: (month: string, day: string) => `${month} · datos al ${day}`,
+        viewAnalysis: "Ver en Análisis",
+        costPerKm: "Costo operativo por km",
+        margin: "Margen operativo",
+        marginPct: "Margen %",
+        tripExpenses: "Gasto de viaje",
+        kmInTrips: (km: string, counted: number, total: number) =>
+          counted === total
+            ? `${km} km en ${total} ${total === 1 ? "viaje" : "viajes"}`
+            : `${km} km en ${counted} de ${total} viajes`,
+        emptyTitle: "Sin viajes completados este mes",
+        emptyDescription:
+          "Cuando la unidad complete un viaje, aquí verás su costo operativo por km y su margen.",
+      },
       operationalExpenses: {
         title: "Gasto operativo del mes",
         description:
