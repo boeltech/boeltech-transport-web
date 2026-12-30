@@ -147,7 +147,7 @@ function buildInvoice(): Invoice {
     receiverTaxRegime: "616",
     receiverPostalCode: "26015",
     issuedAt: "2026-06-01T12:00:00.000Z",
-    paymentForm: "99",
+    paymentForm: "03",
     paymentMethod: "PUE",
     currency: "MXN",
     exchangeRate: 1,

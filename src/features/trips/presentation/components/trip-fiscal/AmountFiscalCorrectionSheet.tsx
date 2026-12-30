@@ -168,11 +168,6 @@ function AmountFiscalCorrectionSheetBody({
     const retainedRate = freight?.retained_iva_rate ?? 0;
     const discount = draftInvoice.discount ?? 0;
 
-    const today = recomputeInvoiceAmountsFromConcepts(formConcepts, discount, {
-      tasaIva: taxRate,
-      retainedTaxRate: retainedRate,
-    });
-
     const afterConcepts = formConcepts.map((line) => {
       if (line.concept_type !== "flete") return line;
       return {
@@ -203,11 +198,12 @@ function AmountFiscalCorrectionSheetBody({
       discount,
       ivaLabel: formatRateLabel("IVA", taxRate),
       retainedLabel: formatRateLabel("IVA retenido", retainedRate),
-      todayIva: today.total_tax,
+      // «Hoy» es lo guardado: un borrador con descuento anterior trae otro IVA (HS-58).
+      todayIva: draftInvoice.totalTax,
       afterIva: after.total_tax,
-      todayRetained: today.retained_tax ?? 0,
+      todayRetained: draftInvoice.retainedTax ?? 0,
       afterRetained: after.retained_tax ?? 0,
-      todayTotal: today.total,
+      todayTotal: draftInvoice.total,
       afterTotal: after.total,
     };
   }, [draftInvoice, freightAmbiguous, parsedRate, beforeRate]);

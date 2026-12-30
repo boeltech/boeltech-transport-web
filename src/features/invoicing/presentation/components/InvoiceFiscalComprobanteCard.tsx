@@ -6,7 +6,7 @@ import {
   FileText,
   Pencil,
 } from "lucide-react";
-import { useWatch, type Control } from "react-hook-form";
+import { useController, useWatch, type Control } from "react-hook-form";
 import { classifyGenericRfc } from "@boeltech/cfdi-domain";
 import {
   CatalogTypeCode,
@@ -32,6 +32,10 @@ import {
   SelectValue,
 } from "@shared/ui/select";
 import { RHFCatalogField, getFieldErrorAriaProps } from "@shared/ui/form";
+import {
+  excludedPaymentForms,
+  paymentFormOnMethodChange,
+} from "@shared/cfdi/paymentTerms";
 import { cn } from "@shared/lib/utils/cn";
 import { invoicingCopy } from "../copy/invoicingCopy";
 import type { InvoiceFormValues } from "../validation/invoiceFormSchema";
@@ -97,6 +101,8 @@ export function InvoiceFiscalComprobanteCard({
   const cfdiUsage = useWatch({ control, name: "cfdi_usage" });
   const receiverRfc = useWatch({ control, name: "receiver_rfc" });
   const receiverName = useWatch({ control, name: "receiver_name" });
+  const paymentMethod = useWatch({ control, name: "payment_method" });
+  const { field: paymentForm } = useController({ control, name: "payment_form" });
   const genericKind = classifyGenericRfc(receiverRfc);
 
   const taxRegimeName = useCatalogName(
@@ -225,7 +231,12 @@ export function InvoiceFiscalComprobanteCard({
                   ref={field.ref}
                   triggerId={resolvedId}
                   value={field.value}
-                  onValueChange={field.onChange}
+                  onValueChange={(method) => {
+                    field.onChange(method);
+                    paymentForm.onChange(
+                      paymentFormOnMethodChange(method, paymentForm.value),
+                    );
+                  }}
                   placeholder={comprobanteCopy.selectPlaceholder}
                   showCode={false}
                   displayFormat={CATALOG_DISPLAY_FORMAT}
@@ -247,6 +258,7 @@ export function InvoiceFiscalComprobanteCard({
             >
               {({ field, fieldState, resolvedId, errorMessage }) => (
                 <FormaPagoSelect
+                  excludeCodes={excludedPaymentForms(paymentMethod)}
                   ref={field.ref}
                   triggerId={resolvedId}
                   value={field.value}

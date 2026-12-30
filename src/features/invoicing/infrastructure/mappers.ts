@@ -112,6 +112,7 @@ interface ApiInvoiceConcept {
   object_imp: string;
   iva_rate?: number;
   retained_iva_rate?: number;
+  iva_factor?: "Tasa" | "Exento" | null;
   iva_amount?: number;
   retained_iva_amount?: number;
 }
@@ -339,6 +340,7 @@ function mapInvoiceConcept(raw: ApiInvoiceConcept): InvoiceConcept {
     objectImp: (raw.object_imp ?? "02") as InvoiceConcept["objectImp"],
     ivaRate: raw.iva_rate,
     retainedIvaRate: raw.retained_iva_rate,
+    ...(raw.iva_factor ? { ivaFactor: raw.iva_factor } : {}),
     ivaAmount: raw.iva_amount,
     retainedIvaAmount: raw.retained_iva_amount,
   };
@@ -358,6 +360,7 @@ function toApiInvoiceConcept(concept: InvoiceConcept) {
     object_imp: concept.objectImp,
     iva_rate: concept.ivaRate,
     retained_iva_rate: concept.retainedIvaRate,
+    ...(concept.ivaFactor ? { iva_factor: concept.ivaFactor } : {}),
   };
 }
 

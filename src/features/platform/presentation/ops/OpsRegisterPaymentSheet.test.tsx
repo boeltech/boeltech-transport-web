@@ -218,6 +218,7 @@ describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
     expect(mocks.mutate).not.toHaveBeenCalled();
     expect(screen.getByText(copy.satPaymentForm.required)).toBeInTheDocument();
     await user.click(screen.getByRole("combobox", { name: copy.satPaymentForm.label }));
+    expect(screen.queryByRole("option", { name: /99/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("option", { name: "03 · Transferencia electrónica" }));
     await user.click(submitButton());
     expect(payload().payload).toMatchObject({ reactivateAccess: true, method: "other", satPaymentForm: "03" });

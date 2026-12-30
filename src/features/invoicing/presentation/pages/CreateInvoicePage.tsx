@@ -45,6 +45,7 @@ import {
 import type { Crumb } from "@shared/ui/breadcrumbs";
 import {
   defaultInvoiceFormValues,
+  findInvoiceStampIssue,
   invoiceFormSchema,
   mapFormConceptToPayload,
   mapInvoiceConceptToFormInput,
@@ -60,6 +61,7 @@ import { InvoiceConceptsEditor } from "../components/InvoiceConceptsEditor";
 import { InvoiceAmountsSummaryPanel } from "../components/InvoiceAmountsSummaryPanel";
 import { formatInvoiceApiErrorMessages } from "../validation/formatInvoiceApiErrors";
 import { classifyGenericRfc } from "@boeltech/cfdi-domain";
+import { toPaymentFormField } from "@shared/cfdi/paymentTerms";
 import { AlertWithIcon } from "@shared/ui/alert";
 import {
   AlertDialog,
@@ -716,7 +718,10 @@ export function CreateInvoicePage() {
           prefill.issueLocation,
         ),
         // X24: API ya prefill según payment_terms (crédito→PPD/99; contado→PUE+forma).
-        payment_form: prefill.paymentForm ?? "99",
+        payment_form: toPaymentFormField(
+          prefill.paymentMethod,
+          prefill.paymentForm,
+        ),
         payment_method: prefill.paymentMethod as "PUE" | "PPD",
         currency: "MXN",
         subtotal: prefill.subtotal ?? 0,
@@ -775,7 +780,10 @@ export function CreateInvoicePage() {
         editableInvoice.receiverPostalCode,
         editableInvoice.issueLocation,
       ),
-      payment_form: editableInvoice.paymentForm ?? "99",
+      payment_form: toPaymentFormField(
+        editableInvoice.paymentMethod ?? "PUE",
+        editableInvoice.paymentForm,
+      ),
       payment_method: (editableInvoice.paymentMethod ?? "PUE") as "PUE" | "PPD",
       currency: "MXN",
       subtotal: editableInvoice.subtotal ?? 0,
@@ -994,6 +1002,17 @@ export function CreateInvoicePage() {
 
     if (wantStamp && (stampingBlocked || cartaPorteBlocksStamp)) {
       notifyStampBlocked();
+      return;
+    }
+    const stampIssue = wantStamp ? findInvoiceStampIssue(values) : null;
+    if (stampIssue) {
+      setActiveSubmitIntent(null);
+      form.setError(stampIssue.path, {
+        type: "custom",
+        message: stampIssue.message,
+      });
+      setShowValidationSummary(true);
+      form.setFocus(stampIssue.path);
       return;
     }
 

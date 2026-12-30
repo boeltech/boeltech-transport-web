@@ -79,6 +79,9 @@ const ORIGIN_CODES: ReadonlyArray<
       "CSD_PASSWORD_NOT_CONFIGURED",
       "SPLIT_MULTIPLE_CARTA_PORTE_BEARERS",
       "SUBSTITUTION_ORIGINAL_UUID_MISSING",
+      "INVOICE_PAYMENT_FORM_INVALID",
+      "INVOICE_AMOUNTS_OUTDATED",
+      "INVOICE_DISCOUNT_COVERS_LINE",
     ]),
   ],
   // HS-47: el plan no deja timbrar; tampoco se envió, y no hay dato que corregir.

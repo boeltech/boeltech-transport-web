@@ -1,3 +1,4 @@
+import { validateInvoicePaymentTerms } from "@boeltech/cfdi-domain";
 import type { InvoiceFormValues } from "./validation/invoiceFormSchema";
 
 export type InvoiceCreateReadiness = {
@@ -28,8 +29,7 @@ export function getInvoiceCreateReadiness(
       values.receiver_tax_regime?.trim() &&
       values.receiver_postal_code?.trim() &&
       values.cfdi_usage?.trim() &&
-      values.payment_form?.trim() &&
-      values.payment_method,
+      validateInvoicePaymentTerms(values.payment_method, values.payment_form).ok,
   );
   const conceptsOk = (values.concepts?.length ?? 0) > 0;
   const totalOk = (values.total ?? 0) > 0;

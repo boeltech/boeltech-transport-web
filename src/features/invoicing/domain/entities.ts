@@ -447,6 +447,7 @@ export interface InvoiceConcept {
   readonly objectImp: "01" | "02" | "03" | "04";
   readonly ivaRate?: number;
   readonly retainedIvaRate?: number;
+  readonly ivaFactor?: "Tasa" | "Exento";
   readonly ivaAmount?: number;
   readonly retainedIvaAmount?: number;
 }

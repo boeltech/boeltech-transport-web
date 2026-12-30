@@ -11,6 +11,8 @@
 
 import { z } from "zod";
 
+import { toPaymentFormField } from "@shared/cfdi/paymentTerms";
+
 import {
   resolveSelectablePacProvider,
   type BillingSettings,
@@ -38,9 +40,8 @@ export const billingSettingsSchema = z
     pacUsername: z.string().optional(),
     pacPassword: z.string().optional(),
     defaultUsoCfdi: z.string().min(1, "Elige el uso de CFDI que se precargará"),
-    defaultFormaPago: z
-      .string()
-      .min(1, "Elige la forma de pago que se precargará"),
+    // Vacía con PUE: cada factura de contado la pide (HS-52). Con PPD es «99».
+    defaultFormaPago: z.string(),
     defaultMetodoPago: z
       .string()
       .min(1, "Elige el método de pago que se precargará"),
@@ -75,7 +76,10 @@ export function mapSettingsToForm(
     // El servidor nunca devuelve el password; no rehidratar.
     pacPassword: "",
     defaultUsoCfdi: settings.defaultUsoCfdi,
-    defaultFormaPago: settings.defaultFormaPago,
+    defaultFormaPago: toPaymentFormField(
+      settings.defaultMetodoPago,
+      settings.defaultFormaPago,
+    ),
     defaultMetodoPago: settings.defaultMetodoPago,
     serieFactura: settings.serieFactura,
     folioInicial: settings.folioInicial,
