@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { circleDiameterPx, circleRing, crossingCircles } from "./geofenceGeometry";
+import {
+  circleDiameterPx,
+  circleRing,
+  crossingCircles,
+  isCircleVisible,
+} from "./geofenceGeometry";
 
 const planta = { lng: -100.95, lat: 25.54, radiusM: 200 };
 
@@ -8,6 +13,13 @@ describe("geofenceGeometry", () => {
     const px = circleDiameterPx(planta, 16);
     expect(px).toBeGreaterThan(371 * 0.98);
     expect(px).toBeLessThan(371 * 1.02);
+  });
+
+  it("el círculo se dibuja desde 48 px; con 47.9, no", () => {
+    const perMeter = circleDiameterPx({ ...planta, radiusM: 1 }, 12);
+    const isDrawn = (px: number) =>
+      isCircleVisible({ ...planta, radiusM: px / perMeter }, 12);
+    expect([isDrawn(48), isDrawn(47.9)]).toEqual([true, false]);
   });
 
   it("se cruzan si la distancia es menor que la suma de radios; primero la más cercana", () => {

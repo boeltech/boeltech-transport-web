@@ -7,7 +7,7 @@ const RAD = Math.PI / 180;
 const CIRCLE_SIDES = 128;
 
 /** Bajo este diámetro el círculo no se dibuja: queda solo el marcador. */
-export const CIRCLE_MIN_DIAMETER_PX = 24;
+export const CIRCLE_MIN_DIAMETER_PX = 48;
 export const PIXEL_TOLERANCE = 0.01;
 
 export interface CircleShape {

@@ -7,7 +7,7 @@ import { createTestQueryClient } from "@/test/createTestQueryClient";
 import type { Geofence, GpsAlertSettings } from "../../domain";
 import { GeofencesPage } from "./GeofencesPage";
 
-const { api, session, toast } = vi.hoisted(() => ({
+const { api, session, offer: offerFlag, toast } = vi.hoisted(() => ({
   api: {
     getGeofences: vi.fn(),
     getFleetPositions: vi.fn(),
@@ -15,6 +15,8 @@ const { api, session, toast } = vi.hoisted(() => ({
     putAlertSettings: vi.fn(),
   },
   session: { role: "admin", userId: "u1", isMobile: false },
+  /** Sin valor manda la constante real. */
+  offer: { isShown: undefined as boolean | undefined },
   toast: vi.fn(),
 }));
 
@@ -46,6 +48,14 @@ vi.mock("@shared/config", () => ({
     api: { baseUrl: "http://localhost:3000/api/v1", timeout: 30000, headers: {} },
   },
 }));
+vi.mock("../utils/longStopOffer", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../utils/longStopOffer")>();
+  return {
+    get SHOW_LONG_STOP_OFFER() {
+      return offerFlag.isShown ?? real.SHOW_LONG_STOP_OFFER;
+    },
+  };
+});
 vi.mock("../components/GeofenceMapView", () => ({
   GeofenceMapView: () => <div data-testid="map" />,
 }));
@@ -106,6 +116,7 @@ describe("Geocercas · oferta de «Parada prolongada»", () => {
     vi.clearAllMocks();
     window.localStorage.clear();
     Object.assign(session, { role: "admin", userId: "u1", isMobile: false });
+    offerFlag.isShown = true;
     api.getGeofences.mockResolvedValue({ geofences: [planta, patio], limit: 200 });
     api.getFleetPositions.mockResolvedValue({
       positions: [],
@@ -120,6 +131,15 @@ describe("Geocercas · oferta de «Parada prolongada»", () => {
   });
   afterEach(() => {
     window.matchMedia = originalMatchMedia;
+  });
+
+  it.each(["admin", "manager"])("por omisión está oculta para %s", async (role) => {
+    offerFlag.isShown = undefined;
+    session.role = role;
+    renderPage();
+    await screen.findByTestId("geofence-row-g3");
+    expect(api.getAlertSettings).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("long-stop-offer")).toBeNull();
   });
 
   it("administrador: lee la advertencia y enciende solo esa alerta con su límite", async () => {

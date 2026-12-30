@@ -47,16 +47,16 @@ function layout(places: GeofencePoint[], units: FleetPoint[]) {
 }
 
 describe("layoutGeofenceMarkers", () => {
-  it("con círculo de 24 px queda en su centro; con 23.9 se recorre", () => {
+  it("con círculo de 48 px queda en su centro; con 47.9 se recorre", () => {
     const units = [unit("u", 0, 0)];
-    expect(layout([place("p", 0, 0, 24)], units)).toEqual({ p: STAY });
-    expect(layout([place("p", 0, 0, 23.9)], units)).toEqual({ p: LEFT });
+    expect(layout([place("p", 0, 0, 48)], units)).toEqual({ p: STAY });
+    expect(layout([place("p", 0, 0, 47.9)], units)).toEqual({ p: LEFT });
   });
 
   it("un grupo con algún círculo a la vista no se mueve", () => {
     const units = [unit("u", 0, 0)];
     expect(
-      layout([place("a", 0, 0), place("b", 0, 0, 30)], units),
+      layout([place("a", 0, 0), place("b", 0, 0, 60)], units),
     ).toEqual({ "a+b": STAY });
   });
 

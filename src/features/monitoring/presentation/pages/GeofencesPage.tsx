@@ -40,6 +40,7 @@ import {
 } from "../utils/geofenceList";
 import { countGeofencePresence } from "../utils/geofencePresence";
 import { isModuleNotEntitledError } from "../utils/isModuleNotEntitledError";
+import { SHOW_LONG_STOP_OFFER } from "../utils/longStopOffer";
 
 const NO_GEOFENCES: Geofence[] = [];
 const NO_POSITIONS: FleetVehiclePosition[] = [];
@@ -171,6 +172,7 @@ export function GeofencesPage() {
 
   // Sin clientes, cada descarga larga avisaría: hacen falta los dos tipos.
   const canOfferLongStop =
+    SHOW_LONG_STOP_OFFER &&
     canManage &&
     geofences.some((g) => g.type === "yard") &&
     geofences.some((g) => g.type === "client");
