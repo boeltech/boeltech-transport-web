@@ -94,6 +94,59 @@ describe("GpsDeviceCard — teaser F3 (X11)", () => {
     expect(mockGetDevice).not.toHaveBeenCalled();
   });
 
+  it.each<EntitlementState>(["active", "unknown", "loading"])(
+    "%s without gps_tracking.read → no card and no GPS request (B0-2)",
+    (state) => {
+      mockUseEntitlement.mockReturnValue(entitlement(state));
+      grantPermissions(
+        (module, action) => !(module === "gps_tracking" && action === "read"),
+      );
+
+      const { container } = renderCard();
+      expect(container).toBeEmptyDOMElement();
+      expect(mockGetDevice).not.toHaveBeenCalled();
+    },
+  );
+
+  it("active + gps_tracking.read → queries and shows the card", async () => {
+    mockUseEntitlement.mockReturnValue(entitlement("active"));
+    grantPermissions(["gps_tracking.read"]);
+    mockGetDevice.mockResolvedValue({ linked: false });
+
+    renderCard();
+    expect(
+      await screen.findByText(monitoringCopy.device.unlinkedTitle),
+    ).toBeInTheDocument();
+    expect(mockGetDevice).toHaveBeenCalledWith("v-1");
+  });
+
+  it.each([
+    ["stopped", true],
+    ["moving", false],
+  ])("en línea y %s: hora del reporte junto al estado: %s", async (movementStatus, shown) => {
+    mockUseEntitlement.mockReturnValue(entitlement("active"));
+    grantPermissions(["gps_tracking.read"]);
+    mockGetDevice.mockResolvedValue({
+      linked: true,
+      imei: "000000000000000",
+      linkedAt: new Date().toISOString(),
+      linkedByName: null,
+      lastPosition: {
+        latitude: 19.5,
+        longitude: -99.1,
+        status: "online",
+        movementStatus,
+        recordedAt: new Date().toISOString(),
+      },
+    });
+
+    renderCard();
+    await screen.findByText("En línea");
+    const report = screen.queryByTestId("gps-device-status-report");
+    if (shown) expect(report).toHaveTextContent(/^último reporte \d{2}:\d{2}$/);
+    else expect(report).toBeNull();
+  });
+
   it("unavailable → section hidden", () => {
     mockUseEntitlement.mockReturnValue(entitlement("unavailable"));
     grantPermissions(

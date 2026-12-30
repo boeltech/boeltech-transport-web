@@ -5,10 +5,15 @@
 import type {
   FleetHistory,
   FleetHistoryPoint,
+  FleetPlace,
   FleetPositions,
   FleetVehiclePosition,
+  Geofence,
+  GeofencesList,
+  GeofenceTypeCode,
   GpsAddressStatusType,
   GpsAlert,
+  GpsAlertEvaluation,
   GpsAlertMarkReadResult,
   GpsAlertSetting,
   GpsAlertSettings,
@@ -36,6 +41,34 @@ export interface ApiParityFragment {
   address_status?: string | null;
 }
 
+export interface ApiGeofence {
+  id: string;
+  name: string;
+  type: string;
+  latitude: number;
+  longitude: number;
+  radius_m: number;
+  version: number;
+  source_address: { id: string; label: string } | null;
+  created_at: string;
+  created_by_name: string | null;
+  updated_at: string;
+  updated_by_name: string | null;
+}
+
+export interface ApiGeofencesResponse {
+  geofences: ApiGeofence[];
+  limit: number;
+}
+
+export interface ApiFleetPlace {
+  geofence_id: string;
+  name: string;
+  type: string;
+  more_count: number;
+  basis: "current" | "last_known";
+}
+
 export interface ApiFleetVehiclePosition extends ApiParityFragment {
   vehicle_id: string;
   vehicle_economic_number: string;
@@ -53,6 +86,9 @@ export interface ApiFleetVehiclePosition extends ApiParityFragment {
   stale: boolean;
   status: string;
   unread_alert_count?: number;
+  /** Ausentes si el API todavía no los envía. */
+  place?: ApiFleetPlace | null;
+  geofence_ids?: string[] | null;
 }
 
 export interface ApiFleetPositionsResponse {
@@ -177,6 +213,51 @@ function mapParity(raw: ApiParityFragment) {
   };
 }
 
+function isGeofenceType(value: string): value is GeofenceTypeCode {
+  return value === "yard" || value === "client";
+}
+
+export function mapGeofence(raw: ApiGeofence): Geofence | null {
+  // Un tipo que esta versión no conoce no se presenta como otro.
+  if (!isGeofenceType(raw.type)) return null;
+  return {
+    id: raw.id,
+    name: raw.name,
+    type: raw.type,
+    latitude: raw.latitude,
+    longitude: raw.longitude,
+    radiusM: raw.radius_m,
+    version: raw.version,
+    sourceAddress: raw.source_address,
+    createdAt: raw.created_at,
+    createdByName: raw.created_by_name,
+    updatedAt: raw.updated_at,
+    updatedByName: raw.updated_by_name,
+  };
+}
+
+export function mapGeofencesList(raw: ApiGeofencesResponse): GeofencesList {
+  return {
+    geofences: raw.geofences
+      .map(mapGeofence)
+      .filter((geofence) => geofence !== null),
+    limit: raw.limit,
+  };
+}
+
+function mapFleetPlace(
+  raw: ApiFleetPlace | null | undefined,
+): FleetPlace | null {
+  if (!raw || !isGeofenceType(raw.type)) return null;
+  return {
+    geofenceId: raw.geofence_id,
+    name: raw.name,
+    type: raw.type,
+    moreCount: raw.more_count,
+    basis: raw.basis,
+  };
+}
+
 export function mapFleetVehiclePosition(
   raw: ApiFleetVehiclePosition,
 ): FleetVehiclePosition {
@@ -197,6 +278,8 @@ export function mapFleetVehiclePosition(
     stale: raw.stale,
     status: asStatus(raw.status),
     unreadAlertCount: raw.unread_alert_count ?? 0,
+    place: mapFleetPlace(raw.place),
+    geofenceIds: raw.geofence_ids ?? null,
     ...mapParity(raw),
   };
 }
@@ -346,6 +429,7 @@ export interface ApiGpsAlertListItem {
   address_status: string;
   read_at: string | null;
   payload: Record<string, unknown>;
+  episode_status?: "open" | "closed" | null;
 }
 
 export interface ApiGpsAlertsListEnvelope {
@@ -361,6 +445,7 @@ export interface ApiGpsAlertsListEnvelope {
 export interface ApiGpsAlertsSummaryResponse {
   unread_count: number;
   window_days: number;
+  evaluation?: GpsAlertEvaluation;
 }
 
 export interface ApiGpsAlertMarkReadResponse {
@@ -368,11 +453,8 @@ export interface ApiGpsAlertMarkReadResponse {
   read_at: string;
 }
 
-function asAlertType(value: string): GpsAlertTypeCode {
-  if ((GPS_ALERT_TYPES as readonly string[]).includes(value)) {
-    return value as GpsAlertTypeCode;
-  }
-  return "overspeed";
+function isAlertType(value: string): value is GpsAlertTypeCode {
+  return (GPS_ALERT_TYPES as readonly string[]).includes(value);
 }
 
 function asSettingStatus(value: string): GpsAlertSettingStatusType {
@@ -384,9 +466,11 @@ function asSettingStatus(value: string): GpsAlertSettingStatusType {
 
 export function mapGpsAlertSetting(
   raw: ApiGpsAlertSettingItem,
-): GpsAlertSetting {
+): GpsAlertSetting | null {
+  // Un tipo que esta versión no conoce no se puede explicar ni ajustar.
+  if (!isAlertType(raw.alert_type)) return null;
   return {
-    alertType: asAlertType(raw.alert_type),
+    alertType: raw.alert_type,
     enabled: raw.enabled,
     thresholdValue: raw.threshold_value,
     thresholdUnit: raw.threshold_unit,
@@ -400,7 +484,9 @@ export function mapGpsAlertSettings(
   raw: ApiGpsAlertSettingsResponse,
 ): GpsAlertSettings {
   return {
-    settings: raw.settings.map(mapGpsAlertSetting),
+    settings: raw.settings
+      .map(mapGpsAlertSetting)
+      .filter((setting) => setting !== null),
     geofenceCount: raw.geofence_count,
   };
 }
@@ -408,7 +494,7 @@ export function mapGpsAlertSettings(
 export function mapGpsAlert(raw: ApiGpsAlertListItem): GpsAlert {
   return {
     id: raw.id,
-    alertType: asAlertType(raw.alert_type),
+    alertType: isAlertType(raw.alert_type) ? raw.alert_type : "unknown",
     vehicleId: raw.vehicle_id,
     vehicleEconomicNumber: raw.vehicle_economic_number,
     vehiclePlate: raw.vehicle_plate,
@@ -421,6 +507,7 @@ export function mapGpsAlert(raw: ApiGpsAlertListItem): GpsAlert {
     addressStatus: asAddressStatus(raw.address_status),
     readAt: raw.read_at,
     payload: raw.payload ?? {},
+    episodeStatus: raw.episode_status,
   };
 }
 
@@ -445,6 +532,7 @@ export function mapGpsAlertsSummary(
   return {
     unreadCount: raw.unread_count,
     windowDays: raw.window_days,
+    evaluation: raw.evaluation,
   };
 }
 

@@ -202,6 +202,11 @@ const AlertsListPage = lazyWithRetry(() =>
     }),
   ),
 );
+const GeofencesPage = lazyWithRetry(() =>
+  import("@features/monitoring/presentation/pages/GeofencesPage").then((m) => ({
+    default: m.GeofencesPage,
+  })),
+);
 const AlertSettingsPage = lazyWithRetry(() =>
   import("@features/monitoring/presentation/pages/AlertSettingsPage").then(
     (m) => ({
@@ -840,6 +845,29 @@ export const router = createBrowserRouter([
                   {
                     path: "/monitoring/alerts",
                     element: withSuspense(AlertsListPage),
+                  },
+                  {
+                    // Una sola página para lista, ficha y formulario: no se recarga el mapa.
+                    path: "/monitoring/geofences",
+                    handle: { flush: true },
+                    element: withSuspense(GeofencesPage),
+                    children: [
+                      { index: true },
+                      {
+                        element: (
+                          <PermissionRoute
+                            module="gps_tracking"
+                            action="execute"
+                            redirectTo="/monitoring/geofences"
+                          />
+                        ),
+                        children: [
+                          { path: "new" },
+                          { path: ":geofenceId/edit" },
+                        ],
+                      },
+                      { path: ":geofenceId" },
+                    ],
                   },
                   {
                     element: (

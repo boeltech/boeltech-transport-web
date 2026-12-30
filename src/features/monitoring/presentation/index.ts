@@ -6,7 +6,6 @@ export {
   GpsDeviceCard,
   LinkGpsDeviceSheet,
   UnlinkGpsDeviceDialog,
-  buildFleetPopupHtml,
   TripGpsOverlayCard,
   AlertListItem,
   AlertSettingsCard,

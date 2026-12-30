@@ -54,31 +54,145 @@ export const monitoringCopy = {
   },
   fleet: {
     title: "Mapa de flota",
-    searchPlaceholder: "Buscar eco o placa…",
-    searchAria: "Buscar unidad por eco o placa",
-    collapsePanel: "Ocultar panel",
-    expandPanel: "Mostrar panel",
+    refresh: "Actualizar",
+    context: {
+      online: (n: number) => `${n} en línea`,
+      stale: (n: number) => `${n} intermitente${n === 1 ? "" : "s"}`,
+      offline: (n: number) => `${n} sin señal`,
+      waiting: (n: number) => `${n} sin primera señal`,
+      /** Hora de la consulta, no de los datos de las unidades. */
+      fetched: (relative: string) => `Consultado ${relative}`,
+      loading: "Cargando…",
+      noConnection: "Sin conexión con el rastreo",
+      sinceTime: (time: string) => `las ${time}`,
+      sinceDate: (date: string) => `el ${date}`,
+      noNewDataSince: (since: string) => `Sin datos nuevos desde ${since}`,
+    },
+    searchPlaceholder: "Buscar unidad o placa…",
+    searchAria: "Buscar unidad por número o placa",
+    collapsePanel: "Ocultar lista",
+    expandPanel: "Mostrar lista",
     panelTitle: "Unidades",
-    emptyTitle: "Sin dispositivos vinculados",
+    linked: (n: number) => (n === 1 ? "1 vinculada" : `${n} vinculadas`),
+    shownOf: (shown: number, total: number) => `${shown} de ${total}`,
+    filtersAria: "Filtrar unidades",
+    filters: { all: "Todas", offline: "Sin señal" },
+    groups: {
+      attention: "Requieren atención",
+      rest: "Resto de la flota",
+      waiting: "Esperando la primera señal",
+    },
+    attentionSummary: (n: number) =>
+      n === 1 ? "1 requiere atención" : `${n} requieren atención`,
+    waitingHint:
+      "La primera señal llega cuando el vehículo enciende en una zona con cobertura.",
+    noData: "sin datos",
+    unreadAlerts: (n: number) =>
+      n === 1 ? "1 alerta sin leer" : `${n} alertas sin leer`,
+    staleDetail: (time: string) => `Señal intermitente · última ${time}`,
+    stoppedDetail: (time: string) => `Detenida · último reporte ${time}`,
+    stoppedAt: (place: string) => `Detenida en ${place}`,
+    lastPosition: (time: string) => `Última posición · ${time}`,
+    lastReport: (time: string) => `Último reporte: ${time}`,
+    maxSpeed: (kmh: number) => `máx. ${Math.round(kmh)} km/h`,
+    duration: (minutes: number) => {
+      if (minutes < 60) return `${minutes} min`;
+      const rest = minutes % 60;
+      return `${Math.floor(minutes / 60)} h${rest > 0 ? ` ${rest} min` : ""}`;
+    },
+    /** Le sigue el término buscado. */
+    noResultsTitle: "Ninguna unidad coincide con",
+    noResultsHint: "Revisa el número o la placa.",
+    clearSearch: "Limpiar",
+    noOfflineTitle: "Ninguna unidad sin señal",
+    showAll: "Ver todas",
+    emptyTitle: "Aún no hay equipos GPS vinculados",
     emptyDescription:
-      "Vincula un dispositivo GPS a un vehículo desde el detalle de la unidad para verla en el mapa.",
+      "Vincula un equipo desde la ficha de cada vehículo para verlo aquí.",
     emptyCta: "Ir a Vehículos",
     errorTitle: "No se pudo conectar al servicio de rastreo",
+    errorBody: "No hay posiciones para mostrar.",
+    trackingDownTitle: "El rastreo no responde",
+    trackingDownBody: (since: string, relative: string) =>
+      `Ves la última posición conocida. Sin datos nuevos desde ${since}, ${relative}.`,
     errorDisabled:
       "Monitoreo GPS no está disponible por ahora. Tu información y la configuración de tus unidades se conservan.",
     errorNotEntitled:
       "El complemento Monitoreo GPS no está contratado.",
     retry: "Reintentar",
     loadingAria: "Cargando posiciones de flota",
-    summary: (online: number, total: number) =>
-      `${online} en línea · ${total} vinculadas`,
-    noSignal: "Sin señal",
     speed: (kmh: number) => `${Math.round(kmh)} km/h`,
-    course: (deg: number) => `${String(Math.round(deg)).padStart(3, "0")}°`,
     viewVehicle: "Ver vehículo",
     viewHistory: "Ver historial",
-    mapUnavailable:
-      "Configura VITE_MAPBOX_PUBLIC_TOKEN para mostrar el mapa de flota.",
+    /** Ficha de la unidad elegida. */
+    detail: {
+      title: (unit: string) => `Detalle de ${unit}`,
+      close: "Cerrar detalle",
+      atTime: (time: string) => `de las ${time}`,
+      onDate: (date: string) => `del ${date}`,
+      currentData: (when: string, age: string) => `Datos ${when} · ${age}`,
+      lastReport: (time: string, age: string) =>
+        `Último reporte: ${time} · ${age}`,
+      lastSignal: (time: string, age: string) =>
+        `Última señal: ${time} · ${age}`,
+      lastData: (time: string, age: string) => `Último dato: ${time} · ${age}`,
+      notCurrent: "No son datos actuales.",
+      trackingDown: "El rastreo no responde.",
+      noLocation:
+        "Sin ubicación por ahora. Aparecerá cuando el equipo envíe su primera posición.",
+      address: "Dirección aproximada",
+      lastAddress: "Última dirección aproximada",
+      lastPlace: (place: string) => `Última posición en ${place}`,
+      addressSearching: "Buscando dirección…",
+      addressNotFound: "No se encontró la dirección. Usa las coordenadas.",
+      coordinates: "Coordenadas",
+      lastCoordinates: "Últimas coordenadas",
+      copy: "Copiar",
+      copied: "Coordenadas copiadas",
+      copiedOld: (when: string, age: string) =>
+        `Coordenadas copiadas. Son ${when}, ${age}.`,
+      copyFailed: "No se pudieron copiar",
+      battery: "Batería del GPS",
+      odometer: "Odómetro GPS",
+      odometerNote: "No es el del tablero",
+      odometerHintLabel: "Por qué puede faltar el odómetro",
+      odometerHint:
+        "Si el equipo estuvo antes en otra unidad, sus kilómetros no se muestran.",
+      unavailable: "No disponible",
+      batteryAndOdometer: "Batería y odómetro",
+      noSignalData: "Sin datos por falta de señal",
+    },
+    mapLoading: "Cargando el mapa…",
+    mapUnavailableTitle: "No se pudo cargar el mapa",
+    mapUnavailableBody: "La lista de unidades sigue al día.",
+    zoomIn: "Acercar",
+    zoomOut: "Alejar",
+    center: "Centrar la flota",
+    legendTitle: "Leyenda",
+    legend: {
+      alert: "Con alerta",
+      group: "Grupo de unidades",
+      place: "Lugar real",
+    },
+    groupTag: (n: number) => `${n} unidades`,
+    groupLabel: (n: number, withAlert: number) =>
+      `Grupo de ${n} unidades${withAlert > 0 ? `, ${withAlert} con alerta` : ""}. Acercar`,
+    /** Estado de la unidad en mapa y lista (señal + movimiento). */
+    signal: {
+      moving: "En movimiento",
+      stopped: "Detenida",
+      online: "En línea",
+      stale: "Señal intermitente",
+      offline: "Sin señal",
+      waiting: "Esperando la primera señal",
+    },
+    sheetSize: {
+      peek: "Lista de unidades, mínima",
+      half: "Lista de unidades, media",
+      full: "Lista de unidades, completa",
+    },
+    sheetHint: "Cambiar tamaño",
+    /** Usados también por las tarjetas GPS del viaje. */
     status: {
       online: "En línea",
       stale: "Señal intermitente",
@@ -90,19 +204,187 @@ export const monitoringCopy = {
       empty: "—",
     },
     addressUnavailable: "Dirección no disponible",
-    sats: (n: number) => `#Sats: ${n}`,
-    satsEmpty: "#Sats: —",
-    battery: (pct: number) => `Batería: ${Math.round(pct)}%`,
-    batteryEmpty: "Batería: —",
-    phone: (value: string) => `Tel: ${value}`,
-    odometer: (km: number) =>
-      `Odómetro: ${km.toLocaleString("es-MX", { maximumFractionDigits: 1 })} km`,
-    odometerEmpty: "Odómetro: —",
+  },
+  /** Geocercas · lista y ficha. */
+  geofences: {
+    title: "Geocercas",
+    context: (total: number, clients: number, yards: number) => {
+      const types = [
+        clients > 0 ? `${clients} cliente${clients === 1 ? "" : "s"}` : null,
+        yards > 0 ? `${yards} patio${yards === 1 ? "" : "s"}` : null,
+      ]
+        .filter(Boolean)
+        .join(", ");
+      const count = `${total} geocerca${total === 1 ? "" : "s"}`;
+      return types ? `${count} · ${types}` : count;
+    },
+    searchPlaceholder: "Buscar geocerca…",
+    searchAria: "Buscar geocerca",
+    create: "Nueva geocerca",
+    edit: "Editar",
+    type: { yard: "Patio", client: "Cliente" },
+    summary: (type: string, radius: string) => `${type} · ${radius} m`,
+    emptyTitle: "Aún no tienes geocercas",
+    emptyBody:
+      "Marca tus patios y clientes para saber dónde está detenida cada unidad.",
+    emptyReadOnlyTitle: "Aún no hay geocercas",
+    emptyReadOnlyBody: "Las crea un administrador o gerente.",
+    noVehicles:
+      "Aún no hay unidades con GPS. Puedes preparar tus geocercas; funcionarán al vincular un equipo.",
+    loadError: "No se pudieron cargar las geocercas",
+    loadingAria: "Cargando geocercas",
+    mapUnavailable: "No se pudo cargar el mapa.",
+    mapUnavailableEdit:
+      "No se pudo cargar el mapa. Para crear o cambiar una geocerca necesitas verlo.",
+    missing: "Esta geocerca ya no existe. Alguien la eliminó.",
+    backToList: "Volver a geocercas",
+    /** Le sigue el término buscado, entre comillas. */
+    noResults: "Ninguna geocerca coincide con",
+    mobileReadOnly:
+      "Para crear o cambiar geocercas usa una computadora o tableta.",
+    detail: {
+      hereNow: "Aquí ahora",
+      hereNowLoading: "Consultando unidades",
+      stopped: (n: number) =>
+        n === 0
+          ? "Ninguna unidad con señal está detenida aquí"
+          : n === 1
+            ? "1 unidad detenida"
+            : `${n} unidades detenidas`,
+      /** Sin señal actual: nunca se suma a la cifra de arriba. */
+      lastKnown: (n: number, age: string, isExtra: boolean) => {
+        const who = isExtra ? `${n} más` : n === 1 ? "1 unidad" : `${n} unidades`;
+        return n === 1
+          ? `${who} tiene aquí su última posición conocida, de ${age}. No sabemos si sigue.`
+          : `${who} tienen aquí su última posición conocida. No sabemos si siguen.`;
+      },
+      trackingDown:
+        "El rastreo no responde. No sabemos qué unidades están aquí ahora.",
+      unknown: "No sabemos qué unidades están aquí ahora.",
+      noLongStop: "Aquí no se avisa por parada prolongada.",
+      createdBy: (person: string | null, date: string) =>
+        person ? `Creada por ${person} el ${date}` : `Creada el ${date}`,
+    },
+    more: "Más",
+    /** Oferta de encender «Parada prolongada», al inicio de la lista. */
+    longStopOffer: {
+      title: "Ya puedes encender “Parada prolongada”",
+      body: (minutes: number) =>
+        `Te avisa cuando una unidad lleva más de ${minutes} min detenida fuera de tus patios y clientes. Un cliente sin geocerca también avisará.`,
+      turnOn: "Encender",
+      notNow: "Ahora no",
+      askAdmin: "Pídelo a un administrador.",
+      turnedOn: "Parada prolongada encendida",
+    },
+    form: {
+      editTitle: (name: string) => `Editar ${name}`,
+      search: "Buscar lugar",
+      searchHelp:
+        "Busca un domicilio guardado o una dirección, o haz clic en el mapa.",
+      searchClear: "Quitar lugar",
+      searchResults: "Lugares encontrados",
+      searching: "Buscando…",
+      searchEmpty: "Sin resultados. Prueba otro término o haz clic en el mapa.",
+      searchError: "No se pudo completar la búsqueda. Intenta de nuevo.",
+      searchPartialError: "Parte de la búsqueda no respondió.",
+      cityOnly: "Solo ciudad",
+      coordinates: "Coordenadas",
+      coordinatesPlaceholder: "Latitud, longitud",
+      name: "Nombre",
+      namePlaceholder: "Ej. Patio Norte",
+      type: "Tipo",
+      typeHint: {
+        yard: "Tu base, pensión o taller.",
+        client: "Donde cargas o descargas.",
+      },
+      radius: "Radio (m)",
+      radiusHelp:
+        "Entre 100 y 1,000 m. Revisa que el círculo no alcance la avenida ni al vecino.",
+      radiusDown: "Bajar 50 m",
+      radiusUp: "Subir 50 m",
+      appliesToAll: "Aplica a todas tus unidades con GPS.",
+      addressUntouched: (owner: string) =>
+        `Mover el punto aquí no cambia el domicilio de ${owner}${owner.endsWith(".") ? "" : "."}`,
+      save: "Guardar geocerca",
+      saving: "Guardando…",
+      cancel: "Cancelar",
+      created: "Geocerca creada",
+      updated: "Geocerca actualizada",
+      reviewPoint: {
+        lead: "Revisa el punto.",
+        body: "Muévelo a la entrada o al patio de maniobras si no está ahí.",
+      },
+      addressWithoutPoint:
+        "Este domicilio no tiene punto en el mapa. Haz clic en el mapa para ponerlo.",
+      billingAddress:
+        "Domicilio de facturación: confirma que ahí se carga o descarga.",
+      addressTaken: (name: string) =>
+        `Este domicilio ya tiene una geocerca: ${name}.`,
+      seeGeofence: "Ver geocerca",
+      addressInvalid: "No se puede usar este domicilio para una geocerca.",
+      saveFailed:
+        "No se pudo guardar la geocerca. Tus datos siguen aquí; intenta de nuevo.",
+      limit: (limit: number) =>
+        `Llegaste al máximo de ${limit} geocercas. Elimina una que ya no uses para crear otra.`,
+      conflict: (person: string | null) =>
+        `${person ?? "Alguien"} cambió esta geocerca mientras la editabas. Tus cambios no se guardaron.`,
+      seeCurrent: "Ver la versión actual",
+      crossing: (name: string, rule: string) =>
+        `Se cruza con ${name}. Puedes guardarla; si una unidad está en las dos, se muestra ${rule}.`,
+      crossingNearest: "la más cercana",
+      crossingByType: (type: string) => `la de tipo ${type}`,
+      errors: {
+        radius: "El radio debe estar entre 100 y 1,000 m.",
+        nameRequired: "Escribe un nombre.",
+        nameLength: "El nombre debe tener entre 2 y 40 caracteres.",
+        nameTaken: "Ya existe una geocerca con ese nombre.",
+        type: "Elige un tipo.",
+        pointMissing: "Pon el punto en el mapa.",
+        coordinates: "Revisa las coordenadas. Ejemplo: 25.54000, -100.95000",
+      },
+    },
+    remove: {
+      action: "Eliminar",
+      title: (name: string) => `¿Eliminar ${name}?`,
+      inside: (n: number) =>
+        n === 0
+          ? "Ninguna unidad con señal está dentro ahora."
+          : n === 1
+            ? "1 unidad está dentro ahora."
+            : `${n} unidades están dentro ahora.`,
+      trackingDown:
+        "No sabemos cuántas unidades están dentro porque el rastreo no responde.",
+      unknown: "No sabemos cuántas unidades están dentro.",
+      consequence:
+        "El mapa dejará de mostrar este lugar y las paradas aquí volverán a contar desde este momento.",
+      cancel: "Cancelar",
+      removed: "Geocerca eliminada",
+      failed: "No se pudo eliminar la geocerca. Intenta de nuevo.",
+    },
+    previousCircle: "Antes",
+    legendPin: "Punto en edición",
+    pinLabel: (name: string) =>
+      `${name ? `Punto de la geocerca ${name}` : "Punto de la geocerca"}. Arrástralo para moverlo`,
+    legendGroup: "Grupo de lugares",
+    markerLabel: (name: string, type: string, radius: string) =>
+      `${name}, ${type.toLowerCase()}, ${radius} m`,
+    groupTag: (n: number) => `${n} lugares`,
+    groupLabel: (n: number) => `Grupo de ${n} lugares. Acercar`,
+    centerAll: "Centrar las geocercas",
+    centerSelected: "Centrar la geocerca",
+    sheetSize: {
+      peek: "Lista de geocercas, mínima",
+      half: "Lista de geocercas, media",
+      full: "Lista de geocercas, completa",
+    },
   },
   relativeTime: {
     justNow: "Hace un momento",
     minutes: (n: number) => (n === 1 ? "Hace 1 min" : `Hace ${n} min`),
     hours: (n: number) => (n === 1 ? "Hace 1 h" : `Hace ${n} h`),
+    hoursMinutes: (h: number, min: number) => `Hace ${h} h ${min} min`,
+    /** Junto al estado de una unidad detenida: su dato puede no ser reciente. */
+    lastReport: "último reporte",
     days: (n: number) => (n === 1 ? "Hace 1 día" : `Hace ${n} días`),
     unknown: "—",
   },
@@ -237,6 +519,15 @@ export const monitoringCopy = {
     imeiHint: "15 dígitos del dispositivo",
     imeiRequired: "Ingresa el IMEI del dispositivo",
     imeiInvalid: "El IMEI debe tener exactamente 15 dígitos numéricos",
+    modelLabel: "Modelo del dispositivo",
+    modelPlaceholder: "Elige el modelo",
+    modelHint:
+      "Búscalo en la etiqueta del equipo. Si no lo encuentras, elige «Otro modelo o no lo sé».",
+    modelRequired: "Elige el modelo del dispositivo",
+    modelOptions: {
+      FMC130: "Teltonika FMC130",
+      other: "Otro modelo o no lo sé",
+    },
     cancel: "Cancelar",
     submit: "Vincular",
     submitting: "Vinculando…",
@@ -246,6 +537,8 @@ export const monitoringCopy = {
     errorGeneric: "No se pudo vincular el dispositivo",
     errorAlreadyLinked: "Esta unidad ya tiene un dispositivo vinculado",
     errorImeiAssigned: "Este IMEI ya está asignado a otra unidad",
+    errorImeiUnavailable:
+      "No se puede vincular este IMEI. Revisa que esté bien escrito y, si es correcto, contacta a soporte.",
     errorNotInTraccar:
       "Este IMEI no está registrado en el servicio de rastreo",
     errorDisabled: "Monitoreo GPS no está disponible por ahora",
@@ -297,6 +590,11 @@ export const monitoringCopy = {
     viewOnMap: "Ver en mapa",
     settingsLink: "Configuración de alertas",
     unread: "Sin leer",
+    paused: {
+      title: "Alertas en pausa",
+      body: (since: string | null) =>
+        `El servicio de rastreo no responde${since ? ` desde el ${since}` : ""}. Mientras tanto no se generan alertas nuevas; se reanudan solas cuando el servicio vuelva.`,
+    },
     filters: {
       type: "Tipo",
       vehicle: "Vehículo",
@@ -312,12 +610,14 @@ export const monitoringCopy = {
       signal_lost: "Pérdida de señal",
       low_battery: "Batería baja",
       geofence_exit: "Salida de geocerca",
+      /** Tipo que esta versión no conoce: no se presenta como otro. */
+      unknown: "Alerta GPS",
     },
   },
   alertSettings: {
     title: "Configuración de alertas GPS",
     description:
-      "Umbrales por tenant. Aplican a toda la flota con dispositivo vinculado.",
+      "Límites de tu empresa. Aplican a todas las unidades con GPS.",
     save: "Guardar",
     saving: "Guardando…",
     saved: "Configuración de alertas actualizada",
@@ -326,9 +626,9 @@ export const monitoringCopy = {
     errorNotEntitled:
       "El complemento Monitoreo GPS no está contratado",
     retry: "Reintentar",
-    unconfigured: "Sin configurar",
-    unconfiguredHint:
-      "No hay geocercas en el servicio de rastreo. Configúralas en Traccar para habilitar esta alerta.",
+    /** También en la oferta de Geocercas. */
+    longStopDevices:
+      "Esta alerta necesita que tus equipos GPS reporten cada 5 min cuando están detenidos. tlamx no puede comprobarlo. Si no están ajustados, una parada de casi 2 horas puede no avisar, o avisar hasta una hora tarde. Confírmalo con quien los instaló.",
     thresholdLabel: "Umbral",
     enabledLabel: "Activa",
     types: {
@@ -339,23 +639,20 @@ export const monitoringCopy = {
       },
       long_stop: {
         title: "Parada prolongada",
-        description: "Cuando la unidad permanece detenida más del umbral.",
+        description:
+          "Cuando la unidad lleva detenida más del límite fuera de tus patios y clientes.",
         unit: "min",
       },
       signal_lost: {
         title: "Pérdida de señal",
-        description: "Sin fix GPS durante más del umbral.",
+        description:
+          "Cuando el GPS deja de comunicarse o de enviar su ubicación por más tiempo del umbral. Si la unidad estaba detenida, espera al menos 2 h 30 min.",
         unit: "min",
       },
       low_battery: {
         title: "Batería baja del GPS",
         description: "Cuando la batería del dispositivo baja del umbral.",
         unit: "%",
-      },
-      geofence_exit: {
-        title: "Salida de geocerca base",
-        description: "Cuando la unidad sale de una geocerca definida.",
-        unit: "",
       },
     },
   },

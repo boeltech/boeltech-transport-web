@@ -27,6 +27,7 @@ import {
   Users,
   Route,
   MapPin,
+  CircleDot,
   Bell,
   Settings2,
   FileText,
@@ -55,6 +56,7 @@ import {
   ALERT_SETTINGS_PATH,
   ALERTS_LIST_PATH,
   FLEET_MAP_PATH,
+  GEOFENCES_PATH,
 } from "@features/monitoring/domain";
 import { navigationCopy } from "../copy/navigationCopy";
 import type { NavGroup } from "./types";
@@ -117,6 +119,14 @@ export const navigationConfig: NavGroup[] = [
         label: copy.item.gpsAlerts,
         path: ALERTS_LIST_PATH,
         icon: Bell,
+        module: "gps_tracking",
+        entitlement: GPS_ENTITLEMENT,
+      },
+      {
+        id: "gps-geofences",
+        label: copy.item.gpsGeofences,
+        path: GEOFENCES_PATH,
+        icon: CircleDot,
         module: "gps_tracking",
         entitlement: GPS_ENTITLEMENT,
       },

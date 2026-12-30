@@ -282,6 +282,7 @@ describe("filterNavigation", () => {
     expect(monitoring?.items.map((i) => i.id)).toEqual([
       "fleet-map",
       "gps-alerts",
+      "gps-geofences",
       "gps-alert-settings",
     ]);
     expect(filtered.find((g) => g.id === "complementos")).toBeUndefined();
@@ -311,6 +312,7 @@ describe("filterNavigation", () => {
     expect(monitoring?.items.map((i) => i.id)).toEqual([
       "fleet-map",
       "gps-alerts",
+      "gps-geofences",
     ]);
     expect(filteredUnknown.find((g) => g.id === "complementos")).toBeUndefined();
   });

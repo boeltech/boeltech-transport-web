@@ -10,6 +10,10 @@ import type {
   FleetHistory,
   FleetHistoryQuery,
   FleetPositions,
+  Geofence,
+  GeofencePayload,
+  GeofencesList,
+  GeofenceUpdatePayload,
   GpsAlertMarkReadResult,
   GpsAlertSettings,
   GpsAlertSettingsUpdateItem,
@@ -25,6 +29,8 @@ import type {
 import {
   mapFleetHistory,
   mapFleetPositions,
+  mapGeofence,
+  mapGeofencesList,
   mapGpsAlertMarkRead,
   mapGpsAlertSettings,
   mapGpsAlertsList,
@@ -35,6 +41,8 @@ import {
   mapReverseGeocode,
   type ApiFleetHistoryResponse,
   type ApiFleetPositionsResponse,
+  type ApiGeofence,
+  type ApiGeofencesResponse,
   type ApiGpsAlertMarkReadResponse,
   type ApiGpsAlertSettingsResponse,
   type ApiGpsAlertsListEnvelope,
@@ -45,12 +53,60 @@ import {
   type ApiReverseGeocodeResponse,
 } from "./mappers";
 
+function toGeofenceBody(payload: GeofencePayload) {
+  return {
+    name: payload.name,
+    type: payload.type,
+    latitude: payload.latitude,
+    longitude: payload.longitude,
+    radius_m: payload.radiusM,
+    source_address_id: payload.sourceAddressId,
+  };
+}
+
 export const monitoringApi = {
   getFleetPositions: async (): Promise<FleetPositions> => {
     const raw = await apiClient.get<
       ApiSingleResponse<ApiFleetPositionsResponse>
     >("/monitoring/fleet/positions");
     return mapFleetPositions(raw.data);
+  },
+
+  getGeofences: async (): Promise<GeofencesList> => {
+    const raw = await apiClient.get<ApiSingleResponse<ApiGeofencesResponse>>(
+      "/monitoring/geofences",
+    );
+    return mapGeofencesList(raw.data);
+  },
+
+  createGeofence: async (
+    payload: GeofencePayload,
+  ): Promise<Geofence | null> => {
+    const raw = await apiClient.post<ApiSingleResponse<ApiGeofence>>(
+      "/monitoring/geofences",
+      toGeofenceBody(payload),
+    );
+    return mapGeofence(raw.data);
+  },
+
+  updateGeofence: async (
+    geofenceId: string,
+    payload: GeofenceUpdatePayload,
+  ): Promise<Geofence | null> => {
+    const raw = await apiClient.put<ApiSingleResponse<ApiGeofence>>(
+      `/monitoring/geofences/${encodeURIComponent(geofenceId)}`,
+      {
+        ...toGeofenceBody(payload),
+        expected_version: payload.expectedVersion,
+      },
+    );
+    return mapGeofence(raw.data);
+  },
+
+  deleteGeofence: async (geofenceId: string): Promise<void> => {
+    await apiClient.delete(
+      `/monitoring/geofences/${encodeURIComponent(geofenceId)}`,
+    );
   },
 
   getFleetHistory: async (
@@ -90,7 +146,10 @@ export const monitoringApi = {
   ): Promise<{ data: GpsDeviceLinkResult; message?: string }> => {
     const raw = await apiClient.post<
       ApiSingleResponse<ApiGpsDeviceLinkCreatedResponse>
-    >(`/vehicles/${vehicleId}/gps/device`, payload);
+    >(`/vehicles/${vehicleId}/gps/device`, {
+      imei: payload.imei,
+      device_model: payload.deviceModel,
+    });
     return {
       data: mapGpsDeviceLinkResult(raw.data),
       message: raw.message,

@@ -9,10 +9,11 @@ import {
   useGpsTrackingEntitlement,
   useUpdateGpsAlertSettings,
 } from "../../application";
-import type {
-  GpsAlertSetting,
-  GpsAlertSettingsUpdateItem,
-  GpsAlertTypeCode,
+import {
+  AVAILABLE_GPS_ALERT_TYPES,
+  type GpsAlertSetting,
+  type GpsAlertSettingsUpdateItem,
+  type GpsAlertTypeCode,
 } from "../../domain";
 import { AlertSettingsCard } from "../components/AlertSettingsCard";
 import { monitoringCopy } from "../copy/monitoringCopy";
@@ -46,8 +47,12 @@ export function AlertSettingsPage() {
   const notEntitled =
     query.isError && isModuleNotEntitledError(query.error);
 
+  // Lo que no se muestra tampoco se guarda.
   const settings = useMemo(
-    () => query.data?.settings ?? [],
+    () =>
+      (query.data?.settings ?? []).filter((s) =>
+        AVAILABLE_GPS_ALERT_TYPES.includes(s.alertType),
+      ),
     [query.data?.settings],
   );
   const baseline = useMemo(

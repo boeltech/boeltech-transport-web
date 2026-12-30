@@ -15,11 +15,13 @@ import { Label } from "@shared/ui/label";
 import {
   FieldInlineError,
   FormValidationSummary,
+  RHFSelectField,
 } from "@shared/ui/form";
 import { useToast } from "@shared/hooks";
 import { isApiError } from "@shared/api/interceptors/error-handler";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
 import { useLinkGpsDevice } from "../../application";
+import { GPS_DEVICE_MODELS } from "../../domain";
 import { monitoringCopy } from "../copy/monitoringCopy";
 import {
   linkGpsDeviceSchema,
@@ -41,6 +43,8 @@ function linkErrorMessage(error: unknown): string {
       return copy.errorAlreadyLinked;
     case "GPS_IMEI_ALREADY_ASSIGNED":
       return copy.errorImeiAssigned;
+    case "GPS_IMEI_UNAVAILABLE":
+      return copy.errorImeiUnavailable;
     case "GPS_IMEI_NOT_IN_TRACCAR":
       return copy.errorNotInTraccar;
     case "GPS_TRACKING_DISABLED":
@@ -91,7 +95,7 @@ export function LinkGpsDeviceSheet({
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
-      await linkMutation.mutateAsync({ imei: values.imei });
+      await linkMutation.mutateAsync(values);
     } catch {
       // Toast already shown in onError; swallow to avoid unhandled rejection.
     }
@@ -141,6 +145,20 @@ export function LinkGpsDeviceSheet({
             </p>
             <FieldInlineError fieldId="gps-imei" message={imeiError} />
           </div>
+
+          <RHFSelectField
+            control={form.control}
+            name="deviceModel"
+            fieldId="gps-device-model"
+            label={copy.modelLabel}
+            required
+            placeholder={copy.modelPlaceholder}
+            description={copy.modelHint}
+            options={GPS_DEVICE_MODELS.map((model) => ({
+              value: model,
+              label: copy.modelOptions[model],
+            }))}
+          />
 
           <SheetFooter className="gap-2 sm:gap-0">
             <Button

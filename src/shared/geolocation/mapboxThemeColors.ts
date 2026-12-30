@@ -16,3 +16,19 @@ export function getChartPrimaryColor(): string {
 
   return value || MAPBOX_CHART_PRIMARY_FALLBACK;
 }
+
+/**
+ * Token de color del documento en `rgb()`. Mapbox GL no entiende `oklch()`, que es como
+ * están escritos los tokens: el navegador lo convierte al pintar un pixel.
+ */
+export function getMapThemeColor(token: `--${string}`): string {
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(token)
+    .trim();
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context) return value;
+  context.fillStyle = value;
+  context.fillRect(0, 0, 1, 1);
+  const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+  return `rgb(${r}, ${g}, ${b})`;
+}

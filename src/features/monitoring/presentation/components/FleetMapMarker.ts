@@ -1,84 +1,190 @@
-import type { GpsPositionStatusType } from "../../domain";
-import { GPS_STATUS_COLOR } from "../config/gpsStatusStyles";
+import type { GpsMovementStatusType, GpsPositionStatusType } from "../../domain";
+import type { FleetUnitSignal } from "../utils/fleetUnits";
+import {
+  FLEET_ALERT_BADGE_SVG,
+  fleetGlyphSvg,
+  fleetGroupSvg,
+  fleetOutlinedGlyphSvg,
+} from "./fleetGlyphs";
 
-const FILL: Record<GpsPositionStatusType, string> = {
-  online: "#10b981",
-  stale: "#f59e0b",
-  offline: "#a1a1aa",
+const MARKER_CLASS =
+  "group/marker flex cursor-pointer items-center justify-center outline-none";
+const GLYPH_CLASS =
+  "block overflow-visible motion-safe:transition-transform group-hover/marker:scale-[1.14]";
+/** Foco cuadrado (la selección es circular): ring + franja card + filo foreground. */
+const FOCUS_CLASS =
+  "pointer-events-none absolute hidden rounded-lg border-[2.5px] border-ring group-focus-visible/marker:block shadow-[0_0_0_2px_var(--card),0_0_0_3px_var(--foreground),inset_0_0_0_2px_var(--card),inset_0_0_0_3px_var(--foreground)]";
+export const MAP_TAG_CLASS =
+  "pointer-events-none absolute whitespace-nowrap rounded-sm border border-foreground bg-card px-1.5 font-sans text-xs font-semibold leading-[18px] text-foreground";
+/** Con foco se separa 8 px más, para no tapar el anillo. */
+const TAG_PLACEMENT_CLASS = {
+  right:
+    "left-full top-1/2 ml-1.5 group-focus-visible/marker:ml-3.5 -translate-y-1/2",
+  below:
+    "left-1/2 top-full mt-1 group-focus-visible/marker:mt-3 -translate-x-1/2",
 };
+const TAG_ON_DEMAND_CLASS =
+  "hidden group-hover/marker:block group-focus-visible/marker:block";
 
-/**
- * Camión esquemático vista superior (nariz arriba = norte / course 0°).
- * Un solo path: cabina + cuerpo; fill = semáforo.
- */
-const TRUCK_TOP_DOWN_PATH =
-  "M14 2.5 L18.5 7.5 L18.5 11 L20.5 11 L20.5 24.5 L7.5 24.5 L7.5 11 L9.5 11 L9.5 7.5 Z";
+const TOUCH_TARGET_PX = 44;
 
-function truckSvgHtml(color: string, rotationDeg: number | null): string {
-  const transform =
-    rotationDeg != null
-      ? `transform:rotate(${rotationDeg}deg);`
-      : "";
-  return `
-    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"
-      data-fleet-marker-glyph="truck"
-      style="${transform}filter:drop-shadow(0 1px 3px rgba(0,0,0,.45));">
-      <path d="${TRUCK_TOP_DOWN_PATH}" fill="${color}" stroke="#fff" stroke-width="1.5"
-        stroke-linejoin="round"/>
-    </svg>`;
+export interface MapMarkerLook {
+  readonly svg: string;
+  readonly glyph: string;
+  readonly size: number;
+  readonly label: string;
+  readonly tag?: string;
+  readonly tagAlwaysVisible?: boolean;
+  readonly tagPlacement?: keyof typeof TAG_PLACEMENT_CLASS;
+  readonly touch?: boolean;
 }
 
-function pointSvgHtml(status: GpsPositionStatusType, color: string): string {
-  const stroke = status === "offline" ? color : "#fff";
-  const fill = status === "offline" ? "transparent" : color;
-  const ring = GPS_STATUS_COLOR[status].hex;
-  return `
-    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"
-      data-fleet-marker-glyph="point"
-      style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.4));">
-      <circle cx="11" cy="11" r="7" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>
-      ${
-        status === "stale"
-          ? `<circle cx="11" cy="11" r="10" fill="none" stroke="#${ring}" stroke-opacity="0.35" stroke-width="2"/>`
-          : ""
-      }
-    </svg>`;
+/** Repinta sin reemplazar el elemento: conserva el foco y los eventos. */
+export function paintMapMarker(el: HTMLElement, look: MapMarkerLook): void {
+  const box = look.touch ? Math.max(TOUCH_TARGET_PX, look.size) : look.size;
+  el.style.width = `${box}px`;
+  el.style.height = `${box}px`;
+  el.setAttribute("aria-label", look.label);
+
+  const template = document.createElement("div");
+  template.innerHTML = `<svg width="${look.size}" height="${look.size}" viewBox="0 0 ${look.size} ${look.size}" aria-hidden="true" class="${GLYPH_CLASS}" data-fleet-marker-glyph="${look.glyph}">${look.svg}</svg>`;
+
+  const focus = document.createElement("span");
+  focus.className = FOCUS_CLASS;
+  const focusSize = `${look.size + 14}px`;
+  focus.style.width = focusSize;
+  focus.style.height = focusSize;
+  focus.setAttribute("aria-hidden", "true");
+
+  const children: Node[] = [...Array.from(template.childNodes), focus];
+  if (look.tag) {
+    const tag = document.createElement("span");
+    const tagClass = `${MAP_TAG_CLASS} ${TAG_PLACEMENT_CLASS[look.tagPlacement ?? "right"]}`;
+    tag.className = look.tagAlwaysVisible
+      ? tagClass
+      : `${tagClass} ${TAG_ON_DEMAND_CLASS}`;
+    tag.dataset.fleetMarkerTag = look.tagAlwaysVisible ? "always" : "on-demand";
+    tag.setAttribute("aria-hidden", "true");
+    tag.textContent = look.tag;
+    children.push(tag);
+  }
+  el.replaceChildren(...children);
 }
 
-/**
- * Marcador SVG map-first compartido (flota + TripGpsMiniMap).
- * Online: camión top-down; rotación solo con course válido.
- * Stale/offline: punto (sin rotación engañosa).
- */
-export function createFleetMarkerElement(params: {
+export function createMapMarkerElement(name: string): HTMLDivElement {
+  const el = document.createElement("div");
+  el.className = `${name} ${MARKER_CLASS}`;
+  el.setAttribute("role", "button");
+  el.tabIndex = 0;
+  return el;
+}
+
+export interface FleetMarkerParams {
   status: GpsPositionStatusType;
   courseDeg: number | null;
+  /** Nombre accesible. */
   label: string;
-  /** CA-47 — badge rojo si hay alertas sin leer. */
+  /** CA-47 — insignia si hay alertas sin leer. */
   unreadAlertCount?: number;
-}): HTMLDivElement {
-  const { status, courseDeg, label, unreadAlertCount = 0 } = params;
-  const el = document.createElement("div");
-  el.className = "fleet-map-marker";
-  el.style.cssText =
-    "position:relative;width:28px;height:28px;cursor:pointer;display:flex;align-items:center;justify-content:center;";
-  el.setAttribute("role", "button");
-  el.setAttribute("aria-label", label);
-  el.tabIndex = 0;
+  /**
+   * Sin este dato (mini-mapa del viaje) la unidad en línea se dibuja como camión con su
+   * rumbo; con `null` se dibuja sin girar, porque no se sabe si avanza.
+   */
+  movementStatus?: GpsMovementStatusType | null;
+  selected?: boolean;
+  /** Número de unidad junto a la forma. */
+  tag?: string;
+  tagAlwaysVisible?: boolean;
+  /** Área táctil de 44 px. */
+  touch?: boolean;
+}
 
-  const color = FILL[status];
-  const rotateTruck =
-    status === "online" && courseDeg != null && Number.isFinite(courseDeg);
-  const alertBadge =
-    unreadAlertCount > 0
-      ? `<span data-fleet-marker-badge="unread" style="position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:9999px;background:#ef4444;border:2px solid #fff;box-shadow:0 0 0 1px rgba(239,68,68,.35);" aria-hidden="true"></span>`
+function resolveSignal(params: FleetMarkerParams): FleetUnitSignal {
+  if (params.status !== "online") return params.status;
+  if (params.movementStatus === undefined) return "moving";
+  return params.movementStatus ?? "online";
+}
+
+const GLYPH_NAME: Record<FleetUnitSignal, string> = {
+  moving: "truck",
+  online: "truck",
+  stopped: "stopped",
+  stale: "stale",
+  offline: "offline",
+  waiting: "waiting",
+};
+
+function unitLook(params: FleetMarkerParams): MapMarkerLook {
+  const signal = resolveSignal(params);
+  const course = signal === "moving" ? params.courseDeg : null;
+  const badge = (x: number, y: number) =>
+    (params.unreadAlertCount ?? 0) > 0
+      ? `<g transform="translate(${x} ${y})" data-fleet-marker-badge="unread">${FLEET_ALERT_BADGE_SVG}</g>`
       : "";
+  const common = {
+    glyph: GLYPH_NAME[signal],
+    label: params.label,
+    tag: params.tag,
+    tagAlwaysVisible: params.selected || params.tagAlwaysVisible,
+    touch: params.touch,
+  };
 
-  if (status === "online") {
-    el.innerHTML = `${truckSvgHtml(color, rotateTruck ? courseDeg! : null)}${alertBadge}`;
-  } else {
-    el.innerHTML = `${pointSvgHtml(status, color)}${alertBadge}`;
+  if (params.selected) {
+    return {
+      ...common,
+      size: 42,
+      svg: `<circle cx="21" cy="21" r="21" fill="var(--foreground)"/><circle cx="21" cy="21" r="20" fill="var(--card)"/><circle cx="21" cy="21" r="16.5" fill="var(--card)" stroke="var(--primary)" stroke-width="3"/><g transform="translate(21 21) scale(.86) translate(-14 -14)">${fleetGlyphSvg(signal, course)}</g>${badge(37, 7)}`,
+    };
   }
+  return {
+    ...common,
+    size: 28,
+    svg: `${fleetOutlinedGlyphSvg(signal, course)}${badge(25, 4)}`,
+  };
+}
 
+export function paintFleetMarker(
+  el: HTMLElement,
+  params: FleetMarkerParams,
+): void {
+  paintMapMarker(el, unitLook(params));
+}
+
+/** Marcador de unidad compartido (flota + TripGpsMiniMap). */
+export function createFleetMarkerElement(
+  params: FleetMarkerParams,
+): HTMLDivElement {
+  const el = createMapMarkerElement("fleet-map-marker");
+  paintFleetMarker(el, params);
+  return el;
+}
+
+export interface FleetGroupMarkerParams {
+  count: number;
+  hasAlert: boolean;
+  label: string;
+  tag: string;
+  touch?: boolean;
+}
+
+export function paintFleetGroupMarker(
+  el: HTMLElement,
+  { count, hasAlert, label, tag, touch }: FleetGroupMarkerParams,
+): void {
+  paintMapMarker(el, {
+    svg: fleetGroupSvg(count, hasAlert),
+    glyph: "group",
+    size: 36,
+    label,
+    tag,
+    touch,
+  });
+}
+
+export function createFleetGroupMarkerElement(
+  params: FleetGroupMarkerParams,
+): HTMLDivElement {
+  const el = createMapMarkerElement("fleet-map-marker");
+  paintFleetGroupMarker(el, params);
   return el;
 }

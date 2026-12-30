@@ -8,10 +8,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@shared/ui/card";
-import { Badge } from "@shared/ui/badge";
-import { cn } from "@shared/lib/utils/cn";
-import type { GpsAlertSetting, GpsAlertTypeCode } from "../../domain";
+import type { GpsAlertSetting } from "../../domain";
 import { monitoringCopy } from "../copy/monitoringCopy";
+import { GeofenceFormNotice } from "./GeofenceFormNotice";
+
+const TYPE_COPY: Partial<
+  Record<
+    GpsAlertSetting["alertType"],
+    { readonly title: string; readonly description: string; readonly unit: string }
+  >
+> = monitoringCopy.alertSettings.types;
 
 export interface AlertSettingsCardProps {
   readonly setting: GpsAlertSetting;
@@ -31,27 +37,14 @@ export function AlertSettingsCard({
   disabled = false,
 }: AlertSettingsCardProps) {
   const copy = monitoringCopy.alertSettings;
-  const typeCopy = copy.types[setting.alertType as GpsAlertTypeCode];
-  const unconfigured = setting.status === "unconfigured";
-  const showThreshold =
-    setting.alertType !== "geofence_exit" && setting.thresholdUnit != null;
+  const typeCopy = TYPE_COPY[setting.alertType];
 
   return (
-    <Card
-      data-testid={`alert-settings-card-${setting.alertType}`}
-      className={cn(unconfigured && "opacity-90")}
-    >
+    <Card data-testid={`alert-settings-card-${setting.alertType}`}>
       <CardHeader className="pb-3 flex flex-row items-start justify-between gap-3 space-y-0">
         <div className="space-y-1.5">
-          <CardTitle className="text-base flex flex-wrap items-center gap-2">
-            {typeCopy?.title ?? setting.alertType}
-            {unconfigured ? (
-              <Badge variant="secondary">{copy.unconfigured}</Badge>
-            ) : null}
-          </CardTitle>
-          <CardDescription>
-            {typeCopy?.description ?? ""}
-          </CardDescription>
+          <CardTitle className="text-base">{typeCopy?.title}</CardTitle>
+          <CardDescription>{typeCopy?.description}</CardDescription>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <Label
@@ -62,17 +55,19 @@ export function AlertSettingsCard({
           </Label>
           <Switch
             id={`alert-enabled-${setting.alertType}`}
-            checked={enabled && !unconfigured}
-            disabled={disabled || unconfigured}
+            checked={enabled}
+            disabled={disabled}
             onCheckedChange={onEnabledChange}
           />
         </div>
       </CardHeader>
       <CardContent className="pt-0 space-y-3">
-        {unconfigured ? (
-          <p className="text-sm text-muted-foreground">{copy.unconfiguredHint}</p>
+        {setting.alertType === "long_stop" ? (
+          <GeofenceFormNotice role="note" testId="alert-settings-devices-notice">
+            <p>{copy.longStopDevices}</p>
+          </GeofenceFormNotice>
         ) : null}
-        {showThreshold && !unconfigured ? (
+        {setting.thresholdUnit != null ? (
           <div className="flex max-w-xs items-end gap-2">
             <div className="flex-1 space-y-1.5">
               <Label htmlFor={`alert-threshold-${setting.alertType}`}>
