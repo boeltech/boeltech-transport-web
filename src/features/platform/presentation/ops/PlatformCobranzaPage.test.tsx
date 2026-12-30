@@ -59,10 +59,6 @@ vi.mock("@features/billing", () => ({
   isStripePublishableConfigured: () => mocks.stripe.configured,
 }));
 
-vi.mock("./OpsMarkSaasInvoicePaidSheet", () => ({
-  OpsMarkSaasInvoicePaidSheet: ({ open, invoice }: { open: boolean; invoice: { id: string } | null }) =>
-    open ? <div data-testid="mark-paid-sheet">{invoice?.id}</div> : null,
-}));
 vi.mock("./OpsRegisterPaymentSheet", () => ({
   OpsRegisterPaymentSheet: ({
     open,
@@ -89,7 +85,6 @@ vi.mock("./OpsVoidSaasInvoiceSheet", () => ({
     onVoided?: (result: {
       tenantId: string;
       periodKey: string;
-      stamped: boolean;
       followThroughReissue: boolean;
     }) => void;
   }) =>
@@ -102,7 +97,6 @@ vi.mock("./OpsVoidSaasInvoiceSheet", () => ({
             onVoided?.({
               tenantId: invoice!.tenantId,
               periodKey: invoice!.periodKey,
-              stamped: false,
               followThroughReissue: true,
             })
           }
@@ -377,7 +371,6 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     // F3 (RP1): la hoja es por cuenta, con el cobro de la fila preseleccionado.
     await user.click(within(manual!).getByRole("button", { name: "Registrar pago" }));
     expect(screen.getByTestId("register-payment-sheet")).toHaveTextContent("acc-1:inv-1");
-    expect(screen.queryByTestId("mark-paid-sheet")).toBeNull();
 
     await user.click(within(stolen!).getByRole("button", { name: "Pedir nueva tarjeta" }));
     expect(mocks.sendNotice).toHaveBeenCalledWith({ tenantId: "t-2", invoiceId: "inv-2" });
@@ -517,12 +510,13 @@ describe("PlatformCobranzaPage (consola F2)", () => {
     expect(screen.getByTestId("issue-sheet")).toHaveTextContent("t-9");
   });
 
-  it("un cobro sin cuenta cae a la hoja por cobro", async () => {
+  it("un cobro sin cuenta no ofrece Registrar pago: dice a quién pedirla, sin enlace", () => {
     setData([row({ account: null })]);
-    const user = userEvent.setup();
     renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
-    await user.click(screen.getByRole("button", { name: "Registrar pago" }));
-    expect(screen.getByTestId("mark-paid-sheet")).toHaveTextContent("inv-1");
+    expect(screen.queryByRole("button", { name: "Registrar pago" })).toBeNull();
+    const note = screen.getByTestId("ops-pay-needs-account");
+    expect(note).toHaveTextContent("Este cliente no tiene cuenta. Pide a soporte técnico que le asigne una para registrar el pago.");
+    expect(within(note).queryByRole("link")).toBeNull();
   });
 
   it("vacío y error", () => {

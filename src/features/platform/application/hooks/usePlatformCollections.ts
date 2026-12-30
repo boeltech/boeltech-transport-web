@@ -8,6 +8,7 @@ import {
   type SendSaasChargeNoticeResult,
 } from "../../domain/collections";
 import { platformQueryKeys } from "../../domain/entities";
+import { platformSaasCfdiQueryKeys } from "../../domain/saasCfdi";
 import { platformCollectionsApi } from "../../infrastructure/platformCollectionsApi";
 
 /** F3 · Registrar pago: cobros abiertos de todas las suscripciones de una cuenta (máx. 100). */
@@ -42,6 +43,7 @@ export const useRecordAccountPayment = (
       void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
       void queryClient.invalidateQueries({ queryKey: ["platform", "accounts"] });
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.tenants() });
+      void queryClient.invalidateQueries({ queryKey: platformSaasCfdiQueryKeys.all() });
       onSuccess?.(result, variables, ...more);
     },
     ...rest,

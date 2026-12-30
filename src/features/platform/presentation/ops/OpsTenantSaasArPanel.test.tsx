@@ -60,8 +60,8 @@ vi.mock("../utils/autoChargeChip", () => ({
 vi.mock("./OpsIssueSaasInvoiceSheet", () => ({
   OpsIssueSaasInvoiceSheet: () => null,
 }));
-vi.mock("./OpsMarkSaasInvoicePaidSheet", () => ({
-  OpsMarkSaasInvoicePaidSheet: () => null,
+vi.mock("./OpsRegisterPaymentSheet", () => ({
+  OpsRegisterPaymentSheet: () => null,
 }));
 vi.mock("./OpsChargeSaasInvoiceStripeSheet", () => ({
   OpsChargeSaasInvoiceStripeSheet: () => null,

@@ -4,6 +4,7 @@
  */
 import type { PlatformReconciliationPreview, PlatformSaasInvoice } from "../../domain/entities";
 import { platformCopy } from "../copy/platformCopy";
+import { chargeTotals } from "./chargeTotals";
 
 type CutCharges = Pick<
   PlatformReconciliationPreview,
@@ -65,8 +66,7 @@ export function computeReissueAdjustment(
 
   const subtotalCents =
     motricesCents - discountCents + cut.modulesTotalCents + cut.overageTotalCents;
-  const ivaCents = Math.round(subtotalCents * 0.16);
-  const totalCents = subtotalCents + ivaCents;
+  const { taxCents: ivaCents, totalCents } = chargeTotals(subtotalCents);
   if (totalCents <= 0) {
     return {
       ok: false,

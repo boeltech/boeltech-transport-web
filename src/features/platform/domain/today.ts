@@ -94,6 +94,8 @@ export interface PlatformTodayUpcoming {
   count: number;
   /** F4 (V4 F-6): folio del cobro que vence. */
   folio?: string | null;
+  /** Cobro que vence; `null` si el renglón no es un cobro. */
+  invoiceId?: string | null;
   /** F4 (V4 F-9): modo de cobro de las renovaciones. */
   collectionMode?: "auto_stripe" | "manual" | "mixed" | null;
   autoChargeCount?: number | null;

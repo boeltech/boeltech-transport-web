@@ -32,7 +32,6 @@ const TENANT_ID = "tenant-ar-1";
 
 const mockListAr = vi.fn();
 const mockIssue = vi.fn();
-const mockMarkPaid = vi.fn();
 const mockGetReconciliation = vi.fn();
 
 vi.mock("@features/platform/infrastructure/platformApi", () => ({
@@ -116,7 +115,6 @@ vi.mock("@features/platform/infrastructure/platformApi", () => ({
       pagination: { page: 1, limit: 25, total: 0, totalPages: 0 },
     }),
     issueSaasInvoice: (...args: unknown[]) => mockIssue(...args),
-    markSaasInvoicePaid: (...args: unknown[]) => mockMarkPaid(...args),
     getTenantReconciliationJson: (...args: unknown[]) =>
       mockGetReconciliation(...args),
     voidSaasInvoice: vi.fn(),
@@ -363,6 +361,8 @@ describe("platform-ar-workflow smoke", () => {
       paidAt: "2026-08-03T18:00:00.000Z",
       items: [],
       payments: [],
+      replaces: null,
+      replacedBy: null,
     };
 
     mockIssue.mockImplementation(async () => {
@@ -463,7 +463,6 @@ describe("platform-ar-workflow smoke", () => {
         }),
       );
     });
-    expect(mockMarkPaid).not.toHaveBeenCalled();
 
     expect(
       (await screen.findAllByText(opsCollectionsCopy.rowStatus.ok)).length,

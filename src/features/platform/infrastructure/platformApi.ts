@@ -39,6 +39,7 @@ import type {
   PlatformSaasArRow,
   PlatformSaasInvoice,
   PlatformSaasInvoiceDetail,
+  PlatformSaasInvoiceEvent,
   PlatformReconciliationPreview,
   PlatformPlanChangePreview,
   PlatformEntitlementMutationPreview,
@@ -48,7 +49,7 @@ import type {
   AssignPlatformPlanResult,
   IssuePlatformSaasInvoicePayload,
   IssuePlatformSaasInvoiceDraftPayload,
-  MarkPlatformSaasInvoicePaidPayload,
+  ChangeSaasInvoiceDueDatePayload,
   VoidPlatformSaasInvoicePayload,
   PlatformLoginResult,
   PlatformMfaStatus,
@@ -847,6 +848,23 @@ export const platformApi = {
     return mapPlatformSaasInvoiceDetail(response.data);
   },
 
+  getTenantSaasInvoiceTimeline: async (
+    tenantId: string,
+    invoiceId: string,
+  ): Promise<PlatformSaasInvoiceEvent[]> => {
+    const response = await apiClient.get<
+      ApiSingleResponse<{ events: PlatformSaasInvoiceEvent[] }>
+    >(`${BASE}/tenants/${tenantId}/saas-invoices/${invoiceId}/timeline`, {
+      authScope: "platform",
+    });
+    return (response.data.events ?? []).map((e) => ({
+      type: e.type,
+      at: e.at,
+      actor: e.actor ?? null,
+      data: e.data ?? {},
+    }));
+  },
+
   issueSaasInvoice: async (
     tenantId: string,
     payload: IssuePlatformSaasInvoicePayload,
@@ -900,27 +918,23 @@ export const platformApi = {
     return mapPlatformSaasInvoiceDetail(response.data);
   },
 
-  markSaasInvoicePaid: async (
+  /** Solo mueve la fecha. `notified: false` = no salió el correo (o no se pidió). */
+  changeSaasInvoiceDueDate: async (
     tenantId: string,
     invoiceId: string,
-    payload: MarkPlatformSaasInvoicePaidPayload,
-  ): Promise<PlatformSaasInvoiceDetail> => {
+    payload: ChangeSaasInvoiceDueDatePayload,
+  ): Promise<{ invoice: PlatformSaasInvoiceDetail; notified: boolean }> => {
     const response = await apiClient.post<
-      ApiSingleResponse<ApiPlatformSaasInvoiceDetail>
+      ApiSingleResponse<ApiPlatformSaasInvoiceDetail & { notified?: boolean }>
     >(
-      `${BASE}/tenants/${tenantId}/saas-invoices/${invoiceId}/mark-paid`,
-      {
-        paid_at: payload.paidAt,
-        method: payload.method ?? "manual",
-        reference: payload.reference ?? null,
-        notes: payload.notes ?? null,
-        ...(payload.amountCents != null
-          ? { amount_cents: payload.amountCents }
-          : {}),
-      },
+      `${BASE}/tenants/${tenantId}/saas-invoices/${invoiceId}/due-date`,
+      { due_date: payload.dueDate, reason: payload.reason, notify: payload.notify },
       { authScope: "platform" },
     );
-    return mapPlatformSaasInvoiceDetail(response.data);
+    return {
+      invoice: mapPlatformSaasInvoiceDetail(response.data),
+      notified: response.data.notified === true,
+    };
   },
 
   voidSaasInvoice: async (
@@ -938,6 +952,7 @@ export const platformApi = {
         ...(payload.replacement?.items?.length
           ? {
               replacement: {
+                expected_total_cents: payload.replacement.expectedTotalCents,
                 items: payload.replacement.items.map((item) => ({
                   kind: item.kind,
                   code: item.code ?? null,

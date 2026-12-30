@@ -1437,11 +1437,6 @@ export const platformCopy = {
       },
     },
     markPaid: {
-      title: "Registrar pago",
-      description:
-        "Marca el cobro SaaS como pagado (pago completo). Factura SaaS · no es CFDI de transporte.",
-      paidAt: "Fecha de pago",
-      method: "Forma de pago",
       methods: {
         manual: "Manual",
         spei: "Transferencia",
@@ -1449,13 +1444,6 @@ export const platformCopy = {
         other: "Otro",
         stripe: "Tarjeta",
       },
-      reference: "Referencia",
-      notes: "Notas",
-      cancel: "Cancelar",
-      submit: "Marcar pagado",
-      submitting: "Guardando…",
-      success: "Cobro marcado como pagado",
-      error: "No se pudo registrar el pago",
     },
     void: {
       title: (folio: string | null | undefined) =>
@@ -1473,8 +1461,6 @@ export const platformCopy = {
         stripeStops: "Stripe deja de reintentar el cargo.",
         discardPending:
           "Si había una factura pendiente de timbrar, se descarta (sin cancelación ante el SAT).",
-        cancelSubstitute:
-          "Su factura timbrada se cancela ante el SAT y queda sustituida por la del cobro corregido.",
         cancelNoOp:
           "Su factura timbrada se cancela ante el SAT con motivo 03 (operación no realizada), sin sustituto.",
       },
@@ -1484,24 +1470,22 @@ export const platformCopy = {
       ],
       irreversibleTitle: "No se puede deshacer",
       irreversibleText:
-        "Un cobro anulado no vuelve a Pendiente y no se puede reactivar. Para cobrar hay que emitir uno nuevo.",
+        "Un cobro anulado no vuelve a Pendiente y no se puede reactivar.",
+      /** Solo si el mes no tuvo factura: si la tuvo, ya no se puede volver a emitir. */
+      irreversibleIssueAgain: " Para cobrar hay que emitir uno nuevo.",
       irreversibleOverThreshold:
-        " Por ser más de $1,000, el SAT pide que el cliente acepte la cancelación: la factura puede seguir vigente o en revisión. El cobro anulado no se reactiva.",
+        " Por ser más de $1,000, el SAT pide que el cliente acepte la cancelación: la factura puede seguir vigente o en revisión.",
       reason: "Motivo",
       reasonAuditHint: "queda en Auditoría",
       reasonCodes: {
-        amount_error: "Error en el monto",
-        data_error: "Error en los datos",
         service_not_provided: "El servicio no se dio",
         duplicate: "Duplicado",
         other: "Otro",
       },
-      reasonSubstituteSuffix: " · se emite el cobro corregido",
       reasonNoBalanceSuffix: " · no deja saldo a pagar",
       detail: "Detalle",
       detailPlaceholder: "Detalle (obligatorio si eliges Otro)",
-      satHint01:
-        "Ante el SAT: 01 · con errores, sustituida por la factura del cobro corregido (se emite al confirmar).",
+      noReissue: "Si anulas, este mes ya no se podrá volver a emitir desde aquí.",
       satHint03:
         "Ante el SAT: 03 · no se llevó a cabo la operación (sin factura sustituta).",
       confirmCheck: "Entiendo que este cobro no se puede recuperar.",
@@ -1516,27 +1500,6 @@ export const platformCopy = {
       openInvoice: "Abrir factura",
       hasStampedPayments:
         "No se puede anular: este cobro ya tiene un pago. Si hay que devolver el dinero de un pago con tarjeta, haz la devolución en Stripe; la nota de crédito se genera sola. Si pagó por transferencia, pide a tu contador que haga la nota de crédito.",
-      replacement: {
-        title: "Cobro corregido",
-        hint: "Se emite al confirmar y sustituye la factura ante el SAT (relación 04 → cancelación 01).",
-        kind: "Tipo",
-        kinds: {
-          subscription: "Suscripción",
-          module: "Módulo",
-          overage: "Excedente",
-          stamp_pack: "Paquete de timbres",
-          adjustment: "Ajuste",
-        },
-        description: "Descripción",
-        quantity: "Cantidad",
-        unitPriceCents: "Subtotal sin IVA (centavos)",
-        unitPriceHint:
-          "Captura el subtotal sin IVA. La API suma el 16 % al emitir el cobro corregido.",
-        previewSubtotal: "Subtotal",
-        previewIva: "IVA",
-        previewTotal: "Total a cobrar",
-        required: "Indica el concepto del cobro corregido",
-      },
     },
     closeExternal: {
       title: (folio: string | null) =>

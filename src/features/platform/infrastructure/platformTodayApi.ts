@@ -56,6 +56,7 @@ export interface ApiPlatformToday {
     count: number;
     /** F4 (V4 F-6, F-9): aditivos; ausentes en un API anterior. */
     folio?: string | null;
+    invoice_id?: string | null;
     collection_mode?: string | null;
     auto_charge_count?: number | null;
   }>;
@@ -165,6 +166,7 @@ export function mapPlatformToday(raw: ApiPlatformToday): PlatformToday {
       amountCents: u.amount_cents,
       count: u.count,
       folio: u.folio ?? null,
+      invoiceId: u.invoice_id ?? null,
       collectionMode:
         u.collection_mode === "auto_stripe" || u.collection_mode === "manual" || u.collection_mode === "mixed"
           ? u.collection_mode

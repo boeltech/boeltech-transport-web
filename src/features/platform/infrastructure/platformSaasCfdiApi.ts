@@ -178,6 +178,7 @@ function mapCfdiDetail(raw: Record<string, unknown>): PlatformSaasCfdiDetail {
     paymentFormSat: (raw.payment_form_sat as string | null) ?? null,
     relatedCfdiId: (raw.related_cfdi_id as string | null) ?? null,
     relationType: (raw.relation_type as string | null) ?? null,
+    repDeadline: typeof raw.rep_deadline === "string" ? raw.rep_deadline : null,
     stampedAt: (raw.stamped_at as string | null) ?? null,
     paidBeforeInvoice: raw.paid_before_invoice === true,
     hasXml: Boolean(raw.has_xml),

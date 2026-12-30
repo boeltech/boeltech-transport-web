@@ -12,6 +12,7 @@ export interface OpsRiskSheetShellProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: ReactNode;
+  titleClassName?: string;
   description?: ReactNode;
   /** Header con tick M2 warn/danger. Default: default. */
   tone?: "danger" | "warn" | "default";
@@ -28,6 +29,7 @@ export function OpsRiskSheetShell({
   open,
   onOpenChange,
   title,
+  titleClassName,
   description,
   tone = "default",
   children,
@@ -49,7 +51,7 @@ export function OpsRiskSheetShell({
           data-tone={tone}
           data-ops-tick={tone === "default" ? undefined : tone}
         >
-          <OpsSheetTitle>{title}</OpsSheetTitle>
+          <OpsSheetTitle className={titleClassName}>{title}</OpsSheetTitle>
           {description ? (
             <OpsSheetDescription>{description}</OpsSheetDescription>
           ) : null}

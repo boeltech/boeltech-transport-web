@@ -126,7 +126,6 @@ vi.mock("@features/platform/infrastructure/platformApi", () => ({
     downloadTenantReconciliationCsv: vi.fn(),
     getTenantReconciliationJson: vi.fn(),
     issueSaasInvoice: vi.fn(),
-    markSaasInvoicePaid: vi.fn(),
     voidSaasInvoice: vi.fn(),
     getArChargeRun: (...args: unknown[]) => mockGetArChargeRun(...args),
     getArCloseRun: (...args: unknown[]) => mockGetArCloseRun(...args),

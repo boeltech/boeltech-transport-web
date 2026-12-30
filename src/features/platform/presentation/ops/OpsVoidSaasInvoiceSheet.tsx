@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getRegisterFieldErrorProps } from "@shared/ui/form";
@@ -9,12 +9,10 @@ import {
 } from "@shared/api/interceptors/error-handler";
 import { isUnconfirmedRequest, UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { collectFieldErrorMessages } from "@shared/utils/formErrors";
-import type { SaasCfdiStatusView } from "@shared/saas-cfdi";
 import {
-  VOID_SAAS_INVOICE_ITEM_KINDS,
-  VOID_SAAS_INVOICE_REASON_CODES,
+  VOID_ONLY_REASON_CODES,
   type PlatformSaasInvoice,
-  type VoidSaasInvoiceReasonCode,
+  type VoidOnlyReasonCode,
 } from "../../domain/entities";
 import { useVoidSaasInvoice } from "../../application/hooks/usePlatformSaasAr";
 import { isSaasInvoiceVoidedError } from "../../application/saasInvoiceVoidedError";
@@ -27,18 +25,13 @@ import {
   voidSaasInvoiceSchema,
   type VoidSaasInvoiceFormData,
 } from "../validation";
+import { hasStampedInvoice } from "./chargeActions";
+import { OpsChangeList } from "./OpsChangeList";
 import { OpsRiskSheetShell } from "./patterns/OpsRiskSheetShell";
 import {
-  buildVoidSaasInvoicePayload,
   CANCEL_PENDING_THRESHOLD_CENTS,
-  isStampedIngresoView,
-  previewReplacementTotals,
-  voidChangeBullets,
   voidFollowsWithReissue,
-  voidNeedsReplacement,
-  voidOtherAllowsOptionalReplacement,
   voidReasonCodeLabel,
-  voidSatHint,
 } from "./voidSaasInvoiceUi";
 import {
   OpsAlert,
@@ -46,7 +39,6 @@ import {
   OpsCheckbox,
   OpsFieldError,
   OpsFormErrors,
-  OpsInput,
   OpsLabel,
   OpsSelect,
   OpsSelectContent,
@@ -59,7 +51,6 @@ import {
 export interface OpsVoidSaasInvoiceSuccess {
   tenantId: string;
   periodKey: string;
-  stamped: boolean;
   followThroughReissue: boolean;
 }
 
@@ -69,28 +60,12 @@ export interface OpsVoidSaasInvoiceSheetProps {
   onOpenChange: (open: boolean) => void;
   /** Folio de cobro (Cobranza); si falta, se usa el periodo. */
   folio?: string | null;
-  /** status_view FS8 del aditivo CFDI si la fila lo trae. */
-  cfdiStatusView?: SaasCfdiStatusView | null;
   /** Nombre de cuenta / tenant para el subtítulo. */
   accountLabel?: string | null;
-  /** Tras void exitoso: follow-through a Emitir en rama no timbrada. */
+  /** Tras anular: `followThroughReissue` pide abrir «Volver a emitir». */
   onVoided?: (result: OpsVoidSaasInvoiceSuccess) => void;
   /** Abre la hoja de la factura cuando su cancelación quedó pendiente. */
   onOpenInvoice?: (invoice: PlatformSaasInvoice) => void;
-}
-
-function defaultReplacement(
-  invoice: PlatformSaasInvoice | null,
-): NonNullable<VoidSaasInvoiceFormData["replacementItems"]>[number] {
-  return {
-    kind: "subscription",
-    code: invoice?.planCode ?? null,
-    description: invoice
-      ? `${invoice.planCode} · ${formatBillingPeriodKey(invoice.periodKey)}`
-      : "",
-    quantity: 1,
-    unitPriceCents: invoice?.subtotalCents ?? 0,
-  };
 }
 
 function resolveVoidErrorMessage(
@@ -111,7 +86,6 @@ export function OpsVoidSaasInvoiceSheet({
   open,
   onOpenChange,
   folio = null,
-  cfdiStatusView = null,
   accountLabel = null,
   onVoided,
   onOpenInvoice,
@@ -123,7 +97,10 @@ export function OpsVoidSaasInvoiceSheet({
   const displayFolio =
     folio?.trim() ||
     (invoice ? formatBillingPeriodKey(invoice.periodKey) : null);
-  const hasStampedIngreso = isStampedIngresoView(cfdiStatusView);
+  const stamped = hasStampedInvoice(invoice?.cfdi);
+  // La factura sustituida sí se timbró, aunque la de este cobro todavía no.
+  const periodWasInvoiced =
+    stamped || invoice?.cfdi?.voidBlock === "substitute_original_cancelled";
   const overThreshold =
     (invoice?.totalCents ?? 0) > CANCEL_PENDING_THRESHOLD_CENTS;
 
@@ -132,27 +109,10 @@ export function OpsVoidSaasInvoiceSheet({
     defaultValues: {
       voidReason: "",
       confirmed: false,
-      replacementItems: [defaultReplacement(invoice)],
     },
   });
 
   const voidReasonCode = form.watch("voidReasonCode");
-  const replacementDesc = form.watch("replacementItems.0.description");
-  const replacementQty = form.watch("replacementItems.0.quantity");
-  const replacementUnit = form.watch("replacementItems.0.unitPriceCents");
-  const wantsReplacement = Boolean(replacementDesc?.trim());
-  const replacementPreview = previewReplacementTotals(
-    Number(replacementQty),
-    Number(replacementUnit),
-  );
-  const needsReplacement = voidNeedsReplacement(
-    hasStampedIngreso,
-    voidReasonCode,
-    wantsReplacement,
-  );
-  const showReplacement =
-    needsReplacement ||
-    voidOtherAllowsOptionalReplacement(hasStampedIngreso, voidReasonCode);
 
   const voidMutation = useVoidSaasInvoice();
 
@@ -165,77 +125,38 @@ export function OpsVoidSaasInvoiceSheet({
     form.reset({
       voidReason: "",
       confirmed: false,
-      replacementItems: [defaultReplacement(invoice)],
     });
   }, [open, invoice, form]);
 
-  const changeBullets = useMemo(
-    () =>
-      voidChangeBullets({
-        hasStampedIngreso,
-        voidReasonCode,
-        wantsReplacement,
-        copy: copy.changes,
-      }),
-    [copy.changes, hasStampedIngreso, voidReasonCode, wantsReplacement],
-  );
-
-  const satHint = useMemo(
-    () =>
-      voidSatHint({
-        hasStampedIngreso,
-        voidReasonCode,
-        wantsReplacement,
-        satHint01: copy.satHint01,
-        satHint03: copy.satHint03,
-      }),
-    [
-      copy.satHint01,
-      copy.satHint03,
-      hasStampedIngreso,
-      voidReasonCode,
-      wantsReplacement,
-    ],
-  );
+  const changeBullets = [
+    copy.changes.voided,
+    copy.changes.stripeStops,
+    stamped ? copy.changes.cancelNoOp : copy.changes.discardPending,
+  ];
+  const satHint = stamped && voidReasonCode ? copy.satHint03 : null;
 
   const onSubmit = form.handleSubmit(async (values) => {
     if (!invoice) return;
     setApiError(null);
 
-    const requiredReplacement = voidNeedsReplacement(
-      hasStampedIngreso,
-      values.voidReasonCode,
-      false,
-    );
-    if (requiredReplacement) {
-      const item = values.replacementItems?.[0];
-      if (!item?.description?.trim()) {
-        form.setError("replacementItems.0.description", {
-          message: copy.replacement.required,
-        });
-        return;
-      }
-    }
-
     try {
       await voidMutation.mutateAsync({
         tenantId: invoice.tenantId,
         invoiceId: invoice.id,
-        payload: buildVoidSaasInvoicePayload(values, { hasStampedIngreso }),
+        payload: {
+          voidReasonCode: values.voidReasonCode,
+          voidReason: values.voidReason?.trim() || null,
+        },
       });
       toast({ title: copy.success, variant: "success" });
       onOpenChange(false);
       onVoided?.({
         tenantId: invoice.tenantId,
         periodKey: invoice.periodKey,
-        stamped: hasStampedIngreso,
-        followThroughReissue: voidFollowsWithReissue(
-          hasStampedIngreso,
-          values.voidReasonCode,
-        ),
+        followThroughReissue: voidFollowsWithReissue(periodWasInvoiced, values.voidReasonCode),
       });
     } catch (error) {
-      // Sin `onVoided`: no se ofrece emitir otro cobro; si hacía falta, el api ya lo creó.
+      // Sin `onVoided`: la factura sigue en trámite y no se ofrece emitir otro cobro.
       if (isSaasInvoiceVoidedError(error)) {
         toast({
           title: copy.voidedTitle,
@@ -264,7 +185,6 @@ export function OpsVoidSaasInvoiceSheet({
   const voidReasonError = form.formState.errors.voidReason?.message;
   const confirmedError = form.formState.errors.confirmed?.message;
   const reasonCodeError = form.formState.errors.voidReasonCode?.message;
-  const replacement = form.formState.errors.replacementItems?.[0];
 
   const amountLabel = invoice
     ? formatBillingPriceCents(invoice.totalCents)
@@ -276,7 +196,8 @@ export function OpsVoidSaasInvoiceSheet({
 
   const irreversibleBody =
     copy.irreversibleText +
-    (hasStampedIngreso && overThreshold
+    (periodWasInvoiced ? "" : copy.irreversibleIssueAgain) +
+    (stamped && overThreshold
       ? copy.irreversibleOverThreshold
       : "");
 
@@ -327,40 +248,15 @@ export function OpsVoidSaasInvoiceSheet({
       >
         <OpsFormErrors messages={summaryErrors} />
 
-        <div className="space-y-1.5">
-          <p className="ops-label m-0">{copy.changesLabel}</p>
-          <ul className="m-0 list-none space-y-1.5 p-0">
-            {changeBullets.map((line) => (
-              <li key={line} className="flex gap-2 ops-type-body">
-                <span className="ops-text-danger shrink-0" aria-hidden>
-                  →
-                </span>
-                <span>{line}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="space-y-1">
-          <p className="ops-label m-0">{copy.keepsLabel}</p>
-          <ul className="m-0 list-none space-y-1 p-0">
-            {copy.keeps.map((line) => (
-              <li
-                key={line}
-                className="flex gap-2 ops-type-caption ops-text-muted"
-              >
-                <span className="shrink-0" aria-hidden>
-                  ·
-                </span>
-                <span>{line}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <OpsChangeList label={copy.changesLabel} items={changeBullets} tone="danger" />
+        <OpsChangeList label={copy.keepsLabel} items={copy.keeps} tone="keeps" />
 
         <OpsAlert tone="danger" title={copy.irreversibleTitle}>
           {irreversibleBody}
         </OpsAlert>
+        {periodWasInvoiced ? (
+          <OpsAlert tone="warn" title={copy.noReissue} data-testid="ops-void-no-reissue" />
+        ) : null}
 
         <div className="space-y-1.5">
           <OpsLabel htmlFor="ops-voidReasonCode">
@@ -376,7 +272,7 @@ export function OpsVoidSaasInvoiceSheet({
               <OpsSelect
                 value={field.value}
                 onValueChange={(value) =>
-                  field.onChange(value as VoidSaasInvoiceReasonCode)
+                  field.onChange(value as VoidOnlyReasonCode)
                 }
               >
                 <OpsSelectTrigger
@@ -387,9 +283,9 @@ export function OpsVoidSaasInvoiceSheet({
                   <OpsSelectValue placeholder="Elige un motivo" />
                 </OpsSelectTrigger>
                 <OpsSelectContent>
-                  {VOID_SAAS_INVOICE_REASON_CODES.map((code) => (
+                  {VOID_ONLY_REASON_CODES.map((code) => (
                     <OpsSelectItem key={code} value={code}>
-                      {voidReasonCodeLabel(code, hasStampedIngreso, copy)}
+                      {voidReasonCodeLabel(code, copy)}
                     </OpsSelectItem>
                   ))}
                 </OpsSelectContent>
@@ -416,140 +312,6 @@ export function OpsVoidSaasInvoiceSheet({
             <p className="m-0 ops-type-caption ops-text-muted">{satHint}</p>
           ) : null}
         </div>
-
-        {showReplacement ? (
-          <div
-            className="space-y-3 rounded-[3px] border border-[var(--ops-border)] p-3"
-            data-testid="ops-void-replacement"
-          >
-            <div>
-              <p className="ops-label m-0">{copy.replacement.title}</p>
-              <p className="m-0 mt-1 ops-type-caption ops-text-muted">
-                {copy.replacement.hint}
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <OpsLabel htmlFor="ops-void-repl-kind">
-                {copy.replacement.kind}
-              </OpsLabel>
-              <Controller
-                control={form.control}
-                name="replacementItems.0.kind"
-                render={({ field }) => (
-                  <OpsSelect
-                    value={field.value}
-                    onValueChange={field.onChange}
-                  >
-                    <OpsSelectTrigger id="ops-void-repl-kind">
-                      <OpsSelectValue />
-                    </OpsSelectTrigger>
-                    <OpsSelectContent>
-                      {VOID_SAAS_INVOICE_ITEM_KINDS.map((kind) => (
-                        <OpsSelectItem key={kind} value={kind}>
-                          {copy.replacement.kinds[kind]}
-                        </OpsSelectItem>
-                      ))}
-                    </OpsSelectContent>
-                  </OpsSelect>
-                )}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <OpsLabel htmlFor="ops-void-repl-description">
-                {copy.replacement.description}
-              </OpsLabel>
-              <OpsInput
-                id="ops-void-repl-description"
-                {...form.register("replacementItems.0.description")}
-                {...getRegisterFieldErrorProps(
-                  "ops-void-repl-description",
-                  replacement?.description?.message,
-                )}
-              />
-              <OpsFieldError
-                fieldId="ops-void-repl-description"
-                message={replacement?.description?.message}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <OpsLabel htmlFor="ops-void-repl-qty">
-                  {copy.replacement.quantity}
-                </OpsLabel>
-                <OpsInput
-                  id="ops-void-repl-qty"
-                  type="number"
-                  min={0.0001}
-                  step="any"
-                  {...form.register("replacementItems.0.quantity", {
-                    valueAsNumber: true,
-                  })}
-                  {...getRegisterFieldErrorProps(
-                    "ops-void-repl-qty",
-                    replacement?.quantity?.message,
-                  )}
-                />
-                <OpsFieldError
-                  fieldId="ops-void-repl-qty"
-                  message={replacement?.quantity?.message}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <OpsLabel htmlFor="ops-void-repl-price">
-                  {copy.replacement.unitPriceCents}
-                </OpsLabel>
-                <OpsInput
-                  id="ops-void-repl-price"
-                  type="number"
-                  min={0}
-                  step={1}
-                  data-testid="ops-void-repl-price"
-                  {...form.register("replacementItems.0.unitPriceCents", {
-                    valueAsNumber: true,
-                  })}
-                  {...getRegisterFieldErrorProps(
-                    "ops-void-repl-price",
-                    replacement?.unitPriceCents?.message,
-                  )}
-                />
-                <p className="m-0 ops-type-caption ops-text-muted">
-                  {copy.replacement.unitPriceHint}
-                </p>
-                <OpsFieldError
-                  fieldId="ops-void-repl-price"
-                  message={replacement?.unitPriceCents?.message}
-                />
-              </div>
-            </div>
-
-            <dl
-              className="space-y-1"
-              data-testid="ops-void-replacement-preview"
-            >
-              <div className="flex justify-between gap-2 ops-type-caption ops-text-muted">
-                <dt>{copy.replacement.previewSubtotal}</dt>
-                <dd className="tabular-nums">
-                  {formatBillingPriceCents(replacementPreview.subtotalCents)}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2 ops-type-caption ops-text-muted">
-                <dt>{copy.replacement.previewIva}</dt>
-                <dd className="tabular-nums">
-                  {formatBillingPriceCents(replacementPreview.taxCents)}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2 text-base font-semibold">
-                <dt>{copy.replacement.previewTotal}</dt>
-                <dd className="tabular-nums">
-                  {formatBillingPriceCents(replacementPreview.totalCents)}
-                </dd>
-              </div>
-            </dl>
-          </div>
-        ) : null}
 
         <div className="space-y-1">
           <Controller

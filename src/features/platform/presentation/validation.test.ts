@@ -3,7 +3,6 @@ import {
   assignPlatformPlanSchema,
   createPlatformTenantSchema,
   issueSaasInvoiceSchema,
-  markSaasInvoicePaidSchema,
   matchesTypedTenantConfirmation,
   typedSuspendPlatformTenantSchema,
 } from "./validation";
@@ -133,44 +132,6 @@ describe("issueSaasInvoiceSchema", () => {
       periodKey: getMexicoCityPeriodKey(),
     });
     expect(result.success).toBe(false);
-  });
-});
-
-describe("markSaasInvoicePaidSchema", () => {
-  it("requires paidAt and method", () => {
-    expect(
-      markSaasInvoicePaidSchema.safeParse({
-        paidAt: "2026-08-03T12:00",
-        method: "spei",
-      }).success,
-    ).toBe(true);
-    expect(
-      markSaasInvoicePaidSchema.safeParse({ method: "spei" }).success,
-    ).toBe(false);
-  });
-
-  it("E6 D-2 (F3-4A): accepts today in CDMX and rejects a future day", () => {
-    const today = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/Mexico_City",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-    expect(
-      markSaasInvoicePaidSchema.safeParse({ paidAt: `${today}T23:59`, method: "spei" })
-        .success,
-    ).toBe(true);
-
-    const future = markSaasInvoicePaidSchema.safeParse({
-      paidAt: "2099-01-01T09:00",
-      method: "spei",
-    });
-    expect(future.success).toBe(false);
-    if (!future.success) {
-      expect(future.error.issues[0]?.message).toBe(
-        "La fecha del pago no puede ser futura",
-      );
-    }
   });
 });
 

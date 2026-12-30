@@ -1,10 +1,8 @@
 import { z } from "zod";
 import {
-  VOID_SAAS_INVOICE_ITEM_KINDS,
-  VOID_SAAS_INVOICE_REASON_CODES,
+  VOID_ONLY_REASON_CODES,
 } from "../domain/entities";
 import { platformCopy } from "./copy/platformCopy";
-import { todayMexicoCity } from "./ops/registerPaymentForm";
 
 const createValidation = platformCopy.tenants.create.validation;
 const loginValidation = platformCopy.login.validation;
@@ -219,55 +217,15 @@ export const issueSaasInvoiceSchema = z
 
 export type IssueSaasInvoiceFormData = z.infer<typeof issueSaasInvoiceSchema>;
 
-export const MARK_SAAS_INVOICE_PAID_METHODS = [
-  "manual",
-  "spei",
-  "card_external",
-  "other",
-] as const;
-
-/**
- * F3-4A (consola v1 E6 D-2): sin fechas de pago futuras. `datetime-local` es hora de pared CDMX
- * (`localInputToUtcIso`), así que su prefijo AAAA-MM-DD es el día natural CDMX.
- */
-export const markSaasInvoicePaidSchema = z.object({
-  paidAt: z
-    .string()
-    .min(1, "Indica la fecha de pago")
-    .refine((value) => value.slice(0, 10) <= todayMexicoCity(), {
-      message: "La fecha del pago no puede ser futura",
-    }),
-  method: z.enum(MARK_SAAS_INVOICE_PAID_METHODS),
-  reference: z.string().max(500).optional(),
-  notes: z.string().max(2000).optional(),
-});
-
-export type MarkSaasInvoicePaidFormData = z.infer<
-  typeof markSaasInvoicePaidSchema
->;
-
-export const voidSaasInvoiceReplacementItemSchema = z.object({
-  kind: z.enum(VOID_SAAS_INVOICE_ITEM_KINDS),
-  code: z.string().max(64).optional().nullable(),
-  description: z.string().trim().min(1, "Describe el concepto").max(500),
-  quantity: z.number().positive("Cantidad mayor a 0"),
-  unitPriceCents: z
-    .number()
-    .int("Precio en centavos enteros")
-    .nonnegative("Precio no negativo"),
-  totalCents: z.number().int().positive().optional(),
-});
-
 export const voidSaasInvoiceSchema = z
   .object({
-    voidReasonCode: z.enum(VOID_SAAS_INVOICE_REASON_CODES, {
+    voidReasonCode: z.enum(VOID_ONLY_REASON_CODES, {
       message: "Elige un motivo",
     }),
     voidReason: z.string().max(2000).optional(),
     confirmed: z.boolean().refine((value) => value === true, {
       message: "Confirma que entiendes que el cobro no se puede recuperar",
     }),
-    replacementItems: z.array(voidSaasInvoiceReplacementItemSchema).optional(),
   })
   .superRefine((data, ctx) => {
     if (

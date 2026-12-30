@@ -1,0 +1,597 @@
+/** Detalle del cobro: solo se simula la red; hooks, mappers y reglas son los reales. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ApiError } from "@shared/api/interceptors/error-handler";
+import type { PlatformSaasCfdiDetail } from "../../domain/saasCfdi";
+import { repReviewNote } from "./opsChargeDetailCopy";
+import { PlatformChargeDetailPage } from "./PlatformChargeDetailPage";
+import { todayMexicoCity } from "./registerPaymentForm";
+
+const net = vi.hoisted(() => ({
+  role: "platform_owner",
+  toast: vi.fn(),
+  routes: {} as Record<string, unknown>,
+  post: vi.fn(),
+}));
+
+vi.mock("@shared/hooks", async (original) => ({
+  ...(await original<typeof import("@shared/hooks")>()),
+  useToast: () => ({ toast: net.toast }),
+}));
+vi.mock("../providers/PlatformAuthProvider", () => ({
+  usePlatformAuth: () => ({ user: { platformRole: net.role } }),
+}));
+vi.mock("@shared/api", async (original) => ({
+  ...(await original<typeof import("@shared/api")>()),
+  apiClient: {
+    get: (path: string) => {
+      const hit = net.routes[path.split("?")[0]!];
+      if (hit instanceof Error) return Promise.reject(hit);
+      return hit === undefined
+        ? Promise.reject(new Error(`sin simular: ${path}`))
+        : Promise.resolve({ data: hit, message: "" });
+    },
+    post: async (path: string, body: unknown) => ({ data: await net.post(path, body), message: "" }),
+  },
+}));
+
+const BASE = "/platform/tenants/t-1";
+const invoice = (over: Record<string, unknown> = {}) => ({
+  id: "inv-1",
+  tenant_id: "t-1",
+  folio: "TLXC-2609-0031",
+  period_key: "2026-09",
+  status: "open",
+  currency: "MXN",
+  plan_code: "FLOTA-S",
+  subtotal_cents: 527586,
+  tax_cents: 84414,
+  total_cents: 612000,
+  amount_due_cents: 612000,
+  amount_paid_cents: 0,
+  issued_at: "2026-10-01T12:00:00.000Z",
+  due_date: "2026-10-23T05:59:59.000Z",
+  days_overdue: 34,
+  origin: "auto_period_issue",
+  collection: { card_rail_enabled: false, state: "none" },
+  reversals: [],
+  replaces: null,
+  replaced_by: null,
+  payments: [],
+  items: [
+    { id: "i1", kind: "subscription", description: "Plan Flota", quantity: 1, unit_price_cents: 527586, total_cents: 527586, sort_order: 0 },
+  ],
+  cfdi: {
+    status_view: "invoiced_credit",
+    series: "TLX",
+    folio: 987,
+    uuid: "3B8F21C4-0000-4000-8000-00009D02E7A1",
+    payment_method_sat: "PPD",
+    note: null,
+    void_block: null,
+  },
+  ...over,
+});
+
+function mount(over: Record<string, unknown> = {}, routes: Record<string, unknown> = {}) {
+  net.routes = {
+    [`${BASE}/saas-invoices/inv-1`]: invoice(over),
+    [`${BASE}/saas-invoices/inv-1/timeline`]: { events: [] },
+    [`${BASE}/saas-invoices/inv-1/cfdis`]: { cfdis: [] },
+    [`${BASE}/saas-invoices`]: [],
+    [`${BASE}/payment-methods`]: [],
+    [BASE]: { id: "t-1", name: "Altiplano", product_code: "tlamx", account: null, usage: {}, health: {} },
+    ...routes,
+  };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/platform/billing/ar/t-1/inv-1"]}>
+        <Routes>
+          <Route path="/platform/billing/ar/:tenantId/:invoiceId" element={<PlatformChargeDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const mountWithAccount = (over: Record<string, unknown> = {}, billing_email: string | null = null) =>
+  mount(over, {
+    [BASE]: { id: "t-1", name: "Altiplano", account: { id: "acc-1", display_name: "Altiplano" }, usage: {}, health: {} },
+    "/platform/accounts/acc-1": {
+      id: "acc-1",
+      display_name: "Altiplano",
+      subscriptions: [],
+      balance: { currency: "MXN", open_cents: 0, overdue_cents: 0 },
+      kpis: {
+        health: { score: null, subscription_id: null, product_code: null },
+        balance_by_subscription: [],
+        subscriptions: { total: 0, by_stage: {} },
+        next_event: null,
+      },
+      suggested_action: { code: "none", subscription_id: null },
+      requires_action: [],
+      recent_activity: [],
+      fiscal_receiver: { legal_name: "ALTIPLANO", rfc: "ALT010101AAA", postal_code: "78000", tax_regime: "601", cfdi_use: "G03", billing_email, complete: true },
+    },
+  });
+
+const WAS_INVOICED =
+  "Este mes ya tuvo una factura timbrada, así que no se puede volver a emitir desde aquí: la nueva tendría que indicar a cuál sustituye. Consulta a tu contador.";
+
+const cfdi = (over: Record<string, unknown> = {}) => ({
+  id: "c-1",
+  kind: "I",
+  status: "stamped",
+  series: "TLX",
+  folio: 987,
+  uuid: "3B8F21C4-0000-4000-8000-00009D02E7A1",
+  created_at: "2026-10-01T12:00:00.000Z",
+  attempts: [],
+  ...over,
+});
+
+const RECONCILIATION = {
+  tenant_id: "t-1",
+  tenant_name: "Altiplano",
+  subdomain: "altiplano",
+  period_key: "2026-09",
+  plan_code: "FLOTA-S",
+  plan_name: "Flota",
+  monthly_price_cents: 527586,
+  billing_cycle: "monthly",
+  status: "active",
+  included_stamps: 0,
+  stamps_used: 0,
+  overage_stamps: 0,
+  overage_price_cents: 0,
+  overage_total_cents: 0,
+  active_modules: [],
+  modules_total_cents: 0,
+  subtotal_cents: 527586,
+  iva_cents: 84414,
+  total_cents: 612000,
+};
+
+const loaded = () => screen.findByTestId("platform-charge-detail");
+const actionRow = (id: string) =>
+  screen.getByTestId("ops-charge-actions").querySelector<HTMLElement>(`[data-charge-action="${id}"]`)!;
+
+describe("PlatformChargeDetailPage", () => {
+  beforeEach(() => {
+    net.role = "platform_owner";
+    net.toast.mockClear();
+    net.post.mockReset();
+    HTMLElement.prototype.hasPointerCapture = () => false;
+    HTMLElement.prototype.scrollIntoView = () => {};
+  });
+
+  it("vencido: folio, atraso, conceptos y acciones", async () => {
+    mount();
+    await loaded();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Cobro TLXC-2609-0031");
+    expect(screen.getByText("Vencido 34 días")).toBeInTheDocument();
+    expect(screen.getByText("Plan Flota")).toBeInTheDocument();
+    expect(screen.getByText("IVA 16 %")).toBeInTheDocument();
+    expect(within(actionRow("void")).getByRole("button")).toBeEnabled();
+  });
+
+  it("acción bloqueada: deshabilitada y con su motivo a la vista", async () => {
+    mount({ cfdi: { ...invoice().cfdi, void_block: "stamp_in_review" } });
+    await loaded();
+    const button = within(actionRow("void")).getByRole("button", { name: "Anular cobro…" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/está en revisión/);
+    expect(within(actionRow("change_due_date")).getByRole("button")).toBeEnabled();
+  });
+
+  it("sin cuenta: Registrar pago deshabilitado, con a quién pedirla y sin enlace", async () => {
+    mount();
+    await loaded();
+    const row = actionRow("register_payment");
+    expect(row).toHaveTextContent("Este cliente no tiene cuenta. Pide a soporte técnico que le asigne una para registrar el pago.");
+    expect(within(row).queryByRole("link")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Registrar pago" })).toHaveLength(1);
+    expect(within(row).getByRole("button", { name: "Registrar pago" })).toBeDisabled();
+  });
+
+  it.each([true, false])(
+    "si falla la consulta del cliente lo dice, y Reintentar la repite (factura timbrada: %s)",
+    async (stamped) => {
+      const user = userEvent.setup();
+      mount(stamped ? {} : { cfdi: null }, { [BASE]: new Error("sin red") });
+      const row = await vi.waitFor(() => actionRow("register_payment"), { timeout: 8000 });
+      const text = "No se pudo consultar la cuenta de este cliente. Recarga la página.";
+      expect(row).toHaveTextContent(text);
+      expect(screen.queryByText(/no tiene cuenta/)).toBeNull();
+      if (stamped) {
+        await user.click(within(actionRow("correct_data")).getByRole("button"));
+        const sheet = await screen.findByTestId("ops-correct-data-sheet");
+        expect(within(sheet).getByText("No se pudieron cargar los datos fiscales")).toBeInTheDocument();
+        await user.click(within(sheet).getByRole("button", { name: "Cancelar" }));
+      } else {
+        expect(actionRow("correct_data")).toHaveTextContent(text);
+      }
+
+      net.routes[BASE] = {
+        id: "t-1",
+        name: "Altiplano",
+        account: { id: "acc-1", display_name: "Altiplano" },
+        usage: {},
+        health: {},
+      };
+      await user.click(within(actionRow("register_payment")).getByRole("button", { name: "Reintentar" }));
+      expect(
+        await within(actionRow("register_payment")).findByRole("button", { name: "Registrar pago" }),
+      ).toBeEnabled();
+      expect(screen.queryByText(text)).toBeNull();
+    },
+    15_000,
+  );
+
+  it.each([
+    [true, "Correo con la nueva fecha a pagos@altiplano.test y a los administradores del cliente."],
+    [false, "Correo con la nueva fecha a los administradores del cliente."],
+  ])("Cambiar el vencimiento: dice a quién llega el correo (de facturación: %s)", async (hasEmail, text) => {
+    mountWithAccount({}, hasEmail ? "pagos@altiplano.test" : null);
+    await loaded();
+    await userEvent.click(within(actionRow("change_due_date")).getByRole("button"));
+    expect(
+      await within(await screen.findByTestId("ops-change-due-date-sheet")).findByText(text),
+    ).toBeInTheDocument();
+  });
+
+  it("Corregir el monto: manda pesos en centavos con el total de la vista previa", async () => {
+    const user = userEvent.setup();
+    net.post.mockResolvedValue(
+      invoice({ status: "void", replaced_by: { id: "inv-2", folio: "TLXC-2609-0040" } }),
+    );
+    mount();
+    await loaded();
+    await user.click(within(actionRow("correct_amount")).getByRole("button"));
+    const sheet = await screen.findByTestId("ops-correct-amount-sheet");
+    expect(sheet).toHaveTextContent("El cliente tiene que aceptar la cancelación");
+    expect(sheet).not.toHaveTextContent("se puede cargar a la tarjeta");
+
+    await user.click(within(sheet).getByRole("button", { name: "Corregir el monto" }));
+    expect(within(sheet).getByRole("alert")).toHaveTextContent("Cambia algún concepto");
+    expect(net.post).not.toHaveBeenCalled();
+
+    await user.click(within(sheet).getByRole("button", { name: "Agregar ajuste o descuento" }));
+    await user.type(within(sheet).getByLabelText("Concepto 2"), "Descuento");
+    await user.type(within(sheet).getByLabelText("Precio sin IVA 2"), "-600");
+    expect(within(sheet).getByTestId("ops-correct-totals")).toHaveTextContent("$5,424.00");
+    await user.click(within(sheet).getByRole("button", { name: "Corregir a $5,424.00" }));
+
+    await vi.waitFor(() => expect(net.post).toHaveBeenCalledTimes(1));
+    expect(net.post).toHaveBeenCalledWith(`${BASE}/saas-invoices/inv-1/void`, {
+      void_reason_code: "amount_error",
+      void_reason: "Error en el monto",
+      replacement: {
+        expected_total_cents: 542400,
+        items: [
+          { kind: "subscription", code: null, description: "Plan Flota", quantity: 1, unit_price_cents: 527586 },
+          { kind: "adjustment", code: null, description: "Descuento", quantity: 1, unit_price_cents: -60000 },
+        ],
+      },
+    });
+    await vi.waitFor(() => expect(screen.queryByTestId("ops-correct-amount-sheet")).toBeNull());
+    expect(net.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Cobro corregido", description: expect.stringContaining("TLXC-2609-0040") }),
+    );
+  });
+
+  it("Corregir el monto sin factura timbrada: sin aviso del SAT; con tarjeta guardada, avisa del cargo", async () => {
+    mount(
+      { cfdi: null, collection: { card_rail_enabled: true, state: "none" } },
+      { [`${BASE}/payment-methods`]: [{ id: "pm", is_default: true, last4: "4242", brand: "visa" }] },
+    );
+    await loaded();
+    await screen.findByText("terminación 4242");
+    await userEvent.click(within(actionRow("correct_amount")).getByRole("button"));
+    const sheet = await screen.findByTestId("ops-correct-amount-sheet");
+    expect(sheet).not.toHaveTextContent("aceptar la cancelación");
+    expect(sheet).toHaveTextContent("El cobro corregido se puede cargar a la tarjeta");
+  });
+
+  it.each([
+    [409, "SAAS_REISSUE_TOTAL_CHANGED", "El total cambió. Revisa los montos y vuelve a intentarlo."],
+    [409, "SAAS_CHARGE_IN_FLIGHT", "Hay un cobro con tarjeta en curso. Espera a que se confirme."],
+    [
+      422,
+      "SAAS_CFDI_ACCOUNT_NOT_ENABLED",
+      "La facturación de esta cuenta no está activada, así que no se puede emitir la factura que sustituye a la actual. No se anuló el cobro. Pide que se active y vuelve a intentarlo.",
+    ],
+  ])("Corregir datos con factura timbrada: %i %s se lee completo y la hoja sigue abierta", async (status, code, message) => {
+    const user = userEvent.setup();
+    net.post.mockRejectedValue(new ApiError(message, status, code));
+    mountWithAccount();
+    await loaded();
+    await user.click(within(actionRow("correct_data")).getByRole("button"));
+    const sheet = await screen.findByTestId("ops-correct-data-sheet");
+    expect(await within(sheet).findByTestId("ops-correct-receiver")).toHaveTextContent("ALT010101AAA");
+    expect(within(sheet).getByText("601 · General de Ley Personas Morales")).toBeInTheDocument();
+    expect(within(sheet).getByText("G03 · Gastos en general")).toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: "Sustituir la factura" }));
+    expect(await within(sheet).findByText(message)).toBeInTheDocument();
+    expect(net.post).toHaveBeenCalledWith(`${BASE}/saas-invoices/inv-1/void`, {
+      void_reason_code: "data_error",
+      void_reason: "Error en los datos",
+    });
+  });
+
+  it.each([
+    [{ reason: "description_invalid_char", line: 1 }, "Concepto 2: Mensaje del api"],
+    [{ reason: "discount_not_covered" }, "Mensaje del api"],
+  ])("422 de las líneas %j: se lee con su concepto y la hoja sigue abierta", async (details, text) => {
+    const user = userEvent.setup();
+    net.post.mockRejectedValue(
+      ApiError.fromAxiosError({
+        response: {
+          status: 422,
+          data: { error: "Mensaje del api", code: "SAAS_VOID_REPLACEMENT_INVALID", details },
+        },
+      } as never),
+    );
+    mountWithAccount();
+    await loaded();
+    await user.click(within(actionRow("correct_amount")).getByRole("button"));
+    const sheet = await screen.findByTestId("ops-correct-amount-sheet");
+    const price = within(sheet).getByLabelText("Precio sin IVA 1");
+    await user.clear(price);
+    await user.type(price, "5000");
+    await user.click(within(sheet).getByRole("button", { name: /^Corregir a / }));
+    expect(await within(sheet).findByText(text)).toBeInTheDocument();
+    expect(price).toHaveValue("5000");
+  });
+
+  it("Corregir: si el cobro ya se anuló y solo falta el SAT, cierra y avisa", async () => {
+    const user = userEvent.setup();
+    net.post.mockRejectedValue(
+      ApiError.fromAxiosError({
+        response: { status: 502, data: { error: "Falló el PAC", code: "SAAS_CFDI_CANCEL_FAILED", details: { voided: true } } },
+      } as never),
+    );
+    mountWithAccount();
+    await loaded();
+    await user.click(within(actionRow("correct_data")).getByRole("button"));
+    const sheet = await screen.findByTestId("ops-correct-data-sheet");
+    await within(sheet).findByTestId("ops-correct-receiver");
+    await user.click(within(sheet).getByRole("button", { name: "Sustituir la factura" }));
+    await vi.waitFor(() => expect(screen.queryByTestId("ops-correct-data-sheet")).toBeNull());
+    expect(net.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "El cobro se corrigió", variant: "warning" }),
+    );
+  });
+
+  it("Corregir datos sin factura timbrada abre la ficha fiscal", async () => {
+    mountWithAccount({ cfdi: null });
+    await loaded();
+    await userEvent.click(within(actionRow("correct_data")).getByRole("button"));
+    expect(await screen.findByTestId("ops-fiscal-receiver-sheet")).toBeInTheDocument();
+  });
+
+  it.each([
+    [true, "success", "Le avisamos al cliente por correo."],
+    [false, "warning", "La fecha cambió, pero no se pudo enviar el correo. Avísale al cliente."],
+  ])("Cambiar el vencimiento: notified %s", async (notified, variant, description) => {
+    const user = userEvent.setup();
+    const day = todayMexicoCity(new Date(Date.now() + 10 * 86_400_000));
+    net.post.mockResolvedValue({ ...invoice(), notified });
+    mount();
+    await loaded();
+    await user.click(within(actionRow("change_due_date")).getByRole("button"));
+    const sheet = await screen.findByTestId("ops-change-due-date-sheet");
+    await user.click(within(sheet).getByRole("button", { name: "Cambiar el vencimiento" }));
+    expect(within(sheet).getAllByText("Elige la nueva fecha.").length).toBeGreaterThan(0);
+    expect(net.post).not.toHaveBeenCalled();
+
+    fireEvent.change(within(sheet).getByLabelText("Nueva fecha"), { target: { value: day } });
+    expect(sheet).toHaveTextContent("10 días a partir de hoy");
+    await user.type(within(sheet).getByLabelText(/^Motivo/), "Prórroga acordada");
+    await user.click(within(sheet).getByRole("button", { name: /^Cambiar al / }));
+    await vi.waitFor(() =>
+      expect(net.toast).toHaveBeenCalledWith(expect.objectContaining({ variant, description })),
+    );
+    expect(net.post).toHaveBeenCalledWith(`${BASE}/saas-invoices/inv-1/due-date`, {
+      due_date: day,
+      reason: "Prórroga acordada",
+      notify: true,
+    });
+  });
+
+  it.each([
+    ["con tarjeta y cobro automático", true, true, true],
+    ["con tarjeta y cobro automático apagado", false, true, false],
+    ["sin tarjeta", true, false, false],
+  ])("Cambiar el vencimiento %s: aviso de la tarjeta = %s", async (_name, card_rail_enabled, card, warns) => {
+    mount(
+      { collection: { card_rail_enabled, state: "none" } },
+      { [`${BASE}/payment-methods`]: card ? [{ id: "pm", is_default: true, last4: "4242", brand: "visa" }] : [] },
+    );
+    await loaded();
+    // Sin cobro automático la página no nombra la tarjeta: se espera a que llegue su consulta.
+    if (warns) await screen.findByText("terminación 4242");
+    else await new Promise((r) => setTimeout(r, 50));
+    await userEvent.click(within(actionRow("change_due_date")).getByRole("button"));
+    const sheet = await screen.findByTestId("ops-change-due-date-sheet");
+    const title = "El cobro a la tarjeta no espera a la nueva fecha";
+    if (warns) {
+      expect(within(sheet).getByText(title)).toBeInTheDocument();
+      expect(
+        within(sheet).getByText(
+          "El cliente tiene tarjeta guardada: el cobro automático puede hacerse antes del nuevo vencimiento.",
+        ),
+      ).toBeInTheDocument();
+    } else expect(within(sheet).queryByText(title)).toBeNull();
+  });
+
+  it.each([
+    ["sin otro vencido", [], true],
+    ["con otro vencido", [{ id: "inv-8", period_key: "2026-08" }], false],
+  ])("Cambiar el vencimiento %s: promete salir de la mora = %s", async (_name, others, promises) => {
+    mount(
+      {},
+      {
+        [`${BASE}/saas-invoices`]: [invoice(), ...others.map((o) => invoice(o))],
+        [BASE]: { id: "t-1", name: "Altiplano", subscription_status: "past_due", account: null, usage: {}, health: {} },
+      },
+    );
+    await loaded();
+    await userEvent.click(within(actionRow("change_due_date")).getByRole("button"));
+    const sheet = await screen.findByTestId("ops-change-due-date-sheet");
+    if (promises) expect(await within(sheet).findByText(/deja de estar en mora/)).toBeInTheDocument();
+    else {
+      await new Promise((r) => setTimeout(r, 50));
+      expect(within(sheet).queryByText(/deja de estar en mora/)).toBeNull();
+    }
+  });
+
+  it.each(["draft", "open", "paid", "void"])("support ve el cobro sin acciones: %s", async (status) => {
+    net.role = "platform_support";
+    mount({ status, replaced_by: status === "void" ? { id: "inv-2", folio: "TLXC-2609-0040" } : null });
+    await loaded();
+    await screen.findByText(
+      status === "void" ? "Este cobro se anuló sin factura." : "Todavía no hay factura de este cobro.",
+    );
+    expect(screen.queryByTestId("ops-charge-actions")).toBeNull();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("anulado enlaza al corregido", async () => {
+    mount({ status: "void", replaced_by: { id: "inv-2", folio: "TLXC-2609-0040" } });
+    await loaded();
+    expect(screen.getByRole("link", { name: "TLXC-2609-0040" })).toHaveAttribute(
+      "href",
+      "/platform/billing/ar/t-1/inv-2",
+    );
+    expect(within(actionRow("view_replacement")).getByRole("button")).toBeEnabled();
+  });
+
+  it("anulado sin vínculo: volver a emitir solo si el mes no tiene otro cobro", async () => {
+    const list = `${BASE}/saas-invoices`;
+    const first = mount({ status: "void" }, { [list]: [invoice({ status: "void" })] });
+    expect(await screen.findByTestId("ops-charge-actions")).toHaveTextContent("Volver a emitir");
+    first.unmount();
+
+    const second = mount(
+      { status: "void" },
+      { [list]: [invoice({ status: "void" }), invoice({ id: "inv-9" })] },
+    );
+    await loaded();
+    const notice = await screen.findByTestId("ops-charge-voided");
+    await vi.waitFor(() => expect(notice).toHaveTextContent("Septiembre ya tiene otro cobro:"));
+    expect(within(notice).getByRole("link")).toHaveAttribute("href", "/platform/billing/ar/t-1/inv-9");
+    expect(screen.queryByTestId("ops-charge-actions")).toBeNull();
+    second.unmount();
+
+    mount({ status: "void" }, { [list]: new Error("sin red") });
+    await loaded();
+    await screen.findByText("Todavía no hay movimientos.");
+    expect(screen.queryByTestId("ops-charge-actions")).toBeNull();
+  });
+
+  it.each(["cancelled", "cancel_pending", "in_review"])(
+    "anulado con factura timbrada (%s): sin «Volver a emitir» y con el motivo, solo para owner",
+    async (status) => {
+      const routes = {
+        [`${BASE}/saas-invoices`]: [invoice({ status: "void" })],
+        [`${BASE}/saas-invoices/inv-1/cfdis`]: { cfdis: [cfdi({ status })] },
+      };
+      const first = mount({ status: "void" }, routes);
+      await loaded();
+      expect(await screen.findByText(WAS_INVOICED, { exact: false })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Volver a emitir" })).toBeNull();
+      first.unmount();
+
+      net.role = "platform_support";
+      mount({ status: "void" }, routes);
+      await loaded();
+      await screen.findByText("Factura");
+      expect(screen.queryByText(WAS_INVOICED, { exact: false })).toBeNull();
+      expect(screen.getByTestId("ops-charge-voided")).toHaveTextContent("No tiene un cobro corregido.");
+    },
+  );
+
+  it("anulado: con la factura sin timbrar se ofrece volver a emitir; si los comprobantes fallan, no", async () => {
+    const list = { [`${BASE}/saas-invoices`]: [invoice({ status: "void" })] };
+    const docs = `${BASE}/saas-invoices/inv-1/cfdis`;
+    const first = mount({ status: "void" }, { ...list, [docs]: { cfdis: [cfdi({ status: "cancelled", uuid: null })] } });
+    expect(await screen.findByTestId("ops-charge-actions")).toHaveTextContent("Volver a emitir");
+    first.unmount();
+
+    mount({ status: "void" }, { ...list, [docs]: new Error("sin red") });
+    await loaded();
+    await screen.findByText("No se pudieron cargar los comprobantes.", {}, { timeout: 8000 });
+    expect(screen.queryByRole("button", { name: "Volver a emitir" })).toBeNull();
+    expect(screen.queryByText(WAS_INVOICED, { exact: false })).toBeNull();
+  }, 15_000);
+
+  it("el 409 de «Volver a emitir» se lee completo y la hoja sigue abierta", async () => {
+    const user = userEvent.setup();
+    net.post.mockRejectedValue(new ApiError(WAS_INVOICED, 409, "SAAS_REISSUE_PERIOD_WAS_INVOICED"));
+    mount(
+      { status: "void" },
+      {
+        [`${BASE}/saas-invoices`]: [invoice({ status: "void" })],
+        "/platform/billing/reconciliation": [RECONCILIATION],
+      },
+    );
+    await screen.findByTestId("ops-charge-actions");
+    await user.click(screen.getAllByRole("button", { name: "Volver a emitir" })[0]!);
+    const sheet = await screen.findByRole("dialog");
+    const submit = within(sheet).getByRole("button", { name: /^Emitir|^Volver a emitir/ });
+    await vi.waitFor(() => expect(submit).toBeEnabled());
+    await user.click(submit);
+    await vi.waitFor(() =>
+      expect(net.toast).toHaveBeenCalledWith(
+        expect.objectContaining({ description: WAS_INVOICED, variant: "error" }),
+      ),
+    );
+    expect(sheet).toBeInTheDocument();
+  });
+
+  it("documentos con UUID en revisión o cancelándose no cuentan como «0 vigentes»", async () => {
+    const docs = `${BASE}/saas-invoices/inv-1/cfdis`;
+    const first = mount({}, { [docs]: { cfdis: [cfdi({ status: "in_review" })] } });
+    const panel = await screen.findByTestId("ops-charge-documents");
+    await within(panel).findByText("1 por atender");
+    first.unmount();
+    mount({}, { [docs]: { cfdis: [cfdi({ status: "cancel_pending" })] } });
+    expect(await screen.findByText("1 cancelándose")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["2099-12-05", /^El pago sí está registrado\. El complemento debe salir a más tardar el 05 dic\.$/],
+    ["2020-12-05", /^El pago sí está registrado\. El plazo del complemento venció el 05 dic\.$/],
+    [null, /^El pago sí está registrado\.$/],
+    [undefined, /^El pago sí está registrado\.$/],
+  ])("complemento en revisión con plazo %s", async (rep_deadline, text) => {
+    mount(
+      { status: "paid" },
+      { [`${BASE}/saas-invoices/inv-1/cfdis`]: { cfdis: [cfdi({ kind: "P", status: "in_review", uuid: null, rep_deadline })] } },
+    );
+    expect(within(await screen.findByTestId("ops-charge-review")).getByText(text)).toBeInTheDocument();
+  });
+
+  it("el plazo de hoy todavía cuenta", () => {
+    const doc = { kind: "P", uuid: null, repDeadline: "2026-12-05" } as PlatformSaasCfdiDetail;
+    expect(repReviewNote(doc, "2026-12-05")).toMatch(/a más tardar/);
+    expect(repReviewNote(doc, "2026-12-06")).toMatch(/venció/);
+    expect(repReviewNote({ ...doc, kind: "I" }, "2026-12-05")).toBeNull();
+  });
+
+  it("no encontrado y error se distinguen", async () => {
+    const path = `${BASE}/saas-invoices/inv-1`;
+    const first = mount({}, { [path]: new ApiError("no", 404, "SAAS_INVOICE_NOT_FOUND") });
+    expect(await screen.findByText("No encontramos este cobro")).toBeInTheDocument();
+    first.unmount();
+    mount({}, { [path]: new ApiError("no", 403, "FORBIDDEN") });
+    expect(
+      await screen.findByText("No se pudo cargar el cobro", {}, { timeout: 8000 }),
+    ).toBeInTheDocument();
+  }, 15_000);
+});

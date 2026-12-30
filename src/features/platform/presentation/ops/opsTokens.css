@@ -2769,3 +2769,335 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Detalle del cobro (pedido consola-gestion-cobros-y-facturas F2 · láminas CobroDetalle y CobroPagado) */
+.platform-ops .ops-charge-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.platform-ops .ops-charge-columns > * {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.platform-ops .ops-charge-main {
+  flex: 2 1 min(520px, 100%);
+}
+.platform-ops .ops-charge-side {
+  flex: 1 1 min(340px, 100%);
+}
+/* Fechas y textos no caben a 30px en cuatro celdas con el riel abierto. */
+.platform-ops .ops-charge-kpis .ops-kpi-value {
+  font-size: clamp(1.25rem, 1.9vw, 1.875rem);
+}
+.platform-ops .ops-charge-kpi-text {
+  font-family: var(--ops-font);
+  white-space: normal;
+}
+.platform-ops .ops-charge-unavailable .ops-empty {
+  padding: 0.75rem 0.875rem;
+}
+.platform-ops .ops-charge-items thead th,
+.platform-ops .ops-charge-items tbody td {
+  padding: 0.5rem 0.875rem;
+}
+.platform-ops .ops-charge-meta {
+  font-size: 13px;
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-charge-note {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  font-size: 14px;
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-charge-note.ops-charge-meta {
+  font-size: 13px;
+}
+.platform-ops .ops-charge-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.platform-ops .ops-charge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.75rem 0.875rem;
+  font-size: 14px;
+}
+.platform-ops .ops-charge-row[data-nowrap] {
+  flex-wrap: nowrap;
+}
+.platform-ops .ops-charge-list > li:not(:last-child),
+.platform-ops .ops-charge-list + .ops-charge-note {
+  border-bottom: 1px solid var(--ops-border-subtle);
+}
+.platform-ops .ops-charge-list + .ops-charge-note {
+  border-top: 1px solid var(--ops-border-subtle);
+  border-bottom: 0;
+}
+.platform-ops .ops-charge-row-main {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.platform-ops .ops-charge-row[data-nowrap] .ops-charge-row-main {
+  flex-basis: 0;
+}
+.platform-ops .ops-charge-row[data-nowrap] .ops-btn {
+  flex-shrink: 0;
+}
+.platform-ops .ops-charge-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.platform-ops .ops-charge-doc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.5rem;
+}
+.platform-ops .ops-charge-folio {
+  font-size: 13px;
+}
+.platform-ops .ops-charge-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 13px;
+}
+.platform-ops .ops-charge-dot > span {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--ops-fg-muted);
+}
+.platform-ops .ops-charge-dot[data-tone="muted"] {
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-charge-dot[data-tone="ok"] > span {
+  background: var(--ops-ok);
+}
+.platform-ops .ops-charge-dot[data-tone="warn"] > span {
+  background: var(--ops-warn);
+}
+.platform-ops .ops-charge-dot[data-tone="danger"] {
+  color: var(--ops-danger);
+}
+.platform-ops .ops-charge-dot[data-tone="danger"] > span {
+  background: var(--ops-danger);
+}
+.platform-ops .ops-charge-blocked {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  font-size: 13px;
+  color: var(--ops-fg);
+}
+.platform-ops .ops-charge-blocked > svg {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-charge-totals {
+  margin: 0;
+  padding: 0.625rem 0.875rem 0.75rem;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1.5rem;
+  font-size: 14px;
+  text-align: right;
+}
+.platform-ops .ops-charge-totals > dt {
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-charge-totals > dd {
+  margin: 0;
+  font-family: var(--ops-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.platform-ops .ops-charge-totals > [data-total] {
+  font-weight: 600;
+  color: var(--ops-fg);
+}
+.platform-ops .ops-charge-history {
+  margin: 0;
+  padding: 0.625rem 0.875rem 0.75rem;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 13px;
+}
+.platform-ops .ops-charge-history > li {
+  display: flex;
+  gap: 0.75rem;
+}
+.platform-ops .ops-charge-history time {
+  flex: 0 0 100px;
+  white-space: nowrap;
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-charge-history span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.platform-ops .ops-collections-menu-list > button:disabled {
+  cursor: not-allowed;
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-collections-menu-list > p {
+  max-width: 220px;
+  margin: 0;
+  padding: 0 0.5rem 0.375rem;
+  font-size: 12px;
+  color: var(--ops-fg-muted);
+}
+
+/* Carga del detalle: misma cuadrícula que la pantalla cargada. */
+.platform-ops .ops-charge-skeleton-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.platform-ops .ops-charge-skeleton {
+  display: block;
+  height: 12px;
+  max-width: 100%;
+  background: var(--ops-skeleton);
+  border-radius: var(--ops-radius);
+}
+.platform-ops .ops-charge-skeleton[data-size="title"] {
+  width: 280px;
+  height: 24px;
+}
+.platform-ops .ops-charge-skeleton[data-size="label"] {
+  width: 72px;
+}
+.platform-ops .ops-charge-skeleton[data-size="value"] {
+  width: 132px;
+  height: 28px;
+  margin-block: 0.5rem;
+}
+.platform-ops .ops-charge-skeleton[data-size="line"] {
+  width: 160px;
+}
+
+/* Hojas «Corregir el monto» y «Corregir datos» */
+.platform-ops .ops-sheet-content.ops-correct-sheet[data-side="right"] {
+  width: min(100%, 600px);
+  max-width: 600px;
+}
+.platform-ops .ops-correct-lines {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.platform-ops .ops-correct-lines > legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+.platform-ops .ops-correct-lines > button {
+  align-self: flex-start;
+}
+.platform-ops .ops-correct-line {
+  display: grid;
+  grid-template-columns: 72px 144px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 4px 8px;
+}
+/* El concepto sale en la factura: va completo, en su propio renglón. */
+.platform-ops .ops-correct-line [data-field="description"] {
+  grid-column: 1 / -1;
+}
+.platform-ops .ops-correct-label {
+  font-size: 12px;
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-correct-label,
+.platform-ops .ops-correct-line [data-field="quantity"],
+.platform-ops .ops-correct-line [data-field="price"],
+.platform-ops .ops-correct-amount {
+  text-align: right;
+}
+.platform-ops .ops-correct-amount {
+  font-family: var(--ops-font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.platform-ops .ops-correct-remove {
+  padding-inline: 0;
+}
+.platform-ops .ops-correct-totals {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.platform-ops .ops-correct-totals th,
+.platform-ops .ops-correct-totals td {
+  padding: 4px 0;
+  text-align: right;
+  font-weight: 400;
+}
+.platform-ops .ops-correct-totals thead th {
+  font-size: 12px;
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-correct-totals tbody th {
+  text-align: left;
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-correct-totals tbody td {
+  font-family: var(--ops-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.platform-ops .ops-correct-totals tbody td:nth-child(2) {
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-correct-totals tr[data-total] > * {
+  border-top: 1px solid var(--ops-border);
+  font-weight: 600;
+}
+.platform-ops .ops-correct-receiver {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+.platform-ops .ops-correct-receiver > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--ops-border-subtle);
+}
+.platform-ops .ops-correct-receiver dt {
+  color: var(--ops-fg-muted);
+}
+.platform-ops .ops-correct-receiver dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .platform-ops .ops-correct-line {
+    grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr) 32px;
+  }
+}

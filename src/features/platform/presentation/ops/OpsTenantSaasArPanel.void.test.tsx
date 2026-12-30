@@ -60,8 +60,16 @@ vi.mock("../utils/autoChargeChip", () => ({
   resolveAutoChargeChip: () => "charged",
 }));
 
-vi.mock("./OpsMarkSaasInvoicePaidSheet", () => ({
-  OpsMarkSaasInvoicePaidSheet: () => null,
+vi.mock("./OpsRegisterPaymentSheet", () => ({
+  OpsRegisterPaymentSheet: ({
+    open,
+    accountId,
+    invoiceIds,
+  }: {
+    open: boolean;
+    accountId: string | null;
+    invoiceIds?: readonly string[] | null;
+  }) => (open ? <div data-testid="register-sheet">{`${accountId}:${invoiceIds?.join(",")}`}</div> : null),
 }));
 vi.mock("./OpsChargeSaasInvoiceStripeSheet", () => ({
   OpsChargeSaasInvoiceStripeSheet: () => null,
@@ -87,17 +95,14 @@ vi.mock("./OpsVoidSaasInvoiceSheet", () => ({
   OpsVoidSaasInvoiceSheet: ({
     open,
     invoice,
-    cfdiStatusView,
     onVoided,
     onOpenInvoice,
   }: {
     open: boolean;
     invoice: { id: string; tenantId: string; periodKey: string } | null;
-    cfdiStatusView?: string | null;
     onVoided?: (result: {
       tenantId: string;
       periodKey: string;
-      stamped: boolean;
       followThroughReissue: boolean;
     }) => void;
     onOpenInvoice?: (invoice: unknown) => void;
@@ -107,15 +112,13 @@ vi.mock("./OpsVoidSaasInvoiceSheet", () => ({
         <button type="button" onClick={() => onOpenInvoice?.(invoice)}>
           abrir-factura
         </button>
-        <span data-testid="void-status-view">{cfdiStatusView ?? "null"}</span>
         <button
           type="button"
           onClick={() =>
             onVoided?.({
               tenantId: invoice!.tenantId,
               periodKey: invoice!.periodKey,
-              stamped: cfdiStatusView === "invoiced_credit",
-              followThroughReissue: cfdiStatusView !== "invoiced_credit",
+              followThroughReissue: true,
             })
           }
         >
@@ -156,7 +159,7 @@ function invoice(over: Record<string, unknown>) {
   };
 }
 
-function renderPanel(canMutate: boolean) {
+function renderPanel(canMutate: boolean, accountId: string | null = "acc-1") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -164,7 +167,7 @@ function renderPanel(canMutate: boolean) {
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <div className="platform-ops">
-          <OpsTenantSaasArPanel tenantId="tenant-1" accountId="acc-1" canMutate={canMutate} />
+          <OpsTenantSaasArPanel tenantId="tenant-1" accountId={accountId} canMutate={canMutate} />
         </div>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -176,8 +179,7 @@ describe("OpsTenantSaasArPanel · BLD-2 ajuste de monto", () => {
     state.invoices = [];
   });
 
-  it("muestra Factura antes de Anular y pasa statusView a la hoja", async () => {
-    const user = userEvent.setup();
+  it("muestra la columna Factura", () => {
     state.invoices = [invoice({ cfdi: { statusView: "invoiced_credit", series: null, folio: null, uuid: null, paymentMethodSat: "PPD", note: null } })];
     renderPanel(true);
 
@@ -185,10 +187,21 @@ describe("OpsTenantSaasArPanel · BLD-2 ajuste de monto", () => {
     expect(screen.getByTestId("ops-ar-invoice-status")).toHaveTextContent(
       "Facturado · a crédito",
     );
+  });
 
-    await user.click(screen.getByRole("button", { name: platformCopy.ar.actions.void }));
-    expect(screen.getByTestId("void-status-view")).toHaveTextContent(
-      "invoiced_credit",
+  it("Registrar pago abre la hoja por cuenta con ese cobro", async () => {
+    state.invoices = [invoice({})];
+    renderPanel(true);
+    await userEvent.click(screen.getByRole("button", { name: platformCopy.ar.actions.markPaid }));
+    expect(screen.getByTestId("register-sheet")).toHaveTextContent("acc-1:inv-1");
+  });
+
+  it("sin cuenta no ofrece Registrar pago y dice por qué", () => {
+    state.invoices = [invoice({})];
+    renderPanel(true, null);
+    expect(screen.queryByRole("button", { name: platformCopy.ar.actions.markPaid })).toBeNull();
+    expect(screen.getByTestId("ops-pay-needs-account")).toHaveTextContent(
+      "Este cliente no tiene cuenta. Pide a soporte técnico que le asigne una para registrar el pago.",
     );
   });
 
@@ -223,7 +236,7 @@ describe("OpsTenantSaasArPanel · BLD-2 ajuste de monto", () => {
     expect(screen.getByTestId("cfdi-sheet")).toHaveTextContent("inv-1:acc-1");
   });
 
-  it("tras void no timbrado abre Emitir con el periodKey anulado", async () => {
+  it("tras anular, si la hoja lo pide, abre Emitir con el periodKey anulado", async () => {
     const user = userEvent.setup();
     state.invoices = [
       invoice({

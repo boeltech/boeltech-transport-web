@@ -381,7 +381,7 @@ export const opsCollectionsCopy = {
         }
         if (repPending > 0) {
           parts.push(
-            `${repPending} ${plural(repPending, "complemento", "complementos")} de pago por emitir${repDeadlineText(repPending, deadline)}`,
+            `${repPending} ${plural(repPending, "complemento", "complementos")} de pago por timbrar${repDeadlineText(repPending, deadline)}`,
           );
         }
         return parts.length ? `${parts.join(" · ")}.` : "Sin facturas por atender.";
@@ -467,6 +467,7 @@ export const opsCollectionsCopy = {
     processingCharge: "sin respuesta de Stripe · consultando",
   },
   viewSubscription: "Ver ficha",
+  viewCharge: "Ver cobro",
   more: {
     aria: (folio: string) => `Más acciones de ${folio}`,
     void: "Anular",
@@ -606,8 +607,7 @@ export const opsRegisterPaymentCopy = {
   empty: { title: "Sin cobros abiertos", description: "Esta cuenta no tiene cobros por cobrar." },
   noAccount: {
     title: "Esta suscripción no tiene cuenta",
-    description: "Registra el pago desde Cobranza.",
-    action: "Ver Cobranza",
+    description: "Pide a soporte técnico que le asigne una para registrar el pago.",
   },
   invoicesLegend: "¿Qué cobros cubre este pago?",
   invoiceMeta: (periodLong: string, daysOverdue: number, dueDate: string | null) =>

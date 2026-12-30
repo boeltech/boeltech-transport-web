@@ -281,6 +281,23 @@ describe("OpsIssueSaasInvoiceSheet · ajuste al volver a emitir", () => {
     expect(screen.getByRole("button", { name: "Emitir cobro" })).toBeDisabled();
   });
 
+  it("si el mes ya tuvo factura timbrada, muestra completo el mensaje del api", () => {
+    show();
+    const message =
+      "Este mes ya tuvo una factura timbrada, así que no se puede volver a emitir desde aquí: la nueva tendría que indicar a cuál sustituye. Consulta a tu contador.";
+    mocks.onError!(
+      ApiError.fromAxiosError({
+        response: { status: 409, data: { error: message, code: "SAAS_REISSUE_PERIOD_WAS_INVOICED" } },
+      } as never),
+      PLAIN,
+    );
+    expect(mocks.toast).toHaveBeenLastCalledWith({
+      title: "No se pudo emitir el cobro",
+      description: message,
+      variant: "error",
+    });
+  });
+
   it("si el monto cambió, muestra el mensaje del api y vuelve a pedir el corte", () => {
     show();
     const message = "El monto cambió mientras lo revisabas. Revisa el nuevo total y vuelve a emitir.";

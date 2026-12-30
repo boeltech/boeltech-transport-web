@@ -4,12 +4,13 @@ import {
   useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
+import { isApiError } from "@shared/api/interceptors/error-handler";
 import { SEND_ONCE } from "@shared/api/sendOnce";
 import {
   platformQueryKeys,
   type IssuePlatformSaasInvoicePayload,
   type IssuePlatformSaasInvoiceDraftPayload,
-  type MarkPlatformSaasInvoicePaidPayload,
+  type ChangeSaasInvoiceDueDatePayload,
   type PlatformArListQueryParams,
   type PlatformChargeRunQueryParams,
   type PlatformCloseRunQueryParams,
@@ -40,6 +41,7 @@ function invalidateArQueries(
   // F3: Hoy y Cuentas cuentan los mismos cobros (X2) — se refrescan con cualquier mutación de cobros.
   queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
   queryClient.invalidateQueries({ queryKey: ["platform", "accounts"] });
+  queryClient.invalidateQueries({ queryKey: platformSaasCfdiQueryKeys.all() });
 }
 
 export const usePlatformArList = (params?: PlatformArListQueryParams) =>
@@ -115,6 +117,28 @@ export const usePlatformTenantSaasInvoices = (tenantId: string) =>
     queryFn: () => platformApi.listTenantSaasInvoices(tenantId),
     enabled: !!tenantId,
     staleTime: 15_000,
+  });
+
+/** Un cobro que no existe no se reintenta: la pantalla lo dice de inmediato. */
+const retryUnlessNotFound = (failureCount: number, error: unknown) =>
+  !(isApiError(error) && error.status === 404) && failureCount < 2;
+
+export const usePlatformTenantSaasInvoice = (tenantId: string, invoiceId: string) =>
+  useQuery({
+    queryKey: platformQueryKeys.tenantSaasInvoice(tenantId, invoiceId),
+    queryFn: () => platformApi.getTenantSaasInvoice(tenantId, invoiceId),
+    enabled: Boolean(tenantId && invoiceId),
+    staleTime: 15_000,
+    retry: retryUnlessNotFound,
+  });
+
+export const usePlatformTenantSaasInvoiceTimeline = (tenantId: string, invoiceId: string) =>
+  useQuery({
+    queryKey: platformQueryKeys.tenantSaasInvoiceTimeline(tenantId, invoiceId),
+    queryFn: () => platformApi.getTenantSaasInvoiceTimeline(tenantId, invoiceId),
+    enabled: Boolean(tenantId && invoiceId),
+    staleTime: 15_000,
+    retry: retryUnlessNotFound,
   });
 
 export const usePlatformTenantPaymentMethods = (
@@ -197,30 +221,19 @@ export const useIssueSaasInvoiceDraft = (
   });
 };
 
-export const useMarkSaasInvoicePaid = (
-  options?: Omit<
-    UseMutationOptions<
-      Awaited<ReturnType<typeof platformApi.markSaasInvoicePaid>>,
-      Error,
-      {
-        tenantId: string;
-        invoiceId: string;
-        payload: MarkPlatformSaasInvoicePaidPayload;
-      }
-    >,
-    "mutationFn"
-  >,
-) => {
+export const useChangeSaasInvoiceDueDate = () => {
   const queryClient = useQueryClient();
-  const { onSuccess, ...restOptions } = options ?? {};
   return useMutation({
-    mutationFn: ({ tenantId, invoiceId, payload }) =>
-      platformApi.markSaasInvoicePaid(tenantId, invoiceId, payload),
-    onSuccess: (result, variables, ...rest) => {
-      invalidateArQueries(queryClient, variables.tenantId);
-      onSuccess?.(result, variables, ...rest);
-    },
-    ...restOptions,
+    mutationFn: ({
+      tenantId,
+      invoiceId,
+      payload,
+    }: {
+      tenantId: string;
+      invoiceId: string;
+      payload: ChangeSaasInvoiceDueDatePayload;
+    }) => platformApi.changeSaasInvoiceDueDate(tenantId, invoiceId, payload),
+    onSuccess: (_result, variables) => invalidateArQueries(queryClient, variables.tenantId),
     ...SEND_ONCE,
   });
 };
@@ -276,7 +289,6 @@ export const useVoidSaasInvoice = (
       // El cobro sí se anuló; solo falló la cancelación ante el SAT.
       if (isSaasInvoiceVoidedError(error)) {
         invalidateArQueries(queryClient, variables.tenantId);
-        queryClient.invalidateQueries({ queryKey: platformSaasCfdiQueryKeys.all() });
       }
       onError?.(error, variables, ...rest);
     },

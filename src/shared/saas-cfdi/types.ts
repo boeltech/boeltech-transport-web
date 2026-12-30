@@ -46,6 +46,31 @@ export const SAAS_CFDI_NO_INVOICE_REASONS: readonly SaasCfdiNoInvoiceReason[] = 
 /** Por qué un comprobante sin timbrar queda en espera (`hold_reason`, solo consola). */
 export type SaasCfdiHoldReason = "account_not_enabled" | "before_account_start";
 
+/**
+ * Qué impide corregir o anular el cobro desde la consola (`void_block`).
+ * `cancelling` y `substitute_original_cancelled` solo impiden corregir; los demás, corregir y anular.
+ */
+export type SaasCfdiVoidBlock =
+  | "stamp_in_queue"
+  | "stamp_in_review"
+  | "substitute_pending"
+  | "original_not_cancelled"
+  | "cancel_unresolved"
+  | "cancelling"
+  | "substitute_original_cancelled"
+  | "external";
+
+const SAAS_CFDI_VOID_BLOCKS: readonly string[] = [
+  "stamp_in_queue",
+  "stamp_in_review",
+  "substitute_pending",
+  "original_not_cancelled",
+  "cancel_unresolved",
+  "cancelling",
+  "substitute_original_cancelled",
+  "external",
+] satisfies SaasCfdiVoidBlock[];
+
 /** Kind de comprobante SaaS en `documents[]` (I ingreso · P pago · E egreso). */
 export type SaasCfdiDocumentKind = "I" | "P" | "E";
 
@@ -93,6 +118,8 @@ export interface SaasCfdiArAddon {
   paidBeforeInvoice?: boolean;
   /** Comprobantes timbrados del cargo (I/P/E). Ausente/[] si API vieja. */
   documents?: SaasCfdiDocument[];
+  /** `null` = nada lo impide. Ausente = el API no lo dice: se ofrece la acción y decide el API. */
+  voidBlock?: SaasCfdiVoidBlock | null;
 }
 
 /** Aditivo tenant · GET /billing/saas-invoices. */
@@ -136,6 +163,7 @@ export interface ApiSaasCfdiArAddon {
   hold_reason?: string | null;
   paid_before_invoice?: boolean;
   documents?: ApiSaasCfdiDocument[] | null;
+  void_block?: string | null;
 }
 
 export interface ApiSaasCfdiTenantAddon {
@@ -173,6 +201,12 @@ export function parseSaasCfdiNoInvoiceReason(
 
 export function parseSaasCfdiHoldReason(raw: unknown): SaasCfdiHoldReason | null {
   return raw === "account_not_enabled" || raw === "before_account_start" ? raw : null;
+}
+
+/** Un valor que la consola no conoce cuenta como ausente. */
+function parseSaasCfdiVoidBlock(raw: string | null | undefined): SaasCfdiVoidBlock | null | undefined {
+  if (raw === null) return null;
+  return raw && SAAS_CFDI_VOID_BLOCKS.includes(raw) ? (raw as SaasCfdiVoidBlock) : undefined;
 }
 
 function parseSaasCfdiDocumentKind(raw: string | null | undefined): SaasCfdiDocumentKind | null {
@@ -224,6 +258,7 @@ export function mapSaasCfdiArAddon(raw: ApiSaasCfdiArAddon | null | undefined): 
     holdReason: parseSaasCfdiHoldReason(raw.hold_reason),
     paidBeforeInvoice: raw.paid_before_invoice === true,
     documents: mapSaasCfdiDocuments(raw.documents),
+    voidBlock: parseSaasCfdiVoidBlock(raw.void_block),
   };
 }
 

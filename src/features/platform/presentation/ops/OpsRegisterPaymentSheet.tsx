@@ -1,5 +1,4 @@
 import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
 import { useToast } from "@shared/hooks";
 import { isUnconfirmedRequest, UNCONFIRMED_REQUEST_COPY } from "@shared/api/sendOnce";
 import { mapBackendError } from "@shared/utils/errorMapper";
@@ -252,13 +251,6 @@ function RegisterPaymentSheetSession({
         title={copy.noAccount.title}
         description={copy.noAccount.description}
         panel={false}
-        action={
-          <OpsButton asChild variant="ghost" size="sm">
-            <Link to="/platform/billing/ar" onClick={() => onOpenChange(false)}>
-              {copy.noAccount.action}
-            </Link>
-          </OpsButton>
-        }
       />
     );
   } else if (invoicesQuery.isLoading) {

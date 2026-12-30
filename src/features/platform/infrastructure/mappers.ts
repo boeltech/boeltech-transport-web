@@ -667,12 +667,14 @@ export interface ApiPlatformSaasInvoicePayment {
   reference: string | null;
   notes: string | null;
   recorded_by_platform_user_id: string | null;
+  recorded_by_name?: string | null;
   gateway_payment_id: string | null;
   created_at: string;
 }
 
 export interface ApiPlatformSaasInvoice {
   id: string;
+  folio?: string | null;
   tenant_id: string;
   subscription_id: string | null;
   period_key: string;
@@ -801,6 +803,8 @@ export interface ApiPlatformSaasArRow extends ApiPlatformSaasInvoice {
 export interface ApiPlatformSaasInvoiceDetail extends ApiPlatformSaasInvoice {
   items: ApiPlatformSaasInvoiceItem[];
   payments: ApiPlatformSaasInvoicePayment[];
+  replaces?: { id: string; folio: string | null } | null;
+  replaced_by?: { id: string; folio: string | null } | null;
 }
 
 export interface ApiPlatformReconciliationRow {
@@ -852,6 +856,7 @@ export const mapPlatformSaasInvoicePayment = (
   reference: raw.reference,
   notes: raw.notes,
   recordedByPlatformUserId: raw.recorded_by_platform_user_id,
+  recordedByName: raw.recorded_by_name ?? null,
   gatewayPaymentId: raw.gateway_payment_id,
   createdAt: raw.created_at,
 });
@@ -870,6 +875,7 @@ export const mapPlatformSaasInvoice = (
   raw: ApiPlatformSaasInvoice,
 ): PlatformSaasInvoice => ({
   id: raw.id,
+  folio: raw.folio ?? null,
   tenantId: raw.tenant_id,
   subscriptionId: raw.subscription_id,
   periodKey: raw.period_key,
@@ -1062,6 +1068,8 @@ export const mapPlatformSaasInvoiceDetail = (
   ...mapPlatformSaasInvoice(raw),
   items: (raw.items ?? []).map(mapPlatformSaasInvoiceItem),
   payments: (raw.payments ?? []).map(mapPlatformSaasInvoicePayment),
+  replaces: raw.replaces ?? null,
+  replacedBy: raw.replaced_by ?? null,
 });
 
 export const mapPlatformReconciliationPreview = (

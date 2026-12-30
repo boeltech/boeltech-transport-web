@@ -681,7 +681,7 @@ export function OpsSaasCfdiSheet({
                 <p className="ops-label m-0 mb-1">
                   Receptor{" "}
                   <span className="font-normal ops-text-muted">
-                    · {primary.receiverSnapshot ? "copia al emitir" : "aún no se congela"}
+                    · {primary.receiverSnapshot ? "copia al timbrar" : "aún no se congela"}
                   </span>
                 </p>
                 <p className="m-0 text-[13px]">{receiverLine(primary.receiverSnapshot)}</p>

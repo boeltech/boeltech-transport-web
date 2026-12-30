@@ -49,7 +49,7 @@ vi.mock("../utils/autoChargeChip", () => ({
   resolveAutoChargeChip: () => "charged",
 }));
 vi.mock("./OpsIssueSaasInvoiceSheet", () => ({ OpsIssueSaasInvoiceSheet: () => null }));
-vi.mock("./OpsMarkSaasInvoicePaidSheet", () => ({ OpsMarkSaasInvoicePaidSheet: () => null }));
+vi.mock("./OpsRegisterPaymentSheet", () => ({ OpsRegisterPaymentSheet: () => null }));
 vi.mock("./OpsChargeSaasInvoiceStripeSheet", () => ({ OpsChargeSaasInvoiceStripeSheet: () => null }));
 vi.mock("./OpsVoidSaasInvoiceSheet", () => ({ OpsVoidSaasInvoiceSheet: () => null }));
 

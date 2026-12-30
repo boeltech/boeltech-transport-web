@@ -270,6 +270,7 @@ describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
 
     const second = renderSheet({ accountId: null });
     expect(screen.getByText(copy.noAccount.title)).toBeInTheDocument();
+    expect(screen.queryByRole("link")).toBeNull();
     second.unmount();
 
     setData([A]);

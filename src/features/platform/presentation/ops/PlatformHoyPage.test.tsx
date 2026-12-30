@@ -207,7 +207,7 @@ describe("PlatformHoyPage (consola Hoy F1)", () => {
     expect(screen.getByTestId("ops-today-queue-activation")).toBeInTheDocument();
     expect(screen.queryByTestId("ops-today-queue-to_issue")).toBeNull();
     expect(screen.getByTestId("ops-today-empty-queues")).toHaveTextContent(
-      "Sin pendientes en: Facturas por emitir · Cuentas sin plan",
+      "Sin pendientes en: Cobros por emitir · Cuentas sin plan",
     );
     expect(screen.getByTestId("ops-today-subtitle")).toHaveTextContent("3 pendientes en 3 cuentas");
     expect(screen.getByTestId("ops-today-subtitle")).toHaveTextContent(/^Miércoles 25 de noviembre · /);

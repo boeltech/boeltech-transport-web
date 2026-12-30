@@ -29,8 +29,11 @@ import {
   resolveClosedPeriodKeyForCloseRun,
 } from "../utils/billingPeriod";
 import { formatDate } from "@shared/utils/dateUtils";
+import { hidesCardCharge } from "./chargeActions";
+import { chargeBlockText } from "./opsChargeDetailCopy";
+import { chargeDetailHref } from "./chargeDetailHref";
 import { OpsIssueSaasInvoiceSheet } from "./OpsIssueSaasInvoiceSheet";
-import { OpsMarkSaasInvoicePaidSheet } from "./OpsMarkSaasInvoicePaidSheet";
+import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsChargeSaasInvoiceStripeSheet } from "./OpsChargeSaasInvoiceStripeSheet";
 import {
   OpsVoidSaasInvoiceSheet,
@@ -67,7 +70,7 @@ import { failureReasonLabel, isReservedCardFailure } from "./opsTodayCopy";
 
 interface OpsTenantSaasArPanelProps {
   tenantId: string;
-  /** Cuenta del receptor: con ella la hoja de la factura ofrece corregir sus datos. */
+  /** Cuenta del cliente. `null` = no tiene, y sin ella no se puede registrar el pago. */
   accountId?: string | null;
   tenantLabel?: string;
   canMutate: boolean;
@@ -81,16 +84,6 @@ function lastPaymentMethodLabel(invoice: PlatformSaasInvoice): string {
   const method = invoice.lastPayment?.method;
   if (!method) return "—";
   return platformCopy.ar.markPaid.methods[method] ?? "—";
-}
-
-function invoiceHidesStripeCharge(invoice: PlatformSaasInvoice): boolean {
-  const state = invoice.collection?.state;
-  return (
-    state === "authentication" ||
-    state === "confirming" ||
-    state === "new_card" ||
-    invoice.collection?.cardRailEnabled === false
-  );
 }
 
 function invoiceHasCollectionNotes(invoice: PlatformSaasInvoice): boolean {
@@ -170,7 +163,7 @@ function InvoiceCollectionNotes({ invoice }: { invoice: PlatformSaasInvoice }) {
 /** Hub Cobranza Money — panel SaaS AR del tenant. */
 export function OpsTenantSaasArPanel({
   tenantId,
-  accountId = null,
+  accountId,
   tenantLabel,
   canMutate,
   canExport = true,
@@ -524,7 +517,7 @@ export function OpsTenantSaasArPanel({
                   canUseStripe &&
                   hasDefaultPaymentMethod &&
                   invoice.status === "open" &&
-                  !invoiceHidesStripeCharge(invoice);
+                  !hidesCardCharge(invoice.collection);
                 const showRequestNewCard =
                   canMutate &&
                   invoice.status === "open" &&
@@ -539,9 +532,12 @@ export function OpsTenantSaasArPanel({
                     data-ops-tick={isOverdue ? "warn" : undefined}
                   >
                     <OpsMoneyTableCell>
-                      <span className="whitespace-nowrap">
+                      <Link
+                        to={chargeDetailHref(invoice.tenantId, invoice.id)}
+                        className="ops-text whitespace-nowrap no-underline hover:underline"
+                      >
                         {formatBillingPeriodKey(invoice.periodKey)}
-                      </span>
+                      </Link>
                     </OpsMoneyTableCell>
                     <OpsMoneyTableCell>
                       <OpsArStatusCluster
@@ -630,9 +626,19 @@ export function OpsTenantSaasArPanel({
                               onRequestNewCard={() =>
                                 void handleRequestNewCard(invoice)
                               }
-                              onMarkPaid={() => setPayInvoice(invoice)}
+                              onMarkPaid={
+                                accountId === null ? undefined : () => setPayInvoice(invoice)
+                              }
                               onVoid={() => setVoidInvoice(invoice)}
                             />
+                            {accountId === null ? (
+                              <span
+                                className="ops-type-caption ops-text-muted min-w-[10rem]"
+                                data-testid="ops-pay-needs-account"
+                              >
+                                {chargeBlockText("register_payment", "no_account")}
+                              </span>
+                            ) : null}
                           </div>
                         ) : null}
                       </OpsMoneyTableCell>
@@ -665,8 +671,11 @@ export function OpsTenantSaasArPanel({
         }
         afterVoid={issueAfterVoid}
       />
-      <OpsMarkSaasInvoicePaidSheet
-        invoice={payInvoice}
+      <OpsRegisterPaymentSheet
+        accountId={accountId ?? null}
+        accountLabel={tenantLabel}
+        tenantId={tenantId}
+        invoiceIds={payInvoice ? [payInvoice.id] : null}
         open={!!payInvoice}
         onOpenChange={(open) => {
           if (!open) setPayInvoice(null);
@@ -683,7 +692,6 @@ export function OpsTenantSaasArPanel({
       <OpsVoidSaasInvoiceSheet
         invoice={voidInvoice}
         accountLabel={tenantLabel ?? null}
-        cfdiStatusView={voidInvoice?.cfdi?.statusView ?? null}
         open={!!voidInvoice}
         onOpenChange={(open) => {
           if (!open) setVoidInvoice(null);
@@ -695,7 +703,7 @@ export function OpsTenantSaasArPanel({
         <OpsSaasCfdiSheet
           tenantId={cfdiInvoice.tenantId}
           invoiceId={cfdiInvoice.id}
-          accountId={accountId}
+          accountId={accountId ?? null}
           folio={null}
           open
           onOpenChange={(open) => {

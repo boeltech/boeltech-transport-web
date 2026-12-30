@@ -10,6 +10,7 @@ import {
   formatCollectionsCents,
   formatPeriodLong,
 } from "./opsCollectionsCopy";
+import { chargeDetailHref } from "./chargeDetailHref";
 import { opsFichasCopy } from "./opsFichasCopy";
 import { OpsSaasCfdiDocumentDownloads } from "./OpsSaasCfdiDocumentDownloads";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
@@ -116,7 +117,14 @@ export function OpsAccountSaasInvoicesPanel({ accountId }: { accountId: string }
                         </span>
                       </div>
                     </td>
-                    <td className="ops-font-mono">{row.folio ?? "—"}</td>
+                    <td className="ops-font-mono">
+                      <Link
+                        to={chargeDetailHref(row.tenantId, row.id)}
+                        className="ops-text no-underline hover:underline"
+                      >
+                        {row.folio ?? "Ver cobro"}
+                      </Link>
+                    </td>
                     <td>
                       <span style={{ color: TONE_COLOR[cell.tone] }}>
                         {saasCfdiStatusLabel(row.cfdi?.statusView ?? "no_invoice")}

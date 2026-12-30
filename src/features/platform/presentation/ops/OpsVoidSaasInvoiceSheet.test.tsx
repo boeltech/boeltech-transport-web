@@ -52,6 +52,17 @@ const invoice = {
   updatedAt: "2026-10-01T12:00:00.000Z",
 } as PlatformSaasInvoice;
 
+const STAMPED = {
+  statusView: "invoiced_credit",
+  series: "TLX",
+  folio: 27,
+  uuid: "u-1",
+  paymentMethodSat: "PPD",
+  note: null,
+  voidBlock: null,
+} as const;
+const NO_REISSUE = "Si anulas, este mes ya no se podrá volver a emitir desde aquí.";
+
 describe("OpsVoidSaasInvoiceSheet F11", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -68,10 +79,9 @@ describe("OpsVoidSaasInvoiceSheet F11", () => {
       <QueryClientProvider client={client}>
         <div className="platform-ops">
           <OpsVoidSaasInvoiceSheet
-            invoice={invoice}
+            invoice={{ ...invoice, cfdi: STAMPED }}
             folio="TLX-2611-0027"
             accountLabel="Autotransportes Ruta 57"
-            cfdiStatusView="invoiced_credit"
             open
             onOpenChange={vi.fn()}
           />
@@ -91,96 +101,93 @@ describe("OpsVoidSaasInvoiceSheet F11", () => {
     expect(
       screen.getByRole("button", { name: "Anular TLX-2611-0027" }),
     ).toBeInTheDocument();
-    // Replacement aparece tras elegir motivo de error (cubierto en voidSaasInvoiceUi.test).
-    expect(screen.queryByTestId("ops-void-replacement")).not.toBeInTheDocument();
     expect(screen.queryByText(/72 h/)).toBeNull();
     expect(
       screen.getByText(/no se puede reactivar/i),
     ).toBeInTheDocument();
   });
 
-  it("precarga subtotal sin IVA y muestra preview al corregir monto timbrado", async () => {
-    const user = userEvent.setup();
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+  it("solo tres motivos: los errores se corrigen con su propia hoja", async () => {
     render(
-      <QueryClientProvider client={client}>
-        <div className="platform-ops">
-          <OpsVoidSaasInvoiceSheet
-            invoice={invoice}
-            folio="TLX-2611-0027"
-            cfdiStatusView="invoiced_credit"
-            open
-            onOpenChange={vi.fn()}
-          />
-        </div>
-      </QueryClientProvider>,
+      <div className="platform-ops">
+        <OpsVoidSaasInvoiceSheet invoice={invoice} open onOpenChange={vi.fn()} />
+      </div>,
     );
-
-    await user.click(screen.getByTestId("ops-void-reason-code"));
-    await user.click(
-      await screen.findByRole("option", {
-        name: "Error en el monto · se emite el cobro corregido",
-      }),
-    );
-
-    expect(screen.getByTestId("ops-void-replacement")).toBeInTheDocument();
-    expect(screen.getByTestId("ops-void-repl-price")).toHaveValue(190000);
-    expect(screen.getByTestId("ops-void-repl-price")).not.toHaveValue(221000);
-    expect(screen.getByTestId("ops-void-replacement-preview")).toHaveTextContent(
-      "$1,900.00",
-    );
-    expect(screen.getByTestId("ops-void-replacement-preview")).toHaveTextContent(
-      "$304.00",
-    );
-    expect(screen.getByTestId("ops-void-replacement-preview")).toHaveTextContent(
-      "$2,204.00",
-    );
+    await userEvent.click(screen.getByTestId("ops-void-reason-code"));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "El servicio no se dio · no deja saldo a pagar",
+      "Duplicado",
+      "Otro",
+    ]);
   });
 
-  it("no timbrado no pide cobro corregido y avisa follow-through solo si corrige monto", async () => {
+  it.each([
+    ["timbrada", STAMPED],
+    ["cancelándose, con UUID", { ...STAMPED, statusView: "cancelling" as const }],
+    [
+      "sustituta sin timbrar de una ya cancelada",
+      { ...STAMPED, uuid: null, statusView: "in_review" as const, voidBlock: "substitute_original_cancelled" as const },
+    ],
+  ])("factura %s: avisa y no abre «Volver a emitir»", async (_name, cfdi) => {
     const user = userEvent.setup();
     const onVoided = vi.fn();
-    const onOpenChange = vi.fn();
     mutateAsync.mockResolvedValue({});
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
     render(
-      <QueryClientProvider client={client}>
-        <div className="platform-ops">
-          <OpsVoidSaasInvoiceSheet
-            invoice={invoice}
-            cfdiStatusView={null}
-            open
-            onOpenChange={onOpenChange}
-            onVoided={onVoided}
-          />
-        </div>
-      </QueryClientProvider>,
+      <div className="platform-ops">
+        <OpsVoidSaasInvoiceSheet
+          invoice={{ ...invoice, cfdi }}
+          open
+          onOpenChange={vi.fn()}
+          onVoided={onVoided}
+        />
+      </div>,
     );
-
+    expect(screen.getByText(NO_REISSUE)).toBeInTheDocument();
+    expect(screen.queryByText(/Para cobrar hay que emitir uno nuevo/)).toBeNull();
+    expect(screen.queryByText(/El cobro anulado no se reactiva/)).toBeNull();
     await user.click(screen.getByTestId("ops-void-reason-code"));
-    expect(
-      screen.queryByRole("option", {
-        name: /se emite el cobro corregido/,
-      }),
-    ).toBeNull();
-    await user.click(
-      await screen.findByRole("option", { name: "Error en el monto" }),
-    );
-    expect(screen.queryByTestId("ops-void-replacement")).not.toBeInTheDocument();
-
+    await user.click(await screen.findByRole("option", { name: "Otro" }));
+    await user.type(screen.getByLabelText("Detalle"), "Acuerdo con el cliente");
     await user.click(screen.getByTestId("ops-void-confirm"));
     await user.click(screen.getByRole("button", { name: /Anular/ }));
-
-    expect(mutateAsync).toHaveBeenCalled();
     expect(onVoided).toHaveBeenCalledWith({
       tenantId: "t-1",
       periodKey: "2026-10",
-      stamped: false,
-      followThroughReissue: true,
+      followThroughReissue: false,
+    });
+  });
+
+  it.each([
+    ["Otro", true],
+    ["Duplicado", false],
+  ])("sin factura timbrada, %s: volver a emitir = %s, sin aviso", async (reason, follows) => {
+    const user = userEvent.setup();
+    const onVoided = vi.fn();
+    mutateAsync.mockResolvedValue({});
+    render(
+      <div className="platform-ops">
+        <OpsVoidSaasInvoiceSheet invoice={invoice} open onOpenChange={vi.fn()} onVoided={onVoided} />
+      </div>,
+    );
+    expect(screen.queryByText(NO_REISSUE)).toBeNull();
+    expect(
+      screen.getByText(
+        "Un cobro anulado no vuelve a Pendiente y no se puede reactivar. Para cobrar hay que emitir uno nuevo.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByTestId("ops-void-reason-code"));
+    await user.click(await screen.findByRole("option", { name: reason }));
+    await user.type(screen.getByLabelText("Detalle"), "Se emite de nuevo");
+    await user.click(screen.getByTestId("ops-void-confirm"));
+    await user.click(screen.getByRole("button", { name: /Anular/ }));
+    expect(mutateAsync.mock.calls[0]![0].payload).toEqual({
+      voidReasonCode: follows ? "other" : "duplicate",
+      voidReason: "Se emite de nuevo",
+    });
+    expect(onVoided).toHaveBeenCalledWith({
+      tenantId: "t-1",
+      periodKey: "2026-10",
+      followThroughReissue: follows,
     });
   });
 
@@ -189,9 +196,6 @@ describe("OpsVoidSaasInvoiceSheet F11", () => {
     ["SAAS_CFDI_CANCEL_UNRESOLVED", "La factura tiene una cancelación sin terminar ante el SAT."],
     ["SAAS_INVOICE_SUBSTITUTE_PENDING", "Su factura sustituye a otra que sigue vigente.", 409],
     ["SAAS_VOID_STAMPED_XML_UNREADABLE", "No se anuló el cobro.", 503],
-    ["SAAS_VOID_RECEIVER_INCOMPLETE", "Faltan datos fiscales del cliente.", 422],
-    ["SAAS_VOID_RECEIVER_UNCHANGED", "Los datos fiscales son iguales a los de la factura.", 422],
-    ["SAAS_VOID_RECEIVER_RFC_CHANGED", "El RFC de la cuenta cambió.", 422],
   ])("%s: muestra el mensaje del api y no cierra", async (code, message, status = 409) => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
@@ -208,59 +212,12 @@ describe("OpsVoidSaasInvoiceSheet F11", () => {
     );
 
     await user.click(screen.getByTestId("ops-void-reason-code"));
-    await user.click(await screen.findByRole("option", { name: "Error en el monto" }));
+    await user.click(await screen.findByRole("option", { name: "Duplicado" }));
     await user.click(screen.getByTestId("ops-void-confirm"));
     await user.click(screen.getByRole("button", { name: /Anular/ }));
 
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
-  });
-
-  it("cuenta sin activar al sustituir: mensaje del api y nada dice que se anuló", async () => {
-    const message =
-      "La facturación de esta cuenta no está activada, así que no se puede emitir la factura que sustituye a la actual. No se anuló el cobro. Pide que se active y vuelve a intentarlo.";
-    const user = userEvent.setup();
-    const onOpenChange = vi.fn();
-    const onVoided = vi.fn();
-    mutateAsync.mockRejectedValue(
-      ApiError.fromAxiosError({
-        response: {
-          status: 422,
-          data: {
-            error: message,
-            code: "SAAS_CFDI_ACCOUNT_NOT_ENABLED",
-            details: { hold_reason: "account_not_enabled" },
-          },
-        },
-      } as never),
-    );
-    render(
-      <div className="platform-ops">
-        <OpsVoidSaasInvoiceSheet
-          invoice={invoice}
-          cfdiStatusView="invoiced_credit"
-          open
-          onOpenChange={onOpenChange}
-          onVoided={onVoided}
-        />
-      </div>,
-    );
-
-    await user.click(screen.getByTestId("ops-void-reason-code"));
-    await user.click(await screen.findByRole("option", { name: /^Error en el monto/ }));
-    await user.click(screen.getByTestId("ops-void-confirm"));
-    await user.click(screen.getByRole("button", { name: /Anular/ }));
-
-    expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast).toHaveBeenCalledWith({
-      title: "No se pudo anular el cobro",
-      description: message,
-      variant: "error",
-    });
-    expect(onOpenChange).not.toHaveBeenCalled();
-    expect(onVoided).not.toHaveBeenCalled();
-    expect(screen.queryByText(/^(Cobro anulado|El cobro se anuló)$/)).toBeNull();
   });
 
   it.each([
@@ -297,7 +254,7 @@ describe("OpsVoidSaasInvoiceSheet F11", () => {
     );
 
     await user.click(screen.getByTestId("ops-void-reason-code"));
-    await user.click(await screen.findByRole("option", { name: "Error en el monto" }));
+    await user.click(await screen.findByRole("option", { name: "Duplicado" }));
     await user.click(screen.getByTestId("ops-void-confirm"));
     await user.click(screen.getByRole("button", { name: /Anular/ }));
 

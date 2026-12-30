@@ -10,13 +10,9 @@ describe("voidSaasInvoiceSchema (F11)", () => {
     expect(result.success).toBe(false);
   });
 
-  it("accepts amount_error with confirmation", () => {
-    const result = voidSaasInvoiceSchema.safeParse({
-      voidReasonCode: "amount_error",
-      voidReason: "Se cobraron 64; eran 58.",
-      confirmed: true,
-    });
-    expect(result.success).toBe(true);
+  it.each(["amount_error", "data_error"])("%s ya no es motivo para anular", (voidReasonCode) => {
+    const result = voidSaasInvoiceSchema.safeParse({ voidReasonCode, confirmed: true });
+    expect(result.success).toBe(false);
   });
 
   it("requires detail when reason is other", () => {

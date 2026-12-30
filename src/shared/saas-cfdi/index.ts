@@ -9,6 +9,7 @@ export type {
   SaasCfdiNoInvoiceReason,
   SaasCfdiStatusView,
   SaasCfdiTenantAddon,
+  SaasCfdiVoidBlock,
 } from "./types";
 export {
   SAAS_CFDI_NO_INVOICE_REASONS,

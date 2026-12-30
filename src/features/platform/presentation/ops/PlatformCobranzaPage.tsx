@@ -44,12 +44,19 @@ import {
   opsCollectionsCopy as copy,
   type CollectionsTone,
 } from "./opsCollectionsCopy";
+import {
+  chargeActions,
+  findChargeAction,
+  hasStampedInvoice,
+  type ChargeAction,
+} from "./chargeActions";
+import { chargeDetailHref } from "./chargeDetailHref";
+import { chargeBlockText, chargeRowBlockText } from "./opsChargeDetailCopy";
 import { useOpsUrlFilterParams } from "./hooks/useOpsUrlFilterParams";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { SAAS_CFDI_PAID_BEFORE_INVOICE_LABEL, saasCfdiColumnCell } from "@shared/saas-cfdi";
 import { OpsIssueSaasInvoiceSheet } from "./OpsIssueSaasInvoiceSheet";
-import { OpsMarkSaasInvoicePaidSheet } from "./OpsMarkSaasInvoicePaidSheet";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsChargeSaasInvoiceStripeSheet } from "./OpsChargeSaasInvoiceStripeSheet";
 import { OpsSaasCfdiSheet } from "./OpsSaasCfdiSheet";
@@ -351,20 +358,21 @@ function NoticeWaitCaption({ iso }: { iso: string }) {
 
 function RowMenu({
   row,
-  canVoid,
+  voidAction,
   canNotify,
   notifying,
   onVoid,
   onNotify,
 }: {
   row: PlatformCollectionRow;
-  canVoid: boolean;
+  voidAction: ChargeAction | null;
   canNotify: boolean;
   notifying: boolean;
   onVoid: () => void;
   onNotify: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const voidReasonId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ top: 0, left: 0 });
@@ -456,11 +464,13 @@ function RowMenu({
                     : copy.more.notify}
                 </button>
               ) : null}
-              {canVoid && (row.status === "open" || row.status === "draft") ? (
+              {voidAction ? (
                 <button
                   type="button"
                   role="menuitem"
-                  data-tone="danger"
+                  data-tone={voidAction.blockedBy ? undefined : "danger"}
+                  disabled={voidAction.blockedBy != null}
+                  aria-describedby={voidAction.blockedBy ? voidReasonId : undefined}
                   onClick={() => {
                     setOpen(false);
                     onVoid();
@@ -468,6 +478,9 @@ function RowMenu({
                 >
                   {copy.more.void}
                 </button>
+              ) : null}
+              {voidAction?.blockedBy ? (
+                <p id={voidReasonId}>{chargeRowBlockText(voidAction.blockedBy)}</p>
               ) : null}
             </div>,
             portalHost,
@@ -479,8 +492,8 @@ function RowMenu({
 
 function RowAction({
   row,
+  actions,
   canMutate,
-  canChargeStripe,
   issuing,
   notifying,
   onRegister,
@@ -489,8 +502,8 @@ function RowAction({
   onNotice,
 }: {
   row: PlatformCollectionRow;
+  actions: readonly ChargeAction[];
   canMutate: boolean;
-  canChargeStripe: boolean;
   issuing: boolean;
   notifying: boolean;
   onRegister: () => void;
@@ -524,25 +537,29 @@ function RowAction({
     );
   }
   if (!action) return null;
+  const register = findChargeAction(actions, "register_payment");
+  const registerButton = register?.blockedBy ? (
+    <span className="ops-type-caption ops-text-muted" data-testid="ops-pay-needs-account">
+      {chargeBlockText("register_payment", register.blockedBy)}
+    </span>
+  ) : register ? (
+    <OpsButton variant="outline" size="sm" onClick={onRegister}>
+      {copy.actions.register_payment}
+    </OpsButton>
+  ) : null;
   switch (action) {
     case "register_payment":
-      return (
-        <OpsButton variant="outline" size="sm" onClick={onRegister}>
-          {copy.actions.register_payment}
-        </OpsButton>
-      );
+      return registerButton;
     case "charge_now":
-      return canChargeStripe ? (
+      return findChargeAction(actions, "charge_card") ? (
         <OpsButton variant="outline" size="sm" onClick={onCharge}>
           {copy.actions.charge_now}
         </OpsButton>
       ) : (
-        <OpsButton variant="outline" size="sm" onClick={onRegister}>
-          {copy.actions.register_payment}
-        </OpsButton>
+        registerButton
       );
     case "issue":
-      return (
+      return !findChargeAction(actions, "issue") ? null : (
         <OpsButton variant="outline" size="sm" disabled={issuing} onClick={onIssue}>
           {issuing ? platformCopy.ar.actions.issueDraftSubmitting : copy.actions.issue}
         </OpsButton>
@@ -702,11 +719,8 @@ export function PlatformCobranzaPage() {
   })();
   const hasActiveFilters = Boolean(accountId || tenantId || periodFilter || folioQ);
 
-  // F3: «Registrar pago» abre la hoja por cuenta (RP1) con el cobro de la fila preseleccionado; un cobro
-  // sin cuenta (no debería existir tras PLT-0001) cae a la hoja por cobro.
-  const [payRow, setPayRow] = useState<PlatformCollectionRow | null>(null);
+  // F3: «Registrar pago» abre la hoja por cuenta (RP1) con el cobro de la fila preseleccionado.
   const [accountPayRow, setAccountPayRow] = useState<PlatformCollectionRow | null>(null);
-  const openRegister = (row: PlatformCollectionRow) => (row.account ? setAccountPayRow(row) : setPayRow(row));
   const [chargeRow, setChargeRow] = useState<PlatformCollectionRow | null>(null);
   const [noticingId, setNoticingId] = useState<string | null>(null);
   const [voidRow, setVoidRow] = useState<PlatformCollectionRow | null>(null);
@@ -887,6 +901,15 @@ export function PlatformCobranzaPage() {
     const how = collectionCell(row, now);
     const due = dueNote(row, now);
     const invoice = saasCfdiColumnCell(row.cfdi, "console");
+    const actions = chargeActions({
+      status: row.status,
+      canMutate,
+      voidBlock: row.cfdi?.voidBlock,
+      hasStampedInvoice: hasStampedInvoice(row.cfdi),
+      hasAccount: Boolean(row.account),
+      cardConfirming: row.collection.state === "confirming",
+      canChargeCard: canChargeStripe && row.nextAction === "charge_now",
+    });
     return (
       <tr key={row.id} data-testid="ops-collections-row">
         <td>
@@ -908,7 +931,11 @@ export function PlatformCobranzaPage() {
             <span className="ops-table-primary-meta">{conceptLine(row)}</span>
           </div>
         </td>
-        <td className="ops-font-mono ops-collections-folio">{row.folio ?? "—"}</td>
+        <td className="ops-font-mono ops-collections-folio">
+          <Link to={chargeDetailHref(row.tenantId, row.id)} className="ops-text no-underline hover:underline">
+            {row.folio ?? copy.viewCharge}
+          </Link>
+        </td>
         <td className="ops-font-mono tabular-nums text-right ops-collections-amount">{formatCollectionsCents(amountOf(row))}</td>
         <td>
           <span className="ops-font-mono ops-collections-date">{formatCollectionsDate(row.dueDate)}</span>
@@ -951,11 +978,11 @@ export function PlatformCobranzaPage() {
         <td className="ops-collections-actions">
           <RowAction
             row={row}
+            actions={actions}
             canMutate={canMutate}
-            canChargeStripe={canChargeStripe}
             issuing={issuingId === row.id && issueDraft.isPending}
             notifying={noticingId === row.id}
-            onRegister={() => openRegister(row)}
+            onRegister={() => setAccountPayRow(row)}
             onCharge={() => setChargeRow(row)}
             onIssue={() => {
               setIssuingId(row.id);
@@ -967,7 +994,7 @@ export function PlatformCobranzaPage() {
         <td className="ops-collections-menu-col">
           <RowMenu
             row={row}
-            canVoid={canMutate}
+            voidAction={findChargeAction(actions, "void")}
             canNotify={canMutate && row.collection.noticeAction === "notify"}
             notifying={noticingId === row.id}
             onVoid={() => setVoidRow(row)}
@@ -1391,13 +1418,6 @@ export function PlatformCobranzaPage() {
           afterVoid={issueAfterVoid}
         />
       ) : null}
-      <OpsMarkSaasInvoicePaidSheet
-        invoice={payRow}
-        open={!!payRow}
-        onOpenChange={(o) => {
-          if (!o) setPayRow(null);
-        }}
-      />
       <OpsRegisterPaymentSheet
         accountId={accountPayRow?.account?.id ?? null}
         accountLabel={accountPayRow?.account?.name}
@@ -1418,7 +1438,6 @@ export function PlatformCobranzaPage() {
       <OpsVoidSaasInvoiceSheet
         invoice={voidRow}
         folio={voidRow?.folio ?? null}
-        cfdiStatusView={voidRow?.cfdi?.statusView ?? null}
         accountLabel={voidRow?.account?.name ?? voidRow?.tenantName ?? null}
         open={!!voidRow}
         onOpenChange={(o) => {

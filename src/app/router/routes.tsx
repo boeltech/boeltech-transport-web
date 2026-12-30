@@ -567,6 +567,11 @@ const PlatformAccountDetailPage = lazyWithRetry(() =>
     (m) => ({ default: m.PlatformAccountDetailPage }),
   ),
 );
+const PlatformChargeDetailPage = lazyWithRetry(() =>
+  import("@features/platform/presentation/ops/PlatformChargeDetailPage").then((m) => ({
+    default: m.PlatformChargeDetailPage,
+  })),
+);
 const PlatformEmitterPage = lazyWithRetry(() =>
   import("@features/platform/presentation/ops/PlatformEmitterPage").then((m) => ({
     default: m.PlatformEmitterPage,
@@ -1575,6 +1580,10 @@ export const router = createBrowserRouter([
           {
             path: "/platform/billing/ar",
             element: withSuspense(PlatformArLedgerPage),
+          },
+          {
+            path: "/platform/billing/ar/:tenantId/:invoiceId",
+            element: withSuspense(PlatformChargeDetailPage),
           },
           {
             path: "/platform/billing/emitter",

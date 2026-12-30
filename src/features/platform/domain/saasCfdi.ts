@@ -128,6 +128,8 @@ export interface PlatformSaasCfdiDetail {
   paymentFormSat: string | null;
   relatedCfdiId: string | null;
   relationType: string | null;
+  /** Plazo del complemento sin timbrar (`YYYY-MM-DD`, día de México). Ausente con un API anterior. */
+  repDeadline?: string | null;
   stampedAt: string | null;
   /** Salió a crédito y el cobro completo es anterior; `false` con un API anterior. */
   paidBeforeInvoice: boolean;

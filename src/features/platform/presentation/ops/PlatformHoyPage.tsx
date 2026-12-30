@@ -23,6 +23,7 @@ import {
   opsTodayCopy,
   todayItemReason,
 } from "./opsTodayCopy";
+import { chargeDetailHref } from "./chargeDetailHref";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
@@ -407,7 +408,16 @@ export function PlatformHoyPage() {
                       <li key={`${u.kind}-${u.date}-${u.tenantId ?? i}`}>
                         <span className="ops-today-upcoming-day">{formatTodayDayColumn(u.date)}</span>
                         <span className="flex flex-col gap-0.5">
-                          <span className="font-medium ops-text">{line.what}</span>
+                          {u.invoiceId && u.tenantId ? (
+                            <Link
+                              to={chargeDetailHref(u.tenantId, u.invoiceId)}
+                              className="font-medium ops-text no-underline hover:underline"
+                            >
+                              {line.what}
+                            </Link>
+                          ) : (
+                            <span className="font-medium ops-text">{line.what}</span>
+                          )}
                           <span className="ops-text-muted">{line.who}</span>
                         </span>
                       </li>

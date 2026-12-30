@@ -718,12 +718,16 @@ export interface PlatformSaasInvoicePayment {
   reference: string | null;
   notes: string | null;
   recordedByPlatformUserId: string | null;
+  /** `null` si lo registró el sistema; ausente con un API anterior. */
+  recordedByName?: string | null;
   gatewayPaymentId: string | null;
   createdAt: string;
 }
 
 export interface PlatformSaasInvoice {
   id: string;
+  /** Folio del cobro («TLXC-2611-0003»). Ausente con un API anterior. */
+  folio?: string | null;
   tenantId: string;
   subscriptionId: string | null;
   periodKey: string;
@@ -767,9 +771,42 @@ export interface PlatformSaasArRow extends PlatformSaasInvoice {
   subscriptionStatus: string | null;
 }
 
+/** El otro cobro del par anulado ↔ corregido. */
+export interface PlatformSaasInvoiceLink {
+  id: string;
+  folio: string | null;
+}
+
 export interface PlatformSaasInvoiceDetail extends PlatformSaasInvoice {
   items: PlatformSaasInvoiceItem[];
   payments: PlatformSaasInvoicePayment[];
+  /** Cobro anulado al que sustituye este. */
+  replaces: PlatformSaasInvoiceLink | null;
+  /** Cobro que sustituye a este, ya anulado. */
+  replacedBy: PlatformSaasInvoiceLink | null;
+}
+
+export type PlatformSaasInvoiceEventType =
+  | "invoice_issued"
+  | "due_date_changed"
+  | "charge_notice"
+  | "payment_recorded"
+  | "cfdi_stamped"
+  | "cfdi_emailed"
+  | "cfdi_attempt"
+  | "cfdi_action"
+  | "cfdi_cancelled"
+  | "cfdi_discarded"
+  | "reversal"
+  | "invoice_voided";
+
+/** Hecho de la historia de un cobro (GET …/timeline). `data` llega como lo manda el API. */
+export interface PlatformSaasInvoiceEvent {
+  type: PlatformSaasInvoiceEventType | (string & {});
+  at: string;
+  /** `null` = lo hizo el sistema. */
+  actor: string | null;
+  data: Record<string, unknown>;
 }
 
 export interface PlatformArListQueryParams {
@@ -804,12 +841,12 @@ export interface IssuePlatformSaasInvoiceDraftPayload {
   dueDays?: number;
 }
 
-export interface MarkPlatformSaasInvoicePaidPayload {
-  paidAt: string;
-  method?: PlatformSaasMarkPaidMethod;
-  reference?: string | null;
-  notes?: string | null;
-  amountCents?: number;
+/** POST …/saas-invoices/:invoiceId/due-date. */
+export interface ChangeSaasInvoiceDueDatePayload {
+  /** Día de México, `YYYY-MM-DD`. */
+  dueDate: string;
+  reason: string;
+  notify: boolean;
 }
 
 /** Motivos F11 / SDD §6.4 (POST …/void). */
@@ -823,33 +860,13 @@ export const VOID_SAAS_INVOICE_REASON_CODES = [
 export type VoidSaasInvoiceReasonCode =
   (typeof VOID_SAAS_INVOICE_REASON_CODES)[number];
 
-/**
- * Códigos que siempre exigen `replacement.items` si hay I stamped.
- * H11: `duplicate` → 03 sin sustituto; `other` → el operador elige.
- */
-export const VOID_SAAS_INVOICE_ERROR_REASON_CODES = [
-  "amount_error",
-  "data_error",
+/** Motivos de «Anular»; los errores se corrigen con su propia hoja. */
+export const VOID_ONLY_REASON_CODES = [
+  "service_not_provided",
+  "duplicate",
+  "other",
 ] as const satisfies readonly VoidSaasInvoiceReasonCode[];
-
-export function isVoidSaasInvoiceErrorReason(
-  code: string,
-): code is (typeof VOID_SAAS_INVOICE_ERROR_REASON_CODES)[number] {
-  return (VOID_SAAS_INVOICE_ERROR_REASON_CODES as readonly string[]).includes(
-    code,
-  );
-}
-
-/** ¿La anulación con I stamped requiere replacement + cancel 01? */
-export function voidRequiresReplacement(input: {
-  voidReasonCode: string | null | undefined;
-  hasReplacementItems: boolean;
-}): boolean {
-  if (!input.voidReasonCode) return false;
-  if (isVoidSaasInvoiceErrorReason(input.voidReasonCode)) return true;
-  if (input.voidReasonCode === "other") return input.hasReplacementItems;
-  return false;
-}
+export type VoidOnlyReasonCode = (typeof VOID_ONLY_REASON_CODES)[number];
 
 export const VOID_SAAS_INVOICE_ITEM_KINDS = [
   "subscription",
@@ -873,7 +890,11 @@ export interface VoidSaasInvoiceReplacementItem {
 export interface VoidPlatformSaasInvoicePayload {
   voidReasonCode: VoidSaasInvoiceReasonCode;
   voidReason?: string | null;
-  replacement?: { items: VoidSaasInvoiceReplacementItem[] };
+  replacement?: {
+    /** Total que vio quien corrige; el API rechaza si calcula otro. */
+    expectedTotalCents: number;
+    items: VoidSaasInvoiceReplacementItem[];
+  };
 }
 
 /** Preview row from GET /platform/billing/reconciliation (format=json). */
@@ -1017,6 +1038,8 @@ export const platformQueryKeys = {
       tenantId,
       invoiceId,
     ] as const,
+  tenantSaasInvoiceTimeline: (tenantId: string, invoiceId: string) =>
+    [...platformQueryKeys.tenantSaasInvoice(tenantId, invoiceId), "timeline"] as const,
   tenantPaymentMethods: (tenantId: string) =>
     [...platformQueryKeys.tenants(), "payment-methods", tenantId] as const,
   tenantReconciliationPreview: (tenantId: string, periodKey: string) =>

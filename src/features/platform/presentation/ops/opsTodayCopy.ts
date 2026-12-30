@@ -233,7 +233,7 @@ export const opsTodayCopy = {
     activation: "Activación pendiente",
     trial_ending: "Pruebas por terminar",
     usage_near_limit: "Uso cerca del límite",
-    to_issue: "Facturas por emitir",
+    to_issue: "Cobros por emitir",
     no_plan: "Cuentas sin plan",
     cfdi_attention: "Facturas por atender",
   } satisfies Record<PlatformTodayQueueId, string>,

@@ -170,7 +170,6 @@ vi.mock("@features/platform/infrastructure/platformApi", () => ({
     downloadTenantReconciliationCsv: vi.fn(),
     getTenantReconciliationJson: vi.fn(),
     issueSaasInvoice: vi.fn(),
-    markSaasInvoicePaid: vi.fn(),
     voidSaasInvoice: vi.fn(),
     getArChargeRun: vi.fn(() => Promise.resolve(EMPTY_CHARGE_RUN)),
     getArCloseRun: vi.fn(() => Promise.resolve(EMPTY_CLOSE_RUN)),
