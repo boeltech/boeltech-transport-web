@@ -26,10 +26,10 @@ describe("geofenceGeometry", () => {
     ]);
   });
 
-  it("anillo cerrado de 64 lados, todos a la distancia del radio", () => {
+  it("anillo cerrado de 128 lados, todos a la distancia del radio", () => {
     const ring = circleRing(planta);
-    expect(ring).toHaveLength(65);
-    expect(ring[64]).toEqual(ring[0]);
+    expect(ring).toHaveLength(129);
+    expect(ring[128]).toEqual(ring[0]);
     const rad = Math.PI / 180;
     for (const [lng, lat] of ring) {
       const h =

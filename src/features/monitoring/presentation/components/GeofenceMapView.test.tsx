@@ -189,6 +189,23 @@ describe("GeofenceMapView", () => {
     expect(z(name)).toBeGreaterThan(z(unitMarkers()[0]));
   });
 
+  it("en celular con la ficha completa no hay nombres de lugares sobre el mapa", () => {
+    state.zoom = 16;
+    const selected = { ...props, compact: true, selection: { geofenceId: "g1" } };
+    const far = { ...planta, id: "g2", name: "Bodega Arroyo", latitude: 25.6 };
+    const geofences = [planta, far];
+    const fixedNames = () =>
+      all(".geofence-map-marker [data-fleet-marker-tag='always'], .geofence-map-name").map(
+        (el) => el.textContent,
+      );
+    const { rerender } = render(<GeofenceMapView {...selected} geofences={geofences} />);
+    expect(fixedNames().sort()).toEqual(["Bodega Arroyo", "Planta Sur"]);
+    rerender(<GeofenceMapView {...selected} geofences={geofences} hideNames />);
+    expect(fixedNames()).toEqual([]);
+    rerender(<GeofenceMapView {...selected} geofences={geofences} />);
+    expect(fixedNames()).toHaveLength(2);
+  });
+
   it("encuadra al cargar y al elegir, no con cada consulta", () => {
     const { rerender } = render(<GeofenceMapView {...props} geofences={null} />);
     expect(fitBounds).not.toHaveBeenCalled();

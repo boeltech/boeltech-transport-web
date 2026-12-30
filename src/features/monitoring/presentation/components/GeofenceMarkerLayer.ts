@@ -55,6 +55,8 @@ export interface GeofenceMarkerState {
   readonly geofences: readonly Geofence[];
   readonly selectedId: string | null;
   readonly touch: boolean;
+  /** Sin nombres a la vista: el de la elegida ya está en su ficha. */
+  readonly hideNames: boolean;
   /** Acomodo ya calculado de las unidades: los lugares se apartan de ellas. */
   readonly unitItems: readonly FleetMarkerItem[];
   readonly unitNameOf: (vehicleId: string) => string;
@@ -220,7 +222,7 @@ export class GeofenceMarkerLayer {
       label: geofenceMarkerLabel(geofence),
       // El de la elegida y el de las que se cruzan van en su marcador, sobre las unidades.
       tag: hasOwnName ? undefined : geofence.name,
-      tagAlwaysVisible: isNameVisible,
+      tagAlwaysVisible: isNameVisible && !this.state!.hideNames,
       tagPlacement: "below",
       touch: this.state!.touch,
     };
@@ -244,9 +246,9 @@ export class GeofenceMarkerLayer {
     items: readonly FleetMarkerItem[],
     byId: ReadonlyMap<string, Geofence>,
   ): void {
-    const { selectedId, touch } = this.state!;
+    const { selectedId, touch, hideNames } = this.state!;
     const item = items.find((i) => i.memberIds.includes(selectedId ?? ""));
-    const text = item ? byId.get(selectedId!)!.name : null;
+    const text = item && !hideNames ? byId.get(selectedId!)!.name : null;
     if (this.name && this.name.text !== text) {
       this.name.marker.remove();
       this.name = null;

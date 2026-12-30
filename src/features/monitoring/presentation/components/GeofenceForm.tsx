@@ -33,6 +33,9 @@ const geofencesCopy = monitoringCopy.geofences;
 const copy = geofencesCopy.form;
 const HELP_CLASS = "text-xs leading-4 text-muted-foreground";
 const SAVE = "data-geofence-save";
+/** El radio del navegador se rellena de gris en oscuro y parece a medio marcar. */
+const RADIO_CLASS =
+  "[&_input]:appearance-none [&_input]:rounded-full [&_input]:border [&_input]:border-muted-foreground [&_input]:bg-card [&_input:checked]:border-primary [&_input:checked]:bg-primary [&_input:checked]:shadow-[inset_0_0_0_3px_var(--card)] [&_input]:forced-colors:appearance-auto";
 
 const TYPE_OPTIONS = (["yard", "client"] as const).map((value) => ({
   value,
@@ -111,7 +114,7 @@ export function GeofenceForm({
     >
       <div
         ref={fieldsRef}
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-2.5"
       >
         {saveIssue?.kind === "conflict" ? (
           <GeofenceFormNotice
@@ -194,8 +197,8 @@ export function GeofenceForm({
           </GeofenceFormNotice>
         ) : null}
 
-        <div className="space-y-1">
-          <Label htmlFor="geofence-coordinates" className="text-xs">
+        <div className="space-y-1.5">
+          <Label htmlFor="geofence-coordinates" className="block text-xs leading-4">
             {copy.coordinates}
           </Label>
           <Input
@@ -226,8 +229,8 @@ export function GeofenceForm({
           />
         </div>
 
-        <div className="space-y-1">
-          <Label htmlFor="geofence-name" className="text-xs">
+        <div className="space-y-1.5">
+          <Label htmlFor="geofence-name" className="block text-xs leading-4">
             {copy.name}
           </Label>
           <Input
@@ -275,7 +278,7 @@ export function GeofenceForm({
                   errors.type ? "geofence-type-error" : undefined
                 }
                 // Dos opciones en 288 px: la ayuda cabe en dos renglones.
-                className="space-y-1 [&_label]:gap-2 [&_label]:px-2.5 [&_label]:py-2 [&_label]:text-[13px]"
+                className={`space-y-1.5 [&_label]:gap-2 [&_label]:px-2.5 [&_label]:py-2 [&_label]:text-[13px] ${RADIO_CLASS}`}
               />
               <FieldInlineError
                 fieldId="geofence-type"
@@ -285,8 +288,8 @@ export function GeofenceForm({
           )}
         />
 
-        <div className="space-y-1">
-          <Label htmlFor="geofence-radius" className="text-xs">
+        <div className="space-y-1.5">
+          <Label htmlFor="geofence-radius" className="block text-xs leading-4">
             {copy.radius}
           </Label>
           <div className="flex gap-2">

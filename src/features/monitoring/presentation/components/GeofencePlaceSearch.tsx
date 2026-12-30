@@ -149,8 +149,8 @@ export function GeofencePlaceSearch({
   const hasList = canSearch && results.length > 0;
 
   return (
-    <div className="space-y-1">
-      <Label htmlFor={`${id}-input`} className="text-xs">
+    <div className="space-y-1.5">
+      <Label htmlFor={`${id}-input`} className="block text-xs leading-4">
         {copy.search}
       </Label>
       <div className="relative">

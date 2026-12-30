@@ -432,6 +432,7 @@ export function GeofencesPage() {
               selection={selection}
               form={isFormOpen ? editor.map : null}
               compact={isMobile}
+              hideNames={isMobile && sheetSize === "full"}
               onSelect={(geofenceId) => select(geofenceId, true)}
               onPointChange={editor.placePoint}
               onReady={() => setMapReady(true)}

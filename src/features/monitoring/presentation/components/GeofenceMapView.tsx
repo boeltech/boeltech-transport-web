@@ -6,6 +6,14 @@ import { monitoringCopy } from "../copy/monitoringCopy";
 import { revealPoint, useMonitoringMap } from "../hooks/useMonitoringMap";
 import type { FleetUnit } from "../utils/fleetUnits";
 import {
+  circleFramePadding,
+  legendCorner,
+  pointsFramePadding,
+  touchesLegend,
+  type LegendCorner,
+  type MapFrame,
+} from "../utils/geofenceFraming";
+import {
   circleDiameterPx,
   circleRing,
   isCircleVisible,
@@ -69,6 +77,8 @@ export interface GeofenceMapViewProps {
   readonly onReady?: () => void;
   /** Celular: controles de 44 px, sin botones de zoom y leyenda tras un botón. */
   readonly compact: boolean;
+  /** Celular con la ficha completa: casi no hay mapa y el nombre taparía sus créditos. */
+  readonly hideNames?: boolean;
   readonly onSelect: (geofenceId: string) => void;
   readonly onUnavailable: () => void;
 }
@@ -131,10 +141,30 @@ function formCircles(
   return circles.filter((c) => isCircleVisible(c, zoom));
 }
 
+function toFrame(map: mapboxgl.Map): MapFrame {
+  const { clientWidth, clientHeight } = map.getContainer();
+  return {
+    width: clientWidth,
+    height: clientHeight,
+    padding: fleetFramePadding(map),
+  };
+}
+
+/** Lo que ocupa la leyenda. En celular se abre y se cierra: no cuenta. */
+function findLegend(map: mapboxgl.Map, compact: boolean): LegendCorner | null {
+  if (compact) return null;
+  const container = map.getContainer();
+  return legendCorner(
+    container.clientHeight,
+    container.parentElement?.querySelector<HTMLElement>("#fleet-map-legend"),
+  );
+}
+
 function frameAll(
   map: mapboxgl.Map,
   geofences: readonly Geofence[],
   units: readonly FleetUnit[],
+  compact: boolean,
   animate: boolean,
 ): void {
   if (geofences.length === 0 && units.length === 0) return;
@@ -143,16 +173,22 @@ function frameAll(
     geofences.length > 0 ? new mapboxgl.LngLatBounds() : fleetBounds(units),
   );
   map.fitBounds(bounds, {
-    padding: fleetFramePadding(map),
+    padding: pointsFramePadding(
+      toFrame(map),
+      geofences.map(toGeofencePoint),
+      FRAME_MAX_ZOOM,
+      findLegend(map, compact),
+    ),
     maxZoom: FRAME_MAX_ZOOM,
     duration: animate ? 600 : 0,
   });
 }
 
-/** El círculo completo a la vista. Mapbox no anima si la persona redujo el movimiento. */
+/** El círculo completo a la vista, sin que lo tape la leyenda. Mapbox no anima si la persona redujo el movimiento. */
 function frameCircle(
   map: mapboxgl.Map,
   circle: CircleShape,
+  compact: boolean,
   animate: boolean,
 ): void {
   const bounds = circleRing(circle).reduce(
@@ -160,16 +196,22 @@ function frameCircle(
     new mapboxgl.LngLatBounds(),
   );
   map.fitBounds(bounds, {
-    padding: fleetFramePadding(map),
+    padding: circleFramePadding(
+      toFrame(map),
+      circle,
+      CIRCLE_MAX_ZOOM,
+      findLegend(map, compact),
+    ),
     maxZoom: CIRCLE_MAX_ZOOM,
     duration: animate ? 500 : 0,
   });
 }
 
-/** Cabe completo y, si se pide, se ve lo bastante grande para juzgar qué toca. */
+/** Cabe completo, la leyenda no lo tapa y, si se pide, se ve lo bastante grande para juzgar qué toca. */
 function isCircleFramed(
   map: mapboxgl.Map,
   circle: CircleShape,
+  compact: boolean,
   mustBeLarge: boolean,
 ): boolean {
   const { clientWidth, clientHeight } = map.getContainer();
@@ -181,9 +223,11 @@ function isCircleFramed(
     y >= reach &&
     x <= clientWidth - reach &&
     y <= clientHeight - reach;
+  const legend = findLegend(map, compact);
+  const isCovered = legend != null && touchesLegend(x, y, diameter / 2, legend);
   const isLarge =
     diameter >= Math.min(clientWidth, clientHeight) * MIN_CIRCLE_RATIO;
-  return fits && (isLarge || !mustBeLarge);
+  return fits && !isCovered && (isLarge || !mustBeLarge);
 }
 
 /** Mapa de Geocercas: círculos, lugares y, encima, las unidades en su punto. */
@@ -194,6 +238,7 @@ export function GeofenceMapView({
   selection,
   form = null,
   compact,
+  hideNames = false,
   onSelect,
   onPointChange,
   onReady,
@@ -244,6 +289,7 @@ export function GeofenceMapView({
         crossing.length > 0 ? new Set(crossing.map((c) => c.id)) : NO_IDS,
       inert: form != null,
       touch: compact,
+      hideNames,
       unitItems: layout.items,
       unitNameOf: (id) => names.get(id) ?? "",
       zoom,
@@ -316,15 +362,15 @@ export function GeofenceMapView({
       if (geofences.length === 0 && units.length === 0) return;
       framedRef.current = true;
       focusedRef.current = selection;
-      if (selected) frameCircle(map, toGeofencePoint(selected), false);
-      else frameAll(map, geofences, units, false);
+      if (selected) frameCircle(map, toGeofencePoint(selected), compact, false);
+      else frameAll(map, geofences, units, compact, false);
     } else if (focusedRef.current !== selection) {
       // Recién creada, la elegida puede llegar después que su dirección.
       if (selection && !selected) return;
       focusedRef.current = selection;
-      if (selected) frameCircle(map, toGeofencePoint(selected), true);
+      if (selected) frameCircle(map, toGeofencePoint(selected), compact, true);
     }
-  }, [geofences, units, selection, selected, form, token, mapRef]);
+  }, [geofences, units, selection, selected, form, compact, token, mapRef]);
 
   // Al crear o editar, el círculo completo debe quedar a la vista antes de guardarlo.
   useEffect(() => {
@@ -354,7 +400,7 @@ export function GeofenceMapView({
     if (!circle) {
       if (!isFirst || (geofences.length === 0 && units.length === 0)) return;
       framedRef.current = true;
-      frameAll(map, geofences, units, false);
+      frameAll(map, geofences, units, compact, false);
       return;
     }
     framedRef.current = true;
@@ -362,10 +408,10 @@ export function GeofenceMapView({
     const isResized = seen?.radiusM !== circle.radiusM;
     if (!isFirst && !isFocus && !isMoved && !isResized) return;
     if (!isFocus && layersRef.current?.pin.isBusy()) return;
-    if (isFirst || isFocus || !isCircleFramed(map, circle, isMoved)) {
-      frameCircle(map, circle, !isFirst);
+    if (isFirst || isFocus || !isCircleFramed(map, circle, compact, isMoved)) {
+      frameCircle(map, circle, compact, !isFirst);
     }
-  }, [geofences, units, form, circle, token, mapRef]);
+  }, [geofences, units, form, circle, compact, token, mapRef]);
 
   // Al acomodar las unidades se dibujan también los lugares (`onLayout`).
   useEffect(() => {
@@ -374,13 +420,13 @@ export function GeofenceMapView({
       selectedId: null,
       touch: compact,
     });
-  }, [units, geofences, selectedId, form, compact, token]);
+  }, [units, geofences, selectedId, form, compact, hideNames, token]);
 
   const center = () => {
     const map = mapRef.current;
     if (!map) return;
-    if (centered) frameCircle(map, centered, true);
-    else frameAll(map, list, units, true);
+    if (centered) frameCircle(map, centered, compact, true);
+    else frameAll(map, list, units, compact, true);
   };
 
   return (

@@ -4,7 +4,7 @@
 const EARTH_RADIUS_M = 6_371_000;
 const TILE_SIZE = 512;
 const RAD = Math.PI / 180;
-const CIRCLE_SIDES = 64;
+const CIRCLE_SIDES = 128;
 
 /** Bajo este diámetro el círculo no se dibuja: queda solo el marcador. */
 export const CIRCLE_MIN_DIAMETER_PX = 24;
@@ -29,7 +29,7 @@ export function isCircleVisible(circle: CircleShape, zoom: number): boolean {
   );
 }
 
-/** Anillo cerrado de 64 lados, en [longitud, latitud]. */
+/** Anillo cerrado de 128 lados, en [longitud, latitud]. */
 export function circleRing({
   lng,
   lat,

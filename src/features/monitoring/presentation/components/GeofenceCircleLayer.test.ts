@@ -15,9 +15,14 @@ function fakeMap() {
   const layers: { id: string; paint: Record<string, unknown> }[] = [];
   let onStyle = () => {};
   const setData = vi.fn();
+  const addSource = vi.fn(
+    (id: string, source: { data: GeoJSON.FeatureCollection }) =>
+      sources.set(id, { data: source.data, setData }),
+  );
   return {
     layers,
     setData,
+    addSource,
     data: () => sources.get("geofence-circles")?.data,
     /** Mapbox borra fuentes y capas propias al cambiar de estilo. */
     loadStyle: () => {
@@ -29,8 +34,7 @@ function fakeMap() {
       on: (_: string, fn: () => void) => (onStyle = fn),
       off: vi.fn(),
       getSource: (id: string) => sources.get(id),
-      addSource: (id: string, source: { data: GeoJSON.FeatureCollection }) =>
-        sources.set(id, { data: source.data, setData }),
+      addSource,
       addLayer: (layer: (typeof layers)[number]) => layers.push(layer),
     } as unknown as MapboxMap,
   };
@@ -63,6 +67,13 @@ describe("GeofenceCircleLayer", () => {
     expect(fake.data()?.features).toHaveLength(2);
     expect(JSON.stringify(fake.layers)).toContain("oscuro--primary");
     expect(JSON.stringify(fake.layers)).not.toContain("claro--");
+  });
+
+  it("Mapbox no simplifica el anillo: el círculo se ve redondo", () => {
+    const fake = fakeMap();
+    new GeofenceCircleLayer(fake.map);
+    fake.loadStyle();
+    expect(fake.addSource.mock.lastCall?.[1]).toMatchObject({ tolerance: 0 });
   });
 
   it("solo manda datos cuando cambian los círculos", () => {

@@ -168,6 +168,8 @@ export class GeofenceCircleLayer {
     if (this.map.getSource(SOURCE_ID)) return;
     this.map.addSource(SOURCE_ID, {
       type: "geojson",
+      // Sin esto Mapbox simplifica el anillo y el círculo se ve con lados rectos.
+      tolerance: 0,
       data: toGeoJson(this.circles),
     });
     for (const layer of buildLayers()) this.map.addLayer(layer);
