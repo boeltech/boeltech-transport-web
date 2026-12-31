@@ -21,6 +21,7 @@ import { formatTime, getTodayString } from "@shared/utils/dateUtils";
 import {
   buildOpsDayAllHref,
   buildOpsDayBucketHref,
+  formatOpsDayHour,
   opsDayApproximateTotal,
   opsDayBucketBadgeVariant,
   opsDayStatusLabel,
@@ -158,7 +159,7 @@ export function DashboardOpsDayZone({
                     : "font-mono tabular-nums"
                 }
               >
-                {formatTime(iso)}
+                {formatOpsDayHour(iso, bucket, today)}
               </span>
             ),
             secondary: hint ?? undefined,
@@ -166,7 +167,7 @@ export function DashboardOpsDayZone({
         },
       },
     ],
-    [copy.columns, copy.noDriver],
+    [copy.columns, copy.noDriver, today],
   );
 
   const isEmpty =

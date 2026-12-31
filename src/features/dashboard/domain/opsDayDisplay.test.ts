@@ -4,6 +4,7 @@ import {
   buildOpsDayAllHref,
   buildOpsDayBucketHref,
   formatOpsDayDelaySubtext,
+  formatOpsDayHour,
   opsDayApproximateTotal,
   opsDayStatusLabel,
   resolveOpsDayHour,
@@ -84,6 +85,18 @@ describe("opsDayDisplay", () => {
       const item = { ...closed, actualArrivalSource };
       expect(resolveOpsDayHour(item, "arrived")).toEqual({ iso, hint });
       expect(opsDayStatusLabel(item, "arrived")).toBe(status);
+    });
+
+    it("lleva fecha solo si llegó otro día, según el día de México", () => {
+      const nextDay = "2026-11-18";
+      expect(formatOpsDayHour(at, "arrived", "2026-11-17")).toMatch(
+        /^06:30\sp\.\s?m\.$/,
+      );
+      expect(formatOpsDayHour(at, "arrived", nextDay)).toMatch(
+        /^17 nov, 06:30\sp\.\s?m\.$/,
+      );
+      expect(formatOpsDayHour(at, "in_progress", nextDay)).toMatch(/^06:30/);
+      expect(formatOpsDayHour(null, "arrived", nextDay)).toBe("—");
     });
 
     it("API anterior sin llegada: la programada, como hoy", () => {

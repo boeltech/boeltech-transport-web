@@ -8,6 +8,11 @@ import {
   type TripOpsDayItem,
   type TripOpsDaySummary,
 } from "@features/trips/domain";
+import {
+  formatDayMonth,
+  formatTime,
+  toMexicoDayKey,
+} from "@shared/utils/dateUtils";
 import { stopTimesCopy } from "@features/trips/presentation/copy/tripDetail/stopTimesCopy";
 
 export type OpsDayBucketId =
@@ -116,6 +121,19 @@ export function opsDayBucketBadgeVariant(
     default:
       return "neutral";
   }
+}
+
+/** Hora de la fila; con fecha si el viaje llegó otro día y se cerró hoy. */
+export function formatOpsDayHour(
+  iso: string | null,
+  bucket: OpsDayRowBucket,
+  todayCdmx: string,
+): string {
+  const time = formatTime(iso);
+  const day = toMexicoDayKey(iso);
+  return bucket === "arrived" && day != null && day !== todayCdmx
+    ? `${formatDayMonth(iso)}, ${time}`
+    : time;
 }
 
 /** Sin el origen (API anterior) se toma como registrada. */
