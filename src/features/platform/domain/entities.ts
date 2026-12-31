@@ -764,6 +764,11 @@ export interface PlatformSaasInvoice {
    * Ausente/null = API vieja o sin CFDI; la hoja trata null como no timbrado.
    */
   cfdi?: SaasCfdiArAddon | null;
+  /** Su factura vigente se hizo por fuera y a crédito. */
+  externalCreditInvoice?: { responsibleName: string | null } | null;
+  /** Complemento hecho a mano que cubre su pago. */
+  externalComplement?: import("./externalComplements").ChargeExternalComplement | null;
+  cardPause?: import("./externalComplements").ChargeCardPause | null;
 }
 
 export interface PlatformSaasArRow extends PlatformSaasInvoice {

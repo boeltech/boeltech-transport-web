@@ -3,6 +3,9 @@ import {
   VOID_ONLY_REASON_CODES,
 } from "../domain/entities";
 import { platformCopy } from "./copy/platformCopy";
+import { isResponsibleName } from "../domain/externalComplements";
+import { opsReleaseCardPauseCopy } from "./ops/opsCollectionsCopy";
+import { opsExternalComplementCopy } from "./ops/opsExternalComplementCopy";
 
 const createValidation = platformCopy.tenants.create.validation;
 const loginValidation = platformCopy.login.validation;
@@ -259,6 +262,48 @@ export const closeExternalCfdiSchema = z.object({
 });
 
 export type CloseExternalCfdiFormData = z.infer<typeof closeExternalCfdiSchema>;
+
+export const releaseCardPauseSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(1, opsReleaseCardPauseCopy.reason.error)
+    .max(500, opsReleaseCardPauseCopy.reason.error),
+  confirmed: z.boolean().refine((value) => value, opsReleaseCardPauseCopy.confirm.error),
+});
+
+export type ReleaseCardPauseFormData = z.infer<typeof releaseCardPauseSchema>;
+
+const folioCopy = opsExternalComplementCopy.capture;
+const FISCAL_FOLIO = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Folio de un complemento hecho a mano: se emite entre el día del pago y hoy. */
+export const captureExternalFolioSchema = (minDay: string | null, today: string) =>
+  z.object({
+    uuid: z.string().trim().regex(FISCAL_FOLIO, folioCopy.uuid.error),
+    issuedOn: z
+      .string()
+      .refine((day) => day !== "" && day <= today && (!minDay || day >= minDay), folioCopy.issuedOn.error(minDay)),
+    issuedByName: z.string().trim().refine(isResponsibleName, folioCopy.issuedBy.error),
+    filesLocation: z.string().trim().min(5, folioCopy.files.error).max(200, folioCopy.files.error),
+    confirmed: z.boolean().refine((value) => value, folioCopy.confirmed.error),
+  });
+
+export type CaptureExternalFolioFormData = z.infer<ReturnType<typeof captureExternalFolioSchema>>;
+
+const voidCopy = opsExternalComplementCopy.void;
+
+export const voidExternalFolioSchema = z.object({
+  /** RHF entrega `null` si no se eligió ninguno. */
+  cause: z
+    .enum(["capture_error", "complement_invalid"])
+    .nullable()
+    .refine((cause) => cause !== null, voidCopy.cause.error),
+  reason: z.string().trim().min(1, voidCopy.reason.error).max(500, voidCopy.reason.error),
+});
+
+export type VoidExternalFolioInput = z.input<typeof voidExternalFolioSchema>;
+export type VoidExternalFolioFormData = z.output<typeof voidExternalFolioSchema>;
 
 const releaseCopy = platformCopy.ar.releaseCfdi;
 

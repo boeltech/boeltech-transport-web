@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { onTestFinished, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithTheme } from "@/test/renderWithTheme";
@@ -1025,5 +1025,103 @@ describe.each(["UTC", "America/Mexico_City"])("Cobranza · CSV con el día de CD
       "folio", "cuenta", "producto", "periodo", "plan", "subtotal", "iva", "total", "estado",
       "emitido", "vence", "pagado", "metodo_pago", "uuid", "factura_estado", "metodo_pago_sat", "forma_pago_sat",
     ]);
+  });
+
+  const paused = { cardPause: { origin: "rejected_deposit" as const, pausedOn: "2026-12-09" } };
+
+  it.each([
+    ["pending", "Complemento a mano: pendiente"],
+    ["due_soon", "Complemento a mano: pendiente"],
+    ["overdue", "Complemento a mano: fuera de plazo"],
+    ["captured", "Complemento a mano: listo"],
+  ] as const)("el renglón dice cómo va su complemento a mano: %s", (status, text) => {
+    setData([
+      row({
+        externalComplement: {
+          id: "ec-1",
+          status,
+          invoiceCount: 1,
+          responsibleName: null,
+          responsibleAssumed: false,
+          deadline: "2027-01-05",
+          daysLeft: null,
+          currentFolio: null,
+        },
+      }),
+    ]);
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+  });
+
+  it("en pausa: lo dice, no ofrece cobrar a la tarjeta y solo el propietario puede quitarla", async () => {
+    const user = userEvent.setup();
+    setData([{ ...ROWS[2]!, ...paused }]);
+    const view = renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    expect(screen.getAllByText("Tarjeta en pausa").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /Cobrar ahora/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /Registrar pago/ }).length).toBeGreaterThan(0);
+    await user.click(screen.getAllByRole("button", { name: /Más acciones/ })[0]!);
+    expect(screen.getByRole("menuitem", { name: "Quitar la pausa" })).toBeInTheDocument();
+    view.unmount();
+    mocks.role.value = "platform_support";
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    expect(screen.getAllByText("Tarjeta en pausa").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("menuitem", { name: "Quitar la pausa" })).toBeNull();
+  });
+
+  it("factura a crédito hecha por fuera: «A crédito · hecha por fuera»", () => {
+    setData([row({ externalCreditInvoice: { responsibleName: "Laura Ortiz" } })]);
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    expect(screen.getAllByText("hecha por fuera").length).toBeGreaterThan(0);
+  });
+
+  it("cierre: lo hecho a mano y lo que está en pausa se dicen sin contarse como error", () => {
+    mocks.close.mockReturnValue({
+      data: {
+        ...CLOSE,
+        autoCharge: {
+          ...CLOSE.autoCharge,
+          failed: 0,
+          requiresAction: 0,
+          processing: 0,
+          cardPaused: { count: 1, invoice: { id: "inv-9", tenantId: "t-9" } },
+        },
+        invoicing: {
+          ...CLOSE.invoicing!,
+          attention: 0,
+          repPending: 0,
+          byHand: { pending: 1, deadline: "2027-01-05", id: "ec-1" },
+        },
+      },
+      isLoading: false,
+      isError: false,
+    });
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    const auto = screen.getByTestId("ops-close-step-auto_charge");
+    expect(auto).toHaveTextContent("1 en pausa");
+    expect(within(auto).getByRole("link")).toHaveAttribute("href", expect.stringContaining("inv-9"));
+    const invoicing = screen.getByTestId("ops-close-step-invoicing");
+    expect(invoicing).toHaveTextContent("1 complemento por hacer a mano");
+    expect(within(invoicing).getByRole("button", { name: "Ver complemento" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [1, "2027-01-05", "1 complemento por hacer a mano · vence el 5 ene 2027"],
+    [1, "2020-01-05", "1 complemento por hacer a mano · venció el 5 ene 2020 · hay que hacerlo hoy"],
+    [2, "2027-01-05", "2 complementos por hacer a mano · el primero vence el 5 ene 2027"],
+    [2, "2020-01-05", "2 complementos por hacer a mano · el primero venció el 5 ene 2020 · hay que hacerlo hoy"],
+  ])("cierre: %s por hacer a mano con plazo %s", (pending, deadline, text) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-20T18:00:00.000Z") });
+    onTestFinished(() => void vi.useRealTimers());
+    mocks.close.mockReturnValue({
+      data: {
+        ...CLOSE,
+        invoicing: { ...CLOSE.invoicing!, attention: 0, repPending: 0, byHand: { pending, deadline, id: null } },
+      },
+      isLoading: false,
+      isError: false,
+    });
+    renderWithTheme(<PlatformCobranzaPage />, { route: ["/platform/billing/ar"] });
+    expect(within(screen.getByTestId("ops-close-step-invoicing")).getByText(text)).toBeInTheDocument();
   });
 });

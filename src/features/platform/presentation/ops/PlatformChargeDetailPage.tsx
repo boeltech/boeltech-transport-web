@@ -19,6 +19,7 @@ import {
   type PlatformSaasInvoiceDetail,
   type PlatformSaasInvoiceLink,
 } from "../../domain/entities";
+import { isPausedByRejection } from "../../domain/externalComplements";
 import { platformSaasCfdiQueryKeys, type PlatformSaasCfdiDetail } from "../../domain/saasCfdi";
 import { usePlatformAccount } from "../../application/hooks/usePlatformAccounts";
 import {
@@ -79,9 +80,12 @@ import { OpsChangeDueDateSheet } from "./OpsChangeDueDateSheet";
 import { OpsChargeSaasInvoiceStripeSheet } from "./OpsChargeSaasInvoiceStripeSheet";
 import { OpsCorrectAmountSheet } from "./OpsCorrectAmountSheet";
 import { OpsCorrectDataSheet } from "./OpsCorrectDataSheet";
+import { opsExternalComplementCopy } from "./opsExternalComplementCopy";
+import { OpsExternalComplementSheet } from "./OpsExternalComplementSheet";
 import { OpsFiscalReceiverSheet } from "./OpsFiscalReceiverSheet";
 import { OpsIssueSaasInvoiceSheet } from "./OpsIssueSaasInvoiceSheet";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
+import { OpsReleaseCardPauseSheet } from "./OpsReleaseCardPauseSheet";
 import { OpsSaasCfdiSheet } from "./OpsSaasCfdiSheet";
 import { OpsVoidSaasInvoiceSheet, type OpsVoidSaasInvoiceSuccess } from "./OpsVoidSaasInvoiceSheet";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
@@ -103,6 +107,7 @@ type OpenSheet =
   | "fiscal_for_correction"
   | "cfdi"
   | "corrected_cfdi"
+  | "release_pause"
   | "reissue";
 
 /** La acción que también va arriba, junto al título. */
@@ -115,7 +120,20 @@ const HEADER_ACTIONS: readonly ChargeActionId[] = [
 
 const kpiText = (value: string) => <span className="ops-charge-kpi-text">{value}</span>;
 
-type CardOnFile = { status: "loading" | "unknown" | "none" | "saved"; last4?: string | null };
+type CardOnFile = {
+  status: "loading" | "unknown" | "none" | "saved";
+  last4?: string | null;
+  brand?: string | null;
+};
+
+/** «Visa •••• 4242» */
+const cardName = ({ brand, last4 }: CardOnFile) =>
+  [
+    brand ? brand.charAt(0).toUpperCase() + brand.slice(1) : null,
+    last4 ? `•••• ${last4}` : null,
+  ]
+    .filter(Boolean)
+    .join(" ") || "tarjeta guardada";
 
 function howItIsCollected(
   invoice: PlatformSaasInvoiceDetail,
@@ -128,6 +146,12 @@ function howItIsCollected(
   if (card.status === "loading") return { value: "—", caption: "consultando la tarjeta" };
   if (card.status === "unknown") return { value: "—", caption: "no se pudo consultar la tarjeta" };
   if (card.status === "none") return { value: "Transferencia", caption: "sin tarjeta guardada" };
+  if (isPausedByRejection(invoice.cardPause)) {
+    return {
+      value: "Tarjeta",
+      caption: `${cardName(card)} · ${opsExternalComplementCopy.cardPaused.kpi}`,
+    };
+  }
   if (c?.cardRailEnabled === false) {
     return { value: "Transferencia", caption: "tarjeta guardada, cobro automático apagado" };
   }
@@ -141,6 +165,10 @@ function howItIsCollected(
 }
 
 function invoiceKpi(invoice: PlatformSaasInvoiceDetail): OpsKpiCell {
+  if (invoice.externalCreditInvoice) {
+    const { label, note } = opsExternalComplementCopy.externalCredit;
+    return { id: "invoice", label: "Factura", value: kpiText(label), caption: note };
+  }
   const cfdi = invoice.cfdi;
   const view = cfdi?.statusView ?? "no_invoice";
   const value =
@@ -314,6 +342,7 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
   const [justVoided, setJustVoided] = useState(false);
   /** Cobro corregido cuya factura se abre desde el aviso de Corregir. */
   const [corrected, setCorrected] = useState<PlatformSaasInvoiceLink | null>(null);
+  const [complementId, setComplementId] = useState<string | null>(null);
   const [stripeGatewayDown, setStripeGatewayDown] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
@@ -417,7 +446,7 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
   const gatewayDown =
     stripeGatewayDown || (methods.isError && isSaasStripeNotConfiguredError(methods.error));
   const card: CardOnFile = defaultCard
-    ? { status: "saved", last4: defaultCard.last4 }
+    ? { status: "saved", last4: defaultCard.last4, brand: defaultCard.brand }
     : methods.isError
       ? { status: "unknown" }
       : methods.data
@@ -425,6 +454,10 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
         : { status: "loading" };
   const stamped = hasStampedInvoice(invoice.cfdi);
   const onCredit = invoice.status === "open" && stamped && invoice.cfdi?.paymentMethodSat === "PPD";
+  const cardPaused = isPausedByRejection(invoice.cardPause);
+  const externalComplement = invoice.externalComplement ?? null;
+  // Con un depósito rechazado no se sabe si el sistema hará el complemento: no se promete.
+  const systemComplement = onCredit && !cardPaused;
   const otherActive = tenantInvoices.isError
     ? undefined
     : otherActiveOfPeriod(tenantInvoices.data, invoice.periodKey);
@@ -442,13 +475,14 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
       isStripePublishableConfigured() &&
       !gatewayDown &&
       !hidesCardCharge(invoice.collection),
+    cardPaused,
     hasReplacement: Boolean(invoice.replacedBy),
     periodHasOtherActive: otherActive === undefined ? undefined : otherActive !== null,
     periodWasInvoiced,
   });
   const context = {
     hasStampedInvoice: stamped,
-    onCredit,
+    onCredit: systemComplement,
     periodKey: invoice.periodKey,
     replacementFolio: invoice.replacedBy?.folio ?? null,
   };
@@ -509,7 +543,7 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
       inReview.reviewKind,
     ) === "retry";
   const awaitsPaymentComplement =
-    onCredit && !documents.some((d) => d.kind === "P" && d.status !== "cancelled");
+    systemComplement && !documents.some((d) => d.kind === "P" && d.status !== "cancelled");
   const product = products.find((p) => p.code === tenant.data?.productCode);
   const accountName = tenant.data?.account?.displayName ?? tenant.data?.name ?? null;
   const productChip = product ? (
@@ -541,6 +575,11 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="ops-type-h2 ops-text m-0">{copy.title(invoice.folio, invoice.periodKey)}</h1>
             <StatusBadge invoice={invoice} />
+            {cardPaused ? (
+              <OpsBadge tone="muted" status>
+                {opsExternalComplementCopy.cardPaused.badge}
+              </OpsBadge>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[14px] ops-text-muted">
             {accountName ? (
@@ -660,12 +699,31 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
         <OpsKpiStrip aria-label="Datos del cobro" cells={kpiCells(invoice, card, documents)} />
       </div>
 
+      {cardPaused ? (
+        <OpsAlert
+          tone="notice"
+          title={opsExternalComplementCopy.cardPaused.title}
+          data-testid="ops-charge-card-paused"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="m-0 min-w-0 flex-1 basis-64">
+              {opsExternalComplementCopy.cardPaused.body(invoice.cardPause?.pausedOn ?? null)}
+            </p>
+            {canMutate ? (
+              <OpsButton variant="outline" size="sm" onClick={() => setSheet("release_pause")}>
+                {opsExternalComplementCopy.cardPaused.release}
+              </OpsButton>
+            ) : null}
+          </div>
+        </OpsAlert>
+      ) : null}
+
       <div className="ops-charge-columns">
         <div className="ops-charge-main">
           <ChargeCompositionPanel invoice={invoice} />
           <ChargePaymentsPanel
             invoice={invoice}
-            onCredit={onCredit}
+            onCredit={systemComplement}
             billingEmail={account.data?.fiscalReceiver?.billingEmail ?? null}
           />
           <ChargeDocumentsPanel
@@ -674,16 +732,20 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
             isError={cfdis.isError && !cfdis.data}
             isVoid={invoice.status === "void"}
             awaitsPaymentComplement={awaitsPaymentComplement}
+            externalCredit={Boolean(invoice.externalCreditInvoice)}
+            externalComplement={externalComplement}
             canMutate={canMutate}
             resendingId={resend.isPending ? resend.variables : null}
             onRetryLoad={() => void cfdis.refetch()}
             onView={() => setSheet("cfdi")}
+            onViewComplement={setComplementId}
             onResend={(id) => resend.mutate(id)}
           />
         </div>
         <div className="ops-charge-side">
           <ChargeActionsPanel
             actions={actions}
+            locked={canMutate && externalComplement ? opsExternalComplementCopy.document.locked : undefined}
             context={context}
             busy={busyAction}
             accountRetrying={tenant.isFetching}
@@ -700,6 +762,11 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
         </div>
       </div>
 
+      <OpsExternalComplementSheet
+        complementId={complementId}
+        onClose={() => setComplementId(null)}
+        canMutate={canMutate}
+      />
       <OpsSaasCfdiSheet {...cfdiTarget} {...sheetProps("cfdi")} />
       {corrected ? (
         <OpsSaasCfdiSheet
@@ -750,6 +817,15 @@ function ChargeDetail({ tenantId, invoiceId }: { tenantId: string; invoiceId: st
             invoice={invoice}
             onGatewayUnavailable={() => setStripeGatewayDown(true)}
             {...sheetProps("charge_card")}
+          />
+          <OpsReleaseCardPauseSheet
+            tenantId={tenantId}
+            invoiceId={invoice.id}
+            folio={invoice.folio ?? formatPeriodLong(invoice.periodKey)}
+            accountName={accountName ?? ""}
+            totalCents={invoice.totalCents}
+            productCode={tenant.data?.productCode ?? ""}
+            {...sheetProps("release_pause")}
           />
           <OpsVoidSaasInvoiceSheet
             invoice={invoice}

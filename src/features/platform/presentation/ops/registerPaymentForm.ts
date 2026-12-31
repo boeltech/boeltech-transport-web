@@ -3,6 +3,7 @@
  * Fuera del componente para que el archivo de la hoja solo exporte componentes (fast refresh).
  */
 import type { AccountPaymentPreview, PlatformCollectionRow } from "../../domain/collections";
+import type { PaymentCardPause } from "../../domain/externalComplements";
 
 const TZ = "America/Mexico_City";
 
@@ -60,6 +61,11 @@ export function hasCreditInvoice(row: Pick<PlatformCollectionRow, "cfdi">): bool
   );
 }
 
+/** Su factura vigente se hizo fuera del sistema. */
+export function isInvoicedExternally(row: Pick<PlatformCollectionRow, "cfdi">): boolean {
+  return row.cfdi?.statusView === "invoiced_externally";
+}
+
 export type DepositOutcome =
   /** Todas las facturas en un solo complemento. */
   | { kind: "single" }
@@ -82,7 +88,7 @@ export function describeDeposit(
   rows: readonly Pick<PlatformCollectionRow, "id" | "folio" | "amountDueCents" | "totalCents">[],
   preview: AccountPaymentPreview | null | undefined,
 ): DepositOutcome | null {
-  if (!preview || preview.blocked || rows.length < 2) return null;
+  if (!preview || preview.blocked || rows.length < 2 || preview.externalComplements.length > 0) return null;
   const { complements, pue, needsExternalConfirmation: external } = preview;
   const covered = [
     ...complements.flatMap((c) => c.invoiceIds),
@@ -113,6 +119,114 @@ export function describeDeposit(
     };
   }
   return null;
+}
+
+export type ExternalDepositOutcome =
+  /** Un solo cobro, hecho por fuera y a crédito. */
+  | { kind: "single" }
+  /** Una factura por fuera y las nuestras del mismo RFC, en un complemento a mano. */
+  | { kind: "together"; count: number; cash: ExternalDepositCash | null }
+  /** La de fuera es de otro RFC: el sistema emite uno y el otro se hace a mano. */
+  | { kind: "perRfc"; ownRfc: string; ownCents: number; externalRfc: string; externalCents: number }
+  /** Un solo cobro, hecho por fuera y de contado. Con `warned`, una alerta dice qué hacer con esa factura. */
+  | { kind: "cash"; warned: boolean };
+
+export const EXTERNAL_PUE_MONTH = "external_pue_month";
+export const EXTERNAL_PUE_FORM = "external_pue_form";
+
+export interface ExternalDepositCash {
+  complementCents: number;
+  complementFolios: string[];
+  cashCents: number;
+  cashFolio: string;
+}
+
+/**
+ * Qué pasa con un depósito que incluye una factura hecha por fuera. null = no hay un texto aprobado
+ * que lo describa: la hoja no promete comprobantes.
+ */
+export function describeExternalDeposit(
+  rows: readonly Pick<PlatformCollectionRow, "id" | "folio" | "amountDueCents" | "totalCents" | "cfdi">[],
+  preview: AccountPaymentPreview | null | undefined,
+): ExternalDepositOutcome | null {
+  if (!preview || preview.blocked || preview.needsExternalConfirmation.length > 0) return null;
+  const { complements, externalComplements, pue } = preview;
+  const parts = [
+    ...complements,
+    ...externalComplements,
+    ...pue.map((p) => ({ invoiceIds: [p.invoiceId], amountCents: p.amountCents })),
+  ];
+  const covered = parts.flatMap((p) => p.invoiceIds);
+  const matches =
+    covered.length === rows.length &&
+    rows.every((r) => covered.includes(r.id)) &&
+    parts.reduce((sum, p) => sum + p.amountCents, 0) === rows.reduce((sum, r) => sum + invoiceDueCents(r), 0);
+  if (!matches) return null;
+  const outside = rows.filter(isInvoicedExternally);
+  if (outside.length !== 1) return null;
+
+  if (externalComplements.length === 0) {
+    // Con una advertencia sin texto aprobado no se afirma que quede así.
+    const known = preview.warnings.every((w) => w === EXTERNAL_PUE_MONTH || w === EXTERNAL_PUE_FORM);
+    return rows.length === 1 && pue.length === 1 && known
+      ? { kind: "cash", warned: preview.warnings.length > 0 }
+      : null;
+  }
+  const external = externalComplements[0]!;
+  if (externalComplements.length > 1 || !external.invoiceIds.includes(outside[0]!.id)) return null;
+  const count = external.invoiceIds.length;
+
+  if (complements.length === 1 && pue.length === 0 && count === 1 && rows.length === 2) {
+    const own = complements[0]!;
+    if (own.receiverRfc === external.receiverRfc) return null;
+    return {
+      kind: "perRfc",
+      ownRfc: own.receiverRfc,
+      ownCents: own.amountCents,
+      externalRfc: external.receiverRfc,
+      externalCents: external.amountCents,
+    };
+  }
+  if (complements.length > 0) return null;
+  if (rows.length === 1) return { kind: "single" };
+  if (count < 2) return null;
+  if (pue.length === 0) return { kind: "together", count, cash: null };
+  if (pue.length > 1 || pue[0]!.alreadyStamped) return null;
+  const complementFolios = rows.filter((r) => external.invoiceIds.includes(r.id)).map((r) => r.folio);
+  const cashFolio = rows.find((r) => r.id === pue[0]!.invoiceId)?.folio;
+  if (!cashFolio || complementFolios.some((folio) => !folio)) return null;
+  return {
+    kind: "together",
+    count,
+    cash: {
+      complementCents: external.amountCents,
+      complementFolios: complementFolios as string[],
+      cashCents: pue[0]!.amountCents,
+      cashFolio,
+    },
+  };
+}
+
+export type CardPauseNotice =
+  | { kind: "paused"; ids: string[] }
+  /** Un cobro con la tarjeta en curso, y los que quedaron en pausa. */
+  | { kind: "inFlight"; id: string; pausedIds: string[] }
+  | { kind: "failed"; id: string };
+
+/**
+ * Qué decir de la tarjeta después de un rechazo. Si un cobro no se pudo pausar, se nombra y no se
+ * dice que la tarjeta quedó en pausa. `waiting` = se rechazó solo por la tarjeta en curso.
+ */
+export function describeCardPause(pause: PaymentCardPause | null, waiting: boolean): CardPauseNotice[] {
+  if (!pause) return [];
+  const failed = new Set(pause.failedIds);
+  const pausedIds = [...new Set([...pause.pausedIds, ...pause.inFlightIds])].filter((id) => !failed.has(id));
+  const inFlight = waiting ? [] : pause.inFlightIds.filter((id) => !failed.has(id));
+  const notices: CardPauseNotice[] = [
+    ...pause.failedIds.map((id) => ({ kind: "failed" as const, id })),
+    ...inFlight.map((id) => ({ kind: "inFlight" as const, id, pausedIds })),
+  ];
+  return notices.length === 0 && pausedIds.length > 0 ? [{ kind: "paused", ids: pausedIds }] : notices;
 }
 
 /** «Tlamx», «Tlamx y Producto B», «A, B y C». */

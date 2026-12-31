@@ -18,7 +18,12 @@ export type ChargeActionId =
   | "view_replacement"
   | "reissue";
 
-export type ChargeActionBlock = SaasCfdiVoidBlock | "card_confirming" | "no_account" | "account_unknown";
+export type ChargeActionBlock =
+  | SaasCfdiVoidBlock
+  | "card_confirming"
+  | "card_paused"
+  | "no_account"
+  | "account_unknown";
 
 export interface ChargeAction {
   id: ChargeActionId;
@@ -40,6 +45,8 @@ export interface ChargeActionsInput {
   accountUnknown?: boolean;
   cardConfirming?: boolean;
   canChargeCard?: boolean;
+  /** En pausa por un depósito rechazado: se ofrece, desactivada. */
+  cardPaused?: boolean;
   hasReplacement?: boolean;
   /** `undefined` = no se sabe: no se ofrece volver a emitir. */
   periodHasOtherActive?: boolean;
@@ -73,7 +80,7 @@ export function chargeActions(input: ChargeActionsInput): ChargeAction[] {
           : null;
       return [
         offer("register_payment", accountBlock),
-        ...(input.canChargeCard ? [offer("charge_card")] : []),
+        ...(input.canChargeCard ? [offer("charge_card", input.cardPaused ? "card_paused" : null)] : []),
         offer("correct_amount", correctionBlock),
         offer("change_due_date"),
         offer("correct_data", input.hasStampedInvoice ? correctionBlock : accountBlock),

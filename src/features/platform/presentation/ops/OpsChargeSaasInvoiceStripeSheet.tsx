@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@shared/hooks";
+import { isApiError } from "@shared/api/interceptors/error-handler";
 import { describeSendOnceError } from "@shared/api/sendOnce";
 import { isSaasStripeNotConfiguredError } from "@features/billing";
 import type { PlatformSaasInvoice } from "../../domain/entities";
@@ -14,7 +15,9 @@ import {
   formatBillingPeriodKey,
   formatBillingPriceCents,
 } from "../utils/platformBillingFormatters";
+import { opsExternalComplementCopy } from "./opsExternalComplementCopy";
 import {
+  OpsAlert,
   OpsBadge,
   OpsButton,
   OpsSheet,
@@ -127,6 +130,8 @@ export function OpsChargeSaasInvoiceStripeSheet({
         onOpenChange(false);
         return;
       }
+      // Se pausó después de abrir la hoja: la lista debe decirlo.
+      if (isApiError(error) && error.code === "SAAS_CHARGE_PAUSED") refreshChargeViews(invoice.tenantId);
       toast({
         ...describeSendOnceError(error, copy.error),
         variant: "error",
@@ -181,6 +186,14 @@ export function OpsChargeSaasInvoiceStripeSheet({
               <p className="text-sm ops-text-muted">{copy.cardMissing}</p>
             )}
           </div>
+
+          {invoice?.externalCreditInvoice ? (
+            <OpsAlert tone="notice" data-testid="ops-charge-external-credit">
+              {opsExternalComplementCopy.externalCredit.chargeNotice(
+                invoice.externalCreditInvoice.responsibleName,
+              )}
+            </OpsAlert>
+          ) : null}
         </div>
 
         <OpsSheetFooter className="mt-6 gap-2 sm:justify-end">

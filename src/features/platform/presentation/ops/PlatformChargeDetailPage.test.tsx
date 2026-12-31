@@ -782,4 +782,90 @@ describe("PlatformChargeDetailPage", () => {
       await screen.findByText("No se pudo cargar el cobro", {}, { timeout: 8000 }),
     ).toBeInTheDocument();
   }, 15_000);
+
+  // Complemento hecho por fuera y tarjeta en pausa.
+  const COMPLEMENT = {
+    id: "ec-1",
+    status: "pending",
+    invoice_count: 2,
+    responsible_name: "Laura Ortiz",
+    responsible_assumed: false,
+    deadline: "2027-01-05",
+    days_left: 27,
+    current_folio: null,
+  };
+  const PAUSE = { origin: "rejected_deposit", paused_on: "2026-12-09", transfer_notice_open: false };
+
+  it("tarjeta en pausa: lo avisa y ofrece quitarla", async () => {
+    const user = userEvent.setup();
+    mountWithAccount({ card_pause: PAUSE });
+    const alert = await screen.findByTestId("ops-charge-card-paused");
+    expect(alert).toHaveTextContent("La tarjeta está en pausa");
+    expect(alert).toHaveTextContent(
+      "El 9 dic 2026 se rechazó un depósito que incluía este cobro. No se cobrará hasta quitar la pausa.",
+    );
+    expect(screen.getByText("Tarjeta en pausa")).toBeInTheDocument();
+    await user.click(within(alert).getByRole("button", { name: "Quitar la pausa" }));
+    expect(await screen.findByTestId("ops-release-pause-sheet")).toHaveTextContent("TLXC-2609-0031");
+  });
+
+  it("tarjeta en pausa: soporte la ve y no la quita; por aviso del cliente todavía no se anuncia", async () => {
+    net.role = "platform_support";
+    try {
+      const first = mount({ card_pause: PAUSE });
+      const alert = await screen.findByTestId("ops-charge-card-paused");
+      expect(within(alert).queryByRole("button")).toBeNull();
+      first.unmount();
+      mount({ card_pause: { origin: "transfer_notice", paused_on: null, transfer_notice_open: true } });
+      await screen.findAllByText(/TLXC-2609-0031/);
+      expect(screen.queryByTestId("ops-charge-card-paused")).toBeNull();
+    } finally {
+      net.role = "platform_owner";
+    }
+  });
+
+  it.each([
+    [{}, "Pendiente: Laura Ortiz, a más tardar el 5 ene 2027"],
+    [{ responsible_assumed: true }, "Pendiente: falta confirmar quién lo hace · vence el 5 ene 2027"],
+    [{ status: "overdue", days_left: -2 }, "Fuera de plazo: venció el 5 ene 2027"],
+    [
+      { status: "captured", current_folio: { uuid: "5D0C8E17", issued_on: "2026-12-14" } },
+      "Folio capturado · 5D0C8E17 · emitido el 14 dic 2026",
+    ],
+  ])("complemento a mano en comprobantes: %j", async (over, text) => {
+    mount({ status: "paid", external_complement: { ...COMPLEMENT, ...over } });
+    const row = await screen.findByTestId("ops-charge-external-complement");
+    expect(row).toHaveTextContent("Complemento de pago · hecho por fuera");
+    expect(row).toHaveTextContent(text);
+    expect(within(row).getByRole("button", { name: "Ver complemento" })).toBeInTheDocument();
+  });
+
+  it("con complemento a mano no se corrige, anula ni devuelve, y se dice por qué", async () => {
+    mount({ status: "paid", external_complement: COMPLEMENT });
+    const actions = await screen.findByTestId("ops-charge-actions");
+    expect(actions).toHaveTextContent(
+      "Este cobro ya no se corrige ni se anula aquí: su complemento se hace a mano.",
+    );
+    expect(within(actions).queryByRole("button")).toBeNull();
+  });
+
+  it("factura a crédito hecha por fuera: se dice en el resumen", async () => {
+    mount({ external_credit_invoice: { responsible_name: "Laura Ortiz" } });
+    expect(await screen.findByText("hecha por fuera")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["external_complement_created", "Complemento por hacer a mano"],
+    ["external_complement_folio_captured", "Folio del complemento capturado"],
+    ["external_complement_folio_removed", "Folio del complemento quitado"],
+    ["card_paused", "Tarjeta en pausa: depósito rechazado"],
+    ["card_pause_released", "Pausa de la tarjeta quitada"],
+  ])("historia: %s", async (type, text) => {
+    mount({}, {
+      [`${BASE}/saas-invoices/inv-1/timeline`]: {
+        events: [{ type, at: "2026-12-09T18:00:00.000Z", actor: null, data: {} }],
+      },
+    });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
 });

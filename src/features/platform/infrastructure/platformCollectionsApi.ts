@@ -18,9 +18,16 @@ import {
   type PlatformFailureLabelKey,
   type RecordAccountPaymentPayload,
   type RecordAccountPaymentResult,
+  type ReleaseCardPausePayload,
   type SendSaasChargeNoticeResult,
 } from "../domain/collections";
 import { mapPlatformSaasArRow, type ApiPlatformSaasArRow } from "./mappers";
+import type { ChargeCardPause } from "../domain/externalComplements";
+import {
+  mapChargeCardPause,
+  mapExternalComplementPreviews,
+  mapRegisteredExternalComplements,
+} from "./platformExternalComplementRead";
 import {
   mapPlatformCollectionExtras,
   mapPlatformCollectionReversals,
@@ -72,7 +79,14 @@ export interface ApiPlatformArCloseSummary {
       subscription_status?: string | null;
     }>;
   };
-  auto_charge: { charged: number; charged_cents: number; failed: number; requires_action: number; processing: number };
+  auto_charge: {
+    charged: number;
+    charged_cents: number;
+    failed: number;
+    requires_action: number;
+    processing: number;
+    card_paused?: { count: number; invoice: { id: string; tenant_id: string } | null };
+  };
   manual: { open: number; open_cents: number; accounts: Array<{ id: string; name: string }> };
   carry_over_overdue: { invoices: number; cents: number; accounts: number };
   invoicing?: {
@@ -81,6 +95,7 @@ export interface ApiPlatformArCloseSummary {
     attention: number;
     rep_pending: number;
     rep_deadline: string | null;
+    external_complements?: { pending: number; deadline: string | null; external_complement_id: string | null };
   };
 }
 
@@ -101,8 +116,20 @@ export interface ApiPlatformArCounts {
 
 export interface ApiAccountPaymentPreview {
   complements: Array<{ receiver_rfc: string; invoice_ids: string[]; amount_cents: number }>;
-  pue: Array<{ invoice_id: string; amount_cents: number; already_stamped: boolean }>;
-  needs_external_confirmation: Array<{ invoice_id: string; folio: string | null; amount_cents: number }>;
+  external_complements?: unknown;
+  pue: Array<{
+    invoice_id: string;
+    amount_cents: number;
+    already_stamped: boolean;
+    deadline?: string | null;
+    days_left?: number | null;
+  }>;
+  needs_external_confirmation: Array<{
+    invoice_id: string;
+    folio: string | null;
+    amount_cents: number;
+    reason?: string;
+  }>;
   warnings: string[];
   blocked: { code: string; message: string; details?: Record<string, unknown> | null } | null;
 }
@@ -114,15 +141,19 @@ export function mapAccountPaymentPreview(raw: ApiAccountPaymentPreview): Account
       invoiceIds: c.invoice_ids,
       amountCents: c.amount_cents,
     })),
+    externalComplements: mapExternalComplementPreviews(raw.external_complements),
     pue: raw.pue.map((p) => ({
       invoiceId: p.invoice_id,
       amountCents: p.amount_cents,
       alreadyStamped: p.already_stamped,
+      deadline: p.deadline ?? null,
+      daysLeft: p.days_left ?? null,
     })),
     needsExternalConfirmation: raw.needs_external_confirmation.map((c) => ({
       invoiceId: c.invoice_id,
       folio: c.folio,
       amountCents: c.amount_cents,
+      closedWithoutMethod: c.reason === "external_without_method",
     })),
     warnings: raw.warnings,
     blocked: raw.blocked ? { code: raw.blocked.code, message: raw.blocked.message } : null,
@@ -188,6 +219,15 @@ export function mapPlatformArCloseSummary(raw: ApiPlatformArCloseSummary): Platf
       failed: raw.auto_charge.failed,
       requiresAction: raw.auto_charge.requires_action,
       processing: raw.auto_charge.processing,
+      cardPaused: {
+        count: raw.auto_charge.card_paused?.count ?? 0,
+        invoice: raw.auto_charge.card_paused?.invoice
+          ? {
+              id: raw.auto_charge.card_paused.invoice.id,
+              tenantId: raw.auto_charge.card_paused.invoice.tenant_id,
+            }
+          : null,
+      },
     },
     manual: {
       open: raw.manual.open,
@@ -201,6 +241,11 @@ export function mapPlatformArCloseSummary(raw: ApiPlatformArCloseSummary): Platf
       attention: inv?.attention ?? 0,
       repPending: inv?.rep_pending ?? 0,
       repDeadline: inv?.rep_deadline ?? null,
+      byHand: {
+        pending: inv?.external_complements?.pending ?? 0,
+        deadline: inv?.external_complements?.deadline ?? null,
+        id: inv?.external_complements?.external_complement_id ?? null,
+      },
     },
   };
 }
@@ -322,6 +367,7 @@ export const platformCollectionsApi = {
         invoices: Array<{ id: string }>;
         reactivated_tenant_ids: string[];
         replayed: boolean;
+        external_complements?: unknown;
       }>
     >(
       `/platform/accounts/${encodeURIComponent(accountId)}/payments`,
@@ -338,6 +384,23 @@ export const platformCollectionsApi = {
         ...(payload.noExternalCreditInvoiceIds?.length
           ? { no_external_credit_invoice_ids: payload.noExternalCreditInvoiceIds }
           : {}),
+        ...(payload.externalComplements?.length
+          ? {
+              external_complements: payload.externalComplements.map((c) => ({
+                receiver_rfc: c.receiverRfc,
+                responsible_name: c.responsibleName,
+              })),
+            }
+          : {}),
+        ...(payload.joinExternalComplement
+          ? {
+              join_external_complement: {
+                id: payload.joinExternalComplement.id,
+                expected_version: payload.joinExternalComplement.expectedVersion,
+              },
+            }
+          : {}),
+        ...(payload.otherDepositReason ? { duplicate_reference_reason: payload.otherDepositReason } : {}),
       },
       { authScope: "platform" },
     );
@@ -346,7 +409,22 @@ export const platformCollectionsApi = {
       invoiceIds: response.data.invoices.map((i) => i.id),
       reactivatedTenantIds: response.data.reactivated_tenant_ids,
       replayed: response.data.replayed,
+      externalComplements: mapRegisteredExternalComplements(response.data.external_complements),
     };
+  },
+
+  /** POST …/card-pause/release (owner): la tarjeta puede volver a cobrar ese cobro. */
+  releaseCardPause: async ({
+    tenantId,
+    invoiceId,
+    reason,
+  }: ReleaseCardPausePayload): Promise<ChargeCardPause | null> => {
+    const response = await apiClient.post<ApiSingleResponse<{ card_pause?: unknown }>>(
+      `/platform/tenants/${encodeURIComponent(tenantId)}/saas-invoices/${encodeURIComponent(invoiceId)}/card-pause/release`,
+      { reason, confirmed: true },
+      { authScope: "platform" },
+    );
+    return mapChargeCardPause(response.data?.card_pause);
   },
 
   /** F8 · POST /platform/tenants/:id/saas-invoices/:invoiceId/charge-notice (owner). */

@@ -149,6 +149,8 @@ export interface SaasCfdiTenantAddon {
   noInvoiceReason?: SaasCfdiNoInvoiceReason | null;
   /** Comprobantes timbrados del cargo (I/P/E). Ausente/[] si API vieja. */
   documents?: SaasCfdiDocument[];
+  /** Pagado, y su complemento lo hace Boeltech a petición del cliente. */
+  complementOnRequest?: boolean;
 }
 
 export interface ApiSaasCfdiArAddon {
@@ -181,6 +183,7 @@ export interface ApiSaasCfdiTenantAddon {
   uuid?: string | null;
   no_invoice_reason?: string | null;
   documents?: ApiSaasCfdiDocument[] | null;
+  complement_on_request?: boolean;
 }
 
 export function parseSaasCfdiStatusView(raw: string | null | undefined): SaasCfdiStatusView {
@@ -280,5 +283,6 @@ export function mapSaasCfdiTenantAddon(
     uuid: raw.uuid ?? null,
     noInvoiceReason: parseSaasCfdiNoInvoiceReason(raw.no_invoice_reason),
     documents: mapSaasCfdiDocuments(raw.documents),
+    ...(raw.complement_on_request === true ? { complementOnRequest: true } : {}),
   };
 }

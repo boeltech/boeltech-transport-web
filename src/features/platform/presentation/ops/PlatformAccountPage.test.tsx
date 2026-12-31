@@ -553,4 +553,19 @@ describe("PlatformAccountPage (PLT-0001 F3 · X10, X11)", () => {
     expect(banner).toHaveTextContent("El administrador también puede completarlos en Tlamx › Tu plan.");
     expect(banner).not.toHaveTextContent("Se timbran solos");
   });
+
+  it("complementos a mano y tarjeta en pausa salen en «Requiere acción»", async () => {
+    vi.mocked(platformAccountsApi.getAccount).mockResolvedValue({
+      ...DETAIL,
+      requiresAction: [],
+      externalComplements: { open: 2, overdue: 1, items: [{ id: "ec-1", status: "overdue" }, { id: "ec-2", status: "pending" }] },
+      cardPauses: { count: 2, lastRejectedOn: "2026-12-09" },
+    });
+    renderPage();
+    const actions = await screen.findByTestId("ops-account-required-actions");
+    expect(actions).toHaveTextContent("Fuera de plazo");
+    expect(actions).toHaveTextContent("2 complementos por hacer a mano");
+    expect(within(actions).getByRole("button", { name: "Ver complemento" })).toBeInTheDocument();
+    expect(actions).toHaveTextContent("2 cobros con la tarjeta en pausa");
+  });
 });

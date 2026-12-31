@@ -147,13 +147,14 @@ describe("Registrar pago · complemento por depósito", () => {
     ]);
   });
 
-  it("una sola factura a crédito: texto de hoy, sin consultar", async () => {
+  it("una sola factura a crédito: se consulta y conserva el texto de hoy", async () => {
     setup([CREDIT_A], () => previewOf());
     expect(await consequenceBody()).toBe(
       "El cobro pasa a Pagado y queda en Auditoría con tu nombre. Su factura es a crédito: se emite un complemento de pago (forma 03 · transferencia) y se envía al correo de facturación.",
     );
+    await waitFor(() => expect(previews()).toHaveLength(1));
     await settle();
-    expect(previews()).toHaveLength(0);
+    expect(await consequenceBody()).toMatch(/se emite un complemento de pago \(forma 03/);
   });
 
   it("varios cobros sin ninguna factura a crédito: no consulta", async () => {

@@ -549,4 +549,69 @@ describe("todayItemReason", () => {
       ),
     ).toBe("El admin no ha abierto la invitación · expira en 41 h");
   });
+
+  const byHand = (over = {}) =>
+    item({
+      account: { id: "acc-9", name: "Transportes del Bajío" },
+      amountCents: 518_056,
+      facts: {
+        externalComplement: {
+          id: "ec-1",
+          status: "due_soon",
+          invoiceCount: 2,
+          responsibleName: "Laura Ortiz",
+          responsibleAssumed: false,
+          deadline: "2027-01-05",
+          daysLeft: 2,
+          ...over,
+        },
+      },
+      action: "capture_external_folio",
+    });
+  const queueOf = (...items: PlatformTodayItem[]): PlatformToday["queues"][number] => ({
+    id: "external_complement",
+    tone: "warn",
+    items,
+  });
+
+  it.each([
+    [{}, "2 facturas · lo hace Laura Ortiz · vence en 2 días"],
+    [{ responsibleAssumed: true, daysLeft: 1 }, "2 facturas · falta confirmar quién lo hace · vence mañana"],
+    [{ status: "overdue", daysLeft: -1 }, "2 facturas · lo hace Laura Ortiz · venció el 5 ene 2027 · hay que hacerlo hoy"],
+  ])("complementos a mano: quién, cuántas y para cuándo %j", (over, text) => {
+    mockToday(today({ queues: [queueOf(byHand(over))] }));
+    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
+    const queue = screen.getByTestId("ops-today-queue-external_complement");
+    expect(queue).toHaveTextContent("Complementos por hacer a mano");
+    expect(queue).toHaveTextContent(text);
+    expect(within(queue).getByRole("button", { name: /Capturar folio/ })).toBeInTheDocument();
+    // Sin colas vacías no hay nada que resumir.
+    expect(screen.queryByTestId("ops-today-empty-queues")).toBeNull();
+  });
+
+  it("complementos a mano: soporte solo ve los datos", () => {
+    authState.platformRole = "platform_support";
+    mockToday(today({ queues: [queueOf(byHand())] }));
+    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
+    expect(screen.getByRole("button", { name: /Ver datos/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Capturar folio/ })).toBeNull();
+  });
+
+  it("un vencido con la tarjeta en pausa lo dice al final de su frase", () => {
+    mockToday(today({ queues: [{ id: "overdue", tone: "danger", items: [item({ facts: { daysOverdue: 3, cardPaused: true } })] }] }));
+    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
+    expect(screen.getByTestId("ops-today-queue-overdue")).toHaveTextContent("· tarjeta en pausa");
+  });
+
+  it("una cola o una fecha que esta versión no conoce no rompe la página", () => {
+    const data = today();
+    mockToday({
+      ...data,
+      queues: [...data.queues, { id: "cola_nueva" as never, tone: "warn", items: [item()] }],
+      upcoming: [...data.upcoming, { ...data.upcoming[0]!, kind: "fecha_nueva" as never }],
+    });
+    renderWithTheme(<PlatformHoyPage />, { route: ["/platform"] });
+    expect(screen.getByTestId("ops-today-queue-overdue")).toBeInTheDocument();
+    expect(screen.queryByTestId("ops-today-queue-cola_nueva")).toBeNull();
+  });
 });

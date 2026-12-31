@@ -29,7 +29,10 @@ import {
   resolveClosedPeriodKeyForCloseRun,
 } from "../utils/billingPeriod";
 import { formatDate } from "@shared/utils/dateUtils";
+import { isPausedByRejection } from "../../domain/externalComplements";
 import { hidesCardCharge } from "./chargeActions";
+import { OpsChargeFlags } from "./OpsChargeFlags";
+import { opsExternalComplementCopy } from "./opsExternalComplementCopy";
 import { chargeBlockText } from "./opsChargeDetailCopy";
 import { chargeDetailHref } from "./chargeDetailHref";
 import { OpsIssueSaasInvoiceSheet } from "./OpsIssueSaasInvoiceSheet";
@@ -512,15 +515,19 @@ export function OpsTenantSaasArPanel({
                 const isDueStatus =
                   invoice.status === "open" || invoice.status === "draft";
                 const isOverdue = isDueStatus && invoice.daysOverdue > 0;
-                const invoiceCell = saasCfdiColumnCell(invoice.cfdi, "console");
+                const invoiceCell = invoice.externalCreditInvoice
+                  ? opsExternalComplementCopy.externalCredit
+                  : saasCfdiColumnCell(invoice.cfdi, "console");
                 const showCharge =
                   canUseStripe &&
                   hasDefaultPaymentMethod &&
                   invoice.status === "open" &&
+                  !isPausedByRejection(invoice.cardPause) &&
                   !hidesCardCharge(invoice.collection);
                 const showRequestNewCard =
                   canMutate &&
                   invoice.status === "open" &&
+                  !isPausedByRejection(invoice.cardPause) &&
                   invoice.collection?.state === "new_card";
                 const noticeWaiting = noticeWaitActive(
                   invoice.collection?.manualNoticeNextAllowedAt,
@@ -578,6 +585,7 @@ export function OpsTenantSaasArPanel({
                             : "—"}
                         </span>
                       )}
+                      <OpsChargeFlags invoice={invoice} />
                     </OpsMoneyTableCell>
                     <OpsMoneyTableCell className="py-2">
                       {lastPaymentMethodLabel(invoice) === "—" &&

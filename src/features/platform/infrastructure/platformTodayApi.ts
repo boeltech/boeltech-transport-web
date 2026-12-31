@@ -7,6 +7,7 @@ import type {
   PlatformTodayQueueId,
   PlatformTodayUpcomingKind,
 } from "../domain/today";
+import { mapExternalComplementStatus } from "./platformExternalComplementRead";
 
 type ApiProductCents = Array<{ product_code: string; cents: number }>;
 
@@ -104,6 +105,19 @@ export function mapPlatformTodayItem(raw: ApiPlatformTodayItem): PlatformTodayIt
   if (holdReason) facts.holdReason = holdReason;
   if (strOrNull(f.last_error_kind) !== undefined) facts.lastErrorKind = strOrNull(f.last_error_kind);
   if (strOrNull(f.last_error_code) !== undefined) facts.lastErrorCode = strOrNull(f.last_error_code);
+  const complementId = str(f.external_complement_id);
+  if (complementId) {
+    facts.externalComplement = {
+      id: complementId,
+      status: mapExternalComplementStatus(f.external_complement_status),
+      invoiceCount: num(f.invoice_count) ?? 0,
+      responsibleName: strOrNull(f.responsible_name) ?? null,
+      responsibleAssumed: f.responsible_assumed === true,
+      deadline: strOrNull(f.deadline) ?? null,
+      daysLeft: num(f.days_left) ?? null,
+    };
+  }
+  if (f.card_paused === true) facts.cardPaused = true;
   return {
     account: raw.account,
     tenantId: raw.tenant_id,

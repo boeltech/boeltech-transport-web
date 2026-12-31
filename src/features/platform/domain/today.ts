@@ -5,10 +5,13 @@
  */
 
 import type { SaasCfdiHoldReason } from "@shared/saas-cfdi";
+import type { ExternalComplementBrief } from "./externalComplements";
 
 export type PlatformTodayQueueId =
   | "overdue"
   | "auto_charge_failed"
+  /** Solo viene si tiene elementos. */
+  | "external_complement"
   | "suspended"
   | "health_low"
   | "due_soon"
@@ -26,7 +29,8 @@ export type PlatformTodayAction =
   | "open_account"
   | "open_subscription"
   | "open_usage"
-  | "open_collections";
+  | "open_collections"
+  | "capture_external_folio";
 
 export interface PlatformTodayItemFacts {
   invoiceIds?: string[];
@@ -64,6 +68,10 @@ export interface PlatformTodayItemFacts {
   holdReason?: SaasCfdiHoldReason;
   lastErrorKind?: string | null;
   lastErrorCode?: string | null;
+  /** Cola `external_complement`: complemento que alguien hace a mano. */
+  externalComplement?: ExternalComplementBrief;
+  /** Algún cobro del renglón tiene la tarjeta en pausa por un depósito rechazado. */
+  cardPaused?: boolean;
 }
 
 export interface PlatformTodayItem {
@@ -82,7 +90,7 @@ export interface PlatformTodayQueue {
   items: PlatformTodayItem[];
 }
 
-export type PlatformTodayUpcomingKind = "invitation_expires" | "trial_ends" | "invoice_due" | "renewals";
+export type PlatformTodayUpcomingKind = "invitation_expires" | "trial_ends" | "invoice_due" | "renewals" | "external_complement_due";
 
 export interface PlatformTodayUpcoming {
   date: string;

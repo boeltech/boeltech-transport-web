@@ -25,6 +25,8 @@ import { healthScoreTone, lifecycleStageSealTone } from "./opsStatusTones";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { useOpsTopbarTrail } from "./OpsTopbarTrail";
 import { OpsAccountSaasInvoicesPanel } from "./OpsAccountSaasInvoicesPanel";
+import { opsExternalComplementCopy } from "./opsExternalComplementCopy";
+import { OpsExternalComplementSheet } from "./OpsExternalComplementSheet";
 import { OpsFiscalReceiverSheet } from "./OpsFiscalReceiverSheet";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsSubscriptionCard } from "./OpsSubscriptionCard";
@@ -68,6 +70,7 @@ export function PlatformAccountPage() {
   const { data: modules = [] } = usePlatformModules();
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [fiscalOpen, setFiscalOpen] = useState(false);
+  const [complementId, setComplementId] = useState<string | null>(null);
   const [nowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -124,6 +127,9 @@ export function PlatformAccountPage() {
   const payTarget = subs.find((s) =>
     account.kpis.balanceBySubscription.some((b) => b.subscriptionId === s.id && b.openCents > 0),
   );
+  const complements = account.externalComplements;
+  const nextComplement = complements?.items[0];
+  const pausedCharges = account.cardPauses?.count ?? 0;
   const kpiCells = buildKpis(account, product, nowMs);
 
   return (
@@ -262,10 +268,48 @@ export function PlatformAccountPage() {
                 {copy.requiresAction}
               </h2>
             </div>
-            {account.requiresAction.length === 0 && !hasCfdiAttention(account.cfdiSummary) ? (
+            {account.requiresAction.length === 0 &&
+            !hasCfdiAttention(account.cfdiSummary) &&
+            !complements?.open &&
+            pausedCharges === 0 ? (
               <p className="ops-type-caption ops-text-muted px-3.5 py-3 m-0">{copy.requiresActionEmpty}</p>
             ) : (
               <ul className="m-0 list-none p-0">
+                {complements?.open ? (
+                  <li className="ops-audit-line items-center">
+                    <OpsTableStatus
+                      tone={complements.overdue > 0 ? "danger" : "neutral"}
+                      label={opsExternalComplementCopy.status[complements.overdue > 0 ? "overdue" : "pending"]}
+                    />
+                    <span className="ops-type-caption ops-text flex-1">
+                      {opsExternalComplementCopy.toDo(complements.open)}
+                    </span>
+                    {nextComplement ? (
+                      // Con varios, el que vence antes.
+                      <button
+                        type="button"
+                        className="ops-type-caption ops-text-accent ops-ring-accent shrink-0"
+                        onClick={() => setComplementId(nextComplement.id)}
+                      >
+                        {opsExternalComplementCopy.view}
+                      </button>
+                    ) : null}
+                  </li>
+                ) : null}
+                {pausedCharges > 0 ? (
+                  <li className="ops-audit-line items-center">
+                    <OpsTableStatus tone="neutral" label={opsExternalComplementCopy.cardPaused.badge} />
+                    <span className="ops-type-caption ops-text flex-1">
+                      {opsExternalComplementCopy.cardPaused.charges(pausedCharges)}
+                    </span>
+                    <Link
+                      to={`/platform/billing/ar?view=to_collect&account_id=${account.id}`}
+                      className="ops-type-caption ops-text-accent shrink-0"
+                    >
+                      Ver en Cobranza
+                    </Link>
+                  </li>
+                ) : null}
                 {(account.cfdiSummary?.items ?? []).map((item) => (
                   <li key={item.cfdiId} className="ops-audit-line items-center">
                     <OpsTableStatus tone="warn" label="Atención" />
@@ -374,8 +418,8 @@ export function PlatformAccountPage() {
         </div>
       ) : null}
 
-      {payTarget ? (
-        // F3 (RP1): desde la ficha de cuenta, el pago cubre los cobros abiertos de todas sus suscripciones.
+      {payTarget || paymentOpen ? (
+        // Al registrar se acaba el saldo, y la hoja aún dice qué sigue. F3 (RP1): desde la ficha de cuenta, el pago cubre los cobros abiertos de todas sus suscripciones.
         <OpsRegisterPaymentSheet
           accountId={account.id}
           accountLabel={account.displayName}
@@ -383,6 +427,11 @@ export function PlatformAccountPage() {
           onOpenChange={setPaymentOpen}
         />
       ) : null}
+      <OpsExternalComplementSheet
+        complementId={complementId}
+        onClose={() => setComplementId(null)}
+        canMutate={canMutate}
+      />
       <OpsFiscalReceiverSheet
         accountId={account.id}
         open={fiscalOpen}

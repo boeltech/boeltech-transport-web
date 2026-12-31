@@ -935,6 +935,13 @@
 .platform-ops .ops-alert[data-tone="warn"] .ops-alert-icon {
   color: var(--ops-warn);
 }
+.platform-ops .ops-alert[data-tone="ok"] {
+  border-color: var(--ops-ok-line);
+  background: var(--ops-ok-soft);
+}
+.platform-ops .ops-alert[data-tone="ok"] .ops-alert-icon {
+  color: var(--ops-ok);
+}
 .platform-ops .ops-alert-title {
   font-weight: 600;
   margin: 0 0 0.25rem;
@@ -2239,6 +2246,7 @@
 .platform-ops .ops-radio {
   border-radius: 999px;
 }
+.platform-ops .ops-checkbox[aria-invalid="true"] { border-color: var(--ops-danger); }
 .platform-ops .ops-checkbox:checked,
 .platform-ops .ops-radio:checked {
   background: var(--ops-accent);
@@ -2524,9 +2532,10 @@
 }
 .platform-ops .ops-collections-table {
   /* C7: a 1280 el wrap mide ~1080 px. table-layout fijo evita que el min-content
-     (112 px de más en v4-r4) se meta bajo el «···» sticky y corte acciones. */
+     (112 px de más en v4-r4) se meta bajo el «···» sticky y corte acciones.
+     Con menos ancho la tabla se desplaza: si no, la columna de la cuenta queda en cero. */
   width: 100%;
-  min-width: 0;
+  min-width: 67rem;
   table-layout: fixed;
   border-collapse: collapse;
 }
@@ -2551,6 +2560,22 @@
 .platform-ops .ops-collections-table :is(th, td):nth-child(5) {
   width: 6.6rem;
 }
+/* El complemento a mano y la pausa caben en «Vence»: en dos líneas, o en una si hay ancho. */
+.platform-ops .ops-charge-flags .ops-badge {
+  height: auto;
+  min-height: 24px;
+  padding-block: 2px;
+  line-height: 1.3;
+  white-space: normal;
+}
+.platform-ops .ops-collections-table:has(.ops-charge-flags) :is(th, td):nth-child(5) {
+  width: 11.2rem;
+}
+@media (min-width: 1600px) {
+  .platform-ops .ops-collections-table:has(.ops-charge-flags) :is(th, td):nth-child(5) {
+    width: 17.5rem;
+  }
+}
 .platform-ops .ops-collections-how {
   width: 9.4rem;
   min-width: 0;
@@ -2559,6 +2584,12 @@
   width: 8.1rem;
 }
 /* El wrap estrecha la columna de cuenta; el concepto sigue entero en dos líneas. */
+.platform-ops .ops-collections-table .ops-table-primary-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
 .platform-ops .ops-collections-table .ops-table-primary-meta {
   white-space: normal;
   overflow: visible;

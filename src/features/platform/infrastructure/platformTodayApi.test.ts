@@ -79,4 +79,36 @@ describe("mapPlatformTodayItem · hold_reason", () => {
       expect(map(facts)).not.toHaveProperty("holdReason");
     }
   });
+
+  it("complemento a mano y tarjeta en pausa", () => {
+    const raw = {
+      account: { id: "a1", name: "Bajío" },
+      tenant_id: "t1",
+      product_code: "tlamx",
+      product_codes: ["tlamx"],
+      amount_cents: 518056,
+      facts: {
+        external_complement_id: "ec-1",
+        external_complement_status: "due_soon",
+        invoice_count: 2,
+        responsible_name: "Laura Ortiz",
+        responsible_assumed: false,
+        deadline: "2027-01-05",
+        days_left: 2,
+      },
+      action: "capture_external_folio",
+    };
+    expect(mapPlatformTodayItem(raw as never).facts.externalComplement).toEqual({
+      id: "ec-1",
+      status: "due_soon",
+      invoiceCount: 2,
+      responsibleName: "Laura Ortiz",
+      responsibleAssumed: false,
+      deadline: "2027-01-05",
+      daysLeft: 2,
+    });
+    expect(mapPlatformTodayItem({ ...raw, facts: { card_paused: true } } as never).facts).toMatchObject({
+      cardPaused: true,
+    });
+  });
 });

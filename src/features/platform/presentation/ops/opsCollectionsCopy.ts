@@ -63,6 +63,11 @@ export function formatCollectionsNoticeDay(iso: string | null | undefined): stri
   return `${Number(p.day)} ${p.month}`;
 }
 
+/** «5 ene 2027», de una fecha sin hora: «2027-01-05». */
+export function formatDeadlineDay(day: string): string {
+  return formatCollectionsDate(`${day}T18:00:00Z`).replace(/^0/, "");
+}
+
 /** «1 dic 10:42» */
 export function formatCollectionsNoticeAt(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -360,6 +365,8 @@ export const opsCollectionsCopy = {
         return parts.length ? `${parts.join(" · ")}.` : "Sin rechazos.";
       },
       badgePending: (n: number) => `${n} sin cobrar`,
+      badgePaused: (n: number) => `${n} en pausa`,
+      metaPaused: (n: number) => `${n} sin cobrar: tarjeta en pausa.`,
       badgeOk: "Sin pendientes",
       link: (n: number) => (n === 1 ? "Ver el cobro" : `Ver los ${n}`),
     },
@@ -396,6 +403,9 @@ export const opsCollectionsCopy = {
         return parts.length ? `${parts.join(" · ")}.` : "Sin facturas por atender.";
       },
       badgePending: (n: number) => `${n} por atender`,
+      badgeByHand: (n: number) => `${n} ${plural(n, "pendiente", "pendientes")}`,
+      byHandDue: (n: number, deadline: string, overdue: boolean) =>
+        ` · ${n > 1 ? "el primero " : ""}${overdue ? "venció" : "vence"} el ${formatDeadlineDay(deadline)}${overdue ? " · hay que hacerlo hoy" : ""}`,
       badgeOk: "Al día",
       link: "Ver facturas por atender",
     },
@@ -667,7 +677,131 @@ export const opsRegisterPaymentCopy = {
   externalCheck: {
     label: (folio: string | null) => `${folio ?? "Un cobro sin folio"} no tiene factura a crédito por fuera`,
     hint: "El sistema no factura este cobro. Si le hiciste una factura a crédito en otro lado, no marques esta casilla ni registres el pago.",
+    /** Se facturó por fuera y el cierre no guardó si era de contado o a crédito. */
+    closedHint:
+      "Su factura se hizo por fuera y no guardamos si es de contado o a crédito. Si es a crédito, no marques esta casilla ni registres el pago.",
     error: (folio: string | null) => `Confirma que ${folio ?? "un cobro sin folio"} no tiene factura a crédito por fuera.`,
+  },
+  /** El depósito paga una factura a crédito hecha por fuera. */
+  external: {
+    title: "Falta un complemento hecho a mano",
+    notSentBySystem: "El sistema no lo emite ni le avisa: envíale los datos.",
+    notSentWithoutName: "El sistema no lo emite ni avisa a nadie: escribe quién lo hará y envíale los datos.",
+    notSentWithoutNameOverdue: "El sistema no lo emite ni avisa a nadie: escribe quién lo hará y pídeselo hoy.",
+    change: "Cambiar",
+    showData: "Ver datos del complemento",
+    responsible: {
+      label: "Quién hará el complemento",
+      hint: "Nombre de la persona.",
+      error: "Escribe quién hará el complemento, de 3 a 120 caracteres.",
+    },
+    twoRfc: {
+      title: "Revisa quién transfirió",
+      body: "Si una sola empresa pagó las facturas de las dos, pídele que la próxima vez cada una haga su transferencia.",
+    },
+    consequence: {
+      single:
+        "El cobro pasa a Pagado. Su factura se hizo por fuera, así que su complemento de pago se hace a mano. Queda pendiente en Hoy hasta que captures su folio.",
+      together: (charges: number, count: number) =>
+        `Los ${charges} cobros pasan a Pagado. Como una factura se hizo por fuera, el sistema no emite complemento para ninguna de las ${count}: se hace uno solo a mano, con las ${count}. Queda pendiente en Hoy hasta que captures su folio.`,
+      withCash: (d: {
+        totalCents: number;
+        complementCents: number;
+        complementFolios: string;
+        cashCents: number;
+        cashFolio: string;
+      }) =>
+        ` El depósito de ${formatCollectionsCents(d.totalCents)} se reparte: complemento a mano por ${formatCollectionsCents(d.complementCents)} (${d.complementFolios}) y factura de contado por ${formatCollectionsCents(d.cashCents)} (${d.cashFolio}).`,
+      perRfc: (d: {
+        ownRfc: string;
+        ownCents: number;
+        externalRfc: string;
+        externalCents: number;
+        responsible: string;
+      }) =>
+        `Se hacen 2 complementos, uno por RFC: el sistema emite el de ${d.ownRfc} por ${formatCollectionsCents(d.ownCents)} y ${d.responsible} hace a mano el de ${d.externalRfc} por ${formatCollectionsCents(d.externalCents)}.`,
+      cash: "El cobro pasa a Pagado. Su factura se hizo por fuera y es de contado: no lleva complemento.",
+      /** Con una alerta que dice qué hacer con esa factura. */
+      cashWithWarning: "El cobro pasa a Pagado.",
+    },
+    /** Factura de contado hecha por fuera que ya no corresponde al pago. Se registra igual. */
+    cashWarning: {
+      month: {
+        title: "El pago llegó después del mes de la factura hecha por fuera",
+        body: (deadline: string | null, overdue: boolean) => {
+          const start = "Quien la hizo debe sustituirla por una a crédito y hacer su complemento";
+          if (!deadline) return `${start}.`;
+          const day = formatDeadlineDay(deadline);
+          return overdue ? `${start} hoy: el plazo venció el ${day}.` : `${start} a más tardar el ${day}.`;
+        },
+      },
+      form: {
+        title: "El pago no tiene la misma forma que la factura hecha por fuera",
+        body: "Quien la hizo debe sustituirla por otra de contado con la forma correcta.",
+      },
+    },
+    joined: "Pago registrado y sumado al complemento pendiente.",
+  },
+  /** El depósito no se registró: arriba de la hoja, sin perder lo capturado. */
+  rejection: {
+    title: "No se registró el pago",
+    /** El título ya lo dice. */
+    body: (message: string) => message.replace(/^No se registró el pago\.\s*/, ""),
+    held: (folio: string) =>
+      `La factura de ${folio} está detenida. Resuélvela primero en el detalle del cobro y después registra este depósito completo.`,
+    deadline: (day: string) =>
+      `Si el depósito ya llegó, resuélvelo a más tardar el ${formatDeadlineDay(day)}: ese día vence el complemento.`,
+    overdue:
+      "Si el depósito ya llegó, resuélvelo hoy: el plazo del complemento ya venció. Al registrarlo, usa la fecha real del pago.",
+    viewCharge: "Ver cobro",
+    noFolio: "Un cobro sin folio",
+    paused: {
+      title: "La tarjeta quedó en pausa",
+      body: (folios: string, n: number) =>
+        `${folios} no se ${plural(n, "cobrará", "cobrarán")} a la tarjeta, para que el cliente no pague dos veces. ${plural(n, "Sigue", "Siguen")} por cobrar.`,
+      /** Se rechazó solo porque la tarjeta estaba en curso. */
+      waiting: (folios: string, n: number) =>
+        `${folios} no se ${plural(n, "volverá", "volverán")} a cobrar a la tarjeta mientras tanto. ${plural(n, "Sigue", "Siguen")} por cobrar.`,
+    },
+    inFlight: {
+      title: (folio: string) => `${folio} tiene un cobro con tarjeta en curso`,
+      body: "Ese intento sigue, pero no habrá otro. Si pasa, queda registrado como pago con tarjeta y lo que se devuelve es el depósito.",
+      paused: (folios: string, n: number) => ` ${folios} ${plural(n, "quedó", "quedaron")} en pausa.`,
+    },
+    failed: {
+      title: (folio: string) => `No pudimos pausar ${folio}`,
+      body: "La tarjeta podría cobrarlo. Intenta registrar otra vez; si vuelve a fallar, avisa hoy a soporte técnico.",
+    },
+  },
+  /** La clave ya está en otro pago: ¿es el mismo depósito? */
+  split: {
+    question: "¿Es el mismo depósito?",
+    questionError: "Elige si es el mismo depósito.",
+    same: "Sí, agregar este cobro",
+    other: "No, es otro depósito",
+    otherCheck: "Es otro depósito",
+    reason: {
+      label: "¿Por qué es otro depósito?",
+      hint: "Queda en Auditoría con tu nombre. El cliente no lo ve.",
+      error: "Escribe por qué es otro depósito.",
+    },
+    join: (d: {
+      folios: string;
+      responsible: string | null;
+      count: number;
+      cents: number;
+      deadline: string;
+      overdue: boolean;
+    }) => {
+      const day = formatDeadlineDay(d.deadline);
+      const total = `ahora son ${d.count} facturas por ${formatCollectionsCents(d.cents)}`;
+      const ask = d.responsible ? "pídeselo hoy" : "hay que hacerlo hoy";
+      const when = d.overdue ? `. El plazo venció el ${day}: ${ask}.` : `, a más tardar el ${day}.`;
+      return d.responsible
+        ? `${d.folios} se suma al complemento que hará ${d.responsible} a mano: ${total}${when}`
+        : `${d.folios} se suma al complemento que se hace a mano: ${total}${when} Falta confirmar quién lo hace.`;
+    },
+    replaces: (folio: string) => ` El sistema ya no emitirá el de ${folio}.`,
   },
   consequence: {
     title: "Qué pasa al registrar",
@@ -733,6 +867,36 @@ export const opsRegisterPaymentCopy = {
     IDEMPOTENCY_KEY_REUSED: "Este pago ya se registró con otros cobros. Vuelve a abrir Registrar pago.",
     PAID_AT_IN_FUTURE: "La fecha del pago no puede ser futura.",
   } as Record<string, string>,
+};
+
+/** Quitar la pausa de la tarjeta de un cobro. */
+export const opsReleaseCardPauseCopy = {
+  title: "Quitar la pausa de la tarjeta",
+  consequence: {
+    title: "Qué pasa al quitarla",
+    body: "Este cobro se puede volver a cobrar a la tarjeta, también en automático. No cambian el monto ni el vencimiento.",
+  },
+  risk: {
+    title: "Si el depósito llegó y no se devolvió, el cliente pagaría dos veces",
+    body: "Revisa el banco antes de quitarla.",
+  },
+  reason: {
+    label: "¿Por qué la quitas?",
+    hint: "Queda en Auditoría con tu nombre. El cliente no lo ve.",
+    error: "Escribe por qué la quitas.",
+  },
+  confirm: {
+    label: "Revisé el banco: el depósito se devolvió o nunca llegó.",
+    error: "Confirma que revisaste el banco.",
+  },
+  back: "Volver",
+  submit: "Quitar la pausa",
+  success: (folio: string) => ({
+    title: "Pausa quitada",
+    description: `La tarjeta ya puede cobrar ${folio}.`,
+  }),
+  stillPaused: "La tarjeta sigue en pausa por la transferencia que avisó el cliente.",
+  networkError: "No se guardó. Intenta de nuevo.",
 };
 
 const opsCollectionsCopyViewsLower: Record<PlatformArView, string> = {

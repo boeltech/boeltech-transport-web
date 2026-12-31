@@ -20,6 +20,7 @@ import {
   type TypedSuspendPlatformTenantFormData,
 } from "../validation";
 import { platformCopy } from "../copy/platformCopy";
+import { opsExternalComplementCopy } from "./opsExternalComplementCopy";
 import {
   OpsAlert,
   OpsButton,
@@ -41,6 +42,8 @@ import {
   OpsTextarea,
 } from "./ui";
 
+const pausedCopy = opsExternalComplementCopy.cardPaused.suspend;
+
 export interface OpsSuspendTenantTarget {
   id: string;
   name: string;
@@ -54,6 +57,8 @@ interface OpsSuspendTenantDialogProps {
   onOpenChange: (open: boolean) => void;
   urgePayment?: boolean;
   onRegisterPayment?: () => void;
+  /** Día del depósito rechazado, si la tarjeta de la cuenta sigue en pausa. No impide suspender. */
+  depositRejectedOn?: string | null;
 }
 
 function getDialogCopy(status: PlatformTenantStatusType) {
@@ -88,6 +93,7 @@ export function OpsSuspendTenantDialog({
   onOpenChange,
   urgePayment = false,
   onRegisterPayment,
+  depositRejectedOn = null,
 }: OpsSuspendTenantDialogProps) {
   const { toast } = useToast();
   const copy = targetStatus ? getDialogCopy(targetStatus) : null;
@@ -229,6 +235,11 @@ export function OpsSuspendTenantDialog({
         {isSuspend ? (
           <form onSubmit={onSubmitTyped} className="space-y-4">
             <OpsAlert tone="danger">{suspendCopy.suspendImpact}</OpsAlert>
+            {depositRejectedOn ? (
+              <OpsAlert tone="warn" title={pausedCopy.title(depositRejectedOn)}>
+                {pausedCopy.body}
+              </OpsAlert>
+            ) : null}
 
             <OpsFormErrors messages={typedSummary} />
 

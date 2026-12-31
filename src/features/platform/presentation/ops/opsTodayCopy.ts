@@ -227,6 +227,7 @@ export const opsTodayCopy = {
   queues: {
     overdue: "Cobro vencido",
     auto_charge_failed: "Cobro automático rechazado",
+    external_complement: "Complementos por hacer a mano",
     suspended: "Suspendidas",
     health_low: "Salud baja",
     due_soon: "Por vencer en 7 días",
@@ -245,7 +246,10 @@ export const opsTodayCopy = {
     open_subscription: "Ver ficha",
     open_usage: "Ver uso",
     open_collections: "Ver en Cobranza",
+    capture_external_folio: "Capturar folio",
   } satisfies Record<PlatformTodayAction, string>,
+  /** Soporte ve los datos del complemento; no captura. */
+  viewExternalComplement: "Ver datos",
   /** F16: CTA de la cola facturas por atender. */
   cfdiAttentionAction: (reason: string | undefined) =>
     reason === "waiting_receiver" ? "Completar datos" : "Ver en Cobranza",
@@ -254,6 +258,7 @@ export const opsTodayCopy = {
   upcoming: {
     invitation_expires: () => "Expira invitación",
     trial_ends: () => "Termina prueba",
+    external_complement_due: () => "Vence un complemento a mano",
     /** F4 (V4 F-6): «Vence SAAS-2610-0042 · $3,480». */
     invoice_due: (amount: string | null, folio?: string | null) => {
       const head = folio ? `Vence ${folio}` : "Vence cobro";

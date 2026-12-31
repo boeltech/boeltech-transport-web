@@ -7,6 +7,7 @@ import { describeSendOnceError } from "@shared/api/sendOnce";
 import { toMexicoDayKey } from "@shared/utils/dateUtils";
 import { isStripePublishableConfigured } from "@features/billing";
 import { isPlatformOwner } from "../../domain/entities";
+import { isPausedByRejection } from "../../domain/externalComplements";
 import {
   PLATFORM_AR_VIEWS,
   resolveCollectionsView,
@@ -57,7 +58,12 @@ import { useOpsUrlFilterParams } from "./hooks/useOpsUrlFilterParams";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { SAAS_CFDI_PAID_BEFORE_INVOICE_LABEL, saasCfdiColumnCell } from "@shared/saas-cfdi";
+import { OpsChargeFlags } from "./OpsChargeFlags";
+import { opsExternalComplementCopy } from "./opsExternalComplementCopy";
+import { OpsExternalComplementSheet } from "./OpsExternalComplementSheet";
 import { OpsIssueSaasInvoiceSheet } from "./OpsIssueSaasInvoiceSheet";
+import { OpsReleaseCardPauseSheet } from "./OpsReleaseCardPauseSheet";
+import { todayMexicoCity } from "./registerPaymentForm";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
 import { OpsChargeSaasInvoiceStripeSheet } from "./OpsChargeSaasInvoiceStripeSheet";
 import { OpsSaasCfdiSheet } from "./OpsSaasCfdiSheet";
@@ -141,13 +147,19 @@ interface Step {
   n: number;
   title: string;
   badge: string;
-  tone: "ok" | "warn";
+  tone: "ok" | "warn" | "muted";
   line: string;
   meta: string;
   link?: { label: string; onClick: () => void };
+  /** Lo que falta por hacer a mano: no es un error, y se suma a lo que haya por atender. */
+  manual?: { meta: string; label?: string; to?: string; onClick?: () => void };
 }
 
-function buildSteps(s: PlatformArCloseSummary, onView: (v: PlatformArView) => void): Step[] {
+function buildSteps(
+  s: PlatformArCloseSummary,
+  onView: (v: PlatformArView) => void,
+  onViewComplement: (id: string) => void,
+): Step[] {
   const c = copy.close;
   const ex = s.issuance.exceptions;
   const first = ex[0];
@@ -156,6 +168,9 @@ function buildSteps(s: PlatformArCloseSummary, onView: (v: PlatformArView) => vo
   const autoAttention = s.autoCharge.failed + s.autoCharge.requiresAction;
   const inv = s.invoicing;
   const invAttention = inv.attention + inv.repPending;
+  const paused = s.autoCharge.cardPaused?.count ? s.autoCharge.cardPaused : null;
+  const byHand = inv.byHand?.pending ? inv.byHand : null;
+  const byHandId = byHand?.id;
   return [
     {
       id: "issuance",
@@ -179,8 +194,20 @@ function buildSteps(s: PlatformArCloseSummary, onView: (v: PlatformArView) => vo
       id: "auto_charge",
       n: 2,
       title: c.steps.autoCharge,
-      badge: autoPending > 0 ? c.autoCharge.badgePending(autoPending) : c.autoCharge.badgeOk,
-      tone: autoPending > 0 ? "warn" : "ok",
+      badge:
+        autoPending > 0
+          ? c.autoCharge.badgePending(autoPending)
+          : paused
+            ? c.autoCharge.badgePaused(paused.count)
+            : c.autoCharge.badgeOk,
+      tone: autoPending > 0 ? "warn" : paused ? "muted" : "ok",
+      manual: paused
+        ? {
+            meta: c.autoCharge.metaPaused(paused.count),
+            label: c.autoCharge.link(1),
+            to: paused.invoice ? chargeDetailHref(paused.invoice.tenantId, paused.invoice.id) : undefined,
+          }
+        : undefined,
       line: c.autoCharge.line(s.autoCharge.charged, s.autoCharge.chargedCents),
       meta: c.autoCharge.meta(s.autoCharge.failed, s.autoCharge.requiresAction, s.autoCharge.processing),
       link: autoAttention > 0 ? { label: c.autoCharge.link(autoAttention), onClick: () => onView("exceptions") } : undefined,
@@ -199,8 +226,22 @@ function buildSteps(s: PlatformArCloseSummary, onView: (v: PlatformArView) => vo
       id: "invoicing",
       n: 4,
       title: c.steps.invoicing,
-      badge: invAttention > 0 ? c.invoicing.badgePending(invAttention) : c.invoicing.badgeOk,
-      tone: invAttention > 0 ? "warn" : "ok",
+      badge:
+        invAttention > 0
+          ? c.invoicing.badgePending(invAttention)
+          : byHand
+            ? c.invoicing.badgeByHand(byHand.pending)
+            : c.invoicing.badgeOk,
+      tone: invAttention > 0 ? "warn" : byHand ? "muted" : "ok",
+      manual: byHand
+        ? {
+            meta: `${opsExternalComplementCopy.toDo(byHand.pending)}${
+              byHand.deadline ? c.invoicing.byHandDue(byHand.pending, byHand.deadline, byHand.deadline < todayMexicoCity()) : ""
+            }`,
+            label: opsExternalComplementCopy.view,
+            onClick: byHandId ? () => onViewComplement(byHandId) : undefined,
+          }
+        : undefined,
       line: c.invoicing.line(inv.cash, inv.credit),
       meta: c.invoicing.meta(inv.attention, inv.repPending, inv.repDeadline),
       link:
@@ -219,6 +260,7 @@ function ClosePanel({
   months,
   onPeriodChange,
   onView,
+  onViewComplement,
 }: {
   summary: PlatformArCloseSummary | undefined;
   isLoading: boolean;
@@ -227,9 +269,10 @@ function ClosePanel({
   months: string[];
   onPeriodChange: (key: string) => void;
   onView: (v: PlatformArView) => void;
+  onViewComplement: (id: string) => void;
 }) {
   const selectId = useId();
-  const steps = summary ? buildSteps(summary, onView) : [];
+  const steps = summary ? buildSteps(summary, onView, onViewComplement) : [];
   return (
     <section className="ops-panel" aria-labelledby="ops-close-title" data-testid="ops-collections-close">
       <div className="ops-collections-panel-head">
@@ -269,11 +312,28 @@ function ClosePanel({
                 </OpsBadge>
               </div>
               <p className="ops-collections-step-line m-0">{step.line}</p>
-              <p className="ops-collections-step-meta m-0">{step.meta}</p>
+              {/* Solo falta lo hecho a mano: «Sin rechazos» o «Sin facturas por atender» confundiría. */}
+              {step.manual && step.tone === "muted" ? null : (
+                <p className="ops-collections-step-meta m-0">{step.meta}</p>
+              )}
               {step.link ? (
                 <button type="button" className="ops-collections-link" onClick={step.link.onClick}>
                   {step.link.label}
                 </button>
+              ) : null}
+              {step.manual ? (
+                <>
+                  <p className="ops-collections-step-meta m-0">{step.manual.meta}</p>
+                  {step.manual.to ? (
+                    <Link to={step.manual.to} className="ops-collections-link">
+                      {step.manual.label}
+                    </Link>
+                  ) : step.manual.onClick ? (
+                    <button type="button" className="ops-collections-link" onClick={step.manual.onClick}>
+                      {step.manual.label}
+                    </button>
+                  ) : null}
+                </>
               ) : null}
             </li>
           ))}
@@ -364,6 +424,7 @@ function RowMenu({
   notifying,
   onVoid,
   onNotify,
+  onReleasePause,
 }: {
   row: PlatformCollectionRow;
   voidAction: ChargeAction | null;
@@ -371,6 +432,8 @@ function RowMenu({
   notifying: boolean;
   onVoid: () => void;
   onNotify: () => void;
+  /** Solo con la tarjeta en pausa por un depósito rechazado. */
+  onReleasePause?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const voidReasonId = useId();
@@ -465,6 +528,18 @@ function RowMenu({
                     : copy.more.notify}
                 </button>
               ) : null}
+              {onReleasePause ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    onReleasePause();
+                  }}
+                >
+                  {opsExternalComplementCopy.cardPaused.release}
+                </button>
+              ) : null}
               {voidAction ? (
                 <button
                   type="button"
@@ -523,7 +598,9 @@ function RowAction({
   );
   if (!canMutate) return action || state ? linkButton(copy.viewSubscription) : null;
   if (state === "confirming") return null;
-  if (noticeAction === "request_new_card" || noticeAction === "resend_payment_link") {
+  const paused = isPausedByRejection(row.cardPause);
+  // En pausa no se cobra a la tarjeta: tampoco se pide otra.
+  if (!paused && (noticeAction === "request_new_card" || noticeAction === "resend_payment_link")) {
     if (waiting && row.collection.manualNoticeNextAllowedAt && !notifying) {
       return <NoticeWaitCaption iso={row.collection.manualNoticeNextAllowedAt} />;
     }
@@ -537,7 +614,7 @@ function RowAction({
       </OpsButton>
     );
   }
-  if (!action) return null;
+  if (!action && !paused) return null;
   const register = findChargeAction(actions, "register_payment");
   const registerButton = register?.blockedBy ? (
     <span className="ops-type-caption ops-text-muted" data-testid="ops-pay-needs-account">
@@ -548,6 +625,7 @@ function RowAction({
       {copy.actions.register_payment}
     </OpsButton>
   ) : null;
+  if (paused) return registerButton;
   switch (action) {
     case "register_payment":
       return registerButton;
@@ -724,6 +802,8 @@ export function PlatformCobranzaPage() {
   const [accountPayRow, setAccountPayRow] = useState<PlatformCollectionRow | null>(null);
   const [chargeRow, setChargeRow] = useState<PlatformCollectionRow | null>(null);
   const [noticingId, setNoticingId] = useState<string | null>(null);
+  const [releaseRow, setReleaseRow] = useState<PlatformCollectionRow | null>(null);
+  const [complementId, setComplementId] = useState<string | null>(null);
   const [voidRow, setVoidRow] = useState<PlatformCollectionRow | null>(null);
   const [cfdiRow, setCfdiRow] = useState<PlatformCollectionRow | null>(null);
   // D-10 (F3): la hoja de emisión pide cuenta y suscripción; "" = sin preselección.
@@ -901,7 +981,10 @@ export function PlatformCobranzaPage() {
     const tone = rowTone(row, now);
     const how = collectionCell(row, now);
     const due = dueNote(row, now);
-    const invoice = saasCfdiColumnCell(row.cfdi, "console");
+    const external = opsExternalComplementCopy.externalCredit;
+    const invoice = row.externalCreditInvoice
+      ? { label: external.label, note: external.note, tone: "muted" as const }
+      : saasCfdiColumnCell(row.cfdi, "console");
     const actions = chargeActions({
       status: row.status,
       canMutate,
@@ -945,6 +1028,7 @@ export function PlatformCobranzaPage() {
               {due.text}
             </span>
           ) : null}
+          <OpsChargeFlags invoice={row} />
         </td>
         <td className="ops-collections-how">
           <span className="ops-type-caption ops-text">{how.method}</span>
@@ -1000,6 +1084,9 @@ export function PlatformCobranzaPage() {
             notifying={noticingId === row.id}
             onVoid={() => setVoidRow(row)}
             onNotify={() => void handleSendNotice(row)}
+            onReleasePause={
+              canMutate && isPausedByRejection(row.cardPause) ? () => setReleaseRow(row) : undefined
+            }
           />
         </td>
       </tr>
@@ -1045,6 +1132,7 @@ export function PlatformCobranzaPage() {
         months={months}
         onPeriodChange={setCloseKey}
         onView={setView}
+        onViewComplement={setComplementId}
       />
 
       <AgingSection aging={aging.data} isError={aging.isError} />
@@ -1428,6 +1516,25 @@ export function PlatformCobranzaPage() {
           if (!o) setAccountPayRow(null);
         }}
       />
+      <OpsExternalComplementSheet
+        complementId={complementId}
+        onClose={() => setComplementId(null)}
+        canMutate={canMutate}
+      />
+      {releaseRow ? (
+        <OpsReleaseCardPauseSheet
+          open
+          onOpenChange={(o) => {
+            if (!o) setReleaseRow(null);
+          }}
+          tenantId={releaseRow.tenantId}
+          invoiceId={releaseRow.id}
+          folio={releaseRow.folio ?? formatPeriodLong(releaseRow.periodKey)}
+          accountName={releaseRow.account?.name ?? releaseRow.tenantName}
+          totalCents={releaseRow.totalCents}
+          productCode={releaseRow.productCode}
+        />
+      ) : null}
       <OpsChargeSaasInvoiceStripeSheet
         invoice={chargeRow}
         open={!!chargeRow}

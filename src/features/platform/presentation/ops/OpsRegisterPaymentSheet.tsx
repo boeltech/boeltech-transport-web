@@ -18,8 +18,17 @@ import {
   useRecordAccountPayment,
 } from "../../application/hooks/usePlatformCollections";
 import { usePlatformAccount } from "../../application/hooks/usePlatformAccounts";
+import { readExternalComplement } from "../../application/hooks/usePlatformExternalComplements";
+import { readPaymentRejection } from "../../application/paymentRejection";
+import {
+  isResponsibleName,
+  type ExternalComplementPreview,
+  type PaymentRejection,
+  type RegisteredExternalComplement,
+} from "../../domain/externalComplements";
 import {
   formatCollectionsCents,
+  formatDeadlineDay,
   formatPeriodLong,
   opsCollectionsCopy,
   opsRegisterPaymentCopy as copy,
@@ -27,17 +36,33 @@ import {
 import {
   defaultPaymentSelection,
   describeDeposit,
+  describeExternalDeposit,
+  EXTERNAL_PUE_FORM,
+  EXTERNAL_PUE_MONTH,
   formatAmountInput,
   hasCreditInvoice,
   invoiceDueCents as dueOf,
+  isInvoicedExternally,
   joinProductNames as joinProducts,
   paidAtIsoFromDate,
   parseAmountToCents,
   todayMexicoCity,
 } from "./registerPaymentForm";
+import { ExternalComplementNotice, PaymentRegistered, ResponsibleField } from "./OpsRegisterPaymentExternal";
+import {
+  PaymentRejectionPanel,
+  SameDepositQuestion,
+  type RejectedCharge,
+  type SplitAnswer,
+} from "./OpsRegisterPaymentRejection";
+import { buildComplementData, satPaymentFormLabel } from "./externalComplementForm";
+import { opsExternalComplementCopy } from "./opsExternalComplementCopy";
+import { OpsExternalComplementData } from "./OpsExternalComplementData";
+import { OpsExternalComplementSheet } from "./OpsExternalComplementSheet";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { OpsEmptyState } from "./patterns/OpsEmptyState";
+import { OpsFolioText } from "./OpsFolioText";
 import { OpsProductChip } from "./ui/OpsProductChip";
 import {
   OpsAlert,
@@ -74,7 +99,12 @@ export interface OpsRegisterPaymentSheetProps {
 }
 
 const EXTERNAL_CONFIRMATION_REQUIRED = "SAAS_PAYMENT_EXTERNAL_CONFIRMATION_REQUIRED";
+const RESPONSIBLE_REQUIRED = "SAAS_PAYMENT_EXTERNAL_RESPONSIBLE_REQUIRED";
+const COMPLEMENT_CHANGED = "SAAS_EXTERNAL_COMPLEMENT_CHANGED";
+/** Rechazos que siempre van arriba de la hoja. Los demás, solo si tocaron la tarjeta. */
+const REJECTION_CODES = new Set(["SAAS_PAYMENT_EXTERNAL_CREDIT_SPLIT", "SAAS_PAYMENT_INVOICE_HELD"]);
 const NO_IDS: ReadonlySet<string> = new Set();
+const NO_COMPLEMENTS: ExternalComplementPreview[] = [];
 
 /**
  * Registrar pago (pedido consola-hoy-y-cobranza F3 · artboard `RegistrarPago.dc.html`).
@@ -170,8 +200,7 @@ function RegisterPaymentSheetSession({
       satPaymentForm: needsSatForm ? satForm || null : null,
     },
     open &&
-      selectedRows.length > 1 &&
-      selectedRows.some(hasCreditInvoice) &&
+      selectedRows.some((r) => hasCreditInvoice(r) || isInvoicedExternally(r)) &&
       Boolean(paidDate) &&
       paidDate <= today &&
       (!needsSatForm || Boolean(satForm)),
@@ -197,7 +226,33 @@ function RegisterPaymentSheetSession({
     externalRows.length === previewQuery.data.needsExternalConfirmation.length
       ? previewQuery.data
       : null;
+  // ── Complementos que alguien hace a mano ──────────────────────────────────
+  const [responsibles, setResponsibles] = useState<Record<string, string>>({});
+  const [responsibleSubmitted, setResponsibleSubmitted] = useState(false);
+  const responsibleOf = (c: ExternalComplementPreview) => responsibles[c.receiverRfc] ?? c.responsibleName ?? "";
+  const responsibleFieldId = (rfc: string) => `${uid}-responsible-${rfc}`;
+  const externals = preview?.externalComplements ?? NO_COMPLEMENTS;
+  const responsibleMissing = externals.filter((c) => !isResponsibleName(responsibleOf(c)));
+  const receivers = new Set([...externals, ...(preview?.complements ?? [])].map((c) => c.receiverRfc));
+
   const outcome = describeDeposit(selectedRows, preview);
+  const externalOutcome = describeExternalDeposit(selectedRows, preview);
+  /** Sustituye a la primera frase y a la del complemento. */
+  const externalText = () => {
+    const text = copy.external.consequence;
+    if (!externalOutcome) return null;
+    if (externalOutcome.kind === "single") return text.single;
+    if (externalOutcome.kind === "cash") return externalOutcome.warned ? text.cashWithWarning : text.cash;
+    if (externalOutcome.kind === "perRfc") {
+      const responsible = externals[0] ? responsibleOf(externals[0]).trim() : "";
+      return isResponsibleName(responsible) ? text.perRfc({ ...externalOutcome, responsible }) : null;
+    }
+    const { count, cash } = externalOutcome;
+    return (
+      text.together(selectedRows.length, count) +
+      (cash ? text.withCash({ ...cash, totalCents, complementFolios: joinProducts(cash.complementFolios) }) : "")
+    );
+  };
   const complementText = () => {
     if (selectedRows.length < 2) return copy.consequence.creditComplement(creditCount);
     if (outcome?.kind === "single") {
@@ -207,6 +262,54 @@ function RegisterPaymentSheetSession({
     if (outcome?.kind === "split") return copy.consequence.splitWithoutInvoice({ totalCents, ...outcome });
     return "";
   };
+
+  // ── Depósito rechazado ────────────────────────────────────────────────────
+  // La respuesta a «¿Es el mismo depósito?» vale solo para lo que se rechazó.
+  const attemptKey = JSON.stringify([selectionKey, referenceValue, paidDate, method, satForm]);
+  const [rejected, setRejected] = useState<{
+    rejection: PaymentRejection;
+    charges: RejectedCharge[];
+    attemptKey: string;
+  } | null>(null);
+  const [splitAnswer, setSplitAnswer] = useState<SplitAnswer>(null);
+  const [splitReason, setSplitReason] = useState("");
+  const [splitSubmitted, setSplitSubmitted] = useState(false);
+  const [joinResponsible, setJoinResponsible] = useState("");
+  const split = rejected?.attemptKey === attemptKey ? rejected.rejection.split : null;
+  const splitId = `${uid}-split`;
+  const canJoin = split?.reason === "can_join";
+  const joining = canJoin && splitAnswer === "same";
+  const join = canJoin ? split.complement : null;
+  // Todavía no hay registro que diga quién lo hará, y la hoja no lo pregunta más abajo.
+  const joinCreates = joining && !join?.id && externals.length === 0;
+  const joinAsksName = joinCreates && !join?.responsibleName;
+  const splitErrors = {
+    answer: canJoin && splitAnswer === null,
+    reason: split !== null && splitAnswer === "other" && splitReason.trim() === "",
+    responsible: joinAsksName && !isResponsibleName(joinResponsible),
+  };
+  const joinText = () => {
+    if (join?.invoiceCount == null || join.amountCents == null || !join.deadline) return null;
+    const responsible = join.responsibleName ?? (joinCreates ? joinResponsible.trim() : "");
+    return (
+      copy.split.join({
+        folios: joinProducts(selectedRows.map((r) => r.folio ?? copy.rejection.noFolio)),
+        responsible: join.responsibleAssumed ? null : responsible || null,
+        count: join.invoiceCount,
+        cents: join.amountCents,
+        deadline: join.deadline,
+        overdue: join.deadline < today,
+      }) + (join.replacedFolio ? copy.split.replaces(join.replacedFolio) : "")
+    );
+  };
+
+  const [registered, setRegistered] = useState<{
+    title: string;
+    complements: RegisteredExternalComplement[];
+    extra?: string;
+  } | null>(null);
+  /** La hoja del complemento tapa a esta sin perder lo capturado. */
+  const [viewing, setViewing] = useState<string | null>(null);
 
   const errors = {
     selection: selectedRows.length === 0 ? copy.noneSelected : undefined,
@@ -242,20 +345,63 @@ function RegisterPaymentSheetSession({
     return subs.length === ids.length ? joinProducts([...new Set(subs.map((s) => product(s.productCode).name))]) : null;
   };
 
+  /** Alguien cambió el complemento al que se suma: trae cómo quedó y conserva la respuesta y lo capturado. */
+  const refreshJoin = async (id: string) => {
+    const current = await readExternalComplement(id).catch(() => null);
+    if (!current) return;
+    setRejected((prev) => {
+      if (prev?.attemptKey !== attemptKey || prev.rejection.split?.reason !== "can_join") return prev;
+      const added = selectedRows.filter((r) => prev.rejection.invoiceIds.includes(r.id));
+      const split = {
+        reason: "can_join" as const,
+        complement: {
+          id: current.id,
+          expectedVersion: current.version,
+          responsibleName: current.responsibleName,
+          responsibleAssumed: current.responsibleAssumed,
+          invoiceCount: current.invoiceCount + added.length,
+          amountCents: added.reduce((sum, r) => sum + dueOf(r), current.amountCents),
+          deadline: current.deadline,
+          replacedFolio: null,
+        },
+      };
+      return { ...prev, rejection: { ...prev.rejection, split } };
+    });
+  };
+
   const mutation = useRecordAccountPayment({
     onSuccess: (result) => {
-      toast({
-        title: copy.success(result.invoiceIds.length),
-        description:
-          result.reactivatedTenantIds.length > 0
-            ? copy.successReactivated(reactivatedNames(result.reactivatedTenantIds))
-            : undefined,
-        variant: "success",
-      });
+      const description =
+        result.reactivatedTenantIds.length > 0
+          ? copy.successReactivated(reactivatedNames(result.reactivatedTenantIds))
+          : undefined;
+      const complements = result.externalComplements;
+      if (complements.length > 0) {
+        setRegistered({
+          title: complements.some((c) => c.joined) ? copy.external.joined : copy.success(result.invoiceIds.length),
+          complements,
+          extra: description,
+        });
+        return;
+      }
+      toast({ title: copy.success(result.invoiceIds.length), description, variant: "success" });
       onOpenChange(false);
     },
     onError: (error) => {
       const mapped = mapBackendError(error);
+      const rejection = readPaymentRejection(error);
+      const reject = () => {
+        setRejected({
+          rejection,
+          charges: rows.map((r) => ({ id: r.id, tenantId: r.tenantId, folio: r.folio })),
+          attemptKey,
+        });
+        if (rejected?.attemptKey !== attemptKey || rejected.rejection.split?.reason !== rejection.split?.reason) {
+          setSplitAnswer(null);
+          setSplitReason("");
+        }
+        setSplitSubmitted(false);
+      };
       if (mapped.code === EXTERNAL_CONFIRMATION_REQUIRED) {
         const asked = mapped.details?.invoice_ids;
         const missing = selectedRows.filter(
@@ -264,9 +410,24 @@ function RegisterPaymentSheetSession({
         if (missing.length > 0) {
           setExternalKept(new Set([...externalKept, ...missing.map((r) => r.id)]));
           setExternalSubmitted(true);
-          focusAfterRender.current = externalFieldId(missing[0]!.id);
+          // Si además pausó la tarjeta, el foco va al aviso de arriba.
+          if (rejection.pause) reject();
+          else focusAfterRender.current = externalFieldId(missing[0]!.id);
           return;
         }
+      }
+      if (rejection.pause || REJECTION_CODES.has(rejection.code)) {
+        reject();
+        return;
+      }
+      if (mapped.code === RESPONSIBLE_REQUIRED) {
+        setResponsibleSubmitted(true);
+        if (responsibleMissing[0]) {
+          focusAfterRender.current = responsibleFieldId(responsibleMissing[0].receiverRfc);
+          return;
+        }
+        // La hoja no supo que hacía falta el nombre: vuelve a consultar para pedirlo.
+        void previewQuery.refetch();
       }
       toast({
         ...(isUnconfirmedRequest(error)
@@ -278,6 +439,8 @@ function RegisterPaymentSheetSession({
             }),
         variant: "error",
       });
+      const changedId = mapped.details?.external_complement_id;
+      if (mapped.code === COMPLEMENT_CHANGED && typeof changedId === "string") void refreshJoin(changedId);
       // Releer los cobros: lo que ya se pagó sale de la lista. Con IDEMPOTENCY_KEY_REUSED la clave de esta
       // apertura NO se regenera (evita un pago doble silencioso): el operador reabre la hoja a propósito.
       if (
@@ -294,12 +457,30 @@ function RegisterPaymentSheetSession({
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (externalMissing.length > 0) {
-      setExternalSubmitted(true);
-      if (!hasErrors) focusAfterRender.current = externalFieldId(externalMissing[0]!.id);
+    setExternalSubmitted(externalMissing.length > 0);
+    setResponsibleSubmitted(responsibleMissing.length > 0);
+    setSplitSubmitted(true);
+    // En el orden en que se ven.
+    const pending = [
+      splitErrors.answer ? `${splitId}-same` : null,
+      splitErrors.responsible ? `${splitId}-responsible` : null,
+      splitErrors.reason ? `${splitId}-reason` : null,
+      externalMissing[0] ? externalFieldId(externalMissing[0].id) : null,
+      responsibleMissing[0] ? responsibleFieldId(responsibleMissing[0].receiverRfc) : null,
+    ].find(Boolean);
+    if (pending) {
+      if (!hasErrors) focusAfterRender.current = pending;
       return;
     }
     if (hasErrors || !accountId || amountCents == null) return;
+    // Con la fecha recién cambiada la respuesta aún es la anterior, pero el responsable de cada RFC no cambia.
+    const externalComplements = (previewQuery.data?.externalComplements ?? NO_COMPLEMENTS)
+      .filter((c) => isResponsibleName(responsibleOf(c)))
+      .map((c) => ({ receiverRfc: c.receiverRfc, responsibleName: responsibleOf(c).trim() }));
+    const joinRfc = preview?.complements[0]?.receiverRfc;
+    if (joinCreates && joinRfc) {
+      externalComplements.push({ receiverRfc: joinRfc, responsibleName: join?.responsibleName ?? joinResponsible.trim() });
+    }
     mutation.mutate({
       accountId,
       payload: {
@@ -313,6 +494,11 @@ function RegisterPaymentSheetSession({
         idempotencyKey,
         satPaymentForm: needsSatForm ? (satForm as PlatformSatPaymentFormCode) : null,
         ...(externalRows.length > 0 ? { noExternalCreditInvoiceIds: externalRows.map((r) => r.id) } : {}),
+        ...(externalComplements.length > 0 ? { externalComplements } : {}),
+        ...(joining
+          ? { joinExternalComplement: { id: join?.id ?? null, expectedVersion: join?.expectedVersion ?? null } }
+          : {}),
+        ...(split && splitAnswer === "other" ? { otherDepositReason: splitReason.trim() } : {}),
       },
     });
   };
@@ -323,6 +509,11 @@ function RegisterPaymentSheetSession({
     else next.delete(id);
     setSelectedOverride(next);
   };
+
+  /** La API dice por qué pregunta; al pedirlo hasta registrar, se sabe por cómo quedó la factura. */
+  const closedWithoutMethod = (r: (typeof rows)[number]) =>
+    previewQuery.data?.needsExternalConfirmation.find((c) => c.invoiceId === r.id)?.closedWithoutMethod ??
+    isInvoicedExternally(r);
 
   const toggleExternal = (id: string, checked: boolean) => {
     const next = new Set(externalConfirmed);
@@ -337,8 +528,18 @@ function RegisterPaymentSheetSession({
   const formId = `${uid}-form`;
   const ref = method === "spei" ? copy.reference.spei : copy.reference.other;
 
+  /** Los mismos datos de la hoja, para quien hace el complemento. */
+  const complementPayment = {
+    paidAt: paidDate ? opsExternalComplementCopy.data.withoutTime(formatDeadlineDay(paidDate)) : "",
+    form: satPaymentFormLabel(needsSatForm ? satForm : "03"),
+    currency: "MXN",
+    reference: referenceValue || null,
+  };
+
   let body: ReactNode;
-  if (!accountId) {
+  if (registered) {
+    body = <PaymentRegistered {...registered} onView={setViewing} />;
+  } else if (!accountId) {
     body = (
       <OpsEmptyState
         title={copy.noAccount.title}
@@ -366,7 +567,42 @@ function RegisterPaymentSheetSession({
   } else {
     body = (
       <form id={formId} onSubmit={onSubmit} noValidate className="ops-pay-form" data-testid="ops-register-payment-form">
-        {confirmingSelected ? (
+        {rejected ? (
+          <PaymentRejectionPanel
+            rejection={rejected.rejection}
+            charges={rejected.charges}
+            onLeave={() => onOpenChange(false)}
+            onViewComplement={setViewing}
+          >
+            {split ? (
+              <SameDepositQuestion
+                id={splitId}
+                canJoin={canJoin}
+                answer={splitAnswer}
+                onAnswer={(answer) => {
+                  setSplitAnswer(answer);
+                  setSplitSubmitted(false);
+                }}
+                answerInvalid={splitSubmitted && splitErrors.answer}
+                reason={splitReason}
+                onReason={setSplitReason}
+                reasonInvalid={splitSubmitted && splitErrors.reason}
+                joinText={joinText()}
+              >
+                {joinAsksName ? (
+                  <ResponsibleField
+                    id={`${splitId}-responsible`}
+                    value={joinResponsible}
+                    onChange={setJoinResponsible}
+                    invalid={splitSubmitted && splitErrors.responsible}
+                  />
+                ) : null}
+              </SameDepositQuestion>
+            ) : null}
+          </PaymentRejectionPanel>
+        ) : null}
+
+        {confirmingSelected && !rejected ? (
           <OpsAlert
             tone="warn"
             title={opsCollectionsCopy.notice.confirmingRegister.title}
@@ -551,7 +787,7 @@ function RegisterPaymentSheetSession({
                     {copy.externalCheck.label(r.folio)}
                   </span>
                   <span id={`${id}-hint`} className="ops-pay-hint">
-                    {copy.externalCheck.hint}
+                    {closedWithoutMethod(r) ? copy.externalCheck.closedHint : copy.externalCheck.hint}
                   </span>
                 </span>
               </label>
@@ -564,9 +800,52 @@ function RegisterPaymentSheetSession({
           );
         })}
 
+        {externals.map((c) => {
+          const typed = responsibles[c.receiverRfc];
+          const asking = typed !== undefined || !isResponsibleName(c.responsibleName ?? "");
+          return (
+            <ExternalComplementNotice
+              key={c.receiverRfc}
+              fieldId={responsibleFieldId(c.receiverRfc)}
+              responsible={responsibleOf(c)}
+              asking={asking}
+              invalid={responsibleSubmitted && !isResponsibleName(responsibleOf(c))}
+              deadline={c.deadline}
+              overdue={c.daysLeft !== null && c.daysLeft < 0}
+              onChange={(value) => setResponsibles({ ...responsibles, [c.receiverRfc]: value })}
+              onAsk={() => {
+                setResponsibles({ ...responsibles, [c.receiverRfc]: responsibleOf(c) });
+                focusAfterRender.current = responsibleFieldId(c.receiverRfc);
+              }}
+            >
+              {(id) => (
+                <OpsExternalComplementData id={id} data={buildComplementData(c, complementPayment, totalCents)} />
+              )}
+            </ExternalComplementNotice>
+          );
+        })}
+
+        {externals.length > 0 && receivers.size > 1 ? (
+          <OpsAlert tone="warn" title={copy.external.twoRfc.title} data-testid="ops-pay-two-rfc">
+            {copy.external.twoRfc.body}
+          </OpsAlert>
+        ) : null}
+
+        {externalOutcome?.kind === "cash" && preview?.warnings.includes(EXTERNAL_PUE_MONTH) ? (
+          <OpsAlert tone="warn" title={copy.external.cashWarning.month.title}>
+            {copy.external.cashWarning.month.body(
+              preview.pue[0]?.deadline ?? null,
+              (preview.pue[0]?.daysLeft ?? 0) < 0,
+            )}
+          </OpsAlert>
+        ) : externalOutcome?.kind === "cash" && preview?.warnings.includes(EXTERNAL_PUE_FORM) ? (
+          <OpsAlert tone="warn" title={copy.external.cashWarning.form.title}>
+            {copy.external.cashWarning.form.body}
+          </OpsAlert>
+        ) : null}
+
         <OpsAlert tone="notice" title={copy.consequence.title} data-testid="ops-pay-consequence">
-          {copy.consequence.body(selectedRows.length)}
-          {complementText()}
+          <OpsFolioText>{externalText() ?? copy.consequence.body(selectedRows.length) + complementText()}</OpsFolioText>
           {reactivatable.length > 0
             ? reactivateOn
               ? copy.consequence.reactivates(reactivatableNames)
@@ -592,10 +871,10 @@ function RegisterPaymentSheetSession({
     );
   }
 
-  const canSubmit = Boolean(accountId) && rows.length > 0;
+  const canSubmit = Boolean(accountId) && rows.length > 0 && !registered;
 
-  return (
-    <OpsSheet open={open} onOpenChange={onOpenChange}>
+  const main = (
+    <OpsSheet open={open && viewing === null} onOpenChange={onOpenChange}>
       <OpsSheetContent
         className="ops-pay-sheet overflow-y-auto"
         onFocusOutside={(e) => e.preventDefault()}
@@ -614,7 +893,7 @@ function RegisterPaymentSheetSession({
         {body}
         <OpsSheetFooter className="gap-2 sm:justify-end">
           <OpsButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            {copy.cancel}
+            {registered ? copy.close : copy.cancel}
           </OpsButton>
           {canSubmit ? (
             <OpsButton
@@ -630,5 +909,19 @@ function RegisterPaymentSheetSession({
         </OpsSheetFooter>
       </OpsSheetContent>
     </OpsSheet>
+  );
+  return (
+    <>
+      {main}
+      <OpsExternalComplementSheet
+        complementId={viewing}
+        canMutate
+        onClose={() => {
+          setViewing(null);
+          // Con el pago registrado ya no hay nada a qué volver.
+          if (registered) onOpenChange(false);
+        }}
+      />
+    </>
   );
 }

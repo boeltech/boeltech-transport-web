@@ -416,4 +416,11 @@ describe("cuenta fuera de la lista de emisión", () => {
     expect(queued?.holdReason).toBeNull();
     expect(saasCfdiStatusNote(queued!)).toBe("en cola de timbrado");
   });
+
+  it.each(["credit_open", "invoiced_externally"])("complemento a petición (%s): invita a pedirlo y no dice que falta", (status_view) => {
+    const tenant = mapSaasCfdiTenantAddon({ ...rawTenant, status_view, complement_on_request: true });
+    expect(saasCfdiStatusNote(tenant!, "tenant")).toBe("Si necesitas el complemento de pago, escríbenos.");
+    const before = mapSaasCfdiTenantAddon({ ...rawTenant, status_view });
+    expect(saasCfdiStatusNote(before!, "tenant")).not.toContain("escríbenos");
+  });
 });

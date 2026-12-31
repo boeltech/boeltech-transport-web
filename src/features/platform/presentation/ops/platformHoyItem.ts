@@ -34,6 +34,9 @@ export function itemKey(queue: string, item: PlatformTodayItem): string {
   if (item.facts.cfdiId) {
     return `${queue}:cfdi:${item.facts.cfdiId}`;
   }
+  if (item.facts.externalComplement) {
+    return `${queue}:${item.facts.externalComplement.id}`;
+  }
   if (item.facts.reason === "csd_expiring") {
     return `${queue}:csd:${item.tenantId}`;
   }

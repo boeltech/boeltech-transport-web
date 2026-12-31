@@ -107,4 +107,13 @@ describe("OpsSuspendTenantDialog", () => {
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it("avisa del depósito rechazado y no impide suspender", () => {
+    renderDialog({ depositRejectedOn: "2026-12-09" });
+    const dialog = screen.getByTestId("ops-suspend-tenant-dialog");
+    expect(dialog).toHaveTextContent(
+      "Se rechazó un depósito de esta cuenta el 9 dic 2026 y la tarjeta está en pausa",
+    );
+    expect(dialog).toHaveTextContent("Revísalo antes de suspender.");
+  });
 });

@@ -309,6 +309,7 @@ export const CHARGE_BLOCK_TEXT: Record<ChargeActionBlock, string> = {
     "La factura de este cobro está detenida: la anterior ya está cancelada en el SAT. Atiéndela primero en Comprobantes.",
   external: "La factura se hizo por fuera de Boeltech Ops. Atiéndelo con tu contador.",
   card_confirming: "Hay un cobro con tarjeta en curso. Espera a que se confirme.",
+  card_paused: "La tarjeta está en pausa para este cobro. Quita la pausa primero.",
   no_account: `Este cliente no tiene cuenta. ${NEEDS_ACCOUNT_TEXT.correct_data}`,
   account_unknown: "No se pudo consultar la cuenta de este cliente. Recarga la página.",
 };
@@ -429,6 +430,16 @@ export function chargeEventText(event: PlatformSaasInvoiceEvent, periodKey: stri
       const reason = VOID_REASON[str(d.reason_code) ?? ""];
       return `Anulado${reason ? `: ${reason}` : ""}`;
     }
+    case "external_complement_created":
+      return "Complemento por hacer a mano";
+    case "external_complement_folio_captured":
+      return "Folio del complemento capturado";
+    case "external_complement_folio_removed":
+      return "Folio del complemento quitado";
+    case "card_paused":
+      return "Tarjeta en pausa: depósito rechazado";
+    case "card_pause_released":
+      return "Pausa de la tarjeta quitada";
     default:
       return "Movimiento registrado";
   }

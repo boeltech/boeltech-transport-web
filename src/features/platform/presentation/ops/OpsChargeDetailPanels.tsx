@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { Info } from "lucide-react";
 import { formatSaasCfdiSeriesFolio, parseSaasCfdiDocumentKind } from "@shared/saas-cfdi";
 import type { PlatformSaasInvoiceDetail, PlatformSaasInvoiceEvent } from "../../domain/entities";
+import type { ChargeExternalComplement } from "../../domain/externalComplements";
 import type { PlatformSaasCfdiDetail } from "../../domain/saasCfdi";
 import type { ChargeAction, ChargeActionId } from "./chargeActions";
 import {
@@ -21,11 +22,14 @@ import {
 import {
   formatCollectionsCents,
   formatCollectionsDate,
+  formatDeadlineDay,
   type CollectionsTone,
 } from "./opsCollectionsCopy";
+import { hasResponsible, opsExternalComplementCopy } from "./opsExternalComplementCopy";
 import { OpsSaasCfdiDocumentDownloads } from "./OpsSaasCfdiDocumentDownloads";
 import { OpsTableSkeleton } from "./patterns/OpsTableSkeleton";
 import { OpsButton } from "./ui/OpsButton";
+import { OPS_STATUS_ICON } from "./ui/opsStatusIcons";
 
 function ChargePanel({
   title,
@@ -177,6 +181,75 @@ export function ChargePaymentsPanel({
   );
 }
 
+/** El complemento que alguien hace a mano y cubre este cobro. */
+function ExternalComplementRow({
+  complement,
+  onView,
+}: {
+  complement: ChargeExternalComplement;
+  onView: () => void;
+}) {
+  const text = opsExternalComplementCopy.document;
+  const { status, currentFolio, deadline } = complement;
+  const captured = status === "captured";
+  const overdue = status === "overdue" && deadline !== null;
+  const Icon = OPS_STATUS_ICON[captured ? "ok" : overdue ? "danger" : "neutral"];
+  return (
+    <li className="ops-charge-row" data-testid="ops-charge-external-complement">
+      <div className="ops-charge-row-main">
+        <p className="m-0 font-medium">{text.name}</p>
+        <p
+          className="m-0 flex items-start gap-1.5 text-[13px]"
+          style={{ color: overdue ? "var(--ops-danger)" : "var(--ops-fg)" }}
+        >
+          <Icon
+            className="ops-status-icon mt-0.5 shrink-0"
+            strokeWidth={2}
+            style={captured ? { color: "var(--ops-ok)" } : undefined}
+            aria-hidden
+          />
+          {captured ? (
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              <span style={{ color: "var(--ops-ok)" }}>{opsExternalComplementCopy.captured.badge}</span>
+              {currentFolio ? (
+                <span className="ops-text-muted">
+                  {" · "}
+                  <span className="ops-font-mono">{currentFolio.uuid}</span>
+                  {currentFolio.issuedOn ? ` · ${text.issuedOn(currentFolio.issuedOn)}` : null}
+                </span>
+              ) : null}
+            </span>
+          ) : overdue ? (
+            <span>{text.overdue(deadline)}</span>
+          ) : hasResponsible(complement) ? (
+            <span>
+              {text.pending}
+              <strong className="font-semibold">{complement.responsibleName}</strong>
+              {deadline ? (
+                <>
+                  {text.by}
+                  <strong className="font-semibold">{formatDeadlineDay(deadline)}</strong>
+                </>
+              ) : null}
+            </span>
+          ) : (
+            <span>
+              {text.pending}
+              {text.unconfirmed}
+              {deadline ? ` · vence el ${formatDeadlineDay(deadline)}` : null}
+            </span>
+          )}
+        </p>
+      </div>
+      <div className="ops-charge-row-actions">
+        <OpsButton variant="outline" size="sm" onClick={onView}>
+          {opsExternalComplementCopy.view}
+        </OpsButton>
+      </div>
+    </li>
+  );
+}
+
 const DOC_ORDER = { I: 0, P: 1, E: 2 } as const;
 
 export function ChargeDocumentsPanel({
@@ -185,10 +258,13 @@ export function ChargeDocumentsPanel({
   isError,
   isVoid,
   awaitsPaymentComplement,
+  externalCredit,
+  externalComplement,
   canMutate,
   resendingId,
   onRetryLoad,
   onView,
+  onViewComplement,
   onResend,
 }: {
   documents: PlatformSaasCfdiDetail[];
@@ -196,10 +272,14 @@ export function ChargeDocumentsPanel({
   isError: boolean;
   isVoid: boolean;
   awaitsPaymentComplement: boolean;
+  /** La factura vigente se hizo por fuera, a crédito. */
+  externalCredit: boolean;
+  externalComplement: ChargeExternalComplement | null;
   canMutate: boolean;
   resendingId: string | null;
   onRetryLoad: () => void;
   onView: () => void;
+  onViewComplement: (id: string) => void;
   onResend: (id: string) => void;
 }) {
   const rows = [...documents]
@@ -210,9 +290,16 @@ export function ChargeDocumentsPanel({
     )
     .map((doc) => {
       const state = chargeDocumentState(doc);
-      return { doc, state, line: chargeDocumentLine(doc, state) };
+      const external = externalCredit && doc.status === "invoiced_externally" ? doc.externalInvoice : null;
+      if (!external) return { doc, state, line: chargeDocumentLine(doc, state), uuid: null };
+      return {
+        doc,
+        state: { ...state, label: opsExternalComplementCopy.externalCredit.state },
+        line: opsExternalComplementCopy.captured.uuid,
+        uuid: external.uuid,
+      };
     });
-  const current = rows.filter((r) => r.doc.status === "stamped").length;
+  const current = rows.filter((r) => r.doc.status === "stamped" || r.uuid).length;
   const attention = rows.filter((r) => r.state.attention).length;
   const cancelling = rows.filter(
     (r) => r.doc.status === "cancel_requested" || r.doc.status === "cancel_pending",
@@ -221,18 +308,29 @@ export function ChargeDocumentsPanel({
   return (
     <ChargePanel
       title={copy.documents.title}
-      meta={settled && rows.length > 0 ? copy.documents.meta({ current, attention, cancelling }) : undefined}
+      meta={
+        settled && rows.length > 0
+          ? [
+              copy.documents.meta({ current, attention, cancelling }),
+              externalComplement
+                ? opsExternalComplementCopy.document[externalComplement.status === "captured" ? "done" : "toDo"]
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined
+      }
       testId="ops-charge-documents"
     >
       {isLoading ? (
         <PanelStatus text={copy.documents.loading} />
       ) : isError ? (
         <PanelStatus text={copy.documents.error} onRetry={onRetryLoad} />
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && !externalComplement ? (
         <p className="ops-charge-note">{isVoid ? copy.documents.noneVoid : copy.documents.none}</p>
       ) : (
         <ul className="ops-charge-list">
-          {rows.map(({ doc, state, line }) => {
+          {rows.map(({ doc, state, line, uuid }) => {
             const name = chargeDocumentName(doc.kind);
             const folio = formatSaasCfdiSeriesFolio(doc.series, doc.folio);
             const label = [name, folio].filter(Boolean).join(" ");
@@ -247,6 +345,7 @@ export function ChargeDocumentsPanel({
                   {line ? (
                     <p className="ops-charge-meta m-0" title={doc.uuid ?? undefined}>
                       {line}
+                      {uuid ? <span className="ops-font-mono [overflow-wrap:anywhere]"> {uuid}</span> : null}
                     </p>
                   ) : null}
                 </div>
@@ -285,7 +384,12 @@ export function ChargeDocumentsPanel({
               </li>
             );
           })}
-          {awaitsPaymentComplement ? (
+          {externalComplement ? (
+            <ExternalComplementRow
+              complement={externalComplement}
+              onView={() => onViewComplement(externalComplement.id)}
+            />
+          ) : awaitsPaymentComplement ? (
             <li className="ops-charge-row">
               <div className="ops-charge-row-main">
                 <p className="ops-charge-doc m-0">
@@ -304,6 +408,7 @@ export function ChargeDocumentsPanel({
 
 export function ChargeActionsPanel({
   actions,
+  locked,
   context,
   busy,
   accountRetrying,
@@ -311,6 +416,8 @@ export function ChargeActionsPanel({
   onAction,
 }: {
   actions: readonly ChargeAction[];
+  /** Por qué ya no se ofrece ninguna. */
+  locked?: string;
   context: ChargeActionContext;
   busy: ChargeActionId | null;
   accountRetrying: boolean;
@@ -319,6 +426,13 @@ export function ChargeActionsPanel({
   onAction: (id: ChargeActionId) => void;
 }) {
   const uid = useId();
+  if (locked) {
+    return (
+      <ChargePanel title={copy.actions.title} testId="ops-charge-actions">
+        <p className="ops-charge-note">{locked}</p>
+      </ChargePanel>
+    );
+  }
   if (actions.length === 0) return null;
   return (
     <ChargePanel title={copy.actions.title} testId="ops-charge-actions">
@@ -330,14 +444,15 @@ export function ChargeActionsPanel({
             <li key={id} className="ops-charge-row" data-nowrap data-charge-action={id}>
               <div className="ops-charge-row-main">
                 <p className="m-0 font-medium">{text.title}</p>
+                {!blockedBy || blockedBy === "card_paused" ? (
+                  <p className="ops-charge-meta m-0">{text.description}</p>
+                ) : null}
                 {blockedBy ? (
                   <p id={reasonId} className="ops-charge-blocked m-0">
                     <Info aria-hidden strokeWidth={2} />
                     <span>{chargeBlockText(id, blockedBy)}</span>
                   </p>
-                ) : (
-                  <p className="ops-charge-meta m-0">{text.description}</p>
-                )}
+                ) : null}
               </div>
               {blockedBy === "account_unknown" ? (
                 <OpsButton

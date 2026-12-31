@@ -222,7 +222,7 @@ describe("OpsRegisterPaymentSheet (F3 · RegistrarPago.dc.html)", () => {
     expect(payload().payload).toMatchObject({ reactivateAccess: true, method: "other", satPaymentForm: "03" });
 
     // V5: el aviso de éxito nombra el producto reactivado (como la casilla), no un conteo de suscripciones.
-    mocks.mutationOptions?.onSuccess?.({ invoiceIds: ["inv-a", "inv-b"], reactivatedTenantIds: ["t-tx"] });
+    mocks.mutationOptions?.onSuccess?.({ invoiceIds: ["inv-a", "inv-b"], reactivatedTenantIds: ["t-tx"], externalComplements: [] });
     expect(mocks.toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: copy.success(2), description: "Se reactivó el acceso a Tlamx." }),
     );

@@ -177,6 +177,10 @@ export function saasCfdiStatusNote(
   const since = note?.since ? formatShortDay(note.since) : "";
   const hold = audience === "console" && "holdReason" in addon ? addon.holdReason : null;
 
+  if (audience === "tenant" && "complementOnRequest" in addon && addon.complementOnRequest) {
+    return "Si necesitas el complemento de pago, escríbenos.";
+  }
+
   switch (addon.statusView) {
     case "waiting_receiver": {
       if (hold) return HOLD_NOTE[hold];

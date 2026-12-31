@@ -59,6 +59,11 @@ import {
   mapPlatformCollectionReversals,
 } from "./platformCollectionRead";
 import {
+  mapChargeCardPause,
+  mapChargeExternalComplement,
+  mapExternalCreditInvoice,
+} from "./platformExternalComplementRead";
+import {
   mapSaasCfdiArAddon,
   type ApiSaasCfdiArAddon,
 } from "@shared/saas-cfdi";
@@ -708,6 +713,9 @@ export interface ApiPlatformSaasInvoice {
   collection?: import("./platformCollectionRead").ApiPlatformCollectionExtras;
   reversals?: import("./platformCollectionRead").ApiPlatformCollectionReversal[];
   cfdi?: ApiSaasCfdiArAddon | null;
+  external_credit_invoice?: unknown;
+  external_complement?: unknown;
+  card_pause?: unknown;
 }
 
 export interface ApiPlatformSaasLastPayment {
@@ -929,6 +937,9 @@ export const mapPlatformSaasInvoice = (
     : {}),
   ...(raw.reversals ? { reversals: mapPlatformCollectionReversals(raw.reversals) } : {}),
   cfdi: mapSaasCfdiArAddon(raw.cfdi),
+  externalCreditInvoice: mapExternalCreditInvoice(raw.external_credit_invoice),
+  externalComplement: mapChargeExternalComplement(raw.external_complement),
+  cardPause: mapChargeCardPause(raw.card_pause),
 });
 
 function mapCloseRunSkipReason(

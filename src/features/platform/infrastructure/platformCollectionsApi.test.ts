@@ -167,7 +167,14 @@ describe("platformCollectionsApi mappers (consola Cobranza F2)", () => {
       reason: "NO_CUT",
       subscriptionStatus: null,
     });
-    expect(s.autoCharge).toEqual({ charged: 24, chargedCents: 2705000, failed: 1, requiresAction: 1, processing: 0 });
+    expect(s.autoCharge).toEqual({
+      charged: 24,
+      chargedCents: 2705000,
+      failed: 1,
+      requiresAction: 1,
+      processing: 0,
+      cardPaused: { count: 0, invoice: null },
+    });
     expect(s.manual.openCents).toBe(348000);
 
     expect(
@@ -189,5 +196,34 @@ describe("platformCollectionsApi mappers (consola Cobranza F2)", () => {
       // F4 saas-cfdi: sin `cfdi_attention` en el payload → 0.
       cfdiAttention: 0,
     });
+  });
+
+  it("complemento a mano y pausa en el cobro y el cierre; con la API anterior quedan vacíos", () => {
+    const old = mapPlatformCollectionRow(BASE);
+    expect(old.externalComplement ?? null).toBeNull();
+    expect(old.cardPause ?? null).toBeNull();
+    expect(old.externalCreditInvoice ?? null).toBeNull();
+    const row = mapPlatformCollectionRow({
+      ...BASE,
+      external_credit_invoice: { responsible_name: null },
+      external_complement: { id: "ec-1", status: "captured", invoice_count: 1, current_folio: { uuid: "U", issued_on: "2026-12-14" } },
+      card_pause: { origin: "rejected_deposit", paused_on: "2026-12-09", transfer_notice_open: false },
+    } as never);
+    expect(row.externalCreditInvoice).toEqual({ responsibleName: null });
+    expect(row.externalComplement).toMatchObject({ id: "ec-1", status: "captured", currentFolio: { uuid: "U", issuedOn: "2026-12-14" } });
+    expect(row.cardPause).toEqual({ origin: "rejected_deposit", pausedOn: "2026-12-09" });
+    const close = mapPlatformArCloseSummary({
+      period_key: "2026-12",
+      issuance: { ran: true, issued: 1, issued_at: null, exceptions: [] },
+      auto_charge: { charged: 0, charged_cents: 0, failed: 0, requires_action: 0, processing: 0, card_paused: { count: 1, invoice: { id: "i", tenant_id: "t" } } },
+      manual: { open: 0, open_cents: 0, accounts: [] },
+      carry_over_overdue: { invoices: 0, cents: 0, accounts: 0 },
+      invoicing: {
+        cash: 0, credit: 1, attention: 0, rep_pending: 0, rep_deadline: null,
+        external_complements: { pending: 1, deadline: "2027-01-05", external_complement_id: "ec-1" },
+      },
+    } as never);
+    expect(close.autoCharge.cardPaused).toEqual({ count: 1, invoice: { id: "i", tenantId: "t" } });
+    expect(close.invoicing?.byHand).toEqual({ pending: 1, deadline: "2027-01-05", id: "ec-1" });
   });
 });

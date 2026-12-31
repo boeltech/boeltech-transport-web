@@ -6,6 +6,7 @@
  */
 import type { SaasCfdiArAddon } from "@shared/saas-cfdi";
 import type { PlatformSaasArRow } from "./entities";
+import type { ExternalComplementPreview, RegisteredExternalComplement } from "./externalComplements";
 
 export type PlatformArView =
   | "to_collect"
@@ -137,6 +138,8 @@ export interface PlatformArCloseInvoicing {
   attention: number;
   repPending: number;
   repDeadline: string | null;
+  /** Los que alguien hace a mano. `id` solo si hay uno. */
+  byHand?: { pending: number; deadline: string | null; id: string | null };
 }
 
 export interface PlatformArCloseSummary {
@@ -162,6 +165,8 @@ export interface PlatformArCloseSummary {
     failed: number;
     requiresAction: number;
     processing: number;
+    /** En pausa por un depósito rechazado. `invoice` solo si hay uno. */
+    cardPaused?: { count: number; invoice: { id: string; tenantId: string } | null };
   };
   manual: { open: number; openCents: number; accounts: Array<{ id: string; name: string }> };
   carryOverOverdue: { invoices: number; cents: number; accounts: number };
@@ -253,6 +258,12 @@ export interface RecordAccountPaymentPayload {
   satPaymentForm?: PlatformSatPaymentFormCode | null;
   /** Cobros sin factura del sistema que el operador confirmó sin factura a crédito por fuera. */
   noExternalCreditInvoiceIds?: string[];
+  /** Quién hará cada complemento a mano, uno por RFC. */
+  externalComplements?: Array<{ receiverRfc: string; responsibleName: string }>;
+  /** El cobro que faltó de un depósito ya registrado. */
+  joinExternalComplement?: { id: string | null; expectedVersion: number | null } | null;
+  /** Por qué la misma clave es de otro depósito. */
+  otherDepositReason?: string | null;
 }
 
 export interface AccountPaymentPreviewParams {
@@ -265,10 +276,31 @@ export interface AccountPaymentPreviewParams {
 /** Qué comprobantes saldrían al registrar el depósito. No guarda nada. */
 export interface AccountPaymentPreview {
   complements: Array<{ receiverRfc: string; invoiceIds: string[]; amountCents: number }>;
-  pue: Array<{ invoiceId: string; amountCents: number; alreadyStamped: boolean }>;
-  needsExternalConfirmation: Array<{ invoiceId: string; folio: string | null; amountCents: number }>;
+  /** Los que alguien hace a mano. Vacío con la API anterior. */
+  externalComplements: ExternalComplementPreview[];
+  pue: Array<{
+    invoiceId: string;
+    amountCents: number;
+    alreadyStamped: boolean;
+    /** Con `external_pue_month`: cuándo vence el complemento de la que la sustituya. */
+    deadline: string | null;
+    daysLeft: number | null;
+  }>;
+  needsExternalConfirmation: Array<{
+    invoiceId: string;
+    folio: string | null;
+    amountCents: number;
+    /** Se cerró por fuera sin guardar si es de contado o a crédito. */
+    closedWithoutMethod: boolean;
+  }>;
   warnings: string[];
   blocked: { code: string; message: string } | null;
+}
+
+export interface ReleaseCardPausePayload {
+  tenantId: string;
+  invoiceId: string;
+  reason: string;
 }
 
 export interface RecordAccountPaymentResult {
@@ -276,6 +308,8 @@ export interface RecordAccountPaymentResult {
   invoiceIds: string[];
   reactivatedTenantIds: string[];
   replayed: boolean;
+  /** Los que quedaron por hacer a mano. Vacío con la API anterior. */
+  externalComplements: RegisteredExternalComplement[];
 }
 
 /**

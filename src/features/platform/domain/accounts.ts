@@ -165,6 +165,8 @@ export interface PlatformAccountDetail extends PlatformAccountListItem {
   /** F4: receptor fiscal + resumen de CFDI (aditivos GET /accounts/:id). */
   fiscalReceiver: import("./saasCfdi").PlatformFiscalReceiver | null;
   cfdiSummary: import("./saasCfdi").PlatformAccountCfdiSummary | null;
+  externalComplements?: import("./externalComplements").AccountExternalComplements;
+  cardPauses?: import("./externalComplements").AccountCardPauses;
 }
 
 export interface PlatformAccountContacts {

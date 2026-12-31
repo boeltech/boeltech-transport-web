@@ -16,6 +16,7 @@ import {
   usePlatformTenant,
   useResendPlatformTenantActivation,
 } from "../../application/hooks/usePlatformTenants";
+import { usePlatformAccount } from "../../application/hooks/usePlatformAccounts";
 import { usePlatformTenantSubscription } from "../../application/hooks/usePlatformBilling";
 import { usePlatformTenantSaasInvoices } from "../../application/hooks/usePlatformSaasAr";
 import { usePlatformAuth } from "../providers/PlatformAuthProvider";
@@ -83,6 +84,13 @@ export function PlatformSubscriptionPage() {
   const { activeTab, setActiveTab } = useTabParam(TABS, "plan");
   const copy = opsFichasCopy.subscription;
 
+  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
+  const [targetStatus, setTargetStatus] = useState<PlatformTenantStatusType | null>(null);
+  /** Solo al suspender: avisa si la tarjeta de la cuenta está en pausa. */
+  const suspendAccount = usePlatformAccount(
+    statusDialogOpen && targetStatus === PlatformTenantStatus.SUSPENDED ? (tenant?.account?.id ?? "") : "",
+  );
+
   // F-V5-1: miga «Cuentas / {cuenta} / {producto}» en la topbar.
   const trailAccount = tenant?.account ?? null;
   const trailProductCode = tenant?.productCode ?? "tlamx";
@@ -105,8 +113,6 @@ export function PlatformSubscriptionPage() {
 
   const [manageOpen, setManageOpen] = useState(false);
   const [rotateOpen, setRotateOpen] = useState(false);
-  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
-  const [targetStatus, setTargetStatus] = useState<PlatformTenantStatusType | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [changePlanOpen, setChangePlanOpen] = useState(false);
@@ -495,6 +501,7 @@ export function PlatformSubscriptionPage() {
           targetStatus === PlatformTenantStatus.ACTIVE && (subscriptionStatus === "past_due" || hasOpenInvoices)
         }
         onRegisterPayment={openRegisterPayment}
+        depositRejectedOn={suspendAccount.data?.cardPauses?.lastRejectedOn}
       />
       {/* F3: hoja por cuenta con los cobros de esta suscripción preseleccionados. */}
       <OpsRegisterPaymentSheet

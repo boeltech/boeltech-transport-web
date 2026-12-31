@@ -13,6 +13,7 @@ import type {
   PlatformAccountsQueryParams,
 } from "../domain/accounts";
 import type { PlatformAccountCfdiAttentionReason } from "../domain/saasCfdi";
+import { mapAccountCardPauses, mapAccountExternalComplements } from "./platformExternalComplementRead";
 import {
   mapAccountCfdiSummary,
   mapFiscalReceiver,
@@ -249,6 +250,8 @@ export interface ApiPlatformAccountDetail extends ApiPlatformAccountListItem {
       last_error_code: string | null;
     }>;
   } | null;
+  external_complements?: unknown;
+  card_pauses?: unknown;
 }
 
 export function mapPlatformAccountDetail(raw: ApiPlatformAccountDetail): PlatformAccountDetail {
@@ -300,6 +303,8 @@ export function mapPlatformAccountDetail(raw: ApiPlatformAccountDetail): Platfor
     })),
     fiscalReceiver: raw.fiscal_receiver ? mapFiscalReceiver(raw.fiscal_receiver) : null,
     cfdiSummary: raw.cfdi_summary ? mapAccountCfdiSummary(raw.cfdi_summary) : null,
+    externalComplements: mapAccountExternalComplements(raw.external_complements),
+    cardPauses: mapAccountCardPauses(raw.card_pauses),
   };
 }
 

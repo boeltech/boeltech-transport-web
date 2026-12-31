@@ -385,7 +385,7 @@ describe("platform-ar-workflow smoke", () => {
         ],
         pagination: { page: 1, limit: 25, total: 1, totalPages: 1 },
       });
-      return { paymentGroupId: "g-1", invoiceIds: [paid.id], reactivatedTenantIds: [], replayed: false };
+      return { paymentGroupId: "g-1", invoiceIds: [paid.id], reactivatedTenantIds: [], replayed: false, externalComplements: [] };
     });
 
     renderAr();

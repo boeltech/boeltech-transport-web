@@ -7,11 +7,13 @@ import {
   type PlatformCollectionsListParams,
   type RecordAccountPaymentPayload,
   type RecordAccountPaymentResult,
+  type ReleaseCardPausePayload,
   type SendSaasChargeNoticeResult,
 } from "../../domain/collections";
 import { platformQueryKeys } from "../../domain/entities";
-import { platformSaasCfdiQueryKeys } from "../../domain/saasCfdi";
 import { platformCollectionsApi } from "../../infrastructure/platformCollectionsApi";
+import { readPaymentRejection } from "../paymentRejection";
+import { refreshCharges } from "./refreshCharges";
 
 /** F3 · Registrar pago: cobros abiertos de todas las suscripciones de una cuenta (máx. 100). */
 export const usePlatformAccountOpenInvoices = (accountId: string | null, enabled = true) =>
@@ -65,19 +67,30 @@ export const useRecordAccountPayment = (
   >,
 ) => {
   const queryClient = useQueryClient();
-  const { onSuccess, ...rest } = options ?? {};
+  const { onSuccess, onError, ...rest } = options ?? {};
   return useMutation({
     mutationFn: ({ accountId, payload }) => platformCollectionsApi.recordAccountPayment(accountId, payload),
     onSuccess: (result, variables, ...more) => {
-      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.ar() });
-      void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
-      void queryClient.invalidateQueries({ queryKey: ["platform", "accounts"] });
-      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.tenants() });
-      void queryClient.invalidateQueries({ queryKey: platformSaasCfdiQueryKeys.all() });
+      refreshCharges(queryClient);
       onSuccess?.(result, variables, ...more);
+    },
+    onError: (error, variables, ...more) => {
+      // Un rechazo no registra el pago, pero sí puede dejar la tarjeta en pausa.
+      if (readPaymentRejection(error).pause) refreshCharges(queryClient);
+      onError?.(error, variables, ...more);
     },
     ...rest,
     ...SEND_ONCE,
+  });
+};
+
+/** Quita la pausa de la tarjeta de un cobro. Devuelve la que queda, si el cliente avisó una transferencia. */
+export const useReleaseCardPause = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...SEND_ONCE,
+    mutationFn: (payload: ReleaseCardPausePayload) => platformCollectionsApi.releaseCardPause(payload),
+    onSettled: () => refreshCharges(queryClient),
   });
 };
 

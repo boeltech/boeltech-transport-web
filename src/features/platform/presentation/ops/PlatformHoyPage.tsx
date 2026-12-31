@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@shared/hooks";
 import { mapBackendError } from "@shared/utils/errorMapper";
 import { isPlatformOwner } from "../../domain/entities";
+import type { ExternalComplementBrief } from "../../domain/externalComplements";
 import type {
   PlatformToday,
   PlatformTodayItem,
@@ -24,6 +25,9 @@ import {
   todayItemReason,
 } from "./opsTodayCopy";
 import { chargeDetailHref } from "./chargeDetailHref";
+import { dueText, opsExternalComplementCopy, responsibleText } from "./opsExternalComplementCopy";
+import { OpsExternalComplementSheet } from "./OpsExternalComplementSheet";
+import { OpsExternalComplementStatus } from "./OpsExternalComplementStatus";
 import { useOpsProductScope } from "./OpsProductScopeProvider";
 import { OPS_PRODUCT_FALLBACK } from "./opsNavigation";
 import { OpsRegisterPaymentSheet } from "./OpsRegisterPaymentSheet";
@@ -134,6 +138,7 @@ interface QueuePanelProps {
   resendPendingId: string | null;
   onResend: (item: PlatformTodayItem) => void;
   onRegisterPayment: (item: PlatformTodayItem) => void;
+  onViewComplement: (id: string) => void;
 }
 
 function TodayItemAction({
@@ -142,18 +147,28 @@ function TodayItemAction({
   resendPending,
   onResend,
   onRegisterPayment,
+  onViewComplement,
 }: {
   item: PlatformTodayItem;
   canMutate: boolean;
   resendPending: boolean;
   onResend: () => void;
   onRegisterPayment: () => void;
+  onViewComplement: (id: string) => void;
 }) {
   const label =
     item.facts.reason && (item.facts.cfdiId || item.facts.reason === "waiting_receiver")
       ? opsTodayCopy.cfdiAttentionAction(item.facts.reason)
       : opsTodayCopy.actions[item.action];
   const className = "ops-today-item-action";
+  const complementId = item.facts.externalComplement?.id;
+  if (complementId) {
+    return (
+      <OpsButton variant="outline" size="sm" className={className} onClick={() => onViewComplement(complementId)}>
+        {canMutate ? label : opsTodayCopy.viewExternalComplement}
+      </OpsButton>
+    );
+  }
   if (canMutate && item.action === "register_payment") {
     return (
       <OpsButton variant="outline" size="sm" className={className} onClick={onRegisterPayment}>
@@ -182,7 +197,37 @@ function TodayItemAction({
   );
 }
 
-function QueuePanel({ queue, products, canMutate, resendPendingId, onResend, onRegisterPayment }: QueuePanelProps) {
+/** «2 facturas · lo hace Laura Ortiz · vence en 2 días», con el plazo resaltado si urge. */
+function ComplementReason({ complement }: { complement: ExternalComplementBrief }) {
+  const { status } = complement;
+  const due = dueText(complement);
+  return (
+    <>
+      {opsExternalComplementCopy.invoices(complement.invoiceCount)} · {responsibleText(complement)}
+      {due ? " · " : null}
+      {status === "overdue" || status === "due_soon" ? (
+        <strong
+          className="font-semibold"
+          style={{ color: status === "overdue" ? "var(--ops-danger)" : "var(--ops-warn)" }}
+        >
+          {due}
+        </strong>
+      ) : (
+        due
+      )}
+    </>
+  );
+}
+
+function QueuePanel({
+  queue,
+  products,
+  canMutate,
+  resendPendingId,
+  onResend,
+  onRegisterPayment,
+  onViewComplement,
+}: QueuePanelProps) {
   const title = opsTodayCopy.queues[queue.id];
   const headingId = `ops-today-q-${queue.id}`;
   return (
@@ -206,14 +251,22 @@ function QueuePanel({ queue, products, canMutate, resendPendingId, onResend, onR
                   {item.account.name}
                 </Link>
                 <OpsProductChip name={products.name(item.productCode)} monogram={products.monogram(item.productCode)} />
+                {item.facts.externalComplement ? (
+                  <OpsExternalComplementStatus status={item.facts.externalComplement.status} />
+                ) : null}
               </div>
               <span className="ops-type-caption ops-text-muted">
-                {todayItemReason(queue.id, item, products.name)}
+                {item.facts.externalComplement ? (
+                  <ComplementReason complement={item.facts.externalComplement} />
+                ) : (
+                  todayItemReason(queue.id, item, products.name)
+                )}
+                {item.facts.cardPaused ? " · tarjeta en pausa" : null}
               </span>
             </div>
             <span
               className="ops-today-item-amount"
-              data-tone={item.amountCents != null ? queue.tone : undefined}
+              data-tone={item.amountCents != null && !item.facts.externalComplement ? queue.tone : undefined}
             >
               {item.amountCents != null ? formatOpsCents(item.amountCents) : ""}
             </span>
@@ -223,6 +276,7 @@ function QueuePanel({ queue, products, canMutate, resendPendingId, onResend, onR
               resendPending={resendPendingId === item.tenantId}
               onResend={() => onResend(item)}
               onRegisterPayment={() => onRegisterPayment(item)}
+              onViewComplement={onViewComplement}
             />
           </li>
         ))}
@@ -245,6 +299,8 @@ function upcomingLine(u: PlatformTodayUpcoming, products: ProductResolver): { wh
       return { what: c.invitation_expires(), who };
     case "trial_ends":
       return { what: c.trial_ends(), who };
+    case "external_complement_due":
+      return { what: c.external_complement_due(), who };
     case "invoice_due":
       return { what: c.invoice_due(u.amountCents != null ? formatWholeCents(u.amountCents) : null, u.folio), who };
     case "renewals":
@@ -288,6 +344,8 @@ export function PlatformHoyPage() {
     invoiceIds: string[];
   } | null>(null);
 
+  const [complementId, setComplementId] = useState<string | null>(null);
+
   const resendMutation = useResendPlatformTenantActivation({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["platform", "today"] });
@@ -307,8 +365,11 @@ export function PlatformHoyPage() {
     [today, isLoading, products, scope],
   );
 
-  const activeQueues = today?.queues.filter((q) => q.items.length > 0) ?? [];
-  const emptyQueues = today?.queues.filter((q) => q.items.length === 0) ?? [];
+  // Una API más nueva puede traer colas y fechas que esta versión no sabe nombrar.
+  const knownQueues = today?.queues.filter((q) => q.id in opsTodayCopy.queues) ?? [];
+  const activeQueues = knownQueues.filter((q) => q.items.length > 0);
+  const emptyQueues = knownQueues.filter((q) => q.items.length === 0);
+  const upcoming = today?.upcoming.filter((u) => u.kind in opsTodayCopy.upcoming) ?? [];
   const pending = activeQueues.reduce((n, q) => n + q.items.length, 0);
   const pendingAccounts = new Set(activeQueues.flatMap((q) => q.items.map((i) => i.account.id))).size;
   const copy = opsTodayCopy;
@@ -371,6 +432,7 @@ export function PlatformHoyPage() {
                 canMutate={canMutate}
                 resendPendingId={resendMutation.isPending ? (resendMutation.variables?.id ?? null) : null}
                 onResend={(item) => resendMutation.mutate({ id: item.tenantId })}
+                onViewComplement={setComplementId}
                 onRegisterPayment={(item) =>
                   setPaymentTarget({
                     accountId: item.account.id,
@@ -381,7 +443,7 @@ export function PlatformHoyPage() {
                 }
               />
             ))}
-            {today ? (
+            {today && (activeQueues.length === 0 || emptyQueues.length > 0) ? (
               <div className="ops-panel ops-today-empty-line" data-testid="ops-today-empty-queues">
                 <CircleCheck className="h-4 w-4 shrink-0" style={{ color: "var(--ops-ok)" }} aria-hidden />
                 {activeQueues.length === 0
@@ -398,11 +460,11 @@ export function PlatformHoyPage() {
                   {copy.upcomingTitle}
                 </h2>
               </div>
-              {today && today.upcoming.length === 0 ? (
+              {today && upcoming.length === 0 ? (
                 <p className="ops-today-empty-line m-0">{copy.upcomingEmpty}</p>
               ) : (
                 <ol className="ops-today-upcoming">
-                  {(today?.upcoming ?? []).map((u, i) => {
+                  {upcoming.map((u, i) => {
                     const line = upcomingLine(u, products);
                     return (
                       <li key={`${u.kind}-${u.date}-${u.tenantId ?? i}`}>
@@ -476,6 +538,11 @@ export function PlatformHoyPage() {
           // El registro refresca Hoy (useRecordAccountPayment invalida ["platform","today"]).
           if (!next) setPaymentTarget(null);
         }}
+      />
+      <OpsExternalComplementSheet
+        complementId={complementId}
+        onClose={() => setComplementId(null)}
+        canMutate={canMutate}
       />
     </div>
   );
