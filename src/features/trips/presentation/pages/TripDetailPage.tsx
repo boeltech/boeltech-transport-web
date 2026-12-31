@@ -85,6 +85,7 @@ import {
   CargoStatus,
   canReassignTripFleet,
   getOrderedStops,
+  hasStopArrived,
   hasOperationalCashCollected,
 } from "@features/trips/domain";
 
@@ -2091,9 +2092,7 @@ export function TripDetailPage() {
                   scheduledArrival={trip.scheduledArrival}
                   vehicleId={trip.vehicleId}
                   driverId={trip.driverId}
-                  hasRealArrival={orderedStops.some(
-                    (stop) => stop.actualArrival != null,
-                  )}
+                  hasRealArrival={orderedStops.some(hasStopArrived)}
                   hasDeliveredCargo={cargos.some(
                     (cargo) => cargo.status === CargoStatus.DELIVERED,
                   )}

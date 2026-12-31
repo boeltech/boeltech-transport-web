@@ -41,6 +41,8 @@ export {
   useRegisterTrackingEvent,
   useCreateTrackingEventBatch,
   useCloseTrackingIncident,
+  useCorrectStopTime,
+  useResolveStopTimeReport,
   useRejectExpense,
   useReturnExpense,
   useReassignCargoMovementStop,

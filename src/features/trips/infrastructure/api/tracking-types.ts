@@ -44,6 +44,16 @@ export interface ApiTrackingEventResponse {
   captured_by_name?: string | null;
   captured_via: ApiTrackingCapturedVia;
   idempotency_key: string | null;
+  /** Este evento corrige otra hora. */
+  correction?: {
+    previous_occurred_at: string;
+    from: "event" | "report";
+    reason?: string | null;
+  } | null;
+  /** Otro evento lo corrigió. */
+  replaced?: boolean;
+  /** 201 de una hora del conductor que quedó por revisar. */
+  review?: { status: "pending" } | null;
 }
 
 export interface ApiTrackingTimelineResponse {

@@ -44,6 +44,16 @@ export interface TrackingEvent {
   capturedByName: string | null;
   capturedVia: TrackingCapturedVia;
   idempotencyKey: string | null;
+  /** Este evento corrige otra hora de la misma parada. */
+  correction?: {
+    previousOccurredAt: Date;
+    from: "event" | "report";
+    reason: string | null;
+  };
+  /** Otro evento lo corrigió: queda en el historial, pero ya no cuenta. */
+  replaced?: boolean;
+  /** La hora se recibió y quedó por revisar. */
+  pendingReview?: boolean;
 }
 
 export interface TrackingTimelineProgress {

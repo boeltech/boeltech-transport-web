@@ -177,6 +177,29 @@ export type {
 export { mapSnapshotToCreateStops } from "./canvas";
 
 export type {
+  CorrectStopTimeInput,
+  PendingStopTime,
+  ResolveStopTimeReportAction,
+  StopTime,
+  StopTimeConflict,
+  StopTimeConflictReason,
+  StopTimeCorrection,
+  StopTimeKind,
+  StopTimeRef,
+  StopTimeReport,
+  StopTimeReportStatus,
+  StopTimeSource,
+  StopTimes,
+} from "./stopTimes";
+export {
+  hasStopArrived,
+  hasStopDeparted,
+  listPendingStopTimes,
+  stopsReportTimes,
+  stopTimePresence,
+} from "./stopTimes";
+
+export type {
   CloseTrackingIncidentInput,
   CloseTrackingIncidentResult,
   CreateTrackingEventInput,

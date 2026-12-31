@@ -4,6 +4,7 @@
  */
 
 import {
+  hasStopArrived,
   StopStatus,
   TripStatus,
   type Trip,
@@ -138,7 +139,7 @@ function phaseDetail(
       historyAt(trip.statusHistory, TripStatus.IN_PROGRESS)?.changedAt;
     const arrivedCount = orderedStops.filter(
       (s) =>
-        s.actualArrival != null || s.status === StopStatus.COMPLETED,
+        hasStopArrived(s) || s.status === StopStatus.COMPLETED,
     ).length;
     const total = orderedStops.length;
     const parts: string[] = [];

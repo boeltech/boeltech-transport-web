@@ -20,6 +20,13 @@ import { localInputToUtcIso, utcIsoToLocalInput } from "@shared/utils/dateUtils"
 
 import { formatStopActionShortLabel } from "../trackingActionLabels";
 import { trackingCopy } from "../../copy";
+import {
+  pendingReviewMessage,
+  readStopTimeRejection,
+  stopTimeWarningMessages,
+  type StopTimeRejection,
+} from "../../helpers/stopTimeRejection";
+import { StopTimeRejectionAction } from "./StopTimeRejectionAction";
 import { TrackingGpsCaptureSection } from "./TrackingGpsCaptureSection";
 import { TrackingOccurredAtField } from "./TrackingOccurredAtField";
 import { TrackingSheetConfirmEffects } from "./TrackingSheetConfirmEffects";
@@ -85,18 +92,29 @@ function DepartOriginSheetBody({
   const [notes, setNotes] = useState("");
   const [gps, setGps] = useState<TrackingGpsCapture | null>(null);
   const [occurredAtError, setOccurredAtError] = useState<string | null>(null);
+  const [rejection, setRejection] = useState<StopTimeRejection | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const idempotencyKey = useMemo(() => createTrackingIdempotencyKey(), []);
 
   const departMutation = useDepartOrigin({
-    onSuccess: () => {
+    onSuccess: (result) => {
+      const pendingReview = pendingReviewMessage(result, "departure");
       toast({
-        title: copy.toast.originDeparted,
-        variant: "success",
+        title: pendingReview ?? copy.toast.originDeparted,
+        variant: pendingReview ? "info" : "success",
       });
+      stopTimeWarningMessages(result).forEach((title) =>
+        toast({ title, variant: "warning" }),
+      );
       onOpenChange(false);
     },
     onError: (error) => {
+      const rejected = readStopTimeRejection(error, orderedStops);
+      if (rejected) {
+        setRejection(rejected);
+        setOccurredAtError(rejected.message);
+        return;
+      }
       toast({
         title: copy.toast.originDepartFailed,
         description: error.message,
@@ -131,6 +149,7 @@ function DepartOriginSheetBody({
     }
 
     if (hasError) return;
+    setRejection(null);
 
     const gpsFields = trackingGpsToEventFields(gps);
     departMutation.mutate({
@@ -169,6 +188,16 @@ function DepartOriginSheetBody({
           disabled={isPending}
           error={Boolean(occurredAtError)}
           errorMessage={occurredAtError}
+        />
+        <StopTimeRejectionAction
+          tripId={tripId}
+          stops={orderedStops}
+          rejection={rejection}
+          fieldId="depart-origin-occurred-at"
+          onCorrected={() => {
+            setRejection(null);
+            setOccurredAtError(null);
+          }}
         />
 
         <TrackingGpsCaptureSection

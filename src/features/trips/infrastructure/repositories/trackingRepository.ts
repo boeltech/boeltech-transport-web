@@ -2,7 +2,9 @@ import { apiClient, type ApiSingleResponse } from "@shared/api";
 import type {
   CloseTrackingIncidentInput,
   CloseTrackingIncidentResult,
+  CorrectStopTimeInput,
   CreateTrackingEventInput,
+  ResolveStopTimeReportAction,
   StartTripTrackingInput,
   TrackingEvent,
   TrackingEventBatchItem,
@@ -120,6 +122,7 @@ export class TrackingRepository {
   ): Promise<{
     data: TrackingEventBatchItem[];
     message?: string;
+    warnings?: Array<{ code: string; message: string }>;
   }> {
     const response = await apiClient.post<
       ApiSingleResponse<ApiTrackingEventBatchItemResponse[]>
@@ -129,6 +132,7 @@ export class TrackingRepository {
     return {
       data: response.data.map(mapApiTrackingEventBatchItem),
       message: response.message,
+      ...(response.warnings?.length ? { warnings: response.warnings } : {}),
     };
   }
 
@@ -144,6 +148,37 @@ export class TrackingRepository {
       data: mapApiTrackingEvent(response.data),
       message: response.message,
     };
+  }
+
+  async correctStopTime(
+    tripId: string,
+    stopId: string,
+    input: CorrectStopTimeInput,
+  ): Promise<{ message?: string }> {
+    const response = await apiClient.post<ApiSingleResponse<unknown>>(
+      `${TRIPS_ENDPOINT}/${tripId}/stops/${stopId}/time-corrections`,
+      {
+        kind: input.kind,
+        corrected_at: input.correctedAt,
+        reason: input.reason,
+        expected_at: input.expectedAt,
+        report_id: input.reportId,
+      },
+    );
+    return { message: response.message };
+  }
+
+  async resolveStopTimeReport(
+    tripId: string,
+    stopId: string,
+    reportId: string,
+    action: ResolveStopTimeReportAction,
+  ): Promise<{ message?: string }> {
+    const response = await apiClient.post<ApiSingleResponse<unknown>>(
+      `${TRIPS_ENDPOINT}/${tripId}/stops/${stopId}/time-reports/${reportId}/resolve`,
+      { action },
+    );
+    return { message: response.message };
   }
 
   /** T4: apaga bandera + append note. No emite incident_resolved. */

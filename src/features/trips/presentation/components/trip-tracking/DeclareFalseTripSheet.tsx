@@ -2,7 +2,11 @@ import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { Ban, Loader2 } from "lucide-react";
 
-import type { TrackingEvent, TripStop } from "@features/trips/domain";
+import {
+  listPendingStopTimes,
+  type TrackingEvent,
+  type TripStop,
+} from "@features/trips/domain";
 import { useRegisterTrackingEvent } from "@features/trips/application";
 import { useVehicle } from "@features/vehicles/application";
 import { useToast } from "@shared/hooks";
@@ -33,7 +37,13 @@ import {
   resolveCloseTimeApiError,
   validateCloseTime,
 } from "../../helpers/closeTime";
+import { stopTimesCopy } from "../../copy/tripDetail/stopTimesCopy";
+import { stopPlaceName } from "../../helpers/stopTimeDisplay";
+import { StopTimeLink } from "./StopTimeLink";
+import { StopTimeNotice } from "./StopTimeNotice";
+import { StopTimeSheets } from "./StopTimeSheets";
 import { resolveDeclareFalseTripTransition } from "./transitionCopy";
+import { useStopTimeSheets } from "./useStopTimeSheets";
 import { TrackingOccurredAtField } from "./TrackingOccurredAtField";
 import { createTrackingIdempotencyKey } from "./trackingIdempotency";
 import {
@@ -94,6 +104,16 @@ function DeclareFalseTripSheetBody({
   const [mileageError, setMileageError] = useState<string | null>(null);
   const [causeError, setCauseError] = useState<string | null>(null);
   const costsHintId = useId();
+  const stopTimeSheets = useStopTimeSheets();
+  /** La API no declara el viaje en falso con una llegada por revisar. */
+  const pendingArrival = listPendingStopTimes(stops ?? []).find(
+    ({ kind }) => kind === "arrival",
+  )?.stop;
+  const pendingReport = pendingArrival?.times?.arrival.report;
+  const reviewableReportId =
+    pendingReport?.canResolve || pendingReport?.correction
+      ? pendingReport.id
+      : null;
 
   const { data: vehicle, isLoading: isLoadingVehicle } = useVehicle(
     vehicleId ?? "",
@@ -307,6 +327,42 @@ function DeclareFalseTripSheetBody({
       </div>
 
       <SheetFooter className={TRACKING_SHEET_FOOTER_STACKED_CLASS}>
+        {pendingArrival ? (
+          <StopTimeNotice className="text-sm">
+            <span id="false-trip-pending-arrival">
+              {stopTimesCopy.falseTripBlocked}
+            </span>
+            {reviewableReportId ? (
+              <>
+                <span aria-hidden className="hidden sm:inline">
+                  {" · "}
+                </span>
+                <StopTimeLink
+                  label={stopTimesCopy.reviewLinkLabel(
+                    "arrival",
+                    stopPlaceName(pendingArrival),
+                  )}
+                  className="flex text-sm"
+                  onClick={() =>
+                    stopTimeSheets.openReview(
+                      pendingArrival.id,
+                      "arrival",
+                      reviewableReportId,
+                    )
+                  }
+                >
+                  {stopTimesCopy.action.review}
+                </StopTimeLink>
+              </>
+            ) : null}
+          </StopTimeNotice>
+        ) : null}
+        <StopTimeSheets
+          tripId={tripId}
+          stops={stops ?? []}
+          sheets={stopTimeSheets}
+          fallbackFocusSelector={`#${occurredAtId}`}
+        />
         <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:justify-end">
           <Button
             variant="outline"
@@ -318,12 +374,16 @@ function DeclareFalseTripSheetBody({
           </Button>
           <Button
             onClick={handleConfirm}
-            disabled={pending}
+            disabled={pending || pendingArrival != null}
             className={cn(
               TRACKING_SHEET_PRIMARY_BUTTON_CLASS,
               "h-auto min-h-9 min-w-0 whitespace-normal py-2",
             )}
-            aria-describedby="false-trip-confirm-transition"
+            aria-describedby={
+              pendingArrival
+                ? "false-trip-pending-arrival"
+                : "false-trip-confirm-transition"
+            }
           >
             {pending ? (
               <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin" />

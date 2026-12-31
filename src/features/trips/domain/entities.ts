@@ -24,6 +24,7 @@ import type {
   TripOperationalOutcomeType,
   TripRouteTypeValue,
 } from "./enums";
+import type { StopTimes } from "./stopTimes";
 import type { TripChangePolicy } from "./tripChangePolicy.types";
 
 // ============================================================================
@@ -566,6 +567,8 @@ export interface TripStop {
   readonly actualArrival: Date | null;
   readonly estimatedDeparture: Date | null;
   readonly actualDeparture: Date | null;
+  /** Origen de cada hora y lo que mandó el conductor. Ausente en API anteriores. */
+  readonly times?: StopTimes | null;
 
   // Estado
   readonly status: StopStatusValue;

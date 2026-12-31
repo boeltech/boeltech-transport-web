@@ -59,6 +59,7 @@ import {
   trackingTrafficLightLabel,
 } from "./trackingTrafficLight";
 import { trackingCopy } from "./trackingCopy";
+import { StopTimesList, type StopTimesListProps } from "./StopTimesList";
 
 const cargoCopy = tripDetailCopy.cargo;
 
@@ -85,6 +86,15 @@ export type TripTrackingStopsTimelineProps = {
     status: CargoStatusType,
   ) => "default" | "secondary" | "destructive" | "outline";
   className?: string;
+} & StopTimeActions;
+
+/** Horas según su origen; sin `times` en la parada no se usan. */
+type StopTimeActions = {
+  /** Salida programada del viaje: la prevista del origen si no tiene propia. */
+  scheduledDeparture?: Date | null;
+  stopTimesViewer?: StopTimesListProps["viewer"];
+  onCorrectStopTime?: StopTimesListProps["onCorrect"];
+  onReviewStopTime?: StopTimesListProps["onReview"];
 };
 
 function defaultCargoStatusVariant(
@@ -115,6 +125,10 @@ export function TripTrackingStopsTimeline({
   onPlanReturn,
   getCargoStatusVariant = defaultCargoStatusVariant,
   className,
+  scheduledDeparture,
+  stopTimesViewer,
+  onCorrectStopTime,
+  onReviewStopTime,
 }: TripTrackingStopsTimelineProps) {
   const tripInProgress = tripStatus === TripStatus.IN_PROGRESS;
   const showHints = tripInProgress;
@@ -194,6 +208,10 @@ export function TripTrackingStopsTimeline({
                 returnReplanRequired={returnReplanRequired}
                 onPlanReturn={onPlanReturn}
                 getCargoStatusVariant={getCargoStatusVariant}
+                scheduledDeparture={scheduledDeparture}
+                stopTimesViewer={stopTimesViewer}
+                onCorrectStopTime={onCorrectStopTime}
+                onReviewStopTime={onReviewStopTime}
               />
             );
           })}
@@ -232,7 +250,7 @@ type TripTrackingStopsTimelineItemProps = {
   getCargoStatusVariant: (
     status: CargoStatusType,
   ) => "default" | "secondary" | "destructive" | "outline";
-};
+} & StopTimeActions;
 
 function TripTrackingStopsTimelineItem({
   row,
@@ -252,6 +270,10 @@ function TripTrackingStopsTimelineItem({
   returnReplanRequired,
   onPlanReturn,
   getCargoStatusVariant,
+  scheduledDeparture,
+  stopTimesViewer,
+  onCorrectStopTime,
+  onReviewStopTime,
 }: TripTrackingStopsTimelineItemProps) {
   const { primary } = formatStopTimelineLabel(row.stop, row.displayOrder);
   const stopStatus = trackingStopStatusForBadge(
@@ -267,6 +289,17 @@ function TripTrackingStopsTimelineItem({
   const links = expandCargos
     ? getStopCargoLinks(row.stop, cargos, orderedStops)
     : [];
+  /** Lo previsto solo sirve mientras puede ocurrir. */
+  const isTripOpen =
+    tripStatus !== TripStatus.COMPLETED && tripStatus !== TripStatus.CANCELLED;
+  const isOrigin = getRouteStopCategory(row.stop) === "origin";
+  const estimatedStopTimes = isTripOpen
+    ? {
+        arrival: isOrigin ? null : row.stop.estimatedArrival,
+        departure:
+          row.stop.estimatedDeparture ?? (isOrigin ? scheduledDeparture : null),
+      }
+    : undefined;
   const stopActive = canOperateCargoAtStop(row.stop, tripStatus);
   const cargoBlock = expandCargos
     ? getCargoBlockAtStop(row.stop, cargos, orderedStops)
@@ -399,7 +432,15 @@ function TripTrackingStopsTimelineItem({
             />
           ) : null}
 
-          {row.planRealLines.length > 0 ? (
+          {row.stop.times ? (
+            <StopTimesList
+              stop={row.stop}
+              estimated={estimatedStopTimes}
+              viewer={stopTimesViewer}
+              onCorrect={onCorrectStopTime}
+              onReview={onReviewStopTime}
+            />
+          ) : row.planRealLines.length > 0 ? (
             <ul className="space-y-0.5 text-xs tabular-nums text-muted-foreground">
               {row.planRealLines.map((line) => (
                 <li key={line.kind}>{line.summary}</li>

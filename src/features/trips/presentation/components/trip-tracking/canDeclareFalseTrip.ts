@@ -8,6 +8,8 @@ import type {
   TripStop,
 } from "@features/trips/domain";
 
+import { mapTripStopToGatingLike } from "../../utils/trackingCargoGating";
+
 export type CanDeclareFalseTripUxInput = {
   tripStatus: TripStatusType;
   stops: readonly TripStop[];
@@ -33,7 +35,8 @@ export function resolveFalseTripBlockCode(
 ): string | null {
   const result = domainCanDeclareFalseTrip({
     trip: { status: input.tripStatus },
-    stops: input.stops,
+    // Una llegada por revisar cuenta como llegada; la hoja pide resolverla antes.
+    stops: input.stops.map(mapTripStopToGatingLike),
     cargos: input.cargos,
     hasActiveRevenueSplit: input.hasActiveRevenueSplit,
     cfdiEmissionIntent: input.cfdiEmissionIntent,

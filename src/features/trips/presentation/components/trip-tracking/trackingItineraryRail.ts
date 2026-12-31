@@ -2,10 +2,17 @@
  * Riel de paradas (F2): plan vs real + fase derivada «En espera».
  * No inventa status de BD — usa tiempos del stop y visitState operativo.
  */
-import { StopStatus, type TripStop } from "@features/trips/domain";
+import {
+  hasStopArrived,
+  hasStopDeparted,
+  StopStatus,
+  type TripStop,
+} from "@features/trips/domain";
 import { formatTime } from "@shared/utils/dateUtils";
 
 import { trackingCopy } from "../../copy";
+import { stopTimesCopy } from "../../copy/tripDetail/stopTimesCopy";
+import { resolveStopTimeDisplay } from "../../helpers/stopTimeDisplay";
 import {
   getRouteStopCategory,
   getStopOperationalVisitState,
@@ -31,7 +38,7 @@ function formatRailTime(value: Date | null | undefined): string {
 
 /**
  * T6: «En espera» es presentación (andén / at_stop), no status BD.
- * Criterio: visita operativa en sitio, o llegada real sin salida.
+ * Criterio: visita operativa en sitio, o llegada sin salida (aunque siga por revisar).
  */
 export function isStopWaitingPhase(
   stop: TripStop,
@@ -53,7 +60,7 @@ export function isStopWaitingPhase(
     return true;
   }
 
-  return stop.actualArrival != null && stop.actualDeparture == null;
+  return hasStopArrived(stop) && !hasStopDeparted(stop);
 }
 
 function resolvePlanDeparture(
@@ -74,10 +81,37 @@ function resolveRealDeparture(
   category: RouteStopCategory,
   tripTimes?: TripScheduleTimes,
 ): Date | null {
-  if (category === "origin") {
+  // Con `times` no se usa la hora del viaje: puede ser la del despacho.
+  if (category === "origin" && !stop.times) {
     return stop.actualDeparture ?? tripTimes?.actualDeparture ?? null;
   }
   return stop.actualDeparture ?? null;
+}
+
+/** Hora que no es la registrada: no se llama «real». */
+function buildLineBySource(
+  stop: TripStop,
+  kind: StopPlanRealKind,
+  planValue: string,
+): StopPlanRealLine | null {
+  const time = resolveStopTimeDisplay(stop, kind);
+  if (!time || time.state === "none" || time.state === "registered") return null;
+
+  const { compact } = stopTimesCopy;
+  const realValue = formatRailTime(time.at);
+  const detail = {
+    calculated: compact.calculated(realValue),
+    trip_close: compact.tripClose(realValue),
+    under_review: compact.underReview(realValue),
+    unconfirmed: compact.unconfirmed(realValue),
+    awaiting: compact.awaiting,
+  }[time.state];
+  return {
+    kind,
+    planValue,
+    realValue,
+    summary: `${compact.planPrefix(kind, planValue)} · ${detail}`,
+  };
 }
 
 /**
@@ -95,12 +129,14 @@ export function buildStopPlanRealLines(
   if (visibility.showArrival) {
     const planValue = formatRailTime(stop.estimatedArrival);
     const realValue = formatRailTime(stop.actualArrival);
-    lines.push({
-      kind: "arrival",
-      planValue,
-      realValue,
-      summary: trackingCopy.label.planVsRealArrival(planValue, realValue),
-    });
+    lines.push(
+      buildLineBySource(stop, "arrival", planValue) ?? {
+        kind: "arrival",
+        planValue,
+        realValue,
+        summary: trackingCopy.label.planVsRealArrival(planValue, realValue),
+      },
+    );
   }
 
   if (visibility.showDeparture) {
@@ -110,12 +146,14 @@ export function buildStopPlanRealLines(
     const realValue = formatRailTime(
       resolveRealDeparture(stop, resolvedCategory, tripTimes),
     );
-    lines.push({
-      kind: "departure",
-      planValue,
-      realValue,
-      summary: trackingCopy.label.planVsRealDeparture(planValue, realValue),
-    });
+    lines.push(
+      buildLineBySource(stop, "departure", planValue) ?? {
+        kind: "departure",
+        planValue,
+        realValue,
+        summary: trackingCopy.label.planVsRealDeparture(planValue, realValue),
+      },
+    );
   }
 
   return lines;

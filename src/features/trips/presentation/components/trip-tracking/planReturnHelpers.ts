@@ -15,6 +15,7 @@ import { formatDayMonth, formatTime } from "@shared/utils/dateUtils";
 import { estimateRoadDistanceKm } from "@shared/utils/geoUtils";
 
 import { formatRouteStopPlaceLabel } from "../../helpers/routeStopPlaceLabel";
+import { resolveStopTimeDisplay } from "../../helpers/stopTimeDisplay";
 import { tripHasMultiUnloadDeliveryGap } from "../../utils/tripCargoDeliveryAssignment";
 import { mapStopToReplaceStopInput } from "../trip-detail-patch/mapStopToCreateStopInput";
 import {
@@ -581,13 +582,17 @@ export function buildPlanReturnPendingStops(params: {
 
 const MEXICO_CITY_TIMEZONE = "America/Mexico_City";
 
+/** Solo horas registradas: «Llegó» y «Salió» no se dicen de una por revisar o calculada. */
 function resolvePreviewActualTime(
   stop: TripStop,
 ): { at: Date; kind: "actualArrival" | "actualDeparture" } | null {
-  if (stop.actualArrival) {
+  const isRegistered = (kind: "arrival" | "departure") =>
+    (resolveStopTimeDisplay(stop, kind)?.state ?? "registered") === "registered";
+
+  if (stop.actualArrival && isRegistered("arrival")) {
     return { at: stop.actualArrival, kind: "actualArrival" };
   }
-  if (stop.actualDeparture) {
+  if (stop.actualDeparture && isRegistered("departure")) {
     return { at: stop.actualDeparture, kind: "actualDeparture" };
   }
   return null;

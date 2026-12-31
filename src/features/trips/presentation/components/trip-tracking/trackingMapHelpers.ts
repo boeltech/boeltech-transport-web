@@ -55,7 +55,10 @@ export function buildEventMarkers(
   events: readonly TrackingEvent[],
 ): TrackingMapEventMarker[] {
   return events
-    .filter((event) => event.latitude != null && event.longitude != null)
+    .filter(
+      (event) =>
+        !event.replaced && event.latitude != null && event.longitude != null,
+    )
     .map((event) => ({
       id: event.id,
       latitude: event.latitude as number,

@@ -66,6 +66,10 @@ import {
   trackingGpsToEventFields,
   type TrackingGpsCapture,
 } from "./trackingGpsCapture";
+import {
+  readStopTimeRejection,
+  stopTimeWarningMessages,
+} from "../../helpers/stopTimeRejection";
 import { createTrackingIdempotencyKey } from "./trackingIdempotency";
 import {
   buildAtDockDispatchBatchEvents,
@@ -113,6 +117,7 @@ export type StartTripSheetProps = {
     | "latitude"
     | "longitude"
     | "actualArrival"
+    | "times"
     | "status"
     | "clientId"
   > | null;
@@ -228,6 +233,13 @@ function StartTripSheetBody({
   const mileageField = useSuggestedMileageField(suggestedMileage);
 
   /** Si la API lo rechaza, el Conductor ve el motivo y a quién avisar. */
+  /** Rechazo de la hora: va en su campo y conserva lo escrito. */
+  const showTimeRejection = (error: Error) => {
+    const rejected = readStopTimeRejection(error, orderedStops);
+    if (rejected) setTimeError(rejected.message);
+    return rejected != null;
+  };
+
   const startErrorDescription = (error: Error) => {
     const reason =
       resolveCargoDeliveryStopApiErrorMessage(error) ??
@@ -255,6 +267,7 @@ function StartTripSheetBody({
       onOpenChange(false);
     },
     onError: (error) => {
+      if (showTimeRejection(error)) return;
       toast({
         title: startCopy.failed,
         description: startErrorDescription(error),
@@ -264,15 +277,19 @@ function StartTripSheetBody({
   });
 
   const batchMutation = useCreateTrackingEventBatch({
-    onSuccess: () => {
+    onSuccess: (result) => {
       toast({
         title: startCopy.startedAtDock,
         description: startCopy.startedAtDockDescription(tripCode),
         variant: "success",
       });
+      stopTimeWarningMessages(result).forEach((title) =>
+        toast({ title, variant: "warning" }),
+      );
       onOpenChange(false);
     },
     onError: (error) => {
+      if (showTimeRejection(error)) return;
       toast({
         title: startCopy.failed,
         description: startErrorDescription(error),

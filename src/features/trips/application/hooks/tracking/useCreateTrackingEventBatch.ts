@@ -34,6 +34,7 @@ interface CreateTrackingEventBatchVariables {
 export type CreateTrackingEventBatchResult = {
   items: TrackingEventBatchItem[];
   message?: string;
+  warnings?: Array<{ code: string; message: string }>;
 };
 
 /**
@@ -65,6 +66,7 @@ export function useCreateTrackingEventBatch(
       return {
         items: result.data,
         ...(result.message ? { message: result.message } : {}),
+        ...(result.warnings ? { warnings: result.warnings } : {}),
       };
     },
     onSuccess: async (data, variables, onMutateResult, context) => {
