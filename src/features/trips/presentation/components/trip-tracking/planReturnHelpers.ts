@@ -22,6 +22,7 @@ import {
   resequenceStops,
   syncCreateStopSegmentDistances,
 } from "../trip-route/buildReplaceStopsPayload";
+import { toReplanPendingInput } from "../trip-route/buildReplanStopsPayload";
 import {
   getRouteStopCategory,
   sumRouteSegmentDistanceKm,
@@ -183,9 +184,8 @@ export function destinationFromPickupStop(
       notes: undefined,
       estimatedArrival: undefined,
       estimatedDeparture: undefined,
-      // La cita es de la parada de carga, no del regreso.
-      appointmentFrom: undefined,
-      appointmentTo: undefined,
+      // Es una parada nueva: no hereda la identidad ni la cita de la carga.
+      sourceStopId: undefined,
       distanceFromPreviousKm: undefined,
       distanceSource: undefined,
       distanceProvider: undefined,
@@ -577,7 +577,7 @@ export function buildPlanReturnPendingStops(params: {
     if (isTripStopImmutableMidTrip(existing)) {
       continue;
     }
-    result.push({ ...input, id: existing.id });
+    result.push(toReplanPendingInput(input, existing.id));
   }
 
   return result;

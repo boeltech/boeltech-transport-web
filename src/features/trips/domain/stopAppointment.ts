@@ -48,6 +48,16 @@ export function getStopAppointment(
   return { from: stop.appointmentFrom, to: stop.appointmentTo ?? null };
 }
 
+export function isSameAppointment(
+  a: StopAppointment,
+  b: StopAppointment,
+): boolean {
+  return (
+    a.from.getTime() === b.from.getTime() &&
+    (a.to?.getTime() ?? null) === (b.to?.getTime() ?? null)
+  );
+}
+
 /** La API no manda las claves a quien no debe ver la cita (ni una API anterior). */
 export function stopsReportAppointments(
   stops: readonly StopWithAppointment[],

@@ -11,13 +11,20 @@ import { getRouteStopCategory } from "./tripRouteDetailHelpers";
 
 export type { ReplanPendingStopInput };
 
+/** Al replanear, `id` ya dice de qué parada se trata. */
+export function toReplanPendingInput(
+  input: CreateStopInput,
+  id: string,
+): ReplanPendingStopInput {
+  const next: ReplanPendingStopInput = { ...input, id };
+  delete next.sourceStopId;
+  return next;
+}
+
 export function mapStopToReplanPendingInput(
   stop: TripStop,
 ): ReplanPendingStopInput {
-  return {
-    ...mapStopToReplaceStopInput(stop),
-    id: stop.id,
-  };
+  return toReplanPendingInput(mapStopToReplaceStopInput(stop), stop.id);
 }
 
 /**
@@ -33,10 +40,7 @@ export function toSyncedReplanPendingStops(
   );
 
   return orderedAfterMutation
-    .map((stop, index) => ({
-      ...synced[index]!,
-      id: stop.id,
-    }))
+    .map((stop, index) => toReplanPendingInput(synced[index]!, stop.id))
     .filter((_, index) => !isTripStopImmutableMidTrip(orderedAfterMutation[index]!));
 }
 
@@ -53,12 +57,16 @@ export function toReplanPendingStops(params: {
 }): ReplanPendingStopInput[] {
   const { next, existing, editingStopId = null } = params;
   const assigned = new Set<string>();
+  /** Paradas que `next` ya identifica: nadie más puede tomarlas por posición o domicilio. */
+  const claimed = new Set(next.flatMap((stop) => stop.sourceStopId ?? []));
   const out: ReplanPendingStopInput[] = [];
   /** Misma ordenación que `finalizeReplaceStopsPayload` / `orderStopsForRouteLine`. */
   const existingInRouteOrder = orderExistingStopsForRouteLine(existing);
 
   const takeMatch = (candidate: TripStop | undefined): TripStop | undefined => {
-    if (!candidate || assigned.has(candidate.id)) return undefined;
+    if (!candidate || assigned.has(candidate.id) || claimed.has(candidate.id)) {
+      return undefined;
+    }
     assigned.add(candidate.id);
     return candidate;
   };
@@ -67,9 +75,12 @@ export function toReplanPendingStops(params: {
     const input = next[index]!;
     const category = categoryFromCreateStop(input);
 
-    let matched: TripStop | undefined;
+    let matched = input.sourceStopId
+      ? existing.find((stop) => stop.id === input.sourceStopId)
+      : undefined;
+    if (matched) assigned.add(matched.id);
 
-    if (editingStopId && !assigned.has(editingStopId)) {
+    if (!matched && editingStopId && !assigned.has(editingStopId)) {
       const editing = existing.find((stop) => stop.id === editingStopId);
       if (editing && getRouteStopCategory(editing) === category) {
         // Posición en orden de ruta (origen→escalas→destino), no índice crudo de `existing`.
@@ -101,7 +112,7 @@ export function toReplanPendingStops(params: {
       matched = takeMatch(
         existing.find((stop) => {
           if (getRouteStopCategory(stop) !== "waypoint") return false;
-          if (assigned.has(stop.id)) return false;
+          if (assigned.has(stop.id) || claimed.has(stop.id)) return false;
           return waypointMatchesReplanInput(stop, input);
         }),
       );
@@ -112,7 +123,7 @@ export function toReplanPendingStops(params: {
       if (isTripStopImmutableMidTrip(matched)) {
         continue;
       }
-      out.push({ ...input, id: matched.id });
+      out.push(toReplanPendingInput(input, matched.id));
     } else {
       // Insert sin id. Un domicilio ya visitado no omite el alta: la fila operada
       // de `next` ya se enlazó y omitió; esta visita es otra parada.

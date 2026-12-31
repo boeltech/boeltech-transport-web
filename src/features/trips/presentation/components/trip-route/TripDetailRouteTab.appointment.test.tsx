@@ -4,7 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
-import { StopType, TripStatus, type Trip, type TripStop } from "@features/trips/domain";
+import {
+  StopType,
+  TripStatus,
+  type CreateStopInput,
+  type Trip,
+  type TripStop,
+} from "@features/trips/domain";
 import { ApiError } from "@shared/api/interceptors/error-handler";
 import { TooltipProvider } from "@shared/ui/tooltip";
 
@@ -24,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   submitPatch: {} as Record<string, unknown>,
   submitMeta: undefined as unknown,
+  sheetInitial: undefined as Record<string, unknown> | undefined,
 }));
 
 vi.mock("@shared/hooks", async (importOriginal) => ({
@@ -64,7 +71,9 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
     initialData?: Record<string, unknown>;
     onSubmit: (data: unknown, meta?: unknown) => Promise<void>;
     showAppointment?: boolean;
-  }) => (
+  }) => {
+    mocks.sheetInitial = initialData;
+    return (
     <div data-testid="stop-sheet" data-show-appointment={String(showAppointment)}>
       <button
         type="button"
@@ -78,7 +87,8 @@ vi.mock("./TripStopSearchConfirmSheet", () => ({
         submit-stop
       </button>
     </div>
-  ),
+    );
+  },
 }));
 
 /** Hora de México explícita. */
@@ -194,30 +204,49 @@ const LOST_ERROR = new ApiError(
 );
 const LOST_TEXT = "Se perderá la cita de Almacén Sauce: 11:00 a 12:00.";
 
-function renderTab({
+type TabProps = Partial<Parameters<typeof TripDetailRouteTab>[0]>;
+
+function renderUpdatableTab({
   trip = baseTrip,
   orderedStops = stops,
   ...props
-}: Partial<Parameters<typeof TripDetailRouteTab>[0]> = {}) {
-  render(
+}: TabProps = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const ui = (current: TripStop[]) => (
     <MemoryRouter>
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={client}>
         <TooltipProvider>
           <TripDetailRouteTab
             trip={trip}
             tripStatus={trip.status}
-            orderedStops={orderedStops}
+            orderedStops={current}
             progress={0}
             canEditStructural
             {...props}
           />
         </TooltipProvider>
       </QueryClientProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
-  return userEvent.setup();
+  const { rerender } = render(ui(orderedStops));
+  return {
+    user: userEvent.setup(),
+    update: (next: TripStop[]) => rerender(ui(next)),
+  };
+}
+
+const renderTab = (props?: TabProps) => renderUpdatableTab(props).user;
+
+function sentStops(mock: typeof mocks.replace, call = 0): CreateStopInput[] {
+  const [body] = mock.mock.calls[call]!;
+  return Array.isArray(body) ? body : body.stops;
+}
+
+/** Dice de qué parada viene y no toca su cita. */
+function expectUntouched(stop: CreateStopInput | undefined, id: string) {
+  expect(stop?.sourceStopId).toBe(id);
+  expect(stop).not.toHaveProperty("appointmentFrom");
+  expect(stop).not.toHaveProperty("appointmentTo");
 }
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -336,29 +365,85 @@ describe("TripDetailRouteTab · cita del cliente", () => {
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(1));
     const body = mocks.replace.mock.calls[0]![0];
-    expect(body.meta).toMatchObject({
-      reason: "Cambió el andén",
-      confirmLostAppointments: true,
-    });
+    // Quitarla se dice con `null`; la confirmación solo va después del 409.
+    expect(body.meta).toEqual({ reason: "Cambió el andén" });
     expect(body.stops[2]).toMatchObject({
       street: "Otra calle",
       appointmentFrom: null,
       appointmentTo: null,
     });
-    // Las demás paradas reenvían su cita.
-    expect(body.stops[1].appointmentFrom).toBe(mx("11:00").toISOString());
+    // Las demás paradas dicen de cuál vienen, sin reenviar su cita.
+    expect(body.stops[2].sourceStopId).toBe("s3");
+    expectUntouched(body.stops[1], "s2");
     expect(mocks.setAppointment).not.toHaveBeenCalled();
   });
 
-  it("otro cambio con la misma cita no pide el motivo de la cita y la reenvía", async () => {
+  it("otro cambio con la misma cita («Conservar cita») no pide motivo ni la reenvía", async () => {
     const user = renderTab();
     await submitDestination(user, { street: "Otra calle" });
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(1));
-    const [first] = mocks.replace.mock.calls[0]!;
-    const sent = Array.isArray(first) ? first : first.stops;
-    expect(sent[2].appointmentFrom).toBe(mx("14:00").toISOString());
-    expect(sent[2].appointmentTo).toBe(mx("15:00").toISOString());
+    const sent = sentStops(mocks.replace);
+    expect(sent[2]!.street).toBe("Otra calle");
+    sent.forEach((stop, index) => expectUntouched(stop, stops[index]!.id));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("si otra persona cambió la cita con la hoja abierta, guardar una nota no cuenta como cambio", async () => {
+    const { user, update } = renderUpdatableTab();
+    mocks.submitMeta = undefined;
+    const edit = screen.getAllByRole("button", { name: copy.action.editStop });
+    await user.click(edit[edit.length - 1]!);
+    const opened = mocks.sheetInitial;
+    update([
+      stops[0]!,
+      stops[1]!,
+      { ...stops[2]!, appointmentFrom: mx("18:00"), appointmentTo: mx("19:00") },
+    ]);
+    // La hoja real conserva lo que cargó al abrir.
+    mocks.submitPatch = { ...opened, notes: "Tocar el timbre" };
+    await user.click(screen.getByText("submit-stop"));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(1));
+    sentStops(mocks.replace).forEach((stop, index) =>
+      expectUntouched(stop, stops[index]!.id),
+    );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("En Ruta manda id y tampoco reenvía citas", async () => {
+    const user = renderTab({
+      trip: { ...baseTrip, status: TripStatus.IN_PROGRESS } as Trip,
+      canEditStructural: false,
+      canReplanPendingStops: true,
+    });
+    await submitDestination(user, { notes: "Tocar el timbre" });
+    await waitFor(() => expect(mocks.replan).toHaveBeenCalledTimes(1));
+    const [first] = mocks.replan.mock.calls[0]!;
+    const sent = Array.isArray(first) ? first : first.pendingStops;
+    expect(sent.at(-1)).toMatchObject({ id: "s3", notes: "Tocar el timbre" });
+    for (const stop of sent) {
+      expect(stop).not.toHaveProperty("appointmentFrom");
+      expect(stop).not.toHaveProperty("sourceStopId");
+    }
+  });
+
+  it("si falla al guardar, el cambio de cita sigue pendiente y se manda al reintentar", async () => {
+    mocks.replace.mockRejectedValueOnce(new Error("sin red"));
+    const user = renderTab({ trip: { ...baseTrip, status: TripStatus.DRAFT } as Trip });
+    await submitDestination(user, {
+      notes: "Tocar el timbre",
+      appointmentFrom: "2027-01-12T16:00:00",
+      appointmentTo: undefined,
+    });
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByText("submit-stop"));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(2));
+    for (const call of [0, 1]) {
+      expect(sentStops(mocks.replace, call)[2]).toMatchObject({
+        sourceStopId: "s3",
+        appointmentFrom: mx("16:00").toISOString(),
+        appointmentTo: null,
+      });
+    }
   });
 
   it("si se perdería una cita, avisa antes y repite solo si se confirma", async () => {
@@ -391,6 +476,54 @@ describe("TripDetailRouteTab · cita del cliente", () => {
     await user.click(screen.getByRole("button", { name: dialogCopy.confirm }));
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(2));
     expect(mocks.replace.mock.calls[1]![0].meta).toMatchObject({
+      confirmLostAppointments: true,
+    });
+  });
+
+  it("«Quitar cita» confirma solo después de que la persona ve el 409", async () => {
+    mocks.replace.mockRejectedValueOnce(LOST_ERROR);
+    const user = renderTab({ trip: { ...baseTrip, status: TripStatus.DRAFT } as Trip });
+    await submitDestination(user, {
+      street: "Otra calle",
+      appointmentFrom: undefined,
+      appointmentTo: undefined,
+    });
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(LOST_TEXT);
+    expect(mocks.replace).toHaveBeenCalledTimes(1);
+    expect(mocks.replace.mock.calls[0]![0].meta).toBeUndefined();
+    expect(sentStops(mocks.replace)[2]).toMatchObject({
+      sourceStopId: "s3",
+      appointmentFrom: null,
+    });
+    await user.click(within(dialog).getByRole("button", { name: dialogCopy.confirm }));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(2));
+    expect(mocks.replace.mock.calls[1]![0].meta).toEqual({
+      confirmLostAppointments: true,
+    });
+  });
+
+  it.each([
+    ["la misma cita que mostró el diálogo: no pregunta dos veces", mx("11:00"), false],
+    ["otra persona la cambió: muestra la vigente", mx("09:00"), true],
+  ])("eliminar una escala con cita, %s", async (_, shownFrom, asksAgain) => {
+    mocks.replace.mockRejectedValueOnce(LOST_ERROR);
+    const user = renderTab({
+      orderedStops: [stops[0]!, { ...stops[1]!, appointmentFrom: shownFrom }, stops[2]!],
+    });
+    await user.click(screen.getByRole("button", { name: copy.action.removeWaypoint }));
+    await user.click(
+      screen.getByRole("button", { name: copy.action.confirmRemoveWaypoint }),
+    );
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+    expect(Array.isArray(mocks.replace.mock.calls[0]![0])).toBe(true);
+    if (asksAgain) {
+      expect(await screen.findByText(LOST_TEXT)).toBeInTheDocument();
+      expect(mocks.replace).toHaveBeenCalledTimes(1);
+      await user.click(screen.getByRole("button", { name: dialogCopy.confirm }));
+    }
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(2));
+    expect(mocks.replace.mock.calls[1]![0].meta).toEqual({
       confirmLostAppointments: true,
     });
   });

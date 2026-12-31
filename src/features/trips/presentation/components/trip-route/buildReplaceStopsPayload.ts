@@ -261,11 +261,30 @@ export function mapTripStopToStopFormData(stop: TripStop): StopFormData {
   };
 }
 
+export type StopFormAppointment = Pick<
+  StopFormData,
+  "appointmentFrom" | "appointmentTo"
+>;
+
+/** Compara al minuto lo que se cargó al abrir la hoja con lo que se guarda. */
+export function isStopAppointmentEdited(
+  loaded: StopFormAppointment,
+  submitted: StopFormAppointment,
+): boolean {
+  const minute = (value?: string | null) => value?.slice(0, 16) ?? "";
+  return (
+    minute(loaded.appointmentFrom) !== minute(submitted.appointmentFrom) ||
+    minute(loaded.appointmentTo) !== minute(submitted.appointmentTo)
+  );
+}
+
 export function buildReplaceStopsPayload(params: {
   existingStops: readonly TripStop[];
   submitted: StopFormData;
   editingStopId?: string | null;
   endpointDraft?: ComposerEndpointDraft;
+  /** Cita con la que se abrió la hoja; sin ella se compara con la de `existingStops`. */
+  loadedAppointment?: StopFormAppointment;
   /**
    * Mid-trip replan edit: keep snapshot `addressId` on the edited stop so the
    * API can patch domicilio in-place (replace must keep omitting it).
@@ -277,6 +296,7 @@ export function buildReplaceStopsPayload(params: {
     submitted,
     editingStopId,
     endpointDraft,
+    loadedAppointment,
     preserveEditedSnapshotAddressId = false,
   } = params;
 
@@ -295,12 +315,20 @@ export function buildReplaceStopsPayload(params: {
       return stopFormDataToCreateInput(submitted, stop.sequenceOrder);
     });
     const index = existingStops.findIndex((stop) => stop.id === editingStopId);
-    // Sin las claves la API la conservaría: quitarla se dice con `null`.
-    if (next[index] && existingStops[index]?.appointmentFrom) {
+    const existing = existingStops[index];
+    if (next[index] && existing) {
+      const { appointmentFrom, appointmentTo, ...rest } = next[index];
+      const loaded = loadedAppointment ?? mapTripStopToStopFormData(existing);
       next[index] = {
-        ...next[index],
-        appointmentFrom: next[index].appointmentFrom ?? null,
-        appointmentTo: next[index].appointmentTo ?? null,
+        ...rest,
+        sourceStopId: existing.id,
+        // Sin las claves la API conserva la guardada: quitarla se dice con `null`.
+        ...(isStopAppointmentEdited(loaded, submitted)
+          ? {
+              appointmentFrom: appointmentFrom ?? null,
+              appointmentTo: appointmentTo ?? null,
+            }
+          : {}),
       };
     }
     return finalizeReplaceStopsPayload(next);

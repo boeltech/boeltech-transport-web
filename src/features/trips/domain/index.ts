@@ -203,6 +203,7 @@ export {
   TRIP_CLONE_APPOINTMENTS_NOT_COPIED,
   getStopAppointment,
   isAppointmentsWouldBeLostError,
+  isSameAppointment,
   isStopOrderAgainstAppointments,
   readLostAppointments,
   stopsReportAppointments,

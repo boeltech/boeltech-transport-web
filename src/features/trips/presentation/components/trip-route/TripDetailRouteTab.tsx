@@ -17,6 +17,7 @@ import {
   TripStatus,
   getStopAppointment,
   isAppointmentsWouldBeLostError,
+  isSameAppointment,
   isStopOrderAgainstAppointments,
   isTripChangeBlockedError,
   isTripChangeEngineOn,
@@ -25,6 +26,7 @@ import {
   stopsReportAppointments,
   type ClientCorridor,
   type CreateStopInput,
+  type StopAppointment,
   type Trip,
   type TripCargo,
   type TripChangeMutationMeta,
@@ -124,12 +126,14 @@ import {
   finalizeReplaceStopsPayload,
   isComposerPickPutReady,
   isDuplicateComposerEndpointAddress,
+  isStopAppointmentEdited,
   mapTripStopToStopFormData,
   mergeComposerEndpointDraft,
   pickerItemLabel,
   removeWaypointFromReplaceStopsPayload,
   replaceStopsFromCorridor,
   stopFormDataToComposerEndpointPick,
+  type StopFormAppointment,
   upsertComposerStop,
 } from "./buildReplaceStopsPayload";
 import { resolveReturnStopLabelMap } from "../trip-tracking/planReturnHelpers";
@@ -167,7 +171,12 @@ type RemoveWaypointDialog =
   | { kind: "blocked"; stopId: string };
 
 type CompleteTarget =
-  | { kind: "edit"; stopId: string }
+  | {
+      kind: "edit";
+      stopId: string;
+      /** Cita al abrir la hoja: si el detalle se actualiza, no es un cambio de la persona. */
+      loadedAppointment: StopFormAppointment;
+    }
   | {
       kind: "create";
       category: RouteStopCategory;
@@ -636,10 +645,15 @@ export function TripDetailRouteTab({
     setChangingDestination(false);
   };
 
-  /** Si la API avisa que se perdería una cita, se pregunta antes de repetir. */
+  /**
+   * Si la API avisa que se perdería una cita, se pregunta antes de repetir. No se
+   * pregunta otra vez por la que la persona acaba de aceptar (`accepted`), salvo
+   * que ya sea otra.
+   */
   const saveAskingForLostAppointments = async (
     save: (meta?: TripChangeMutationMeta) => Promise<unknown>,
     meta?: TripChangeMutationMeta,
+    accepted?: StopAppointment | null,
   ) => {
     try {
       await save(meta);
@@ -647,7 +661,11 @@ export function TripDetailRouteTab({
       if (!isAppointmentsWouldBeLostError(error)) throw error;
       const lost = readLostAppointments(error);
       if (lost.length === 0) throw error;
-      if (!(await appointmentDialogs.askLost(lost))) {
+      const alreadyAccepted =
+        accepted != null &&
+        lost.length === 1 &&
+        isSameAppointment(lost[0]!.appointment, accepted);
+      if (!alreadyAccepted && !(await appointmentDialogs.askLost(lost))) {
         throw new TripChangeDialogPendingError();
       }
       await save({ ...meta, confirmLostAppointments: true });
@@ -686,6 +704,7 @@ export function TripDetailRouteTab({
     pendingStops: ReplanPendingStopInput[],
     toastTitle: string = copy.toast.stopsSaved,
     meta?: TripChangeMutationMeta,
+    acceptedLoss?: StopAppointment | null,
   ) => {
     if (replanStops.isPending) return false;
     lastRouteMutationErrorRef.current = null;
@@ -696,6 +715,7 @@ export function TripDetailRouteTab({
             saveMeta ? { pendingStops, meta: saveMeta } : pendingStops,
           ),
         meta,
+        acceptedLoss,
       );
       toast({ title: toastTitle, variant: "success" });
       setEndpointDraft({});
@@ -1012,19 +1032,17 @@ export function TripDetailRouteTab({
     if (isRouteMutationPending) return;
     const stopId = removeDialog.stopId;
     // El diálogo ya dijo qué cita se pierde.
-    const losesAppointment = removingAppointment != null;
+    const acceptedLoss = removingAppointment;
     setRemoveDialog(null);
 
-    const execute = async (changeMeta?: TripChangeMutationMeta) => {
-      const meta = losesAppointment
-        ? { ...changeMeta, confirmLostAppointments: true }
-        : changeMeta;
+    const execute = async (meta?: TripChangeMutationMeta) => {
       if (showMidTripReplan) {
         const pending = buildReplanAfterRemoveWaypoint(orderedStops, stopId);
         const ok = await runReplan(
           pending,
           copy.toast.waypointRemoved,
           meta,
+          acceptedLoss,
         );
         if (ok) {
           setSelectedId((prev) => (prev === stopId ? null : prev));
@@ -1041,6 +1059,7 @@ export function TripDetailRouteTab({
               saveMeta ? { stops, meta: saveMeta } : stops,
             ),
           meta,
+          acceptedLoss,
         );
         toast({ title: copy.toast.waypointRemoved, variant: "success" });
         setSelectedId((prev) => (prev === stopId ? null : prev));
@@ -1084,7 +1103,12 @@ export function TripDetailRouteTab({
     if (showMidTripReplan && isTripStopImmutableMidTrip(stop)) return;
     setSelectedId((prev) => prev ?? stop.id);
     setSheetSubmitError(null);
-    setCompleteTarget({ kind: "edit", stopId: stop.id });
+    const { appointmentFrom, appointmentTo } = mapTripStopToStopFormData(stop);
+    setCompleteTarget({
+      kind: "edit",
+      stopId: stop.id,
+      loadedAppointment: { appointmentFrom, appointmentTo },
+    });
   };
 
   const openCompleteLabel = (category: RouteStopCategory, locationName: string) => {
@@ -1195,6 +1219,10 @@ export function TripDetailRouteTab({
 
     const editingStopId =
       completeTarget?.kind === "edit" ? completeTarget.stopId : null;
+    const loadedAppointment =
+      completeTarget?.kind === "edit"
+        ? completeTarget.loadedAppointment
+        : undefined;
     const createTarget = completeTarget;
     const draftRowId =
       selectedRow && isDraftWaypointSlotId(selectedRow.id)
@@ -1206,37 +1234,27 @@ export function TripDetailRouteTab({
       editingStopId,
       endpointDraft:
         createTarget?.kind === "create" ? endpointDraft : undefined,
+      loadedAppointment,
       preserveEditedSnapshotAddressId:
         showMidTripReplan && Boolean(editingStopId),
     });
 
     // Cambió la cita junto con otros datos: primero su motivo, luego la ruta.
     let appointmentReason: string | undefined;
-    let appointmentRemoved = false;
-    if (editingStop && showAppointment) {
-      const saved = mapTripStopToStopFormData(editingStop);
-      const minute = (value?: string | null) => value?.slice(0, 16) ?? "";
-      if (
-        minute(saved.appointmentFrom) !== minute(data.appointmentFrom) ||
-        minute(saved.appointmentTo) !== minute(data.appointmentTo)
-      ) {
-        const reason = await askAppointmentReason(editingStop, data);
-        if (reason === null) throw new TripChangeDialogPendingError();
-        appointmentReason = reason;
-        appointmentRemoved = !data.appointmentFrom;
-      }
+    if (
+      editingStop &&
+      loadedAppointment &&
+      isStopAppointmentEdited(loadedAppointment, data)
+    ) {
+      const reason = await askAppointmentReason(editingStop, data);
+      if (reason === null) throw new TripChangeDialogPendingError();
+      appointmentReason = reason;
     }
     const withAppointment = (
       meta?: TripChangeMutationMeta,
     ): TripChangeMutationMeta | undefined =>
-      appointmentReason || appointmentRemoved
-        ? {
-            ...meta,
-            ...(appointmentReason
-              ? { reason: meta?.reason ?? appointmentReason }
-              : {}),
-            ...(appointmentRemoved ? { confirmLostAppointments: true } : {}),
-          }
+      appointmentReason
+        ? { ...meta, reason: meta?.reason ?? appointmentReason }
         : meta;
 
     const finishOk = () => {

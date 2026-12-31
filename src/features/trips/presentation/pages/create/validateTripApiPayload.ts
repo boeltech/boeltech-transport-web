@@ -99,7 +99,7 @@ function parseSchemaResult(
   return { ok: false, fieldErrors: formatZodError(result.error) };
 }
 
-/** La cita la valida la API aparte: no es dato del paquete compartido. */
+/** La cita y la parada de origen las valida la API aparte: no son datos del paquete compartido. */
 function withoutAppointments<
   T extends { stops?: CreateTripInput["stops"] },
 >(input: T): T {
@@ -110,6 +110,7 @@ function withoutAppointments<
       const next = { ...stop };
       delete next.appointmentFrom;
       delete next.appointmentTo;
+      delete next.sourceStopId;
       return next;
     }),
   };

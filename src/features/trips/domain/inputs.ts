@@ -367,6 +367,8 @@ export interface CreateStopInput {
   /** @deprecated No enviar FK de catálogo en alta; usar snapshot inline + `sourceAddressId`. */
   addressId?: string;
   sourceAddressId?: string;
+  /** Parada guardada de la que viene: con ella la API conserva su cita al reemplazar la ruta. */
+  sourceStopId?: string;
 
   // Dirección simplificada
   address: string;
@@ -389,7 +391,8 @@ export interface CreateStopInput {
 
   /**
    * Cita del cliente (ISO 8601 con zona). Omitir las dos claves la conserva;
-   * `appointmentFrom: null` la quita.
+   * `appointmentFrom: null` la quita. En una parada que ya existía van solo si la
+   * persona la cambió: la que se cargó pudo quedar vieja.
    */
   appointmentFrom?: string | null;
   appointmentTo?: string | null;

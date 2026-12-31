@@ -123,6 +123,8 @@ export function mapStopToCreateStopInput(
     : (source.distanceFromPreviousKm ?? undefined);
 
   return {
+    // La cita no se reenvía: la API conserva la guardada de esta parada.
+    sourceStopId: source.id,
     sequenceOrder: source.sequenceOrder,
     stopType: source.stopType,
     addressId: source.addressId ?? undefined,
@@ -151,13 +153,6 @@ export function mapStopToCreateStopInput(
         : source.estimatedDeparture
           ? source.estimatedDeparture.toISOString()
           : undefined,
-    // Se reenvía siempre: así se conserva aunque dos paradas compartan domicilio.
-    ...(source.appointmentFrom
-      ? {
-          appointmentFrom: source.appointmentFrom.toISOString(),
-          appointmentTo: source.appointmentTo?.toISOString() ?? null,
-        }
-      : {}),
     notes: source.notes ?? undefined,
     idUbicacion: source.idUbicacion ?? undefined,
     street: source.street ?? undefined,

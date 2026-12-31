@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { CreateStopInput } from "@features/trips/domain";
 import { apiClient } from "@shared/api";
+import { deepToSnake } from "@shared/api/utils/case-transformer";
 
 import type { ApiStopResponse } from "./api-types";
 import { mapApiStop } from "./mappers";
@@ -49,6 +51,18 @@ describe("cita en la respuesta de la API", () => {
 
 describe("guardar la cita", () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it("al reemplazar la ruta viaja `source_stop_id`", async () => {
+    const put = vi
+      .spyOn(apiClient, "put")
+      .mockResolvedValue({ data: { trip: {} } } as never);
+    await tripsApi
+      .replaceStops("t1", [{ sourceStopId: "s1" } as CreateStopInput])
+      .catch(() => undefined);
+    expect(deepToSnake(put.mock.calls[0]![1])).toEqual({
+      stops: [{ source_stop_id: "s1" }],
+    });
+  });
 
   it("usa la ruta propia de la cita", async () => {
     const put = vi.spyOn(apiClient, "put").mockResolvedValue({} as never);
